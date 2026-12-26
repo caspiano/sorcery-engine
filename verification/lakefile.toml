@@ -1,0 +1,8 @@
+name = "sorcery"
+defaultTargets = ["Sorcery"]
+
+[leanOptions]
+warningAsError = true
+
+[[lean_lib]]
+name = "Sorcery"

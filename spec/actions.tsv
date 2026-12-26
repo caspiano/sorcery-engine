@@ -1,0 +1,162 @@
+variant	owner	payload
+KeepHand	setup	-
+Mulligan	setup	{ count: u8, indices: [u8; 3] }
+DrawChoice	draw	{ deck: DeckChoice }
+OrderDrawTrigger	draw	{ artifact_id: u16, drawer: u8 }
+ChooseCard	selection	{ card: Option<CardId> }
+SearchSpellbook	search	-
+ChooseFoundCard	search	{ card: Option<SearchPick> }
+ChooseSacrifice	payment	{ sacrifice: bool }
+ChooseSacrificeType	selection	{ entity_id: u16, kind: SacrificeKind }
+Teleport	movement	{ unit_id: u16, dest: Loc }
+TeleportFootprint	movement	{ unit_id: u16, from: Loc, dest: Loc, rotation: FootprintRotation }
+ChooseDirection	selection	{ direction: CardinalDirection }
+ChooseTrapProjectile	projectile	{ direction: CardinalDirection, region: Region }
+ChooseProjectileHit	projectile	{ unit_id: u16 }
+ShootRanged	projectile	{ unit_id: u16, direction: CardinalDirection }
+PathShot	movement/shot	{ direction: Option<CardinalDirection> }
+Pursue	movement/pursuit	{ source_id: u16, path: MovePath }
+ChoosePower	selection	{ unit_id: u16, delta: i16 }
+ChooseWard	selection	{ bearer: Option<WardBearer> }
+ChooseDamage	damage	{ origin: DamageOrigin, deal: bool }
+BoostSiteDamage	catalog_damage_allocation	{ site: u8, damage: i16, ward: Option<WardBearer> }
+ChooseDamagePrevention	projectile	{ unit_id: u16, effect: DamagePrevention }
+OrderWallCrossing	movement	{ aura_id: u16 }
+OrderAttackedSite	site_attack	{ sq: u8 }
+OrderAttackedSiteAura	site_attack	{ aura_id: u16 }
+ChooseDamageRedirect	damage_redirect	{ from: u16, choice: Option<DamageRedirect> }
+DeclareDrawSplit	declared_draw	{ sites: u8 }
+OrderStartTrigger	turn_start	{ unit_id: u16 }
+OrderStartSiteTrigger	turn_start	{ sq: u8 }
+OrderStartArtifactTrigger	turn_start	{ artifact_id: u16 }
+ChooseArtifactPayment	turn_start	{ source_id: u16, other_id: Option<u16> }
+OrderStartAuraTrigger	turn_start	{ aura_id: u16 }
+OrderStartTargetedTrigger	turn_start	{ source_id: u16, target_id: u16 }
+OrderCastReaction	cast_reactions	{ source_id: u16 }
+OrderCastSiteReaction	cast_reactions	{ sq: u8 }
+ChooseTarget	selection	{ target_id: Option<u16> }
+ChooseSquare	selection	{ sq: Option<u8> }
+ChooseDeck	deck	{ deck: Option<DeckChoice> }
+ChooseBottom	deck	{ bottom: bool }
+OrderDeathrite	death	{ unit_id: u16 }
+OrderKillTrigger	death	{ source_id: u16, victim_id: u16 }
+ChooseKillDraw	death	{ source_id: u16, victim_id: u16, draw: bool }
+OrderArtifactDeathTrigger	death	{ artifact_id: u16, victim_id: u16 }
+OrderSiteDeathTrigger	death	{ sq: u8, victim_id: u16 }
+OrderEndTrigger	turn_end	{ source_id: u16 }
+ChooseStep	movement	{ dest: Option<Loc> }
+ChooseBearer	turn_end	{ artifact_id: u16, unit_id: u16 }
+ChooseRandomOutcome	random	{ outcome: u16 }
+ChooseRandomDiscardKind	random	{ site: bool }
+ChooseHandCard	selection	{ choice: HandChoice }
+AvatarDrawSite	draw	-
+FloodAndTeleport	water_avatar	{ sq: u8 }
+AvatarPlaySite	site_play	{ hand_idx: u8, sq: u8 }
+PlayCollectionSite	site_play	{ card: CardId, sq: u8 }
+AvatarPlayAtlasSite	site_play	{ sq: u8 }
+PullApart	rift	{ source: PullApartSource, sq: u8, direction: CardinalDirection }
+ActivateSite	site_rules	{ sq: u8, target: SiteTarget }
+PlaySiteCopy	site_play	{ hand_idx: Option<u8>, sq: u8, source_sq: u8 }
+ChooseSiteAffinity	site_play	{ sq: u8, element: Element }
+ChooseDeckOrder	river_genesis	{ order: SlotOrder }
+ChooseLookedDeckCard	river_genesis	{ slot: u8 }
+ChooseWake	zone_choices	{ unit_id: u16, wake: bool }
+OrderSiteGenesis	ecs/site_genesis	{ sq: u8 }
+ChooseSiteGenesisTarget	ecs/site_genesis	{ source_sq: u8, target_sq: u8 }
+ChooseSiteGenesisToken	ecs/site_genesis	{ source_sq: u8, region: Option<Region> }
+ChooseGenesisTarget	stealth_genesis	{ id: Option<u16>, at: Option<Loc> }
+ChoosePlacement	selection	{ placement: Option<Placement> }
+ChooseOptional	selection	{ effect: OptionalEffect, accept: bool }
+SpringTrap	trap	{ sq: u8, target_sq: Option<u8>, target_unit: Option<u16> }
+SpringTrapAt	trap	{ sq: u8, target: Loc }
+SpringTrapAlong	trap	{ sq: u8, target_sq: u8, target_unit: u16, path: FlightPath }
+SpringDirectionalTrap	trap	{ sq: u8, direction: CardinalDirection, region: Region }
+DeclineTrapReactivation	trap_reactivation	-
+CastSpell	permanent_cast	{ source: CastSource, caster_id: u16, target: CastTarget }
+CastSpellFrom	permanent_cast	{ source: CastSource, caster_id: u16, origin: Loc, target: CastTarget }
+ChooseDestination	movement	{ dest: Loc }
+ChooseSites	selection	{ sites: SiteSelection }
+ChooseDrag	subsurface	{ source_id: u16, unit_id: Option<u16> }
+ChooseFacing	movement	{ artifact_id: u16, direction: CardinalDirection }
+CastMinion	minion_cast	{ hand_idx: u8, sq: u8, region: Region }
+CastMinionWithCaster	minion_cast	{ hand_idx: usize, caster_id: u16, sq: u8, region: Region }
+ChoosePayment	payment	{ pay: bool }
+ChooseCost	casting	{ choice: CostChoice }
+RaiseMinion	cemetery	{ dest: Loc }
+CastCemeteryMinion	cemetery	{ cemetery_idx: usize, sq: u8, region: Region }
+CastMagic	magic	{ hand_idx: u8, caster_id: u16, target_sq: Option<u8>, target_unit: Option<u16> }
+CastCemeteryMagic	magic	{ cemetery_idx: usize, caster_id: u16 }
+ChooseUnitStep	movement	{ unit_id: u16, dest: Loc }
+ChooseUnit	selection	{ unit_id: u16 }
+ChooseUnitEffect	selection	{ unit_id: u16, effect: UnitEffect }
+ChooseEntityAt	selection	{ entity_id: u16, at: Loc }
+ChooseEntity	selection	{ entity_id: Option<u16> }
+ChooseArtifact	selection	{ artifact_id: Option<u16> }
+OrderPassiveEntry	magic	{ unit_id: u16 }
+OrderGenesis	magic	{ unit_id: u16 }
+OrderSummonSite	summon	{ unit_id: u16, sq: u8, granted: bool }
+AnimateAura	magic	{ aura_id: Option<u16> }
+PlaceAuraCopy	magic	{ anchor_sq: u8 }
+PlaceOversized	magic	{ anchor_sq: u8 }
+ShrinkAvatar	forms	{ unit_id: u16, keep: u32, dest: Loc }
+ChooseProjectileOrigin	projectile	{ sq: u8 }
+TransformSite	identity	{ sq: u8 }
+SummonEvil	summon	{ source_id: u16, hand_idx: usize, dest: Loc }
+CastMagicWithX	magic	{ hand_idx: u8, caster_id: u16, x: u16 }
+CastSiteMagic	site_spellcaster	{ hand_idx: u8, sq: u8, region: Region, target_sq: Option<u8> }
+CastPlunderedSiteMagic	site_spellcaster	{ cemetery_idx: usize, at: Loc, target_sq: Option<u8> }
+CastArtifact	artifact_cast	{ hand_idx: u8, sq: u8, region: Region }
+CastFacingArtifact	artifact_cast	{ hand_idx: usize, sq: u8, direction: CardinalDirection }
+CastCarriedArtifact	artifact_cast	{ hand_idx: u8, unit_id: u16 }
+CastAura	aura	{ hand_idx: u8, anchor_sq: u8 }
+CastBorderAura	aura	{ hand_idx: u8, border: Border }
+ActivateAbility	ability	{ source_id: u16, ability: Activation }
+CopyFromCemetery	cemetery	{ source_id: u16 }
+CastBuriedMagic	permanent_cast/buried_magic	{ owner: PlayerId, cemetery_idx: usize, card: CardId, origin: Option<Loc>, target: CastTarget }
+DeclineBuriedMagic	permanent_cast/buried_magic	-
+Constrict	movement/constrict	{ source_id: u16, target_id: u16, at: Loc }
+SiteAttack	combat/site	{ at: Loc, target_id: u16 }
+DefendWithSite	combat/site	-
+StrikeDefendingSite	combat/site	-
+TapForReveal	revelation	{ unit_id: u16 }
+HideArtifact	revelation	{ artifact_id: u16 }
+SummonRevealed	summon	{ card: CardId, sq: u8 }
+BanishRevealed	revelation	{ index: usize }
+BottomRevealed	revelation	{ card: CardId }
+CastFree	revelation	{ card: CardId, caster_id: u16, origin: Option<Loc>, target: CastTarget }
+FinishSelection	revelation	-
+ClaimTreasure	marked_document	{ artifact_id: u16 }
+Stitch	stitch	{ unit_id: u16, card: Option<(PlayerId, usize)> }
+DamagePart	stitch	{ unit_id: u16, slot: u8, amount: i16 }
+CastByBanishment	permanent_cast/inheritance	{ cemetery_idx: usize, caster_id: u16, origin: Option<Loc>, ally: u16, dest: Loc }
+ChoosePlayer	selection	{ player: PlayerId }
+ChooseCemeteryCard	cemetery	{ card: Option<CemeteryCard> }
+CastCopiedMagic	archimago	{ index: u8, caster_id: u16, origin: Option<Loc>, target: CastTarget }
+ChooseCaster	casting	{ caster: Spellcaster }
+ChooseCast	casting	{ declaration: CastDeclaration }
+PickUp	attachment	{ unit_id: u16, artifact_id: u16 }
+Drop	attachment	{ unit_id: u16, artifact_id: u16 }
+PickUpArtifacts	attachment	{ unit_id: u16, slots: u16 }
+DropArtifacts	attachment	{ unit_id: u16, slots: u16 }
+PickUpCargo	attachment	{ unit_id: u16, artifacts: u16, units: u64 }
+DropCargo	attachment	{ unit_id: u16, artifacts: u16, units: u64 }
+MoveUnit	movement	{ unit_id: u16, dest: Loc }
+MoveByPath	movement	{ unit_id: u16, path: MovePath, attack: Option<AttackTarget> }
+AttackUnit	combat	{ attacker_id: u16, target_id: u16 }
+AttackUnitAt	combat	{ attacker_id: u16, target_id: u16, at: Loc }
+AttackSite	combat	{ attacker_id: u16, sq: u8 }
+MoveAndAttack	combat	{ attacker_id: u16, dest: Loc, target: AttackTarget }
+ChooseMoveAttack	combat	{ attacker_id: u16, target: Option<AttackTarget> }
+Evade	combat	{ dest: Option<Loc> }
+CastResponse	combat	{ source: CastSource, caster_id: u16, target: ResponseTarget }
+PassDefenseResponses	combat	-
+PassAttackResponses	combat	-
+ChooseDefender	combat	{ unit_id: u16 }
+Defend	combat	{ units: u64 }
+StayInFight	combat	{ stay: bool }
+AllocateDamage	combat	{ target_id: u16, amount: i16 }
+Intercept	combat	{ unit_id: Option<u16> }
+RespondToRip	combat	{ concede: bool }
+DrawFromCollection	collection	{ card: CardId }
+DeclineCollectionCast	collection	-
+EndTurn	turn_end	-

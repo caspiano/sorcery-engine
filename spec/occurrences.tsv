@@ -1,0 +1,1615 @@
+card	hook	ordinal	checkpoint	selector
+Arc Lightning	Cast	0	AfterInstruction	TEXT
+Arcane Barrage	Cast	0	AfterInstruction	TEXT
+Common Sense	Cast	0	AfterInstruction	TEXT
+Disenchant	Cast	0	AfterGroup	TEXT
+Dispel	Cast	0	AfterGroup	TEXT
+Divine Healing	Cast	0	AfterInstruction	TEXT
+Firebolts	Cast	0	AfterInstruction	TEXT
+Heat Ray	Cast	0	AfterGroup	TEXT
+Holy Nova	Cast	0	AfterGroup	TEXT
+Ice Lance	Cast	0	AfterInstruction	TEXT
+Ice Shards	Cast	0	AfterInstruction	TEXT
+Lightning Bolt	Cast	0	AfterInstruction	TEXT
+Pact with the Devil	Cast	0	AfterInstruction	TEXT
+Poison Nova	Cast	0	AfterGroup	=Lethal Deal 1 damage to each other nearby minion.
+Pookas	Deathrite	0	AfterInstruction	TEXT
+Wall of Air	Cast	0	AfterGroup	LINE_1
+Wall of Air	Static	0	Continuous	LINE_3
+Wall of Fire	Cast	0	AfterGroup	LINE_1
+Wall of Fire	Trigger	0	AfterCrossingBeforeArrival	LINE_3
+Wall of Ice	Cast	0	AfterGroup	LINE_1
+Wall of Ice	Static	0	Continuous	LINE_3
+Zap!	Cast	0	AfterInstruction	TEXT
+Salmon of Knowledge	Ability	0	AfterInstruction	="Other units at this site have ""Tap → Roll a d20. On a 14+, banish Salmon of Knowledge and draw three spells."""
+Valley of Delight	Genesis	0	BeforeSiteFollowUp	TEXT
+Poisoned Well	Genesis	0	CallerSettles	TEXT
+Vandal Imp	Genesis	0	AfterInstruction	TEXT
+Overflow	Cast	0	AfterInstruction	0..12
+Overflow	Cast	1	AfterInstruction	13..39
+Wall of Brambles	Cast	0	CallerSettles	LINE_1
+Wall of Brambles	Trigger	0	AfterCrossingBeforeArrival	=Whenever an enemy traverses this wall on the ground, it takes 2 damage.
+Seer	StartOfTurn	0	BeforePhaseDraw	LINE_3
+Sentinel Trap	EndOfTurn	0	EndOfTurn	TEXT
+Murder of Crows	Cast	0	CallerSettles	0..50
+Murder of Crows	Cast	1	CallerSettles	51..118
+Second Wind	Cast	0	CallerSettles	LINE_1
+Second Wind	Cast	1	CallerSettles	LINE_3
+Shifting Sands	Genesis	0	Site Genesis with a Deathrite return	TEXT
+Arid Desert	Genesis	0	AfterInstruction	TEXT
+Red Desert	Genesis	0	AfterInstruction	TEXT
+Remote Desert	Genesis	0	AfterInstruction	TEXT
+Vast Desert	Genesis	0	AfterInstruction	TEXT
+Accursed Desert	Genesis	0	AfterInstruction	TEXT
+Accursed Tower	Genesis	0	AfterInstruction	TEXT
+Shallow Grave	Genesis	0	AfterInstruction	TEXT
+Redbreast Robin	EndOfTurn	0	EndOfTurn	LINE_3
+Hamlet	Static	0	BeforePayment	TEXT
+House Arn Bannerman	Static	0	Ongoing	TEXT
+Wicked Witch	Static	0	Ongoing	LINE_3
+Pied Piper of Hameln	Static	0	Ongoing	TEXT
+Bound Spirit	Static	0	Ongoing	TEXT
+Eerie Coral	Static	0	Ongoing	TEXT
+Plate of the Whale	Static	0	Ongoing	0..47
+Plate of the Whale	Static	1	Spell or Trap projectile after modifications and before damage	48..138
+Shrink	Cast	0	AfterInstruction	TEXT
+Overpower	Cast	0	AfterChoice	TEXT
+Warp Spasm	Cast	0	Ongoing	0..42
+Warp Spasm	Kill	0	DeathWave	44..96
+Warp Spasm	EndOfTurn	0	EndOfTurn	97..129
+King of the Realm	Static	0	Ongoing	LINE_1
+King of the Realm	Static	1	Ongoing	LINE_3
+Mountain Giant	Static	0	Placement	TEXT
+The Void	Static	0	Ongoing	TEXT
+Pollimorph	Cast	0	AfterChoice	TEXT
+Selfsame Simulacrum	Summon	0	BeforeEntry	TEXT
+Island Leviathan	Activated	0	Main	TEXT
+Horns of Behemoth	Activated	0	Main	TEXT
+Deathspeaker	Static	0	Cast	LINE_3
+Ghostfire	Cast	0	AfterChoice	LINE_1
+Ghostfire	Cast	1	AfterChoice	LINE_3
+Morgana le Fay	Genesis	0	Genesis	LINE_3
+Char Omphalos	EndOfTurn	0	EndOfTurn	LINE_3
+Mephistopheles	Cast	0	Cast	LINE_1
+Mephistopheles	Activated	0	Main	LINE_3
+Order of the White Wing	Static	0	BeforeEntry	LINE_3
+Raise Dead	Cast	0	AfterChoice	TEXT
+Mesmerism	Cast	0	AfterInstruction	TEXT
+Land Deed	Static	0	Ongoing	TEXT
+Returned King	Static	0	Ongoing	LINE_1
+Returned King	Static	1	Ongoing	LINE_3
+Sisters of Silence	Static	0	Ongoing	TEXT
+Tabula Rasa	Cast	0	Cast	LINE_1
+Tabula Rasa	Static	0	Ongoing	LINE_3
+Golden Dawn	Cast	0	Cast	0..138
+Golden Dawn	Cast	1	AfterGenesis	139..183
+Crown of the Victor	Static	0	Ongoing	TEXT
+Iron Maiden	DrawTrigger	0	DrawTrigger	TEXT
+Corruptor	Static	0	Ongoing	LINE_3
+Watchtower	Static	0	Ongoing	TEXT
+Sky Baron	Static	0	Ongoing	LINE_3
+Wings of Invention	Static	0	Ongoing	TEXT
+Scent Hounds	Static	0	Ongoing	TEXT
+Hounds of Ondaros	Static	0	Ongoing	LINE_3
+Blink	Cast	0	AfterInstruction	0..46
+Blink	Cast	1	AfterInstruction	47..59
+Bury	Cast	0	AfterInstruction	TEXT
+Call of the Sea	Cast	0	AfterGroup	0..54
+Call of the Sea	Cast	1	AfterGroup	55..87
+Cave-In	Cast	0	AfterGroup	TEXT
+Drown	Cast	0	AfterInstruction	TEXT
+Stormy Seas	Cast	0	AfterGroup	TEXT
+The Flood	Cast	0	AfterInstruction	0..52
+The Flood	Cast	1	AfterGroup	53..104
+Wave of Eviction	Cast	0	AfterGroup	TEXT
+Windblast	Cast	0	AfterGroup	TEXT
+Wrath of the Sea	Cast	0	AfterInstruction	0..54
+Wrath of the Sea	Cast	1	AfterGroup	55..104
+Black Cat	Replacement	0	BeforeDeathMarking	LINE_1
+Black Cat	Replacement	1	BeforeRandomSample	LINE_3
+Pith Imp	Genesis	0	BeforeArrival	LINE_3
+Root Spider	Static	0	Continuous	LINE_3
+Sir Kay	Attack	0	BeforeDefend	TEXT
+Wills-o'-the-Wisp	AttackResponse	0	BeforeDefend	LINE_3
+Awakened Mummies	Summon	0	BeforeEntry	0..40
+Awakened Mummies	Trigger	0	AfterArrival	41..118
+Hearkening Kraken	Cast	0	BeforePayment	LINE_3
+The Hexham Haunts	Cast	0	BeforePayment	LINE_3
+Captain Baldassare	Attack	0	BeforeDefend	0..109
+Apprentice Wizard	Genesis	0	AfterEntryOrdering	24..37
+Court Jester	EndOfTurn	0	EndOfTurn	TEXT
+Old Salt Anchorman	Static	0	BeforeMovement	TEXT
+Vaults of Zul	Trigger	0	At movement stop before continuation	TEXT
+Perilous Bridge	Static	0	Before each traversal	TEXT
+Boneyard	Genesis	0	Collect choices before entry and Genesis	TEXT
+Floodplain	Activated	0	Main phase until end of turn	TEXT
+Sinkhole	Activated	0	Sacrifice before destruction and settle deaths	TEXT
+Elder Ruins	Activated	0	Sacrifice before collection cast	TEXT
+Bottomless Pit	Trigger	0	At site entry before movement continues	TEXT
+Rift Valley	Ability	0	During site placement before entry triggers	TEXT
+Cursed Land	Trigger	0	After placement and ongoing effects	TEXT
+Boulevard of Bones	Trigger	0	After placement and ongoing effects	TEXT
+Vindictive Nation	Trigger	0	Site modification, shift, or destruction	TEXT
+Smokestacks of Gnaak	Static	0	Ongoing before site triggers	TEXT
+Fields of Phyxis	Static	0	Ongoing before site triggers	TEXT
+Chains of Prometheus	DrawTrigger	0	DrawTrigger	TEXT
+Kythera Mechanism	Static	0	RandomResolution	TEXT
+Persecutor	Activated	0	Main	LINE_3
+Lucky Charm	Static	0	RandomResolution	TEXT
+Amulet of Niniane	Static	0	Ongoing	TEXT
+Druid	Activated	0	AfterSitePlayOrDraw	LINE_1
+Harbinger	Setup	0	Setup	30..71
+Harbinger	Static	0	BeforePayment	72..145
+Ironclad	Static	0	BeforeDamage	LINE_3
+Atlantean Fate	Static	0	Ongoing	LINE_1
+Atlantean Fate	Genesis	0	Genesis	LINE_3
+Spellslinger	Setup	0	Setup	LINE_1
+Pathfinder	Setup	0	Setup	39..66
+Pathfinder	Activated	0	Main	LINE_3
+Enchantress	SpellCast	0	After targets and payment	LINE_3
+Magellan Globe	Static	0	State based settlement	TEXT
+Fail-not Bow	Static	0	BeforeActivation	TEXT
+Vantage Hills	Static	0	BeforeActivation	TEXT
+Truesight Crossbow	Static	0	BeforeActivation	0..17
+Truesight Crossbow	Static	1	Target declaration and opposing combat responses	18..48
+Peacemaker Arbalest	Static	0	BeforeActivation	0..17
+Peacemaker Arbalest	Static	1	BeforeDamagePrevention	18..182
+Kite Archer	Static	0	BeforeActivation	LINE_1
+Kite Archer	AfterRangedStrike	0	After a ranged strike and its Deathrites	LINE_3
+Lance	Static	0	FirstStrike	TEXT
+Whirlwind	Cast	0	BeforePayment	0..37
+Whirlwind	Cast	1	AfterGroup	38..130
+Briar Patch	SiteMovement	0	AfterEachCrossing	TEXT
+Dodge Roll	AttackResponse	0	BeforeDefend	LINE_1
+Dodge Roll	AttackResponse	1	BeforeDefend	LINE_3
+Wedding Hall	Static	0	Mana calculation	0..16
+Wedding Hall	StartTrigger	0	Start trigger before mandatory draw	18..76
+Cloud City	Activation	0	Once during the controller’s main phase	TEXT
+Headless Haunt	StartTrigger	0	Start-trigger resolution	LINE_3
+Hauntless Head	StartTrigger	0	Start-trigger resolution	LINE_3
+Ribble Boggart	StartTrigger	0	Start-trigger resolution until end-turn expiry	TEXT
+Tooth Faeries	StartTrigger	0	Declare the target with trigger order, then recheck it on resolution	LINE_3
+Atlas Wanderers	Genesis	0	Genesis with suspended original arrival	TEXT
+Displace	Cast	0	Destination and any facing choice after paying for the spell	TEXT
+Cage of Sidrak	Genesis	0	Artifact Genesis and persistent prison until release	TEXT
+Doomsday Device	Enter	0	AsItEnters	0..49
+Doomsday Device	EndOfTurn	0	EndOfTurn	50..103
+Doomsday Device	EndOfTurn	1	AfterCounterRemoval	=When the last is removed, it detonates! Deals damage to each unit at affected locations:
+Sensu of the Fang	Static	0	Ongoing	TEXT
+Mandrake Jars	Static	0	Ongoing	TEXT
+Hand of Glory	Static	0	Ongoing	TEXT
+Sturmgeist	SpellCast	0	After paying for Magic or Dodge Roll and before resolution	LINE_3
+Swap	Cast	0	Face each teleported Sentinel Trap before the simultaneous relocation and subsequent arrivals	TEXT
+Spike Trap	Trap	0	After paying the Trap cost	TEXT
+Sulfur Vents	Trap	0	After paying the Trap cost	TEXT
+Supervolcano	Trap	0	After paying the Trap cost	TEXT
+Icicle Dome	Trap	0	After paying the Trap cost and revealing the site	TEXT
+Combusting Busts	Trap	0	After paying the Trap cost and revealing the site	TEXT
+Deep Snow	Trap	0	After paying the Trap cost and revealing the site	TEXT
+Springstem Meadow	Trap	0	After paying the Trap cost and revealing the site	TEXT
+Landslide	Trap	0	After paying the Trap cost and revealing the site	TEXT
+Shellycoat	Static	0	BeforeWard	LINE_3
+Rimland Nomads	Static	0	BeforeWard	LINE_3
+Volcanic Eruption	Trap	0	After paying the Trap cost, through each impact and its settlement	TEXT
+Avalanche	Trap	0	After revealing the Trap, suspend each crossing as needed and expire at the controller’s next turn	TEXT
+Bouldermaw	Trap	0	Pay Trap mana and any accepted Bureau fee before revealing and rolling	TEXT
+Rolling Boulder	Activated	0	Move within the region; batch damage to distinct non-pusher units at traversed locations	TEXT
+Excalibur	Static	0	Ongoing	0..47
+Excalibur	Static	1	BeforeWard	48..102
+Lava Salamander	Static	0	BeforeWard	LINE_3
+Ignis Rex	Static	0	BeforeWard	10..31
+Trapper's Rest	Genesis	0	Reduce the Trap cost by one, retain any separate Bureau fee, and wait through effect settlement	TEXT
+Terraform	Cast	0	Each replacement waits for site play and Genesis before advancing	TEXT
+Ring of Morrigan	SpellCast	0	During spell declaration, then resolve in controller priority before the paid spell	="Bearer has ""Whenever this unit casts a spell, they may deal 1 damage to target nearby unit to have you gain 1 life."""
+Death Knight	Static	0	Ongoing	TEXT
+Fallen Angel	Static	0	Ongoing	LINE_1
+Fallen Angel	Static	1	Ongoing	LINE_3
+Mayor of Milborne	Static	0	Ongoing	TEXT
+Tragedy Worrywart	Static	0	DamageEvent	TEXT
+Shield Maidens	Static	0	DamageEvent	TEXT
+Tufted Turtles	Static	0	DamageEvent	TEXT
+Autumn River	Genesis	0	Site-entry Genesis or Fenvale Muse’s reaction before the paid spell	TEXT
+Spring River	Genesis	0	Site-entry Genesis or Fenvale Muse’s reaction before the paid spell	TEXT
+Summer River	Genesis	0	Site-entry Genesis or Fenvale Muse’s reaction before the paid spell	TEXT
+Winter River	Genesis	0	Site-entry Genesis or Fenvale Muse’s reaction before the paid spell	TEXT
+Fenvale Muse	SpellCast	0	After any higher-priority reactions and before the paid spell	LINE_3
+Archimago	Activated	1	Banish on commitment. Apply normal payment and casting reactions to the copy.	LINE_3
+Horn of Caerleon	Static	0	Ongoing	TEXT
+Rebecks	Static	0	Ongoing	TEXT
+The Wild Hunt	Static	0	Ongoing	LINE_1
+The Wild Hunt	Static	1	Ongoing	LINE_3
+Pebbled Paths	Static	0	Ongoing	TEXT
+Replication	Cast	0	Choose source and placement after cast reactions, then run artifact entry and settle	TEXT
+Grey Wolves	Static	0	Ongoing	LINE_3
+Moonsong Talagelum	Static	0	Ongoing	LINE_1
+Moonsong Talagelum	Static	1	Ongoing	LINE_3
+Relentless Crowd	Static	0	Ongoing	LINE_3
+Search Party	Static	0	Ongoing	TEXT
+Chaoswish	Cast	0	Respond to the sample using the shared casting and reaction paths, then offer the next player a copy	TEXT
+Anui Undine	Static	0	Ongoing	LINE_1
+Anui Undine	Static	1	Ongoing	LINE_3
+Myrmidons	Static	0	Ongoing	LINE_1
+Myrmidons	Static	1	Ongoing	LINE_3
+Talamh Dreig	Static	0	Ongoing	LINE_3
+Avatar of Earth	Static	0	Ongoing	LINE_3
+Philosopher's Stone	Static	0	Subtract one per active Stone after the variable cost and surcharges	TEXT
+Earthquake	Cast	0	AfterInstruction	0..91
+Earthquake	Cast	1	AfterInstruction	92..145
+Aaj-kegon Ghost Crabs	Static	0	Ongoing	LINE_1
+Aaj-kegon Ghost Crabs	Static	1	Ongoing	LINE_3
+Angel Ascendant	Static	0	Ongoing	TEXT
+Faith Incarnate	Static	0	Ongoing	TEXT
+Valor	AttackResponse	0	After defense arrivals and before the fight	0..56
+Valor	AttackResponse	1	Resolve after paid cast reactions and before either strike tier	57..91
+Leyline Henge	Genesis	0	CallerSettles	TEXT
+Primordial Spring	Genesis	0	CallerSettles	TEXT
+Stargazer	Genesis	0	CallerSettles	TEXT
+The Rack	Strike	0	AfterStrike	0..103
+The Rack	Strike	1	AfterStrike	104..156
+Smite	Cast	0	BeforePayment	LINE_1
+Smite	Cast	1	AfterInstruction	26..55
+Smite	Cast	2	AfterInstruction	56..88
+Call to War	Cast	0	CallerSettles	TEXT
+Highland Princess	Genesis	0	CallerSettles	TEXT
+Haystack	Static	0	Ongoing	TEXT
+Observatory	Genesis	0	CallerSettles	TEXT
+Crossroads	Genesis	0	CallerSettles	TEXT
+Kelp Cavern	Genesis	0	CallerSettles	TEXT
+Beast of Burden	Carry	0	AfterRelocation	TEXT
+Minor Explosion	Cast	0	AfterGroup	TEXT
+Sir Priamus	Static	0	CommitDamage	LINE_3
+Drums of Doom	Static	0	CommitDamage	TEXT
+De Vermis Mysteriis	Static	0	BeforePayment	TEXT
+Fireball	Cast	0	AfterInstruction	0..19
+Fireball	Cast	1	AfterGroup	20..194
+War Horse	Carry	0	AfterRelocation	8..26
+Fine Courser	Carry	0	AfterRelocation	LINE_3
+Cradle of Etherrum	Static	0	Observation	LINE_1
+Cradle of Etherrum	Static	1	BeforePayment	LINE_3
+Druid	Activated	1	AfterGroup	LINE_3
+Druid	Static	0	AfterInstruction	="Nearby allied sites have ""Whenever an enemy enters here, it takes 1 damage."""
+Goswhit Helmet	Static	0	BeforeDamage	TEXT
+Askelon Phoenix	Static	0	BeforePrevention	LINE_3
+Orb of Ba'al Berith	Trigger	0	BeforeOriginalCastResolves	TEXT
+Alabaster Box	Death	0	AfterGroup	TEXT
+Angel's Egg	EndOfTurn	0	AfterInstruction	TEXT
+Devil's Egg	EndOfTurn	0	AfterInstruction	TEXT
+Captain Baldassare	Attack	1	AfterInstruction	110..192
+Sea Raider	Kill	0	AfterGroup	0..92
+Sea Raider	Kill	1	AfterInstruction	93..152
+Bruin	Static	0	BeforePrevention	TEXT
+Sir Gawain	Static	0	BeforePrevention	0..50
+Goat for Azazel	Static	0	BeforePrevention	TEXT
+Royal Bodyguard	Static	0	BeforePrevention	TEXT
+Sir Gawain	Death	0	DeathWave	51..102
+All-terrain Vestments	Static	0	Ongoing	TEXT
+Enduring Faith	Cast	0	AfterInstruction	0..22
+Enduring Faith	Cast	1	BeforeWard	23..91
+River of Flame	Static	0	BeforePayment	TEXT
+Belfry	EndOfTurn	0	AfterInstruction	TEXT
+Silver Valkyries	EndOfTurn	0	AfterInstruction	LINE_3
+Malakhim	EndOfTurn	0	AfterInstruction	LINE_3
+Sir Gaheris	EndOfTurn	0	AfterInstruction	LINE_3
+Unland Eel	Trigger	0	AfterRelocation	LINE_3
+Adtonitum	Trigger	0	AfterRelocation	LINE_3
+Sly Fox	EndOfTurn	0	AfterInstruction	TEXT
+Survivors of Serava	EndOfTurn	0	AfterInstruction	TEXT
+Vanishment	Cast	0	AfterInstruction	0..32
+Vanishment	Cast	1	AfterInstruction	33..46
+Maelström	Trigger	0	AfterGroup	TEXT
+Black Obelisk	StartOfTurn	0	AfterInstruction	TEXT
+Nadir Seed	EndOfTurn	0	AfterInstruction	TEXT
+Blade of Thorns	Static	0	Ongoing	0..19
+Blade of Thorns	Static	1	Ongoing	21..50
+Blade of Thorns	EndOfTurn	0	AfterInstruction	51..108
+Poisonous Dagger	Static	0	Ongoing	TEXT
+Mimic	Summon	0	AsItEnters	TEXT
+Bleeding Skull	Death	0	AfterGroup	TEXT
+Purgatory	Death	0	AfterGroup	TEXT
+Bladderblimp	Deathrite	0	AfterGroup	LINE_3
+Kettletop Leprechaun	Deathrite	0	Deathrite	TEXT
+Thunderstorm	Trigger	0	EndTrigger	LINE_1
+Thunderstorm	Trigger	1	EndTrigger	LINE_3
+Entangle Terrain	Static	0	Ongoing	0..64
+Entangle Terrain	Trigger	0	EndTrigger	65..87
+Silence	Static	0	Ability-removing layer in timestamp order.	TEXT
+Detonate	Cast	0	Destruction	0..48
+Detonate	Cast	1	Damage	49..108
+Invasion	Trigger	0	EndOfTurn	=At the end of your turn, summon a Foot Soldier token to each affected enemy site with no units.
+Invasion	Trigger	1	EndOfTurn	96..118
+Land Surveyor	Genesis	0	Genesis	TEXT
+Falling Star	Trigger	0	ControllerEnd	0..22
+Falling Star	Trigger	1	ControllerEnd	23..105
+Falling Star	Trigger	2	AfterGenesis	106..148
+Immolation	Cast	0	AfterInstruction	TEXT
+Trial by Fire	Cast	0	CastDeclaration	LINE_1
+Trial by Fire	Cast	1	AfterInstruction	LINE_3
+Rain of Arrows	Cast	0	AfterGroup	TEXT
+Corruptor Freak	EndOfTurn	0	EndOfTurn	TEXT
+Desecrator Kite	EndOfTurn	0	EndOfTurn	LINE_3
+Grief Larvae	EndOfTurn	0	EndOfTurn	LINE_3
+Infernal Legion	EndOfTurn	0	EndOfTurn	TEXT
+Blizzard	Static	0	AttackOrIntercept	LINE_1
+Blizzard	Trigger	0	StartOfTurn	LINE_3
+Sandstorm	Static	0	AttackOrIntercept	LINE_1
+Sandstorm	Trigger	0	StartOfTurn	LINE_3
+Animist	Static	0	CastDeclaration	LINE_3
+Town	Static	0	CastDeclaration	TEXT
+Major City	Static	0	CastDeclaration	TEXT
+Camelot	Static	0	CastDeclaration	TEXT
+Dragonlord's Lair	Static	0	CastDeclaration	TEXT
+Pond	Genesis	0	CastDeclaration	TEXT
+Den of Evil	Genesis	0	CastDeclaration	TEXT
+Caelestis	Activated	0	CastDeclaration	LINE_3
+Blood Ravens	Static	0	AfterStrikeDamage	LINE_3
+Daperyll Vampire	Static	0	AfterStrikeDamage	LINE_3
+Renatus Trueblood	Static	0	AfterStrikeDamage	LINE_3
+Sir Galahad	Static	0	AfterStrikeDamage	LINE_1
+Vampire Bats	Static	0	AfterStrikeDamage	LINE_3
+Thumb Screws	CastReaction	0	CastReaction	TEXT
+Avatar of Water	Activated	0	AfterFloodSettlement	LINE_3
+Sylvan Splendor	CastReaction	0	CastReaction	0..70
+Sylvan Splendor	Trigger	0	UndefendedSiteStrike	71..123
+Plumed Pegasus	Keyword	0	SiteArrival	TEXT
+Wyvern	Keyword	0	SiteArrival	TEXT
+Highland Clansmen	Keyword	0	AfterSummon	TEXT
+Petrosian Cavalry	Keyword	0	AfterSummon	TEXT
+Wild Fanatic	Keyword	0	AfterSummon	TEXT
+Cave Trolls	Keyword	0	CastDeclaration	TEXT
+Coral-Reef Kelpie	Keyword	0	CastDeclaration	TEXT
+Spectral Stalker	Keyword	0	CastDeclaration	TEXT
+Sir Galahad	Static	1	BeforeDamage	LINE_3
+Sirian Templar	Static	0	BeforeDamage	TEXT
+Sling Pixies	Static	0	BeforeDamage	LINE_3
+The Faerie Queene	Static	0	BeforeDamage	LINE_3
+Fourberie Knot	Static	0	BeforeDamage	TEXT
+Yourke Crossbowmen	Static	0	BeforeDamage	LINE_3
+Saint of Redemption	Static	0	EffectiveCharacteristics	6..23
+Mobbed Court	CastReaction	0	AfterCastDeclaration	TEXT
+Common Village	Genesis	0	SiteGenesis	TEXT
+Humble Village	Genesis	0	SiteGenesis	TEXT
+Rustic Village	Genesis	0	SiteGenesis	TEXT
+Simple Village	Genesis	0	SiteGenesis	TEXT
+Open Grave	Genesis	0	SiteGenesis	TEXT
+Open Mausoleum	Genesis	0	SiteGenesis	TEXT
+Croaking Swamp	Genesis	0	SiteGenesis	TEXT
+Forge	Genesis	0	SiteGenesis	TEXT
+Book of Blessings	CastReaction	0	CastReaction or AcceptedResolutionChoice	TEXT
+Panorama Manticore	EndOfTurn	0	EndOfTurn	LINE_3
+Pendragon Banner	Static	0	EffectivePower	TEXT
+Torch and Pitchfork	Static	0	EffectivePower	="Ordinary bearer has ""Nearby Ordinary allies have +1 power."""
+Desecrated Ground	Static	0	EffectivePower	TEXT
+Wizard's Den	Genesis	0	SiteGenesis	0..25
+Wizard's Den	Trigger	0	UndefendedSiteStrike	26..88
+Spire Lich	Static	0	EffectivePower	TEXT
+Overbearing Bailiff	Static	0	EffectivePower	TEXT
+Vanguard Knights	Static	0	EffectivePower	TEXT
+Noxious Corpse	Keyword	0	StrikeDamage	TEXT
+Plague Rat	Keyword	0	StrikeDamage	TEXT
+Sirocco Scorpions	Keyword	0	StrikeDamage	TEXT
+Belmotte Longbowmen	Keyword	0	RangedStrike	TEXT
+Sherwood Huntress	Keyword	0	RangedStrike	TEXT
+Hunting Party	Static	0	OngoingEffects	LINE_3
+Sir Bors the Younger	Static	0	OngoingEffects	LINE_3
+Master Tracker	Static	0	OngoingEffects	TEXT
+Order of the Pale Worm	Static	0	OngoingEffects	TEXT
+Dame Britomart	Replacement	0	BeforeUndefendedSiteStrike	LINE_3
+Lavamancer	Activate	0	MainActivation	LINE_3
+Hunter's Lodge	Genesis	0	SiteGenesis	TEXT
+Brocéliande	Genesis	0	SiteGenesis	0..33
+Brocéliande	Genesis	1	SiteGenesis	34..53
+Brocéliande	Genesis	2	SiteGenesis	54..81
+Treetop Hideout	Genesis	0	GenesisChoice	TEXT
+Swindler Troupe	Genesis	0	GenesisChoice	TEXT
+Rite of Eruption	Cast	0	CastPlacement	0..25
+Rite of Eruption	StartOfTurn	0	StartOfTurn	26..229
+Gilded Aegis	DeathPrevented	0	DeathWave	TEXT
+Assorted Animals	Cast	0	AfterInstruction	TEXT
+Magician	Static	0	SetupAndDraw	LINE_1
+Magician	Activated	0	Main	LINE_3
+Animist	Activated	0	MainPhase	LINE_1
+Archimago	Activated	0	MainPhase	LINE_1
+Avatar of Earth	Activated	0	MainPhase	LINE_1
+Avatar of Water	Activated	1	MainPhase	LINE_1
+Corruptor	Activated	0	MainPhase	LINE_1
+Deathspeaker	Activated	0	MainPhase	LINE_1
+Druid	Activated	2	MainPhase	0..28
+Enchantress	Activated	0	MainPhase	LINE_1
+Harbinger	Activated	0	MainPhase	LINE_1
+Ironclad	Activated	0	MainPhase	LINE_1
+Lavamancer	Activated	0	MainPhase	LINE_1
+Persecutor	Activated	1	MainPhase	LINE_1
+Seer	Activated	0	MainPhase	LINE_1
+Spellslinger	Activated	0	MainPhase	LINE_3
+Adtonitum	Keyword	0	Continuous	0..8
+Adtonitum	Keyword	1	Continuous	10..21
+Apprentice Wizard	Keyword	0	Continuous	LINE_1
+Askelon Phoenix	Keyword	0	Continuous	LINE_1
+Bladderblimp	Keyword	0	Continuous	LINE_1
+Blood Ravens	Keyword	0	Continuous	LINE_1
+Caelestis	Keyword	0	Continuous	0..8
+Caelestis	Keyword	1	Continuous	10..18
+Char Omphalos	Keyword	0	Continuous	LINE_1
+Dame Britomart	Keyword	0	AfterInstruction	LINE_1
+Daperyll Vampire	Keyword	0	Continuous	LINE_1
+Desecrator Kite	Keyword	0	Continuous	LINE_1
+Fenvale Muse	Keyword	0	Continuous	LINE_1
+Fine Courser	Keyword	0	Continuous	0..6
+Fine Courser	Keyword	1	Continuous	8..19
+Grief Larvae	Keyword	0	Continuous	LINE_1
+Hauntless Head	Keyword	0	Continuous	0..11
+Hauntless Head	Keyword	1	Continuous	13..21
+Headless Haunt	Keyword	0	Continuous	LINE_1
+Hearkening Kraken	Keyword	0	Continuous	LINE_1
+Hounds of Ondaros	Keyword	0	Continuous	0..8
+Hounds of Ondaros	Keyword	1	Continuous	10..19
+Hounds of Ondaros	Keyword	2	Continuous	21..29
+Hounds of Ondaros	Keyword	3	Continuous	31..39
+Hunting Party	Keyword	0	AfterInstruction	LINE_1
+Ignis Rex	Keyword	0	Continuous	0..8
+Lava Salamander	Keyword	0	Continuous	LINE_1
+Malakhim	Keyword	0	Continuous	0..8
+Malakhim	Keyword	1	Continuous	10..14
+Morgana le Fay	Keyword	0	Continuous	0..11
+Morgana le Fay	Keyword	1	Continuous	13..20
+Order of the White Wing	Keyword	0	Continuous	LINE_1
+Panorama Manticore	Keyword	0	Continuous	0..8
+Panorama Manticore	Keyword	1	Continuous	10..16
+Pith Imp	Keyword	0	Continuous	LINE_1
+Redbreast Robin	Keyword	0	Continuous	LINE_1
+Renatus Trueblood	Keyword	0	Continuous	LINE_1
+Rimland Nomads	Keyword	0	Continuous	LINE_1
+Root Spider	Keyword	0	Continuous	LINE_1
+Saint of Redemption	Keyword	0	Continuous	LINE_1
+Salmon of Knowledge	Keyword	0	Continuous	0..8
+Salmon of Knowledge	Keyword	1	Continuous	10..20
+Shellycoat	Keyword	0	Continuous	LINE_1
+Silver Valkyries	Keyword	0	Continuous	LINE_1
+Sir Bors the Younger	Keyword	0	AfterInstruction	LINE_1
+Sir Gaheris	Keyword	0	AfterInstruction	LINE_1
+Sir Priamus	Keyword	0	AfterInstruction	0..5
+Sir Priamus	Keyword	1	Continuous	7..13
+Sky Baron	Keyword	0	Continuous	LINE_1
+Sling Pixies	Keyword	0	Continuous	0..8
+Sling Pixies	Keyword	1	AfterInstruction	10..16
+Sturmgeist	Keyword	0	Continuous	LINE_1
+The Faerie Queene	Keyword	0	Continuous	0..8
+The Faerie Queene	Keyword	1	Continuous	10..21
+The Hexham Haunts	Keyword	0	Continuous	0..8
+The Hexham Haunts	Keyword	1	Continuous	10..19
+Tooth Faeries	Keyword	0	Continuous	LINE_1
+Unland Eel	Keyword	0	Continuous	LINE_1
+Vampire Bats	Keyword	0	Continuous	LINE_1
+War Horse	Keyword	0	Continuous	0..6
+Wicked Witch	Keyword	0	Continuous	LINE_1
+Wills-o'-the-Wisp	Keyword	0	Continuous	LINE_1
+Yourke Crossbowmen	Keyword	0	AfterInstruction	LINE_1
+Talamh Dreig	Static	1	Continuous	LINE_1
+Band of Thieves	Keyword	0	Continuous	TEXT
+Barging Barghest	Keyword	0	Continuous	0..11
+Barging Barghest	Keyword	1	Continuous	13..21
+Blue Knight	Keyword	0	AfterInstruction	TEXT
+Broomstick Witch	Keyword	0	Continuous	0..8
+Broomstick Witch	Keyword	1	Continuous	10..21
+Cloud Spirit	Keyword	0	Continuous	0..8
+Cloud Spirit	Keyword	1	Continuous	10..21
+Croll Morlocks	Keyword	0	Continuous	0..9
+Croll Morlocks	Keyword	1	Continuous	11..19
+Dead of Night Demon	Keyword	0	Continuous	TEXT
+Dirium Fomorians	Keyword	0	Continuous	0..9
+Dirium Fomorians	Keyword	1	Continuous	11..19
+Frog	Keyword	0	Continuous	TEXT
+Gibbous Nightgaunts	Keyword	0	Continuous	0..8
+Gibbous Nightgaunts	Keyword	1	Continuous	10..18
+Gyre Hippogriffs	Keyword	0	Continuous	0..8
+Gyre Hippogriffs	Keyword	1	Continuous	10..16
+Lake Afanc	Keyword	0	Continuous	0..6
+Lake Afanc	Keyword	1	Continuous	8..16
+Midnight Rogue	Keyword	0	AfterInstruction	0..6
+Midnight Rogue	Keyword	1	Continuous	8..15
+Muck Lampreys	Keyword	0	Continuous	0..9
+Muck Lampreys	Keyword	1	Continuous	11..19
+Muirid Fomorians	Keyword	0	Continuous	0..9
+Muirid Fomorians	Keyword	1	Continuous	11..19
+Nommo Monitor	Keyword	0	Continuous	0..8
+Nommo Monitor	Keyword	1	Continuous	10..18
+Palliburrie Bats	Keyword	0	Continuous	0..8
+Palliburrie Bats	Keyword	1	Continuous	10..19
+Pit Vipers	Keyword	0	Continuous	0..9
+Pit Vipers	Keyword	1	Continuous	11..17
+Porcupine Pufferfish	Keyword	0	Continuous	0..6
+Porcupine Pufferfish	Keyword	1	Continuous	8..16
+Purple Knight	Keyword	0	AfterInstruction	TEXT
+Ravenous Werewolf	Keyword	0	Continuous	0..6
+Ravenous Werewolf	Keyword	1	Continuous	8..19
+Reckless Squire	Keyword	0	Continuous	0..6
+Reckless Squire	Keyword	1	AfterInstruction	8..13
+Sea Witch	Keyword	0	Continuous	0..11
+Sea Witch	Keyword	1	Continuous	13..21
+Shoggoth	Keyword	0	Continuous	0..8
+Shoggoth	Keyword	1	Continuous	10..18
+Snallygaster	Keyword	0	Continuous	TEXT
+Snapjaw Raptor	Keyword	0	Continuous	0..6
+Snapjaw Raptor	Keyword	1	Continuous	8..15
+Swan Maidens	Keyword	0	Continuous	0..8
+Swan Maidens	Keyword	1	Continuous	10..18
+Thankless Squire	Keyword	0	Continuous	21..29
+Verdant Knight	Keyword	0	AfterInstruction	TEXT
+Weightless Squire	Keyword	0	Continuous	0..8
+Weightless Squire	Keyword	1	AfterInstruction	10..15
+Yellow Knight	Keyword	0	AfterInstruction	TEXT
+Thankless Squire	Keyword	1	Entry	0..19
+Abundance	Static	0	Continuous	TEXT
+Amethyst Core	Static	0	Continuous	TEXT
+Aquamarine Core	Static	0	Continuous	TEXT
+Onyx Core	Static	0	Continuous	TEXT
+Ruby Core	Static	0	Continuous	TEXT
+Älvalinne Dryads	Static	0	Continuous	TEXT
+Begone!	Cast	0	AfterInstruction	TEXT
+Chart	Cast	0	AfterInstruction	TEXT
+Tithe	Cast	0	AfterInstruction	TEXT
+Research	Cast	0	AfterInstruction	TEXT
+Grain Sparrow	Keyword	0	Continuous	LINE_1
+Grain Sparrow	Genesis	0	AfterInstruction	LINE_3
+Grandmaster Wizard	Keyword	0	Continuous	LINE_1
+Grandmaster Wizard	Genesis	0	AfterInstruction	LINE_2
+Great Old One	Keyword	0	Continuous	LINE_1
+Great Old One	Genesis	0	AfterInstruction	LINE_3
+Greater Blood Demon	Genesis	0	AfterInstruction	TEXT
+Lesser Blood Demon	Genesis	0	AfterInstruction	TEXT
+Muddy Pigs	Deathrite	0	AfterInstruction	TEXT
+Màzuj Ifrit	Keyword	0	Continuous	LINE_1
+Màzuj Ifrit	StartTrigger	0	AfterInstruction	LINE_3
+Orm Infestor	Keyword	0	Continuous	LINE_1
+Orm Infestor	EndOfTurn	0	AfterInstruction	LINE_3
+Elementalist	Static	0	Continuous	LINE_3
+Ether Core	Static	0	Continuous	TEXT
+Blightstone	Static	0	Continuous	TEXT
+Archangel Samael	Genesis	0	AfterInstruction	LINE_3
+Cemetery Rats	Genesis	0	AfterInstruction	LINE_3
+Deep-Sea Mermaids	Genesis	0	AfterInstruction	LINE_3
+Wraetannis Titan	Genesis	0	AfterInstruction	TEXT
+Noisome Twosome	Deathrite	0	AfterInstruction	TEXT
+Conqueror Worm	EndOfTurn	0	AfterInstruction	TEXT
+Gneissgnath Gnomes	EndOfTurn	0	AfterInstruction	LINE_3
+Ancient Dragon	Ability	0	AfterGroup	LINE_3
+Vikings	Ability	0	AfterGroup	TEXT
+Midland Army	Ability	0	AfterGroup	LINE_1
+Midland Army	Deathrite	0	AfterInstruction	LINE_3
+Draconian Bonekite	Ability	0	AfterGroup	LINE_3
+Field Laborers	Ability	0	AfterInstruction	TEXT
+Diluvian Kraken	Ability	0	AfterInstruction	LINE_3
+Doctor Demetrius	Ability	0	AfterInstruction	TEXT
+Cranky Overseer	Ability	0	AfterInstruction	TEXT
+Golgor	Ability	0	AfterInstruction	TEXT
+Swealand Longship	Ability	0	AfterInstruction	TEXT
+Baptize	Cast	0	AfterInstruction	TEXT
+Boil	Cast	0	AfterInstruction	TEXT
+Mortality	Cast	0	AfterInstruction	TEXT
+Exorcism	Cast	0	AfterInstruction	TEXT
+Unravel	Cast	0	AfterInstruction	TEXT
+Extinguish	Cast	0	AfterInstruction	TEXT
+Apply Alkahest	Cast	0	AfterInstruction	TEXT
+Upwelling	Cast	0	AfterInstruction	TEXT
+All Mortals Gone	Cast	0	AfterInstruction	TEXT
+Armageddon	Cast	0	AfterInstruction	TEXT
+Peasant Revolt	Cast	0	AfterInstruction	TEXT
+Deliverance	Cast	0	AfterInstruction	TEXT
+Sjaelström	Cast	0	AfterInstruction	TEXT
+Freeze	Cast	0	AfterInstruction	TEXT
+Frost Nova	Cast	0	AfterInstruction	TEXT
+Sleep	Cast	0	AfterInstruction	TEXT
+Psionic Blast	Cast	0	AfterGroup	TEXT
+Hellfire	Cast	0	AfterGroup	TEXT
+Incinerate	Cast	0	AfterGroup	TEXT
+Lifewish	Cast	0	AfterInstruction	TEXT
+Divine Intervention	Cast	0	AfterInstruction	TEXT
+Occult Ritual	Cast	0	AfterInstruction	TEXT
+King's Council	Cast	0	AfterInstruction	TEXT
+Unlikely Alliance	Cast	0	AfterInstruction	TEXT
+Guards!	Cast	0	AfterInstruction	TEXT
+Raise Militia	Cast	0	AfterInstruction	TEXT
+Landmass	Cast	0	AfterInstruction	TEXT
+Font of Life	Cast	0	AfterInstruction	TEXT
+Witching Hour	Cast	0	AfterInstruction	TEXT
+Cast into Exile	Cast	0	AfterInstruction	TEXT
+Crusade	Static	0	Layer	LINE_1
+Crusade	Static	1	Layer	LINE_3
+Jihad	Static	0	Layer	LINE_1
+Jihad	Static	1	Layer	LINE_3
+Eclipse	Static	0	Layer	LINE_1
+Eclipse	Static	1	Layer	LINE_3
+Summoning Sphere	Static	0	Layer	TEXT
+Man-made Ice Age	Static	0	Layer	TEXT
+A Midsummer Night's Dream	Static	0	Layer	0..69
+A Midsummer Night's Dream	Trigger	1	StateBased	70..106
+Sphere of Animosity	Static	0	Layer	TEXT
+Castle's Ablaze!	Cast	0	Cast	LINE_1
+Castle's Ablaze!	StartOfTurn	1	StartOfTurn	LINE_3
+Hamlet's Ablaze!	Cast	0	Cast	LINE_1
+Hamlet's Ablaze!	StartOfTurn	1	StartOfTurn	LINE_3
+Year of the Blaze	StartOfTurn	0	StartOfTurn	TEXT
+The Great Drowning of Men	StartOfTurn	0	StartOfTurn	TEXT
+Cursed Iron	Static	0	Layer	0..31
+Cursed Iron	EndOfTurn	1	EndOfTurn	32..94
+Caerleon-Upon-Usk	Static	0	Layer	TEXT
+Glastonbury Tor	Static	0	Layer	TEXT
+Tintagel	Static	0	Layer	TEXT
+The Colour Out of Space	Static	0	Layer	TEXT
+Avalon	Static	0	Layer	TEXT
+City of Plenty	Static	0	Layer	TEXT
+Myrrh's Trophy Room	Static	0	Layer	TEXT
+The Empyrean	Static	0	Layer	TEXT
+Scoria	Static	0	Layer	TEXT
+Tundra	Static	0	Layer	TEXT
+Standing Stones	Static	0	Layer	TEXT
+Consecrated Ground	Static	0	Layer	TEXT
+Dome of Osiros	Static	0	Layer	TEXT
+Sea of Ash	Static	0	StateBased	TEXT
+River of Blood	Static	0	Layer	TEXT
+Holy Ground	Genesis	0	Genesis	TEXT
+Pillar of Zeiros	Genesis	0	Genesis	TEXT
+Plague Pits	Genesis	0	Genesis	TEXT
+Donnybrook Inn	Static	0	Cast	TEXT
+Tournament Grounds	Static	0	Cast	TEXT
+Court of Equity	Static	0	Cast	TEXT
+Thin Ice	EndOfTurn	0	EndOfTurn	TEXT
+Defiler Spire	EndOfTurn	0	EndOfTurn	="Sites occupied by Evil have ""At the end of your turn, you lose 1 life."""
+Ash of Effort	Cast	0	AfterInstruction	TEXT
+Attack by Night	Cast	0	AfterInstruction	TEXT
+Betrayal	Cast	0	AfterInstruction	TEXT
+Blasphemy	Cast	0	AfterInstruction	TEXT
+Bless	Cast	0	AfterInstruction	TEXT
+Buried Alive	Cast	0	AfterInstruction	LINE_1
+Buried Alive	Cast	1	AfterInstruction	LINE_3
+Charge	Cast	0	AfterInstruction	TEXT
+Deathwish	Cast	0	AfterInstruction	TEXT
+Degradation	Cast	0	AfterInstruction	TEXT
+Disintegrate	Cast	0	AfterInstruction	TEXT
+Dredge	Cast	0	AfterInstruction	TEXT
+Exhume	Cast	0	AfterInstruction	TEXT
+Fade	Cast	0	AfterInstruction	TEXT
+Fatality	Cast	0	AfterInstruction	TEXT
+Four Fat Frogs	Cast	0	AfterInstruction	TEXT
+Geyser	Cast	0	AfterInstruction	TEXT
+Gift of the Frog	Cast	0	AfterInstruction	TEXT
+Gift of the Serpent	Cast	0	AfterInstruction	TEXT
+Gift of the Wolf	Cast	0	AfterInstruction	TEXT
+Gigantism	Cast	0	AfterInstruction	TEXT
+Grievous Insult	Cast	0	AfterInstruction	TEXT
+Harvest Festival	Cast	0	AfterInstruction	TEXT
+Invigorate	Cast	0	AfterInstruction	TEXT
+Kiss of Death	Cast	0	AfterInstruction	LINE_1
+Kiss of Death	Cast	1	AfterInstruction	LINE_3
+Lash	Cast	0	AfterInstruction	TEXT
+Mad Dash	Cast	0	AfterInstruction	TEXT
+Necropotence	Cast	0	AfterInstruction	TEXT
+Plague of Frogs	Cast	0	AfterInstruction	TEXT
+Power of Flight	Cast	0	AfterInstruction	TEXT
+Powerwish	Cast	0	AfterInstruction	TEXT
+Raze	Cast	0	AfterInstruction	TEXT
+Rescue	Cast	0	AfterInstruction	TEXT
+Satanic Panic	Cast	0	AfterInstruction	TEXT
+Shatter	Cast	0	AfterInstruction	TEXT
+Stone Rain	Cast	0	AfterInstruction	TEXT
+Teleport	Cast	0	AfterInstruction	TEXT
+Undead Ambush	Cast	0	AfterInstruction	TEXT
+Master Necromancer	Genesis	0	AfterInstruction	LINE_3
+Novice Necromancer	Genesis	0	AfterInstruction	LINE_3
+Nightwatchmen	Genesis	0	AfterInstruction	TEXT
+Sacred Scarabs	Deathrite	0	AfterInstruction	LINE_3
+Static Servant	Genesis	0	AfterInstruction	TEXT
+Maiden, Mother, Crone	Genesis	0	AfterInstruction	LINE_1
+Maiden, Mother, Crone	Ability	0	AfterInstruction	LINE_3
+Maiden, Mother, Crone	Deathrite	0	AfterInstruction	LINE_5
+Vril Revenant	Ability	0	AfterInstruction	LINE_3
+Queen Guinevere	Ability	0	AfterInstruction	TEXT
+Willing Tribute	Ability	0	AfterInstruction	TEXT
+Spearmarshal	Ability	0	AfterInstruction	TEXT
+Sir Tom Thumb	Deathrite	0	AfterInstruction	LINE_3
+The Ninth Legion	Static	0	BeforePayment	10..35
+The Ninth Legion	Deathrite	0	AfterInstruction	LINE_3
+Sir Morien	Genesis	0	AfterInstruction	LINE_1
+Sir Morien	Static	0	Continuous	LINE_3
+Sir Ironside	Static	0	Ongoing	TEXT
+Wolpertinger	Static	0	Ongoing	TEXT
+Profane Revenant	Static	0	Ongoing	TEXT
+Revered Revenant	Static	0	Ongoing	TEXT
+Nanurluk	Static	0	Ongoing	TEXT
+The White Death	Static	0	Ongoing	LINE_3
+Saracen Raiders	Static	0	BeforePayment	LINE_3
+Saracen Scout	Static	0	BeforePayment	TEXT
+Weathered Trunks	Static	0	BeforePayment	TEXT
+White Knight	Static	0	BeforePayment	TEXT
+Sawbones	Static	0	Continuous	TEXT
+Tide Naiads	Static	0	Ongoing	LINE_3
+Sir Bedivere	StartOfTurn	0	BeforePhaseDraw	TEXT
+Redcap Powries	EndOfTurn	0	EndOfTurn	LINE_3
+Phantasmal Shade	Trigger	0	AfterInstruction	TEXT
+Rowdy Boys	Trigger	0	AfterInstruction	TEXT
+Holy Warrior	Keyword	0	Continuous	TEXT
+Flaming Skull	Keyword	0	Continuous	TEXT
+Blacksmith Family	Static	0	Continuous	TEXT
+Castle Servants	Static	0	Continuous	TEXT
+Common Cottagers	Static	0	Continuous	TEXT
+Fisherman's Family	Static	0	Continuous	TEXT
+Azuridge Caravan	Static	0	Continuous	TEXT
+Flat Realm Society	Keyword	0	Continuous	LINE_1
+Flat Realm Society	Static	1	Continuous	LINE_3
+Forsaken	Keyword	0	Continuous	LINE_1
+Forsaken	Static	1	Cast	LINE_3
+Lugbog Cat	Static	0	Cast	TEXT
+Dormant Monstrosity	Keyword	0	Continuous	LINE_1
+Dormant Monstrosity	Static	1	Cast	LINE_3
+Dwarven Digging Team	Keyword	0	Continuous	LINE_1
+Dwarven Digging Team	Static	1	Layer	LINE_3
+Death Dealer	Genesis	0	Genesis	TEXT
+Flayer	Genesis	0	Genesis	TEXT
+Crown Prince	Deathrite	0	Deathrite	TEXT
+Ignited	Keyword	0	Continuous	LINE_1
+Ignited	EndOfTurn	1	EndOfTurn	LINE_3
+Draco Corvus	Keyword	0	Continuous	LINE_1
+Draco Corvus	Activated	1	Main	LINE_3
+Coy Nixie	Keyword	0	Continuous	LINE_1
+Coy Nixie	Activated	1	Main	LINE_3
+Bull Demons of Adum	Activated	0	Main	TEXT
+Albespine Pikemen	Static	0	Combat	TEXT
+Dust Devil	Keyword	0	Continuous	LINE_1
+Dust Devil	Static	1	Combat	LINE_3
+Black Knight	Static	0	BeforePayment	TEXT
+Bluecap Knockers	Keyword	0	Continuous	LINE_1
+Bluecap Knockers	Static	1	Continuous	LINE_3
+Boudicca	Static	0	Combat	TEXT
+Crawler	Static	0	Projectile	TEXT
+Crawling Congregation	Static	0	Projectile	TEXT
+Dalcean Phalanx	Static	0	Movement	TEXT
+East-West Dragon	Keyword	0	Continuous	LINE_1
+East-West Dragon	Static	1	Movement	LINE_3
+Drowned	Keyword	0	Continuous	LINE_1
+Drowned	Static	1	Cast	LINE_2
+Entombed	Keyword	0	Continuous	LINE_1
+Entombed	Static	1	Cast	LINE_3
+Escyllion Cyclops	Static	0	Combat	TEXT
+Failed Mutation	Static	0	Continuous	TEXT
+Flagellant	Trigger	0	AfterDamage	TEXT
+Gossamer Ghost	Keyword	0	Continuous	LINE_1
+Gossamer Ghost	Static	1	Layer	LINE_3
+Granary Rats	Static	0	Layer	TEXT
+Grand Old Boar	Static	0	Layer	TEXT
+Harassing Ruffians	Static	0	Combat	TEXT
+Lumbering Giant	Static	0	Combat	TEXT
+Lord of Fear	Static	0	Combat	TEXT
+Intrepid Hero	Static	0	Combat	TEXT
+Lone Wolf	Keyword	0	Continuous	LINE_1
+Lone Wolf	Static	1	Cast	LINE_3
+Lord of Unland	Keyword	0	Continuous	LINE_1
+Lord of Unland	Static	1	Layer	LINE_3
+Sword and Shield	Static	0	Continuous	TEXT
+Torshammar Trinket	Static	0	Continuous	0..20
+Torshammar Trinket	EndOfTurn	0	AfterTurn	21..72
+Seven-League Boots	Static	0	Continuous	TEXT
+Wicker Manikin	Static	0	Continuous	TEXT
+Cold Iron Rod	Static	0	Continuous	TEXT
+Iron Man Talus	Static	0	Continuous	TEXT
+Bailey	Static	0	Continuous	TEXT
+Crucifix	Genesis	0	Genesis	LINE_1
+Crucifix	Static	0	Continuous	LINE_3
+Scarecrow	Genesis	0	Genesis	LINE_1
+Scarecrow	Static	0	Continuous	70..113
+Arcade of Bones	Static	0	Continuous	TEXT
+Grim Guisarme	Static	0	Combat	TEXT
+Flaming Sword	Static	0	Combat	TEXT
+Panpipes of Pnom	Static	0	Continuous	TEXT
+Screaming Skull	Strike	0	AfterDeath	TEXT
+Battlemage	Strike	0	AfterDeath	LINE_3
+Templar	Static	0	Continuous	LINE_3
+Shrine of the Dragonlord	Genesis	0	Genesis	LINE_1
+Shrine of the Dragonlord	Static	0	Continuous	LINE_3
+Sparkmage	Activated	0	Main	LINE_3
+Avatar of Air	Activated	0	Main	LINE_3
+Bull Whip	Activated	0	Main	TEXT
+Pnakotic Manuscript	Activated	0	Main	TEXT
+Siege Ballista	Activated	0	Main	TEXT
+Battering Ram	Activated	0	Main	TEXT
+Ferryman's Coin	Activated	0	Main	0..29
+Mix Ignis	Activated	0	Main	TEXT
+Mix Aer	Activated	0	Main	TEXT
+Mix Aqua	Activated	0	Main	TEXT
+Mix Terra	Activated	0	Main	TEXT
+Four Waters of Paradise	Activated	0	Main	TEXT
+Wiccan Tools	Activated	0	Main	TEXT
+Driftwood Marrows	Static	0	Continuous	TEXT
+Maddening Bells	Static	0	Continuous	TEXT
+Algor Omphalos	Keyword	0	Continuous	LINE_1
+Algor Omphalos	EndOfTurn	0	EndOfTurn	LINE_3
+Dank Omphalos	Keyword	0	Continuous	LINE_1
+Dank Omphalos	EndOfTurn	0	EndOfTurn	LINE_3
+Torrid Omphalos	Keyword	0	Continuous	LINE_1
+Torrid Omphalos	EndOfTurn	0	EndOfTurn	LINE_3
+Battlemage	Activated	0	MainPhase	LINE_1
+Templar	Activated	0	MainPhase	LINE_1
+Sparkmage	Activated	1	MainPhase	LINE_1
+Avatar of Air	Activated	1	MainPhase	LINE_1
+Geomancer	Activated	0	MainPhase	0..28
+Ancient Dragon	Keyword	0	Continuous	LINE_1
+Archangel Samael	Keyword	0	Continuous	LINE_1
+Cemetery Rats	Keyword	0	Continuous	LINE_1
+Deep-Sea Mermaids	Keyword	0	Continuous	LINE_1
+Diluvian Kraken	Keyword	0	Continuous	LINE_1
+Draconian Bonekite	Keyword	0	Continuous	LINE_1
+Gneissgnath Gnomes	Keyword	0	Continuous	LINE_1
+Elementalist	Activated	0	MainPhase	LINE_1
+Saint of Redemption	Static	1	Entry	25..56
+Acid Rain	Static	0	Layer	TEXT
+Algae Bloom	Genesis	0	Genesis	TEXT
+Autumn Bloom	Genesis	0	Genesis	TEXT
+Desert Bloom	Genesis	0	Genesis	TEXT
+Twilight Bloom	Genesis	0	Genesis	TEXT
+Bedrock	Static	0	Continuous	TEXT
+Blessed Village	Keyword	0	Entry	TEXT
+Blessed Well	Keyword	0	Entry	TEXT
+Bog	Genesis	0	Genesis	TEXT
+Bureau of Occult Control	Static	0	Continuous	TEXT
+Cornerstone	Static	0	MainPhase	TEXT
+Drought	Static	0	Layer	TEXT
+Edge of the World	Static	0	Continuous	TEXT
+Flood	Static	0	Layer	TEXT
+Forlorn Keep	Genesis	0	Genesis	TEXT
+Forsaken Crypt	Genesis	0	Genesis	TEXT
+Gnome Hollows	Static	0	Continuous	TEXT
+Humming Hummocks	Genesis	0	Genesis	TEXT
+Kingdom of Agartha	Static	0	Cast	TEXT
+Mirage	Static	0	Entry	TEXT
+Mirror Realm	Static	0	Entry	TEXT
+Mismanaged Mortuary	Static	0	Layer	0..8
+Mock Court	Static	0	Continuous	TEXT
+Molten Maar	Genesis	0	Genesis	TEXT
+No Man's Land	Static	0	Continuous	TEXT
+Overflowing Court	Genesis	0	Genesis	TEXT
+Peculiar Port	Genesis	0	Genesis	TEXT
+Pristine Paradise	Static	0	Layer	TEXT
+Rubble	Static	0	Layer	TEXT
+Troubled Town	Genesis	0	Genesis	TEXT
+Annual Fair	Activated	0	MainPhase	TEXT
+Baba Yaga's Hut	Activated	0	MainPhase	TEXT
+Babbling Brook	Genesis	0	Genesis	TEXT
+Beacon	Genesis	0	Genesis	TEXT
+Bower of Bliss	Static	0	Layer	TEXT
+City of Glass	Static	0	Layer	TEXT
+City of Souls	Static	0	Layer	0..28
+City of Traitors	Static	0	Layer	TEXT
+Dark Alley	SiteMovement	0	Entry	TEXT
+Dark Tower	Genesis	0	Genesis	TEXT
+Evil Presence	Static	0	Cast	TEXT
+Garden of Eden	Static	0	Continuous	TEXT
+Ghost Town	Genesis	0	Genesis	TEXT
+Gothic Tower	Genesis	0	Genesis	TEXT
+Hellmouth	Static	0	Layer	TEXT
+Homecoming	Static	0	MainPhase	="Minions here have ""Tap → Gain (1)."""
+Iceberg	Static	0	Continuous	TEXT
+Joyous Garde	Static	0	Layer	TEXT
+Leadworks	Genesis	0	Genesis	TEXT
+Lone Tower	Genesis	0	Genesis	TEXT
+Mariner's Curse	SiteMovement	0	Entry	TEXT
+Mortal Soil	Static	0	BeforeDamage	TEXT
+None Survive the Sun	EndOfTurn	0	EndOfTurn	TEXT
+Old Mortimer's Den	SiteMovement	0	Entry	TEXT
+Orpheus' Crossing	Genesis	0	Genesis	0..56
+Planar Gate	Static	0	Layer	TEXT
+Postern Gate	Static	0	Entry	TEXT
+Quagmire	Genesis	0	Genesis	TEXT
+Rest in Peace	Static	0	Continuous	TEXT
+Roots of Yggdrasil	Deathrite	0	Deathrite	TEXT
+Salt the Earth	Genesis	0	Genesis	=Conjure Salt the Earth to a single site, destroying it. Sites can't be played here.
+Silent Hills	Genesis	0	Genesis	TEXT
+Smoldering Hollow	Genesis	0	Genesis	TEXT
+Sow the Earth	Genesis	0	Genesis	=Conjure Sow the Earth to a single void square, playing your top site there. This site provides double mana and threshold.
+Spore Spouts	Genesis	0	Genesis	TEXT
+Tadpole Pool	Genesis	0	Genesis	TEXT
+Temple of Moloch	Activated	0	MainPhase	TEXT
+The Black Plague	EndOfTurn	0	EndOfTurn	TEXT
+The Great Famine	EndOfTurn	0	EndOfTurn	TEXT
+The Manor at Daperyll Hill	Activated	0	MainPhase	TEXT
+Varmint Warrens	Static	0	Continuous	TEXT
+Vesuvius	Activated	0	MainPhase	TEXT
+Wildfire	Cast	0	Cast	LINE_1
+Wildfire	EndOfTurn	0	EndOfTurn	LINE_3
+Master Necromancer	Static	0	Ongoing	LINE_1
+Novice Necromancer	Static	0	Ongoing	LINE_1
+Redcap Powries	Static	0	Ongoing	LINE_1
+Sacred Scarabs	Static	0	Ongoing	LINE_1
+Vril Revenant	Static	0	Ongoing	LINE_1
+Grey Wolves	Setup	0	-	LINE_1
+Relentless Crowd	Setup	0	-	LINE_1
+Geomancer	Genesis	0	AfterSitePlay	29..98
+Geomancer	Activated	1	Main	LINE_3
+City of Souls	Static	1	OnSiteDamage	29..92
+Ferryman's Coin	Activated	1	Main	31..77
+Ignis Rex	Activated	0	Main	LINE_3
+Mismanaged Mortuary	Static	1	Ongoing	9..65
+Orpheus' Crossing	Genesis	1	Genesis	57..83
+Sir Tom Thumb	Static	0	Main	LINE_1
+Astral Alcazar	Static	0	Movement	TEXT
+Bonfire	Genesis	0	Genesis	TEXT
+Dread Thicket	Static	0	Combat	TEXT
+Endless Fence	Static	0	Movement	TEXT
+Fae City	Activated	0	Main	TEXT
+Fields of Camlann	Genesis	0	Genesis	TEXT
+Forgotten Tomb	Genesis	0	Genesis	TEXT
+Funeral Pyre	Genesis	0	Genesis	TEXT
+Great Wall	Static	0	Movement	TEXT
+Heirloom Lost	Static	0	SitePlay	TEXT
+Hillside Chapel	Genesis	0	Genesis	TEXT
+Impenetrable Copse	Static	0	Projectile	TEXT
+Innsmouth Dock	Activated	0	Main	TEXT
+Kor Crematory	Static	0	Ongoing	TEXT
+Lookout	Genesis	0	Genesis	TEXT
+Mount Ussar Sanctuary	Static	0	OnDeathsDoor	TEXT
+Mountain Pass	Static	0	Movement	TEXT
+Mudflow	StartOfTurn	0	StartOfTurn	TEXT
+Mudslide	Genesis	0	Genesis	TEXT
+Permafrost	Static	0	Ongoing	TEXT
+Pilgrim's Shrine	Static	0	OnLeaveSite	TEXT
+River Rapids	Activated	0	Main	TEXT
+Road to Perdition	Genesis	0	Genesis	TEXT
+Secret Tunnel	Static	0	Movement	TEXT
+Shrike Orchard	Triggered	0	OnSummon	TEXT
+Sold-out Cemetery	Triggered	0	OnEnterSite	TEXT
+Sphinx Sarcophagus	Genesis	0	Genesis	TEXT
+Stinging Kelp	Genesis	0	Genesis	TEXT
+Troll Bridge	Triggered	0	OnEnterSite	TEXT
+Undertow	Genesis	0	Genesis	TEXT
+Updraft Ridge	Static	0	Movement	TEXT
+Watery Grave	Triggered	0	OnDrown	TEXT
+Wormelow Tump	Static	0	Ongoing	TEXT
+Wuthering Heights	Activated	0	Main	TEXT
+Iron Shackles	Static	0	Cast	LINE_1
+Iron Shackles	Static	1	Continuous	LINE_3
+Just a Rock	Cast	0	Cast	TEXT
+The Round Table	Cast	0	Cast	LINE_1
+The Round Table	Trigger	0	OnSummon	LINE_3
+Key to the City	Static	0	Continuous	LINE_1
+Key to the City	Static	1	Continuous	LINE_3
+Magnetic Muzzle	Static	0	Continuous	LINE_1
+Magnetic Muzzle	EndOfTurn	0	EndOfTurn	LINE_3
+Makeshift Barricade	Static	0	DamagePrevention	TEXT
+Golden Harp	Static	0	Combat	TEXT
+Mask of Mayhem	Static	0	Main	LINE_1
+Mask of Mayhem	Static	1	Combat	LINE_3
+Hemogolem	Static	0	Combat	TEXT
+Clay Golem	Deathrite	0	Deathrite	TEXT
+Purge Juggernaut	StartOfTurn	0	StartOfTurn	TEXT
+Merlin's Staff	Static	0	Continuous	TEXT
+Rhongomyniad	Static	0	Continuous	0..20
+Rhongomyniad	Activated	0	Main	30..114
+Pile of Skulls	Activated	0	Main	TEXT
+Hemogoblet	Activated	0	Main	TEXT
+Holy Water	Activated	0	Main	12..122
+Love Potion	Activated	0	Main	12..112
+Spear of Destiny	Activated	0	Main	14..123
+13 Treasures of Britain	Trigger	0	OnPickUp	TEXT
+Tombstone Wardens	Static	0	StartOfTurn	TEXT
+Corpse Catapult	Activated	0	Main	TEXT
+Payload Trebuchet	Activated	0	Main	TEXT
+Red Rock of Ravannis	Static	0	Continuous	LINE_1
+Red Rock of Ravannis	EndOfTurn	0	EndOfTurn	LINE_3
+The Immortal Throne	Trigger	0	OnCast	LINE_1
+The Immortal Throne	Static	0	StateBased	LINE_3
+Avatar of Fire	Activated	0	Main	LINE_3
+Frost Mage	Activated	0	Main	LINE_3
+Flamecaller	Activated	0	Main	LINE_3
+Sorcerer	Activated	0	Main	LINE_3
+Necromancer	Activated	0	Main	LINE_3
+Savior	Activated	0	Main	LINE_3
+Waveshaper	Activated	0	Main	LINE_3
+Witch	Activated	0	Main	LINE_3
+Erik's Curiosa	Activated	0	Main	TEXT
+Avatar of Fire	Activated	1	MainPhase	LINE_1
+Frost Mage	Activated	1	MainPhase	LINE_1
+Flamecaller	Activated	1	MainPhase	LINE_1
+Sorcerer	Activated	1	MainPhase	LINE_1
+Necromancer	Activated	1	MainPhase	LINE_1
+Savior	Activated	1	MainPhase	LINE_1
+Waveshaper	Activated	1	MainPhase	LINE_1
+Witch	Activated	1	MainPhase	LINE_1
+Ophanim	Static	0	Continuous	TEXT
+Paladins of Bazia	Static	0	Continuous	TEXT
+Peregrine Apparition	Static	0	Continuous	TEXT
+Pirate Ship	Static	0	Continuous	TEXT
+Monstrous Lion	Static	0	Continuous	TEXT
+Order of the Sacred Oak	Static	0	Continuous	LINE_3
+Monks of Kobalsa	Static	0	Continuous	TEXT
+Enraged Familiar	Static	0	Continuous	TEXT
+Avenging Angel	Static	0	Continuous	=Airborne Has Charge and Lethal if an ally died on your opponent's last turn.
+Finwife	Static	0	Continuous	=Submerge Provides (2) for each nearby enemy Avatar.
+Keening Banshee	Static	0	BeforePayment	TEXT
+Gnarled Laborers	Trigger	0	AfterInstruction	TEXT
+Men of Leng	Trigger	0	AfterInstruction	TEXT
+Blunderbore	Static	0	DeathWave	TEXT
+Doomsday Prophet	Static	0	Continuous	TEXT
+King Arthur	Static	0	Continuous	TEXT
+Highgate Guide	Static	0	Continuous	TEXT
+Earl of the Ivory Towers	Static	0	Continuous	=Non-Ordinary Spellcaster Can't be targeted or damaged by the Ordinary.
+Putrid Presence	Static	0	Continuous	LINE_3
+Polar Bears	Static	0	Continuous	TEXT
+Polar Explorers	Static	0	Continuous	TEXT
+Jussi Puffins	Static	0	Continuous	=Airborne, Submerge Can move as if the opposite edges of the realm were connected.
+Felbog Frog Men	Static	0	Continuous	TEXT
+Outback Strider	Static	0	Continuous	TEXT
+Haast Eagle	Static	0	Continuous	=Airborne May carry a weaker allied minion.
+Castle Haunt	Static	0	Continuous	=May be cast to any Elite or Unique site. Dies if it leaves its summoning site.
+Hollow One	Static	0	Continuous	TEXT
+Army of the Dead	Trigger	0	AfterInstruction	TEXT
+Accursed Albatross	Trigger	0	DeathWave	=Airborne When a unit kills Accursed Albatross, kill that unit's other allied minions it's nearby.
+Barrow Wight	Activated	0	MainPhase	=Burrowing (2), Sacrifice a Skeleton token → Summon this minion from your cemetery to that site.
+Bone Jumble	Activated	0	MainPhase	=Charge (1), Sacrifice a Skeleton token → Summon Bone Jumble from your cemetery there.
+Fowl Bones	Activated	0	MainPhase	=Airborne (1), Sacrifice a Skeleton token → Summon Fowl Bones from your cemetery there.
+Bane of Aventis	Genesis	0	Genesis	TEXT
+Candlemas Monks	Deathrite	0	Deathrite	TEXT
+Hemogoblin	Genesis	0	Genesis	TEXT
+Full-tilt Goliaths	Genesis	0	Genesis	=Charge Genesis → Cover nearby sites with silencing snow until your next turn.
+Bitten	Deathrite	0	Deathrite	LINE_3
+Book Burners	Activated	0	MainPhase	TEXT
+Clairvoyant	Activated	0	MainPhase	=Ward Once on your turn, you may banish a dead minion to look at your top spell. You may put it at the bottom.
+Consecrate	Cast	0	AfterInstruction	TEXT
+Critical Strike	Cast	0	AfterInstruction	TEXT
+Desecrate	Cast	0	AfterInstruction	TEXT
+Feign Death	Cast	0	AfterInstruction	TEXT
+Fire Harpoons!	Cast	0	AfterInstruction	TEXT
+Frostbolt	Cast	0	AfterInstruction	TEXT
+Gift of the Raven	Cast	0	AfterInstruction	TEXT
+Ground Slam	Cast	0	AfterInstruction	TEXT
+Howl from Beyond	Cast	0	AfterInstruction	TEXT
+Infiltrate	Cast	0	AfterInstruction	TEXT
+Into the Abyss	Cast	0	AfterInstruction	TEXT
+Kiss of Judas	Cast	0	AfterInstruction	TEXT
+Magic Missiles	Cast	0	AfterInstruction	TEXT
+Necronomiconcert	Cast	0	AfterInstruction	TEXT
+Onslaught	Cast	0	AfterInstruction	TEXT
+Searing Truth	Cast	0	AfterInstruction	TEXT
+Shield Wall	Cast	0	AfterInstruction	TEXT
+Spin Attack	Cast	0	AfterInstruction	TEXT
+Telekinesis	Cast	0	AfterInstruction	TEXT
+Trial by Water	Cast	0	AfterInstruction	TEXT
+Twist of Fate	Cast	0	AfterInstruction	TEXT
+Zeppelin of Zealots	Static	0	Continuous	TEXT
+Ruler of Thul	Static	0	Continuous	LINE_3
+Sissi Marksmen	Static	0	RangedStrike	LINE_3
+Sister Stefánia	Static	0	Continuous	LINE_3
+Stone-gaze Gorgons	Static	0	Continuous	TEXT
+The Doom of Dilmun	Static	0	Continuous	LINE_3
+Ominous Owl	Static	0	Continuous	LINE_3
+Undesirables	Static	0	Continuous	LINE_3
+Roaming Monster	Static	0	Cast	TEXT
+Sewer Rats	Static	0	Cast	LINE_1
+Sedge Crabs	Static	0	Continuous	TEXT
+Sir Pelleas	Static	0	Continuous	LINE_3
+Phantom Steed	Static	0	Continuous	LINE_3
+Stagecoach	Static	0	Continuous	LINE_3
+Zephyranne Airship	Static	0	Continuous	LINE_3
+White Hart	Static	0	Continuous	TEXT
+Moss Troll	Triggered	0	OnMove	LINE_3
+Phase Assassin	Triggered	0	OnMove	LINE_3
+Varistus the Evictor	Triggered	0	OnMove	LINE_3
+Slag Slug	Triggered	0	OnMove	TEXT
+Wayfaring Pilgrim	Triggered	0	OnMove	TEXT
+Squirming Mass	Triggered	0	Death	TEXT
+Sir Lancelot	Triggered	0	Combat	LINE_3
+Stomping Mammoth	Static	0	Combat	TEXT
+Slumbering Giantess	Genesis	0	Genesis	TEXT
+Virgin in Prayer	Genesis	0	GenesisPrompt	TEXT
+Martyrs of Tomorrow	Deathrite	0	Deathrite	TEXT
+Sacred Stag	Deathrite	0	Deathrite	LINE_3
+Sir Lamorak	Deathrite	0	Deathrite	TEXT
+Sir Mordred	Deathrite	0	Deathrite	TEXT
+Sugarplum Pixies	EndOfTurn	0	EndOfTurn	LINE_3
+Vatn Draconis	EndOfTurn	0	EndOfTurn	LINE_3
+Quarrelsome Kobolds	EndOfTurn	0	EndOfTurn	TEXT
+Questing Beast	EndOfTurn	0	EndOfTurn	LINE_3
+Yokai Kappas	Activated	0	MainPhase	TEXT
+Nimbus Jinn	Activated	0	MainPhase	LINE_3
+Stiff-pitch Witch	Activated	0	MainPhase	TEXT
+Southpaw Dyrodor	Activated	0	MainPhase	TEXT
+Sir Tristan	Activated	0	MainPhase	TEXT
+Thundering Giant	Activated	0	MainPhase	LINE_3
+Vesper Swarm	Activated	0	MainPhase	LINE_3
+Rhitta Gawr of Snowdonia	Static	0	Continuous	TEXT
+Seirawan Hydra	Static	0	Continuous	TEXT
+A Yeti So Shy	Keyword	0	Entry	0..7
+A Yeti So Shy	Keyword	1	Continuous	9..19
+Arctic Fox	Keyword	0	Entry	0..7
+Arctic Fox	Static	0	Continuous	9..26
+Aria Wraith	Keyword	0	Entry	LINE_1
+Aria Wraith	Activated	0	MainPhase	LINE_3
+Frozen Horror	Keyword	0	Entry	LINE_1
+Frozen Horror	Activated	0	MainPhase	LINE_3
+Fey Changeling	Static	0	CastDeclaration	LINE_1
+Fey Changeling	Genesis	0	GenesisPrompt	LINE_3
+Frost Elemental	Keyword	0	CastDeclaration	LINE_1
+Frost Elemental	Genesis	0	GenesisPrompt	LINE_3
+Hailstriker	Keyword	0	RangedStrike	LINE_1
+Hailstriker	Genesis	0	GenesisPrompt	LINE_3
+Angry Mob	Genesis	0	GenesisPrompt	TEXT
+Bane Widow	Genesis	0	GenesisPrompt	TEXT
+Demon Hunter	Genesis	0	GenesisPrompt	TEXT
+Giant Killer	Genesis	0	GenesisPrompt	TEXT
+Bitten	Genesis	0	GenesisPrompt	LINE_1
+Gravedigger	Genesis	0	GenesisPrompt	TEXT
+Abaddon Succubus	Activated	0	MainPhase	TEXT
+Clamor of Harpies	Genesis	0	GenesisPrompt	LINE_3
+Gloam Toads	Activated	0	MainPhase	LINE_3
+Apprentice Wizard	Genesis	1	AfterEntryOrdering	LINE_2
+Arctic Fox	Activated	0	Main	="(1), Banish this from your cemetery → An ally gains ""Stealth, Can't be disabled."""
+Interrogator	Activated	0	MainPhase	LINE_1
+Interrogator	Triggered	0	AfterStrikeBeforeDeathrites	LINE_3
+Interrogator	Triggered	1	AfterStrike	LINE_3
+Flame of the First Ones	Triggered	0	AfterMovement	TEXT
+Flame of the First Ones	Triggered	1	AfterAction	TEXT
+Ancient Thaw	Genesis	0	Genesis	TEXT
+Toolbox	Activated	0	MainPhase	TEXT
+Silver Bullet	Activated	0	MainPhase	="Bearer has ""Tap, Sacrifice Silver Bullet -> This unit may cast an Exceptional spell from your collection."""
+Holy Water	Static	0	Continuous	="Bearer has ""Tap, Sacrifice this Holy Water → Throw a projectile. If it hits a minion, banish it if Evil, Ward it if not."""
+Love Potion	Static	0	Continuous	="Bearer has ""Sacrifice Love Potion → Gain control of target enemy minion here until this unit leaves the realm."""
+Spear of Destiny	Static	0	Continuous	TEXT
+Rhongomyniad	Static	1	Continuous	="and has ""Tap → Throw Rhongomyniad as a piercing projectile. Deal 3 damage to each hit unit."""
+Duplicator	Static	0	-	0..67
+Duplicator	Setup	0	SetupAndDraw	68..125
+Duplicator	Activated	0	MainPhase	LINE_3
+Pathfinder	Static	0	-	0..38
+Screamer	Genesis	0	Genesis	TEXT
+Sewer Rats	Keyword	0	Movement	LINE_3
+Sinterfee	Genesis	0	Genesis	TEXT
+Sissi Marksmen	Keyword	0	Main	LINE_1
+Slimy Mutants	Keyword	0	Movement	LINE_1
+Slimy Mutants	Activated	0	Main	LINE_3
+Sunspear Tribe	Activated	0	Main	TEXT
+Tawny	Keyword	0	BeforeDefend	TEXT
+The White Death	Keyword	0	Main	LINE_1
+Tusslin' Trolls	EndOfTurn	0	EndOfTurn	TEXT
+Vesper Swarm	Keyword	0	Movement	LINE_1
+Young Master Damion	Genesis	0	Genesis	TEXT
+Zombie Bruiser	Activated	0	Main	TEXT
+Sea Serpent	Keyword	0	Layer	TEXT
+Shameless Squire	Keyword	0	Entry	LINE_1
+Shameless Squire	Genesis	0	Genesis	LINE_3
+Sir Lancelot	Keyword	0	Entry	LINE_1
+Sir Pelleas	Keyword	0	Movement	LINE_1
+Sister Stefánia	Keyword	0	Entry	LINE_1
+Sisters of Avalon	Keyword	0	Main	LINE_1
+Sisters of Avalon	Genesis	0	Genesis	LINE_3
+Skeleton	Keyword	0	BeforeDefend	TEXT
+Slobbermaw	Genesis	0	Genesis	TEXT
+Stagecoach	Keyword	0	Main	LINE_1
+Stygian Archers	Keyword	0	Main	LINE_1
+Stygian Archers	Triggered	0	DeathWave	LINE_3
+Sugarplum Pixies	Keyword	0	Movement	LINE_1
+Tax Collector	Genesis	0	Genesis	TEXT
+The Doom of Dilmun	Keyword	0	Movement	LINE_1
+The Ninth Legion	Keyword	0	Movement	0..8
+Thieving Magpie	Keyword	0	Movement	LINE_1
+Thieving Magpie	Static	0	Main	LINE_3
+Thundering Giant	Keyword	0	Main	LINE_1
+Tide Naiads	Keyword	0	Movement	LINE_1
+Town Priest	Genesis	0	Genesis	TEXT
+Tvinnax Berserker	Static	0	Main	LINE_1
+Tvinnax Berserker	Triggered	0	DeathWave	LINE_3
+Undesirables	Keyword	0	Movement	LINE_1
+Varistus the Evictor	Keyword	0	Movement	LINE_1
+Vatn Draconis	Keyword	0	Movement	LINE_1
+Winter Nymph	Keyword	0	Entry	LINE_1
+Winter Nymph	Triggered	0	Entry	LINE_3
+Zephyranne Airship	Keyword	0	Movement	LINE_1
+Zombie Horde	Keyword	0	BeforeDefend	TEXT
+Abyssal Assault	Cast	0	AfterInstruction	TEXT
+Burning Hands	Cast	0	BeforePayment	0..32
+Burning Hands	Cast	1	AfterInstruction	33..138
+Carrionette	Cast	0	AfterInstruction	TEXT
+Cone of Flame	Cast	0	AfterInstruction	0..35
+Cone of Flame	Cast	1	AfterInstruction	36..97
+Day of Judgment	Cast	0	AfterInstruction	0..38
+Day of Judgment	Cast	1	AfterInstruction	39..95
+Firebreathing	Cast	0	BeforePayment	0..41
+Firebreathing	Cast	1	AfterInstruction	42..135
+Flame Strike	Cast	0	AfterInstruction	0..44
+Flame Strike	Cast	1	AfterInstruction	45..92
+Flame Wave	Cast	0	AfterInstruction	0..71
+Flame Wave	Cast	1	AfterInstruction	72..130
+Frost Breath	Cast	0	BeforePayment	0..33
+Frost Breath	Cast	1	AfterInstruction	34..116
+Lava Flow	Cast	0	AfterInstruction	0..58
+Lava Flow	Cast	1	AfterInstruction	59..129
+Major Explosion	Cast	0	BeforePayment	LINE_1
+Major Explosion	Cast	1	AfterInstruction	LINE_3
+Recall	Cast	0	AfterInstruction	TEXT
+Slide	Cast	0	AfterInstruction	0..75
+Slide	Cast	1	AfterInstruction	76..89
+Star-seeds of Uhr	Cast	0	AfterInstruction	TEXT
+Wreathed in Righteousness	Cast	0	BeforePayment	0..36
+Wreathed in Righteousness	Cast	1	AfterInstruction	37..87
+Polar Shift	Cast	0	AfterInstruction	0..104
+Polar Shift	Cast	1	AfterInstruction	105..118
+Snowball	Cast	0	AfterInstruction	0..28
+Snowball	Cast	1	AfterInstruction	29..97
+Snowball	Cast	2	AfterInstruction	98..182
+When the Peaks Fell	Cast	0	AfterInstruction	0..34
+When the Peaks Fell	Cast	1	AfterInstruction	35..139
+When the Peaks Fell	Cast	2	AfterInstruction	140..212
+Divine Lance	Cast	0	BeforePayment	0..44
+Divine Lance	Cast	1	AfterInstruction	45..123
+Chorus of Condemnation	Cast	0	AfterInstruction	TEXT
+Return to Nature	Cast	0	AfterInstruction	0..70
+Return to Nature	Cast	1	AfterInstruction	71..84
+Border Militia	Cast	0	AfterInstruction	TEXT
+Release the Hounds	Cast	0	AfterInstruction	0..69
+Release the Hounds	Cast	1	AfterInstruction	70..97
+Helpful Hob	Genesis	0	Genesis	TEXT
+Hibernal Legion	EndOfTurn	0	EndOfTurn	TEXT
+Lava Elemental	Keyword	0	Continuous	LINE_1
+Lava Elemental	Genesis	0	Genesis	LINE_3
+Lilith	EndOfTurn	0	EndOfTurn	TEXT
+Locusts of Illyria	Keyword	0	Continuous	LINE_1
+Locusts of Illyria	EndOfTurn	0	EndOfTurn	LINE_3
+Mesmer Demon	Genesis	0	Genesis	TEXT
+Mover of Mountains	Keyword	0	Continuous	LINE_1
+Mover of Mountains	Activated	0	MainPhase	LINE_3
+Namira Cheetah	Keyword	0	Continuous	TEXT
+Ominous Owl	Keyword	0	Continuous	LINE_1
+Regurgitator	EndOfTurn	0	EndOfTurn	TEXT
+Runeling	Keyword	0	Continuous	LINE_1
+Runeling	Genesis	0	Genesis	LINE_3
+Heretics of Seth	Genesis	0	Genesis	TEXT
+Kingswood Poachers	Keyword	0	Continuous	LINE_1
+Kingswood Poachers	Genesis	0	Genesis	LINE_3
+Kissers of Wounds	Genesis	0	Genesis	TEXT
+Legion of Gall	Keyword	0	Continuous	LINE_1
+Legion of Gall	Genesis	0	Genesis	LINE_3
+Mage Slayer	Genesis	0	Genesis	TEXT
+Monster Hunter	Genesis	0	Genesis	TEXT
+Riddle Sphinx	Keyword	0	Continuous	LINE_1
+Riddle Sphinx	Genesis	0	Genesis	LINE_3
+Moss Troll	Keyword	0	Continuous	LINE_1
+Nimbus Jinn	Keyword	0	Continuous	LINE_1
+Order of the Sacred Oak	Keyword	0	Continuous	LINE_1
+Phantom Steed	Keyword	0	Continuous	0..11
+Phantom Steed	Keyword	1	Continuous	13..21
+Phase Assassin	Keyword	0	Continuous	LINE_1
+Putrid Presence	Keyword	0	Continuous	0..8
+Putrid Presence	Keyword	1	Continuous	10..19
+Questing Beast	Keyword	0	Continuous	0..6
+Questing Beast	Keyword	1	Continuous	8..15
+Ruler of Thul	Keyword	0	Continuous	LINE_1
+Sacred Stag	Keyword	0	Continuous	LINE_1
+Saracen Raiders	Keyword	0	Continuous	LINE_1
+Sand Worm	Keyword	0	Continuous	0..9
+Sand Worm	Keyword	1	Continuous	11..20
+Bone Spear	Cast	0	Cast	TEXT
+Flametongue Newt	Activated	0	Main	TEXT
+Cherubim	Keyword	0	Continuous	LINE_1
+Cherubim	Activated	0	Main	LINE_3
+Colicky Dragonettes	EndOfTurn	0	EndOfTurn	TEXT
+Emberleaf Dryad	Genesis	0	Genesis	TEXT
+Reed Cord Measurer	Genesis	0	Genesis	TEXT
+Adept Illusionist	Keyword	0	Main	LINE_1
+Adept Illusionist	Activated	0	Main	LINE_3
+Apostles of Thamariel	Genesis	0	Genesis	0..96
+Apostles of Thamariel	Static	1	Settle	97..156
+Brother Knight	Genesis	0	Genesis	TEXT
+Cauldron Crones	Keyword	0	Main	LINE_1
+Cauldron Crones	Genesis	0	Genesis	LINE_3
+Frontier Settlers	Activated	0	Main	TEXT
+Accusation	Cast	0	AfterInstruction	0..55
+Accusation	Cast	1	AfterInstruction	56..119
+Black Mass	Cast	0	AfterInstruction	0..29
+Black Mass	Cast	1	AfterInstruction	30..99
+Black Mass	Cast	2	AfterInstruction	100..145
+Browse	Cast	0	AfterInstruction	0..31
+Browse	Cast	1	AfterInstruction	32..111
+Feast for Crows	Cast	0	AfterInstruction	0..13
+Feast for Crows	Cast	1	AfterInstruction	14..106
+Feast for Crows	Cast	2	AfterInstruction	107..120
+Marine Voyage	Cast	0	AfterInstruction	TEXT
+Minecart Madness	Cast	0	AfterInstruction	TEXT
+Waypoint Portal	Cast	0	AfterInstruction	0..27
+Waypoint Portal	Cast	1	AfterInstruction	28..92
+Pendragon Legacy	Cast	0	AfterInstruction	0..70
+Pendragon Legacy	Cast	1	AfterInstruction	71..83
+Scorched Earth	Cast	0	AfterInstruction	0..39
+Scorched Earth	Cast	1	AfterInstruction	40..89
+Vile Imp	Genesis	0	Genesis	TEXT
+Dreadwing	Keyword	0	Continuous	LINE_1
+Dreadwing	Genesis	0	Genesis	LINE_3
+Archangel Gabriel	Keyword	0	Continuous	0..8
+Archangel Gabriel	Keyword	1	Continuous	10..14
+Archangel Gabriel	Genesis	0	Genesis	LINE_3
+Archangel Michael	Keyword	0	Continuous	0..8
+Archangel Michael	Keyword	1	Continuous	10..14
+Archangel Michael	Genesis	0	Genesis	LINE_3
+Archangel Raphael	Keyword	0	Continuous	0..8
+Archangel Raphael	Keyword	1	Continuous	10..14
+Archangel Raphael	Genesis	0	Genesis	LINE_3
+Miracle Workers	Genesis	0	Genesis	TEXT
+Carrion Beetles	Keyword	0	Continuous	LINE_1
+Carrion Beetles	Genesis	0	Genesis	LINE_3
+Estranged Loner	Deathrite	0	Deathrite	TEXT
+The Green Knight	Static	0	Main	LINE_1
+The Green Knight	Deathrite	0	Deathrite	LINE_3
+Sir Gareth	Activated	0	MainPhase	TEXT
+Clamor of Harpies	Keyword	0	Continuous	LINE_1
+Gloam Toads	Keyword	0	Continuous	LINE_1
+Seelie Court	StartOfTurn	0	StartOfTurn	TEXT
+Unseelie Court	StartOfTurn	0	StartOfTurn	TEXT
+Squeakers	Deathrite	0	Deathrite	TEXT
+Pigs of the Sounder	Deathrite	0	Deathrite	TEXT
+Redmane Hyena	Genesis	0	Genesis	TEXT
+Xeraphine Konrul	Keyword	0	Continuous	LINE_1
+Xeraphine Konrul	EndOfTurn	0	EndOfTurn	LINE_3
+Grapple Shot	Cast	0	AfterInstruction	0..28
+Grapple Shot	Cast	1	AfterInstruction	29..85
+Grapple Shot	Cast	2	AfterInstruction	86..130
+Meat Hook	Static	0	AfterInstruction	="Bearer has ""Tap → Shoot a projectile. If a unit is hit, drag it here, and bearer may fight it when it arrives."""
+Meat Hook	Activated	0	AfterInstruction	20..39
+Meat Hook	Activated	1	AfterInstruction	40..71
+Meat Hook	Activated	2	AfterInstruction	72..112
+Blaze	Cast	0	AfterInstruction	0..36
+Blaze	Cast	1	AfterInstruction	37..61
+Blaze	Cast	2	AfterInstruction	62..114
+Blaze	Cast	3	AfterInstruction	115..171
+Blaze of Glory	Cast	0	AfterInstruction	0..49
+Blaze of Glory	Cast	1	Continuous	50..81
+Duel	Cast	0	AfterInstruction	TEXT
+Bearserker	Activated	0	Main	TEXT
+Lucid Dreamers	Keyword	0	Continuous	LINE_1
+Lucid Dreamers	Static	0	Cast	LINE_3
+Pass-plug Serpent	Keyword	0	Continuous	LINE_1
+Pass-plug Serpent	Trigger	0	AfterCrossingBeforeArrival	LINE_3
+Bodach Bogeyman	Activated	0	Main	0..42
+Bodach Bogeyman	Static	0	Continuous	43..74
+Jormungand	Static	0	Continuous	0..35
+Jormungand	Static	1	Continuous	37..59
+Riptide	Cast	0	AfterInstruction	0..64
+Riptide	Cast	1	AfterInstruction	65..77
+Gilman House	Activated	0	MainPhase	TEXT
+Sinister Pond	Activated	0	MainPhase	TEXT
+Shapeshift	Cast	0	AfterInstruction	0..36
+Shapeshift	Cast	1	AfterInstruction	37..122
+Shapeshift	Cast	2	AfterInstruction	123..168
+Symmetric Suffering	Cast	0	AfterInstruction	0..47
+Symmetric Suffering	Cast	1	AfterInstruction	48..86
+Bind Evil	Cast	0	AfterInstruction	TEXT
+Dream-Quest	Cast	0	AfterInstruction	0..62
+Dream-Quest	StartOfTurn	1	BeforePhaseDraw	63..198
+Dream-Quest	Cast	2	AfterInstruction	199..217
+Monstermorphosis	Cast	0	AfterInstruction	0..50
+Monstermorphosis	StartOfTurn	1	BeforePhaseDraw	51..172
+Darkest Dungeon	Genesis	0	AfterFight	TEXT
+Assimilator Snail	Activated	0	Main	TEXT
+Seasoned Sellsword	Static	0	Main	="Avatars nearby have ""Discard a card → Gain control of Seasoned Sellsword."""
+Puppet Master	Keyword	0	Static	LINE_1
+Puppet Master	Genesis	0	AfterEntry	LINE_3
+Peace Offering	Keyword	0	Static	LINE_1
+Peace Offering	Trigger	0	SiteArrival	LINE_3
+Aramos Mercenaries	Cast	0	BeforePayment	TEXT
+Blood Mana	Cast	0	AfterInstruction	TEXT
+Chain Lightning	Cast	0	AfterInstruction	0..36
+Chain Lightning	Cast	1	BeforePayment	37..134
+Demonic Contract	Cast	0	AfterInstruction	LINE_1
+Demonic Contract	Cast	1	AfterInstruction	94..192
+Demonic Contract	Cast	2	BeforePayment	193..377
+I Am Colossus!	Cast	0	BeforePayment	TEXT
+Gnarled Wendigo	Cast	0	BeforePayment	TEXT
+Vengeful Heir	Cast	0	BeforePayment	0..79
+Vengeful Heir	Cast	1	AfterInstruction	80..142
+Yog-Sothoth	Static	0	Continuous	LINE_1
+Yog-Sothoth	Static	1	Continuous	LINE_3
+Yog-Sothoth	Static	2	Continuous	LINE_5
+Pendulum of Peril	EndOfTurn	0	EndOfTurn	TEXT
+The Geistwood	Static	0	Death	TEXT
+Battlefield	Genesis	0	Genesis	TEXT
+Altar of Malachai	Replacement	0	DeathBlow	TEXT
+Pudge Butcher	Keyword	0	Static	LINE_1
+Pudge Butcher	Activated	0	Main	10..37
+Pudge Butcher	Activated	1	AfterInstruction	38..82
+Pudge Butcher	Activated	2	AfterInstruction	83..118
+Nelly Longarms	Keyword	0	Static	LINE_1
+Nelly Longarms	Activated	0	Main	10..37
+Nelly Longarms	Activated	1	AfterInstruction	38..70
+Nelly Longarms	Activated	2	AfterInstruction	71..93
+One-shot Wizard	Genesis	0	Genesis	TEXT
+Recurring Specter	Keyword	0	Defense	LINE_1
+Recurring Specter	Static	0	Cast	LINE_3
+Scavenging Fiend	Genesis	0	Genesis	TEXT
+Mother Nature	StartOfTurn	0	StartOfTurn	TEXT
+Unland Angler	Keyword	0	Static	LINE_1
+Unland Angler	StartOfTurn	1	StartOfTurn	LINE_3
+Moon Clan Werewolf	Activated	0	Main	TEXT
+Sneak Thief	Keyword	0	Static	LINE_1
+Sneak Thief	Activated	1	Main	LINE_3
+Ormund Harpooneers	Activated	0	Main	TEXT
+Shackled Demon	Static	0	Genesis	TEXT
+Megalurker	Keyword	0	Static	LINE_1
+Megalurker	Genesis	1	Genesis	LINE_3
+Maze Minotaur	Static	0	Movement	TEXT
+The Lady of the Lake	Keyword	0	Static	LINE_1
+The Lady of the Lake	Genesis	0	Genesis	23..121
+The Lady of the Lake	Genesis	1	Genesis	122..172
+Sir Yvain	Keyword	0	Static	0..5
+Sir Yvain	Genesis	0	Genesis	7..42
+Sir Yvain	Static	0	Static	LINE_3
+The Pallid Bust	Genesis	0	AfterEntry	LINE_1
+The Pallid Bust	Static	1	Static	LINE_3
+Dragonlord	Activated	0	MainPhase	LINE_1
+Dragonlord	Setup	1	Setup	30..70
+Dragonlord	Activated	2	Main	71..165
+Imposter	Activated	0	MainPhase	LINE_1
+Imposter	Activated	1	Main	30..93
+Imposter	Static	2	Static	94..160
+Realm-Eater	Activated	0	MainPhase	LINE_1
+Realm-Eater	Activated	1	Main	LINE_1
+Realm-Eater	Trigger	2	AfterAttack	39..77
+Realm-Eater	Static	3	Static	79..117
+Bladedancer	Activated	0	MainPhase	LINE_1
+Bladedancer	Trigger	1	AfterAttack	30..92
+Bladedancer	Trigger	2	AfterAttack	93..136
+Saintweald	Static	0	Genesis	TEXT
+Lord of Lies	Activated	0	Main	TEXT
+Vivien the Enchantress	Static	0	Static	TEXT
+King Krakalak	Genesis	0	Genesis	TEXT
+Hellstar	Keyword	0	Continuous	0..8
+Hellstar	Static	1	Combat	10..33
+Hellstar	StartOfTurn	2	StartOfTurn	34..112
+Mester Stoor Worm	Keyword	0	Continuous	0..8
+Mester Stoor Worm	Keyword	1	Continuous	10..20
+Mester Stoor Worm	Activated	2	MainPhase	LINE_3
+Craterize	Cast	0	BeforePayment	0..56
+Craterize	Cast	1	AfterInstruction	57..150
+Meteor Shower	Cast	0	BeforePayment	0..41
+Meteor Shower	Cast	1	AfterInstruction	42..101
+Meteor Shower	Cast	2	CastReaction	0..41
+Interrogator	Triggered	2	AfterStrikeBeforeDeathrites	LINE_3
+Arjaro Exorcist	Keyword	0	Continuous	LINE_1
+Arjaro Exorcist	Genesis	1	AfterSummon	LINE_3
+Instigator Imp	Genesis	0	AfterSummon	TEXT
+Guardian Angel	Keyword	0	Continuous	LINE_1
+Guardian Angel	Genesis	1	AfterSummon	LINE_3
+Hotwheel	Genesis	0	AfterSummon	TEXT
+Highland Falconer	Genesis	0	AfterSummon	TEXT
+Brobdingnag Bullfrog	Genesis	0	AfterSummon	TEXT
+Hyperparasite	Static	0	Continuous	TEXT
+Lord of Greed	Keyword	0	Continuous	LINE_1
+Lord of Greed	EndOfTurn	1	EndOfTurn	LINE_3
+Lady Iseult	Replacement	0	Replacement	TEXT
+Asmodeus	Keyword	0	Continuous	LINE_1
+Asmodeus	Activated	1	Activated	LINE_3
+Far East Assassin	Keyword	0	Continuous	LINE_1
+Far East Assassin	Activated	1	Activated	LINE_3
+Ghost Ship	Keyword	0	Continuous	LINE_1
+Ghost Ship	Triggered	1	SiteEntry	LINE_3
+Lord of Destruction	Triggered	0	AfterStrike	TEXT
+Bridge Troll	Triggered	0	AttackDeclared	TEXT
+Aino	EndOfTurn	0	EndOfTurn	TEXT
+Gargantula	Genesis	0	AfterSummon	TEXT
+Balor of the Evil Eye	Activated	0	Activated	TEXT
+Scatter	Cast	0	AfterInstruction	TEXT
+Led Astray	Cast	0	AfterInstruction	0..48
+Led Astray	Cast	1	AfterInstruction	49..115
+Lure	Cast	0	AfterInstruction	TEXT
+Joust!	Cast	0	AfterInstruction	0..90
+Joust!	Cast	1	AfterInstruction	91..127
+Flanking Maneuver	Cast	0	AfterInstruction	0..93
+Flanking Maneuver	Cast	1	AfterInstruction	94..106
+Whirling Blades	Cast	0	AfterInstruction	TEXT
+Tactical Move	Cast	0	AfterInstruction	TEXT
+Backstab	Cast	0	AfterInstruction	TEXT
+Leap Attack	Cast	0	AfterInstruction	TEXT
+Harpyon Urge	Cast	0	AfterInstruction	TEXT
+Shatter Strike	Cast	0	AfterInstruction	TEXT
+Ball Lightning	Cast	0	AfterInstruction	TEXT
+Knighthood	Cast	0	AfterInstruction	TEXT
+Grasping Ground	Cast	0	AfterInstruction	TEXT
+Corpse Explosion	Cast	0	AfterInstruction	0..53
+Corpse Explosion	Cast	1	AfterInstruction	54..135
+Dozmary Pool	Genesis	0	Genesis	TEXT
+Trade Encampment	Genesis	0	Genesis	TEXT
+Imperial Road	Genesis	0	Genesis	TEXT
+Koschei's Egg	Genesis	0	Genesis	0..90
+Koschei's Egg	EndOfTurn	1	EndOfTurn	91..159
+False Idol	Triggered	0	AfterAction	TEXT
+Undertaker Engine	EndOfTurn	0	EndOfTurn	TEXT
+Dwarven Forge	Static	0	Cast	TEXT
+Pirates	Genesis	0	Genesis	TEXT
+Sindbad	Genesis	0	Genesis	LINE_1
+Sindbad	Deathrite	1	Deathrite	LINE_3
+Krampus Crew	Cast	0	Cast	0..50
+Krampus Crew	Cast	1	Cast	51..97
+Loot Goblin	Genesis	0	Genesis	TEXT
+Buried Treasure	Cast	0	Cast	LINE_1
+Buried Treasure	Triggered	1	AfterAction	LINE_3
+Sunken Treasure	Cast	0	Cast	LINE_1
+Sunken Treasure	Triggered	1	AfterAction	LINE_3
+Thing in the Ice	Genesis	0	Genesis	0..45
+Thing in the Ice	Static	0	Continuous	46..104
+Wind Sylph	Keyword	0	Static	LINE_1
+Wind Sylph	SpellCast	0	AfterInstruction	LINE_3
+Seraphim	Keyword	0	Static	LINE_1
+Seraphim	EndOfTurn	0	EndOfTurn	LINE_3
+Nightmare	EndOfTurn	0	EndOfTurn	TEXT
+Scourge Zombies	Triggered	0	AfterInstruction	TEXT
+Mordric Druids	Keyword	0	Static	LINE_1
+Mordric Druids	Triggered	0	AfterInstruction	LINE_3
+Nosferatu	Keyword	0	Static	LINE_1
+Nosferatu	Deathrite	0	Deathrite	21..83
+Nosferatu	Deathrite	1	Deathrite	84..131
+Sir Pellinore	Keyword	0	Static	LINE_1
+Sir Pellinore	Triggered	0	AfterInstruction	LINE_3
+Sir Perceval	Genesis	0	Genesis	LINE_1
+Sir Perceval	Triggered	0	AfterInstruction	LINE_3
+Queen of Midland	Triggered	0	AfterInstruction	TEXT
+Witherwing Hero	Keyword	0	Static	LINE_1
+Witherwing Hero	Triggered	0	BeforeDefense	LINE_3
+Rat King	Genesis	0	Genesis	0..51
+Rat King	Genesis	1	Genesis	52..127
+Rat King	Genesis	2	Genesis	128..173
+Rat King	Deathrite	3	Deathrite	0..19
+Those Who Linger	Deathrite	0	Deathrite	0..63
+Those Who Linger	Deathrite	1	Deathrite	="It has ""Deathrite → Summon a Skeleton token to this site."""
+Ultimate Horror	Keyword	0	Static	LINE_1
+Ultimate Horror	Genesis	0	Genesis	LINE_3
+Sir Balin	Keyword	0	Static	LINE_1
+Sir Balin	Triggered	0	AfterInstruction	LINE_3
+Sir Agravaine	Keyword	0	Static	LINE_1
+Sir Agravaine	Triggered	0	AfterInstruction	LINE_2
+Swiven Scout	Keyword	0	Static	LINE_1
+Swiven Scout	Static	0	Continuous	LINE_3
+Siege Giant	Activated	0	Main	TEXT
+Monastery Gargoyle	Triggered	0	StartOfTurn	0..81
+Monastery Gargoyle	Triggered	1	Continuous	82..98
+Merlin	Static	0	Start or Main look, spell cast or combat response	=Spellcaster Any time during your turn, Merlin may look at your next spell and may cast it if it's a magic spell.
+Doomsday Cult	Static	0	Main phase with live source	=Players play with the top card of their spellbook revealed. Players may cast Evil from the top of their spellbook here.
+Lord of the Void	EndOfTurn	0	Controller end-of-turn order and resolution	=Voidwalk At the end of your turn, Lord of the Void may banish an adjacent site, unless there's an Avatar there.
+Hillock Basilisk	Static	0	Passive refresh through settlement	TEXT
+Blasted Oak	Static	0	Action offer and validation	TEXT
+Lacuna Entity	Genesis	0	GenesisPrompt	LINE_3
+Grim Reaper	Kill	0	AfterInstruction	=Lethal Whenever Grim Reaper kills a minion, banish that minion and all copies. Search its owner's cemetery, hand, and spellbook and banish any copies. They shuffle.
+Bitter Departed	Genesis	0	GenesisPrompt	TEXT
+Ersatz Platz	Static	0	AfterInstruction	TEXT
+Cerberus in Chains	Static	0	AfterInstruction	=Must be summoned to your location. Cerberus in Chains automatically follows you and can't move itself away.
+Evil Twin	Static	0	AfterInstruction	TEXT
+Hyter Sprites	Genesis	0	GenesisPrompt	TEXT
+Courtesan Thaïs	Genesis	0	GenesisPrompt	TEXT
+Skeleton Mage	Genesis	0	GenesisPrompt	=Spellcaster Genesis → May cast an Ordinary magic from a cemetery, banishing it afterward.
+Bone Rabble	Trigger	0	AfterInstruction	TEXT
+Khamaseen Mummy	Trigger	0	DepthResponse	=Burrowing Whenever this unburrows, you may trigger the Genesis of a nearby Desert.
+Megamoeba	Static	0	AfterInstruction	TEXT
+Aethermoeba	Static	0	AfterInstruction	=Voidwalk Moves by expanding from any part of itself. It occupies all locations it has ever occupied, and has +1 power for each one that is void.
+Infusion Factory	Static	0	AfterInstruction	TEXT
+Grösse Poltergeist	Activated	0	AfterInstruction	TEXT
+Grigori Rasputin	Activated	0	AfterInstruction	=Spellcaster Banish an Evil ally → Cast Rasputin from your cemetery to there. He adds their power and abilities to his own until he dies again.
+Tringh Constrictor	Activated	0	AfterInstruction	TEXT
+Skirmishers of Mu	Static	0	AfterInstruction	=Ranged During basic movement, Skirmishers of Mu may perform a ranged strike from any location along their path.
+Guile Sirens	StartOfTurn	0	OrderStartTargetedTrigger	=Submerge At the start of your turn, force target nearby enemy minion to take a step toward Guile Sirens.
+Merlin's Tower	Genesis	0	SiteGenesis	TEXT
+Giant Shark	SiteMovement	0	AfterInstruction	=Submerge, Waterbound Whenever another unit enters or moves between sites in this body of water, Giant Shark moves to that unit to fight it.
+Karkemish Chimera	Attack	0	AfterInstruction	TEXT
+Free City	Attack	0	AfterInstruction	TEXT
+Stitched Abomination	Genesis	0	GenesisPrompt	TEXT
+Kairos the Archivist	Genesis	0	GenesisPrompt	LINE_1
+Kairos the Archivist	Deathrite	0	AfterInstruction	LINE_2
+Treasure Map	Activated	0	AfterInstruction	=Before setup, mark a square on this Map in the East or West. Banish at the spot marked X → Conjure five Treasure tokens here.
+Seeker	Static	0	AfterInstruction	=Tap → Play or draw a site. Differently-marked Treasure Maps count as having different names when building your Spellbook, and each gives the bearer Movement +1.
+Chaos Twister	Cast	0	AfterInstruction	TEXT
+Book of the Dead	Cast	0	AfterInstruction	TEXT
+The Malleus Maleficarum	Cast	0	AfterInstruction	TEXT
+The Base of Babel	Play	0	AfterInstruction	TEXT
+The Apex of Babel	Genesis	0	GenesisPrompt	TEXT
+Jack the Ripper	Cast	0	AfterInstruction	=Stealth May be cast to any Mortal, silencing then killing them, without breaking Stealth.
+Dhol Chants	Cast	0	AfterInstruction	TEXT
+The Inquisition	Trigger	0	AfterInstruction	LINE_1
+The Inquisition	Genesis	0	GenesisPrompt	LINE_3
+Frisky Red Squirrel	Genesis	0	GenesisPrompt	TEXT
+Crave Golem	StartOfTurn	0	AfterInstruction	TEXT
+Lacuna Entity	Keyword	0	AfterInstruction	LINE_1
+Frog (Blue)	Keyword	0	AfterInstruction	TEXT
+Frog (Green)	Keyword	0	AfterInstruction	TEXT
+Frog (Red)	Keyword	0	AfterInstruction	TEXT
+Spirit	Keyword	0	Continuous	TEXT
+Treasure	StartOfTurn	0	StartOfTurn	TEXT

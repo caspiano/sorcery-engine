@@ -1,0 +1,2048 @@
+{
+  "transform_control": {
+    "source": "https://sorcerytcg.com/news/sorcery-contested-realm-december-2025-rulebook-update",
+    "section": "Transform",
+    "reviewed": "2026-12-18",
+    "decision": "A transformed minion retains its controller even when the other player supplies the new card.",
+    "examples": [
+      [
+        "Gilman House",
+        "Activated",
+        0,
+        "catalog_zone_choices::gilman_house_transforms_a_minion_here_into_a_horrible_hybrids_from_the_collection"
+      ],
+      [
+        "Sinister Pond",
+        "Activated",
+        0,
+        "catalog_zone_choices::sinister_pond_transforms_a_mortal_into_an_evil_minion_from_hand_for_the_cost_difference"
+      ],
+      [
+        "Monstermorphosis",
+        "StartOfTurn",
+        1,
+        "catalog_zone_choices::monstermorphosis_disables_a_nearby_minion_and_transforms_it_into_a_monster_from_hand_next_turn"
+      ]
+    ]
+  },
+  "current_mana_sources": {
+    "source": "https://sorcerytcg.com/news/sorcery-contested-realm-october-2026-rules-update",
+    "section": "Mana Sources Instead of a Mana Pool, paragraphs 1–3. See also RB26.10 p. 17, Available Mana and Spent Mana.",
+    "reviewed": "2026-12-19",
+    "decision": "Recompute available mana from current sources after gaining or losing a source, retaining the amount already spent.",
+    "examples": [
+      [
+        "Sinkhole",
+        "Activated",
+        0,
+        "legal_actions::mana_source_loss_and_replacement_preserve_amount_spent"
+      ],
+      [
+        "Abundance",
+        "Static",
+        0,
+        "legal_actions::abundance_provides_mana_as_soon_as_the_aura_resolves"
+      ]
+    ]
+  },
+  "silence_external_grants": {
+    "source": "https://sorcerytcg.com/news/sorcery-contested-realm-october-2026-rules-update",
+    "section": "Silence Is Still Golden (But the Rules Are Clearer), paragraph 2.",
+    "reviewed": "2026-12-19",
+    "decision": "A silenced minion can still benefit from a grant supplied by its equipment.",
+    "examples": [
+      [
+        "Torch and Pitchfork",
+        "Static",
+        0,
+        "static_power::torch_and_pitchfork_uses_bearer_rarity_and_retains_grant_under_silence"
+      ]
+    ]
+  },
+  "simultaneous_trigger_placement": {
+    "source": "https://sorcerytcg.com/news/sorcery-contested-realm-october-2026-rules-update",
+    "section": "Linked standard rulebook RB26.10 p. 31, The Storyline, Triggered Abilities, second paragraph and Ghost Ship example.",
+    "reviewed": "2026-12-19",
+    "decision": "At the same Storyline point the non-active player places their events first, then the active player. Each determines the order of their own events.",
+    "examples": [
+      [
+        "Iron Maiden",
+        "DrawTrigger",
+        0,
+        "draw_resolution::iron_maiden_and_chains_nonactive_declares_and_resolves_first"
+      ],
+      [
+        "Enchantress",
+        "SpellCast",
+        0,
+        "cast_reactions::active_enchantress_binds_after_sturmgeist_order_and_resolves_after_strikes"
+      ],
+      [
+        "Wall of Fire",
+        "Trigger",
+        0,
+        "wall_of_fire::both_wall_controllers_declare_before_nonactive_walls_resolve_first"
+      ]
+    ]
+  },
+  "power_before_conditional_control": {
+    "source": "https://sorcerytcg.com/codex/aa624e74-7c3e-4622-8471-03e05b576c52",
+    "section": "Adding and Removing Abilities Out of Order, conditional effects, both Pied Piper examples.",
+    "reviewed": "2026-12-20",
+    "decision": "Check control after power modification. Equipment protects the power-three Soldier. The newly controlled Skeleton remains at one power because the allied bonus was already evaluated.",
+    "examples": [
+      [
+        "Pied Piper of Hameln",
+        "Static",
+        0,
+        "ongoing_layers::piper_checks_power_once_after_equipment_and_bannerman"
+      ],
+      [
+        "House Arn Bannerman",
+        "Static",
+        0,
+        "ongoing_layers::piper_checks_power_once_after_equipment_and_bannerman"
+      ]
+    ]
+  },
+  "spellcaster_before_conditional_disable": {
+    "source": "https://sorcerytcg.com/codex/aa624e74-7c3e-4622-8471-03e05b576c52",
+    "section": "Adding and Removing Abilities Out of Order, Bound Spirit example.",
+    "reviewed": "2026-12-20",
+    "decision": "Check Bound Spirit after granting Spellcaster. Eerie Coral can enable the Spirit through an adjacent allied bearer or the Spirit itself.",
+    "examples": [
+      [
+        "Bound Spirit",
+        "Static",
+        0,
+        "ongoing_layers::coral_enables_bound_spirit_and_only_grants_water_casts"
+      ],
+      [
+        "Eerie Coral",
+        "Static",
+        0,
+        "ongoing_layers::coral_enables_bound_spirit_and_only_grants_water_casts"
+      ]
+    ]
+  },
+  "simultaneous_passive_timestamps": {
+    "source": "https://sorcerytcg.com/codex/aa624e74-7c3e-4622-8471-03e05b576c52",
+    "section": "Timestamp Order, third bullet, Boneyard example.",
+    "reviewed": "2026-12-20",
+    "decision": "For simultaneous passive entries, assign the active player’s cards earlier timestamps than the opposing cards.",
+    "examples": [
+      [
+        "King of the Realm",
+        "Static",
+        1,
+        "ongoing_layers::boneyard_orders_passive_kings_active_first_even_though_genesis_is_reversed"
+      ]
+    ]
+  },
+  "successive_kings": {
+    "source": "https://sorcerytcg.com/codex/aa624e74-7c3e-4622-8471-03e05b576c52?sub=f3ebcc9cf0b8",
+    "section": "Example - Two Kings of the Realm, layer 4.",
+    "reviewed": "2026-12-20",
+    "decision": "When the older King takes the younger, the younger King grants control of Mortals to its new controller.",
+    "examples": [
+      [
+        "King of the Realm",
+        "Static",
+        0,
+        "ongoing_layers::boneyard_orders_passive_kings_active_first_even_though_genesis_is_reversed"
+      ]
+    ]
+  },
+  "dependent_control": {
+    "source": "https://sorcerytcg.com/codex/aa624e74-7c3e-4622-8471-03e05b576c52?sub=68a7cb17dfb9",
+    "section": "Dependencies in Control Effects, King of the Realm and Mesmerism example.",
+    "reviewed": "2026-12-20",
+    "decision": "Apply Mesmerism to the King before determining who receives control of Mortals through the King, even if the King entered earlier.",
+    "examples": [
+      [
+        "Mesmerism",
+        "Cast",
+        0,
+        "ongoing_layers::mesmerizing_a_king_changes_his_grants_and_deed_before_settlement"
+      ]
+    ]
+  },
+  "mutual_suppression": {
+    "source": "https://sorcerytcg.com/codex/aa624e74-7c3e-4622-8471-03e05b576c52?sub=b90a45cbe7e9",
+    "section": "Example - Two Smokestacks of Gnaak.",
+    "reviewed": "2026-12-20",
+    "decision": "When each Smokestacks would suppress the other, the earlier one suppresses the later one first.",
+    "examples": [
+      [
+        "Smokestacks of Gnaak",
+        "Static",
+        0,
+        "counterplay::older_smokestacks_wins_and_removing_it_reinstates_the_other_smokestacks"
+      ]
+    ]
+  },
+  "mudslide_direction": {
+    "source": "https://sorcerytcg.com/cards/mudslide",
+    "section": "Mudslide (Gothic), Genesis and FAQs 9b3980ba and f3306ab4 on direction and voids.",
+    "reviewed": "2026-12-20",
+    "decision": "One direction applies to the column, even across an intervening void. A gap does not permit a landing in the void.",
+    "examples": [
+      [
+        "Mudslide",
+        "Genesis",
+        0,
+        "site_displacement::mudslide_slides_every_unit_at_a_land_site_in_its_column_across_the_void"
+      ],
+      [
+        "Mudslide",
+        "Genesis",
+        0,
+        "site_displacement::mudslide_slides_west_and_leaves_water_sites_edges_and_voids_alone"
+      ]
+    ]
+  },
+  "oversized_column": {
+    "source": "https://sorcerytcg.com/codex/7f57fe26-eac3-45a4-b449-994fef47d872",
+    "section": "Oversized Units, Determining Size and Occupying Locations and Moving. Applied to Mudslide (Gothic), Genesis.",
+    "reviewed": "2026-12-20",
+    "decision": "Any occupied land site in the selected column qualifies the unit. Translate the whole footprint once.",
+    "examples": [
+      [
+        "Mudslide",
+        "Genesis",
+        0,
+        "site_displacement::mudslide_moves_an_oversized_unit_once_when_only_its_far_side_is_in_the_column"
+      ]
+    ]
+  },
+  "push_region": {
+    "source": "https://sorcerytcg.com/cards/scatter",
+    "section": "Scatter (Gothic), FAQs 52b0bf94 and fae19ba7 on oversized units and region changes.",
+    "reviewed": "2026-12-20",
+    "decision": "Every portion of a pushed unit must stay in its region, including a unit with Voidwalk.",
+    "examples": [
+      [
+        "Scatter",
+        "Cast",
+        0,
+        "catalog_spell_sequences::scatter_cannot_push_an_oversized_voidwalker_if_a_single_portion_would_change_regions"
+      ]
+    ]
+  },
+  "forced_step_regions": {
+    "source": "https://sorcerytcg.com/codex/8ffdae56-1aef-44f7-b9af-cdcbc334a377",
+    "section": "Forced Movement, final paragraph. Read with Windblast (Beta), FAQ eXfZjLHocReFQIApZdI0o8 and Scatter (Gothic), FAQ 52b0bf94.",
+    "reviewed": "2026-12-20",
+    "decision": "Apply the region restriction to each portion during a push. Ordinary movement and teleportation have separate rules.",
+    "examples": [
+      [
+        "Windblast",
+        "Cast",
+        0,
+        "geometry::giant_cargo_changes_region_with_its_portion"
+      ],
+      [
+        "Scatter",
+        "Cast",
+        0,
+        "catalog_spell_sequences::scatter_cannot_push_an_oversized_voidwalker_if_a_single_portion_would_change_regions"
+      ]
+    ]
+  },
+  "moving_auras": {
+    "source": "https://sorcerytcg.com/codex/1c5c02a4-586e-4bfd-99ce-11e9230ed140?sub=cfade9791284",
+    "section": "Aura, Moving Auras, paragraphs 1–3. Application to Scatter (Gothic) follows from its instruction to push everything and FAQ 5904242d excluding the site.",
+    "reviewed": "2026-12-20",
+    "decision": "An unanimated aura moves as one shape and may span the surface and void. Move a border with its aura. Animated auras follow unit rules.",
+    "examples": [
+      [
+        "Windblast",
+        "Cast",
+        0,
+        "counterplay::windblast_can_move_an_aura_into_the_void_without_clipping_its_footprint"
+      ],
+      [
+        "Scatter",
+        "Cast",
+        0,
+        "catalog_spell_sequences::scatter_pushes_an_aura_once_by_any_occupied_portion_and_preserves_its_shape"
+      ],
+      [
+        "Scatter",
+        "Cast",
+        0,
+        "catalog_spell_sequences::scatter_recomputes_the_remaining_steps_after_the_border_moves"
+      ]
+    ]
+  },
+  "push_timing": {
+    "source": "https://sorcerytcg.com/codex/081fc13c-49fb-4893-90c1-1ba5324e6241?sub=48346f868e2a",
+    "section": "Storyline, Simultaneous Effects, both paragraphs. Compare Windblast (Beta), FAQs FWsVZ4rxgHCtjTP73mU3S0 and ygoDG8fb7HS97qCW69i88u, and Scatter (Gothic), FAQ d43f25a2.",
+    "reviewed": "2026-12-20",
+    "decision": "Windblast commits its entire push together, retaining shared cargo. Scatter takes separate directions and resolves each push before choosing the next one.",
+    "examples": [
+      [
+        "Windblast",
+        "Cast",
+        0,
+        "counterplay::windblast_pushes_each_piece_once_even_when_pieces_start_in_single_file"
+      ],
+      [
+        "Scatter",
+        "Cast",
+        0,
+        "catalog_spell_sequences::scatter_resumes_after_a_vaults_draw_without_repeating_the_previous_push"
+      ],
+      [
+        "Scatter",
+        "Cast",
+        0,
+        "catalog_spell_sequences::scatter_recomputes_the_remaining_steps_after_the_border_moves"
+      ]
+    ]
+  },
+  "permafrost_sleep": {
+    "source": "https://sorcerytcg.com/cards/permafrost",
+    "section": "Permafrost (Frost Mage vs. Lavamancer), FAQ 96ed6992-6fa8-4899-8178-ce2ed4fdaab8 on Slumbering Giantess.",
+    "reviewed": "2026-12-25",
+    "decision": "Permafrost replaces the normal end condition of a disable. Damage cannot wake Slumbering Giantess there. She wakes when she leaves the site.",
+    "examples": [
+      [
+        "Permafrost",
+        "Static",
+        0,
+        "catalog_area_effects::permafrost_holds_a_sleeper_through_damage_until_it_leaves"
+      ]
+    ]
+  },
+  "permafrost_departure": {
+    "source": "https://sorcerytcg.com/cards/permafrost",
+    "section": "Permafrost (Frost Mage vs. Lavamancer), static disable duration. Applied to forced departures caused by Windblast.",
+    "reviewed": "2026-12-20",
+    "decision": "A moved minion loses the disable held by Permafrost when it leaves. A blocked push leaves it in place and disabled.",
+    "examples": [
+      [
+        "Permafrost",
+        "Static",
+        0,
+        "counterplay::windblast_removes_disables_only_when_the_minion_leaves_permafrost"
+      ],
+      [
+        "Windblast",
+        "Cast",
+        0,
+        "counterplay::windblast_removes_disables_only_when_the_minion_leaves_permafrost"
+      ]
+    ]
+  },
+  "snow_overlap": {
+    "source": "https://sorcerytcg.com/cards/when_the_peaks_fell",
+    "section": "When the Peaks Fell (Frost Mage vs. Lavamancer), FAQs 5b7a6527, 30fe482a and 5053a15e on stationary snow, destinations and overlapping paths.",
+    "reviewed": "2026-12-20",
+    "decision": "Only moving snow has a stop. Deal the damage once per unit at a stop after all paths finish.",
+    "examples": [
+      [
+        "When the Peaks Fell",
+        "Cast",
+        2,
+        "catalog_damage_allocation::when_the_peaks_fell_rolls_snow_forward_from_chosen_sites"
+      ]
+    ]
+  },
+  "allied_ward": {
+    "source": "https://sorcerytcg.com/codex/040cd91a-60f2-4a12-bebc-b9bf482b9877",
+    "section": "Ally, explicit allied card types",
+    "reviewed": "2026-12-20",
+    "decision": "An allied Ward belongs to a card the spell controller controls. A site with that mark qualifies.",
+    "examples": [
+      [
+        "Divine Lance",
+        "Cast",
+        1,
+        "catalog_damage_allocation::divine_lance_accepts_a_site_ward_and_can_stop_without_breaking_it"
+      ],
+      [
+        "Divine Lance",
+        "Cast",
+        1,
+        "catalog_damage_allocation::divine_lance_breaks_mixed_wards_once_and_deals_three_in_one_batch"
+      ]
+    ]
+  },
+  "ward_bearer": {
+    "source": "https://sorcerytcg.com/codex/ae9b6774-aa8f-45c5-a424-d6d7e58014c3",
+    "section": "Ward, eligible bearers and damage prevention",
+    "reviewed": "2026-12-20",
+    "decision": "Only sites and units bear Ward marks. A broken mark cannot prevent a later hit. A remaining mark can prevent a simultaneous batch.",
+    "examples": [
+      [
+        "Divine Lance",
+        "Cast",
+        0,
+        "catalog_damage_allocation::divine_lance_waits_for_the_recipient_to_choose_prevention"
+      ],
+      [
+        "Divine Lance",
+        "Cast",
+        1,
+        "catalog_damage_allocation::divine_lance_breaks_mixed_wards_once_and_deals_three_in_one_batch"
+      ]
+    ]
+  },
+  "ward_damage": {
+    "source": "https://sorcerytcg.com/cards/divine_lance",
+    "section": "Printed instruction and FAQ db333ecc-4302-4b38-af1f-b69598dbb1b4",
+    "reviewed": "2026-12-20",
+    "decision": "Apply a single amount to each minion at the chosen site, including below it. Increase the amount once for each allied Ward actually broken.",
+    "examples": [
+      [
+        "Divine Lance",
+        "Cast",
+        0,
+        "catalog_damage_allocation::divine_lance_breaks_mixed_wards_once_and_deals_three_in_one_batch"
+      ],
+      [
+        "Divine Lance",
+        "Cast",
+        1,
+        "catalog_damage_allocation::divine_lance_breaks_mixed_wards_once_and_deals_three_in_one_batch"
+      ],
+      [
+        "Divine Lance",
+        "Cast",
+        0,
+        "catalog_damage_allocation::divine_lance_breaks_chosen_allied_wards_to_raise_one_damage_instance"
+      ]
+    ]
+  },
+  "silence_at_entry": {
+    "source": "https://sorcerytcg.com/news/sorcery-contested-realm-october-2026-rules-update",
+    "section": "Silence Is Still Golden (But the Rules Are Clearer), entry and existing marks.",
+    "reviewed": "2026-12-25",
+    "decision": "Silence already in effect prevents printed Ward, Stealth and Lance at entry. Later silence preserves marks and existing Lance tokens. Removing the source does not repeat entry.",
+    "examples": [
+      [
+        "Holy Warrior",
+        "Keyword",
+        0,
+        "ongoing_layers::silence_at_entry_prevents_marks_and_lances_but_preserves_existing_ones"
+      ],
+      [
+        "Arctic Fox",
+        "Keyword",
+        0,
+        "ongoing_layers::silence_at_entry_prevents_marks_and_lances_but_preserves_existing_ones"
+      ],
+      [
+        "Blue Knight",
+        "Keyword",
+        0,
+        "ongoing_layers::silence_at_entry_prevents_marks_and_lances_but_preserves_existing_ones"
+      ],
+      [
+        "Thankless Squire",
+        "Keyword",
+        1,
+        "ongoing_layers::silence_at_entry_prevents_marks_and_lances_but_preserves_existing_ones"
+      ],
+      [
+        "Sisters of Silence",
+        "Static",
+        0,
+        "ongoing_layers::silence_at_entry_prevents_marks_and_lances_but_preserves_existing_ones"
+      ]
+    ]
+  },
+  "zero_damage_strike": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Interrogator, strikes for zero damage",
+    "reviewed": "2026-12-25",
+    "decision": "A strike still triggers strike abilities if it deals zero damage. Apply this to the unit struck even if all damage is prevented.",
+    "examples": [
+      [
+        "Interrogator",
+        "Triggered",
+        0,
+        "catalog_collection_access::interrogator_triggers_on_zero_damage_strikes_but_not_for_enemy_strikes"
+      ],
+      [
+        "Men of Leng",
+        "Trigger",
+        0,
+        "catalog_minion_conditions::men_of_leng_discards_random_card_when_striking_avatar"
+      ],
+      [
+        "Phantasmal Shade",
+        "Trigger",
+        0,
+        "catalog_minion_modifiers::phantasmal_shade_destroyed_when_struck_and_rowdy_boys_untaps_against_undead"
+      ],
+      [
+        "Rowdy Boys",
+        "Trigger",
+        0,
+        "catalog_minion_modifiers::phantasmal_shade_destroyed_when_struck_and_rowdy_boys_untaps_against_undead"
+      ]
+    ]
+  },
+  "after_striking": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Rowdy Boys, timing after striking",
+    "reviewed": "2026-12-25",
+    "decision": "Resolve effects such as life gain that happen during the strike before resolving after-strike effects. Resolve deathrites afterwards.",
+    "examples": [
+      [
+        "Rowdy Boys",
+        "Trigger",
+        0,
+        "catalog_minion_modifiers::phantasmal_shade_destroyed_when_struck_and_rowdy_boys_untaps_against_undead"
+      ]
+    ]
+  },
+  "hostile_target_ward": {
+    "source": "https://sorcerytcg.com/codex/ae9b6774-aa8f-45c5-a424-d6d7e58014c3",
+    "section": "Ward, targeting by an opposing spell or special ability",
+    "reviewed": "2026-12-26",
+    "decision": "A hostile target breaks Ward before the ability can move, disable, kill or damage it. A friendly choice does not spend Ward on targeting.",
+    "examples": [
+      [
+        "Brobdingnag Bullfrog",
+        "Genesis",
+        0,
+        "catalog_minion_flights::bullfrog_breaks_an_enemy_ward_before_swallowing_but_can_choose_a_warded_ally"
+      ],
+      [
+        "Lava Elemental",
+        "Genesis",
+        0,
+        "catalog_minion_turn_choices::targeting_breaks_ward_before_damage_prevention_is_needed"
+      ],
+      [
+        "Mesmer Demon",
+        "Genesis",
+        0,
+        "catalog_minion_turn_choices::mesmer_demon_taps_and_pulls_an_adjacent_enemy_unless_warded"
+      ],
+      [
+        "Mage Slayer",
+        "Genesis",
+        0,
+        "catalog_minion_turn_choices::mage_slayer_kills_a_chosen_visible_spellcaster_nearby"
+      ],
+      [
+        "Undertow",
+        "Genesis",
+        0,
+        "catalog_site_triggers::undertow_targets_only_visible_movable_units_and_respects_hostile_ward"
+      ],
+      [
+        "Screamer",
+        "Genesis",
+        0,
+        "catalog_minion_conditions::targeted_entry_cannot_bypass_stealth_or_spend_ward_and_still_resolve"
+      ],
+      [
+        "Shameless Squire",
+        "Genesis",
+        0,
+        "catalog_minion_conditions::targeted_entry_cannot_bypass_stealth_or_spend_ward_and_still_resolve"
+      ],
+      [
+        "Town Priest",
+        "Genesis",
+        0,
+        "catalog_minion_conditions::targeted_entry_cannot_bypass_stealth_or_spend_ward_and_still_resolve"
+      ],
+      [
+        "Sinterfee",
+        "Genesis",
+        0,
+        "catalog_minion_entry::silencing_a_site_consumes_only_hostile_ward"
+      ],
+      [
+        "Tusslin' Trolls",
+        "EndOfTurn",
+        0,
+        "catalog_minion_entry::end_turn_strike_excludes_invisible_minions_and_spends_hostile_ward_before_rolling"
+      ],
+      [
+        "Love Potion",
+        "Activated",
+        0,
+        "catalog_equipment_rules::ward_prevents_control_but_the_bearer_still_sacrifices_the_potion"
+      ],
+      [
+        "Bull Whip",
+        "Activated",
+        0,
+        "catalog_artifacts_avatars::hostile_targeted_equipment_breaks_ward_before_prevention_and_still_pays"
+      ],
+      [
+        "Siege Ballista",
+        "Activated",
+        0,
+        "catalog_artifacts_avatars::hostile_targeted_equipment_breaks_ward_before_prevention_and_still_pays"
+      ],
+      [
+        "Lord of Lies",
+        "Activated",
+        0,
+        "abilities_layer::hostile_fight_checks_each_target_before_either_unit_strikes"
+      ],
+      [
+        "The Manor at Daperyll Hill",
+        "Activated",
+        0,
+        "ongoing_layers::site_targeting_checks_protection_and_breaks_ward_before_the_heal"
+      ],
+      [
+        "Iron Shackles",
+        "Static",
+        0,
+        "catalog_equipment_rules::hostile_equipment_breaks_ward_and_lands_unattached_at_its_target"
+      ]
+    ]
+  },
+  "chosen_minion_visibility": {
+    "source": "https://sorcerytcg.com/codex/98943611-2a6f-4756-ad9b-a7d6598e9729",
+    "section": "Target, requirement for explicit targeting",
+    "reviewed": "2026-12-26",
+    "decision": "A choice made without targeting can select a Stealthed minion. A printed target must satisfy targeting restrictions.",
+    "examples": [
+      [
+        "Gargantula",
+        "Genesis",
+        0,
+        "catalog_minion_flights::gargantula_chooses_a_stealthed_minion_without_targeting_it"
+      ],
+      [
+        "Brobdingnag Bullfrog",
+        "Genesis",
+        0,
+        "catalog_minion_flights::bullfrog_swallows_nothing_when_alone_and_cannot_see_stealth"
+      ]
+    ]
+  },
+  "summon_requires_entry": {
+    "source": "https://sorcerytcg.com/codex/679db7d7-3cb3-4655-b84b-53c4bd6ed637",
+    "section": "Summon, opening definition and final paragraph on Mock Court. Applied to The Lady of the Lake (Arthurian Legends, Genesis).",
+    "reviewed": "2026-12-26",
+    "decision": "A minion banished for an unpaid summon surcharge never enters the realm. The conditional shuffle requires a successful summon.",
+    "examples": [
+      [
+        "The Lady of the Lake",
+        "Genesis",
+        0,
+        "catalog_minion_drags::unpaid_cemetery_summon_leaves_the_source_in_play"
+      ],
+      [
+        "The Lady of the Lake",
+        "Genesis",
+        1,
+        "catalog_minion_drags::unpaid_cemetery_summon_leaves_the_source_in_play"
+      ],
+      [
+        "Mock Court",
+        "Static",
+        0,
+        "catalog_minion_drags::unpaid_cemetery_summon_leaves_the_source_in_play"
+      ]
+    ]
+  },
+  "entry_interrupts_resolution": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Deathspeaker, Genesis before banishment and Splitting Events on the Storyline. Applied by analogy to The Lady of the Lake (Arthurian Legends, Genesis).",
+    "reviewed": "2026-12-26",
+    "decision": "Entry triggers resolve before the remaining instructions of the summoning ability. The original source can leave play during those triggers, in which case it cannot be shuffled out of the realm.",
+    "examples": [
+      [
+        "The Lady of the Lake",
+        "Genesis",
+        1,
+        "catalog_minion_drags::cemetery_summon_runs_genesis_before_returning_the_same_source"
+      ],
+      [
+        "Cauldron Crones",
+        "Genesis",
+        0,
+        "catalog_minion_drags::cemetery_summon_runs_genesis_before_returning_the_same_source"
+      ]
+    ]
+  },
+  "minion_artifact_allocation": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Blasphemy, order of damage, artifact selection, destruction and tapping.",
+    "reviewed": "2026-12-26",
+    "decision": "After site damage the active player chooses first for their minions, then the other player. Each minion must choose a different artifact at its location if possible. Resolve destruction together before tapping minions and skipping their next untap.",
+    "examples": [
+      [
+        "Blasphemy",
+        "Cast",
+        0,
+        "catalog_targeted_magic::artifact_choices_use_turn_order_then_destroy_together"
+      ],
+      [
+        "Blasphemy",
+        "Cast",
+        0,
+        "catalog_targeted_magic::several_minions_with_one_local_artifact_need_no_reply"
+      ]
+    ]
+  },
+  "ward_and_independent_effects": {
+    "source": "https://sorcerytcg.com/codex/ae9b6774-aa8f-45c5-a424-d6d7e58014c3",
+    "section": "Ward, Grievous Insult example, disabled units, eligible bearers, simultaneous damage. Applied to simultaneous site damage in the Blasphemy FAQ.",
+    "reviewed": "2026-12-26",
+    "decision": "Drawing the spell is independent of silencing and tapping. Disabled minions lose Ward and artifacts cannot have one. A Ward prevents the whole simultaneous damage batch at a protected site.",
+    "examples": [
+      [
+        "Grievous Insult",
+        "Cast",
+        0,
+        "catalog_targeted_magic::ward_cancels_only_the_target_dependent_part_of_a_spell"
+      ],
+      [
+        "Blasphemy",
+        "Cast",
+        0,
+        "catalog_targeted_magic::simultaneous_minion_hits_break_one_site_ward_without_losing_life"
+      ],
+      [
+        "Shatter",
+        "Cast",
+        0,
+        "catalog_targeted_magic::shatter_destroys_nearby_artifact_or_disabled_minion"
+      ]
+    ]
+  },
+  "ward_eligibility": {
+    "source": "https://sorcerytcg.com/codex/ae9b6774-aa8f-45c5-a424-d6d7e58014c3",
+    "section": "Ward, Evil and disabled minions and the Persecutor exception.",
+    "reviewed": "2026-12-26",
+    "decision": "Evil and disabled minions cannot keep a Ward. Recheck after changes to minion types or the effect that removes Evil. Treating a branded minion as Evil for one player does not remove its Ward.",
+    "examples": [
+      [
+        "Bless",
+        "Cast",
+        0,
+        "catalog_targeted_magic::evil_cannot_receive_ward_and_losing_redemption_clears_the_mark"
+      ],
+      [
+        "Saint of Redemption",
+        "Static",
+        0,
+        "catalog_targeted_magic::evil_cannot_receive_ward_and_losing_redemption_clears_the_mark"
+      ],
+      [
+        "Persecutor",
+        "Activated",
+        0,
+        "counterplay::persecutor_can_brand_a_warded_enemy_for_begone_once_per_turn"
+      ]
+    ]
+  },
+  "friendly_target_ward": {
+    "source": "https://sorcerytcg.com/codex/ae9b6774-aa8f-45c5-a424-d6d7e58014c3",
+    "section": "Ward, friendly and opposing targeting",
+    "reviewed": "2026-12-26",
+    "decision": "A spell may target a friendly warded unit without breaking the mark. An opposing spell loses the target as its Ward breaks. Subsequent damage and destruction are separate checks.",
+    "examples": [
+      [
+        "Trial by Water",
+        "Cast",
+        0,
+        "catalog_immediate_magic::only_opposing_targeting_breaks_a_minions_ward"
+      ]
+    ]
+  },
+  "warded_ground": {
+    "source": "https://sorcerytcg.com/codex/ae9b6774-aa8f-45c5-a424-d6d7e58014c3",
+    "section": "Ward, sites and their locations",
+    "reviewed": "2026-12-26",
+    "decision": "A hostile Ward breaks and removes the targeted site or location as the spell resolves. This protects occupants from dependent effects.",
+    "examples": [
+      [
+        "Boil",
+        "Cast",
+        0,
+        "catalog_magic::ward_protects_a_site_and_its_locations_only_against_targeting"
+      ],
+      [
+        "Exorcism",
+        "Cast",
+        0,
+        "catalog_magic::ward_protects_a_site_and_its_locations_only_against_targeting"
+      ],
+      [
+        "Minor Explosion",
+        "Cast",
+        0,
+        "counterplay::targeted_area_checks_the_site_ward_before_collecting_occupants"
+      ],
+      [
+        "Stinging Kelp",
+        "Genesis",
+        0,
+        "catalog_site_triggers::ward_on_the_chosen_site_stops_hostile_water_damage"
+      ]
+    ]
+  },
+  "chosen_ground": {
+    "source": "https://sorcerytcg.com/codex/98943611-2a6f-4756-ad9b-a7d6598e9729",
+    "section": "Target, chosen locations",
+    "reviewed": "2026-12-26",
+    "decision": "An instruction that chooses a location without targeting it leaves the site Ward in place and resolves there.",
+    "examples": [
+      [
+        "Unravel",
+        "Cast",
+        0,
+        "catalog_magic::ward_protects_a_site_and_its_locations_only_against_targeting"
+      ]
+    ]
+  },
+  "revealed_draw_damage": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Searing Truth, Ward and mana costs",
+    "reviewed": "2026-12-26",
+    "decision": "An opposing Avatar’s Ward stops the targeted draw. Prevention still applies to the damage. X contributes zero to the printed mana cost.",
+    "examples": [
+      [
+        "Searing Truth",
+        "Cast",
+        0,
+        "catalog_immediate_magic::revealed_draws_resolve_triggers_before_maximum_damage"
+      ],
+      [
+        "Searing Truth",
+        "Cast",
+        0,
+        "catalog_immediate_magic::revealed_draws_respect_ward_on_target_and_damage_and_empty_spellbooks"
+      ]
+    ]
+  },
+  "temporary_deaths_door": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Orpheus' Crossing, damage and life loss",
+    "reviewed": "2026-12-26",
+    "decision": "Temporary Death's Door leaves life in place. Damage and life loss can still reduce it. On the controller's next turn the temporary status expires if the Avatar still has life.",
+    "examples": [
+      [
+        "Orpheus' Crossing",
+        "Genesis",
+        0,
+        "catalog_site_modifiers::temporary_deaths_door_preserves_life_and_expires_only_above_zero"
+      ]
+    ]
+  },
+  "death_blow_turn": {
+    "source": "https://sorcerytcg.com/codex/2cffd099-b5f5-4af6-9ce9-966ac6d1306c",
+    "section": "Death Blow, turn of arrival",
+    "reviewed": "2026-12-26",
+    "decision": "An Avatar on Death's Door cannot receive a death blow until a later turn. Reapplying the state does not count as a new arrival.",
+    "examples": [
+      [
+        "Orpheus' Crossing",
+        "Genesis",
+        0,
+        "catalog_site_modifiers::temporary_deaths_door_does_not_refresh_an_earlier_arrival"
+      ],
+      [
+        "Twist of Fate",
+        "Cast",
+        0,
+        "catalog_immediate_magic::exchanging_zero_life_arrives_once_and_protects_against_an_immediate_death_blow"
+      ]
+    ]
+  },
+  "life_exchange_door": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Twist of Fate, exchanging life at Death's Door",
+    "reviewed": "2026-12-26",
+    "decision": "Exchanging zero life puts the other Avatar at Death's Door. The Avatar already there cannot gain life.",
+    "examples": [
+      [
+        "Twist of Fate",
+        "Cast",
+        0,
+        "catalog_immediate_magic::exchanging_zero_life_arrives_once_and_protects_against_an_immediate_death_blow"
+      ]
+    ]
+  },
+  "return_from_door": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Divine Intervention, setting life",
+    "reviewed": "2026-12-26",
+    "decision": "Remove Death's Door and set life to one even when cast above one life. This is a life assignment and does not heal.",
+    "examples": [
+      [
+        "Divine Intervention",
+        "Cast",
+        0,
+        "catalog_magic::divine_intervention_sets_life_even_when_already_healthy"
+      ]
+    ]
+  },
+  "face_up_deal": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Howl from Beyond, resolving a deal",
+    "reviewed": "2026-12-26",
+    "decision": "Deal spells face up before drawing eligible minions and banishing the rest. The deal does not summon the minions.",
+    "examples": [
+      [
+        "Howl from Beyond",
+        "Cast",
+        0,
+        "catalog_immediate_magic::howl_from_beyond_deals_to_outer_voids_draws_voidwalk_or_monster_and_banishes_rest"
+      ]
+    ]
+  },
+  "suppressed_disables": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Onslaught, incoming allies and ongoing effects",
+    "reviewed": "2026-12-26",
+    "decision": "New allies gain the same power and Charge bonus. Disable effects still resolve but remain suppressed until the turn ends. An unhurt sleeping ally is then disabled.",
+    "examples": [
+      [
+        "Onslaught",
+        "Cast",
+        0,
+        "catalog_immediate_magic::allied_grants_stack_and_suppress_new_sleep_without_erasing_it"
+      ]
+    ]
+  },
+  "strike_each_enemy": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Spin Attack, striking without an attack",
+    "reviewed": "2026-12-26",
+    "decision": "Striking each enemy at the location includes stealthed enemies and creates no defense decision.",
+    "examples": [
+      [
+        "Spin Attack",
+        "Cast",
+        0,
+        "catalog_immediate_magic::next_strike_modifiers_cover_the_whole_group_once"
+      ]
+    ]
+  },
+  "transformed_site_control": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Consecrate and Desecrate, control of transformed sites",
+    "reviewed": "2026-12-26",
+    "decision": "A site that transforms retains its previous controller. Choosing to keep the existing site leaves the preceding Ward or strike in effect.",
+    "examples": [
+      [
+        "Consecrate",
+        "Cast",
+        0,
+        "catalog_immediate_magic::consecrate_wards_site_and_transforms_into_consecrated_ground"
+      ],
+      [
+        "Desecrate",
+        "Cast",
+        0,
+        "catalog_immediate_magic::desecrate_strikes_site_and_transforms_into_desecrated_ground"
+      ]
+    ]
+  },
+  "opponent_target_ward": {
+    "source": "https://sorcerytcg.com/codex/ae9b6774-aa8f-45c5-a424-d6d7e58014c3",
+    "section": "Ward, targeted life exchange",
+    "reviewed": "2026-12-26",
+    "decision": "In a duel, the engine binds the sole target opponent to the opposing Avatar. The general targeting rules still apply. Breaking its Ward leaves both life totals unchanged and the declared cost paid.",
+    "examples": [
+      [
+        "Twist of Fate",
+        "Cast",
+        0,
+        "catalog_immediate_magic::the_only_opponent_is_still_a_target"
+      ]
+    ]
+  },
+  "mortuary_ownership": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Mismanaged Mortuary",
+    "reviewed": "2026-12-26",
+    "decision": "Cards enter their owner's physical cemetery. An odd number of active Mortuaries swaps which cemetery each player treats as theirs, including the pile protected by Wormelow Tump. Even counts cancel.",
+    "examples": [
+      [
+        "Mismanaged Mortuary",
+        "Static",
+        1,
+        "catalog_sites_auras::cemetery_protection_follows_control_while_placements_and_banishments_follow_ownership"
+      ],
+      [
+        "Wormelow Tump",
+        "Static",
+        0,
+        "catalog_sites_auras::cemetery_protection_follows_control_while_placements_and_banishments_follow_ownership"
+      ],
+      [
+        "Adept Illusionist",
+        "Activated",
+        0,
+        "catalog_genesis_zones::illusionist_summons_from_the_controlled_pile_with_original_ownership"
+      ],
+      [
+        "Feast for Crows",
+        "Cast",
+        1,
+        "catalog_zone_choices::feast_respects_swapped_cemetery_protection_and_physical_custody"
+      ],
+      [
+        "Miracle Workers",
+        "Genesis",
+        0,
+        "catalog_minion_triggers::workers_in_a_swapped_pile_return_the_card_to_its_physical_owner"
+      ],
+      [
+        "Xeraphine Konrul",
+        "EndOfTurn",
+        0,
+        "catalog_minion_triggers::end_turn_choice_uses_the_controlled_cemetery_and_banishes_from_that_pile"
+      ]
+    ]
+  },
+  "flamecaller_fire": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Flamecaller",
+    "reviewed": "2026-12-26",
+    "decision": "The projectile deals fire damage from an activated ability. Its element applies to damage prevention and replacement without making it a Magic spell.",
+    "examples": [
+      [
+        "Flamecaller",
+        "Activated",
+        0,
+        "catalog_equipment_rules::elemental_projectile_uses_swapped_payment_and_fire_prevention_at_impact"
+      ]
+    ]
+  },
+  "bureau_access_cost": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Bureau of Occult Control",
+    "reviewed": "2026-12-26",
+    "decision": "Each Bureau charges two mana once for an effect taking one or more cards from a collection or cemetery. This is separate from the spell price. A player may skip optional access and keep the rest of the effect, but cannot waive access required to cast the card.",
+    "examples": [
+      [
+        "Bureau of Occult Control",
+        "Static",
+        0,
+        "cast_costs::bureau_quotes_only_reachable_discounts_and_charges_once_per_declaration"
+      ],
+      [
+        "Vengeful Heir",
+        "Cast",
+        0,
+        "cast_costs::bureau_charges_once_for_an_optional_cemetery_payment_and_never_for_declining"
+      ],
+      [
+        "Blood Mana",
+        "Cast",
+        0,
+        "cast_costs::blood_mana_covers_only_the_spell_and_cannot_replace_access_mana"
+      ],
+      [
+        "Feast for Crows",
+        "Cast",
+        1,
+        "catalog_zone_choices::feast_pays_once_or_searches_only_hand_and_book"
+      ],
+      [
+        "Funeral Pyre",
+        "Genesis",
+        0,
+        "catalog_site_triggers::pyre_access_fee_is_optional_and_covers_every_pick"
+      ],
+      [
+        "Carrion Beetles",
+        "Genesis",
+        0,
+        "catalog_minion_triggers::a_single_optional_access_payment_covers_every_card_of_a_minion_trigger"
+      ],
+      [
+        "Battlefield",
+        "Genesis",
+        0,
+        "catalog_permanent_actions::both_broken_artifact_effects_require_one_access_payment_and_allow_declining"
+      ],
+      [
+        "Scavenging Fiend",
+        "Genesis",
+        0,
+        "catalog_permanent_actions::both_broken_artifact_effects_require_one_access_payment_and_allow_declining"
+      ]
+    ]
+  },
+  "flame_stop": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Flame of the First Ones",
+    "reviewed": "2026-12-26",
+    "decision": "Conjuring a Flame does not count as a stop. Track each site where it stops after moving between locations, whether the bearer moves or the artifact moves independently.",
+    "examples": [
+      [
+        "Flame of the First Ones",
+        "Triggered",
+        0,
+        "displace::displaced_flame_stops_with_its_bearer_or_when_taken_from_it"
+      ],
+      [
+        "Flame of the First Ones",
+        "Triggered",
+        1,
+        "displace::displaced_flame_stops_with_its_bearer_or_when_taken_from_it"
+      ]
+    ]
+  },
+  "ward_activated_target": {
+    "source": "https://sorcerytcg.com/codex/ae9b6774-aa8f-45c5-a424-d6d7e58014c3",
+    "section": "Ward, targeting with an activated ability",
+    "reviewed": "2026-12-26",
+    "decision": "An opposing special ability breaks a target's Ward in place of targeting it. The cost and any once-on-your-turn use remain spent. A friendly ability may target an allied warded unit.",
+    "examples": [
+      [
+        "Draco Corvus",
+        "Activated",
+        1,
+        "catalog_minion_combat::hostile_abilities_consume_ward_after_paying_the_cost"
+      ],
+      [
+        "Coy Nixie",
+        "Activated",
+        1,
+        "catalog_minion_combat::hostile_abilities_consume_ward_after_paying_the_cost"
+      ],
+      [
+        "Sir Tristan",
+        "Activated",
+        0,
+        "catalog_minion_combat::hostile_abilities_consume_ward_after_paying_the_cost"
+      ],
+      [
+        "Frost Mage",
+        "Activated",
+        0,
+        "catalog_equipment_rules::frost_mage_pays_before_ward_and_can_freeze_a_warded_ally"
+      ]
+    ]
+  },
+  "blind_spell_choice": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Kythera Mechanism and the Magician example for Pith Imp",
+    "reviewed": "2026-12-26",
+    "decision": "Pith Imp selects among spells only. A player determining the outcome sees the eligible positions in their own hand or a blind ordinal for each eligible opposing spell. Control of the outcome grants no access to opposing card identities.",
+    "examples": [
+      [
+        "Pith Imp",
+        "Genesis",
+        0,
+        "pith_imp::blind_random_steal_preserves_spell_ordinals_without_leaking_hand_identities"
+      ],
+      [
+        "Kythera Mechanism",
+        "Static",
+        0,
+        "pith_imp::kythera_gives_the_victim_a_choice_only_between_spells"
+      ]
+    ]
+  },
+  "stitched_part_damage": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Stitched Abomination",
+    "reviewed": "2026-12-26",
+    "decision": "After prevention, the player dealing damage assigns it among the remaining parts. Destroyed parts cease to contribute power. Losing the last part destroys the minion.",
+    "examples": [
+      [
+        "Stitched Abomination",
+        "Genesis",
+        0,
+        "geometry::stitched_parts_lock_one_cemetery_and_die_independently"
+      ]
+    ]
+  },
+  "aggregate_cemetery_healing": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Pillar of Zeiros",
+    "reviewed": "2026-12-26",
+    "decision": "Count minions actually banished from both cemeteries. Apply healing modifiers to one heal for that total, rounding down after halving.",
+    "examples": [
+      [
+        "Pillar of Zeiros",
+        "Genesis",
+        0,
+        "catalog_sites_auras::river_of_blood_and_genesis_sites_holy_ground_pillar_of_zeiros_plague_pits"
+      ]
+    ]
+  },
+  "choose_occupied_landing": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Spear of Destiny",
+    "reviewed": "2026-12-26",
+    "decision": "When a minion occupies multiple locations, the player chooses exactly one of the occupied portions as the landing location.",
+    "examples": [
+      [
+        "Spear of Destiny",
+        "Activated",
+        0,
+        "catalog_equipment_rules::thrown_artifact_lands_at_the_chosen_portion_of_an_oversized_minion"
+      ]
+    ]
+  },
+  "sacrifice_deathrite": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Crown Prince",
+    "reviewed": "2026-12-26",
+    "decision": "A sacrificed minion still dies and resolves its Deathrite.",
+    "examples": [
+      [
+        "Crown Prince",
+        "Deathrite",
+        0,
+        "catalog_equipment_rules::a_sacrificed_prince_still_resolves_his_deathrite"
+      ]
+    ]
+  },
+  "stored_power": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Hemogoblet",
+    "reviewed": "2026-12-26",
+    "decision": "Record the minion’s effective power when it is sacrificed. Use the recorded amount when the goblet is emptied.",
+    "examples": [
+      [
+        "Hemogoblet",
+        "Activated",
+        0,
+        "catalog_equipment_rules::hemogoblet_sacrifices_through_ward_and_records_effective_power_when_filled"
+      ]
+    ]
+  },
+  "dragonlord_reference": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Dragonlord",
+    "reviewed": "2026-12-26",
+    "decision": "Choose a Unique Dragon during registration and keep it through the tournament. Its identity is public to both seats and independent of spellbook copies. Borrowing conveys abilities without changing the avatar’s power.",
+    "examples": [
+      [
+        "Dragonlord",
+        "Setup",
+        1,
+        "session::public_references_are_checked_outside_the_deck_and_shown_to_both_seats"
+      ]
+    ]
+  },
+  "forced_surface_entry": {
+    "source": "https://sorcerytcg.com/codex/0998a44b-f7ff-4a88-b66d-aaf14072e4b2",
+    "section": "On the Ground. See also Avalanche FAQ 8bd883d4, Mountain Pass, Great Wall and Rubble (Codex 1a435965).",
+    "reviewed": "2026-12-26",
+    "decision": "Check each forced crossing between site surfaces against ground restrictions unless the unit is Airborne. Avalanche disables minions at the start of movement. An occupied pass bars a grounded minion even as the guard is about to move. Avatars can enter. Great Wall bars enemies across its top edge in either direction.",
+    "examples": [
+      [
+        "Mountain Pass",
+        "Static",
+        0,
+        "movement_traps::avalanche_checks_occupied_pass_at_crossing_and_releases_its_guard"
+      ],
+      [
+        "Mountain Pass",
+        "Static",
+        0,
+        "site_traversal::occupied_pass_allows_avatar_entry_but_blocks_a_minion_leaving_rubble"
+      ],
+      [
+        "Great Wall",
+        "Static",
+        0,
+        "movement_traps::avalanche_respects_the_top_border_of_a_hostile_great_wall"
+      ],
+      [
+        "Avalanche",
+        "Trap",
+        0,
+        "movement_traps::avalanche_checks_occupied_pass_at_crossing_and_releases_its_guard"
+      ],
+      [
+        "Avalanche",
+        "Trap",
+        0,
+        "movement_traps::avalanche_respects_the_top_border_of_a_hostile_great_wall"
+      ]
+    ]
+  },
+  "pull_apart_occupants": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Rift Valley FAQ eXfZjLHocReFQIApZdKDCa on oversized cards and Sphere of Animosity FAQ 57d7d49d on moving sites. Applied to Lavamancer.",
+    "reviewed": "2026-12-26",
+    "decision": "A shifting site carries occupants that occupy exactly one location. An oversized minion stays in place and takes the Rubble damage once if any part is nearby.",
+    "examples": [
+      [
+        "Lavamancer",
+        "Activate",
+        0,
+        "lavamancer::pull_apart_moves_one_location_units_and_hits_the_stationary_giant_once"
+      ]
+    ]
+  },
+  "draw_card_piles": {
+    "source": "https://sorcerytcg.com/codex/c50821a8-cb00-4270-a252-25e5f9c077c1",
+    "section": "Draw, choice of deck and declaring multiple cards.",
+    "reviewed": "2026-12-26",
+    "decision": "The player drawing a card chooses the spellbook or atlas. For several cards from one effect, declare the split before drawing. An instruction to draw a spell or a site fixes the pile.",
+    "examples": [
+      [
+        "13 Treasures of Britain",
+        "Trigger",
+        0,
+        "catalog_equipment_rules::thirteen_treasures_of_britain_draws_and_teleports_when_picked_up"
+      ],
+      [
+        "The Round Table",
+        "Trigger",
+        0,
+        "catalog_equipment_rules::the_round_table_casts_only_to_back_row_and_draws_on_knight_summon"
+      ],
+      [
+        "The Immortal Throne",
+        "Trigger",
+        0,
+        "catalog_equipment_rules::the_immortal_throne_levels_up_on_matching_cost_and_wins_at_eight"
+      ],
+      [
+        "Sir Gawain",
+        "Death",
+        0,
+        "damage_redirection::two_gawains_redirect_once_each_and_only_the_fatal_recipient_draws"
+      ],
+      [
+        "Sir Bedivere",
+        "StartOfTurn",
+        0,
+        "catalog_minion_modifiers::sir_bedivere_draws_at_start_of_turn_when_carrying_artifact"
+      ],
+      [
+        "Wayfaring Pilgrim",
+        "Triggered",
+        0,
+        "catalog_minion_restrictions::first_corner_arrival_offers_both_decks_or_decline_once_per_corner"
+      ]
+    ]
+  },
+  "protection_from_sites": {
+    "source": "https://sorcerytcg.com/codex/2a4648bf-d6e6-4167-ac6b-2ee30f393d86",
+    "section": "Protected from X, Key to the City and examples on Gnome Hollows and River Rapids.",
+    "reviewed": "2026-12-26",
+    "decision": "Sites cannot target, move, impede, damage or modify protected units. A site may count the unit and still affects its player. Site protection does not prevent aura effects.",
+    "examples": [
+      [
+        "Key to the City",
+        "Static",
+        1,
+        "ongoing_layers::protected_units_cross_site_restrictions_and_cannot_be_targeted_by_rivers"
+      ],
+      [
+        "Highgate Guide",
+        "Static",
+        0,
+        "ongoing_layers::protected_units_cross_site_restrictions_and_cannot_be_targeted_by_rivers"
+      ],
+      [
+        "Key to the City",
+        "Static",
+        1,
+        "ongoing_layers::site_protection_does_not_prevent_an_aura_from_disabling_a_mortal"
+      ],
+      [
+        "Thin Ice",
+        "EndOfTurn",
+        0,
+        "ongoing_layers::protected_minions_count_toward_thin_ice_and_keep_their_equipment"
+      ],
+      [
+        "Bower of Bliss",
+        "Static",
+        0,
+        "ongoing_layers::site_protection_prevents_both_parts_of_a_continuous_type_change"
+      ]
+    ]
+  },
+  "heal_on_full_site_damage": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "The Manor at Daperyll Hill, reduced, redirected or prevented damage.",
+    "reviewed": "2026-12-26",
+    "decision": "Heal the controller only if the original target here receives the full damage. A hostile Ward breaks on targeting before the damage is dealt.",
+    "examples": [
+      [
+        "The Manor at Daperyll Hill",
+        "Activated",
+        0,
+        "ongoing_layers::damage_to_heal_requires_the_full_hit_on_the_original_target"
+      ],
+      [
+        "The Manor at Daperyll Hill",
+        "Activated",
+        0,
+        "ongoing_layers::site_targeting_checks_protection_and_breaks_ward_before_the_heal"
+      ]
+    ]
+  },
+  "targeted_equipment_cast": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Iron Shackles, Ward and conjuring to another region.",
+    "reviewed": "2026-12-26",
+    "decision": "An enemy bearer must be visible to the caster in the same region. A hostile Ward breaks when the cast resolves and leaves the artifact at the intended location without a bearer.",
+    "examples": [
+      [
+        "Iron Shackles",
+        "Static",
+        0,
+        "catalog_equipment_rules::hostile_equipment_breaks_ward_and_lands_unattached_at_its_target"
+      ],
+      [
+        "Iron Shackles",
+        "Static",
+        0,
+        "catalog_equipment_rules::targeted_conjuring_needs_a_spellcaster_in_the_bearers_region"
+      ]
+    ]
+  },
+  "simultaneous_allied_prevention": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Makeshift Barricade, simultaneous damage to multiple minions.",
+    "reviewed": "2026-12-26",
+    "decision": "Total the damage prevented by each artifact across all allies in the same event. Finish preventing the entire group before removing an artifact that met its threshold. Separate damage events do not accumulate.",
+    "examples": [
+      [
+        "Makeshift Barricade",
+        "Static",
+        0,
+        "catalog_equipment_rules::allied_prevention_totals_one_simultaneous_group_per_artifact"
+      ],
+      [
+        "Makeshift Barricade",
+        "Static",
+        0,
+        "catalog_equipment_rules::a_breaking_barrier_still_protects_the_whole_group_in_either_order"
+      ]
+    ]
+  },
+  "empty_site_income": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Pristine Paradise, mana when the Pathfinder moves onto the site.",
+    "reviewed": "2026-12-26",
+    "decision": "Reevaluate the site's income and printed threshold as its occupancy changes. Moving onto the site takes away its contribution and leaving it empty restores it.",
+    "examples": [
+      [
+        "Pristine Paradise",
+        "Static",
+        0,
+        "catalog_site_modifiers::an_occupied_site_with_empty_only_income_also_loses_its_threshold"
+      ]
+    ]
+  },
+  "deathrite_site_area": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Clay Golem, placement relative to the dying unit.",
+    "reviewed": "2026-12-26",
+    "decision": "Use the Golem as the origin for the top site's placement. The destination can be an adjacent void or Rubble outside the controller's normal placement area.",
+    "examples": [
+      [
+        "Clay Golem",
+        "Deathrite",
+        0,
+        "catalog_minion_restrictions::golem_chooses_an_adjacent_void_and_the_site_gets_its_genesis"
+      ]
+    ]
+  },
+  "adjacent_includes_origin": {
+    "source": "https://sorcerytcg.com/codex/1d3363e4-3b12-46fb-99d9-f4319967f484",
+    "section": "Adjacent, definition and examples for middle and corner squares.",
+    "reviewed": "2026-12-26",
+    "decision": "Include the origin when determining adjacency. Exclude the specified unit for another unit, and the origin square for another square. A step across a border still requires a distinct square.",
+    "examples": [
+      [
+        "Vikings",
+        "Ability",
+        0,
+        "catalog_units_artifacts::adjacent_location_damage_includes_the_origin_but_still_excludes_diagonals"
+      ],
+      [
+        "Doctor Demetrius",
+        "Ability",
+        0,
+        "catalog_units_artifacts::adjacent_allies_include_other_minions_here_but_not_the_doctor"
+      ],
+      [
+        "Sir Yvain",
+        "Static",
+        0,
+        "catalog_minion_drags::the_chosen_companion_remains_adjacent_on_the_knights_square"
+      ],
+      [
+        "Frostbolt",
+        "Cast",
+        0,
+        "catalog_immediate_magic::frostbolt_deals_three_and_disables_adjacent_units"
+      ]
+    ]
+  },
+  "outerbound_checks_occupied_locations": {
+    "source": "https://sorcerytcg.com/codex/626a7bde-8b4c-4b74-83ff-42cf1b02b477",
+    "section": "Outerbound, occupied locations and persistence while disabled.",
+    "reviewed": "2026-12-26",
+    "decision": "A minion may enter an interior square. Disable it while none of its occupied squares has fewer than four other adjacent squares. The ability continues to check while the minion is disabled.",
+    "examples": [
+      [
+        "A Yeti So Shy",
+        "Keyword",
+        1,
+        "catalog_minion_genesis::a_yeti_so_shy_is_disabled_off_the_outer_squares"
+      ]
+    ]
+  },
+  "numeric_healing_per_recipient": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "River of Blood FAQ Z4jNT5MMHh6hnM45vKoKYv and the Codex entry Healing.",
+    "reviewed": "2026-12-26",
+    "decision": "Each active River halves numeric healing and rounds down. Check protection for each recipient. Healing cannot leave a minion with negative damage.",
+    "examples": [
+      [
+        "River of Blood",
+        "Static",
+        0,
+        "catalog_magic::font_of_life_applies_healing_modifiers_per_recipient_without_negative_damage"
+      ],
+      [
+        "Key to the City",
+        "Static",
+        1,
+        "catalog_magic::font_of_life_applies_healing_modifiers_per_recipient_without_negative_damage"
+      ],
+      [
+        "Font of Life",
+        "Cast",
+        0,
+        "catalog_magic::font_of_life_applies_healing_modifiers_per_recipient_without_negative_damage"
+      ]
+    ]
+  },
+  "full_healing_respects_prohibitions": {
+    "source": "https://sorcerytcg.com/codex/1fd795ca-305f-49df-9fbf-557c44452e68",
+    "section": "Fully Heal, read with Healing and Can vs. Can't.",
+    "reviewed": "2026-12-26",
+    "decision": "Full healing bypasses reductions. It still fails for an Avatar prohibited from healing, including one inside Sphere of Animosity.",
+    "examples": [
+      [
+        "Sphere of Animosity",
+        "Static",
+        0,
+        "catalog_magic::sphere_prevents_full_and_numeric_healing_but_river_only_reduces_numeric_healing"
+      ],
+      [
+        "Lifewish",
+        "Cast",
+        0,
+        "catalog_magic::sphere_prevents_full_and_numeric_healing_but_river_only_reduces_numeric_healing"
+      ]
+    ]
+  },
+  "area_silence_affects_site_grants": {
+    "source": "https://sorcerytcg.com/codex/ad3816bb-9097-42bb-9231-4d9311f4a7e9",
+    "section": "Silenced, read with the Codex entry Can't be Modified.",
+    "reviewed": "2026-12-26",
+    "decision": "Area silence suppresses printed grants from sites and their effects on neighbouring sites. Immutable sites remain active. Removing the aura restores the grants.",
+    "examples": [
+      [
+        "Acid Rain",
+        "Static",
+        0,
+        "catalog_sites_auras::acid_rain_suppresses_printed_site_grants_until_dispelled_and_spares_bedrock"
+      ],
+      [
+        "Standing Stones",
+        "Static",
+        0,
+        "catalog_sites_auras::acid_rain_suppresses_printed_site_grants_until_dispelled_and_spares_bedrock"
+      ],
+      [
+        "Fields of Phyxis",
+        "Static",
+        0,
+        "catalog_sites_auras::acid_rain_suppresses_printed_site_grants_until_dispelled_and_spares_bedrock"
+      ],
+      [
+        "Bedrock",
+        "Static",
+        0,
+        "catalog_sites_auras::acid_rain_suppresses_printed_site_grants_until_dispelled_and_spares_bedrock"
+      ]
+    ]
+  },
+  "possession_reveals_stealthed_activator": {
+    "source": "https://sorcerytcg.com/codex/8dc27cdf-47d5-4d69-8724-c30efbe94158",
+    "section": "Stealth, activation of a special ability.",
+    "reviewed": "2026-12-26",
+    "decision": "A successful possession spends the activator's Stealth mark. Merely inspecting the available abilities leaves it intact.",
+    "examples": [
+      [
+        "Grösse Poltergeist",
+        "Activated",
+        0,
+        "artifact_animation::possession_detaches_a_carried_artifact_and_expires_when_source_leaves"
+      ]
+    ]
+  },
+  "preserve_last_adjacent_void": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Edge of the World, eXfZjLHocReFQIApZdI4Iu, site placement, movement and multiple Magellan Globes.",
+    "reviewed": "2026-12-26",
+    "decision": "Check the proposed board before placing or moving sites. A covered void still counts as a void location. When dispelling a group of Globes would remove the last adjacent void, one necessary Globe survives.",
+    "examples": [
+      [
+        "Edge of the World",
+        "Static",
+        0,
+        "counterplay::edge_of_the_world_protects_its_last_void_from_hand_and_atlas_plays"
+      ],
+      [
+        "Cloud City",
+        "Activation",
+        0,
+        "geometry::cloud_city_can_occupy_the_last_vacancy_if_edge_is_silenced_or_beside_the_void_site"
+      ],
+      [
+        "Baba Yaga's Hut",
+        "Activated",
+        0,
+        "geometry::a_hut_cannot_exchange_with_bedrock_or_strand_a_back_row_edge"
+      ],
+      [
+        "Magellan Globe",
+        "Static",
+        0,
+        "counterplay::dispel_spares_only_the_globe_that_keeps_edge_of_the_world_beside_void"
+      ],
+      [
+        "Dispel",
+        "Cast",
+        0,
+        "counterplay::dispel_spares_only_the_globe_that_keeps_edge_of_the_world_beside_void"
+      ]
+    ]
+  },
+  "restored_adjacency_requirement": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Edge of the World FAQ FWsVZ4rxgHCtjTP73mTxeQ.",
+    "reviewed": "2026-12-26",
+    "decision": "A silenced site can lose its last neighbouring void. When its restriction returns while it is surrounded, destroy the site.",
+    "examples": [
+      [
+        "Edge of the World",
+        "Static",
+        0,
+        "counterplay::edge_of_the_world_can_be_surrounded_while_silenced_and_then_destroys_itself"
+      ]
+    ]
+  },
+  "swap_into_an_empty_back_row": {
+    "source": "https://sorcerytcg.com/codex/e55c9be1-9e4e-46ac-8451-9d2ebec428a8",
+    "section": "Empty Site, read with Rubble.",
+    "reviewed": "2026-12-26",
+    "decision": "An empty site has no occupants, including auras. Either player may control the destination. The activation stays spent on the site that moved.",
+    "examples": [
+      [
+        "Baba Yaga's Hut",
+        "Activated",
+        0,
+        "catalog_site_modifiers::a_hut_uses_its_activation_at_the_new_site_and_requires_a_completely_empty_back_row_site"
+      ]
+    ]
+  },
+  "warded_site_sacrifice": {
+    "source": "https://sorcerytcg.com/codex/b6ffd09a-c8fb-4b80-ac24-4900e8fd5ca3",
+    "section": "Sacrifice, prevention and Ward.",
+    "reviewed": "2026-12-26",
+    "decision": "Ward does not prevent an activated ability from sacrificing its own site. Keep the physical site out of its owner's cemetery through damage prevention and the resulting Deathrites.",
+    "examples": [
+      [
+        "Vesuvius",
+        "Activated",
+        0,
+        "catalog_site_modifiers::vesuvius_sacrifices_even_a_warded_site_before_erupting"
+      ],
+      [
+        "Vesuvius",
+        "Activated",
+        0,
+        "site_deaths::vesuvius_holds_the_physical_sacrifice_through_prevention_and_deathrite_ordering"
+      ]
+    ]
+  },
+  "forced_artifact_movement": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Red Rock of Ravannis, forced movement and bearer immunity (83fe510e).",
+    "reviewed": "2026-12-26",
+    "decision": "Resolve pulls through movement and site entry. An immovable bearer releases a movable artifact. An immovable artifact also prevents its bearer from moving.",
+    "examples": [
+      [
+        "Red Rock of Ravannis",
+        "EndOfTurn",
+        0,
+        "catalog_equipment_rules::red_rock_pulls_equipment_once_and_respects_forced_movement_immunity"
+      ],
+      [
+        "Red Rock of Ravannis",
+        "EndOfTurn",
+        0,
+        "catalog_equipment_rules::red_rock_resolves_site_entry_and_cannot_pull_through_the_void"
+      ]
+    ]
+  },
+  "artifacts_cannot_be_carried_here": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Red Rock of Ravannis, loss of carrying and picking up (fe5dbda8).",
+    "reviewed": "2026-12-26",
+    "decision": "Artifacts at the affected location stop being carried even if they cannot be dropped. The restriction does not bar carrying minions or picking up an artifact in another region.",
+    "examples": [
+      [
+        "Red Rock of Ravannis",
+        "Static",
+        0,
+        "catalog_equipment_rules::red_rock_stops_carrying_even_when_an_item_cannot_be_dropped"
+      ],
+      [
+        "Red Rock of Ravannis",
+        "Static",
+        0,
+        "catalog_equipment_rules::red_rock_only_blocks_picking_up_artifacts_at_its_location"
+      ],
+      [
+        "Red Rock of Ravannis",
+        "Static",
+        0,
+        "catalog_equipment_rules::red_rock_allows_carrying_minions_at_its_location"
+      ]
+    ]
+  },
+  "targeting_friendly_and_hostile_ward": {
+    "source": "https://sorcerytcg.com/codex/ae9b6774-aa8f-45c5-a424-d6d7e58014c3",
+    "section": "Ward, targeted spells and special abilities.",
+    "reviewed": "2026-12-26",
+    "decision": "Only hostile targeting spends the mark. Banishment and constriction must check Ward after choosing a target, even when exactly one target is legal.",
+    "examples": [
+      [
+        "Arjaro Exorcist",
+        "Genesis",
+        1,
+        "catalog_minion_flights::exorcist_breaks_only_enemy_ward_with_or_without_a_target_prompt"
+      ],
+      [
+        "Tringh Constrictor",
+        "Activated",
+        0,
+        "constriction::constrict_replaces_only_the_next_actual_untap_and_only_while_bound"
+      ]
+    ]
+  },
+  "site_produced_income": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Sow the Earth FAQ dd2474be-25d6-4893-a8ed-c68efa7c8f10.",
+    "reviewed": "2026-12-26",
+    "decision": "Doubling applies to all mana the site produces, including Genesis and additional income from Abundance.",
+    "examples": [
+      [
+        "Sow the Earth",
+        "Genesis",
+        0,
+        "catalog_site_modifiers::sow_the_earth_doubles_lone_tower_genesis_and_abundance_income"
+      ]
+    ]
+  },
+  "underground_without_burrowing": {
+    "source": "https://sorcerytcg.com/codex/018ccca1-61ce-47fc-8cf2-ad8c5740928b",
+    "section": "Underground.",
+    "reviewed": "2026-12-26",
+    "decision": "A minion that ends up underground without Burrowing dies immediately. Resolve deaths and the fate of carried items before the next action.",
+    "examples": [
+      [
+        "Rest in Peace",
+        "Static",
+        0,
+        "catalog_site_modifiers::rest_in_peace_resolves_burial_and_deaths_before_the_next_action"
+      ]
+    ]
+  },
+  "setup_cast_squares": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Harbinger FAQ, determining the random squares and rerolling duplicates.",
+    "reviewed": "2026-12-26",
+    "decision": "Determine three distinct squares when the Avatar enters during setup.",
+    "examples": [
+      [
+        "Harbinger",
+        "Setup",
+        0,
+        "harbinger::both_viewers_see_the_three_marked_cast_squares_at_setup"
+      ]
+    ]
+  },
+  "rubble_as_site": {
+    "source": "https://sorcerytcg.com/codex/1a435965-bf30-4c8e-8cd7-086e1ae44017",
+    "section": "Rubble.",
+    "reviewed": "2026-12-26",
+    "decision": "Rubble is an Ordinary site token. It can be replaced like a void when a site enters. Site effects still apply to it. Destroyed tokens do not become physical cards in the cemetery.",
+    "examples": [
+      [
+        "Hamlet's Ablaze!",
+        "Cast",
+        0,
+        "catalog_sites_auras::ablaze_single_site_placement_checks_rarity_rubble_and_void"
+      ],
+      [
+        "Rite of Eruption",
+        "Cast",
+        0,
+        "catalog_sites_auras::ablaze_single_site_placement_checks_rarity_rubble_and_void"
+      ],
+      [
+        "Rite of Eruption",
+        "StartOfTurn",
+        0,
+        "rite_of_eruption::rite_of_eruption_damages_units_at_rubble_in_each_ring"
+      ],
+      [
+        "Salt the Earth",
+        "Genesis",
+        0,
+        "catalog_sites_auras::salt_the_earth_replaces_flooded_rubble_without_moving_a_token_to_the_cemetery"
+      ]
+    ]
+  },
+  "modification_marks": {
+    "source": "https://sorcerytcg.com/codex/5b78b0b7-6d27-421b-898e-cc69bd33771b",
+    "section": "Can't be Modified.",
+    "reviewed": "2026-12-26",
+    "decision": "A prohibition on modification excludes both Stealth and Ward marks. Silencing a unit alone leaves existing marks in place.",
+    "examples": [
+      [
+        "Tabula Rasa",
+        "Static",
+        0,
+        "catalog_equipment_rules::silencing_equipment_keeps_marks_unless_modifications_are_also_blocked"
+      ],
+      [
+        "Magnetic Muzzle",
+        "Static",
+        0,
+        "catalog_equipment_rules::silencing_equipment_keeps_marks_unless_modifications_are_also_blocked"
+      ]
+    ]
+  },
+  "aura_occupied_locations": {
+    "source": "https://sorcerytcg.com/codex/8e4684e4-479b-45d1-a75b-a41568ea6e6f",
+    "section": "Here.",
+    "reviewed": "2026-12-26",
+    "decision": "An aura affects cards here at its occupied locations, including overlapping auras and occupied voids. A card underground at the same square does not share its surface location.",
+    "examples": [
+      [
+        "Year of the Blaze",
+        "StartOfTurn",
+        0,
+        "catalog_sites_auras::year_of_the_blaze_destroys_overlapping_auras_surface_and_void_but_spares_buried_cards"
+      ]
+    ]
+  },
+  "destroyed_trigger_source": {
+    "source": "https://sorcerytcg.com/codex/081fc13c-49fb-4893-90c1-1ba5324e6241",
+    "section": "Storyline, removal before resolution.",
+    "reviewed": "2026-12-26",
+    "decision": "Cancel the pending start trigger if its source is destroyed by an earlier trigger.",
+    "examples": [
+      [
+        "Year of the Blaze",
+        "StartOfTurn",
+        0,
+        "catalog_sites_auras::blaze_removing_drowning_before_its_start_event_cancels_the_later_event"
+      ],
+      [
+        "The Great Drowning of Men",
+        "StartOfTurn",
+        0,
+        "catalog_sites_auras::blaze_removing_drowning_before_its_start_event_cancels_the_later_event"
+      ]
+    ]
+  },
+  "triggered_step_stealth": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Questing Beast FAQ, Stealth after the triggered step.",
+    "reviewed": "2026-12-26",
+    "decision": "Moving through this end trigger is optional and does not break the Stealth mark.",
+    "examples": [
+      [
+        "Questing Beast",
+        "EndOfTurn",
+        0,
+        "catalog_minion_restrictions::end_choice_beast_may_step_without_interacting_or_decline_while_tapped"
+      ]
+    ]
+  },
+  "submerge_all_here": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Vatn Draconis FAQ 7pueunOd2UocdnJawmr76k.",
+    "reviewed": "2026-12-26",
+    "decision": "A player may decline. If they accept, the entire group at that location submerges, including the source itself.",
+    "examples": [
+      [
+        "Vatn Draconis",
+        "EndOfTurn",
+        0,
+        "catalog_minion_restrictions::end_choice_draconis_submerges_everyone_here_including_itself_or_nobody"
+      ]
+    ]
+  },
+  "ally_includes_avatar": {
+    "source": "https://sorcerytcg.com/codex/040cd91a-60f2-4a12-bebc-b9bf482b9877",
+    "section": "Ally.",
+    "reviewed": "2026-12-26",
+    "decision": "An allied unit can be the controller's Avatar. An effect specifying another ally excludes the source.",
+    "examples": [
+      [
+        "Sugarplum Pixies",
+        "EndOfTurn",
+        0,
+        "catalog_minion_restrictions::end_choice_pixies_select_another_nearby_ally_including_the_avatar"
+      ]
+    ]
+  },
+  "trigger_order_removed_unit": {
+    "source": "https://sorcerytcg.com/codex/081fc13c-49fb-4893-90c1-1ba5324e6241",
+    "section": "Storyline. Pending abilities and order of resolution.",
+    "reviewed": "2026-12-26",
+    "decision": "If an earlier trigger removes a unit, its pending end trigger cannot resolve. A prevention decision on an earlier strike must finish before the next trigger.",
+    "examples": [
+      [
+        "Quarrelsome Kobolds",
+        "EndOfTurn",
+        0,
+        "catalog_minion_restrictions::end_choice_submerging_kobolds_first_cancels_their_strike"
+      ],
+      [
+        "Vatn Draconis",
+        "EndOfTurn",
+        0,
+        "catalog_minion_restrictions::end_choice_submerging_kobolds_first_cancels_their_strike"
+      ],
+      [
+        "Questing Beast",
+        "EndOfTurn",
+        0,
+        "catalog_minion_restrictions::end_choice_strike_waits_for_prevention_then_resumes_the_next_ability_once"
+      ]
+    ]
+  },
+  "strike_target_ward": {
+    "source": "https://sorcerytcg.com/codex/ae9b6774-aa8f-45c5-a424-d6d7e58014c3",
+    "section": "Ward. Targeting and damage.",
+    "reviewed": "2026-12-26",
+    "decision": "Hostile targeting breaks Ward before a strike can deal damage. An allied target can use Ward during damage prevention.",
+    "examples": [
+      [
+        "Quarrelsome Kobolds",
+        "EndOfTurn",
+        0,
+        "catalog_minion_restrictions::end_choice_kobolds_offer_self_and_visible_adjacent_units_and_respect_ward"
+      ],
+      [
+        "Quarrelsome Kobolds",
+        "EndOfTurn",
+        0,
+        "catalog_minion_restrictions::end_choice_strike_waits_for_prevention_then_resumes_the_next_ability_once"
+      ]
+    ]
+  },
+  "range_all_portions": {
+    "source": "https://sorcerytcg.com/codex/7f57fe26-eac3-45a4-b449-994fef47d872",
+    "section": "Oversized Units.",
+    "reviewed": "2026-12-26",
+    "decision": "Use every occupied surface location to determine range bonuses. The origin of a shot need not be the portion over a granting site.",
+    "examples": [
+      [
+        "Vantage Hills",
+        "Static",
+        0,
+        "ranged_grants::each_occupied_vantage_hills_extends_an_oversized_archers_range"
+      ]
+    ]
+  },
+  "one_void_location": {
+    "source": "https://sorcerytcg.com/codex/8371e6b3-dee7-4881-aa6b-063781c97be3",
+    "section": "Void.",
+    "reviewed": "2026-12-26",
+    "decision": "Removing the site leaves a single void location. Resolve the fate of its occupants there, including those previously below the surface.",
+    "examples": [
+      [
+        "Lord of the Void",
+        "EndOfTurn",
+        0,
+        "core/casting/origin_tests::banishing_a_site_leaves_one_void_location_for_every_occupant"
+      ]
+    ]
+  },
+  "same_aura_location": {
+    "source": "https://sorcerytcg.com/codex/8e4684e4-479b-45d1-a75b-a41568ea6e6f",
+    "section": "Here. Effects on units and carried artifacts.",
+    "reviewed": "2026-12-26",
+    "decision": "Check whether the card occupies the aura's location when an effect applies here. The surface and the subsurface at one site are distinct locations.",
+    "examples": [
+      [
+        "A Midsummer Night's Dream",
+        "Static",
+        0,
+        "catalog_sites_auras::midsummer_counts_only_mortals_and_faeries_sharing_the_aura_location"
+      ],
+      [
+        "Homecoming",
+        "Static",
+        0,
+        "catalog_sites_auras::homecoming_grants_income_in_the_void_and_excludes_burrowed_minions"
+      ],
+      [
+        "Cursed Iron",
+        "Static",
+        0,
+        "catalog_sites_auras::cursed_iron_prevents_drops_and_hurts_bearers_only_where_it_is_present"
+      ]
+    ]
+  },
+  "westward_wrap": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "None Survive the Sun FAQ, Magellan Globe.",
+    "reviewed": "2026-12-26",
+    "decision": "When the edges are connected, the aura moves across the western edge and remains in play.",
+    "examples": [
+      [
+        "None Survive the Sun",
+        "EndOfTurn",
+        0,
+        "catalog_site_modifiers::sun_wraps_westward_across_both_columns_while_magellan_globe_connects_edges"
+      ],
+      [
+        "Magellan Globe",
+        "Static",
+        0,
+        "catalog_site_modifiers::sun_wraps_westward_across_both_columns_while_magellan_globe_connects_edges"
+      ]
+    ]
+  },
+  "conjure_at_nearby_site": {
+    "source": "https://sorcerytcg.com/codex/7de60b0a-855c-4bab-95a7-7e6f172ba4a0",
+    "section": "Nearby. Placement relative to the caster.",
+    "reviewed": "2026-12-26",
+    "decision": "A nearby site includes the caster's square and sites one square away, including diagonals. An empty void is not a site.",
+    "examples": [
+      [
+        "Wildfire",
+        "Cast",
+        0,
+        "catalog_site_modifiers::wildfire_conjures_to_a_single_site_near_its_chosen_caster"
+      ]
+    ]
+  }
+}
