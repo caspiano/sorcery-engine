@@ -1,0 +1,252 @@
+use sorcery_engine::actions::expand_actions_with;
+use sorcery_engine::cards::{CardId, card_by_name};
+use sorcery_engine::ecs::{query::View, world::UnitId};
+use sorcery_engine::effects::{HookKind, summon_token_at};
+use sorcery_engine::engine::{
+    Action, DeckChoice, DeckSpec, apply_action_with, create_game_in_format,
+};
+use sorcery_engine::grid::Region;
+use sorcery_engine::state::{GameFormat, GameState, Phase, Site};
+use sorcery_engine::StaticScriptRegistry;
+
+fn card(name: &str) -> CardId {
+    card_by_name(name).unwrap()
+}
+
+fn realm() -> GameState {
+    let deck = || DeckSpec {
+        avatar: card("Sorcerer"),
+        spellbook: vec![card("Bosk Troll"); 8],
+        atlas: vec![card("Valley"); 8],
+        collection: vec![],
+    };
+    let mut state = create_game_in_format(
+        [deck(), deck()],
+        1,
+        0,
+        GameFormat::Constructed,
+    );
+    state.phase = Phase::Main;
+    state.turn = 5;
+    for (sq, site) in state.sites.iter_mut().enumerate() {
+        let (name, owner) = match sq {
+            3 | 4 => ("Bonfire", 1),
+            9 => ("Spire", 1),
+            11 => ("Pond", 0),
+            _ => ("Valley", 0),
+        };
+        *site = Some(Site::played(card(name), owner, sq as u8));
+    }
+    state.sites[6] = None;
+    state.sites[8] = None;
+    for (player, sq) in [(0, 5), (1, 9)] {
+        let slot = state
+            .unit_index(state.players[player].avatar_unit_id)
+            .unwrap();
+        state.units[slot].sq = sq;
+    }
+    state
+}
+
+fn act(
+    state: &mut GameState,
+    registry: &StaticScriptRegistry,
+    action: Action,
+) -> Vec<sorcery_engine::effects::TraceHit> {
+    let player = state.action_player();
+    assert!(
+        expand_actions_with(state, player, registry).contains(&action),
+        "{action:?}"
+    );
+    let mut trace = vec![];
+    apply_action_with::<true, _>(state, player, action, registry, &mut trace)
+        .unwrap_or_else(|error| panic!("{action:?}: {error}"));
+    trace
+}
+
+fn start_next_turn(state: &mut GameState, registry: &StaticScriptRegistry) {
+    act(state, registry, Action::EndTurn);
+    if state.phase == Phase::Start {
+        act(
+            state,
+            registry,
+            Action::DrawChoice {
+                deck: DeckChoice::Spellbook,
+            },
+        );
+    }
+    assert_eq!(state.phase, Phase::Main);
+}
+
+fn establish_protection(state: &mut GameState, registry: &StaticScriptRegistry) {
+    state.players[0].hand = vec![card("Humming Hummocks")];
+    let trace = act(
+        state,
+        registry,
+        Action::AvatarPlaySite { hand_idx: 0, sq: 6 },
+    );
+    assert!(
+        trace
+            .iter()
+            .any(|hit| hit.card == card("Humming Hummocks") && hit.hook_kind == HookKind::Genesis)
+    );
+    assert!(!state.has_pending_response());
+}
+
+fn protected(state: &GameState, id: u16) -> bool {
+    View::new(state)
+        .effective_unit(UnitId::try_from(id).unwrap())
+        .unwrap()
+        .protected_from_magic
+}
+
+#[test]
+fn protection_tracks_nearby_allies_and_terrain_and_expires_on_the_controllers_turn() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let ally = summon_token_at(&mut state, "Bosk Troll", 0, 7, Region::Surface).unwrap();
+    let enemy = summon_token_at(&mut state, "Bosk Troll", 1, 7, Region::Surface).unwrap();
+    let underground =
+        summon_token_at(&mut state, "Root Spider", 0, 12, Region::Underground).unwrap();
+    let underwater =
+        summon_token_at(&mut state, "Giant Shark", 0, 11, Region::Underwater).unwrap();
+    let avatar = state.players[0].avatar_unit_id;
+    assert!(!protected(&state, ally));
+    establish_protection(&mut state, &registry);
+    for id in [ally, underground, avatar] {
+        assert!(protected(&state, id));
+    }
+    for id in [enemy, underwater] {
+        assert!(!protected(&state, id));
+    }
+
+    let entrant = summon_token_at(&mut state, "Bosk Troll", 0, 2, Region::Surface).unwrap();
+    assert!(protected(&state, entrant));
+    let ally_slot = state.unit_index(ally).unwrap();
+    state.units[ally_slot].sq = 3;
+    assert!(!protected(&state, ally));
+    state.units[ally_slot].sq = 7;
+    start_next_turn(&mut state, &registry);
+    assert!(protected(&state, ally));
+
+    let mut moved_site = state.clone();
+    moved_site.sites.swap(6, 9);
+    moved_site.sites[6].as_mut().unwrap().sq = 6;
+    moved_site.sites[9].as_mut().unwrap().sq = 9;
+    assert!(!protected(&moved_site, ally));
+    moved_site.units[ally_slot].sq = 4;
+    assert!(protected(&moved_site, ally));
+    moved_site.sites[9] = None;
+    assert!(!protected(&moved_site, ally));
+
+    start_next_turn(&mut state, &registry);
+    for id in [ally, underground, avatar, entrant] {
+        assert!(!protected(&state, id));
+    }
+}
+
+#[test]
+fn protected_allies_ignore_site_and_magic_sources_but_take_strike_damage() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let ally = summon_token_at(&mut state, "Bosk Troll", 0, 7, Region::Surface).unwrap();
+    let enemy = summon_token_at(&mut state, "Bosk Troll", 1, 7, Region::Surface).unwrap();
+    establish_protection(&mut state, &registry);
+    start_next_turn(&mut state, &registry);
+
+    state.players[1].hand = vec![card("Red Desert")];
+    act(
+        &mut state,
+        &registry,
+        Action::AvatarPlaySite { hand_idx: 0, sq: 8 },
+    );
+    act(
+        &mut state,
+        &registry,
+        Action::ChooseSiteGenesisTarget {
+            source_sq: 8,
+            target_sq: 7,
+        },
+    );
+    assert_eq!(state.units[state.unit_index(ally).unwrap()].damage, 0);
+    assert_eq!(state.units[state.unit_index(enemy).unwrap()].damage, 1);
+
+    let caster_id = state.players[1].avatar_unit_id;
+    state.players[1].hand = vec![card("Zap!")];
+    let zap = |unit| Action::CastMagic {
+        hand_idx: 0,
+        caster_id,
+        target_sq: Some(7),
+        target_unit: Some(unit),
+    };
+    let offers = expand_actions_with(&state, 1, &registry);
+    assert!(offers.contains(&zap(enemy)));
+    assert!(!offers.contains(&zap(ally)));
+    assert!(
+        apply_action_with::<false, _>(&mut state, 1, zap(ally), &registry, &mut vec![])
+            .is_err()
+    );
+
+    let mut blast = state.clone();
+    blast.players[1].hand = vec![card("Minor Explosion")];
+    act(
+        &mut blast,
+        &registry,
+        Action::CastMagic {
+            hand_idx: 0,
+            caster_id,
+            target_sq: Some(7),
+            target_unit: None,
+        },
+    );
+    assert_eq!(blast.units[blast.unit_index(ally).unwrap()].damage, 0);
+    assert!(blast.unit_index(enemy).is_none());
+
+    let foot_soldier =
+        summon_token_at(&mut state, "Foot Soldier", 1, 7, Region::Surface).unwrap();
+    let attacker = state.unit_index(foot_soldier).unwrap();
+    state.units[attacker].entered_turn = 1;
+    act(
+        &mut state,
+        &registry,
+        Action::AttackUnit {
+            attacker_id: foot_soldier,
+            target_id: ally,
+        },
+    );
+    assert_eq!(state.units[state.unit_index(ally).unwrap()].damage, 1);
+}
+
+#[test]
+fn protection_blocks_beneficial_magic_and_site_life_loss_while_the_avatar_is_nearby() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let target = summon_token_at(&mut state, "Bosk Troll", 0, 3, Region::Surface).unwrap();
+    let caster_id = state.players[0].avatar_unit_id;
+    let avatar_slot = state.unit_index(caster_id).unwrap();
+    state.units[avatar_slot].life = 15;
+    establish_protection(&mut state, &registry);
+    state.players[0].hand = vec![card("Invigorate")];
+    act(
+        &mut state,
+        &registry,
+        Action::CastMagic {
+            hand_idx: 0,
+            caster_id,
+            target_sq: Some(3),
+            target_unit: Some(target),
+        },
+    );
+    assert_eq!(state.avatar_of(0).unwrap().life, 15);
+    assert_eq!(state.units[state.unit_index(target).unwrap()].temp_power, 3);
+
+    start_next_turn(&mut state, &registry);
+    state.players[1].hand = vec![card("Poisoned Well")];
+    let play = Action::AvatarPlaySite { hand_idx: 0, sq: 8 };
+    let mut outside = state.clone();
+    outside.units[avatar_slot].sq = 15;
+    act(&mut outside, &registry, play);
+    assert!(outside.avatar_of(0).unwrap().life < 15);
+    act(&mut state, &registry, play);
+    assert_eq!(state.avatar_of(0).unwrap().life, 15);
+}

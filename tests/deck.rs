@@ -1,0 +1,262 @@
+use GameFormat::*;
+use sorcery_engine::{
+    deck::{CopyRule, DeckViolation::*, DeckZone::*},
+    session::*,
+};
+
+fn id(name: &str) -> CardId {
+    card_by_name(name).unwrap()
+}
+fn pack() -> DeckSpec {
+    DeckSpec {
+        avatar: id("Magician"),
+        spellbook: vec![id("Grey Wolves"); 60],
+        atlas: vec![],
+        collection: vec![],
+    }
+}
+fn row(zone: DeckZone, name: &str, quantity: usize) -> DeckEntry {
+    DeckEntry {
+        zone,
+        card: id(name),
+        quantity,
+    }
+}
+
+#[test]
+fn registration_is_checked_before_deal_and_partial_lists_are_explicit() {
+    let mut legal = pack();
+    legal.spellbook[0] = id("Valley");
+    let mut short = legal.clone();
+    short.spellbook.pop();
+    let config = GameConfig {
+        references: [None; 2],
+        decks: [legal, short],
+        format: Constructed,
+        first_player: 0,
+        seed: 42,
+    };
+    assert_eq!(
+        config.validate(),
+        Err(SetupError::IllegalDeck {
+            seat: 1,
+            violations: vec![TooFew(Spellbook, 59, 60)]
+        })
+    );
+    assert!(config.clone().deal().is_err());
+    assert!(Session::new(config.clone()).is_err());
+    assert!(Session::for_study(config.clone()).is_ok());
+    #[cfg(feature = "ecs-replay")]
+    assert!(Session::recording(config, "test").is_err());
+}
+
+#[test]
+fn reported_failures_are_ordered_and_unknown_ids_never_index_the_catalogue() {
+    let mut deck = pack();
+    deck.atlas.push(id("Bosk Troll"));
+    deck.spellbook[0] = id("Sorcerer");
+    deck.collection = vec![CardId(u16::MAX), id("Bruin"), id("Treasure Map")];
+    assert_eq!(
+        deck.validate(Constructed).unwrap_err(),
+        vec![
+            TooMany(Atlas, 1, 0),
+            WrongZone(Spellbook, id("Sorcerer")),
+            WrongZone(Atlas, id("Bosk Troll")),
+            UnknownCard(Collection, u16::MAX),
+            Token(Collection, id("Bruin")),
+            InvalidMark(Collection, id("Treasure Map"))
+        ]
+    );
+    deck.avatar = CardId(u16::MAX);
+    assert!(
+        deck.validate(Constructed)
+            .unwrap_err()
+            .contains(&UnknownCard(Avatar, u16::MAX))
+    );
+}
+
+#[test]
+fn constructed_collection_and_copy_limits_are_independent() {
+    let mut deck = pack();
+    deck.collection = vec![id("Grey Wolves"); 11];
+    assert_eq!(
+        deck.validate(Constructed).unwrap_err(),
+        vec![
+            TooMany(Collection, 11, 10),
+            Copies(id("Grey Wolves"), CopyRule::Rarity, 11, 4)
+        ]
+    );
+    assert!(deck.validate(Casual).is_ok());
+    deck.collection = vec![id("Valley"); 4];
+    deck.spellbook.push(id("Valley"));
+    assert_eq!(
+        deck.validate(Constructed),
+        Err(vec![Copies(id("Valley"), CopyRule::Rarity, 5, 4)])
+    );
+    deck.collection.pop();
+    assert!(deck.validate(Constructed).is_ok());
+}
+
+#[test]
+fn counted_rows_use_the_registered_avatar_and_merge_split_stacks() {
+    let mut entries = [
+        row(Avatar, "Magician", 1),
+        row(Spellbook, "Grey Wolves", 60),
+        row(Spellbook, "Valley", 2),
+        row(Spellbook, "Valley", 3),
+    ];
+    assert_eq!(
+        validate_entries(Constructed, &entries),
+        Err(vec![Copies(id("Valley"), CopyRule::Rarity, 5, 4)])
+    );
+    entries[3].quantity = 2;
+    assert!(validate_entries(Constructed, &entries).is_ok());
+    entries[0].quantity = 2;
+    assert!(
+        validate_entries(Constructed, &entries)
+            .unwrap_err()
+            .contains(&AvatarCount(2))
+    );
+    entries[0].quantity = 0;
+    assert!(
+        validate_entries(Constructed, &entries)
+            .unwrap_err()
+            .contains(&AvatarCount(0))
+    );
+}
+
+#[test]
+fn limited_and_avatar_specific_rules() {
+    let mut deck = DeckSpec {
+        avatar: id("Sorcerer"),
+        spellbook: vec![id("Bosk Troll"); 24],
+        atlas: vec![id("Valley"); 12],
+        collection: vec![id("Valley"); 11],
+    };
+    assert!(deck.validate(Limited).is_ok());
+    deck.avatar = id("Pathfinder");
+    assert!(deck.validate(Constructed).unwrap_err().contains(&Copies(
+        id("Valley"),
+        CopyRule::Atlas,
+        12,
+        1
+    )));
+    deck.avatar = id("Duplicator");
+    deck.spellbook = vec![id("Golden Dawn")];
+    assert!(
+        deck.validate(Constructed)
+            .unwrap_err()
+            .contains(&IncompletePair(id("Golden Dawn")))
+    );
+    deck.spellbook.push(id("Golden Dawn"));
+    assert!(
+        !deck
+            .validate(Constructed)
+            .unwrap_err()
+            .contains(&IncompletePair(id("Golden Dawn")))
+    );
+    deck.avatar = id("Seeker");
+    deck.atlas = sorcery_engine::generated_cards::CARDS
+        .iter()
+        .filter(|d| !d.is_token && d.card_type == sorcery_engine::cards::CardType::Site)
+        .take(30)
+        .map(|d| CardId(d.id))
+        .collect();
+    deck.collection.clear();
+    deck.spellbook = vec![id("Relentless Crowd"); 56];
+    deck.spellbook.extend([id("Treasure Map [X=A1]"); 3]);
+    deck.spellbook.push(id("Treasure Map [X=E4]"));
+    assert!(deck.validate(Constructed).is_ok());
+    deck.avatar = id("Sorcerer");
+    assert_eq!(deck.validate(Constructed).unwrap_err().len(), 1);
+}
+
+#[test]
+fn study_and_limited_share_mark_validation_without_constructed_caps() {
+    let mut deck = pack();
+    deck.spellbook = vec![id("Treasure Map [X=A1]"); 24];
+    assert!(deck.validate_setup().is_ok());
+    assert!(deck.validate(Limited).is_ok());
+    assert!(deck.validate_marks().is_err());
+    deck.collection.push(id("Treasure Map"));
+    assert!(deck.validate_setup().is_err());
+    assert!(
+        deck.validate(Limited)
+            .unwrap_err()
+            .contains(&InvalidMark(Collection, id("Treasure Map")))
+    );
+    let config = GameConfig {
+        references: [None; 2],
+        decks: [pack(), deck],
+        first_player: 0,
+        seed: 1,
+        format: Limited,
+    };
+    assert!(matches!(
+        config.deal_for_study(),
+        Err(SetupError::InvalidDeck { seat: 1, .. })
+    ));
+}
+
+#[test]
+fn registration_identity_preserves_zones_marks_and_multiplicity_without_reordering() {
+    let mut deck = pack();
+    let first = id("Treasure Map [X=A1]");
+    let last = id("Treasure Map [X=E4]");
+    assert_eq!(first, last);
+    assert_ne!(first.registered(), last.registered());
+    for c in [first, last, id("Grey Wolves")] {
+        assert_eq!(id(&c.registered().to_string()).registered(), c.registered());
+    }
+    deck.spellbook = vec![last, first];
+    let key = deck.registration_key();
+    assert_eq!(deck.spellbook[0].registered(), last.registered());
+    deck.spellbook.reverse();
+    assert_eq!(deck.registration_key(), key);
+    deck.spellbook[0] = last;
+    assert_ne!(deck.registration_key(), key);
+    deck.spellbook[0] = first;
+    deck.collection.push(deck.spellbook.pop().unwrap());
+    assert_ne!(deck.registration_key(), key);
+    let with_collection = deck.registration_key();
+    deck.collection.clear();
+    assert_ne!(deck.registration_key(), with_collection);
+}
+
+#[test]
+fn constructed_collection_treats_avatars_as_unique_even_when_printed_elite() {
+    use sorcery_engine::{
+        cards::Rarity,
+        deck::{Copies as Counts, DeckRules},
+    };
+
+    let druid = id("Druid");
+    assert_eq!(druid.def().rarity, Rarity::Elite);
+    let mut deck = pack();
+    deck.collection.extend([druid, id("Sorcerer")]);
+    deck.validate(Constructed).unwrap();
+    deck.collection.push(druid);
+    let expected = Copies(druid, CopyRule::Rarity, 2, 1);
+    assert_eq!(deck.validate(Constructed), Err(vec![expected]));
+    assert_eq!(
+        expected.to_string(),
+        "Druid · Unique limit of 1 (2 copies)."
+    );
+    assert!(deck.validate(Limited).is_ok());
+    assert!(deck.validate(Casual).is_ok());
+
+    for avatar in ["Imposter", "Duplicator"] {
+        let rules = DeckRules::constructed(Some(id(avatar)));
+        let allowed = |collection| {
+            rules.within_limits(
+                druid,
+                Counts {
+                    collection,
+                    ..Counts::default()
+                },
+            )
+        };
+        assert!(allowed(1));
+        assert!(!allowed(2));
+    }
+}

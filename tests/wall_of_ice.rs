@@ -1,0 +1,219 @@
+use sorcery_engine::engine::{CastSource, CastTarget, MovementTarget};
+use sorcery_engine::actions::expand_actions_with;
+use sorcery_engine::cards::{CardId, card_by_name};
+use sorcery_engine::effects::summon_token_at;
+use sorcery_engine::engine::{
+    Action, DeckSpec, apply_action_with, create_game_in_format,
+};
+use sorcery_engine::grid::{Border, CardinalDirection, Loc, Region, bit};
+use sorcery_engine::state::{GameFormat, GameState, Phase, Site};
+use sorcery_engine::StaticScriptRegistry;
+
+use CardinalDirection::{East, North};
+
+fn card(name: &str) -> CardId {
+    card_by_name(name).unwrap()
+}
+
+fn realm(hand: &[&str]) -> GameState {
+    let decks = std::array::from_fn(|_| DeckSpec {
+        avatar: card("Avatar of Earth"),
+        atlas: vec![],
+        spellbook: vec![],
+        collection: vec![],
+    });
+    let mut state =
+        create_game_in_format(decks, 1, 0, GameFormat::Constructed);
+    state.phase = Phase::Main;
+    state.turn = 3;
+    for (sq, site) in state.sites.iter_mut().enumerate() {
+        *site = Some(Site::played(card("Spire"), 0, sq as u8));
+    }
+    state.sites[4] = Some(Site::played(card("Valley"), 0, 4));
+    state.sites[5] = Some(Site::played(card("Stream"), 0, 5));
+    state.players[0]
+        .hand
+        .extend(hand.iter().map(|name| card(name)));
+    state.gain_mana(0, 10);
+    state
+}
+
+fn border(square: u8, direction: CardinalDirection) -> Border {
+    Border { square, direction }
+}
+
+fn wall(square: u8, direction: CardinalDirection) -> Action {
+    Action::CastBorderAura {
+        hand_idx: 0,
+        border: border(square, direction),
+    }
+}
+
+fn move_to(unit_id: u16, sq: u8) -> Action {
+    Action::MoveUnit {
+        unit_id,
+        dest: Loc {
+            sq,
+            region: Region::Surface,
+        },
+    }
+}
+
+fn summon(state: &mut GameState, name: &str, sq: u8) -> u16 {
+    let id = summon_token_at(state, name, 0, sq, Region::Surface).unwrap();
+    let index = state.unit_index(id).unwrap();
+    state.units[index].entered_turn = 1;
+    id
+}
+
+#[track_caller]
+fn commit(state: &mut GameState, action: Action, registry: &StaticScriptRegistry) {
+    assert!(
+        expand_actions_with(state, 0, registry).contains(&action),
+        "missing {action:?}"
+    );
+    apply_action_with::<false, _>(state, 0, action, registry, &mut vec![]).unwrap();
+}
+
+#[track_caller]
+fn reject(state: &GameState, action: Action, registry: &StaticScriptRegistry) {
+    let offers = expand_actions_with(state, 0, registry);
+    assert!(!offers.contains(&action), "unexpected {action:?}");
+    let mut rejected = state.clone();
+    assert!(
+        apply_action_with::<false, _>(&mut rejected, 0, action, registry, &mut vec![]).is_err()
+    );
+    assert_eq!(rejected.players[0].hand, state.players[0].hand);
+    assert_eq!(rejected.available_mana(0), state.available_mana(0));
+    assert_eq!(expand_actions_with(&rejected, 0, registry), offers);
+}
+
+#[test]
+fn cast_requires_an_owned_site_and_an_in_bounds_border() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm(&["Wall of Ice", "Acid Rain"]);
+    state.sites[7].as_mut().unwrap().controller = 1;
+    state.sites[8].as_mut().unwrap().is_rubble = true;
+    state.sites[11] = None;
+    for action in [
+        wall(7, North),
+        wall(8, North),
+        wall(11, North),
+        wall(9, East),
+        wall(u8::MAX, East),
+        Action::CastAura {
+            hand_idx: 0,
+            anchor_sq: 6,
+        },
+        Action::CastBorderAura {
+            hand_idx: 1,
+            border: border(6, East),
+        },
+    ] {
+        reject(&state, action, &registry);
+    }
+
+    let mana = state.available_mana(0);
+    let mut toward_void = state.clone();
+    commit(&mut toward_void, wall(6, North), &registry);
+    assert_eq!(toward_void.auras[0].sq_mask, bit(6) | bit(11));
+
+    commit(&mut state, wall(6, East), &registry);
+    assert_eq!(state.available_mana(0), mana - 2);
+    assert_eq!(state.players[0].hand, [card("Acid Rain")]);
+    assert_eq!(state.auras[0].border, Some(border(6, East)));
+    assert_eq!(state.auras[0].sq_mask, bit(6) | bit(7));
+
+    let ordinary = expand_actions_with(&state, 0, &registry)
+        .into_iter()
+        .find(|action| matches!(action, Action::CastAura { hand_idx: 0, .. }))
+        .unwrap();
+    commit(&mut state, ordinary, &registry);
+    #[cfg(feature = "ecs-replay")]
+    {
+        let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
+        assert_eq!(snapshot["auras"][0]["border"]["square"], 6);
+        assert!(snapshot["auras"][1].get("border").is_none());
+    }
+}
+
+#[test]
+fn wall_blocks_ground_from_both_sides_until_dispelled() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm(&["Wall of Ice", "Dispel"]);
+    let south = summon(&mut state, "Field Laborers", 6);
+    let north = summon(&mut state, "Field Laborers", 11);
+    let flier = summon(&mut state, "Cloud Spirit", 6);
+    let caster_id = state.players[0].avatar_unit_id;
+    let caster = state.unit_index(caster_id).unwrap();
+    state.units[caster].sq = 6;
+
+    commit(&mut state, wall(6, North), &registry);
+    reject(&state, move_to(south, 11), &registry);
+    reject(&state, move_to(north, 6), &registry);
+    commit(&mut state.clone(), move_to(flier, 11), &registry);
+    commit(&mut state.clone(), move_to(south, 7), &registry);
+
+    for square in [6, 11] {
+        let mut broken = state.clone();
+        commit(
+            &mut broken,
+            Action::CastMagic {
+                hand_idx: 0,
+                caster_id,
+                target_sq: Some(square),
+                target_unit: None,
+            },
+            &registry,
+        );
+        assert!(broken.auras.is_empty());
+        assert_eq!(
+            broken.players[0]
+                .cemetery
+                .iter()
+                .filter(|&&id| id == card("Wall of Ice"))
+                .count(),
+            1
+        );
+        commit(&mut broken, move_to(south, 11), &registry);
+    }
+}
+
+#[test]
+fn windblast_shifts_the_border_with_its_two_square_aura() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm(&["Wall of Ice", "Windblast"]);
+    let old = summon(&mut state, "Field Laborers", 5);
+    let shifted = summon(&mut state, "Field Laborers", 6);
+    commit(&mut state, wall(6, North), &registry);
+    let caster_id = state.players[0].avatar_unit_id;
+    commit(
+        &mut state,
+        Action::CastSpell {
+            source: CastSource::Hand(0),
+            caster_id,
+            target: CastTarget::Movement(MovementTarget::Direction(East)),
+        },
+        &registry,
+    );
+    assert_eq!(state.auras[0].border, Some(border(7, North)));
+    assert_eq!(state.auras[0].sq_mask, bit(7) | bit(12));
+    reject(&state, move_to(shifted, 12), &registry);
+    commit(&mut state, move_to(old, 11), &registry);
+}
+
+#[test]
+fn wall_can_span_a_connected_perimeter_and_preserves_its_footprint() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm(&["Wall of Ice"]);
+    let unit = summon(&mut state, "Field Laborers", 16);
+    reject(&state, wall(16, North), &registry);
+    state.magellan_wrap = true;
+    commit(&mut state, wall(16, North), &registry);
+    assert_eq!(state.auras[0].sq_mask, bit(16) | bit(1));
+    reject(&state, move_to(unit, 1), &registry);
+    state.magellan_wrap = false;
+    assert_eq!(state.auras[0].sq_mask, bit(16) | bit(1));
+    state.magellan_wrap = true;
+    reject(&state, move_to(unit, 1), &registry);
+}

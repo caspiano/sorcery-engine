@@ -1,0 +1,1112 @@
+use sorcery_engine::engine::Activation;
+use sorcery_engine::engine::SiteTarget;
+use sorcery_engine::actions::expand_actions_with;
+use sorcery_engine::cards::{CardId, Keywords, card_by_name};
+use sorcery_engine::effects::{deal_damage_to_unit_id, summon_token_at};
+use sorcery_engine::engine::{
+    Action, DeckChoice, DeckSpec, apply_action_with, check_state_based, create_game_in_format,
+};
+use sorcery_engine::grid::Region;
+use sorcery_engine::state::{GameFormat, GameState, Phase, Site};
+use sorcery_engine::StaticScriptRegistry;
+
+fn card(name: &str) -> CardId {
+    card_by_name(name).unwrap_or_else(|| panic!("missing card {name}"))
+}
+
+fn realm() -> GameState {
+    let deck = || DeckSpec {
+        avatar: card("Avatar of Earth"),
+        atlas: vec![card("Valley"); 8],
+        spellbook: vec![card("Bosk Troll"); 8],
+        collection: vec![],
+    };
+    let mut state = create_game_in_format([deck(), deck()], 1, 0, GameFormat::Constructed);
+    state.phase = Phase::Main;
+    state.turn = 5;
+    for sq in 0..20u8 {
+        let owner = if sq < 10 { 0 } else { 1 };
+        state.sites[sq as usize] = Some(Site::played(card("Valley"), owner, sq));
+    }
+    for (player, sq) in [(0usize, 0u8), (1, 19)] {
+        let idx = state.unit_index(state.players[player].avatar_unit_id).unwrap();
+        state.units[idx].sq = sq;
+    }
+    check_state_based(&mut state);
+    state
+}
+
+fn act(state: &mut GameState, registry: &StaticScriptRegistry, player: u8, action: Action) {
+    let offers = expand_actions_with(state, player, registry);
+    assert!(offers.contains(&action), "{action:?} not in {offers:?}");
+    apply_action_with::<true, _>(state, player, action, registry, &mut Vec::new()).unwrap();
+}
+
+fn play_site(state: &mut GameState, registry: &StaticScriptRegistry, player: u8, name: &str, sq: u8) {
+    state.sites[sq as usize] = None;
+    state.players[player as usize].hand.push(card(name));
+    let hand_idx = state.players[player as usize].hand.len() as u8 - 1;
+    let avatar_idx = state.unit_index(state.players[player as usize].avatar_unit_id).unwrap();
+    state.units[avatar_idx].tapped = false;
+    act(
+        state,
+        registry,
+        player,
+        Action::AvatarPlaySite { hand_idx, sq },
+    );
+}
+
+fn place_aura(state: &mut GameState, registry: &StaticScriptRegistry, name: &str, owner: u8, anchor_sq: u8) -> u16 {
+    let prev_active = state.active_player;
+    state.active_player = owner;
+    state.gain_mana(owner, 20);
+    let saved_hand = std::mem::take(&mut state.players[owner as usize].hand);
+    state.players[owner as usize].hand = vec![card(name)];
+    act(
+        state,
+        registry,
+        owner,
+        Action::CastAura {
+            hand_idx: 0,
+            anchor_sq,
+        },
+    );
+    state.players[owner as usize].hand = saved_hand;
+    state.active_player = prev_active;
+    state.auras.last().unwrap().id
+}
+
+fn pass_to_player_main(state: &mut GameState, registry: &StaticScriptRegistry) {
+    act(state, registry, state.active_player, Action::EndTurn);
+    act(
+        state,
+        registry,
+        state.active_player,
+        Action::DrawChoice {
+            deck: DeckChoice::Spellbook,
+        },
+    );
+}
+
+#[test]
+fn temporary_deaths_door_preserves_life_and_expires_only_above_zero() {
+    let registry = StaticScriptRegistry::build();
+    for amount in [3, 20] {
+        let mut state = realm();
+        let id = state.players[0].avatar_unit_id;
+        play_site(&mut state, &registry, 0, "Orpheus' Crossing", 2);
+        let avatar = state.avatar_of(0).unwrap();
+        assert_eq!((avatar.deaths_door, avatar.life, avatar.door_turn), (true, 20, state.turn));
+        deal_damage_to_unit_id(&mut state, id, amount);
+        assert_eq!(state.avatar_of(0).unwrap().life, 20 - amount);
+        assert_eq!(state.phase, Phase::Main);
+        pass_to_player_main(&mut state, &registry);
+        assert!(state.avatar_of(0).unwrap().deaths_door);
+        let mut exposed = state.clone();
+        deal_damage_to_unit_id(&mut exposed, id, 1);
+        assert_eq!(exposed.winner, Some(1));
+        pass_to_player_main(&mut state, &registry);
+        assert_eq!(state.avatar_of(0).unwrap().deaths_door, amount == 20);
+        assert_eq!(state.avatar_of(0).unwrap().life, 20 - amount);
+    }
+}
+
+#[test]
+fn temporary_deaths_door_does_not_refresh_an_earlier_arrival() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let id = state.players[0].avatar_unit_id;
+    deal_damage_to_unit_id(&mut state, id, 20);
+    pass_to_player_main(&mut state, &registry);
+    pass_to_player_main(&mut state, &registry);
+    play_site(&mut state, &registry, 0, "Orpheus' Crossing", 2);
+    deal_damage_to_unit_id(&mut state, id, 1);
+    assert_eq!(state.winner, Some(1));
+}
+
+#[test]
+fn thankless_squire_triple_lance_and_saint_of_redemption_enters_tapped() {
+    let mut state = realm();
+    let squire = summon_token_at(&mut state, "Thankless Squire", 0, 2, Region::Surface).unwrap();
+    let lances = state
+        .artifacts
+        .iter()
+        .filter(|a| a.carried_by == Some(squire) && a.card.def().name == "Lance")
+        .count();
+    assert_eq!(lances, 3);
+
+    // Saint of Redemption causes subsequent minions to enter the realm tapped.
+    let saint = summon_token_at(&mut state, "Saint of Redemption", 0, 3, Region::Surface).unwrap();
+    let saint_unit = state.units[state.unit_index(saint).unwrap()];
+    assert!(!saint_unit.tapped);
+
+    let bear = summon_token_at(&mut state, "Brown Bears", 1, 12, Region::Surface).unwrap();
+    let bear_unit = state.units[state.unit_index(bear).unwrap()];
+    assert!(bear_unit.tapped);
+}
+
+#[test]
+fn joyous_garde_postern_gate_and_city_of_glass_souls_traitors() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+
+    // Joyous Garde provides mana/threshold only in back row (row 0 for player 0: sq 0..5).
+    state.sites[2] = Some(Site::played(card("Joyous Garde"), 0, 2));
+    state.sites[7] = Some(Site::played(card("Joyous Garde"), 0, 7));
+    assert_eq!(state.thresholds_of(0).air, 1);
+
+    // Postern Gate enters under opponent's control.
+    let p1_before = state.source_mana(1);
+    play_site(&mut state, &registry, 0, "Postern Gate", 6);
+    assert_eq!(state.sites[6].unwrap().controller, 1);
+    assert_eq!(state.sites[6].unwrap().owner, 0);
+    assert_eq!(state.source_mana(1), p1_before + 1);
+
+    // City of Glass / City of Souls / City of Traitors provide 2 mana when threshold is met.
+    state.sites[0] = Some(Site::played(card("Spire"), 0, 0));
+    state.sites[1] = Some(Site::played(card("Active Volcano"), 0, 1));
+    let base_mana = state.source_mana(0);
+    state.sites[3] = Some(Site::played(card("City of Glass"), 0, 3));
+    state.sites[4] = Some(Site::played(card("City of Souls"), 0, 4));
+    state.sites[5] = Some(Site::played(card("City of Traitors"), 0, 5));
+    // All 3 sites replaced 1-mana Valleys with 2-mana sites: +3 net mana.
+    assert_eq!(state.source_mana(0), base_mana + 3);
+
+    // City of Traitors lets opponent cast minions onto it.
+    state.active_player = 1;
+    state.gain_mana(1, 10);
+    state.players[1].hand = vec![card("Brown Bears")];
+    act(
+        &mut state,
+        &registry,
+        1,
+        Action::CastMinion {
+            hand_idx: 0,
+            sq: 5,
+            region: Region::Surface,
+        },
+    );
+    // City of Glass is destroyed when damaged (e.g. enemy minion strikes site).
+    state.active_player = 1;
+    let attacker = summon_token_at(&mut state, "Brown Bears", 1, 3, Region::Surface).unwrap();
+    let att_idx = state.unit_index(attacker).unwrap();
+    state.units[att_idx].entered_turn = 1;
+    state.units[att_idx].tapped = false;
+    act(
+        &mut state,
+        &registry,
+        1,
+        Action::AttackSite {
+            attacker_id: attacker,
+            sq: 3,
+        },
+    );
+    assert!(state.sites[3].unwrap().is_rubble);
+}
+
+#[test]
+fn bower_of_bliss_hellmouth_planar_gate_and_varmint_warrens() {
+    let mut state = realm();
+    state.sites[2] = Some(Site::played(card("Bower of Bliss"), 0, 2));
+    state.sites[3] = Some(Site::played(card("Hellmouth"), 0, 3));
+    state.sites[4] = Some(Site::played(card("Planar Gate"), 0, 4));
+    state.sites[8] = Some(Site::played(card("Varmint Warrens"), 0, 8));
+
+    let apprentice = summon_token_at(&mut state, "Apprentice Wizard", 0, 1, Region::Surface).unwrap();
+    check_state_based(&mut state);
+    let app_u = &state.units[state.unit_index(apprentice).unwrap()];
+    assert!(app_u.silenced);
+
+    let imp = summon_token_at(&mut state, "Pith Imp", 0, 3, Region::Surface).unwrap();
+    assert!(state.unit_keywords(&state.units[state.unit_index(imp).unwrap()]).has(Keywords::BURROWING));
+
+    let troll = summon_token_at(&mut state, "Bosk Troll", 0, 4, Region::Surface).unwrap();
+    assert!(state.unit_keywords(&state.units[state.unit_index(troll).unwrap()]).has(Keywords::VOIDWALK));
+
+    // Varmint Warrens prevents enemy targeting of Beasts here (including Mortal turned Beast by Bower of Bliss).
+    let bear = summon_token_at(&mut state, "Brown Bears", 0, 8, Region::Surface).unwrap();
+    let enemy_caster = summon_token_at(&mut state, "Apprentice Wizard", 1, 13, Region::Surface).unwrap();
+    let registry = StaticScriptRegistry::build();
+    state.active_player = 1;
+    state.gain_mana(1, 10);
+    state.sites[10] = Some(Site::played(card("Spire"), 1, 10));
+    state.sites[11] = Some(Site::played(card("Spire"), 1, 11));
+    state.players[1].hand = vec![card("Arc Lightning")];
+    let offers = expand_actions_with(&state, 1, &registry);
+    assert!(!offers.iter().any(|a| matches!(a, Action::CastMagic { target_unit: Some(t), .. } if *t == bear)));
+    let _ = enemy_caster;
+}
+
+#[test]
+fn genesis_mana_towers_beacon_and_tadpole_pool() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+
+    // Ghost Town: +1 mana (replacing Steppe keeps 1 site mana and adds +1 genesis = +1 net).
+    let m0 = state.available_mana(0);
+    play_site(&mut state, &registry, 0, "Ghost Town", 1);
+    assert_eq!(state.available_mana(0), m0 + 1);
+
+    // Dark Tower: +1 if only Dark Tower controlled
+    let m1 = state.available_mana(0);
+    play_site(&mut state, &registry, 0, "Dark Tower", 2);
+    assert_eq!(state.available_mana(0), m1 + 1);
+    let m2 = state.available_mana(0);
+    play_site(&mut state, &registry, 0, "Dark Tower", 3);
+    assert_eq!(state.available_mana(0), m2); // only site mana, not genesis
+
+    // Gothic Tower & Lone Tower
+    let m3 = state.available_mana(0);
+    play_site(&mut state, &registry, 0, "Gothic Tower", 4);
+    assert_eq!(state.available_mana(0), m3 + 1);
+    let m4 = state.available_mana(0);
+    play_site(&mut state, &registry, 0, "Lone Tower", 5);
+    assert_eq!(state.available_mana(0), m4 + 1);
+
+    // Beacon: +1 per nearby site with an enemy atop it (sq 6 is nearby sq 1 and sq 7).
+    summon_token_at(&mut state, "Brown Bears", 1, 7, Region::Surface).unwrap();
+    summon_token_at(&mut state, "Brown Bears", 1, 1, Region::Surface).unwrap();
+    let m5 = state.available_mana(0);
+    play_site(&mut state, &registry, 0, "Beacon", 6);
+    assert_eq!(state.available_mana(0), m5 + 2); // +2 beacon (site mana unchanged)
+
+    // Tadpole Pool: (W)(W)(W) -> summon 3 submerged Frogs
+    state.sites[10] = Some(Site::played(card("Pond"), 0, 10));
+    state.sites[11] = Some(Site::played(card("Pond"), 0, 11));
+    state.sites[12] = Some(Site::played(card("Pond"), 0, 12));
+    play_site(&mut state, &registry, 0, "Tadpole Pool", 9);
+    let frogs = state
+        .units
+        .iter()
+        .filter(|u| u.card.def().name == "Frog" && u.sq == 9 && u.region == Region::Underwater)
+        .count();
+    assert_eq!(frogs, 3);
+}
+
+#[test]
+fn genesis_auras_brook_hills_leadworks_quagmire_smoldering_spore_orpheus() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+
+    let nearby_minion = summon_token_at(&mut state, "Bosk Troll", 1, 7, Region::Surface).unwrap();
+    play_site(&mut state, &registry, 0, "Babbling Brook", 6);
+    assert!(state.units[state.unit_index(nearby_minion).unwrap()].is_disabled());
+
+    play_site(&mut state, &registry, 0, "Silent Hills", 6);
+    assert!(state.units[state.unit_index(nearby_minion).unwrap()].silenced);
+
+    play_site(&mut state, &registry, 0, "Quagmire", 6);
+    // Once Babbling Brook expires on p0's next turn, check Smoldering Hollow & Spore Spouts:
+    play_site(&mut state, &registry, 0, "Smoldering Hollow", 6);
+    deal_damage_to_unit_id(&mut state, nearby_minion, 1);
+    assert_eq!(state.units[state.unit_index(nearby_minion).unwrap()].damage, 2); // 1 + 1 Smoldering Hollow
+
+    // Spore Spouts lets p0 cast <=2 power minions to any site (e.g. opponent site 18).
+    play_site(&mut state, &registry, 0, "Spore Spouts", 6);
+    state.gain_mana(0, 10);
+    state.sites[0] = Some(Site::played(card("Pristine Paradise"), 0, 0));
+    state.players[0].hand = vec![card("Apprentice Wizard")];
+    act(
+        &mut state,
+        &registry,
+        0,
+        Action::CastMinion {
+            hand_idx: 0,
+            sq: 18,
+            region: Region::Surface,
+        },
+    );
+    assert!(state.units.iter().any(|u| u.card.def().name == "Apprentice Wizard" && u.sq == 18));
+
+    // Leadworks silences nearby sites until next turn.
+    state.sites[7] = Some(Site::played(card("City of Glass"), 1, 7));
+    play_site(&mut state, &registry, 0, "Leadworks", 6);
+    assert!(state.site_is_silenced(7));
+
+    // Orpheus' Crossing puts controller on Death's Door until next turn (outside Leadworks's nearby mask).
+    play_site(&mut state, &registry, 0, "Orpheus' Crossing", 9);
+    assert!(state.avatar_of(0).unwrap().deaths_door);
+
+    // Pass full turn back to player 0: until-next-turn effects expire.
+    pass_to_player_main(&mut state, &registry);
+    pass_to_player_main(&mut state, &registry);
+    assert!(!state.site_is_silenced(7));
+    assert!(!state.units[state.unit_index(nearby_minion).unwrap()].is_disabled());
+}
+
+#[test]
+fn roots_of_yggdrasil_dark_alley_and_old_mortimers_den() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+
+    // Dark Alley grants Stealth to the first minion entering.
+    state.sites[6] = Some(Site::played(card("Dark Alley"), 0, 6));
+    state.gain_mana(0, 10);
+    state.players[0].hand = vec![card("Brown Bears")];
+    act(
+        &mut state,
+        &registry,
+        0,
+        Action::CastMinion {
+            hand_idx: 0,
+            sq: 6,
+            region: Region::Surface,
+        },
+    );
+    assert!(state.units.iter().find(|u| u.sq == 6 && !u.is_avatar).unwrap().stealth);
+
+    // Old Mortimer's Den kills entering minion, returns to hand, leaves Rubble.
+    state.sites[7] = Some(Site::played(card("Old Mortimer's Den"), 0, 7));
+    state.players[0].hand = vec![card("Brown Bears")];
+    act(
+        &mut state,
+        &registry,
+        0,
+        Action::CastMinion {
+            hand_idx: 0,
+            sq: 7,
+            region: Region::Surface,
+        },
+    );
+    assert!(!state.units.iter().any(|u| u.sq == 7 && !u.is_avatar));
+    assert!(state.sites[7].unwrap().is_rubble);
+    assert!(state.players[0].hand.contains(&card("Old Mortimer's Den")));
+
+    // Roots of Yggdrasil destroys everything when destroyed (via Salt the Earth).
+    state.sites[8] = Some(Site::played(card("Roots of Yggdrasil"), 0, 8));
+    state.sites[9] = Some(Site::played(card("Bedrock"), 0, 9));
+    state.active_player = 1;
+    state.gain_mana(1, 20);
+    state.sites[10] = Some(Site::played(card("Active Volcano"), 1, 10));
+    state.sites[11] = Some(Site::played(card("Active Volcano"), 1, 11));
+    state.sites[12] = Some(Site::played(card("Active Volcano"), 1, 12));
+    state.players[1].hand = vec![card("Salt the Earth")];
+    act(
+        &mut state,
+        &registry,
+        1,
+        Action::CastAura {
+            hand_idx: 0,
+            anchor_sq: 8,
+        },
+    );
+    check_state_based(&mut state);
+    assert!(state.units.iter().all(|u| u.is_avatar));
+    assert!(state.sites[9].is_some() && !state.sites[9].unwrap().is_rubble);
+    assert!(state.sites[2].unwrap().is_rubble);
+}
+
+#[test]
+fn garden_of_eden_and_iceberg() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[2] = Some(Site::played(card("Garden of Eden"), 0, 2));
+
+    // Pass to p1 so p1 draws 1 spell at start of turn, then another draw (Apprentice Wizard Genesis) is blocked.
+    pass_to_player_main(&mut state, &registry);
+    let hand_after_one = state.players[1].hand.len();
+    state.gain_mana(1, 10);
+    state.sites[10] = Some(Site::played(card("Spire"), 1, 10));
+    state.players[1].hand.push(card("Apprentice Wizard"));
+    let app_idx = state.players[1].hand.len() as u8 - 1;
+    act(
+        &mut state,
+        &registry,
+        1,
+        Action::CastMinion {
+            hand_idx: app_idx,
+            sq: 10,
+            region: Region::Surface,
+        },
+    );
+    assert_eq!(state.players[1].hand.len(), hand_after_one);
+}
+
+#[test]
+fn activated_sites_annual_fair_vesuvius_moloch_manor_baba_yaga_and_homecoming() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+
+    // Annual Fair: (1) -> Gain (A)
+    state.sites[2] = Some(Site::played(card("Annual Fair"), 0, 2));
+    act(
+        &mut state,
+        &registry,
+        0,
+        Action::ActivateSite { sq: 2, target: SiteTarget::Element(sorcery_engine::cards::Element::Air) },
+    );
+    assert!(state.thresholds_of(0).air >= 1);
+
+    // Temple of Moloch: sacrifice minion here to gain (2)
+    state.sites[3] = Some(Site::played(card("Temple of Moloch"), 0, 3));
+    let bear = summon_token_at(&mut state, "Brown Bears", 0, 3, Region::Surface).unwrap();
+    sorcery_engine::effects::grant_ward(&mut state, bear);
+    let m_before = state.available_mana(0);
+    act(
+        &mut state,
+        &registry,
+        0,
+        Action::ActivateSite { sq: 3, target: SiteTarget::Offering(bear) },
+    );
+    assert_eq!(state.available_mana(0), m_before + 2);
+    assert!(state.unit_index(bear).is_none());
+
+    // Homecoming: minion here has Tap -> Gain (1)
+    place_aura(&mut state, &registry, "Homecoming", 0, 0);
+    let bear2 = summon_token_at(&mut state, "Brown Bears", 0, 1, Region::Surface).unwrap();
+    let m_h = state.available_mana(0);
+    act(
+        &mut state,
+        &registry,
+        0,
+        Action::ActivateAbility { source_id: bear2, ability: Activation::TapForMana },
+    );
+    assert_eq!(state.available_mana(0), m_h + 1);
+    assert!(state.units[state.unit_index(bear2).unwrap()].tapped);
+
+    // Baba Yaga's Hut: swap with empty site in back row
+    state.sites[6] = Some(Site::played(card("Baba Yaga's Hut"), 0, 6));
+    act(
+        &mut state,
+        &registry,
+        0,
+        Action::ActivateSite { sq: 6, target: SiteTarget::Site(4) },
+    );
+    assert_eq!(state.sites[4].unwrap().card.def().name, "Baba Yaga's Hut");
+
+    // Vesuvius: (F)(F)(F), sacrifice -> 3 damage to nearby units
+    state.sites[10] = Some(Site::played(card("Active Volcano"), 0, 10));
+    state.sites[11] = Some(Site::played(card("Active Volcano"), 0, 11));
+    state.sites[12] = Some(Site::played(card("Active Volcano"), 0, 12));
+    state.sites[7] = Some(Site::played(card("Vesuvius"), 0, 7));
+    let target = summon_token_at(&mut state, "Bosk Troll", 1, 8, Region::Surface).unwrap();
+    act(
+        &mut state,
+        &registry,
+        0,
+        Action::ActivateSite { sq: 7, target: SiteTarget::None },
+    );
+    assert!(state.sites[7].unwrap().is_rubble);
+    assert!(state.unit_index(target).is_none()); // Bosk Troll has 3 defence, killed by 3 damage
+}
+
+#[test]
+fn auras_evil_presence_mariners_curse_rest_in_peace_salt_sow_mortal_soil() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[0] = Some(Site::played(card("Pristine Paradise"), 0, 0));
+    state.sites[1] = Some(Site::played(card("Pristine Paradise"), 0, 1));
+    state.sites[2] = Some(Site::played(card("Pristine Paradise"), 0, 2));
+    state.sites[3] = Some(Site::played(card("Pristine Paradise"), 0, 3));
+
+    // Salt the Earth destroys target site and blocks playing sites there.
+    place_aura(&mut state, &registry, "Salt the Earth", 0, 8);
+    assert!(state.sites[8].unwrap().is_rubble);
+    assert_eq!(state.legal_site_mask(0) & (1 << 8), 0);
+
+    // Sow the Earth plays top site to void square and doubles mana/threshold.
+    state.sites[9] = None;
+    state.players[0].atlas.push(card("Spire"));
+    let air_before = state.thresholds_of(0).air;
+    place_aura(&mut state, &registry, "Sow the Earth", 0, 9);
+    assert_eq!(state.sites[9].unwrap().card.def().name, "Spire");
+    assert_eq!(state.thresholds_of(0).air, air_before + 2);
+
+    // Mariner's Curse submerges entering minion on water site and returns to hand.
+    state.sites[10] = Some(Site::played(card("Pond"), 0, 10));
+    place_aura(&mut state, &registry, "Mariner's Curse", 0, 10);
+    state.gain_mana(0, 10);
+    state.players[0].hand = vec![card("Brown Bears")];
+    act(
+        &mut state,
+        &registry,
+        0,
+        Action::CastMinion {
+            hand_idx: 0,
+            sq: 10,
+            region: Region::Surface,
+        },
+    );
+    // Evil Presence lets you summon Spirits to affected sites, gives Charge, returns to hand.
+    place_aura(&mut state, &registry, "Evil Presence", 0, 10);
+    let spirit = card("Cloud Spirit");
+    state.active_player = 0;
+    state.gain_mana(0, 10);
+    state.players[0].hand = vec![spirit];
+    act(
+        &mut state,
+        &registry,
+        0,
+        Action::CastMinion {
+            hand_idx: 0,
+            sq: 15,
+            region: Region::Surface,
+        },
+    );
+    let spirit_u = state.units.iter().find(|u| u.card == spirit && u.sq == 15).unwrap();
+    assert!(state.unit_keywords(spirit_u).has(Keywords::CHARGE));
+    assert!(state.players[0].hand.contains(&card("Evil Presence")));
+
+    // Rest in Peace burrows the Spirit. Cloud Spirit cannot survive underground.
+    let id = spirit_u.id;
+    place_aura(&mut state, &registry, "Rest in Peace", 0, 10);
+    assert!(state.unit_index(id).is_none());
+    assert!(state.players[0].cemetery.contains(&spirit));
+}
+
+#[test]
+fn end_of_turn_auras_black_plague_great_famine_sun_and_wildfire() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[0] = Some(Site::played(card("Pristine Paradise"), 0, 0));
+    state.sites[1] = Some(Site::played(card("Pristine Paradise"), 0, 1));
+    state.sites[2] = Some(Site::played(card("Pristine Paradise"), 0, 2));
+    state.sites[3] = Some(Site::played(card("Pristine Paradise"), 0, 3));
+
+    // The Black Plague kills weakest minion on affected sites at end of turn.
+    place_aura(&mut state, &registry, "The Black Plague", 0, 10);
+    let weak = summon_token_at(&mut state, "Apprentice Wizard", 1, 10, Region::Surface).unwrap();
+    let strong = summon_token_at(&mut state, "Brown Bears", 1, 11, Region::Surface).unwrap();
+    act(&mut state, &registry, 0, Action::EndTurn);
+    assert!(state.unit_index(weak).is_none());
+    assert!(state.unit_index(strong).is_some());
+
+    // The Great Famine kills strongest minion; None Survive the Sun burns & moves West; Wildfire burns & moves.
+    act(&mut state, &registry, 1, Action::DrawChoice { deck: DeckChoice::Spellbook });
+    state.sites[13] = Some(Site::played(card("Pristine Paradise"), 1, 13));
+    state.sites[14] = Some(Site::played(card("Pristine Paradise"), 1, 14));
+    state.sites[17] = Some(Site::played(card("Pristine Paradise"), 1, 17));
+    state.sites[18] = Some(Site::played(card("Pristine Paradise"), 1, 18));
+    place_aura(&mut state, &registry, "The Great Famine", 1, 10);
+    act(&mut state, &registry, 1, Action::EndTurn);
+    assert!(state.unit_index(strong).is_none()); // killed by Great Famine
+
+    // None Survive the Sun burns & moves West; Wildfire burns & moves.
+    let mut state2 = realm();
+    for sq in 10..15u8 {
+        state2.sites[sq as usize] = Some(Site::played(card("Pristine Paradise"), 1, sq));
+    }
+    place_aura(&mut state2, &registry, "None Survive the Sun", 1, 11);
+    let other = summon_token_at(&mut state2, "Apprentice Wizard", 0, 4, Region::Surface).unwrap();
+    let initial = state2.auras[0].sq_mask;
+    state2.active_player = 1;
+    act(&mut state2, &registry, 1, Action::EndTurn);
+    assert_eq!(state2.auras[0].sq_mask, initial >> 1);
+    assert!(state2.unit_index(other).is_none()); // killed by 1 damage from None Survive the Sun
+
+    let mut state3 = realm();
+    for sq in 10..15u8 {
+        state3.sites[sq as usize] = Some(Site::played(card("Pristine Paradise"), 1, sq));
+    }
+    let caster = state3.unit_index(state3.players[1].avatar_unit_id).unwrap();
+    state3.units[caster].sq = 18;
+    place_aura(&mut state3, &registry, "Wildfire", 1, 12);
+    let wf_target = summon_token_at(&mut state3, "Apprentice Wizard", 0, 12, Region::Surface).unwrap();
+    state3.active_player = 1;
+    for player in &mut state3.players {
+        player.spellbook.extend([card("Bosk Troll"); 12]);
+    }
+    // Wildfire can only choose adjacent locations in its current region.
+    let mut coast = state3.clone();
+    coast.sites[7] = None;
+    coast.sites[12] = Some(Site::played(card("Valley"), 1, 12));
+    let buried = summon_token_at(&mut coast, "Cave Trolls", 1, 12, Region::Underground).unwrap();
+    act(&mut coast, &registry, 1, Action::EndTurn);
+    assert_eq!(coast.units[coast.unit_index(buried).unwrap()].damage, 0);
+    let expected = [11, 13, 17].map(|sq| Action::ChooseStep {
+        dest: Some(sorcery_engine::grid::Loc { sq, region: Region::Surface }),
+    });
+    assert_eq!(expand_actions_with(&coast, 1, &registry), expected);
+
+    assert_eq!(coast.pending_choice_source(1, expected[0]), Some(card("Wildfire")));
+    assert_eq!(coast.pending_choice_source(1, Action::ChooseStep { dest: None }), None);
+    assert_eq!(coast.pending_choice_source(0, expected[0]), None);
+    let mut expired = coast.clone();
+    expired.auras.clear();
+    assert_eq!(expired.pending_choice_source(1, expected[0]), None);
+    coast.phase = Phase::Over;
+    assert_eq!(coast.pending_choice_source(1, expected[0]), None);
+
+    let mut visited = 0;
+    for _ in 0..20 {
+        let current = state3.auras[0].sq_mask;
+        assert_eq!(current.count_ones(), 1);
+        assert_eq!(current & visited, 0, "Wildfire revisited a square");
+        visited |= current;
+        let possible = sorcery_engine::grid::adjacent_mask(current.trailing_zeros() as u8, false)
+            & !visited;
+        let active = state3.active_player;
+        act(&mut state3, &registry, active, Action::EndTurn);
+        assert!(state3.unit_index(wf_target).is_none());
+        if possible == 0 {
+            assert!(state3.auras.is_empty());
+            assert!(state3.players[1].cemetery.contains(&card("Wildfire")));
+            break;
+        }
+        let offers = expand_actions_with(&state3, 1, &registry);
+        assert!(expand_actions_with(&state3, 0, &registry).is_empty());
+        let mut offered = 0;
+        for action in &offers {
+            let Action::ChooseStep { dest: Some(at) } = action else {
+                panic!("mandatory step expected, got {action:?}");
+            };
+            assert_eq!(at.region, Region::Surface);
+            offered |= 1 << at.sq;
+        }
+        assert_eq!(offered, possible);
+        let before = format!("{state3:?}");
+        for (who, action) in [
+            (0, offers[0]),
+            (1, Action::ChooseStep { dest: None }),
+            (1, Action::ChooseStep { dest: Some(sorcery_engine::grid::Loc {
+                sq: 12, region: Region::Surface,
+            }) }),
+        ] {
+            assert!(state3.apply(who, action).is_err());
+            assert_eq!(format!("{state3:?}"), before);
+        }
+        let chosen = *offers.last().unwrap();
+        act(&mut state3, &registry, 1, chosen);
+        assert_eq!(state3.auras[0].sq_mask, 1 << (31 - possible.leading_zeros()));
+        act(&mut state3, &registry, 1 - active, Action::DrawChoice { deck: DeckChoice::Spellbook });
+    }
+    assert!(state3.auras.is_empty());
+}
+
+#[test]
+fn bog_targets_one_nearby_site_until_the_casters_next_turn() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[7] = Some(Site::played(card("Stream"), 1, 7));
+    let ally = summon_token_at(&mut state, "Bosk Troll", 0, 7, Region::Surface).unwrap();
+    let enemy = summon_token_at(&mut state, "Bosk Troll", 1, 7, Region::Surface).unwrap();
+    let other = summon_token_at(&mut state, "Bosk Troll", 1, 8, Region::Surface).unwrap();
+    play_site(&mut state, &registry, 0, "Bog", 6);
+    let choose = |target_sq| Action::ChooseSiteGenesisTarget { source_sq: 6, target_sq };
+    let offers = expand_actions_with(&state, 0, &registry);
+    assert!(offers.contains(&choose(12)) && offers.contains(&choose(6)));
+    assert!(!offers.contains(&choose(19)));
+    assert!(apply_action_with::<true, _>(&mut state, 0, choose(19), &registry, &mut vec![]).is_err());
+    assert_eq!(offers, expand_actions_with(&state, 0, &registry));
+    let mut stale = state.clone();
+    stale.sites[7] = None;
+    assert!(apply_action_with::<true, _>(&mut stale, 0, choose(7), &registry, &mut vec![]).is_err());
+    assert_eq!(offers, expand_actions_with(&stale, 0, &registry));
+    act(&mut state, &registry, 0, choose(7));
+    let immobile = |s: &GameState, id| s.unit_keywords(&s.units[s.unit_index(id).unwrap()]).has(Keywords::IMMOBILE);
+    assert!(immobile(&state, ally) && immobile(&state, enemy));
+    assert!(!immobile(&state, other));
+    let mut submerged = state.clone();
+    let i = submerged.unit_index(enemy).unwrap();
+    submerged.units[i].region = Region::Underwater;
+    assert!(!immobile(&submerged, enemy));
+    pass_to_player_main(&mut state, &registry);
+    assert!(immobile(&state, ally));
+    pass_to_player_main(&mut state, &registry);
+    assert!(!immobile(&state, enemy));
+}
+
+#[test]
+fn site_activations_reject_malformed_sources_and_targets_before_commitment() {
+    use sorcery_engine::cards::Element;
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[2] = Some(Site::played(card("Annual Fair"), 0, 2));
+    state.sites[6] = Some(Site::played(card("Baba Yaga's Hut"), 0, 6));
+    let before = state.available_mana(0);
+    let gain = Action::ActivateSite { sq: 2, target: SiteTarget::Element(Element::Fire) };
+    for invalid in [
+        Action::ActivateSite { sq: 2, target: SiteTarget::None },
+        Action::ActivateSite { sq: 2, target: SiteTarget::Unit(1) },
+        Action::ActivateSite { sq: u8::MAX, target: SiteTarget::Element(Element::Fire) },
+        Action::ActivateSite { sq: 6, target: SiteTarget::Site(u8::MAX) },
+        Action::ActivateAbility {
+            source_id: 1002,
+            ability: Activation::Printed { slot: 2, target_sq: None, target_unit: None },
+        },
+    ] {
+        assert!(apply_action_with::<true, _>(&mut state, 0, invalid, &registry, &mut Vec::new()).is_err());
+        assert_eq!(state.available_mana(0), before);
+        assert!(expand_actions_with(&state, 0, &registry).contains(&gain));
+    }
+    act(&mut state, &registry, 0, gain);
+    assert_eq!(state.available_mana(0), before - 1);
+    // Unlike once-per-turn sites, each activation costs one mana.
+    assert!(expand_actions_with(&state, 0, &registry).contains(&gain));
+    let fire = state.thresholds_of(0).fire;
+    act(&mut state, &registry, 0, gain);
+    assert_eq!(state.thresholds_of(0).fire, fire + 1);
+    assert_eq!(state.available_mana(0), before - 2);
+}
+
+#[test]
+fn site_damage_demands_a_dead_minion_from_the_auras_controlled_cemetery() {
+    use sorcery_engine::engine::CemeteryCard;
+
+    let registry = StaticScriptRegistry::build();
+    for swapped in [false, true] {
+        let mut state = realm();
+        if swapped {
+            state.sites[2] = Some(Site::played(card("Mismanaged Mortuary"), 0, 2));
+        }
+        let owner = u8::from(!swapped);
+        let aura = place_aura(&mut state, &registry, "Mortal Soil", 1, 10);
+        let attack = |state: &mut GameState| {
+            let id = summon_token_at(state, "Brown Bears", 0, 10, Region::Surface).unwrap();
+            let slot = state.unit_index(id).unwrap();
+            state.units[slot].entered_turn = 1;
+            act(state, &registry, 0, Action::AttackSite { attacker_id: id, sq: 10 });
+        };
+        state.players[owner as usize].cemetery.extend(["Bosk Troll", "Blink", "Foot Soldier"].map(card));
+        state.players[1 - owner as usize].cemetery.push(card("Vile Imp"));
+        let life = state.avatar_of(1).unwrap().life;
+        attack(&mut state);
+        let pick = |owner, index| Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner, index }) };
+        let offers = state.actions(1);
+        assert!(offers.contains(&pick(owner, 0)) && offers.contains(&pick(owner, 2)), "{offers:?}");
+        assert!(!offers.contains(&pick(owner, 1)) && !offers.contains(&pick(1 - owner, 0)));
+        assert!(!offers.contains(&Action::ChooseCemeteryCard { card: None }));
+        act(&mut state, &registry, 1, pick(owner, 0));
+        assert_eq!(state.players[owner as usize].banished, [card("Bosk Troll")]);
+        assert_eq!(state.avatar_of(1).unwrap().life, life);
+        attack(&mut state);
+        assert_eq!(state.players[owner as usize].banished, ["Bosk Troll", "Foot Soldier"].map(card));
+        assert_eq!(state.avatar_of(1).unwrap().life, life);
+        assert!(state.auras.iter().any(|a| a.id == aura));
+        attack(&mut state);
+        assert!(!state.auras.iter().any(|a| a.id == aura));
+        assert_eq!(state.avatar_of(1).unwrap().life, life - 4);
+        assert!(state.players[1].cemetery.contains(&card("Mortal Soil")));
+    }
+}
+
+#[test]
+fn an_occupied_site_with_empty_only_income_also_loses_its_threshold() {
+    let mut s = realm();
+    s.sites[7] = Some(Site::played(card("Pristine Paradise"), 0, 7));
+    let mana = s.source_mana(0);
+    let water = s.thresholds_of(0).water;
+    let other = s.thresholds_of(1);
+    let id = summon_token_at(&mut s, "Foot Soldier", 1, 7, Region::Surface).unwrap();
+    assert_eq!(s.source_mana(0), mana - 1);
+    assert_eq!(s.thresholds_of(0).water, water - 1);
+    assert_eq!(s.thresholds_of(1), other);
+    let index = s.unit_index(id).unwrap();
+    s.units[index].sq = 8;
+    assert_eq!(s.source_mana(0), mana);
+    assert_eq!(s.thresholds_of(0).water, water);
+}
+
+#[test]
+fn a_hostile_cast_destination_grants_stealth_only_to_cast_minions() {
+    for controller in [0, 1] {
+        let mut s = realm();
+        s.sites[7] = Some(Site::played(card("City of Traitors"), controller, 7));
+        s.sites[8] = Some(Site::played(card("Active Volcano"), controller, 8));
+        s.players[0].hand = vec![card("Bosk Troll")];
+        s.gain_mana(0, 5);
+        let token = summon_token_at(&mut s, "Foot Soldier", 0, 7, Region::Surface).unwrap();
+        s.apply(0, Action::CastMinion { hand_idx: 0, sq: 7, region: Region::Surface }).unwrap();
+        assert!(!s.units[s.unit_index(token).unwrap()].stealth);
+        assert_eq!(s.units.iter().find(|u| u.card == card("Bosk Troll")).unwrap().stealth, controller == 1);
+    }
+}
+
+#[test]
+fn nearby_evil_can_be_cast_burrowed_but_ordinary_minions_cannot() {
+    let mut s = realm();
+    s.sites[7] = Some(Site::played(card("Hellmouth"), 0, 7));
+    s.sites[4] = Some(Site::played(card("Windmill"), 0, 4));
+    s.players[0].hand = vec![card("Ghoul"), card("Bosk Troll")];
+    s.gain_mana(0, 5);
+    let summon = |hand_idx, sq| Action::CastMinion { hand_idx, sq, region: Region::Underground };
+    let offers = s.actions(0);
+    assert!(offers.contains(&summon(0, 6)));
+    assert!(!offers.contains(&summon(1, 6)));
+    assert!(!offers.contains(&summon(0, 5)));
+    s.apply(0, summon(0, 6)).unwrap();
+    let u = s.units.iter().find(|u| u.card == card("Ghoul")).unwrap();
+    assert_eq!(u.region, Region::Underground);
+    assert!(s.unit_keywords(u).has(Keywords::BURROWING));
+}
+
+#[test]
+fn blocked_water_transitions_still_allow_horizontal_steps_and_diving_further_away() {
+    use sorcery_engine::grid::Loc;
+    for (depth, other) in [(Region::Surface, Region::Underwater), (Region::Underwater, Region::Surface)] {
+        let mut s = realm();
+        s.sites[7] = Some(Site::played(card("Iceberg"), 1, 7));
+        for sq in [5, 6, 11] {
+            s.sites[sq] = Some(Site::played(card("Pond"), 0, sq as u8));
+        }
+        let id = summon_token_at(&mut s, "Shellycoat", 0, 6, depth).unwrap();
+        let index = s.unit_index(id).unwrap();
+        s.units[index].entered_turn = 0;
+        let move_to = |sq, region| Action::MoveUnit { unit_id: id, dest: Loc { sq, region } };
+        let offers = s.actions(0);
+        assert!(offers.contains(&move_to(5, depth)));
+        assert!(!offers.contains(&move_to(6, other)));
+        let two = s.reachable_by(&s.units[index], s.terrain_masks(), 2);
+        assert_eq!(two[other as usize] & (1 << 11), 0);
+        assert_ne!(two[other as usize] & (1 << 5), 0);
+        assert!(s.apply(0, move_to(6, other)).is_err());
+    }
+}
+
+#[test]
+fn a_hut_uses_its_activation_at_the_new_site_and_requires_a_completely_empty_back_row_site() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let hut = card("Baba Yaga's Hut");
+    state.sites[6] = Some(Site::played(hut, 0, 6));
+    state.sites[4] = Some(Site::played(card("Pond"), 1, 4));
+    state.sites[3] = Some(Site::played(card("Rubble"), 0, 3));
+    state.sites[3].as_mut().unwrap().is_rubble = true;
+    let rider = summon_token_at(&mut state, "Foot Soldier", 0, 6, Region::Surface).unwrap();
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Bull Whip", 0, 1, Region::Surface, None);
+    let id = state.alloc_id();
+    state.auras.push(sorcery_engine::state::Aura {
+        id, card: card("Salt the Earth"), owner: 0, controller: 0, sq_mask: 1 << 2,
+        entered_turn: 1, entered_at: 1, animation: None, copied_from: None, mesmerism: None, border: None,
+    });
+    let swap = |sq, dest| Action::ActivateSite { sq, target: SiteTarget::Site(dest) };
+    let choices = expand_actions_with(&state, 0, &registry);
+    for sq in [0, 1, 2] {
+        assert!(!choices.contains(&swap(6, sq)));
+    }
+    assert!(choices.contains(&swap(6, 3)));
+    assert!(choices.contains(&swap(6, 4)));
+    act(&mut state, &registry, 0, swap(6, 4));
+    assert_eq!(state.sites[4].unwrap().card, hut);
+    assert_eq!(state.sites[6].unwrap().controller, 1);
+    assert_eq!(state.units[state.unit_index(rider).unwrap()].sq, 4);
+    assert!(!expand_actions_with(&state, 0, &registry).contains(&swap(4, 3)));
+    assert!(apply_action_with::<false, _>(&mut state, 0, swap(4, 3), &registry, &mut Vec::new()).is_err());
+}
+
+#[test]
+fn vesuvius_sacrifices_even_a_warded_site_before_erupting() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[6] = Some(Site::played(card("Active Volcano"), 0, 6));
+    state.sites[7] = Some(Site::played(card("Vesuvius"), 0, 7));
+    state.sites[7].as_mut().unwrap().ward = true;
+    let foe = summon_token_at(&mut state, "Bosk Troll", 1, 8, Region::Surface).unwrap();
+    act(&mut state, &registry, 0, Action::ActivateSite { sq: 7, target: SiteTarget::None });
+    assert!(state.sites[7].unwrap().is_rubble);
+    assert_eq!(state.players[0].cemetery.as_slice(), &[card("Vesuvius")]);
+    assert!(state.unit_index(foe).is_none());
+}
+
+#[test]
+fn planar_gate_grants_voidwalk_for_the_crossing_until_the_minion_leaves_void() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[6] = Some(Site::played(card("Planar Gate"), 1, 6));
+    state.sites[7] = None;
+    let unit_id = summon_token_at(&mut state, "Bosk Troll", 0, 6, Region::Surface).unwrap();
+    let slot = state.unit_index(unit_id).unwrap();
+    state.units[slot].entered_turn = 1;
+    let step = |sq, region| Action::MoveUnit { unit_id, dest: sorcery_engine::grid::Loc { sq, region } };
+    act(&mut state, &registry, 0, step(7, Region::Void));
+    let traveler = &state.units[state.unit_index(unit_id).expect("retains Voidwalk while crossing")];
+    assert_eq!((traveler.sq, traveler.region), (7, Region::Void));
+    assert!(state.unit_keywords(traveler).has(Keywords::VOIDWALK));
+    pass_to_player_main(&mut state, &registry);
+    pass_to_player_main(&mut state, &registry);
+    act(&mut state, &registry, 0, step(8, Region::Surface));
+    let traveler = &state.units[state.unit_index(unit_id).unwrap()];
+    assert_eq!((traveler.sq, traveler.region), (8, Region::Surface));
+    assert!(!state.unit_keywords(traveler).has(Keywords::VOIDWALK));
+    assert!(state.players[0].banished.is_empty());
+}
+
+#[test]
+fn sow_the_earth_doubles_lone_tower_genesis_and_abundance_income() {
+    let registry = StaticScriptRegistry::build();
+    for abundance in [false, true] {
+        let mut state = realm();
+        state.sites[7] = None;
+        for sq in [1, 2] {
+            state.sites[sq] = Some(Site::played(card("Stream"), 0, sq as u8));
+        }
+        if abundance {
+            place_aura(&mut state, &registry, "Abundance", 0, 6);
+        }
+        state.players[0].atlas.push(card("Lone Tower"));
+        state.players[0].hand = vec![card("Sow the Earth")];
+        let mana = state.available_mana(0);
+        let income = state.source_mana(0);
+        let air = state.thresholds_of(0).air;
+        act(&mut state, &registry, 0, Action::CastAura { hand_idx: 0, anchor_sq: 7 });
+        assert_eq!(state.sites[7].unwrap().card, card("Lone Tower"));
+        assert_eq!(state.thresholds_of(0).air, air + 2);
+        let production = if abundance { 4 } else { 2 };
+        assert_eq!(state.source_mana(0), income + production);
+        assert_eq!(state.available_mana(0), mana - 4 + production + 2);
+    }
+}
+
+#[test]
+fn rest_in_peace_resolves_burial_and_deaths_before_the_next_action() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let spirit = summon_token_at(&mut state, "Cloud Spirit", 1, 7, Region::Surface).unwrap();
+    let undead = summon_token_at(&mut state, "Barrow Wight", 0, 6, Region::Surface).unwrap();
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Bull Whip", 0, 6, Region::Surface, Some(undead));
+    let whip = state.artifacts[0].id;
+    place_aura(&mut state, &registry, "Rest in Peace", 0, 6);
+    assert!(state.unit_index(spirit).is_none());
+    assert_eq!(state.players[1].cemetery.as_slice(), &[card("Cloud Spirit")]);
+    assert_eq!(state.units[state.unit_index(undead).unwrap()].region, Region::Underground);
+    let gear = state.artifacts.iter().find(|artifact| artifact.id == whip).unwrap();
+    assert_eq!((gear.region, gear.carried_by), (Region::Underground, Some(undead)));
+}
+
+#[test]
+fn plague_and_famine_let_the_controller_choose_only_minions_tied_at_the_extreme() {
+    let registry = StaticScriptRegistry::build();
+    for (name, other) in [("The Black Plague", "Brown Bears"), ("The Great Famine", "Apprentice Wizard")] {
+        let mut state = realm();
+        for sq in 0..4 {
+            state.sites[sq] = Some(Site::played(card("Pristine Paradise"), 0, sq as u8));
+        }
+        let first = summon_token_at(&mut state, "Field Laborers", 0, 6, Region::Surface).unwrap();
+        let second = summon_token_at(&mut state, "Barrow Wight", 1, 7, Region::Underground).unwrap();
+        let third = summon_token_at(&mut state, other, 1, 12, Region::Surface).unwrap();
+        let outside = summon_token_at(&mut state, "Field Laborers", 0, 8, Region::Surface).unwrap();
+        let aura = place_aura(&mut state, &registry, name, 0, 6);
+        let choose = |unit_id| Action::ChooseUnit { unit_id };
+        act(&mut state, &registry, 0, Action::EndTurn);
+        assert_eq!(state.action_player(), 0);
+        assert_eq!(expand_actions_with(&state, 0, &registry), [choose(first), choose(second)]);
+        assert!(expand_actions_with(&state, 1, &registry).is_empty());
+        assert_eq!(state.pending_choice_source(0, choose(second)), Some(card(name)));
+        assert_eq!(state.pending_choice_source(1, choose(second)), None);
+        assert_eq!(state.pending_choice_source(0, choose(third)), None);
+        assert!(apply_action_with::<true, _>(&mut state, 0, choose(outside), &registry, &mut Vec::new()).is_err());
+        for selected in [second, first] {
+            let mut branch = state.clone();
+            act(&mut branch, &registry, 0, choose(selected));
+            assert_eq!(branch.active_player, 1);
+            for id in [first, second, third, outside] {
+                assert_eq!(branch.unit_index(id).is_none(), id == selected);
+            }
+            assert_eq!(branch.auras[0].id, aura);
+            assert_eq!(branch.pending_choice_source(0, choose(selected)), None);
+        }
+    }
+}
+
+#[test]
+fn ward_preventing_a_plague_or_famine_death_dispels_the_aura_even_after_a_tie() {
+    let registry = StaticScriptRegistry::build();
+    for (name, tie) in [("The Black Plague", false), ("The Great Famine", true)] {
+        let mut state = realm();
+        for sq in 0..4 {
+            state.sites[sq] = Some(Site::played(card("Pristine Paradise"), 0, sq as u8));
+        }
+        let protected = summon_token_at(&mut state, "Bosk Troll", 1, 6, Region::Surface).unwrap();
+        sorcery_engine::effects::grant_ward(&mut state, protected);
+        if tie {
+            summon_token_at(&mut state, "Bosk Troll", 0, 7, Region::Surface).unwrap();
+        }
+        place_aura(&mut state, &registry, name, 0, 6);
+        act(&mut state, &registry, 0, Action::EndTurn);
+        if tie {
+            act(&mut state, &registry, 0, Action::ChooseUnit { unit_id: protected });
+        }
+        assert!(!state.units[state.unit_index(protected).unwrap()].ward);
+        assert!(state.auras.is_empty());
+        assert_eq!(state.players[0].cemetery.as_slice(), &[card(name)]);
+        assert!(state.players[1].cemetery.is_empty());
+        assert_eq!(state.active_player, 1);
+    }
+}
+
+#[test]
+fn wildfire_conjures_to_a_single_site_near_its_chosen_caster() {
+    use sorcery_engine::engine::{CastSource, CastTarget};
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[0] = Some(Site::played(card("Active Volcano"), 0, 0));
+    state.sites[5] = None;
+    let wizard = summon_token_at(&mut state, "Apprentice Wizard", 0, 12, Region::Surface).unwrap();
+    state.players[0].hand = vec![card("Wildfire")];
+    let avatar = |anchor_sq| Action::CastAura { hand_idx: 0, anchor_sq };
+    let from_wizard = |anchor_sq| Action::CastSpell {
+        source: CastSource::Hand(0),
+        caster_id: wizard,
+        target: CastTarget::Aura { anchor_sq },
+    };
+    let mut wrapped = state.clone();
+    sorcery_engine::effects::conjure_artifact_for(&mut wrapped, "Magellan Globe", 0, 1, Region::Surface, None);
+    let offers = expand_actions_with(&state, 0, &registry);
+    for legal in [avatar(0), avatar(1), avatar(6), from_wizard(6), from_wizard(12), from_wizard(18)] {
+        assert!(offers.contains(&legal), "missing {legal:?}");
+    }
+    for illegal in [avatar(5), avatar(12), avatar(19), from_wizard(0)] {
+        assert!(!offers.contains(&illegal), "unexpected {illegal:?}");
+        assert!(apply_action_with::<true, _>(&mut state, 0, illegal, &registry, &mut Vec::new()).is_err());
+        assert_eq!(state.players[0].hand, [card("Wildfire")]);
+        assert!(state.auras.is_empty());
+    }
+    act(&mut state, &registry, 0, from_wizard(18));
+    assert_eq!(state.auras[0].sq_mask, 1 << 18);
+    act(&mut wrapped, &registry, 0, avatar(19));
+    assert_eq!(wrapped.auras[0].sq_mask, 1 << 19);
+}
+
+#[test]
+fn sun_and_wildfire_wait_for_damage_prevention_before_moving() {
+    use sorcery_engine::engine::DamagePrevention;
+    let registry = StaticScriptRegistry::build();
+    for name in ["None Survive the Sun", "Wildfire"] {
+        let mut state = realm();
+        for sq in 0..2 {
+            state.sites[sq] = Some(Site::played(card("Active Volcano"), 0, sq as u8));
+        }
+        let turtle = summon_token_at(&mut state, "Tufted Turtles", 1, 6, Region::Surface).unwrap();
+        sorcery_engine::effects::grant_ward(&mut state, turtle);
+        let other = summon_token_at(&mut state, "Field Laborers", 0, 6, Region::Surface).unwrap();
+        let aura = place_aura(&mut state, &registry, name, 0, 6);
+        let mask = state.auras[0].sq_mask;
+        act(&mut state, &registry, 0, Action::EndTurn);
+        let ward = Action::ChooseDamagePrevention { unit_id: turtle, effect: DamagePrevention::Ward };
+        assert!(expand_actions_with(&state, 1, &registry).contains(&ward));
+        assert!(expand_actions_with(&state, 0, &registry).is_empty());
+        assert_eq!(state.auras[0].sq_mask, mask);
+        assert_eq!(state.units[state.unit_index(other).unwrap()].damage, 0);
+        act(&mut state, &registry, 1, ward);
+        let saved = &state.units[state.unit_index(turtle).unwrap()];
+        assert!(!saved.ward);
+        assert_eq!(saved.damage, 0);
+        assert!(state.unit_index(other).is_none());
+        if name == "Wildfire" {
+            let dest = Some(sorcery_engine::grid::Loc { sq: 5, region: Region::Surface });
+            act(&mut state, &registry, 0, Action::ChooseStep { dest });
+        }
+        assert_eq!((state.auras[0].id, state.auras[0].sq_mask), (aura, mask >> 1));
+        assert_eq!(state.active_player, 1);
+    }
+}
+
+#[test]
+fn sun_wraps_westward_across_both_columns_while_magellan_globe_connects_edges() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    for sq in 0..2 {
+        state.sites[sq] = Some(Site::played(card("Active Volcano"), 0, sq as u8));
+    }
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Magellan Globe", 0, 1, Region::Surface, None);
+    let id = place_aura(&mut state, &registry, "None Survive the Sun", 0, 5);
+    let far = summon_token_at(&mut state, "Brown Bears", 1, 9, Region::Surface).unwrap();
+    pass_to_player_main(&mut state, &registry);
+    assert_eq!(state.auras.len(), 1);
+    assert_eq!(state.auras[0].id, id);
+    assert_eq!(state.auras[0].sq_mask, (1 << 9) | (1 << 5) | (1 << 14) | (1 << 10));
+    assert!(state.unit_index(far).is_some());
+    pass_to_player_main(&mut state, &registry);
+    assert_eq!(state.auras[0].sq_mask, (1 << 8) | (1 << 9) | (1 << 13) | (1 << 14));
+    assert!(state.unit_index(far).is_none());
+}
