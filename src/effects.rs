@@ -1,0 +1,1692 @@
+//! Declarative EffectOp bytecode IR, trigger dispatch, and zero-cost TRACE instrumentation.
+
+pub use crate::generated_rule_permissions::sequence::Audience;
+use crate::cards::{CardDef, CardId, CardType, Keywords, Thresholds};
+use crate::ecs::lifecycle::{
+    ArtifactDestination, ArtifactOrder, NewEntity, UnitDestination, banish_unit, extract_unit_at,
+    remove_artifact_at, spawn_one,
+};
+use crate::engine::Activation;
+use crate::grid::{GRID_H, GRID_W, Loc, Region, adjacent_area, bit, nearby_mask, sq_of, xy_of};
+use crate::random::EffectOutcome;
+use crate::stackvec::StackVec;
+use crate::state::{Artifact, GameState, Phase, PlayerId, Site, Unit};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+pub enum Who {
+    Controller,
+    Opponent,
+    Both,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+pub enum Duration {
+    EndOfTurn,
+    Permanent,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+pub enum OpTarget {
+    ChosenUnit,
+    SelfUnit,
+    SelfWithoutNearbyEnemies,
+    AllUnitsAtSq,
+    OtherUnitsHere,
+    OtherAdjacentUnits,
+    AbovegroundMinions,
+    AllEnemyUnitsAtSq,
+    AllAllyUnitsAtSq,
+    AllAlliesInProximity { nearby: bool },
+    AllEnemyUnits,
+    AllAllyUnits,
+    AllAllyMinions,
+    AllUnits,
+    AllNearbyEnemyUnits,
+    AllNearbyUnits,
+    MinionsNearSiteOfType(u32),
+    EnemyAvatar,
+    OwnAvatar,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+pub enum OpLoc {
+    SourceSq,
+    ChosenSq,
+    TargetUnitSq,
+    RandomEnemySite,
+    OwnAvatarSq,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TargetSpec {
+    None,
+    Unit,
+    EnemyUnit,
+    AllyUnit,
+    Site,
+    Square,
+    Artifact,
+    EvilMinion,
+    UnitInRegion,
+    NearbyUnit,
+    NearbyMinion,
+    CasterOrAlliedWard,
+    Smite,
+    LocationWithinTwoSteps,
+    WaterSite,
+    LandSite,
+    MinionOrArtifact,
+    RandomUnitAtLocation,
+    Swap,
+    Displace,
+    WaterLine,
+    CardinalDirection,
+    SquareRotation,
+    Boil,
+    Extinguish,
+    NearbySite,
+    Sleep,
+    Incinerate,
+    CastIntoExile,
+    Bless,
+    AlliedSite,
+    SiteWithinTwoSteps,
+    AdjacentMinion,
+    NearbyAlliedUndead,
+    MortalMinion,
+    AnyMinion,
+    WoundedMinion,
+    AllyMinion,
+    CemeteryMinion,
+    NearbyArtifactOrDisabledMinion,
+    MinionAtCaster,
+    OtherMinion { excluded: u32 },
+    Teleport,
+    FireHarpoons,
+    EnemyMinion,
+    EvilAllyUnit,
+    IntoTheAbyss,
+    AnyAvatar,
+    /// The only opposing player. No additional choice is needed in a duel.
+    Opponent,
+    PlayerAvatar,
+    Telekinesis,
+    TrialByWater,
+    Slide,
+    SacrificeUndead,
+    Duel,
+    NearbyEvilMinion,
+    /// Any site in the caster's region.
+    AnySite,
+    /// Location containing an uncarried object in the given audience.
+    PushLocation(Audience),
+    /// Location containing an uncarried unit in the given audience.
+    GroupLocation(Audience),
+    /// The moving minion. The tapped victim is declared as an extra target.
+    MoverWithTappedVictim,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+pub enum CountedDraw {
+    SpellPerAdjacentSiteCopy,
+    SpellPerVoidMinion,
+    SitesWhenBehind(u8),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+pub enum EffectOp {
+    DealDamage { amount: i16, target: OpTarget },
+    DamageSite { amount: i16, at: OpLoc },
+    Heal { amount: i16, target: OpTarget },
+    DrawSpellbook { count: u8, who: Who },
+    MillSpellbook { count: u8 },
+    DrawAtlas { count: u8, who: Who },
+    DrawCounted(CountedDraw),
+    GainMana { amount: u8, who: Who },
+    SummonToken { token: CardId, count: u8, at: OpLoc },
+    ModifyPower { delta: i8, duration: Duration, target: OpTarget },
+    GrantKeyword { kw: u32, duration: Duration, target: OpTarget },
+    RemoveStealth { target: OpTarget },
+    KillUnit { target: OpTarget },
+    BanishUnit { target: OpTarget },
+    BounceUnit { target: OpTarget },
+    TapUnit { target: OpTarget },
+    UntapUnit { target: OpTarget },
+    DisableUnit { target: OpTarget },
+    SilenceUnit { target: OpTarget },
+    Dispel,
+    DepthTarget(Region),
+    DepthSite(Region),
+    WrathOfTheSea,
+    RealmFlood,
+    TheFlood,
+    FloodSite { at: OpLoc },
+    DestroySite { at: OpLoc },
+    DestroyRandomArtifact,
+    DiscardRandom { count: u8, who: Who },
+    GainLife { amount: i16, who: Who },
+    LoseLife { amount: i16, who: Who },
+    ForceRegion { target: OpTarget, region: Region },
+    MoveTo { target: OpTarget, dest: OpLoc },
+    ConjureTreasure { count: u8, at: OpLoc },
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct CardIr {
+    pub target: TargetSpec,
+    pub on_cast: &'static [EffectOp],
+    pub genesis: &'static [EffectOp],
+    pub deathrite: &'static [EffectOp],
+    pub start_of_turn: &'static [EffectOp],
+    pub end_of_turn: &'static [EffectOp],
+    pub static_extra_mana: u8,
+    pub aura_extra_mana: u8,
+    pub static_power: i8,
+    pub is_tier2: bool,
+}
+
+impl CardIr {
+    pub const EMPTY: CardIr = CardIr {
+        target: TargetSpec::None,
+        on_cast: &[],
+        genesis: &[],
+        deathrite: &[],
+        start_of_turn: &[],
+        end_of_turn: &[],
+        static_extra_mana: 0,
+        aura_extra_mana: 0,
+        static_power: 0,
+        is_tier2: false,
+    };
+}
+
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+pub struct EffectCtx {
+    pub source_card: CardId,
+    pub source_unit: Option<u16>,
+    pub controller: PlayerId,
+    pub sq: u8,
+    pub region: Region,
+    pub target_unit: Option<u16>,
+    pub target_sq: Option<u8>,
+}
+
+impl EffectCtx {
+    pub(crate) fn is_animated_unit_source(&self, state: &GameState) -> bool {
+        matches!(self.source_card.def().card_type, CardType::Aura | CardType::Artifact | CardType::Site)
+            && self.source_unit.and_then(|id| state.unit_index(id)).is_some_and(|slot| {
+                state.units[slot].card == self.source_card
+            })
+    }
+
+    pub(crate) fn damage_unit_source(&self, state: &GameState) -> Option<crate::damage::prevention::UnitSource> {
+        self.source_unit.filter(|_| {
+            matches!(self.source_card.def().card_type, CardType::Avatar | CardType::Minion)
+                || self.is_animated_unit_source(state)
+        }).map(|id| crate::damage::prevention::UnitSource::new(id, false))
+    }
+
+    fn is_non_unit_source(&self, state: &GameState) -> bool {
+        !matches!(self.source_card.def().card_type, CardType::Avatar | CardType::Minion)
+            && !self.is_animated_unit_source(state)
+    }
+
+    pub(crate) fn avatar_is_protected(&self, state: &GameState, player: PlayerId) -> bool {
+        state.avatar_protected_from_non_unit(player) && self.is_non_unit_source(state)
+    }
+}
+
+pub type HookFn = fn(&mut GameState, &EffectCtx);
+pub type ArtifactHookFn = fn(&mut GameState, u16);
+pub type SiteMovementHook = fn(&mut GameState, Site, u16, Option<Loc>, Loc, bool);
+pub type SiteMovementDamage = fn(&GameState, Site, u16, Option<Loc>, Loc) -> Option<i16>;
+pub type AbilityChoices =
+    fn(&GameState, &Unit, &mut dyn FnMut(Option<u8>, Option<u16>));
+pub type TrapChoices =
+    fn(&GameState, &Site, &mut dyn FnMut(Option<u8>, Option<u16>));
+pub type TrapLocations = fn(&GameState, &Site, &mut dyn FnMut(Loc));
+pub type TrapLocationEffect = fn(&mut GameState, &EffectCtx, Loc);
+
+#[derive(Clone, Copy)]
+pub enum TrapDamage {
+    UnitHere(i16),
+    AdjacentMinions(i16),
+    SurfaceMinions(i16),
+    OtherAdjacentLocation(i16),
+}
+
+#[derive(Clone, Copy)]
+pub enum TrapEffect {
+    Choices { choices: TrapChoices, resolve: HookFn },
+    Location { choices: TrapLocations, resolve: TrapLocationEffect },
+    Damage(TrapDamage),
+    Movement(crate::movement::traps::MovementTrap),
+    DistinctDirections,
+    Bouldermaw,
+}
+
+#[derive(Clone, Copy)]
+pub struct TrapAbility {
+    pub mana: u8,
+    pub thresholds: Thresholds,
+    pub effect: TrapEffect,
+}
+
+/// A built-in rule with typed operands. Its continuation can pause for
+/// redirection or prevention and resume with the match's own script registry.
+#[derive(Clone, Copy)]
+pub struct CatalogAbility(pub(crate) crate::hooks::units_artifacts::UnitRuleAbilitySpec);
+
+/// A registered activation. The engine checks the same callback's offers
+/// before applying a reply and tracks the source's usage limit.
+#[derive(Clone, Copy)]
+pub enum UnitAbility {
+    /// A catalogue slot returned by the built-in registry.
+    Catalog(CatalogAbility),
+    /// A printed slot with optional square and entity targets.
+    Targeted {
+        resolve: HookFn,
+        choices: AbilityChoices,
+        once_per_turn: bool,
+    },
+    /// A rule with typed inputs such as a direction or cemetery occurrence.
+    /// Each input belongs to the unit whose registration emitted it.
+    Explicit {
+        resolve: fn(&mut GameState, &EffectCtx, Activation),
+        choices: fn(&GameState, &Unit, &mut dyn FnMut(Activation)),
+        once_per_turn: bool,
+    },
+}
+
+impl UnitAbility {
+    pub(crate) fn once_per_turn(self) -> bool {
+        match self {
+            Self::Catalog(rule) => rule.0.once_per_turn,
+            Self::Targeted { once_per_turn, .. } | Self::Explicit { once_per_turn, .. } => once_per_turn,
+        }
+    }
+
+    pub(crate) fn legal_choices(
+        self,
+        state: &GameState,
+        unit: &Unit,
+        slot: u8,
+        mut add: impl FnMut(Activation),
+    ) {
+        if unit.is_disabled() || unit.silenced
+            || (self.once_per_turn() && unit.turn_actions & Unit::ACTIVATED != 0)
+        {
+            return;
+        }
+        match self {
+            Self::Catalog(rule) => {
+                crate::hooks::units_artifacts::choices_for(
+                    state, unit, rule.0.effect, &mut |target_sq, target_unit| {
+                        add(Activation::Printed { slot, target_sq, target_unit });
+                    },
+                );
+            }
+            Self::Targeted { choices, .. } => {
+                choices(state, unit, &mut |target_sq, target_unit| {
+                    add(Activation::Printed { slot, target_sq, target_unit });
+                });
+            }
+            Self::Explicit { choices, .. } => choices(state, unit, &mut add),
+        }
+    }
+}
+
+/// A built-in Deathrite that may suspend for a player choice. Delegating
+/// registries can forward this value without inspecting private rule data.
+#[derive(Clone, Copy)]
+pub struct NativeDeathrite(pub(crate) crate::hooks::minions::deathrite::HookDeathrite);
+
+/// A built-in end-of-turn ability that may pause for a choice, movement or damage prevention.
+#[derive(Clone, Copy)]
+pub struct NativeEndOfTurn(pub(crate) crate::generated_rule_permissions::HookEndOfTurn);
+
+pub trait ScriptRegistry {
+    fn site_movement(&self, _card: CardId) -> Option<SiteMovementHook> {
+        None
+    }
+    fn site_movement_damage(&self, _card: CardId) -> Option<SiteMovementDamage> {
+        None
+    }
+    fn trap_ability(&self, _card: CardId) -> Option<TrapAbility> {
+        None
+    }
+    fn unit_ability(&self, _card: CardId, _index: u8) -> Option<UnitAbility> {
+        None
+    }
+    fn on_cast(&self, _card: CardId) -> Option<HookFn> {
+        None
+    }
+    /// Opt a registered cast hook into its typed native equivalent on framed games.
+    fn native_cast(&self, _card: CardId) -> Option<NativeCast> {
+        None
+    }
+    fn genesis(&self, _card: CardId) -> Option<HookFn> {
+        None
+    }
+    /// Opt into framed resolution before falling back to a synchronous hook.
+    fn native_deathrite(&self, _card: CardId) -> Option<NativeDeathrite> {
+        None
+    }
+    fn deathrite(&self, _card: CardId) -> Option<HookFn> {
+        None
+    }
+    fn start_of_turn(&self, _card: CardId) -> Option<HookFn> {
+        None
+    }
+    /// Forward this alongside `end_of_turn` when delegating to the built-in registry.
+    fn native_end_of_turn(&self, _card: CardId) -> Option<NativeEndOfTurn> {
+        None
+    }
+    fn end_of_turn(&self, _card: CardId) -> Option<HookFn> {
+        None
+    }
+    fn artifact_end_of_every_turn(&self, _card: CardId) -> Option<ArtifactHookFn> {
+        None
+    }
+    fn on_activate(&self, _card: CardId, _ability_idx: u8) -> Option<HookFn> {
+        None
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum NativeCast {
+    /// A damage step inside a spell or projectile already in resolution.
+    DeclaredDamage,
+    /// The source card supplies a complete area plan, including its operands.
+    AreaDamage,
+}
+
+pub struct NoopRegistry;
+impl ScriptRegistry for NoopRegistry {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+pub enum HookKind {
+    Cast,
+    SpellCast,
+    SpellDraw,
+    DrawTrigger,
+    SearchReveal { source: CardId },
+    PithSteal { imp: u16, owner: PlayerId },
+    ProjectileHit { source: CardId },
+    DeclaredDraw { source: CardId, site: bool },
+    CardDiscard,
+    SpellbookDiscard { source: CardId },
+    TurnHandChange { source: CardId, source_controller: PlayerId, turn: u16, drew: bool },
+    Genesis,
+    Deathrite,
+    KillTrigger { source_id: u16, victim_id: u16 },
+    ArtifactDeathTrigger { artifact_id: u16, victim_id: u16 },
+    SiteDeathTrigger { sq: u8, victim_id: u16 },
+    DeathPrevented,
+    StartOfTurn,
+    EndOfTurn,
+    AfterTurn,
+    Activate,
+    /// A move declared an attack and reached combat.
+    MoveAttackResolved,
+    /// Legal coverage at attack resolution, even when no prompt is offered.
+    DefenseCheck { sq: u8, available: bool },
+    SiteWardBlocked { amount: i16 },
+    SiteMovement,
+    Ambush,
+    SiteEntry,
+    CollectionSummon,
+    TokenPlacement { dest: Loc },
+    CollectionPlacement { source: CardId, source_controller: PlayerId, dest: Loc },
+    HandSummon,
+    HandPlacement { source: CardId, source_controller: PlayerId, dest: Loc },
+    SpellbookSummon,
+    SpellbookPlacement { source: CardId, source_controller: PlayerId, dest: Loc },
+    CemeterySummon,
+    CemeteryPlacement { source: CardId, source_controller: PlayerId, dest: Loc },
+    CollectionCast,
+    AtlasReveal,
+    SiteCopy,
+    SitePlayed,
+    SiteModified,
+    SiteMoved,
+    SiteDestroyed,
+    SiteAttackTrigger { sq: u8 },
+    SiteAttackReplacement { sq: u8 },
+    SiteShift { from: u8, to: u8, actor: PlayerId },
+    MovementStep { mover: u16, to: Loc },
+    Teleport { mover: u16, to: Loc },
+    ForcedStep { mover: u16, to: Loc },
+    ForcedMove { mover: u16, to: Loc },
+    AuraShift { from: u32, to: u32 },
+    AuraDispelled { aura_id: u16 },
+    WallOfFire { squares: u32 },
+    WallOfBrambles { squares: u32 },
+    ArtifactStep { from: u8, to: u8 },
+    ArtifactTeleport { artifact: u16, to: Loc },
+}
+
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+pub struct TraceHit {
+    pub card: CardId,
+    pub controller: PlayerId,
+    pub hook_kind: HookKind,
+}
+
+/// Computes the 2x2 square bitmask for an aura anchored at top-left `anchor_sq`.
+#[inline]
+pub fn aura_mask_2x2(anchor_sq: u8, wrap: bool) -> u32 {
+    let (c, r) = xy_of(anchor_sq);
+    let mut m = 0u32;
+    for dr in 0..2 {
+        for dc in 0..2 {
+            let nr = r + dr;
+            let nc = c + dc;
+            if wrap {
+                m |= 1u32 << sq_of(nc % GRID_W, nr % GRID_H);
+            } else if nr < GRID_H && nc < GRID_W {
+                m |= 1u32 << sq_of(nc, nr);
+            }
+        }
+    }
+    m
+}
+
+fn resolve_loc(state: &GameState, ctx: &EffectCtx, loc: OpLoc, selected: Option<u16>) -> u8 {
+    match loc {
+        OpLoc::SourceSq => ctx.sq,
+        OpLoc::ChosenSq => ctx.target_sq.unwrap_or(ctx.sq),
+        OpLoc::TargetUnitSq => ctx
+            .target_unit
+            .and_then(|id| state.unit_index(id).map(|i| state.units[i].sq))
+            .unwrap_or(ctx.sq),
+        OpLoc::OwnAvatarSq => state
+            .avatar_of(ctx.controller)
+            .map(|u| u.sq)
+            .unwrap_or(ctx.sq),
+        OpLoc::RandomEnemySite => selected.expect("resolved random site") as u8,
+    }
+}
+
+pub(crate) fn collect_targets(state: &GameState, ctx: &EffectCtx, target: OpTarget) -> Vec<u16> {
+    let mut out = Vec::new();
+    match target {
+        OpTarget::ChosenUnit => {
+            if let Some(id) = ctx.target_unit {
+                out.push(id);
+            }
+        }
+        OpTarget::SelfUnit => {
+            if let Some(id) = ctx.source_unit {
+                out.push(id);
+            }
+        }
+        OpTarget::SelfWithoutNearbyEnemies => {
+            if let Some(source) = ctx.source_unit.and_then(|id| state.unit_index(id))
+                .map(|slot| &state.units[slot])
+                && !state.units.iter().any(|unit| {
+                    unit.controller != ctx.controller
+                        && crate::ecs::geometry::in_proximity(state, source, unit, true)
+                })
+            {
+                out.push(source.id);
+            }
+        }
+        OpTarget::OwnAvatar => {
+            out.push(state.players[ctx.controller as usize].avatar_unit_id);
+        }
+        OpTarget::EnemyAvatar => {
+            out.push(state.players[(1 - ctx.controller) as usize].avatar_unit_id);
+        }
+        OpTarget::AllUnitsAtSq => {
+            let sq = ctx.target_sq.unwrap_or(ctx.sq);
+            for u in &state.units {
+                if u.sq == sq {
+                    out.push(u.id);
+                }
+            }
+        }
+        OpTarget::OtherUnitsHere => {
+            let from = Loc { sq: ctx.sq, region: ctx.region };
+            let source = ctx.source_unit.and_then(|id| state.unit_index(id)).map(|slot| &state.units[slot]);
+            out.extend(state.units.iter()
+                .filter(|unit| Some(unit.id) != ctx.source_unit && source.map_or_else(
+                    || crate::ecs::geometry::occupies(state, unit, from),
+                    |source| crate::ecs::geometry::units_share_location(state, source, unit),
+                ))
+                .map(|unit| unit.id));
+        }
+        OpTarget::OtherAdjacentUnits => {
+            use crate::ecs::geometry;
+            if let Some(slot) = ctx.source_unit.and_then(|id| state.unit_index(id)) {
+                let source = &state.units[slot];
+                let wrap = state.edges_connected();
+                out.extend(state.units.iter()
+                    .filter(|unit| unit.id != source.id && geometry::locations(state, source).any(|from| {
+                        geometry::overlaps_area(state, unit, from, adjacent_area(from.sq, wrap))
+                    }))
+                    .map(|unit| unit.id));
+            }
+        }
+        OpTarget::AbovegroundMinions => {
+            out.extend(state.units.iter()
+                .filter(|unit| !unit.is_avatar && crate::ecs::geometry::locations(state, unit).any(|at| {
+                    at.region == Region::Surface && state.sites[usize::from(at.sq)].is_some()
+                }))
+                .map(|unit| unit.id));
+        }
+        OpTarget::AllEnemyUnitsAtSq => {
+            let sq = ctx.target_sq.unwrap_or(ctx.sq);
+            for u in &state.units {
+                if u.sq == sq && u.controller != ctx.controller {
+                    out.push(u.id);
+                }
+            }
+        }
+        OpTarget::AllAllyUnitsAtSq => {
+            let sq = ctx.target_sq.unwrap_or(ctx.sq);
+            for u in &state.units {
+                if u.sq == sq && u.controller == ctx.controller {
+                    out.push(u.id);
+                }
+            }
+        }
+        OpTarget::AllAlliesInProximity { nearby } => {
+            use crate::ecs::geometry;
+            let from = Loc { sq: ctx.sq, region: ctx.region };
+            let area = if nearby { nearby_mask(from.sq, state.edges_connected()) } else { bit(from.sq) };
+            let source = ctx.source_unit.and_then(|id| state.unit_index(id)).map(|slot| &state.units[slot]);
+            out.extend(state.units.iter().filter(|unit| {
+                unit.controller == ctx.controller
+                    && match source {
+                        Some(source) if nearby => geometry::in_proximity(state, source, unit, true),
+                        Some(source) => geometry::units_share_location(state, source, unit),
+                        None => geometry::overlaps_area(state, unit, from, area),
+                    }
+            }).map(|unit| unit.id));
+        }
+        OpTarget::MinionsNearSiteOfType(kind) => {
+            out.extend(crate::ecs::geometry::units_near_site(state, ctx.sq)
+                .filter(|unit| {
+                    !unit.is_avatar && state.effective_minion_types(unit) & kind != 0
+                })
+                .map(|unit| unit.id));
+        }
+        OpTarget::AllEnemyUnits => {
+            for u in &state.units {
+                if u.controller != ctx.controller {
+                    out.push(u.id);
+                }
+            }
+        }
+        OpTarget::AllAllyUnits | OpTarget::AllAllyMinions => {
+            for u in &state.units {
+                if u.controller == ctx.controller
+                    && (target == OpTarget::AllAllyUnits || !u.is_avatar)
+                {
+                    out.push(u.id);
+                }
+            }
+        }
+        OpTarget::AllUnits => {
+            for u in &state.units {
+                out.push(u.id);
+            }
+        }
+        OpTarget::AllNearbyUnits | OpTarget::AllNearbyEnemyUnits => {
+            let center = ctx.target_sq.unwrap_or(ctx.sq);
+            let (cc, cr) = xy_of(center);
+            let only_enemy = target == OpTarget::AllNearbyEnemyUnits;
+            for u in &state.units {
+                if only_enemy && u.controller == ctx.controller {
+                    continue;
+                }
+                let (uc, ur) = xy_of(u.sq);
+                if (ur as i8 - cr as i8).abs() <= 1 && (uc as i8 - cc as i8).abs() <= 1 {
+                    out.push(u.id);
+                }
+            }
+        }
+    }
+    if !state.nearby_protection.is_empty() && ctx.is_non_unit_source(state) {
+        out.retain(|&id| state.unit_index(id).is_none_or(|slot| {
+            !state.unit_protected_from_non_unit(&state.units[slot])
+        }));
+    }
+    out
+}
+
+pub(crate) fn discard_at(state: &mut GameState, player: PlayerId, index: usize) -> CardId {
+    let card = state.players[player as usize].remove_hand_card(index);
+    state.put_in_cemetery(player, card);
+    card
+}
+
+/// Entering the state and reaching zero life are distinct events. An
+/// Avatar can already be at Death's Door while it still has life.
+pub(crate) fn enter_deaths_door(state: &mut GameState, player: PlayerId) {
+    let turn = state.turn;
+    if let Some(avatar) = state.avatar_of_mut(player)
+        && !avatar.deaths_door
+    {
+        avatar.deaths_door = true;
+        avatar.door_turn = turn;
+        crate::catalog::site_triggers::on_avatar_deaths_door(state, player);
+    }
+}
+
+/// Apply life loss without damage prevention or a death blow.
+pub(crate) fn lose_avatar_life(state: &mut GameState, player: PlayerId, amount: i16) {
+    if amount <= 0 || state.phase == Phase::Over {
+        return;
+    }
+    if let Some(avatar) = state.avatar_of_mut(player)
+        && avatar.life > 0
+    {
+        avatar.life = (avatar.life - amount).max(0);
+        if avatar.life == 0 {
+            enter_deaths_door(state, player);
+        }
+        crate::catalog::minion_conditions::on_avatar_life_lost(state, player);
+    }
+}
+
+pub(crate) fn damage_site(state: &mut GameState, sq: u8, amount: i16) {
+    damage_site_from(state, sq, amount, None);
+}
+
+fn damage_site_from(state: &mut GameState, sq: u8, amount: i16, source: Option<&EffectCtx>) {
+    if amount <= 0 || state.phase == Phase::Over {
+        return;
+    }
+    let Some(site) = state.sites.get_mut(sq as usize).and_then(Option::as_mut)
+        .filter(|site| !site.replaceable_rubble()) else {
+        return;
+    };
+    if site.ward {
+        site.ward = false;
+    } else if crate::catalog::site_modifiers::on_site_damaged(state, sq)
+        || crate::catalog::site_triggers::on_site_damaged(state, sq, amount)
+    {
+        return;
+    } else {
+        let Some(site) = state.sites.get(sq as usize).and_then(Option::as_ref) else {
+            return;
+        };
+        let player = site.controller;
+        if !source.is_some_and(|ctx| ctx.avatar_is_protected(state, player)) {
+            lose_avatar_life(state, player, amount);
+        }
+    }
+}
+
+pub(crate) enum Healing {
+    Amount(i16),
+    Full,
+}
+
+pub(crate) fn heal_unit(state: &mut GameState, index: usize, healing: Healing) {
+    let unit = &state.units[index];
+    if unit.is_avatar
+        && (unit.deaths_door || crate::catalog::sites_auras::sphere_blocks_heal(state, unit))
+    {
+        return;
+    }
+    // A full heal bypasses numeric reductions, but cannot override a prohibition.
+    let amount = match healing {
+        Healing::Amount(n) => crate::catalog::sites_auras::adjust_healing(state, unit, n).max(0),
+        Healing::Full if unit.is_avatar => unit.max_life().saturating_sub(unit.life),
+        Healing::Full => unit.damage,
+    };
+    let unit = &mut state.units[index];
+    if unit.is_avatar {
+        unit.life = unit.life.saturating_add(amount).min(unit.max_life());
+    } else {
+        unit.damage = unit.damage.saturating_sub(amount).max(0);
+    }
+}
+
+pub(crate) fn gain_avatar_life(state: &mut GameState, player: PlayerId, amount: i16) {
+    if let Some(index) = state.unit_index(state.players[player as usize].avatar_unit_id) {
+        heal_unit(state, index, Healing::Amount(amount));
+    }
+}
+
+pub fn lose_life_from_effect(state: &mut GameState, ctx: &EffectCtx, player: PlayerId, amount: i16) {
+    if !ctx.avatar_is_protected(state, player) {
+        lose_avatar_life(state, player, amount);
+    }
+}
+
+pub fn mill_spellbook(state: &mut GameState, player: PlayerId, count: usize) {
+    let destination = state.cemetery_destination();
+    let p = &mut state.players[usize::from(player)];
+    for _ in 0..count {
+        let Some(card) = p.take_spellbook_top() else { break };
+        destination.place(p, card);
+    }
+}
+
+pub fn draw_bottom_spellbook(state: &mut GameState, player: PlayerId) {
+    let p = &mut state.players[usize::from(player)];
+    if p.spellbook.len() > 1 {
+        let bottom = p.spellbook.remove(0);
+        p.spellbook.push(bottom);
+        p.forget_spellbook_order();
+    }
+    crate::engine::draw_spellbook(state, player, 1);
+}
+
+pub fn move_unit_to(state: &mut GameState, unit_id: u16, sq: u8, region: Region) {
+    if let Some(index) = state.unit_index(unit_id) {
+        state.relocate_unit(index, sq, region, false);
+    }
+}
+
+pub fn unit_is_alive(state: &GameState, unit_id: u16) -> bool {
+    state
+        .unit_index(unit_id)
+        .is_some_and(|i| state.units[i].is_alive())
+}
+
+pub fn unit_is_fatally_damaged(state: &GameState, unit_id: u16) -> bool {
+    state.unit_index(unit_id).is_none_or(|i| {
+        let u = &state.units[i];
+        !u.is_alive() || u.damage >= state.unit_defence(u)
+    })
+}
+
+pub fn grant_ward(state: &mut GameState, unit_id: u16) {
+    if let Some(i) = state.unit_index(unit_id) {
+        state.grant_ward_at(i);
+    }
+}
+
+pub fn untap_unit(state: &mut GameState, unit_id: u16) {
+    let blocks = state.minion_untap_blocks();
+    if let Some(i) = state.unit_index(unit_id)
+        && !state.units[i].marked_for_death
+        && state.units[i].death_request.is_none()
+        && (state.units[i].is_avatar || (i < 64 && blocks & (1u64 << i) == 0))
+    {
+        state.untap_at(i);
+    }
+}
+
+pub fn kill_unit_id(state: &mut GameState, unit_id: u16) {
+    if let Some(idx) = state.unit_index(unit_id)
+        && !state.units[idx].is_avatar
+        && !state.units[idx].marked_for_death
+    {
+        state.units[idx].request_destruction();
+    }
+}
+
+pub fn tap_unit_id(state: &mut GameState, unit_id: u16) {
+    if let Some(idx) = state.unit_index(unit_id) {
+        state.units[idx].tapped = true;
+    }
+}
+
+pub fn kill_minion(state: &mut GameState, unit_id: u16) {
+    kill_unit_id(state, unit_id);
+}
+
+pub(crate) fn sacrifice_minion(state: &mut GameState, unit_id: u16) {
+    if let Some(idx) = state.unit_index(unit_id)
+        && !state.units[idx].is_avatar
+        && !state.units[idx].marked_for_death
+    {
+        state.units[idx].request_sacrifice();
+    }
+}
+
+pub fn bounce_minion(state: &mut GameState, unit_id: u16) {
+    if let Some(index) = state.unit_index(unit_id)
+        && !state.units[index].is_avatar
+    {
+        extract_unit_at(state, index, UnitDestination::Hand)
+            .expect("bounce must preserve world invariants");
+    }
+}
+
+pub fn burrow_minion(state: &mut GameState, actor: PlayerId, unit_id: u16) -> bool {
+    let Some(idx) = state.unit_index(unit_id) else { return false };
+    let unit = state.units[idx];
+    if unit.is_avatar
+        || unit.marked_for_death
+        || unit.cage().is_some()
+        || unit.region != Region::Surface
+        || crate::ecs::geometry::occupied_squares(&unit) & !state.terrain_masks().locations(Region::Underground) != 0
+        || crate::movement::protected_from_forced_move(state, actor, &unit)
+    {
+        return false;
+    }
+    move_unit_to(state, unit_id, unit.sq, Region::Underground);
+    true
+}
+
+pub fn step_toward_sq(state: &mut GameState, actor: PlayerId, unit_id: u16, dest_sq: u8) -> bool {
+    let Some(idx) = state.unit_index(unit_id) else { return false };
+    let unit = state.units[idx];
+    if unit.sq == dest_sq || crate::movement::protected_from_forced_move(state, actor, &unit) {
+        return false;
+    }
+    let (ux, uy) = xy_of(unit.sq);
+    let (dx, dy) = xy_of(dest_sq);
+    let next_sq = if ux != dx {
+        sq_of(if dx > ux { ux + 1 } else { ux - 1 }, uy)
+    } else {
+        sq_of(ux, if dy > uy { uy + 1 } else { uy - 1 })
+    };
+    move_unit_to(state, unit_id, next_sq, unit.region);
+    true
+}
+
+pub fn deal_damage_to_unit_id(state: &mut GameState, unit_id: u16, amount: i16) {
+    if amount <= 0 || state.phase == Phase::Over {
+        return;
+    }
+    let Some(idx) = state.unit_index(unit_id) else {
+        return;
+    };
+    let amount = crate::damage::prevention::prepare_effect_contribution(
+        state, idx, None, amount, None,
+    ).reduced;
+    let death_blow = apply_unit_damage(state, idx, amount, false);
+    finish_death_blows(state, death_blow);
+}
+
+/// Resolve one damage event affecting multiple units, deciding the outcome after every hit.
+pub fn deal_damage_simultaneously(state: &mut GameState, units: &[u16], amount: i16) {
+    deal_damage_batch(state, None, None, units.iter().map(|&id| (id, amount)));
+}
+
+pub fn teleport_all_dragons(state: &mut GameState, sq: u8, region: Region) {
+    let ids: Vec<u16> = state
+        .units
+        .iter()
+        .filter(|u| !u.is_avatar && state.belongs_to(u, crate::generated_cards::DRAGON_MINION_TYPE))
+        .map(|u| u.id)
+        .collect();
+    for id in ids {
+        move_unit_to(state, id, sq, region);
+    }
+}
+
+pub fn bounce_unit(state: &mut GameState, unit_id: u16) -> bool {
+    let Some(index) = state.unit_index(unit_id) else {
+        return false;
+    };
+    if state.units[index].is_avatar {
+        return false;
+    }
+    extract_unit_at(state, index, UnitDestination::Hand)
+        .expect("bounce must preserve world invariants");
+    true
+}
+
+/// Resolve a card's simultaneous damage to units. Damage replacements run before Ward.
+pub fn deal_damage_from(
+    state: &mut GameState,
+    source: CardId,
+    hits: impl IntoIterator<Item = (u16, i16)>,
+) {
+    deal_damage_batch(state, Some(source), None, hits);
+}
+
+/// Resolve simultaneous damage while retaining the effect's actual unit source.
+pub fn deal_damage_from_effect(
+    state: &mut GameState,
+    ctx: &EffectCtx,
+    hits: impl IntoIterator<Item = (u16, i16)>,
+) {
+    let source = ctx.damage_unit_source(state);
+    deal_damage_batch(state, Some(ctx.source_card), source, hits);
+}
+
+// A 3x3 damage grid can contribute up to nine hits to each unit.
+pub(crate) type AreaHits = StackVec<(u16, i16), { 9 * crate::state::UNIT_CAPACITY }>;
+
+/// Apply the shared damage pattern through the synchronous callback interface.
+pub fn native_damage_cast(state: &mut GameState, ctx: &EffectCtx, kind: NativeCast) {
+    if state.phase != Phase::Over {
+        let hits = native_damage_hits(state, ctx, kind);
+        deal_damage_from_effect(state, ctx, hits.iter().copied());
+    }
+}
+
+pub(crate) fn native_damage_hits(
+    state: &mut GameState,
+    ctx: &EffectCtx,
+    kind: NativeCast,
+) -> AreaHits {
+    use crate::ecs::geometry;
+
+    let from = Loc { sq: ctx.sq, region: ctx.region };
+    let mut hits = AreaHits::new();
+    match kind {
+        NativeCast::AreaDamage => return crate::catalog::area_damage::hits(state, ctx),
+        NativeCast::DeclaredDamage => {
+            // The immutable source selects geometry and magnitude on every resolution,
+            // including copies. The program owns escrow and the prevention window.
+            if let Some(crate::generated_rule_permissions::magic::MagicRule::Damage { area, amount, .. }) = ctx.source_card.magic_rule() {
+                return crate::catalog::magic::damage_hits(state, ctx, area, amount);
+            }
+            if let Some((_, rule)) = ctx.source_card.targeted() {
+                return crate::catalog::targeted_magic::damage_hits(state, ctx, rule);
+            }
+            let Some(crate::generated_rule_permissions::ShotRule::Explode { center: direct, adjacent: splash }) = ctx.source_card.shot_rule() else {return hits};
+            let center = Loc { sq: ctx.target_sq.unwrap_or(from.sq), region: from.region };
+            let area = adjacent_area(center.sq, state.edges_connected());
+            let regions = geometry::regions_at(state, center);
+            for unit in &state.units {
+                for loc in geometry::locations(state, unit) {
+                    if area & bit(loc.sq) != 0 && regions & geometry::regions_at(state, loc) != 0 {
+                        hits.push((unit.id, if loc.sq == center.sq { direct } else { splash }));
+                    }
+                }
+            }
+        }
+    }
+    hits
+}
+
+pub(crate) fn prepare_damage_totals(
+    state: &mut GameState,
+    source: Option<CardId>,
+    unit_source: Option<crate::damage::prevention::UnitSource>,
+    hits: impl IntoIterator<Item = (u16, i16)>,
+) -> [crate::damage::prevention::DamageAmount; crate::state::UNIT_CAPACITY] {
+    let mut totals = [crate::damage::prevention::DamageAmount::default(); crate::state::UNIT_CAPACITY];
+    let mut group = crate::damage::prevention::DamageGroup::default();
+    for (id, amount) in hits {
+        if let Some(index) = state.unit_index(id) {
+            let damage = crate::damage::prevention::prepare_effect_in_group(
+                state, index, source, amount, unit_source, &mut group,
+            );
+            totals[index].add(damage);
+        }
+    }
+    group.finish(state);
+    totals
+}
+
+fn deal_damage_batch(
+    state: &mut GameState,
+    source: Option<CardId>,
+    unit_source: Option<crate::damage::prevention::UnitSource>,
+    hits: impl IntoIterator<Item = (u16, i16)>,
+) {
+    if state.phase == Phase::Over {
+        return;
+    }
+    let totals = prepare_damage_totals(state, source, unit_source, hits);
+    let mut death_blows = 0;
+    let lethal = source.is_some_and(|card| {
+            card.def().card_type == CardType::Magic && card.def().keywords.has(Keywords::LETHAL)
+        });
+    for (index, &damage) in totals[..state.units.len()].iter().enumerate() {
+        death_blows |= apply_unit_damage(state, index, damage.reduced, lethal);
+    }
+    finish_death_blows(state, death_blows);
+}
+
+/// Called for each positive damage contribution, including simultaneous strikes.
+pub(crate) fn replace_fire_damage(unit: &mut crate::state::Unit) -> bool {
+    if unit.silenced || unit.is_disabled() {
+        return false;
+    }
+    let Some(amount) = crate::damage::prevention::fire_replacement(unit.card) else { return false };
+    unit.temp_power = unit.temp_power.saturating_add(amount);
+    true
+}
+
+/// Only hostile targeting breaks a Ward. Damage and destruction spend it separately.
+pub(crate) fn unit_ward_blocks(target: &mut Unit, actor: PlayerId) -> bool {
+    target.controller != actor && consume_ward(target)
+}
+
+pub(crate) fn consume_ward(unit: &mut Unit) -> bool {
+    if unit.ward && !unit.is_disabled() {
+        unit.ward = false;
+        return true;
+    }
+    false
+}
+
+/// Apply the combined damage remaining after per-source effects.
+pub(crate) fn apply_unit_damage(state: &mut GameState, index: usize, amount: i16, lethal: bool) -> u8 {
+    if amount <= 0 || state.phase == Phase::Over
+        || crate::damage::prevention::prevents_batch(state, index)
+    {
+        return 0;
+    }
+    apply_resolved_damage(state, index, amount, lethal)
+}
+
+/// Commit positive damage whose prevention has already been determined.
+pub(crate) fn apply_resolved_damage(
+    state: &mut GameState,
+    index: usize,
+    amount: i16,
+    lethal: bool,
+) -> u8 {
+    apply_damage_by(state, index, amount, lethal, state.active_player)
+}
+
+pub(crate) fn apply_damage_by(state: &mut GameState, index: usize, amount: i16, lethal: bool, dealer: PlayerId) -> u8 {
+    let unit = state.units[index];
+    let amount = if crate::damage::prevention::is_lethal(state, &unit, lethal) {
+        amount.max(state.unit_defence(&unit).saturating_sub(unit.damage))
+    } else {
+        amount
+    };
+    apply_damage(state, index, amount, dealer)
+}
+
+/// Apply positive damage. A set bit indicates an Avatar that took a death blow.
+fn apply_damage(state: &mut GameState, index: usize, amount: i16, dealer: PlayerId) -> u8 {
+    let unit = state.units[index];
+    if amount > 0 {
+        crate::abilities_layer::on_damaged(state, unit.id);
+    }
+    if !unit.is_avatar {
+        if amount > 0 {
+            if !crate::catalog::site_triggers::holds_disable(state, &unit) {
+                state.units[index].wake();
+            }
+            crate::catalog::minion_combat::on_unit_damaged(state, &unit);
+            crate::catalog::minion_conditions::on_unit_damaged(state, index);
+            crate::catalog::equipment_rules::on_unit_damaged(state, unit.id, amount);
+        }
+        if amount > 0 && crate::catalog::stitch::damage(state, index, amount, dealer) {
+            return 0;
+        }
+        let damage = unit.damage.saturating_add(amount);
+        state.units[index].damage = if (matches!(unit.card.mortality(),Some(crate::generated_rule_permissions::Mortality::HealSurvivingDamage{..}))
+            && !unit.silenced && !unit.is_disabled() && damage < state.unit_defence(&unit))
+            || (damage < state.unit_defence(&unit) && crate::catalog::minion_modifiers::sawbones_heals(state, &unit))
+        {
+            match unit.card.mortality() {
+                Some(crate::generated_rule_permissions::Mortality::HealSurvivingDamage {fully:false})=>unit.damage,
+                _=>0,
+            }
+        } else {
+            damage
+        };
+        return 0;
+    }
+    let death_blow = unit.deaths_door && unit.door_turn < state.turn;
+    lose_avatar_life(state, unit.controller, amount);
+    if death_blow { 1 << unit.controller } else { 0 }
+}
+
+pub(crate) fn finish_death_blows(state: &mut GameState, death_blows: u8) {
+    let death_blows = crate::catalog::special_actions::defer_death_blows(state, death_blows);
+    let death_blows = crate::catalog::permanent_actions::intercept_death_blows(state, death_blows);
+    if death_blows != 0 {
+        state.phase = Phase::Over;
+        state.winner = match death_blows {
+            1 => Some(1),
+            2 => Some(0),
+            _ => None,
+        };
+    }
+}
+
+pub fn banish_minion(state: &mut GameState, unit_id: u16, with_cargo: bool) {
+    let Some(index) = state.unit_index(unit_id) else { return };
+    if state.units[index].is_avatar || crate::catalog::minion_restrictions::cannot_be_banished(&state.units[index]) {
+        return;
+    }
+    banish_unit(state, unit_id.try_into().expect("live minion ID"), with_cargo)
+        .expect("banishment must preserve world invariants");
+}
+
+pub fn summon_token_at(
+    state: &mut GameState,
+    token_name: &str,
+    controller: PlayerId,
+    sq: u8,
+    region: Region,
+) -> Option<u16> {
+    summon_token(state, crate::cards::card_by_name(token_name)?, controller, sq, region)
+}
+
+pub fn summon_token(
+    state: &mut GameState,
+    card: CardId,
+    controller: PlayerId,
+    sq: u8,
+    region: Region,
+) -> Option<u16> {
+    let dest = Loc { sq, region };
+    crate::summon::enter(state, card, controller, controller, dest, crate::summon::order_banishes(state, dest))
+}
+
+pub(crate) fn summon_entry_bans(def: &CardDef, terrain: &crate::grid::TerrainMasks) -> u32 {
+    if i16::from(def.attack.unwrap_or(0).max(0)) + i16::from(def.defence.unwrap_or(1).max(0)) >= 2 * crate::generated_rule_permissions::ENTRY_POWER {
+        terrain.three_power_entry_bans | terrain.summon_bans
+    } else {
+        terrain.summon_bans
+    }
+}
+
+pub(crate) fn valid_aura_anchor(sq: u8, wrap: bool) -> bool {
+    let (x, y) = xy_of(sq);
+    y < GRID_H && (wrap || (x + 1 < GRID_W && y + 1 < GRID_H))
+}
+
+pub(crate) fn flood_sites<const TRACE: bool>(
+    state: &mut GameState, squares: u32, actor: PlayerId, duration: Duration, trace: &mut Vec<TraceHit>,
+) {
+    let reactions = apply_flood_sites(state, squares, actor, duration);
+    crate::sites::rules::resolve_vindictive::<TRACE>(state, actor, &reactions, 1, HookKind::SiteModified, trace);
+}
+
+pub(crate) fn apply_flood_sites(
+    state: &mut GameState, squares: u32, actor: PlayerId, duration: Duration,
+) -> StackVec<(crate::state::Site, i16), { crate::grid::NUM_SQUARES }> {
+    let mut affected = 0;
+    for site in state.sites.iter().flatten() {
+        if squares & bit(site.sq) != 0
+            && !site.card.immutable_site()
+            && !crate::catalog::minion_combat::site_protected_by_minion(state, site.sq)
+        {
+            affected |= bit(site.sq);
+        }
+    }
+    if affected == 0 {
+        return StackVec::new();
+    }
+    let reactions = crate::sites::rules::vindictive_reactions(state, actor, affected);
+    let stamp = state.effect_timestamp();
+    for site in state.sites.iter_mut().flatten() {
+        if affected & bit(site.sq) != 0 {
+            match duration {
+                Duration::EndOfTurn => site.temporary_flood_at = Some(stamp),
+                Duration::Permanent => site.flooded_at = Some(stamp),
+            }
+        }
+    }
+    state.refresh_ongoing_effects();
+    reactions
+}
+
+pub(crate) fn take_site_as_rubble<const TRACE: bool>(
+    state: &mut GameState,
+    sq: u8,
+    acting_player: PlayerId,
+    sacrifice: bool,
+    trace: &mut Vec<TraceHit>,
+) -> Option<(CardId, PlayerId)> {
+    let site = state.sites.get(sq as usize).copied().flatten().filter(|site| !sacrifice || !site.is_rubble)?;
+    if !sacrifice {
+        if site.card.immutable_site() || state.units.iter().any(|unit| {
+            if unit.silenced || unit.is_disabled() {return false;}
+            if unit.card.protects_own_site() {return unit.sq==sq;}
+            let Some(crate::generated_rule_permissions::SiteDefence::PreventEnemyDestruction{diagonal})=unit.card.site_defence() else {return false};
+            let reach=if diagonal {nearby_mask} else {crate::grid::adjacent_area};
+            unit.controller != acting_player && reach(unit.sq,state.edges_connected()) & bit(sq)!=0
+        }) {
+            return None;
+        }
+        if site.ward {
+            state.sites[sq as usize].as_mut().unwrap().ward = false;
+            return None;
+        }
+    }
+    if site.is_rubble {
+        // Destroying the neutral token creates fresh Rubble, with no card to transfer.
+        crate::sites::play::create_rubble(state, site.owner, sq);
+        return None;
+    }
+    let reactions = crate::sites::rules::vindictive_reactions(state, acting_player, bit(sq));
+    if let Some((card,owner)) = site.foundation.and_then(|base|base.physical) { state.put_in_cemetery(owner, card); }
+    crate::sites::play::create_rubble(state, site.owner, sq);
+    crate::sites::rules::resolve_vindictive::<TRACE>(
+        state, acting_player, &reactions, 7, HookKind::SiteDestroyed, trace,
+    );
+    Some((site.physical_card(), site.owner))
+}
+
+pub(crate) fn destroy_site<const TRACE: bool>(
+    state: &mut GameState, sq: u8, acting_player: PlayerId, trace: &mut Vec<TraceHit>,
+) {
+    if let Some((card, owner)) = take_site_as_rubble::<TRACE>(state, sq, acting_player, false, trace) {
+        state.put_in_cemetery(owner, card);
+        crate::catalog::site_modifiers::on_site_destroyed::<TRACE>(state, card, acting_player, trace);
+    }
+}
+
+pub fn conjure_artifact_for(
+    state: &mut GameState,
+    name: &str,
+    controller: PlayerId,
+    sq: u8,
+    region: Region,
+    carried_by: Option<u16>,
+) {
+    if let Some(card) = crate::cards::card_by_name(name) {
+        conjure_artifact(state, card, controller, sq, region, carried_by);
+    }
+}
+
+pub(crate) fn conjure_artifact(
+    state: &mut GameState,
+    card: CardId,
+    controller: PlayerId,
+    sq: u8,
+    region: Region,
+    carried_by: Option<u16>,
+) {
+    if state.remaining_artifact_slots() == 0 || state.next_id == 0 {
+        return;
+    }
+    let _ = spawn_one(state, NewEntity::Artifact(Artifact {
+        id: 0,
+        card,
+        owner: controller,
+        controller,
+        sq,
+        region,
+        carried_by,
+        facing: 0,
+        tapped: false,
+    }));
+}
+
+pub fn conjure_treasure_at(state: &mut GameState, controller: PlayerId, sq: u8, region: Region) {
+    conjure_artifact(state, crate::generated_rule_permissions::TREASURE_TOKEN, controller, sq, region, None);
+}
+
+/// Apply exactly one operand. A random selection resumes this instruction,
+/// whereas a draw or pending discard retains the unexecuted suffix.
+pub(crate) fn apply_hook_instruction<const TRACE: bool>(
+    state: &mut GameState,
+    ctx: &EffectCtx,
+    ops: &[EffectOp],
+    mut selected: Option<u16>,
+    trace: &mut Vec<TraceHit>,
+) -> bool {
+    let (&op, tail) = ops.split_first().expect("nonempty hook instruction");
+    if selected.is_none() && let Some(kind) = random_outcome(op) {
+        let candidates: Vec<u16> = match kind {
+            EffectOutcome::Site => state.sites.iter().enumerate()
+                .filter(|&(_, site)| site.is_some_and(|s| !s.is_rubble && s.controller != ctx.controller))
+                .map(|(sq, _)| sq as u16).collect(),
+            EffectOutcome::Artifact => state.artifacts.iter().map(|artifact| artifact.id).collect(),
+            EffectOutcome::Discard { .. } => unreachable!("separate discard instruction"),
+        };
+        if candidates.is_empty() {
+            match kind {
+                EffectOutcome::Site => selected = Some(u16::from(ctx.sq)),
+                EffectOutcome::Artifact => return true,
+                EffectOutcome::Discard { .. } => unreachable!("separate discard instruction"),
+            }
+        } else {
+            selected = crate::random::determine_effect(state, *ctx, kind, &candidates, ops);
+            if selected.is_none() {
+                return false;
+            }
+        }
+    }
+    match op {
+        EffectOp::DealDamage { amount, target } => {
+            let targets = collect_targets(state, ctx, target);
+            if ctx.source_card.def().card_type != CardType::Magic && amount > 0 {
+                for &id in &targets {
+                    state.kill_credit.record(crate::ecs::credit::Cause::Damage, ctx.source_unit, Some(id));
+                }
+            }
+            deal_damage_from_effect(state, ctx, targets.into_iter().map(|id| (id, amount)));
+        }
+        EffectOp::DamageSite { amount, at } => {
+            let sq = resolve_loc(state, ctx, at, selected);
+            damage_site_from(state, sq, amount, Some(ctx));
+            if amount > 0 && ctx.source_card.def().card_type == CardType::Minion
+                && state.sites.get(usize::from(sq)).is_some_and(|site| {
+                    site.is_some_and(|site| !site.replaceable_rubble())
+                })
+                && let Some(slot) = ctx.source_unit.and_then(|id| state.unit_index(id))
+            {
+                state.units[slot].interact();
+            }
+        }
+        EffectOp::Heal { amount, target } => {
+            for id in collect_targets(state, ctx, target) {
+                if let Some(idx) = state.unit_index(id) {
+                    heal_unit(state, idx, Healing::Amount(amount));
+                }
+            }
+        }
+        EffectOp::DrawSpellbook { count, who } => {
+            match who {
+                Who::Controller => crate::resolution::draw::cards::<TRACE>(state, ctx.controller, crate::engine::DeckChoice::Spellbook, count as usize, trace),
+                Who::Opponent => crate::resolution::draw::cards::<TRACE>(state, 1 - ctx.controller, crate::engine::DeckChoice::Spellbook, count as usize, trace),
+                Who::Both => {
+                    crate::resolution::draw::cards::<TRACE>(state, 0, crate::engine::DeckChoice::Spellbook, count as usize, trace);
+                    crate::resolution::draw::cards::<TRACE>(state, 1, crate::engine::DeckChoice::Spellbook, count as usize, trace);
+                }
+            }
+        }
+        EffectOp::MillSpellbook { count } => {
+            mill_spellbook(state, ctx.controller, count as usize);
+        }
+        EffectOp::DrawAtlas { count, who } => {
+            match who {
+                Who::Controller => crate::resolution::draw::cards::<TRACE>(state, ctx.controller, crate::engine::DeckChoice::Atlas, count as usize, trace),
+                Who::Opponent => crate::resolution::draw::cards::<TRACE>(state, 1 - ctx.controller, crate::engine::DeckChoice::Atlas, count as usize, trace),
+                Who::Both => {
+                    crate::resolution::draw::cards::<TRACE>(state, 0, crate::engine::DeckChoice::Atlas, count as usize, trace);
+                    crate::resolution::draw::cards::<TRACE>(state, 1, crate::engine::DeckChoice::Atlas, count as usize, trace);
+                }
+            }
+        }
+        EffectOp::DrawCounted(rule) => crate::resolution::draw::counted::<TRACE>(state, ctx, rule, trace),
+        EffectOp::GainMana { amount, who } => {
+            let mut add_mana = |p: PlayerId| {
+                state.gain_mana(p, amount);
+            };
+            match who {
+                Who::Controller => add_mana(ctx.controller),
+                Who::Opponent => add_mana(1 - ctx.controller),
+                Who::Both => {
+                    add_mana(0);
+                    add_mana(1);
+                }
+            }
+        }
+        EffectOp::SummonToken {
+            token,
+            count,
+            at,
+        } => {
+            let sq = resolve_loc(state, ctx, at, selected);
+            for _ in 0..count {
+                summon_token(state, token, ctx.controller, sq, Region::Surface);
+            }
+        }
+        EffectOp::ModifyPower {
+            delta,
+            duration,
+            target,
+        } => {
+            for id in collect_targets(state, ctx, target) {
+                if let Some(idx) = state.unit_index(id)
+                    && !state.unit_cannot_be_modified(&state.units[idx])
+                {
+                    match duration {
+                        Duration::EndOfTurn => {
+                            state.units[idx].temp_power =
+                                state.units[idx].temp_power.saturating_add(delta);
+                        }
+                        Duration::Permanent => {
+                            state.units[idx].power_mod =
+                                state.units[idx].power_mod.saturating_add(delta);
+                        }
+                    }
+                }
+            }
+            state.refresh_ongoing_effects();
+        }
+        EffectOp::GrantKeyword {
+            kw,
+            duration,
+            target,
+        } => {
+            for id in collect_targets(state, ctx, target) {
+                if let Some(idx) = state.unit_index(id)
+                    && !state.unit_cannot_be_modified(&state.units[idx])
+                {
+                    let unit = &state.units[idx];
+                    if kw & Keywords::STEALTH != 0 && !unit.is_avatar && !unit.is_disabled()
+                        && (ctx.source_card.def().card_type != CardType::Magic
+                            || !state.unit_protected_from_magic(unit))
+                    {
+                        state.units[idx].stealth = true;
+                    }
+                    let kw = kw & !Keywords::STEALTH;
+                    match duration {
+                        Duration::EndOfTurn => state.units[idx].temp_keywords.0 |= kw,
+                        Duration::Permanent => state.units[idx].extra_keywords.0 |= kw,
+                    }
+                }
+            }
+            if kw & (Keywords::WATERBOUND | Keywords::LANDBOUND | Keywords::SPELLCASTER
+                | Keywords::STEALTH) != 0
+            {
+                state.refresh_ongoing_effects();
+            }
+        }
+        EffectOp::RemoveStealth { target } => {
+            for id in collect_targets(state, ctx, target) {
+                if let Some(index) = state.unit_index(id)
+                    && !state.unit_cannot_be_modified(&state.units[index])
+                {
+                    state.units[index].stealth = false;
+                }
+            }
+        }
+        EffectOp::KillUnit { target } => {
+            for id in collect_targets(state, ctx, target) {
+                if let Some(idx) = state.unit_index(id)
+                    && !state.units[idx].is_avatar
+                    && !state.units[idx].marked_for_death
+                {
+                    state.units[idx].request_destruction();
+                }
+            }
+        }
+        EffectOp::BanishUnit { target } => {
+            for id in collect_targets(state, ctx, target) {
+                banish_minion(state, id, false);
+            }
+        }
+        EffectOp::BounceUnit { target } => {
+            for id in collect_targets(state, ctx, target) {
+                if let Some(index) = state.unit_index(id)
+                    && !state.units[index].is_avatar
+                {
+                    extract_unit_at(state, index, UnitDestination::Hand)
+                        .expect("bounce must preserve world invariants");
+                }
+            }
+        }
+        EffectOp::TapUnit { target } => {
+            for id in collect_targets(state, ctx, target) {
+                if let Some(idx) = state.unit_index(id) {
+                    state.units[idx].tapped = true;
+                }
+            }
+        }
+        EffectOp::UntapUnit { target } => {
+            let blocks = state.minion_untap_blocks();
+            for id in collect_targets(state, ctx, target) {
+                if let Some(idx) = state.unit_index(id)
+                    && (state.units[idx].is_avatar || blocks & (1u64 << idx) == 0)
+                {
+                    state.untap_at(idx);
+                }
+            }
+        }
+        EffectOp::DisableUnit { target } => {
+            for id in collect_targets(state, ctx, target) {
+                if let Some(idx) = state.unit_index(id)
+                    && !state.unit_cannot_be_modified(&state.units[idx]) {
+                    state.units[idx].disabled = true;
+                }
+            }
+            state.refresh_ongoing_effects();
+        }
+        EffectOp::SilenceUnit { target } => {
+            for id in collect_targets(state, ctx, target) {
+                if let Some(idx) = state.unit_index(id)
+                    && !state.unit_cannot_be_modified(&state.units[idx]) {
+                    state.units[idx].ongoing_silence = false;
+                    state.units[idx].silenced = true;
+                }
+            }
+            state.refresh_ongoing_effects();
+        }
+        EffectOp::Dispel => {
+            let Some(sq) = ctx.target_sq else { return true };
+            crate::ecs::lifecycle::dispel_at(state, Loc { sq, region: ctx.region })
+                .expect("Dispel must have capacity for its cemetery transfers");
+        }
+        EffectOp::DepthTarget(region) => crate::movement::subsurface::target_card::<TRACE>(state, ctx, region, trace),
+        EffectOp::DepthSite(region) => crate::movement::subsurface::target_site::<TRACE>(state, ctx, region, trace),
+        EffectOp::RealmFlood => crate::sites::flood::flood_realm::<TRACE>(state, ctx.controller, trace),
+        EffectOp::TheFlood => {
+            if let Some(crate::generated_rule_permissions::SpellSequence::FloodRealmAndSubmerge{spare_one_per_type})=ctx.source_card.spell_sequence(){
+                crate::sites::flood::begin::<TRACE>(state,ctx.controller,spare_one_per_type,trace);
+            }
+        }
+        EffectOp::WrathOfTheSea => {
+            let terrain = state.terrain_masks();
+            let mut water = terrain.water;
+            let mut neighbors = 0;
+            while water != 0 {
+                let sq = water.trailing_zeros() as u8;
+                water &= water - 1;
+                neighbors |= crate::grid::adjacent_mask(sq, terrain.wrap);
+            }
+            flood_sites::<TRACE>(state, neighbors & terrain.land, ctx.controller, Duration::EndOfTurn, trace);
+            let water = state.terrain_masks().water;
+            crate::movement::subsurface::occupants::<TRACE>(state, ctx.controller, water, Region::Underwater, 0, trace);
+        }
+        EffectOp::FloodSite { at } => {
+            let sq = resolve_loc(state, ctx, at, selected);
+            if (sq as usize) < state.sites.len() {
+                flood_sites::<TRACE>(state, bit(sq), ctx.controller, Duration::Permanent, trace);
+            }
+        }
+        EffectOp::DestroySite { at } => {
+            let sq = resolve_loc(state, ctx, at, selected);
+            destroy_site::<TRACE>(state, sq, ctx.controller, trace);
+        }
+        EffectOp::DestroyRandomArtifact => {
+            let id = selected.expect("resolved random artifact");
+            if let Some(index) = state.artifacts.iter().position(|artifact| artifact.id == id) {
+                remove_artifact_at(state, index, ArtifactDestination::Cemetery, ArtifactOrder::KeepOrder)
+                    .expect("destroyed artifact must fit in its owner's cemetery");
+            }
+        }
+        EffectOp::DiscardRandom { count, who } => {
+            if run_random_discards::<TRACE>(state, ctx, count, who, tail, trace) {
+                return false;
+            }
+        }
+        EffectOp::GainLife { amount, who } | EffectOp::LoseLife { amount, who } => {
+            for player in 0..2 {
+                let recipient = match who {
+                    Who::Controller => player == ctx.controller,
+                    Who::Opponent => player != ctx.controller,
+                    Who::Both => true,
+                };
+                if recipient && !ctx.avatar_is_protected(state, player) {
+                    if matches!(op, EffectOp::GainLife { .. }) {
+                        gain_avatar_life(state, player, amount);
+                    } else {
+                        lose_avatar_life(state, player, amount);
+                    }
+                }
+            }
+        }
+        EffectOp::ForceRegion { target, region } => {
+            for id in collect_targets(state, ctx, target) {
+                if let Some(idx) = state.unit_index(id) {
+                    state.relocate_unit(idx, state.units[idx].sq, region, false);
+                }
+            }
+        }
+        EffectOp::MoveTo { target, dest } => {
+            let sq = resolve_loc(state, ctx, dest, selected);
+            for id in collect_targets(state, ctx, target) {
+                if let Some(idx) = state.unit_index(id) {
+                    state.relocate_unit(idx, sq, state.units[idx].region, false);
+                }
+            }
+        }
+        EffectOp::ConjureTreasure { count, at } => {
+            let sq = resolve_loc(state, ctx, at, selected);
+            for _ in 0..count {
+                conjure_treasure_at(state, ctx.controller, sq, Region::Surface);
+            }
+        }
+    }
+    if crate::resolution::draw::pending(state).is_some() {
+        if !tail.is_empty() {
+            crate::resolution::draw::defer(state, crate::resolution::draw::FollowUp::Effects { ctx: *ctx, ops: tail.to_vec() });
+        }
+        return false;
+    }
+    true
+}
+
+fn run_random_discards<const TRACE: bool>(
+    state: &mut GameState,
+    ctx: &EffectCtx,
+    count: u8,
+    who: Who,
+    remaining: &[EffectOp],
+    trace: &mut Vec<TraceHit>,
+) -> bool {
+    let owner = if ctx.controller == 0 { Who::Controller } else { Who::Opponent };
+    let other = if ctx.controller == 0 { Who::Opponent } else { Who::Controller };
+    let players: &[(PlayerId, Who)] = match who {
+        Who::Controller => &[(ctx.controller, who)],
+        Who::Opponent => &[(1 - ctx.controller, who)],
+        Who::Both => &[(0, owner), (1, other)],
+    };
+    for (position, &(victim, who)) in players.iter().enumerate() {
+        for rest in (0..count).rev() {
+            let continuation = crate::random::Continuation::Effect {
+                ctx: *ctx, outcome: EffectOutcome::Discard { victim },
+            };
+            if let Some(chosen) = crate::random::determine_discard(state, victim, continuation) {
+                crate::random::discard_chosen::<TRACE>(state, victim, chosen, trace);
+            } else if let Some(prompt) = state.random_prompt.as_mut() {
+                let instructions = (rest > 0).then_some(EffectOp::DiscardRandom { count: rest, who })
+                    .into_iter()
+                    .chain(players.get(position + 1).map(|&(_, next)| EffectOp::DiscardRandom { count, who: next }))
+                    .chain(remaining.iter().copied())
+                    .collect();
+                prompt.defer_effect(instructions);
+                return true;
+            } else {
+                break;
+            }
+        }
+    }
+    false
+}
+
+fn random_outcome(op: EffectOp) -> Option<EffectOutcome> {
+    match op {
+        EffectOp::DestroyRandomArtifact => Some(EffectOutcome::Artifact),
+        EffectOp::DamageSite { at, .. }
+        | EffectOp::SummonToken { at, .. }
+        | EffectOp::FloodSite { at }
+        | EffectOp::DestroySite { at }
+        | EffectOp::MoveTo { dest: at, .. }
+        | EffectOp::ConjureTreasure { at, .. } if at == OpLoc::RandomEnemySite => Some(EffectOutcome::Site),
+        _ => None,
+    }
+}

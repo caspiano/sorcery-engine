@@ -1,0 +1,421 @@
+//! Checked host API using the engine's built-in registry.
+//!
+//! Keep one [Session] per match. For each [Session::pending_players] entry,
+//! retain the [Decision] on the host. Bind the request ID to that decision and
+//! authenticate the responding viewer before calling [Session::submit].
+//! A successful reply invalidates every outstanding decision for that match.
+//!
+//! With `ecs-replay`, serializing a decision sends its viewer-specific fields
+//! and skips host-only mappings. Never send a session log or [GameState].
+//!
+//! # Example
+//!
+//! ```
+//! use sorcery_engine::session::*;
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! let deck = DeckSpec {
+//!     avatar: card_by_name("Magician").unwrap(),
+//!     atlas: vec![],
+//!     spellbook: vec![card_by_name("Grey Wolves").unwrap(); 60],
+//!     collection: vec![],
+//! };
+//! let mut game = Session::new(GameConfig {
+//!     references: [None; 2],
+//!     decks: [deck.clone(), deck], first_player: 0, seed: 17,
+//!     format: GameFormat::Constructed,
+//! })?;
+//! let viewer = Player::try_from(0)?;
+//! let request = game.decision(viewer).unwrap();
+//! let keep = request.observation().visible_choices.iter()
+//!     .position(|a| *a == Action::KeepHand).unwrap();
+//! game.submit(viewer, &request, Choice::Visible(keep))?;
+//! assert_eq!(game.pending_players().count(), 1);
+//! # Ok(()) }
+//! ```
+#![deny(missing_docs)]
+
+pub use crate::cards::{CardId, card_by_name};
+pub use crate::deck::{DeckEntry, DeckViolation, DeckZone, validate_entries};
+pub use crate::ecs::observation::{StolenCast, StolenCastChoice};
+pub use crate::ecs::{
+    observation::Observation,
+    world::{OutOfBounds, Player},
+};
+pub use crate::engine::{Action, DeckChoice, DeckSpec};
+pub use crate::state::{GameFormat, GameState, Phase};
+
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+/// Ordered input for one deterministic deal. Keep private.
+pub struct GameConfig {
+    /// Decks indexed by seat. The engine shuffles the supplied pile order.
+    pub decks: [DeckSpec; 2],
+    /// Public rules references selected at registration, outside the piles.
+    /// Supply a Unique Dragon for Dragonlord and None for other avatars.
+    #[cfg_attr(feature = "ecs-replay", serde(default, skip_serializing_if = "no_references"))]
+    pub references: [Option<CardId>; 2],
+    /// Initial random stream seed, including zero.
+    pub seed: u32,
+    /// Starting seat, either 0 or 1.
+    pub first_player: u8,
+    /// Rules format retained by the game and checked by the simulator.
+    pub format: GameFormat,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+/// A deal rejected before the opening state was created.
+pub enum SetupError {
+    /// The supplied first player was outside 0..=1.
+    InvalidSeat(u8),
+    /// Registration failed before any game state was created.
+    IllegalDeck {
+        /// Zero-based owner of the rejected list.
+        seat: u8,
+        /// All registration errors for this seat.
+        violations: Vec<DeckViolation>,
+    },
+    /// A public reference or study deck failed structural validation.
+    InvalidDeck {
+        /// Zero-based owner of the rejected deck.
+        seat: u8,
+        /// The first failed structural check.
+        reason: &'static str,
+    },
+}
+
+impl std::fmt::Display for SetupError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidSeat(id) => write!(f, "invalid first seat {id}"),
+            Self::IllegalDeck { seat, violations } => {
+                write!(f, "seat {seat} has an illegal deck")?;
+                for issue in violations {
+                    write!(f, " ({issue})")?;
+                }
+                Ok(())
+            }
+            Self::InvalidDeck { seat, reason } => {
+                write!(f, "seat {seat} has an invalid deck ({reason})")
+            }
+        }
+    }
+}
+impl std::error::Error for SetupError {}
+
+#[cfg(feature = "ecs-replay")]
+fn no_references(cards: &[Option<CardId>; 2]) -> bool {
+    cards.iter().all(Option::is_none)
+}
+
+impl GameConfig {
+    fn validate_reference(&self, seat: usize) -> Result<(), SetupError> {
+        crate::deck::DeckRules::validate_reference(self.decks[seat].avatar, self.references[seat])
+            .map_err(|reason| SetupError::InvalidDeck { seat: seat as u8, reason })
+    }
+
+    /// Check the seat and both registrations without shuffling or consuming the configuration.
+    pub fn validate(&self) -> Result<(), SetupError> {
+        Player::try_from(self.first_player)
+            .map_err(|_| SetupError::InvalidSeat(self.first_player))?;
+        for (seat, deck) in self.decks.iter().enumerate() {
+            deck.validate(self.format)
+                .map_err(|violations| SetupError::IllegalDeck {
+                    seat: seat as u8,
+                    violations,
+                })?;
+            self.validate_reference(seat)?;
+        }
+        Ok(())
+    }
+
+    /// Enforce registration before spawning or drawing.
+    pub fn deal(self) -> Result<GameState, SetupError> {
+        self.validate()?;
+        Ok(self.spawn())
+    }
+
+    /// Allow partial piles and excess copies in trusted fixtures. Still checks
+    /// catalogue IDs, tokens, avatar type, pre-game marks and the starting seat.
+    pub fn deal_for_study(self) -> Result<GameState, SetupError> {
+        Player::try_from(self.first_player)
+            .map_err(|_| SetupError::InvalidSeat(self.first_player))?;
+        for (seat, deck) in self.decks.iter().enumerate() {
+            let invalid = |reason| SetupError::InvalidDeck {
+                seat: seat as u8,
+                reason,
+            };
+            deck.validate_setup().map_err(invalid)?;
+            if deck.avatar.def().card_type != crate::cards::CardType::Avatar {
+                return Err(invalid("expected an avatar"));
+            }
+            self.validate_reference(seat)?;
+        }
+        Ok(self.spawn())
+    }
+
+    fn spawn(self) -> GameState {
+        let mut state = crate::engine::create_game_in_format(
+            self.decks, self.seed, self.first_player, self.format,
+        );
+        state.borrowed_abilities.set_aside = self.references;
+        state
+    }
+}
+
+use crate::ecs::observation::observe_for_policy;
+use std::sync::Arc;
+mod offers;
+use offers::Reply;
+pub use offers::SpecialChoice;
+
+/// One writer per match. Keep this object on the trusted host.
+pub struct Session {
+    #[cfg(feature = "ecs-replay")]
+    log: Option<Replay>,
+    state: GameState,
+    atlas: Option<u16>,
+    identity: Arc<()>,
+    revision: u64,
+}
+
+/// Retain on the server. Send the projected fields only to the authenticated viewer.
+/// Bind the client's response to this exact decision, even across reconnects.
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+pub struct Decision {
+    #[cfg_attr(feature = "ecs-replay", serde(skip))]
+    identity: Arc<()>,
+    revision: u64,
+    view: Observation,
+    special: Vec<SpecialChoice>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip))]
+    replies: Vec<Reply>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip))]
+    stolen: Box<[Action]>,
+    seat: Player,
+}
+
+impl Decision {
+    /// Seat-visible facts, ordinary actions and stolen spell choices.
+    pub fn observation(&self) -> &Observation {
+        &self.view
+    }
+    /// Accepted reply count, including opening decisions and atlas commitments.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+    /// Seat whose resources are used, which can differ from the viewer.
+    pub fn seat(&self) -> Player {
+        self.seat
+    }
+    /// Additional choices for which the host owns a private reply mapping.
+    pub fn special_choices(&self) -> &[SpecialChoice] {
+        &self.special
+    }
+    /// True when at least one response is available. This does not certify completeness.
+    pub fn is_supported(&self) -> bool {
+        !self.special.is_empty()
+            || !self.view.visible_choices.is_empty()
+            || !self.view.stolen_choices.is_empty()
+    }
+}
+
+/// Index into the corresponding list in the issued observation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+pub enum Choice {
+    /// Index into [Observation::visible_choices].
+    Visible(usize),
+    /// Index into [Observation::stolen_choices].
+    Stolen(usize),
+    /// Index into [Decision::special_choices].
+    Special(usize),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+/// A refused submission. The current game and revision are unchanged.
+pub enum SubmitError {
+    /// The authenticated viewer differs from the recipient.
+    WrongViewer,
+    /// The request belongs to a different session or an earlier revision.
+    Stale,
+    /// The index is outside the selected list.
+    InvalidChoice,
+    /// The engine refused resolution. Treat the diagnostic as host-only.
+    Rejected(&'static str),
+}
+
+impl std::fmt::Display for SubmitError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "session submission failed ({self:?})")
+    }
+}
+impl std::error::Error for SubmitError {}
+
+impl Session {
+    /// Check setup and deal a match without recording a recovery log.
+    pub fn new(config: GameConfig) -> Result<Self, SetupError> {
+        Ok(Self::from_deal(config.deal()?))
+    }
+
+    /// Trusted partial-deck fixture, without registration checks or recovery recording.
+    pub fn for_study(config: GameConfig) -> Result<Self, SetupError> {
+        Ok(Self::from_deal(config.deal_for_study()?))
+    }
+
+    /// Start a fresh, unrecorded study from a trusted engine position.
+    /// The caller owns setup validation. This cannot restore session-only
+    /// commitments, request identity or replay history. Use Replay for recovery.
+    pub fn from_study_state(state: GameState) -> Self {
+        Self::from_deal(state)
+    }
+
+    fn from_deal(state: GameState) -> Self {
+        Self {
+            state,
+            atlas: None,
+            #[cfg(feature = "ecs-replay")]
+            log: None,
+            identity: Arc::new(()),
+            revision: 0,
+        }
+    }
+    /// Privileged, including both hands and unread piles.
+    pub fn state(&self) -> &GameState {
+        &self.state
+    }
+    /// Accepted reply count, including opening decisions and atlas commitments.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Eligible viewers in seat order. Two may decide during opening and none after game over.
+    pub fn pending_players(&self) -> impl Iterator<Item = Player> + '_ {
+        (0..2u8)
+            .filter(|&p| match self.state.phase {
+                Phase::Over => false,
+                Phase::Mulligan => !self.state.players[usize::from(p)].kept_hand,
+                _ => self.state.action_player() == p,
+            })
+            .map(|p| p.try_into().unwrap())
+    }
+
+    /// Read seat-visible facts. Use [Self::decision] for all response lists.
+    pub fn observe(&self, viewer: Player) -> Observation {
+        self.decision(viewer)
+            .map(|d| d.view)
+            .unwrap_or_else(|| observe_for_policy(&self.state, viewer, &*crate::RULES))
+    }
+
+    /// Issue a request for an eligible viewer, or return None for a waiting seat.
+    pub fn decision(&self, viewer: Player) -> Option<Decision> {
+        if !self.pending_players().any(|p| p == viewer) {
+            return None;
+        }
+        let seat = if self.state.phase == Phase::Mulligan {
+            viewer
+        } else {
+            self.state.action_seat().try_into().unwrap()
+        };
+        Some(self.project_decision(viewer, seat))
+    }
+
+    /// The host authenticates the viewer. A successful reply expires all decisions
+    /// including the other player's opening offer. Refusals preserve the revision.
+    pub fn submit(
+        &mut self,
+        viewer: Player,
+        decision: &Decision,
+        choice: Choice,
+    ) -> Result<(), SubmitError> {
+        if self.revision != decision.revision || !Arc::ptr_eq(&decision.identity, &self.identity) {
+            return Err(SubmitError::Stale);
+        }
+        if viewer != decision.view.viewer {
+            return Err(SubmitError::WrongViewer);
+        }
+        let revision = self
+            .revision
+            .checked_add(1)
+            .ok_or(SubmitError::Rejected("revision exhausted"))?;
+        let reply = match choice {
+            Choice::Visible(i) => decision
+                .view
+                .visible_choices
+                .get(i)
+                .copied()
+                .map(Reply::Apply),
+            Choice::Stolen(i) => decision.stolen.get(i).copied().map(Reply::Apply),
+            Choice::Special(i) => decision.replies.get(i).copied(),
+        }
+        .ok_or(SubmitError::InvalidChoice)?;
+        match reply {
+            Reply::Commit(source) => self.atlas = Some(source),
+            Reply::Apply(action) => {
+                // A rejected action must preserve the commitment and the game.
+                let mut next = self.state.clone();
+                next.apply(viewer.into(), action)
+                    .map_err(SubmitError::Rejected)?;
+                self.state = next;
+                self.atlas = None;
+            }
+        }
+        #[cfg(feature = "ecs-replay")]
+        if let Some(log) = &mut self.log {
+            log.steps.push(replay::Step {
+                revision: decision.revision(),
+                viewer: viewer.into(),
+                choice,
+            });
+        }
+        self.revision = revision;
+        Ok(())
+    }
+}
+
+#[cfg(feature = "ecs-replay")]
+mod replay;
+#[cfg(feature = "ecs-replay")]
+pub use replay::{Replay, ReplayError};
+
+#[cfg(test)]
+#[test]
+fn controlled_and_terminal_decisions_follow_the_chooser() {
+    let deck = DeckSpec {
+        avatar: card_by_name("Sorcerer").unwrap(),
+        atlas: vec![card_by_name("Valley").unwrap(); 10],
+        spellbook: vec![card_by_name("Bosk Troll").unwrap(); 10],
+        collection: vec![],
+    };
+    let mut game = Session::for_study(GameConfig {
+        references: [None; 2],
+        decks: [deck.clone(), deck],
+        seed: 17,
+        first_player: 0,
+        format: GameFormat::Constructed,
+    })
+    .unwrap();
+    for p in 0..2 {
+        game.state.apply(p, Action::KeepHand).unwrap();
+    }
+    let first = game.state.actions(0)[0];
+    game.state.apply(0, first).unwrap();
+    game.state.turn_controlled = true;
+    let actor = Player::try_from(0).unwrap();
+    let controller = Player::try_from(1).unwrap();
+    assert!(game.decision(actor).is_none());
+    let decision = game.decision(controller).unwrap();
+    assert_eq!(decision.seat(), actor);
+    assert!(decision.observation().controlled.is_some());
+    assert!(game.observe(actor).controlled.is_none());
+    assert_eq!(
+        game.submit(actor, &decision, Choice::Visible(0)),
+        Err(SubmitError::WrongViewer)
+    );
+    game.submit(controller, &decision, Choice::Visible(0))
+        .unwrap();
+    game.state.phase = Phase::Over;
+    assert_eq!(game.pending_players().count(), 0);
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,488 @@
+use crate::effects::{HookKind, ScriptRegistry, TargetSpec, TraceHit, valid_aura_anchor};
+use crate::engine::{MovementTarget, check_state_based_with};
+use crate::grid::{CardinalDirection, Loc, NUM_SQUARES, Region, bit};
+use crate::movement::{
+    CrossingDamage, CrossingWalls, ForcedMoves, RelocationHooks, push_units, trace_step,
+};
+use crate::state::{GameState, Phase, PlayerId};
+
+impl MovementTarget {
+    pub(crate) fn valid(&self, state: &GameState, player: PlayerId, spec: TargetSpec) -> bool {
+        match self {
+            Self::Line { origin, .. } => {
+                spec == TargetSpec::WaterLine
+                    && crate::catalog::wave_of_eviction::valid_origin(state, player, *origin)
+            }
+            Self::Direction(_) => spec == TargetSpec::CardinalDirection,
+            Self::Rotation { anchor, .. } => {
+                spec == TargetSpec::SquareRotation && valid_aura_anchor(*anchor, state.edges_connected())
+            }
+        }
+    }
+
+    pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
+        self,
+        card:crate::cards::CardId,
+        state: &mut GameState,
+        player: PlayerId,
+        registry: &R,
+        trace: &mut Vec<TraceHit>,
+    ) {
+        let terrain = state.terrain_masks();
+        let site_mask = terrain.land | terrain.water;
+        use crate::generated_rule_permissions::RelocationSpell::*;
+        let mut destinations = [None; NUM_SQUARES];
+        let (artifacts,auras)=match card.relocation() {
+            Some(PushSurfaceCardinal {artifacts,auras}|RotateSurfaceSquare {artifacts,auras})=>(artifacts,auras),
+            Some(FloodLineFromAlliedWater {enemies_only})=>{
+                if let Self::Line {origin,direction}=self {
+                    crate::catalog::wave_of_eviction::resolve::<TRACE,R>(state,player,origin,direction,enemies_only,registry,trace);
+                }
+                return;
+            }
+            _=>return,
+        };
+        match self {
+            Self::Line { .. } => return,
+            Self::Direction(direction) => {
+                for (sq, dest) in destinations.iter_mut().enumerate() {
+                    *dest = direction.adjacent(sq as u8, terrain.wrap);
+                }
+            }
+            Self::Rotation { anchor, clockwise } => {
+                let east = CardinalDirection::East
+                    .adjacent(anchor, terrain.wrap)
+                    .unwrap();
+                let north = CardinalDirection::North
+                    .adjacent(anchor, terrain.wrap)
+                    .unwrap();
+                let northeast = CardinalDirection::East
+                    .adjacent(north, terrain.wrap)
+                    .unwrap();
+                let ring = if clockwise {
+                    [anchor, north, northeast, east]
+                } else {
+                    [anchor, east, northeast, north]
+                };
+                for (index, &from) in ring.iter().enumerate() {
+                    destinations[from as usize] = Some(ring[(index + 1) % ring.len()]);
+                }
+            }
+        }
+
+        // Auras can enter the void. Other cards need a site at both ends.
+        let aura_destinations = destinations;
+        for (from, to) in destinations.iter_mut().enumerate() {
+            if site_mask & bit(from as u8) == 0 || to.is_some_and(|sq| site_mask & bit(sq) == 0) {
+                *to = None;
+            }
+        }
+        let selected = state
+            .units
+            .iter()
+            .enumerate()
+            .filter(|(_, unit)| unit.region == Region::Surface)
+            .fold(0, |mask, (index, _)| mask | (1u64 << index));
+        let walls = CrossingWalls::capture(state, terrain.wrap);
+        let mut moves = push_units(state, player, &destinations, selected);
+
+        for index in 0..state.artifacts.len() {
+            let artifact = state.artifacts[index];
+            if artifacts && artifact.carried_by.is_none()
+                && artifact.region == Region::Surface
+                && let Some(to) = destinations[artifact.sq as usize]
+            {
+                if TRACE {
+                    trace.push(TraceHit {
+                        card: artifact.card,
+                        controller: artifact.controller,
+                        hook_kind: HookKind::ArtifactStep {
+                            from: artifact.sq,
+                            to,
+                        },
+                    });
+                }
+                state.artifacts[index].sq = to;
+                crate::ecs::relocate::relocate_cage_prisoners(
+                    state, &artifact, Loc { sq: to, region: artifact.region }, &mut moves,
+                );
+            }
+        }
+
+        if auras {
+            for index in 0..state.auras.len() {
+                let aura = &state.auras[index];
+                if aura.sq_mask & site_mask != 0
+                    && let Some(shift) = crate::ecs::relocate::AuraShift::plan(
+                        aura, terrain, |sq| aura_destinations[usize::from(sq)],
+                    )
+                {
+                    shift.commit::<TRACE>(state, index, trace);
+                }
+            }
+        }
+
+        AfterFire::pushed::<TRACE, R>(moves, walls, state, registry, trace);
+    }
+}
+
+fn finish_batch<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    moves: &ForcedMoves,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) {
+    crate::catalog::vaults::stopped_together::<TRACE>(state, moves, trace);
+    if state.declared_draw.is_none() && state.vault_order.is_none() {
+        check_state_based_with::<TRACE, R>(state, registry, trace);
+    }
+}
+
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+pub(crate) struct AfterFire {
+    pub(super) moves: ForcedMoves,
+    grouped: u32,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "CrossingDamage::is_empty"))]
+    crossings: CrossingDamage,
+    next: usize,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    relocation: Option<RelocationHooks>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    batched_arrivals: bool,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "zero"))]
+    next_stop: usize,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    tail: Option<AfterFireTail>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    move_attack: Option<crate::engine::MoveAttack>,
+}
+
+#[cfg(feature = "ecs-replay")]
+fn zero(index: &usize) -> bool { *index == 0 }
+
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+pub(crate) enum AfterFireTail {
+    Wave(crate::catalog::wave_of_eviction::Wave),
+    Avalanche(crate::catalog::avalanche::Sweep),
+    Flight(crate::traps::flight::Flight),
+    CallOfTheSea { actor: PlayerId, square: u8 },
+    Depth { spell: Option<(crate::cards::CardId, PlayerId)> },
+    Cohort,
+}
+
+impl AfterFire {
+    /// All selected pieces have moved. Use the walls from before the push, and
+    /// finish the whole group before returning to the spell or site.
+    pub(crate) fn pushed<const TRACE: bool, R: ScriptRegistry>(
+        moves: ForcedMoves,
+        walls: CrossingWalls,
+        state: &mut GameState,
+        registry: &R,
+        trace: &mut Vec<TraceHit>,
+    ) {
+        let crossings = walls.batch(&moves);
+        if crossings.is_empty() {
+            Self::batch::<TRACE, R>(moves, None, state, registry, trace);
+        } else {
+            Self::crossed::<TRACE, R>(moves, None, crossings, false, state, registry, trace);
+        }
+    }
+
+    pub(crate) fn entry_depth(state: &mut GameState, moves: ForcedMoves) {
+        for (index, &(unit, to)) in moves.iter().enumerate() {
+            if let Some(choice) = super::subsurface::eel_drag(state, unit, to) {
+                let mut pending = Self::step_callback();
+                pending.next = index + 1;
+                pending.moves = moves;
+                choice.ask(state, pending);
+                return;
+            }
+        }
+    }
+
+    pub(crate) fn step_callback() -> Self {
+        Self {
+            moves: ForcedMoves::new(),
+            grouped: 0,
+            crossings: CrossingDamage::default(),
+            next: 0,
+            relocation: None,
+            batched_arrivals: false,
+            next_stop: 0,
+            tail: Some(AfterFireTail::Depth { spell: None }),
+            move_attack: None,
+        }
+    }
+
+    pub(crate) fn hold_move_attack(&mut self, movement: crate::engine::MoveAttack) {
+        self.move_attack = Some(movement);
+    }
+
+    pub(crate) fn finish_depth(&self, state: &mut GameState) {
+        if let Some(AfterFireTail::Depth { spell: Some((card, owner)) }) = self.tail {
+            state.put_in_cemetery(owner, card);
+        }
+    }
+
+    pub(crate) fn resume_with_depth_moves<const TRACE: bool, R: ScriptRegistry>(
+        mut self,
+        added: ForcedMoves,
+        state: &mut GameState,
+        registry: &R,
+        trace: &mut Vec<TraceHit>,
+    ) {
+        if !added.is_empty() {
+            self.moves.insert_from_slice(self.next, &added);
+            // An arrival interrupt already owns a settlement and its caller.
+            if state.death_flow.is_some() {
+                self.resume::<TRACE, R>(state, registry, trace);
+            } else {
+                self.settle_depth::<TRACE, R>(state, registry, trace);
+            }
+        } else {
+            self.resume::<TRACE, R>(state, registry, trace);
+        }
+    }
+
+    pub(crate) fn settle_depth<const TRACE: bool, R: ScriptRegistry>(
+        self,
+        state: &mut GameState,
+        registry: &R,
+        trace: &mut Vec<TraceHit>,
+    ) {
+        if !crate::resolution::death::wait_for_arrival(state) {
+            check_state_based_with::<TRACE, R>(state, registry, trace);
+        }
+        if state.death_flow.is_some() {
+            crate::resolution::death::suspend_step(state, crate::resolution::death::Continuation::MovementSpellAfterFire(Box::new(self)));
+        } else {
+            self.resume::<TRACE, R>(state, registry, trace);
+        }
+    }
+
+    pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
+        moves: ForcedMoves,
+        tail: Option<AfterFireTail>,
+        state: &mut GameState,
+        registry: &R,
+        trace: &mut Vec<TraceHit>,
+    ) {
+        let grouped = crate::resolution::arrival_order::grouped_moves(state, &moves);
+        check_state_based_with::<TRACE, R>(state, registry, trace);
+        let pending = Self {
+            grouped,
+            moves, crossings: CrossingDamage::default(), next: 0, next_stop: 0,
+            relocation: None, batched_arrivals: false, tail, move_attack: None,
+        };
+        if state.death_flow.is_some() {
+            crate::resolution::death::suspend_step(state, crate::resolution::death::Continuation::MovementSpellAfterFire(Box::new(pending)));
+        } else {
+            pending.resume::<TRACE, R>(state, registry, trace);
+        }
+    }
+
+    pub(crate) fn crossed<const TRACE: bool, R: ScriptRegistry>(
+        moves: ForcedMoves,
+        tail: Option<AfterFireTail>,
+        crossings: CrossingDamage,
+        own_step: bool,
+        state: &mut GameState,
+        registry: &R,
+        trace: &mut Vec<TraceHit>,
+    ) {
+        if TRACE {
+            for &(unit, to) in &moves {
+                trace_step(trace, unit, to, own_step);
+            }
+        }
+        if crossings.is_empty() {
+            Self::start::<TRACE, R>(moves, tail, state, registry, trace);
+        } else {
+            Self {
+                grouped: crate::resolution::arrival_order::grouped_moves(state, &moves),
+                moves, crossings, next: 0, next_stop: 0,
+                relocation: None, batched_arrivals: false, tail, move_attack: None,
+            }.resume::<TRACE, R>(state, registry, trace);
+        }
+    }
+
+    pub(crate) fn batch<const TRACE: bool, R: ScriptRegistry>(
+        moves: ForcedMoves,
+        tail: Option<AfterFireTail>,
+        state: &mut GameState,
+        registry: &R,
+        trace: &mut Vec<TraceHit>,
+    ) {
+        Self {
+            grouped: crate::resolution::arrival_order::grouped_moves(state, &moves),
+            moves, crossings: CrossingDamage::default(), next: 0, next_stop: 0,
+            relocation: None, batched_arrivals: true, tail, move_attack: None,
+        }.resume::<TRACE, R>(state, registry, trace);
+    }
+
+    pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
+        mut self,
+        state: &mut GameState,
+        registry: &R,
+        trace: &mut Vec<TraceHit>,
+    ) {
+        if self.crossings.advance::<TRACE, R>(state, registry, trace) {
+            crate::resolution::death::suspend_step(state, crate::resolution::death::Continuation::MovementSpellAfterFire(Box::new(self)));
+            return;
+        }
+        while state.phase != Phase::Over {
+            if let Some(hooks) = self.relocation.as_mut() {
+                if hooks.advance::<TRACE, R>(state, registry, trace) {
+                    crate::resolution::death::suspend_step(state, crate::resolution::death::Continuation::MovementSpellAfterFire(Box::new(self)));
+                    return;
+                }
+                self.relocation = None;
+                if !crate::resolution::death::wait_for_arrival(state) && !self.batched_arrivals {
+                    check_state_based_with::<TRACE, R>(state, registry, trace);
+                }
+                if state.death_flow.is_some() {
+                    crate::resolution::death::suspend_step(state, crate::resolution::death::Continuation::MovementSpellAfterFire(Box::new(self)));
+                    return;
+                }
+            }
+            let Some(&(unit, to)) = self.moves.get(self.next) else { break };
+            self.next += 1;
+            if TRACE && self.batched_arrivals {
+                let own_step = matches!(self.tail, Some(AfterFireTail::CallOfTheSea { .. }));
+                trace_step(trace, unit, to, own_step);
+            }
+            if state.unit_index(unit.id).is_none_or(|slot| {
+                let unit = &state.units[slot];
+                (unit.sq, unit.region) != (to.sq, to.region)
+            }) {
+                continue;
+            }
+            if matches!(self.tail, Some(AfterFireTail::Depth { .. })) {
+                // Depth changes enter a location within the same site.
+                if let Some(choice) = crate::movement::subsurface::eel_drag(state, unit, to) {
+                    choice.ask(state, self);
+                    return;
+                }
+                continue;
+            }
+            let final_step = match self.tail {
+                Some(AfterFireTail::Flight(flight)) => !flight.will_continue(state),
+                _ => true,
+            };
+            self.relocation = RelocationHooks::for_relocation(state, unit, to, final_step, self.grouped);
+        }
+        if state.phase == Phase::Over {
+            self.finish_depth(state);
+            return;
+        }
+        match self.tail {
+            Some(AfterFireTail::Wave(wave)) => {
+                if self.batched_arrivals {
+                    wave.settle_batch::<TRACE, R>(state, self.moves, registry, trace);
+                } else {
+                    wave.after_push::<TRACE, R>(state, &self.moves, registry, trace);
+                }
+            }
+            Some(AfterFireTail::Avalanche(sweep)) => {
+                sweep.after_push::<TRACE, R>(state, &self.moves, registry, trace);
+            }
+            Some(AfterFireTail::Flight(flight)) if flight.will_continue(state) => {
+                flight.advance::<TRACE, R>(state, registry, trace);
+            }
+            Some(AfterFireTail::CallOfTheSea { actor, square }) => {
+                if self.batched_arrivals {
+                    self.batched_arrivals = false;
+                    check_state_based_with::<TRACE, R>(state, registry, trace);
+                    if state.death_flow.is_some() {
+                        crate::resolution::death::suspend_step(state, crate::resolution::death::Continuation::MovementSpellAfterFire(Box::new(self)));
+                        return;
+                    }
+                }
+                crate::movement::subsurface::submerge_after_call::<TRACE>(state, actor, square, trace);
+                check_state_based_with::<TRACE, R>(state, registry, trace);
+            }
+            Some(AfterFireTail::Depth { .. } | AfterFireTail::Cohort) => {
+                while let Some(&(unit, to)) = self.moves.get(self.next_stop) {
+                    self.next_stop += 1;
+                    if let Some(choice) = crate::movement::subsurface::adtonitum_stop(state, unit, to) {
+                        choice.ask(state, self);
+                        return;
+                    }
+                }
+                if matches!(self.tail, Some(AfterFireTail::Cohort)) {
+                    finish_batch::<TRACE, R>(state, &self.moves, registry, trace);
+                } else {
+                    crate::catalog::vaults::stopped_together::<TRACE>(state, &self.moves, trace);
+                    self.finish_depth(state);
+                    if let Some(movement) = self.move_attack.take() {
+                        movement.resume::<TRACE, R>(state, registry, trace);
+                    }
+                }
+            }
+            None | Some(AfterFireTail::Flight(_)) => {
+                finish_batch::<TRACE, R>(state, &self.moves, registry, trace);
+            }
+        }
+    }
+}
+
+/// Enumerate geometry directly for every zone and for copied spells.
+pub(crate) fn offer(
+    state: &GameState,
+    player: PlayerId,
+    spec: TargetSpec,
+    terrain: crate::grid::TerrainMasks,
+    mut push: impl FnMut(MovementTarget),
+) {
+    match spec {
+        TargetSpec::WaterLine => crate::catalog::wave_of_eviction::offer(state, player, terrain.water, push),
+        TargetSpec::CardinalDirection => {
+            for direction in CardinalDirection::ALL {
+                push(MovementTarget::Direction(direction));
+            }
+        }
+        TargetSpec::SquareRotation => {
+            for anchor in 0..NUM_SQUARES as u8 {
+                if valid_aura_anchor(anchor, terrain.wrap) {
+                    for clockwise in [true, false] {
+                        push(MovementTarget::Rotation { anchor, clockwise });
+                    }
+                }
+            }
+        }
+        _ => unreachable!("movement target required"),
+    }
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "release measurement, run with --ignored --nocapture"]
+fn continuation_profile() {
+    use crate::{cards::card_by_name, engine::{DeckSpec, create_game_with_first}};
+    use std::{hint::black_box, mem::size_of, time::Instant};
+    let deck = || DeckSpec {
+        avatar: card_by_name("Sorcerer").unwrap(),
+        atlas: vec![], spellbook: vec![], collection: vec![],
+    };
+    let state = create_game_with_first([deck(), deck()], 42, 0);
+    let unit = state.units[0];
+    for count in [0, 1, 3, 4, 16, 40] {
+        let mut pending = AfterFire::step_callback();
+        pending.moves.resize(count, (unit, Loc { sq: 3, region: Region::Surface }));
+        let mut samples = Vec::new();
+        for _ in 0..101 {
+            let start = Instant::now();
+            for _ in 0..100 {
+                black_box(black_box(&pending).clone());
+            }
+            samples.push(start.elapsed().as_nanos() / 100);
+        }
+        samples.sort_unstable();
+        let bytes = count * size_of::<(crate::state::Unit, Loc)>();
+        eprintln!("moves={count} live_bytes={bytes} spilled={} ns/clone p50={} p95={}",
+            pending.moves.spilled(), samples[50], samples[95]);
+    }
+}

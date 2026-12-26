@@ -1,0 +1,1395 @@
+//! Implementations for Sites and Auras.
+use crate::engine::Activation;
+use crate::engine::SiteTarget;
+use crate::cards::{CardId, CardType, Element, Keywords, Thresholds};
+use crate::catalog::sites_auras::site_active;
+use crate::ecs::geometry;
+use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, dispel_aura, remove_artifact_at};
+use crate::effects::{
+    EffectCtx, HookKind, ScriptRegistry, TraceHit, destroy_site,
+    take_site_as_rubble,
+};
+use crate::engine::Action;
+use crate::generated_cards::{
+    BEAST_MINION_TYPE, MORTAL_MINION_TYPE, SPIRIT_MINION_TYPE, UNDEAD_MINION_TYPE,
+};
+use crate::generated_rule_permissions::TerrainRule;
+use crate::grid::{GRID_H, NUM_SQUARES, Region, adjacent_mask, bit, nearby_mask, xy_of};
+use crate::sites::rules::NearbySiteEffect;
+use crate::state::{Aura, GameState, PlayerId, Site, Unit};
+use crate::turn::end::AuraFollowUp;
+
+#[derive(Clone, Debug, Default)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+pub(crate) struct SiteModifiers {
+    areas: Vec<AreaGrant>,
+    temporary_deaths_door: [bool; 2],
+    max_cast_power: [Option<u8>; 2],
+    pub dread_thicket_used: u32,
+    pub dark_alley_used: u32,
+    pub site_ability_used_turn: u32,
+    pub spells_drawn_this_turn: [u16; 2],
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    pub aura_visited: Vec<(u16, u32)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+enum AreaEffect {
+    UntilNextTurn(NearbySiteEffect),
+    DamageThisTurn(u8),
+    AtopUntilNextTurn(crate::ecs::site_genesis::Occurrence, u32),
+}
+
+/// Capture the footprint and casting player at Genesis. Moving or replacing
+/// the site later does not move the effect or transfer its expiry.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+struct AreaGrant {
+    source: CardId,
+    entered_at: u32,
+    controller: PlayerId,
+    squares: u32,
+    effect: AreaEffect,
+}
+
+impl SiteModifiers {
+    pub(crate) fn grant_atop(&mut self, source: Site, controller: PlayerId, target: crate::ecs::site_genesis::Occurrence, keywords: u32) {
+        self.grant(source, controller, 0, AreaEffect::AtopUntilNextTurn(target, keywords));
+    }
+
+    fn grant(&mut self, site: Site, controller: PlayerId, squares: u32, effect: AreaEffect) {
+        self.areas.push(AreaGrant {
+            source: site.card,
+            entered_at: site.entered_at,
+            controller,
+            squares,
+            effect,
+        });
+    }
+
+    pub(crate) fn area_mask(&self, effect: NearbySiteEffect) -> u32 {
+        self.areas.iter()
+            .filter(|g| g.effect == AreaEffect::UntilNextTurn(effect))
+            .fold(0, |mask, g| mask | g.squares)
+    }
+
+    fn damage_bonus(&self, occupied: u32) -> u8 {
+        self.areas.iter().filter_map(|g| match g.effect {
+            AreaEffect::DamageThisTurn(bonus) if g.squares & occupied != 0 => Some(bonus),
+            _ => None,
+        }).max().unwrap_or(0)
+    }
+
+
+    #[allow(dead_code)]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.areas.is_empty()
+            && self.temporary_deaths_door == [false, false]
+            && self.max_cast_power == [None; 2]
+            && self.dread_thicket_used == 0
+            && self.dark_alley_used == 0
+            && self.site_ability_used_turn == 0
+            && self.spells_drawn_this_turn == [0, 0]
+            && self.aura_visited.is_empty()
+    }
+
+    pub(crate) fn expire_end(&mut self) {
+        self.areas.retain(|g| matches!(g.effect, AreaEffect::UntilNextTurn(_) | AreaEffect::AtopUntilNextTurn(..)));
+        self.max_cast_power = [None; 2];
+        self.dread_thicket_used = 0;
+        self.site_ability_used_turn = 0;
+        self.spells_drawn_this_turn = [0, 0];
+    }
+
+    pub(crate) fn expire_start(&mut self, player: PlayerId) -> bool {
+        let p = usize::from(player);
+        self.areas.retain(|g| {
+            g.controller != player || !matches!(g.effect, AreaEffect::UntilNextTurn(_) | AreaEffect::AtopUntilNextTurn(..))
+        });
+        std::mem::take(&mut self.temporary_deaths_door[p])
+    }
+}
+
+fn in_back_row(sq: u8, player: PlayerId) -> bool {
+    let (_, row) = xy_of(sq);
+    if player == 0 {
+        row == 0
+    } else {
+        row == GRID_H - 1
+    }
+}
+
+fn active_aura_at(state: &GameState, sq: u8, rule: TerrainRule) -> bool {
+    state.auras.iter().any(|a| {
+        a.card.terrain_rule() == Some(rule)
+            && a.sq_mask & bit(sq) != 0
+            && !crate::ecs::forms::aura_is_silenced(state, a)
+    })
+}
+fn tap_income(state: &GameState, u: &Unit) -> Option<u8> {
+    state.auras.iter().find_map(|aura| match aura.card.terrain_rule() {
+        Some(TerrainRule::TapForMana(amount))
+            if geometry::shares_aura_location(state, u, aura.sq_mask)
+                && !crate::ecs::forms::aura_is_silenced(state, aura) => Some(amount),
+        _ => None,
+    })
+}
+fn unit_on_active_site(state: &GameState, unit: &Unit, rule: TerrainRule) -> bool {
+    geometry::locations(state, unit).any(|at| {
+        at.region != Region::Void
+            && state.sites[usize::from(at.sq)].is_some_and(|site| {
+                site.card.terrain_rule() == Some(rule) && site_active(state, &site)
+            })
+    }) && !state.unit_ignores_site_abilities(unit)
+}
+
+pub(crate) fn retain_gate_voidwalk(state: &mut GameState, before: &Unit, to: crate::grid::Loc) {
+    if !before.is_avatar && before.region != Region::Void
+        && (to.region == Region::Void || geometry::is_void_site(state, to.sq))
+        && unit_on_active_site(state, before, TerrainRule::GrantVoidTraversal)
+    {
+        crate::catalog::special_actions::grant_voidwalk_until_exit(state, before.id);
+    }
+}
+
+fn active_site_in_realm(state: &GameState, source: TerrainRule) -> bool {
+    state
+        .sites
+        .iter()
+        .flatten()
+        .any(|site| site.card.terrain_rule() == Some(source) && site_active(state, site))
+}
+
+// ---------------------------------------------------------------------------
+// Mana, Thresholds, and Continuous Layer Rules
+// ---------------------------------------------------------------------------
+
+pub(crate) fn site_extra_mana(
+    state: &GameState,
+    site: &Site,
+    player: PlayerId,
+    silenced: bool,
+) -> u16 {
+    if silenced || site.controller != player {
+        return 0;
+    }
+    match site.card.site_modifier() {
+        Some(crate::sites::rules::SiteModifier::ThresholdBonusMana { element, bonus, .. }) => {
+            let th = state.thresholds_of(player);
+            let count = match element {
+                Element::Air => th.air,
+                Element::Earth => th.earth,
+                Element::Fire => th.fire,
+                Element::Water => th.water,
+            };
+            if count >= 1 { u16::from(bonus) } else { 0 }
+        }
+        _ => 0,
+    }
+}
+
+pub(crate) fn doubles_income(state: &GameState, site: &Site) -> bool {
+    !site.card.immutable_site()
+        && active_aura_at(state, site.sq, TerrainRule::PlayAtlasTopAndDoubleIncome)
+}
+
+/// Sow the Earth also doubles mana produced by the site's abilities.
+pub(crate) fn gain_site_mana(state: &mut GameState, site: &Site, player: PlayerId, amount: u8) {
+    state.gain_mana(player, amount);
+    if doubles_income(state, site) {
+        state.gain_mana(player, amount);
+    }
+}
+
+pub(crate) fn leadworks_silence_mask(state: &GameState) -> u32 {
+    state.site_modifiers.area_mask(NearbySiteEffect::SilenceSites)
+}
+
+pub(crate) fn bower_of_bliss_active(state: &GameState) -> bool {
+    active_site_in_realm(state, TerrainRule::SilenceMortalsAsBeasts)
+}
+
+pub(crate) fn unit_silenced_by_site(state: &GameState, unit: &Unit) -> bool {
+    if unit.is_avatar {
+        return false;
+    }
+    let silent_hills =
+        state.site_modifiers.area_mask(NearbySiteEffect::SilenceMinionsAtop);
+    let affected = (unit.region == Region::Surface && geometry::occupied_squares(unit) & silent_hills != 0)
+        || (bower_of_bliss_active(state) && unit.minion_types() & MORTAL_MINION_TYPE != 0);
+    affected && !state.unit_ignores_site_abilities(unit)
+}
+
+pub(crate) fn unit_disabled_by_site(state: &GameState, unit: &Unit) -> bool {
+    if unit.is_avatar || unit.region != Region::Surface {
+        return false;
+    }
+    let brook =
+        state.site_modifiers.area_mask(NearbySiteEffect::DisableMinionsAtop);
+    geometry::occupied_squares(unit) & brook != 0
+}
+
+pub(crate) fn hellmouth_area(state: &GameState, site: &Site) -> u32 {
+    if site.card.site_modifier() == Some(crate::sites::rules::SiteModifier::NearbyEvilBurrowing)
+        && site_active(state, site)
+    {
+        nearby_mask(site.sq, state.edges_connected())
+    } else {
+        0
+    }
+}
+
+pub(crate) fn site_granted_keywords(
+    state: &GameState,
+    unit: &Unit,
+    hellmouth: Option<u32>,
+) -> Keywords {
+    let mut kw = Keywords::default();
+    let occupied = geometry::occupied_squares(unit);
+    if unit.region == Region::Surface {
+        for grant in &state.site_modifiers.areas {
+            if let AreaEffect::AtopUntilNextTurn(target, keywords) = grant.effect
+                && target.find(state).is_some_and(|site| occupied & bit(site.sq) != 0)
+            {
+                kw.0 |= keywords;
+            }
+        }
+    }
+    let quagmire = state.site_modifiers.area_mask(NearbySiteEffect::ImmobileUnits);
+    if unit.region != Region::Void && occupied & quagmire != 0 {
+        kw.0 |= Keywords::IMMOBILE;
+    }
+    if kw.0 != 0 && state.unit_ignores_site_abilities(unit) {
+        return Keywords::default();
+    }
+    if unit.is_avatar {
+        return kw;
+    }
+    if unit_on_active_site(state, unit, TerrainRule::GrantVoidTraversal) {
+        kw.0 |= Keywords::VOIDWALK;
+    }
+    let near_hellmouth = match hellmouth {
+        Some(area) => area & occupied != 0,
+        None => state
+            .sites
+            .iter()
+            .flatten()
+            .any(|site| hellmouth_area(state, site) & occupied != 0),
+    };
+    if near_hellmouth && state.treats_as_evil(unit, unit.controller)
+        && !state.unit_ignores_site_abilities(unit)
+    {
+        kw.0 |= Keywords::BURROWING;
+    }
+    kw
+}
+
+// ---------------------------------------------------------------------------
+// Site Genesis
+// ---------------------------------------------------------------------------
+
+pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    site: Site,
+    controller: PlayerId,
+    _registry: &R,
+    trace: &mut Vec<TraceHit>,
+) -> bool {
+    let wrap = state.edges_connected();
+    let record = |trace: &mut Vec<TraceHit>| {
+        if TRACE {
+            trace.push(TraceHit {
+                card: site.card,
+                controller,
+                hook_kind: HookKind::Genesis,
+            });
+        }
+    };
+    match site.card.site_modifier_genesis() {
+        // Targeted grants use the site Genesis announcement and ward window.
+        Some(crate::sites::rules::SiteModifierGenesis::GrantAtopNearbyTargetUntilNextTurn { .. }) => false,
+        Some(crate::sites::rules::SiteModifierGenesis::GainMana { amount }) => {
+            record(trace);
+            gain_site_mana(state, &site, controller, amount);
+            true
+        }
+        Some(crate::sites::rules::SiteModifierGenesis::GainManaIfUniqueControlled { amount }) => {
+            record(trace);
+            let count = state
+                .sites
+                .iter()
+                .flatten()
+                .filter(|other| {
+                    !other.is_rubble && other.controller == controller && other.card == site.card
+                })
+                .count();
+            if count == 1 {
+                gain_site_mana(state, &site, controller, amount);
+            }
+            true
+        }
+        Some(crate::sites::rules::SiteModifierGenesis::GainManaPerNearbyEnemySite { amount }) => {
+            record(trace);
+            let near = nearby_mask(site.sq, wrap);
+            let mut count = 0u8;
+            let mut mask = near;
+            while mask != 0 {
+                let sq = mask.trailing_zeros() as u8;
+                mask &= mask - 1;
+                if state.sites[usize::from(sq)].is_some()
+                    && state.units.iter().any(|u| {
+                        u.controller != controller
+                            && u.region == Region::Surface
+                            && geometry::occupied_squares(u) & bit(sq) != 0
+                    })
+                {
+                    count = count.saturating_add(amount);
+                }
+            }
+            gain_site_mana(state, &site, controller, count);
+            true
+        }
+        Some(crate::sites::rules::SiteModifierGenesis::SummonHere {
+            token,
+            count,
+            water_threshold,
+            submerged,
+        }) => {
+            if state.thresholds_of(controller).water < water_threshold {
+                return true;
+            }
+            record(trace);
+            let region = if submerged {
+                Region::Underwater
+            } else {
+                Region::Surface
+            };
+            for _ in 0..count {
+                let _ = crate::effects::summon_token(
+                    state,
+                    token,
+                    controller,
+                    site.sq,
+                    region,
+                );
+            }
+            true
+        }
+        Some(crate::sites::rules::SiteModifierGenesis::MarkNearbyUntilNextTurn { effect }) => {
+            record(trace);
+            let near = nearby_mask(site.sq, wrap);
+            state.site_modifiers.grant(site, controller, near, AreaEffect::UntilNextTurn(effect));
+            true
+        }
+        Some(crate::sites::rules::SiteModifierGenesis::MarkNearbyDamageBonusThisTurn { bonus }) => {
+            record(trace);
+            state.site_modifiers.grant(
+                site, controller, nearby_mask(site.sq, wrap), AreaEffect::DamageThisTurn(bonus),
+            );
+            true
+        }
+        Some(crate::sites::rules::SiteModifierGenesis::AllowLowPowerCastAnySiteThisTurn {
+            max_power,
+        }) => {
+            record(trace);
+            let pid = usize::from(controller);
+            let limit = &mut state.site_modifiers.max_cast_power[pid];
+            *limit = Some(max_power.max(limit.unwrap_or_default()));
+            true
+        }
+        Some(crate::sites::rules::SiteModifierGenesis::EnterDeathsDoorAndSummonDead) => {
+            record(trace);
+            state.site_modifiers.temporary_deaths_door[usize::from(controller)] = true;
+            crate::effects::enter_deaths_door(state, controller);
+            true
+        }
+        None => false,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Damage, Site Damage, and Destruction
+// ---------------------------------------------------------------------------
+
+pub(crate) fn smoldering_hollow_bonus(state: &GameState, unit_id: u16) -> i16 {
+    if state.site_modifiers.areas.is_empty() {
+        return 0;
+    }
+    let Some(unit) = state.unit_index(unit_id).map(|i| &state.units[i]) else {
+        return 0;
+    };
+    let bonus = state.site_modifiers.damage_bonus(geometry::occupied_squares(unit));
+    if bonus != 0 && state.unit_ignores_site_abilities(unit) { 0 } else { i16::from(bonus) }
+}
+
+/// Returns `true` if `Mortal Soil` prevented the site damage.
+pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8) -> bool {
+    let square = bit(sq);
+    if let Some(aura_idx) = state.auras.iter().position(|aura| {
+        aura.card.terrain_rule() == Some(TerrainRule::BanishDeadMinionToPreventSiteDamage)
+            && aura.sq_mask & square != 0
+            && !crate::ecs::forms::aura_is_silenced(state, aura)
+    }) {
+        let controller = crate::ecs::forms::aura_controller(state, &state.auras[aura_idx]);
+        let source = state.auras[aura_idx].card;
+        if crate::catalog::site_triggers::prevent_with_dead_minion(state, source, controller) {
+            return true;
+        }
+        let _ = dispel_aura(state, aura_idx);
+    }
+
+    if state.sites[usize::from(sq)].is_some_and(|site| {
+        matches!(
+            site.card.site_modifier(),
+            Some(crate::sites::rules::SiteModifier::ThresholdBonusMana {
+                drawback: crate::sites::rules::SiteDrawback::DestroyWhenDamaged,
+                ..
+            })
+        ) && site_active(state, &site)
+    }) {
+        let mut trace = Vec::new();
+        let owner = state.sites[usize::from(sq)].unwrap().controller;
+        destroy_site::<false>(state, sq, owner, &mut trace);
+    }
+    false
+}
+
+pub(crate) fn on_site_destroyed<const TRACE: bool>(
+    state: &mut GameState,
+    destroyed_card: CardId,
+    acting_player: PlayerId,
+    trace: &mut Vec<TraceHit>,
+) {
+    if destroyed_card.site_modifier() != Some(crate::sites::rules::SiteModifier::DestroyAllOnDeath) {
+        return;
+    }
+    for sq in 0..NUM_SQUARES {
+        if let Some(site) = state.sites[sq]
+            && !site.replaceable_rubble()
+            && !site.card.immutable_site()
+        {
+            if let Some((card, owner)) =
+                take_site_as_rubble::<TRACE>(state, sq as u8, acting_player, false, trace)
+            {
+                state.put_in_cemetery(owner, card);
+            }
+        }
+    }
+    for index in 0..state.units.len() {
+        let unit = &state.units[index];
+        if !unit.is_avatar && !state.unit_ignores_site_abilities(unit) {
+            state.units[index].request_destruction();
+        }
+    }
+    for idx in (0..state.artifacts.len()).rev() {
+        let _ = remove_artifact_at(
+            state,
+            idx,
+            ArtifactDestination::Cemetery,
+            ArtifactOrder::KeepOrder,
+        );
+    }
+    for idx in (0..state.auras.len()).rev() {
+        let _ = dispel_aura(state, idx);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Minion Casting, Entry, and Site/Aura Triggers
+// ---------------------------------------------------------------------------
+
+pub(crate) fn grants_stealthed_cast(state: &GameState, site: &Site, player: PlayerId) -> bool {
+    if site.controller == player || site.is_rubble {
+        return false;
+    }
+    let Some(crate::sites::rules::SiteModifier::ThresholdBonusMana {
+        element,
+        drawback: crate::sites::rules::SiteDrawback::OpponentMayCastStealthedHere,
+        ..
+    }) = site.card.site_modifier() else {
+        return false;
+    };
+    site_active(state, site) && state.thresholds_of(site.controller).requires(element)
+}
+
+pub(crate) fn site_cast_locations(state: &GameState, player: PlayerId, card: CardId) -> u32 {
+    if card.def().card_type != CardType::Minion {
+        return 0;
+    }
+    let mut mask = 0u32;
+    let spore = state.site_modifiers.max_cast_power[usize::from(player)]
+        .is_some_and(|limit| i16::from(card.def().attack.unwrap_or(0)) <= i16::from(limit));
+    let is_spirit = crate::generated_cards::MINION_TYPES[card.0 as usize] & SPIRIT_MINION_TYPE != 0;
+
+    for site in state.sites.iter().flatten() {
+        if site.is_rubble {
+            continue;
+        }
+        if spore {
+            mask |= bit(site.sq);
+        }
+        if grants_stealthed_cast(state, site, player) {
+            mask |= bit(site.sq);
+        }
+    }
+    if is_spirit {
+        for aura in &state.auras {
+            if aura.card.terrain_rule() == Some(TerrainRule::SummonSpiritWithChargeAndReturn)
+                && !crate::ecs::forms::aura_is_silenced(state, aura)
+                && crate::ecs::forms::aura_controller(state, aura) == player
+            {
+                let mut m = aura.sq_mask;
+                while m != 0 {
+                    let sq = m.trailing_zeros() as usize;
+                    m &= m - 1;
+                    if state.sites[sq].is_some_and(|s| !s.is_rubble) {
+                        mask |= bit(sq as u8);
+                    }
+                }
+            }
+        }
+    }
+    mask
+}
+
+pub(crate) fn on_minion_entered_site(
+    state: &mut GameState,
+    unit_id: u16,
+    sq: u8,
+    was_summoned: bool,
+) -> bool {
+    let Some(u_idx) = state.unit_index(unit_id) else {
+        return false;
+    };
+    if state.units[u_idx].is_avatar {
+        return false;
+    }
+    let square = bit(sq);
+    let mut changed = false;
+
+    if let Some(site) = state.sites[usize::from(sq)].filter(|s| site_active(state, s))
+        && !state.unit_ignores_site_abilities(&state.units[u_idx])
+    {
+        match site.card.site_modifier() {
+            Some(crate::sites::rules::SiteModifier::FirstEntryStealth)
+                if state.site_modifiers.dark_alley_used & square == 0 =>
+            {
+                state.site_modifiers.dark_alley_used |= square;
+                state.units[u_idx].stealth = true;
+                changed = true;
+            }
+            Some(crate::sites::rules::SiteModifier::KillEntryAndBounceAsRubble) => {
+                state.units[u_idx].request_destruction();
+                let mut trace = Vec::new();
+                if let Some((card, owner)) =
+                    take_site_as_rubble::<false>(state, sq, site.controller, false, &mut trace)
+                {
+                    state.players[usize::from(owner)].hand.push(card);
+                }
+                return true;
+            }
+            _ => {}
+        }
+    }
+
+    // Evil Presence: When you summon a Spirit here, give it Charge and return Evil Presence to hand.
+    if was_summoned
+        && let Some(u_idx) = state.unit_index(unit_id)
+        && state.belongs_to(&state.units[u_idx], SPIRIT_MINION_TYPE)
+    {
+        let ctrl = state.units[u_idx].controller;
+        if let Some(aura_idx) = state.auras.iter().position(|aura| {
+            aura.card.terrain_rule() == Some(TerrainRule::SummonSpiritWithChargeAndReturn)
+                && aura.sq_mask & square != 0
+                && !crate::ecs::forms::aura_is_silenced(state, aura)
+                && crate::ecs::forms::aura_controller(state, aura) == ctrl
+        }) {
+            state.units[u_idx].extra_keywords.0 |= Keywords::CHARGE;
+            crate::ecs::lifecycle::return_aura_to_hand(state, aura_idx);
+        }
+    }
+
+    // Mariner's Curse: Whenever a minion enters an affected water site, submerge it and return to hand.
+    if state.sites[usize::from(sq)].is_some()
+        && state.terrain_masks().water & square != 0
+        && let Some(u_idx) = state.unit_index(unit_id)
+        && state.units[u_idx].region != Region::Underwater
+        && let Some(aura_idx) = state.auras.iter().position(|aura| {
+            aura.card.terrain_rule() == Some(TerrainRule::SubmergeOnWaterEntryAndReturn)
+                && aura.sq_mask & square != 0
+                && !crate::ecs::forms::aura_is_silenced(state, aura)
+        })
+    {
+        let actor = crate::ecs::forms::aura_controller(state, &state.auras[aura_idx]);
+        crate::ecs::lifecycle::return_aura_to_hand(state, aura_idx);
+        crate::movement::subsurface::submerge_on_entry(state, actor, unit_id);
+        changed = true;
+    }
+
+    // Rest in Peace: Whenever a Spirit or Undead minion occupies affected land sites, burrow it.
+    rest_in_peace_burrow(state);
+    changed
+}
+
+pub(crate) fn rest_in_peace_burrow(state: &mut GameState) {
+    for index in 0..state.auras.len() {
+        let aura = state.auras[index];
+        if aura.card.terrain_rule() != Some(TerrainRule::BurrowSpiritOrUndeadOnLand)
+            || crate::ecs::forms::aura_is_silenced(state, &aura)
+        {
+            continue;
+        }
+        let affected_land = aura.sq_mask & state.terrain_masks().land;
+        let actor = crate::ecs::forms::aura_controller(state, &aura);
+        for index in 0..state.units.len() {
+            let unit = &state.units[index];
+            if unit.region == Region::Surface
+                && geometry::occupied_squares(unit) & affected_land != 0
+                && state.belongs_to(unit, SPIRIT_MINION_TYPE | UNDEAD_MINION_TYPE)
+            {
+                crate::movement::subsurface::burrow_unit(state, actor, index);
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Movement, Targeting, Draw, Cemetery, and Site-Play Guards
+// ---------------------------------------------------------------------------
+
+pub(crate) fn garden_of_eden_blocks_spell_draw(state: &GameState, player: PlayerId) -> bool {
+    let drawn = state.site_modifiers.spells_drawn_this_turn[usize::from(player)];
+    state.sites.iter().flatten().any(|site|matches!(site.card.terrain_rule(), Some(TerrainRule::SpellDrawLimit(n)) if drawn>=u16::from(n) && site_active(state,site)))
+}
+
+pub(crate) fn salt_the_earth_blocks_site_play(state: &GameState, sq: u8) -> bool {
+    active_aura_at(state, sq, TerrainRule::DestroyAndBlockSitePlay)
+}
+
+pub(crate) fn varmint_warrens_protects(
+    state: &GameState,
+    target: &Unit,
+    source_player: PlayerId,
+) -> bool {
+    !target.is_avatar
+        && target.controller != source_player
+        && state.belongs_to(target, BEAST_MINION_TYPE)
+        && unit_on_active_site(state, target, TerrainRule::ShieldBeastsFromEnemyTargets)
+}
+
+/// Sites restrict transitions at their locations, not travel within one region.
+pub(crate) fn blocked_water_transitions(state: &GameState, unit: &Unit) -> u32 {
+    if unit.is_avatar {
+        return 0;
+    }
+    let affected = state.sites.iter().flatten()
+        .filter(|site| site.card.site_modifier()
+            == Some(crate::sites::rules::SiteModifier::BlockNearbySubmergeToggle)
+            && site_active(state, site))
+        .fold(0, |mask, site| mask | nearby_mask(site.sq, state.edges_connected()));
+    if affected != 0 && state.unit_ignores_site_abilities(unit) { 0 } else { affected }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AuraEndTiming {
+    ControllerTurn,
+    EveryTurn,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AuraEndEffect {
+    KillWeakest,
+    KillStrongest,
+    DamageThenMove(AuraDamage, AuraMove),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AuraDamage {
+    UnitsHere(i16),
+    SurfaceMinions { here: i16, elsewhere: i16 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AuraMove {
+    WestOrDispel,
+    UnvisitedAdjacentOrDispel,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct AuraEndTrigger {
+    pub(crate) timing: AuraEndTiming,
+    pub(crate) effect: AuraEndEffect,
+}
+
+pub(crate) fn single_square_aura_allowed(
+    state: &GameState,
+    card: CardId,
+    anchor_sq: u8,
+    origin: Option<crate::grid::Loc>,
+) -> bool {
+    use crate::cards::Rarity;
+    use crate::sites::rules::SingleSitePlacement::*;
+    let Some(&site) = state.sites.get(usize::from(anchor_sq)) else { return false };
+    let Some(placement) = card.single_site_placement() else { return false };
+    match placement {
+        EliteOrUniqueSite => site.is_some_and(|s| s.has_rarity(Rarity::Elite) || s.has_rarity(Rarity::Unique)),
+        OrdinaryOrExceptionalSite => site.is_some_and(|s| s.has_rarity(Rarity::Ordinary) || s.has_rarity(Rarity::Exceptional)),
+        EmptyVoid => site.is_none(),
+        NearbySite => site.is_some() && origin.is_some_and(|from| {
+            nearby_mask(from.sq, state.edges_connected()) & bit(anchor_sq) != 0
+        }),
+        AnySite => site.is_some(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Aura End-of-Turn Triggers
+// ---------------------------------------------------------------------------
+
+pub(crate) fn ranked_victims(state: &GameState, aura_id: u16) -> smallvec::SmallVec<[u16; 4]> {
+    let mut tied = smallvec::SmallVec::new();
+    let Some(aura) = state.auras.iter().find(|a| a.id == aura_id) else { return tied };
+    let weakest = matches!(aura.card.site_aura_end_trigger().map(|t| t.effect), Some(AuraEndEffect::KillWeakest));
+    let mut best = None;
+    for unit in &state.units {
+        if unit.is_avatar || !unit.is_alive() || !geometry::locations(state, unit).any(|at| {
+            at.region != Region::Void && aura.sq_mask & bit(at.sq) != 0
+                && state.sites[usize::from(at.sq)].is_some()
+        }) {
+            continue;
+        }
+        let power = state.unit_power(unit);
+        if best.is_none_or(|prior| if weakest { power < prior } else { power > prior }) {
+            best = Some(power);
+            tied.clear();
+        }
+        if best == Some(power) {
+            tied.push(unit.id);
+        }
+    }
+    tied
+}
+
+pub(crate) fn destroy_victim(state: &mut GameState, aura_id: u16, unit_id: u16) -> AuraFollowUp {
+    let index = state.unit_index(unit_id).expect("validated aura victim");
+    state.units[index].request_destruction();
+    AuraFollowUp::CheckDeath { aura_id, unit_id }
+}
+
+/// Return the next instruction to run after any damage or death processing.
+pub(crate) fn resolve_aura_end_of_turn<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    aura: Aura,
+    active_player: PlayerId,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) -> Option<AuraFollowUp> {
+    let controller = crate::ecs::forms::aura_controller(state, &aura);
+    let silenced = crate::ecs::forms::aura_is_silenced(state, &aura);
+    if silenced {
+        return None;
+    }
+    let Some(trigger) = aura.card.site_aura_end_trigger() else {
+        return None;
+    };
+    if trigger.timing == AuraEndTiming::ControllerTurn && controller != active_player {
+        return None;
+    }
+    if TRACE {
+        trace.push(TraceHit {
+            card: aura.card,
+            controller,
+            hook_kind: HookKind::EndOfTurn,
+        });
+    }
+    match trigger.effect {
+        AuraEndEffect::KillWeakest | AuraEndEffect::KillStrongest => {
+            match ranked_victims(state, aura.id).as_slice() {
+                [] => {
+                    crate::turn::aura::remove(state, aura.id);
+                    None
+                }
+                &[unit_id] => Some(destroy_victim(state, aura.id, unit_id)),
+                _ => Some(AuraFollowUp::ChooseVictim(aura.id)),
+            }
+        }
+        AuraEndEffect::DamageThenMove(damage, movement) => {
+            let hits: Vec<_> = state
+                .units
+                .iter()
+                .filter_map(|unit| {
+                    let amount = match damage {
+                        AuraDamage::UnitsHere(amount)
+                            if geometry::shares_aura_location(state, unit, aura.sq_mask) => amount,
+                        AuraDamage::SurfaceMinions { here, elsewhere } if !unit.is_avatar => {
+                            let surface = geometry::locations(state, unit)
+                                .filter(|at| at.region == Region::Surface)
+                                .fold(0, |mask, at| mask | bit(at.sq));
+                            if surface == 0 { return None; }
+                            if surface & aura.sq_mask != 0 { here } else { elsewhere }
+                        }
+                        _ => return None,
+                    };
+                    Some((unit.id, amount))
+                })
+                .collect();
+            if !hits.is_empty() {
+                let at = geometry::aura_location(state, aura.sq_mask.trailing_zeros() as u8);
+                let ctx = EffectCtx {
+                    source_card: aura.card,
+                    source_unit: aura.animation.map(|_| aura.id),
+                    controller,
+                    sq: at.sq,
+                    region: at.region,
+                    target_unit: None,
+                    target_sq: None,
+                };
+                crate::damage::scripted::start_effect::<TRACE, R>(
+                    state, ctx, hits, crate::damage::scripted::Return::Settlement, registry, trace,
+                );
+            }
+            match movement {
+                AuraMove::WestOrDispel => Some(AuraFollowUp::West(aura.id)),
+                AuraMove::UnvisitedAdjacentOrDispel => Some(AuraFollowUp::Unvisited(aura.id, controller)),
+            }
+        }
+    }
+}
+
+impl SiteModifiers {
+    pub(crate) fn record_aura_shift(&mut self, aura: &Aura, to: u32) {
+        if !matches!(
+            aura.card.site_aura_end_trigger().map(|t| t.effect),
+            Some(AuraEndEffect::DamageThenMove(
+                _,
+                AuraMove::UnvisitedAdjacentOrDispel
+            ))
+        ) {
+            return;
+        }
+        let visited = aura.sq_mask | to;
+        if let Some((_, mask)) = self.aura_visited.iter_mut().find(|(id, _)| *id == aura.id) {
+            *mask |= visited;
+        } else {
+            self.aura_visited.push((aura.id, visited));
+        }
+    }
+}
+
+pub(crate) fn unvisited_steps(
+    state: &GameState,
+    id: u16,
+) -> smallvec::SmallVec<[crate::grid::Loc; 4]> {
+    let Some(aura) = state.auras.iter().find(|a| a.id == id) else {
+        return smallvec::SmallVec::new();
+    };
+    let visited = state
+        .site_modifiers
+        .aura_visited
+        .iter()
+        .find(|(source, _)| *source == id)
+        .map_or(0, |(_, mask)| *mask);
+    let terrain = state.terrain_masks();
+    let sq = aura.sq_mask.trailing_zeros() as u8;
+    let region = if terrain.void & aura.sq_mask != 0 {
+        Region::Void
+    } else {
+        Region::Surface
+    };
+    let candidates = adjacent_mask(sq, terrain.wrap) & terrain.locations(region) & !visited;
+    if aura.animation.is_some() {
+        return crate::turn::aura::steps(state, id)
+            .into_iter()
+            .filter(|at| at.region == region && candidates & bit(at.sq) != 0)
+            .collect();
+    }
+    geometry::squares(candidates)
+        .map(|sq| crate::grid::Loc { sq, region })
+        .collect()
+}
+
+// ---------------------------------------------------------------------------
+// Activated Site and Aura Abilities
+// ---------------------------------------------------------------------------
+
+fn check_site_activation(
+    state: &GameState,
+    player: PlayerId,
+    site: &Site,
+    act: crate::sites::rules::SiteActivation,
+) -> Result<(), &'static str> {
+    if act.requires_control && site.controller != player {
+        return Err("site activation requires control");
+    }
+    if act.once_per_turn && state.site_modifiers.site_ability_used_turn & bit(site.sq) != 0 {
+        return Err("site activation already used this turn");
+    }
+    let th = state.thresholds_of(player);
+    if th.fire < act.fire_threshold || th.air < act.air_threshold {
+        return Err("site activation threshold not met");
+    }
+    if state.available_mana(player) < u16::from(act.mana_cost) {
+        return Err("not enough mana for site activation");
+    }
+    Ok(())
+}
+
+fn commit_site_activation(
+    state: &mut GameState,
+    player: PlayerId,
+    sq: u8,
+    act: crate::sites::rules::SiteActivation,
+) {
+    if act.mana_cost > 0 {
+        let paid = state.pay_mana(player, act.mana_cost);
+        debug_assert!(paid, "validated mana cost");
+    }
+    if act.once_per_turn {
+        state.site_modifiers.site_ability_used_turn |= bit(sq);
+    }
+}
+
+pub(crate) fn offer_aura_abilities(state: &GameState, player: PlayerId, out: &mut Vec<Action>) {
+    // Homecoming: Minions here have "Tap -> Gain (1)."
+    for u in &state.units {
+        if u.is_avatar
+            || u.controller != player
+            || u.tapped
+            || u.is_disabled()
+        {
+            continue;
+        }
+        if tap_income(state, u).is_some() {
+            out.push(Action::ActivateAbility { source_id: u.id, ability: Activation::TapForMana });
+        }
+    }
+}
+
+pub(crate) fn tap_for_income(
+    state: &mut GameState,
+    player: PlayerId,
+    source_id: u16,
+) -> Result<(), &'static str> {
+    let idx = state.unit_index(source_id).ok_or("missing unit")?;
+    let u = &state.units[idx];
+    if u.is_avatar || u.controller != player || u.tapped || u.is_disabled() {
+        return Err("cannot tap for mana");
+    }
+    let amount = tap_income(state, u).ok_or("no mana ability")?;
+    state.units[idx].tapped = true;
+    state.gain_mana(player, amount);
+    Ok(())
+}
+
+pub(crate) fn visit_targets(
+    state: &GameState, player: PlayerId, site: &Site, act: crate::sites::rules::SiteActivation,
+    mut emit: impl FnMut(SiteTarget),
+) -> Result<(), &'static str> {
+    check_site_activation(state, player, site, act)?;
+    let sq = site.sq;
+    match act.effect {
+        crate::sites::rules::SiteActivationEffect::AddTemporaryAffinity => {
+            for element in Element::ALL {
+                emit(SiteTarget::Element(element));
+            }
+        }
+        crate::sites::rules::SiteActivationEffect::DestroyAndDamageNearby { .. } => {
+            emit(SiteTarget::None);
+        }
+        crate::sites::rules::SiteActivationEffect::SacrificeMinionHereForMana { .. } => {
+            for u in &state.units {
+                if !u.is_avatar
+                    && u.controller == player
+                    && u.region != Region::Void
+                    && !state.unit_ignores_site_abilities(u)
+                    && geometry::occupied_squares(u) & bit(sq) != 0
+                {
+                    emit(SiteTarget::Offering(u.id));
+                }
+            }
+        }
+        crate::sites::rules::SiteActivationEffect::DamageEnemyHereAndHeal { .. } => {
+            for u in &state.units {
+                if u.controller != player
+                    && u.region != Region::Void
+                    && geometry::occupied_squares(u) & bit(sq) != 0
+                    && !u.stealth
+                    && !u.protected_from_card(site.card)
+                    && !state.unit_ignores_site_abilities(u)
+                    && !state.unit_protected_from_non_unit(u)
+                    && !varmint_warrens_protects(state, u, player)
+                {
+                    emit(SiteTarget::Unit(u.id));
+                }
+            }
+        }
+        crate::sites::rules::SiteActivationEffect::SwapWithUnoccupiedBackRowSite => {
+            if !crate::movement::site::site_can_move(state, site) {
+                return Ok(());
+            }
+            for other in state.sites.iter().flatten() {
+                if other.sq != sq
+                    && in_back_row(other.sq, player)
+                    && crate::catalog::sites_auras::site_is_empty(state, other.sq)
+                    && crate::movement::site::site_can_move(state, other)
+                    && crate::movement::site::swap_preserves_void(state, sq, other.sq)
+                {
+                    emit(SiteTarget::Site(other.sq));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn resolve_site_activation_with<const TRACE: bool>(
+    state: &mut GameState,
+    player: PlayerId,
+    site: Site,
+    act: crate::sites::rules::SiteActivation,
+    target: SiteTarget,
+    registry: &impl ScriptRegistry,
+    trace: &mut Vec<TraceHit>,
+) -> Result<(), &'static str> {
+    use crate::sites::rules::SiteActivationEffect::*;
+    let mut legal = false;
+    visit_targets(state, player, &site, act, |choice| legal |= choice == target)?;
+    if !legal { return Err("illegal site target"); }
+    let sq = site.sq;
+    match (act.effect, target) {
+        (AddTemporaryAffinity, SiteTarget::Element(element)) => {
+            commit_site_activation(state, player, sq, act);
+            let mut gain = Thresholds::default();
+            element.add_affinity(&mut gain);
+            state.sites[usize::from(sq)]
+                .as_mut()
+                .unwrap()
+                .temporary_affinity
+                .add(gain);
+        }
+        (DestroyAndDamageNearby { damage }, SiteTarget::None) => {
+            commit_site_activation(state, player, sq, act);
+            let near = nearby_mask(sq, state.edges_connected());
+            let (card, owner) = take_site_as_rubble::<TRACE>(state, sq, player, true, trace)
+                .ok_or("missing site to sacrifice")?;
+            let hits: Vec<(u16, i16)> = state
+                .units
+                .iter()
+                .filter(|u| u.region != Region::Void && geometry::occupied_squares(u) & near != 0)
+                .map(|u| (u.id, damage))
+                .collect();
+            let ctx = crate::effects::EffectCtx {
+                source_card: site.card,
+                source_unit: None,
+                controller: player,
+                sq,
+                region: Region::Surface,
+                target_unit: None,
+                target_sq: None,
+            };
+            let after = crate::damage::scripted::Return::SiteActivation { card, owner };
+            crate::damage::scripted::start_effect::<TRACE, _>(state, ctx, hits, after, registry, trace);
+            return Ok(());
+        }
+        (SacrificeMinionHereForMana { mana }, SiteTarget::Offering(uid)) => {
+            let idx = state.unit_index(uid).ok_or("missing minion")?;
+            commit_site_activation(state, player, sq, act);
+            state.units[idx].request_sacrifice();
+            gain_site_mana(state, &site, player, mana);
+        }
+        (DamageEnemyHereAndHeal { damage, life }, SiteTarget::Unit(uid)) => {
+            let index = state.unit_index(uid).ok_or("missing target")?;
+            commit_site_activation(state, player, sq, act);
+            if !crate::effects::unit_ward_blocks(&mut state.units[index], player) {
+                let ctx = crate::effects::EffectCtx {
+                    source_card: site.card,
+                    source_unit: None,
+                    controller: player,
+                    sq,
+                    region: Region::Surface,
+                    target_unit: Some(uid),
+                    target_sq: None,
+                };
+                let after = crate::damage::scripted::Return::HealOnDamage {
+                    player, target: uid, minimum: damage, heal: life,
+                };
+                crate::damage::scripted::start_effect::<TRACE, _>(
+                    state, ctx, [(uid, damage)], after, registry, trace,
+                );
+                return Ok(());
+            }
+        }
+        (SwapWithUnoccupiedBackRowSite, SiteTarget::Site(dest)) => {
+            let other = state.sites[usize::from(dest)].ok_or("target is void")?;
+            commit_site_activation(state, player, sq, act);
+            crate::movement::site::swap_sites::<TRACE>(state, site, other, player, trace);
+        }
+        _ => unreachable!("site target generated for a different effect"),
+    }
+    crate::engine::check_state_based_with::<TRACE, _>(state, registry, trace);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cards::card_by_name;
+    use crate::engine::{DeckSpec, create_game_with_first};
+    use crate::sites::rules::{SiteActivation, SiteActivationEffect};
+
+    fn test_state() -> GameState {
+        let deck = |avatar: &str| DeckSpec {
+            collection: Vec::new(),
+            avatar: card_by_name(avatar).unwrap(),
+            spellbook: Vec::new(),
+            atlas: Vec::new(),
+        };
+        let mut state =
+            create_game_with_first([deck("Avatar of Earth"), deck("Avatar of Air")], 11, 0);
+        state.phase = crate::state::Phase::Main;
+        state.active_player = 0;
+        state.sites[7] = Some(Site::played(card_by_name("Valley").unwrap(), 0, 7));
+        state.players[0].mana_gained = 5;
+        state
+    }
+
+    #[test]
+    fn simultaneous_hits_reserve_one_card_each_and_refresh_payment_indices() {
+        use crate::catalog::site_triggers::prevent_with_dead_minion;
+        use crate::engine::{Action, CemeteryCard};
+
+        let mut state = test_state();
+        let card = |name| card_by_name(name).unwrap();
+        let source = card("Mortal Soil");
+        state.players[0].cemetery.extend(["Bosk Troll", "Zap!", "Foot Soldier", "Vile Imp"].map(card));
+        let pick = |index| Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner: 0, index }) };
+        for _ in 0..3 {
+            assert!(prevent_with_dead_minion(&mut state, source, 0));
+        }
+        assert!(!prevent_with_dead_minion(&mut state, source, 0));
+        assert_eq!(state.actions(0), [pick(0), pick(2), pick(3)]);
+        assert_eq!(state.pending_choice_source(0, pick(2)), Some(source));
+        state.apply(0, pick(0)).unwrap();
+        assert_eq!(state.actions(0), [pick(1), pick(2)]);
+        assert!(state.apply(0, pick(3)).is_err());
+        state.apply(0, pick(2)).unwrap();
+        assert_eq!(state.players[0].cemetery.as_slice(), [card("Zap!")]);
+        assert_eq!(state.players[0].banished, ["Bosk Troll", "Vile Imp", "Foot Soldier"].map(card));
+        assert!(!state.has_pending_response());
+    }
+
+    #[test]
+    fn site_activation_validates_before_paying_or_recording_usage() {
+        let mut state = test_state();
+        let site = state.sites[7].unwrap();
+        let act = SiteActivation {
+            requires_control: true,
+            once_per_turn: true,
+            mana_cost: 2,
+            fire_threshold: 0,
+            air_threshold: 0,
+            effect: SiteActivationEffect::AddTemporaryAffinity,
+        };
+        let mut trace = Vec::new();
+        // Invalid element must neither spend mana nor mark once_per_turn.
+        assert!(
+            resolve_site_activation_with::<false>(
+                &mut state, 0, site, act, SiteTarget::None, &*crate::RULES, &mut trace
+            )
+            .is_err()
+        );
+        assert_eq!(state.available_mana(0), 6);
+        assert_eq!(state.site_modifiers.site_ability_used_turn & bit(7), 0);
+        // Valid activation pays mana AND records usage even for AddTemporaryAffinity.
+        assert!(
+            resolve_site_activation_with::<false>(
+                &mut state, 0, site, act, SiteTarget::Element(Element::Air), &*crate::RULES, &mut trace
+            )
+            .is_ok()
+        );
+        assert_eq!(state.available_mana(0), 4);
+        assert_ne!(state.site_modifiers.site_ability_used_turn & bit(7), 0);
+        assert_eq!(state.sites[7].unwrap().temporary_affinity.air, 1);
+        // Second activation rejected because once_per_turn is honoured.
+        assert!(
+            resolve_site_activation_with::<false>(
+                &mut state, 0, site, act, SiteTarget::Element(Element::Earth), &*crate::RULES, &mut trace
+            )
+            .is_err()
+        );
+        assert_eq!(state.available_mana(0), 4);
+    }
+
+    #[test]
+    fn site_activation_honours_mana_cost_control_thresholds_and_varied_amounts() {
+        let mut state = test_state();
+        let site = state.sites[7].unwrap();
+        let enemy_id = crate::effects::summon_token(
+            &mut state,
+            card_by_name("Ogre Goons").unwrap(),
+            1,
+            7,
+            Region::Surface,
+        )
+        .expect("spawn enemy minion");
+        let index = state.unit_index(enemy_id).unwrap();
+        state.units[index].power_mod = 10;
+        state.players[0].mana_gained = 0;
+        let act = SiteActivation {
+            requires_control: true,
+            once_per_turn: false,
+            mana_cost: 2,
+            fire_threshold: 0,
+            air_threshold: 0,
+            effect: SiteActivationEffect::DamageEnemyHereAndHeal { damage: 4, life: 6 },
+        };
+        let mut trace = Vec::new();
+        // Insufficient mana rejected for non-affinity effect.
+        assert!(
+            resolve_site_activation_with::<false>(
+                &mut state,
+                0,
+                site,
+                act,
+                SiteTarget::Unit(enemy_id),
+                &*crate::RULES, &mut trace
+            )
+            .is_err()
+        );
+        // With mana, varied damage/life apply AND once_per_turn=false allows repeat.
+        state.players[0].mana_gained = 3;
+        state.avatar_of_mut(0).unwrap().life = 5;
+        let life_before = state.avatar_of(0).unwrap().life;
+        assert!(
+            resolve_site_activation_with::<false>(
+                &mut state,
+                0,
+                site,
+                act,
+                SiteTarget::Unit(enemy_id),
+                &*crate::RULES, &mut trace
+            )
+            .is_ok()
+        );
+        assert_eq!(state.available_mana(0), 2);
+        assert_eq!(state.avatar_of(0).unwrap().life, life_before + 6);
+        assert_eq!(state.units[state.unit_index(enemy_id).unwrap()].damage, 4);
+        assert_eq!(state.site_modifiers.site_ability_used_turn & bit(7), 0);
+        // Second call succeeds because once_per_turn is false.
+        assert!(
+            resolve_site_activation_with::<false>(
+                &mut state,
+                0,
+                site,
+                act,
+                SiteTarget::Unit(enemy_id),
+                &*crate::RULES, &mut trace
+            )
+            .is_ok()
+        );
+        assert_eq!(state.available_mana(0), 0);
+        assert_eq!(state.avatar_of(0).unwrap().life, life_before + 12);
+        // requires_control=true rejects opponent; requires_control=false allows opponent.
+        state.players[1].mana_gained = 2;
+        assert!(
+            resolve_site_activation_with::<false>(
+                &mut state,
+                1,
+                site,
+                act,
+                SiteTarget::Unit(enemy_id),
+                &*crate::RULES, &mut trace
+            )
+            .is_err()
+        );
+        let shared = SiteActivation {
+            requires_control: false,
+            once_per_turn: true,
+            mana_cost: 0,
+            fire_threshold: 1,
+            air_threshold: 0,
+            effect: SiteActivationEffect::DestroyAndDamageNearby { damage: 2 },
+        };
+        // Missing fire_threshold fails without marking used or destroying site.
+        assert!(
+            resolve_site_activation_with::<false>(
+                &mut state, 1, site, shared, SiteTarget::None, &*crate::RULES, &mut trace
+            )
+            .is_err()
+        );
+        assert!(state.sites[7].is_some());
+        assert_eq!(state.site_modifiers.site_ability_used_turn & bit(7), 0);
+    }
+
+    #[test]
+    fn egg_varied_positive_and_negative_life_deltas() {
+        let mut state = test_state();
+        let artifact = crate::state::Artifact {
+            id: state.alloc_id(),
+            card: card_by_name("Angel's Egg").unwrap(),
+            owner: 0,
+            controller: 0,
+            sq: 7,
+            region: Region::Surface,
+            carried_by: None,
+            tapped: false,
+            facing: 0,
+        };
+        state.avatar_of_mut(0).unwrap().life = 15;
+        let life0 = state.avatar_of(0).unwrap().life;
+        crate::artifact_life::Egg { life_delta: 3 }.resolve(&mut state, artifact);
+        assert_eq!(state.avatar_of(0).unwrap().life, life0 + 3);
+        crate::artifact_life::Egg { life_delta: -2 }.resolve(&mut state, artifact);
+        assert_eq!(state.avatar_of(0).unwrap().life, life0 + 1);
+    }
+
+    #[test]
+    fn site_modifier_genesis_exposes_damage_bonus_and_max_power() {
+        let mut state = test_state();
+        let unit_id = crate::effects::summon_token(
+            &mut state,
+            card_by_name("Ogre Goons").unwrap(),
+            1,
+            7,
+            Region::Surface,
+        )
+        .expect("spawn unit");
+        // Verify MarkNearbyDamageBonusThisTurn uses exposed bonus (not hardcoded 1).
+        let site = Site::played(card_by_name("Valley").unwrap(), 0, 7);
+        state.site_modifiers.grant(site, 0, bit(7), AreaEffect::DamageThisTurn(3));
+        state.site_modifiers.grant(site, 1, bit(8), AreaEffect::DamageThisTurn(5));
+        assert_eq!(state.site_modifiers.damage_bonus(bit(7) | bit(8)), 5);
+        assert_eq!(smoldering_hollow_bonus(&state, unit_id), 3);
+        state.site_modifiers.expire_end();
+        assert_eq!(smoldering_hollow_bonus(&state, unit_id), 0);
+        // Verify AllowLowPowerCastAnySiteThisTurn uses exposed max_power (not hardcoded 2).
+        state.sites[8] = Some(Site::played(card_by_name("Valley").unwrap(), 1, 8));
+        state.site_modifiers.max_cast_power[0] = Some(1);
+        let p1 = card_by_name("Foot Soldier").unwrap();
+        let p2 = card_by_name("Ogre Goons").unwrap();
+        assert!(p1.def().attack.unwrap_or(0) <= 1);
+        assert!(p2.def().attack.unwrap_or(0) > 1);
+        assert_ne!(site_cast_locations(&state, 0, p1) & bit(8), 0);
+        assert_eq!(site_cast_locations(&state, 0, p2) & bit(8), 0);
+        state.site_modifiers.expire_end();
+        assert_eq!(site_cast_locations(&state, 0, p1) & bit(8), 0);
+    }
+
+    #[test]
+    fn overlapping_grants_expire_by_casting_player_and_duration() {
+        let mut grants = SiteModifiers::default();
+        let site = Site::played(card_by_name("Valley").unwrap(), 0, 7);
+        let effect = NearbySiteEffect::SilenceSites;
+        grants.grant(site, 0, bit(7) | bit(8), AreaEffect::UntilNextTurn(effect));
+        grants.grant(site, 1, bit(8), AreaEffect::UntilNextTurn(effect));
+        grants.grant(site, 0, bit(7), AreaEffect::DamageThisTurn(2));
+        grants.expire_end();
+        assert_eq!(grants.damage_bonus(bit(7)), 0);
+        assert_eq!(grants.area_mask(effect), bit(7) | bit(8));
+        grants.expire_start(0);
+        assert_eq!(grants.area_mask(effect), bit(8));
+        grants.expire_start(1);
+        assert!(grants.is_empty());
+    }
+}

@@ -1,0 +1,1029 @@
+use crate::cards::{CardId, CardType, Elements};
+use crate::ecs::geometry;
+use crate::effects::{consume_ward, replace_fire_damage};
+use crate::generated_cards::{DEMON_MINION_TYPE, FAERIE_MINION_TYPE, MINION_TYPES, SPIRIT_MINION_TYPE, UNDEAD_MINION_TYPE};
+use crate::engine::PreparedStrike;
+use crate::grid::{Loc, nearby_mask};
+use crate::state::{GameState, PlayerId, Unit};
+
+#[path = "../generated/damage_prevention.rs"]
+mod printed;
+
+use printed::{PrintedPrevention, UnitDamageFilter};
+
+pub(crate) fn fire_replacement(card: CardId) -> Option<i8> {
+    printed::fire_to_turn_power(card)
+}
+
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+pub(crate) struct UnitSource {
+    id: u16,
+    ranged: bool,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    element: Option<crate::cards::Element>,
+}
+
+impl UnitSource {
+    pub(crate) fn new(id: u16, ranged: bool) -> Self {
+        Self { id, ranged, element: None }
+    }
+
+    pub(crate) fn ability(id: u16, element: Option<crate::cards::Element>) -> Self {
+        Self { id, ranged: false, element }
+    }
+}
+
+struct UnitTraits {
+    power: i16,
+    minion_types: u32,
+    ranged: bool,
+}
+
+impl UnitTraits {
+    fn find(state: &GameState, card: CardId, unit: Option<UnitSource>) -> Self {
+        let ranged = unit.is_some_and(|source| source.ranged);
+        if let Some(index) = unit.and_then(|source| state.unit_index(source.id)) {
+            let unit = &state.units[index];
+            return Self {
+                power: state.unit_power(unit),
+                minion_types: if unit.is_avatar { 0 } else { state.effective_minion_types(unit) },
+                ranged,
+            };
+        }
+        let def = card.def();
+        let power = (i16::from(def.attack.unwrap_or(0)) + i16::from(def.defence.unwrap_or(1))) / 2;
+        Self {
+            power,
+            minion_types: if def.card_type == CardType::Minion { MINION_TYPES[usize::from(card.0)] } else { 0 },
+            ranged,
+        }
+    }
+
+    fn matches(&self, filter: UnitDamageFilter) -> bool {
+        match filter {
+            UnitDamageFilter::Tribes => self.minion_types & (DEMON_MINION_TYPE | SPIRIT_MINION_TYPE | UNDEAD_MINION_TYPE) != 0,
+            UnitDamageFilter::PowerAtLeast(n) => self.power >= n,
+            UnitDamageFilter::RangedStrike => self.ranged,
+        }
+    }
+}
+
+fn active_printed_prevention(unit: &Unit) -> Option<PrintedPrevention> {
+    if unit.silenced || unit.is_disabled() {
+        return None;
+    }
+    printed::printed_prevention(unit.card)
+}
+
+/// Evaluate Lethal at the recipient after replacement and prevention.
+pub(crate) fn is_lethal(state: &GameState, target: &Unit, inherent: bool) -> bool {
+    if target.is_avatar {
+        return false;
+    }
+    let lethal = inherent
+        || state.artifacts.iter().any(|artifact| {
+            printed::grants_lethal_nearby(artifact.card)
+                && !state.artifact_silenced_by_acid_rain(artifact)
+                && geometry::overlaps_area(
+                    state,
+                    target,
+                    Loc {
+                        sq: artifact.sq,
+                        region: artifact.region,
+                    },
+                    nearby_mask(artifact.sq, state.edges_connected()),
+                )
+        });
+    lethal
+        && !state.units.iter().any(|unit| {
+            printed::protects_nearby_from_lethal(unit.card)
+                && !unit.silenced
+                && !unit.is_disabled()
+                && unit.controller == target.controller
+                && geometry::in_proximity(state, unit, target, true)
+        })
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct DamageAmount {
+    incoming: i16,
+    after_active: i16,
+    pub(crate) reduced: i16,
+    immunities: u8,
+    pub(crate) redirected: bool,
+    pub(crate) draw_on_death: bool,
+    pub(crate) lethal: bool,
+}
+
+impl DamageAmount {
+    pub(crate) fn add(&mut self, other: Self) {
+        self.incoming = self.incoming.saturating_add(other.incoming);
+        self.after_active = self.after_active.saturating_add(other.after_active);
+        self.reduced = self.reduced.saturating_add(other.reduced);
+        self.immunities |= other.immunities;
+        self.redirected |= other.redirected;
+        self.draw_on_death |= other.draw_on_death;
+        self.lethal |= other.lethal;
+    }
+}
+
+/// Capacity is bounded by the number of distinct artifacts in the realm.
+/// Only barriers that have absorbed damage take a row, even for multi-hit attacks.
+#[derive(Default)]
+pub(crate) struct DamageGroup {
+    barriers: crate::stackvec::StackVec<(u16, i16), { crate::state::ARTIFACT_CAPACITY }>,
+}
+
+impl DamageGroup {
+    fn absorb(&mut self, id: u16, threshold: i16, amount: i16) {
+        if let Some((_, remaining)) = self.barriers.iter_mut().find(|row| row.0 == id) {
+            *remaining = remaining.saturating_sub(amount);
+        } else {
+            self.barriers.push((id, threshold.saturating_sub(amount)));
+        }
+    }
+
+    pub(crate) fn finish(self, state: &mut GameState) {
+        for &(id, remaining) in self.barriers.iter() {
+            if remaining <= 0 {
+                crate::catalog::equipment_rules::break_damage_barrier(state, id);
+            }
+        }
+    }
+}
+
+pub(crate) fn prepare_unit_contribution(
+    state: &mut GameState,
+    index: usize,
+    source: CardId,
+    amount: i16,
+    unit_source: UnitSource,
+) -> DamageAmount {
+    let mut group = DamageGroup::default();
+    let packet = prepare_strike_in_group(state, index, source, amount, unit_source, &mut group);
+    group.finish(state);
+    packet
+}
+
+pub(crate) fn prepare_effect_contribution(
+    state: &mut GameState,
+    index: usize,
+    source: Option<CardId>,
+    amount: i16,
+    unit_source: Option<UnitSource>,
+) -> DamageAmount {
+    let mut group = DamageGroup::default();
+    let packet = prepare_effect_in_group(state, index, source, amount, unit_source, &mut group);
+    group.finish(state);
+    packet
+}
+
+/// Modify each non-strike packet at its final recipient before combining hits.
+pub(crate) fn prepare_effect_in_group(
+    state: &mut GameState,
+    index: usize,
+    source: Option<crate::cards::CardId>,
+    mut amount: i16,
+    unit_source: Option<UnitSource>,
+    group: &mut DamageGroup,
+) -> DamageAmount {
+    if amount <= 0 {
+        return DamageAmount::default();
+    }
+    let unit = &state.units[index];
+    if source.is_some_and(|card| unit.protected_from_card(card))
+        || (source.is_some_and(|card| card.def().card_type == crate::cards::CardType::Site)
+            && state.unit_ignores_site_abilities(unit))
+    {
+        return DamageAmount::default();
+    }
+    amount = amount.saturating_add(crate::catalog::site_modifiers::smoldering_hollow_bonus(state, unit.id));
+    amount = amount.saturating_mul(crate::catalog::minion_conditions::nonstrike_factor(state, unit));
+    prepare_contribution_from(state, index, source, amount, unit_source, group)
+}
+
+pub(crate) fn prepare_strike_in_group(
+    state: &mut GameState,
+    index: usize,
+    source: CardId,
+    amount: i16,
+    unit_source: UnitSource,
+    group: &mut DamageGroup,
+) -> DamageAmount {
+    prepare_contribution_from(state, index, Some(source), amount, Some(unit_source), group)
+}
+
+/// Apply ongoing prevention after any non-strike modifiers. Keep this private
+/// so callers must choose whether they are resolving a strike or an effect.
+fn prepare_contribution_from(
+    state: &mut GameState,
+    index: usize,
+    source: Option<CardId>,
+    mut amount: i16,
+    unit_source: Option<UnitSource>,
+    group: &mut DamageGroup,
+) -> DamageAmount {
+    if amount <= 0 {
+        return DamageAmount::default();
+    }
+    if amount < 2
+        && let Some(us) = unit_source
+        && let Some(su) = state.unit_index(us.id).map(|i| state.units[i])
+        && crate::catalog::artifacts_avatars::panpipes_active_near(state, &su)
+    {
+        amount = 2;
+    }
+    let target = state.units[index];
+    let source_type = source.map(|card| card.def().card_type);
+    let magic = unit_source.is_none() && source_type == Some(CardType::Magic);
+    let non_unit = unit_source.is_none()
+        && matches!(source_type, Some(CardType::Magic | CardType::Artifact | CardType::Aura | CardType::Site));
+    if non_unit && state.unit_protected_from_non_unit(&target) {
+        return DamageAmount::default();
+    }
+    if crate::catalog::equipment_rules::is_frost_mage_encased(state, target.id) {
+        return DamageAmount::default();
+    }
+    if let Some((id, threshold)) = crate::catalog::equipment_rules::allied_damage_barrier(state, &target) {
+        group.absorb(id, threshold, amount);
+        return DamageAmount::default();
+    }
+    let fire = match unit_source.and_then(|source| source.element) {
+        Some(element) => element == crate::cards::Element::Fire,
+        None => source.is_some_and(|card| card.def().elements.0 & Elements::FIRE != 0),
+    };
+    if fire && replace_fire_damage(&mut state.units[index]) {
+        return DamageAmount::default();
+    }
+    if magic && state.unit_has_magic_protection(&target) {
+        return DamageAmount::default();
+    }
+    let unit_card = source.filter(|card| unit_source.is_some()
+        || matches!(card.def().card_type, CardType::Avatar | CardType::Minion));
+    let mut traits = None;
+    let mut source_matches = |filter| unit_card.is_some_and(|card| {
+        traits.get_or_insert_with(|| UnitTraits::find(state, card, unit_source)).matches(filter)
+    });
+    let mut immunities = 0;
+    for artifact in state.realm.equipment_of(target.id) {
+        let immune = (printed::bearer_immune_with_all_elements(artifact.card)
+            && state.unit_elements(&target).0.count_ones() == 4)
+            || (!target.is_avatar && printed::bearer_immunity_threshold(artifact.card)
+                .is_some_and(|n| source_matches(UnitDamageFilter::PowerAtLeast(n))));
+        if immune && !state.unit_cannot_be_modified(&target) && !state.artifact_silenced_by_acid_rain(artifact) {
+            immunities |= 1 << state.artifact_controller(artifact).unwrap_or(artifact.owner);
+        }
+    }
+    let intrinsic = active_printed_prevention(&target);
+    let immune = match intrinsic {
+        Some(PrintedPrevention::ImmuneToDeserts) => {
+            source.is_some_and(crate::generated_cards::is_desert_site)
+        }
+        Some(PrintedPrevention::ImmuneToFireMagic) => magic && fire,
+        Some(PrintedPrevention::ImmuneToFireDamage) => fire,
+        Some(PrintedPrevention::ImmuneToUnits(filter)) => source_matches(filter),
+        _ => false,
+    };
+    if immune {
+        immunities |= 1 << target.controller;
+    }
+    let intrinsic = match intrinsic {
+        Some(PrintedPrevention::Reduce(amount)) => amount,
+        _ => 0,
+    };
+    let mut reduction = 0;
+    for unit in &state.units {
+        match active_printed_prevention(unit) {
+            Some(PrintedPrevention::NearbyImmuneToMagic)
+                if magic && geometry::in_proximity(state, &target, unit, true) =>
+            {
+                immunities |= 1 << unit.controller;
+            }
+            Some(PrintedPrevention::NearbyAlliesImmuneToUnits { source, faeries_only })
+                if unit.controller == target.controller
+                    && (!faeries_only || (!target.is_avatar && state.effective_minion_types(&target) & FAERIE_MINION_TYPE != 0))
+                    && geometry::in_proximity(state, &target, unit, true)
+                    && source_matches(source) =>
+            {
+                immunities |= 1 << unit.controller;
+            }
+            Some(PrintedPrevention::ReduceNearbyAllied(amount))
+                if unit.controller == target.controller
+                    && geometry::in_proximity(state, &target, unit, true) =>
+            {
+                reduction += amount;
+            }
+            _ => {}
+        }
+    }
+    let per_ally = state.immediate_magic.prevention_per_ally[usize::from(target.controller)];
+    if per_ally > 0 {
+        for unit in &state.units {
+            if unit.id != target.id
+                && unit.controller == target.controller
+                && geometry::in_proximity(state, &target, unit, true)
+            {
+                reduction = reduction.saturating_add(i16::from(per_ally));
+            }
+        }
+    }
+    let remaining_after = |player: PlayerId, amount: i16| {
+        if immunities & (1 << player) != 0 {
+            0
+        } else if player == target.controller {
+            (amount - reduction - intrinsic).max(0)
+        } else {
+            amount
+        }
+    };
+    let after_active = remaining_after(state.active_player, amount);
+    DamageAmount {
+        incoming: amount,
+        after_active,
+        reduced: remaining_after(1 - state.active_player, after_active),
+        immunities,
+        ..DamageAmount::default()
+    }
+}
+
+/// Spend at most one prevention use for a simultaneous batch on this recipient.
+pub(crate) fn prevents_batch(state: &mut GameState, index: usize) -> bool {
+    let unit = &state.units[index];
+    if ready_bearer(state, unit).is_some() {
+        DamagePrevention::Spend(PreventionKind::Bearer).apply(state, index);
+    } else if printed_ready(state, unit) {
+        DamagePrevention::Spend(PreventionKind::Printed).apply(state, index);
+    } else {
+        return consume_ward(&mut state.units[index]);
+    }
+    true
+}
+
+/// Resolve prevention for a synchronous strike with no decision continuation.
+pub(crate) fn prevents_strike(state: &mut GameState, index: usize) -> bool {
+    if prevents_batch(state, index) {
+        return true;
+    }
+    let helmet = returnable_artifacts(state, state.units[index].id).next();
+    if let Some(artifact_id) = helmet {
+        DamagePrevention::ReturnArtifact { artifact_id }.apply(state, index);
+    }
+    helmet.is_some()
+}
+
+/// Separate once-per-turn pools attached to the recipient. Spending a use
+/// remains effective through equipment transfers and form changes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+pub enum PreventionKind {
+    /// Supplied by an ability of the unit.
+    Printed,
+    /// Supplied by equipment carried by the unit.
+    Bearer,
+}
+
+/// Outcomes available when ordering a recipient's damage prevention.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+pub enum DamagePrevention {
+    Spend(PreventionKind),
+    Ward,
+    Reduction,
+    /// Return this physical artifact to its owner's hand.
+    ReturnArtifact { artifact_id: u16 },
+    Immunity,
+}
+
+impl DamagePrevention {
+    const ALL: [Self; 5] = [
+        Self::Spend(PreventionKind::Bearer),
+        Self::Spend(PreventionKind::Printed),
+        Self::Ward,
+        Self::Reduction,
+        Self::Immunity,
+    ];
+
+    fn bit(self) -> u8 {
+        match self {
+            Self::Spend(PreventionKind::Bearer) => 1,
+            Self::Spend(PreventionKind::Printed) => 2,
+            Self::Ward => 4,
+            Self::Reduction => 8,
+            Self::Immunity => 16,
+            Self::ReturnArtifact { .. } => 0,
+        }
+    }
+
+    pub(crate) fn apply(self, state: &mut GameState, index: usize) {
+        let id = state.units[index].id;
+        match self {
+            Self::Spend(kind) => state.realm.spend_prevention(id, kind, state.turn),
+            Self::Ward => state.units[index].ward = false,
+            Self::Reduction | Self::Immunity => {}
+            Self::ReturnArtifact { artifact_id } => {
+                use crate::ecs::lifecycle::{
+                    ArtifactDestination, ArtifactOrder, remove_artifact_at,
+                };
+
+                let slot = state
+                    .artifacts
+                    .iter()
+                    .position(|artifact| artifact.id == artifact_id)
+                    .expect("live prevention equipment");
+                remove_artifact_at(
+                    state,
+                    slot,
+                    ArtifactDestination::Hand,
+                    ArtifactOrder::KeepOrder,
+                )
+                .expect("equipment prevention must return the artifact");
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+pub(crate) struct PreventionChoice {
+    pub(crate) player: PlayerId,
+    pub(crate) unit_id: u16,
+    effects: u8,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "is_zero"))]
+    helmets: u8,
+}
+
+#[cfg(feature = "ecs-replay")]
+fn is_zero(count: &u8) -> bool {
+    *count == 0
+}
+
+impl PreventionChoice {
+    pub(crate) fn effects(self, state: &GameState) -> impl Iterator<Item = DamagePrevention> + '_ {
+        DamagePrevention::ALL
+            .into_iter()
+            .filter(move |effect| {
+                if self.effects & effect.bit() == 0 {
+                    return false;
+                }
+                let Some(index) = state.unit_index(self.unit_id) else { return false };
+                let unit = &state.units[index];
+                match effect {
+                    DamagePrevention::Spend(PreventionKind::Bearer) => ready_bearer(state, unit) == Some(self.player),
+                    DamagePrevention::Spend(PreventionKind::Printed) => unit.controller == self.player && printed_ready(state, unit),
+                    DamagePrevention::Ward => unit.controller == self.player && unit.ward && !unit.is_disabled(),
+                    _ => true,
+                }
+            })
+            .chain(
+                (self.helmets != 0)
+                    .then(|| returnable_artifacts(state, self.unit_id))
+                    .into_iter()
+                    .flatten()
+                    .map(|artifact_id| DamagePrevention::ReturnArtifact { artifact_id }),
+            )
+    }
+}
+
+fn returnable_artifacts(state: &GameState, unit_id: u16) -> impl Iterator<Item = u16> + '_ {
+    state.active_equipment(unit_id)
+        .filter(|artifact| printed::returns_to_prevent_strike(artifact.card))
+        .map(|artifact| artifact.id)
+}
+
+fn ready_bearer(state: &GameState, unit: &Unit) -> Option<PlayerId> {
+    if state.prevention_used(unit.id, PreventionKind::Bearer, state.turn) {
+        return None;
+    }
+    state.active_bearer_artifacts(unit).find_map(|artifact| {
+        let threshold = printed::first_damage_above(artifact.card)?;
+        (state.unit_power(unit) > threshold).then_some(unit.controller)
+    })
+}
+
+fn printed_ready(state: &GameState, unit: &Unit) -> bool {
+    matches!(
+        active_printed_prevention(unit),
+        Some(PrintedPrevention::PreventFirstDamageEachTurn)
+    ) && !state.prevention_used(unit.id, PreventionKind::Printed, state.turn)
+}
+
+fn prevention(
+    state: &GameState,
+    unit: &Unit,
+    amount: DamageAmount,
+    strike: bool,
+) -> Option<PreventionChoice> {
+    let mut effects = [0; 2];
+    if let Some(player) = ready_bearer(state, unit) {
+        effects[usize::from(player)] |= DamagePrevention::Spend(PreventionKind::Bearer).bit();
+    }
+    if printed_ready(state, unit) {
+        effects[usize::from(unit.controller)] |= DamagePrevention::Spend(PreventionKind::Printed).bit();
+    }
+    if unit.ward && !unit.is_disabled() {
+        effects[usize::from(unit.controller)] |= DamagePrevention::Ward.bit();
+    }
+    let helmets = if strike {
+        returnable_artifacts(state, unit.id).count() as u8
+    } else {
+        0
+    };
+    // Every offered outcome leaves zero damage, so only the first eligible player acts.
+    [state.active_player, 1 - state.active_player]
+        .into_iter()
+        .find_map(|player| {
+            let (before, after) = if player == state.active_player {
+                (amount.incoming, amount.after_active)
+            } else {
+                (amount.after_active, amount.reduced)
+            };
+            if before <= 0 {
+                return None;
+            }
+            let mut effects = effects[usize::from(player)];
+            if after <= 0 {
+                effects |= if amount.immunities & (1 << player) != 0 {
+                    DamagePrevention::Immunity.bit()
+                } else {
+                    DamagePrevention::Reduction.bit()
+                };
+            }
+            let helmets = if player == unit.controller {
+                helmets
+            } else {
+                0
+            };
+            (effects != 0 || helmets != 0).then_some(PreventionChoice {
+                player,
+                unit_id: unit.id,
+                effects,
+                helmets,
+            })
+        })
+}
+
+// A straight flight visits at most one row or column.
+const MAX_RECIPIENTS: usize = if crate::grid::GRID_W > crate::grid::GRID_H {
+    crate::grid::GRID_W
+} else {
+    crate::grid::GRID_H
+};
+
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+pub(crate) struct Impact {
+    pub(crate) unit_id: u16,
+    pub(crate) amount: i16,
+    prevention: Option<PreventionChoice>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    pub(crate) redirected: bool,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    pub(crate) draw_on_death: bool,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    pub(crate) lethal: bool,
+}
+
+impl Impact {
+    pub(crate) fn new(state: &GameState, unit_id: u16, amount: DamageAmount) -> Option<Self> {
+        Self::prepare(state, unit_id, amount, false)
+    }
+
+    pub(crate) fn strike(state: &GameState, unit_id: u16, amount: DamageAmount) -> Option<Self> {
+        Self::prepare(state, unit_id, amount, true)
+    }
+
+    fn prepare(
+        state: &GameState,
+        unit_id: u16,
+        amount: DamageAmount,
+        strike: bool,
+    ) -> Option<Self> {
+        if amount.incoming <= 0 {
+            return None;
+        }
+        let unit = &state.units[state.unit_index(unit_id)?];
+        let reduced_to_zero = amount.reduced == 0;
+        let prevention = prevention(state, unit, amount, strike);
+        if reduced_to_zero
+            && prevention.is_some_and(|choice| {
+                choice.helmets == 0
+                    && (choice.effects == DamagePrevention::Reduction.bit()
+                        || choice.effects == DamagePrevention::Immunity.bit())
+            })
+        {
+            return None;
+        }
+        Some(Self {
+            unit_id,
+            amount: if reduced_to_zero {
+                amount.incoming
+            } else {
+                amount.reduced
+            },
+            prevention,
+            redirected: amount.redirected,
+            draw_on_death: amount.draw_on_death,
+            lethal: amount.lethal,
+        })
+    }
+}
+
+pub(crate) fn prevention_choices(
+    hits: &[Option<Impact>],
+    player: PlayerId,
+) -> impl Iterator<Item = PreventionChoice> + '_ {
+    hits.iter().flatten().filter_map(move |hit| {
+        hit.prevention.filter(|choice| {
+            choice.player == player && choice.effects.count_ones() + u32::from(choice.helmets) > 1
+        })
+    })
+}
+
+pub(crate) fn choose_prevention(
+    state: &mut GameState,
+    hits: &mut [Option<Impact>],
+    id: u16,
+    effect: DamagePrevention,
+) {
+    let hit = hits
+        .iter_mut()
+        .flatten()
+        .find(|hit| hit.unit_id == id)
+        .expect("offered prevention recipient");
+    if hit.prevention.is_some_and(|choice| choice.effects(state).any(|candidate| candidate == effect)) {
+        apply_prevention(state, hit, effect);
+    }
+}
+
+fn apply_prevention(state: &mut GameState, hit: &mut Impact, effect: DamagePrevention) {
+    if let Some(index) = state.unit_index(hit.unit_id) {
+        effect.apply(state, index);
+    }
+    hit.amount = 0;
+    hit.prevention = None;
+}
+
+/// Finish one player's prevention before considering the other player.
+pub(crate) fn advance_prevention(
+    state: &mut GameState,
+    hits: &mut [Option<Impact>],
+) -> Option<PlayerId> {
+    for player in [state.active_player, 1 - state.active_player] {
+        // A previously eligible bearer can have lost its equipment or power.
+        // Only defer to the scheduler if there is still a real choice.
+        if prevention_choices(hits, player).any(|choice| choice.effects(state).nth(1).is_some()) {
+            return Some(player);
+        }
+        for hit in hits.iter_mut().flatten() {
+            if let Some(choice) = hit.prevention.filter(|choice| choice.player == player) {
+                let live = choice.effects(state).next();
+                if let Some(effect) = live {
+                    apply_prevention(state, hit, effect);
+                } else {
+                    hit.prevention = None;
+                }
+            }
+        }
+    }
+    None
+}
+
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+pub(crate) struct DamageBatch<const N: usize = MAX_RECIPIENTS> {
+    chooser: Option<PlayerId>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    strike: Option<PreparedStrike>,
+    #[cfg_attr(feature = "ecs-replay", serde(serialize_with = "serialize_impacts"))]
+    hits: [Option<Impact>; N],
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    pub(crate) lethal_effect: bool,
+}
+
+#[cfg(feature = "ecs-replay")]
+fn serialize_impacts<const N: usize, S: serde::Serializer>(
+    hits: &[Option<Impact>; N],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serde::Serialize::serialize(hits.as_slice(), serializer)
+}
+
+impl<const N: usize> DamageBatch<N> {
+    pub(crate) fn build(
+        state: &mut GameState,
+        source: CardId,
+        hits: impl IntoIterator<Item = crate::damage::redirect::Hit>,
+        strike: Option<PreparedStrike>,
+    ) -> Self {
+        Self::build_from(state, source, hits, strike, None)
+    }
+
+    pub(crate) fn build_from(
+        state: &mut GameState,
+        source: CardId,
+        hits: impl IntoIterator<Item = crate::damage::redirect::Hit>,
+        strike: Option<PreparedStrike>,
+        unit_source: Option<UnitSource>,
+    ) -> Self {
+        let unit_source = strike.map(PreparedStrike::unit_source).or(unit_source);
+        let mut batch = Self {
+            chooser: None,
+            strike,
+            hits: [None; N],
+            lethal_effect: false,
+        };
+        let mut totals = crate::stackvec::StackVec::<(u16, DamageAmount), N>::new();
+        let mut group = DamageGroup::default();
+        for hit in hits {
+            let id = hit.recipient;
+            let Some(index) = state.unit_index(id) else {
+                continue;
+            };
+            let mut amount = if strike.is_some() {
+                prepare_contribution_from(state, index, Some(source), hit.amount, unit_source, &mut group)
+            } else {
+                prepare_effect_in_group(state, index, Some(source), hit.amount, unit_source, &mut group)
+            };
+            amount.redirected = hit.redirected && amount.reduced > 0;
+            amount.draw_on_death = hit.draw_on_death && amount.reduced > 0;
+            if amount.incoming > 0 {
+                if let Some((_, total)) = totals.iter_mut().find(|(unit_id, _)| *unit_id == id) {
+                    total.add(amount);
+                } else {
+                    totals.push((id, amount));
+                }
+            }
+        }
+        group.finish(state);
+        for (slot, (id, amount)) in batch.hits.iter_mut().zip(totals.iter().copied()) {
+            *slot = Impact::prepare(state, id, amount, strike.is_some());
+        }
+        batch
+    }
+
+    pub(crate) fn for_strike(state: &mut GameState, strike: PreparedStrike) -> Self {
+        let (id, amount) = strike.damage();
+        Self::build(state, strike.source(), [crate::damage::redirect::Hit::direct(id, amount)], Some(strike))
+    }
+
+    pub(crate) fn strike(&self) -> Option<PreparedStrike> {
+        self.strike
+    }
+
+    pub(crate) fn chooser(&self) -> PlayerId {
+        self.chooser.expect("waiting damage prevention")
+    }
+
+    pub(crate) fn choices(&self) -> impl Iterator<Item = PreventionChoice> + '_ {
+        prevention_choices(&self.hits, self.chooser())
+    }
+
+    pub(crate) fn prevent(&mut self, state: &mut GameState, id: u16, effect: DamagePrevention) {
+        choose_prevention(state, &mut self.hits, id, effect);
+    }
+
+    pub(crate) fn advance(
+        self,
+        state: &mut GameState,
+        source: CardId,
+        credit: Option<(crate::ecs::credit::Cause, u16)>,
+        mut on_damage: impl FnMut(&mut GameState, u16),
+    ) -> Option<Self> {
+        self.advance_group(state, source, credit, &[], |s, id, _| on_damage(s, id))
+    }
+
+    pub(crate) fn advance_group(
+        mut self,
+        state: &mut GameState,
+        source: CardId,
+        credit: Option<(crate::ecs::credit::Cause, u16)>,
+        group: &[PreparedStrike],
+        mut on_damage: impl FnMut(&mut GameState, u16, i16),
+    ) -> Option<Self> {
+        self.chooser = advance_prevention(state, &mut self.hits);
+        if self.chooser.is_some() {
+            return Some(self);
+        }
+
+        let lethal = self.strike.map_or_else(
+            || {
+                let spell_lethal = source.def().card_type == CardType::Magic
+                    && source.def().keywords.has(crate::cards::Keywords::LETHAL);
+                let ability_lethal = credit
+                    .filter(|(cause, _)| *cause == crate::ecs::credit::Cause::Ability)
+                    .and_then(|(_, unit)| state.unit_index(unit))
+                    .is_some_and(|index| state.unit_keywords(&state.units[index]).has(crate::cards::Keywords::LETHAL));
+                self.lethal_effect || spell_lethal || ability_lethal
+            },
+            PreparedStrike::lethal,
+        );
+        let mut death_blows = 0;
+        let mut damage_dealt: i16 = 0;
+        for hit in self.hits.into_iter().flatten().filter(|hit| hit.amount > 0) {
+            if let Some(index) = state.unit_index(hit.unit_id) {
+                let dealer = credit.and_then(|(_, id)| state.unit_index(id))
+                    .map_or(state.active_player, |i| state.units[i].controller);
+                death_blows |= crate::effects::apply_damage_by(state, index, hit.amount, lethal, dealer);
+                damage_dealt = damage_dealt.saturating_add(hit.amount);
+                on_damage(state, hit.unit_id, hit.amount);
+                if let Some((cause, source)) = credit {
+                    state.kill_credit.record(cause, Some(source), Some(hit.unit_id));
+                }
+                if hit.draw_on_death {
+                    state.kill_credit.record_redirect_death_draw(hit.unit_id);
+                }
+                if hit.redirected {
+                    if let Some(strike) = self.strike {
+                        strike.credit_recipient(state, hit.unit_id);
+                    }
+                }
+            }
+        }
+        if let Some(strike) = self.strike {
+            strike.heal(state, damage_dealt);
+            if group.is_empty() {
+                strike.finish(state, death_blows);
+            } else {
+                for prepared in group {
+                    prepared.finish(state, 0);
+                }
+                crate::effects::finish_death_blows(state, death_blows);
+            }
+        } else {
+            crate::effects::finish_death_blows(state, death_blows);
+        }
+        None
+    }
+}
+#[cfg(test)]
+mod usage_tests {
+    use super::*;
+    use crate::{
+        cards::card_by_name,
+        effects::{banish_minion, summon_token_at},
+        engine::{DeckSpec, create_game},
+        grid::Region,
+        state::{Artifact, Site},
+    };
+    fn card(name: &str) -> CardId {
+        card_by_name(name).unwrap()
+    }
+    fn realm() -> GameState {
+        let deck = || DeckSpec {
+            avatar: card("Sorcerer"),
+            spellbook: vec![],
+            atlas: vec![],
+            collection: vec![],
+        };
+        let mut state = create_game([deck(), deck()], 42);
+        state.turn = 5;
+        state.sites[6] = Some(Site::played(card("Pond"), 0, 6));
+        state
+    }
+    fn spawn(s: &mut GameState, name: &str) -> u16 {
+        summon_token_at(s, name, 0, 6, Region::Surface).unwrap()
+    }
+    fn plate(s: &mut GameState, bearer: Option<u16>) -> u16 {
+        let id = s.alloc_id();
+        s.artifacts.push(Artifact {
+            id,
+            card: card("Plate of the Whale"),
+            owner: 0,
+            controller: 0,
+            sq: 6,
+            region: Region::Surface,
+            carried_by: bearer,
+            tapped: false,
+            facing: 0,
+        });
+        id
+    }
+    fn impact(s: &GameState, id: u16) -> Impact {
+        Impact::new(
+            s,
+            id,
+            DamageAmount {
+                incoming: 1,
+                after_active: 1,
+                reduced: 1,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    }
+    fn prevent(s: &mut GameState, id: u16) -> bool {
+        let idx = s.unit_index(id).unwrap();
+        prevents_batch(s, idx)
+    }
+    #[test]
+    fn stale_prevention_masks_do_not_suspend_an_automatic_or_unprotected_hit() {
+        let mut s = realm();
+        let id = spawn(&mut s, "Paladins of Bazia");
+        let index = s.unit_index(id).unwrap();
+        s.units[index].ward = true;
+        plate(&mut s, Some(id));
+        let hit = impact(&s, id);
+        assert_eq!(hit.prevention.unwrap().effects(&s).count(), 2);
+        s.artifacts[0].carried_by = None;
+        for ward in [false, true] {
+            s.units[index].ward = ward;
+            let mut hits = [Some(hit)];
+            assert_eq!(advance_prevention(&mut s, &mut hits), None);
+            assert_eq!(hits[0].unwrap().amount, if ward { 0 } else { 1 });
+            assert!(!s.units[index].ward);
+            assert!(!s.prevention_used(id, PreventionKind::Bearer, s.turn));
+        }
+    }
+
+    #[test]
+    fn protections_stack_and_follow_the_recipient_through_transfer() {
+        let mut s = realm();
+        let a = spawn(&mut s, "Tufted Turtles");
+        let b = spawn(&mut s, "Paladins of Bazia");
+        let i = s.unit_index(a).unwrap();
+        s.units[i].power_mod += 6;
+        s.units[i].ward = true;
+        plate(&mut s, Some(a));
+        let pending = impact(&s, a);
+        use DamagePrevention::*;
+        let offered = |s: &GameState| {
+            impact(s, a)
+                .prevention
+                .unwrap()
+                .effects(s)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(offered(&s), [Spend(PreventionKind::Bearer), Spend(PreventionKind::Printed), Ward]);
+        // Abandoning the uncommitted batch must leave all three available.
+        assert_eq!(pending.amount, 1);
+        let mut stale = [Some(pending)];
+        s.artifacts[0].carried_by = Some(b);
+        choose_prevention(&mut s, &mut stale, a, Spend(PreventionKind::Bearer));
+        assert_eq!(stale[0].unwrap().amount, 1);
+        s.artifacts[0].carried_by = Some(a);
+        assert_eq!(offered(&s), [Spend(PreventionKind::Bearer), Spend(PreventionKind::Printed), Ward]);
+        let mut hits = [Some(impact(&s, a))];
+        choose_prevention(&mut s, &mut hits, a, Spend(PreventionKind::Printed));
+        assert_eq!(offered(&s), [Spend(PreventionKind::Bearer), Ward]);
+        assert!(prevent(&mut s, a));
+        assert!(s.units[i].ward);
+        s.artifacts[0].carried_by = Some(b);
+        assert!(prevent(&mut s, b));
+        s.artifacts[0].carried_by = Some(a);
+        assert_eq!(offered(&s), [Ward]);
+        assert!(prevent(&mut s, a));
+        assert!(!prevent(&mut s, a));
+        s.turn += 1;
+        assert_eq!(offered(&s), [Spend(PreventionKind::Bearer), Spend(PreventionKind::Printed)]);
+    }
+    #[test]
+    fn uses_survive_compaction_transform_and_archive_but_not_departure() {
+        let mut s = realm();
+        let first = spawn(&mut s, "Foot Soldier");
+        let host = spawn(&mut s, "Tufted Turtles");
+        let old = s.unit_index(host);
+        let mut branch = s.clone();
+        assert!(prevent(&mut s, host));
+        assert!(prevent(&mut branch, host));
+        banish_minion(&mut s, first, false);
+        assert_ne!(old, s.unit_index(host));
+        assert!(!prevent(&mut s, host));
+        crate::archive::capture(&mut s);
+        branch.clone_from(&s);
+        crate::ecs::identity::transform_minion(&mut branch, 0, host, card("Foot Soldier"));
+        crate::ecs::identity::transform_minion(&mut branch, 0, host, card("Tufted Turtles"));
+        assert!(!prevent(&mut branch, host));
+        branch.turn += 1;
+        assert!(prevent(&mut branch, host));
+        assert!(!prevent(&mut s, host));
+        // The archive restores live occurrences, not banished physical cards.
+        s.turn += 1;
+        assert!(prevent(&mut s, host));
+        s.turn -= 1;
+        let source = spawn(&mut s, "Kairos the Archivist");
+        crate::archive::restore(&mut s, source, true);
+        assert!(!prevent(&mut s, host));
+        banish_minion(&mut branch, host, false);
+        assert!(!branch.prevention_used(host, PreventionKind::Printed, branch.turn));
+        #[cfg(feature = "ecs-replay")]
+        assert_eq!(
+            crate::ecs::snapshot::capture(&s)["units"][s.unit_index(host).unwrap()]["turtle_prevented_turn"],
+            s.turn
+        );
+    }
+    #[test]
+    fn animated_bearer_has_the_same_protection_in_prepared_and_direct_damage() {
+        let mut s = realm();
+        s.sites[5] = Some(Site::played(card("Infusion Factory"), 0, 5));
+        let id = plate(&mut s, None);
+        crate::ecs::animation::sync(&mut s);
+        let i = s.unit_index(id).unwrap();
+        s.units[i].power_mod += 5;
+        assert!(prevent(&mut s.clone(), id));
+        let mut hits = [Some(impact(&s, id))];
+        assert_eq!(advance_prevention(&mut s, &mut hits), None);
+        assert_eq!(hits[0].unwrap().amount, 0);
+        assert!(!prevent(&mut s, id));
+    }
+}

@@ -1,0 +1,147 @@
+//! The carrier link is the lifetime of the disable and the next untap replacement.
+use crate::{
+    catalog::artifacts_avatars::can_tap_unit,
+    ecs::{credit::Cause, geometry},
+    effects::{HookKind, ScriptRegistry, TraceHit},
+    engine::{Action, check_state_based_with},
+    movement::forced::{ForcedMovement, Leg, Tail},
+    grid::Loc,
+    state::{GameState, PlayerId, Unit},
+};
+fn eligible(state: &GameState, source: &Unit, target: &Unit, at: Loc) -> bool {
+    if target.id == source.id
+        || !target.is_alive()
+        || target.is_avatar
+        || target.carried_by.is_some()
+        || target.cage().is_some()
+        || !geometry::occupies(state, target, at)
+        || !state.can_see_unit(source, target)
+    {
+        return false;
+    }
+    let mut parent = source.carried_by;
+    while let Some(slot) = parent.and_then(|id| state.unit_index(id)) {
+        if state.units[slot].id == target.id {
+            return false;
+        }
+        parent = state.units[slot].carried_by;
+    }
+    true
+}
+pub(crate) fn offer(state: &GameState, p: PlayerId, out: &mut Vec<Action>) {
+    for u in &state.units {
+        if !matches!(u.card.interaction(),Some(crate::generated_rule_permissions::Interaction::ConstrictUntilUntapKill{..}))
+            || u.controller != p
+            || u.silenced
+            || !can_tap_unit(state, u)
+            || state.units.iter().any(|r| r.carried_by == Some(u.id))
+        {
+            continue;
+        }
+        let here = geometry::locations(state, u);
+        let step=matches!(u.card.interaction(),Some(crate::generated_rule_permissions::Interaction::ConstrictUntilUntapKill{may_step:true}));
+        for at in here.chain(super::steps_from(state, u, state.terrain_masks()).filter(|_|step)) {
+            for t in &state.units {
+                if eligible(state, u, t, at) {
+                    out.push(Action::Constrict {
+                        source_id: u.id,
+                        target_id: t.id,
+                        at,
+                    });
+                }
+            }
+        }
+    }
+}
+pub(crate) fn activate<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    p: PlayerId,
+    action: Action,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) -> Result<(), &'static str> {
+    let mut choices = Vec::new();
+    offer(state, p, &mut choices);
+    if !choices.contains(&action) {
+        return Err("illegal constriction");
+    }
+    let Action::Constrict {
+        source_id,
+        target_id,
+        at,
+    } = action
+    else {
+        unreachable!()
+    };
+    let slot = state.unit_index(source_id).unwrap();
+    state.units[slot].tapped = true;
+    if TRACE {
+        trace.push(TraceHit {
+            card: state.units[slot].card,
+            controller: p,
+            hook_kind: HookKind::Activate,
+        });
+    }
+    let leg = (!geometry::occupies(state, &state.units[slot], at))
+        .then(|| Leg::along(state, source_id, &[at]).unwrap().lure());
+    ForcedMovement::new(
+        p,
+        leg,
+        Tail::Constrict {
+            source_id,
+            target_id,
+            at,
+        },
+    )
+    .run::<TRACE, R>(state, registry, trace);
+    Ok(())
+}
+pub(crate) fn bind<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    source: u16,
+    target: u16,
+    at: Loc,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) {
+    if let (Some(i), Some(j)) = (state.unit_index(source), state.unit_index(target))
+        && geometry::occupies(state, &state.units[i], at)
+        && eligible(state, &state.units[i], &state.units[j], at)
+    {
+        let player = state.units[i].controller;
+        let t = &mut state.units[j];
+        if !crate::effects::unit_ward_blocks(t, player) {
+            t.carried_by = Some(source);
+            t.constricted_by = Some(source);
+        }
+    }
+    // Finish the interaction after the optional step, even if Ward stopped the bind.
+    if let Some(i) = state.unit_index(source) {
+        state.units[i].interact();
+    }
+    check_state_based_with::<TRACE, R>(state, registry, trace);
+}
+
+impl GameState {
+    pub(crate) fn untap_at(&mut self, index: usize) {
+        let u = &mut self.units[index];
+        if !u.tapped || std::mem::take(&mut u.skip_untap) || u.cage().is_some() {
+            return;
+        }
+        let id = u.id;
+        if matches!(u.card.interaction(),Some(crate::generated_rule_permissions::Interaction::ConstrictUntilUntapKill{..}))
+            && !u.silenced
+            && !u.is_disabled()
+            && let Some(victim) = self.realm
+                .units
+                .iter_mut()
+                .find(|t| t.constricted_by == Some(id) && t.carried_by == Some(id))
+        {
+            victim.request_destruction();
+            self.kill_credit
+                .record(Cause::Ability, Some(id), Some(victim.id));
+        } else {
+            self.units[index].tapped = false;
+        }
+    }
+}
