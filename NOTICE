@@ -1,0 +1,27 @@
+Unofficial fan project. No affiliation with or endorsement by Erik's Curiosa Limited.
+
+Original software and original specification contributions
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+Third-party material
+
+Sorcery: Contested Realm and associated marks belong to Erik's Curiosa
+Limited. Game content remains the property of its respective rights
+holders. No licence to third-party material or trademarks is granted
+by this project. See https://sorcerytcg.com/community-use.
+
+The bundled card catalogue and generated effect tables use inputs from Untested Realm
+(https://github.com/DeliziosoJalapeno/Untested-realm). The upstream simulator
+is not bundled. Redistribution rights for derived material remain under
+review. Rust dependencies retain their respective licences.
+
+Rules research and catalogue review
+
+Erik's Curiosa publishes the game rules, card FAQs and Codex
+(https://sorcerytcg.com/). We thank Kurio (https://kurio.cards/) for
+indexing these materials and Kairos Archive (https://kairosarchive.net/)
+for printing history and errata references. See spec/authorities.md for
+the review process. Neither archive is required at runtime.
