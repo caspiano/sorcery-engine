@@ -1,0 +1,22 @@
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EncounterRule {
+    SacrificeMortalToSummonFromHand,
+    PullAcrossWater { damage: i16 },
+    ThrowWeakerAllyOnce,
+    StealWithoutBreakingStealth,
+    PullAdjacentKiller,
+    ShootOrGainSpellcaster { damage: i16 },
+    ConjureBrokenArtifact,
+    QuestSite { opponent_chooses: bool },
+    BeastCompanion { adjacent_power: i16 },
+    RaiseMortalOrArtifactThenShuffleSelf,
+    Frozen { turns: u8 },
+    RaiseNearbyVoidwalkers,
+    ConfineNearbyEnemies,
+    RevealHandInMovementRange,
+    MirrorUndefendedLoss,
+    MayDrawWhenBehind,
+    StrikeAfterAdjacentAttack,
+    DestroySiteAndBurrowOnAvatarStrike,
+    DrawOnStrongestKill,
+}

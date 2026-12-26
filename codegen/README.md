@@ -1,0 +1,36 @@
+# Compiling cards
+
+The engine owns its [catalogue](../cards/catalogue.json), [card DSL](dsl/README.md) and [generated tables](../src/generated/). Cargo builds the compiler as an example in this package. Applications consume the checked-in tables and do not run code generation during a build.
+
+The ordered JSON contains printing data. Properties and hooks live in the DSL. After changing the catalogue, run `cargo run --locked --example codegen -- --refresh-printings` and review the changes to [printed.rs](../cards/printed.rs). This generated snapshot supplies symbols and reviewed text selectors. Normal generation checks its freshness. Never edit it by hand.
+
+## Inspect effects
+
+Run `cargo run --locked --example codegen -- --impact "Dodge Roll"` to find potential triggers and effects that may need reevaluation. See [semantic effect analysis](analysis.md) for per-clause queries, snapshots, diffs and limitations.
+
+## Change a card
+
+1. Find the printing by type and Rust symbol in [dsl/cards](dsl/cards/). A single definition can cover several printings. Preserve catalogue order because the engine uses row indices as card IDs.
+2. Change the declaration, then run `cargo run --locked --example codegen` from the engine root. Review the diff in `src/generated/`.
+3. Test the affected game interactions and run the checks below. Include a variant that changes an operand or combines abilities when adding a rule.
+
+```sh
+cargo run --locked --example codegen -- --check
+cargo test --locked --example codegen
+sh codegen/tests/composition.sh
+```
+
+The first command fails on stale output without writing files. The composition suite compiles synthetic cards into a temporary engine and runs gameplay tests offline. Fetch dependencies first with `cargo fetch --locked` on a fresh machine.
+
+To inspect a different catalogue, pass `--input FILE --out DIRECTORY` after Cargo's `--`. The output goes under `DIRECTORY/src/generated/`. Use `--effects` for the effects table alone or `--cards` for the other tables.
+
+## Optional application export
+
+With the companion application checked out alongside the engine as `../sorcery`, run the following to regenerate engine tables, discovery profiles and their shared wire types, token data and clause reports together.
+
+```sh
+cargo run --locked --example codegen -- --app ../sorcery
+cargo run --locked --example codegen -- --app ../sorcery --check
+```
+
+The second command also checks catalogue reordering, renamed instructions, repeated handlers and operation coverage against the application ledger. The ledger supplies review evidence only. It is never loaded for engine-only generation.

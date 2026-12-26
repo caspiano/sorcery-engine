@@ -1,0 +1,22 @@
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImmediateMagicRule {
+    WardAndTransformSite { form: Form },
+    NextStrikeDamageBonus { stacks: u8 },
+    StrikeAndTransformSite { form: Form },
+    TriggerDeathriteStealthAndDraw { draw: u8 },
+    DamagePullAndDraw { damage: i16, draw: u8 },
+    NextStrikeHealsAndDraw { draw: u8 },
+    StrikeSiteAndDamageNearby { damage: i16 },
+    DealOuterVoidSpellsKeepVoidwalkOrMonster,
+    StealMinionWhileStealthed,
+    SubmergeOrPullToVoid,
+    AvatarUndefendableAndDrawOnAttack,
+    DrawPerDistinctNearbyUndeadOrInstrument,
+    EmpowerAlliesThisTurn { power: u8 },
+    TargetDrawsAndTakesMaxCost { draw: usize },
+    PreventPerNearbyAlly { reduction: u8 },
+    AllyStrikesEachEnemyHere,
+    SnatchNearbyArtifact,
+    SubmergeTargetMinion,
+    ExchangeLifeTotals,
+}

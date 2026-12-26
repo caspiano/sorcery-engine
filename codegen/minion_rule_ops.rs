@@ -1,0 +1,22 @@
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MinionRule {
+    GiantsBanishKills { power: i8 },
+    NearbyNonStrikeDamage { factor: i16 },
+    ProtectionFromOrdinary,
+    ManaPerNearbyEnemyAvatar { amount: u16 },
+    ProtectAlliesFromSites { nearby: bool },
+    WrapMovement { horizontal: bool, allies_here: bool },
+    EnforceOwnerControl,
+    KillKillersOtherAllies { nearby: bool },
+    LeaveToken { token: OutputCard, on_damage: bool, on_move: bool },
+    UntapOnFirstDamage,
+    DiscardOnAvatarStrike { count: u8 },
+    CastMinionsHere,
+    AttackSubsurfaceNearby,
+    WrapVerticalShots,
+    SilenceOtherMinions { nearby: bool },
+    BlockAlliedEntry,
+    PreventNearbyAttacks { minions: bool, locations: bool },
+    DamageOnDeparture { amount: i16 },
+    GainDeadMinionPower,
+}
