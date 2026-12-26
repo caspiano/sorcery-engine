@@ -29,5 +29,9 @@ codegen-units = 1
 debug = 1
 
 [[example]]
+name = "telemetry"
+required-features = ["ecs-replay"]
+
+[[example]]
 name = "codegen"
 path = "codegen/main.rs"
