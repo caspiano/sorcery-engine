@@ -449,7 +449,7 @@ use super::declarations::{Instruction, RandomRule, INSTRUCTIONS, UNIT_ACTIVATED_
 #[path = "printed_rules.rs"]
 mod printed_rules;
 pub(crate) use printed_rules::PrintedRule;
-use printed_rules::{PrintedRules, emit_printed, emit_rows, emit_value, printed_rows};
+use printed_rules::{PrintedRules, emit_printed, emit_rows, printed_bindings, printed_rows};
 
 #[derive(Default, Debug)]
 pub struct Slots {
@@ -835,6 +835,25 @@ pub(crate) fn text_rule(card: &Card, slots: &Slots, owner: &str, key: &str, clau
         }),
     }
 }
+fn bind_magic<T>(card: &Card, plans: impl Iterator<Item = (&'static str, T)>) -> Option<T> {
+    if card.kind != "Magic" {
+        return None;
+    }
+    crate::dsl::printed::unique_match("Magic", &card.name, plans.filter(|(text, _)| card.text == *text))
+}
+
+#[cfg(test)]
+fn check_magic_emission(
+    card: &Card, rule: impl std::fmt::Debug, emit: fn(&mut String, &[Card], &[Slots]),
+) -> (String, Vec<Slots>) {
+    let cards = std::slice::from_ref(card);
+    let slots = bind_cards(cards);
+    let mut generated = String::new();
+    emit(&mut generated, cards, &slots);
+    assert!(generated.contains(&format!("{rule:?}")), "missing {rule:?} for {}", card.text);
+    (generated, slots)
+}
+
 pub fn bind_cards(cards: &[Card]) -> Vec<Slots> {
     cards.iter().map(instructions).collect()
 }
@@ -920,8 +939,26 @@ impl Slots {
         }
     }
 
+    fn find_source<T>(&self, select: impl Fn(&Bound) -> Option<T>) -> Option<T> {
+        self.sources.iter().find_map(|(_, bound)| select(bound))
+    }
+
+    pub(crate) fn magic(&self) -> Option<magic::Plan> {
+        self.find_source(|rule| match rule {
+            Bound::Magic(plan) => Some(*plan),
+            _ => None,
+        })
+    }
+
+    pub(crate) fn targeted(&self) -> Option<targeted::Plan> {
+        self.find_source(|rule| match rule {
+            Bound::Targeted(plan, targeted::Part::Cast | targeted::Part::Effect) => Some(*plan),
+            _ => None,
+        })
+    }
+
     pub(crate) fn immediate(&self) -> Option<usize> {
-        self.sources.iter().find_map(|(_, rule)| match rule {
+        self.find_source(|rule| match rule {
             Bound::Immediate(id) => Some(*id),
             _ => None,
         })
@@ -932,7 +969,7 @@ impl Slots {
     }
 
     pub(super) fn zone_handler(&self) -> Option<String> {
-        self.sources.iter().find_map(|(_, b)| match b {
+        self.find_source(|b| match b {
             Bound::TakeThenBottom(n) => Some(format!("take_then_bottom::<TRACE, R, {n}>")),
             Bound::Delayed(_) => Some("run_delayed::<TRACE, R>".into()),
             _ => None,
@@ -1028,10 +1065,10 @@ fn program_projection(
     hook: &str,
     ordinal: &str,
 ) -> Option<(String, &'static str)> {
-    if hook == "Cast" {
-        if let Some(cp) = &ev.cast_program {
-            return Some((format!("{cp} target={}", ev.domain), "CAST_PROGRAMS"));
-        }
+    if hook == "Cast"
+        && let Some(cp) = &ev.cast_program
+    {
+        return Some((format!("{cp} target={}", ev.domain), "CAST_PROGRAMS"));
     }
     let idx = match hook {
         "Static" => {
@@ -1236,6 +1273,19 @@ fn explicit_split_clause(printed: &str, clause: &str) -> bool {
     SPLITS.iter().any(|&(full, parts)| full == printed && parts.contains(&clause))
 }
 
+#[cfg(test)]
+fn assert_printed_bindings<T: Copy + std::fmt::Debug + PartialEq>(
+    rules: &[(&str, &str, T)],
+    bind: fn(&Card) -> Option<(&str, T)>,
+) {
+    for &(kind, text, op) in rules {
+        let mut card = crate::fixture_card("Renamed", kind, text);
+        assert_eq!(bind(&card), Some((text, op)), "{kind}: {text}");
+        card.kind.clear();
+        assert!(bind(&card).is_none(), "bound wrong card kind: {text}");
+    }
+}
+
 macro_rules! bind_policy {
     ($card:ident, $rules:path, $ty:ty) => {{
         static INDEX: std::sync::LazyLock<crate::dsl::printed::InstructionIndex<$ty>> =
@@ -1244,6 +1294,29 @@ macro_rules! bind_policy {
     }};
 }
 use bind_policy;
+
+// Families with one (instruction, operation) slot share the same lookup,
+// generated method and rename contract. Compound policies supply their own emitters.
+macro_rules! slot_policy {
+    ($ty:ident, $method:ident, $field:ident) => {
+        pub(crate) fn bind(c: &Card) -> Option<(&'static str, $ty)> {
+            super::bind_policy!(c, RULES, $ty)
+        }
+
+        pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[super::Slots]) {
+            out.push_str(include_str!(concat!(stringify!($method), "_ops.rs")));
+            super::emit_bound_policy(out, cards, stringify!($method), stringify!($ty),
+                slots.iter().map(|s| s.$field.map(|(_, op)| op)));
+            out.push('\n');
+        }
+
+        #[test]
+        fn printed_rules_survive_a_rename_and_reject_the_wrong_kind() {
+            super::assert_printed_bindings(RULES, bind);
+        }
+    };
+}
+use slot_policy;
 
 /// Only the generated static lookup is linked into the engine.
 fn emit_bound_policy<T: std::fmt::Debug>(
@@ -1338,18 +1411,16 @@ fn declared_rule_projection(card: &Card, slots: &Slots, key: &str, text: &str) -
     if let Some((instruction,rule)) = slots.entry_constraint && instruction.split(", ").last()==Some(text) {
         return Some((format!("{rule:?}"), "entry_constraint", "authored parameter", "typed"));
     }
-    if let Some(PrintedRule { text: printed, op: (timing, effect), .. }) = slots.site_aura_end {
-        if covers(printed.rsplit("\n\n").next()?,text) {
+    if let Some(PrintedRule { text: printed, op: (timing, effect), .. }) = slots.site_aura_end
+        && covers(printed.rsplit("\n\n").next()?,text) {
             return Some((format!("{timing} → {effect}"),"site_aura_end_trigger","authored program","typed"));
         }
-    }
-    if let Some(PrintedRule { text: printed, op: placement, .. }) = slots.printed.site_placement {
-        if covers(printed.split("\n\n").next()?,text) && (text.starts_with("Conjure atop") || placement == crate::dsl::printed::SingleSitePlacement::NearbySite)
-            || text == "Conjure to a single site." && printed.starts_with("Conjure to a single site. ")
+    if let Some(PrintedRule { text: printed, op: placement, .. }) = slots.printed.site_placement
+        && (covers(printed.split("\n\n").next()?,text) && (text.starts_with("Conjure atop") || placement == crate::dsl::printed::SingleSitePlacement::NearbySite)
+            || text == "Conjure to a single site." && printed.starts_with("Conjure to a single site. "))
         {
             return Some((placement.to_string(),"single_site_placement","authored parameter","typed"));
         }
-    }
     if let Some((instruction,rule)) = slots.terrain && covers(instruction,text) {
         return Some((format!("{rule:?}"), "terrain_rule", "authored parameter", "typed"));
     }
@@ -1629,18 +1700,37 @@ fn declared_rule_projection(card: &Card, slots: &Slots, key: &str, text: &str) -
         if trimmed == "At the end of your turn, summon a Foot Soldier token to each affected enemy site with no units." && card.text.replace('\n', " ").contains(trimmed) {
             return Some(("Behavior::EndTurn(SummonAtEachEmptyEnemySite(named::FootSoldier), Finish)".into(), "aura_behavior", "authored parameter", "typed"));
         }
-        if let Some(PrintedRule { text: printed, op: variant, .. }) = slots.printed.start_destroy {
-            if covers(printed, trimmed) && trimmed.starts_with("At the start of your turn, destroy ") {
-                return Some((format!("StartDestroyAura::{variant}"), "start_destroy_aura", "shared rule", "typed"));
-            }
+        if let Some(PrintedRule {
+            text: printed,
+            op: variant,
+            ..
+        }) = slots.printed.start_destroy
+            && covers(printed, trimmed)
+            && trimmed.starts_with("At the start of your turn, destroy ")
+        {
+            return Some((
+                format!("StartDestroyAura::{variant}"),
+                "start_destroy_aura",
+                "shared rule",
+                "typed",
+            ));
         }
         if let Some([center, orthogonal, diagonal]) = slots.printed.eruption(card, key, text) {
             return Some((format!("aura_turn::rite_of_eruption({center}, {orthogonal}, {diagonal})"), "aura_behavior", "authored parameter", "typed"));
         }
-        if let Some(PrintedRule { text: printed, op: rule, .. }) = slots.printed.water_aura {
-            if covers(printed, trimmed) {
-                return Some((format!("WaterAuraRule::{rule}"), "water_aura_rule", "shared rule", "typed"));
-            }
+        if let Some(PrintedRule {
+            text: printed,
+            op: rule,
+            ..
+        }) = slots.printed.water_aura
+            && covers(printed, trimmed)
+        {
+            return Some((
+                format!("WaterAuraRule::{rule}"),
+                "water_aura_rule",
+                "shared rule",
+                "typed",
+            ));
         }
         if let Some(rule) = slots.printed.wall.map(|r| r.op)
             && (covers(&card.text, trimmed)
@@ -1964,14 +2054,10 @@ pub(crate) fn project<'a>(
                 } else {
                     ("-".into(), "-".into(), "unmapped", "unmapped")
                 }
-            } else if matches!(row.hook, "Keyword" | "Static") {
-                if let Some((m, g)) = printed_keyword_projection(card, row.clause) {
-                    (m, g.into(), "printed attribute", "typed")
-                } else if let Some((m, g, disp, status)) = declared_rule_projection(card, slots, &key, row.clause) {
-                    (m, g.into(), disp, status)
-                } else {
-                    ("-".into(), "-".into(), "unmapped", "unmapped")
-                }
+            } else if matches!(row.hook, "Keyword" | "Static")
+                && let Some((m, g)) = printed_keyword_projection(card, row.clause)
+            {
+                (m, g.into(), "printed attribute", "typed")
             } else if let Some((m, g, disp, status)) = declared_rule_projection(card, slots, &key, row.clause) {
                 (m, g.into(), disp, status)
             } else {
@@ -2928,10 +3014,10 @@ pub fn emit_permissions(cards: &[Card], slots: &[Slots]) -> String {
         out.push_str("            _ => false,\n        }\n    }\n");
     }
     out.push_str("    pub(crate) fn equipment_ranged_range(self) -> u8 {\n        match self.0 {\n");
-    emit_value(&mut out, cards, slots, super::declarations::EQUIPMENT_RANGED_RANGE, |s| s.printed.equipment_range, |op| op.to_string());
+    emit_rows(&mut out, cards, super::declarations::EQUIPMENT_RANGED_RANGE, printed_bindings(slots, |s| s.printed.equipment_range), |op| op.to_string());
     out.push_str("            _ => 0,\n        }\n    }\n");
     out.push_str("    pub(crate) fn omphalos_elements(self) -> u8 {\n        use crate::cards::Elements;\n        match self.0 {\n");
-    emit_value(&mut out, cards, slots, super::declarations::OMPHALOS_ELEMENTS, |s| s.printed.omphalos, |op| op.to_string());
+    emit_rows(&mut out, cards, super::declarations::OMPHALOS_ELEMENTS, printed_bindings(slots, |s| s.printed.omphalos), |op| op.to_string());
     out.push_str("            _ => 0,\n        }\n    }\n");
     out.push_str("    pub(crate) fn minion_condition(self) -> Option<crate::sites::rules::MinionCondition> {\n        use crate::sites::rules::MinionCondition;\n        match self.0 {\n");
     emit_printed(&mut out, cards, slots, super::declarations::MINION_CONDITION_RULES, |s| s.printed.minion_condition, |op| op.emit());

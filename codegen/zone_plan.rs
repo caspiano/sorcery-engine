@@ -78,20 +78,12 @@ pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[Slots]) {
 
 #[test]
 fn printed_rules_survive_a_rename_and_reject_the_wrong_kind() {
-    for &(kind, text, op) in RULES {
-        let mut c: Card = serde_json::from_value(
-            serde_json::json!({"name":"Renamed","type":kind,"text":text,"keywords":{},"script":{}}),
-        )
-        .unwrap();
-        assert_eq!(bind(&c), Some((text, op)));
-        c.kind.clear();
-        assert!(bind(&c).is_none());
-    }
+    super::assert_printed_bindings(RULES, bind);
 }
 
 impl Slots {
     pub(crate) fn zone_plan(&self) -> Option<ZonePlan> {
-        self.sources.iter().find_map(|(_, rule)| match rule {
+        self.find_source(|rule| match rule {
             Bound::ZonePlan(plan) => Some(*plan),
             _ => None,
         })

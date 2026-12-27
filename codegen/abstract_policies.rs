@@ -208,6 +208,14 @@ fn discard(t: &mut Vec<Term>, role: Role) {
         emit(role, E::Discard),
     ]);
 }
+fn transform_ally_from_hand() -> [Term; 3] {
+    [
+        write(Controller, R::Hand, Remove).n(1).when("source occurrence consumed"),
+        write(Ally, R::Form, Replace).when("source card supplies the new form"),
+        emit(Ally, E::Transform),
+    ]
+}
+
 pub(super) fn entry(t: &mut Vec<Term>, rule: EntryRule) {
     use EntryRule::*;
     match rule {
@@ -296,12 +304,7 @@ pub(super) fn entry(t: &mut Vec<Term>, rule: EntryRule) {
                 choice(Controller),
                 read(Controller, R::Mana, AtLeast).n(mana_cost),
                 write(Controller, R::Mana, Spend).n(mana_cost),
-                write(Controller, R::Hand, Remove)
-                    .n(1)
-                    .when("source occurrence consumed"),
-                write(Ally, R::Form, Replace).when("source card supplies the new form"),
-                emit(Ally, E::Transform),
-            ]);
+            ].into_iter().chain(transform_ally_from_hand()));
         }
         TapNearbySummon => t.extend([
             Term::new(Each, Op::Listen(E::Summoned))
@@ -401,12 +404,7 @@ pub(super) fn trigger(t: &mut Vec<Term>, rule: Trigger) {
             read(Ally, R::Type, Present).when("allied Mortal"),
             choice(Controller),
             Term::new(Controller, Op::Reveal).when("source occurrence"),
-            write(Controller, R::Hand, Remove)
-                .n(1)
-                .when("source occurrence consumed"),
-            write(Ally, R::Form, Replace).when("source card supplies the new form"),
-            emit(Ally, E::Transform),
-        ]),
+        ].into_iter().chain(transform_ally_from_hand())),
         CompelEnemyAttack | MustAttackUnit => {
             let role = if rule == CompelEnemyAttack {
                 Enemy

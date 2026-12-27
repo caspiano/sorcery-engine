@@ -398,24 +398,23 @@ pub(super) fn projection(c: &Card, slots: &super::Slots, key: &str, line: &str) 
             "Keywords::BEARER_TRUESIGHT",
         ));
     }
-    if key == "Activated/0" && bind(c, ATLAS_PLAY).is_some()
-        || key == "Activated/0" && bind(c, OPENING_HAND).is_some()
+    if (key == "Activated/0" && bind(c, ATLAS_PLAY).is_some()
+        || key == "Activated/0" && bind(c, OPENING_HAND).is_some())
+        && let Some(draw) = site_action(c)
+        && line
+            == if draw {
+                "Tap → Play or draw a site."
+            } else {
+                "Tap → Play a site."
+            }
     {
-        if let Some(draw) = site_action(c)
-            && line
-                == if draw {
-                    "Tap → Play or draw a site."
-                } else {
-                    "Tap → Play a site."
-                }
-        {
-            return Some((
-                format!("play_from_hand=true, draw_from_atlas={draw}"),
-                "avatar_site_action",
-            ));
-        }
+        return Some((
+            format!("play_from_hand=true, draw_from_atlas={draw}"),
+            "avatar_site_action",
+        ));
     }
-    if key == "Keyword/0" && c.text.lines().next() == Some(line)
+    if key == "Keyword/0"
+        && c.text.lines().next() == Some(line)
         && let Some(rule) = &slots.spell_restriction
         && rule.permitted.len() > 1
     {

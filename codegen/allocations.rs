@@ -245,10 +245,7 @@ fn renamed_instructions_preserve_binding_and_require_the_right_kind() {
         .map(|&(text, _)| ("Magic", text))
         .chain(DIRECTIONS.iter().map(|&(text, _)| ("Magic", text)))
     {
-        let mut card: Card = serde_json::from_value(serde_json::json!({
-            "name": "Synthetic", "type": kind, "text": text, "keywords": {}, "script": {}
-        }))
-        .unwrap();
+        let mut card = crate::fixture_card("Synthetic", kind, text);
         let meaning = bind(&card).unwrap().description();
         card.name = "Another host".into();
         assert_eq!(bind(&card).unwrap().description(), meaning);

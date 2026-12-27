@@ -3,22 +3,15 @@ use crate::catalog::{
     REACTIVATE_DESERT_GENESIS_TEXT, SEASONAL_RIVER_CLAUSE,
 };
 
-pub(super) fn project(
-    t: &mut Vec<Term>,
-    c: &Card,
-    slots: &Slots,
-    clause: &str,
-    key: &str,
-    binding: &str,
-) -> Option<bool> {
+pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
+    let RuleInput { card: c, slots, clause, key, binding, .. } = input;
     match binding {
         "aura_behavior" => {
             if let Some(rule) = slots.printed.aura {
                 behavior(t, rule.op, key);
-            } else if let Some(damage) = slots.printed.eruption(c, key, clause) {
-                eruption(t, damage);
             } else {
-                return None;
+                let damage = slots.printed.eruption(c, key, clause)?;
+                eruption(t, damage);
             }
         }
         "aura_duration" => {

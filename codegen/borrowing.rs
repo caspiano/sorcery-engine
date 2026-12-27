@@ -35,10 +35,7 @@ pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[super::Slots]) {
 #[test]
 fn renamed_instructions_preserve_binding_and_require_the_right_kind() {
     for (kind, text) in RULES.iter().map(|&(kind, text, _)| (kind, text)) {
-        let mut card: Card = serde_json::from_value(serde_json::json!({
-            "name": "Synthetic", "type": kind, "text": text, "keywords": {}, "script": {}
-        }))
-        .unwrap();
+        let mut card = crate::fixture_card("Synthetic", kind, text);
         let meaning = projection(&super::instructions(&card), text).unwrap();
         card.name = "Another host".into();
         assert_eq!(projection(&super::instructions(&card), text), Some(meaning.clone()));

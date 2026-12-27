@@ -2,14 +2,8 @@ use super::core::ops::Travel;
 use super::core::ops::*;
 use super::*;
 
-pub(super) fn project(
-    t: &mut Vec<Term>,
-    c: &Card,
-    slots: &Slots,
-    clause: &str,
-    key: &str,
-    binding: &str,
-) -> Option<bool> {
+pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
+    let RuleInput { card: c, slots, clause, key, binding, .. } = input;
     let scope = |diagonal| {
         if diagonal {
             Scope::Nearby

@@ -16,6 +16,13 @@ use crate::declarations::{
     self as d, MinionConditionSpec, TargetRangeSpec, UnitRuleAbilityEffectSpec, UnitRuleAbilitySpec,
 };
 
+fn record_turn_activation(t: &mut Vec<Term>) {
+    t.extend([
+        read(Source, R::Activation, Absent).when("own turn"),
+        write(Source, R::Activation, Set).until(Lifetime::Turn),
+    ]);
+}
+
 pub(super) fn aim(t: &mut Vec<Term>, plan: core::ops::Aim) {
     use self::core::ops::{AimCost, AimEffect};
     t.push(read(Source, R::Disabled, Absent));
@@ -26,10 +33,7 @@ pub(super) fn aim(t: &mut Vec<Term>, plan: core::ops::Aim) {
             read(Source, R::Keyword, Present).when("Charge if summoned this turn"),
             write(Source, R::Tapped, Set),
         ]),
-        AimCost::OncePerTurn => t.extend([
-            read(Source, R::Activation, Absent).when("own turn"),
-            write(Source, R::Activation, Set).until(Lifetime::Turn),
-        ]),
+        AimCost::OncePerTurn => record_turn_activation(t),
         AimCost::OncePerGame => t.extend([
             read(Source, R::Activation, Absent).when("once per game for this unit"),
             write(Source, R::Activation, Set).until(Lifetime::Permanent),
@@ -66,15 +70,8 @@ pub(super) fn aim(t: &mut Vec<Term>, plan: core::ops::Aim) {
     }
 }
 
-pub(super) fn project(
-    t: &mut Vec<Term>,
-    c: &Card,
-    slots: &Slots,
-    clause: &str,
-    key: &str,
-    binding: &str,
-    source: Option<&Bound>,
-) -> Option<bool> {
+pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
+    let RuleInput { card: c, slots, clause, key, binding, source } = input;
     Some(match binding {
         "unit_rule_ability" => {
             let Bound::UnitAbility(id) = source? else { return None };
@@ -109,9 +106,9 @@ pub(super) fn project(
         _ => {
             return shots::project(t, slots, key, binding, source)
                 .or_else(|| lifecycle::project(t, c, slots, clause, binding))
-                .or_else(|| unit_core::project(t, c, slots, clause, key, binding))
+                .or_else(|| unit_core::project(t, input))
                 .or_else(|| unit_triggers::project(t, slots, binding, source))
-                .or_else(|| avatar::project(t, c, slots, clause, key, binding, source));
+                .or_else(|| avatar::project(t, input));
         }
     })
 }
@@ -123,10 +120,7 @@ fn listen(role: Role, event: E) -> Term {
 fn unit_ability(t: &mut Vec<Term>, spec: UnitRuleAbilitySpec) -> bool {
     use UnitRuleAbilityEffectSpec::*;
     if spec.once_per_turn {
-        t.extend([
-            read(Source, R::Activation, Absent).when("own turn"),
-            write(Source, R::Activation, Set).until(Lifetime::Turn),
-        ]);
+        record_turn_activation(t);
     }
     if matches!(
         spec.effect,

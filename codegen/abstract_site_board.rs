@@ -1,13 +1,7 @@
 use super::*;
 
-pub(super) fn project(
-    t: &mut Vec<Term>,
-    c: &Card,
-    slots: &Slots,
-    clause: &str,
-    key: &str,
-    binding: &str,
-) -> Option<bool> {
+pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
+    let RuleInput { card: c, slots, clause, key, binding, .. } = input;
     match binding {
         "site_transform" => {
             let op = slots.transformation?;
@@ -348,7 +342,7 @@ fn immutable_permission_and_ordinary_site_rules_share_the_board_binding() {
         let card = cards.iter().find(|c| c.name == name).unwrap();
         let slots = crate::catalog::instructions(card);
         let mut terms = Vec::new();
-        project(&mut terms, card, &slots, &card.text, key, "site_board_rule")
+        project(&mut terms, RuleInput::fixture(card, &slots, &card.text, key, "site_board_rule"))
             .map(|_| terms.into_iter().map(|t| t.op).collect::<Vec<_>>())
     };
     assert!(project_board("Bedrock", "Static/0").unwrap().contains(&Op::Write(R::Movement, Prevent)));
@@ -365,7 +359,7 @@ fn paid_genesis_binds_the_token_from_the_offer() {
     let slots = crate::catalog::instructions(&card);
     assert_eq!(slots.paid_token, Some(PaidToken::Frog));
     let mut terms = Vec::new();
-    project(&mut terms, &card, &slots, &card.text, "Genesis/0", "site_genesis").unwrap();
+    project(&mut terms, RuleInput::fixture(&card, &slots, &card.text, "Genesis/0", "site_genesis")).unwrap();
     assert!(terms.iter().any(|term| term.op == Op::Write(R::Mana, Spend)
         && term.branch == Branch::Optional));
     assert!(terms.iter().any(|term| term.op == Op::Write(R::Realm, Create)

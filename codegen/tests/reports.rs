@@ -16,6 +16,13 @@ pub(super) fn verify(app: &Path) {
     program_and_printed_keyword_projections_verify_actual_emitted_data(ledger, index);
 }
 
+pub(super) fn bound_evidence(cards: &[Card]) -> (Vec<catalog::Slots>, Vec<effects::ProgramEvidence>) {
+    let ids = cards.iter().enumerate().map(|(id, c)| (c.name.as_str(), id)).collect();
+    let slots = catalog::bind_cards(cards);
+    let (_, _, evidence) = effects::emit_with_evidence(cards, &ids, &slots);
+    (slots, evidence)
+}
+
 fn review_tracks_renames_and_repeated_handlers(ledger: &str, index: &str) {
     let mut cards = catalogue();
     cards
@@ -24,18 +31,8 @@ fn review_tracks_renames_and_repeated_handlers(ledger: &str, index: &str) {
         .unwrap()
         .name = "Nine".into();
     let ledger = ledger.replace("\tBlack Cat\t", "\tNine\t");
-    let mut ids = HashMap::new();
-    for (id, c) in cards.iter().enumerate() {
-        ids.insert(c.name.as_str(), id);
-    }
-    let (_, _, evidence) = effects::emit_with_evidence(&cards, &ids, &catalog::bind_cards(&cards));
-    let report = catalog::pilot_review(
-        &cards,
-        &catalog::bind_cards(&cards),
-        &ledger,
-        index,
-        &evidence,
-    );
+    let (slots, evidence) = bound_evidence(&cards);
+    let report = catalog::pilot_review(&cards, &slots, &ledger, index, &evidence);
     for (name, keys) in [
         ("Nine", &["Replacement/0", "Replacement/1"][..]),
         (
@@ -73,13 +70,7 @@ fn pilot_projection_survives_catalogue_reordering(
     declarations::apply_printing_corrections(&mut cards);
     let expected = pilot;
     for _ in 0..2 {
-        let ids: HashMap<_, _> = cards
-            .iter()
-            .enumerate()
-            .map(|(id, c)| (c.name.as_str(), id))
-            .collect();
-        let bindings = catalog::bind_cards(&cards);
-        let (_, _, evidence) = effects::emit_with_evidence(&cards, &ids, &bindings);
+        let (bindings, evidence) = bound_evidence(&cards);
         let (review, analysis, _) =
             catalog::review_and_analysis(&cards, &bindings, ledger, index, &evidence);
         assert_eq!(review, expected);
@@ -183,18 +174,8 @@ fn all_resumable_programs_follow_renamed_instructions_and_project_each_clause(pi
 
 fn program_and_printed_keyword_projections_verify_actual_emitted_data(ledger: &str, index: &str) {
     let mut cards = catalogue();
-    let mut ids = HashMap::new();
-    for (id, c) in cards.iter().enumerate() {
-        ids.insert(c.name.as_str(), id);
-    }
-    let (_, _, evidence) = effects::emit_with_evidence(&cards, &ids, &catalog::bind_cards(&cards));
-    let report = catalog::pilot_review(
-        &cards,
-        &catalog::bind_cards(&cards),
-        ledger,
-        index,
-        &evidence,
-    );
+    let (slots, evidence) = bound_evidence(&cards);
+    let report = catalog::pilot_review(&cards, &slots, ledger, index, &evidence);
     let find = |card: &str, key: &str| {
         report
             .lines()

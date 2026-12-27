@@ -384,6 +384,15 @@ pub(crate) fn compile(
 }
 
 #[cfg(test)]
+fn catalogue_report() -> (Vec<Card>, Report) {
+    let mut cards = crate::catalogue();
+    crate::declarations::apply_printing_corrections(&mut cards);
+    let (slots, evidence) = crate::audit::bound_evidence(&cards);
+    let report = compile(Path::new(env!("CARGO_MANIFEST_DIR")), &cards, &slots, &evidence, None);
+    (cards, report)
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
@@ -525,22 +534,7 @@ mod tests {
 
     #[test]
     fn catalogue_projects_actual_consumers_and_movement_dependencies() {
-        let mut cards = crate::catalogue();
-        crate::declarations::apply_printing_corrections(&mut cards);
-        let ids = cards
-            .iter()
-            .enumerate()
-            .map(|(id, c)| (c.name.as_str(), id))
-            .collect();
-        let slots = catalog::bind_cards(&cards);
-        let (_, _, ev) = crate::effects::emit_with_evidence(&cards, &ids, &slots);
-        let report = compile(
-            Path::new(env!("CARGO_MANIFEST_DIR")),
-            &cards,
-            &slots,
-            &ev,
-            None,
-        );
+        let (cards, report) = catalogue_report();
         let explain = |name: &str| report.explain(cards.iter().find(|c| c.name == name).unwrap());
         let inventory = report.inventory();
         assert_eq!(inventory.len(), cards.len());

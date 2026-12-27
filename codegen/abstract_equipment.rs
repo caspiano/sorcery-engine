@@ -9,14 +9,8 @@ use crate::declarations::{
     PermanentStaticRuleSpec,
 };
 
-pub(super) fn project(
-    terms: &mut Vec<Term>,
-    card: &Card,
-    slots: &Slots,
-    clause: &str,
-    key: &str,
-    binding: &str,
-) -> Option<bool> {
+pub(super) fn project(terms: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
+    let RuleInput { card, slots, clause, key, binding, .. } = input;
     match binding {
         "artifact_activation" if card.kind == "Artifact" => {
             let crate::catalog::ArtifactActivation::Declared(_, _, rule) = slots.artifact_activation.as_ref()? else {
@@ -90,8 +84,8 @@ pub(super) fn project(
             Some(true)
         }
         _ => {
-            let complete = permanents::project(terms, card, slots, clause, key, binding)
-                .or_else(|| continuous::project(terms, card, slots, clause, key, binding))?;
+            let complete = permanents::project(terms, input)
+                .or_else(|| continuous::project(terms, input))?;
             // A single printed clause may supply both an ongoing modifier and
             // a combat ability. The primary layer binding only emits the former.
             match slots.printed.artifact.filter(|r| r.text == clause).map(|r| r.op) {
@@ -731,7 +725,7 @@ mod tests {
                 "name": "Fixture", "type": kind, "keywords": {}, "text": line
             })).unwrap();
             let mut terms = vec![];
-            assert_eq!(project(&mut terms, &card, &crate::catalog::instructions(&card), line, "EndOfTurn/0", "omphalos_elements"), Some(true));
+            assert_eq!(project(&mut terms, RuleInput::fixture(&card, &crate::catalog::instructions(&card), line, "EndOfTurn/0", "omphalos_elements")), Some(true));
             let transfers: Vec<_> = terms.iter().filter(|t| matches!(t.op, Op::Transfer(..)))
                 .map(|t| (t.role, t.op, t.branch)).collect();
             assert_eq!(transfers, [
@@ -750,7 +744,7 @@ mod tests {
             "name": "Fixture", "type": "Artifact", "keywords": {}, "text": line
         })).unwrap();
         let mut terms = vec![];
-        assert_eq!(project(&mut terms, &card, &crate::catalog::instructions(&card), line, "Static/0", "bearer_power"), Some(true));
+        assert_eq!(project(&mut terms, RuleInput::fixture(&card, &crate::catalog::instructions(&card), line, "Static/0", "bearer_power")), Some(true));
         for (role, op) in [
             (Bearer, Op::Write(R::Power, Add)),
             (Bearer, Op::Listen(E::Strike)),
@@ -761,7 +755,7 @@ mod tests {
             assert_eq!(terms.iter().filter(|t| t.role == role && t.op == op).count(), 1);
         }
         terms.clear();
-        project(&mut terms, &card, &crate::catalog::instructions(&card), "Unrelated.", "Static/1", "bearer_power");
+        project(&mut terms, RuleInput::fixture(&card, &crate::catalog::instructions(&card), "Unrelated.", "Static/1", "bearer_power"));
         assert!(terms.is_empty(), "an unrelated clause must not inherit either contribution");
     }
 
@@ -774,9 +768,9 @@ mod tests {
         })).unwrap();
         let mut terms = vec![];
         let line = "Bearer has Movement +4.";
-        assert_eq!(project(&mut terms, &card, &crate::catalog::instructions(&card), line, "Static/0", "artifact_ability"), Some(true));
+        assert_eq!(project(&mut terms, RuleInput::fixture(&card, &crate::catalog::instructions(&card), line, "Static/0", "artifact_ability")), Some(true));
         assert_eq!(terms[0].quantity.unwrap().min, 4);
-        assert_eq!(project(&mut terms, &card, &crate::catalog::instructions(&card), "Other ability.", "Static/1", "artifact_ability"), None);
+        assert_eq!(project(&mut terms, RuleInput::fixture(&card, &crate::catalog::instructions(&card), "Other ability.", "Static/1", "artifact_ability")), None);
         assert_eq!(terms.len(), 1);
         card.text = format!("{line}\n{line}");
         assert!(d::bearer_movement(&card).is_none());

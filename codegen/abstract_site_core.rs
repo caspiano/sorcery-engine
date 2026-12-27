@@ -447,13 +447,8 @@ pub(super) fn project(
         "atlas_play" => match *core::occurrence(c, key, clause, core::ATLAS_PLAY)? {
             AtlasPlay::TopAdjacentOnly { move_there } => {
                 tap(t);
-                t.extend([
-                    choice(Controller).at(Scope::Adjacent),
-                    transfer(Controller, R::Atlas, R::Realm, 1)
-                        .at(Scope::Adjacent)
-                        .when("top site"),
-                    emit(Controller, E::SitePlay).branch(Branch::Success),
-                ]);
+                t.push(choice(Controller).at(Scope::Adjacent));
+                play_adjacent_atlas_top(t);
                 if move_there {
                     t.push(
                         write(Source, R::Location, Set)
@@ -486,15 +481,19 @@ pub(super) fn project(
                         write(Location, R::Site, Replace)
                             .at(Scope::Adjacent)
                             .when("replace selected Rubble"),
-                        transfer(Controller, R::Atlas, R::Realm, 1)
-                            .at(Scope::Adjacent)
-                            .when("top site"),
-                        emit(Controller, E::SitePlay).branch(Branch::Success),
                     ]);
+                    play_adjacent_atlas_top(t);
                 }
             }
         },
         _ => return None,
     }
     Some(true)
+}
+
+fn play_adjacent_atlas_top(t: &mut Vec<Term>) {
+    t.extend([
+        transfer(Controller, R::Atlas, R::Realm, 1).at(Scope::Adjacent).when("top site"),
+        emit(Controller, E::SitePlay).branch(Branch::Success),
+    ]);
 }

@@ -51,24 +51,15 @@ fn combat_moves_settle_all_departure_policies() {
     assert!(cases >= 2, "lost combat or site rule coverage");
 }
 
-fn catalogue_report() -> (Vec<Card>, Report) {
-    let mut cards = crate::catalogue();
-    crate::declarations::apply_printing_corrections(&mut cards);
-    let ids = cards
-        .iter()
-        .enumerate()
-        .map(|(i, c)| (c.name.as_str(), i))
-        .collect();
-    let slots = catalog::bind_cards(&cards);
-    let (_, _, ev) = crate::effects::emit_with_evidence(&cards, &ids, &slots);
-    let report = compile(
-        Path::new(env!("CARGO_MANIFEST_DIR")),
-        &cards,
-        &slots,
-        &ev,
-        None,
-    );
-    (cards, report)
+fn main_phase_realm(deck: impl Fn() -> DeckSpec, seed: u32, site: &str) -> GameState {
+    let mut state = create_game_in_format([deck(), deck()], seed, 0, GameFormat::Constructed);
+    state.phase = Phase::Main;
+    state.turn = 3;
+    let card = card_by_name(site).unwrap();
+    for (sq, slot) in state.sites.iter_mut().enumerate() {
+        *slot = Some(Site::played(card, 0, sq as u8));
+    }
+    state
 }
 
 fn run(spell: &str, site: &str, op: Departure, movement: &Effects, departure: &Effects) {
@@ -216,12 +207,7 @@ fn nested_drag_matches_the_declared_mutation_and_event() {
         spellbook: vec![],
         collection: vec![],
     };
-    let mut s = create_game_in_format([deck(), deck()], 23, 0, GameFormat::Constructed);
-    s.phase = Phase::Main;
-    s.turn = 3;
-    for (sq, site) in s.sites.iter_mut().enumerate() {
-        *site = Some(Site::played(card("Pond"), 0, sq as u8));
-    }
+    let mut s = main_phase_realm(deck, 23, "Pond");
     s.gain_mana(0, 20);
     let [first, second, third] = [1, 0, 1]
         .map(|seat| summon_token_at(&mut s, "Unland Eel", seat, 6, Region::Surface).unwrap());

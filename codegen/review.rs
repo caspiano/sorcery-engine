@@ -357,49 +357,37 @@ fn index(catalog: &str, owners: &[Owner], ledger: &str, sources: &Sources<'_>) -
             "missing evidence for {key:?}"
         );
 
-        let entry = match owner.kind {
-            OwnerKind::Mill(r) => json!({
-                "key":{"catalog_sha256":catalog,"card":r.card,"hook":hook,"ordinal":r.ordinal},
-                "card_id":owner.id,
-                "mode":"triggered","timing":{"event":hook,"window":window},
-                "domain":{"owner":"EffectCtx.controller","target":"None","policy":policy},
-                "body":{"route":route,"handler":handler,"count":r.count,
-                    "from":"controller.spellbook.top","to":"controller.cemetery"},
-                "declaration":"../sorcery-engine/codegen/dsl/families/draw_and_damage.rs#MILL",
-                "generated_owner":format!("CARD_IR[{}].genesis",owner.id),
-                "source":{"file":file,"line":mill_line},
-                "scenarios":scenarios.split(',').collect::<Vec<_>>(),"proof_scope":scope,"gap":gap
-            }),
-            OwnerKind::SiteDamage(r) => {
-                let ir_line = find_line(
-                    sources.generated_effects,
-                    &format!("// {}", r.card),
-                    "CARD_IR entry",
-                );
-                json!({
-                    "key":{"catalog_sha256":catalog,"card":r.card,"hook":hook,"ordinal":r.ordinal},
-                    "card_id":owner.id,
-                    "mode":"triggered","timing":{"event":hook,"window":window},
-                    "domain":{"owner":"EffectCtx.controller","target":"SourceSq","policy":policy},
-                    "body":{"route":route,"handler":"EffectOp::DamageSite","amount":r.amount,"at":"OpLoc::SourceSq"},
-                    "declaration":"../sorcery-engine/codegen/dsl/families/draw_and_damage.rs#DAMAGE_SITE",
-                    "generated_owner":format!("CARD_IR[{}].end_of_turn",owner.id),
-                    "source":{"file":file,"line":ir_line},
-                    "scenarios":scenarios.split(',').collect::<Vec<_>>(),"proof_scope":scope,"gap":gap
-                })
-            }
-            OwnerKind::EndTurnArea(r) => json!({
-                "key":{"catalog_sha256":catalog,"card":r.card,"hook":hook,"ordinal":r.ordinal},
-                "card_id":owner.id,
-                "mode":"triggered","timing":{"event":hook,"window":window},
-                "domain":{"owner":"EffectCtx.controller","target":format!("{:?}", r.subject),"policy":policy},
-                "body":{"route":route,"handler":handler,"op":"EffectOp::DealDamage","amount":r.amount,"target":format!("OpTarget::{:?}", r.subject)},
-                "declaration":"../sorcery-engine/codegen/dsl/families/draw_and_damage.rs#END_TURN_AREA",
-                "generated_owner":format!("CARD_IR[{}].end_of_turn",owner.id),
-                "source":{"file":file,"line":turn_end_line},
-                "scenarios":scenarios.split(',').collect::<Vec<_>>(),"proof_scope":scope,"gap":gap
-            }),
+        let (target, body, declaration, column, line) = match owner.kind {
+            OwnerKind::Mill(r) => (
+                "None".to_owned(),
+                json!({"route":route,"handler":handler,"count":r.count,
+                    "from":"controller.spellbook.top","to":"controller.cemetery"}),
+                "MILL", "genesis", mill_line,
+            ),
+            OwnerKind::SiteDamage(r) => (
+                "SourceSq".to_owned(),
+                json!({"route":route,"handler":"EffectOp::DamageSite","amount":r.amount,"at":"OpLoc::SourceSq"}),
+                "DAMAGE_SITE", "end_of_turn",
+                find_line(sources.generated_effects, &format!("// {}", r.card), "CARD_IR entry"),
+            ),
+            OwnerKind::EndTurnArea(r) => (
+                format!("{:?}", r.subject),
+                json!({"route":route,"handler":handler,"op":"EffectOp::DealDamage","amount":r.amount,
+                    "target":format!("OpTarget::{:?}", r.subject)}),
+                "END_TURN_AREA", "end_of_turn", turn_end_line,
+            ),
         };
+        let entry = json!({
+            "key":{"catalog_sha256":catalog,"card":card,"hook":hook,"ordinal":ordinal},
+            "card_id":owner.id,
+            "mode":"triggered","timing":{"event":hook,"window":window},
+            "domain":{"owner":"EffectCtx.controller","target":target,"policy":policy},
+            "body":body,
+            "declaration":format!("../sorcery-engine/codegen/dsl/families/draw_and_damage.rs#{declaration}"),
+            "generated_owner":format!("CARD_IR[{}].{column}",owner.id),
+            "source":{"file":file,"line":line},
+            "scenarios":scenarios.split(',').collect::<Vec<_>>(),"proof_scope":scope,"gap":gap
+        });
         entries.push(entry);
     }
     assert_eq!(

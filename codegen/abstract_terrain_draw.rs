@@ -2,14 +2,8 @@ use super::core::ops::*;
 use super::*;
 use crate::catalog::{REVEAL_PHASES, reveal_top};
 
-pub(super) fn project(
-    t: &mut Vec<Term>,
-    c: &Card,
-    slots: &Slots,
-    clause: &str,
-    key: &str,
-    binding: &str,
-) -> Option<bool> {
+pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
+    let RuleInput { card: c, slots, clause, key, binding, .. } = input;
     match binding {
         "draw_effect" => {
             t.push(listen(Each, E::Draw));
@@ -111,57 +105,35 @@ pub(super) fn project(
         "archive_cycle" => {
             match *core::occurrence(c, key, clause, core::ARCHIVE_CYCLE)? {
                 ArchiveCycle::CaptureOnEntryRestoreOnDeath { banish_source } => {
-                    if key.starts_with("Genesis/") {
-                        for resource in [
-                            R::Realm,
-                            R::Control,
-                            R::Owner,
-                            R::Location,
-                            R::Region,
-                            R::Tapped,
-                            R::Damage,
-                            R::Equipment,
-                            R::Site,
-                            R::Form,
-                            R::Ward,
-                            R::Stealth,
-                            R::Disabled,
-                            R::Abilities,
-                            R::Expiry,
-                            R::Activation,
-                        ] {
-                            t.push(
-                                read(Each, resource, Observe)
-                                    .at(Scope::Realm)
-                                    .when("record archived card state"),
-                            );
-                        }
+                    let capture = key.starts_with("Genesis/");
+                    for resource in [
+                        R::Realm,
+                        R::Control,
+                        R::Owner,
+                        R::Location,
+                        R::Region,
+                        R::Tapped,
+                        R::Damage,
+                        R::Equipment,
+                        R::Site,
+                        R::Form,
+                        R::Ward,
+                        R::Stealth,
+                        R::Disabled,
+                        R::Abilities,
+                        R::Expiry,
+                        R::Activation,
+                    ] {
+                        let term = if capture {
+                            read(Each, resource, Observe).when("record archived card state")
+                        } else {
+                            write(Each, resource, Replace).when("restore recorded archived card state")
+                        };
+                        t.push(term.at(Scope::Realm));
+                    }
+                    if capture {
                         t.push(write(Source, R::Realm, Grant).when("remember archive snapshot"));
                     } else {
-                        for resource in [
-                            R::Realm,
-                            R::Control,
-                            R::Owner,
-                            R::Location,
-                            R::Region,
-                            R::Tapped,
-                            R::Damage,
-                            R::Equipment,
-                            R::Site,
-                            R::Form,
-                            R::Ward,
-                            R::Stealth,
-                            R::Disabled,
-                            R::Abilities,
-                            R::Expiry,
-                            R::Activation,
-                        ] {
-                            t.push(
-                                write(Each, resource, Replace)
-                                    .at(Scope::Realm)
-                                    .when("restore recorded archived card state"),
-                            );
-                        }
                         for zone in [R::Cemetery, R::Hand, R::Atlas, R::Spellbook, R::Collection] {
                             t.push(transfer(Any, zone, R::Realm, 1).branch(Branch::PerItem)
                             .when("retrieve the exact archived occurrence if still accessible"));
@@ -536,14 +508,10 @@ mod binding_tests {
             let mut card:Card=serde_json::from_value(serde_json::json!({"name":"renamed","type":kind,"text":text.line,"keywords":{},"script":{}})).unwrap();
             let mut terms = Vec::new();
             assert_eq!(
-                project(
-                    &mut terms,
-                    &card,
-                    &crate::catalog::instructions(&card),
-                    text.clause(kind),
-                    "StartOfTurn/0",
-                    "start_turn_policy"
-                ),
+                project(&mut terms, RuleInput::fixture(
+                    &card, &crate::catalog::instructions(&card), text.clause(kind),
+                    "StartOfTurn/0", "start_turn_policy",
+                )),
                 Some(true)
             );
             assert!(!terms.is_empty());

@@ -366,10 +366,7 @@ pub(super) fn activated(t: &mut Vec<Term>, spec: d::UnitActivatedSpec) -> bool {
         ]
     };
     if spec.once_per_turn {
-        t.extend([
-            read(Source, R::Activation, Absent).when("own turn"),
-            write(Source, R::Activation, Set).until(Lifetime::Turn),
-        ]);
+        record_turn_activation(t);
     }
     if matches!(
         spec.effect,
@@ -907,7 +904,7 @@ mod tests {
                 let mut terms = Vec::new();
                 let slots = crate::catalog::instructions(&card);
                 let project = |terms: &mut Vec<Term>, clause| {
-                    super::super::project(terms, &card, &slots, clause, "Trigger/0", "minion_rule", None)
+                    super::super::project(terms, RuleInput::fixture(&card, &slots, clause, "Trigger/0", "minion_rule"))
                 };
                 assert_eq!(project(&mut terms, other), None);
                 assert!(terms.is_empty());

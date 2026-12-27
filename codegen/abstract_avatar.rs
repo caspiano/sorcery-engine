@@ -4,15 +4,8 @@ use self::core::ops::{
 };
 use super::*;
 
-pub(super) fn project(
-    t: &mut Vec<Term>,
-    c: &Card,
-    slots: &Slots,
-    clause: &str,
-    key: &str,
-    binding: &str,
-    source: Option<&Bound>,
-) -> Option<bool> {
+pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
+    let RuleInput { card: c, slots, clause, key, binding, source } = input;
     use self::core::rule;
     match binding {
         "avatar_action" => avatar_action(t, rule(c, key, core::AVATAR_ACTION)?),
@@ -117,10 +110,7 @@ fn avatar_action(t: &mut Vec<Term>, rule: AvatarAction) {
             diagonal,
         } => {
             if once_per_turn {
-                t.extend([
-                    read(Source, R::Activation, Absent).when("own turn"),
-                    write(Source, R::Activation, Set).until(Lifetime::Turn),
-                ]);
+                record_turn_activation(t);
             }
             t.extend([
                 read(Location, R::Site, Present)

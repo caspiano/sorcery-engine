@@ -4,15 +4,8 @@ use crate::catalog::{Bound, SiteFilter};
 use crate::declarations::{CastRule, Population};
 use core::ops::{CastReaction, CastResponse, CollectionAccessRule, CollectionEntry, DocumentCast};
 
-pub(super) fn project(
-    t: &mut Vec<Term>,
-    c: &Card,
-    slots: &Slots,
-    source: Option<&Bound>,
-    clause: &str,
-    key: &str,
-    binding: &str,
-) -> Option<bool> {
+pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
+    let RuleInput { card: c, slots, clause, key, binding, source } = input;
     match binding {
         "cast permissions" => {
             let Bound::Cast(rules) = source? else { return None };
@@ -70,13 +63,7 @@ pub(super) fn project(
                     .at(Scope::Here)
                     .when("legal Dragon cast from the top spellbook"),
                 emit(Controller, E::Cast).when("legal Dragon cast from top spellbook"),
-                emit(Ally, E::Summoned)
-                    .at(Scope::Here)
-                    .branch(Branch::Success),
-                emit(Ally, E::Genesis)
-                    .at(Scope::Here)
-                    .branch(Branch::Success),
-            ]),
+            ].into_iter().chain(successful_ally_entry_here())),
             _ => return None,
         },
         "recasts_banished_dead_minion" => {
@@ -640,13 +627,7 @@ fn collection_minion(t: &mut Vec<Term>, minion: &str, destination: &str) {
         write(Ally, R::Existence, Create)
             .at(Scope::Here)
             .when("selected minion actually enters"),
-        emit(Ally, E::Summoned)
-            .at(Scope::Here)
-            .branch(Branch::Success),
-        emit(Ally, E::Genesis)
-            .at(Scope::Here)
-            .branch(Branch::Success),
-    ]);
+    ].into_iter().chain(successful_ally_entry_here()));
 }
 
 #[cfg(test)]

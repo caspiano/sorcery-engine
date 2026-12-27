@@ -5,14 +5,8 @@ use core::ops::{
     RelicEvent,
 };
 
-pub(super) fn project(
-    t: &mut Vec<Term>,
-    c: &Card,
-    slots: &Slots,
-    clause: &str,
-    key: &str,
-    binding: &str,
-) -> Option<bool> {
+pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
+    let RuleInput { card: c, slots, clause, key, binding, .. } = input;
     match binding {
         "permanent_rule" => permanent(t, slots.permanent?.1, key)?,
         "relic_event" => event(t, core::bind(c, core::RELIC_EVENT)?.3, key)?,

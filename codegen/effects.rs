@@ -604,10 +604,12 @@ pub fn emit_with_evidence(
             incomplete: hooks.each_ref().map(|h|h.incomplete),
             cast_program: program.map(|rule| format!("{rule:?}")),
             domain: format!("{domain:?}"),
-            hooks: hooks.each_ref().map(|h| h.ops.iter().map(|op| format!("{op:?}")).collect()),
-            static_extra_mana: static_extra_mana.into(),
-            aura_extra_mana: aura_extra_mana.into(),
-            static_power: static_power.into(),
+            hooks: hooks
+                .each_ref()
+                .map(|h| h.ops.iter().map(|op| format!("{op:?}")).collect()),
+            static_extra_mana,
+            aura_extra_mana,
+            static_power,
         });
         if domain == Target::None
             && (static_extra_mana, aura_extra_mana, static_power) == (0, 0, 0)

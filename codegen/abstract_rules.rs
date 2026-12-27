@@ -39,24 +39,53 @@ use crate::effects::ProgramEvidence;
 use crate::operand::{Duration, Operand, Recipient, Subject as Target};
 
 
-pub(super) fn base(out: &mut Vec<Ability>, c: &Card) {
-    let row = Ability {
+/// Keep a printed occurrence together with its binding across projector fallbacks.
+#[derive(Clone, Copy)]
+struct RuleInput<'a> {
+    card: &'a Card,
+    slots: &'a Slots,
+    clause: &'a str,
+    key: &'a str,
+    binding: &'a str,
+    source: Option<&'a Bound>,
+}
+
+#[cfg(test)]
+impl<'a> RuleInput<'a> {
+    fn fixture(card: &'a Card, slots: &'a Slots, clause: &'a str, key: &'a str, binding: &'a str) -> Self {
+        Self { card, slots, clause, key, binding, source: None }
+    }
+}
+
+fn characteristics(c: &Card) -> Ability {
+    Ability {
         card: c.name.clone(),
         kind: c.kind.clone(),
         printed_cost: c.cost,
         printed_keywords: super::keywords(c),
         thresholds: super::ELEMENTS.map(|k| c.thresholds[k].as_u64().unwrap_or(0) as u8),
+        key: String::new(),
+        program: String::new(),
+        binding: String::new(),
+        consumer: String::new(),
+        checkpoint: String::new(),
+        tests: String::new(),
+        coverage: Coverage::Characteristics,
+        terms: vec![],
+    }
+}
+
+pub(super) fn base(out: &mut Vec<Ability>, c: &Card) {
+    out.push(Ability {
         key: "-".into(),
         program: "-".into(),
         binding: "characteristics".into(),
         consumer: "generated_cards".into(),
         checkpoint: "-".into(),
-        tests: String::new(),
-        coverage: Coverage::Characteristics,
-        terms: vec![],
-    };
-    out.push(row);
+        ..characteristics(c)
+    });
 }
+
 pub(super) fn record(
     out: &mut Vec<Ability>,
     c: &Card,
@@ -70,6 +99,7 @@ pub(super) fn record(
     let coverage = if row.route == "Inert" {
         Coverage::Inert
     } else {
+        let input = RuleInput { card: c, slots, clause: row.clause, key, binding, source };
         let complete = if binding == "generated_cards" {
             path = "printed";
             printed::project(&mut terms, c, row.clause)
@@ -79,16 +109,16 @@ pub(super) fn record(
         } else if let Some(rule) = prevention {
             path = combat::defence(&mut terms, rule);
             true
-        } else if let Some(ok) = equipment::project(&mut terms, c, slots, row.clause, key, binding) {
+        } else if let Some(ok) = equipment::project(&mut terms, input) {
             path = "equipment";
             ok
-        } else if let Some(ok) = casting::project(&mut terms, c, slots, source, row.clause, key, binding) {
+        } else if let Some(ok) = casting::project(&mut terms, input) {
             path = "casting";
             ok
-        } else if let Some(ok) = terrain::project(&mut terms, c, slots, row.clause, key, binding) {
+        } else if let Some(ok) = terrain::project(&mut terms, input) {
             path = "terrain";
             ok
-        } else if let Some(ok) = units::project(&mut terms, c, slots, row.clause, key, binding, source) {
+        } else if let Some(ok) = units::project(&mut terms, input) {
             path = "units";
             ok
         } else if let Some(ok) = combat::project(&mut terms, c, slots, key, binding) {
@@ -131,12 +161,7 @@ pub(super) fn record(
             Coverage::Conservative
         }
     };
-    let a = Ability {
-        card: c.name.clone(),
-        kind: c.kind.clone(),
-        printed_cost: c.cost,
-        printed_keywords: super::keywords(c),
-        thresholds: super::ELEMENTS.map(|k| c.thresholds[k].as_u64().unwrap_or(0) as u8),
+    out.push(Ability {
         key: key.into(),
         program: instruction.program(c),
         binding: binding.into(),
@@ -145,10 +170,14 @@ pub(super) fn record(
         tests: row.scenarios.into(),
         coverage,
         terms,
-    };
-    out.push(a);
+        ..characteristics(c)
+    });
     path
 }
+fn successful_ally_entry_here() -> [Term; 2] {
+    [E::Summoned, E::Genesis].map(|event| emit(Ally, event).at(Scope::Here).branch(Branch::Success))
+}
+
 // An Avatar cannot gain Stealth. Interacting still prevents the Drop
 // basic ability for the rest of the turn.
 fn avatar_interaction() -> Term {
@@ -1850,15 +1879,9 @@ mod tests {
 
         let project = |terms: &mut Vec<Term>, card: &Card| {
             assert_eq!(
-                units::project(
-                    terms,
-                    card,
-                    &crate::catalog::instructions(card),
-                    &card.text,
-                    "Activated/0",
-                    "avatar_activation",
-                    None
-                ),
+                units::project(terms, RuleInput::fixture(
+                    card, &crate::catalog::instructions(card), &card.text, "Activated/0", "avatar_activation",
+                )),
                 Some(true)
             );
         };

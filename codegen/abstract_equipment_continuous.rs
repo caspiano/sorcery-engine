@@ -2,14 +2,8 @@ use super::*;
 use crate::catalog::{borrowing, core_plans as core, layers};
 use core::ops::*;
 
-pub(super) fn project(
-    t: &mut Vec<Term>,
-    c: &Card,
-    slots: &Slots,
-    clause: &str,
-    key: &str,
-    binding: &str,
-) -> Option<bool> {
+pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
+    let RuleInput { card: c, slots, clause, key, binding, .. } = input;
     match binding {
         "continuous_properties"
         | "mark_loss_rule"
@@ -572,13 +566,7 @@ fn interaction(t: &mut Vec<Term>, rule: Interaction) {
             transfer(Controller, R::Cemetery, R::Realm, 1)
                 .at(Scope::Here)
                 .branch(Branch::Optional),
-            emit(Ally, E::Summoned)
-                .at(Scope::Here)
-                .branch(Branch::Success),
-            emit(Ally, E::Genesis)
-                .at(Scope::Here)
-                .branch(Branch::Success),
-        ]),
+        ].into_iter().chain(successful_ally_entry_here())),
         ConstrictUntilUntapKill { may_step } => {
             artifact_tap(t, Source, true);
             if may_step {

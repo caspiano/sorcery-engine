@@ -228,8 +228,27 @@ fn catalogue() -> Vec<Card> {
 }
 
 #[cfg(test)]
+fn fixture_card(name: &str, kind: &str, text: &str) -> Card {
+    serde_json::from_value(serde_json::json!({
+        "name": name, "type": kind, "text": text, "keywords": {}, "script": {}
+    })).unwrap()
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    fn card(cards: &[Card], name: &str) -> usize {
+        cards.iter().position(|c| c.name == name).unwrap_or_else(|| panic!("missing {name}"))
+    }
+
+    fn assert_reordered_rule(cards: &mut [Card], name: &str, rule: &str) {
+        cards.reverse();
+        let id = card(cards, name);
+        let rules = catalog::rule_permissions(cards);
+        assert!(rules.contains(&format!(" {id} => {rule}")), "missing rule for {name} at {id}");
+    }
+
     #[test]
     fn prompted_routes_follow_rules_and_reject_ambiguity() {
         let mut card = catalogue().into_iter().find(|c| c.name == "Vile Imp").unwrap();
@@ -614,9 +633,6 @@ mod tests {
     #[test]
     fn rarity_and_unrestricted_single_site_placements_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let castle = card(&cards, "Castle's Ablaze!");
         let hamlet = card(&cards, "Hamlet's Ablaze!");
         let rite = card(&cards, "Rite of Eruption");
@@ -647,9 +663,6 @@ mod tests {
     #[test]
     fn start_destroy_auras_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let year = card(&cards, "Year of the Blaze");
         let drowning = card(&cards, "The Great Drowning of Men");
         let magic = card(&cards, "Fireball");
@@ -669,9 +682,6 @@ mod tests {
     #[test]
     fn aura_field_rules_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let crusade = card(&cards, "Crusade");
         let jihad = card(&cards, "Jihad");
         let eclipse = card(&cards, "Eclipse");
@@ -727,9 +737,6 @@ mod tests {
     #[test]
     fn site_static_and_genesis_rules_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let river = card(&cards, "River of Blood");
         let scoria = card(&cards, "Scoria");
         let holy = card(&cards, "Holy Ground");
@@ -754,9 +761,6 @@ mod tests {
     #[test]
     fn water_aura_and_site_board_rules_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let fate = card(&cards, "Atlantean Fate");
         let flood = card(&cards, "Flood");
         let drought = card(&cards, "Drought");
@@ -791,9 +795,6 @@ mod tests {
     #[test]
     fn site_activation_rules_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let fair = card(&cards, "Annual Fair");
         let vesuvius = card(&cards, "Vesuvius");
         let moloch = card(&cards, "Temple of Moloch");
@@ -828,9 +829,6 @@ mod tests {
     #[test]
     fn site_modifier_rules_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let glass = card(&cards, "City of Glass");
         let mortal_soil = card(&cards, "Mortal Soil");
         let dark_tower = card(&cards, "Dark Tower");
@@ -855,9 +853,6 @@ mod tests {
     #[test]
     fn site_trigger_rules_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let dock = card(&cards, "Innsmouth Dock");
         let bonfire = card(&cards, "Bonfire");
         let magic = card(&cards, "Fireball");
@@ -877,9 +872,6 @@ mod tests {
     #[test]
     fn artifact_rules_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let talus = card(&cards, "Iron Man Talus");
         let sword = card(&cards, "Flaming Sword");
         let wardens = card(&cards, "Tombstone Wardens");
@@ -904,9 +896,6 @@ mod tests {
     #[test]
     fn prompted_genesis_follows_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let mob = card(&cards, "Angry Mob");
         let fey = card(&cards, "Fey Changeling");
         let hail = card(&cards, "Hailstriker");
@@ -931,9 +920,6 @@ mod tests {
     #[test]
     fn minion_deathrite_rules_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let knight = card(&cards, "The Green Knight");
         let loner = card(&cards, "Estranged Loner");
         let squeakers = card(&cards, "Squeakers");
@@ -1080,9 +1066,6 @@ mod tests {
     #[test]
     fn minion_passive_rules_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let black = card(&cards, "Black Knight");
         let morien = card(&cards, "Sir Morien");
         let dilmun = card(&cards, "The Doom of Dilmun");
@@ -1107,9 +1090,6 @@ mod tests {
     #[test]
     fn minion_condition_rules_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let hollow = card(&cards, "Hollow One");
         let haunt = card(&cards, "Castle Haunt");
         let wight = card(&cards, "Barrow Wight");
@@ -1289,9 +1269,6 @@ mod tests {
     #[test]
     fn deck_look_rules_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let obs = card(&cards, "Observatory");
         let cross = card(&cards, "Crossroads");
         let kelp = card(&cards, "Kelp Cavern");
@@ -1306,12 +1283,7 @@ mod tests {
         assert!(rules.contains(&format!(" {kelp} => Some(OrderRule::RaiseBottomSpell),")));
         assert!(!rules.contains(&format!(" {magic} => Some(OrderRule::")));
         // Reversing catalogue order must keep each rule bound to its card's new index.
-        cards.reverse();
-        let rev = catalog::rule_permissions(&cards);
-        assert!(rev.contains(&format!(
-            " {} => Some(OrderRule::OrderTopSpells),",
-            card(&cards, "Renamed Observatory")
-        )));
+        assert_reordered_rule(&mut cards, "Renamed Observatory", "Some(OrderRule::OrderTopSpells),");
     }
 
     #[test]
@@ -1329,9 +1301,6 @@ mod tests {
     #[test]
     fn water_flood_rules_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let aow = card(&cards, "Avatar of Water");
         let wave = card(&cards, "Waveshaper");
         let magic = card(&cards, "Fireball");
@@ -1346,12 +1315,7 @@ mod tests {
             " {wave} => Some(WaterFloodRule {{ diagonal_reach: true, teleport: false, tap_non_submerged: true }}),"
         )));
         assert!(!rules.contains(&format!(" {magic} => Some(WaterFloodRule")));
-        cards.reverse();
-        let rev = catalog::rule_permissions(&cards);
-        assert!(rev.contains(&format!(
-            " {} => Some(WaterFloodRule {{ diagonal_reach: false, teleport: true, tap_non_submerged: false }}),",
-            card(&cards, "Renamed Water Avatar")
-        )));
+        assert_reordered_rule(&mut cards, "Renamed Water Avatar", "Some(WaterFloodRule { diagonal_reach: false, teleport: true, tap_non_submerged: false }),");
     }
 
     #[test]
@@ -1369,9 +1333,6 @@ mod tests {
     #[test]
     fn artifact_life_rules_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let obelisk = card(&cards, "Black Obelisk");
         let nadir = card(&cards, "Nadir Seed");
         let blade = card(&cards, "Blade of Thorns");
@@ -1401,20 +1362,12 @@ mod tests {
         assert!(rules.contains(&format!(" {angel} => Some(Egg {{ life_delta: 1 }}),")));
         assert!(rules.contains(&format!(" {devil} => Some(Egg {{ life_delta: -1 }}),")));
         assert!(!rules.contains(&format!(" {magic} => Some(DeathLifeRule")));
-        cards.reverse();
-        let rev = catalog::rule_permissions(&cards);
-        assert!(rev.contains(&format!(
-            " {} => Some(Egg {{ life_delta: 1 }}),",
-            card(&cards, "Renamed Angel Egg")
-        )));
+        assert_reordered_rule(&mut cards, "Renamed Angel Egg", "Some(Egg { life_delta: 1 }),");
     }
 
     #[test]
     fn unit_transport_rules_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let bullfrog = card(&cards, "Brobdingnag Bullfrog");
         let eagle = card(&cards, "Haast Eagle");
         let hyper = card(&cards, "Hyperparasite");
@@ -1438,20 +1391,12 @@ mod tests {
         assert!(rules.contains(&format!(" {stage} => Some(UnitTransport::AnyMinions),")));
         assert!(rules.contains(&format!(" {bogey} => Some(UnitTransport::AdjacentEnemies {{ weaker_only: true, disable: true }}),")));
         assert!(!rules.contains(&format!(" {magic} => Some(UnitTransport::")));
-        cards.reverse();
-        let rev = catalog::rule_permissions(&cards);
-        assert!(rev.contains(&format!(
-            " {} => Some(UnitTransport::AnyMinions),",
-            card(&cards, "Renamed Stagecoach")
-        )));
+        assert_reordered_rule(&mut cards, "Renamed Stagecoach", "Some(UnitTransport::AnyMinions),");
     }
 
     #[test]
     fn movement_trap_rules_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let spring = card(&cards, "Springstem Meadow");
         let land = card(&cards, "Landslide");
         let av = card(&cards, "Avalanche");
@@ -1465,20 +1410,12 @@ mod tests {
         assert!(rules.contains(&format!(" {land} => Some(MovementTrap::ExchangeSites {{ mana: 2, diagonal: false }}),")));
         assert!(rules.contains(&format!(" {av} => Some(MovementTrap::SweepSurface {{ mana: 2, forward: true }}),")));
         assert!(!rules.contains(&format!(" {magic} => Some(MovementTrap::")));
-        cards.reverse();
-        let rev = catalog::rule_permissions(&cards);
-        assert!(rev.contains(&format!(
-            " {} => Some(MovementTrap::ExchangeSites {{ mana: 2, diagonal: false }}),",
-            card(&cards, "Renamed Landslide")
-        )));
+        assert_reordered_rule(&mut cards, "Renamed Landslide", "Some(MovementTrap::ExchangeSites { mana: 2, diagonal: false }),");
     }
 
     #[test]
     fn trap_reactivation_site_follows_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let rest = card(&cards, "Trapper's Rest");
         let magic = card(&cards, "Fireball");
         cards[magic].text = cards[rest].text.clone();
@@ -1486,20 +1423,12 @@ mod tests {
         let rules = catalog::rule_permissions(&cards);
         assert!(rules.contains(&format!(" {rest} => Some(SiteEvent::ReactivateAdjacentTrap")));
         assert!(!rules.contains(&format!(" {magic} => true,")));
-        cards.reverse();
-        let rev = catalog::rule_permissions(&cards);
-        assert!(rev.contains(&format!(
-            " {} => Some(SiteEvent::ReactivateAdjacentTrap",
-            card(&cards, "Renamed Trapper's Rest")
-        )));
+        assert_reordered_rule(&mut cards, "Renamed Trapper's Rest", "Some(SiteEvent::ReactivateAdjacentTrap");
     }
 
     #[test]
     fn site_play_rules_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let overflow = card(&cards, "Overflow");
         let valley = card(&cards, "Valley of Delight");
         let well = card(&cards, "Poisoned Well");
@@ -1516,20 +1445,12 @@ mod tests {
         assert!(rules.contains(&format!(" {well} => Some(SiteArrival::EnemyLifePerNearbySite {{ loss: 1 }}), // Renamed Well")));
         assert!(!rules.contains(&format!(" {site} => Some(AtlasSpell::")));
         assert!(!rules.contains(&format!(" {magic} => Some(SiteArrival::")));
-        cards.reverse();
-        let rev = catalog::rule_permissions(&cards);
-        assert!(rev.contains(&format!(
-            " {} => Some(SiteArrival::ChoosePermanentAffinity {{ elements: 15 }}), // Renamed Valley",
-            card(&cards, "Renamed Valley")
-        )));
+        assert_reordered_rule(&mut cards, "Renamed Valley", "Some(SiteArrival::ChoosePermanentAffinity { elements: 15 }), // Renamed Valley");
     }
 
     #[test]
     fn vaults_and_doomsday_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let vaults = card(&cards, "Vaults of Zul");
         let device = card(&cards, "Doomsday Device");
         let magic = card(&cards, "Fireball");
@@ -1540,20 +1461,12 @@ mod tests {
         assert!(rules.contains(&format!(" {vaults} => Some(SiteEvent::FirstAvatarStopDrawAndSkip")));
         assert!(rules.contains(&format!(" {device} => Some(RelicEvent::EndTurnCountdown")));
         assert!(!rules.contains(&format!(" {magic} => true,")));
-        cards.reverse();
-        let rev = catalog::rule_permissions(&cards);
-        assert!(rev.contains(&format!(
-            " {} => Some(RelicEvent::EndTurnCountdown",
-            card(&cards, "Renamed Device")
-        )));
+        assert_reordered_rule(&mut cards, "Renamed Device", "Some(RelicEvent::EndTurnCountdown");
     }
 
     #[test]
     fn avatar_availability_predicates_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let animist = card(&cards, "Animist");
         let archimago = card(&cards, "Archimago");
         let druid = card(&cards, "Druid");
@@ -1572,20 +1485,12 @@ mod tests {
         assert!(rules.contains(&format!(" {witch} => Some(RelicEvent::TapCurseAvatar")));
         assert!(rules.contains(&format!(" {meph} => true, // Mephistopheles")));
         assert!(!rules.contains(&format!(" {magic} => true,")));
-        cards.reverse();
-        let rev = catalog::rule_permissions(&cards);
-        assert!(rev.contains(&format!(
-            " {} => Some(RelicEvent::TapCurseAvatar",
-            card(&cards, "Renamed Witch")
-        )));
+        assert_reordered_rule(&mut cards, "Renamed Witch", "Some(RelicEvent::TapCurseAvatar");
     }
 
     #[test]
     fn rift_maelstrom_rack_cloud_city_and_boulder_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let lava = card(&cards, "Lavamancer");
         let mael = card(&cards, "Maelström");
         let rack = card(&cards, "The Rack");
@@ -1605,20 +1510,12 @@ mod tests {
         assert!(rules.contains(&format!(" {cloud} => Some(SiteFlight::ToVacancy {{ air: 3, diagonal: true, once_per_turn: true }}), // Renamed Cloud City")));
         assert!(rules.contains(&format!(" {boulder} => Some(RelicEvent::TapHereToRoll")));
         assert!(!rules.contains(&format!(" {magic} => true,")));
-        cards.reverse();
-        let rev = catalog::rule_permissions(&cards);
-        assert!(rev.contains(&format!(
-            " {} => Some(RelicEvent::TapHereToRoll",
-            card(&cards, "Renamed Boulder")
-        )));
+        assert_reordered_rule(&mut cards, "Renamed Boulder", "Some(RelicEvent::TapHereToRoll");
     }
 
     #[test]
     fn omphalos_cradle_and_deathspeaker_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let algor = card(&cards, "Algor Omphalos");
         let char_o = card(&cards, "Char Omphalos");
         let dank = card(&cards, "Dank Omphalos");
@@ -1641,20 +1538,12 @@ mod tests {
         assert!(rules.contains(&format!(" {cradle} => true, // Renamed Cradle")));
         assert!(rules.contains(&format!(" {ds} => true, // Renamed Deathspeaker")));
         assert!(!rules.contains(&format!(" {magic} => Elements::")));
-        cards.reverse();
-        let rev = catalog::rule_permissions(&cards);
-        assert!(rev.contains(&format!(
-            " {} => Elements::EARTH | Elements::FIRE,",
-            card(&cards, "Renamed Torrid")
-        )));
+        assert_reordered_rule(&mut cards, "Renamed Torrid", "Elements::EARTH | Elements::FIRE,");
     }
 
     #[test]
     fn random_rules_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let kythera = card(&cards, "Kythera Mechanism");
         let cat = card(&cards, "Black Cat");
         let charm = card(&cards, "Lucky Charm");
@@ -1684,20 +1573,12 @@ mod tests {
         assert!(rules.contains(&format!(" {jester} => Some(RandomEvent::EndDiscardNearbyAvatars")));
         assert!(!rules.contains(&format!(" {magic} => true,")));
         assert!(!rules.contains(&format!(" {magic} => Some(RandomEvent::")));
-        cards.reverse();
-        let rev = catalog::rule_permissions(&cards);
-        assert!(rev.contains(&format!(
-            " {} => Some(RandomEvent::EndDiscardNearbyAvatars",
-            card(&cards, "Renamed Jester")
-        )));
+        assert_reordered_rule(&mut cards, "Renamed Jester", "Some(RandomEvent::EndDiscardNearbyAvatars");
     }
 
     #[test]
     fn projectile_ranged_and_kite_rules_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let bow = card(&cards, "Fail-not Bow");
         let cross = card(&cards, "Truesight Crossbow");
         let arb = card(&cards, "Peacemaker Arbalest");
@@ -1716,20 +1597,12 @@ mod tests {
         assert!(rules.contains(&format!(" {hills} => true, // Renamed Hills")));
         assert!(rules.contains(&format!(" {kite} => true, // Renamed Kite")));
         assert!(!rules.contains(&format!(" {magic} => 3,")));
-        cards.reverse();
-        let rev = catalog::rule_permissions(&cards);
-        assert!(rev.contains(&format!(
-            " {} => 3, // Renamed Bow",
-            card(&cards, "Renamed Bow")
-        )));
+        assert_reordered_rule(&mut cards, "Renamed Bow", "3, // Renamed Bow");
     }
 
     #[test]
     fn minion_cast_rules_follow_instructions_and_card_type() {
         let mut cards = catalogue();
-        let card = |cards: &[Card], name: &str| {
-            cards.iter().position(|c| c.name == name).unwrap()
-        };
         let dig = card(&cards, "Dwarven Digging Team");
         let harb = card(&cards, "Harbinger");
         let dorm = card(&cards, "Dormant Monstrosity");
@@ -1764,12 +1637,7 @@ mod tests {
         assert!(rules.contains(&format!(" {ninth} => true, // Renamed Ninth")));
         assert!(rules.contains(&format!(" {rats} => true, // Renamed Rats")));
         assert!(!rules.contains(&format!(" {magic} => true,")));
-        cards.reverse();
-        let rev = catalog::rule_permissions(&cards);
-        assert!(rev.contains(&format!(
-            " {} => true, // Renamed Rats",
-            card(&cards, "Renamed Rats")
-        )));
+        assert_reordered_rule(&mut cards, "Renamed Rats", "true, // Renamed Rats");
     }
 
 }

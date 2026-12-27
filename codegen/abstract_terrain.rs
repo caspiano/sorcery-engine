@@ -16,15 +16,9 @@ use super::super::{explicit_split_clause, terrain_rule};
 use super::*;
 use crate::declarations::{self as d, SiteDrawbackSpec, SiteModifierSpec};
 
-pub(super) fn project(
-    t: &mut Vec<Term>,
-    c: &Card,
-    slots: &Slots,
-    clause: &str,
-    key: &str,
-    binding: &str,
-) -> Option<bool> {
-    let clause = clause.trim();
+pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
+    let input = RuleInput { clause: input.clause.trim(), ..input };
+    let RuleInput { card: c, slots, clause, key, binding, .. } = input;
     match binding {
         "terrain_rule" => Some(terrain(t, slots.terrain?.1)),
         "site_income" => {
@@ -51,11 +45,11 @@ pub(super) fn project(
         }
         _ => typed::project(t, slots, clause, binding)
             .or_else(|| site_core::project(t, c, clause, key, binding))
-            .or_else(|| board::project(t, c, slots, clause, key, binding))
+            .or_else(|| board::project(t, input))
             .or_else(|| aux::project(t, slots, clause, key, binding))
-            .or_else(|| aura::project(t, c, slots, clause, key, binding))
-            .or_else(|| mobility::project(t, c, slots, clause, key, binding))
-            .or_else(|| turn_draw::project(t, c, slots, clause, key, binding)),
+            .or_else(|| aura::project(t, input))
+            .or_else(|| mobility::project(t, input))
+            .or_else(|| turn_draw::project(t, input)),
     }
 }
 
@@ -128,14 +122,7 @@ fn modifier(t: &mut Vec<Term>, policy: SiteModifierSpec, income: bool, drawback:
                 SiteDrawbackSpec::DestroyWhenDamaged => t.extend([
                     listen(Source, E::Damage),
                     write(Source, R::Existence, Remove).when("this site takes damage"),
-                    write(Location, R::Site, Replace)
-                        .at(Scope::Here)
-                        .when("Rubble"),
-                    transfer(Owner, R::Realm, R::Cemetery, 1)
-                        .branch(Branch::Success)
-                        .when("destroyed site"),
-                    emit(Source, E::Destroy).branch(Branch::Success),
-                ]),
+                ].into_iter().chain(replace_site_with_rubble(Source, "destroyed site"))),
                 SiteDrawbackSpec::RedirectDamageToUnit => {
                     t.extend([
                         listen(Source, E::Damage),
@@ -282,22 +269,16 @@ fn terrain(t: &mut Vec<Term>, policy: terrain_rule::TerrainRule) -> bool {
                 .at(Scope::Here)
                 .when("Spirits and Undead become Underground"),
         ]),
-        DestroyAndBlockSitePlay => t.extend([
-            choice(Controller).when("single site"),
-            write(Location, R::Site, Remove)
+        DestroyAndBlockSitePlay => {
+            t.push(choice(Controller).when("single site"));
+            t.push(write(Location, R::Site, Remove)
                 .at(Scope::Here)
-                .when("site selected on conjure"),
-            write(Location, R::Site, Replace)
+                .when("site selected on conjure"));
+            t.extend(replace_site_with_rubble(Location, "destroyed physical site"));
+            t.push(continuous(write(Location, R::Site, Prevent), Layer::Restriction)
                 .at(Scope::Here)
-                .when("Rubble"),
-            transfer(Owner, R::Realm, R::Cemetery, 1)
-                .branch(Branch::Success)
-                .when("destroyed physical site"),
-            emit(Location, E::Destroy).branch(Branch::Success),
-            continuous(write(Location, R::Site, Prevent), Layer::Restriction)
-                .at(Scope::Here)
-                .when("site play"),
-        ]),
+                .when("site play"));
+        }
         PlayAtlasTopAndDoubleIncome => t.extend([
             choice(Controller),
             transfer(Controller, R::Atlas, R::Realm, 1)
@@ -364,6 +345,14 @@ fn terrain(t: &mut Vec<Term>, policy: terrain_rule::TerrainRule) -> bool {
     true
 }
 
+fn replace_site_with_rubble(site: Role, reason: &str) -> [Term; 3] {
+    [
+        write(Location, R::Site, Replace).at(Scope::Here).when("Rubble"),
+        transfer(Owner, R::Realm, R::Cemetery, 1).branch(Branch::Success).when(reason),
+        emit(site, E::Destroy).branch(Branch::Success),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -408,7 +397,7 @@ mod tests {
         let drawback = &printed[printed.find("but ").unwrap()..];
         let mut terms = Vec::new();
         assert_eq!(
-            project(&mut terms, &card, &crate::catalog::instructions(&card), drawback, "Static/1", "site_modifier"),
+            project(&mut terms, RuleInput::fixture(&card, &crate::catalog::instructions(&card), drawback, "Static/1", "site_modifier")),
             Some(true)
         );
         assert!(

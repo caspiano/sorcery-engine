@@ -1,4 +1,4 @@
-use super::{Bound, Slots};
+use super::Slots;
 use crate::{Card, declarations::Target};
 use std::fmt::Write;
 #[allow(dead_code)]
@@ -37,27 +37,8 @@ impl Part {
     }
 }
 
-impl Slots {
-    pub(crate) fn targeted(&self) -> Option<Plan> {
-        self.sources.iter().find_map(|(_, rule)| match rule {
-            Bound::Targeted(plan, Part::Cast | Part::Effect) => Some(*plan),
-            _ => None,
-        })
-    }
-}
-
 pub(super) fn bind(c: &Card) -> Option<Plan> {
-    if c.kind != "Magic" {
-        return None;
-    }
-    let mut matches = RULES.iter().filter(|(text, ..)| c.text == *text);
-    let &(_, target, caster, rule) = matches.next()?;
-    assert!(
-        matches.next().is_none(),
-        "ambiguous targeted Magic on {}",
-        c.name
-    );
-    Some((target, caster, rule))
+    super::bind_magic(c, RULES.iter().map(|&(text, target, caster, rule)| (text, (target, caster, rule))))
 }
 /// Derive the excluded tribe from the destruction operation itself.
 pub(crate) fn other_minion(plan: Option<Plan>) -> String {
@@ -90,16 +71,10 @@ pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[Slots]) {
 #[test]
 fn renamed_magic_keeps_its_policy_and_rejects_other_card_types() {
     for &(text, target, caster, rule) in RULES {
-        let mut c: Card = serde_json::from_value(serde_json::json!({
-            "name":"Renamed", "type":"Magic", "text":text, "keywords":{}, "script":{}
-        }))
-        .unwrap();
+        let mut c = crate::fixture_card("Renamed", "Magic", text);
         assert_eq!(bind(&c), Some((target, caster, rule)));
-        let mut generated = String::new();
+        let (generated, slots) = super::check_magic_emission(&c, rule, emit);
         let cards = std::slice::from_ref(&c);
-        let slots = super::bind_cards(cards);
-        emit(&mut generated, cards, &slots);
-        assert!(generated.contains(&format!("{rule:?}")));
         let rows = text
             .split("\n\n")
             .zip(["0", "1"])

@@ -5,7 +5,8 @@ use self::core::ops::{
 use super::*;
 use self::core::rule;
 
-pub(super) fn project(t: &mut Vec<Term>, c: &Card, slots: &Slots, clause: &str, key: &str, binding: &str) -> Option<bool> {
+pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
+    let RuleInput { card: c, slots, clause, key, binding, .. } = input;
     match binding {
         "entry_spell" => entry_spell(t, key, rule(c, key, core::ENTRY_SPELL)?),
         "unit_action" => action(t, rule(c, key, core::UNIT_ACTION)?),

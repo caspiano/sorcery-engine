@@ -20,12 +20,7 @@ fn realm() -> GameState {
         spellbook: vec![card_by_name("Foot Soldier").unwrap(); 30],
         collection: vec![],
     };
-    let mut s = create_game_in_format([deck(), deck()], 7, 0, GameFormat::Constructed);
-    s.phase = Phase::Main;
-    s.turn = 3;
-    for (sq, site) in s.sites.iter_mut().enumerate() {
-        *site = Some(Site::played(card_by_name("Valley").unwrap(), 0, sq as u8));
-    }
+    let mut s = main_phase_realm(deck, 7, "Valley");
     for (p, sq) in [(0, 0), (1, 19)] {
         let index = s.unit_index(s.players[p].avatar_unit_id).unwrap();
         s.units[index].sq = sq;

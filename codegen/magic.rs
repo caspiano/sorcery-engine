@@ -1,4 +1,4 @@
-use super::{Bound, Slots};
+use super::Slots;
 use crate::{Card, declarations::Target, dsl::selection::Selection};
 use std::fmt::Write;
 pub(super) mod ops {
@@ -17,23 +17,8 @@ use magic_rules::RULES;
 
 pub(crate) type Plan = (Option<Selection<Target>>, MagicRule);
 
-impl Slots {
-    pub(crate) fn magic(&self) -> Option<Plan> {
-        self.sources.iter().find_map(|(_, rule)| match rule {
-            Bound::Magic(plan) => Some(*plan),
-            _ => None,
-        })
-    }
-}
-
 pub(super) fn bind(c: &Card) -> Option<Plan> {
-    if c.kind != "Magic" {
-        return None;
-    }
-    let mut matches = RULES.iter().filter(|(text, _, _)| c.text == *text);
-    let &(_, target, rule) = matches.next()?;
-    assert!(matches.next().is_none(), "ambiguous Magic on {}", c.name);
-    Some((target, rule))
+    super::bind_magic(c, RULES.iter().map(|&(text, target, rule)| (text, (target, rule))))
 }
 /// A site Ward protects its locations as well as the site itself.
 /// The selector is the single source for code generation and effect analysis.
@@ -78,16 +63,10 @@ pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[Slots]) {
 #[test]
 fn renamed_magic_keeps_its_policy_and_rejects_other_card_types() {
     for &(text, target, rule) in RULES {
-        let mut c: Card = serde_json::from_value(serde_json::json!({
-            "name":"Renamed", "type":"Magic", "text":text, "keywords":{}, "script":{}
-        }))
-        .unwrap();
+        let mut c = crate::fixture_card("Renamed", "Magic", text);
         assert_eq!(bind(&c), Some((target, rule)));
-        let mut generated = String::new();
+        let (_, slots) = super::check_magic_emission(&c, rule, emit);
         let cards = std::slice::from_ref(&c);
-        let slots = super::bind_cards(cards);
-        emit(&mut generated, cards, &slots);
-        assert!(generated.contains(&format!("{rule:?}")));
         let row = super::Clause {
             card: &c.name,
             hook: "Cast",

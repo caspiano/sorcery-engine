@@ -96,12 +96,11 @@ impl<T: Copy> PrintedRule<T> {
         let mut hits = table
             .iter()
             .enumerate()
-            .filter_map(|(index, &(kind, text, op))| {
-                (kind == card.kind && text.on(card)).then(|| Self {
-                    index,
-                    text: text.clause(kind),
-                    op,
-                })
+            .filter(|&(_, &(kind, text, _))| kind == card.kind && text.on(card))
+            .map(|(index, &(kind, text, op))| Self {
+                index,
+                text: text.clause(kind),
+                op,
             });
         let rule = hits.next()?;
         assert!(
@@ -225,24 +224,18 @@ pub(super) fn emit_printed<K: std::fmt::Debug, T: Copy>(
     get: impl Fn(&Slots) -> Option<PrintedRule<T>>,
     emit: impl Fn(T) -> String,
 ) {
-    emit_value(out, cards, slots, rules, get, |op| {
+    emit_rows(out, cards, rules, printed_bindings(slots, get), |op| {
         format!("Some({})", emit(op))
     });
 }
 
-pub(super) fn emit_value<K: std::fmt::Debug, T: Copy>(
-    out: &mut String,
-    cards: &[Card],
+pub(super) fn printed_bindings<T>(
     slots: &[Slots],
-    rules: &[(&str, K, T)],
     get: impl Fn(&Slots) -> Option<PrintedRule<T>>,
-    emit: impl Fn(T) -> String,
-) {
-    let bound = slots
-        .iter()
-        .enumerate()
-        .filter_map(|(id, slot)| get(slot).map(|r| (id, r.index, r.op)));
-    emit_rows(out, cards, rules, bound, emit);
+) -> impl Iterator<Item = (usize, usize, T)> {
+    slots.iter().enumerate().filter_map(move |(id, slot)| {
+        get(slot).map(|rule| (id, rule.index, rule.op))
+    })
 }
 
 pub(super) fn emit_rows<K: std::fmt::Debug, T: Copy>(
