@@ -1,0 +1,1187 @@
+id	name	type	codex_id	publisher_slug	printings	errata	rules	history_match	registry_vs_publisher	raw_vs_registry	built_vs_registry	raw_vs_publisher	built_vs_publisher	extra_api_tags	local_only_keywords
+0	13 Treasures of Britain	Artifact	C000415	13_treasures_of_britain	2	false	matches both	-	same	same	same	same	same	-	-
+1	A Midsummer Night's Dream	Aura	C000416	a_midsummer_nights_dream	2	false	matches both	-	same	same	same	same	same	disabled	-
+2	Aaj-kegon Ghost Crabs	Minion	C000659	aaj_kegon_ghost_crabs	2	false	matches both	-	same	life	life	life	life	-	-
+3	Abaddon Succubus	Minion	C000660	abaddon_succubus	2	false	matches both	-	same	life	life	life	life	-	-
+4	Abundance	Aura	C000267	abundance	4	false	matches both	-	same	same	same	same	same	-	-
+5	Abyssal Assault	Magic	C000661	abyssal_assault	2	false	matches both	-	same	life	life	life	life	-	-
+6	Accursed Albatross	Minion	C000206	accursed_albatross	4	false	matches both	-	same	same	same	same	same	-	-
+7	Accursed Desert	Site	C000662	accursed_desert	2	false	matches both	-	same	life	life	life	life	genesis,ward	-
+8	Accursed Tower	Site	C000663	accursed_tower	2	false	matches both	-	same	life	life	life	life	genesis,ward	-
+9	Accusation	Magic	C000664	accusation	2	false	matches both	-	same	life	life	life	life	-	-
+10	Acid Rain	Aura	C000665	acid_rain	2	false	matches both	-	same	life	life	life	life	-	-
+11	Active Volcano	Site	C000666	active_volcano	3	false	matches both	-	same	life	life	life	life	-	-
+12	Adept Illusionist	Minion	C000207	adept_illusionist	4	false	matches both	-	same	same	same	same	same	-	-
+13	Adtonitum	Minion	C000643	adtonitum	2	false	matches both	-	same	same	same	same	same	-	-
+14	Aethermoeba	Minion	C000667	aethermoeba	2	false	matches both	-	same	life	life	life	life	-	-
+15	Aino	Minion	C000668	aino	2	false	matches both	-	same	life	life	life	life	stealth	-
+16	Alabaster Box	Artifact	C000669	alabaster_box	2	false	matches both	-	same	life	life	life	life	-	-
+17	Albespine Pikemen	Minion	C000071	albespine_pikemen	4	false	matches both	-	same	same	same	same	same	-	-
+18	Algae Bloom	Site	C000670	algae_bloom	2	false	matches both	-	same	life	life	life	life	genesis	-
+19	Algor Omphalos	Artifact	C000671	algor_omphalos	2	false	matches both	-	same	life	life	life	life	-	-
+20	All Mortals Gone	Magic	C000672	all_mortals_gone	2	false	matches both	-	same	life	life	life	life	-	-
+21	All-terrain Vestments	Artifact	C000274	all_terrain_vestments	4	false	matches both	-	same	same	same	same	same	burrowing,submerge,voidwalk	-
+22	Altar of Malachai	Site	C000673	altar_of_malachai	2	false	matches both	-	same	life	life	life	life	-	-
+23	Amazon Warriors	Minion	C000073	amazon_warriors	6	false	matches both	-	same	same	same	same	same	-	-
+24	Amethyst Core	Artifact	C000275	amethyst_core	4	false	matches both	-	same	same	same	same	same	-	-
+25	Amulet of Niniane	Artifact	C000417	amulet_of_niniane	2	false	matches both	-	same	same	same	same	same	-	-
+26	Ancient Dragon	Minion	C000137	ancient_dragon	4	false	matches both	-	same	same	same	same	same	-	-
+27	Angel Ascendant	Minion	C000674	angel_ascendant	2	false	matches both	-	same	life	life	life	life	airborne	-
+28	Angel's Egg	Artifact	C000276	angels_egg	4	false	matches both	-	same	same	same	same	same	-	-
+29	Angry Mob	Minion	C000675	angry_mob	2	false	matches both	-	same	life	life	life	life	genesis	-
+30	Animist	Avatar	C000676	animist	2	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+31	Annual Fair	Site	C000418	annual_fair	2	false	matches both	-	same	same	same	same	same	-	-
+32	Anui Undine	Minion	C000208	anui_undine	4	false	matches both	-	same	same	same	same	same	-	-
+33	Apostles of Thamariel	Minion	C000677	apostles_of_thamariel	2	false	matches both	-	same	same	same	same	same	genesis	-
+34	Apply Alkahest	Magic	C000678	apply_alkahest	2	false	matches both	-	same	same	same	same	same	-	-
+35	Apprentice Wizard	Minion	C000001	apprentice_wizard	6	false	matches both	-	same	same	same	same	same	genesis	-
+36	Aquamarine Core	Artifact	C000277	aquamarine_core	4	false	matches both	-	same	same	same	same	same	-	-
+37	Aqueduct	Site	C000364	aqueduct	4	false	matches both	-	same	same	same	same	same	-	-
+38	Aramos Mercenaries	Minion	C000138	aramos_mercenaries	4	false	matches both	-	same	same	same	same	same	-	-
+39	Arc Lightning	Magic	C000421	arc_lightning	3	false	matches both	-	same	same	same	same	same	-	-
+40	Arcade of Bones	Artifact	C000679	arcade_of_bones	2	false	matches both	-	same	same	same	same	same	-	-
+41	Arcane Barrage	Magic	C000419	arcane_barrage	2	false	matches both	-	same	same	same	same	same	-	-
+42	Archangel Gabriel	Minion	C000680	archangel_gabriel	2	false	matches both	-	same	same	same	same	same	genesis	-
+43	Archangel Michael	Minion	C000681	archangel_michael	2	false	matches both	-	same	same	same	same	same	genesis	-
+44	Archangel Raphael	Minion	C000682	archangel_raphael	2	false	matches both	-	same	same	same	same	same	genesis	-
+45	Archangel Samael	Minion	C000683	archangel_samael	2	false	matches both	-	same	same	same	same	same	genesis	-
+46	Archimago	Avatar	C000420	archimago	3	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+47	Arid Desert	Site	C000346	arid_desert	4	false	matches both	-	same	same	same	same	same	genesis	-
+48	Arjaro Exorcist	Minion	C000684	arjaro_exorcist	2	false	matches both	-	same	same	same	same	same	genesis	-
+49	Armageddon	Magic	C000685	armageddon	2	false	matches both	-	same	same	same	same	same	-	-
+50	Army of the Dead	Minion	C000686	army_of_the_dead	2	false	matches both	-	same	same	same	same	same	-	-
+51	Askelon Phoenix	Minion	C000139	askelon_phoenix	4	true	matches both	-	same	same	same	same	same	-	-
+52	Asmodeus	Minion	C000687	asmodeus	2	false	matches both	-	same	same	same	same	same	-	-
+53	Assimilator Snail	Minion	C000688	assimilator_snail	2	false	matches both	-	same	same	same	same	same	-	-
+54	Assorted Animals	Magic	C000117	assorted_animals	4	false	matches both	-	same	same	same	same	same	-	-
+55	Astral Alcazar	Site	C000372	astral_alcazar	4	false	matches both	-	same	same	same	same	same	-	-
+56	Atlantean Fate	Aura	C000268	atlantean_fate	4	false	matches both	-	same	same	same	same	same	flood,genesis,submerge	-
+57	Atlas Wanderers	Minion	C000074	atlas_wanderers	4	false	matches both	-	same	same	same	same	same	genesis	-
+58	Attack by Night	Magic	C000422	attack_by_night	2	false	matches both	-	same	same	same	same	same	-	-
+59	Autumn Bloom	Site	C000689	autumn_bloom	2	false	matches both	-	same	same	same	same	same	genesis	-
+60	Autumn River	Site	C000355	autumn_river	4	false	matches both	-	same	same	same	same	same	genesis	-
+61	Autumn Unicorn	Minion	C000075	autumn_unicorn	4	false	matches both	-	same	same	same	same	same	-	-
+62	Avalon	Site	C000423	avalon	2	false	matches both	-	same	same	same	same	same	-	-
+63	Avatar of Air	Avatar	C000393	avatar_of_air	3	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+64	Avatar of Earth	Avatar	C000394	avatar_of_earth	3	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+65	Avatar of Fire	Avatar	C000395	avatar_of_fire	3	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+66	Avatar of Water	Avatar	C000396	avatar_of_water	3	false	matches both	-	same	rarity	rarity	rarity	rarity	flood	-
+67	Avenging Angel	Minion	C000690	avenging_angel	2	false	matches both	-	same	same	same	same	same	charge,lethal	-
+68	Awakened Mummies	Minion	C000140	awakened_mummies	4	true	matches both	-	same	same	same	same	same	burrowing	-
+69	Azuridge Caravan	Minion	C000141	azuridge_caravan	4	false	matches both	-	same	same	same	same	same	-	-
+70	Baba Yaga's Hut	Site	C000691	baba_yagas_hut	2	false	matches both	-	same	same	same	same	same	-	-
+71	Babbling Brook	Site	C000424	babbling_brook	2	false	matches both	-	same	same	same	same	same	disabled,genesis	-
+72	Backstab	Magic	C000178	backstab	4	false	matches both	-	same	same	same	same	same	-	-
+73	Bailey	Artifact	C000425	bailey	2	false	matches both	-	same	same	same	same	same	-	-
+74	Ball Lightning	Magic	C000426	ball_lightning	2	false	matches both	-	same	same	same	same	same	-	-
+75	Balor of the Evil Eye	Minion	C000692	balor_of_the_evil_eye	2	false	matches both	-	same	same	same	same	same	-	-
+76	Band of Thieves	Minion	C000427	band_of_thieves	2	false	matches both	-	same	same	same	same	same	-	-
+77	Bane Widow	Minion	C000142	bane_widow	4	false	matches both	-	same	same	same	same	same	genesis	-
+78	Bane of Aventis	Minion	C000693	bane_of_aventis	2	false	matches both	-	same	same	same	same	same	genesis	-
+79	Baptize	Magic	C000694	baptize	2	false	matches both	-	same	same	same	same	same	ward	-
+80	Barging Barghest	Minion	C000695	barging_barghest	2	false	matches both	-	same	same	same	same	same	-	-
+81	Barrow Wight	Minion	C000696	barrow_wight	2	false	matches both	-	same	same	same	same	same	-	-
+82	Battering Ram	Artifact	C000278	battering_ram	4	false	matches both	-	same	same	same	same	same	-	-
+83	Battlefield	Site	C000373	battlefield	4	false	matches both	-	same	same	same	same	same	genesis	-
+84	Battlemage	Avatar	C000397	battlemage	5	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+85	Beacon	Site	C000428	beacon	2	false	matches both	-	same	same	same	same	same	genesis	-
+86	Beast of Burden	Minion	C000143	beast_of_burden	4	false	matches both	-	same	same	same	same	same	-	-
+87	Bedrock	Site	C000334	bedrock	4	false	matches both	-	same	same	same	same	same	-	-
+88	Begone!	Magic	C000697	begone	2	false	matches both	-	same	same	same	same	same	-	-
+89	Belfry	Artifact	C000279	belfry	4	false	matches both	-	same	same	same	same	same	-	-
+90	Belmotte Longbowmen	Minion	C000076	belmotte_longbowmen	4	false	matches both	-	same	same	same	same	same	-	-
+91	Betrayal	Magic	C000698	betrayal	2	false	matches both	-	same	same	same	same	same	-	-
+92	Bind Evil	Magic	C000699	bind_evil	2	false	matches both	-	same	same	same	same	same	spellcaster	-
+93	Bitten	Minion	C000700	bitten	2	false	matches both	-	same	same	same	same	same	deathrite,genesis	-
+94	Bitter Departed	Minion	C000701	bitter_departed	2	false	matches both	-	same	same	same	same	same	genesis	-
+95	Black Cat	Minion	C000702	black_cat	2	false	matches both	-	same	same	same	same	same	-	-
+96	Black Knight	Minion	C000429	black_knight	2	false	matches both	-	same	same	same	same	same	-	-
+97	Black Mass	Magic	C000703	black_mass	2	false	matches both	-	same	same	same	same	same	-	-
+98	Black Obelisk	Artifact	C000280	black_obelisk	4	false	matches both	-	same	same	same	same	same	-	-
+99	Blacksmith Family	Minion	C000430	blacksmith_family	2	false	matches both	-	same	same	elements	same	elements	-	-
+100	Bladderblimp	Minion	C000704	bladderblimp	2	false	matches both	-	same	same	same	same	same	deathrite	-
+101	Blade of Thorns	Artifact	C000706	blade_of_thorns	2	false	matches both	-	same	same	same	same	same	-	-
+102	Bladedancer	Avatar	C000705	bladedancer	2	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+103	Blasphemy	Magic	C000707	blasphemy	2	false	matches both	-	same	same	same	same	same	-	-
+104	Blasted Oak	Artifact	C000281	blasted_oak	4	false	matches both	-	same	same	same	same	same	-	-
+105	Blaze	Magic	C000179	blaze	5	false	matches both	-	same	same	same	same	same	movement	-
+106	Blaze of Glory	Magic	C000708	blaze_of_glory	2	false	matches both	-	same	same	same	same	same	-	-
+107	Bleeding Skull	Artifact	C000709	bleeding_skull	2	false	matches both	-	same	same	same	same	same	-	-
+108	Bless	Magic	C000710	bless	2	false	matches both	-	same	same	same	same	same	ward	-
+109	Blessed Village	Site	C000711	blessed_village	2	false	matches both	-	same	same	same	same	same	-	-
+110	Blessed Well	Site	C000712	blessed_well	2	false	matches both	-	same	same	same	same	same	-	-
+111	Blightstone	Artifact	C000713	blightstone	2	false	matches both	-	same	same	same	same	same	disabled	-
+112	Blink	Magic	C000045	blink	4	false	matches both	-	same	same	same	same	same	-	-
+113	Blizzard	Aura	C000269	blizzard	5	false	matches both	-	same	same	same	same	same	-	-
+114	Blood Mana	Magic	C000714	blood_mana	2	false	matches both	-	same	same	same	same	same	-	-
+115	Blood Ravens	Minion	C000002	blood_ravens	4	true	matches both	-	same	same	same	same	same	-	-
+116	Blue Knight	Minion	C000432	blue_knight	2	false	matches both	-	same	same	same	same	same	-	-
+117	Bluecap Knockers	Minion	C000431	bluecap_knockers	2	false	matches both	-	same	same	same	same	same	-	-
+118	Blunderbore	Minion	C000433	blunderbore	2	false	matches both	-	same	same	same	same	same	-	-
+119	Bodach Bogeyman	Minion	C000715	bodach_bogeyman	2	false	matches both	-	same	same	same	same	same	-	-
+120	Bog	Site	C000434	bog	2	false	matches both	-	same	same	same	same	same	genesis,immobile	-
+121	Boil	Magic	C000180	boil	5	false	matches both	-	same	same	same	same	same	-	-
+122	Bone Jumble	Minion	C000716	bone_jumble	2	false	matches both	-	same	same	same	same	same	-	-
+123	Bone Rabble	Minion	C000077	bone_rabble	6	false	matches both	-	same	same	same	same	same	-	-
+124	Bone Spear	Magic	C000717	bone_spear	2	false	matches both	-	same	same	same	same	same	-	-
+125	Boneyard	Site	C000374	boneyard	4	false	matches both	-	same	same	same	same	same	genesis	-
+126	Bonfire	Site	C000435	bonfire	2	false	matches both	-	same	same	same	same	same	genesis	-
+127	Book Burners	Minion	C000718	book_burners	2	false	matches both	-	same	same	same	same	same	-	-
+128	Book of Blessings	Artifact	C000719	book_of_blessings	2	false	matches both	-	same	same	same	same	same	ward	-
+129	Book of the Dead	Artifact	C000720	book_of_the_dead	2	false	matches both	-	same	same	same	same	same	spellcaster	-
+130	Border Militia	Magic	C000118	border_militia	4	false	matches both	-	same	same	same	same	same	-	-
+131	Bosk Troll	Minion	C000078	bosk_troll	4	false	matches both	-	same	same	same	same	same	-	-
+132	Bottomless Pit	Site	C000375	bottomless_pit	4	false	matches both	-	same	same	same	same	same	airborne	-
+133	Boudicca	Minion	C000436	boudicca	2	false	matches both	-	same	same	same	same	same	-	-
+134	Boulevard of Bones	Site	C000721	boulevard_of_bones	2	false	matches both	-	same	same	same	same	same	-	-
+135	Bound Spirit	Minion	C000722	bound_spirit	2	false	matches both	-	same	same	same	same	same	disabled,spellcaster	-
+136	Bower of Bliss	Site	C000437	bower_of_bliss	2	false	matches both	-	same	same	same	same	same	-	-
+137	Briar Patch	Site	C000438	briar_patch	3	false	matches both	-	same	same	same	same	same	-	-
+138	Bridge Troll	Minion	C000209	bridge_troll	4	false	matches both	-	same	same	same	same	same	-	-
+139	Brobdingnag Bullfrog	Minion	C000210	brobdingnag_bullfrog	4	false	matches both	-	same	same	same	same	same	disabled,genesis	-
+140	Brocéliande	Site	C000439	broceliande	2	false	matches both	-	same	same	same	same	same	genesis,stealth	-
+141	Broomstick Witch	Minion	C000723	broomstick_witch	2	false	matches both	-	same	same	same	same	same	-	-
+142	Brother Knight	Minion	C000440	brother_knight	2	false	matches both	-	same	same	same	same	same	genesis	-
+143	Brown Bears	Minion	C000441	brown_bears	2	false	matches both	-	same	same	same	same	same	-	-
+144	Browse	Magic	C000046	browse	4	false	matches both	-	same	same	same	same	same	-	-
+145	Bruin	Minion	C000651	bruin	2	false	matches both	-	same	token	elements	token	elements	-	-
+146	Bull Demons of Adum	Minion	C000144	bull_demons_of_adum	4	false	matches both	-	same	same	same	same	same	-	-
+147	Bull Whip	Artifact	C000724	bull_whip	2	false	matches both	-	same	same	same	same	same	-	-
+148	Bureau of Occult Control	Site	C000725	bureau_of_occult_control	2	false	matches both	-	same	same	same	same	same	-	-
+149	Buried Alive	Magic	C000726	buried_alive	2	false	matches both	-	same	same	same	same	same	burrowing	-
+150	Buried Treasure	Artifact	C000282	buried_treasure	4	false	matches both	-	same	same	same	same	same	submerge	-
+151	Burning Hands	Magic	C000442	burning_hands	2	false	matches both	-	same	same	same	same	same	-	-
+152	Bury	Magic	C000119	bury	5	false	matches both	-	same	same	same	same	same	burrowing	-
+153	Caelestis	Minion	C000639	caelestis	2	false	matches both	-	same	same	same	same	same	-	-
+154	Caerleon-Upon-Usk	Site	C000443	caerleon_upon_usk	2	false	matches both	-	same	same	same	same	same	-	-
+155	Cage of Sidrak	Artifact	C000727	cage_of_sidrak	2	false	matches both	-	same	same	same	same	same	disabled,genesis	-
+156	Call of the Sea	Magic	C000728	call_of_the_sea	3	false	matches both	-	same	same	same	same	same	submerge	-
+157	Call to War	Magic	C000120	call_to_war	4	false	matches both	-	same	same	same	same	same	-	-
+158	Camelot	Site	C000444	camelot	3	false	matches both	-	same	same	same	same	same	-	-
+159	Candlemas Monks	Minion	C000003	candlemas_monks	4	false	matches both	-	same	same	same	same	same	deathrite	-
+160	Captain Baldassare	Minion	C000211	captain_baldassare	4	false	matches both	-	same	same	same	same	same	-	-
+161	Carrion Beetles	Minion	C000729	carrion_beetles	2	false	matches both	-	same	same	same	same	same	genesis	-
+162	Carrionette	Magic	C000730	carrionette	2	false	matches both	-	same	same	same	same	same	-	-
+163	Cast into Exile	Magic	C000445	cast_into_exile	2	false	matches both	-	same	same	same	same	same	-	-
+164	Castle Haunt	Minion	C000446	castle_haunt	2	false	matches both	-	same	same	same	same	same	-	-
+165	Castle Servants	Minion	C000448	castle_servants	2	false	matches both	-	same	same	elements	same	elements	-	-
+166	Castle's Ablaze!	Aura	C000447	castles_ablaze	2	false	matches both	-	same	same	same	same	same	-	-
+167	Cauldron Crones	Minion	C000145	cauldron_crones	4	false	matches both	-	same	same	same	same	same	genesis	-
+168	Cave Trolls	Minion	C000079	cave_trolls	4	false	matches both	-	same	same	same	same	same	-	-
+169	Cave-In	Magic	C000121	cave_in	4	false	matches both	-	same	same	same	same	same	burrowing	-
+170	Cemetery Rats	Minion	C000731	cemetery_rats	2	false	matches both	-	same	same	same	same	same	genesis	-
+171	Cerberus in Chains	Minion	C000146	cerberus_in_chains	4	false	matches both	-	same	same	same	same	same	-	-
+172	Chain Lightning	Magic	C000047	chain_lightning	4	false	matches both	-	same	same	same	same	same	-	-
+173	Chains of Prometheus	Artifact	C000283	chains_of_prometheus	4	false	matches both	-	same	same	same	same	same	-	-
+174	Chaos Twister	Magic	C000048	chaos_twister	4	false	matches both	-	same	same	same	same	same	-	-
+175	Chaoswish	Magic	C000732	chaoswish	2	false	matches both	-	same	same	same	same	same	-	-
+176	Char Omphalos	Artifact	C000733	char_omphalos	2	false	matches both	-	same	same	same	same	same	-	-
+177	Charge	Magic	C000449	charge	2	false	matches both	-	same	same	same	same	same	charge	-
+178	Cherubim	Minion	C000734	cherubim	2	false	matches both	-	same	same	same	same	same	-	-
+179	Chorus of Condemnation	Magic	C000735	chorus_of_condemnation	2	false	matches both	-	same	same	same	same	same	-	-
+180	City of Glass	Site	C000736	city_of_glass	3	false	matches both	-	same	same	same	same	same	-	-
+181	City of Plenty	Site	C000737	city_of_plenty	2	false	matches both	-	same	same	same	same	same	-	-
+182	City of Souls	Site	C000738	city_of_souls	2	false	matches both	-	same	same	same	same	same	-	-
+183	City of Traitors	Site	C000739	city_of_traitors	2	false	matches both	-	same	same	same	same	same	-	-
+184	Clairvoyant	Minion	C000740	clairvoyant	2	false	matches both	-	same	same	same	same	same	-	-
+185	Clamor of Harpies	Minion	C000147	clamor_of_harpies	4	false	matches both	-	same	same	same	same	same	genesis	-
+186	Clay Golem	Artifact	C000741	clay_golem	2	false	matches both	-	same	same	same	same	same	deathrite	-
+187	Cloud City	Site	C000326	cloud_city	5	false	matches both	-	same	same	same	same	same	-	-
+188	Cloud Spirit	Minion	C000004	cloud_spirit	4	false	matches both	-	same	same	same	same	same	-	-
+189	Cold Iron Rod	Artifact	C000450	cold_iron_rod	2	false	matches both	-	same	same	same	same	same	disabled	-
+190	Colicky Dragonettes	Minion	C000148	colicky_dragonettes	4	false	matches both	-	same	same	same	same	same	-	-
+191	Common Cottagers	Minion	C000451	common_cottagers	2	false	matches both	-	same	same	elements	same	elements	-	-
+192	Common Sense	Magic	C000122	common_sense	4	false	matches both	-	same	same	same	same	same	-	-
+193	Common Village	Site	C000452	common_village	2	false	matches both	-	same	same	same	same	same	genesis	-
+194	Cone of Flame	Magic	C000181	cone_of_flame	4	false	matches both	-	same	same	same	same	same	-	-
+195	Conqueror Worm	Minion	C000080	conqueror_worm	4	false	matches both	-	same	same	same	same	same	-	-
+196	Consecrate	Magic	C000742	consecrate	2	false	matches both	-	same	same	same	same	same	ward	-
+197	Consecrated Ground	Site	C000743	consecrated_ground	2	false	matches both	-	same	same	same	same	same	-	-
+198	Coral-Reef Kelpie	Minion	C000212	coral_reef_kelpie	4	false	matches both	-	same	same	same	same	same	-	-
+199	Cornerstone	Site	C000376	cornerstone	4	true	matches both	-	same	same	same	same	same	-	-
+200	Corpse Catapult	Artifact	C000744	corpse_catapult	2	false	matches both	-	same	same	same	same	same	-	-
+201	Corpse Explosion	Magic	C000745	corpse_explosion	2	false	matches both	-	same	same	same	same	same	-	-
+202	Corruptor	Avatar	C000746	corruptor	2	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+203	Corruptor Freak	Minion	C000747	corruptor_freak	2	false	matches both	-	same	same	same	same	same	-	-
+204	Court Jester	Minion	C000213	court_jester	4	false	matches both	-	same	same	same	same	same	-	-
+205	Courtesan Thaïs	Minion	C000149	courtesan_thais	4	false	matches both	-	same	same	same	same	same	genesis	-
+206	Coy Nixie	Minion	C000453	coy_nixie	3	false	matches both	-	same	same	same	same	same	-	-
+207	Cradle of Etherrum	Artifact	C000647	cradle_of_etherrum	2	false	matches both	-	same	same	same	same	same	-	-
+208	Cranky Overseer	Minion	C000748	cranky_overseer	2	false	matches both	-	same	same	same	same	same	-	-
+209	Craterize	Magic	C000123	craterize	4	false	matches both	-	same	same	same	same	same	-	-
+210	Crave Golem	Artifact	C000284	crave_golem	4	false	matches both	-	same	same	same	same	same	ranged	-
+211	Crawler	Minion	C000749	crawler	2	false	matches both	-	same	same	same	same	same	-	-
+212	Crawling Congregation	Minion	C000750	crawling_congregation	2	false	matches both	-	same	same	same	same	same	-	-
+213	Critical Strike	Magic	C000182	critical_strike	5	false	matches both	-	same	same	same	same	same	-	-
+214	Croaking Swamp	Site	C000751	croaking_swamp	2	false	matches both	-	same	same	same	same	same	genesis	-
+215	Croll Morlocks	Minion	C000752	croll_morlocks	2	false	matches both	-	same	same	same	same	same	-	-
+216	Crossroads	Site	C000377	crossroads	4	false	matches both	-	same	same	same	same	same	genesis	-
+217	Crown Prince	Minion	C000081	crown_prince	4	false	matches both	-	same	same	same	same	same	deathrite	-
+218	Crown of the Victor	Artifact	C000285	crown_of_the_victor	4	false	matches both	-	same	same	same	same	same	-	-
+219	Crucifix	Artifact	C000753	crucifix	2	false	matches both	-	same	same	same	same	same	genesis	-
+220	Crusade	Aura	C000134	crusade	4	false	matches both	-	same	same	same	same	same	-	-
+221	Cursed Iron	Aura	C000754	cursed_iron	2	false	matches both	-	same	same	same	same	same	-	-
+222	Cursed Land	Site	C000454	cursed_land	2	false	matches both	-	same	same	same	same	same	-	-
+223	Dalcean Phalanx	Minion	C000082	dalcean_phalanx	4	false	matches both	-	same	same	same	same	same	-	-
+224	Dame Britomart	Minion	C000455	dame_britomart	2	false	matches both	-	same	same	same	same	same	-	-
+225	Dank Omphalos	Artifact	C000755	dank_omphalos	2	false	matches both	-	same	same	same	same	same	-	-
+226	Daperyll Vampire	Minion	C000005	daperyll_vampire	4	true	matches both	-	same	same	same	same	same	-	-
+227	Dark Alley	Site	C000756	dark_alley	2	false	matches both	-	same	same	same	same	same	stealth	-
+228	Dark Tower	Site	C000327	dark_tower	5	false	matches both	-	same	same	same	same	same	genesis	-
+229	Darkest Dungeon	Site	C000757	darkest_dungeon	2	false	matches both	-	same	same	same	same	same	genesis	-
+230	Day of Judgment	Magic	C000653	day_of_judgment	3	false	matches both	-	same	same	same	same	same	-	-
+231	De Vermis Mysteriis	Artifact	C000771	de_vermis_mysteriis	2	false	matches both	-	same	same	same	same	same	spellcaster	-
+232	Dead of Night Demon	Minion	C000006	dead_of_night_demon	4	false	matches both	-	same	same	same	same	same	-	-
+233	Death Dealer	Minion	C000150	death_dealer	4	false	matches both	-	same	same	same	same	same	genesis	-
+234	Death Knight	Minion	C000758	death_knight	2	false	matches both	-	same	same	same	same	same	-	-
+235	Deathspeaker	Avatar	C000398	deathspeaker	5	true	matches both	-	same	rarity	rarity	rarity	rarity	genesis	-
+236	Deathwish	Magic	C000759	deathwish	2	false	matches both	-	same	same	same	same	same	-	-
+237	Deep Sea	Site	C000760	deep_sea	3	false	matches both	-	same	same	same	same	same	-	-
+238	Deep-Sea Mermaids	Minion	C000214	deep_sea_mermaids	4	false	matches both	-	same	same	same	same	same	genesis	-
+239	Defiler Spire	Site	C000761	defiler_spire	2	false	matches both	-	same	same	same	same	same	-	-
+240	Degradation	Magic	C000456	degradation	2	false	matches both	-	same	same	same	same	same	-	-
+241	Deliverance	Magic	C000762	deliverance	2	false	matches both	-	same	same	same	same	same	-	-
+242	Demon Hunter	Minion	C000763	demon_hunter	2	false	matches both	-	same	same	same	same	same	genesis	-
+243	Demonic Contract	Magic	C000764	demonic_contract	2	false	matches both	-	same	same	same	same	same	-	-
+244	Den of Evil	Site	C000765	den_of_evil	2	false	matches both	-	same	same	same	same	same	genesis	-
+245	Desecrate	Magic	C000766	desecrate	2	false	matches both	-	same	same	same	same	same	-	-
+246	Desecrated Ground	Site	C000767	desecrated_ground	2	false	matches both	-	same	same	same	same	same	-	-
+247	Desecrator Kite	Minion	C000768	desecrator_kite	2	false	matches both	-	same	same	same	same	same	-	-
+248	Desert Bloom	Site	C000769	desert_bloom	2	false	matches both	-	same	same	same	same	same	genesis	-
+249	Detonate	Magic	C000770	detonate	2	false	matches both	-	same	same	same	same	same	-	-
+250	Devil's Egg	Artifact	C000286	devils_egg	4	false	matches both	-	same	same	same	same	same	-	-
+251	Dhol Chants	Magic	C000772	dhol_chants	2	false	matches both	-	same	same	same	same	same	-	-
+252	Diluvian Kraken	Minion	C000215	diluvian_kraken	4	false	matches both	-	same	same	same	same	same	-	-
+253	Dirium Fomorians	Minion	C000457	dirium_fomorians	2	false	matches both	-	same	same	same	same	same	-	-
+254	Disenchant	Magic	C000049	disenchant	5	false	matches both	-	same	same	same	same	same	-	-
+255	Disintegrate	Magic	C000183	disintegrate	4	false	matches both	-	same	same	same	same	same	-	-
+256	Dispel	Magic	C000124	dispel	7	false	matches both	-	same	same	same	same	same	-	-
+257	Displace	Magic	C000773	displace	3	false	matches both	-	same	same	same	same	same	-	-
+258	Divine Healing	Magic	C000125	divine_healing	4	false	matches both	-	same	same	same	same	same	-	-
+259	Divine Intervention	Magic	C000774	divine_intervention	2	false	matches both	-	same	same	same	same	same	-	-
+260	Divine Lance	Magic	C000775	divine_lance	2	false	matches both	-	same	same	same	same	same	ward	-
+261	Doctor Demetrius	Minion	C000776	doctor_demetrius	2	false	matches both	-	same	same	same	same	same	ward	-
+262	Dodge Roll	Magic	C000248	dodge_roll	4	false	matches both	-	same	same	same	same	same	-	-
+263	Dome of Osiros	Site	C000378	dome_of_osiros	4	false	matches both	-	same	same	same	same	same	-	-
+264	Donnybrook Inn	Site	C000379	donnybrook_inn	4	false	matches both	-	same	same	same	same	same	-	-
+265	Doomsday Cult	Minion	C000777	doomsday_cult	2	false	matches both	-	same	same	same	same	same	-	-
+266	Doomsday Device	Artifact	C000287	doomsday_device	4	false	matches both	-	same	same	same	same	same	-	-
+267	Doomsday Prophet	Minion	C000151	doomsday_prophet	4	false	matches both	-	same	same	same	same	same	-	-
+268	Dormant Monstrosity	Minion	C000778	dormant_monstrosity	2	false	matches both	-	same	same	same	same	same	-	-
+269	Dozmary Pool	Site	C000458	dozmary_pool	2	false	matches both	-	same	same	same	same	same	genesis,submerge	-
+270	Draco Corvus	Minion	C000641	draco_corvus	2	false	matches both	-	same	same	same	same	same	burrowing	-
+271	Draconian Bonekite	Minion	C000779	draconian_bonekite	2	false	matches both	-	same	same	same	same	same	-	-
+272	Dragonlord	Avatar	C000637	dragonlord	3	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+273	Dragonlord's Lair	Site	C000649	dragonlords_lair	2	false	matches both	-	same	same	same	same	same	-	-
+274	Dread Thicket	Site	C000780	dread_thicket	2	false	matches both	-	same	same	same	same	same	-	-
+275	Dreadwing	Minion	C000781	dreadwing	2	false	matches both	-	same	same	same	same	same	genesis	-
+276	Dream-Quest	Magic	C000050	dream_quest	4	false	matches both	-	same	same	same	same	same	disabled,spellcaster	-
+277	Dredge	Magic	C000782	dredge	2	false	matches both	-	same	same	same	same	same	submerge	-
+278	Driftwood Marrows	Artifact	C000783	driftwood_marrows	2	false	matches both	-	same	same	same	same	same	submerge	-
+279	Drought	Aura	C000201	drought	4	false	matches both	-	same	same	same	same	same	-	-
+280	Drown	Magic	C000249	drown	5	false	matches both	-	same	same	same	same	same	submerge	-
+281	Drowned	Minion	C000784	drowned	2	false	matches both	-	same	same	same	same	same	-	-
+282	Druid	Avatar	C000459	druid	3	true	matches Kairos	-	back.rules,rules	rarity	rarity	back.rules,rarity,rules	rarity,rules	-	-
+283	Drums of Doom	Artifact	C000288	drums_of_doom	4	false	matches both	-	same	same	same	same	same	lethal	-
+284	Duel	Magic	C000460	duel	2	false	matches both	-	same	same	same	same	same	-	-
+285	Duplicator	Avatar	C000785	duplicator	2	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+286	Dwarven Digging Team	Minion	C000083	dwarven_digging_team	4	false	matches both	-	same	same	same	same	same	-	-
+287	Dwarven Forge	Site	C000347	dwarven_forge	4	false	matches both	-	same	same	same	same	same	-	-
+288	Earl of the Ivory Towers	Minion	C000786	earl_of_the_ivory_towers	2	false	matches both	-	same	same	same	same	same	-	-
+289	Earthquake	Magic	C000126	earthquake	5	true	matches both	-	same	same	same	same	same	burrowing	-
+290	East-West Dragon	Minion	C000007	east_west_dragon	4	false	matches both	-	same	same	same	same	same	movement	-
+291	Eclipse	Aura	C000787	eclipse	2	false	matches both	-	same	same	same	same	same	-	-
+292	Edge of the World	Site	C000380	edge_of_the_world	4	false	matches both	-	same	same	same	same	same	-	-
+293	Eerie Coral	Artifact	C000788	eerie_coral	2	false	matches both	-	same	same	same	same	same	spellcaster	-
+294	Elder Ruins	Site	C000789	elder_ruins	2	false	matches both	-	same	same	same	same	same	submerge	-
+295	Elementalist	Avatar	C000399	elementalist	5	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+296	Eltham Townsfolk	Minion	C000790	eltham_townsfolk	2	false	matches both	-	same	same	same	same	same	-	-
+297	Enchantress	Avatar	C000400	enchantress	5	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+298	Endless Fence	Site	C000791	endless_fence	2	false	matches both	-	same	same	same	same	same	-	-
+299	Enduring Faith	Magic	C000792	enduring_faith	2	false	matches both	-	same	same	same	same	same	ward	-
+300	Enraged Familiar	Minion	C000793	enraged_familiar	2	false	matches both	-	same	same	same	same	same	-	-
+301	Entangle Terrain	Aura	C000135	entangle_terrain	4	false	matches both	-	same	same	same	same	same	airborne,immobile	-
+302	Entombed	Minion	C000794	entombed	2	false	matches both	-	same	same	same	same	same	-	-
+303	Erik's Curiosa	Artifact	C000289	eriks_curiosa	2	false	matches both	-	same	same	same	same	same	-	-
+304	Ersatz Platz	Site	C000795	ersatz_platz	2	false	matches both	-	same	same	same	same	same	-	-
+305	Escyllion Cyclops	Minion	C000152	escyllion_cyclops	4	false	matches both	-	same	same	same	same	same	-	-
+306	Estranged Loner	Minion	C000796	estranged_loner	2	false	matches both	-	same	same	same	same	same	deathrite	-
+307	Ether Core	Artifact	C000797	ether_core	2	false	matches both	-	same	same	same	same	same	-	-
+308	Evil Presence	Aura	C000067	evil_presence	4	false	matches both	-	same	same	same	same	same	charge	-
+309	Evil Twin	Minion	C000798	evil_twin	2	false	matches both	-	same	same	same	same	same	-	-
+310	Excalibur	Artifact	C000461	excalibur	2	false	matches both	-	same	same	same	same	same	-	-
+311	Exhume	Magic	C000799	exhume	2	false	matches both	-	same	same	same	same	same	burrowing	-
+312	Exorcism	Magic	C000127	exorcism	4	false	matches both	-	same	same	same	same	same	-	-
+313	Extinguish	Magic	C000250	extinguish	4	false	matches both	-	same	same	same	same	same	-	-
+314	Fade	Magic	C000051	fade	4	false	matches both	-	same	same	same	same	same	stealth	-
+315	Fae City	Site	C000462	fae_city	2	false	matches both	-	same	same	same	same	same	-	-
+316	Fail-not Bow	Artifact	C000463	fail_not_bow	2	false	matches both	-	same	same	same	same	same	ranged	-
+317	Failed Mutation	Minion	C000800	failed_mutation	3	false	matches both	-	same	same	same	same	same	-	-
+318	Faith Incarnate	Minion	C000801	faith_incarnate	2	false	matches both	-	same	same	same	same	same	ward	-
+319	Fallen Angel	Minion	C000802	fallen_angel	2	false	matches both	-	same	same	same	same	same	-	-
+320	Falling Star	Aura	C000803	falling_star	2	false	matches both	-	same	same	same	same	same	-	-
+321	False Idol	Artifact	C000804	false_idol	2	false	matches both	-	same	same	same	same	same	-	-
+322	Far East Assassin	Minion	C000153	far_east_assassin	4	false	matches both	-	same	same	same	same	same	-	-
+323	Fatality	Magic	C000805	fatality	2	false	matches both	-	same	same	same	same	same	-	-
+324	Feast for Crows	Magic	C000464	feast_for_crows	2	false	matches both	-	same	same	same	same	same	-	-
+325	Feign Death	Magic	C000806	feign_death	2	false	matches both	-	same	same	same	same	same	deathrite,stealth	-
+326	Felbog Frog Men	Minion	C000216	felbog_frog_men	4	false	matches both	-	same	same	same	same	same	-	-
+327	Fenvale Muse	Minion	C000217	fenvale_muse	4	false	matches both	-	same	same	same	same	same	genesis	-
+328	Ferryman's Coin	Artifact	C000807	ferrymans_coin	2	false	matches both	-	same	same	same	same	same	-	-
+329	Fertile Earth	Site	C000808	fertile_earth	3	false	matches both	-	same	same	same	same	same	-	-
+330	Fey Changeling	Minion	C000218	fey_changeling	5	false	matches both	-	same	same	same	same	same	genesis	-
+331	Field Laborers	Minion	C000465	field_laborers	2	false	matches both	-	same	same	same	same	same	-	-
+332	Fields of Camlann	Site	C000466	fields_of_camlann	2	false	matches both	-	same	same	same	same	same	genesis	-
+333	Fields of Phyxis	Site	C000657	fields_of_phyxis	4	false	matches both	-	same	same	same	same	same	-	-
+334	Fine Courser	Minion	C000467	fine_courser	2	false	matches both	-	same	same	same	same	same	-	-
+335	Finwife	Minion	C000468	finwife	2	false	matches both	-	same	same	same	same	same	-	-
+336	Fire Harpoons!	Magic	C000251	fire_harpoons	4	false	matches both	-	same	same	same	same	same	-	-
+337	Fireball	Magic	C000184	fireball	5	true	differs from both	-	same	rules	rules	rules	rules	-	-
+338	Firebolts	Magic	C000185	firebolts	4	false	matches both	-	same	same	same	same	same	-	-
+339	Firebreathing	Magic	C000469	firebreathing	2	false	matches both	-	same	same	same	same	same	-	-
+340	Fisherman's Family	Minion	C000470	fishermans_family	2	false	matches both	-	same	same	elements	same	elements	-	-
+341	Flagellant	Minion	C000809	flagellant	2	false	matches both	-	same	same	same	same	same	-	-
+342	Flame Strike	Magic	C000811	flame_strike	2	false	matches both	-	same	same	same	same	same	-	-
+343	Flame Wave	Magic	C000186	flame_wave	5	false	matches both	-	same	same	same	same	same	-	-
+344	Flame of the First Ones	Artifact	C000810	flame_of_the_first_ones	2	false	matches both	-	same	same	same	same	same	-	-
+345	Flamecaller	Avatar	C000408	flamecaller	3	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+346	Flaming Skull	Minion	C000812	flaming_skull	2	false	matches both	-	same	same	same	same	same	-	-
+347	Flaming Sword	Artifact	C000290	flaming_sword	4	false	matches both	-	same	same	same	same	same	-	-
+348	Flanking Maneuver	Magic	C000052	flanking_maneuver	4	false	matches both	-	same	same	same	same	same	-	-
+349	Flayer	Minion	C000813	flayer	3	false	matches both	-	same	same	same	same	same	genesis	-
+350	Flood	Aura	C000270	flood	4	false	matches both	-	same	same	same	same	same	flood	-
+351	Floodplain	Site	C000356	floodplain	4	false	matches both	-	same	same	same	same	same	flood	-
+352	Font of Life	Magic	C000252	font_of_life	4	false	matches both	-	same	same	same	same	same	-	-
+353	Foot Soldier (English)	Minion	-	-	0	-	engine only	-	-	-	-	-	-	-	-
+354	Foot Soldier (Saracen)	Minion	-	-	0	-	engine only	-	-	-	-	-	-	-	-
+355	Foot Soldier 1	Minion	-	-	0	-	engine only	-	-	-	-	-	-	-	-
+356	Foot Soldier 2	Minion	-	-	0	-	engine only	-	-	-	-	-	-	-	-
+357	Foot Soldier 3	Minion	-	-	0	-	engine only	-	-	-	-	-	-	-	-
+358	Foot Soldiers	Minion	-	-	0	-	engine only	-	-	-	-	-	-	-	-
+359	Forge	Site	C000471	forge	2	false	matches both	-	same	same	same	same	same	genesis,lance	-
+360	Forgotten Tomb	Site	C000814	forgotten_tomb	2	false	matches both	-	same	same	same	same	same	genesis	-
+361	Forlorn Keep	Site	C000815	forlorn_keep	2	false	matches both	-	same	same	same	same	same	genesis	-
+362	Forsaken	Minion	C000816	forsaken	2	false	matches both	-	same	same	same	same	same	-	-
+363	Forsaken Crypt	Site	C000817	forsaken_crypt	2	false	matches both	-	same	same	same	same	same	genesis	-
+364	Four Fat Frogs	Magic	C000818	four_fat_frogs	2	false	matches both	-	same	same	same	same	same	-	-
+365	Four Waters of Paradise	Artifact	C000473	four_waters_of_paradise	2	false	matches both	-	same	same	same	same	same	-	-
+366	Fourberie Knot	Artifact	C000472	fourberie_knot	2	false	matches both	-	same	same	same	same	same	-	-
+367	Fowl Bones	Minion	C000819	fowl_bones	2	false	matches both	-	same	same	same	same	same	-	-
+368	Free City	Site	C000381	free_city	4	false	matches both	-	same	same	same	same	same	-	-
+369	Freeze	Magic	C000820	freeze	2	false	matches both	-	same	same	same	same	same	-	-
+370	Frisky Red Squirrel	Minion	C000474	frisky_red_squirrel	2	false	matches both	-	same	same	same	same	same	genesis	-
+371	Frog	Minion	C001100	frog	7	false	matches both	-	same	attack,defense,sets,subtypes,token	attack,defense,elements,sets	attack,defense,sets,subtypes,token	attack,defense,elements,sets	-	-
+372	Frog (Blue)	Minion	-	-	0	-	engine only	-	-	-	-	-	-	-	-
+373	Frog (Green)	Minion	-	-	0	-	engine only	-	-	-	-	-	-	-	-
+374	Frog (Red)	Minion	-	-	0	-	engine only	-	-	-	-	-	-	-	-
+375	Frontier Settlers	Minion	C000084	frontier_settlers	4	true	matches both	-	same	same	same	same	same	-	-
+376	Frost Nova	Magic	C000253	frost_nova	4	false	matches both	-	same	same	same	same	same	disabled	-
+377	Frozen Horror	Minion	C000821	frozen_horror	3	false	matches both	-	same	same	same	same	same	-	-
+378	Funeral Pyre	Site	C000475	funeral_pyre	2	false	matches both	-	same	same	same	same	same	genesis	-
+379	Garden of Eden	Site	C000822	garden_of_eden	2	false	matches both	-	same	same	same	same	same	-	-
+380	Gargantula	Minion	C000823	gargantula	2	false	matches both	-	same	same	same	same	same	genesis	-
+381	Geomancer	Avatar	C000407	geomancer	3	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+382	Geyser	Magic	C000254	geyser	4	false	matches both	-	same	same	same	same	same	airborne,flood	-
+383	Ghost Ship	Minion	C000219	ghost_ship	4	false	matches both	-	same	same	same	same	same	-	-
+384	Ghost Town	Site	C000825	ghost_town	2	false	matches both	-	same	same	same	same	same	genesis	-
+385	Ghostfire	Magic	C000824	ghostfire	2	false	matches both	-	same	same	same	same	same	-	-
+386	Ghoul	Minion	C000826	ghoul	2	false	matches both	-	same	same	same	same	same	-	-
+387	Giant Killer	Minion	C000476	giant_killer	2	false	matches both	-	same	same	same	same	same	genesis	-
+388	Giant Shark	Minion	C000220	giant_shark	4	false	matches both	-	same	same	same	same	same	-	-
+389	Gibbous Nightgaunts	Minion	C000827	gibbous_nightgaunts	2	false	matches both	-	same	same	same	same	same	-	-
+390	Gift of the Frog	Magic	C000828	gift_of_the_frog	2	false	matches both	-	same	same	same	same	same	-	-
+391	Gift of the Raven	Magic	C000829	gift_of_the_raven	2	false	matches both	-	same	same	same	same	same	-	-
+392	Gift of the Serpent	Magic	C000830	gift_of_the_serpent	3	false	matches both	-	same	same	same	same	same	lethal	-
+393	Gift of the Wolf	Magic	C000831	gift_of_the_wolf	2	false	matches both	-	same	same	same	same	same	-	-
+394	Gigantism	Magic	C000128	gigantism	4	false	matches both	-	same	same	same	same	same	-	-
+395	Gilded Aegis	Artifact	C000291	gilded_aegis	4	false	matches both	-	same	same	same	same	same	-	-
+396	Gilman House	Site	C000832	gilman_house	2	false	matches both	-	same	same	same	same	same	-	-
+397	Glastonbury Tor	Site	C000477	glastonbury_tor	2	false	matches both	-	same	same	same	same	same	-	-
+398	Gloam Toads	Minion	C000833	gloam_toads	2	false	matches both	-	same	same	same	same	same	-	-
+399	Gnarled Wendigo	Minion	C000834	gnarled_wendigo	2	false	matches both	-	same	same	same	same	same	-	-
+400	Gneissgnath Gnomes	Minion	C000085	gneissgnath_gnomes	4	false	matches both	-	same	same	same	same	same	-	-
+401	Gnome Hollows	Site	C000335	gnome_hollows	4	false	matches both	-	same	same	same	same	same	-	-
+402	Goat for Azazel	Minion	C000835	goat_for_azazel	2	false	matches both	-	same	same	same	same	same	-	-
+403	Golden Dawn	Magic	C000836	golden_dawn	2	false	matches both	-	same	same	same	same	same	charge	-
+404	Golden Harp	Artifact	C000478	golden_harp	2	false	matches both	-	same	same	same	same	same	-	-
+405	Golgor	Minion	C000837	golgor	2	false	matches both	-	same	same	same	same	same	-	-
+406	Gossamer Ghost	Minion	C000838	gossamer_ghost	2	false	matches both	-	same	same	same	same	same	disabled	-
+407	Goswhit Helmet	Artifact	C000479	goswhit_helmet	2	false	matches both	-	same	same	same	same	same	-	-
+408	Gothic Tower	Site	C000328	gothic_tower	5	false	matches both	-	same	same	same	same	same	genesis	-
+409	Grain Sparrow	Minion	C000480	grain_sparrow	2	false	matches both	-	same	same	same	same	same	genesis	-
+410	Granary Rats	Minion	C000839	granary_rats	2	false	matches both	-	same	same	same	same	same	-	-
+411	Grand Old Boar	Minion	C000481	grand_old_boar	2	false	matches both	-	same	same	same	same	same	charge	-
+412	Grandmaster Wizard	Minion	C000008	grandmaster_wizard	6	false	matches both	-	same	same	same	same	same	genesis	-
+413	Grapple Shot	Magic	C000053	grapple_shot	4	true	matches both	-	same	same	same	same	same	-	-
+414	Grasping Ground	Magic	C000840	grasping_ground	2	false	matches both	-	same	same	same	same	same	burrowing	-
+415	Gravedigger	Minion	C000841	gravedigger	2	false	matches both	-	same	same	same	same	same	burrowing,genesis	-
+416	Great Old One	Minion	C000221	great_old_one	4	false	matches both	-	same	same	same	same	same	flood,genesis	-
+417	Great Wall	Site	C000382	great_wall	4	true	matches both	-	same	same	same	same	same	-	-
+418	Greater Blood Demon	Minion	C000842	greater_blood_demon	2	false	matches both	-	same	same	same	same	same	genesis	-
+419	Grey Wolves	Minion	C000086	grey_wolves	4	false	matches both	-	same	same	same	same	same	-	-
+420	Grief Larvae	Minion	C000843	grief_larvae	2	false	matches both	-	same	same	same	same	same	-	-
+421	Grievous Insult	Magic	C000482	grievous_insult	2	false	matches both	-	same	same	same	same	same	-	-
+422	Grigori Rasputin	Minion	C000844	grigori_rasputin	2	false	matches both	-	same	same	same	same	same	-	-
+423	Grim Guisarme	Artifact	C000483	grim_guisarme	2	true	matches both	-	same	same	same	same	same	-	-
+424	Grim Reaper	Minion	C000009	grim_reaper	4	false	matches both	-	same	same	same	same	same	-	-
+425	Grösse Poltergeist	Minion	C000154	grosse_poltergeist	4	false	matches both	-	same	same	same	same	same	-	-
+426	Guardian Angel	Minion	C000845	guardian_angel	2	false	matches both	-	same	same	same	same	same	genesis,ward	-
+427	Guards!	Magic	C000484	guards	2	false	matches both	-	same	same	same	same	same	-	-
+428	Guile Sirens	Minion	C000222	guile_sirens	5	false	matches both	-	same	same	same	same	same	-	-
+429	Gyre Hippogriffs	Minion	C000010	gyre_hippogriffs	4	false	matches both	-	same	same	same	same	same	-	-
+430	Haast Eagle	Minion	C000011	haast_eagle	4	false	matches both	-	same	same	same	same	same	-	-
+431	Hamlet	Site	C000485	hamlet	2	false	matches both	-	same	same	same	same	same	-	-
+432	Mock Court	Site	C001098	mock_court	2	false	matches both	-	same	same	same	same	same	-	-
+433	Overflowing Court	Site	C001095	overflowing_court	2	false	matches both	-	same	same	same	same	same	disabled,genesis	-
+434	Court of Equity	Site	C001096	court_of_equity	2	false	matches both	-	same	same	same	same	same	-	-
+435	Mobbed Court	Site	C001097	mobbed_court	2	false	matches both	-	same	same	same	same	same	-	-
+436	Hamlet's Ablaze!	Aura	C000486	hamlets_ablaze	3	false	matches both	-	same	same	same	same	same	-	-
+437	Hand of Glory	Artifact	C000846	hand_of_glory	2	false	matches both	-	same	same	same	same	same	spellcaster	-
+438	Harassing Ruffians	Minion	C000487	harassing_ruffians	2	false	matches both	-	same	same	same	same	same	-	-
+439	Harbinger	Avatar	C000847	harbinger	4	false	matches both	-	same	rarity,sets	rarity,sets	rarity,sets	rarity,sets	-	-
+440	Harpyon Urge	Magic	C000848	harpyon_urge	2	false	matches both	-	same	same	same	same	same	-	-
+441	Harvest Festival	Magic	C000849	harvest_festival	2	false	matches both	-	same	same	same	same	same	-	-
+442	Hauntless Head	Minion	C000850	hauntless_head	2	false	matches both	-	same	same	same	same	same	-	-
+443	Haystack	Site	C000656	haystack	4	false	matches both	-	same	same	same	same	same	-	-
+444	Headless Haunt	Minion	C000012	headless_haunt	5	false	matches both	-	same	same	same	same	same	-	-
+445	Hearkening Kraken	Minion	C000851	hearkening_kraken	2	false	matches both	-	same	same	same	same	same	-	-
+446	Heat Ray	Magic	C000187	heat_ray	5	true	matches both	-	same	same	same	same	same	-	-
+447	Heirloom Lost	Site	C000852	heirloom_lost	2	false	matches both	-	same	same	same	same	same	-	-
+448	Hellfire	Magic	C000853	hellfire	2	false	matches both	-	same	same	same	same	same	-	-
+449	Hellhounds	Minion	C000854	hellhounds	3	false	matches both	-	same	same	same	same	same	-	-
+450	Hellmouth	Site	C000855	hellmouth	2	false	matches both	-	same	same	same	same	same	burrowing	-
+451	Hellstar	Minion	C000856	hellstar	2	false	matches both	-	same	same	same	same	same	-	-
+452	Helpful Hob	Minion	C000488	helpful_hob	2	false	matches both	-	same	same	same	same	same	genesis	-
+453	Hemogoblet	Artifact	C000857	hemogoblet	2	false	matches both	-	same	same	same	same	same	-	-
+454	Hemogoblin	Minion	C000858	hemogoblin	2	false	matches both	-	same	same	same	same	same	deathrite,genesis	-
+455	Hemogolem	Artifact	C000859	hemogolem	2	false	matches both	-	same	same	same	same	same	-	-
+456	Heretics of Seth	Minion	C000860	heretics_of_seth	2	false	matches both	-	same	same	same	same	same	genesis,ward	-
+457	Highland Clansmen	Minion	C000013	highland_clansmen	5	false	matches both	-	same	same	same	same	same	-	-
+458	Highland Falconer	Minion	C000014	highland_falconer	4	false	matches both	-	same	same	same	same	same	airborne,genesis	-
+459	Highland Princess	Minion	C000015	highland_princess	4	false	matches both	-	same	same	same	same	same	genesis	-
+460	Hillock Basilisk	Minion	C000155	hillock_basilisk	4	false	matches both	-	same	same	same	same	same	disabled	-
+461	Hillside Chapel	Site	C000861	hillside_chapel	2	false	matches both	-	same	same	same	same	same	genesis,ward	-
+462	Hollow One	Minion	C000862	hollow_one	2	false	matches both	-	same	same	same	same	same	disabled	-
+463	Holy Ground	Site	C000336	holy_ground	4	false	matches both	-	same	same	same	same	same	genesis	-
+464	Holy Nova	Magic	C000863	holy_nova	2	false	matches both	-	same	same	same	same	same	ward	-
+465	Holy Warrior	Minion	C000864	holy_warrior	2	false	matches both	-	same	same	same	same	same	-	-
+466	Holy Water	Artifact	C000865	holy_water	2	false	matches both	-	same	same	same	same	same	ward	-
+467	Homecoming	Aura	C000866	homecoming	2	false	matches both	-	same	same	same	same	same	-	-
+468	Horn of Caerleon	Artifact	C000489	horn_of_caerleon	2	false	matches both	-	same	same	same	same	same	charge	-
+469	Horns of Behemoth	Site	C000867	horns_of_behemoth	2	false	matches both	-	same	same	same	same	same	-	-
+470	Horrible Hybrids	Minion	C000868	horrible_hybrids	2	false	matches both	-	same	same	same	same	same	-	-
+471	Hotwheel	Minion	C000869	hotwheel	2	false	matches both	-	same	same	same	same	same	genesis	-
+472	Hounds of Ondaros	Minion	C000016	hounds_of_ondaros	4	false	matches both	-	same	same	same	same	same	stealth	-
+473	House Arn Bannerman	Minion	C000087	house_arn_bannerman	4	false	matches both	-	same	same	same	same	same	-	-
+474	Howl from Beyond	Magic	C000870	howl_from_beyond	2	false	matches both	-	same	same	same	same	same	voidwalk	-
+475	Humble Village	Site	C000337	humble_village	4	false	matches both	-	same	same	same	same	same	genesis	-
+476	Hunter's Lodge	Site	C000490	hunters_lodge	2	false	matches both	-	same	same	same	same	same	genesis,stealth	-
+477	Hunting Party	Minion	C000491	hunting_party	2	false	matches both	-	same	same	same	same	same	stealth	-
+478	Hyperparasite	Minion	C000871	hyperparasite	2	false	matches both	-	same	same	same	same	same	-	-
+479	Hyter Sprites	Minion	C000492	hyter_sprites	2	false	matches both	-	same	same	same	same	same	genesis	-
+480	I Am Colossus!	Artifact	C000872	i_am_colossus	2	false	matches both	-	same	same	same	same	same	-	-
+481	Ice Lance	Magic	C000255	ice_lance	4	true	matches both	-	same	same	same	same	same	-	-
+482	Ice Shards	Magic	C000873	ice_shards	3	false	matches both	-	same	same	same	same	same	-	-
+483	Iceberg	Site	C000357	iceberg	4	false	matches both	-	same	same	same	same	same	submerge	-
+484	Ignis Rex	Minion	C000645	ignis_rex	2	false	matches both	-	same	same	same	same	same	-	-
+485	Ignited	Minion	C000874	ignited	2	false	matches both	-	same	same	same	same	same	-	-
+486	Immolation	Magic	C000188	immolation	4	false	matches both	-	same	same	same	same	same	-	-
+487	Impenetrable Copse	Site	C000493	impenetrable_copse	2	false	matches both	-	same	same	same	same	same	-	-
+488	Imperial Road	Site	C000383	imperial_road	4	false	matches both	-	same	same	same	same	same	genesis	-
+489	Imposter	Avatar	C000875	imposter	2	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+490	Incinerate	Magic	C000189	incinerate	4	false	matches both	-	same	same	same	same	same	-	-
+491	Infernal Legion	Minion	C000156	infernal_legion	4	false	matches both	-	same	same	same	same	same	-	-
+492	Infiltrate	Magic	C000190	infiltrate	4	true	matches both	-	same	same	same	same	same	stealth	-
+493	Infusion Factory	Site	C000876	infusion_factory	2	false	matches both	-	same	same	same	same	same	-	-
+494	Innsmouth Dock	Site	C000877	innsmouth_dock	2	false	matches both	-	same	same	same	same	same	-	-
+495	Instigator Imp	Minion	C000878	instigator_imp	2	false	matches both	-	same	same	same	same	same	genesis	-
+496	Interrogator	Avatar	C000879	interrogator	2	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+497	Into the Abyss	Magic	C000880	into_the_abyss	2	false	matches both	-	same	same	same	same	same	submerge	-
+498	Intrepid Hero	Minion	C000881	intrepid_hero	2	false	matches both	-	same	same	same	same	same	lethal	-
+499	Invasion	Aura	C000494	invasion	2	false	matches both	-	same	same	same	same	same	-	-
+500	Invigorate	Magic	C000882	invigorate	2	false	matches both	-	same	same	same	same	same	-	-
+501	Iron Maiden	Artifact	C000884	iron_maiden	2	false	matches both	-	same	same	same	same	same	-	-
+502	Iron Man Talus	Artifact	C000495	iron_man_talus	3	false	matches both	-	same	same	same	same	same	disabled	-
+503	Iron Shackles	Artifact	C000292	iron_shackles	4	false	matches both	-	same	same	same	same	same	disabled	-
+504	Ironclad	Avatar	C000883	ironclad	2	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+505	Island Leviathan	Site	C000358	island_leviathan	4	true	matches both	-	same	same	same	same	same	flood	-
+506	Jack the Ripper	Minion	C000885	jack_the_ripper	2	false	matches both	-	same	same	same	same	same	-	-
+507	Jihad	Aura	C000202	jihad	4	false	matches both	-	same	same	same	same	same	-	-
+508	Joust!	Magic	C000496	joust	2	false	matches both	-	same	same	same	same	same	-	-
+509	Joyous Garde	Site	C000497	joyous_garde	2	false	matches both	-	same	same	same	same	same	-	-
+510	Just a Rock	Artifact	C000498	just_a_rock	2	false	matches both	-	same	same	same	same	same	-	-
+511	Kairos the Archivist	Artifact	C000638	kairos_the_archivist	2	false	matches both	-	same	same	same	same	same	deathrite,genesis	-
+512	Karkemish Chimera	Minion	C000157	karkemish_chimera	4	false	matches both	-	same	same	same	same	same	-	-
+513	Keening Banshee	Minion	C000499	keening_banshee	2	false	matches both	-	same	same	same	same	same	-	-
+514	Kelp Cavern	Site	C000500	kelp_cavern	2	false	matches both	-	same	same	same	same	same	genesis	-
+515	Kettletop Leprechaun	Minion	C000501	kettletop_leprechaun	2	false	matches both	-	same	same	same	same	same	deathrite	-
+516	Key to the City	Artifact	C000886	key_to_the_city	2	false	matches both	-	same	same	same	same	same	-	-
+517	Khamaseen Mummy	Minion	C000887	khamaseen_mummy	2	false	matches both	-	same	same	same	same	same	genesis	-
+518	King Arthur	Minion	C000502	king_arthur	3	false	matches both	-	same	same	same	same	same	-	-
+519	King of the Realm	Minion	C000088	king_of_the_realm	4	false	matches both	-	same	same	same	same	same	-	-
+520	King's Council	Magic	C000503	kings_council	2	false	matches both	-	same	same	same	same	same	-	-
+521	Kingdom of Agartha	Site	C000338	kingdom_of_agartha	4	false	matches both	-	same	same	same	same	same	burrowing	-
+522	Kingswood Poachers	Minion	C000504	kingswood_poachers	2	false	matches both	-	same	same	same	same	same	genesis	-
+523	Kiss of Death	Magic	C000889	kiss_of_death	2	false	matches both	-	same	same	same	same	same	-	-
+524	Kiss of Judas	Magic	C000890	kiss_of_judas	2	false	matches both	-	same	same	same	same	same	-	-
+525	Kissers of Wounds	Minion	C000888	kissers_of_wounds	2	false	matches both	-	same	same	same	same	same	genesis,ward	-
+526	Kite Archer	Minion	C000017	kite_archer	4	false	matches both	-	same	same	same	same	same	-	-
+527	Knighthood	Magic	C000505	knighthood	2	false	matches both	-	same	same	same	same	same	-	-
+528	Kor Crematory	Site	C000891	kor_crematory	2	false	matches both	-	same	same	same	same	same	-	-
+529	Koschei's Egg	Artifact	C000892	koscheis_egg	2	false	matches both	-	same	same	same	same	same	genesis	-
+530	Kythera Mechanism	Artifact	C000293	kythera_mechanism	4	false	matches both	-	same	same	same	same	same	-	-
+531	Lacuna Entity	Minion	C000893	lacuna_entity	2	false	matches both	-	same	same	same	same	same	genesis	-
+532	Lady Iseult	Minion	C000506	lady_iseult	2	false	matches both	-	same	same	same	same	same	-	-
+533	Lake Afanc	Minion	C000507	lake_afanc	2	false	matches both	-	same	same	same	same	same	-	-
+534	Lance	Artifact	C000658	lance	1	true	matches both	-	same	token	rarity	token	rarity	lance	-
+535	Land Deed	Artifact	C000294	land_deed	4	false	matches both	-	same	same	same	same	same	-	-
+536	Land Surveyor	Minion	C000089	land_surveyor	4	false	matches both	-	same	same	same	same	same	genesis	-
+537	Landmass	Magic	C000894	landmass	3	false	matches both	-	same	same	same	same	same	-	-
+538	Lash	Magic	C000895	lash	2	false	matches both	-	same	same	same	same	same	-	-
+539	Lava Flow	Magic	C000508	lava_flow	3	false	matches both	-	same	same	same	same	same	-	-
+540	Lava Salamander	Minion	C000158	lava_salamander	4	false	matches both	-	same	same	same	same	same	-	-
+541	Leadworks	Site	C000896	leadworks	2	false	matches both	-	same	same	same	same	same	genesis	-
+542	Leap Attack	Magic	C000191	leap_attack	4	false	matches both	-	same	same	same	same	same	-	-
+543	Led Astray	Magic	C000509	led_astray	2	false	matches both	-	same	same	same	same	same	-	-
+544	Legion of Gall	Minion	C000897	legion_of_gall	2	false	matches both	-	same	same	same	same	same	genesis	-
+545	Lesser Blood Demon	Minion	C000898	lesser_blood_demon	2	false	matches both	-	same	same	same	same	same	genesis	-
+546	Leyline Henge	Site	C000510	leyline_henge	2	false	matches both	-	same	same	same	same	same	genesis	-
+547	Lifewish	Magic	C000899	lifewish	2	false	matches both	-	same	same	same	same	same	-	-
+548	Lighthouse	Site	C000365	lighthouse	5	false	matches both	-	same	same	same	same	same	-	-
+549	Lightning Bolt	Magic	C000054	lightning_bolt	6	false	matches both	-	same	same	same	same	same	-	-
+550	Lilith	Minion	C000900	lilith	2	false	matches both	-	same	same	same	same	same	-	-
+551	Locusts of Illyria	Minion	C000901	locusts_of_illyria	2	false	matches both	-	same	same	same	same	same	-	-
+552	Lone Tower	Site	C000329	lone_tower	5	false	matches both	-	same	same	same	same	same	genesis	-
+553	Lookout	Site	C000511	lookout	2	false	matches both	-	same	same	same	same	same	genesis	-
+554	Lord of Destruction	Minion	C000902	lord_of_destruction	2	false	matches both	-	same	same	same	same	same	-	-
+555	Lord of Fear	Minion	C000903	lord_of_fear	2	false	matches both	-	same	same	same	same	same	-	-
+556	Lord of Greed	Minion	C000904	lord_of_greed	2	false	matches both	-	same	same	same	same	same	-	-
+557	Lord of Lies	Minion	C000905	lord_of_lies	2	true	differs from both	2025-12-05	same	rules	rules	rules	rules	-	-
+558	Lord of Unland	Minion	C000223	lord_of_unland	4	false	matches both	-	same	same	same	same	same	-	-
+559	Lord of the Void	Minion	C000018	lord_of_the_void	4	false	matches both	-	same	same	same	same	same	-	-
+560	Love Potion	Artifact	C000512	love_potion	2	false	matches both	-	same	same	same	same	same	-	-
+561	Lucid Dreamers	Minion	C000906	lucid_dreamers	2	false	matches both	-	same	same	same	same	same	-	-
+562	Lucky Charm	Artifact	C000295	lucky_charm	4	true	matches both	-	same	same	same	same	same	-	-
+563	Lugbog Cat	Minion	C000513	lugbog_cat	2	false	matches both	-	same	same	same	same	same	-	-
+564	Lumbering Giant	Minion	C000514	lumbering_giant	2	false	matches both	-	same	same	same	same	same	-	-
+565	Lure	Magic	C000907	lure	2	false	matches both	-	same	same	same	same	same	-	-
+566	Mad Dash	Magic	C000192	mad_dash	4	false	matches both	-	same	same	same	same	same	movement	-
+567	Maddening Bells	Artifact	C000296	maddening_bells	4	false	matches both	-	same	same	same	same	same	spellcaster	-
+568	Maelström	Site	C000359	maelstrom	4	false	matches both	-	same	same	same	same	same	-	-
+569	Mage Slayer	Minion	C000090	mage_slayer	4	false	matches both	-	same	same	same	same	same	genesis,spellcaster	-
+570	Magellan Globe	Artifact	C000297	magellan_globe	4	false	matches both	-	same	same	same	same	same	-	-
+571	Magic Missiles	Magic	C000515	magic_missiles	2	false	matches both	-	same	same	same	same	same	-	-
+572	Magician	Avatar	C000908	magician	2	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+573	Magnetic Muzzle	Artifact	C000298	magnetic_muzzle	4	true	matches both	-	same	same	same	same	same	-	-
+574	Maiden, Mother, Crone	Minion	C000909	maiden_mother_crone	2	false	matches both	-	same	same	same	same	same	deathrite,genesis	-
+575	Major City	Site	C000516	major_city	2	false	matches both	-	same	same	same	same	same	-	-
+576	Major Explosion	Magic	C000193	major_explosion	4	false	matches both	-	same	same	same	same	same	-	-
+577	Makeshift Barricade	Artifact	C000910	makeshift_barricade	2	false	matches both	-	same	same	same	same	same	-	-
+578	Malakhim	Minion	C000911	malakhim	2	false	matches both	-	same	same	same	same	same	-	-
+579	Mandrake Jars	Artifact	C000912	mandrake_jars	2	false	matches both	-	same	same	same	same	same	spellcaster	-
+580	Marine Voyage	Magic	C000256	marine_voyage	4	false	matches both	-	same	same	same	same	same	-	-
+581	Mariner's Curse	Aura	C000271	mariners_curse	4	false	matches both	-	same	same	same	same	same	submerge	-
+582	Martyrs of Tomorrow	Minion	C000913	martyrs_of_tomorrow	2	false	matches both	-	same	same	same	same	same	deathrite,ward	-
+583	Mask of Mayhem	Artifact	C000299	mask_of_mayhem	4	true	matches both	-	same	same	same	same	same	-	-
+584	Master Necromancer	Minion	C000914	master_necromancer	2	false	matches both	-	same	same	same	same	same	genesis	-
+585	Master Tracker	Minion	C000091	master_tracker	4	false	matches both	-	same	same	same	same	same	stealth	-
+586	Mayor of Milborne	Minion	C000915	mayor_of_milborne	2	false	matches both	-	same	same	same	same	same	-	-
+587	Maze Minotaur	Minion	C000159	maze_minotaur	4	false	matches both	-	same	same	same	same	same	-	-
+588	Meat Hook	Artifact	C000917	meat_hook	2	false	matches both	-	same	same	same	same	same	-	-
+589	Megalurker	Minion	C000918	megalurker	2	false	matches both	-	same	same	same	same	same	genesis	-
+590	Megamoeba	Minion	C000224	megamoeba	4	false	matches both	-	same	same	same	same	same	-	-
+591	Men of Leng	Minion	C000019	men_of_leng	4	false	matches both	-	same	same	same	same	same	-	-
+592	Mephistopheles	Minion	C000919	mephistopheles	2	false	matches both	-	same	same	same	same	same	-	-
+593	Merlin	Minion	C000517	merlin	2	false	matches both	-	same	same	same	same	same	-	-
+594	Merlin's Staff	Artifact	C000518	merlins_staff	2	false	matches both	-	same	same	same	same	same	spellcaster	-
+595	Merlin's Tower	Site	C000519	merlins_tower	2	false	matches both	-	same	same	same	same	same	genesis,spellcaster	-
+596	Mesmer Demon	Minion	C000920	mesmer_demon	2	false	matches both	-	same	same	same	same	same	genesis	-
+597	Mesmerism	Magic	C000520	mesmerism	2	false	matches both	-	same	same	same	same	same	-	-
+598	Mester Stoor Worm	Minion	C000521	mester_stoor_worm	2	false	matches both	-	same	same	same	same	same	lethal	-
+599	Meteor Shower	Magic	C000194	meteor_shower	4	false	matches both	-	same	same	same	same	same	-	-
+600	Midland Army	Minion	C000092	midland_army	4	false	matches both	-	same	same	same	same	same	deathrite	-
+601	Midnight Rogue	Minion	C000020	midnight_rogue	4	false	matches both	-	same	same	same	same	same	-	-
+602	Mimic	Minion	C000921	mimic	2	false	matches both	-	same	same	same	same	same	-	-
+603	Minecart Madness	Magic	C000129	minecart_madness	4	false	matches both	-	same	same	same	same	same	-	-
+604	Minor Explosion	Magic	C000195	minor_explosion	4	false	matches both	-	same	same	same	same	same	-	-
+605	Miracle Workers	Minion	C000093	miracle_workers	4	false	matches both	-	same	same	same	same	same	genesis	-
+606	Mirage	Site	C000348	mirage	4	true	differs from both	2023-06-22	same	rules	rules	rules	rules	-	-
+607	Mirror Realm	Site	C000384	mirror_realm	4	false	matches both	-	same	same	same	same	same	-	-
+608	Mismanaged Mortuary	Site	C000922	mismanaged_mortuary	2	false	matches both	-	same	same	same	same	same	flood	-
+609	Mix Aer	Artifact	C000300	mix_aer	4	false	matches both	-	same	same	same	same	same	-	-
+610	Mix Aqua	Artifact	C000301	mix_aqua	4	false	matches both	-	same	same	same	same	same	-	-
+611	Mix Ignis	Artifact	C000302	mix_ignis	4	false	matches both	-	same	same	same	same	same	-	-
+612	Mix Terra	Artifact	C000303	mix_terra	4	false	matches both	-	same	same	same	same	same	-	-
+613	Molten Maar	Site	C000923	molten_maar	3	false	matches both	-	same	same	same	same	same	genesis	-
+614	Monastery Gargoyle	Minion	C000094	monastery_gargoyle	4	true	matches both	-	same	same	same	same	same	airborne	-
+615	Monks of Kobalsa	Minion	C000924	monks_of_kobalsa	2	false	matches both	-	same	same	same	same	same	ward	-
+616	Monster Hunter	Minion	C000095	monster_hunter	4	false	matches both	-	same	same	same	same	same	genesis	-
+617	Monstermorphosis	Magic	C000925	monstermorphosis	2	false	matches both	-	same	same	same	same	same	-	-
+618	Monstrous Lion	Minion	C000522	monstrous_lion	2	false	matches both	-	same	same	same	same	same	-	-
+619	Moon Clan Werewolf	Minion	C000021	moon_clan_werewolf	4	false	matches both	-	same	same	same	same	same	-	-
+620	Moonsong Talagelum	Minion	C000642	moonsong_talagelum	2	false	matches both	-	same	same	same	same	same	-	-
+621	Mordric Druids	Minion	C000096	mordric_druids	4	false	matches both	-	same	same	same	same	same	-	-
+622	Morgana le Fay	Minion	C000523	morgana_le_fay	2	false	matches both	-	same	same	same	same	same	genesis	-
+623	Mortal Soil	Aura	C000926	mortal_soil	2	false	matches both	-	same	same	same	same	same	-	-
+624	Mortality	Magic	C000055	mortality	4	false	matches both	-	same	same	same	same	same	-	-
+625	Moss Troll	Minion	C000927	moss_troll	2	false	matches both	-	same	same	same	same	same	-	-
+626	Mother Nature	Minion	C000225	mother_nature	4	false	matches both	-	same	same	same	same	same	-	-
+627	Mount Ussar Sanctuary	Site	C000929	mount_ussar_sanctuary	2	false	matches both	-	same	same	same	same	same	ward	-
+628	Mountain Giant	Minion	C000097	mountain_giant	4	false	matches both	-	same	same	same	same	same	-	-
+629	Mountain Pass	Site	C000330	mountain_pass	5	false	matches both	-	same	same	same	same	same	-	-
+630	Mountain Peaks	Site	C000928	mountain_peaks	3	false	matches both	-	same	same	same	same	same	-	-
+631	Mover of Mountains	Minion	C000930	mover_of_mountains	2	false	matches both	-	same	same	same	same	same	-	-
+632	Muck Lampreys	Minion	C000226	muck_lampreys	4	false	matches both	-	same	same	same	same	same	-	-
+633	Muddy Pigs	Minion	C000931	muddy_pigs	2	false	matches both	-	same	same	same	same	same	deathrite	-
+634	Mudflow	Site	C000385	mudflow	4	false	matches both	-	same	same	same	same	same	burrowing,submerge	-
+635	Mudslide	Site	C000932	mudslide	2	false	matches both	-	same	same	same	same	same	genesis	-
+636	Muirid Fomorians	Minion	C000524	muirid_fomorians	2	false	matches both	-	same	same	same	same	same	-	-
+637	Murder of Crows	Magic	C000933	murder_of_crows	2	false	matches both	-	same	same	same	same	same	submerge	-
+638	Myrrh's Trophy Room	Site	C000934	myrrhs_trophy_room	2	false	matches both	-	same	same	same	same	same	-	-
+639	Màzuj Ifrit	Minion	C000916	mazuj_ifrit	2	false	matches both	-	same	same	same	same	same	-	-
+640	Nadir Seed	Artifact	C000935	nadir_seed	2	false	matches both	-	same	same	same	same	same	-	-
+641	Necromancer	Avatar	C000936	necromancer	4	false	matches both	-	same	rarity,sets	rarity,sets	rarity,sets	rarity,sets	-	-
+642	Necronomiconcert	Magic	C000937	necronomiconcert	2	false	matches both	-	same	same	same	same	same	-	-
+643	Necropotence	Magic	C000938	necropotence	2	false	matches both	-	same	same	same	same	same	-	-
+644	Nelly Longarms	Minion	C000525	nelly_longarms	2	false	matches both	-	same	same	same	same	same	-	-
+645	Nightmare	Minion	C000022	nightmare	4	false	matches both	-	same	same	same	same	same	-	-
+646	Nightwatchmen	Minion	C000939	nightwatchmen	2	false	matches both	-	same	same	same	same	same	genesis,ward	-
+647	Nimbus Jinn	Minion	C000023	nimbus_jinn	4	false	matches both	-	same	same	same	same	same	-	-
+648	No Man's Land	Site	C000941	no_mans_land	2	false	matches both	-	same	same	same	same	same	-	-
+649	Noisome Twosome	Minion	C000940	noisome_twosome	2	false	matches both	-	same	same	same	same	same	deathrite	-
+650	Nommo Monitor	Minion	C000942	nommo_monitor	2	false	matches both	-	same	same	same	same	same	-	-
+651	Nosferatu	Minion	C000943	nosferatu	2	false	matches both	-	same	same	same	same	same	deathrite	-
+652	Novice Necromancer	Minion	C000944	novice_necromancer	2	false	matches both	-	same	same	same	same	same	genesis	-
+653	Noxious Corpse	Minion	C000945	noxious_corpse	2	false	matches both	-	same	same	same	same	same	-	-
+654	Oasis	Site	C000366	oasis	4	false	matches both	-	same	same	same	same	same	-	-
+655	Observatory	Site	C000331	observatory	4	false	matches both	-	same	same	same	same	same	genesis	-
+656	Occult Ritual	Magic	C000056	occult_ritual	5	false	matches both	-	same	same	same	same	same	spellcaster	-
+657	Ogre Goons	Minion	C000160	ogre_goons	4	false	matches both	-	same	same	same	same	same	-	-
+658	Old Mortimer's Den	Site	C000946	old_mortimers_den	2	false	matches both	-	same	same	same	same	same	-	-
+659	Old Salt Anchorman	Minion	C000227	old_salt_anchorman	4	false	matches both	-	same	same	same	same	same	-	-
+660	Ominous Owl	Minion	C000526	ominous_owl	2	false	matches both	-	same	same	same	same	same	-	-
+661	One-shot Wizard	Minion	C000947	one_shot_wizard	2	false	matches both	-	same	same	same	same	same	genesis,spellcaster	-
+662	Onslaught	Magic	C000948	onslaught	2	false	matches both	-	same	same	same	same	same	charge,disabled	-
+663	Onyx Core	Artifact	C000304	onyx_core	4	false	matches both	-	same	same	same	same	same	-	-
+664	Open Grave	Site	C000949	open_grave	2	false	matches both	-	same	same	same	same	same	genesis	-
+665	Open Mausoleum	Site	C000950	open_mausoleum	2	false	matches both	-	same	same	same	same	same	genesis	-
+666	Ophanim	Minion	C000951	ophanim	2	false	matches both	-	same	same	same	same	same	-	-
+667	Orb of Ba'al Berith	Artifact	C000305	orb_of_baal_berith	4	false	matches both	-	same	same	same	same	same	-	-
+668	Order of the Pale Worm	Minion	C000952	order_of_the_pale_worm	2	false	matches both	-	same	same	same	same	same	ward	-
+669	Order of the Sacred Oak	Minion	C000953	order_of_the_sacred_oak	2	false	matches both	-	same	same	same	same	same	-	-
+670	Order of the White Wing	Minion	C000954	order_of_the_white_wing	2	false	matches both	-	same	same	same	same	same	-	-
+671	Orm Infestor	Minion	C000955	orm_infestor	2	false	matches both	-	same	same	same	same	same	-	-
+672	Ormund Harpooneers	Minion	C000228	ormund_harpooneers	4	false	matches both	-	same	same	same	same	same	-	-
+673	Orpheus' Crossing	Site	C000956	orpheus_crossing	2	false	matches both	-	same	same	same	same	same	genesis	-
+674	Outback Strider	Minion	C000161	outback_strider	4	true	matches both	-	same	same	same	same	same	movement	-
+675	Overbearing Bailiff	Minion	C000527	overbearing_bailiff	2	false	matches both	-	same	same	same	same	same	-	-
+676	Overflow	Magic	C000957	overflow	2	false	matches both	-	same	same	same	same	same	-	-
+677	Overpower	Magic	C000130	overpower	4	false	matches both	-	same	same	same	same	same	-	-
+678	Pact with the Devil	Magic	C000196	pact_with_the_devil	4	false	matches both	-	same	same	same	same	same	-	-
+679	Paladins of Bazia	Minion	C000958	paladins_of_bazia	2	false	matches both	-	same	same	same	same	same	-	-
+680	Palliburrie Bats	Minion	C000024	palliburrie_bats	4	false	matches both	-	same	same	same	same	same	-	-
+681	Panorama Manticore	Minion	C000162	panorama_manticore	4	false	matches both	-	same	same	same	same	same	-	-
+682	Panpipes of Pnom	Artifact	C000959	panpipes_of_pnom	2	false	matches both	-	same	same	same	same	same	-	-
+683	Pathfinder	Avatar	C000401	pathfinder	5	true	matches publisher	2023-06-22	rules	rarity,rules	rarity,rules	rarity	rarity	-	-
+684	Payload Trebuchet	Artifact	C000306	payload_trebuchet	4	false	matches both	-	same	same	same	same	same	-	-
+685	Peace Offering	Minion	C000961	peace_offering	2	false	matches both	-	same	same	same	same	same	-	-
+686	Peacemaker Arbalest	Artifact	C000960	peacemaker_arbalest	2	false	matches both	-	same	same	same	same	same	ranged,spellcaster	-
+687	Peasant Revolt	Magic	C000528	peasant_revolt	2	false	matches both	-	same	same	same	same	same	-	-
+688	Pebbled Paths	Site	C000529	pebbled_paths	2	false	matches both	-	same	same	same	same	same	charge	-
+689	Peculiar Port	Site	C000962	peculiar_port	2	false	matches both	-	same	same	same	same	same	genesis	-
+690	Pendragon Banner	Artifact	C000530	pendragon_banner	2	false	matches both	-	same	same	same	same	same	-	-
+691	Pendragon Legacy	Magic	C000531	pendragon_legacy	2	false	matches both	-	same	same	same	same	same	-	-
+692	Pendulum of Peril	Artifact	C000307	pendulum_of_peril	4	false	matches both	-	same	same	same	same	same	-	-
+693	Penitent Knight	Minion	C000963	penitent_knight	2	false	matches both	-	same	same	same	same	same	-	-
+694	Peregrine Apparition	Minion	C000025	peregrine_apparition	4	false	matches both	-	same	same	same	same	same	-	-
+695	Perilous Bridge	Site	C000532	perilous_bridge	2	false	matches both	-	same	same	same	same	same	-	-
+696	Persecutor	Avatar	C000964	persecutor	4	false	matches both	-	same	rarity,sets	rarity,sets	rarity,sets	rarity,sets	-	-
+697	Petrosian Cavalry	Minion	C000163	petrosian_cavalry	4	false	matches both	-	same	same	same	same	same	-	-
+698	Phantasmal Shade	Minion	C000026	phantasmal_shade	4	false	matches both	-	same	same	same	same	same	-	-
+699	Phantom Steed	Minion	C000027	phantom_steed	4	false	matches both	-	same	same	same	same	same	-	-
+700	Phase Assassin	Minion	C000028	phase_assassin	4	false	matches both	-	same	same	same	same	same	stealth	-
+701	Philosopher's Stone	Artifact	C000308	philosophers_stone	4	false	matches both	-	same	same	same	same	same	-	-
+702	Pied Piper of Hameln	Minion	C000965	pied_piper_of_hameln	2	false	matches both	-	same	same	same	same	same	-	-
+703	Pigs of the Sounder	Minion	C000533	pigs_of_the_sounder	2	false	matches both	-	same	same	same	same	same	deathrite	-
+704	Pile of Skulls	Artifact	C000966	pile_of_skulls	2	false	matches both	-	same	same	same	same	same	-	-
+705	Pilgrim's Shrine	Site	C000967	pilgrims_shrine	2	false	matches both	-	same	same	same	same	same	-	-
+706	Pillar of Zeiros	Site	C000339	pillar_of_zeiros	4	false	matches both	-	same	same	same	same	same	genesis	-
+707	Pirate Ship	Minion	C000229	pirate_ship	4	false	matches both	-	same	same	same	same	same	-	-
+708	Pit Vipers	Minion	C000164	pit_vipers	4	false	matches both	-	same	same	same	same	same	-	-
+709	Pith Imp	Minion	C000968	pith_imp	2	false	matches both	-	same	same	same	same	same	genesis	-
+710	Plague Pits	Site	C000969	plague_pits	2	false	matches both	-	same	same	same	same	same	genesis	-
+711	Plague Rat	Minion	C000970	plague_rat	2	false	matches both	-	same	same	same	same	same	-	-
+712	Plague of Frogs	Magic	C000257	plague_of_frogs	4	false	matches both	-	same	same	same	same	same	-	-
+713	Planar Gate	Site	C000386	planar_gate	4	false	matches both	-	same	same	same	same	same	voidwalk	-
+714	Plate of the Whale	Artifact	C000971	plate_of_the_whale	2	false	matches both	-	same	same	same	same	same	immobile	-
+715	Plumed Pegasus	Minion	C000029	plumed_pegasus	5	false	matches both	-	same	same	same	same	same	-	-
+716	Pnakotic Manuscript	Artifact	C000309	pnakotic_manuscript	4	false	matches both	-	same	same	same	same	same	-	-
+717	Poison Nova	Magic	C000197	poison_nova	4	false	matches both	-	same	same	same	same	same	-	-
+718	Poisoned Well	Site	C000534	poisoned_well	2	false	matches both	-	same	same	same	same	same	genesis	-
+719	Poisonous Dagger	Artifact	C000310	poisonous_dagger	4	false	matches both	-	same	same	same	same	same	lethal	-
+720	Polar Bears	Minion	C000230	polar_bears	5	true	matches both	2026-09-09	defense	same	same	defense	defense	-	-
+721	Polar Explorers	Minion	C000231	polar_explorers	4	false	matches both	-	same	same	same	same	same	-	-
+722	Pollimorph	Magic	C000258	pollimorph	4	false	matches both	-	same	same	same	same	same	-	-
+723	Pond	Site	C000535	pond	2	false	matches both	-	same	same	same	same	same	genesis	-
+724	Pookas	Minion	C000536	pookas	2	false	matches both	-	same	same	same	same	same	deathrite	-
+725	Porcupine Pufferfish	Minion	C000232	porcupine_pufferfish	4	false	matches both	-	same	same	same	same	same	-	-
+726	Postern Gate	Site	C000537	postern_gate	2	false	matches both	-	same	same	same	same	same	-	-
+727	Power of Flight	Magic	C000538	power_of_flight	2	false	matches both	-	same	same	same	same	same	airborne	-
+728	Powerwish	Magic	C000972	powerwish	2	false	matches both	-	same	same	same	same	same	-	-
+729	Primordial Spring	Site	C000387	primordial_spring	4	false	matches both	-	same	same	same	same	same	genesis	-
+730	Pristine Paradise	Site	C000367	pristine_paradise	4	false	matches both	-	same	same	same	same	same	-	-
+731	Profane Revenant	Minion	C000973	profane_revenant	2	false	matches both	-	same	same	same	same	same	-	-
+732	Psionic Blast	Magic	C000057	psionic_blast	4	false	matches both	-	same	same	same	same	same	disabled	-
+733	Pudge Butcher	Minion	C000098	pudge_butcher	5	true	matches both	-	same	same	same	same	same	-	-
+734	Puppet Master	Minion	C000030	puppet_master	4	false	matches both	-	same	same	same	same	same	genesis	-
+735	Purgatory	Site	C000974	purgatory	2	false	matches both	-	same	same	same	same	same	-	-
+736	Purge Juggernaut	Artifact	C000311	purge_juggernaut	4	true	matches both	-	same	same	same	same	same	-	-
+737	Purple Knight	Minion	C000539	purple_knight	2	false	matches both	-	same	same	same	same	same	-	-
+738	Putrid Presence	Minion	C000975	putrid_presence	2	false	matches both	-	same	same	same	same	same	-	-
+739	Quagmire	Site	C000340	quagmire	4	true	matches both	-	same	same	same	same	same	genesis,immobile	-
+740	Quarrelsome Kobolds	Minion	C000165	quarrelsome_kobolds	4	false	matches both	-	same	same	same	same	same	-	-
+741	Queen Guinevere	Minion	C000540	queen_guinevere	2	false	matches both	-	same	same	same	same	same	-	-
+742	Queen of Midland	Minion	C000099	queen_of_midland	4	false	matches both	-	same	same	same	same	same	-	-
+743	Questing Beast	Minion	C000541	questing_beast	2	false	matches both	-	same	same	same	same	same	-	-
+744	Raal Dromedary	Minion	C000166	raal_dromedary	4	false	matches both	-	same	same	same	same	same	-	-
+745	Rain of Arrows	Magic	C000058	rain_of_arrows	4	false	matches both	-	same	same	same	same	same	-	-
+746	Raise Dead	Magic	C000059	raise_dead	4	false	matches both	-	same	same	same	same	same	-	-
+747	Raise Militia	Magic	C000976	raise_militia	2	false	matches both	-	same	same	same	same	same	-	-
+748	Rat King	Minion	C000977	rat_king	2	false	matches both	-	same	same	same	same	same	deathrite,genesis	-
+749	Ravenous Werewolf	Minion	C000978	ravenous_werewolf	2	false	matches both	-	same	same	same	same	same	-	-
+750	Raze	Magic	C000979	raze	2	false	matches both	-	same	same	same	same	same	-	-
+751	Realm-Eater	Avatar	C000980	realm_eater	2	false	matches both	-	same	rarity	rarity	rarity	rarity	immobile	-
+752	Rebecks	Minion	C000542	rebecks	2	false	matches both	-	same	same	same	same	same	charge	-
+753	Recall	Magic	C000060	recall	4	false	matches both	-	same	same	same	same	same	-	-
+754	Reckless Squire	Minion	C000543	reckless_squire	2	false	matches both	-	same	same	same	same	same	-	-
+755	Recurring Specter	Minion	C000031	recurring_specter	4	false	matches both	-	same	same	same	same	same	-	-
+756	Red Desert	Site	C000349	red_desert	4	false	matches both	-	same	same	same	same	same	genesis	-
+757	Red Rock of Ravannis	Artifact	C000982	red_rock_of_ravannis	2	false	matches both	-	same	same	same	same	same	-	-
+758	Redbreast Robin	Minion	C000544	redbreast_robin	2	false	matches both	-	same	same	same	same	same	-	-
+759	Redcap Powries	Minion	C000545	redcap_powries	2	false	matches both	-	same	same	same	same	same	-	-
+760	Redmane Hyena	Minion	C000981	redmane_hyena	2	false	matches both	-	same	same	same	same	same	genesis	-
+761	Regurgitator	Minion	C000983	regurgitator	2	false	matches both	-	same	same	same	same	same	-	-
+762	Release the Hounds	Magic	C000984	release_the_hounds	2	false	matches both	-	same	same	same	same	same	charge	-
+763	Relentless Crowd	Minion	C000404	relentless_crowd	1	false	matches both	-	same	same	same	same	same	-	-
+764	Remote Desert	Site	C000350	remote_desert	4	false	matches both	-	same	same	same	same	same	genesis	-
+765	Renatus Trueblood	Minion	C000985	renatus_trueblood	2	false	matches both	-	same	same	same	same	same	-	-
+766	Replication	Magic	C000259	replication	4	false	matches both	-	same	same	same	same	same	-	-
+767	Rescue	Magic	C000546	rescue	2	false	matches both	-	same	same	same	same	same	-	-
+768	Rest in Peace	Aura	C000136	rest_in_peace	4	false	matches both	-	same	same	same	same	same	burrowing	-
+769	Return to Nature	Magic	C000987	return_to_nature	2	false	matches both	-	same	same	same	same	same	-	-
+770	Returned King	Minion	C000986	returned_king	2	false	matches both	-	same	same	same	same	same	-	-
+771	Revered Revenant	Minion	C000988	revered_revenant	2	false	matches both	-	same	same	same	same	same	ward	-
+772	Rhitta Gawr of Snowdonia	Minion	C000547	rhitta_gawr_of_snowdonia	2	false	matches both	-	same	same	same	same	same	-	-
+773	Rhongomyniad	Artifact	C000548	rhongomyniad	2	true	matches both	-	same	same	same	same	same	-	-
+774	Ribble Boggart	Minion	C000549	ribble_boggart	2	false	matches both	-	same	same	same	same	same	airborne,lethal,ranged	-
+775	Riddle Sphinx	Minion	C000032	riddle_sphinx	4	false	matches both	-	same	same	same	same	same	genesis	-
+776	Rift Valley	Site	C000341	rift_valley	4	false	matches both	-	same	same	same	same	same	-	-
+777	Rimland Nomads	Minion	C000167	rimland_nomads	4	false	matches both	-	same	same	same	same	same	-	-
+778	Ring of Morrigan	Artifact	C000550	ring_of_morrigan	2	false	matches both	-	same	same	same	same	same	-	-
+779	Riptide	Magic	C000260	riptide	4	false	matches both	-	same	same	same	same	same	-	-
+780	River Rapids	Site	C000989	river_rapids	3	false	matches both	-	same	same	same	same	same	-	-
+781	River of Blood	Site	C000655	river_of_blood	4	false	matches both	-	same	same	same	same	same	-	-
+782	River of Flame	Site	C000351	river_of_flame	4	false	matches both	-	same	same	same	same	same	-	-
+783	Road to Perdition	Site	C000990	road_to_perdition	2	false	matches both	-	same	same	same	same	same	genesis	-
+784	Roaming Monster	Minion	C000033	roaming_monster	4	false	matches both	-	same	same	same	same	same	-	-
+785	Rolling Boulder	Artifact	C000312	rolling_boulder	5	false	matches both	-	same	same	same	same	same	-	-
+786	Root Spider	Minion	C000100	root_spider	4	false	matches both	-	same	same	same	same	same	disabled	-
+787	Roots of Yggdrasil	Site	C000388	roots_of_yggdrasil	4	false	matches both	-	same	same	same	same	same	-	-
+788	Rowdy Boys	Minion	C000991	rowdy_boys	2	false	matches both	-	same	same	same	same	same	-	-
+789	Royal Bodyguard	Minion	C000101	royal_bodyguard	4	false	matches both	-	same	same	same	same	same	-	-
+790	Rubble	Site	C000650	rubble	6	false	matches both	-	category,rarity,slot	rarity,token	rarity,token	same	same	-	-
+791	Ruby Core	Artifact	C000313	ruby_core	4	false	matches both	-	same	same	same	same	same	-	-
+792	Ruins	Site	C000368	ruins	4	false	matches both	-	same	same	same	same	same	-	-
+793	Ruler of Thul	Minion	C000233	ruler_of_thul	4	false	matches both	-	same	same	same	same	same	-	-
+794	Rustic Village	Site	C000342	rustic_village	4	false	matches both	-	same	same	same	same	same	genesis	-
+795	Sacred Scarabs	Minion	C000168	sacred_scarabs	4	false	matches both	-	same	same	same	same	same	deathrite	-
+796	Sacred Stag	Minion	C000992	sacred_stag	2	false	matches both	-	same	same	same	same	same	deathrite	-
+797	Saint of Redemption	Minion	C000993	saint_of_redemption	2	false	matches both	-	same	same	same	same	same	-	-
+798	Saintweald	Site	C000994	saintweald	2	false	matches both	-	same	same	same	same	same	deathrite,genesis	-
+799	Salmon of Knowledge	Minion	C000551	salmon_of_knowledge	2	false	matches both	-	same	same	same	same	same	-	-
+800	Salt the Earth	Aura	C000995	salt_the_earth	2	false	matches both	-	same	same	same	same	same	-	-
+801	Sand Worm	Minion	C000169	sand_worm	4	false	matches both	-	same	same	same	same	same	-	-
+802	Sandstorm	Aura	C000203	sandstorm	4	false	matches both	-	same	same	same	same	same	-	-
+803	Saracen Raiders	Minion	C000552	saracen_raiders	2	false	matches both	-	same	same	same	same	same	-	-
+804	Saracen Scout	Minion	C000553	saracen_scout	2	false	matches both	-	same	same	same	same	same	-	-
+805	Satanic Panic	Magic	C000996	satanic_panic	2	false	matches both	-	same	same	same	same	same	-	-
+806	Savior	Avatar	C000997	savior	4	false	matches both	-	same	rarity,sets	rarity,sets	rarity,sets	rarity,sets	ward	-
+807	Sawbones	Minion	C000998	sawbones	2	false	matches both	-	same	same	same	same	same	-	-
+808	Scarecrow	Artifact	C000314	scarecrow	4	false	matches both	-	same	same	same	same	same	airborne,genesis	-
+809	Scatter	Magic	C000999	scatter	2	false	matches both	-	same	same	same	same	same	-	-
+810	Scavenging Fiend	Minion	C000170	scavenging_fiend	4	false	matches both	-	same	same	same	same	same	genesis	-
+811	Scent Hounds	Minion	C000102	scent_hounds	4	false	matches both	-	same	same	same	same	same	stealth	-
+812	Scorched Earth	Magic	C000198	scorched_earth	4	false	matches both	-	same	same	same	same	same	-	-
+813	Scourge Zombies	Minion	C000103	scourge_zombies	4	false	matches both	-	same	same	same	same	same	-	-
+814	Screamer	Minion	C001000	screamer	2	false	matches both	-	same	same	same	same	same	genesis	-
+815	Screaming Skull	Artifact	C000315	screaming_skull	4	false	matches both	-	same	same	same	same	same	-	-
+816	Sea Raider	Minion	C000234	sea_raider	4	false	matches both	-	same	same	same	same	same	-	-
+817	Sea Serpent	Minion	C000235	sea_serpent	4	false	matches both	-	same	same	same	same	same	-	-
+818	Sea Witch	Minion	C001004	sea_witch	2	false	matches both	-	same	same	same	same	same	-	-
+819	Sea of Ash	Site	C001001	sea_of_ash	2	false	matches both	-	same	same	same	same	same	-	-
+820	Search Party	Minion	C001002	search_party	2	false	matches both	-	same	same	same	same	same	-	-
+821	Searing Truth	Magic	C001003	searing_truth	2	false	matches both	-	same	same	same	same	same	-	-
+822	Seasoned Sellsword	Minion	C000171	seasoned_sellsword	4	false	matches both	-	same	same	same	same	same	-	-
+823	Second Wind	Magic	C001005	second_wind	2	false	matches both	-	same	same	same	same	same	-	-
+824	Secret Tunnel	Site	C000343	secret_tunnel	4	false	matches both	-	same	same	same	same	same	burrowing	-
+825	Sedge Crabs	Minion	C000236	sedge_crabs	4	false	matches both	-	same	same	same	same	same	-	-
+826	Seelie Court	Minion	C000554	seelie_court	2	false	matches both	-	same	same	same	same	same	-	-
+827	Seer	Avatar	C000402	seer	5	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+828	Seirawan Hydra	Minion	C000237	seirawan_hydra	4	true	matches both	-	same	same	same	same	same	-	-
+829	Selfsame Simulacrum	Minion	C000238	selfsame_simulacrum	4	false	matches both	-	same	same	same	same	same	-	-
+830	Sensu of the Fang	Artifact	C001006	sensu_of_the_fang	2	false	matches both	-	same	same	same	same	same	spellcaster	-
+831	Sentinel Trap	Artifact	C001007	sentinel_trap	2	false	matches both	-	same	same	same	same	same	-	-
+832	Seraphim	Minion	C001008	seraphim	2	false	matches both	-	same	same	same	same	same	-	-
+833	Serava Townsfolk	Minion	C001009	serava_townsfolk	2	false	matches both	-	same	same	same	same	same	-	-
+834	Seven-League Boots	Artifact	C000316	seven_league_boots	4	false	matches both	-	same	same	same	same	same	movement	-
+835	Sewer Rats	Minion	C001010	sewer_rats	2	false	matches both	-	same	same	same	same	same	-	-
+836	Shackled Demon	Minion	C001011	shackled_demon	2	false	matches both	-	same	same	same	same	same	disabled,spellcaster	-
+837	Shallow Grave	Site	C001012	shallow_grave	2	false	matches both	-	same	same	same	same	same	genesis	-
+838	Shameless Squire	Minion	C000555	shameless_squire	2	false	matches both	-	same	same	same	same	same	genesis	-
+839	Shapeshift	Magic	C000556	shapeshift	2	false	matches both	-	same	same	same	same	same	-	-
+840	Shatter Strike	Magic	C000557	shatter_strike	2	false	matches both	-	same	same	same	same	same	-	-
+841	Shellycoat	Minion	C000558	shellycoat	2	false	matches both	-	same	same	same	same	same	-	-
+842	Sherwood Huntress	Minion	C000559	sherwood_huntress	2	false	matches both	-	same	same	same	same	same	-	-
+843	Shield Maidens	Minion	C000104	shield_maidens	4	false	matches both	-	same	same	same	same	same	-	-
+844	Shield Wall	Magic	C000131	shield_wall	4	false	matches both	-	same	same	same	same	same	-	-
+845	Shifting Sands	Site	C000352	shifting_sands	4	false	matches both	-	same	same	same	same	same	genesis	-
+846	Shoggoth	Minion	C001013	shoggoth	2	false	matches both	-	same	same	same	same	same	-	-
+847	Shrike Orchard	Site	C001014	shrike_orchard	2	false	matches both	-	same	same	same	same	same	-	-
+848	Shrine of the Dragonlord	Artifact	C000648	shrine_of_the_dragonlord	2	false	matches both	-	same	same	same	same	same	genesis	-
+849	Shrink	Magic	C000261	shrink	4	false	matches both	-	same	same	same	same	same	-	-
+850	Siege Ballista	Artifact	C000317	siege_ballista	4	false	matches both	-	same	same	same	same	same	-	-
+851	Siege Giant	Minion	C000560	siege_giant	2	false	matches both	-	same	same	same	same	same	-	-
+852	Silence	Aura	C000272	silence	4	true	matches both	-	same	same	same	same	same	-	-
+853	Silent Hills	Site	C001015	silent_hills	2	false	matches both	-	same	same	same	same	same	genesis	-
+854	Silver Bullet	Artifact	C001016	silver_bullet	2	false	matches both	-	same	same	same	same	same	-	-
+855	Silver Valkyries	Minion	C000105	silver_valkyries	4	false	matches both	-	same	same	same	same	same	-	-
+856	Simple Village	Site	C000344	simple_village	4	false	matches both	-	same	same	same	same	same	genesis	-
+857	Sinister Pond	Site	C001017	sinister_pond	2	false	matches both	-	same	same	same	same	same	-	-
+858	Sinkhole	Site	C000389	sinkhole	5	false	matches both	-	same	same	same	same	same	-	-
+859	Sinterfee	Minion	C001018	sinterfee	3	false	matches both	-	same	same	same	same	same	genesis	-
+860	Sir Agravaine	Minion	C000561	sir_agravaine	2	false	matches both	-	same	same	same	same	same	-	-
+861	Sir Balin	Minion	C000562	sir_balin	2	false	matches both	-	same	same	same	same	same	burrowing	-
+862	Sir Bedivere	Minion	C000563	sir_bedivere	2	false	matches both	-	same	same	same	same	same	-	-
+863	Sir Bors the Younger	Minion	C000564	sir_bors_the_younger	2	false	matches both	-	same	same	same	same	same	stealth	-
+864	Sir Gaheris	Minion	C000565	sir_gaheris	2	false	matches both	-	same	same	same	same	same	-	-
+865	Sir Galahad	Minion	C000566	sir_galahad	2	true	matches both	-	same	same	same	same	same	-	-
+866	Sir Gareth	Minion	C000567	sir_gareth	2	false	matches both	-	same	same	same	same	same	-	-
+867	Sir Gawain	Minion	C000568	sir_gawain	2	false	matches both	-	same	same	same	same	same	-	-
+868	Sir Ironside	Minion	C000569	sir_ironside	2	false	matches both	-	same	same	same	same	same	-	-
+869	Sir Kay	Minion	C000570	sir_kay	2	false	matches both	-	same	same	same	same	same	-	-
+870	Sir Lamorak	Minion	C000571	sir_lamorak	2	false	matches both	-	same	same	same	same	same	deathrite	-
+871	Sir Lancelot	Minion	C000572	sir_lancelot	3	true	differs from both	2026-09-09	same	rules	rules	rules	rules	-	-
+872	Sir Mordred	Minion	C000573	sir_mordred	2	false	matches both	-	same	same	same	same	same	deathrite,genesis	-
+873	Sir Morien	Minion	C000574	sir_morien	2	false	matches both	-	same	same	same	same	same	genesis	-
+874	Sir Pelleas	Minion	C000575	sir_pelleas	2	false	matches both	-	same	same	same	same	same	movement	-
+875	Sir Pellinore	Minion	C000576	sir_pellinore	2	false	matches both	-	same	same	same	same	same	-	-
+876	Sir Perceval	Minion	C000577	sir_perceval	2	false	matches both	-	same	same	same	same	same	genesis	-
+877	Sir Priamus	Minion	C000578	sir_priamus	2	false	matches both	-	same	same	same	same	same	-	-
+878	Sir Tom Thumb	Minion	C000579	sir_tom_thumb	2	false	matches both	-	same	same	same	same	same	deathrite	-
+879	Sir Tristan	Minion	C000580	sir_tristan	2	false	matches both	-	same	same	same	same	same	-	-
+880	Sir Yvain	Minion	C000581	sir_yvain	2	false	matches both	-	same	same	same	same	same	genesis	-
+881	Sirian Templar	Minion	C000106	sirian_templar	5	false	matches both	-	same	same	same	same	same	-	-
+882	Sirocco Scorpions	Minion	C000172	sirocco_scorpions	4	false	matches both	-	same	same	same	same	same	-	-
+883	Sister Stefánia	Minion	C001019	sister_stefania	2	false	matches both	-	same	same	same	same	same	-	-
+884	Sisters of Avalon	Minion	C000582	sisters_of_avalon	2	false	matches both	-	same	same	same	same	same	genesis	-
+885	Sisters of Silence	Minion	C000107	sisters_of_silence	4	true	matches both	-	same	same	same	same	same	-	-
+886	Sjaelström	Magic	C001020	sjaelstrom	2	false	matches both	-	same	same	same	same	same	-	-
+887	Skeleton	Minion	C001094	skeleton	3	false	matches both	-	same	rarity,token	elements,rarity	rarity,token	elements,rarity	-	-
+888	Skeleton Mage	Minion	C001021	skeleton_mage	2	false	matches both	-	same	same	same	same	same	genesis	-
+889	Skirmishers of Mu	Minion	C000034	skirmishers_of_mu	4	false	matches both	-	same	same	same	same	same	movement	-
+890	Sky Baron	Minion	C000035	sky_baron	4	false	matches both	-	same	same	same	same	same	-	-
+891	Sleep	Magic	C000262	sleep	4	false	matches both	-	same	same	same	same	same	disabled	-
+892	Slimy Mutants	Minion	C001022	slimy_mutants	2	false	matches both	-	same	same	same	same	same	-	-
+893	Sling Pixies	Minion	C000036	sling_pixies	4	false	matches both	-	same	same	same	same	same	-	-
+894	Slobbermaw	Minion	C001023	slobbermaw	2	false	matches both	-	same	same	same	same	same	genesis	-
+895	Slumbering Giantess	Minion	C000108	slumbering_giantess	5	false	matches both	-	same	same	same	same	same	disabled,genesis	-
+896	Sly Fox	Minion	C000583	sly_fox	2	false	matches both	-	same	same	same	same	same	stealth	-
+897	Smite	Magic	C001024	smite	2	false	matches both	-	same	same	same	same	same	-	-
+898	Smokestacks of Gnaak	Site	C000353	smokestacks_of_gnaak	4	false	matches both	-	same	same	same	same	same	-	-
+899	Snallygaster	Minion	C001025	snallygaster	2	false	matches both	-	same	same	same	same	same	-	-
+900	Sneak Thief	Minion	C000239	sneak_thief	4	false	matches both	-	same	same	same	same	same	-	-
+901	Snow Leopard	Minion	C000037	snow_leopard	4	false	matches both	-	same	same	same	same	same	-	-
+902	Snowball	Magic	C000584	snowball	3	false	matches both	-	same	same	same	same	same	-	-
+903	Sold-out Cemetery	Site	C001026	sold_out_cemetery	2	false	matches both	-	same	same	same	same	same	-	-
+904	Sorcerer	Avatar	C000403	sorcerer	10	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+905	Sow the Earth	Aura	C001027	sow_the_earth	2	false	matches both	-	same	same	same	same	same	-	-
+906	Sparkmage	Avatar	C000406	sparkmage	3	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+907	Spear of Destiny	Artifact	C000318	spear_of_destiny	4	false	matches both	-	same	same	same	same	same	-	-
+908	Spearmarshal	Minion	C000585	spearmarshal	2	false	matches both	-	same	same	same	same	same	lance	-
+909	Spectral Stalker	Minion	C000038	spectral_stalker	4	false	matches both	-	same	same	same	same	same	-	-
+910	Spellslinger	Avatar	C000410	spellslinger	3	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+911	Sphere of Animosity	Aura	C001028	sphere_of_animosity	2	false	matches both	-	same	same	same	same	same	-	-
+912	Sphinx Sarcophagus	Site	C001029	sphinx_sarcophagus	2	false	matches both	-	same	same	same	same	same	genesis	-
+913	Spin Attack	Magic	C000199	spin_attack	4	false	matches both	-	same	same	same	same	same	-	-
+914	Spire	Site	C000411	spire	3	false	matches both	-	same	same	same	same	same	-	-
+915	Spire Lich	Minion	C000039	spire_lich	4	false	matches both	-	same	same	same	same	same	ranged,spellcaster	-
+916	Spore Spouts	Site	C001030	spore_spouts	2	false	matches both	-	same	same	same	same	same	genesis	-
+917	Spring River	Site	C000360	spring_river	4	false	matches both	-	same	same	same	same	same	genesis	-
+918	Squeakers	Minion	C000586	squeakers	2	false	matches both	-	same	same	same	same	same	deathrite	-
+919	Squirming Mass	Minion	C000109	squirming_mass	4	true	matches both	-	same	same	same	same	same	-	-
+920	Stagecoach	Minion	C001031	stagecoach	2	false	matches both	-	same	same	same	same	same	-	-
+921	Standing Stones	Site	C000390	standing_stones	4	false	matches both	-	same	same	same	same	same	spellcaster	-
+922	Star-seeds of Uhr	Magic	C000132	star_seeds_of_uhr	4	false	matches both	-	same	same	same	same	same	-	-
+923	Stargazer	Minion	C001032	stargazer	2	false	matches both	-	same	same	same	same	same	genesis	-
+924	Static Servant	Minion	C001033	static_servant	2	false	matches both	-	same	same	same	same	same	genesis	-
+925	Steppe	Site	C000369	steppe	5	false	matches both	-	same	same	same	same	same	-	-
+926	Stinging Kelp	Site	C001034	stinging_kelp	2	false	matches both	-	same	same	same	same	same	genesis	-
+927	Stitched Abomination	Minion	C001035	stitched_abomination	2	false	matches both	-	same	same	same	same	same	genesis	-
+928	Stone Rain	Magic	C000587	stone_rain	2	false	matches both	-	same	same	same	same	same	-	-
+929	Stone-gaze Gorgons	Minion	C000110	stone_gaze_gorgons	4	false	matches both	-	same	same	same	same	same	disabled	-
+930	Stormy Seas	Magic	C000263	stormy_seas	4	false	matches both	-	same	same	same	same	same	submerge	-
+931	Stream	Site	C000412	stream	3	false	matches both	-	same	same	same	same	same	-	-
+932	Sturmgeist	Minion	C001036	sturmgeist	2	false	matches both	-	same	same	same	same	same	-	-
+933	Stygian Archers	Minion	C001037	stygian_archers	2	false	matches both	-	same	same	same	same	same	-	-
+934	Sugarplum Pixies	Minion	C000588	sugarplum_pixies	2	false	matches both	-	same	same	same	same	same	-	-
+935	Summer River	Site	C000361	summer_river	4	false	matches both	-	same	same	same	same	same	genesis	-
+936	Summoning Sphere	Aura	C000068	summoning_sphere	4	false	matches both	-	same	same	same	same	same	-	-
+937	Sunken Treasure	Artifact	C000319	sunken_treasure	4	false	matches both	-	same	same	same	same	same	submerge	-
+938	Survivors of Serava	Minion	C001038	survivors_of_serava	2	false	matches both	-	same	same	same	same	same	stealth	-
+939	Swamp Buffalo	Minion	C000240	swamp_buffalo	4	false	matches both	-	same	same	same	same	same	-	-
+940	Swan Maidens	Minion	C000241	swan_maidens	4	false	matches both	-	same	same	same	same	same	-	-
+941	Swap	Magic	C000654	swap	3	false	matches both	-	same	same	same	same	same	-	-
+942	Swindler Troupe	Minion	C000589	swindler_troupe	2	false	matches both	-	same	same	same	same	same	genesis,stealth	-
+943	Swiven Scout	Minion	C000173	swiven_scout	4	false	matches both	-	same	same	same	same	same	ranged	-
+944	Sword and Shield	Artifact	C000590	sword_and_shield	2	false	matches both	-	same	same	same	same	same	-	-
+945	Sylvan Splendor	Aura	C000591	sylvan_splendor	2	false	matches both	-	same	same	same	same	same	-	-
+946	Symmetric Suffering	Magic	C001039	symmetric_suffering	2	false	matches both	-	same	same	same	same	same	-	-
+947	Tabula Rasa	Artifact	C001040	tabula_rasa	2	false	matches both	-	same	same	same	same	same	-	-
+948	Tactical Move	Magic	C000592	tactical_move	2	false	matches both	-	same	same	same	same	same	-	-
+949	Tadpole Pool	Site	C000362	tadpole_pool	4	false	matches both	-	same	same	same	same	same	genesis,submerge	-
+950	Talamh Dreig	Minion	C000644	talamh_dreig	2	false	matches both	-	same	same	same	same	same	-	-
+951	Tawny	Minion	C000652	tawny	2	false	matches both	-	same	token	elements	token	elements	-	-
+952	Tax Collector	Minion	C000593	tax_collector	2	false	matches both	-	same	same	same	same	same	genesis	-
+953	Telekinesis	Magic	C000061	telekinesis	4	false	matches both	-	same	same	same	same	same	-	-
+954	Teleport	Magic	C000062	teleport	4	false	matches both	-	same	same	same	same	same	submerge	-
+955	Templar	Avatar	C000594	templar	3	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+956	Temple of Moloch	Site	C001041	temple_of_moloch	2	false	matches both	-	same	same	same	same	same	-	-
+957	Ten-tonne Slug	Minion	C001042	ten_tonne_slug	2	false	matches both	-	same	same	same	same	same	-	-
+958	Thankless Squire	Minion	C000595	thankless_squire	2	false	matches both	-	same	same	same	same	same	-	-
+959	The Apex of Babel	Site	C001043	the_apex_of_babel	2	false	matches both	-	same	same	same	same	same	-	-
+960	The Base of Babel	Site	C001044	the_base_of_babel	2	false	matches both	-	same	same	same	same	same	-	-
+961	The Black Plague	Aura	C000596	the_black_plague	2	false	matches both	-	same	same	same	same	same	-	-
+962	The Colour Out of Space	Site	C000370	the_colour_out_of_space	5	false	matches both	-	same	same	same	same	same	-	-
+963	The Doom of Dilmun	Minion	C001045	the_doom_of_dilmun	2	false	matches both	-	same	same	same	same	same	-	-
+964	The Empyrean	Site	C001046	the_empyrean	2	false	matches both	-	same	same	same	same	same	ward	-
+965	The Faerie Queene	Minion	C000597	the_faerie_queene	2	false	matches both	-	same	same	same	same	same	-	-
+966	The Flood	Magic	C001047	the_flood	2	false	matches both	-	same	same	same	same	same	flood,submerge	-
+967	The Geistwood	Site	C000391	the_geistwood	4	false	matches both	-	same	same	same	same	same	deathrite,genesis	-
+968	The Great Drowning of Men	Aura	C000598	the_great_drowning_of_men	2	false	matches both	-	same	same	same	same	same	flood,submerge	-
+969	The Great Famine	Aura	C000599	the_great_famine	2	false	matches both	-	same	same	same	same	same	-	-
+970	The Green Knight	Minion	C000600	the_green_knight	2	false	matches both	-	same	same	same	same	same	deathrite	-
+971	The Hexham Haunts	Minion	C001048	the_hexham_haunts	2	false	matches both	-	same	same	same	same	same	-	-
+972	The Immortal Throne	Artifact	C000320	the_immortal_throne	4	false	matches both	-	same	same	same	same	same	-	-
+973	The Inquisition	Minion	C001049	the_inquisition	2	false	matches both	-	same	same	same	same	same	genesis	-
+974	The Lady of the Lake	Minion	C000601	the_lady_of_the_lake	2	false	matches both	-	same	same	same	same	same	genesis	-
+975	The Malleus Maleficarum	Artifact	C001050	the_malleus_maleficarum	2	false	matches both	-	same	same	same	same	same	spellcaster	-
+976	The Manor at Daperyll Hill	Site	C001051	the_manor_at_daperyll_hill	2	false	matches both	-	same	same	same	same	same	-	-
+977	The Ninth Legion	Minion	C000602	the_ninth_legion	2	false	matches both	-	same	same	same	same	same	deathrite	-
+978	The Pallid Bust	Artifact	C001052	the_pallid_bust	2	false	matches both	-	same	same	same	same	same	genesis	-
+979	The Rack	Artifact	C001053	the_rack	2	false	matches both	-	same	same	same	same	same	-	-
+980	The Round Table	Artifact	C000603	the_round_table	2	false	matches both	-	same	same	same	same	same	-	-
+981	The Void	Site	C001054	the_void	2	false	matches both	-	same	same	same	same	same	-	-
+982	The Wild Hunt	Minion	C000604	the_wild_hunt	2	false	matches both	-	same	same	same	same	same	charge	-
+983	Thieving Magpie	Minion	C000605	thieving_magpie	2	false	matches both	-	same	same	same	same	same	-	-
+984	Thin Ice	Site	C001056	thin_ice	3	false	matches both	-	same	same	same	same	same	submerge	-
+985	Thing in the Ice	Minion	C001055	thing_in_the_ice	2	false	matches both	-	same	same	same	same	same	disabled,genesis	-
+986	Those Who Linger	Minion	C001057	those_who_linger	2	false	matches both	-	same	same	same	same	same	deathrite	-
+987	Thumb Screws	Artifact	C001058	thumb_screws	2	false	matches both	-	same	same	same	same	same	-	-
+988	Thundering Giant	Minion	C000606	thundering_giant	2	false	matches both	-	same	same	same	same	same	-	-
+989	Thunderstorm	Aura	C000069	thunderstorm	4	true	matches both	-	same	same	same	same	same	-	-
+990	Tide Naiads	Minion	C000242	tide_naiads	4	false	matches both	-	same	same	same	same	same	flood	-
+991	Tintagel	Site	C000607	tintagel	2	false	matches both	-	same	same	same	same	same	-	-
+992	Tithe	Magic	C000608	tithe	2	false	matches both	-	same	same	same	same	same	-	-
+993	Tombstone Wardens	Artifact	C001059	tombstone_wardens	2	false	matches both	-	same	same	same	same	same	airborne	-
+994	Toolbox	Artifact	C001060	toolbox	3	false	matches both	-	same	same	same	same	same	-	-
+995	Tooth Faeries	Minion	C000609	tooth_faeries	2	false	matches both	-	same	same	same	same	same	-	-
+996	Torch and Pitchfork	Artifact	C001061	torch_and_pitchfork	2	false	matches both	-	same	same	same	same	same	-	-
+997	Torrid Omphalos	Artifact	C001062	torrid_omphalos	2	false	matches both	-	same	same	same	same	same	-	-
+998	Torshammar Trinket	Artifact	C000321	torshammar_trinket	4	true	matches both	-	same	same	same	same	same	-	-
+999	Tournament Grounds	Site	C000610	tournament_grounds	2	false	matches both	-	same	same	same	same	same	-	-
+1000	Town	Site	C000611	town	2	false	matches both	-	same	same	same	same	same	-	-
+1001	Town Priest	Minion	C001063	town_priest	2	false	matches both	-	same	same	same	same	same	genesis	-
+1002	Trade Encampment	Site	C001064	trade_encampment	2	false	matches both	-	same	same	same	same	same	genesis	-
+1003	Tragedy Worrywart	Minion	C000111	tragedy_worrywart	4	false	matches both	-	same	same	same	same	same	-	-
+1004	Treetop Hideout	Site	C000612	treetop_hideout	2	false	matches both	-	same	same	same	same	same	genesis,stealth	-
+1005	Trial by Fire	Magic	C001065	trial_by_fire	2	false	matches both	-	same	same	same	same	same	-	-
+1006	Trial by Water	Magic	C001066	trial_by_water	2	false	matches both	-	same	same	same	same	same	submerge	-
+1007	Tringh Constrictor	Minion	C000243	tringh_constrictor	4	true	matches both	-	same	same	same	same	same	disabled	-
+1008	Troll Bridge	Site	C000613	troll_bridge	2	false	matches both	-	same	same	same	same	same	-	-
+1009	Troubled Town	Site	C001067	troubled_town	2	false	matches both	-	same	same	same	same	same	genesis	-
+1010	Truesight Crossbow	Artifact	C000322	truesight_crossbow	4	true	matches both	-	same	same	same	same	same	ranged	-
+1011	Tufted Turtles	Minion	C000244	tufted_turtles	5	false	matches both	-	same	same	same	same	same	-	-
+1012	Tvinnax Berserker	Minion	C000174	tvinnax_berserker	4	false	matches both	-	same	same	same	same	same	-	-
+1013	Twilight Bloom	Site	C001068	twilight_bloom	2	false	matches both	-	same	same	same	same	same	genesis	-
+1014	Twist of Fate	Magic	C000264	twist_of_fate	4	false	matches both	-	same	same	same	same	same	-	-
+1015	Ultimate Horror	Minion	C000040	ultimate_horror	4	false	matches both	-	same	same	same	same	same	genesis	-
+1016	Undead Ambush	Magic	C001069	undead_ambush	2	false	matches both	-	same	same	same	same	same	-	-
+1017	Undertaker Engine	Artifact	C000323	undertaker_engine	4	false	matches both	-	same	same	same	same	same	burrowing	-
+1018	Undertow	Site	C000363	undertow	4	false	matches both	-	same	same	same	same	same	genesis	-
+1019	Undesirables	Minion	C001070	undesirables	2	false	matches both	-	same	same	same	same	same	-	-
+1020	Unland Angler	Minion	C000245	unland_angler	4	false	matches both	-	same	same	same	same	same	-	-
+1021	Unland Eel	Minion	C000246	unland_eel	4	true	matches both	-	same	same	same	same	same	-	-
+1022	Unlikely Alliance	Magic	C000063	unlikely_alliance	4	false	matches both	-	same	same	same	same	same	-	-
+1023	Unravel	Magic	C000133	unravel	4	false	matches both	-	same	same	same	same	same	-	-
+1024	Unseelie Court	Minion	C000614	unseelie_court	2	false	matches both	-	same	same	same	same	same	-	-
+1025	Updraft Ridge	Site	C000332	updraft_ridge	4	true	matches both	-	same	same	same	same	same	airborne	-
+1026	Upwelling	Magic	C000265	upwelling	4	false	matches both	-	same	same	same	same	same	-	-
+1027	Valley	Site	C000413	valley	3	false	matches both	-	same	same	same	same	same	-	-
+1028	Valley of Delight	Site	C000615	valley_of_delight	2	false	matches both	-	same	same	same	same	same	genesis	-
+1029	Valor	Magic	C000616	valor	2	false	matches both	-	same	same	same	same	same	-	-
+1030	Vampire Bats	Minion	C001071	vampire_bats	2	false	matches both	-	same	same	same	same	same	-	-
+1031	Vandal Imp	Minion	C001072	vandal_imp	2	false	matches both	-	same	same	same	same	same	genesis	-
+1032	Vanguard Knights	Minion	C000112	vanguard_knights	4	false	matches both	-	same	same	same	same	same	-	-
+1033	Vanishment	Magic	C000617	vanishment	2	false	matches both	-	same	same	same	same	same	stealth	-
+1034	Vantage Hills	Site	C000345	vantage_hills	4	false	matches both	-	same	same	same	same	same	ranged	-
+1035	Varistus the Evictor	Minion	C001073	varistus_the_evictor	2	false	matches both	-	same	same	same	same	same	-	-
+1036	Varmint Warrens	Site	C000618	varmint_warrens	2	false	matches both	-	same	same	same	same	same	-	-
+1037	Vast Desert	Site	C001074	vast_desert	2	false	matches both	-	same	same	same	same	same	genesis	-
+1038	Vatn Draconis	Minion	C000646	vatn_draconis	2	false	matches both	-	same	same	same	same	same	-	-
+1039	Vaults of Zul	Site	C000392	vaults_of_zul	4	false	matches both	-	same	same	same	same	same	-	-
+1040	Vengeful Heir	Minion	C000619	vengeful_heir	2	false	matches both	-	same	same	same	same	same	-	-
+1041	Verdant Knight	Minion	C000620	verdant_knight	2	false	matches both	-	same	same	same	same	same	-	-
+1042	Vesper Swarm	Minion	C001075	vesper_swarm	2	false	matches both	-	same	same	same	same	same	-	-
+1043	Vesuvius	Site	C000354	vesuvius	4	false	matches both	-	same	same	same	same	same	-	-
+1044	Vikings	Minion	C000621	vikings	2	false	matches both	-	same	same	same	same	same	-	-
+1045	Vile Imp	Minion	C000175	vile_imp	4	false	matches both	-	same	same	same	same	same	genesis	-
+1046	Vindictive Nation	Site	C001076	vindictive_nation	2	false	matches both	-	same	same	same	same	same	-	-
+1047	Virgin in Prayer	Minion	C001077	virgin_in_prayer	2	false	matches both	-	same	same	same	same	same	genesis,ward	-
+1048	Vivien the Enchantress	Minion	C000622	vivien_the_enchantress	2	true	matches both	-	same	same	same	same	same	spellcaster	-
+1049	Vril Revenant	Minion	C000041	vril_revenant	4	false	matches both	-	same	same	same	same	same	-	-
+1050	Wall of Air	Aura	C000070	wall_of_air	4	false	matches both	-	same	same	same	same	same	airborne	-
+1051	Wall of Brambles	Aura	C000623	wall_of_brambles	2	false	matches both	-	same	same	same	same	same	-	-
+1052	Wall of Fire	Aura	C000204	wall_of_fire	4	false	matches both	-	same	same	same	same	same	-	-
+1053	Wall of Ice	Aura	C000273	wall_of_ice	4	false	matches both	-	same	same	same	same	same	-	-
+1054	War Horse	Minion	C000624	war_horse	3	false	matches both	-	same	same	same	same	same	-	-
+1055	Warp Spasm	Magic	C000200	warp_spasm	4	false	matches both	-	same	same	same	same	same	-	-
+1056	Wasteland	Site	C000414	wasteland	3	false	matches both	-	same	same	same	same	same	-	-
+1057	Watchtower	Site	C000333	watchtower	4	false	matches both	-	same	same	same	same	same	stealth	-
+1058	Watery Grave	Site	C001078	watery_grave	2	false	matches both	-	same	same	same	same	same	-	-
+1059	Wave of Eviction	Magic	C001079	wave_of_eviction	2	false	matches both	-	same	same	same	same	same	-	-
+1060	Waveshaper	Avatar	C000409	waveshaper	3	false	matches both	-	same	rarity	rarity	rarity	rarity	flood,submerge	-
+1061	Wayfaring Pilgrim	Minion	C000176	wayfaring_pilgrim	4	false	matches both	-	same	same	same	same	same	-	-
+1062	Waypoint Portal	Magic	C000064	waypoint_portal	5	false	matches both	-	same	same	same	same	same	-	-
+1063	Weathered Trunks	Minion	C001080	weathered_trunks	2	false	matches both	-	same	same	same	same	same	-	-
+1064	Wedding Hall	Site	C000625	wedding_hall	2	false	matches both	-	same	same	same	same	same	-	-
+1065	Weightless Squire	Minion	C000626	weightless_squire	2	false	matches both	-	same	same	same	same	same	-	-
+1066	Whirling Blades	Magic	C000065	whirling_blades	4	false	matches both	-	same	same	same	same	same	-	-
+1067	Whirlwind	Magic	C000627	whirlwind	2	false	matches both	-	same	same	same	same	same	-	-
+1068	White Hart	Minion	C000628	white_hart	2	false	matches both	-	same	same	same	same	same	-	-
+1069	White Knight	Minion	C000629	white_knight	2	false	matches both	-	same	same	same	same	same	-	-
+1070	Wiccan Tools	Artifact	C001081	wiccan_tools	2	false	matches both	-	same	same	same	same	same	spellcaster	-
+1071	Wicked Witch	Minion	C000113	wicked_witch	4	false	matches both	-	same	same	same	same	same	-	-
+1072	Wicker Manikin	Artifact	C000324	wicker_manikin	4	false	matches both	-	same	same	same	same	same	spellcaster	-
+1073	Wild Boars	Minion	C000114	wild_boars	4	false	matches both	-	same	same	same	same	same	-	-
+1074	Wild Fanatic	Minion	C001082	wild_fanatic	2	false	matches both	-	same	same	same	same	same	-	-
+1075	Wildfire	Aura	C000205	wildfire	4	false	matches both	-	same	same	same	same	same	-	-
+1076	Willing Tribute	Minion	C001083	willing_tribute	2	false	matches both	-	same	same	same	same	same	-	-
+1077	Wills-o'-the-Wisp	Minion	C000177	wills_o_the_wisp	4	false	matches both	-	same	same	same	same	same	-	-
+1078	Wind Sylph	Minion	C000042	wind_sylph	4	false	matches both	-	same	same	same	same	same	-	-
+1079	Windblast	Magic	C000066	windblast	4	false	matches both	-	same	same	same	same	same	-	-
+1080	Windmill	Site	C000371	windmill	4	false	matches both	-	same	same	same	same	same	-	-
+1081	Wings of Invention	Artifact	C000325	wings_of_invention	4	false	matches both	-	same	same	same	same	same	airborne,movement	-
+1082	Winter Nymph	Minion	C001084	winter_nymph	2	false	matches both	-	same	same	same	same	same	-	-
+1083	Winter River	Site	C000405	winter_river	2	false	matches both	-	subtypes	same	same	subtypes	same	genesis	-
+1084	Witch	Avatar	C000630	witch	4	false	matches both	-	same	rarity	rarity	rarity	rarity	-	-
+1085	Witching Hour	Magic	C001085	witching_hour	2	false	matches both	-	same	same	same	same	same	airborne,spellcaster	-
+1086	Witherwing Hero	Minion	C000043	witherwing_hero	5	false	matches both	-	same	same	same	same	same	-	-
+1087	Wizard's Den	Site	C000631	wizards_den	2	false	matches both	-	same	same	same	same	same	genesis	-
+1088	Wolpertinger	Minion	C000632	wolpertinger	2	false	matches both	-	same	same	same	same	same	-	-
+1089	Wormelow Tump	Site	C000633	wormelow_tump	2	false	matches both	-	same	same	same	same	same	-	-
+1090	Wraetannis Titan	Minion	C000115	wraetannis_titan	4	false	matches both	-	same	same	same	same	same	genesis	-
+1091	Wrath of the Sea	Magic	C000266	wrath_of_the_sea	4	false	matches both	-	same	same	same	same	same	flood,submerge	-
+1092	Wreathed in Righteousness	Magic	C001086	wreathed_in_righteousness	2	false	matches both	-	same	same	same	same	same	ward	-
+1093	Wuthering Heights	Site	C001087	wuthering_heights	3	false	matches both	-	same	same	same	same	same	-	-
+1094	Wyvern	Minion	C000634	wyvern	2	false	matches both	-	same	same	same	same	same	-	-
+1095	Xeraphine Konrul	Minion	C000640	xeraphine_konrul	2	false	matches both	-	same	same	same	same	same	-	-
+1096	Year of the Blaze	Aura	C000635	year_of_the_blaze	2	false	matches both	-	same	same	same	same	same	-	-
+1097	Yellow Knight	Minion	C000636	yellow_knight	2	false	matches both	-	same	same	same	same	same	-	-
+1098	Yog-Sothoth	Minion	C001088	yog_sothoth	2	false	matches both	-	same	same	same	same	same	-	-
+1099	Yokai Kappas	Minion	C000247	yokai_kappas	4	false	matches both	-	same	same	same	same	same	-	-
+1100	Young Master Damion	Minion	C001089	young_master_damion	2	false	matches both	-	same	same	same	same	same	genesis	-
+1101	Yourke Crossbowmen	Minion	C000116	yourke_crossbowmen	4	false	matches both	-	same	same	same	same	same	-	-
+1102	Zap!	Magic	C001090	zap	2	false	matches both	-	same	same	same	same	same	-	-
+1103	Zephyranne Airship	Minion	C000044	zephyranne_airship	4	false	matches both	-	same	same	same	same	same	-	-
+1104	Zeppelin of Zealots	Minion	C001091	zeppelin_of_zealots	2	false	matches both	-	same	same	same	same	same	airborne	-
+1105	Zombie Bruiser	Minion	C001092	zombie_bruiser	2	false	matches both	-	same	same	same	same	same	-	-
+1106	Zombie Horde	Minion	C001093	zombie_horde	2	false	matches both	-	same	same	same	same	same	-	-
+1107	Älvalinne Dryads	Minion	C000072	alvalinne_dryads	4	false	matches both	-	same	same	same	same	same	-	-
+1108	Frost Mage	Avatar	C001119	frost_mage	1	false	matches both	-	defense	defense	defense	same	same	disabled	-
+1109	Lavamancer	Avatar	C001133	lavamancer	1	false	matches both	-	defense	defense	defense	same	same	-	-
+1110	Frostbolt	Magic	C001116	frostbolt	1	false	matches both	-	same	same	same	same	same	disabled	-
+1111	Ground Slam	Magic	C001122	ground_slam	1	false	matches both	-	same	same	same	same	same	-	-
+1112	Smoldering Hollow	Site	C001152	smoldering_hollow	1	false	matches both	-	same	same	same	same	same	genesis	-
+1113	The White Death	Minion	C001164	the_white_death	1	false	matches both	-	defense	same	same	defense	defense	lethal	-
+1114	Aria Wraith	Minion	C001103	aria_wraith	1	false	matches both	-	defense	same	same	defense	defense	disabled	-
+1115	Shatter	Magic	C001148	shatter	1	false	matches both	-	same	same	same	same	same	disabled	-
+1116	Scoria	Site	C001147	scoria	1	false	matches both	-	same	same	same	same	same	-	-
+1117	Tundra	Site	C001166	tundra	1	false	matches both	-	same	same	same	same	same	-	-
+1118	Lava Elemental	Minion	C001132	lava_elemental	1	false	matches both	-	defense	same	same	defense	defense	genesis	-
+1119	Frost Elemental	Minion	C001118	frost_elemental	1	false	matches both	-	defense	same	same	defense	defense	genesis	-
+1120	Lone Wolf	Minion	C001134	lone_wolf	1	false	matches both	-	defense	same	same	defense	defense	-	-
+1121	Namira Cheetah	Minion	C001137	namira_cheetah	1	false	matches both	-	defense	same	same	defense	defense	-	-
+1122	Southpaw Dyrodor	Minion	C001154	southpaw_dyrodor	1	false	differs from both	-	defense	rules	rules	defense,rules	defense,rules	-	-
+1123	Pass-plug Serpent	Minion	C001140	pass_plug_serpent	1	false	matches both	-	defense	same	same	defense	defense	submerge	-
+1124	Snapjaw Raptor	Minion	C001153	snapjaw_raptor	1	false	matches both	-	defense	same	same	defense	defense	-	-
+1125	Flat Realm Society	Minion	C001115	flat_realm_society	1	false	matches both	-	defense	same	same	defense	defense	-	-
+1126	Spike Trap	Site	C001155	spike_trap	1	false	matches both	-	same	same	same	same	same	-	-
+1127	Volcanic Eruption	Site	C001168	volcanic_eruption	1	false	matches both	-	same	same	same	same	same	-	-
+1128	Icicle Dome	Site	C001127	icicle_dome	1	false	matches both	-	same	same	same	same	same	disabled,immobile	-
+1129	Springstem Meadow	Site	C001156	springstem_meadow	1	false	matches both	-	same	same	same	same	same	-	-
+1130	Deep Snow	Site	C001111	deep_snow	1	false	matches both	-	same	same	same	same	same	-	-
+1131	Combusting Busts	Site	C001110	combusting_busts	1	false	matches both	-	same	same	same	same	same	-	-
+1132	Sulfur Vents	Site	C001159	sulfur_vents	1	false	matches both	-	same	same	same	same	same	-	-
+1133	Avalanche	Site	C001105	avalanche	1	false	matches both	-	same	same	same	same	same	submerge	-
+1134	Supervolcano	Site	C001161	supervolcano	1	false	differs from both	-	same	rules	rules	rules	rules	submerge	-
+1135	Trapper's Rest	Site	C001165	trappers_rest	1	false	matches both	-	same	same	same	same	same	genesis	-
+1136	Bouldermaw	Site	C001108	bouldermaw	1	false	matches both	-	same	same	same	same	same	-	-
+1137	Rite of Eruption	Aura	C001145	rite_of_eruption	1	false	differs from both	-	same	rules	rules	rules	rules	-	-
+1138	Stiff-pitch Witch	Minion	C001157	stiff_pitch_witch	1	false	matches both	-	defense	same	same	defense	defense	-	-
+1139	Emberleaf Dryad	Minion	C001113	emberleaf_dryad	1	false	matches both	-	defense	same	same	defense	defense	genesis	-
+1140	Polar Shift	Magic	C001142	polar_shift	1	false	matches both	-	same	same	same	same	same	-	-
+1141	Ash of Effort	Magic	C001104	ash_of_effort	1	false	matches both	-	same	same	same	same	same	-	-
+1142	Ancient Thaw	Site	C001101	ancient_thaw	1	false	matches both	-	same	same	same	same	same	disabled,genesis	-
+1143	Arctic Fox	Minion	C001102	arctic_fox	1	false	matches both	-	defense	same	same	defense	defense	disabled	-
+1144	A Yeti So Shy	Minion	C001106	a_yeti_so_shy	1	false	matches both	-	cost,defense	cost	cost	defense	defense	-	-
+1145	Bearserker	Minion	C001107	bearserker	1	false	differs from both	-	defense	rules	rules	defense,rules	defense,rules	-	-
+1146	Chart	Magic	C001109	chart	1	false	matches both	-	same	same	same	same	same	-	-
+1147	Dust Devil	Minion	C001112	dust_devil	1	false	matches both	-	defense	same	same	defense	defense	-	-
+1148	Flametongue Newt	Minion	C001114	flametongue_newt	1	false	matches both	-	defense	same	same	defense	defense	-	-
+1149	Frost Breath	Magic	C001117	frost_breath	1	false	matches both	-	same	same	same	same	same	disabled	-
+1150	Full-tilt Goliaths	Minion	C001120	full_tilt_goliaths	1	false	matches both	-	defense	same	same	defense	defense	genesis	-
+1151	Gnarled Laborers	Minion	C001121	gnarled_laborers	1	false	matches both	-	defense	same	same	defense	defense	-	-
+1152	Hailstriker	Minion	C001123	hailstriker	1	false	matches both	-	defense	same	same	defense	defense	disabled,genesis	-
+1153	Hibernal Legion	Minion	C001124	hibernal_legion	1	false	matches both	-	defense	same	same	defense	defense	disabled	-
+1154	Highgate Guide	Minion	C001125	highgate_guide	1	false	matches both	-	defense	same	same	defense	defense	-	-
+1155	Humming Hummocks	Site	C001126	humming_hummocks	1	false	matches both	-	same	same	same	same	same	genesis	-
+1156	Jormungand	Minion	C001128	jormungand	1	false	matches both	-	defense	same	same	defense	defense	-	-
+1157	Jussi Puffins	Minion	C001129	jussi_puffins	1	false	matches both	-	defense	same	same	defense	defense	-	-
+1158	King Krakalak	Minion	C001130	king_krakalak	1	false	matches both	-	defense	same	same	defense	defense	genesis	-
+1159	Landslide	Site	C001131	landslide	1	false	matches both	-	same	same	same	same	same	-	-
+1160	Man-made Ice Age	Aura	C001135	man_made_ice_age	1	false	matches both	-	same	same	same	same	same	disabled	-
+1161	Myrmidons	Minion	C001136	myrmidons	1	false	matches both	-	defense	same	same	defense	defense	-	-
+1162	Nanurluk	Minion	C001138	nanurluk	1	false	matches both	-	defense	same	same	defense	defense	charge	-
+1163	None Survive the Sun	Aura	C001139	none_survive_the_sun	1	false	matches both	-	same	same	same	same	same	submerge	-
+1164	Permafrost	Site	C001141	permafrost	1	false	matches both	-	same	same	same	same	same	-	-
+1165	Reed Cord Measurer	Minion	C001143	reed_cord_measurer	1	false	matches both	-	defense,rarity	same	same	defense,rarity	defense,rarity	genesis	-
+1166	Research	Magic	C001144	research	1	false	matches both	-	same	same	same	same	same	-	-
+1167	Runeling	Minion	C001146	runeling	1	false	matches both	-	defense,rarity	rarity	rarity	defense	defense	genesis	-
+1168	Sissi Marksmen	Minion	C001149	sissi_marksmen	1	false	matches both	-	defense	same	same	defense	defense	-	-
+1169	Slag Slug	Minion	C001150	slag_slug	1	false	matches both	-	defense	same	same	defense	defense	-	-
+1170	Slide	Magic	C001151	slide	1	false	matches both	-	same	same	same	same	same	disabled	-
+1171	Stomping Mammoth	Minion	C001158	stomping_mammoth	1	false	matches both	-	defense	same	same	defense	defense	-	-
+1172	Sunspear Tribe	Minion	C001160	sunspear_tribe	1	false	matches both	-	defense	same	same	defense	defense	-	-
+1173	Swealand Longship	Minion	C001162	swealand_longship	1	false	matches both	-	defense	same	same	defense	defense	-	-
+1174	Terraform	Magic	C001163	terraform	1	false	matches both	-	same	same	same	same	same	-	-
+1175	Tusslin' Trolls	Minion	C001167	tusslin_trolls	1	false	matches both	-	defense	same	same	defense	defense	-	-
+1176	When the Peaks Fell	Magic	C001169	when_the_peaks_fell	1	false	matches both	-	same	same	same	same	same	disabled,submerge	-
+1177	Krampus Crew	Minion	-	-	0	-	engine only	-	-	-	-	-	-	-	-
+1178	Loot Goblin	Minion	-	-	0	-	engine only	-	-	-	-	-	-	-	-
+1179	Pirates	Minion	-	-	0	-	engine only	-	-	-	-	-	-	-	-
+1180	Seeker	Avatar	-	-	0	-	engine only	-	-	-	-	-	-	-	-
+1181	Sindbad	Minion	-	-	0	-	engine only	-	-	-	-	-	-	-	-
+1182	Treasure Map	Artifact	-	-	0	-	engine only	-	-	-	-	-	-	-	-
+1183	Foot Soldier	Minion	C001099	foot_soldier	12	false	matches both	-	same	elements,sets	elements,sets	elements,sets	elements,sets	-	-
+1184	Spirit	Minion	-	-	0	-	engine only	-	-	-	-	-	-	-	-
+1185	Treasure	Artifact	-	-	0	-	engine only	-	-	-	-	-	-	-	-

@@ -1,0 +1,134 @@
+name	codex_id	field	engine_raw	engine_built	registry	publisher
+Aaj-kegon Ghost Crabs	C000659	life	20	20	null	null
+Abaddon Succubus	C000660	life	20	20	null	null
+Abyssal Assault	C000661	life	20	20	null	null
+Accursed Desert	C000662	life	20	20	null	null
+Accursed Tower	C000663	life	20	20	null	null
+Accusation	C000664	life	20	20	null	null
+Acid Rain	C000665	life	20	20	null	null
+Active Volcano	C000666	life	20	20	null	null
+Aethermoeba	C000667	life	20	20	null	null
+Aino	C000668	life	20	20	null	null
+Alabaster Box	C000669	life	20	20	null	null
+Algae Bloom	C000670	life	20	20	null	null
+Algor Omphalos	C000671	life	20	20	null	null
+All Mortals Gone	C000672	life	20	20	null	null
+Altar of Malachai	C000673	life	20	20	null	null
+Angel Ascendant	C000674	life	20	20	null	null
+Angry Mob	C000675	life	20	20	null	null
+Animist	C000676	rarity	Elite	Elite	null	null
+Archimago	C000420	rarity	Elite	Elite	null	null
+Avatar of Air	C000393	rarity	Elite	Elite	null	null
+Avatar of Earth	C000394	rarity	Elite	Elite	null	null
+Avatar of Fire	C000395	rarity	Elite	Elite	null	null
+Avatar of Water	C000396	rarity	Elite	Elite	null	null
+Battlemage	C000397	rarity	Elite	Elite	null	null
+Blacksmith Family	C000430	elements	[]	Fire	[]	[]
+Bladedancer	C000705	rarity	Elite	Elite	null	null
+Bruin	C000651	elements	[]	Earth	[]	[]
+Bruin	C000651	token	false	true	true	true
+Castle Servants	C000448	elements	[]	Air	[]	[]
+Common Cottagers	C000451	elements	[]	Earth	[]	[]
+Corruptor	C000746	rarity	Elite	Elite	null	null
+Deathspeaker	C000398	rarity	Elite	Elite	null	null
+Dragonlord	C000637	rarity	Unique	Unique	null	null
+Druid	C000459	back.rules	8872749e7b75	-	8872749e7b75	322be00cb299
+Druid	C000459	rarity	Elite	Elite	null	null
+Druid	C000459	rules	86bc2569606e	86bc2569606e	86bc2569606e	8872749e7b75
+Duplicator	C000785	rarity	Unique	Unique	null	null
+Elementalist	C000399	rarity	Elite	Elite	null	null
+Enchantress	C000400	rarity	Elite	Elite	null	null
+Fireball	C000184	rules	33dc1e004d70	33dc1e004d70	c29da8d08943	c29da8d08943
+Fisherman's Family	C000470	elements	[]	Water	[]	[]
+Flamecaller	C000408	rarity	Elite	Elite	null	null
+Frog	C001100	attack	null	null	0	0
+Frog	C001100	defense	null	null	0	0
+Frog	C001100	elements	[]	Water	[]	[]
+Frog	C001100	sets	Gothic	Gothic	Alpha | Beta | Gothic	Alpha | Beta | Gothic
+Frog	C001100	subtypes	[]	-	Beast	Beast
+Frog	C001100	token	false	true	true	true
+Geomancer	C000407	rarity	Elite	Elite	null	null
+Harbinger	C000847	rarity	Elite	Elite	null	null
+Harbinger	C000847	sets	Gothic	Gothic	Gothic | Promo	Gothic | Promo
+Imposter	C000875	rarity	Unique	Unique	null	null
+Interrogator	C000879	rarity	Elite	Elite	null	null
+Ironclad	C000883	rarity	Elite	Elite	null	null
+Lance	C000658	rarity	null	Ordinary	null	null
+Lance	C000658	token	false	true	true	true
+Lord of Lies	C000905	rules	526daddb0029	526daddb0029	91d6c58890d8	91d6c58890d8
+Magician	C000908	rarity	Unique	Unique	null	null
+Mirage	C000348	rules	15d253d394a9	15d253d394a9	a6413864dce5	a6413864dce5
+Necromancer	C000936	rarity	Elite	Elite	null	null
+Necromancer	C000936	sets	Gothic	Gothic	Gothic | Promo	Gothic | Promo
+Pathfinder	C000401	rarity	Unique	Unique	null	null
+Pathfinder	C000401	rules	9cfcbf4c7cf7	9cfcbf4c7cf7	44ebb74ab17a	9cfcbf4c7cf7
+Persecutor	C000964	rarity	Elite	Elite	null	null
+Persecutor	C000964	sets	Gothic	Gothic	Gothic | Promo	Gothic | Promo
+Polar Bears	C000230	defense	3	3	3	null
+Realm-Eater	C000980	rarity	Unique	Unique	null	null
+Rubble	C000650	category	-	-	Token	Site
+Rubble	C000650	rarity	Ordinary	Ordinary	null	Ordinary
+Rubble	C000650	slot	-	-	null	Ordinary
+Rubble	C000650	token	false	false	true	false
+Savior	C000997	rarity	Elite	Elite	null	null
+Savior	C000997	sets	Gothic	Gothic	Gothic | Promo	Gothic | Promo
+Seer	C000402	rarity	Elite	Elite	null	null
+Sir Lancelot	C000572	rules	6c6d9e977335	6c6d9e977335	560c8839c820	560c8839c820
+Skeleton	C001094	elements	[]	Air	[]	[]
+Skeleton	C001094	rarity	Ordinary	Ordinary	null	null
+Skeleton	C001094	token	false	true	true	true
+Sorcerer	C000403	rarity	Elite	Elite	null	null
+Sparkmage	C000406	rarity	Elite	Elite	null	null
+Spellslinger	C000410	rarity	Elite	Elite	null	null
+Tawny	C000652	elements	[]	Air	[]	[]
+Tawny	C000652	token	false	true	true	true
+Templar	C000594	rarity	Elite	Elite	null	null
+Waveshaper	C000409	rarity	Elite	Elite	null	null
+Winter River	C000405	subtypes	River	-	River	[]
+Witch	C000630	rarity	Unique	Unique	null	null
+Frost Mage	C001119	defense	null	null	1	null
+Lavamancer	C001133	defense	null	null	1	null
+The White Death	C001164	defense	2	2	2	null
+Aria Wraith	C001103	defense	2	2	2	null
+Lava Elemental	C001132	defense	4	4	4	null
+Frost Elemental	C001118	defense	4	4	4	null
+Lone Wolf	C001134	defense	3	3	3	null
+Namira Cheetah	C001137	defense	2	2	2	null
+Southpaw Dyrodor	C001154	defense	4	4	4	null
+Southpaw Dyrodor	C001154	rules	e7d1f807baa5	e7d1f807baa5	abd14e67fb76	abd14e67fb76
+Pass-plug Serpent	C001140	defense	4	4	4	null
+Snapjaw Raptor	C001153	defense	2	2	2	null
+Flat Realm Society	C001115	defense	3	3	3	null
+Supervolcano	C001161	rules	1f0e1e45f781	1f0e1e45f781	96ed26d7aa77	96ed26d7aa77
+Rite of Eruption	C001145	rules	532e8c77d413	532e8c77d413	ac56decdeb35	ac56decdeb35
+Stiff-pitch Witch	C001157	defense	4	4	4	null
+Emberleaf Dryad	C001113	defense	2	2	2	null
+Arctic Fox	C001102	defense	1	1	1	null
+A Yeti So Shy	C001106	cost	3	3	4	3
+A Yeti So Shy	C001106	defense	4	4	4	null
+Bearserker	C001107	defense	4	4	4	null
+Bearserker	C001107	rules	ee98396819e2	ee98396819e2	7236a28f2fe7	7236a28f2fe7
+Dust Devil	C001112	defense	2	2	2	null
+Flametongue Newt	C001114	defense	1	1	1	null
+Full-tilt Goliaths	C001120	defense	5	5	5	null
+Gnarled Laborers	C001121	defense	3	3	3	null
+Hailstriker	C001123	defense	3	3	3	null
+Hibernal Legion	C001124	defense	5	5	5	null
+Highgate Guide	C001125	defense	2	2	2	null
+Jormungand	C001128	defense	10	10	10	null
+Jussi Puffins	C001129	defense	2	2	2	null
+King Krakalak	C001130	defense	8	8	8	null
+Myrmidons	C001136	defense	0	0	0	null
+Nanurluk	C001138	defense	6	6	6	null
+Reed Cord Measurer	C001143	defense	1	1	1	null
+Reed Cord Measurer	C001143	rarity	Exceptional	Exceptional	Exceptional	Ordinary
+Runeling	C001146	defense	1	1	1	null
+Runeling	C001146	rarity	Ordinary	Ordinary	Exceptional	Ordinary
+Sissi Marksmen	C001149	defense	2	2	2	null
+Slag Slug	C001150	defense	4	4	4	null
+Stomping Mammoth	C001158	defense	4	4	4	null
+Sunspear Tribe	C001160	defense	3	3	3	null
+Swealand Longship	C001162	defense	4	4	4	null
+Tusslin' Trolls	C001167	defense	4	4	4	null
+Foot Soldier	C001099	elements	Earth	Earth	[]	[]
+Foot Soldier	C001099	sets	Alpha | Beta | Promo	Alpha | Beta | Promo	Alpha | Arthurian Legends | Beta | Promo	Alpha | Arthurian Legends | Beta | Promo

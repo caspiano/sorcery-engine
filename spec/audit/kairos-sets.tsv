@@ -1,0 +1,8 @@
+code	name	cards	printings	registry_date	publisher_set_dates	symbol	kind
+001	Alpha	407	817	2023-06-22	2026-08-25	alpha	release
+002	Beta	405	812	2023-10-06	2026-08-25	beta	release
+004	Arthurian Legends	227	448	2024-10-04	2026-08-25	arthurian_legends	release
+005	Dragonlord	13	26	2025-07-31	2026-08-25	absent	release
+006	Gothic	447	891	2025-12-05	2026-08-25	gothic	release
+008	Frost Mage Vs. Lavamancer	120	120	2026-11-12	2026-11-13	frost_mage_vs_lavamancer	release
+999	Promo	67	94	2022-03-15	2026-08-25	-	promo
