@@ -83,15 +83,20 @@ Erik’s Curiosa publishes the [rulebook](https://sorcerytcg.com/get-started/pla
 [card FAQs](https://sorcerytcg.com/cards) and [Codex](https://sorcerytcg.com/codex)
 that guide the engine’s rulings.
 
-Thanks to [Kurio](https://kurio.cards/) for indexing those sources by card
-and to [Kairos Archive](https://kairosarchive.net/) for preserving printing
-history and errata. We use both when reviewing card interactions.
-The [source notes](spec/authorities.md) explain how we resolve discrepancies.
-The [ruling register](spec/rulings.json) links reviewed decisions to regression tests.
+Thanks to [Kairos Archive](https://kairosarchive.net/) for preserving printing
+history and errata, and to [Kurio](https://kurio.cards/) for indexing official
+sources by card. When sources differ, we follow Erik’s Curiosa, then Kairos
+Archive, then Kurio. The [source notes](spec/authorities.md) explain how we
+resolve discrepancies. The [ruling register](spec/rulings.json) links reviewed
+decisions to regression tests.
 
 ## Project status
 
-Local release candidate. See the [release checks](RELEASE.md),
-[verification guide](verification/README.md) and [NOTICE](NOTICE) before
-distribution. Original software is licensed under [MPL-2.0](LICENSE).
-The project has no official affiliation with Erik's Curiosa.
+`sorcery-engine` is an early public release (`0.1.0`). APIs, replay formats and
+generated card IDs may change between versions. See the
+[verification guide](verification/README.md) and [release checks](RELEASE.md)
+for how builds are validated.
+
+Original software is licensed under [MPL-2.0](LICENSE); see [NOTICE](NOTICE)
+for third-party material and licensing terms. This is an unofficial fan project
+with no affiliation with or endorsement by Erik's Curiosa Limited.

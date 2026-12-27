@@ -5,13 +5,14 @@
 Start with the publisher’s [rulebook](https://sorcerytcg.com/get-started/player),
 [card library and FAQs](https://sorcerytcg.com/cards) and
 [Codex](https://sorcerytcg.com/codex). Check the printing and applicable errata.
+When sources differ, precedence is **Erik’s Curiosa > Kairos Archive > Kurio**.
 
-- [Kurio](https://kurio.cards/) indexes FAQ, Codex and rulebook passages by
-  card. We use its archive to locate related rulings and cross-check readings.
 - [Kairos Archive](https://kairosarchive.net/) supplies printing identities,
   card history and errata links for catalogue review. The companion builder
   uses [registry v3.6.2](https://github.com/sadkinglabs/sorcery-registry/tree/v3.6.2).
   A difference in card text prompts review before gameplay changes.
+- [Kurio](https://kurio.cards/) indexes FAQ, Codex and rulebook passages by
+  card. We use its archive to locate related rulings and cross-check readings.
 
 When an archive differs from a clear publisher ruling, follow the publisher
 and record the discrepancy. If official sources conflict or leave a question

@@ -21,7 +21,7 @@ review. Rust dependencies retain their respective licences.
 Rules research and catalogue review
 
 Erik's Curiosa publishes the game rules, card FAQs and Codex
-(https://sorcerytcg.com/). We thank Kurio (https://kurio.cards/) for
-indexing these materials and Kairos Archive (https://kairosarchive.net/)
-for printing history and errata references. See spec/authorities.md for
-the review process. Neither archive is required at runtime.
+(https://sorcerytcg.com/). We thank Kairos Archive (https://kairosarchive.net/)
+for printing history and errata references, and Kurio (https://kurio.cards/)
+for indexing official materials. See spec/authorities.md for source precedence
+and the review process. Neither archive is required at runtime.
