@@ -85,6 +85,34 @@ fn consume_discount(state: &mut GameState, sq: u8) {
     }
 }
 
+// These native plans can resolve from a granted site without a source unit.
+// A spell with no declaration target can still require a unit as its caster.
+fn supports_native_site_cast(spell: CardId) -> bool {
+    use crate::generated_rule_permissions::{
+        SpellPlan, allocation::Plan, immediate::ImmediateMagicRule,
+        magic::{DamageArea, MagicRule}, targeted::{Caster, Rule},
+    };
+    matches!(
+        spell.magic_rule(),
+        Some(
+            MagicRule::KillAllMinionsByType { .. }
+                | MagicRule::DestroyEverything
+                | MagicRule::BanishNearbyEvil
+                | MagicRule::Damage {
+                    area: DamageArea::SurfaceMinions | DamageArea::MinionsHere, ..
+                }
+                | MagicRule::DestroyUniqueOrElite
+                | MagicRule::BanishNearbySpiritsAndAurasDrawEach
+                | MagicRule::BuffEvilSpellcasterSpiritAllies { .. }
+        )
+    ) || matches!(
+        spell.targeted(),
+        Some((Caster::Normal, Rule::DisarmEnemies { .. } | Rule::MinionsDamageSites { .. }))
+    ) || matches!(spell.immediate_magic_rule(), Some(ImmediateMagicRule::EmpowerAlliesThisTurn { .. }))
+        || matches!(spell.spell_plan(), Some(SpellPlan::AllyPowerThisTurn { .. }))
+        || matches!(spell.allocation(), Some(Plan::WrapColumns { .. }))
+}
+
 fn supports(spell: CardId, fire_only: bool, registry: &impl ScriptRegistry) -> bool {
     let def = spell.def();
     use crate::generated_effects::{CastRule, cast_rule};
@@ -109,6 +137,7 @@ fn supports(spell: CardId, fire_only: bool, registry: &impl ScriptRegistry) -> b
                 )
                 && (registry.native_cast(spell).is_some()
                     || registry.on_cast(spell).is_some()
+                    || supports_native_site_cast(spell)
                     || !crate::generated_effects::CARD_IR[spell.0 as usize].on_cast.is_empty())))
 }
 
@@ -362,4 +391,31 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
         prepared.cast::<TRACE, R>(state, player, registry, trace);
     }
     Ok(())
+}
+
+#[test]
+fn site_cast_support_preserves_granted_and_fire_only_spell_sets() {
+    let registry = crate::StaticScriptRegistry::build();
+    let eligible = |fire_only| {
+        let mut names: Vec<_> = crate::generated_cards::CARDS.iter()
+            .filter(|def| supports(CardId(def.id), fire_only, &registry))
+            .map(|def| def.name)
+            .collect();
+        names.sort_unstable();
+        names
+    };
+    assert_eq!(eligible(false), [
+        "All Mortals Gone", "Arcane Barrage", "Armageddon", "Attack by Night",
+        "Ball Lightning", "Blasphemy", "Chart", "Deliverance", "Detonate", "Disenchant",
+        "Dispel", "Divine Healing", "Fireball", "Firebolts", "Frostbolt", "Ghostfire",
+        "Heat Ray", "Hellfire", "Holy Nova", "Ice Lance", "Ice Shards", "Magic Missiles",
+        "Minor Explosion", "Onslaught", "Overpower", "Pact with the Devil", "Peasant Revolt",
+        "Poison Nova", "Polar Shift", "Psionic Blast", "Rain of Arrows", "Release the Hounds",
+        "Research", "Sjaelström", "The Flood", "Tithe", "Vanishment", "Warp Spasm",
+        "Witching Hour", "Wrath of the Sea",
+    ]);
+    assert_eq!(eligible(true), [
+        "Detonate", "Fireball", "Firebolts", "Ghostfire", "Heat Ray", "Minor Explosion",
+        "Pact with the Devil", "Poison Nova", "Release the Hounds", "Warp Spasm",
+    ]);
 }

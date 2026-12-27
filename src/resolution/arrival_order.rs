@@ -159,10 +159,28 @@ pub(crate) fn capture<R: ScriptRegistry>(
     ((site_trigger && (count > 1 || needs_site_settlement)).then_some(orders), grouped)
 }
 
+// These Genesis operations take part in the shared arrival window. Discover
+// them from their native rules even when the public CardIr has no summary.
+// Other entry handlers may resolve outside this window.
+fn ordered_genesis(card: CardId) -> bool {
+    use crate::catalog::{minion_entry::MinionEntryRule, minion_triggers::MinionTriggerRule};
+    use crate::generated_rule_permissions::{Burst, resolution::{Choice, Outcome, Program}};
+    use crate::summon::unit_genesis::UnitGenesis;
+
+    matches!(card.burst(), Some(Burst::SacrificeSiteOnEntry { .. }))
+        || matches!(card.unit_genesis(), Some(UnitGenesis::KillOtherMinions | UnitGenesis::DamageOtherUnits { .. }))
+        || matches!(card.minion_entry_rule(), Some(MinionEntryRule::GenesisBounceAdjacentEvilMinion))
+        || matches!(card.minion_trigger_rule(), Some(MinionTriggerRule::GenesisMayDamageAdjacent { .. }))
+        || matches!(card.genesis_program(), Some(Program::Select(Choice {
+            outcome: Outcome::Untap | Outcome::Kill | Outcome::Damage(_) | Outcome::Ward, ..
+        })))
+}
+
 pub(crate) fn has_genesis<R: ScriptRegistry>(unit: &Unit, registry: &R) -> bool {
     !unit.is_animist_spirit() && !unit.silenced && !unit.is_disabled()
         && (registry.genesis(unit.card).is_some()
             || matches!(unit.card.entry_choice(),Some(crate::generated_rule_permissions::EntryChoice::StealthNearbyAlly{..}|crate::generated_rule_permissions::EntryChoice::StitchFromOneCemetery{..}))
+            || ordered_genesis(unit.card)
             || crate::catalog::minion_genesis::has_genesis(unit.card)
             || unit.card.entry_hand_or_control().is_some()
             || matches!(unit.card.entry_choice(),Some(crate::generated_rule_permissions::EntryChoice::CastOrdinaryMagicAndBanish{..}))
@@ -188,6 +206,37 @@ mod tests {
 
     #[derive(Clone, Copy, Debug)]
     enum Path { Summon, Teleport, Displace }
+
+    #[test]
+    fn native_genesis_competes_with_the_site_without_a_summary() {
+        let card = |name| card_by_name(name).unwrap();
+        let deck = || DeckSpec {
+            avatar: card("Sorcerer"), spellbook: vec![], atlas: vec![], collection: vec![],
+        };
+        let mut base = create_game_with_first([deck(), deck()], 42, 0);
+        base.phase = Phase::Main;
+        base.turn = 5;
+        base.sites[2] = Some(Site::played(card("Troll Bridge"), 1, 2));
+        for name in [
+            "Death Dealer", "Flayer", "Static Servant", "King Krakalak", "Town Priest",
+            "Vile Imp", "Helpful Hob", "Lava Elemental", "Mage Slayer", "Monster Hunter",
+            "Kissers of Wounds",
+        ] {
+            assert!(super::ordered_genesis(card(name)), "{name}");
+            let mut state = base.clone();
+            let id = summon_token_at(&mut state, name, 0, 2, Region::Surface).unwrap();
+            let orders = super::capture(&state, &[id], &NoopRegistry).0.expect(name);
+            assert!(matches!(orders[0].remaining(), [super::Trigger::Genesis { unit_id, .. }] if *unit_id == id), "{name}");
+            assert!(matches!(orders[1].remaining(), [super::Trigger::Site { .. }]), "{name}");
+
+            let index = state.unit_index(id).unwrap();
+            state.units[index].silenced = true;
+            assert!(super::capture(&state, &[id], &NoopRegistry).0.is_none(), "{name}");
+        }
+        for name in ["Foot Soldier", "Grief Larvae", "Hellstar", "Mesmer Demon", "Heretics of Seth"] {
+            assert!(!super::ordered_genesis(card(name)), "{name}");
+        }
+    }
 
     #[test]
     fn arrival_batches_match_lean_for_both_site_controllers() {
