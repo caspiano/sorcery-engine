@@ -36,7 +36,8 @@ pub(crate) struct SiteModifiers {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 enum AreaEffect {
-    UntilNextTurn(NearbySiteEffect),
+    #[cfg_attr(feature = "ecs-replay", serde(rename = "UntilNextTurn"))]
+    Nearby(NearbySiteEffect),
     DamageThisTurn(u8),
     AtopUntilNextTurn(crate::ecs::site_genesis::Occurrence, u32),
 }
@@ -70,7 +71,7 @@ impl SiteModifiers {
 
     pub(crate) fn area_mask(&self, effect: NearbySiteEffect) -> u32 {
         self.areas.iter()
-            .filter(|g| g.effect == AreaEffect::UntilNextTurn(effect))
+            .filter(|g| g.effect == AreaEffect::Nearby(effect))
             .fold(0, |mask, g| mask | g.squares)
     }
 
@@ -95,7 +96,7 @@ impl SiteModifiers {
     }
 
     pub(crate) fn expire_end(&mut self) {
-        self.areas.retain(|g| matches!(g.effect, AreaEffect::UntilNextTurn(_) | AreaEffect::AtopUntilNextTurn(..)));
+        self.areas.retain(|g| matches!(g.effect, AreaEffect::Nearby(_) | AreaEffect::AtopUntilNextTurn(..)));
         self.max_cast_power = [None; 2];
         self.dread_thicket_used = 0;
         self.site_ability_used_turn = 0;
@@ -105,7 +106,7 @@ impl SiteModifiers {
     pub(crate) fn expire_start(&mut self, player: PlayerId) -> bool {
         let p = usize::from(player);
         self.areas.retain(|g| {
-            g.controller != player || !matches!(g.effect, AreaEffect::UntilNextTurn(_) | AreaEffect::AtopUntilNextTurn(..))
+            g.controller != player || !matches!(g.effect, AreaEffect::Nearby(_) | AreaEffect::AtopUntilNextTurn(..))
         });
         std::mem::take(&mut self.temporary_deaths_door[p])
     }
@@ -379,7 +380,7 @@ pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
         Some(crate::sites::rules::SiteModifierGenesis::MarkNearbyUntilNextTurn { effect }) => {
             record(trace);
             let near = nearby_mask(site.sq, wrap);
-            state.site_modifiers.grant(site, controller, near, AreaEffect::UntilNextTurn(effect));
+            state.site_modifiers.grant(site, controller, near, AreaEffect::Nearby(effect));
             true
         }
         Some(crate::sites::rules::SiteModifierGenesis::MarkNearbyDamageBonusThisTurn { bonus }) => {
@@ -1377,8 +1378,8 @@ mod tests {
         let mut grants = SiteModifiers::default();
         let site = Site::played(card_by_name("Valley").unwrap(), 0, 7);
         let effect = NearbySiteEffect::SilenceSites;
-        grants.grant(site, 0, bit(7) | bit(8), AreaEffect::UntilNextTurn(effect));
-        grants.grant(site, 1, bit(8), AreaEffect::UntilNextTurn(effect));
+        grants.grant(site, 0, bit(7) | bit(8), AreaEffect::Nearby(effect));
+        grants.grant(site, 1, bit(8), AreaEffect::Nearby(effect));
         grants.grant(site, 0, bit(7), AreaEffect::DamageThisTurn(2));
         grants.expire_end();
         assert_eq!(grants.damage_bonus(bit(7)), 0);
