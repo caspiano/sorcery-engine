@@ -1246,9 +1246,9 @@ printings! { Minion;
         intrinsic [UnitCantDrop];
         end_movement.clauses(&["EndOfTurn/1"]) => EndMovement::TakeArtifact { loose_only: false };
     },
-    /// Once on your turn, you may have two target units at a nearby location fight.
+    /// Once on your turn, you may have two other target units at a nearby location fight.
     LordOfLies {
-        borrowing => FightPair {
+        borrowing => FightOtherUnits {
             adjacent_only: false,
         };
     },

@@ -351,16 +351,17 @@ fn borrowed(t: &mut Vec<Term>, rule: borrowing::ops::Borrow, key: &str) -> Optio
             write(Source, R::Abilities, Clear)
                 .when("remove mask's ability contributions after damage"),
         ]),
-        (FightPair { adjacent_only }, "Activated/0") => {
+        (FightOtherUnits { adjacent_only }, "Activated/0") => {
             once_on_turn(t);
             let area = if adjacent_only { Scope::Adjacent } else { Scope::Nearby };
             target_ward(t, Selected, area, Branch::Always);
             target_ward(t, Secondary, area, Branch::Always);
             t.extend([
                 choice(Controller),
-                read(Selected, R::Location, Present).at(area),
+                read(Selected, R::Location, Present).at(area)
+                    .when("first target is not the source"),
                 read(Secondary, R::Location, Present)
-                    .when("other selected unit shares location with first"),
+                    .when("second target is neither the source nor the first target and shares the first target's location"),
                 emit(Selected, E::Strike).when("neither target blocked the fight, first unit fights second"),
                 emit(Secondary, E::Strike).when("neither target blocked the fight, second unit fights first"),
             ]);

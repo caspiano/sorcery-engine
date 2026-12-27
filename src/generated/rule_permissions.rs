@@ -2310,7 +2310,7 @@ pub(crate) enum Borrow {
         mana: u8,
         until: Lifetime,
     },
-    FightPair {
+    FightOtherUnits {
         adjacent_only: bool,
     },
     BanishDeadMinion {
@@ -2336,7 +2336,7 @@ impl crate::cards::CardId { pub(crate) fn borrowing(self) -> Option<Borrow> { ma
     102 => Some(StepAfterFirstAttack { may_attack: true }), // Bladedancer
     272 => Some(SetAsideDragon { unique: true, mana: 3, threshold: true, until: ThisTurn }), // Dragonlord
     489 => Some(BanishAvatar { mana: 3, until: Mask }), // Imposter
-    557 => Some(FightPair { adjacent_only: false }), // Lord of Lies
+    557 => Some(FightOtherUnits { adjacent_only: false }), // Lord of Lies
     751 => Some(DestroyStruckSite { immobilize: true, digest: 1 }), // Realm-Eater
     798 => Some(RepeatDeathrite { surface_only: true }), // Saintweald
     978 => Some(BanishDeadMinion { grant_types: true }), // The Pallid Bust

@@ -2495,7 +2495,7 @@ pub mod LordOfGreed {
 }
 pub mod LordOfLies {
     pub const NAME: &str = "Lord of Lies";
-    pub const TEXT: &str = "Once on your turn, you may have two target units at a nearby location fight.";
+    pub const TEXT: &str = "Once on your turn, you may have two other target units at a nearby location fight.";
 }
 pub mod LordOfUnland {
     pub const NAME: &str = "Lord of Unland";

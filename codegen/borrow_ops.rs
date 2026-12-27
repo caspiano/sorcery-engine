@@ -15,7 +15,7 @@ pub(crate) enum Borrow {
         mana: u8,
         until: Lifetime,
     },
-    FightPair {
+    FightOtherUnits {
         adjacent_only: bool,
     },
     BanishDeadMinion {

@@ -629,7 +629,7 @@ fn lies_ready(state: &GameState, player: PlayerId, unit: &Unit) -> bool {
         && !unit.is_avatar
         && !unit.silenced
         && !unit.is_disabled()
-        && matches!(unit.card.borrowing(), Some(FightPair { .. }))
+        && matches!(unit.card.borrowing(), Some(FightOtherUnits { .. }))
         && !state.borrowed_abilities.lies_used.contains(&(unit.id, state.turn))
         && fighter_choices(state, unit.id, None).next().is_some()
 }
@@ -637,11 +637,14 @@ fn lies_ready(state: &GameState, player: PlayerId, unit: &Unit) -> bool {
 /// The location where `a` and `b` share a spot nearby the Lord, if they can be made to fight.
 fn lies_location(state: &GameState, lord: &Unit, a: &Unit, b: &Unit) -> Option<crate::grid::Loc> {
     use crate::ecs::geometry;
-    if a.id == b.id || !state.can_target_unit(lord, a) || !state.can_target_unit(lord, b) {
+    if a.id == b.id || a.id == lord.id || b.id == lord.id {
+        return None;
+    }
+    if !state.can_target_unit(lord, a) || !state.can_target_unit(lord, b) {
         return None;
     }
     let wrap = state.edges_connected();
-    let adjacent = matches!(lord.card.borrowing(), Some(FightPair { adjacent_only: true }));
+    let adjacent = matches!(lord.card.borrowing(), Some(FightOtherUnits { adjacent_only: true }));
     geometry::locations(state, a).find(|&at| {
         geometry::occupies(state, b, at)
             && geometry::locations(state, lord)

@@ -862,12 +862,21 @@ fn lord_of_lies_can_pit_a_unit_against_its_own_side_and_needs_a_pair() {
 }
 
 #[test]
-fn lord_of_lies_counts_the_lord_itself_as_a_fighter_and_ignores_it_when_silenced() {
+fn lord_of_lies_excludes_itself_from_both_choices_and_cannot_act_when_silenced() {
     let (mut state, lord) = lies_realm();
-    let _other = put(&mut state, "Bosk Troll", 1, 7, Region::Surface);
-    assert!(actions(&state, 0).contains(&lies(lord)));
+    let a = put(&mut state, "Bosk Troll", 1, 7, Region::Surface);
+    assert!(!actions(&state, 0).contains(&lies(lord)));
+    let b = put(&mut state, "Bosk Troll", 0, 7, Region::Surface);
     unit_mut(&mut state, lord).silenced = true;
     assert!(!actions(&state, 0).contains(&lies(lord)));
+    unit_mut(&mut state, lord).silenced = false;
+
+    act(&mut state, 0, lies(lord));
+    assert!(!actions(&state, 0).contains(&pick(lord)));
+    act(&mut state, 0, pick(a));
+    let offered = actions(&state, 0);
+    assert!(offered.contains(&pick(b)));
+    assert!(!offered.contains(&pick(lord)));
 }
 
 // --- Vivien the Enchantress ---
