@@ -968,18 +968,36 @@ pub(crate) fn reveal_unplayable_top<const TRACE: bool>(
     source_id: u16,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
-    let avatar = state.avatar_of(player).ok_or("no avatar")?;
-    if avatar.id != source_id || !can_reveal_unplayable_top(state, player, avatar) {
-        return Err("atlas reveal unavailable");
+    if state.avatar_of(player).is_some_and(|avatar| avatar.id == source_id) {
+        let avatar = state.avatar_of(player).ok_or("no avatar")?;
+        if !can_reveal_unplayable_top(state, player, avatar) {
+            return Err("atlas reveal unavailable");
+        }
+        let card = state.players[player as usize].reveal_atlas_top();
+        if TRACE {
+            trace.push(TraceHit { card, controller: player, hook_kind: HookKind::AtlasReveal });
+        }
+        let avatar = state.avatar_of_mut(player).unwrap();
+        avatar.tapped = true;
+        avatar.interact();
+        return Ok(());
     }
-    let card = state.players[player as usize].reveal_atlas_top();
-    if TRACE {
-        trace.push(TraceHit { card, controller: player, hook_kind: HookKind::AtlasReveal });
-    }
-    let avatar = state.avatar_of_mut(player).unwrap();
-    avatar.tapped = true;
-    avatar.interact();
-    Ok(())
+    crate::catalog::genesis_zones::reveal_unplayable_settlers::<TRACE>(state, player, source_id, trace)
+}
+
+fn can_replace_rubble_public(
+    state: &GameState,
+    player: PlayerId,
+    avatar: &Unit,
+) -> bool {
+    avatar.card.replaces_rubble_from_atlas()
+        && !avatar.tapped
+        && !avatar.is_disabled()
+        && !avatar.silenced
+        && !state.players[player as usize].atlas.is_empty()
+        && filter_squares(adjacent_area(avatar.sq, state.edges_connected()), |sq| {
+            state.sites[sq].is_some_and(|site| site.replaceable_rubble())
+        }) != 0
 }
 
 fn can_reveal_unplayable_top(
@@ -987,11 +1005,13 @@ fn can_reveal_unplayable_top(
     player: PlayerId,
     avatar: &Unit,
 ) -> bool {
-    avatar.card.plays_only_from_atlas()
+    let public_ready = (avatar.card.plays_only_from_atlas()
         && !avatar.tapped
         && !avatar.is_disabled()
         && !avatar.silenced
-        && !state.players[player as usize].atlas.is_empty()
+        && !state.players[player as usize].atlas.is_empty())
+        || can_replace_rubble_public(state, player, avatar);
+    public_ready
         && atlas_sites(state, player, avatar) == 0
         && (!state.players[player as usize]
             .atlas
@@ -1004,6 +1024,7 @@ fn can_reveal_unplayable_top(
             .atlas
             .last()
             .is_some_and(|card| card.placement() == Some(SitePlacement::OpenRift))
+            || !avatar.card.plays_only_from_atlas()
             || legal_shifts(state, pathfinder_range(state, player, avatar))
                 .next()
                 .is_none())

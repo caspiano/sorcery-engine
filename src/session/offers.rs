@@ -57,6 +57,16 @@ fn cargo(
     }
 }
 
+pub(super) fn commit_reveals_atlas(state: &GameState, source: u16) -> bool {
+    let Some(index) = state.unit_index(source) else {
+        return false;
+    };
+    let card = state.units[index].card;
+    card.plays_only_from_atlas()
+        || card.genesis_zone_rule()
+            == Some(crate::catalog::genesis_zones::GenesisZoneRule::TapPlayTopSiteMoveLoseAbility)
+}
+
 fn atlas_source(state: &GameState, player: u8, action: Action) -> Option<u16> {
     match action {
         Action::AvatarPlayAtlasSite { .. }

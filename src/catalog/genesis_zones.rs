@@ -878,13 +878,29 @@ fn tap_search_ready(state: &GameState, player: PlayerId, unit: &Unit) -> bool {
         && SearchPlan::new(player, rule, unit.id, definition, at).can_start(state)
 }
 
-fn settlers_squares(state: &GameState, player: PlayerId, unit: &Unit) -> Vec<(u8, Option<u8>)> {
-    let mut out = Vec::new();
+fn settlers_public_ready(state: &GameState, player: PlayerId, unit: &Unit) -> bool {
     if unit.controller != player
         || unit.card.genesis_zone_rule() != Some(GenesisZoneRule::TapPlayTopSiteMoveLoseAbility)
         || !can_tap(state, unit)
         || state.genesis_zones.settlers_spent.contains(&unit.id)
+        || state.players[usize::from(player)].atlas.is_empty()
+        || state.has_no_atlas(player)
     {
+        return false;
+    }
+    let area = adjacent_area(unit.sq, state.edges_connected());
+    geometry::squares(area).any(|sq| {
+        let open = match state.sites[usize::from(sq)] {
+            Some(site) => site.replaceable_rubble(),
+            None => true,
+        };
+        open && !crate::catalog::site_modifiers::salt_the_earth_blocks_site_play(state, sq)
+    })
+}
+
+fn settlers_squares(state: &GameState, player: PlayerId, unit: &Unit) -> Vec<(u8, Option<u8>)> {
+    let mut out = Vec::new();
+    if !settlers_public_ready(state, player, unit) {
         return out;
     }
     for action in atlas_plays(state, player, unit.sq, true) {
@@ -897,6 +913,29 @@ fn settlers_squares(state: &GameState, player: PlayerId, unit: &Unit) -> Vec<(u8
     out
 }
 
+pub(crate) fn reveal_unplayable_settlers<const TRACE: bool>(
+    state: &mut GameState,
+    player: PlayerId,
+    source_id: u16,
+    trace: &mut Vec<TraceHit>,
+) -> Result<(), &'static str> {
+    if state.active_player != player || state.phase != Phase::Main || state.has_pending_response() {
+        return Err("atlas reveal unavailable");
+    }
+    let index = state.unit_index(source_id).ok_or("atlas reveal unavailable")?;
+    let unit = state.units[index];
+    if !settlers_public_ready(state, player, &unit) || !settlers_squares(state, player, &unit).is_empty() {
+        return Err("atlas reveal unavailable");
+    }
+    state.units[index].tapped = true;
+    state.units[index].interact();
+    state.genesis_zones.settlers_spent.push(source_id);
+    record::<TRACE>(trace, unit.card, player, HookKind::Activate);
+    let revealed = state.players[usize::from(player)].reveal_atlas_top();
+    record::<TRACE>(trace, revealed, player, HookKind::AtlasReveal);
+    Ok(())
+}
+
 pub(crate) fn offer_abilities(state: &GameState, player: PlayerId, out: &mut Vec<Action>) {
     if state.active_player != player || state.phase != Phase::Main {
         return;
@@ -905,11 +944,21 @@ pub(crate) fn offer_abilities(state: &GameState, player: PlayerId, out: &mut Vec
         if tap_search_ready(state, player, unit) {
             out.push(Action::ActivateAbility { source_id: unit.id, ability: Activation::Search });
         }
-        for (sq, source) in settlers_squares(state, player, unit) {
-            out.push(Action::ActivateAbility {
-                source_id: unit.id,
-                ability: Activation::PlayAtlas { sq, copy_from: source },
-            });
+        if settlers_public_ready(state, player, unit) {
+            let squares = settlers_squares(state, player, unit);
+            if squares.is_empty() {
+                out.push(Action::ActivateAbility {
+                    source_id: unit.id,
+                    ability: Activation::RevealAtlas,
+                });
+            } else {
+                for (sq, source) in squares {
+                    out.push(Action::ActivateAbility {
+                        source_id: unit.id,
+                        ability: Activation::PlayAtlas { sq, copy_from: source },
+                    });
+                }
+            }
         }
     }
 }

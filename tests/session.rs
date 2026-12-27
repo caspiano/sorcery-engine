@@ -428,3 +428,349 @@ fn kairos_replay_regenerates_serials_without_accepting_them_in_deck_lists() {
         Err(ReplayError::Setup(_))
     ));
 }
+
+fn blind_atlas_state(
+    seat: u8,
+    source_name: &str,
+    top_name: &str,
+    surrounded: bool,
+) -> (GameState, u16) {
+    use sorcery_engine::{
+        effects::summon_token_at,
+        engine::create_game_in_format,
+        grid::Region,
+        state::Site,
+    };
+    let card = |name: &str| card_by_name(name).unwrap_or_else(|| panic!("{name}"));
+    let avatar_for = |q: u8| {
+        if q == seat && source_name != "Frontier Settlers" {
+            card(source_name)
+        } else {
+            card("Sorcerer")
+        }
+    };
+    let deck = |q: u8| DeckSpec {
+        avatar: avatar_for(q),
+        atlas: vec![],
+        spellbook: vec![],
+        collection: vec![],
+    };
+    let mut state = create_game_in_format([deck(0), deck(1)], 37, seat, GameFormat::Constructed);
+    state.turn = 7;
+    state.phase = Phase::Main;
+    state.active_player = seat;
+    for sq in 0..20u8 {
+        let mut site = Site::played(card("Valley"), seat, sq);
+        let isolated = [1u8, 5].contains(&sq);
+        if !surrounded && source_name == "Geomancer" && isolated {
+            site.is_rubble = true;
+        }
+        state.sites[sq as usize] = if !surrounded && source_name != "Geomancer" && isolated {
+            None
+        } else {
+            Some(site)
+        };
+    }
+    for q in 0..2u8 {
+        let i = usize::from(q);
+        let av = state.unit_index(state.players[i].avatar_unit_id).unwrap();
+        state.units[av].sq = if q == seat { 6 } else { 12 };
+        state.units[av].tapped = false;
+        state.players[i].kept_hand = true;
+        state.players[i].hand.clear();
+        state.players[i].atlas = vec![card("Observatory"), card(top_name)].into();
+        state.players[i].spellbook = vec![card("Bosk Troll"); 10].into();
+    }
+    let source = if source_name == "Frontier Settlers" {
+        let id = summon_token_at(&mut state, "Frontier Settlers", seat, 6, Region::Surface).unwrap();
+        let slot = state.unit_index(id).unwrap();
+        state.units[slot].entered_turn = 1;
+        id
+    } else {
+        state.players[usize::from(seat)].avatar_unit_id
+    };
+    (state, source)
+}
+
+#[test]
+fn blind_atlas_pre_commit_hides_top_and_post_commit_reveals_for_both_viewers() {
+    use sorcery_engine::engine::Activation;
+    let card = |name: &str| card_by_name(name).unwrap();
+    let tops = [
+        "Pond",
+        "Valley",
+        "Edge of the World",
+        "Mirror Realm",
+        "Rift Valley",
+        "Spike Trap",
+    ];
+    for source_name in ["Pathfinder", "Frontier Settlers", "Geomancer"] {
+        let requires_reveal = source_name != "Geomancer";
+        for seat in 0..2u8 {
+            let viewer = Player::try_from(seat).unwrap();
+            let waiting = Player::try_from(1 - seat).unwrap();
+            let mut baseline_actor = None;
+            let mut baseline_waiting = None;
+            for top_name in tops {
+                let top = card(top_name);
+                let (state, source) = blind_atlas_state(seat, source_name, top_name, false);
+                let mut host = Session::from_study_state(state);
+
+                let before = host.decision(viewer).unwrap();
+                let waiting_before = host.observe(waiting);
+                assert_eq!(host.unrepresented_actions(&before), Ok(vec![]));
+                assert_eq!(before.observation().players[usize::from(seat)].revealed_atlas_top, None);
+                assert_eq!(waiting_before.players[usize::from(seat)].revealed_atlas_top, None);
+
+                let actor_snapshot = (before.observation().clone(), before.special_choices().to_vec());
+                if let Some(expected) = &baseline_actor {
+                    assert_eq!(
+                        &actor_snapshot, expected,
+                        "pre-commit actor view leaked for {source_name} seat {seat} top {top_name}"
+                    );
+                } else {
+                    baseline_actor = Some(actor_snapshot);
+                }
+                if let Some(expected) = &baseline_waiting {
+                    assert_eq!(
+                        &waiting_before, expected,
+                        "pre-commit waiting view leaked for {source_name} seat {seat} top {top_name}"
+                    );
+                } else {
+                    baseline_waiting = Some(waiting_before);
+                }
+
+                let commit_idx = before
+                    .special_choices()
+                    .iter()
+                    .position(|c| *c == SpecialChoice::CommitAtlas { source })
+                    .unwrap_or_else(|| {
+                        panic!("missing CommitAtlas for {source_name} seat {seat} top {top_name}")
+                    });
+
+                // Rejections at pre-commit preserve state and revision.
+                assert_eq!(
+                    host.submit(waiting, &before, Choice::Special(commit_idx)),
+                    Err(SubmitError::WrongViewer)
+                );
+                assert_eq!(
+                    host.submit(viewer, &before, Choice::Special(usize::MAX)),
+                    Err(SubmitError::InvalidChoice)
+                );
+                assert_eq!(host.revision(), 0);
+
+                host.submit(viewer, &before, Choice::Special(commit_idx)).unwrap();
+                assert_eq!(host.revision(), 1);
+                assert_eq!(
+                    host.submit(viewer, &before, Choice::Special(commit_idx)),
+                    Err(SubmitError::Stale)
+                );
+
+                let after = host.decision(viewer).unwrap();
+                let waiting_after = host.observe(waiting);
+                assert_eq!(host.unrepresented_actions(&after), Ok(vec![]));
+                assert!(after.special_choices().is_empty());
+                assert!(
+                    !after.observation().visible_choices.is_empty(),
+                    "deadlock after CommitAtlas for {source_name} seat {seat} top {top_name}"
+                );
+
+                let expected_reveal = requires_reveal.then_some(top);
+                assert_eq!(
+                    after.observation().players[usize::from(seat)].revealed_atlas_top,
+                    expected_reveal,
+                    "actor post-commit reveal mismatch for {source_name} seat {seat} top {top_name}"
+                );
+                assert_eq!(
+                    waiting_after.players[usize::from(seat)].revealed_atlas_top,
+                    expected_reveal,
+                    "opponent post-commit reveal mismatch for {source_name} seat {seat} top {top_name}"
+                );
+
+                // Rejections at post-commit preserve commitment and revision.
+                assert_eq!(
+                    host.submit(waiting, &after, Choice::Visible(0)),
+                    Err(SubmitError::WrongViewer)
+                );
+                assert_eq!(
+                    host.submit(viewer, &after, Choice::Visible(usize::MAX)),
+                    Err(SubmitError::InvalidChoice)
+                );
+                assert_eq!(host.revision(), 1);
+
+                if top_name == "Edge of the World" {
+                    assert_eq!(
+                        after.observation().visible_choices,
+                        vec![Action::ActivateAbility {
+                            source_id: source,
+                            ability: Activation::RevealAtlas,
+                        }],
+                        "unplayable top should resolve via RevealAtlas for {source_name} seat {seat}"
+                    );
+                }
+
+                host.submit(viewer, &after, Choice::Visible(0)).unwrap();
+                assert_eq!(host.revision(), 2);
+
+                if top_name == "Edge of the World" {
+                    assert_eq!(
+                        host.observe(viewer).players[usize::from(seat)].revealed_atlas_top,
+                        Some(top)
+                    );
+                    assert_eq!(
+                        host.observe(waiting).players[usize::from(seat)].revealed_atlas_top,
+                        Some(top)
+                    );
+                } else if top_name == "Spike Trap" {
+                    assert_eq!(
+                        host.observe(viewer).players[usize::from(seat)].revealed_atlas_top,
+                        None
+                    );
+                    let placed = host
+                        .state()
+                        .sites
+                        .iter()
+                        .flatten()
+                        .find(|s| s.face_down == Some(top))
+                        .expect("trap site placed");
+                    assert_eq!(placed.trap_revealed, requires_reveal);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn blind_atlas_controls_cover_surrounded_empty_and_already_revealed() {
+    use sorcery_engine::engine::Activation;
+    let card = |name: &str| card_by_name(name).unwrap();
+
+    // Surrounded Pathfinder still offers CommitAtlas, reveals to both viewers, then resolves RevealAtlas.
+    let (state, source) = blind_atlas_state(0, "Pathfinder", "Pond", true);
+    let mut host = Session::from_study_state(state);
+    let p0 = Player::try_from(0).unwrap();
+    let p1 = Player::try_from(1).unwrap();
+    let before = host.decision(p0).unwrap();
+    assert_eq!(before.special_choices(), &[SpecialChoice::CommitAtlas { source }]);
+    host.submit(p0, &before, Choice::Special(0)).unwrap();
+    let after = host.decision(p0).unwrap();
+    assert_eq!(after.observation().players[0].revealed_atlas_top, Some(card("Pond")));
+    assert_eq!(host.observe(p1).players[0].revealed_atlas_top, Some(card("Pond")));
+    assert_eq!(
+        after.observation().visible_choices,
+        vec![Action::ActivateAbility {
+            source_id: source,
+            ability: Activation::RevealAtlas,
+        }]
+    );
+    host.submit(p0, &after, Choice::Visible(0)).unwrap();
+    assert!(host.state().units.iter().find(|u| u.id == source).unwrap().tapped);
+
+    // Empty Atlas offers no CommitAtlas for any source.
+    for source_name in ["Pathfinder", "Frontier Settlers", "Geomancer"] {
+        let (mut state, _) = blind_atlas_state(0, source_name, "Pond", false);
+        state.players[0].atlas.clear();
+        let host = Session::from_study_state(state);
+        let d = host.decision(p0).unwrap();
+        assert!(
+            !d.special_choices()
+                .iter()
+                .any(|c| matches!(c, SpecialChoice::CommitAtlas { .. })),
+            "empty atlas should not offer CommitAtlas for {source_name}"
+        );
+    }
+
+    // Already-revealed Atlas top skips CommitAtlas and offers direct placements.
+    {
+        let mut reveal_host = Session::from_study_state(blind_atlas_state(0, "Pathfinder", "Pond", true).0);
+        let d = reveal_host.decision(p0).unwrap();
+        reveal_host.submit(p0, &d, Choice::Special(0)).unwrap();
+        let d = reveal_host.decision(p0).unwrap();
+        reveal_host.submit(p0, &d, Choice::Visible(0)).unwrap();
+        assert_eq!(reveal_host.state().players[0].atlas.last(), Some(&card("Pond")));
+        let mut revealed_state = reveal_host.state().clone();
+        revealed_state.sites[1] = None;
+        let av = revealed_state.players[0].avatar_unit_id;
+        revealed_state.units.iter_mut().find(|u| u.id == av).unwrap().tapped = false;
+        let host = Session::from_study_state(revealed_state);
+        let d = host.decision(p0).unwrap();
+        assert!(
+            !d.special_choices()
+                .iter()
+                .any(|c| matches!(c, SpecialChoice::CommitAtlas { .. })),
+            "already-revealed top should not offer CommitAtlas"
+        );
+        assert!(
+            d.observation()
+                .visible_choices
+                .iter()
+                .any(|a| matches!(a, Action::AvatarPlayAtlasSite { sq: 1 })),
+            "already-revealed top should offer direct placement"
+        );
+    }
+}
+
+#[cfg(feature = "ecs-replay")]
+#[test]
+fn blind_atlas_commit_and_reveal_round_trip_through_replay() {
+    use sorcery_engine::ecs::snapshot::capture;
+    let card = |name: &str| card_by_name(name).unwrap();
+    let pf_deck = DeckSpec {
+        avatar: card("Pathfinder"),
+        atlas: sorcery_engine::generated_cards::CARDS
+            .iter()
+            .filter(|c| !c.is_token && c.card_type == sorcery_engine::cards::CardType::Site)
+            .take(30)
+            .map(|c| CardId(c.id))
+            .collect(),
+        spellbook: vec![card("Grey Wolves"); 60],
+        collection: vec![],
+    };
+    let setup = GameConfig {
+        references: [None; 2],
+        decks: [pf_deck.clone(), pf_deck],
+        seed: 19,
+        first_player: 0,
+        format: GameFormat::Constructed,
+    };
+    let mut game = Session::recording(setup, "atlas-commit-replay").unwrap();
+    let p0 = Player::try_from(0).unwrap();
+    let p1 = Player::try_from(1).unwrap();
+    for viewer in [p0, p1] {
+        let d = game.decision(viewer).unwrap();
+        let keep_idx = d
+            .observation()
+            .visible_choices
+            .iter()
+            .position(|a| *a == Action::KeepHand)
+            .unwrap();
+        game.submit(viewer, &d, Choice::Visible(keep_idx)).unwrap();
+    }
+    let before = game.decision(p0).unwrap();
+    let commit_idx = before
+        .special_choices()
+        .iter()
+        .position(|c| matches!(c, SpecialChoice::CommitAtlas { .. }))
+        .unwrap();
+    game.submit(p0, &before, Choice::Special(commit_idx)).unwrap();
+    let after = game.decision(p0).unwrap();
+    let expected_top = *game.state().players[0].atlas.last().unwrap();
+    assert_eq!(after.observation().players[0].revealed_atlas_top, Some(expected_top));
+    assert_eq!(game.observe(p1).players[0].revealed_atlas_top, Some(expected_top));
+
+    // Restore replay right at the post-commit decision boundary.
+    let encoded = serde_json::to_string(game.replay().unwrap()).unwrap();
+    let decoded: Replay = serde_json::from_str(&encoded).unwrap();
+    let mut restored = decoded.restore("atlas-commit-replay").unwrap();
+    assert_eq!(restored.revision(), game.revision());
+    assert_eq!(capture(restored.state()), capture(game.state()));
+    let restored_after = restored.decision(p0).unwrap();
+    assert_eq!(restored_after.observation(), after.observation());
+    assert_eq!(restored_after.special_choices(), after.special_choices());
+    assert_eq!(restored.observe(p1), game.observe(p1));
+
+    // Finish placement on both sessions and confirm identical end state.
+    game.submit(p0, &after, Choice::Visible(0)).unwrap();
+    restored.submit(p0, &restored_after, Choice::Visible(0)).unwrap();
+    assert_eq!(capture(restored.state()), capture(game.state()));
+}

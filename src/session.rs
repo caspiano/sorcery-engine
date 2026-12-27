@@ -349,7 +349,13 @@ impl Session {
         }
         .ok_or(SubmitError::InvalidChoice)?;
         match reply {
-            Reply::Commit(source) => self.atlas = Some(source),
+            Reply::Commit(source) => {
+                if offers::commit_reveals_atlas(&self.state, source) {
+                    let seat = usize::from(u8::from(decision.seat));
+                    self.state.players[seat].reveal_atlas_top();
+                }
+                self.atlas = Some(source);
+            }
             Reply::Apply(action) => {
                 // A rejected action must preserve the commitment and the game.
                 let mut next = self.state.clone();
