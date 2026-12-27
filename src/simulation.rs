@@ -2,12 +2,62 @@
 //! Callers supply both seats' decisions and may observe committed transitions.
 #![deny(missing_docs)]
 use crate::effects::{ScriptRegistry, TraceHit};
-use crate::engine::{Action, apply_action_with};
+use crate::game::{Action, ActionError};
 use crate::state::{GameFormat, GameState, Phase, PlayerId};
+use std::fmt;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 /// Default number of consecutive idle rounds used at the action limit.
 pub const DEFAULT_DRAW_PASS_ROUNDS: u16 = 8;
+
+/// Invalid simulation setup, detected before any callbacks run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SimulationError {
+    /// The opening phase has ended.
+    WrongPhase {
+        /// Phase of the supplied state.
+        phase: Phase,
+    },
+    /// A seat already kept or exchanged its hand.
+    OpeningCommitted {
+        /// Seat whose opening decision has already been applied.
+        player: PlayerId,
+    },
+    /// The run budget belongs to another format.
+    FormatMismatch {
+        /// Format of the supplied deal.
+        deal: GameFormat,
+        /// Format requested by the caller.
+        limits: GameFormat,
+    },
+    /// The action counter cannot represent the requested budget.
+    ActionCapExceeded {
+        /// Requested maximum number of actions.
+        action_cap: usize,
+    },
+}
+
+impl fmt::Display for SimulationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::WrongPhase { phase } => {
+                write!(f, "expected a fresh deal in Mulligan, found {phase:?}")
+            }
+            Self::OpeningCommitted { player } => write!(
+                f,
+                "player {player} has already committed an opening decision"
+            ),
+            Self::FormatMismatch { deal, limits } => {
+                write!(f, "simulation format {limits:?} differs from deal {deal:?}")
+            }
+            Self::ActionCapExceeded { action_cap } => {
+                write!(f, "simulation action cap {action_cap} exceeds 65535")
+            }
+        }
+    }
+}
+
+impl std::error::Error for SimulationError {}
 
 #[derive(Clone, Copy)]
 /// Run budget. Converting from usize selects Constructed and the default idle threshold.
@@ -22,11 +72,16 @@ pub struct GameLimits {
 
 impl GameLimits {
     /// Check compatibility with the state's format and the public u16 counters.
-    pub fn validate(self, state: &GameState) -> Result<u16, &'static str> {
+    pub fn validate(self, state: &GameState) -> Result<u16, SimulationError> {
         if state.format != self.format {
-            return Err("simulation format differs from deal");
+            return Err(SimulationError::FormatMismatch {
+                deal: state.format,
+                limits: self.format,
+            });
         }
-        u16::try_from(self.action_cap).map_err(|_| "simulation action cap exceeds 65535")
+        u16::try_from(self.action_cap).map_err(|_| SimulationError::ActionCapExceeded {
+            action_cap: self.action_cap,
+        })
     }
 }
 
@@ -97,123 +152,301 @@ pub struct GameOutcome {
     /// Seat one avatar life, or zero if absent.
     pub p1_life: i16,
     /// Rejected policy action and engine diagnostic for [GameEnd::Blocked].
-    pub blocked: Option<(Action, &'static str)>,
+    pub blocked: Option<(Action, ActionError)>,
 }
 
-/// Run a fresh deal. The decision callback borrows reusable buffers for the
-/// offered actions, preview state and trace. The observer sees committed actions
-/// only. These callbacks have full information, including both players' hands.
-/// Both opening commits reach the observer but are excluded from the cap.
-/// The offer slice is policy-supplied and may be empty.
-///
-/// # Panics
-/// Requires a fresh deal and limits accepted by [GameLimits::validate].
-pub fn run<const TRACK: bool, R: ScriptRegistry>(
-    mut state: GameState,
-    limits: GameLimits,
-    registry: &R,
-    mut opening: impl FnMut(&GameState, PlayerId) -> Action,
-    mut choose: impl FnMut(
-        u16,
-        &GameState,
-        PlayerId,
-        &mut Vec<Action>,
-        &mut GameState,
-        &mut Vec<TraceHit>,
-    ) -> Action,
-    mut observer: impl FnMut(&GameState, PlayerId, Action, &GameState, &[TraceHit], &[Action]),
-) -> GameOutcome {
-    assert_eq!(state.phase, Phase::Mulligan);
-    let cap = limits.validate(&state).expect("invalid game limits");
-    let mut scratch = state.clone();
-    let mut legal = Vec::with_capacity(64);
-    let mut trace = Vec::new();
-    let mut actions = 0u16;
-    let mut blocked = None;
-    let mut idle = DrawPass::default();
-    let min_idle_turns = u32::from(limits.draw_pass_rounds) * 2;
+/// A seat's opportunity to keep its hand or mulligan.
+pub struct Opening<'a> {
+    /// Full deal, including any earlier opening commitment.
+    pub state: &'a GameState,
+    /// Seat making the decision.
+    pub player: PlayerId,
+}
 
-    let mut commit = |state: &mut GameState,
-                      scratch: &mut GameState,
-                      player,
-                      action,
-                      trace: &mut Vec<TraceHit>,
-                      legal: &[Action]| {
-        if TRACK {
-            scratch.clone_from(state);
+/// Policy input for one post-opening action. Mutable buffers are reused between decisions.
+pub struct Decision<'a, R> {
+    /// Number of committed post-opening actions.
+    pub index: u16,
+    /// Full state, including hidden cards.
+    pub state: &'a GameState,
+    /// Seat making the decision.
+    pub player: PlayerId,
+    /// Same scripts used to resolve the selected action.
+    pub registry: &'a R,
+    /// Initially empty. Contents at return are passed to the observer.
+    pub offers: &'a mut Vec<Action>,
+    /// Reusable preview position. Copy the desired starting state into it before use.
+    pub scratch: &'a mut GameState,
+    /// Reusable hook trace for previews. Cleared before each decision.
+    pub trace: &'a mut Vec<TraceHit>,
+}
+
+impl<R: ScriptRegistry> Decision<'_, R> {
+    /// Replace the offer buffer with legal actions under this simulation's registry.
+    pub fn legal_actions(&mut self) -> &[Action] {
+        self.state.actions_into_with(self.player, self.registry, self.offers);
+        self.offers
+    }
+}
+
+/// Privileged observer input for a successful action, including opening decisions.
+pub struct Transition<'a> {
+    /// State immediately before the commit.
+    pub before: &'a GameState,
+    /// Seat that took the action.
+    pub player: PlayerId,
+    /// Accepted action.
+    pub action: Action,
+    /// State immediately after the commit.
+    pub after: &'a GameState,
+    /// Hook hits recorded during the commit.
+    pub trace: &'a [TraceHit],
+    /// Offers supplied by the policy. Always empty during opening.
+    pub offers: &'a [Action],
+}
+
+/// Configure a match between trusted policies. All callbacks can see both hands.
+/// Select a [policy](Self::policy) before calling [run](Self::run).
+/// Without an [observer](Self::observer), commits skip tracing and before-state copies.
+#[must_use]
+pub struct Simulation<
+    'a,
+    R = crate::StaticScriptRegistry,
+    O = fn(Opening<'_>) -> Action,
+    P = (),
+    F = fn(Transition<'_>),
+    const TRACK: bool = false,
+> {
+    limits: Option<GameLimits>,
+    registry: &'a R,
+    opening: O,
+    policy: P,
+    observer: F,
+}
+
+impl Default for Simulation<'static> {
+    fn default() -> Self {
+        Self {
+            limits: None,
+            registry: &crate::RULES,
+            opening: |_| Action::KeepHand,
+            policy: (),
+            observer: |_| {},
+        }
+    }
+}
+
+impl Simulation<'static> {
+    /// Use built-in rules, keep both hands, and accept up to 65,535 post-opening actions
+    /// in the supplied deal's format.
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl<R, O, F, const TRACK: bool> Simulation<'_, R, O, (), F, TRACK> {
+    /// Select the registry for both offers and commits before installing the policy.
+    pub fn registry<'b, S: ScriptRegistry>(
+        self,
+        registry: &'b S,
+    ) -> Simulation<'b, S, O, (), F, TRACK> {
+        Simulation {
+            registry,
+            limits: self.limits,
+            opening: self.opening,
+            policy: (),
+            observer: self.observer,
+        }
+    }
+}
+
+impl<'a, R, O, P, F, const TRACK: bool> Simulation<'a, R, O, P, F, TRACK> {
+    /// Set an explicit budget. A bare action count selects Constructed.
+    pub fn limits(mut self, limits: impl Into<GameLimits>) -> Self {
+        self.limits = Some(limits.into());
+        self
+    }
+
+    /// Choose how each seat handles its starting hand, in seat order.
+    pub fn opening<T: FnMut(Opening<'_>) -> Action>(
+        self,
+        opening: T,
+    ) -> Simulation<'a, R, T, P, F, TRACK> {
+        Simulation {
+            opening,
+            limits: self.limits,
+            registry: self.registry,
+            policy: self.policy,
+            observer: self.observer,
+        }
+    }
+
+    /// Supply decisions for both seats after opening.
+    pub fn policy<T: FnMut(Decision<'_, R>) -> Action>(
+        self,
+        policy: T,
+    ) -> Simulation<'a, R, O, T, F, TRACK> {
+        Simulation {
+            policy,
+            limits: self.limits,
+            registry: self.registry,
+            opening: self.opening,
+            observer: self.observer,
+        }
+    }
+
+    /// Enable tracing and observe each committed action.
+    pub fn observer<T: FnMut(Transition<'_>)>(
+        self,
+        observer: T,
+    ) -> Simulation<'a, R, O, P, T, true> {
+        Simulation {
+            observer,
+            limits: self.limits,
+            registry: self.registry,
+            opening: self.opening,
+            policy: self.policy,
+        }
+    }
+}
+
+impl<R, O, P, F, const TRACK: bool> Simulation<'_, R, O, P, F, TRACK>
+where
+    R: ScriptRegistry,
+    O: FnMut(Opening<'_>) -> Action,
+    P: FnMut(Decision<'_, R>) -> Action,
+    F: FnMut(Transition<'_>),
+{
+    /// Run a fresh deal. Invalid starting states and budgets fail before opening.
+    /// A rejected policy move ends an otherwise valid run with [GameEnd::Blocked].
+    /// Both opening commits reach the observer and consume none of the action cap.
+    pub fn run(self, mut state: GameState) -> Result<GameOutcome, SimulationError> {
+        let Self {
+            limits,
+            registry,
+            mut opening,
+            mut policy,
+            mut observer,
+        } = self;
+        if state.phase != Phase::Mulligan {
+            return Err(SimulationError::WrongPhase { phase: state.phase });
+        }
+        for player in 0..2u8 {
+            if state.players[usize::from(player)].kept_hand {
+                return Err(SimulationError::OpeningCommitted { player });
+            }
+        }
+        let limits = limits.unwrap_or(GameLimits {
+            format: state.format,
+            action_cap: usize::from(u16::MAX),
+            draw_pass_rounds: DEFAULT_DRAW_PASS_ROUNDS,
+        });
+        let cap = limits.validate(&state)?;
+        let mut scratch = state.clone();
+        let mut legal = Vec::with_capacity(64);
+        let mut trace = Vec::new();
+        let mut actions = 0u16;
+        let mut blocked = None;
+        let mut idle = DrawPass::default();
+        let min_idle_turns = u32::from(limits.draw_pass_rounds) * 2;
+
+        let mut commit = |state: &mut GameState,
+                          scratch: &mut GameState,
+                          player,
+                          action,
+                          trace: &mut Vec<TraceHit>,
+                          legal: &[Action]| {
+            if TRACK {
+                scratch.clone_from(state);
+                trace.clear();
+            }
+            let result = state.resolve::<TRACK>(player, action, registry, trace);
+            if TRACK && result.is_ok() {
+                observer(Transition {
+                    before: scratch,
+                    player,
+                    action,
+                    after: state,
+                    trace,
+                    offers: legal,
+                });
+            }
+            result
+        };
+
+        for pid in 0..2u8 {
+            let action = opening(Opening {
+                state: &state,
+                player: pid,
+            });
+            if let Err(reason) = commit(&mut state, &mut scratch, pid, action, &mut trace, &legal) {
+                blocked = Some((action, reason));
+                break;
+            }
+        }
+
+        while blocked.is_none() && state.phase != Phase::Over && actions < cap {
+            let player = state.action_player();
+            legal.clear();
             trace.clear();
+            let action = policy(Decision {
+                index: actions,
+                state: &state,
+                player,
+                registry,
+                offers: &mut legal,
+                scratch: &mut scratch,
+                trace: &mut trace,
+            });
+            // Only the normal turn draw is idle. The same reply can advance a
+            // spell or a nested trigger, which interrupts a draw-pass streak.
+            let effect_draw = min_idle_turns != 0
+                && matches!(action, Action::DrawChoice { .. })
+                && state.has_pending_response();
+            let before_pass =
+                (min_idle_turns != 0 && !idle.played && matches!(action, Action::EndTurn))
+                    .then(|| PassPosition::of(&state));
+            if let Err(reason) =
+                commit(&mut state, &mut scratch, player, action, &mut trace, &legal)
+            {
+                // Repeating a rejected decision cannot advance a deterministic game.
+                blocked = Some((action, reason));
+                break;
+            }
+            if min_idle_turns != 0 {
+                let progressed =
+                    effect_draw || before_pass.is_some_and(|before| before.progressed(&state));
+                idle.record(action, progressed);
+            }
+            actions += 1;
         }
-        let result = apply_action_with::<TRACK, R>(state, player, action, registry, trace);
-        if TRACK && result.is_ok() {
-            observer(scratch, player, action, state, trace, legal);
-        }
-        result
-    };
 
-    for pid in 0..2u8 {
-        let action = opening(&state, pid);
-        if let Err(reason) = commit(&mut state, &mut scratch, pid, action, &mut trace, &legal) {
-            blocked = Some((action, reason));
-            break;
-        }
-    }
-
-    while blocked.is_none() && state.phase != Phase::Over && actions < cap
-    {
-        let player = state.action_player();
-        legal.clear();
-        let action = choose(
+        let p0_life = state.avatar_of(0).map(|u| u.life).unwrap_or(0);
+        let p1_life = state.avatar_of(1).map(|u| u.life).unwrap_or(0);
+        // A pass streak classifies an unresolved game at the limit. It cannot end
+        // a game that would still reach a win or deck-out under the same policy.
+        let end = if blocked.is_some() {
+            GameEnd::Blocked
+        } else if state.decked_out {
+            GameEnd::DeckOut
+        } else if state.winner.is_some() {
+            GameEnd::Victory
+        } else if state.phase == Phase::Over {
+            GameEnd::RulesDraw
+        } else if min_idle_turns != 0 && idle.turns >= min_idle_turns {
+            GameEnd::DrawPass
+        } else {
+            GameEnd::ActionCap
+        };
+        Ok(GameOutcome {
+            winner: state.winner,
+            end,
+            turns: state.turn,
             actions,
-            &state,
-            player,
-            &mut legal,
-            &mut scratch,
-            &mut trace,
-        );
-        // Only the normal turn draw is idle. The same reply can advance a
-        // spell or a nested trigger, which interrupts a draw-pass streak.
-        let effect_draw = min_idle_turns != 0 && matches!(action, Action::DrawChoice { .. })
-            && state.has_pending_response();
-        let before_pass =
-            (min_idle_turns != 0 && !idle.played && matches!(action, Action::EndTurn))
-                .then(|| PassPosition::of(&state));
-        if let Err(reason) = commit(&mut state, &mut scratch, player, action, &mut trace, &legal) {
-            // Repeating a rejected decision cannot advance a deterministic game.
-            blocked = Some((action, reason));
-            break;
-        }
-        if min_idle_turns != 0 {
-            let progressed = effect_draw || before_pass.is_some_and(|before| before.progressed(&state));
-            idle.record(action, progressed);
-        }
-        actions += 1;
-    }
-
-    let p0_life = state.avatar_of(0).map(|u| u.life).unwrap_or(0);
-    let p1_life = state.avatar_of(1).map(|u| u.life).unwrap_or(0);
-    // A pass streak classifies an unresolved game at the limit. It cannot end
-    // a game that would still reach a win or deck-out under the same policy.
-    let end = if blocked.is_some() {
-        GameEnd::Blocked
-    } else if state.decked_out {
-        GameEnd::DeckOut
-    } else if state.winner.is_some() {
-        GameEnd::Victory
-    } else if state.phase == Phase::Over {
-        GameEnd::RulesDraw
-    } else if min_idle_turns != 0 && idle.turns >= min_idle_turns {
-        GameEnd::DrawPass
-    } else {
-        GameEnd::ActionCap
-    };
-    GameOutcome {
-        winner: state.winner,
-        end,
-        turns: state.turn,
-        actions,
-        p0_life,
-        p1_life,
-        blocked,
+            p0_life,
+            p1_life,
+            blocked,
+        })
     }
 }
 
@@ -341,7 +574,12 @@ mod tests {
             streak.record(Action::EndTurn, false);
         }
         assert_eq!(streak.turns, 4);
-        streak.record(Action::DrawChoice { deck: DeckChoice::Atlas }, true);
+        streak.record(
+            Action::DrawChoice {
+                deck: DeckChoice::Atlas,
+            },
+            true,
+        );
         streak.record(Action::EndTurn, false);
         assert_eq!(streak.turns, 0);
         streak.record(Action::EndTurn, false);
@@ -353,47 +591,125 @@ mod tests {
         assert_eq!(streak.turns, 0);
     }
 
-    #[test]
-    fn scripted_seats_commit_only_accepted_actions() {
+    fn deal() -> GameState {
         let deck = DeckSpec {
             avatar: card_by_name("Sorcerer").unwrap(),
             atlas: vec![card_by_name("Valley").unwrap(); 8],
             spellbook: vec![card_by_name("Firebolts").unwrap(); 8],
             collection: vec![],
         };
-        let state = create_game_in_format([deck.clone(), deck], 11, 1, GameFormat::Constructed);
-        assert!(GameLimits::from(65536).validate(&state).is_err());
+        create_game_in_format([deck.clone(), deck], 11, 1, GameFormat::Constructed)
+    }
+
+    #[test]
+    fn setup_errors_precede_callbacks() {
+        let run = |state, limits: GameLimits| {
+            Simulation::new()
+                .limits(limits)
+                .opening(|_| panic!("invalid setup must not reach opening"))
+                .policy(|_| panic!("invalid setup must not reach policy"))
+                .observer(|_| panic!("invalid setup must not reach observer"))
+                .run(state)
+        };
+        let state = deal();
         assert_eq!(GameLimits::from(65535).validate(&state), Ok(u16::MAX));
-        let limited = GameLimits { format: GameFormat::Limited, ..3usize.into() };
-        assert!(limited.validate(&state).is_err());
+        assert_eq!(
+            run(state, GameLimits::from(65536)),
+            Err(SimulationError::ActionCapExceeded { action_cap: 65536 })
+        );
+        let limited = GameLimits {
+            format: GameFormat::Limited,
+            ..3usize.into()
+        };
+        assert_eq!(
+            run(deal(), limited),
+            Err(SimulationError::FormatMismatch {
+                deal: GameFormat::Constructed,
+                limits: GameFormat::Limited,
+            })
+        );
+        for player in [0, 1] {
+            let mut partial = deal();
+            partial.apply(player, Action::KeepHand).unwrap();
+            assert_eq!(
+                run(partial, 0usize.into()),
+                Err(SimulationError::OpeningCommitted { player })
+            );
+        }
+        let mut begun = deal();
+        begun.apply(0, Action::KeepHand).unwrap();
+        begun.apply(1, Action::KeepHand).unwrap();
+        let phase = begun.phase;
+        assert_eq!(
+            run(begun, 0usize.into()),
+            Err(SimulationError::WrongPhase { phase })
+        );
+    }
+
+    #[test]
+    fn zero_cap_keeps_both_hands_without_calling_policy() {
+        let mut seats = Vec::new();
+        let outcome = Simulation::new()
+            .limits(0usize)
+            .policy(|_| panic!("no post-opening budget"))
+            .observer(|event| {
+                let seat = usize::from(event.player);
+                assert!(!event.before.players[seat].kept_hand);
+                assert!(event.after.players[seat].kept_hand);
+                assert_eq!(event.action, Action::KeepHand);
+                assert!(event.offers.is_empty());
+                seats.push(event.player);
+            })
+            .run(deal())
+            .unwrap();
+        assert_eq!(seats, [0, 1]);
+        assert_eq!(outcome.actions, 0);
+        assert_eq!(outcome.end, GameEnd::ActionCap);
+    }
+
+    #[test]
+    fn built_in_policy_offers_and_outcome_are_independent_of_tracking() {
+        let policy = |mut decision: Decision<'_, crate::StaticScriptRegistry>| {
+            let expected = decision.state.actions(decision.player);
+            assert_eq!(decision.legal_actions(), expected);
+            expected[0]
+        };
+        let simulation = || Simulation::new().limits(4usize).policy(policy);
+        let fast = simulation().run(deal()).unwrap();
+        let tracked = simulation().observer(|_| {}).run(deal()).unwrap();
+        assert_eq!(fast, tracked);
+        assert_eq!(fast.actions, 4);
+    }
+
+    #[test]
+    fn scripted_seats_commit_only_accepted_actions() {
         let mut committed = Vec::new();
-        let outcome = run::<true, _>(
-            state,
-            3usize.into(),
-            &NoopRegistry,
-            |_, _| Action::KeepHand,
-            |index, state, player, legal, _, _| {
-                assert_eq!(state.action_player(), player);
-                assert!(legal.is_empty());
-                crate::actions::expand_actions_into_with(
-                    state,
-                    player,
-                    &NoopRegistry,
-                    legal,
-                );
-                if index == 0 {
-                    legal[0]
+        let outcome = Simulation::new()
+            .limits(3usize)
+            .registry(&NoopRegistry)
+            .opening(|seat| {
+                assert_eq!(seat.state.phase, Phase::Mulligan);
+                assert_eq!(seat.state.players[0].kept_hand, seat.player == 1);
+                Action::KeepHand
+            })
+            .policy(|mut turn| {
+                assert_eq!(turn.state.action_player(), turn.player);
+                assert!(turn.offers.is_empty());
+                assert!(turn.trace.is_empty());
+                if turn.index == 0 {
+                    turn.legal_actions()[0]
                 } else {
                     Action::KeepHand
                 }
-            },
-            |_, seat, action, _, _, legal| {
-                if action != Action::KeepHand {
-                    assert!(legal.contains(&action));
+            })
+            .observer(|event| {
+                if event.action != Action::KeepHand {
+                    assert!(event.offers.contains(&event.action));
                 }
-                committed.push((seat, action));
-            },
-        );
+                committed.push((event.player, event.action));
+            })
+            .run(deal())
+            .unwrap();
         assert_eq!(
             &committed[..2],
             &[(0, Action::KeepHand), (1, Action::KeepHand)]
@@ -402,5 +718,6 @@ mod tests {
         assert_eq!(committed[2].0, 1);
         assert_eq!(outcome.end, GameEnd::Blocked);
         assert_eq!(outcome.actions, 1);
+        assert!(matches!(outcome.blocked, Some((Action::KeepHand, _))));
     }
 }
