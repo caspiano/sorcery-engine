@@ -182,17 +182,23 @@ fn kill_and_delayed_triggers_keep_spell_occurrences_distinct_across_clones() {
 
 #[test]
 fn a_kill_and_a_deathrite_share_the_same_declaration_window() {
-    use sorcery_engine::effects::{HookFn, ScriptRegistry};
-    struct Probe;
+    use sorcery_engine::effects::{HookFn, NativeDeathrite, ScriptRegistry};
+    use sorcery_engine::StaticScriptRegistry;
+    struct Probe(StaticScriptRegistry);
     impl ScriptRegistry for Probe {
+        fn native_deathrite(&self, card: CardId) -> Option<NativeDeathrite> {
+            self.0.native_deathrite(card)
+        }
+
         fn deathrite(&self, card: CardId) -> Option<HookFn> {
             if card.def().name == "Bosk Troll" {
                 Some(|_, _| {})
             } else {
-                None
+                self.0.deathrite(card)
             }
         }
     }
+    let registry = Probe(StaticScriptRegistry::build());
     let mut s = realm();
     let attacker_id = minion(&mut s, "Bosk Troll", 0, 7);
     let target_id = minion(&mut s, "The Ninth Legion", 1, 7);
@@ -203,8 +209,8 @@ fn a_kill_and_a_deathrite_share_the_same_declaration_window() {
         attacker_id,
         target_id,
     };
-    apply_action_with::<true, _>(&mut s, 0, attack, &Probe, &mut vec![]).unwrap();
-    let choices = expand_actions_with(&s, 0, &Probe);
+    apply_action_with::<true, _>(&mut s, 0, attack, &registry, &mut vec![]).unwrap();
+    let choices = expand_actions_with(&s, 0, &registry);
     assert_eq!(choices.len(), 2, "{choices:?}");
     assert!(choices.contains(&Action::OrderDeathrite {
         unit_id: attacker_id
@@ -215,7 +221,7 @@ fn a_kill_and_a_deathrite_share_the_same_declaration_window() {
     for &first in &choices {
         let mut branch = s.clone();
         let mut trace = vec![];
-        apply_action_with::<true, _>(&mut branch, 0, first, &Probe, &mut trace).unwrap();
+        apply_action_with::<true, _>(&mut branch, 0, first, &registry, &mut trace).unwrap();
         let fired: Vec<_> = trace
             .iter()
             .filter_map(|hit| match hit.hook_kind {
@@ -227,6 +233,7 @@ fn a_kill_and_a_deathrite_share_the_same_declaration_window() {
         let death_first = matches!(first, Action::OrderDeathrite { .. });
         // The opposing Legion resolves first. The attacker chooses
         // the relative order of its two remaining triggers.
+        assert!(branch.players[1].hand.contains(&card("The Ninth Legion")));
         assert_eq!(fired, [(1, true), (0, death_first), (0, !death_first)]);
         assert!(
             branch.unit_index(attacker_id).is_none() && branch.unit_index(target_id).is_none()
