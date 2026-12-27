@@ -6,7 +6,7 @@ use crate::generated_rule_permissions::{AvatarCastMode,COPY_OFFERINGS};
 use crate::cards::{CardId, CardType};
 use crate::ecs::prompt::PromptFrame;
 use crate::effects::{HookKind, ScriptRegistry, TraceHit};
-use crate::engine::Action;
+use crate::engine::{Action, PromptReply};
 use crate::state::{GameState, PlayerId};
 use crate::unit_magic::{MagicRequest, PreparedMagic};
 
@@ -145,10 +145,7 @@ fn choose_copy<const TRACE: bool, R: ScriptRegistry>(
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let pending = state.archimago.as_ref().expect("pending Archimago ability");
     if !pending.prompt.choices(player).contains(&action) {

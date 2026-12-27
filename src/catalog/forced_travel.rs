@@ -5,7 +5,7 @@ use crate::cards::CardId;
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit, consume_ward};
-use crate::engine::{Action, check_state_based_with, Activation};
+use crate::engine::{Action, PromptReply, check_state_based_with, Activation};
 use crate::movement::forced::{ForcedMovement, Leg, Outcome, Tail};
 use crate::grid::Loc;
 use crate::state::{Artifact, GameState, Phase, PlayerId};
@@ -102,10 +102,7 @@ pub(crate) fn run_queued<const TRACE: bool, R: ScriptRegistry>(
 /// Reply to the open prompt.
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let Prompt { ctx, step } = state.forced_travel.prompt.as_ref().ok_or("no effect choice pending")?.payload();
     AccessPrompt::complete(&mut state.forced_travel.prompt, player, action, "illegal effect choice")?;

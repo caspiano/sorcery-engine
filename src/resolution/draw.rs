@@ -7,7 +7,7 @@ use crate::resolution::declared_draw;
 use crate::ecs::draw_frames::Choice;
 use crate::ecs::prompt::PromptFrame;
 use crate::effects::{CountedDraw, EffectCtx, EffectOp, HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, DeckChoice, check_state_based_with, draw_one};
+use crate::engine::{Action, PromptReply, DeckChoice, check_state_based_with, draw_one};
 use crate::grid::{Loc, Region, adjacent_mask, bit};
 use crate::state::{GameState, Phase, PlayerId};
 
@@ -669,10 +669,7 @@ fn cancel_flow(state: &mut GameState, flow: DrawFlow) {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     if let Some(draw) = state.draw_flow.as_mut() && draw.flow.ordering.is_some() {
         let first = draw.choices()[0] as usize;
@@ -949,14 +946,21 @@ mod tests {
         let mut trace = Vec::new();
         choices::advance_deck(&mut state, 0, &[Draw(1), MayBottom]);
         let draw = Action::DrawChoice { deck: DeckChoice::Spellbook };
-        choices::respond::<true, _>(&mut state, 0, draw, &NoopRegistry, &mut trace).unwrap();
+        choices::respond(&mut state, PromptReply::<true, _> {
+            player: 0, action: draw, registry: &NoopRegistry, trace: &mut trace,
+        }).unwrap();
         assert!(state.minion_turn_choices.prompt.is_none());
-        respond::<true, _>(&mut state, 0, Action::ChooseUnit { unit_id: tapped[0] },
-            &NoopRegistry, &mut trace).unwrap();
+        respond(&mut state, PromptReply::<true, _> {
+            player: 0, action: Action::ChooseUnit { unit_id: tapped[0] }, registry: &NoopRegistry, trace: &mut trace,
+        }).unwrap();
         let decline = Action::ChooseBottom { bottom: false };
-        choices::respond::<true, _>(&mut state, 0, decline, &NoopRegistry, &mut trace).unwrap();
+        choices::respond(&mut state, PromptReply::<true, _> {
+            player: 0, action: decline, registry: &NoopRegistry, trace: &mut trace,
+        }).unwrap();
         assert!(!state.has_pending_response());
-        assert!(choices::respond::<true, _>(&mut state, 0, decline, &NoopRegistry, &mut trace).is_err());
+        assert!(choices::respond(&mut state, PromptReply::<true, _> {
+            player: 0, action: decline, registry: &NoopRegistry, trace: &mut trace,
+        }).is_err());
         assert_eq!(state.players[0].hand.len(), 1);
     }
 
@@ -973,13 +977,9 @@ mod tests {
         assert_eq!(state.players[0].hand.as_slice(), &[card("Bone Spear")]);
         assert!(state.players[1].hand.is_empty());
 
-        respond::<true, _>(
-            &mut state,
-            0,
-            Action::ChooseUnit { unit_id: tapped[0] },
-            &NoopRegistry,
-            &mut trace,
-        )
+        respond(&mut state, PromptReply::<true, _> {
+            player: 0, action: Action::ChooseUnit { unit_id: tapped[0] }, registry: &NoopRegistry, trace: &mut trace,
+        })
         .unwrap();
         assert_eq!(
             state.players[0].hand.as_slice(),

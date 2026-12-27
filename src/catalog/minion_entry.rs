@@ -7,7 +7,7 @@ use crate::cards::{CardId, CardType, Keywords};
 use crate::ecs::geometry;
 use crate::ecs::prompt::PromptFrame;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, DeckChoice, check_state_based_with};
+use crate::engine::{Action, PromptReply, DeckChoice, check_state_based_with};
 use crate::grid::{GRID_H, GRID_W, Loc, Region, adjacent_area, bit, xy_of};
 use crate::movement::MovePath;
 use crate::state::{GameState, Phase, PlayerId, Unit};
@@ -346,10 +346,7 @@ fn summon_protected(state: &mut GameState, ctx: &EffectCtx, minion: CardId, coun
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let prompt = state.minion_entry.prompt.as_mut().ok_or("no choice pending")?;
     prompt.frame.accept(player, &action).map_err(|_| "invalid choice")?;

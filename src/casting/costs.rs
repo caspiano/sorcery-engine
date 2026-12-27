@@ -14,7 +14,7 @@
 use crate::engine::CastDeclaration;
 use crate::cards::CardId;
 use crate::effects::{NoopRegistry, ScriptRegistry, TraceHit};
-use crate::engine::{Action, CastSource, CastTarget, CemeteryCard, CostChoice};
+use crate::engine::{Action, PromptReply, CastSource, CastTarget, CemeteryCard, CostChoice};
 use crate::ecs::prompt::PromptFrame;
 use crate::grid::Loc;
 use crate::state::{GameState, PlayerId, Unit};
@@ -1035,10 +1035,7 @@ fn finish<const TRACE: bool, R: ScriptRegistry>(
 /// Apply a reply to the open declaration.
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let prompt = state.cast_costs.pending.as_mut().ok_or("no cost declaration pending")?;
     if prompt.chooser() != player {

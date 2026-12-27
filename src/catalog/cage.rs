@@ -6,7 +6,7 @@ use crate::ecs::{
     geometry,
 };
 use crate::effects::{HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, FootprintRotation, check_state_based_with};
+use crate::engine::{Action, PromptReply, FootprintRotation, check_state_based_with};
 use crate::grid::Loc;
 use crate::movement::{ForcedMoves, RelocationHooks, protected_from_forced_move};
 use crate::unit_magic::FinalZone;
@@ -185,10 +185,7 @@ impl Capture {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let Action::ChoosePlacement {
         placement: Some(Placement::Unit {

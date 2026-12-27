@@ -9,17 +9,55 @@ mod traps;
 mod trap_effects;
 pub(crate) mod movement;
 
-use crate::cards::CardId;
-use crate::effects::{ArtifactHookFn, HookFn, NativeCast, ScriptRegistry, SiteMovementDamage, SiteMovementHook, TrapAbility, UnitAbility};
+use crate::cards::{CardId, Keywords};
+use crate::state::{GameState, Unit};
+use crate::effects::EffectCtx;
+use crate::effects::{HookFn, NativeCast, ScriptRegistry, SiteMovementDamage, SiteMovementHook, TrapAbility, UnitAbility};
 use crate::generated_cards::CARD_COUNT;
+
+fn can_tap_for_ability(state: &GameState, unit: &Unit) -> bool {
+    !unit.tapped
+        && !unit.is_disabled()
+        && (unit.is_avatar
+            || unit.entered_turn != state.turn
+            || state.unit_keywords(unit).has(Keywords::CHARGE))
+}
+
+fn tap_source(state: &mut GameState, ctx: &EffectCtx) -> bool {
+    let Some(ui) = ctx.source_unit.and_then(|id| state.unit_index(id)) else {
+        return false;
+    };
+    if state.units[ui].tapped {
+        return false;
+    }
+    state.units[ui].tapped = true;
+    true
+}
+
+#[cfg(test)]
+pub(crate) fn test_realm(squares: &[u8]) -> GameState {
+    use crate::cards::card_by_name;
+    use crate::engine::{DeckSpec, create_game_with_first};
+    use crate::state::{Phase, Site};
+
+    let deck = |avatar: &str| DeckSpec {
+        avatar: card_by_name(avatar).unwrap(),
+        collection: Vec::new(),
+        spellbook: Vec::new(),
+        atlas: Vec::new(),
+    };
+    let mut state = create_game_with_first([deck("Avatar of Earth"), deck("Avatar of Air")], 11, 0);
+    state.phase = Phase::Main;
+    state.active_player = 0;
+    let valley = card_by_name("Valley").unwrap();
+    for &sq in squares {
+        state.sites[usize::from(sq)] = Some(Site::played(valley, 0, sq));
+    }
+    state
+}
 
 #[derive(Clone, Copy, Default)]
 pub struct CardHooks {
-    pub genesis: Option<HookFn>,
-    pub deathrite: Option<HookFn>,
-    pub start_of_turn: Option<HookFn>,
-    pub end_of_turn: Option<HookFn>,
-    pub artifact_end_of_every_turn: Option<ArtifactHookFn>,
     pub activate_0: Option<HookFn>,
     pub unit_ability_0: Option<UnitAbility>,
     pub trap: Option<TrapAbility>,
@@ -35,10 +73,7 @@ impl StaticScriptRegistry {
     pub fn build() -> Self {
         let mut table = vec![CardHooks::default(); CARD_COUNT];
         avatars::register(&mut table);
-        minions::register(&mut table);
         artifacts_avatars::register(&mut table);
-        permanents::register(&mut table);
-        units_artifacts::register(&mut table);
         traps::register(&mut table);
         movement::register(&mut table);
         Self { table }
@@ -77,10 +112,6 @@ impl ScriptRegistry for StaticScriptRegistry {
         crate::generated_effects::native_group_cast(card)
     }
     #[inline(always)]
-    fn genesis(&self, card: CardId) -> Option<HookFn> {
-        self.table.get(card.0 as usize).and_then(|h| h.genesis)
-    }
-    #[inline(always)]
     fn native_deathrite(&self, card: CardId) -> Option<crate::effects::NativeDeathrite> {
         card.hook_deathrite().map(crate::effects::NativeDeathrite)
     }
@@ -92,11 +123,7 @@ impl ScriptRegistry for StaticScriptRegistry {
         if card.hook_deathrite().is_some() {
             return Some(minions::deathrite::run);
         }
-        self.table.get(card.0 as usize).and_then(|h| h.deathrite)
-    }
-    #[inline(always)]
-    fn start_of_turn(&self, card: CardId) -> Option<HookFn> {
-        self.table.get(card.0 as usize).and_then(|h| h.start_of_turn)
+        None
     }
     #[inline(always)]
     fn native_end_of_turn(&self, card: CardId) -> Option<crate::effects::NativeEndOfTurn> {
@@ -107,10 +134,7 @@ impl ScriptRegistry for StaticScriptRegistry {
         if card.hook_end_of_turn().is_some() {
             return Some(minions::end_of_turn::run);
         }
-        self.table.get(card.0 as usize).and_then(|h| h.end_of_turn)
-    }
-    fn artifact_end_of_every_turn(&self, card: CardId) -> Option<ArtifactHookFn> {
-        self.table.get(card.0 as usize)?.artifact_end_of_every_turn
+        None
     }
     #[inline(always)]
     fn on_activate(&self, card: CardId, ability_idx: u8) -> Option<HookFn> {

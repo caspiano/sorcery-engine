@@ -238,6 +238,21 @@ impl GameState {
     }
 }
 
+pub(crate) fn visible_casters(state: &GameState, player: PlayerId) -> impl Iterator<Item = u16> + '_ {
+    state
+        .units
+        .iter()
+        .filter(move |unit| unit.controller == player)
+        .map(|unit| unit.id)
+        .chain(
+            state
+                .artifacts
+                .iter()
+                .filter(move |artifact| state.artifact_controller(artifact) == Some(player))
+                .map(|artifact| artifact.id),
+        )
+}
+
 pub(crate) fn private_spells(
     state: &GameState,
     caster: u16,
@@ -527,19 +542,7 @@ pub(crate) fn offer_alternatives<R: ScriptRegistry>(
             _ => offer_permanent(state, player, spell.card, source, spell.imp, out),
         }
     }
-    let visible_casters = state
-        .units
-        .iter()
-        .filter(|unit| unit.controller == player)
-        .map(|unit| unit.id)
-        .chain(
-            state
-                .artifacts
-                .iter()
-                .filter(|artifact| state.artifact_controller(artifact) == Some(player))
-                .map(|artifact| artifact.id),
-        );
-    for id in visible_casters {
+    for id in visible_casters(state, player) {
         for (index, (_, spell)) in private_spells(state, id).enumerate() {
             let source = CastSource::Private(index);
             if spell.card.def().card_type == CardType::Magic {

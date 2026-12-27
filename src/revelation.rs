@@ -1,8 +1,8 @@
 //! Decisions involving revealed physical cards. Only resolution may create a
 //! visibility trigger. Enumerating actions or reading a policy view never does.
 use crate::cards::{CardId, CardType, Keywords};
-use crate::effects::{EffectCtx, ScriptRegistry, TraceHit};
-use crate::engine::Action;
+use crate::effects::{EffectCtx, ScriptRegistry};
+use crate::engine::{Action, PromptReply};
 use crate::grid::{Loc, Region, bit, nearby_mask};
 use crate::casting::permanent::{self as permanent_cast, PrivateSpell};
 use crate::state::{GameState, HandBacks, Phase, PlayerId};
@@ -308,10 +308,7 @@ pub(crate) fn offer<R: ScriptRegistry>(s: &GameState, r: &R, out: &mut Vec<Actio
 }
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     s: &mut GameState,
-    p: u8,
-    a: Action,
-    r: &R,
-    tr: &mut Vec<TraceHit>,
+    PromptReply { player: p, action: a, registry: r, trace: tr }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let mut legal = vec![];
     offer(s, r, &mut legal);
@@ -529,13 +526,9 @@ mod tests {
         let mut s = realm();
         s.players[0].reveal_into_hand(card("The Inquisition"));
         observe(&mut s);
-        respond::<false, _>(
-            &mut s,
-            0,
-            Action::FinishSelection,
-            &NoopRegistry,
-            &mut vec![],
-        )
+        respond(&mut s, PromptReply::<false, _> {
+            player: 0, action: Action::FinishSelection, registry: &NoopRegistry, trace: &mut vec![],
+        })
         .unwrap();
         let mut restored = realm();
         restored.clone_from(&s);

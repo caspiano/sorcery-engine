@@ -3,8 +3,8 @@ use crate::catalog::book_of_blessings::Deferred;
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry::{locations, overlaps_area};
 use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_at};
-use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, check_state_based_with};
+use crate::effects::{EffectCtx, ScriptRegistry, TraceHit};
+use crate::engine::{Action, PromptReply, check_state_based_with};
 use crate::grid::{Loc, bit};
 use crate::state::{Artifact, GameState, Phase, PlayerId, Unit};
 use crate::unit_magic::FinalZone;
@@ -77,15 +77,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    if TRACE {
-        trace.push(TraceHit {
-            card: ctx.source_card,
-            controller: ctx.controller,
-            hook_kind: HookKind::Cast,
-        });
-    }
-    #[cfg(feature = "ecs-replay")]
-    crate::ecs::snapshot::cast_route(ctx.source_card, "Native", "detonate::respond");
+    ctx.trace_native_cast::<TRACE>(trace, "detonate::respond");
     let pending = Detonate { ctx, zone, blessings };
     if state
         .units
@@ -105,10 +97,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let invalid = "illegal Detonate choice";
     let Action::ChooseEntityAt { entity_id, at } = action else {

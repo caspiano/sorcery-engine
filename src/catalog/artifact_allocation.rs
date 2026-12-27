@@ -3,7 +3,7 @@
 use crate::cards::CardId;
 use crate::ecs::{geometry, prompt::PromptFrame};
 use crate::effects::{ScriptRegistry, TraceHit};
-use crate::engine::{Action, check_state_based_with};
+use crate::engine::{Action, PromptReply, check_state_based_with};
 use crate::grid::{Loc, Region};
 use crate::state::{GameState, PlayerId};
 use smallvec::SmallVec;
@@ -176,10 +176,7 @@ impl Allocation {
 
     pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         state: &mut GameState,
-        seat: PlayerId,
-        action: Action,
-        registry: &R,
-        trace: &mut Vec<TraceHit>,
+        PromptReply { player: seat, action, registry, trace }: PromptReply<'_, TRACE, R>,
     ) -> Result<(), &'static str> {
         let slot = &mut state.spell_prompts.artifact_allocation;
         slot.as_mut()

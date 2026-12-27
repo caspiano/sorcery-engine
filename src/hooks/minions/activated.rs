@@ -78,27 +78,7 @@ fn fire_minion(card: crate::cards::CardId) -> bool {
     def.card_type == CardType::Minion && (def.elements.0 & Elements::FIRE != 0 || def.thresholds.fire > 0)
 }
 
-fn can_tap_for_ability(state: &GameState, unit: &Unit) -> bool {
-    !unit.tapped
-        && !unit.is_disabled()
-        && (unit.is_avatar
-            || unit.entered_turn != state.turn
-            || state.unit_keywords(unit).has(Keywords::CHARGE))
-}
-
-fn tap_source(state: &mut GameState, ctx: &EffectCtx) -> bool {
-    let Some(uid) = ctx.source_unit else {
-        return false;
-    };
-    let Some(ui) = state.unit_index(uid) else {
-        return false;
-    };
-    if state.units[ui].tapped {
-        return false;
-    }
-    state.units[ui].tapped = true;
-    true
-}
+use crate::hooks::{can_tap_for_ability, tap_source};
 
 pub(crate) fn run_choices(
     state: &GameState,
@@ -588,22 +568,9 @@ mod tests {
     use super::*;
     use crate::cards::{card_by_name, named};
     use crate::effects::summon_token;
-    use crate::engine::{DeckSpec, create_game_with_first};
-    use crate::state::{Phase, Site};
 
     fn test_state() -> GameState {
-        let deck = |avatar: &str| DeckSpec {
-            collection: Vec::new(),
-            avatar: card_by_name(avatar).unwrap(),
-            spellbook: Vec::new(),
-            atlas: Vec::new(),
-        };
-        let mut state =
-            create_game_with_first([deck("Avatar of Earth"), deck("Avatar of Air")], 11, 0);
-        state.phase = Phase::Main;
-        state.active_player = 0;
-        let valley = card_by_name("Valley").unwrap();
-        state.sites[7] = Some(Site::played(valley, 0, 7));
+        let mut state = crate::hooks::test_realm(&[7]);
         state.players[0].mana_gained = 5;
         state
     }
@@ -612,15 +579,7 @@ mod tests {
     fn pay_mana_gain_temp_power_honours_cost_and_bonus() {
         let mut state = test_state();
         let uid = summon_token(&mut state, named::Skeleton, 0, 7, Region::Surface).unwrap();
-        let ctx = EffectCtx {
-            source_card: named::Skeleton,
-            source_unit: Some(uid),
-            controller: 0,
-            sq: 7,
-            region: Region::Surface,
-            target_unit: None,
-            target_sq: None,
-        };
+        let ctx = EffectCtx::from_unit(&state.live_unit(uid).unwrap());
         let start_mana = state.available_mana(0);
         resolve_for(
             &mut state,
@@ -672,15 +631,7 @@ mod tests {
         state.players[0].hand.push(bolt);
         let src = summon_token(&mut state, named::Skeleton, 0, 7, Region::Surface).unwrap();
         let tgt = summon_token(&mut state, named::Skeleton, 1, 7, Region::Surface).unwrap();
-        let ctx = EffectCtx {
-            source_card: named::Skeleton,
-            source_unit: Some(src),
-            controller: 0,
-            sq: 7,
-            region: Region::Surface,
-            target_unit: None,
-            target_sq: None,
-        };
+        let ctx = EffectCtx::from_unit(&state.live_unit(src).unwrap());
         resolve_for(
             &mut state,
             &ctx,

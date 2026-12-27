@@ -6,7 +6,7 @@ use crate::ecs::{
     relocate::{SwapEnd, SwapMember},
 };
 use crate::effects::{HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, CastTarget, FootprintRotation, SwapTarget, check_state_based_with};
+use crate::engine::{Action, PromptReply, CastTarget, FootprintRotation, SwapTarget, check_state_based_with};
 use crate::grid::{CardinalDirection, Loc, NUM_SQUARES, Region, TerrainMasks, bit};
 use crate::stackvec::StackVec;
 use crate::state::{GameState, PlayerId, UNIT_CAPACITY};
@@ -425,10 +425,7 @@ fn moving_artifact(state: &GameState, end: SwapEnd) -> Option<&crate::state::Art
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let mut pending = state
         .swap_facing

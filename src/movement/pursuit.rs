@@ -1,4 +1,5 @@
 //! Resolve water pursuit before continuing the interrupted basic move.
+use crate::engine::PromptReply;
 use super::{MovePath, location_key, shot::Path, steps_from};
 use crate::{
     ecs::geometry,
@@ -125,10 +126,7 @@ pub(crate) fn offer(s: &GameState, out: &mut Vec<Action>) {
 }
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     s: &mut GameState,
-    p: PlayerId,
-    a: Action,
-    r: &R,
-    tr: &mut Vec<TraceHit>,
+    PromptReply { player: p, action: a, registry: r, trace: tr }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let Action::Pursue { source_id, path } = a else {
         return Err("choose a pursuit route");

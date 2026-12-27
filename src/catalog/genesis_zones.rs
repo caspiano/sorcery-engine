@@ -20,7 +20,7 @@ use crate::cards::{CardId, CardType, Keywords};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, SearchPick, CemeteryCard, PullApartSource, DeckChoice, check_state_based_with, Activation};
+use crate::engine::{Action, PromptReply, SearchPick, CemeteryCard, PullApartSource, DeckChoice, check_state_based_with, Activation};
 use crate::generated_cards::{ANGEL_MINION_TYPE, MINION_TYPES};
 use crate::grid::{Loc, Region, adjacent_area, bit, nearby_mask};
 use crate::casting::minion::{REGIONS, effect_locations};
@@ -122,12 +122,6 @@ impl Effects {
             && !self.hold
             && self.settlers_spent.is_empty()
             && self.angels.is_empty()
-    }
-}
-
-fn record<const TRACE: bool>(trace: &mut Vec<TraceHit>, card: CardId, controller: PlayerId, hook_kind: HookKind) {
-    if TRACE {
-        trace.push(TraceHit { card, controller, hook_kind });
     }
 }
 
@@ -249,7 +243,7 @@ pub(crate) fn play_site<const TRACE: bool, R: ScriptRegistry>(
     if let Some(source_sq) = mirror {
         let source = state.sites[usize::from(source_sq)].expect("offered Mirror Realm source");
         site = crate::sites::play::mirror_copy(card, player, sq, source);
-        record::<TRACE>(trace, site.card, player, HookKind::SiteCopy);
+        TraceHit::record::<TRACE>(trace, site.card, player, HookKind::SiteCopy);
     }
     let shift = rift.map(|direction: RiftDirection| RiftShift::plan(state, sq, direction).expect("offered Rift Valley shift"));
     match hand_idx {
@@ -569,7 +563,7 @@ fn take_found<const TRACE: bool>(
             // Taking the last spell skips the shuffle that normally clears deck knowledge.
             seat.forget_spellbook_order();
             seat.spellbook.remove(index);
-            record::<TRACE>(trace, found.card, player, HookKind::SearchReveal { source: source_card });
+            TraceHit::record::<TRACE>(trace, found.card, player, HookKind::SearchReveal { source: source_card });
         }
         _ => return None,
     }
@@ -695,7 +689,7 @@ pub(crate) fn has_genesis(card: CardId) -> bool {
 
 /// Shared Genesis prelude: trace, kill credit and hold reset. Returns (player, at, source).
 fn begin_genesis<const TRACE: bool>(state: &mut GameState, ctx: &EffectCtx, trace: &mut Vec<TraceHit>) -> (PlayerId, Loc, u16) {
-    record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Genesis);
+    TraceHit::record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Genesis);
     state.kill_credit.record(crate::ecs::credit::Cause::Ability, ctx.source_unit, None);
     state.genesis_zones.hold = false;
     (ctx.controller, Loc { sq: ctx.sq, region: ctx.region }, ctx.source_unit.unwrap_or(0))
@@ -760,10 +754,7 @@ pub(crate) fn cauldron_crones<const TRACE: bool, R: ScriptRegistry>(
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let payload = state.genesis_zones.prompt.as_ref().ok_or("no choice pending")?.payload();
     if let (Prompt::Access { cost, .. }, Action::ChoosePayment { pay: true }) = (payload, action)
@@ -930,9 +921,9 @@ pub(crate) fn reveal_unplayable_settlers<const TRACE: bool>(
     state.units[index].tapped = true;
     state.units[index].interact();
     state.genesis_zones.settlers_spent.push(source_id);
-    record::<TRACE>(trace, unit.card, player, HookKind::Activate);
+    TraceHit::record::<TRACE>(trace, unit.card, player, HookKind::Activate);
     let revealed = state.players[usize::from(player)].reveal_atlas_top();
-    record::<TRACE>(trace, revealed, player, HookKind::AtlasReveal);
+    TraceHit::record::<TRACE>(trace, revealed, player, HookKind::AtlasReveal);
     Ok(())
 }
 
@@ -986,7 +977,7 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
     };
     state.units[index].tapped = true;
     state.units[index].interact();
-    record::<TRACE>(trace, search.map_or(unit.card, |(definition, _)| definition), player, HookKind::Activate);
+    TraceHit::record::<TRACE>(trace, search.map_or(unit.card, |(definition, _)| definition), player, HookKind::Activate);
     state.kill_credit.record(crate::ecs::credit::Cause::Ability, Some(source_id), None);
     if let Some((source_card, rule)) = search {
         let at = Loc { sq: unit.sq, region: unit.region };
@@ -997,7 +988,7 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
     let Activation::PlayAtlas { sq, copy_from } = ability else { unreachable!("offered atlas placement") };
     state.genesis_zones.settlers_spent.push(source_id);
     let revealed = state.players[usize::from(player)].reveal_atlas_top();
-    record::<TRACE>(trace, revealed, player, HookKind::AtlasReveal);
+    TraceHit::record::<TRACE>(trace, revealed, player, HookKind::AtlasReveal);
     state.site_follow_up = Some(SiteFollowUp::SettlersEntry { unit: source_id, sq });
     let play = match copy_from {
         Some(source_sq) => Action::PlaySiteCopy { hand_idx: None, sq, source_sq },

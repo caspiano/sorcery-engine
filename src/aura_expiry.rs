@@ -6,7 +6,7 @@ use crate::ecs::{
     geometry::{self, Footprint},
 };
 use crate::effects::{ScriptRegistry, TraceHit};
-use crate::engine::Action;
+use crate::engine::{Action, PromptReply};
 use crate::grid::{Loc, Region, bit};
 use crate::ongoing::{Area, Selector};
 use crate::state::{Aura, GameState, PlayerId};
@@ -226,10 +226,7 @@ impl Landing {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let choice = state
         .aura_expiry

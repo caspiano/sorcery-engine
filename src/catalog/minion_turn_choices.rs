@@ -5,7 +5,7 @@ use crate::cards::{CardId, CardType, Keywords};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, DeckChoice, check_state_based_with, CemeteryCard, Activation, SearchPick};
+use crate::engine::{Action, PromptReply, DeckChoice, check_state_based_with, CemeteryCard, Activation, SearchPick};
 use crate::grid::{Loc, Region, nearby_mask};
 use crate::state::{GameState, PlayerId, Site, Unit};
 use crate::summon::{Arrival, EntryBatch};
@@ -286,10 +286,6 @@ impl AccessPayload for Prompt {
     }
 }
 
-fn live(state: &GameState, id: u16) -> Option<Unit> {
-    state.unit_index(id).map(|index| state.units[index]).filter(|unit| unit.is_alive())
-}
-
 fn units_near(state: &GameState, source: &Unit, nearby: bool) -> impl Iterator<Item = Unit> {
     let source = *source;
     let units: SmallVec<[Unit; 8]> = state
@@ -304,7 +300,7 @@ fn units_near(state: &GameState, source: &Unit, nearby: bool) -> impl Iterator<I
 }
 
 fn unit_candidates(state: &GameState, rule: &Choice, player: PlayerId, source: u16) -> SmallVec<[u16; 8]> {
-    let Some(source) = live(state, source) else {
+    let Some(source) = state.live_unit(source) else {
         return SmallVec::new();
     };
     units_near(state, &source, rule.reach == Reach::Nearby)
@@ -324,24 +320,12 @@ fn unit_candidates(state: &GameState, rule: &Choice, player: PlayerId, source: u
 
 /// Warded sites nearby a Heretics of Seth.
 fn warded_sites(state: &GameState, source: u16) -> SmallVec<[u8; 9]> {
-    let Some(source) = live(state, source) else {
+    let Some(source) = state.live_unit(source) else {
         return SmallVec::new();
     };
     geometry::squares(nearby_mask(source.sq, state.edges_connected()))
         .filter(|&sq| state.sites[usize::from(sq)].is_some_and(|site| site.ward && !site.is_rubble))
         .collect()
-}
-
-fn ctx_of(unit: &Unit) -> EffectCtx {
-    EffectCtx {
-        source_card: unit.card,
-        source_unit: Some(unit.id),
-        controller: unit.controller,
-        sq: unit.sq,
-        region: unit.region,
-        target_unit: None,
-        target_sq: None,
-    }
 }
 
 fn resolve_unit(state: &mut GameState, rule: &'static Choice, player: PlayerId, source: u16, target: u16) {
@@ -353,14 +337,14 @@ fn resolve_unit(state: &mut GameState, rule: &'static Choice, player: PlayerId, 
     match rule.outcome {
         Outcome::Untap => crate::effects::untap_unit(state, target),
         Outcome::Damage(amount) => {
-            let Some(actor) = live(state, source) else { return };
-            let mut ctx = ctx_of(&actor);
+            let Some(actor) = state.live_unit(source) else { return };
+            let mut ctx = EffectCtx::from_unit(&actor);
             ctx.controller = player;
             crate::effects::deal_damage_from_effect(state, &ctx, [(target, i16::from(amount))]);
         }
         Outcome::TapAndPull => {
             state.units[index].tapped = true;
-            if let Some(demon) = live(state, source)
+            if let Some(demon) = state.live_unit(source)
                 && !geometry::units_share_location(state, &demon, &target_unit)
             {
                 crate::effects::step_toward_sq(state, player, target, demon.sq);
@@ -406,12 +390,6 @@ fn summon_locust_copy(state: &mut GameState, player: PlayerId, card: CardId, des
     }
 }
 
-fn record<const TRACE: bool>(trace: &mut Vec<TraceHit>, card: CardId, controller: PlayerId, hook_kind: HookKind) {
-    if TRACE {
-        trace.push(TraceHit { card, controller, hook_kind });
-    }
-}
-
 fn open(state: &mut GameState, prompt: Prompt) {
     state.minion_turn_choices.prompt = Some(AccessPrompt::new(state, prompt));
 }
@@ -436,7 +414,7 @@ pub(crate) fn resolve_genesis<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) -> bool {
     let player = ctx.controller;
-    record::<TRACE>(trace, ctx.source_card, player, HookKind::Genesis);
+    TraceHit::record::<TRACE>(trace, ctx.source_card, player, HookKind::Genesis);
     match ctx.source_card.genesis_program() {
         Some(Program::Select(rule)) => {
             state.kill_credit.record(crate::ecs::credit::Cause::Ability, ctx.source_unit, None);
@@ -460,7 +438,7 @@ pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
     if ctx.source_card.turn_choice_rule() != Some(TurnChoiceRule::GenesisDrawPrivateSpell) {
         return false;
     }
-    record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Genesis);
+    TraceHit::record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Genesis);
     if let Some(id) = ctx.source_unit {
         crate::resolution::draw::private::<TRACE>(state, ctx.controller, id, 1, trace);
     }
@@ -490,10 +468,10 @@ pub(crate) fn end_of_turn<const TRACE: bool, R: ScriptRegistry>(
         return true;
     }
     let Some(effect @ (TurnChoiceRule::EndTurnFreezeHere | TurnChoiceRule::EndTurnEatOrShoot | TurnChoiceRule::EndTurnCopyNearby)) = ctx.source_card.turn_choice_rule() else { return false };
-    let Some(source) = ctx.source_unit.and_then(|id| live(state, id)) else {
+    let Some(source) = ctx.source_unit.and_then(|id| state.live_unit(id)) else {
         return true;
     };
-    record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::EndOfTurn);
+    TraceHit::record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::EndOfTurn);
     match effect {
         TurnChoiceRule::EndTurnFreezeHere => freeze(state, &source),
         TurnChoiceRule::EndTurnEatOrShoot => {
@@ -551,13 +529,12 @@ fn freeze(state: &mut GameState, legion: &Unit) {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
-    let payload = state.minion_turn_choices.prompt.as_ref().ok_or("no minion choice pending")?.payload();
-    AccessPrompt::complete(&mut state.minion_turn_choices.prompt, player, action, "invalid minion choice")?;
+    let payload = AccessPrompt::take_reply(
+        &mut state.minion_turn_choices.prompt, player, action,
+        "no minion choice pending", "invalid minion choice",
+    )?;
     match (payload, action) {
         (Prompt::Unit { rule, player, source }, Action::ChooseEntity { entity_id: Some(target) }) => {
             if unit_candidates(state, rule, player, source).contains(&target) {
@@ -750,7 +727,7 @@ pub(crate) fn activate_ability<const TRACE: bool>(
     }
     state.minion_turn_choices.movers_used.push(source_id);
     state.units[index].interact();
-    record::<TRACE>(trace, mover.card, player, HookKind::Activate);
+    TraceHit::record::<TRACE>(trace, mover.card, player, HookKind::Activate);
     let first = state.sites[usize::from(a)].expect("validated site");
     let second = state.sites[usize::from(b)].expect("validated site");
     crate::movement::site::swap_sites::<TRACE>(state, first, second, player, trace);

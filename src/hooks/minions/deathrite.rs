@@ -326,37 +326,20 @@ pub(crate) fn run_with<const TRACE: bool, R: ScriptRegistry>(
     }
 }
 
-pub(super) const HOOKS: &[(&str, crate::hooks::HookFn)] = &[];
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::{card_by_name, named};
+    use crate::cards::named;
     use crate::effects::summon_token;
-    use crate::engine::{DeckSpec, create_game_with_first};
-    use crate::state::Phase;
 
     use crate::grid::Region;
-    use crate::state::Site;
 
     fn apply_rule(state: &mut GameState, ctx: &EffectCtx, rule: HookDeathrite) {
         run_with::<false, _>(state, ctx, rule, &*crate::RULES, &mut Vec::new());
     }
 
     fn test_state() -> GameState {
-        let deck = |avatar: &str| DeckSpec {
-            collection: Vec::new(),
-            avatar: card_by_name(avatar).unwrap(),
-            spellbook: Vec::new(),
-            atlas: Vec::new(),
-        };
-        let mut state =
-            create_game_with_first([deck("Avatar of Earth"), deck("Avatar of Air")], 11, 0);
-        state.phase = Phase::Main;
-        state.active_player = 0;
-        let valley = card_by_name("Valley").unwrap();
-        state.sites[7] = Some(Site::played(valley, 0, 7));
-        state
+        crate::hooks::test_realm(&[7])
     }
 
     #[test]
@@ -364,15 +347,7 @@ mod tests {
         let mut state = test_state();
         let src = summon_token(&mut state, named::Skeleton, 0, 7, Region::Surface).unwrap();
         let other = summon_token(&mut state, named::Skeleton, 1, 7, Region::Surface).unwrap();
-        let ctx = EffectCtx {
-            source_card: named::Skeleton,
-            source_unit: Some(src),
-            controller: 0,
-            sq: 7,
-            region: Region::Surface,
-            target_unit: None,
-            target_sq: None,
-        };
+        let ctx = EffectCtx::from_unit(&state.live_unit(src).unwrap());
         apply_rule(
             &mut state,
             &ctx,

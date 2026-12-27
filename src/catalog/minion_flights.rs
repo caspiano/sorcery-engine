@@ -4,12 +4,13 @@
 //! locations and `MoveByPath` for tied routes. Movement runs through `forced_movement`, and the
 //! card's follow-up (Ward, a strike, the next step) is the `AfterMove` tail.
 
+use super::minion_genesis::genesis_source;
 use crate::cards::{CardId, CardType};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
 use crate::generated_rule_permissions::{EncounterGenesis::*, EndMovement::*, UnitAction::*, UnitResponse::*};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, check_state_based_with, CemeteryCard, Activation};
+use crate::engine::{Action, PromptReply, check_state_based_with, CemeteryCard, Activation};
 use crate::movement::forced::{ForcedMovement, Leg, Tail, shortest_routes};
 use crate::generated_cards::{DEMON_MINION_TYPE, SPIRIT_MINION_TYPE};
 use crate::grid::{CardinalDirection, Loc, Region, bit, nearby_mask};
@@ -157,22 +158,12 @@ impl AccessPayload for Prompt {
     }
 }
 
-fn live(state: &GameState, id: u16) -> Option<Unit> {
-    state.unit_index(id).map(|index| state.units[index]).filter(|unit| unit.is_alive())
-}
-
 fn here(unit: &Unit) -> Loc {
     Loc { sq: unit.sq, region: unit.region }
 }
 
 fn unit_at(state: &GameState, id: u16) -> Option<Loc> {
-    live(state, id).map(|unit| here(&unit))
-}
-
-fn record<const TRACE: bool>(trace: &mut Vec<TraceHit>, card: CardId, controller: PlayerId, hook_kind: HookKind) {
-    if TRACE {
-        trace.push(TraceHit { card, controller, hook_kind });
-    }
+    state.live_unit(id).map(|unit| here(&unit))
 }
 
 fn open(state: &mut GameState, prompt: Prompt) {
@@ -186,7 +177,7 @@ fn exorcist_targets(state: &GameState, source: u16,definition:CardId) -> SmallVe
     let mut out = SmallVec::new();
     let Some(Banish {demons,spirits,auras,diagonal})=definition.encounter_genesis() else {return out};
     let types = if demons {DEMON_MINION_TYPE} else {0} | if spirits {SPIRIT_MINION_TYPE} else {0};
-    let Some(exorcist) = live(state, source) else { return out };
+    let Some(exorcist) = state.live_unit(source) else { return out };
     let wrap = state.edges_connected();
     for unit in &state.units {
         if unit.id != source
@@ -236,7 +227,7 @@ fn enemy_minions_at(state: &GameState, player: PlayerId, at: Loc) -> SmallVec<[u
 /// Nearby locations in the Imp's region that hold at least two enemy minions.
 fn imp_locations(state: &GameState, source: u16,diagonal:bool) -> SmallVec<[Loc; 8]> {
     let mut out = SmallVec::new();
-    let Some(imp) = live(state, source) else { return out };
+    let Some(imp) = state.live_unit(source) else { return out };
     let origin = here(&imp);
     let area = if diagonal {nearby_mask(imp.sq, state.edges_connected())} else {crate::grid::adjacent_area(imp.sq,state.edges_connected())};
     for sq in geometry::squares(area) {
@@ -289,7 +280,7 @@ fn fight<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    let (Some(attacker), Some(target)) = (live(state, first), live(state, second)) else { return };
+    let (Some(attacker), Some(target)) = (state.live_unit(first), state.live_unit(second)) else { return };
     let at = geometry::locations(state, &target).next().unwrap_or(here(&target));
     crate::combat::spell_fight::<TRACE, R>(state, attacker, target.id, at, registry, trace);
 }
@@ -298,7 +289,7 @@ use crate::generated_rule_permissions::resolution::{Contact, ContactEffect, Part
 use crate::ecs::attachment::UnitTransport;
 
 fn contact_targets(state: &GameState, player: PlayerId, source: u16, rule: &Contact) -> SmallVec<[u16; 8]> {
-    let Some(actor) = live(state, source) else { return SmallVec::new() };
+    let Some(actor) = state.live_unit(source) else { return SmallVec::new() };
     state.units.iter().filter(|unit| {
         if unit.id == source || unit.is_avatar || !unit.is_alive() { return false }
         let together = geometry::units_share_location(state, &actor, unit);
@@ -318,7 +309,7 @@ fn contact_targets(state: &GameState, player: PlayerId, source: u16, rule: &Cont
 }
 
 fn on_contact(state: &mut GameState, source: u16, target: u16, effect: ContactEffect) {
-    let (Some(actor), Some(unit)) = (live(state, source), live(state, target)) else { return };
+    let (Some(actor), Some(unit)) = (state.live_unit(source), state.live_unit(target)) else { return };
     if !geometry::units_share_location(state, &actor, &unit) { return }
     match effect {
         ContactEffect::GiveWard => crate::effects::grant_ward(state, target),
@@ -336,7 +327,7 @@ fn meet<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState, player: PlayerId, source: u16, target: u16, rule: &'static Contact,
     registry: &R, trace: &mut Vec<TraceHit>,
 ) {
-    let (Some(actor), Some(index)) = (live(state, source), state.unit_index(target)) else { return };
+    let (Some(actor), Some(index)) = (state.live_unit(source), state.unit_index(target)) else { return };
     let unit = state.units[index];
     if !unit.is_alive() || rule.select.ward_blocks(player, &mut state.units[index]) {
         return;
@@ -386,7 +377,7 @@ fn forward(player: PlayerId) -> CardinalDirection {
 
 /// Other units at Hotwheel's location.
 fn hotwheel_victims(state: &GameState, source: u16) -> SmallVec<[u16; 8]> {
-    let Some(wheel) = live(state, source) else { return SmallVec::new() };
+    let Some(wheel) = state.live_unit(source) else { return SmallVec::new() };
     state
         .units
         .iter()
@@ -406,7 +397,7 @@ fn roll<const TRACE: bool, R: ScriptRegistry>(
     if left == 0 || state.phase == Phase::Over {
         return;
     }
-    let Some(wheel) = live(state, source) else { return };
+    let Some(wheel) = state.live_unit(source) else { return };
     let Some(next) = forward(wheel.controller).adjacent(wheel.sq, state.edges_connected()) else { return };
     let step = Loc { sq: next, region: wheel.region };
     if let Some(leg) = Leg::along(state, source, &[step]) {
@@ -423,7 +414,7 @@ fn strike_then_roll<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    let Some(wheel) = live(state, source) else { return };
+    let Some(wheel) = state.live_unit(source) else { return };
     match hotwheel_victims(state, source).as_slice() {
         [] => roll::<TRACE, R>(state, source, left - 1, registry, trace),
         [only] => {
@@ -436,7 +427,7 @@ fn strike_then_roll<const TRACE: bool, R: ScriptRegistry>(
 }
 
 fn strike(state: &mut GameState, source: u16, target: u16) {
-    if state.unit_index(source).is_some() && live(state, target).is_some() {
+    if state.unit_index(source).is_some() && state.live_unit(target).is_some() {
         crate::engine::strike_unit(state, source, target);
     }
 }
@@ -543,7 +534,7 @@ fn volley_next<const TRACE: bool>(state: &mut GameState, _trace: &mut Vec<TraceH
         }
     }
     let Some(volley) = state.minion_flights.eye.take() else { return };
-    let Some(balor) = live(state, volley.source) else { return };
+    let Some(balor) = state.live_unit(volley.source) else { return };
     let ctx = EffectCtx {
         source_card: balor.card,
         source_unit: Some(balor.id),
@@ -590,7 +581,7 @@ fn snatchable(state: &GameState, source: u16, loose_only:bool) -> SmallVec<[u16;
 }
 
 fn snatch(state: &mut GameState, source: u16, artifact: u16) {
-    let (Some(lord), Some(slot)) = (live(state, source), state.artifacts.iter().position(|a| a.id == artifact)) else {
+    let (Some(lord), Some(slot)) = (state.live_unit(source), state.artifacts.iter().position(|a| a.id == artifact)) else {
         return;
     };
     let held = &mut state.artifacts[slot];
@@ -653,10 +644,10 @@ pub(crate) fn end_of_turn<const TRACE: bool, R: ScriptRegistry>(
     if !has_end_trigger(ctx.source_card) {
         return false;
     }
-    let Some(source) = ctx.source_unit.filter(|&id| live(state, id).is_some()) else { return true };
-    record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::EndOfTurn);
+    let Some(source) = ctx.source_unit.filter(|&id| state.live_unit(id).is_some()) else { return true };
+    TraceHit::record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::EndOfTurn);
     if let Some(MayCrossTopBottom {gain_stealth}) = ctx.source_card.end_movement() {
-        let aino = live(state, source).expect("live source");
+        let aino = state.live_unit(source).expect("live source");
         if let Some(dest) = edge_step(state, &aino) {
             open(state, Prompt::EdgeStep { player: ctx.controller, source, dest, gain_stealth });
         }
@@ -701,7 +692,7 @@ fn haunt_cards(
 /// A Ghost Ship entering a site from the void may summon a Spirit from any cemetery there.
 /// Returns true when a choice is now pending.
 pub(crate) fn on_minion_entered_site(state: &mut GameState, id: u16, from: Option<Loc>, to: Loc) -> bool {
-    let Some(unit) = live(state, id) else { return false };
+    let Some(unit) = state.live_unit(id) else { return false };
     let Some(FromVoidMaySummonSpirit {either_cemetery})=unit.card.unit_response() else {return false};
     if unit.silenced
         || unit.is_disabled()
@@ -774,7 +765,7 @@ pub(crate) fn on_mana_reset(state: &mut GameState, player: PlayerId) {
 
 /// The Lord struck an undefended site: it is destroyed along with every other minion there.
 pub(crate) fn after_site_strike<const TRACE: bool>(state: &mut GameState, attacker: u16, sq: u8, trace: &mut Vec<TraceHit>) {
-    let Some(lord) = live(state, attacker)
+    let Some(lord) = state.live_unit(attacker)
         .filter(|unit| !unit.silenced && !unit.is_disabled())
     else {
         return;
@@ -858,7 +849,7 @@ pub(crate) fn activate_ability<const TRACE: bool>(
     if !legal {
         return Err("illegal ability");
     }
-    record::<TRACE>(trace, source.card, player, HookKind::Activate);
+    TraceHit::record::<TRACE>(trace, source.card, player, HookKind::Activate);
     state.kill_credit.record(crate::ecs::credit::Cause::Ability, Some(source_id), None);
     if ability == Activation::BreakStealth {
         // Losing the Stealth mark is the cost, and the activation interacts with the realm.
@@ -918,7 +909,7 @@ fn break_everything_here<const TRACE: bool>(state: &mut GameState, player: Playe
 
 /// Far East Assassin: the thrown artifact lands uncarried at the target and hurts it for its mana cost.
 fn throw_artifact(state: &mut GameState, player: PlayerId, source: &Unit, slot: usize, target: u16) {
-    let (Some(artifact), Some(victim)) = (state.artifacts.get(slot).copied(), live(state, target)) else { return };
+    let (Some(artifact), Some(victim)) = (state.artifacts.get(slot).copied(), state.live_unit(target)) else { return };
     let cost = i16::try_from(artifact.card.def().cost.unwrap_or(0)).unwrap_or(0);
     let held = &mut state.artifacts[slot];
     held.carried_by = None;
@@ -972,13 +963,6 @@ impl AfterMove {
 
 // --- Genesis ---
 
-/// Shared genesis prelude: trace, kill credit, and the live source unit if any.
-fn genesis_source<const TRACE: bool>(state: &mut GameState, ctx: &EffectCtx, trace: &mut Vec<TraceHit>) -> Option<u16> {
-    record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Genesis);
-    state.kill_credit.record(crate::ecs::credit::Cause::Ability, ctx.source_unit, None);
-    ctx.source_unit
-}
-
 pub(crate) fn encounter_genesis<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState, ctx: &EffectCtx, registry: &R, trace: &mut Vec<TraceHit>,
 ) -> bool {
@@ -1031,10 +1015,7 @@ pub(crate) fn cancel(state: &mut GameState) {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let payload = state.minion_flights.prompt.as_ref().ok_or("no minion choice pending")?.payload();
     if let (Prompt::Haunt { player: actor, at, either_cemetery }, Action::ChooseCemeteryCard { card: Some(card) }) = (payload, action)
@@ -1135,7 +1116,7 @@ fn a_visible_neighbor_can_receive_a_ward_after_a_pull_instead_of_a_cocoon() {
     assert_eq!(state.units[i].sq, 7);
     assert!(!state.units[i].ward);
     meet::<false, _>(&mut state, 0, source, target, &RULE, &crate::effects::NoopRegistry, &mut vec![]);
-    let unit = live(&state, target).unwrap();
+    let unit = state.live_unit(target).unwrap();
     assert_eq!(unit.sq, 6);
     assert!(unit.ward && !unit.is_disabled());
 }

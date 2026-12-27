@@ -2,7 +2,7 @@ use crate::cards::{CardId, CardType, Element, Keywords};
 use crate::generated_rule_permissions::{SitePlacement,SiteArrival,AtlasSpell,SiteStack,AtlasPlay};
 use crate::ecs::prompt::PromptFrame;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit, TrapAbility, TrapEffect};
-use crate::engine::{Action, Activation, PullApartSource, check_state_based_with, fire_genesis, Placement};
+use crate::engine::{Action, PromptReply, Activation, PullApartSource, check_state_based_with, fire_genesis, Placement};
 use crate::grid::{
     ALL_SQUARES_MASK, GRID_H, GRID_W, Loc, Region, adjacent_area, adjacent_mask, bit, nearby_mask, sq_of,
 };
@@ -137,10 +137,7 @@ impl OverflowChoice {
 
     pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         state: &mut GameState,
-        player: PlayerId,
-        action: Action,
-        registry: &R,
-        trace: &mut Vec<TraceHit>,
+        PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
     ) -> Result<(), &'static str> {
         let Action::ChoosePlacement { placement } = action else {
             return Err("choose a water site or decline");

@@ -4,7 +4,7 @@ use crate::damage::prevention::DamageBatch;
 use crate::ecs::driver::Driver;
 use crate::ecs::frame::FrameId;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, CardinalDirection, check_state_based_with, DamageOrigin};
+use crate::engine::{Action, PromptReply, CardinalDirection, check_state_based_with, DamageOrigin};
 use crate::grid::{GRID_H, GRID_W, Loc, Region, bit};
 use crate::movement::{MovePath, steps_from, walk};
 use crate::stackvec::StackVec;
@@ -761,10 +761,7 @@ impl ProjectileFlow {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let spell = state
         .projectile

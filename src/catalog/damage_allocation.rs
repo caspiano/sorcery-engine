@@ -17,7 +17,7 @@ use crate::cards::{CardId, CardType};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TargetSpec, TraceHit, consume_ward};
-use crate::engine::{Action, DeckChoice, WardBearer, check_state_based_with, CemeteryCard};
+use crate::engine::{Action, PromptReply, DeckChoice, WardBearer, check_state_based_with, CemeteryCard};
 use crate::movement::forced::{ForcedMovement, Leg, Tail};
 use crate::generated_cards::{MINION_TYPES, MONSTER_MINION_TYPE, UNDEAD_MINION_TYPE};
 use crate::grid::{
@@ -272,13 +272,7 @@ pub(crate) fn begin<const TRACE: bool>(
     trace: &mut Vec<TraceHit>,
 ) {
     let card = ctx.source_card;
-    if TRACE {
-        trace.push(TraceHit { card, controller: ctx.controller, hook_kind: HookKind::Cast });
-    }
-    #[cfg(feature = "ecs-replay")]
-    if state.phase != Phase::Over {
-        crate::ecs::snapshot::cast_route(card, "Native", card.def().name);
-    }
+    ctx.begin_cast::<TRACE>(state, trace);
     state.damage_allocation.physical = (!copied).then_some((card, owner));
     state.damage_allocation.picks.clear();
     state.kill_credit.record(crate::ecs::credit::Cause::Magic, ctx.source_unit, None);
@@ -383,10 +377,7 @@ pub(crate) fn cancel(state: &mut GameState) {
 /// Apply a reply to the open prompt.
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let Prompt { ctx, step } = state.damage_allocation.prompt.as_ref().ok_or("no effect choice pending")?.payload();
     let mut legal = false;

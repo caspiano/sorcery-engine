@@ -7,7 +7,7 @@ use crate::ecs::lifecycle::DispelPlan;
 use crate::effects::{
     EffectCtx, EffectOp, HookKind, ScriptRegistry, TargetSpec, TraceHit,
 };
-use crate::engine::{Action, CastTarget, DisplaceTarget, SwapTarget, check_state_based_with, resolve_magic};
+use crate::engine::{Action, PromptReply, CastTarget, DisplaceTarget, SwapTarget, check_state_based_with, resolve_magic};
 use crate::generated_effects::{CARD_IR, casts_from_cemetery, declares_x};
 use crate::grid::{Loc, Region};
 use crate::movement::{MovePath, Walk, steps_from};
@@ -194,10 +194,7 @@ impl AccessPayload for Overpower {
 impl Overpower {
     pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         state: &mut GameState,
-        player: PlayerId,
-        action: Action,
-        registry: &R,
-        trace: &mut Vec<TraceHit>,
+        PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
     ) -> Result<(), &'static str> {
         let Action::ChooseUnit { unit_id } = action else {
             return Err("choose an ally for Overpower");

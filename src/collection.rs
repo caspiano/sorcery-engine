@@ -7,7 +7,7 @@ use crate::cards::{CardId, Keywords};
 use crate::effects::{
     EffectCtx, HookKind, ScriptRegistry, TraceHit,
 };
-use crate::engine::{Action, CastSource, CastTarget, MinionCost, SiteTarget};
+use crate::engine::{Action, PromptReply, CastSource, CastTarget, MinionCost, SiteTarget};
 use crate::grid::{Loc, Region, bit};
 use crate::summon::{EntryBatch, MinionEntry, order_banishes};
 use crate::state::{Artifact, GameFormat, GameState, Phase, PlayerId, Site, Unit};
@@ -288,10 +288,7 @@ fn open(state: &mut GameState, prompt: CollectionPrompt) {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let pending = state.collection_prompt.as_ref().expect("pending collection choice");
     let prompt = pending.payload();

@@ -129,7 +129,7 @@ fn untargeted_relative_selection_and_strike_guard_are_independent() {
 fn group_filters_change_both_cast_locations_and_resolution() {
     let (mut state, mut run) = fixture();
     let actor = state.players[0].avatar_unit_id;
-    let caster = live(&state, actor).unwrap();
+    let caster = state.live_unit(actor).unwrap();
     for (audience, sq, id) in [(Audience::Allies, 0, actor), (Audience::Enemies, 1, state.players[1].avatar_unit_id)] {
         for spec in [TargetSpec::GroupLocation(audience), TargetSpec::PushLocation(audience)] {
             let mut offers = vec![];

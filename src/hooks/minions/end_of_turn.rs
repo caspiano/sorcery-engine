@@ -198,26 +198,11 @@ impl EndTurnScope {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::{card_by_name, named};
+    use crate::cards::named;
     use crate::effects::summon_token;
-    use crate::engine::{DeckSpec, create_game_with_first};
-    use crate::state::{Phase, Site};
 
     fn test_state() -> GameState {
-        let deck = |avatar: &str| DeckSpec {
-            collection: Vec::new(),
-            avatar: card_by_name(avatar).unwrap(),
-            spellbook: Vec::new(),
-            atlas: Vec::new(),
-        };
-        let mut state =
-            create_game_with_first([deck("Avatar of Earth"), deck("Avatar of Air")], 11, 0);
-        state.phase = Phase::Main;
-        state.active_player = 0;
-        let valley = card_by_name("Valley").unwrap();
-        state.sites[7] = Some(Site::played(valley, 0, 7));
-        state.sites[8] = Some(Site::played(valley, 0, 8));
-        state
+        crate::hooks::test_realm(&[7, 8])
     }
 
     #[test]
@@ -227,15 +212,7 @@ mod tests {
         let adj = summon_token(&mut state, named::Skeleton, 0, 8, Region::Surface).unwrap();
         let adj_idx = state.unit_index(adj).unwrap();
         state.units[adj_idx].tapped = true;
-        let ctx = EffectCtx {
-            source_card: named::Skeleton,
-            source_unit: Some(src),
-            controller: 0,
-            sq: 7,
-            region: Region::Surface,
-            target_unit: None,
-            target_sq: None,
-        };
+        let ctx = EffectCtx::from_unit(&state.live_unit(src).unwrap());
         HookEndOfTurn::UntapOtherAlly {
             scope: EndTurnScope::Here,
         }
@@ -252,15 +229,7 @@ mod tests {
     fn kill_self_destroys_source_unit() {
         let mut state = test_state();
         let src = summon_token(&mut state, named::Skeleton, 0, 7, Region::Surface).unwrap();
-        let ctx = EffectCtx {
-            source_card: named::Skeleton,
-            source_unit: Some(src),
-            controller: 0,
-            sq: 7,
-            region: Region::Surface,
-            target_unit: None,
-            target_sq: None,
-        };
+        let ctx = EffectCtx::from_unit(&state.live_unit(src).unwrap());
         HookEndOfTurn::KillSelf.start::<false, _>(&mut state, &ctx, &NoopRegistry, &mut Vec::new());
         assert!(
             state.units[state.unit_index(src).unwrap()]

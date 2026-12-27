@@ -1,6 +1,6 @@
 use crate::cards::{CardId, CardType, Rarity};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, check_state_based_with};
+use crate::engine::{Action, PromptReply, check_state_based_with};
 use crate::generated_cards::CARDS;
 use crate::ongoing::{minions, tribes::{Beast, Mortal}};
 use crate::state::{GameState, PlayerId};
@@ -151,29 +151,7 @@ pub(crate) fn start_assorted_animals<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    if TRACE {
-        trace.push(TraceHit {
-            card: ctx.source_card,
-            controller: ctx.controller,
-            hook_kind: HookKind::Cast,
-        });
-    }
-    let search = Filtered {
-        player: ctx.controller,
-        source: ctx.source_card,
-        filter: Filter::AssortedAnimals { remaining: x },
-        spell,
-        entry: None,
-        chosen: Vec::new(),
-    };
-    let choices: Vec<_> = assorted_choices(searchable(state, search.player), x, &search.chosen).collect();
-    if choices.first().is_some_and(Option::is_some) {
-        state.pending_search = Some(Box::new(crate::ecs::program::SearchDecision::filtered(
-            state, search, choices,
-        )));
-    } else {
-        search.finish::<TRACE, R>(state, None, registry, trace);
-    }
+    start::<TRACE, R>(state, ctx, Filter::AssortedAnimals { remaining: x }, spell, registry, trace);
 }
 
 pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
@@ -184,17 +162,8 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    if TRACE {
-        trace.push(TraceHit {
-            card: ctx.source_card,
-            controller: ctx.controller,
-            hook_kind: if spell.is_some() {
-                HookKind::Cast
-            } else {
-                HookKind::Genesis
-            },
-        });
-    }
+    let cast = spell.is_some() || matches!(filter, Filter::AssortedAnimals { .. });
+    TraceHit::record::<TRACE>(trace, ctx.source_card, ctx.controller, if cast { HookKind::Cast } else { HookKind::Genesis });
     let search = Filtered {
         player: ctx.controller,
         source: ctx.source_card,
@@ -203,7 +172,11 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
         entry: None,
         chosen: Vec::new(),
     };
-    let choices: Vec<_> = eligible(searchable(state, search.player), filter).collect();
+    let deck = searchable(state, search.player);
+    let choices: Vec<_> = match filter {
+        Filter::AssortedAnimals { remaining } => assorted_choices(deck, remaining, &search.chosen).collect(),
+        _ => eligible(deck, filter).collect(),
+    };
     if choices.first().is_some_and(Option::is_some) {
         state.pending_search = Some(Box::new(crate::ecs::program::SearchDecision::filtered(
             state, search, choices,
@@ -297,10 +270,7 @@ pub(crate) fn actions(state: &GameState, player: PlayerId, out: &mut Vec<Action>
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let prompt = state.pending_search.as_ref().expect("pending search");
     if prompt.chooser() != player {

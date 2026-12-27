@@ -1,6 +1,7 @@
 //! Deck looks and searches, hand and cemetery
 //! effects, Scorched Earth, and the as-if-adjacent movement links.
 
+use super::selection::squares;
 use crate::engine::HandChoice;
 use smallvec::SmallVec;
 
@@ -10,7 +11,7 @@ use crate::ecs::geometry;
 use crate::ecs::identity::transform_from_zone;
 use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, dispel_aura, remove_artifact_at};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, DeckChoice, check_state_based_with, CemeteryCard, SiteTarget, SacrificeKind, ChoicePurpose};
+use crate::engine::{Action, PromptReply, DeckChoice, check_state_based_with, CemeteryCard, SiteTarget, SacrificeKind, ChoicePurpose};
 use crate::generated_cards::MORTAL_MINION_TYPE;
 use crate::grid::{TerrainMasks, Region, adjacent_mask, bit};
 use crate::state::{GameFormat, GameState, KnownDeckEnds, Phase, PlayerId, Unit};
@@ -464,17 +465,6 @@ fn real_sites(state: &GameState) -> u32 {
     state.sites.iter().flatten().filter(|site| !site.is_rubble).fold(0, |mask, site| mask | bit(site.sq))
 }
 
-fn squares(mut mask: u32) -> impl Iterator<Item = u8> {
-    std::iter::from_fn(move || {
-        if mask == 0 {
-            return None;
-        }
-        let sq = mask.trailing_zeros() as u8;
-        mask &= mask - 1;
-        Some(sq)
-    })
-}
-
 /// Shared preamble and tail for the spells in this module; `start` picks the first choice.
 fn cast<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
@@ -486,13 +476,7 @@ fn cast<const TRACE: bool, R: ScriptRegistry>(
     start: impl FnOnce(&mut GameState, &mut Vec<TraceHit>) -> Option<Step>,
 ) -> bool {
     let card = ctx.source_card;
-    if TRACE {
-        trace.push(TraceHit { card, controller: ctx.controller, hook_kind: HookKind::Cast });
-    }
-    #[cfg(feature = "ecs-replay")]
-    if state.phase != Phase::Over {
-        crate::ecs::snapshot::cast_route(card, "Native", card.def().name);
-    }
+    ctx.begin_cast::<TRACE>(state, trace);
     state.zone_choices.physical = (!copied).then_some((card, owner));
     state.zone_choices.picks.clear();
     state.kill_credit.record(crate::ecs::credit::Cause::Magic, ctx.source_unit, None);
@@ -607,10 +591,7 @@ pub(crate) fn cancel(state: &mut GameState) {
 /// Apply a reply to the open prompt.
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let Prompt { ctx, step } = state.zone_choices.prompt.as_ref().ok_or("no effect choice pending")?.payload();
     // A stored offer cannot authorize a changed live domain.

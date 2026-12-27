@@ -15,7 +15,7 @@ use crate::grid::{Loc, Region, bit, sq_of};
 use crate::movement::{MovePath, Walk, shortest_path, valid_path, walk};
 use crate::sites::play::{self as site_play, SiteFollowUp};
 use crate::stackvec::StackVec;
-use crate::state::{GameFormat, GameState, Phase, PlayerId, PlayerState, Unit};
+use crate::state::{GameFormat, GameState, Phase, PlayerId, Unit};
 
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
@@ -161,110 +161,18 @@ pub fn create_game_in_format(
         site_attack: None,
         warp_choice: None,
         realm: Default::default(),
-        players: [
-            PlayerState {
-                avatar_unit_id: 0,
-                mana_spent: 0,
-                mana_gained: 0,
-                kept_hand: false,
-                hand: Vec::new(),
-                spellbook: smallvec::SmallVec::new(),
-                atlas: smallvec::SmallVec::new(),
-                cemetery: Default::default(),
-                plundered_cemetery: Vec::new(),
-                died_this_turn: Default::default(),
-                banished: Vec::new(),
-                collection: Vec::new(),
-                reveals: None,
-                visible_summons: (0,false),
-            },
-            PlayerState {
-                avatar_unit_id: 0,
-                mana_spent: 0,
-                mana_gained: 0,
-                kept_hand: false,
-                hand: Vec::new(),
-                spellbook: smallvec::SmallVec::new(),
-                atlas: smallvec::SmallVec::new(),
-                cemetery: Default::default(),
-                plundered_cemetery: Vec::new(),
-                died_this_turn: Default::default(),
-                banished: Vec::new(),
-                collection: Vec::new(),
-                reveals: None,
-                visible_summons: (0,false),
-            },
-        ],
+        players: Default::default(),
     };
 
     for (pid, deck) in decks.iter().enumerate() {
         let pid = pid as PlayerId;
         // Place Avatar on middle square of home row: (2,0) for P0, (2,3) for P1
         let av_card = deck.avatar;
-        let av_def = av_card.def();
+        let home = Loc { sq: sq_of(2, if pid == 0 { 0 } else { 3 }), region: Region::Surface };
         spawn_opening_avatar(&mut state, Unit {
-            id: 0,
-            card: av_card,
-            owner: pid,
-            controller: pid,
-            sq: if pid == 0 { sq_of(2, 0) } else { sq_of(2, 3) },
-            region: Region::Surface,
             is_avatar: true,
-            flipped: false,
-            tapped: false,
-            skip_untap: false,
-            damage: 0,
-            life: av_def.life.unwrap_or(20) as i16,
-            deaths_door: false,
-            door_turn: 0,
-            entered_turn: 0,
-            power_mod: 0,
-            animist_spirit_power: None,
-            temp_power: 0,
-            extra_keywords: Keywords::default(),
-            temp_keywords: Keywords::default(),
-            mutation: None,
-            stealth: false,
-            ward: false,
-            silenced: false,
-            disabled: false,
-            court_disabled: false,
-            location_disabled: false,
-            suppress_disables: false,
-            lives_spent: 0,
-            death_request: None,
-            marked_for_death: false,
-            defer_death_retry: false,
-            carried_by: None,
-            cage_prison: None,
-            cage_disabled: false,
-            disable_until_start: None,
-            turn_actions: 0,
-            cast_elements: 0,
-            spells_cast_this_turn: 0,
-            ongoing_silence: false,
-            killed_minion: false,
-            killed_for_this_turn: 0,
-            killed_for_last_turn: 0,
-            pilgrim_corners: 0,
-            mesmerism: None,
-            passive_timestamp: None,
-            control: Default::default(),
-            shrink_until: None,
-            footprint: None,
-            copied_from: None,
-            twin_of: None,
-        constricted_by: None,
-        inherited: None,
-        cast_effect: None,
-            burrowed_safely: false,
-            sleep: Default::default(),
-            max_life: None,
-            temp_silence: false,
-            airborne_until_start: None,
-            resolving_flights: None,
-            temp_movement: 0,
-            temp_control: None,
+            life: i16::from(av_card.def().life.unwrap_or(20)),
+            ..Unit::new(av_card, pid, pid, home)
         }).expect("opening avatar must fit the realm");
 
     }
@@ -597,6 +505,15 @@ fn finish_terminal<const TRACE: bool, R: ScriptRegistry>(
     }
 }
 
+/// The acting player and action travel together with the registry and trace
+/// used to resolve this reply. Each dispatch consumes exactly one reply.
+pub(crate) struct PromptReply<'a, const TRACE: bool, R> {
+    pub player: PlayerId,
+    pub action: Action,
+    pub registry: &'a R,
+    pub trace: &'a mut Vec<TraceHit>,
+}
+
 pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
@@ -609,29 +526,31 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
     }
     if let Some((interrupt, _)) = state.interrupt() {
         use crate::ecs::interrupt::Interrupt::*;
+        let reply = PromptReply::<TRACE, R> { player, action, registry, trace };
         return match interrupt {
-            Revelation => crate::revelation::respond::<TRACE, R>(state, player, action, registry, trace),
-            Stitch => crate::catalog::stitch::respond::<TRACE, R>(state, player, action, registry, trace),
-            Pursuit => crate::movement::pursuit::respond::<TRACE, R>(state, player, action, registry, trace),
-            CastDeclaration => crate::casting::costs::respond::<TRACE, R>(state, player, action, registry, trace),
-            Shot => crate::movement::shot::respond::<TRACE, R>(state, player, action, registry, trace),
+            Revelation => crate::revelation::respond(state, reply),
+            Stitch => crate::catalog::stitch::respond(state, reply),
+            Pursuit => crate::movement::pursuit::respond(state, reply),
+            CastDeclaration => crate::casting::costs::respond(state, reply),
+            Shot => crate::movement::shot::respond(state, reply),
         };
     }
     if let Some(declared) = crate::casting::costs::begin::<TRACE, R>(state, player, action, registry, trace) {
         return declared;
     }
+    let reply = PromptReply::<TRACE, R> { player, action, registry, trace };
     // A suspended catalog prompt can own the same action variant as its child.
     // Resolve the child first, as in action_seat and expand_without_priority.
     if let Some(choice) = state.effect_choice() {
         use crate::ecs::interrupt::EffectChoice::*;
         let finish_site = matches!(choice, Random(_));
         match choice {
-            Draw(_) => crate::resolution::draw::respond::<TRACE, R>(state, player, action, registry, trace)?,
-            Search(_) => crate::search::respond::<TRACE, R>(state, player, action, registry, trace)?,
-            Script(_) => crate::damage::scripted::respond::<TRACE, R>(state, player, action, registry, trace)?,
-            Redirect(_) => crate::damage::redirect::respond::<TRACE, R>(state, player, action, registry, trace)?,
-            Damage(_) => return crate::ecs::program::respond_damage::<TRACE, R>(state, player, action, registry, trace),
-            Random(_) => crate::random::respond::<TRACE, R>(state, player, action, registry, trace)?,
+            Draw(_) => crate::resolution::draw::respond(state, reply)?,
+            Search(_) => crate::search::respond(state, reply)?,
+            Script(_) => crate::damage::scripted::respond(state, reply)?,
+            Redirect(_) => crate::damage::redirect::respond(state, reply)?,
+            Damage(_) => return crate::ecs::program::respond_damage(state, reply),
+            Random(_) => crate::random::respond(state, reply)?,
         }
         crate::resolution::death::resume_after_interrupt::<TRACE, R>(state, registry, trace);
         if finish_site {
@@ -655,15 +574,15 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                 check_state_based_with::<TRACE, R>(state, registry, trace);
             }
             Site(_) => crate::ecs::site_genesis::SiteGenesis::respond(state, player, action)?,
-            River(_) => return crate::sites::river_genesis::respond::<TRACE, R>(state, player, action, registry, trace),
-            Trap(_) => return crate::traps::reactivation::respond::<TRACE, R>(state, player, action, registry, trace),
-            Terraform(_) => return crate::catalog::terraform::respond::<TRACE, R>(state, player, action, registry, trace),
-            BuriedMagic(_) => return crate::casting::permanent::buried_magic::respond::<TRACE, R>(state, player, action, registry, trace),
-            Archimago(_) => return crate::catalog::archimago::respond::<TRACE, R>(state, player, action, registry, trace),
-            Overflow(_) => return site_play::OverflowChoice::respond::<TRACE, R>(state, player, action, registry, trace),
-            Minion(_) => crate::catalog::minion_entry::respond::<TRACE, R>(state, player, action, registry, trace)?,
-            Stealth(_) => crate::summon::stealth_genesis::respond::<TRACE, R>(state, player, action, registry, trace)?,
-            SummonSites(_) => crate::summon::SummonSitesChoice::respond::<TRACE, R>(state, player, action, registry, trace)?,
+            River(_) => return crate::sites::river_genesis::respond(state, reply),
+            Trap(_) => return crate::traps::reactivation::respond(state, reply),
+            Terraform(_) => return crate::catalog::terraform::respond(state, reply),
+            BuriedMagic(_) => return crate::casting::permanent::buried_magic::respond(state, reply),
+            Archimago(_) => return crate::catalog::archimago::respond(state, reply),
+            Overflow(_) => return site_play::OverflowChoice::respond(state, reply),
+            Minion(_) => crate::catalog::minion_entry::respond(state, reply)?,
+            Stealth(_) => crate::summon::stealth_genesis::respond(state, reply)?,
+            SummonSites(_) => crate::summon::SummonSitesChoice::respond(state, reply)?,
         }
         if finish_site {
             site_play::finish_site_play::<TRACE, R>(state, registry, trace);
@@ -676,7 +595,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         use crate::ecs::interrupt::CatalogRoute::*;
         let route = decision.route;
         match route {
-            Cemetery => crate::cemetery::respond::<TRACE, R>(state, player, action, registry, trace)?,
+            Cemetery => crate::cemetery::respond(state, reply)?,
             CollectionAccess => {
                 if let Some(cast) = crate::catalog::collection_access::respond::<TRACE>(state, player, action, trace)? {
                     let result = apply_action_inner::<TRACE, R>(state, player, cast, registry, trace);
@@ -684,21 +603,21 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                     return result;
                 }
             }
-            DamageAllocation => crate::catalog::damage_allocation::respond::<TRACE, R>(state, player, action, registry, trace)?,
-            ZoneChoices => crate::catalog::zone_choices::respond::<TRACE, R>(state, player, action, registry, trace)?,
-            ForcedTravel => crate::catalog::forced_travel::respond::<TRACE, R>(state, player, action, registry, trace)?,
-            SpecialAction => crate::catalog::special_actions::respond::<TRACE, R>(state, player, action, registry, trace)?,
-            SiteTrigger => crate::catalog::site_triggers::respond::<TRACE, R>(state, player, action, registry, trace)?,
-            MinionTurnChoices => crate::catalog::minion_turn_choices::respond::<TRACE, R>(state, player, action, registry, trace)?,
-            GenesisZones => crate::catalog::genesis_zones::respond::<TRACE, R>(state, player, action, registry, trace)?,
-            MinionTriggers => crate::catalog::minion_triggers::respond::<TRACE, R>(state, player, action, registry, trace)?,
-            PermanentActions => crate::catalog::permanent_actions::respond::<TRACE, R>(state, player, action, registry, trace)?,
-            IdentityControl => crate::catalog::identity_control::respond::<TRACE, R>(state, player, action, registry, trace)?,
-            MinionDrags => crate::catalog::minion_drags::respond::<TRACE, R>(state, player, action, registry, trace)?,
-            BorrowedAbilities => crate::catalog::borrowed_abilities::respond::<TRACE, R>(state, player, action, registry, trace)?,
-            AreaEffects => crate::catalog::area_effects::respond::<TRACE, R>(state, player, action, registry, trace)?,
-            MinionFlights => crate::catalog::minion_flights::respond::<TRACE, R>(state, player, action, registry, trace)?,
-            SpellSequences => crate::catalog::spell_sequences::respond::<TRACE, R>(state, player, action, registry, trace)?,
+            DamageAllocation => crate::catalog::damage_allocation::respond(state, reply)?,
+            ZoneChoices => crate::catalog::zone_choices::respond(state, reply)?,
+            ForcedTravel => crate::catalog::forced_travel::respond(state, reply)?,
+            SpecialAction => crate::catalog::special_actions::respond(state, reply)?,
+            SiteTrigger => crate::catalog::site_triggers::respond(state, reply)?,
+            MinionTurnChoices => crate::catalog::minion_turn_choices::respond(state, reply)?,
+            GenesisZones => crate::catalog::genesis_zones::respond(state, reply)?,
+            MinionTriggers => crate::catalog::minion_triggers::respond(state, reply)?,
+            PermanentActions => crate::catalog::permanent_actions::respond(state, reply)?,
+            IdentityControl => crate::catalog::identity_control::respond(state, reply)?,
+            MinionDrags => crate::catalog::minion_drags::respond(state, reply)?,
+            BorrowedAbilities => crate::catalog::borrowed_abilities::respond(state, reply)?,
+            AreaEffects => crate::catalog::area_effects::respond(state, reply)?,
+            MinionFlights => crate::catalog::minion_flights::respond(state, reply)?,
+            SpellSequences => crate::catalog::spell_sequences::respond(state, reply)?,
         }
         if matches!(route, CollectionAccess | SiteTrigger) {
             check_state_based_with::<TRACE, R>(state, registry, trace);
@@ -738,10 +657,10 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
     if let Some(decision) = state.entry_decision() {
         use crate::ecs::access::EntryRoute;
         match decision.route {
-            EntryRoute::AuraExpiry => return crate::aura_expiry::respond::<TRACE, R>(state, player, action, registry, trace),
+            EntryRoute::AuraExpiry => return crate::aura_expiry::respond(state, reply),
             EntryRoute::Copy => crate::ecs::identity::respond_entry_copy::<TRACE, R>(state, player, action, registry, trace)?,
             EntryRoute::Collection => {
-                crate::collection::respond::<TRACE, R>(state, player, action, registry, trace)?;
+                crate::collection::respond(state, reply)?;
                 check_state_based_with::<TRACE, R>(state, registry, trace);
             }
         }
@@ -758,27 +677,27 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         return Ok(());
     }
     if state.declared_draw.is_some() {
-        crate::resolution::declared_draw::respond::<TRACE, R>(state, player, action, registry, trace)?;
+        crate::resolution::declared_draw::respond(state, reply)?;
         crate::resolution::death::resume_after_interrupt::<TRACE, R>(state, registry, trace);
         return Ok(());
     }
     if state.pact.is_some() {
-        return crate::catalog::pact::respond::<TRACE, R>(state, player, action, registry, trace);
+        return crate::catalog::pact::respond(state, reply);
     }
     if state.death_flow.is_some() {
-        return crate::resolution::death::respond::<TRACE, R>(state, player, action, registry, trace);
+        return crate::resolution::death::respond(state, reply);
     }
     if let Some(decision) = state.board_decision() {
         use crate::ecs::access::BoardRoute;
         return match decision.route {
-            BoardRoute::Projectile => crate::combat::projectile::respond::<TRACE, R>(state, player, action, registry, trace),
-            BoardRoute::Blink => crate::catalog::blink::respond::<TRACE, R>(state, player, action, registry, trace),
-            BoardRoute::Form => crate::ecs::forms::respond::<TRACE, R>(state, player, action, registry, trace),
+            BoardRoute::Projectile => crate::combat::projectile::respond(state, reply),
+            BoardRoute::Blink => crate::catalog::blink::respond(state, reply),
+            BoardRoute::Form => crate::ecs::forms::respond(state, reply),
             BoardRoute::Wall => crate::movement::CrossingOrder::respond(state, player, action),
-            BoardRoute::Attack => crate::combat::site_attack::Resolution::respond::<TRACE, R>(state, player, action, registry, trace),
+            BoardRoute::Attack => crate::combat::site_attack::Resolution::respond(state, reply),
             BoardRoute::SummonOrder => crate::summon::EntryBatch::respond_site_order::<TRACE, R>(state, player, action, registry, trace),
-            BoardRoute::EntryOrder => crate::resolution::entry_order::Order::respond::<TRACE, R>(state, player, action, registry, trace),
-            BoardRoute::Warp => crate::catalog::warp::respond::<TRACE, R>(state, player, action, registry, trace),
+            BoardRoute::EntryOrder => crate::resolution::entry_order::Order::respond(state, reply),
+            BoardRoute::Warp => crate::catalog::warp::respond(state, reply),
         };
     }
     if matches!(action, Action::ChooseTrapProjectile { .. }) {
@@ -799,35 +718,35 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
     let route = state.resolution_decision().map(|choice| choice.route);
     match (route, action) {
         (Some(Window::ArtifactAllocation), _) =>
-            return crate::catalog::artifact_allocation::Allocation::respond::<TRACE, R>(state, player, action, registry, trace),
+            return crate::catalog::artifact_allocation::Allocation::respond(state, reply),
         (Some(Window::Overpower), _) =>
-            return crate::unit_magic::Overpower::respond::<TRACE, R>(state, player, action, registry, trace),
+            return crate::unit_magic::Overpower::respond(state, reply),
         (Some(Window::EnduringFaith), _) =>
             return crate::catalog::enduring_faith::EnduringFaith::respond::<TRACE>(state, player, action, trace),
         (Some(Window::Replication), _) =>
-            return crate::replication::respond::<TRACE, R>(state, player, action, registry, trace),
+            return crate::replication::respond(state, reply),
         (Some(Window::Detonation), _) =>
-            return crate::catalog::detonate::respond::<TRACE, R>(state, player, action, registry, trace),
+            return crate::catalog::detonate::respond(state, reply),
         (Some(Window::Displace), _) =>
-            return crate::catalog::displace::respond::<TRACE, R>(state, player, action, registry, trace),
+            return crate::catalog::displace::respond(state, reply),
         (Some(Window::CagePlacement), _) =>
-            return crate::catalog::cage::respond::<TRACE, R>(state, player, action, registry, trace),
+            return crate::catalog::cage::respond(state, reply),
         (Some(Window::DepthResponse), _) =>
-            return crate::movement::subsurface::respond::<TRACE, R>(state, player, action, registry, trace),
+            return crate::movement::subsurface::respond(state, reply),
         (_, Action::ChooseDrag { .. }) =>
             return Err("no depth response pending"),
         (Some(Window::Maelstrom), _) =>
-            return crate::catalog::maelstrom::respond::<TRACE, R>(state, player, action, registry, trace),
+            return crate::catalog::maelstrom::respond(state, reply),
         (Some(Window::Earthquake), _) =>
-            return crate::catalog::earthquake::respond::<TRACE, R>(state, player, action, registry, trace),
+            return crate::catalog::earthquake::respond(state, reply),
         (_, Action::ChooseSites { .. }) =>
             return Err("no site selection pending"),
         (Some(Window::Rack), _) =>
-            return crate::catalog::rack::respond::<TRACE, R>(state, player, action, registry, trace),
+            return crate::catalog::rack::respond(state, reply),
         (_, Action::ChooseEntityAt { .. }) =>
             return Err("no entity location choice pending"),
         (Some(Window::SwapFacing), _) =>
-            return crate::catalog::swap::respond::<TRACE, R>(state, player, action, registry, trace),
+            return crate::catalog::swap::respond(state, reply),
         (Some(Window::Transform), _) =>
             return crate::ecs::identity::respond_transform::<TRACE, R>(state, player, action, registry, trace),
         _ => {}
@@ -840,7 +759,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         return crate::unit_magic::SecondWind::respond::<TRACE>(state, player, action, trace);
     }
     if reaction == Some(Window::CastReaction) {
-        return crate::casting::reactions::respond::<TRACE, R>(state, player, action, registry, trace);
+        return crate::casting::reactions::respond(state, reply);
     }
     if matches!(action, Action::AnimateAura { .. }) {
         return Err("no form or origin choice pending");
@@ -858,13 +777,13 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         return Err("no sacrifice or draw split pending");
     }
     if reaction == Some(Window::Chaoswish) {
-        return crate::catalog::chaoswish::respond::<TRACE, R>(state, player, action, registry, trace);
+        return crate::catalog::chaoswish::respond(state, reply);
     }
     if matches!(action, Action::ChooseCaster { .. } | Action::ChooseCast { .. } | Action::ChooseOptional { .. }) {
         return Err("no caster, cast or optional effect pending");
     }
     if reaction == Some(Window::Combat) {
-        return respond::<TRACE, R>(state, player, action, registry, trace);
+        return respond(state, reply);
     }
     if matches!(action, Action::ChooseDamagePrevention { .. }) {
         return Err("no damage prevention pending");
@@ -873,7 +792,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         return Err("no attack response pending");
     }
     if state.end_triggers.is_some() {
-        return crate::turn::end::respond::<TRACE, R>(state, player, action, registry, trace);
+        return crate::turn::end::respond(state, reply);
     }
     if matches!(action, Action::OrderEndTrigger { .. } | Action::ChooseBearer { .. } | Action::ChooseStep { .. }
         | Action::ChoosePlacement { .. })
@@ -881,7 +800,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         return Err("no matching choice pending");
     }
     if state.start_triggers.is_some() {
-        return crate::turn::start::respond::<TRACE, R>(state, player, action, registry, trace);
+        return crate::turn::start::respond(state, reply);
     }
     if matches!(action, Action::OrderStartTrigger { .. } | Action::OrderStartSiteTrigger { .. }
         | Action::ChooseArtifactPayment { .. }

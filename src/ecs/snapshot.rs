@@ -504,6 +504,13 @@ pub struct Difference<'a> {
 
 /// First structural difference, addressed by JSON Pointer.
 pub fn first_difference<'a>(expected: &'a Value, actual: &'a Value) -> Option<Difference<'a>> {
+    fn child<'a>(expected: Option<&'a Value>, actual: Option<&'a Value>, path: String) -> Option<Difference<'a>> {
+        match (expected, actual) {
+            (Some(left), Some(right)) => walk(left, right, &path),
+            _ => Some(Difference { path, expected, actual }),
+        }
+    }
+
     fn walk<'a>(expected: &'a Value, actual: &'a Value, path: &str) -> Option<Difference<'a>> {
         match (expected, actual) {
             (Value::Object(left), Value::Object(right)) => {
@@ -512,17 +519,8 @@ pub fn first_difference<'a>(expected: &'a Value, actual: &'a Value) -> Option<Di
                     .chain(right.keys().filter(|key| !left.contains_key(*key)))
                 {
                     let path = format!("{path}/{}", key.replace('~', "~0").replace('/', "~1"));
-                    let (expected, actual) = (left.get(key), right.get(key));
-                    let difference = match (expected, actual) {
-                        (Some(left), Some(right)) => walk(left, right, &path),
-                        _ => Some(Difference {
-                            path,
-                            expected,
-                            actual,
-                        }),
-                    };
-                    if difference.is_some() {
-                        return difference;
+                    if let Some(diff) = child(left.get(key), right.get(key), path) {
+                        return Some(diff);
                     }
                 }
                 None
@@ -530,17 +528,8 @@ pub fn first_difference<'a>(expected: &'a Value, actual: &'a Value) -> Option<Di
             (Value::Array(left), Value::Array(right)) => {
                 for index in 0..left.len().max(right.len()) {
                     let path = format!("{path}/{index}");
-                    let (expected, actual) = (left.get(index), right.get(index));
-                    let difference = match (expected, actual) {
-                        (Some(left), Some(right)) => walk(left, right, &path),
-                        _ => Some(Difference {
-                            path,
-                            expected,
-                            actual,
-                        }),
-                    };
-                    if difference.is_some() {
-                        return difference;
+                    if let Some(diff) = child(left.get(index), right.get(index), path) {
+                        return Some(diff);
                     }
                 }
                 None

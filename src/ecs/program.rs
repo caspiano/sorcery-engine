@@ -10,7 +10,7 @@ use crate::effects::{
     AreaHits, EffectCtx, HookKind, NativeCast, OpTarget, ScriptRegistry, TraceHit, collect_targets, gain_avatar_life,
     native_damage_hits, prepare_damage_totals,
 };
-use crate::engine::{Action, check_state_based_with};
+use crate::engine::{Action, PromptReply, check_state_based_with};
 use crate::generated_effects::cast_program;
 use crate::grid::Loc;
 use crate::search::{self, Selection};
@@ -563,10 +563,7 @@ impl DamageDecision {
 
 pub(crate) fn respond_damage<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let Action::ChooseDamagePrevention { unit_id, effect } = action else {
         return Err("choose a damage prevention effect");

@@ -12,7 +12,7 @@ use crate::catalog::damage_allocation::{Reach, allocate, begin, directed, grid_h
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::credit::Cause;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TargetSpec, TraceHit};
-use crate::engine::{Action, check_state_based_with};
+use crate::engine::{Action, PromptReply, check_state_based_with};
 use crate::grid::{CardinalDirection, adjacent_mask, bit};
 use crate::state::{GameState, Phase, PlayerId, Unit};
 use smallvec::SmallVec;
@@ -89,13 +89,12 @@ pub(crate) fn cancel(state: &mut GameState) {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
-    let payload = state.area_effects.prompt.as_ref().ok_or("no Interrogator choice pending")?.payload();
-    AccessPrompt::complete(&mut state.area_effects.prompt, player, action, "invalid Interrogator choice")?;
+    let payload = AccessPrompt::take_reply(
+        &mut state.area_effects.prompt, player, action,
+        "no Interrogator choice pending", "invalid Interrogator choice",
+    )?;
     let (Prompt::Interrogate { payer, life }, Action::ChoosePayment { pay }) = (payload, action) else {
         unreachable!("validated Interrogator choice");
     };
@@ -186,12 +185,6 @@ impl Grid {
 
 fn other_units(state: &GameState, ctx: EffectCtx, cells: &[(u8, i16)]) -> Vec<(u16, i16)> {
     grid_hits(state, ctx, cells, Reach::SameRegion, |unit| Some(unit.id) != ctx.source_unit)
-}
-
-fn record<const TRACE: bool>(trace: &mut Vec<TraceHit>, card: CardId, controller: PlayerId, hook_kind: HookKind) {
-    if TRACE {
-        trace.push(TraceHit { card, controller, hook_kind });
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -315,7 +308,7 @@ pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
     let Some(Burst::SacrificeSiteOnEntry{grid})=ctx.source_card.burst() else {
         return false;
     };
-    record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Genesis);
+    TraceHit::record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Genesis);
     // Only a site its controller can sacrifice pays the cost. It leaves Rubble behind, and the
     // card waits until the damage has been dealt before it reaches the cemetery.
     let own_site = state.sites[usize::from(ctx.sq)].is_some_and(|site| !site.is_rubble && site.controller == ctx.controller);
@@ -338,7 +331,7 @@ pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
 pub(crate) fn hellstar_start<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState, ctx: &EffectCtx, registry: &R, trace: &mut Vec<TraceHit>,
 ) {
-    record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::StartOfTurn);
+    TraceHit::record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::StartOfTurn);
     state.kill_credit.record(Cause::Ability, ctx.source_unit, None);
     let Some(Burst::StartDamageOthers{grid})=ctx.source_card.burst() else {return};
     let cells = grid.around(ctx.sq, CardinalDirection::North);

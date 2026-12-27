@@ -3,6 +3,7 @@
 //! Prompt choices reuse existing `Action` variants: `ChooseEntity { entity_id: Some(id) }` picks a
 //! unit (or says yes) and `ChooseEntity { entity_id: None }` declines or picks the second mode.
 
+use super::minion_genesis::genesis_source;
 use crate::engine::SummonSource;
 use smallvec::SmallVec;
 
@@ -11,7 +12,7 @@ use crate::cards::{CardId, CardType, Keywords};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit, consume_ward};
-use crate::engine::{Action, DeckChoice, check_state_based_with, CemeteryCard, WardBearer, Activation};
+use crate::engine::{Action, PromptReply, DeckChoice, check_state_based_with, CemeteryCard, WardBearer, Activation};
 use crate::movement::forced::{ForcedMovement, Leg, Tail};
 use crate::generated_cards::{BEAST_MINION_TYPE, MINION_TYPES, MORTAL_MINION_TYPE};
 use crate::generated_rule_permissions::resolution::{Program, Reach, Timing, TurnAction};
@@ -307,16 +308,6 @@ pub(crate) fn take_entry(state: &mut GameState) -> Option<Box<Entry>> {
     state.minion_drags.entry.pop().map(Box::new)
 }
 
-fn live(state: &GameState, id: u16) -> Option<Unit> {
-    state.unit_index(id).map(|index| state.units[index]).filter(|unit| unit.is_alive())
-}
-
-fn record<const TRACE: bool>(trace: &mut Vec<TraceHit>, card: CardId, controller: PlayerId, hook_kind: HookKind) {
-    if TRACE {
-        trace.push(TraceHit { card, controller, hook_kind });
-    }
-}
-
 fn open(state: &mut GameState, prompt: Prompt) {
     state.minion_drags.prompt = Some(AccessPrompt::new(state, prompt));
 }
@@ -332,13 +323,6 @@ fn open_if_target(state: &mut GameState, prompt: Prompt) -> bool {
 }
 
 // --- Genesis ---
-
-/// Shared Genesis prelude: trace hit and kill credit. Returns the source unit, if it is on the board.
-fn genesis_source<const TRACE: bool>(state: &mut GameState, ctx: &EffectCtx, trace: &mut Vec<TraceHit>) -> Option<u16> {
-    record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Genesis);
-    state.kill_credit.record(crate::ecs::credit::Cause::Ability, ctx.source_unit, None);
-    ctx.source_unit
-}
 
 fn active(unit:&Unit)->Option<Rule> {
     if unit.silenced || unit.is_disabled(){return None}
@@ -410,7 +394,7 @@ fn push_one<const TRACE: bool, R: ScriptRegistry>(
 ) {
     if to.region == Region::Void {
         // The void is not a step the unit can take: it is placed there and banished unless it has Voidwalk.
-        if live(state, victim).is_some_and(|unit| !crate::movement::protected_from_forced_move(state, actor, &unit)) {
+        if state.live_unit(victim).is_some_and(|unit| !crate::movement::protected_from_forced_move(state, actor, &unit)) {
             crate::effects::move_unit_to(state, victim, to.sq, to.region);
         }
         return;
@@ -480,7 +464,7 @@ fn push_destinations(unit: &Unit, terrain: TerrainMasks, allow_void: bool) -> im
 /// (unit, destination) pairs: a unit sharing Wind Sylph's location pushed one step in its region.
 fn sylph_pushes(state: &GameState, source: u16, definition: CardId, mut offer: impl FnMut(Action)) {
     let Some(&Program::MayPushHereAfterMagic { include_caster, allow_void }) = definition.after_magic_program() else { return };
-    let Some(sylph) = live(state, source) else { return };
+    let Some(sylph) = state.live_unit(source) else { return };
     let terrain = state.terrain_masks();
     for unit in state.units.iter().filter(|unit| unit.is_alive() && unit.footprint.is_none()) {
         if (!include_caster && source == unit.id) || !geometry::units_share_location(state, &sylph, unit) {
@@ -494,7 +478,7 @@ fn sylph_pushes(state: &GameState, source: u16, definition: CardId, mut offer: i
 
 /// A unit's caster finished resolving a Magic spell.
 pub(crate) fn after_cast(state: &mut GameState, caster: u16) {
-    let Some(unit) = live(state, caster) else { return };
+    let Some(unit) = state.live_unit(caster) else { return };
     if unit.card.after_magic_program().is_some() && !unit.silenced && !unit.is_disabled()
         && state.minion_drags.prompt.is_none()
     {
@@ -508,7 +492,7 @@ fn ward_options(
     state: &GameState, source: u16, from: Option<WardAt>, reach: Reach, sites: bool,
 ) -> SmallVec<[WardAt; 16]> {
     let mut out = SmallVec::new();
-    let Some(actor) = live(state, source) else { return out };
+    let Some(actor) = state.live_unit(source) else { return out };
     let wrap = state.terrain_masks().wrap;
     let near = match reach {
         Reach::Nearby => nearby_mask(actor.sq, wrap),
@@ -560,7 +544,7 @@ fn move_ward(state: &mut GameState, from: WardAt, to: WardAt) {
 // --- Nightmare ---
 
 fn push_choices(state: &GameState, victim: u16, allow_void: bool, mut offer: impl FnMut(Action)) {
-    let Some(unit) = live(state, victim) else { return };
+    let Some(unit) = state.live_unit(victim) else { return };
     if unit.footprint.is_none() {
         for to in push_destinations(&unit, state.terrain_masks(), allow_void) {
             offer(Action::ChooseUnitStep { unit_id: victim, dest: to });
@@ -571,7 +555,7 @@ fn push_choices(state: &GameState, victim: u16, allow_void: bool, mut offer: imp
 /// Queue the next enemy minion at Nightmare's location that still has somewhere to be pushed.
 fn next_push(state: &mut GameState, player: PlayerId, source: u16, allow_void: bool) {
     while let Some(victim) = state.minion_drags.pushes.pop() {
-        let (Some(nightmare), Some(target)) = (live(state, source), live(state, victim)) else { continue };
+        let (Some(nightmare), Some(target)) = (state.live_unit(source), state.live_unit(victim)) else { continue };
         if target.controller != player && geometry::units_share_location(state, &nightmare, &target)
             && open_if_target(state, Prompt::Push { player, source, victim, allow_void })
         {
@@ -607,7 +591,7 @@ pub(crate) fn power_bonus(state: &GameState, unit: &Unit) -> i16 {
         if unit.id != yvain && unit.id != beast {
             continue;
         }
-        let (Some(knight), Some(companion)) = (live(state, yvain), live(state, beast)) else { continue };
+        let (Some(knight), Some(companion)) = (state.live_unit(yvain), state.live_unit(beast)) else { continue };
         let Some(Rule::BeastCompanion{adjacent_power})=active(&knight) else {continue};
         if geometry::occupied_squares(&companion) & adjacent_area(knight.sq, wrap) != 0
             && knight.region == companion.region
@@ -622,7 +606,7 @@ pub(crate) fn power_bonus(state: &GameState, unit: &Unit) -> i16 {
 
 /// Cemetery indices of the Mortals and artifacts the Lady can bring back to her location.
 fn lady_choices(state: &GameState, player: PlayerId, source: u16) -> SmallVec<[usize; 8]> {
-    let Some(lady) = live(state, source) else { return SmallVec::new() };
+    let Some(lady) = state.live_unit(source) else { return SmallVec::new() };
     let at = here(&lady);
     let cemetery = state.controlled_cemetery(player);
     cemetery
@@ -669,7 +653,7 @@ fn lady_returns<const TRACE: bool, R: ScriptRegistry>(
         }
     } else {
         let entry = crate::cemetery::entry(state, owner, index, player, at);
-        EffectEntries::new(EntrySource::Effect(ctx_of(&lady)), [entry])
+        EffectEntries::new(EntrySource::Effect(EffectCtx::from_unit(&lady)), [entry])
             .on_placement(Placement::ContinueGenesis(finish))
             .resume::<TRACE, R>(state, registry, trace);
     }
@@ -726,7 +710,7 @@ fn draw_chosen<const TRACE: bool>(
     trace: &mut Vec<TraceHit>,
 ) {
     crate::resolution::draw::cards::<TRACE>(state, player, deck, 1, trace);
-    if let Some(id)=repeat && let Some(unit)=live(state,id) && let Some(Rule::QuestSite{opponent_chooses})=active(&unit) {
+    if let Some(id)=repeat && let Some(unit)=state.live_unit(id) && let Some(Rule::QuestSite{opponent_chooses})=active(&unit) {
         open_if_target(state,Prompt::Perceval{player:if opponent_chooses {1-player}else{player},source:id});
     }
 }
@@ -753,7 +737,7 @@ pub(crate) fn after_draw(state: &mut GameState, drawer: PlayerId) {
 
 /// Sir Pellinore killed `dead`; draw if it was the strongest enemy minion.
 fn pellinore_trigger(state: &mut GameState, dead: &Unit, killer: Option<u16>) {
-    let Some(knight) = killer.and_then(|id| live(state, id)) else { return };
+    let Some(knight) = killer.and_then(|id| state.live_unit(id)) else { return };
     if !matches!(active(&knight),Some(Rule::DrawOnStrongestKill))
         || dead.is_avatar
         || dead.controller == knight.controller
@@ -779,7 +763,7 @@ pub(crate) fn on_unit_moved(state: &mut GameState, id: u16, from: Loc) {
     if state.minion_drags.quests.is_empty() {
         return;
     }
-    let Some(unit) = live(state, id) else { return };
+    let Some(unit) = state.live_unit(id) else { return };
     if unit.sq != from.sq
         && state.minion_drags.quests.iter().any(|&(knight, sq, entered)| {
             knight == id && state.sites[usize::from(unit.sq)].is_some_and(|site|
@@ -900,7 +884,7 @@ pub(crate) fn deathrite<const TRACE: bool, R: ScriptRegistry>(
     if !card_has_deathrite(ctx.source_card) && lingering.is_none() {
         return false;
     }
-    record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Deathrite);
+    TraceHit::record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Deathrite);
     let Some(id) = ctx.source_unit else { return true };
     if let Some(index) = lingering {
         let (_, token) = state.minion_drags.lingering.swap_remove(index);
@@ -941,7 +925,7 @@ pub(crate) fn on_turn_start(state: &mut GameState) {
 
 /// Killers of the allies that died last turn that stand on a site adjacent to Megalurker's.
 fn lurker_targets(state: &GameState, source: u16) -> SmallVec<[u16; 4]> {
-    let Some(lurker) = live(state, source) else { return SmallVec::new() };
+    let Some(lurker) = state.live_unit(source) else { return SmallVec::new() };
     let last = state.turn.saturating_sub(1);
     let adjacent = adjacent_area(lurker.sq, state.terrain_masks().wrap);
     let mut found: SmallVec<[u16; 4]> = SmallVec::new();
@@ -949,7 +933,7 @@ fn lurker_targets(state: &GameState, source: u16) -> SmallVec<[u16; 4]> {
         if death.turn != last || death.controller != lurker.controller {
             continue;
         }
-        let Some(killer) = death.killer.and_then(|id| live(state, id)) else { continue };
+        let Some(killer) = death.killer.and_then(|id| state.live_unit(id)) else { continue };
         if killer.id != lurker.id
             && geometry::occupied_squares(&killer) & adjacent != 0
             && !found.contains(&killer.id)
@@ -1001,7 +985,7 @@ fn thief_targets(state: &GameState, thief: &Unit) -> SmallVec<[u16; 4]> {
         .filter(|artifact| {
             !artifact.card.def().is_monument
                 && !artifact.card.def().keywords.has(Keywords::AUTOMATON)
-                && artifact.carried_by.and_then(|id| live(state, id)).is_some_and(|carrier| {
+                && artifact.carried_by.and_then(|id| state.live_unit(id)).is_some_and(|carrier| {
                     carrier.id != thief.id
                         && geometry::units_share_location(state, thief, &carrier)
                         && state.can_see_unit(thief, &carrier)
@@ -1110,22 +1094,22 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
             let drag = drag_ability(&unit).ok_or("no drag ability")?;
             state.units[index].tapped = true;
             state.units[index].interact();
-            record::<TRACE>(trace, unit.card, player, HookKind::Activate);
-            crate::combat::projectile::start_drag_shot(state, ctx_of(&unit), unit.owner, true, drag);
+            TraceHit::record::<TRACE>(trace, unit.card, player, HookKind::Activate);
+            crate::combat::projectile::start_drag_shot(state, EffectCtx::from_unit(&unit), unit.owner, true, drag);
             crate::combat::projectile::resume::<TRACE, R>(state, registry, trace);
         }
         Activation::SacrificeToSummon { from: SummonSource::Hand, index: hand_idx } => {
             let card = state.players[usize::from(player)].remove_hand_card(hand_idx);
-            record::<TRACE>(trace, card, player, HookKind::Activate);
+            TraceHit::record::<TRACE>(trace, card, player, HookKind::Activate);
             let at = here(&unit);
             crate::effects::sacrifice_minion(state, source_id);
             let entry = EffectEntry::new(state, crate::summon::Origin::Hand, card, player, player, at);
-            EffectEntries::new(EntrySource::Effect(ctx_of(&unit)), [entry]).resume::<TRACE, R>(state, registry, trace);
+            EffectEntries::new(EntrySource::Effect(EffectCtx::from_unit(&unit)), [entry]).resume::<TRACE, R>(state, registry, trace);
         }
         Activation::StealArtifact { artifact_id: artifact } => {
             // Tapping does not break Stealth: the theft is not an interaction.
             state.units[index].tapped = true;
-            record::<TRACE>(trace, unit.card, player, HookKind::Activate);
+            TraceHit::record::<TRACE>(trace, unit.card, player, HookKind::Activate);
             let slot = state.artifacts.iter().position(|a| a.id == artifact).ok_or("no artifact")?;
             let carrier = state.artifacts[slot].carried_by.and_then(|id| state.unit_index(id)).ok_or("not carried")?;
             // A warded enemy absorbs the targeting instead.
@@ -1136,7 +1120,7 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
             state.refresh_ongoing_effects();
         }
         Activation::ThrowUnit { unit_id: ally, sq } => {
-            record::<TRACE>(trace, unit.card, player, HookKind::Activate);
+            TraceHit::record::<TRACE>(trace, unit.card, player, HookKind::Activate);
             let region = state.unit_index(ally).map(|slot| state.units[slot].region).ok_or("no ally")?;
             let turn = state.turn;
             state.minion_drags.throws.retain(|&(_, when)| when == turn);
@@ -1146,14 +1130,14 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
         Activation::PullUnit { unit_id: victim } => {
             state.units[index].tapped = true;
             state.units[index].interact();
-            record::<TRACE>(trace, unit.card, player, HookKind::Activate);
+            TraceHit::record::<TRACE>(trace, unit.card, player, HookKind::Activate);
             let slot = state.unit_index(victim).ok_or("no minion")?;
             if state.units[slot].controller != player && consume_ward(&mut state.units[slot]) {
                 return Ok(());
             }
             let Some(Rule::PullAcrossWater{damage})=unit.card.encounter_rule() else {unreachable!()};
-            crate::effects::deal_damage_from_effect(state, &ctx_of(&unit), [(victim, damage)]);
-            let pulled = live(state, victim).filter(|v| !crate::movement::protected_from_forced_move(state, player, v));
+            crate::effects::deal_damage_from_effect(state, &EffectCtx::from_unit(&unit), [(victim, damage)]);
+            let pulled = state.live_unit(victim).filter(|v| !crate::movement::protected_from_forced_move(state, player, v));
             if let Some(victim) = pulled {
                 let at = here(&unit);
                 if state.terrain_masks().locations(at.region) & bit(at.sq) != 0 || state.unit_keywords(&victim).has(Keywords::VOIDWALK) {
@@ -1176,10 +1160,7 @@ pub(crate) fn may_submerge(state: &mut GameState, player: PlayerId, victim: &Uni
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let payload = state.minion_drags.prompt.as_ref().ok_or("no minion choice pending")?.payload();
     if matches!(payload,Prompt::Horror{..}|Prompt::Perceval{..}|Prompt::Lady{..}) {
@@ -1190,7 +1171,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     AccessPrompt::complete(&mut state.minion_drags.prompt, player, action, "invalid minion choice")?;
     match (payload, action) {
         (Prompt::Wizard { player, source,damage }, Action::ChooseEntity { entity_id: Some(_) }) => {
-            if let Some(wizard) = live(state, source) {
+            if let Some(wizard) = state.live_unit(source) {
                 crate::combat::projectile::shoot_from_unit::<TRACE, R>(
                     state, player, &wizard, crate::combat::projectile::UnitShot::new(damage), registry, trace,
                 );
@@ -1206,7 +1187,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (Prompt::Submerge { .. }, Action::ChooseEntity { entity_id: None }) => {}
         (Prompt::SummonRevealed { source, revealed, .. }, Action::ChooseEntity { entity_id: Some(_) }) => {
-            if let Some(unit) = live(state, source) && revealed.can_enter(state, &unit) {
+            if let Some(unit) = state.live_unit(source) && revealed.can_enter(state, &unit) {
                 revealed.summon::<TRACE, R>(state, &unit, registry, trace);
             }
         }
@@ -1285,7 +1266,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (Prompt::Transfer { .. }, _) => {}
         (Prompt::Push { player, source, victim, allow_void }, Action::ChooseUnitStep { dest, .. }) => {
-            if let (Some(actor), Some(target)) = (live(state, source), live(state, victim))
+            if let (Some(actor), Some(target)) = (state.live_unit(source), state.live_unit(victim))
                 && target.controller != player && target.footprint.is_none()
                 && geometry::units_share_location(state, &actor, &target)
                 && push_destinations(&target, state.terrain_masks(), allow_void).any(|at| at == dest)
@@ -1328,22 +1309,10 @@ fn here(unit: &Unit) -> Loc {
     Loc { sq: unit.sq, region: unit.region }
 }
 
-fn ctx_of(unit: &Unit) -> EffectCtx {
-    EffectCtx {
-        source_card: unit.card,
-        source_unit: Some(unit.id),
-        controller: unit.controller,
-        sq: unit.sq,
-        region: unit.region,
-        target_unit: None,
-        target_sq: None,
-    }
-}
-
 /// Megalurker drags the killer here. An Avatar cannot leave the surface, so it stops at the
 /// surface of this square.
 fn drag_killer(state: &mut GameState, source: u16, killer: u16) {
-    let (Some(lurker), Some(victim)) = (live(state, source), live(state, killer)) else { return };
+    let (Some(lurker), Some(victim)) = (state.live_unit(source), state.live_unit(killer)) else { return };
     if !lurker_targets(state, source).contains(&killer) {
         return;
     }
@@ -1471,7 +1440,7 @@ fn resolve_turn<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState, ctx: &EffectCtx, action: TurnAction, hook: HookKind,
     registry: &R, trace: &mut Vec<TraceHit>,
 ) {
-    let Some(unit) = ctx.source_unit.and_then(|id| live(state, id)).filter(|unit| unit.card == ctx.source_card) else {
+    let Some(unit) = ctx.source_unit.and_then(|id| state.live_unit(id)).filter(|unit| unit.card == ctx.source_card) else {
         return;
     };
     let player = ctx.controller;
@@ -1479,21 +1448,21 @@ fn resolve_turn<const TRACE: bool, R: ScriptRegistry>(
     match action {
         TurnAction::ChooseFlightOrMonument => {
             if !unit.silenced && !unit.is_disabled() {
-                record::<TRACE>(trace, ctx.source_card, player, hook);
+                TraceHit::record::<TRACE>(trace, ctx.source_card, player, hook);
                 open(state, Prompt::FlightOrMonument { player, source });
             }
         }
         TurnAction::PullAdjacentEnemies { require_submerged } => {
             let victims = pull_targets(state, &unit, require_submerged);
             if victims.is_empty() { return }
-            record::<TRACE>(trace, ctx.source_card, player, hook);
+            TraceHit::record::<TRACE>(trace, ctx.source_card, player, hook);
             let step = Loc { sq: unit.sq, region: Region::Surface };
             let legs = victims.iter().filter_map(|&id| Leg::along(state, id, &[step])).map(Leg::lure);
             ForcedMovement::new(player, legs, Tail::None).run::<TRACE, R>(state, registry, trace);
         }
         TurnAction::MayTransferWard { reach, include_sites: sites } => {
             if open_if_target(state, Prompt::Transfer { player, source, from: None, reach, sites }) {
-                record::<TRACE>(trace, ctx.source_card, player, hook);
+                TraceHit::record::<TRACE>(trace, ctx.source_card, player, hook);
             }
         }
         TurnAction::MayPushEachEnemyHere { allow_void } => {
@@ -1502,7 +1471,7 @@ fn resolve_turn<const TRACE: bool, R: ScriptRegistry>(
                     && geometry::units_share_location(state, &unit, other)
             }).map(|other| other.id).rev().collect();
             if !victims.is_empty() {
-                record::<TRACE>(trace, ctx.source_card, player, hook);
+                TraceHit::record::<TRACE>(trace, ctx.source_card, player, hook);
                 state.minion_drags.pushes = victims;
                 next_push(state, player, source, allow_void);
             }
@@ -1647,7 +1616,7 @@ fn horror_summon<const TRACE: bool, R: ScriptRegistry>(
 
 /// `source` struck `target`: Sir Balin striking an Avatar destroys its site and burrows what else is there.
 pub(crate) fn on_strike(state: &mut GameState, source: u16, target: u16) {
-    let (Some(knight), Some(victim)) = (live(state, source), live(state, target)) else { return };
+    let (Some(knight), Some(victim)) = (state.live_unit(source), state.live_unit(target)) else { return };
     if !matches!(active(&knight),Some(Rule::DestroySiteAndBurrowOnAvatarStrike)) || !victim.is_avatar {
         return;
     }
@@ -1681,7 +1650,7 @@ fn agravaine_adjacent(state: &GameState, knight: &Unit, enemy: &Unit) -> bool {
 
 /// `attacker` attacked the unit `target`: each other allied Sir Agravaine next to it owes a strike.
 pub(crate) fn on_attack_declared(state: &mut GameState, attacker: u16, target: u16) {
-    let (Some(attacker), Some(enemy)) = (live(state, attacker), live(state, target)) else { return };
+    let (Some(attacker), Some(enemy)) = (state.live_unit(attacker), state.live_unit(target)) else { return };
     if enemy.controller == attacker.controller {
         return;
     }
@@ -1718,13 +1687,13 @@ pub(crate) fn after_action<const TRACE: bool, R: ScriptRegistry>(
         && crate::ecs::interrupt::Window::pending(state).is_none()
     {
         let (knight, target) = state.minion_drags.strikes.remove(0);
-        let (Some(knight), Some(enemy)) = (live(state, knight), live(state, target)) else { continue };
+        let (Some(knight), Some(enemy)) = (state.live_unit(knight), state.live_unit(target)) else { continue };
         if knight.silenced || knight.is_disabled() || enemy.marked_for_death || !agravaine_adjacent(state, &knight, &enemy) {
             continue;
         }
         let power = state.unit_attack(&knight);
         if power > 0 {
-            let ctx = ctx_of(&knight);
+            let ctx = EffectCtx::from_unit(&knight);
             crate::effects::deal_damage_from_effect(state, &ctx, [(enemy.id, power)]);
             check_state_based_with::<TRACE, R>(state, registry, trace);
         }

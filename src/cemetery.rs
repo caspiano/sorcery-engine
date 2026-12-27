@@ -4,7 +4,7 @@ use crate::generated_rule_permissions::Resurrection::*;
 use crate::collection::access_cost;
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, CemeteryCard};
+use crate::engine::{Action, PromptReply, CemeteryCard};
 use crate::grid::{Loc, Region, bit};
 use crate::casting::minion::{REGIONS, effect_locations};
 use crate::state::{GameState, PlayerId};
@@ -461,10 +461,7 @@ fn open(state: &mut GameState, prompt: CemeteryPrompt) {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let pending = state
         .cemetery_prompt

@@ -5,7 +5,7 @@ use crate::ecs::{
     interrupt::Window,
 };
 use crate::effects::{ScriptRegistry, TraceHit};
-use crate::engine::{Action, check_state_based_with};
+use crate::engine::{Action, PromptReply, check_state_based_with};
 use crate::grid::{Loc, Region, TerrainMasks, bit};
 use crate::state::{GameState, Phase, PlayerId, Unit};
 
@@ -258,10 +258,7 @@ pub(crate) fn cancel(state: &mut GameState) {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let Action::ChooseEntityAt { entity_id: avatar, at } = action else {
         return Err("choose a location for The Rack");

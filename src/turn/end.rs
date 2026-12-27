@@ -6,7 +6,7 @@ use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_
 use crate::ecs::turn::{Choice, TurnProgress};
 use crate::ecs::interrupt::Window;
 use crate::effects::{EffectCtx, EffectOp, HookKind, OpTarget, ScriptRegistry, TraceHit};
-use crate::engine::{Action, check_state_based_with, finish_end_turn};
+use crate::engine::{Action, PromptReply, check_state_based_with, finish_end_turn};
 use crate::generated_effects::CARD_IR;
 use crate::state::{GameState, Phase, PlayerId};
 use crate::turn::order::TriggerOrder;
@@ -334,10 +334,7 @@ fn artifact_untap(card: CardId) -> Option<&'static [EffectOp]> {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let pending = state.end_triggers.as_ref().expect("pending end-of-turn triggers");
     let choice = match action {

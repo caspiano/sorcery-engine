@@ -170,7 +170,7 @@ pub(crate) fn target_allowed(
 
 use crate::damage::prevention::{Impact, advance_prevention, choose_prevention, prevention_choices};
 use crate::effects::{HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, check_state_based_with, ResponseTarget, CemeteryCard};
+use crate::engine::{Action, PromptReply, check_state_based_with, ResponseTarget, CemeteryCard};
 use crate::movement::{Walk, shortest_path};
 use crate::stackvec::StackVec;
 use smallvec::SmallVec;
@@ -1241,10 +1241,7 @@ pub(crate) fn response_actions(state: &GameState, player: PlayerId, out: &mut Ve
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let battle = state.battle.as_ref().ok_or("no pending combat")?;
     if battle.player() != player {

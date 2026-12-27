@@ -3,7 +3,7 @@ use smallvec::{SmallVec, smallvec};
 use crate::cards::CardId;
 use crate::ecs::prompt::PromptFrame;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, DeckChoice, SlotOrder, check_state_based_with};
+use crate::engine::{Action, PromptReply, DeckChoice, SlotOrder, check_state_based_with};
 use crate::state::{GameState, KnownDeckEnds, PlayerId, PlayerState};
 
 #[derive(Clone, Debug)]
@@ -210,10 +210,7 @@ pub(crate) fn offer_bottom(state: &mut GameState, player: PlayerId, source: Card
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let pending = state.river_look.as_mut().expect("pending River choice");
     if pending.order.is_none() && !matches!(action, Action::ChooseBottom { .. }) {

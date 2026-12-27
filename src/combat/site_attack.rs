@@ -2,7 +2,7 @@ use crate::engine::HandChoice;
 use crate::cards::{CardId, CardType};
 use crate::ecs::prompt::PromptFrame;
 use crate::effects::{HookKind, ScriptRegistry, TraceHit, discard_at};
-use crate::engine::{Action, check_state_based_with};
+use crate::engine::{Action, PromptReply, check_state_based_with};
 use crate::state::{GameState, PlayerId};
 use crate::turn::order::TriggerOrder;
 use smallvec::SmallVec;
@@ -142,10 +142,7 @@ impl Resolution {
 
     pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         state: &mut GameState,
-        player: PlayerId,
-        action: Action,
-        registry: &R,
-        trace: &mut Vec<TraceHit>,
+        PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
     ) -> Result<(), &'static str> {
         if let Action::ChooseHandCard { choice: HandChoice::Discard { hand_idx } } = action
             && !state

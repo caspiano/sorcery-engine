@@ -395,63 +395,36 @@ pub(crate) fn reachable_masks_with_rules(
             }
         }
 
-        // 2. From UNDERGROUND
-        let mut f = frontier[Region::Underground as usize];
-        while f != 0 {
-            let sq = f.trailing_zeros() as usize;
-            f &= f - 1;
-            let b = 1u32 << sq;
-            let adj = if terrain.wrap { ORTH_ADJ_WRAP[sq] } else if vwrap { ORTH_ADJ_VWRAP[sq] } else { ORTH_ADJ[sq] };
-            if burrowing {
-                next[Region::Underground as usize] |= adj & terrain.land;
-                if submerge {
-                    next[Region::Underwater as usize] |= adj & terrain.water;
-                }
-            }
-            if voidwalk {
-                next[Region::Void as usize] |= adj & terrain.void;
-                let overlap = adj & terrain.void_overlap;
-                next[Region::Surface as usize] |= overlap;
-                if burrowing {
-                    next[Region::Underground as usize] |= overlap & terrain.land;
-                }
-                if submerge {
-                    next[Region::Underwater as usize] |= overlap & terrain.water;
-                }
-            }
-            // Surface in-place
-            if (b & sited) != 0 {
-                next[Region::Surface as usize] |= b;
-            }
-        }
-
-        // 3. From UNDERWATER
-        let mut f = frontier[Region::Underwater as usize];
-        while f != 0 {
-            let sq = f.trailing_zeros() as usize;
-            f &= f - 1;
-            let b = 1u32 << sq;
-            let adj = if terrain.wrap { ORTH_ADJ_WRAP[sq] } else if vwrap { ORTH_ADJ_VWRAP[sq] } else { ORTH_ADJ[sq] };
-            if submerge {
-                next[Region::Underwater as usize] |= adj & terrain.water;
-                if burrowing {
+        // Subsurface movement shares adjacency and void transitions. The
+        // starting region controls lateral movement and access to the surface.
+        for (region, lateral, blocked) in [
+            (Region::Underground, burrowing, 0),
+            (Region::Underwater, submerge, blocked_water_transitions),
+        ] {
+            let mut f = frontier[region as usize];
+            while f != 0 {
+                let sq = f.trailing_zeros() as usize;
+                f &= f - 1;
+                let b = 1u32 << sq;
+                let adj = if terrain.wrap { ORTH_ADJ_WRAP[sq] } else if vwrap { ORTH_ADJ_VWRAP[sq] } else { ORTH_ADJ[sq] };
+                if lateral && burrowing {
                     next[Region::Underground as usize] |= adj & terrain.land;
                 }
-            }
-            if voidwalk {
-                next[Region::Void as usize] |= adj & terrain.void;
-                let overlap = adj & terrain.void_overlap;
-                next[Region::Surface as usize] |= overlap;
-                if burrowing {
-                    next[Region::Underground as usize] |= overlap & terrain.land;
+                if lateral && submerge {
+                    next[Region::Underwater as usize] |= adj & terrain.water;
                 }
-                if submerge {
-                    next[Region::Underwater as usize] |= overlap & terrain.water;
+                if voidwalk {
+                    next[Region::Void as usize] |= adj & terrain.void;
+                    let overlap = adj & terrain.void_overlap;
+                    next[Region::Surface as usize] |= overlap;
+                    if burrowing {
+                        next[Region::Underground as usize] |= overlap & terrain.land;
+                    }
+                    if submerge {
+                        next[Region::Underwater as usize] |= overlap & terrain.water;
+                    }
                 }
-            }
-            // Surface in-place
-            if b & sited & !blocked_water_transitions != 0 {
-                next[Region::Surface as usize] |= b;
+                next[Region::Surface as usize] |= b & sited & !blocked;
             }
         }
 

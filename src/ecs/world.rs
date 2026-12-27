@@ -422,6 +422,11 @@ impl Realm {
     }
 
     #[inline]
+    pub(crate) fn live_unit(&self, id: u16) -> Option<Unit> {
+        self.units.iter().find(|unit| unit.id == id && unit.is_alive()).copied()
+    }
+
+    #[inline]
     pub fn alloc_id(&mut self) -> u16 {
         let id = self.next_id;
         assert_ne!(id, 0, "entity IDs exhausted");

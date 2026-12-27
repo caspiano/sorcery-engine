@@ -1142,9 +1142,7 @@ fn project(state: &GameState, viewer: Player, visible_choices: Vec<Action>) -> O
             })
         })
         .collect();
-    let private_spells = state.units.iter().filter(|unit| unit.controller == player).map(|unit| unit.id)
-        .chain(state.artifacts.iter().filter(|artifact| state.artifact_controller(artifact) == Some(player))
-            .map(|artifact| artifact.id))
+    let private_spells = crate::casting::permanent::visible_casters(state, player)
         .filter_map(|caster| {
             let cards: Vec<_> = crate::casting::permanent::private_spells(state, caster).map(|(_, spell)| spell.card).collect();
             (!cards.is_empty()).then_some(PrivateSpells { caster, cards })

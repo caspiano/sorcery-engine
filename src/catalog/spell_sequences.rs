@@ -7,7 +7,7 @@ use crate::casting::costs::{CostRule, Extra};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::{geometry, relocate::AuraShift};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TargetSpec, TraceHit, consume_ward};
-use crate::engine::{Action, check_state_based_with};
+use crate::engine::{Action, PromptReply, check_state_based_with};
 use crate::movement::forced::{ForcedMovement, Leg, Outcome, Tail, step_legal};
 use crate::grid::{GRID_H, GRID_W, Loc, Region, bit, sq_of, xy_of};
 use crate::casting::minion::REGIONS;
@@ -162,10 +162,6 @@ fn at(unit: &Unit) -> Loc {
     Loc { sq: unit.sq, region: unit.region }
 }
 
-fn live(state: &GameState, id: u16) -> Option<Unit> {
-    state.unit_index(id).map(|index| state.units[index]).filter(Unit::is_alive)
-}
-
 fn allies(state: &GameState, controller: PlayerId) -> impl Iterator<Item = &Unit> {
     state.units.iter().filter(move |unit| unit.is_alive() && unit.controller == controller)
 }
@@ -297,7 +293,7 @@ pub(crate) fn tapped_victims(
     chosen: Option<u16>,
 ) -> SmallVec<[u16; 8]> {
     let mut out = SmallVec::new();
-    let Some(mover) = live(state, mover) else { return out };
+    let Some(mover) = state.live_unit(mover) else { return out };
     for unit in &state.units {
         if unit.id == mover.id || !unit.tapped || !minion_target(state, caster, unit) {
             continue;
@@ -369,10 +365,7 @@ pub(crate) fn cancel(state: &mut GameState) {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    _registry: &R,
-    _trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry: _registry, trace: _trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     if let Action::ChooseCemeteryCard { card: Some(source) } = action
         && !crate::cemetery::dead_minions(state, player).any(|(candidate, _)| candidate == source)
@@ -468,13 +461,7 @@ pub(crate) fn execute<const TRACE: bool, R: ScriptRegistry>(
 ) -> bool {
     let card = ctx.source_card;
     let Some(kind) = card.sequence() else { return false };
-    if TRACE {
-        trace.push(TraceHit { card, controller: ctx.controller, hook_kind: HookKind::Cast });
-    }
-    #[cfg(feature = "ecs-replay")]
-    if state.phase != Phase::Over {
-        crate::ecs::snapshot::cast_route(card, "Native", card.def().name);
-    }
+    ctx.begin_cast::<TRACE>(state, trace);
     state.kill_credit.record(crate::ecs::credit::Cause::Magic, ctx.source_unit, None);
     let mut run = new_run(ctx, kind, Some(FinalZone::resolved(card, owner, copied)), owner, copied);
     if kind.initial() == Op::CheckCastPair {
@@ -570,7 +557,7 @@ pub(crate) fn after_action<const TRACE: bool, R: ScriptRegistry>(
                 );
             }
             Flow::Fight { target, at } => {
-                let Some(ally) = live(state, run.ally) else {
+                let Some(ally) = state.live_unit(run.ally) else {
                     run.stage = FINISHING;
                     state.spell_sequences.run = Some(run);
                     continue;
@@ -810,7 +797,7 @@ fn choose_hand(state: &GameState, run: &mut Run, filter: HandFilter) -> Flow {
     let controller = run.ctx.controller;
     let cards = match filter {
         HandFilter::KnightSirDame => {
-            let Some(mortal) = live(state, run.ally) else { return Flow::Done };
+            let Some(mortal) = state.live_unit(run.ally) else { return Flow::Done };
             let dest = at(&mortal);
             let terrain = state.terrain_masks();
             let mut cards: Vec<CardId> = Vec::new();
@@ -877,7 +864,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
     // A prompted selection binds once, before its first dependent operation.
     match cursor.checked_sub(1).and_then(|prev| ops.get(prev)) {
         Some(Op::ChooseAlly(_)) => {
-            let Some(ally) = picked_unit(run).and_then(|id| live(state, id)).filter(|u| u.controller == controller)
+            let Some(ally) = picked_unit(run).and_then(|id| state.live_unit(id)).filter(|u| u.controller == controller)
             else {
                 return Flow::Done;
             };
@@ -886,7 +873,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
         Some(Op::ChooseRelative(relation, ward)) => {
             let Some(target) = picked_unit(run) else { return Flow::Done };
             let Some(index) = state.unit_index(target) else { return Flow::Done };
-            let Some(actor) = live(state, run.ally) else { return Flow::Done };
+            let Some(actor) = state.live_unit(run.ally) else { return Flow::Done };
             if actor.controller != controller || !related(state, controller, &actor, &state.units[index], *relation) {
                 return Flow::Done;
             }
@@ -907,7 +894,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             ask_units(run, units, false)
         }
         Op::StartPath(strikes) => {
-            let Some(ally) = picked_unit(run).and_then(|id| live(state, id)).filter(|u| u.controller == controller)
+            let Some(ally) = picked_unit(run).and_then(|id| state.live_unit(id)).filter(|u| u.controller == controller)
             else {
                 return Flow::Done;
             };
@@ -920,7 +907,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             Flow::Again
         }
         Op::OfferStep(limit) => {
-            let Some(ally) = live(state, run.ally).filter(|_| run.taken < limit) else {
+            let Some(ally) = state.live_unit(run.ally).filter(|_| run.taken < limit) else {
                 run.stage += 2;
                 return Flow::Again;
             };
@@ -940,7 +927,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
         },
         Op::RecordArrival(strikes) => {
             if run.arrived.contains(&run.ally)
-                && let Some(ally) = live(state, run.ally)
+                && let Some(ally) = state.live_unit(run.ally)
             {
                 run.taken += 1;
                 if matches!(strikes, Strikes::AlongPath(_)) {
@@ -953,7 +940,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
         Op::FinishPath(actors, strikes) => {
             if let Strikes::AlongPath(audience) = strikes
                 && run.taken > 0
-                && live(state, run.ally).is_some()
+                && state.live_unit(run.ally).is_some()
             {
                 let targets: Vec<_> =
                     units_at(audience, state, run.ctx.controller, &run.path).map(|u| u.id).collect();
@@ -984,7 +971,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             ask_units(run, units, false)
         }
         Op::ChooseRelative(r, _) => {
-            let Some(ally) = live(state, run.ally) else { return Flow::Done };
+            let Some(ally) = state.live_unit(run.ally) else { return Flow::Done };
             ask_units(
                 run,
                 state.units.iter().filter(|other| related(state, controller, &ally, other, r)).map(|u| u.id).collect(),
@@ -992,7 +979,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             )
         }
         Op::MayStep => {
-            let Some(ally) = live(state, run.ally) else { return Flow::Done };
+            let Some(ally) = state.live_unit(run.ally) else { return Flow::Done };
             let steps = own_steps(state, &ally);
             if steps.is_empty() {
                 run.stage += 1;
@@ -1005,7 +992,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             None => Flow::Again,
         },
         Op::SelectPortion => {
-            let Some(ally) = live(state, run.ally) else { return Flow::Done };
+            let Some(ally) = state.live_unit(run.ally) else { return Flow::Done };
             let here = locations(state, &ally);
             if here.len() > 1 {
                 return ask_locs(run, here, false);
@@ -1020,7 +1007,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
         }
         Op::StrikeHere(audience) => {
             if let Some(loc) =
-                run.loc.filter(|&loc| live(state, run.ally).is_some_and(|u| geometry::occupies(state, &u, loc)))
+                run.loc.filter(|&loc| state.live_unit(run.ally).is_some_and(|u| geometry::occupies(state, &u, loc)))
             {
                 let targets: Vec<u16> =
                     units_at(audience, state, run.ctx.controller, &[loc]).map(|unit| unit.id).collect();
@@ -1050,8 +1037,8 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
                 else {
                     return Flow::Done;
                 };
-                if live(state, run.ally).is_none()
-                    || live(state, run.target).is_none_or(|u| state.unit_protected_from_magic(&u))
+                if state.live_unit(run.ally).is_none()
+                    || state.live_unit(run.target).is_none_or(|u| state.unit_protected_from_magic(&u))
                 {
                     return Flow::Done;
                 }
@@ -1066,7 +1053,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             } else {
                 (run.ally, run.target)
             };
-            let (Some(a), Some(b)) = (live(state, striker), live(state, target)) else { return Flow::Done };
+            let (Some(a), Some(b)) = (state.live_unit(striker), state.live_unit(target)) else { return Flow::Done };
             if guard == StrikeGuard::Together && !share_location(state, &a, &b) {
                 return Flow::Done;
             }
@@ -1084,7 +1071,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             Flow::Again
         }
         Op::Approach => {
-            let (Some(ally), Some(target)) = (live(state, run.ally), live(state, run.target)) else {
+            let (Some(ally), Some(target)) = (state.live_unit(run.ally), state.live_unit(run.target)) else {
                 return Flow::Done;
             };
             let goals = locations(state, &target);
@@ -1109,7 +1096,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
         },
         Op::SwapSteps => {
             let target = run.target;
-            let (Some(ally), Some(enemy)) = (live(state, run.ally), live(state, target)) else { return Flow::Done };
+            let (Some(ally), Some(enemy)) = (state.live_unit(run.ally), state.live_unit(target)) else { return Flow::Done };
             let to_enemy = own_steps(state, &ally).into_iter().find(|step| locations(state, &enemy).contains(step));
             let to_ally = own_steps(state, &enemy).into_iter().find(|step| locations(state, &ally).contains(step));
             let moves: SmallVec<[(u16, Loc); 4]> =
@@ -1119,7 +1106,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
         Op::FightIfBothArrived => {
             if run.arrived.contains(&run.ally)
                 && run.arrived.contains(&run.target)
-                && let Some(enemy) = live(state, run.target)
+                && let Some(enemy) = state.live_unit(run.target)
             {
                 let at = locations(state, &enemy).first().copied().unwrap_or(self::at(&enemy));
                 return Flow::Fight { target: enemy.id, at };
@@ -1127,7 +1114,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             Flow::Done
         }
         Op::ChooseCloser => {
-            let (Some(ally), Some(enemy)) = (live(state, run.ally), live(state, run.target)) else {
+            let (Some(ally), Some(enemy)) = (state.live_unit(run.ally), state.live_unit(run.target)) else {
                 return Flow::Done;
             };
             let steps: Vec<Loc> = crate::casting::reactions::closer_steps(state, &enemy, &ally).into_iter().collect();
@@ -1142,7 +1129,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
         },
         Op::CheckCastPair => {
             let (mover, victim) = (run.target, run.ally);
-            let (Some(a), Some(b)) = (live(state, mover), live(state, victim)) else { return Flow::Done };
+            let (Some(a), Some(b)) = (state.live_unit(mover), state.live_unit(victim)) else { return Flow::Done };
             let origin = Loc { sq: run.ctx.sq, region: run.ctx.region };
             if !b.tapped || [a, b].iter().any(|u| u.is_avatar || state.unit_protected_from_magic(u)
                 || !geometry::shares_region(state, origin, u)) {
@@ -1161,7 +1148,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             Flow::Again
         }
         Op::ChooseContact => {
-            let (Some(a), Some(b)) = (live(state, run.target), live(state, run.ally)) else { return Flow::Done };
+            let (Some(a), Some(b)) = (state.live_unit(run.target), state.live_unit(run.ally)) else { return Flow::Done };
             if share_location(state, &a, &b) {
                 run.stage += 1;
                 return Flow::Again;
@@ -1184,7 +1171,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             let terrain = state.terrain_masks();
             let mut pairs = Vec::new();
             for &id in &run.units {
-                if let Some(unit) = live(state, id) {
+                if let Some(unit) = state.live_unit(id) {
                     pairs.extend(forced_steps(state, controller, &unit).into_iter().map(|to| (id, to)));
                 } else if let Some(artifact) = state.artifacts.iter().find(|a| a.id == id && a.carried_by.is_none()) {
                     let adjacent = crate::grid::adjacent_mask(artifact.sq, terrain.wrap);
@@ -1205,7 +1192,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             let Some((id, dest)) = picked_pair(run) else { return Flow::Done };
             run.units.retain(|&item| item != id);
             run.stage -= 2;
-            if let Some(unit) = live(state, id) {
+            if let Some(unit) = state.live_unit(id) {
                 if protected_from_forced_move(state, controller, &unit)
                     || !step_legal(state, &unit, dest, state.terrain_masks())
                 {
@@ -1270,10 +1257,10 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         Op::CommonStep => {
-            run.chosen.retain(|&id| live(state, id).is_some_and(|unit| !own_steps(state, &unit).is_empty()));
+            run.chosen.retain(|&id| state.live_unit(id).is_some_and(|unit| !own_steps(state, &unit).is_empty()));
             let mut common: Option<Vec<Loc>> = None;
             for &id in &run.chosen {
-                let steps = own_steps(state, &live(state, id).expect("kept"));
+                let steps = own_steps(state, &state.live_unit(id).expect("kept"));
                 common = Some(match common {
                     None => steps,
                     Some(previous) => previous.into_iter().filter(|loc| steps.contains(loc)).collect(),
@@ -1327,7 +1314,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             let (Some(&dest), Some(src)) = (run.path.first(), run.loc) else { return Flow::Done };
             let terrain = state.terrain_masks();
             if run.chosen.iter().any(|&id| {
-                live(state, id).is_none_or(|u| {
+                state.live_unit(id).is_none_or(|u| {
                     u.controller != controller
                         || u.carried_by.is_some()
                         || u.footprint.is_some()
@@ -1355,7 +1342,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
         }
         Op::ChooseAbove => {
             let Some(id) = run.chosen.pop() else { return Flow::Done };
-            let Some(ally) = live(state, id)
+            let Some(ally) = state.live_unit(id)
                 .filter(|ally| ally.controller == controller && ally.region == crate::grid::Region::Underground)
             else {
                 run.stage -= 1;
@@ -1372,7 +1359,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
         Op::Drag(ward) => {
             run.stage -= 2;
             let Some(id) = picked_unit(run) else { return Flow::Again };
-            let Some(ally) = live(state, run.ally) else { return Flow::Again };
+            let Some(ally) = state.live_unit(run.ally) else { return Flow::Again };
             if ally.controller != controller
                 || ally.region != Region::Underground
                 || !drag_targets(state, run, &ally).contains(&id)
@@ -1727,7 +1714,7 @@ fn drag_targets(state: &GameState, run: &Run, ally: &Unit) -> Vec<u16> {
     }
     let region = run.ctx.region;
     let caster =
-        run.ctx.source_unit.and_then(|id| live(state, id)).or_else(|| state.avatar_of(run.ctx.controller).copied());
+        run.ctx.source_unit.and_then(|id| state.live_unit(id)).or_else(|| state.avatar_of(run.ctx.controller).copied());
     let mut found: Vec<u16> = state
         .units
         .iter()

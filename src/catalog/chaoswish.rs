@@ -7,8 +7,8 @@ use smallvec::SmallVec;
 
 use crate::cards::{CardId, CardType};
 use crate::ecs::{interrupt::Window, prompt::PromptFrame};
-use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, CastTarget, Spellcaster};
+use crate::effects::{EffectCtx, ScriptRegistry, TraceHit};
+use crate::engine::{Action, PromptReply, CastTarget, Spellcaster};
 use crate::casting::permanent::{self as permanent_cast, PrivateSpell};
 use crate::state::{GameState, Phase, PlayerId};
 use crate::unit_magic::{FinalZone, MagicPayment, MagicRequest, PreparedMagic};
@@ -122,15 +122,7 @@ pub(crate) fn start<const TRACE: bool>(
     zone: FinalZone,
     trace: &mut Vec<TraceHit>,
 ) {
-    if TRACE {
-        trace.push(TraceHit {
-            card: ctx.source_card,
-            controller: ctx.controller,
-            hook_kind: HookKind::Cast,
-        });
-    }
-    #[cfg(feature = "ecs-replay")]
-    crate::ecs::snapshot::cast_route(ctx.source_card, "Native", "chaoswish::respond");
+    ctx.trace_native_cast::<TRACE>(trace, "chaoswish::respond");
     state.chaoswish.get_or_insert_default().wishes.push(Wish {
         ctx,
         zone,
@@ -214,10 +206,7 @@ pub(crate) fn resume(state: &mut GameState) {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let pending = state.chaoswish.as_ref().expect("pending Chaoswish");
     let prompt = pending.prompt.as_ref().expect("Chaoswish choice");

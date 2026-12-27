@@ -243,25 +243,9 @@ mod tests {
     use crate::cards::named;
     use super::*;
     use crate::cards::card_by_name;
-    use crate::engine::{DeckSpec, create_game_with_first};
-    use crate::state::{Phase, Site};
 
     fn test_state() -> GameState {
-        let deck = |avatar: &str| DeckSpec {
-            collection: Vec::new(),
-            avatar: card_by_name(avatar).unwrap(),
-            spellbook: Vec::new(),
-            atlas: Vec::new(),
-        };
-        let mut state =
-            create_game_with_first([deck("Avatar of Earth"), deck("Avatar of Air")], 11, 0);
-        state.phase = Phase::Main;
-        state.active_player = 0;
-        let valley = card_by_name("Valley").unwrap();
-        for sq in [6u8, 7, 8] {
-            state.sites[usize::from(sq)] = Some(Site::played(valley, 0, sq));
-        }
-        state
+        crate::hooks::test_realm(&[6, 7, 8])
     }
 
     fn test_ctx(sq: u8, source_unit: Option<u16>) -> EffectCtx {

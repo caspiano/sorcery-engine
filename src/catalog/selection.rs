@@ -1,8 +1,19 @@
-//! Target checks for unit choices shared by Genesis and movement effects.
+//! Shared unit and square selection helpers.
 
 use crate::effects::unit_ward_blocks;
 use crate::generated_rule_permissions::selection::Selection;
 use crate::state::{GameState, PlayerId, Unit};
+
+pub(super) fn squares(mut mask: u32) -> impl Iterator<Item = u8> {
+    std::iter::from_fn(move || {
+        if mask == 0 {
+            return None;
+        }
+        let sq = mask.trailing_zeros() as u8;
+        mask &= mask - 1;
+        Some(sq)
+    })
+}
 
 impl<T: Copy> Selection<T> {
     pub(super) fn visible(self, state: &GameState, source: &Unit, candidate: &Unit) -> bool {

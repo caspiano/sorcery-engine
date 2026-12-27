@@ -359,6 +359,74 @@ fn zero_elements(value: &u8) -> bool { *value == 0 }
 fn zero_casts(value: &u16) -> bool { *value == 0 }
 
 impl Unit {
+    /// Initial state shared by opening avatars and entering minions. The realm assigns the ID.
+    pub(crate) fn new(card: CardId, owner: PlayerId, controller: PlayerId, dest: Loc) -> Self {
+        Self {
+            id: 0,
+            card,
+            owner,
+            controller,
+            sq: dest.sq,
+            region: dest.region,
+            is_avatar: false,
+            flipped: false,
+            tapped: false,
+            skip_untap: false,
+            damage: 0,
+            life: 0,
+            deaths_door: false,
+            door_turn: 0,
+            entered_turn: 0,
+            power_mod: 0,
+            animist_spirit_power: None,
+            temp_power: 0,
+            extra_keywords: Keywords::default(),
+            temp_keywords: Keywords::default(),
+            mutation: None,
+            stealth: false,
+            ward: false,
+            silenced: false,
+            disabled: false,
+            court_disabled: false,
+            location_disabled: false,
+            suppress_disables: false,
+            lives_spent: 0,
+            death_request: None,
+            marked_for_death: false,
+            defer_death_retry: false,
+            carried_by: None,
+            cage_prison: None,
+            cage_disabled: false,
+            disable_until_start: None,
+            turn_actions: 0,
+            cast_elements: 0,
+            spells_cast_this_turn: 0,
+            ongoing_silence: false,
+            killed_minion: false,
+            killed_for_this_turn: 0,
+            killed_for_last_turn: 0,
+            pilgrim_corners: 0,
+            mesmerism: None,
+            passive_timestamp: None,
+            control: Default::default(),
+            shrink_until: None,
+            footprint: None,
+            copied_from: None,
+            twin_of: None,
+            constricted_by: None,
+            inherited: None,
+            cast_effect: None,
+            burrowed_safely: false,
+            sleep: Default::default(),
+            max_life: None,
+            temp_silence: false,
+            airborne_until_start: None,
+            resolving_flights: None,
+            temp_movement: 0,
+            temp_control: None,
+        }
+    }
+
     pub fn physical_card(&self) -> CardId {
         self.copied_from.unwrap_or(self.card)
     }
@@ -514,7 +582,7 @@ impl Aura {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub struct PlayerState {
     pub avatar_unit_id: u16,

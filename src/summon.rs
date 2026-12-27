@@ -9,7 +9,7 @@ use crate::cards::{CardId, CardType, Keywords};
 use crate::ecs::frame::{DecisionId, FrameId};
 use crate::ecs::lifecycle::{NewEntity, SpawnFault, SpawnPlan, Spawned};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, begin_minion_entry, check_state_based_with};
+use crate::engine::{Action, PromptReply, begin_minion_entry, check_state_based_with};
 use crate::grid::{GRID_W, Loc, NUM_SQUARES, Region, adjacent_area, adjacent_mask, bit, nearby_mask};
 use crate::stackvec::StackVec;
 use crate::state::{GameState, Phase, PlayerId, Unit};
@@ -667,70 +667,15 @@ impl MinionEntry {
 pub(crate) fn entry_unit(state: &GameState, card: CardId, owner: PlayerId, controller: PlayerId, dest: Loc) -> Unit {
     let def = card.def();
     let marks = def.keywords.entry_marks();
-    let turn = state.turn;
     let mut unit = Unit {
-        id: 0,
-        card,
-        owner,
-        controller,
-        sq: dest.sq,
-        region: dest.region,
-        is_avatar: false,
-        flipped: false,
         tapped: state.saint_redeems_minions(),
-        skip_untap: false,
-        damage: 0,
-        life: 0,
-        deaths_door: false,
-        door_turn: 0,
-        entered_turn: turn,
-        power_mod: 0,
-        animist_spirit_power: None,
-        temp_power: 0,
-        extra_keywords: Keywords::default(),
-        temp_keywords: Keywords::default(),
-        mutation: None,
+        entered_turn: state.turn,
         stealth: marks.stealth,
         ward: marks.ward,
-        silenced: false,
-        disabled: false,
-        court_disabled: false,
-        location_disabled: false,
-        suppress_disables: false,
-        lives_spent: 0,
-        death_request: None,
-        marked_for_death: false,
-        defer_death_retry: false,
-        carried_by: None,
-        cage_prison: None,
-        cage_disabled: false,
-        disable_until_start: None,
-        turn_actions: 0,
-        cast_elements: 0,
-        spells_cast_this_turn: 0,
-        ongoing_silence: false,
-        killed_minion: false,
-        killed_for_this_turn: 0,
-        killed_for_last_turn: 0,
-        pilgrim_corners: 0,
-        mesmerism: None,
-        passive_timestamp: None,
-        control: Default::default(),
-        shrink_until: None,
         footprint: crate::ecs::geometry::Footprint::for_entry(card),
-        copied_from: None,
-        twin_of: None,
-        constricted_by: None,
-        inherited: None,
-        cast_effect: None,
-        burrowed_safely: matches!(card.summon_modifier(),Some(UndergroundAmbush {safe:true,..})) && dest.region == Region::Underground,
-        sleep: Default::default(),
-        max_life: None,
-        temp_silence: false,
-        airborne_until_start: None,
-        resolving_flights: None,
-        temp_movement: 0,
-        temp_control: None,
+        burrowed_safely: matches!(card.summon_modifier(), Some(UndergroundAmbush { safe: true, .. }))
+            && dest.region == Region::Underground,
+        ..Unit::new(card, owner, controller, dest)
     };
     let court_disables = !state.court_disables.is_empty();
     crate::courts::apply_to_unit(&mut unit, court_disables);
@@ -1179,10 +1124,7 @@ impl SummonSitesChoice {
 
     pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         state: &mut GameState,
-        player: PlayerId,
-        action: Action,
-        registry: &R,
-        trace: &mut Vec<TraceHit>,
+        PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
     ) -> Result<(), &'static str> {
         let choice = state.summon_sites.as_ref().expect("summon site choice pending");
         let sites = choice.selected(player, action).ok_or("illegal summon site choice")?;
@@ -1353,9 +1295,9 @@ fn sacrifice_resumes_queued_entries_once_or_releases_custody_on_cancel() {
     canceled.scripted_damage.take().unwrap().cancel(&mut canceled);
     assert_eq!(canceled.players[0].cemetery.as_slice(), &[card("Valley"),card("Knighthood")]);
     assert!(!canceled.sites[13].unwrap().is_rubble);
-    crate::damage::scripted::respond::<false,_>(&mut s, 1,
-        Action::ChooseDamagePrevention { unit_id: t, effect: DamagePrevention::Ward },
-        &NoopRegistry, &mut vec![]).unwrap();
+    crate::damage::scripted::respond(&mut s, PromptReply::<false, _> {
+            player: 1, action: Action::ChooseDamagePrevention { unit_id: t, effect: DamagePrevention::Ward }, registry: &NoopRegistry, trace: &mut vec![],
+        }).unwrap();
     assert!(s.sites[13].unwrap().is_rubble);
     assert_eq!(s.players[0].cemetery.as_slice(), &[card("Valley"),card("Valley"),card("Knighthood")]);
     let mut again = EntryBatch::default();

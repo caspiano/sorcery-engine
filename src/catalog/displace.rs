@@ -4,7 +4,7 @@ use crate::ecs::{
     geometry, relocate::AuraShift,
 };
 use crate::effects::{HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, DisplaceTarget, FootprintRotation};
+use crate::engine::{Action, PromptReply, DisplaceTarget, FootprintRotation};
 use crate::grid::{CardinalDirection, Loc, NUM_SQUARES, Region, TerrainMasks, bit};
 use crate::movement::ForcedMoves;
 use crate::state::{GameState, PlayerId};
@@ -296,10 +296,7 @@ pub(crate) fn start(
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let mut choice = state.spell_prompts.displace.as_ref().expect("pending Displace").payload();
     AccessPrompt::complete(

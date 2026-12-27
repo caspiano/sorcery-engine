@@ -2,7 +2,7 @@ use crate::catalog::book_of_blessings::Deferred;
 use crate::cards::CardId;
 use crate::ecs::{driver::Driver, geometry};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, DeckChoice, FootprintRotation, check_state_based_with};
+use crate::engine::{Action, PromptReply, DeckChoice, FootprintRotation, check_state_based_with};
 use crate::grid::{Loc, nearby_mask};
 use crate::catalog::cage::Arrivals;
 use crate::state::{GameState, Phase, PlayerId};
@@ -195,10 +195,7 @@ impl BlinkState {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let blink = state.blink.as_ref().ok_or("no Blink pending")?.payload();
     let mut legal = false;

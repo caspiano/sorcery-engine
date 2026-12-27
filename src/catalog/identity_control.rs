@@ -12,7 +12,7 @@ use crate::engine::Activation;
 use crate::cards::{CardId, CardType};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
-use crate::engine::Action;
+use crate::engine::{Action, PromptReply};
 use crate::movement::forced::{ForcedMovement, Leg, Tail, shortest_routes};
 use crate::grid::{Loc, Region};
 use crate::movement::MovePath;
@@ -156,16 +156,6 @@ pub(crate) fn cancel(state: &mut GameState) {
 }
 
 
-fn live(state: &GameState, id: u16) -> Option<Unit> {
-    state.unit_index(id).map(|index| state.units[index]).filter(|unit| unit.is_alive())
-}
-
-fn record<const TRACE: bool>(trace: &mut Vec<TraceHit>, card: CardId, controller: PlayerId, hook_kind: HookKind) {
-    if TRACE {
-        trace.push(TraceHit { card, controller, hook_kind });
-    }
-}
-
 // --- Darkest Dungeon ---
 
 use crate::generated_rule_permissions::ChangeControl::*;
@@ -176,7 +166,7 @@ pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
     _registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
-    record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Genesis);
+    TraceHit::record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Genesis);
     match ctx.source_card.change_control() {
         Some(NextAvatarStrikePullBothHere {allied_only}) => {
             state.identity_control.dungeons.push(Dungeon {
@@ -246,7 +236,7 @@ pub(crate) fn after_action<const TRACE: bool, R: ScriptRegistry>(
 /// Where `id` stands relative to `dest`: `Some(vec![])` when already there, the shortest routes
 /// otherwise, and `None` when it cannot be forced there.
 fn routes_to(state: &GameState, id: u16, dest: Loc) -> Option<SmallVec<[MovePath; 4]>> {
-    let unit = live(state, id)?;
+    let unit = state.live_unit(id)?;
     if crate::ecs::geometry::occupies(state, &unit, dest) {
         return Some(SmallVec::new());
     }
@@ -480,7 +470,7 @@ pub(crate) fn activate_ability<const TRACE: bool>(
             }
             let card = crate::catalog::minion_conditions::banish_cemetery_card(state, owner, index)
                 .ok_or("missing card")?;
-            record::<TRACE>(trace, source.card, player, HookKind::Activate);
+            TraceHit::record::<TRACE>(trace, source.card, player, HookKind::Activate);
             let turn = state.turn;
             state.identity_control.snail_used.retain(|&(_, t)| t == turn);
             state.identity_control.snail_used.push((source_id, turn));
@@ -493,7 +483,7 @@ pub(crate) fn activate_ability<const TRACE: bool>(
                 return Err("illegal control target");
             }
             crate::catalog::minion_conditions::discard_hand_card(state, player, hand_idx).ok_or("missing card")?;
-            record::<TRACE>(trace, target.card, player, HookKind::Activate);
+            TraceHit::record::<TRACE>(trace, target.card, player, HookKind::Activate);
             crate::catalog::minion_conditions::set_unit_controller(state, unit_id, player);
         }
         _ => return Err("illegal ability"),
@@ -586,13 +576,12 @@ pub(crate) fn truce_blocks(state: &GameState, attacker: PlayerId, target: Player
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
-    let payload = state.identity_control.prompt.as_ref().ok_or("no identity choice pending")?.payload();
-    AccessPrompt::complete(&mut state.identity_control.prompt, player, action, "invalid identity choice")?;
+    let payload = AccessPrompt::take_reply(
+        &mut state.identity_control.prompt, player, action,
+        "no identity choice pending", "invalid identity choice",
+    )?;
     match (payload, action) {
         (Prompt::Route { player, drag, striker: None }, Action::MoveByPath { path, .. }) => {
             advance::<TRACE, R>(state, player, drag, Some(Some(path)), registry, trace);

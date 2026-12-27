@@ -1,8 +1,8 @@
 //! Each stitched card retains its own wounds and its original banishment.
 use crate::{
     cards::{CardId, CardType},
-    effects::{ScriptRegistry, TraceHit},
-    engine::{Action, check_state_based_with},
+    effects::ScriptRegistry,
+    engine::{Action, PromptReply, check_state_based_with},
     state::{GameState, PlayerId, Unit},
 };
 
@@ -180,10 +180,7 @@ pub(crate) fn damage(s: &mut GameState, i: usize, amount: i16, player: PlayerId)
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     s: &mut GameState,
-    p: PlayerId,
-    a: Action,
-    r: &R,
-    tr: &mut Vec<TraceHit>,
+    PromptReply { player: p, action: a, registry: r, trace: tr }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let mut options = vec![];
     offer(s, &mut options);

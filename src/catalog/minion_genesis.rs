@@ -4,7 +4,7 @@ use crate::cards::{CardId, Rarity};
 use crate::ecs::geometry;
 use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_at};
 use crate::effects::{
-    EffectCtx, bounce_minion, burrow_minion, consume_ward, deal_damage_from_effect,
+    EffectCtx, HookKind, TraceHit, bounce_minion, burrow_minion, consume_ward, deal_damage_from_effect,
     kill_unit_id,
 };
 use crate::catalog::forced_travel::AfterMove;
@@ -17,6 +17,16 @@ use crate::generated_rule_permissions::{EntryConstraint,entry_choice::{Outcome,R
 use smallvec::SmallVec;
 
 type Choices = SmallVec<[Action; 4]>;
+
+pub(super) fn genesis_source<const TRACE: bool>(
+    state: &mut GameState,
+    ctx: &EffectCtx,
+    trace: &mut Vec<TraceHit>,
+) -> Option<u16> {
+    TraceHit::record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Genesis);
+    state.kill_credit.record(crate::ecs::credit::Cause::Ability, ctx.source_unit, None);
+    ctx.source_unit
+}
 
 fn live_unit(state: &GameState, id: Option<u16>) -> Option<Unit> {
     id.and_then(|id| state.unit_index(id)).map(|index| state.units[index])
@@ -374,18 +384,18 @@ pub fn lure_enemy(state: &mut GameState, ctx: &EffectCtx, damage:i16, heal:i16) 
     );
 }
 
+fn pull_units(state: &mut GameState, ctx: &EffectCtx, target: u16) -> Option<(Unit, Unit)> {
+    let source = live_unit(state, ctx.source_unit)?;
+    let index = state.unit_index(target)?;
+    let unit = &mut state.units[index];
+    (!crate::effects::unit_ward_blocks(unit, ctx.controller)).then_some((source, *unit))
+}
+
 /// Move a targeted unit into the source's location; optionally strike it once it is there.
 fn pull_then_strike(state: &mut GameState, ctx: &EffectCtx, target: u16, strike: bool) {
-    let Some(source) = live_unit(state, ctx.source_unit) else {
+    let Some((source, unit)) = pull_units(state, ctx, target) else {
         return;
     };
-    let Some(index) = state.unit_index(target) else {
-        return;
-    };
-    if state.units[index].controller != ctx.controller && consume_ward(&mut state.units[index]) {
-        return;
-    }
-    let unit = state.units[index];
     if !geometry::units_share_location(state, &source, &unit) {
         let open = state.terrain_masks().locations(source.region) & bit(source.sq) != 0;
         if !open || crate::movement::protected_from_forced_move(state, ctx.controller, &unit) {
@@ -404,16 +414,9 @@ fn pull_then_strike(state: &mut GameState, ctx: &EffectCtx, target: u16, strike:
 /// Drag a targeted unit one step into the source's location as a queued movement,
 /// then optionally strike it once it is there.
 fn drag_then_strike(state: &mut GameState, ctx: &EffectCtx, target: u16, strike: bool) {
-    let Some(source) = live_unit(state, ctx.source_unit) else {
+    let Some((source, unit)) = pull_units(state, ctx, target) else {
         return;
     };
-    let Some(index) = state.unit_index(target) else {
-        return;
-    };
-    if state.units[index].controller != ctx.controller && consume_ward(&mut state.units[index]) {
-        return;
-    }
-    let unit = state.units[index];
     let step = Loc { sq: source.sq, region: source.region };
     let drag = (!geometry::units_share_location(state, &source, &unit))
         .then(|| Leg::along(state, target, &[step]))

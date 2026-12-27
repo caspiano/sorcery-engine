@@ -1,6 +1,6 @@
 //! Parameterised unit abilities and deathrites driven by generated declarations.
 
-use crate::cards::{Keywords, Rarity};
+use crate::cards::Rarity;
 use crate::damage::scripted::{self, Return};
 use crate::ecs::geometry;
 use crate::effects::{
@@ -8,7 +8,6 @@ use crate::effects::{
     unit_ward_blocks,
 };
 use crate::grid::{Loc, Region, adjacent_area, adjacent_mask, bit, nearby_mask};
-use crate::hooks::CardHooks;
 use crate::stackvec::StackVec;
 use crate::state::{GameState, Unit};
 
@@ -53,27 +52,7 @@ pub(crate) enum UnitRuleAbility {
     MoveToAdjacentWaterSite,
 }
 
-fn can_tap_for_ability(state: &GameState, unit: &Unit) -> bool {
-    !unit.tapped
-        && !unit.is_disabled()
-        && (unit.is_avatar
-            || unit.entered_turn != state.turn
-            || state.unit_keywords(unit).has(Keywords::CHARGE))
-}
-
-fn tap_source(state: &mut GameState, ctx: &EffectCtx) -> bool {
-    let Some(uid) = ctx.source_unit else {
-        return false;
-    };
-    let Some(ui) = state.unit_index(uid) else {
-        return false;
-    };
-    if state.units[ui].tapped {
-        return false;
-    }
-    state.units[ui].tapped = true;
-    true
-}
+use crate::hooks::{can_tap_for_ability, tap_source};
 
 fn steps_mask(sq: u8, steps: u8, wrap: bool) -> u32 {
     let mut visited = bit(sq);
@@ -173,42 +152,20 @@ pub(crate) fn choices_for(
                 add(None, None);
             }
         }
-        UnitRuleAbility::WardAdjacentOtherMinion => {
+        UnitRuleAbility::WardAdjacentOtherMinion
+        | UnitRuleAbility::DamageAndUntapAdjacentOrdinary { .. } => {
             let adj = adjacent_area(unit.sq, state.edges_connected());
+            let origin = Loc { sq: unit.sq, region: unit.region };
             for target in &state.units {
-                if !target.is_avatar
-                    && target.id != unit.id
-                    && state.can_gain_ward(target)
-                    && geometry::overlaps_area(
-                        state,
-                        target,
-                        Loc {
-                            sq: unit.sq,
-                            region: unit.region,
-                        },
-                        adj,
-                    )
-                {
-                    add(None, Some(target.id));
+                if target.is_avatar {
+                    continue;
                 }
-            }
-        }
-        UnitRuleAbility::DamageAndUntapAdjacentOrdinary { .. } => {
-            let adj = adjacent_area(unit.sq, state.edges_connected());
-            for target in &state.units {
-                if !target.is_avatar
-                    && target.card.def().rarity == Rarity::Ordinary
-                    && state.can_target_unit(unit, target)
-                    && geometry::overlaps_area(
-                        state,
-                        target,
-                        Loc {
-                            sq: unit.sq,
-                            region: unit.region,
-                        },
-                        adj,
-                    )
-                {
+                let eligible = if matches!(effect, UnitRuleAbility::WardAdjacentOtherMinion) {
+                    target.id != unit.id && state.can_gain_ward(target)
+                } else {
+                    target.card.def().rarity == Rarity::Ordinary && state.can_target_unit(unit, target)
+                };
+                if eligible && geometry::overlaps_area(state, target, origin, adj) {
                     add(None, Some(target.id));
                 }
             }
@@ -335,15 +292,11 @@ pub(crate) fn run_resolve<const TRACE: bool, R: ScriptRegistry>(
     crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);
 }
 
-pub fn register(_table: &mut [CardHooks]) {}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::{card_by_name, named};
+    use crate::cards::named;
     use crate::effects::summon_token;
-    use crate::engine::{DeckSpec, create_game_with_first};
-    use crate::state::{Phase, Site};
 
     // Semantic projection for an Ordinary untap need only cover a skip flag and
     // tapping. Revisit it if a future Ordinary unit can substitute a destruction.
@@ -375,35 +328,14 @@ mod tests {
     }
 
     fn test_state() -> GameState {
-        let deck = |avatar: &str| DeckSpec {
-            collection: Vec::new(),
-            avatar: card_by_name(avatar).unwrap(),
-            spellbook: Vec::new(),
-            atlas: Vec::new(),
-        };
-        let mut state =
-            create_game_with_first([deck("Avatar of Earth"), deck("Avatar of Air")], 11, 0);
-        state.phase = Phase::Main;
-        state.active_player = 0;
-        let valley = card_by_name("Valley").unwrap();
-        state.sites[7] = Some(Site::played(valley, 0, 7));
-        state.sites[8] = Some(Site::played(valley, 0, 8));
-        state
+        crate::hooks::test_realm(&[7, 8])
     }
 
     #[test]
     fn tap_gain_mana_honours_amount() {
         let mut state = test_state();
         let uid = summon_token(&mut state, named::Skeleton, 0, 7, Region::Surface).unwrap();
-        let ctx = EffectCtx {
-            source_card: named::Skeleton,
-            source_unit: Some(uid),
-            controller: 0,
-            sq: 7,
-            region: Region::Surface,
-            target_unit: None,
-            target_sq: None,
-        };
+        let ctx = EffectCtx::from_unit(&state.live_unit(uid).unwrap());
         let before = state.available_mana(0);
         resolve_for(&mut state, &ctx, UnitRuleAbility::TapGainMana { amount: 4 });
         assert_eq!(state.available_mana(0), before + 4);

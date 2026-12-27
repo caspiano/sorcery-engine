@@ -55,6 +55,19 @@ impl<P: AccessPayload> AccessPrompt<P> {
         out.extend_from_slice(self.0.choices(player));
     }
 
+    /// Return the continuation only after the frame accepts the response.
+    pub fn take_reply(
+        slot: &mut Option<Self>,
+        player: PlayerId,
+        action: Action,
+        missing: &'static str,
+        refusal: &'static str,
+    ) -> Result<P, &'static str> {
+        let payload = slot.as_ref().ok_or(missing)?.payload();
+        Self::complete(slot, player, action, refusal)?;
+        Ok(payload)
+    }
+
     /// Consume a rule-validated response before applying costs or effects.
     pub fn complete(
         slot: &mut Option<Self>,

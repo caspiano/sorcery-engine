@@ -2,7 +2,7 @@
 
 use crate::cards::CardId;
 use crate::effects::{ScriptRegistry, TraceHit};
-use crate::engine::{Action, PreparedStrike};
+use crate::engine::{Action, PromptReply, PreparedStrike};
 use crate::state::{GameState, PlayerId, Unit};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -333,10 +333,7 @@ impl Redirect {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let pending = state
         .damage_redirect

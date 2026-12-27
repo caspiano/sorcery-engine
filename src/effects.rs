@@ -224,6 +224,32 @@ pub struct EffectCtx {
 }
 
 impl EffectCtx {
+    pub(crate) fn from_unit(unit: &Unit) -> Self {
+        Self {
+            source_card: unit.card,
+            source_unit: Some(unit.id),
+            controller: unit.controller,
+            sq: unit.sq,
+            region: unit.region,
+            target_unit: None,
+            target_sq: None,
+        }
+    }
+
+    pub(crate) fn begin_cast<const TRACE: bool>(&self, _state: &GameState, trace: &mut Vec<TraceHit>) {
+        TraceHit::record::<TRACE>(trace, self.source_card, self.controller, HookKind::Cast);
+        #[cfg(feature = "ecs-replay")]
+        if _state.phase != crate::state::Phase::Over {
+            crate::ecs::snapshot::cast_route(self.source_card, "Native", self.source_card.def().name);
+        }
+    }
+
+    pub(crate) fn trace_native_cast<const TRACE: bool>(&self, trace: &mut Vec<TraceHit>, _route: &'static str) {
+        TraceHit::record::<TRACE>(trace, self.source_card, self.controller, HookKind::Cast);
+        #[cfg(feature = "ecs-replay")]
+        crate::ecs::snapshot::cast_route(self.source_card, "Native", _route);
+    }
+
     pub(crate) fn is_animated_unit_source(&self, state: &GameState) -> bool {
         matches!(self.source_card.def().card_type, CardType::Aura | CardType::Artifact | CardType::Site)
             && self.source_unit.and_then(|id| state.unit_index(id)).is_some_and(|slot| {
@@ -486,6 +512,16 @@ pub struct TraceHit {
     pub card: CardId,
     pub controller: PlayerId,
     pub hook_kind: HookKind,
+}
+
+impl TraceHit {
+    pub(crate) fn record<const TRACE: bool>(
+        trace: &mut Vec<Self>, card: CardId, controller: PlayerId, hook_kind: HookKind,
+    ) {
+        if TRACE {
+            trace.push(Self { card, controller, hook_kind });
+        }
+    }
 }
 
 /// Computes the 2x2 square bitmask for an aura anchored at top-left `anchor_sq`.

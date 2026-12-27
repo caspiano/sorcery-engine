@@ -308,8 +308,10 @@ pub(crate) fn respond<const TRACE: bool>(
     action: Action,
     trace: &mut Vec<TraceHit>,
 ) -> Result<Option<Action>, &'static str> {
-    let payload = state.collection_access.prompt.as_ref().ok_or("no effect choice pending")?.payload();
-    AccessPrompt::complete(&mut state.collection_access.prompt, player, action, "invalid effect choice")?;
+    let payload = AccessPrompt::take_reply(
+        &mut state.collection_access.prompt, player, action,
+        "no effect choice pending", "invalid effect choice",
+    )?;
     match (payload, action) {
         (CollectionPrompt::CollectionSpell { .. }, Action::DeclineCollectionCast) => Ok(None),
         (CollectionPrompt::CollectionSpell { player, bearer, .. }, Action::DrawFromCollection { card }) => {

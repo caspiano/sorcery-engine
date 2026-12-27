@@ -1,7 +1,7 @@
 use crate::ecs::frame::FrameId;
 use crate::ecs::prompt::PromptFrame;
-use crate::effects::{EffectCtx, ScriptRegistry, TraceHit, lose_avatar_life};
-use crate::engine::{Action, check_state_based_with};
+use crate::effects::{EffectCtx, ScriptRegistry, lose_avatar_life};
+use crate::engine::{Action, PromptReply, check_state_based_with};
 use crate::state::{GameState, Phase, PlayerId};
 use smallvec::SmallVec;
 
@@ -140,10 +140,7 @@ impl Pact {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let prompt = state.pact.as_ref().expect("Pact pending");
     if player != prompt.player() {

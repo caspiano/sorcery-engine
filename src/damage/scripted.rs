@@ -5,7 +5,7 @@ use crate::damage::prevention::DamageBatch;
 use crate::damage::redirect::{self as damage_redirect, Hit, Redirect};
 use crate::ecs::credit::Cause;
 use crate::effects::{EffectCtx, ScriptRegistry, TraceHit};
-use crate::engine::{Action, PreparedStrike};
+use crate::engine::{Action, PromptReply, PreparedStrike};
 use crate::catalog::rack::AfterStrike;
 use crate::state::{GameState, PlayerId, UNIT_CAPACITY};
 use crate::unit_magic::FinalZone;
@@ -512,10 +512,7 @@ fn pending_card(card: CardId, strike: bool, after: &Return) -> Option<CardId> {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let Action::ChooseDamagePrevention { unit_id, effect } = action else {
         return Err("choose a damage prevention effect");

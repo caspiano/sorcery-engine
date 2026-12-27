@@ -2,7 +2,7 @@
 use crate::{
     combat::Defense,
     effects::{ScriptRegistry, TraceHit},
-    engine::{Action, MoveAttack},
+    engine::{Action, PromptReply, MoveAttack},
     grid::CardinalDirection,
     state::{GameState, Phase, PlayerId},
 };
@@ -45,10 +45,7 @@ pub(crate) fn offer(out: &mut Vec<Action>) {
 }
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     s: &mut GameState,
-    p: PlayerId,
-    a: Action,
-    r: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player: p, action: a, registry: r, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let Action::PathShot { direction } = a else {
         return Err("choose a ranged strike or continue");

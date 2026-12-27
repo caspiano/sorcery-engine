@@ -4,7 +4,7 @@ use crate::catalog::book_of_blessings::Deferred;
 use crate::cards::CardId;
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::effects::{HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, check_state_based_with};
+use crate::engine::{Action, PromptReply, check_state_based_with};
 use crate::state::{GameState, PlayerId, Unit};
 use crate::unit_magic::FinalZone;
 
@@ -81,10 +81,7 @@ pub(crate) fn start<const TRACE: bool>(
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let illegal = "choose an allied minion for Warp Spasm";
     let Action::ChooseUnit { unit_id } = action else {

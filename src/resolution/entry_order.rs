@@ -3,7 +3,7 @@
 use crate::cards::{CardId, CardType};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::effects::{ScriptRegistry, TraceHit};
-use crate::engine::Action;
+use crate::engine::{Action, PromptReply};
 use crate::grid::{GRID_W, Loc, NUM_SQUARES, Region};
 use crate::state::{GameState, PlayerId};
 use crate::summon::{EffectEntries, EffectEntry, EntryBatch, EntrySource};
@@ -161,10 +161,7 @@ impl Order {
     }
     pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         state: &mut GameState,
-        player: PlayerId,
-        action: Action,
-        registry: &R,
-        trace: &mut Vec<TraceHit>,
+        PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
     ) -> Result<(), &'static str> {
         let mut order = state.entry_order.as_ref().unwrap().payload();
         AccessPrompt::complete(

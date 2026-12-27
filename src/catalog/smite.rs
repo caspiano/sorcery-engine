@@ -1,5 +1,5 @@
 //! Smite resolves either a physical strike or Magic banishment.
-use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
+use crate::effects::{EffectCtx, ScriptRegistry, TraceHit};
 use crate::state::GameState;
 use crate::unit_magic::FinalZone;
 
@@ -10,15 +10,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    if TRACE {
-        trace.push(TraceHit {
-            card: ctx.source_card,
-            controller: ctx.controller,
-            hook_kind: HookKind::Cast,
-        });
-    }
-    #[cfg(feature = "ecs-replay")]
-    crate::ecs::snapshot::cast_route(ctx.source_card, "Native", "smite::resolve");
+    ctx.trace_native_cast::<TRACE>(trace, "smite::resolve");
     if let (Some(source), Some(target)) = (ctx.source_unit, ctx.target_unit)
         && let Some(index) = state.unit_index(target)
     {

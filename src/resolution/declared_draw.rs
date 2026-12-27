@@ -2,7 +2,7 @@ use crate::cards::CardId;
 use crate::ecs::draw_frames::{Choice, DrawFrames};
 use crate::ecs::frame::FrameId;
 use crate::effects::{HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, DeckChoice, check_state_based_with};
+use crate::engine::{Action, PromptReply, DeckChoice, check_state_based_with};
 use crate::state::{GameState, Phase, PlayerId};
 
 #[derive(Clone, Copy, Debug)]
@@ -289,10 +289,7 @@ pub(crate) fn take_chains(
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let draw = state.declared_draw.as_mut().expect("declared draw pending");
     if player != draw.player {

@@ -1,10 +1,11 @@
 //! Sites, artifacts and Yog-Sothoth: permanents that need a mechanic of their own.
 
+use super::selection::squares;
 use crate::cards::CardId;
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry::{self, Footprint};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
-use crate::engine::Action;
+use crate::engine::{Action, PromptReply};
 use crate::generated_rule_permissions::PermanentRule as Rule;
 use crate::grid::{Loc, Region, adjacent_mask, bit, nearby_mask};
 use crate::state::{Artifact, GameState, PlayerId, Unit};
@@ -146,7 +147,7 @@ impl AccessPayload for Prompt {
         }
         match self {
             Self::Pendulum { artifact, .. } => {
-                for sq in squares_of(pendulum_choices(state, artifact)) {
+                for sq in squares(pendulum_choices(state, artifact)) {
                     offer(Action::ChooseSquare { sq: Some(sq) });
                 }
             }
@@ -163,7 +164,7 @@ impl AccessPayload for Prompt {
                 offer(Action::ChooseEntity { entity_id: None });
             }
             Self::Pirates { player, .. } => {
-                for sq in squares_of(state.site_owner_mask(1 - player)) {
+                for sq in squares(state.site_owner_mask(1 - player)) {
                     offer(Action::ChooseSquare { sq: Some(sq) });
                 }
             }
@@ -173,37 +174,11 @@ impl AccessPayload for Prompt {
                 }
             }
             Self::Treasure { artifact, .. } => {
-                for sq in squares_of(treasure_choices(state, artifact)) {
+                for sq in squares(treasure_choices(state, artifact)) {
                     offer(Action::ChooseSquare { sq: Some(sq) });
                 }
             }
         }
-    }
-}
-
-fn squares_of(mut mask: u32) -> impl Iterator<Item = u8> {
-    std::iter::from_fn(move || {
-        if mask == 0 {
-            return None;
-        }
-        let sq = mask.trailing_zeros() as u8;
-        mask &= mask - 1;
-        Some(sq)
-    })
-}
-
-fn record<const TRACE: bool>(
-    trace: &mut Vec<TraceHit>,
-    card: CardId,
-    controller: PlayerId,
-    hook_kind: HookKind,
-) {
-    if TRACE {
-        trace.push(TraceHit {
-            card,
-            controller,
-            hook_kind,
-        });
     }
 }
 
@@ -220,10 +195,7 @@ fn open(state: &mut GameState, prompt: Prompt) {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let payload = state
         .permanent_actions
@@ -370,8 +342,8 @@ pub(crate) fn end_of_turn<const TRACE: bool>(
         egg_turn_ends::<TRACE>(state, artifact_id, card, turns, trace);
         return true;
     }
-    record::<TRACE>(trace, card, controller, HookKind::EndOfTurn);
-    let choices: SmallVec<[u8; 4]> = squares_of(pendulum_choices(state, artifact_id)).collect();
+    TraceHit::record::<TRACE>(trace, card, controller, HookKind::EndOfTurn);
+    let choices: SmallVec<[u8; 4]> = squares(pendulum_choices(state, artifact_id)).collect();
     match choices.as_slice() {
         [] => pendulum_kill(state, artifact_id, None),
         [only] => pendulum_kill(state, artifact_id, Some(*only)),
@@ -452,7 +424,7 @@ pub(crate) fn unit_end_of_turn<const TRACE: bool>(
     {
         return true;
     }
-    record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::EndOfTurn);
+    TraceHit::record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::EndOfTurn);
     open(
         state,
         Prompt::Engine {
@@ -547,7 +519,7 @@ pub(crate) fn after_action<const TRACE: bool>(state: &mut GameState, trace: &mut
             .filter(|artifact| is_false_idol(artifact.card))
         {
             if nearby_mask(idol.sq, wrap) & squares != 0 {
-                record::<TRACE>(trace, idol.card, idol.controller, HookKind::Activate);
+                TraceHit::record::<TRACE>(trace, idol.card, idol.controller, HookKind::Activate);
                 if let Some(Rule::OpponentDrawsOnNearbyTap { spells }) = idol.card.permanent_rule()
                 {
                     draws.push((1 - unit.controller, spells));
@@ -575,7 +547,7 @@ fn egg_genesis<const TRACE: bool>(
     ctx: &EffectCtx,
     trace: &mut Vec<TraceHit>,
 ) {
-    record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Genesis);
+    TraceHit::record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Genesis);
     let avatar = state.players[usize::from(ctx.controller)].avatar_unit_id;
     let Some(egg) = state.artifacts.iter().find(|artifact| {
         artifact.card == ctx.source_card
@@ -618,7 +590,7 @@ fn egg_turn_ends<const TRACE: bool>(
     }
     soul.turns += 1;
     let (player, turns) = (soul.player, soul.turns);
-    record::<TRACE>(trace, card, player, HookKind::EndOfTurn);
+    TraceHit::record::<TRACE>(trace, card, player, HookKind::EndOfTurn);
     if turns >= limit {
         lose(state, player);
     }
@@ -736,7 +708,7 @@ pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
         egg_genesis::<TRACE>(state, ctx, trace);
         return true;
     }
-    record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Genesis);
+    TraceHit::record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Genesis);
     match rule {
         Rule::ConjureTreasureOnEnemySite => {
             let enemy = state.site_owner_mask(1 - ctx.controller);
@@ -897,7 +869,7 @@ pub(crate) fn treasure_sites(state: &GameState, caster: PlayerId, card: CardId) 
 
 /// The one site cast offers stand for. The opponent picks the real one when the Treasure enters.
 pub(crate) fn treasure_cast_site(state: &GameState, caster: PlayerId, card: CardId) -> Option<u8> {
-    squares_of(treasure_sites(state, caster, card)).next()
+    squares(treasure_sites(state, caster, card)).next()
 }
 
 fn treasure_choices(state: &GameState, artifact: u16) -> u32 {
@@ -963,7 +935,7 @@ pub(crate) fn surfaced_treasures<const TRACE: bool>(
         let Some(controller) = state.artifact_controller(&artifact) else {
             continue;
         };
-        record::<TRACE>(trace, artifact.card, controller, HookKind::Activate);
+        TraceHit::record::<TRACE>(trace, artifact.card, controller, HookKind::Activate);
         let _ = crate::ecs::lifecycle::remove_artifact_at(
             state,
             slot,
@@ -1004,7 +976,7 @@ pub(crate) fn deathrite<const TRACE: bool>(
     if !has_deathrite(ctx.source_card) {
         return false;
     }
-    record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Deathrite);
+    TraceHit::record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Deathrite);
     if let Some(id) = ctx.source_unit {
         state.permanent_actions.escaping.push(id);
     }

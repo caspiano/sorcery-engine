@@ -7,7 +7,7 @@ use crate::ecs::geometry::{at_anchor, in_proximity, locations, regions_at};
 use crate::ecs::interrupt::Window;
 use crate::ecs::turn::{Choice, TurnProgress};
 use crate::effects::{ScriptRegistry, TraceHit};
-use crate::engine::Action;
+use crate::engine::{Action, PromptReply};
 use crate::generated_rule_permissions::CastReaction::*;
 use crate::grid::{Loc, Region, TerrainMasks, bit, nearby_mask};
 use crate::movement::{MovePath, steps_from, walk};
@@ -942,10 +942,7 @@ fn during_effect(
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let pending = state
         .cast_reactions

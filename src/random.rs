@@ -7,7 +7,7 @@ use crate::ecs::prompt::PromptFrame;
 use crate::effects::{
     EffectCtx, EffectOp, HookKind, ScriptRegistry, TraceHit, discard_at,
 };
-use crate::engine::{Action, Spellcaster, DeckChoice, check_state_based_with, Activation};
+use crate::engine::{Action, PromptReply, Spellcaster, DeckChoice, check_state_based_with, Activation};
 use crate::grid::{Loc, NUM_SQUARES, Region, bit, nearby_mask};
 use crate::damage::scripted::{self as scripted_damage, Return as DamageReturn};
 use crate::state::{GameState, Mutation, PlayerId, Unit};
@@ -574,10 +574,7 @@ fn discard_index_of_kind(state: &mut GameState, victim: PlayerId, site: bool) ->
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let choice = RandomChoice::parse(action).ok_or("invalid random outcome choice")?;
     let shared = state.random_prompt.is_none();

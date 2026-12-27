@@ -9,7 +9,7 @@ use crate::abilities_layer::{CardList, GrantDuration, grant_abilities};
 use crate::cards::{CardId, CardType};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::effects::{EffectCtx, HookKind, TraceHit};
-use crate::engine::Action;
+use crate::engine::{Action, PromptReply};
 use crate::generated_rule_permissions::borrowing::{Borrow::*, Lifetime};
 use crate::ecs::site_genesis::Occurrence;
 
@@ -160,18 +160,12 @@ pub(crate) fn cancel(state: &mut GameState) {
     state.borrowed_abilities.prompt = None;
 }
 
-fn record<const TRACE: bool>(trace: &mut Vec<TraceHit>, card: CardId, controller: PlayerId, hook_kind: HookKind) {
-    if TRACE {
-        trace.push(TraceHit { card, controller, hook_kind });
-    }
-}
-
 /// Genesis abilities owned by this module. Returns true when the card is handled here.
 pub(crate) fn genesis<const TRACE: bool>(
     state: &mut GameState, ctx: &EffectCtx, trace: &mut Vec<TraceHit>,
 ) -> bool {
     if matches!(ctx.source_card.borrowing(), Some(BanishDeadMinion { .. })) {
-            record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Genesis);
+            TraceHit::record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Genesis);
             let busts = &state.borrowed_abilities.busts;
             let entered = state
                 .artifacts
@@ -198,10 +192,13 @@ pub(crate) fn genesis<const TRACE: bool>(
 
 /// Applies the answer to the pending prompt.
 pub(crate) fn respond<const TRACE: bool, R: crate::effects::ScriptRegistry>(
-    state: &mut GameState, player: PlayerId, action: Action, registry: &R, trace: &mut Vec<TraceHit>,
+    state: &mut GameState,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
-    let payload = state.borrowed_abilities.prompt.as_ref().ok_or("no choice pending")?.payload();
-    AccessPrompt::complete(&mut state.borrowed_abilities.prompt, player, action, "invalid choice")?;
+    let payload = AccessPrompt::take_reply(
+        &mut state.borrowed_abilities.prompt, player, action,
+        "no choice pending", "invalid choice",
+    )?;
     match (payload, action) {
         (Prompt::BladeStep { unit, .. }, Action::MoveByPath { path, .. }) => {
             if let Some(blade) = state.borrowed_abilities.blades.iter_mut().find(|b| b.unit == unit) {
@@ -412,7 +409,7 @@ pub(crate) fn activate_ability<const TRACE: bool>(
         }
         _ => return Err("illegal ability"),
     }
-    record::<TRACE>(trace, unit.card, player, HookKind::Activate);
+    TraceHit::record::<TRACE>(trace, unit.card, player, HookKind::Activate);
     Ok(())
 }
 

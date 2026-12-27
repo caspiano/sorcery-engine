@@ -9,7 +9,7 @@ use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_
 use crate::effects::{
     EffectCtx, HookKind, ScriptRegistry, TraceHit, deal_damage_from, summon_token,
 };
-use crate::engine::{Action, Activation, CardinalDirection, CemeteryCard, HandChoice, SearchPick, SiteTarget};
+use crate::engine::{Action, PromptReply, Activation, CardinalDirection, CemeteryCard, HandChoice, SearchPick, SiteTarget};
 use crate::generated_cards::{BEAST_MINION_TYPE, FAERIE_MINION_TYPE, UNDEAD_MINION_TYPE};
 use crate::grid::{
     Loc, NUM_SQUARES, Region, adjacent_area, adjacent_mask, bit, nearby_mask, xy_of,
@@ -995,10 +995,7 @@ pub(crate) fn open_prompt(state: &mut GameState, prompt: SitePrompt) {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let payload = state
         .site_triggers
@@ -1690,7 +1687,9 @@ mod tests {
         state.gain_mana(0, 2);
         let before = state.available_mana(0);
         open_prompt(&mut state, prompt);
-        respond::<false, _>(&mut state, 0, choose, &crate::StaticScriptRegistry::build(), &mut vec![]).unwrap();
+        respond(&mut state, PromptReply::<false, _> {
+            player: 0, action: choose, registry: &crate::StaticScriptRegistry::build(), trace: &mut vec![],
+        }).unwrap();
         assert_eq!(state.available_mana(0), before - 2);
         let unit = &state.units[state.unit_index(ally).unwrap()];
         assert!(unit.tapped && unit.ward);

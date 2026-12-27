@@ -2,7 +2,7 @@ use crate::cards::{CardId, Keywords};
 use crate::effects::{HookKind, ScriptRegistry, TraceHit, lose_avatar_life};
 use crate::ecs::death_frames::{DeathFrames, WaveStep};
 use crate::ecs::lifecycle::{UnitDestination, extract_unit_at, settle_marked_deaths, settle_marked_deaths_except};
-use crate::engine::{Action, fire_deathrite};
+use crate::engine::{Action, PromptReply, fire_deathrite};
 use crate::generated_effects::CARD_IR;
 use crate::grid::{Loc, Region, TerrainMasks, bit, nearby_mask};
 use crate::stackvec::StackVec;
@@ -595,7 +595,8 @@ pub(crate) fn settle_elder_ruins<const TRACE: bool, R: ScriptRegistry>(
 }
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState, player: PlayerId, action: Action, registry: &R, trace: &mut Vec<TraceHit>,
+    state: &mut GameState,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let (Action::OrderDeathrite { .. } | Action::ChooseKillDraw { .. } | Action::OrderKillTrigger { .. } | Action::OrderArtifactDeathTrigger { .. } | Action::OrderSiteDeathTrigger { .. }) = action else { return Err("declare a Deathrite order"); };
     let pending = state.death_flow.as_mut().expect("death order pending");
@@ -875,25 +876,15 @@ fn advance<const TRACE: bool, R: ScriptRegistry>(state: &mut GameState, mut flow
             WaveStep::Fire(DeathTrigger::AttackDraw { source, victim_id, count, .. }) => {
                 if state.unit_index(source.id).is_some() {
                     crate::engine::draw_spellbook(state, source.controller, count);
-                    if TRACE {
-                        trace.push(TraceHit {
-                            card: source.card,
-                            controller: source.controller,
-                            hook_kind: HookKind::KillTrigger { source_id: source.id, victim_id },
-                        });
-                    }
+                    TraceHit::record::<TRACE>(trace, source.card, source.controller,
+                        HookKind::KillTrigger { source_id: source.id, victim_id });
                 }
             }
             WaveStep::Fire(DeathTrigger::UntapAttacker { source, victim_id }) => {
                 if let Some(slot) = state.unit_index(source.id) {
                     state.untap_at(slot);
-                    if TRACE {
-                        trace.push(TraceHit {
-                            card: source.card,
-                            controller: source.controller,
-                            hook_kind: HookKind::KillTrigger { source_id: source.id, victim_id },
-                        });
-                    }
+                    TraceHit::record::<TRACE>(trace, source.card, source.controller,
+                        HookKind::KillTrigger { source_id: source.id, victim_id });
                 }
             }
             WaveStep::Fire(DeathTrigger::Artifact(effect)) => {

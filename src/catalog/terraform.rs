@@ -4,7 +4,7 @@ use smallvec::SmallVec;
 use crate::cards::{CardId, CardType};
 use crate::ecs::{geometry, interrupt::Window, prompt::PromptFrame};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
-use crate::engine::Action;
+use crate::engine::{Action, PromptReply};
 use crate::grid::{GRID_H, bit, nearby_mask, sq_of, xy_of};
 use crate::state::{GameState, Phase, PlayerId, Site};
 
@@ -178,10 +178,7 @@ pub(crate) fn cancel(state: &mut GameState) {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let Action::ChooseSquare { sq: Some(source_sq) } = action else {
         return Err("choose a Mirror Realm source for Terraform");

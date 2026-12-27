@@ -1162,6 +1162,14 @@ impl RelocationHooks {
         if !state.unit_index(self.id).is_some_and(|index| at(&state.units[index]) == self.anchor) {
             return false;
         }
+        let id = self.id;
+        let final_step = self.final_step;
+        let printed_damage_pending = |state: &mut GameState, site, from, to, lone, trace: &mut Vec<TraceHit>| {
+            fire_printed_site_movement::<TRACE, R>(
+                state, site, id, from, to, final_step, lone, registry, trace,
+            ) == PrintedSiteMovement::Damage
+                && (crate::resolution::death::executing_wave(state) || crate::resolution::death::wait_for_arrival(state))
+        };
         while !self.remaining.is_empty() && state.phase != Phase::Over {
             match self.remaining.remove(0) {
                 RelocationHook::Site { sq, from, to, lone } => {
@@ -1180,11 +1188,7 @@ impl RelocationHooks {
                         self.remaining.insert(0, RelocationHook::Printed { source: site.into(), from, to, lone });
                         return true;
                     }
-                    if fire_printed_site_movement::<TRACE, R>(
-                        state, site, self.id, from, to, self.final_step, lone, registry, trace,
-                    ) == PrintedSiteMovement::Damage
-                        && (crate::resolution::death::executing_wave(state) || crate::resolution::death::wait_for_arrival(state))
-                    {
+                    if printed_damage_pending(state, site, from, to, lone, trace) {
                         return true;
                     }
                 }
@@ -1195,10 +1199,7 @@ impl RelocationHooks {
                         continue;
                     }
                     if let Some(site) = source.find(state).filter(|site| !site.is_rubble)
-                        && fire_printed_site_movement::<TRACE, R>(
-                            state, site, self.id, from, to, self.final_step, lone, registry, trace,
-                        ) == PrintedSiteMovement::Damage
-                        && (crate::resolution::death::executing_wave(state) || crate::resolution::death::wait_for_arrival(state))
+                        && printed_damage_pending(state, site, from, to, lone, trace)
                     {
                         return true;
                     }

@@ -1,4 +1,5 @@
 //! A Genesis cast consumes a physical spell from either cemetery.
+use crate::engine::PromptReply;
 use super::{MagicPayment, PrivateSpell, magic_declarations};
 use crate::{
     cards::{CardId, CardType, Rarity},
@@ -125,10 +126,7 @@ fn enumerate(state:&GameState,player:PlayerId,caster:u16,either_cemetery:bool,re
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let (chooser, caster) = choice(state).ok_or("no cemetery cast pending")?;
     if chooser != player {

@@ -4,7 +4,7 @@ use crate::ecs::geometry;
 use crate::ecs::relocate::{Relocation, plan_unit_relocation};
 use crate::ecs::world::Location;
 use crate::effects::{EffectCtx, EffectOp, HookKind, ScriptRegistry, TraceHit};
-use crate::engine::Action;
+use crate::engine::{Action, PromptReply};
 use crate::grid::{Loc, NUM_SQUARES, Region, adjacent_mask, bit, nearby_mask};
 use crate::movement::{
     CrossingWalls, Displacement, ForcedMoves, MovementRule, nearby_protection, protected_from_forced_move, relocate_together,
@@ -342,10 +342,7 @@ impl DepthResponse {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let pending = state
         .depth_response
@@ -522,17 +519,7 @@ fn move_target(state: &mut GameState, ctx: &EffectCtx, region: Region, moves: &m
             .and_then(|id| state.unit_index(id))
             .is_some_and(|bearer| move_below(state, ctx.controller, bearer, region, moves));
         if !brought_bearer {
-            state.artifacts[index].region = region;
-            state.artifacts[index].carried_by = None;
-            crate::ecs::relocate::relocate_cage_prisoners(
-                state,
-                &artifact,
-                Loc {
-                    sq: artifact.sq,
-                    region,
-                },
-                moves,
-            );
+            move_artifact_below(state, index, region, moves);
         }
     }
 }
@@ -575,6 +562,14 @@ pub(crate) fn occupants<const TRACE: bool>(
     trace_depth::<TRACE>(&moves, trace);
 }
 
+fn move_artifact_below(state: &mut GameState, index: usize, region: Region, moves: &mut ForcedMoves) {
+    let artifact = state.artifacts[index];
+    state.artifacts[index].region = region;
+    state.artifacts[index].carried_by = None;
+    let dest = Loc { sq: artifact.sq, region };
+    crate::ecs::relocate::relocate_cage_prisoners(state, &artifact, dest, moves);
+}
+
 fn move_occupants(
     state: &mut GameState,
     actor: PlayerId,
@@ -587,17 +582,7 @@ fn move_occupants(
     for index in 0..state.artifacts.len() {
         let artifact = state.artifacts[index];
         if artifact.region == Region::Surface && sites & bit(artifact.sq) != 0 {
-            state.artifacts[index].region = region;
-            state.artifacts[index].carried_by = None;
-            crate::ecs::relocate::relocate_cage_prisoners(
-                state,
-                &artifact,
-                Loc {
-                    sq: artifact.sq,
-                    region,
-                },
-                moves,
-            );
+            move_artifact_below(state, index, region, moves);
         }
     }
 }

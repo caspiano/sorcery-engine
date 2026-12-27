@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::{geometry, relocate::plan_unit_displacements};
 use crate::effects::{HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, OptionalEffect, Placement, UnitPlacementTarget};
+use crate::engine::{Action, PromptReply, OptionalEffect, Placement, UnitPlacementTarget};
 use crate::grid::{Loc, NUM_SQUARES, Region, TerrainMasks, adjacent_mask, bit};
 use crate::movement::{CrossingWalls, protected_from_forced_move};
 use crate::movement::spell::{AfterFire, AfterFireTail};
@@ -281,10 +281,7 @@ pub(crate) fn start<const TRACE: bool>(
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let site = state.maelstrom.as_ref().expect("pending Maelström").sq;
     let (accept, pull) = match action {

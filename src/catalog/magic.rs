@@ -1,5 +1,6 @@
 //! Catalog Magic spell implementations sharing ECS lifecycle, damage, draw, and summon primitives.
 
+use super::selection::squares;
 use crate::actions::locations_within_two_steps;
 use crate::cards::{CardId, Elements, Keywords, Rarity};
 use crate::resolution::declared_draw::{self, Completion};
@@ -9,7 +10,7 @@ use crate::ecs::lifecycle::{
     extract_unit_at, remove_artifact_at,
 };
 use crate::effects::{
-    AreaHits, EffectCtx, Healing, HookKind, ScriptRegistry, TargetSpec, TraceHit, banish_minion,
+    AreaHits, EffectCtx, Healing, ScriptRegistry, TargetSpec, TraceHit, banish_minion,
     destroy_site, heal_unit, unit_ward_blocks,
 };
 use crate::engine::{DeckChoice, check_state_based_with};
@@ -29,6 +30,25 @@ pub(crate) fn target_spec(card: CardId) -> TargetSpec {
         .unwrap_or(CARD_IR[card.0 as usize].target)
 }
 
+pub(super) fn region_sites(terrain: crate::grid::TerrainMasks, region: Region) -> u32 {
+    match region {
+        Region::Void => 0,
+        _ => terrain.locations(region),
+    }
+}
+
+pub(super) fn offer_sites(
+    state: &GameState,
+    sites: u32,
+    add: &mut impl FnMut(Option<u8>, Option<u16>),
+) {
+    for sq in squares(sites) {
+        if state.sites[usize::from(sq)].is_some_and(|s| !s.is_rubble) {
+            add(Some(sq), None);
+        }
+    }
+}
+
 /// Enumerate valid explicit targets for catalog Magic target specs.
 pub(crate) fn magic_choices(
     spec: TargetSpec,
@@ -43,41 +63,16 @@ pub(crate) fn magic_choices(
     let wrap = state.edges_connected();
     let terrain = state.terrain_masks();
     match spec {
-        TargetSpec::Boil => {
-            let mut choices = locations_within_two_steps(state, origin) & terrain.water;
-            while choices != 0 {
-                let sq = choices.trailing_zeros() as u8;
-                choices &= choices - 1;
-                if state.sites[usize::from(sq)].is_some_and(|s| !s.is_rubble) {
-                    add(Some(sq), None);
-                }
+        TargetSpec::Boil | TargetSpec::Extinguish => {
+            let mut sites = locations_within_two_steps(state, origin);
+            if matches!(spec, TargetSpec::Boil) {
+                sites &= terrain.water;
             }
-        }
-        TargetSpec::Extinguish => {
-            let mut choices = locations_within_two_steps(state, origin);
-            while choices != 0 {
-                let sq = choices.trailing_zeros() as u8;
-                choices &= choices - 1;
-                if state.sites[usize::from(sq)].is_some_and(|s| !s.is_rubble) {
-                    add(Some(sq), None);
-                }
-            }
+            offer_sites(state, sites, &mut add);
         }
         TargetSpec::NearbySite => {
-            let region_sites = match caster.region {
-                Region::Surface => terrain.land | terrain.water,
-                Region::Underground => terrain.land,
-                Region::Underwater => terrain.water,
-                Region::Void => 0,
-            };
-            let mut choices = nearby_mask(caster.sq, wrap) & region_sites;
-            while choices != 0 {
-                let sq = choices.trailing_zeros() as u8;
-                choices &= choices - 1;
-                if state.sites[usize::from(sq)].is_some_and(|s| !s.is_rubble) {
-                    add(Some(sq), None);
-                }
-            }
+            let sites = nearby_mask(caster.sq, wrap) & region_sites(terrain, caster.region);
+            offer_sites(state, sites, &mut add);
         }
         TargetSpec::Sleep => {
             let area = locations_within_two_steps(state, origin);
@@ -112,10 +107,7 @@ pub(crate) fn magic_choices(
                 Region::Underwater => terrain.water,
                 Region::Void => terrain.void,
             };
-            let mut choices = area & valid_squares;
-            while choices != 0 {
-                let sq = choices.trailing_zeros() as u8;
-                choices &= choices - 1;
+            for sq in squares(area & valid_squares) {
                 add(Some(sq), None);
             }
         }
@@ -135,41 +127,44 @@ pub(crate) fn magic_choices(
     }
 }
 
-/// Trace push and cast-route diagnostic shared by every handler in this module.
-fn begin_cast<const TRACE: bool>(state: &GameState, ctx: &EffectCtx, trace: &mut Vec<TraceHit>) {
-    let card = ctx.source_card;
-    if TRACE {
-        trace.push(TraceHit {
-            card,
-            controller: ctx.controller,
-            hook_kind: HookKind::Cast,
-        });
-    }
-    #[cfg(feature = "ecs-replay")]
-    if state.phase != crate::state::Phase::Over {
-        crate::ecs::snapshot::cast_route(card, "Native", card.def().name);
-    }
-    #[cfg(not(feature = "ecs-replay"))]
-    let _ = state;
+/// Consume an opposing Ward only when resolving a chosen unit, never when offering targets.
+pub(super) fn unblocked_target(state: &mut GameState, ctx: &EffectCtx) -> Option<(u16, usize)> {
+    let id = ctx.target_unit?;
+    let idx = state.unit_index(id)?;
+    (!unit_ward_blocks(&mut state.units[idx], ctx.controller)).then_some((id, idx))
 }
 
-/// Preamble for immediate-resolution spells: the physical card moves to the cemetery first.
-fn begin_immediate<const TRACE: bool>(
+pub(super) fn record_magic_credit(state: &mut GameState, ctx: &EffectCtx) {
+    state
+        .kill_credit
+        .record(crate::ecs::credit::Cause::Magic, ctx.source_unit, None);
+}
+
+/// Physical spells move to the cemetery before their effect, copies have no card to move.
+pub(super) fn cast_preamble<const TRACE: bool>(
     state: &mut GameState,
     ctx: &EffectCtx,
     owner: PlayerId,
     copied: bool,
     trace: &mut Vec<TraceHit>,
 ) {
-    begin_cast::<TRACE>(state, ctx, trace);
+    ctx.begin_cast::<TRACE>(state, trace);
     finish_physical(state, (!copied).then_some((ctx.source_card, owner)));
-    state
-        .kill_credit
-        .record(crate::ecs::credit::Cause::Magic, ctx.source_unit, None);
+}
+
+pub(super) fn begin_immediate<const TRACE: bool>(
+    state: &mut GameState,
+    ctx: &EffectCtx,
+    owner: PlayerId,
+    copied: bool,
+    trace: &mut Vec<TraceHit>,
+) {
+    cast_preamble::<TRACE>(state, ctx, owner, copied, trace);
+    record_magic_credit(state, ctx);
 }
 
 /// Shared tail of immediate-resolution spells.
-fn finish_immediate<const TRACE: bool, R: ScriptRegistry>(
+pub(super) fn finish_immediate<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     registry: &R,
     trace: &mut Vec<TraceHit>,
@@ -179,7 +174,7 @@ fn finish_immediate<const TRACE: bool, R: ScriptRegistry>(
 }
 
 /// Group-damage spells keep their card in escrow via ProgramFrame until damage prevention finishes.
-fn resolve_group_damage<const TRACE: bool, R: ScriptRegistry>(
+pub(super) fn resolve_group_damage<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
     owner: PlayerId,
@@ -187,9 +182,7 @@ fn resolve_group_damage<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
-    state
-        .kill_credit
-        .record(crate::ecs::credit::Cause::Magic, ctx.source_unit, None);
+    record_magic_credit(state, &ctx);
     crate::ecs::program::resolve_declared_damage::<TRACE, R>(
         state,
         ctx,
@@ -280,7 +273,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
     }
     match rule {
         MagicRule::Damage { before, .. } => {
-            begin_cast::<TRACE>(state, &ctx, trace);
+            ctx.begin_cast::<TRACE>(state, trace);
             match before {
                 Prelude::DisableHere => {
                     let here = Loc {
@@ -297,7 +290,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
             );
         }
         MagicRule::Summon { token, sites } => {
-            begin_cast::<TRACE>(state, &ctx, trace);
+            ctx.begin_cast::<TRACE>(state, trace);
             let physical = (!copied).then_some((ctx.source_card, owner));
             let sites = match sites {
                 Sites::NearAvatar => {
@@ -322,7 +315,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
             return true;
         }
         MagicRule::DrawPerUniqueAlly => {
-            begin_cast::<TRACE>(state, &ctx, trace);
+            ctx.begin_cast::<TRACE>(state, trace);
             let count = state
                 .units
                 .iter()
@@ -334,7 +327,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
             );
         }
         MagicRule::DrawPerAlliedMinionRarity => {
-            begin_cast::<TRACE>(state, &ctx, trace);
+            ctx.begin_cast::<TRACE>(state, trace);
             let mut mask = 0u8;
             for u in &state.units {
                 if u.controller == ctx.controller && !u.is_avatar {
@@ -515,12 +508,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         MagicRule::FreezeTargetMinion => {
-            if let Some(id) = ctx.target_unit
-                && let Some(idx) = state.unit_index(id)
-            {
-                if unit_ward_blocks(&mut state.units[idx], ctx.controller) {
-                    return finish_immediate::<TRACE, R>(state, registry, trace);
-                }
+            if let Some((_, idx)) = unblocked_target(state, &ctx) {
                 if !state.unit_cannot_be_modified(&state.units[idx]) {
                     let expiry = 1u8 << ctx.controller;
                     let mask = state.units[idx].disable_until_start.unwrap_or(0) | expiry;
@@ -542,12 +530,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
             });
         }
         MagicRule::SleepTargetMinion => {
-            if let Some(id) = ctx.target_unit
-                && let Some(idx) = state.unit_index(id)
-            {
-                if unit_ward_blocks(&mut state.units[idx], ctx.controller) {
-                    return finish_immediate::<TRACE, R>(state, registry, trace);
-                }
+            if let Some((_, idx)) = unblocked_target(state, &ctx) {
                 if !state.unit_cannot_be_modified(&state.units[idx]) {
                     state.units[idx].fall_asleep();
                     state.refresh_ongoing_effects();
@@ -623,12 +606,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         MagicRule::ShuffleTargetMinionIntoSpellbook => {
-            if let Some(id) = ctx.target_unit
-                && let Some(idx) = state.unit_index(id)
-            {
-                if unit_ward_blocks(&mut state.units[idx], ctx.controller) {
-                    return finish_immediate::<TRACE, R>(state, registry, trace);
-                }
+            if let Some((_, idx)) = unblocked_target(state, &ctx) {
                 let is_token = state.unit_is_token(&state.units[idx]);
                 if let Ok(unit) = extract_unit_at(state, idx, UnitDestination::Escrow)
                     && !is_token
@@ -699,7 +677,7 @@ fn unit_at_loc(state: &GameState, unit: &Unit, target: Loc) -> bool {
         .any(|loc| loc.sq == target.sq && regions & geometry::regions_at(state, loc) != 0)
 }
 
-fn non_rubble_site_mask(state: &GameState) -> u32 {
+pub(super) fn non_rubble_site_mask(state: &GameState) -> u32 {
     let mut mask = 0;
     for (sq, site) in state.sites.iter().enumerate() {
         if site.is_some_and(|s| !s.is_rubble) {

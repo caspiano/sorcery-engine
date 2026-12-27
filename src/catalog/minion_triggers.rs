@@ -1,12 +1,13 @@
 //! Minions: Genesis, Deathrite and ability choices.
 
+use super::minion_genesis::genesis_source;
 use crate::engine::HandChoice;
 use crate::cards::{CardId, CardType};
 use crate::combat::AttackTarget;
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, check_state_based_with, CemeteryCard, UnitEffect};
+use crate::engine::{Action, PromptReply, check_state_based_with, CemeteryCard, UnitEffect};
 use crate::grid::{Loc, Region};
 use crate::movement::MovePath;
 use crate::state::{GameState, Phase, PlayerId, Unit};
@@ -198,28 +199,6 @@ impl AccessPayload for Prompt {
     }
 }
 
-fn live(state: &GameState, id: u16) -> Option<Unit> {
-    state.unit_index(id).map(|index| state.units[index]).filter(|unit| unit.is_alive())
-}
-
-fn ctx_of(unit: &Unit) -> EffectCtx {
-    EffectCtx {
-        source_card: unit.card,
-        source_unit: Some(unit.id),
-        controller: unit.controller,
-        sq: unit.sq,
-        region: unit.region,
-        target_unit: None,
-        target_sq: None,
-    }
-}
-
-fn record<const TRACE: bool>(trace: &mut Vec<TraceHit>, card: CardId, controller: PlayerId, hook_kind: HookKind) {
-    if TRACE {
-        trace.push(TraceHit { card, controller, hook_kind });
-    }
-}
-
 fn open(state: &mut GameState, prompt: Prompt) {
     state.minion_triggers.prompt = Some(AccessPrompt::new(state, prompt));
 }
@@ -230,7 +209,7 @@ fn unit_candidates(state: &GameState, rule: UnitRule, source: u16) -> SmallVec<[
     // A dying Green Knight still strikes from the realm.
     let source = match rule {
         UnitRule::GreenKnight => state.unit_index(source).map(|index| state.units[index]),
-        _ => live(state, source),
+        _ => state.live_unit(source),
     };
     let Some(source) = source else {
         return SmallVec::new();
@@ -256,7 +235,7 @@ fn unit_candidates(state: &GameState, rule: UnitRule, source: u16) -> SmallVec<[
 
 /// Avatars nearby Raphael that its Genesis can target.
 fn raphael_targets(state: &GameState, source: u16) -> SmallVec<[u16; 2]> {
-    let Some(source) = live(state, source) else {
+    let Some(source) = state.live_unit(source) else {
         return SmallVec::new();
     };
     state
@@ -273,7 +252,7 @@ fn raphael_targets(state: &GameState, source: u16) -> SmallVec<[u16; 2]> {
 }
 
 fn michael_steps(state: &GameState, source: u16) -> SmallVec<[Loc; 8]> {
-    let Some(unit) = live(state, source) else {
+    let Some(unit) = state.live_unit(source) else {
         return SmallVec::new();
     };
     let here = Loc { sq: unit.sq, region: unit.region };
@@ -310,14 +289,14 @@ fn beetle_piles(state: &GameState, player: PlayerId) -> SmallVec<[PlayerId; 2]> 
 // --- Genesis ---
 
 fn strike(state: &mut GameState, source: u16, target: u16) {
-    if state.unit_index(source).is_some() && live(state, target).is_some() {
+    if state.unit_index(source).is_some() && state.live_unit(target).is_some() {
         crate::engine::strike_unit(state, source, target);
     }
 }
 
 /// Strike every enemy sharing Michael's location.
 fn strike_enemies_here(state: &mut GameState, source: u16) {
-    let Some(michael) = live(state, source) else { return };
+    let Some(michael) = state.live_unit(source) else { return };
     let victims: SmallVec<[u16; 8]> = state
         .units
         .iter()
@@ -346,11 +325,11 @@ fn resolve_unit<const TRACE: bool>(
     }
     match rule {
         UnitRule::MayDamageAdjacent { damage } => {
-            if let Some(unit) = live(state, source)
+            if let Some(unit) = state.live_unit(source)
                 && let Some(index) = state.unit_index(target)
                 && !crate::effects::unit_ward_blocks(&mut state.units[index], player)
             {
-                crate::effects::deal_damage_from_effect(state, &ctx_of(&unit), [(target, damage)]);
+                crate::effects::deal_damage_from_effect(state, &EffectCtx::from_unit(&unit), [(target, damage)]);
             }
         }
         UnitRule::Gabriel => crate::resolution::draw::private::<TRACE>(state, player, target, 1, trace),
@@ -517,13 +496,6 @@ pub(crate) fn hyena_demon(state: &GameState, unit: &Unit) -> bool {
     !unit.is_avatar && state.minion_triggers.demons.contains(&unit.id)
 }
 
-/// Shared Genesis prelude. Returns the source unit, or `None` when the card has no unit on the board.
-fn genesis_source<const TRACE: bool>(state: &mut GameState, ctx: &EffectCtx, trace: &mut Vec<TraceHit>) -> Option<u16> {
-    record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Genesis);
-    state.kill_credit.record(crate::ecs::credit::Cause::Ability, ctx.source_unit, None);
-    ctx.source_unit
-}
-
 pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState, ctx: &EffectCtx, registry: &R, trace: &mut Vec<TraceHit>,
 ) -> bool {
@@ -568,10 +540,10 @@ pub(crate) fn end_of_turn<const TRACE: bool, R: ScriptRegistry>(
     if !has_end_trigger(ctx.source_card) {
         return false;
     }
-    if ctx.source_unit.and_then(|id| live(state, id)).is_none() {
+    if ctx.source_unit.and_then(|id| state.live_unit(id)).is_none() {
         return true;
     }
-    record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::EndOfTurn);
+    TraceHit::record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::EndOfTurn);
     if dead_own(state, ctx.controller) >= 3 {
         begin_cemetery(state, *ctx);
     }
@@ -604,7 +576,7 @@ pub(crate) fn deathrite<const TRACE: bool, R: ScriptRegistry>(
     if !has_deathrite(ctx.source_card) {
         return false;
     }
-    record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Deathrite);
+    TraceHit::record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Deathrite);
     state.kill_credit.record(crate::ecs::credit::Cause::Ability, ctx.source_unit, None);
     let Some(source) = ctx.source_unit else { return true };
     match ctx.source_card.minion_deathrite() {
@@ -681,13 +653,12 @@ fn summon_from_collection<const TRACE: bool, R: ScriptRegistry>(
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
-    let payload = state.minion_triggers.prompt.as_ref().ok_or("no minion choice pending")?.payload();
-    AccessPrompt::complete(&mut state.minion_triggers.prompt, player, action, "invalid minion choice")?;
+    let payload = AccessPrompt::take_reply(
+        &mut state.minion_triggers.prompt, player, action,
+        "no minion choice pending", "invalid minion choice",
+    )?;
     match (payload, action) {
         (Prompt::Unit { rule, player, source }, Action::ChooseEntity { entity_id: Some(target) }) => {
             resolve_unit::<TRACE>(state, rule, player, source, target, trace);

@@ -1,12 +1,13 @@
 //! Magic spell implementations sharing ECS lifecycle, relocation, draw, strike, and damage primitives.
 
+use super::magic::{begin_immediate, cast_preamble, record_magic_credit, unblocked_target};
 use crate::cards::{CardId, CardType, Keywords};
 use crate::resolution::declared_draw::{self, Completion};
 use crate::ecs::geometry;
 use crate::ecs::relocate::{Relocation, plan_unit_relocation};
 use crate::ecs::world::{Location, Square};
 use crate::effects::{
-    EffectCtx, HookKind, ScriptRegistry, TargetSpec, TraceHit,
+    EffectCtx, ScriptRegistry, TargetSpec, TraceHit,
     damage_site, unit_ward_blocks,
 };
 use crate::engine::{DeckChoice, check_state_based_with, strike_units_together};
@@ -209,47 +210,6 @@ pub(crate) fn magic_choices(
     }
 }
 
-/// Trace push, cast route diagnostic, and physical card move shared by every handler.
-fn cast_preamble<const TRACE: bool>(
-    state: &mut GameState,
-    ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
-    trace: &mut Vec<TraceHit>,
-) {
-    trace_cast::<TRACE>(state, ctx, trace);
-    finish_physical(state, (!copied).then_some((ctx.source_card, owner)));
-}
-
-fn trace_cast<const TRACE: bool>(_state: &GameState, ctx: EffectCtx, trace: &mut Vec<TraceHit>) {
-    let card = ctx.source_card;
-    if TRACE {
-        trace.push(TraceHit {
-            card,
-            controller: ctx.controller,
-            hook_kind: HookKind::Cast,
-        });
-    }
-    #[cfg(feature = "ecs-replay")]
-    if _state.phase != crate::state::Phase::Over {
-        crate::ecs::snapshot::cast_route(card, "Native", card.def().name);
-    }
-}
-
-/// Preamble for immediate-resolution spells, plus kill credit for the caster.
-fn begin_immediate<const TRACE: bool>(
-    state: &mut GameState,
-    ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
-    trace: &mut Vec<TraceHit>,
-) {
-    cast_preamble::<TRACE>(state, ctx, owner, copied, trace);
-    state
-        .kill_credit
-        .record(crate::ecs::credit::Cause::Magic, ctx.source_unit, None);
-}
-
 /// Shared tail of immediate-resolution spells.
 fn end_immediate<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
@@ -295,14 +255,9 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
     let card = ctx.source_card;
     match rule {
         ImmediateMagicRule::DamagePullAndDraw { damage, draw } => {
-            cast_preamble::<TRACE>(state, ctx, owner, copied, trace);
-            if let Some(id) = ctx.target_unit
-                && let Some(idx) = state.unit_index(id)
-                && !unit_ward_blocks(&mut state.units[idx], ctx.controller)
-            {
-                state
-                    .kill_credit
-                    .record(crate::ecs::credit::Cause::Magic, ctx.source_unit, None);
+            cast_preamble::<TRACE>(state, &ctx, owner, copied, trace);
+            if let Some((id, _)) = unblocked_target(state, &ctx) {
+                record_magic_credit(state, &ctx);
                 crate::effects::deal_damage_to_unit_id(state, id, damage);
                 if let Some(idx) = state.unit_index(id)
                     && let Ok(square) = Square::try_from(ctx.sq)
@@ -323,7 +278,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
             return true;
         }
         ImmediateMagicRule::DrawPerDistinctNearbyUndeadOrInstrument => {
-            cast_preamble::<TRACE>(state, ctx, owner, copied, trace);
+            cast_preamble::<TRACE>(state, &ctx, owner, copied, trace);
             let count = count_necronomiconcert_band(state, ctx);
             if count > 0 {
                 declared_draw::start(state, ctx.controller, card, count, Completion::Resume);
@@ -334,7 +289,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
             return true;
         }
         ImmediateMagicRule::AllyStrikesEachEnemyHere => {
-            trace_cast::<TRACE>(state, ctx, trace);
+            ctx.begin_cast::<TRACE>(state, trace);
             state.kill_credit.record(crate::ecs::credit::Cause::Magic, ctx.source_unit, None);
             let strikes = if let Some(id) = ctx.target_unit
                 && let Some(idx) = state.unit_index(id)
@@ -360,7 +315,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
         _ => {}
     }
 
-    begin_immediate::<TRACE>(state, ctx, owner, copied, trace);
+    begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
     match rule {
         ImmediateMagicRule::WardAndTransformSite { form } => {
             if let Some(id) = ctx.target_unit
@@ -487,10 +442,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
             crate::resolution::draw::draw_dealt::<TRACE>(state, ctx.controller, keep, trace);
         }
         ImmediateMagicRule::StealMinionWhileStealthed => {
-            if let Some(id) = ctx.target_unit
-                && let Some(idx) = state.unit_index(id)
-                && !unit_ward_blocks(&mut state.units[idx], ctx.controller)
-            {
+            if let Some((id, idx)) = unblocked_target(state, &ctx) {
                 let prev = state.units[idx].controller;
                 state.units[idx].tapped = true;
                 if !state.unit_cannot_be_modified(&state.units[idx]) {
@@ -529,10 +481,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         ImmediateMagicRule::AvatarUndefendableAndDrawOnAttack => {
-            if let Some(id) = ctx.target_unit
-                && let Some(idx) = state.unit_index(id)
-                && !unit_ward_blocks(&mut state.units[idx], ctx.controller)
-            {
+            if let Some((id, _)) = unblocked_target(state, &ctx) {
                 state.immediate_magic.draw_on_attack.push(DrawOnAttack {
                     target: id,
                     drawer: ctx.controller,
@@ -546,10 +495,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
             state.refresh_ongoing_effects();
         }
         ImmediateMagicRule::TargetDrawsAndTakesMaxCost { draw } => {
-            if let Some(id) = ctx.target_unit
-                && let Some(idx) = state.unit_index(id)
-                && !unit_ward_blocks(&mut state.units[idx], ctx.controller)
-            {
+            if let Some((id, idx)) = unblocked_target(state, &ctx) {
                 crate::resolution::draw::reveal_for_damage::<TRACE>(
                     state, state.units[idx].controller, id, draw, trace,
                 );
@@ -573,10 +519,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         ImmediateMagicRule::SubmergeTargetMinion => {
-            if let Some(id) = ctx.target_unit
-                && let Some(idx) = state.unit_index(id)
-                && !unit_ward_blocks(&mut state.units[idx], ctx.controller)
-            {
+            if let Some((_, idx)) = unblocked_target(state, &ctx) {
                 let sq = state.units[idx].sq;
                 if let Ok(square) = Square::try_from(sq)
                     && let Ok(plan) = plan_unit_relocation(
@@ -612,12 +555,6 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
         | ImmediateMagicRule::DrawPerDistinctNearbyUndeadOrInstrument => unreachable!(),
     }
     end_immediate::<TRACE, R>(state, registry, trace)
-}
-
-fn finish_physical(state: &mut GameState, physical: Option<(CardId, PlayerId)>) {
-    if let Some((card, owner)) = physical {
-        state.put_in_cemetery(owner, card);
-    }
 }
 
 fn count_necronomiconcert_band(state: &GameState, ctx: EffectCtx) -> u8 {

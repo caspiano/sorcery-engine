@@ -2,7 +2,7 @@ use smallvec::SmallVec;
 
 use crate::ecs::{interrupt::Window, prompt::PromptFrame, site_genesis::Occurrence};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit, TrapAbility};
-use crate::engine::Action;
+use crate::engine::{Action, PromptReply};
 use crate::grid::{adjacent_area, bit};
 use crate::sites::play::{finish_site_play, resolve_trap, trap_choices, trap_cost};
 use crate::state::{GameState, Phase, PlayerId, Site};
@@ -92,10 +92,7 @@ pub(crate) fn start<const TRACE: bool>(
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let pending = state
         .trap_reactivation

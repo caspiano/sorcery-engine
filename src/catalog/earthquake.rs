@@ -1,7 +1,7 @@
 //! Earthquake's site permutation and subsequent shared burrowing operation.
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::effects::{HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, SiteSelection, SlotOrder, check_state_based_with};
+use crate::engine::{Action, PromptReply, SiteSelection, SlotOrder, check_state_based_with};
 use crate::grid::{CardinalDirection, NUM_SQUARES, Region, bit};
 use crate::state::{GameState, Phase, PlayerId};
 use crate::unit_magic::FinalZone;
@@ -91,10 +91,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let pending = state
         .earthquake

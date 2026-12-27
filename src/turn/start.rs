@@ -4,7 +4,7 @@ use crate::ecs::{geometry, site_genesis::Occurrence};
 use crate::ecs::turn::{Choice, TurnProgress};
 use crate::ecs::interrupt::Window;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit, discard_at};
-use crate::engine::{Action, DeckChoice, check_state_based_with};
+use crate::engine::{Action, PromptReply, DeckChoice, check_state_based_with};
 use crate::generated_cards::FAERIE_MINION_TYPE;
 use crate::generated_effects::CARD_IR;
 use crate::grid::Region;
@@ -256,6 +256,30 @@ impl StartTriggers {
         self.0.validate_reply(window, player, action)
     }
 
+    /// Transfer the continuation to a child decision or death wave before advancing.
+    fn settle<const TRACE: bool, R: ScriptRegistry>(
+        self, state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
+    ) -> Option<Self> {
+        if state.death_flow.is_some() {
+            self.wait_for_deaths(state);
+            return None;
+        }
+        let pending = self.suspend_if_pending(state)?;
+        check_state_based_with::<TRACE, R>(state, registry, trace);
+        if state.death_flow.is_some() {
+            pending.wait_for_deaths(state);
+            return None;
+        }
+        Some(pending)
+    }
+
+    fn suspend_if_pending(mut self, state: &mut GameState) -> Option<Self> {
+        let Some(window) = Window::pending(state) else { return Some(self) };
+        self.0 = self.0.suspend(state, window);
+        state.start_triggers = Some(Box::new(self));
+        None
+    }
+
     fn wait_for_deaths(self, state: &mut GameState) {
         if let Some(flow) = &mut state.death_flow && flow.has_caller() {
             assert!(flow.outer_turn.is_none(), "one turn boundary per settlement");
@@ -445,10 +469,7 @@ fn guests_present(state: &GameState, site: Site, guests: [CardId; 2]) -> bool {
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let pending = state
         .start_triggers
@@ -670,20 +691,14 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     continue;
                 };
                 crate::catalog::maelstrom::start::<TRACE>(state, site, trace);
-                if let Some(window) = Window::pending(state) {
-                    pending.0 = pending.0.suspend(state, window);
-                    state.start_triggers = Some(Box::new(pending));
-                    return;
-                }
+                let Some(next) = pending.suspend_if_pending(state) else { return };
+                pending = next;
                 continue;
             }
             StartTrigger::Delayed(effect) => {
                 crate::catalog::zone_choices::start_trigger::<TRACE>(state, effect, trace);
-                if let Some(window) = Window::pending(state) {
-                    pending.0 = pending.0.suspend(state, window);
-                    state.start_triggers = Some(Box::new(pending));
-                    return;
-                }
+                let Some(next) = pending.suspend_if_pending(state) else { return };
+                pending = next;
                 continue;
             }
             StartTrigger::Exchange { artifact_id: source_id, bearer } => {
@@ -728,40 +743,16 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             }
             StartTrigger::RiteOfEruption { aura_id } => {
                 crate::turn::aura::rite_of_eruption::<TRACE, R>(state, aura_id, registry, trace);
-                if state.death_flow.is_some() {
-                    pending.wait_for_deaths(state);
-                    return;
-                }
-                if let Some(window) = Window::pending(state) {
-                    pending.0 = pending.0.suspend(state, window);
-                    state.start_triggers = Some(Box::new(pending));
-                    return;
-                }
-                check_state_based_with::<TRACE, R>(state, registry, trace);
-                if state.death_flow.is_some() {
-                    pending.wait_for_deaths(state);
-                    return;
-                }
+                let Some(next) = pending.settle::<TRACE, R>(state, registry, trace) else { return };
+                pending = next;
                 continue;
             }
             StartTrigger::AblazeOrDrowning { aura_id } => {
                 crate::catalog::sites_auras::resolve_ablaze_or_drowning::<TRACE, R>(
                     state, aura_id, registry, trace,
                 );
-                if state.death_flow.is_some() {
-                    pending.wait_for_deaths(state);
-                    return;
-                }
-                if let Some(window) = Window::pending(state) {
-                    pending.0 = pending.0.suspend(state, window);
-                    state.start_triggers = Some(Box::new(pending));
-                    return;
-                }
-                check_state_based_with::<TRACE, R>(state, registry, trace);
-                if state.death_flow.is_some() {
-                    pending.wait_for_deaths(state);
-                    return;
-                }
+                let Some(next) = pending.settle::<TRACE, R>(state, registry, trace) else { return };
+                pending = next;
                 continue;
             }
             StartTrigger::WinAtSite(source) => {
@@ -919,20 +910,8 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 );
             }
         }
-        if state.death_flow.is_some() {
-            pending.wait_for_deaths(state);
-            return;
-        }
-        if let Some(window) = Window::pending(state) {
-            pending.0 = pending.0.suspend(state, window);
-            state.start_triggers = Some(Box::new(pending));
-            return;
-        }
-        check_state_based_with::<TRACE, R>(state, registry, trace);
-        if state.death_flow.is_some() {
-            pending.wait_for_deaths(state);
-            return;
-        }
+        let Some(next) = pending.settle::<TRACE, R>(state, registry, trace) else { return };
+        pending = next;
     }
     if state.phase != Phase::Over {
         pending.0.finish();
