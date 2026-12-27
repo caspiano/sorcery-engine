@@ -3,7 +3,6 @@ use super::{CopyRule, DeckRules};
 use crate::{
     cards::{CardId, CardType},
     engine::DeckSpec,
-    generated_cards::CARDS,
     state::GameFormat,
 };
 use std::{collections::BTreeMap, fmt};
@@ -62,7 +61,7 @@ pub enum DeckViolation {
 impl fmt::Display for DeckViolation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         use DeckViolation::*;
-        let name = |c: CardId| CARDS.get(c.0 as usize).map_or("Unknown card", |d| d.name);
+        let name = |c: CardId| c.try_def().map_or("Unknown card", |d| d.name);
         match *self {
             ZeroQuantity(z, c) => write!(f, "{} · Zero copies in {z:?}.", name(c)),
             UnknownCard(z, id) => write!(f, "Unknown card ID {id} in {z:?}."),
@@ -87,7 +86,7 @@ impl fmt::Display for DeckViolation {
                         write!(f, "Duplicator already has this Unique in its decks")?
                     }
                     _ => {
-                        if let Some(def) = CARDS.get(c.0 as usize) {
+                        if let Some(def) = c.try_def() {
                             write!(f, "{:?} ", super::registration_rarity(def))?;
                         }
                         write!(f, "limit of {max}")?;
@@ -123,8 +122,8 @@ const MARK_ERROR: &str = "Mark each Map before setup using [X=A1] through [X=E4]
 
 impl DeckEntry {
     fn definition(self) -> Result<&'static crate::cards::CardDef, DeckViolation> {
-        let def = CARDS
-            .get(usize::from(self.card.0))
+        let def = self.card
+            .try_def()
             .ok_or(DeckViolation::UnknownCard(self.zone, self.card.0))?;
         if def.is_token {
             return Err(DeckViolation::Token(self.zone, self.card));
@@ -220,8 +219,8 @@ fn validate(
         sizes[zone as usize] = sizes[zone as usize].saturating_add(quantity);
         if zone == Avatar
             && quantity > 0
-            && CARDS
-                .get(card.0 as usize)
+            && card
+                .try_def()
                 .is_some_and(|d| d.card_type == CardType::Avatar && !d.is_token)
         {
             avatar = Some(card);

@@ -415,3 +415,54 @@ fn duplicator_collection_rules_follow_format_while_preserving_main_pile_pairs() 
         );
     }
 }
+
+#[test]
+fn checked_indices_preserve_catalogue_identity_and_reject_truncation() {
+    use sorcery_engine::{cards::UnknownCardId, generated_cards::CARDS};
+
+    for (index, def) in CARDS.iter().enumerate() {
+        let card = CardId::try_from(index).unwrap();
+        assert_eq!(usize::from(card.0), index);
+        assert_eq!(CardId::try_from(def.id), Ok(card));
+        assert_eq!(card.try_def().unwrap().id, def.id);
+    }
+    for index in [CARDS.len(), usize::from(u16::MAX) + 1, usize::MAX] {
+        assert_eq!(CardId::try_from(index), Err(UnknownCardId(index)));
+    }
+    assert_eq!(
+        CardId::try_from(u16::MAX),
+        Err(UnknownCardId(usize::from(u16::MAX)))
+    );
+    assert!(CardId(u16::MAX).try_def().is_none());
+}
+
+#[test]
+fn typed_registration_marks_agree_with_labels_and_reject_invalid_placements() {
+    use sorcery_engine::cards::{CardMark, MarkError, UnknownCardId};
+
+    let map = id("Treasure Map");
+    let first = CardMark::try_from(*b"A1").unwrap();
+    let last = CardMark::try_from(19u8).unwrap();
+    assert_eq!(last, CardMark::try_from(*b"E4").unwrap());
+    let marked = map.with_mark(first).unwrap();
+    assert_eq!(marked.marked_square(), Some(0));
+    assert_eq!(
+        marked.with_mark(last).unwrap().registered(),
+        id("Treasure Map [X=E4]").registered()
+    );
+    assert_eq!(map.marked_square(), None);
+    for label in ["A0", "E5", "F1", "a1", "A", "A10", "C2"] {
+        assert!(card_by_name(&format!("Treasure Map [X={label}]")).is_none());
+    }
+    assert_eq!(CardMark::try_from(*b"F1"), Err(MarkError::InvalidCoordinate));
+    assert_eq!(CardMark::try_from(20u8), Err(MarkError::InvalidCoordinate));
+    assert_eq!(
+        map.with_mark(CardMark::try_from(*b"C2").unwrap()),
+        Err(MarkError::CenterColumn)
+    );
+    assert_eq!(id("Grey Wolves").with_mark(first), Err(MarkError::NotMarkable));
+    assert_eq!(
+        CardId(u16::MAX).with_mark(first),
+        Err(MarkError::UnknownCard(UnknownCardId(usize::from(u16::MAX))))
+    );
+}

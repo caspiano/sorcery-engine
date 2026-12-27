@@ -1,5 +1,6 @@
 //! Static card definitions, typed CardId(u16), Elements, Thresholds, and Keyword bitflags.
 
+pub use crate::catalog::marked_document::{CardMark, MarkError};
 use crate::generated_cards::CARDS;
 /// Catalogue-resolved identities for explicit targets of other cards.
 pub use crate::generated_rule_permissions::named;
@@ -13,9 +14,39 @@ mod printed_casting;
 pub struct CardRef(pub u16, pub(crate) u16, pub(crate) u8);
 pub type CardId = CardRef;
 
+/// Construct an unchecked identity for trusted catalogue data.
+/// Use `CardId::try_from` for external indices.
 #[allow(non_snake_case)]
 pub const fn CardId(id: u16) -> CardRef {
     CardRef(id, 0, 0)
+}
+
+/// An index outside this build's catalogue. The original input is retained.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UnknownCardId(pub usize);
+
+impl std::fmt::Display for UnknownCardId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Unknown card ID {}", self.0)
+    }
+}
+
+impl std::error::Error for UnknownCardId {}
+
+impl TryFrom<usize> for CardId {
+    type Error = UnknownCardId;
+
+    fn try_from(index: usize) -> Result<Self, Self::Error> {
+        CARDS.get(index).map(|def| CardId(def.id)).ok_or(UnknownCardId(index))
+    }
+}
+
+impl TryFrom<u16> for CardId {
+    type Error = UnknownCardId;
+
+    fn try_from(id: u16) -> Result<Self, Self::Error> {
+        Self::try_from(usize::from(id))
+    }
 }
 
 impl PartialEq for CardRef {
@@ -58,6 +89,12 @@ impl CardId {
         matches!(self.encounter_rule(), Some(crate::generated_rule_permissions::EncounterRule::RevealHandInMovementRange))
     }
 
+    /// Resolve an unchecked identity without panicking on an unknown index.
+    pub fn try_def(self) -> Option<&'static CardDef> {
+        CARDS.get(usize::from(self.0))
+    }
+
+    /// Resolve a known catalogue identity. Panics for an out-of-range index.
     #[inline(always)]
     pub fn def(self) -> &'static CardDef {
         &CARDS[self.0 as usize]
@@ -273,7 +310,8 @@ impl CardDef {
 pub fn card_by_name(name: &str) -> Option<CardId> {
     if let Some((base, label)) = name.strip_suffix(']').and_then(|s| s.rsplit_once(" [X=")) {
         let def = CARDS.iter().find(|c| c.name.eq_ignore_ascii_case(base))?;
-        return CardId(def.id).mark(label);
+        let bytes: [u8; 2] = label.as_bytes().try_into().ok()?;
+        return CardId(def.id).with_mark(CardMark::try_from(bytes).ok()?).ok();
     }
     CARDS
         .iter()
