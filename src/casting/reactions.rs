@@ -1034,7 +1034,15 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             payload.stage = Stage::ReturnFromCopy;
             let sites = std::mem::take(&mut payload.copy_targets);
             during_effect(state, pending, |state| {
-                crate::catalog::orb::resolve::<TRACE, R>(state, id, magic, owner, target, &sites, registry, trace);
+                crate::catalog::orb::resolve::<TRACE, R>(
+                    state,
+                    id,
+                    (magic, owner),
+                    target,
+                    &sites,
+                    registry,
+                    trace,
+                );
             });
             resume::<TRACE, R>(state, registry, trace);
             return Ok(());
@@ -1130,9 +1138,17 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
                         0 => cast.stage = Stage::Next,
                         1 => {
                             cast.stage = Stage::ReturnFromCopy;
-                            let (magic, owner) = cast.magic().expect("Orb copies Magic");
+                            let spell = cast.magic().expect("Orb copies Magic");
                             during_effect(state, pending, |state| {
-                                crate::catalog::orb::resolve::<TRACE, R>(state, id, magic, owner, None, &[], registry, trace);
+                                crate::catalog::orb::resolve::<TRACE, R>(
+                                    state,
+                                    id,
+                                    spell,
+                                    None,
+                                    &[],
+                                    registry,
+                                    trace,
+                                );
                             });
                             continue 'resume;
                         }

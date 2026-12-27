@@ -910,7 +910,7 @@ fn break_everything_here<const TRACE: bool>(state: &mut GameState, player: Playe
 /// Far East Assassin: the thrown artifact lands uncarried at the target and hurts it for its mana cost.
 fn throw_artifact(state: &mut GameState, player: PlayerId, source: &Unit, slot: usize, target: u16) {
     let (Some(artifact), Some(victim)) = (state.artifacts.get(slot).copied(), state.live_unit(target)) else { return };
-    let cost = i16::try_from(artifact.card.def().cost.unwrap_or(0)).unwrap_or(0);
+    let cost = i16::from(artifact.card.def().cost.unwrap_or(0));
     let held = &mut state.artifacts[slot];
     held.carried_by = None;
     held.sq = victim.sq;

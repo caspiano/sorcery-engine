@@ -4,7 +4,7 @@ use crate::cards::{CardId, CardType};
 use crate::casting::minion::{REGIONS, effect_locations};
 use crate::cemetery::{Access, accessible_cards, dead_minions, entry};
 use crate::effects::{ScriptRegistry, TraceHit};
-use crate::engine::{Action, CemeteryCard, DeckChoice};
+use crate::engine::{Action, CemeteryCard, DeckChoice, PromptReply};
 use crate::grid::{Loc, bit};
 use crate::state::{GameState, PlayerId};
 use crate::summon::{EffectEntries, EntrySource};
@@ -297,11 +297,13 @@ impl Selection {
         self,
         state: &mut GameState,
         source: CardId,
-        player: PlayerId,
         cost: u8,
-        action: Action,
-        registry: &R,
-        trace: &mut Vec<TraceHit>,
+        PromptReply {
+            player,
+            action,
+            registry,
+            trace,
+        }: PromptReply<'_, TRACE, R>,
     ) -> Result<(), &'static str> {
         match (self, action) {
             (Self::Conjure { at, .. }, Action::ChooseCemeteryCard { card: Some(slot) }) => {

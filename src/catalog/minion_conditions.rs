@@ -63,12 +63,10 @@ pub(crate) fn static_power_delta(state: &GameState, unit: &Unit) -> i16 {
     }
     let controller = unit.before_conditional_control();
     match unit.card.minion_condition() {
-        Some(crate::sites::rules::MinionCondition::PowerIfLostLifeThisTurn { bonus }) => {
-            if state.minion_conditions.life_lost_this_turn[usize::from(controller)] {
-                bonus
-            } else {
-                0
-            }
+        Some(crate::sites::rules::MinionCondition::PowerIfLostLifeThisTurn { bonus })
+            if state.minion_conditions.life_lost_this_turn[usize::from(controller)] =>
+        {
+            bonus
         }
         _ => 0,
     }

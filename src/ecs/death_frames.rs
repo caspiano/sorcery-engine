@@ -33,7 +33,7 @@ enum Payload {
     SummonEntries(Continuation),
     Projectile(crate::combat::projectile::ProjectileFlow),
     Settlement,
-    Wave(DeathWave),
+    Wave(Box<DeathWave>),
     Draw(Option<Box<crate::resolution::draw::DrawFlow>>),
     Random(RandomContinuation),
     Response(Window),
@@ -234,7 +234,7 @@ impl DeathFrames {
 
     pub fn push(&mut self, wave: DeathWave) {
         self.driver
-            .push(self.driver.top(), Payload::Wave(wave))
+            .push(self.driver.top(), Payload::Wave(Box::new(wave)))
             .expect("ready death parent and available frame ID");
     }
 

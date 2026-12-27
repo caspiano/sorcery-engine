@@ -109,8 +109,7 @@ pub(crate) fn ranged_range(state: &GameState, unit: &Unit) -> u8 {
 pub(crate) fn shoot_site_projectile<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
-    card: CardId,
-    origin: Loc,
+    site: &crate::state::Site,
     direction: CardinalDirection,
     damage: i16,
     registry: &R,
@@ -121,9 +120,12 @@ pub(crate) fn shoot_site_projectile<const TRACE: bool, R: ScriptRegistry>(
         ProjectileFlow {
             player,
             physical: None,
-            card,
+            card: site.card,
             caster: None,
-            origin,
+            origin: Loc {
+                sq: site.sq,
+                region: Region::Surface,
+            },
             choose_origin: false,
             pattern: ShotPattern::Ability { damage, element: None, spell: false, sacrifice: None },
             direction: Some(direction),
@@ -1066,9 +1068,15 @@ fn drag_hit<const TRACE: bool, R: ScriptRegistry>(
         }
     }
     complete::<TRACE, R>(state, spell, registry, trace);
-    if let Some(shooter) = spell.caster {
+    if let Some(shooter) = spell.caster.and_then(|id| state.unit_index(id)) {
+        let ctx = EffectCtx {
+            source_card: spell.card,
+            controller: spell.player,
+            target_unit: Some(id),
+            ..EffectCtx::from_unit(&state.units[shooter])
+        };
         crate::catalog::forced_travel::drag::<TRACE, R>(
-            state, spell.card, spell.player, shooter, id, &squares, drag, registry, trace,
+            state, ctx, &squares, drag, registry, trace,
         );
     }
 }

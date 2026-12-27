@@ -412,7 +412,8 @@ pub(crate) fn ice_protected(state: &GameState, unit: &Unit) -> bool {
 
 /// The printed magic protection ends with the ice.
 pub(crate) fn ice_melted(state: &GameState, unit: &Unit) -> bool {
-    matches!(active(&unit),Some(Rule::Frozen{..})) && !state.minion_drags.ice.iter().any(|&(id, _)| id == unit.id)
+    matches!(active(unit), Some(Rule::Frozen { .. }))
+        && !state.minion_drags.ice.iter().any(|&(id, _)| id == unit.id)
 }
 
 /// End phase step 3: effects that last for "your turn" end. Each of the controller's turns,
@@ -722,7 +723,7 @@ pub(crate) fn after_draw(state: &mut GameState, drawer: PlayerId) {
         .units
         .iter()
         .filter(|unit| {
-            matches!(active(&unit),Some(Rule::MayDrawWhenBehind))
+            matches!(active(unit), Some(Rule::MayDrawWhenBehind))
                 && unit.controller != drawer
                 && unit.is_alive()
         })
@@ -846,7 +847,7 @@ pub(crate) fn undefended_life_lost(state: &mut GameState, victim: PlayerId, sq: 
         .units
         .iter()
         .filter(|unit| {
-            matches!(active(&unit),Some(Rule::MirrorUndefendedLoss))
+            matches!(active(unit), Some(Rule::MirrorUndefendedLoss))
                 && unit.controller == victim
                 && unit.region == Region::Surface
                 && unit.is_alive()
@@ -1342,7 +1343,7 @@ pub(crate) fn apply_movement_rules(state: &GameState, unit: &Unit, masks: &mut [
     let wrap = state.edges_connected();
     let mut maze: Option<u32> = None;
     for minotaur in state.units.iter().filter(|other| {
-        matches!(active(&other),Some(Rule::ConfineNearbyEnemies))
+        matches!(active(other), Some(Rule::ConfineNearbyEnemies))
             && other.controller != unit.controller
             && other.is_alive()
     }) {
@@ -1658,7 +1659,7 @@ pub(crate) fn on_attack_declared(state: &mut GameState, attacker: u16, target: u
         .units
         .iter()
         .filter(|knight| {
-            matches!(active(&knight),Some(Rule::StrikeAfterAdjacentAttack))
+            matches!(active(knight), Some(Rule::StrikeAfterAdjacentAttack))
                 && knight.id != attacker.id
                 && knight.controller == attacker.controller
                 && agravaine_adjacent(state, knight, &enemy)

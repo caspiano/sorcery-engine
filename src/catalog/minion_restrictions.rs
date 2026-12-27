@@ -165,8 +165,8 @@ pub(crate) fn apply_movement_rules(
                 masks[Region::Underwater as usize] |= dests;
             }
         }
-        Some(crate::sites::rules::MinionPassive::FreeUnoccupiedLandMovement) => {
-            if unit.region == Region::Surface && (terrain.land & bit(unit.sq)) != 0 {
+        Some(crate::sites::rules::MinionPassive::FreeUnoccupiedLandMovement)
+            if unit.region == Region::Surface && (terrain.land & bit(unit.sq)) != 0 => {
                 let mut occupied = 0u32;
                 for other in &state.units {
                     if other.id != unit.id && other.region != Region::Void {
@@ -175,7 +175,6 @@ pub(crate) fn apply_movement_rules(
                 }
                 masks[Region::Surface as usize] |= terrain.land & !occupied & !bit(unit.sq);
             }
-        }
         _ => {}
     }
 }

@@ -1196,6 +1196,11 @@ fn project(state: &GameState, viewer: Player, visible_choices: Vec<Action>) -> O
     }
 }
 
+/// Public card faces and backs, including continuous effects. No private hand is returned.
+pub fn public_hands(state: &GameState) -> [(&[CardId], HandBacks); 2] {
+    crate::revelation::hand_visibility(state)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1673,10 +1678,4 @@ mod tests {
         assert_eq!(first.players[0].revealed_hand_backs.site, 0);
         assert_eq!(first.players[0].revealed_hand_backs.spell, 1);
     }
-}
-
-
-/// Public card faces and backs, including continuous effects. No private hand is returned.
-pub fn public_hands(state: &GameState) -> [(&[CardId], HandBacks); 2] {
-    crate::revelation::hand_visibility(state)
 }

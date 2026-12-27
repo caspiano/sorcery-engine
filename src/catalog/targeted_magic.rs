@@ -421,8 +421,8 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         }
         Rule::ControlThisTurn { untap } => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
-            if let Some((_, idx)) = unblocked_target(state, &ctx) {
-                if !state.units[idx].is_avatar
+            if let Some((_, idx)) = unblocked_target(state, &ctx)
+                && !state.units[idx].is_avatar
                     && state.units[idx].controller != ctx.controller
                     && !state.unit_cannot_be_modified(&state.units[idx])
                 {
@@ -434,7 +434,6 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     }
                     state.refresh_ongoing_effects();
                 }
-            }
             finish_immediate::<TRACE, R>(state, registry, trace)
         }
         Rule::MinionsDamageSites { amount, skip_untap } => {
@@ -475,7 +474,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                         Relocation::Forced,
                     )
                 {
-                    let _ = plan.commit();
+                    plan.commit();
                 }
             }
             finish_immediate::<TRACE, R>(state, registry, trace)
@@ -757,7 +756,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 } else if let Ok(plan) =
                     plan_unit_relocation(state, index, dest, Relocation::Forced)
                 {
-                    let _ = plan.commit();
+                    plan.commit();
                     let at = Loc { sq, region };
                     if !void && crate::ecs::geometry::occupies(state, &state.units[index], at) {
                         let power = state.unit_power(&state.units[index]);
@@ -791,7 +790,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     Relocation::Forced,
                 )
             {
-                let _ = plan.commit();
+                plan.commit();
             }
             finish_immediate::<TRACE, R>(state, registry, trace)
         }
@@ -851,7 +850,7 @@ fn raise_from_region<const TRACE: bool, R: ScriptRegistry>(
                     Relocation::Forced,
                 )
             {
-                let _ = plan.commit();
+                plan.commit();
             }
         }
         for i in 0..state.artifacts.len() {

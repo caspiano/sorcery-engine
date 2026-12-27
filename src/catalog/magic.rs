@@ -508,13 +508,13 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         MagicRule::FreezeTargetMinion => {
-            if let Some((_, idx)) = unblocked_target(state, &ctx) {
-                if !state.unit_cannot_be_modified(&state.units[idx]) {
-                    let expiry = 1u8 << ctx.controller;
-                    let mask = state.units[idx].disable_until_start.unwrap_or(0) | expiry;
-                    state.units[idx].disable_until_start = Some(mask);
-                    state.refresh_ongoing_effects();
-                }
+            if let Some((_, idx)) = unblocked_target(state, &ctx)
+                && !state.unit_cannot_be_modified(&state.units[idx])
+            {
+                let expiry = 1u8 << ctx.controller;
+                let mask = state.units[idx].disable_until_start.unwrap_or(0) | expiry;
+                state.units[idx].disable_until_start = Some(mask);
+                state.refresh_ongoing_effects();
             }
         }
         MagicRule::FreezeNearbyEnemies => {
@@ -530,11 +530,11 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
             });
         }
         MagicRule::SleepTargetMinion => {
-            if let Some((_, idx)) = unblocked_target(state, &ctx) {
-                if !state.unit_cannot_be_modified(&state.units[idx]) {
-                    state.units[idx].fall_asleep();
-                    state.refresh_ongoing_effects();
-                }
+            if let Some((_, idx)) = unblocked_target(state, &ctx)
+                && !state.unit_cannot_be_modified(&state.units[idx])
+            {
+                state.units[idx].fall_asleep();
+                state.refresh_ongoing_effects();
             }
         }
         MagicRule::FullyHealBothAvatars => {
@@ -819,7 +819,29 @@ fn synthetic_damage_uses_the_declared_area_and_amount() {
     let both = damage_hits(&state, &ctx, DamageArea::SurfaceMinions, 5);
     assert_eq!(both.as_slice(), &[(first, 5), (second, 5)]);
     let hit = crate::catalog::targeted_magic::damage_hits;
-    assert_eq!(hit(&state, &ctx, Rule::DamageUnit { amount: 6, untap: false }).as_slice(), &[(first, 6)]);
-    state.players[0].hand = vec![card("Valley"), card("Foot Soldier")].into();
-    assert_eq!(hit(&state, &ctx, Rule::DamageSurface { base: 2, per_site: 3 }).as_slice(), &[(second, 5)]);
+    assert_eq!(
+        hit(
+            &state,
+            &ctx,
+            Rule::DamageUnit {
+                amount: 6,
+                untap: false
+            }
+        )
+        .as_slice(),
+        &[(first, 6)]
+    );
+    state.players[0].hand = vec![card("Valley"), card("Foot Soldier")];
+    assert_eq!(
+        hit(
+            &state,
+            &ctx,
+            Rule::DamageSurface {
+                base: 2,
+                per_site: 3
+            }
+        )
+        .as_slice(),
+        &[(second, 5)]
+    );
 }

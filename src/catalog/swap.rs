@@ -279,15 +279,18 @@ pub(crate) fn valid(
 pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     caster: u16,
-    player: PlayerId,
-    origin: Loc,
-    first: SwapTarget,
-    second: SwapTarget,
+    ctx: crate::effects::EffectCtx,
+    [first, second]: [SwapTarget; 2],
     zone: FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    let Some(ends) = prepare(zone.card(),state, caster, player, origin, first, second) else {
+    let player = ctx.controller;
+    let origin = Loc {
+        sq: ctx.sq,
+        region: ctx.region,
+    };
+    let Some(ends) = prepare(zone.card(), state, caster, player, origin, first, second) else {
         finish::<TRACE, R>(state, zone, registry, trace);
         return;
     };

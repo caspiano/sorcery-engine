@@ -41,9 +41,11 @@ pub(crate) fn resolve_upkeep<const TRACE: bool>(
             hook_kind: HookKind::StartOfTurn,
         });
     }
-    if let Some(crate::generated_rule_permissions::SiteUpkeep::LoseLifeGainMana {loss,mana})=grant.site_upkeep(){
-        lose_avatar_life(state,player,loss);
-        crate::catalog::site_modifiers::gain_site_mana(state, &site, player, mana.into());
+    if let Some(crate::generated_rule_permissions::SiteUpkeep::LoseLifeGainMana { loss, mana }) =
+        grant.site_upkeep()
+    {
+        lose_avatar_life(state, player, loss);
+        crate::catalog::site_modifiers::gain_site_mana(state, &site, player, mana);
     }
 }
 

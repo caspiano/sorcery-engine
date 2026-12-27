@@ -119,8 +119,10 @@ pub(crate) fn pull_apart<const TRACE: bool, R: ScriptRegistry>(
             activate::<TRACE, R>(state, player, sq, direction, registry, trace),
         PullApartSource::Site { hand_idx, copy_from: None } =>
             play::play_in_rift::<TRACE, R>(state, player, hand_idx, sq, direction, registry, trace),
-        PullApartSource::Site { hand_idx, copy_from: Some(from) } =>
-            play::play_mirror::<TRACE, R>(state, player, hand_idx, sq, from, Some(direction), registry, trace),
+        PullApartSource::Site { hand_idx, copy_from: Some(source_sq) } => {
+            let placement = play::MirrorPlacement { sq, source_sq, direction: Some(direction) };
+            play::play_mirror::<TRACE, R>(state, player, hand_idx, placement, registry, trace)
+        }
     }
 }
 

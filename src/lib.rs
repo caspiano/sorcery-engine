@@ -114,7 +114,7 @@ mod tests {
 
     #[test]
     fn card_db_loaded_with_baldassare_and_tokens() {
-        assert!(super::generated_cards::CARD_COUNT >= 1140);
+        const { assert!(super::generated_cards::CARD_COUNT >= 1140) };
         assert!(card_by_name("The Doom of Dilmun").is_some());
         assert!(card_by_name("Krampus Crew").is_some());
         assert!(card_by_name("Treasure").is_some());

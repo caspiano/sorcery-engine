@@ -833,10 +833,10 @@ impl<const N: usize> DamageBatch<N> {
                 if hit.draw_on_death {
                     state.kill_credit.record_redirect_death_draw(hit.unit_id);
                 }
-                if hit.redirected {
-                    if let Some(strike) = self.strike {
-                        strike.credit_recipient(state, hit.unit_id);
-                    }
+                if hit.redirected
+                    && let Some(strike) = self.strike
+                {
+                    strike.credit_recipient(state, hit.unit_id);
                 }
             }
         }

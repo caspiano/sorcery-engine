@@ -615,14 +615,15 @@ pub(crate) fn secret_tunnel_squares(state: &GameState, unit: &Unit) -> u32 {
             && site_active(state, &here);
     let mut mask = 0;
     for s in state.sites.iter().flatten() {
-        if s.controller == unit.controller && !s.is_rubble && s.sq != unit.sq {
-            if on_tunnel
+        if s.controller == unit.controller
+            && !s.is_rubble
+            && s.sq != unit.sq
+            && (on_tunnel
                 || (s.card.site_trigger()
                     == Some(crate::sites::rules::SiteTrigger::ConnectBurrowedAlliedSites)
-                    && site_active(state, s))
-            {
-                mask |= bit(s.sq);
-            }
+                    && site_active(state, s)))
+        {
+            mask |= bit(s.sq);
         }
     }
     mask
@@ -925,8 +926,7 @@ pub(crate) fn activate_site<const TRACE: bool, R: ScriptRegistry>(
             state.units[ui].tapped = true;
             state.units[ui].interact();
             crate::combat::projectile::shoot_site_projectile::<TRACE, R>(
-                state, player, site.card, Loc { sq, region: Region::Surface },
-                direction, damage, registry, trace,
+                state, player, &site, direction, damage, registry, trace,
             );
         }
         _ => unreachable!("site trigger generated a different target"),
@@ -1024,8 +1024,26 @@ fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
         (SitePrompt::BanishDeadMinion { owner, .. }, Action::ChooseCemeteryCard { card: Some(payment) }) => {
             crate::catalog::minion_conditions::banish_cemetery_card(state, owner, payment.index);
         }
-        (SitePrompt::Cemetery { source_card, player, selection, cost }, choice) => {
-            selection.respond::<TRACE, R>(state, source_card, player, cost, choice, registry, trace)?;
+        (
+            SitePrompt::Cemetery {
+                source_card,
+                player,
+                selection,
+                cost,
+            },
+            choice,
+        ) => {
+            selection.respond(
+                state,
+                source_card,
+                cost,
+                PromptReply::<TRACE, R> {
+                    player,
+                    action: choice,
+                    registry,
+                    trace,
+                },
+            )?;
         }
         (
             SitePrompt::CityOfSoulsRedirect {

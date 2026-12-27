@@ -739,8 +739,15 @@ impl Arrival {
             return false;
         };
         match crate::movement::fire_printed_site_movement::<TRACE, R>(
-            state, site, self.id, None, self.loc, false,
-            (grouped & crate::grid::bit(site.sq) == 0).then_some(self.id), registry, trace,
+            state,
+            site,
+            crate::movement::SiteVisit::entry(
+                self.id,
+                self.loc,
+                grouped & crate::grid::bit(site.sq) == 0,
+            ),
+            registry,
+            trace,
         ) {
             PrintedSiteMovement::Damage => true,
             PrintedSiteMovement::Immediate => {

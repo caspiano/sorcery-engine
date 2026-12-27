@@ -156,10 +156,10 @@ impl Session {
                 view.visible_choices.push(action);
             }
         }
-        if let Some(controlled) = &mut view.controlled {
-            if controlled.viewer == seat {
-                controlled.visible_choices.clone_from(&view.visible_choices);
-            }
+        if let Some(controlled) = &mut view.controlled
+            && controlled.viewer == seat
+        {
+            controlled.visible_choices.clone_from(&view.visible_choices);
         }
         let (special, replies) = mapped.into_iter().unzip();
         Decision {

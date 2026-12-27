@@ -286,13 +286,13 @@ pub(crate) enum Continuation {
         after: EvasionReturn,
         dest: Loc,
         #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
-        relocation: Option<crate::movement::RelocationHooks>,
+        relocation: Option<Box<crate::movement::RelocationHooks>>,
     },
     NormalStrike(Battle),
     FinishStrikePass { battle: Battle, first_strike: bool },
     FinishIntercept(u16),
     FinishSpellFight,
-    Defend(Defense),
+    Defend(Box<Defense>),
     AfterDefense(Battle),
 }
 
@@ -343,8 +343,15 @@ impl Continuation {
                 let unit = &state.units[slot];
                 (unit.sq, unit.region) == (dest.sq, dest.region)
             }))
-            .and_then(|id| crate::movement::RelocationHooks::for_step(state, id, from, dest, true));
-        Self::EvasionArrival { battle, trigger, after, dest, relocation }
+            .and_then(|id| crate::movement::RelocationHooks::for_step(state, id, from, dest, true))
+            .map(Box::new);
+        Self::EvasionArrival {
+            battle,
+            trigger,
+            after,
+            dest,
+            relocation,
+        }
     }
 
     pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
@@ -762,7 +769,7 @@ fn defender_mask(state: &GameState, source: Option<&Unit>, battle: &Battle) -> u
         }
         if unit.carried_by.is_some() {
             riders |= 1 << slot;
-        } else if geometry::occupies(state, &unit, battle.at)
+        } else if geometry::occupies(state, unit, battle.at)
             || ((unit.silenced || !printed.has(Keywords::CANNOT_MOVE_TO_DEFEND))
                 && defense_destinations(state, unit, battle.at, terrain).next().is_some())
         {
@@ -1603,13 +1610,20 @@ impl Defense {
                 match walk.run::<TRACE, R>(state, registry, trace) {
                     None if crate::movement::pursuit::waiting(state) && state.death_flow.is_none() => {
                         self.walking = Some(walk);
-                        crate::movement::pursuit::interrupt(state, crate::movement::shot::Path::Defend(self));
+                        crate::movement::pursuit::interrupt(
+                            state,
+                            crate::movement::shot::Path::Defend(Box::new(self)),
+                        );
                         return;
                     }
                     None if walk.awaiting_shot => {
                         let id = walk.id;
                         self.walking = Some(walk);
-                        crate::movement::shot::suspend(state, id, crate::movement::shot::Path::Defend(self));
+                        crate::movement::shot::suspend(
+                            state,
+                            id,
+                            crate::movement::shot::Path::Defend(Box::new(self)),
+                        );
                         return;
                     }
                     Some(completed) => self.arrived = completed.then_some(walk.id),
@@ -1618,7 +1632,11 @@ impl Defense {
                 if self.walking.is_some()
                     && (state.death_flow.is_some() || crate::resolution::death::executing_wave(state))
                 {
-                    crate::resolution::death::suspend_combat(state, self.suspended_frame(), Continuation::Defend(self));
+                    crate::resolution::death::suspend_combat(
+                        state,
+                        self.suspended_frame(),
+                        Continuation::Defend(Box::new(self)),
+                    );
                     return;
                 }
                 crate::catalog::permanent_actions::surfaced_treasures::<TRACE>(state, trace);
@@ -2357,7 +2375,10 @@ fn interrogate_then_settle<const TRACE: bool, R: ScriptRegistry>(
         crate::catalog::rack::start::<TRACE, R>(
             state,
             pass.rack_triggers,
-            crate::catalog::rack::AfterStrike::Fight(Continuation::FinishStrikePass { battle, first_strike: pass.first_strike }),
+            crate::catalog::rack::AfterStrike::Fight(Box::new(Continuation::FinishStrikePass {
+                battle,
+                first_strike: pass.first_strike,
+            })),
             registry,
             trace,
         );

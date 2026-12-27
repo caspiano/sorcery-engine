@@ -196,7 +196,7 @@ enum Change {
         detached: u64,
         artifacts: u16,
     },
-    Overlay(Rows),
+    Overlay(Box<Rows>),
 }
 
 fn departure_mask(unit: &Unit) -> u32 {
@@ -421,7 +421,7 @@ fn plan_validated_move(
     let rows = overlay.staged();
     Ok(MovePlan {
         world,
-        change: Change::Overlay(rows),
+        change: Change::Overlay(Box::new(rows)),
     })
 }
 
@@ -801,8 +801,8 @@ fn apply_teleport_rows(
             }
         }
     }
-    for index in 0..state.artifacts.len() {
-        if let Some(to) = artifact_dests[index] {
+    for (index, destination) in artifact_dests[..state.artifacts.len()].iter().enumerate() {
+        if let Some(to) = destination {
             state.artifacts[index].sq = to.sq;
             state.artifacts[index].region = to.region;
         } else if let Some(carrier) = state.artifacts[index]
@@ -1164,15 +1164,13 @@ mod tests {
     fn dropped_or_invalid_plans_preserve_the_world() {
         let (mut state, carrier, child, _) = fixture();
         let before = format!("{state:?}");
-        drop(
-            plan_move(
-                &mut state,
-                carrier,
-                at(4, Region::Surface),
-                Relocation::OwnStep,
-            )
-            .unwrap(),
-        );
+        let _ = plan_move(
+            &mut state,
+            carrier,
+            at(4, Region::Surface),
+            Relocation::OwnStep,
+        )
+        .unwrap();
         assert_eq!(format!("{state:?}"), before);
 
         let index = state.unit_index(carrier.into()).unwrap();
@@ -1201,7 +1199,7 @@ mod tests {
                 state.units[i].disabled = true;
             }
             let destination = at(4, Region::Surface);
-            drop(plan_move(&mut state, carrier, destination, Relocation::Forced).unwrap());
+            let _ = plan_move(&mut state, carrier, destination, Relocation::Forced).unwrap();
             assert!(movers.iter().all(|&i| state.units[i].is_asleep()));
             match kind {
                 0 => plan_move(&mut state, carrier, destination, Relocation::Forced).unwrap().commit(),
@@ -1237,7 +1235,7 @@ mod tests {
             state.units[index].ward = true;
         }
         let destination = at(4, Region::Surface);
-        drop(plan_move(&mut state, carrier, destination, Relocation::OwnStep).unwrap());
+        let _ = plan_move(&mut state, carrier, destination, Relocation::OwnStep).unwrap();
         assert!(movers.iter().all(|&index| state.units[index].ward));
 
         let mut legacy = state.clone();

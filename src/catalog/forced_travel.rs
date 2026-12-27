@@ -315,32 +315,25 @@ use OnArrival::*;
 /// Follow the projectile path forward for the shooter or backward for the hit unit.
 pub(crate) fn drag<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    card: CardId,
-    player: PlayerId,
-    shooter: u16,
-    victim: u16,
+    ctx: EffectCtx,
     squares: &[u8],
     drag: Drag,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    let (Some(shooter_unit), Some(victim_unit)) = (live(state, Some(shooter)), live(state, Some(victim))) else {
+    let (Some(shooter_unit), Some(victim_unit)) =
+        (live(state, ctx.source_unit), live(state, ctx.target_unit))
+    else {
         return;
     };
-    let ctx = EffectCtx {
-        source_card: card,
-        source_unit: Some(shooter),
-        controller: player,
-        sq: shooter_unit.sq,
-        region: shooter_unit.region,
-        target_unit: Some(victim),
-        target_sq: None,
-    };
+    let player = ctx.controller;
     let (mover, arrival) = match drag {
         Drag::Shooter(action) => (shooter_unit, action),
         Drag::HitUnit(action) => {
             if victim_unit.controller != player
-                && state.unit_index(victim).is_some_and(|i| consume_ward(&mut state.units[i]))
+                && state
+                    .unit_index(victim_unit.id)
+                    .is_some_and(|i| consume_ward(&mut state.units[i]))
             {
                 return;
             }

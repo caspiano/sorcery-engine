@@ -523,7 +523,6 @@ pub(crate) fn play_in_rift<const TRACE: bool, R: ScriptRegistry>(
     let shift = RiftShift::plan(state, sq, direction).ok_or("illegal Rift Valley shift")?;
     commit_site_play::<TRACE, R>(
         state,
-        player,
         &avatar,
         hand_idx,
         Site::played(card, player, sq),
@@ -679,13 +678,21 @@ pub(crate) fn offer_mirror_plays(
     }
 }
 
+pub(crate) struct MirrorPlacement {
+    pub sq: u8,
+    pub source_sq: u8,
+    pub direction: Option<RiftDirection>,
+}
+
 pub(crate) fn play_mirror<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
     hand_idx: Option<u8>,
-    sq: u8,
-    source_sq: u8,
-    direction: Option<RiftDirection>,
+    MirrorPlacement {
+        sq,
+        source_sq,
+        direction,
+    }: MirrorPlacement,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
@@ -726,9 +733,7 @@ pub(crate) fn play_mirror<const TRACE: bool, R: ScriptRegistry>(
             hook_kind: HookKind::SiteCopy,
         });
     }
-    commit_site_play::<TRACE, R>(
-        state, player, &avatar, hand_idx, site, shift, registry, trace,
-    );
+    commit_site_play::<TRACE, R>(state, &avatar, hand_idx, site, shift, registry, trace);
     Ok(())
 }
 
@@ -746,7 +751,6 @@ pub(crate) fn take_site_from_hand(player: &mut PlayerState, index: usize, site: 
 
 pub(crate) fn commit_site_play<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
     avatar: &Unit,
     hand_idx: Option<u8>,
     mut site: Site,
@@ -754,6 +758,8 @@ pub(crate) fn commit_site_play<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
+    // A site can enter under the opponent's control. Its owner pays for the play.
+    let player = site.owner;
     let p = &mut state.players[player as usize];
     if let Some(idx) = hand_idx {
         take_site_from_hand(p, usize::from(idx), &site);
@@ -854,7 +860,18 @@ pub(crate) fn spring_trap<const TRACE: bool, R: ScriptRegistry>(
     revealed.card = card;
     revealed.trap_revealed = false;
     state.refresh_ongoing_effects();
-    resolve_trap::<TRACE, R>(state, player, sq, card, ability.effect, action, registry, trace);
+    resolve_trap(
+        state,
+        sq,
+        card,
+        ability.effect,
+        PromptReply::<TRACE, R> {
+            player,
+            action,
+            registry,
+            trace,
+        },
+    );
     Ok(())
 }
 
@@ -869,13 +886,15 @@ pub(crate) fn trap_cost(state: &GameState, site: &Site, ability: TrapAbility, ac
 
 pub(crate) fn resolve_trap<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    player: PlayerId,
     sq: u8,
     card: CardId,
     effect: TrapEffect,
-    action: Action,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
+    PromptReply {
+        player,
+        action,
+        registry,
+        trace,
+    }: PromptReply<'_, TRACE, R>,
 ) {
     if TRACE {
         trace.push(TraceHit { card, controller: player, hook_kind: HookKind::Activate });
@@ -1100,7 +1119,6 @@ pub(crate) fn play_from_atlas<const TRACE: bool, R: ScriptRegistry>(
     }
     commit_site_play::<TRACE, R>(
         state,
-        player,
         &avatar,
         None,
         Site::played(card, player, sq),
@@ -1198,12 +1216,11 @@ pub(crate) fn install_site<const TRACE: bool, R: ScriptRegistry>(
     }
     let silenced_after = state.site_silence_mask();
     crate::sites::rules::after_site_played::<TRACE>(state, site, silenced_before, silenced_after, trace);
-    if site.foundation.is_some_and(|base| base.physical.is_some()) && silenced_after & bit(sq)==0 {
-        if let Some(SiteStack::Crown { draw, may_cast_free, .. }) = site.card.site_stack() {
+    if site.foundation.is_some_and(|base| base.physical.is_some()) && silenced_after & bit(sq)==0
+        && let Some(SiteStack::Crown { draw, may_cast_free, .. }) = site.card.site_stack() {
             crate::engine::draw_spellbook(state,player,draw.into());
             if may_cast_free { crate::revelation::tower(state,player); }
         }
-    }
     if silenced_after & bit(sq) == 0 && !state.acid_rain_at(sq) {
         let ctx = EffectCtx {
             source_card: site.card,

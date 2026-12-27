@@ -73,8 +73,7 @@ pub(crate) fn live_source(state: &GameState, id: u16) -> Option<&Artifact> {
 pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     id: u16,
-    magic: PreparedMagic,
-    owner: PlayerId,
+    (magic, owner): (PreparedMagic, PlayerId),
     target: Option<CastTarget>,
     extra: &[u16],
     registry: &R,

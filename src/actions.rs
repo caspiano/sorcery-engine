@@ -807,7 +807,6 @@ fn expand_without_priority<R: ScriptRegistry>(
     let mana = crate::casting::costs::budget(state, player);
     let th = state.thresholds_of(player);
     let terrain = state.terrain_masks();
-    let my_sites = state.site_owner_mask(player);
 
     // 1. Avatar site play / draw
     if let Some(av) = state.avatar_of(player) {
@@ -816,7 +815,7 @@ fn expand_without_priority<R: ScriptRegistry>(
 
     // 2. Cast cards from hand (deduped by CardId)
     let mut seen_hand = StackVec::<CardId, 16>::new();
-    let mut minion_casters = None;
+    let mut minion_casts = None;
     let alternate_cost_bearers = crate::casting::permanent::alternate_cost_bearers(state, player);
     for (idx, &physical) in p.hand.iter().enumerate() {
         // Distinct cards can provide the same spell. Keep their costs and destinations distinct.
@@ -843,9 +842,13 @@ fn expand_without_priority<R: ScriptRegistry>(
         match def.cast_type() {
             CardType::Minion => {
                 if state.remaining_unit_slots() != 0 {
-                    crate::casting::permanent::offer_artifact_casters(state, player, card, idx, registry, out);
-                    let casters = minion_casters.get_or_insert_with(|| crate::casting::minion::hand_casters(state, player));
-                    crate::casting::minion::offer_hand(state, player, idx, card, &terrain, my_sites, mana, casters, out);
+                    crate::casting::permanent::offer_artifact_casters(
+                        state, player, card, idx, registry, out,
+                    );
+                    let casts = minion_casts.get_or_insert_with(|| {
+                        crate::casting::minion::HandCasts::new(state, player, &terrain, mana)
+                    });
+                    casts.offer(idx, card, out);
                 }
             }
             CardType::Artifact | CardType::Aura => {

@@ -205,14 +205,14 @@ impl Redirect {
             };
             let printed = DamageRedirect::Printed { unit_id: unit.id };
             let mut choices = [None; 3];
-            if !self.used.contains(&printed) {
-                if let Some(rule) = printed_redirect(state, unit, victim) {
-                    choices[0] = Some(Candidate {
-                        choice: printed,
-                        optional: rule.optional,
-                        draw_on_death: rule.draw_on_death,
-                    });
-                }
+            if !self.used.contains(&printed)
+                && let Some(rule) = printed_redirect(state, unit, victim)
+            {
+                choices[0] = Some(Candidate {
+                    choice: printed,
+                    optional: rule.optional,
+                    draw_on_death: rule.draw_on_death,
+                });
             }
             if faith_applies(state, unit, victim) {
                 for (caster, grants) in state

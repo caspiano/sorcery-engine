@@ -759,7 +759,6 @@ fn damage_site_from(state: &mut GameState, sq: u8, amount: i16, source: Option<&
     } else if crate::catalog::site_modifiers::on_site_damaged(state, sq)
         || crate::catalog::site_triggers::on_site_damaged(state, sq, amount)
     {
-        return;
     } else {
         let Some(site) = state.sites.get(sq as usize).and_then(Option::as_ref) else {
             return;

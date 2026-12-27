@@ -344,68 +344,6 @@ pub(crate) fn sample(state: &mut GameState, count: usize) -> usize {
     ((u64::from(state.next_rand()) * count as u64) >> 32) as usize
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::cards::card_by_name;
-    use crate::effects::summon_token_at;
-    use crate::engine::{DeckSpec, create_game};
-    use crate::grid::Region;
-    use crate::state::Site;
-
-    #[test]
-    fn duplicate_candidates_weight_rolls_but_do_not_repeat_override_offers() {
-        let deck = || DeckSpec {
-            avatar: card_by_name("Avatar of Earth").unwrap(),
-            collection: vec![],
-            atlas: vec![],
-            spellbook: vec![],
-        };
-        let ctx = EffectCtx {
-            source_card: card_by_name("Vandal Imp").unwrap(),
-            source_unit: None,
-            controller: 0,
-            sq: 0,
-            region: Region::Surface,
-            target_unit: None,
-            target_sq: None,
-        };
-        let effect = Continuation::Effect {
-            ctx,
-            outcome: EffectOutcome::Site,
-        };
-        let candidates = [11, 11, 19];
-        let mut state = create_game([deck(), deck()], 1);
-        let samples = std::array::from_fn::<_, 3, _>(|ordinal| {
-            (1..)
-                .find(|&seed| {
-                    state.seed = seed;
-                    sample(&mut state, 3) == ordinal
-                })
-                .unwrap()
-        });
-        for (seed, expected) in samples.into_iter().zip(candidates) {
-            state.seed = seed;
-            assert_eq!(
-                determine(&mut state, 0, &candidates, effect),
-                Some(expected)
-            );
-            assert!(pending(&state).is_none());
-        }
-        state.sites[0] = Some(Site::played(card_by_name("Valley").unwrap(), 1, 0));
-        summon_token_at(&mut state, "Black Cat", 1, 0, Region::Surface).unwrap();
-        let seed = state.seed;
-        assert!(determine(&mut state, 0, &candidates, effect).is_none());
-        let mut offers = vec![];
-        pending(&state).unwrap().actions(1, &mut offers);
-        assert_eq!(
-            offers,
-            [11, 19].map(|outcome| Action::ChooseRandomOutcome { outcome })
-        );
-        assert_eq!(state.seed, seed);
-    }
-}
-
 pub(crate) fn determine(
     state: &mut GameState,
     natural: PlayerId,
@@ -687,10 +625,10 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         && crate::resolution::draw::pending(state).is_none()
         && state.phase != crate::state::Phase::Over
         && state.death_flow.is_none()
+        && state.end_triggers.is_none()
+        && state.start_triggers.is_none()
     {
-        if state.end_triggers.is_none() && state.start_triggers.is_none() {
-            check_state_based_with::<TRACE, R>(state, registry, trace);
-        }
+        check_state_based_with::<TRACE, R>(state, registry, trace);
     }
     if let Some(entries) = entries {
         entries.resume::<TRACE, R>(state, registry, trace);
@@ -998,5 +936,67 @@ pub(crate) fn cancel(state: &mut GameState) {
         .and_then(|tail| tail.damage_return)
     {
         after.cancel(state);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cards::card_by_name;
+    use crate::effects::summon_token_at;
+    use crate::engine::{DeckSpec, create_game};
+    use crate::grid::Region;
+    use crate::state::Site;
+
+    #[test]
+    fn duplicate_candidates_weight_rolls_but_do_not_repeat_override_offers() {
+        let deck = || DeckSpec {
+            avatar: card_by_name("Avatar of Earth").unwrap(),
+            collection: vec![],
+            atlas: vec![],
+            spellbook: vec![],
+        };
+        let ctx = EffectCtx {
+            source_card: card_by_name("Vandal Imp").unwrap(),
+            source_unit: None,
+            controller: 0,
+            sq: 0,
+            region: Region::Surface,
+            target_unit: None,
+            target_sq: None,
+        };
+        let effect = Continuation::Effect {
+            ctx,
+            outcome: EffectOutcome::Site,
+        };
+        let candidates = [11, 11, 19];
+        let mut state = create_game([deck(), deck()], 1);
+        let samples = std::array::from_fn::<_, 3, _>(|ordinal| {
+            (1..)
+                .find(|&seed| {
+                    state.seed = seed;
+                    sample(&mut state, 3) == ordinal
+                })
+                .unwrap()
+        });
+        for (seed, expected) in samples.into_iter().zip(candidates) {
+            state.seed = seed;
+            assert_eq!(
+                determine(&mut state, 0, &candidates, effect),
+                Some(expected)
+            );
+            assert!(pending(&state).is_none());
+        }
+        state.sites[0] = Some(Site::played(card_by_name("Valley").unwrap(), 1, 0));
+        summon_token_at(&mut state, "Black Cat", 1, 0, Region::Surface).unwrap();
+        let seed = state.seed;
+        assert!(determine(&mut state, 0, &candidates, effect).is_none());
+        let mut offers = vec![];
+        pending(&state).unwrap().actions(1, &mut offers);
+        assert_eq!(
+            offers,
+            [11, 19].map(|outcome| Action::ChooseRandomOutcome { outcome })
+        );
+        assert_eq!(state.seed, seed);
     }
 }

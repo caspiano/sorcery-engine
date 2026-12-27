@@ -277,14 +277,36 @@ pub(crate) enum PrintedSiteMovement {
     Damage,
 }
 
-pub(crate) fn fire_printed_site_movement<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState,
-    site: crate::state::Site,
+pub(crate) struct SiteVisit {
     id: u16,
     from: Option<Loc>,
     to: Loc,
     final_step: bool,
     lone: Option<u16>,
+}
+
+impl SiteVisit {
+    pub(crate) fn entry(id: u16, to: Loc, lone: bool) -> Self {
+        Self {
+            id,
+            from: None,
+            to,
+            final_step: false,
+            lone: lone.then_some(id),
+        }
+    }
+}
+
+pub(crate) fn fire_printed_site_movement<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    site: crate::state::Site,
+    SiteVisit {
+        id,
+        from,
+        to,
+        final_step,
+        lone,
+    }: SiteVisit,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> PrintedSiteMovement {
@@ -1164,12 +1186,24 @@ impl RelocationHooks {
         }
         let id = self.id;
         let final_step = self.final_step;
-        let printed_damage_pending = |state: &mut GameState, site, from, to, lone, trace: &mut Vec<TraceHit>| {
-            fire_printed_site_movement::<TRACE, R>(
-                state, site, id, from, to, final_step, lone, registry, trace,
-            ) == PrintedSiteMovement::Damage
-                && (crate::resolution::death::executing_wave(state) || crate::resolution::death::wait_for_arrival(state))
-        };
+        let printed_damage_pending =
+            |state: &mut GameState, site, from, to, lone, trace: &mut Vec<TraceHit>| {
+                fire_printed_site_movement::<TRACE, R>(
+                    state,
+                    site,
+                    SiteVisit {
+                        id,
+                        from,
+                        to,
+                        final_step,
+                        lone,
+                    },
+                    registry,
+                    trace,
+                ) == PrintedSiteMovement::Damage
+                    && (crate::resolution::death::executing_wave(state)
+                        || crate::resolution::death::wait_for_arrival(state))
+            };
         while !self.remaining.is_empty() && state.phase != Phase::Over {
             match self.remaining.remove(0) {
                 RelocationHook::Site { sq, from, to, lone } => {

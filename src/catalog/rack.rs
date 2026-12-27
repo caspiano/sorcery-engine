@@ -129,7 +129,7 @@ pub(crate) struct Rack {
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) enum AfterStrike {
-    Fight(crate::combat::Continuation),
+    Fight(Box<crate::combat::Continuation>),
     Ranged(Box<crate::combat::projectile::Projectile>),
     Spell(crate::unit_magic::FinalZone),
     Sequence,

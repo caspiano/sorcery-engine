@@ -1168,7 +1168,7 @@ fn next_discard(state: &mut GameState) -> Option<Step> {
 fn return_cards_to_nature<const TRACE: bool>(state: &mut GameState, ctx: EffectCtx, trace: &mut Vec<TraceHit>) {
     let mut picks = std::mem::take(&mut state.damage_allocation.picks);
     let order: Vec<(u16, i16)> = picks.clone();
-    picks.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+    picks.sort_unstable_by_key(|pick| std::cmp::Reverse(pick.0));
     let mut cards = Vec::new();
     for (index, owner) in picks {
         let seat = &mut state.players[owner as usize];

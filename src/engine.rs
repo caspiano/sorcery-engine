@@ -355,12 +355,17 @@ fn dispatch_reply<const TRACE: bool, R: ScriptRegistry>(
             None
         };
         let turn_child = turn_window.is_some();
-        if let Some(window) = turn_window {
-            if state.start_triggers.as_ref().is_some_and(|t| !t.validate_reply(window, player, action))
-                || state.end_triggers.as_ref().is_some_and(|t| !t.validate_reply(window, player, action))
-            {
-                return Err("invalid turn interrupt response");
-            }
+        if let Some(window) = turn_window
+            && (state
+                .start_triggers
+                .as_ref()
+                .is_some_and(|t| !t.validate_reply(window, player, action))
+                || state
+                    .end_triggers
+                    .as_ref()
+                    .is_some_and(|t| !t.validate_reply(window, player, action)))
+        {
+            return Err("invalid turn interrupt response");
         }
         apply_action_inner::<TRACE, R>(state, player, action, registry, trace)?;
         crate::catalog::rack::resume::<TRACE, R>(state, registry, trace);
@@ -968,12 +973,13 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             let avatar = state.units[av_idx];
             let card = site_play::validate_hand_site(state, player, &avatar, hand_idx, sq)?;
             site_play::commit_site_play::<TRACE, R>(
-                state, player, &avatar, Some(hand_idx), crate::state::Site::played(card, player, sq),
+                state, &avatar, Some(hand_idx), crate::state::Site::played(card, player, sq),
                 None, registry, trace,
             );
         }
         Action::PlaySiteCopy { hand_idx, sq, source_sq } => {
-            site_play::play_mirror::<TRACE, R>(state, player, hand_idx, sq, source_sq, None, registry, trace)?;
+            let placement = site_play::MirrorPlacement { sq, source_sq, direction: None };
+            site_play::play_mirror::<TRACE, R>(state, player, hand_idx, placement, registry, trace)?;
         }
         Action::AvatarPlayAtlasSite { sq } => {
             site_play::play_from_atlas::<TRACE, R>(state, player, sq, registry, trace)?;
@@ -1822,19 +1828,17 @@ fn begin_turn<const TRACE: bool, R: ScriptRegistry>(
 
 pub(crate) fn resolve_magic<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    ctx: EffectCtx,
-    payment: (CardId, PlayerId),
-    site_caster: Option<crate::casting::site_spellcaster::SiteCaster>,
+    magic: crate::unit_magic::PreparedMagic,
+    owner: PlayerId,
     x: u16,
-    from_cemetery: bool,
-    copied: bool,
-    blessings: crate::catalog::book_of_blessings::Deferred,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
+    let ctx = magic.context();
     let card = ctx.source_card;
-    let (_, owner) = payment;
-    let physical = (!copied).then_some(payment);
+    let zone = magic.final_zone(owner);
+    let copied = zone.copied;
+    let physical = (!copied).then_some((zone.card(), owner));
     if crate::movement::subsurface::cast_depth::<TRACE, R>(state, &ctx, physical, registry, trace) {
         return;
     }
@@ -1854,7 +1858,7 @@ pub(crate) fn resolve_magic<const TRACE: bool, R: ScriptRegistry>(
         if matches!(spell, crate::generated_rule_permissions::ShotRule::Explode { .. }) {
             crate::ecs::snapshot::cast_route(card, "Native", "projectile::Fireball");
         }
-        crate::combat::projectile::start_cast(state, spell, ctx, physical, x, from_cemetery);
+        crate::combat::projectile::start_cast(state, spell, ctx, physical, x, zone.banish);
         crate::combat::projectile::resume::<TRACE, R>(state, registry, trace);
         if TRACE {
             trace.push(TraceHit { card, controller: ctx.controller, hook_kind: HookKind::Cast });
@@ -1863,7 +1867,7 @@ pub(crate) fn resolve_magic<const TRACE: bool, R: ScriptRegistry>(
     }
     use crate::generated_effects::{CastRule, cast_rule};
     match cast_rule(card) {
-        _ if matches!(card.relocation(),Some(crate::generated_rule_permissions::RelocationSpell::TeleportAllyThenDraw{..})) => crate::catalog::blink::start(state, ctx, owner, copied, blessings),
+        _ if matches!(card.relocation(),Some(crate::generated_rule_permissions::RelocationSpell::TeleportAllyThenDraw{..})) => crate::catalog::blink::start(state, ctx, owner, copied, magic.blessings),
         _ if card.atlas_replacement().is_some() => {
             #[cfg(feature = "ecs-replay")]
             crate::ecs::snapshot::cast_route(card, "Native", "terraform::resume");
@@ -1876,7 +1880,7 @@ pub(crate) fn resolve_magic<const TRACE: bool, R: ScriptRegistry>(
             site_play::OverflowSpell::cast::<TRACE, R>(state, ctx, owner, copied, registry, trace);
             return;
         }
-        Some(CastRule::Pact) => crate::catalog::pact::start(state, ctx, owner, site_caster, copied),
+        Some(CastRule::Pact) => crate::catalog::pact::start(state, ctx, owner, magic.site_caster(), copied),
         _ if card.entry_spell().is_some() => {
             use crate::generated_rule_permissions::EntrySpell::*;
             if TRACE {
@@ -2181,13 +2185,11 @@ pub(crate) fn fire_deathrite<const TRACE: bool, R: ScriptRegistry>(
             state, &ctx, HookKind::Deathrite, Some(hook), &[], trace,
         );
         true
-    } else if crate::random::deathrite::<TRACE>(state, ctx, trace) {
-        true
-    } else if crate::catalog::minion_triggers::deathrite::<TRACE, R>(state, ctx, registry, trace) {
-        true
-    } else if crate::catalog::permanent_actions::deathrite::<TRACE>(state, ctx, trace) {
-        true
-    } else if crate::catalog::minion_drags::deathrite::<TRACE, R>(state, ctx, registry, trace) {
+    } else if crate::random::deathrite::<TRACE>(state, ctx, trace)
+        || crate::catalog::minion_triggers::deathrite::<TRACE, R>(state, ctx, registry, trace)
+        || crate::catalog::permanent_actions::deathrite::<TRACE>(state, ctx, trace)
+        || crate::catalog::minion_drags::deathrite::<TRACE, R>(state, ctx, registry, trace)
+    {
         true
     } else if let Some(crate::generated_rule_permissions::Mortality::LifeLossPerNearbySite {amount})=u.card.mortality() {
         crate::resolution::death::loss_per_site::<TRACE>(state, u,amount,trace);

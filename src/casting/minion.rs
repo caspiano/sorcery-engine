@@ -446,51 +446,95 @@ fn quote_cast(
     })
 }
 
-pub(crate) fn offer_hand(
-    state: &GameState,
+/// Reuse the casting options for all minions offered from one hand.
+pub(crate) struct HandCasts<'a> {
+    state: &'a GameState,
     player: PlayerId,
-    idx: usize,
-    card: CardId,
-    terrain: &TerrainMasks,
+    terrain: &'a TerrainMasks,
     own_sites: u32,
     mana: u16,
-    casters: &[&Unit],
-    out: &mut Vec<Action>,
-) {
-    if state.next_id == 0 {
-        return;
+    casters: SmallVec<[&'a Unit; 4]>,
+}
+
+impl<'a> HandCasts<'a> {
+    pub(crate) fn new(
+        state: &'a GameState,
+        player: PlayerId,
+        terrain: &'a TerrainMasks,
+        mana: u16,
+    ) -> Self {
+        Self {
+            state,
+            player,
+            terrain,
+            mana,
+            own_sites: state.site_owner_mask(player),
+            casters: hand_casters(state, player),
+        }
     }
-    let areas = locations(state, player, card, own_sites, terrain);
-    let marked = marked_locations(state, player, card, own_sites, terrain);
-    let discount = marked_cast_discount(state, player);
-    let base_threshold_met = state.thresholds_of(player).meets(card.def().thresholds);
-    for caster in casters {
-        let threshold_met = base_threshold_met
-            || crate::catalog::artifacts_avatars::mix_ignores_threshold(state, caster.id, card.def());
-        for origin in crate::casting::permanent::cast_origins(state, caster, card) {
-            let source = CastSource::Hand(idx);
-            let Some(cost) = quote_cast(state, player, card, caster, origin, card.def().cost.unwrap_or(0), Some(source)) else { continue };
-            let mut offer = |areas, choice: MinionCost| {
-                for_each_location(areas, |dest| {
-                    let Some(price) = location_cost(state, player, card, dest, terrain, cost, threshold_met) else { return };
-                    let price = if choice.use_mark { price.saturating_sub(discount) } else { price };
-                    if mana < price.saturating_sub(crate::casting::costs::max_reduction(state, player, card, caster.id, source, Some(dest))) {
-                        return;
-                    }
-                    let Loc { sq, region } = dest;
-                    let action = if choice == MinionCost::NORMAL && origin.is_none() {
-                        match u8::try_from(idx) {
-                            Ok(hand_idx) if caster.is_avatar => Action::CastMinion { hand_idx, sq, region },
-                            _ => Action::CastMinionWithCaster { hand_idx: idx, caster_id: caster.id, sq, region },
+
+    pub(crate) fn offer(&self, idx: usize, card: CardId, out: &mut Vec<Action>) {
+        let Self {
+            state,
+            player,
+            terrain,
+            own_sites,
+            mana,
+            ..
+        } = *self;
+        if state.next_id == 0 {
+            return;
+        }
+        let areas = locations(state, player, card, own_sites, terrain);
+        let marked = marked_locations(state, player, card, own_sites, terrain);
+        let discount = marked_cast_discount(state, player);
+        let base_threshold_met = state.thresholds_of(player).meets(card.def().thresholds);
+        for caster in &self.casters {
+            let threshold_met = base_threshold_met
+                || crate::catalog::artifacts_avatars::mix_ignores_threshold(
+                    state,
+                    caster.id,
+                    card.def(),
+                );
+            for origin in crate::casting::permanent::cast_origins(state, caster, card) {
+                let source = CastSource::Hand(idx);
+                let Some(cost) = quote_cast(state, player, card, caster, origin, card.def().cost.unwrap_or(0), Some(source)) else { continue };
+                let mut offer = |areas, choice: MinionCost| {
+                    for_each_location(areas, |dest| {
+                        let Some(price) = location_cost(state, player, card, dest, terrain, cost, threshold_met) else { return };
+                        let price = if choice.use_mark { price.saturating_sub(discount) } else { price };
+                        if mana < price.saturating_sub(crate::casting::costs::max_reduction(state, player, card, caster.id, source, Some(dest))) {
+                            return;
                         }
-                    } else {
-                        Action::cast(CastSource::Hand(idx), caster.id, origin, CastTarget::Minion { dest, cost: choice })
-                    };
-                    out.push(action);
-                });
-            };
-            offer(areas, MinionCost::NORMAL);
-            offer(marked, MinionCost::MARKED);
+                        let Loc { sq, region } = dest;
+                        let action = if choice == MinionCost::NORMAL && origin.is_none() {
+                            match u8::try_from(idx) {
+                                Ok(hand_idx) if caster.is_avatar => Action::CastMinion {
+                                    hand_idx,
+                                    sq,
+                                    region,
+                                },
+                                _ => Action::CastMinionWithCaster {
+                                    hand_idx: idx,
+                                    caster_id: caster.id,
+                                    sq,
+                                    region,
+                                },
+                            }
+                        } else {
+                            Action::cast(
+                                CastSource::Hand(idx),
+                                caster.id,
+                                origin,
+                                CastTarget::Minion { dest, cost: choice },
+                            )
+                        };
+                        out.push(action);
+                    });
+                };
+                offer(areas, MinionCost::NORMAL);
+                offer(marked, MinionCost::MARKED);
+            }
         }
     }
 }

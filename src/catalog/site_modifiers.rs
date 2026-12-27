@@ -468,12 +468,10 @@ pub(crate) fn on_site_destroyed<const TRACE: bool>(
         if let Some(site) = state.sites[sq]
             && !site.replaceable_rubble()
             && !site.card.immutable_site()
-        {
-            if let Some((card, owner)) =
+            && let Some((card, owner)) =
                 take_site_as_rubble::<TRACE>(state, sq as u8, acting_player, false, trace)
-            {
-                state.put_in_cemetery(owner, card);
-            }
+        {
+            state.put_in_cemetery(owner, card);
         }
     }
     for index in 0..state.units.len() {
@@ -790,9 +788,7 @@ pub(crate) fn resolve_aura_end_of_turn<const TRACE: bool, R: ScriptRegistry>(
     if silenced {
         return None;
     }
-    let Some(trigger) = aura.card.site_aura_end_trigger() else {
-        return None;
-    };
+    let trigger = aura.card.site_aura_end_trigger()?;
     if trigger.timing == AuraEndTiming::ControllerTurn && controller != active_player {
         return None;
     }

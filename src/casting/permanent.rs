@@ -634,11 +634,23 @@ fn offer_alternate_from(
             caster: caster_id,
             offer: None,
         };
-        offer_permanent_targets(state, player, card, caster_id, origin, true, true, Some(price), |target| {
-            if source_allows_target(state, source, target) {
-                out.push(Action::cast(source, caster_id, origin, target));
-            }
-        });
+        offer_permanent_targets(
+            state,
+            player,
+            card,
+            PermanentCaster {
+                id: caster_id,
+                origin,
+                is_unit: true,
+            },
+            true,
+            Some(price),
+            |target| {
+                if source_allows_target(state, source, target) {
+                    out.push(Action::cast(source, caster_id, origin, target));
+                }
+            },
+        );
     }
 }
 
@@ -703,7 +715,19 @@ fn offer_permanent_from(
             .action(state, player),
         )
     };
-    offer_permanent_targets(state, player, card, caster_id, origin, caster.is_some(), false, Some(price), &mut push);
+    offer_permanent_targets(
+        state,
+        player,
+        card,
+        PermanentCaster {
+            id: caster_id,
+            origin,
+            is_unit: caster.is_some(),
+        },
+        false,
+        Some(price),
+        &mut push,
+    );
 }
 
 /// A copied spell uses the ordinary placement domain with no threshold or casting cost.
@@ -722,7 +746,19 @@ pub(crate) fn offer_permanent_copy(
         .chain(unit.into_iter().flat_map(|unit| cast_origins(state, unit, card)));
     for origin in origins {
         if let Some((caster, _)) = caster_cost(state, player, card, caster_id, origin, None) {
-            offer_permanent_targets(state, player, card, caster_id, origin, caster.is_some(), false, None, |target| add(origin, target));
+            offer_permanent_targets(
+                state,
+                player,
+                card,
+                PermanentCaster {
+                    id: caster_id,
+                    origin,
+                    is_unit: caster.is_some(),
+                },
+                false,
+                None,
+                |target| add(origin, target),
+            );
         }
     }
 }
@@ -735,13 +771,21 @@ fn aura_origin(state: &GameState, caster_id: u16, origin: Option<Loc>) -> Option
     }
 }
 
+struct PermanentCaster {
+    id: u16,
+    origin: Option<Loc>,
+    is_unit: bool,
+}
+
 fn offer_permanent_targets(
     state: &GameState,
     player: PlayerId,
     card: CardId,
-    caster_id: u16,
-    origin: Option<Loc>,
-    unit_caster: bool,
+    PermanentCaster {
+        id: caster_id,
+        origin,
+        is_unit: unit_caster,
+    }: PermanentCaster,
     alternate: bool,
     price: Option<CastPrice>,
     mut push: impl FnMut(CastTarget),

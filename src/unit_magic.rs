@@ -76,9 +76,15 @@ pub(crate) struct PreparedMagic {
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     site_caster: Option<crate::casting::site_spellcaster::SiteCaster>,
     resolution: Resolution,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Deferred::is_empty"))]
-    blessings: Deferred,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(
+        feature = "ecs-replay",
+        serde(skip_serializing_if = "Deferred::is_empty")
+    )]
+    pub(crate) blessings: Deferred,
+    #[cfg_attr(
+        feature = "ecs-replay",
+        serde(skip_serializing_if = "std::ops::Not::not")
+    )]
     copied: bool,
 }
 
@@ -117,9 +123,12 @@ fn same_spell_target(a: CastTarget, b: CastTarget) -> bool {
 pub(crate) struct FinalZone {
     card: CardId,
     owner: PlayerId,
-    banish: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
-    copied: bool,
+    pub(crate) banish: bool,
+    #[cfg_attr(
+        feature = "ecs-replay",
+        serde(skip_serializing_if = "std::ops::Not::not")
+    )]
+    pub(crate) copied: bool,
     /// The unit that cast the spell, for "after X casts" triggers.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     caster: Option<u16>,
@@ -559,7 +568,7 @@ impl PreparedMagic {
         self
     }
 
-    fn final_zone(self, owner: PlayerId) -> FinalZone {
+    pub(crate) fn final_zone(self, owner: PlayerId) -> FinalZone {
         FinalZone {
             card: self.original.unwrap_or(self.ctx.source_card),
             owner,
@@ -941,7 +950,15 @@ impl PreparedMagic {
                 #[cfg(feature = "ecs-replay")]
                 crate::ecs::snapshot::cast_route(card, "Native", "swap::resolve");
                 let zone = self.final_zone(owner);
-                crate::catalog::swap::resolve::<TRACE, R>(state, caster_id, player, Loc { sq: self.ctx.sq, region: self.ctx.region }, first, second, zone, registry, trace);
+                crate::catalog::swap::resolve::<TRACE, R>(
+                    state,
+                    caster_id,
+                    self.ctx,
+                    [first, second],
+                    zone,
+                    registry,
+                    trace,
+                );
             }
             Resolution::MurderOfCrows => {
                 let Some(crate::generated_rule_permissions::SpellPlan::EnemySurfaceMinions{damage,..})=card.spell_plan() else {unreachable!("generated route")};
@@ -1051,10 +1068,7 @@ impl PreparedMagic {
                             state, self.ctx, x, Some(self.final_zone(owner)), registry, trace,
                         );
                     }
-                    _ => resolve_magic::<TRACE, R>(
-                        state, self.ctx, (self.original.unwrap_or(card), owner), self.site_caster, x, self.from_cemetery,
-                        self.copied, self.blessings, registry, trace,
-                    ),
+                    _ => resolve_magic::<TRACE, R>(state, self, owner, x, registry, trace),
                 }
             }
         }

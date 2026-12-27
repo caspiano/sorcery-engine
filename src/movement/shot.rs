@@ -11,7 +11,7 @@ use crate::{
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) enum Path {
     Attack(MoveAttack),
-    Defend(Defense),
+    Defend(Box<Defense>),
 }
 
 #[derive(Clone, Debug)]

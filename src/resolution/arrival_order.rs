@@ -50,7 +50,11 @@ impl Trigger {
                     return true;
                 }
                 crate::movement::fire_printed_site_movement::<TRACE, R>(
-                    state, site, unit_id, None, to, false, Some(unit_id), registry, trace,
+                    state,
+                    site,
+                    crate::movement::SiteVisit::entry(unit_id, to, true),
+                    registry,
+                    trace,
                 ) == PrintedSiteMovement::Damage
             }
         }

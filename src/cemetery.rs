@@ -601,8 +601,15 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 )
                 .resume::<TRACE, R>(state, registry, trace);
             }
-            if remaining > 1 {
-                if let Some(site)=site {SiteSummons { player, site:site.into(), remaining: remaining - 1 }.resume(state);}
+            if remaining > 1
+                && let Some(site) = site
+            {
+                SiteSummons {
+                    player,
+                    site: site.into(),
+                    remaining: remaining - 1,
+                }
+                .resume(state);
             }
         }
         _ => return Err("expected a cemetery choice"),

@@ -147,15 +147,17 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     choice.finish();
     if let Some((site, ability)) = selected {
         state.record_mana_spent(player, trap_cost(state, &site, ability, action));
-        resolve_trap::<TRACE, R>(
+        resolve_trap(
             state,
-            player,
             site.sq,
             site.card,
             ability.effect,
-            action,
-            registry,
-            trace,
+            PromptReply::<TRACE, R> {
+                player,
+                action,
+                registry,
+                trace,
+            },
         );
     } else {
         crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);

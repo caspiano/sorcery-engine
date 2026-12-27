@@ -1894,10 +1894,11 @@ impl GameState {
     pub fn site_owner_mask(&self, player: PlayerId) -> u32 {
         let mut mask = 0u32;
         for (sq, slot) in self.sites.iter().enumerate() {
-            if let Some(s) = slot {
-                if !s.is_rubble && s.controller == player {
-                    mask |= 1u32 << sq;
-                }
+            if let Some(s) = slot
+                && !s.is_rubble
+                && s.controller == player
+            {
+                mask |= 1u32 << sq;
             }
         }
         mask
@@ -2108,8 +2109,8 @@ impl GameState {
         let mut silence = None;
         let auras = crate::sites::rules::water_auras(self);
         for slot in &self.sites {
-            if let Some(s) = slot {
-                if !s.is_rubble
+            if let Some(s) = slot
+                && !s.is_rubble
                     && s.controller == player
                     && disabled & bit(s.sq) == 0
                     && !crate::catalog::minion_entry::site_provides_no_threshold(self, s.sq)
@@ -2120,7 +2121,6 @@ impl GameState {
                         th.add(affinity);
                     }
                 }
-            }
         }
         for unit in &self.units {
             if unit.controller == player && !unit.is_disabled() && !unit.silenced
@@ -2219,10 +2219,10 @@ impl GameState {
     pub fn legal_site_mask(&self, player: PlayerId) -> u32 {
         let mut occupied = 0u32;
         for (sq, slot) in self.sites.iter().enumerate() {
-            if let Some(s) = slot {
-                if !s.replaceable_rubble() {
-                    occupied |= 1u32 << sq;
-                }
+            if let Some(s) = slot
+                && !s.replaceable_rubble()
+            {
+                occupied |= 1u32 << sq;
             }
             if crate::catalog::site_modifiers::salt_the_earth_blocks_site_play(self, sq as u8) {
                 occupied |= 1u32 << sq;
@@ -2242,12 +2242,16 @@ impl GameState {
             return adj & empty;
         }
         // No sites yet: start directly under Avatar (or closest empty square)
-        if let Some(av) = self.avatar_of(player) {
-            if (empty & bit(av.sq)) != 0 {
-                return bit(av.sq);
-            }
+        if let Some(av) = self.avatar_of(player)
+            && (empty & bit(av.sq)) != 0
+        {
+            return bit(av.sq);
         }
-        let home = if player == 0 { sq_of(2, 0) } else { sq_of(2, 3) };
+        let home = if player == 0 {
+            sq_of(2, 0)
+        } else {
+            sq_of(2, 3)
+        };
         empty & bit(home)
     }
 

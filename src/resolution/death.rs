@@ -106,8 +106,11 @@ impl SiteDeath {
             crate::catalog::permanent_actions::fire_genesis_as_deathrite::<TRACE, R>(state, victim, registry, trace);
             return;
         }
-        if !state.avatar_protected_from_site(self.victim_controller) {
-            if let Some(crate::generated_rule_permissions::Mortality::OnNearbyEvilDeath {life})=site.card.mortality() {lose_avatar_life(state,self.victim_controller,life);}
+        if !state.avatar_protected_from_site(self.victim_controller)
+            && let Some(crate::generated_rule_permissions::Mortality::OnNearbyEvilDeath { life }) =
+                site.card.mortality()
+        {
+            lose_avatar_life(state, self.victim_controller, life);
         }
     }
 }
