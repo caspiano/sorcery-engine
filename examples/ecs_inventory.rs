@@ -8,7 +8,7 @@ fn main() {
     let registry = StaticScriptRegistry::build();
     assert_eq!(CARDS.len(), CARD_IR.len());
     println!(
-        "id\tname\tkind\ttarget\ttier2\tcast\tgenesis\tdeathrite\tstart\tend\tstatic_mana\taura_mana\tstatic_power\thooks"
+        "id\tname\tkind\ttarget\tcast\tgenesis\tdeathrite\tstart\tend\tstatic_mana\taura_mana\tstatic_power\thooks"
     );
     for (i, (card, ir)) in CARDS.iter().zip(CARD_IR).enumerate() {
         let id = sorcery_engine::cards::CardId(i.try_into().unwrap());
@@ -35,11 +35,10 @@ fn main() {
             .filter_map(|&(name, present)| present.then_some(name))
             .collect();
         println!(
-            "{i}\t{}\t{:?}\t{:?}\t{}\t{:?}\t{:?}\t{:?}\t{:?}\t{:?}\t{}\t{}\t{}\t{}",
+            "{i}\t{}\t{:?}\t{:?}\t{:?}\t{:?}\t{:?}\t{:?}\t{:?}\t{}\t{}\t{}\t{}",
             card.name,
             card.card_type,
             ir.target,
-            ir.is_tier2,
             ir.on_cast,
             ir.genesis,
             ir.deathrite,

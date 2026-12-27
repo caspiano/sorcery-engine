@@ -126,6 +126,24 @@ fn the_book_wards_a_single_ally_when_gigantism_uses_a_narrower_cast_target() {
 }
 
 #[test]
+fn the_book_wards_a_nearby_allied_minion_before_a_native_damage_spell() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[0] = Some(Site::played(card("Forge"), 0, 0));
+    state.gain_mana(0, 8);
+    let caster_id = unit(&mut state, "Apprentice Wizard", 0, 6);
+    let ally = unit(&mut state, "Bosk Troll", 0, 7);
+    artifact(&mut state, "Book of Blessings", 0, 6, Some(caster_id));
+    state.players[0].hand.push(card("Lash"));
+    let action = Action::CastMagic {
+        hand_idx: 0, caster_id, target_sq: None, target_unit: Some(ally),
+    };
+    let trace = play(&mut state, 0, action, &registry);
+    assert_eq!(blessings(&trace), 1);
+    assert_eq!(state.units[state.unit_index(ally).unwrap()].damage, 0);
+}
+
+#[test]
 fn a_books_bearer_wards_its_single_allied_zap_target_before_damage() {
     let registry = StaticScriptRegistry::build();
     let mut state = realm();

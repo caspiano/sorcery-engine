@@ -28,7 +28,7 @@ impl Below {
     }
 }
 impl Victims {
-    pub(crate) fn mask(self) -> u32 {
+    pub(crate) const fn mask(self) -> u32 {
         match self {
             Self::Demons => DEMON_MINION_TYPE,
             Self::Mortals => MORTAL_MINION_TYPE,

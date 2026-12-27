@@ -182,6 +182,8 @@ pub enum EffectOp {
     ConjureTreasure { count: u8, at: OpLoc },
 }
 
+/// Cast selector, executable hooks and static modifiers emitted by the compiler.
+/// Native handlers and sequence programs are dispatched separately.
 #[derive(Clone, Copy, Debug)]
 pub struct CardIr {
     pub target: TargetSpec,
@@ -193,7 +195,6 @@ pub struct CardIr {
     pub static_extra_mana: u8,
     pub aura_extra_mana: u8,
     pub static_power: i8,
-    pub is_tier2: bool,
 }
 
 impl CardIr {
@@ -207,7 +208,6 @@ impl CardIr {
         static_extra_mana: 0,
         aura_extra_mana: 0,
         static_power: 0,
-        is_tier2: false,
     };
 }
 

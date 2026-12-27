@@ -1,4 +1,3 @@
-use crate::compact::Timing as HookTime;
 use crate::dsl::programs::{Phase, Income, HOOKS, MANA};
 use crate::dsl::printed::exact;
 use super::{
@@ -164,9 +163,9 @@ fn grant(target: Subject) -> Operand {
     Operand::GrantKeyword(crate::operand::GrantedKeyword::Stealth, Duration::Permanent, target)
 }
 fn genesis(c: &Card) -> Hook {
-    // The draw belongs to the merge event, never to an ordinary site entry.
-    if c.text.trim() == "When the Tower of Babel is built, draw a spell, then you may cast a spell for free." {
-        return Hook::fixed(&[]);
+    use crate::catalog::terrain_rule::{self, TerrainRule};
+    if matches!(terrain_rule::bind(c), Some((_, TerrainRule::DestroyAndBlockSitePlay))) {
+        return Hook::fixed(&[Operand::DestroySite]);
     }
     if let Some(op @ Operand::MillSpellbook(_)) = printed_trigger(c) {
         return Hook::fixed(&[op]);
@@ -272,7 +271,7 @@ fn hook_or_extract(c: &Card, hook: DrawHook) -> Hook {
         DrawHook::Genesis => Phase::Genesis,
         DrawHook::Deathrite => Phase::Deathrite,
     };
-    declared_hook(c, phase).or_else(|| c.compact.hook(match hook { DrawHook::Genesis => HookTime::Genesis, DrawHook::Deathrite => HookTime::Deathrite })).unwrap_or_else(|| catalogue_hook(&c.script[field]))
+    declared_hook(c, phase).unwrap_or_else(|| catalogue_hook(&c.script[field]))
 }
 fn positive(text: &str, prefix: &str, suffix: &str) -> Option<i16> {
     let n = text.strip_prefix(prefix)?.strip_suffix(suffix)?;
@@ -296,10 +295,9 @@ fn end_turn(c: &Card) -> Hook {
     if let Some(op @ (Operand::DamageSite(_) | Operand::Area(..))) = printed_trigger(c) {
         return Hook::fixed(&[op]);
     }
-    c.compact.hook(HookTime::End).unwrap_or_else(|| catalogue_hook(&c.script["endOfTurn"]))
+    catalogue_hook(&c.script["endOfTurn"])
 }
-// Read the detailed cast selector once. The historic CardIr column is
-// coarser and still participates in reactions to casting a spell.
+// Native spells supply their exact declaration selector, including explicit no-target casts.
 fn declared_target(
     c: &Card,
     slots: &crate::catalog::Slots,
@@ -311,7 +309,6 @@ fn declared_target(
         .or_else(|| slots.magic().and_then(|v| v.0.map(|selection| selection.subject())))
         .or_else(|| payments::target(c))
         .or_else(|| core_plans::ally_travel(c).then_some(Target::AllyUnit))
-        .or_else(|| core_plans::relocation_target(c, true))
         .or_else(|| core_plans::fight_target(c))
         .or_else(|| core_plans::site_blast(c).then_some(Target::AnySite))
         .or_else(|| route.map(crate::routes::CastRoute::target))
@@ -321,11 +318,16 @@ fn declared_target(
 fn target(c: &Card) -> Target {
     let slots = crate::catalog::instructions(c);
     let route = crate::routes::cast_route(c, slots.immediate());
-    target_for(c, &slots, declared_target(c, &slots, route))
+    target_for(c, &slots, route)
 }
 
-fn target_for(c: &Card, slots: &crate::catalog::Slots, declared: Option<Target>) -> Target {
-    if let Some(target)=super::catalog::core_plans::relocation_target(c,false) {return target;}
+fn target_for(c: &Card, slots: &crate::catalog::Slots, route: Option<crate::routes::CastRoute>) -> Target {
+    if c.script.is_null() && let Some(selector) = declared_target(c, slots, route) {
+        return selector;
+    }
+    if let Some(target) = crate::catalog::core_plans::relocation_target(c) {
+        return target;
+    }
     if let Some(rule) = slots.printed.depth_cast { return rule.op.0; }
     if let Some(plan) = slots.allocation { return plan.target(); }
     if slots.shot_rule().is_some() { return Target::None; }
@@ -339,7 +341,6 @@ fn target_for(c: &Card, slots: &crate::catalog::Slots, declared: Option<Target>)
         _ => {}
     }
     exact(c, TARGET_OVERRIDES).unwrap_or_else(|| {
-        if let Some(domain) = crate::compact::target(c, slots, declared) { return domain; }
         match c.script["targets"][0]["what"].as_str() {
             Some("unit") => Target::Unit,
             Some("enemyUnit") => Target::EnemyUnit,
@@ -542,15 +543,12 @@ pub fn emit_with_evidence(
     let mut ally = vec![];
     let mut life_difference = Vec::new();
     let routes: Vec<_> = cards.iter().zip(bindings).map(|(card, slots)| crate::routes::cast_route(card, slots.immediate())).collect();
-    let declared: Vec<_> = cards.iter().zip(bindings).zip(&routes)
-        .map(|((card, slots), route)| declared_target(card, slots, *route))
-        .collect();
     for (id, c) in cards.iter().enumerate() {
         let name = c.name.as_str();
         let script = &c.script;
         let text = c.text.trim();
-        let mut cast = declared_hook(c, Phase::Cast).or_else(|| c.compact.hook(HookTime::Cast)).unwrap_or_else(|| catalogue_hook(&script["onCast"]));
-        let mut domain = target_for(c, &bindings[id], declared[id]);
+        let mut cast = declared_hook(c, Phase::Cast).unwrap_or_else(|| catalogue_hook(&script["onCast"]));
+        let mut domain = target_for(c, &bindings[id], routes[id]);
         let program = reviewed_cast(c);
         if let Some(rule) = program {
             assert_eq!(c.kind, "Magic");
@@ -578,12 +576,12 @@ pub fn emit_with_evidence(
             cast,
             genesis(c),
             hook_or_extract(c, DrawHook::Deathrite),
-            declared_hook(c, Phase::Start).or_else(|| c.compact.hook(HookTime::Start)).unwrap_or_else(|| catalogue_hook(&script["startOfTurn"])),
+            declared_hook(c, Phase::Start).unwrap_or_else(|| catalogue_hook(&script["startOfTurn"])),
             end_turn(c),
         ];
         if matches!(routes[id], Some(crate::routes::CastRoute::Immediate(_, ImmediateMagicRuleSpec::ExchangeLifeTotals))) {
             life_difference.push(name);
-            assert_eq!(domain, Target::None, "life difference has no target");
+            assert_eq!(domain, Target::Opponent, "life difference uses the opposing player");
             assert!(
                 !bindings[id].shot_rule().is_some_and(|rule| rule.declares_x()),
                 "life difference is determined by state"
@@ -611,19 +609,20 @@ pub fn emit_with_evidence(
             aura_extra_mana: aura_extra_mana.into(),
             static_power: static_power.into(),
         });
-        if matches!(c.compact, crate::compact::Legacy::None) && c.properties.is_empty() && script.as_object().is_none_or(|v|v.is_empty())
-            && program.is_none()
-            && (static_extra_mana, aura_extra_mana) == (0, 0)
+        if domain == Target::None
+            && (static_extra_mana, aura_extra_mana, static_power) == (0, 0, 0)
             && hooks.iter().all(|h| h.ops.is_empty())
         {
             writeln!(out, "    CardIr::EMPTY, // {name}").unwrap();
             continue;
         }
-        let complex = c.compact.classified()
-            || hooks.iter().any(|h| h.incomplete)
-            || crate::compact::imported_tier2(script);
+        let selector = if domain == Target::OtherMinion {
+            super::catalog::targeted::other_minion(bindings[id].targeted())
+        } else {
+            format!("{domain:?}")
+        };
         let [cast, genesis, death, start, end] = hooks.map(|h| h.render());
-        writeln!(out,"    CardIr {{ target: TargetSpec::{domain:?}, on_cast: {cast}, genesis: {genesis}, deathrite: {death}, start_of_turn: {start}, end_of_turn: {end}, static_extra_mana: {}, aura_extra_mana: {}, static_power: {}, is_tier2: {complex} }}, // {name}",static_extra_mana,aura_extra_mana,static_power).unwrap();
+        writeln!(out,"    CardIr {{ target: TargetSpec::{selector}, on_cast: {cast}, genesis: {genesis}, deathrite: {death}, start_of_turn: {start}, end_of_turn: {end}, static_extra_mana: {}, aura_extra_mana: {}, static_power: {} }}, // {name}",static_extra_mana,aura_extra_mana,static_power).unwrap();
     }
     out.push_str("];\n");
     out.push_str("pub(crate) fn is_combat_spell(card: CardId) -> bool { crate::combat::magic::window(card).is_some() }\n");
@@ -684,18 +683,6 @@ pub fn emit_with_evidence(
     assert!(matched_search, "review cast rule for Call to War");
     out.push_str(end);
     out.push_str("\npub fn native_group_cast(card: CardId) -> Option<crate::effects::NativeCast> {\n    card.area_damage().map(|_| crate::effects::NativeCast::AreaDamage)\n}\n");
-    out.push_str("\npub(crate) fn declared_target(card: CardId) -> Option<TargetSpec> {\n    Some(match card.0 {\n");
-    for (id, c) in cards.iter().enumerate() {
-        if let Some(rule) = declared[id] {
-            let selector = if rule == Target::OtherMinion {
-                super::catalog::targeted::other_minion(bindings[id].targeted())
-            } else {
-                format!("{rule:?}")
-            };
-            writeln!(out, "        {id} => TargetSpec::{selector}, // {}", c.name).unwrap()
-        }
-    }
-    out.push_str(end);
     for (name, kind, params, zones) in [
         (
             "spell_handler",

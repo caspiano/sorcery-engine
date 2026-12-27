@@ -142,7 +142,6 @@ fn validate(row: &Row) {
 
 pub(crate) fn bind(cards: &mut [Card], canonical: bool) {
     let mut rows = HashMap::new();
-    let mut legacy = crate::compact::records();
     for row in crate::dsl::cards::ALL.iter().flat_map(|group| group.iter()) {
         validate(row);
         assert!(
@@ -171,13 +170,9 @@ pub(crate) fn bind(cards: &mut [Card], canonical: bool) {
         }
         if card.script.is_null() {
             card.properties = row.properties;
-            card.compact = legacy
-                .remove(row.name)
-                .unwrap_or_else(|| crate::compact::Legacy::for_row(row));
         }
     }
     if canonical {
-        assert!(legacy.is_empty(), "unknown legacy rows");
         assert!(rows.is_empty(), "unused DSL printings: {:?}", rows.keys());
     }
 }

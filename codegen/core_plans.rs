@@ -517,18 +517,17 @@ pub(crate) fn encounter_genesis(c: &Card) -> bool {
     bind(c, ENCOUNTER_GENESIS).is_some()
 }
 
-pub(crate) fn relocation_target(c: &Card, declared: bool) -> Option<crate::declarations::Target> {
+pub(crate) fn relocation_target(c: &Card) -> Option<crate::declarations::Target> {
     use crate::declarations::Target;
     use RelocationSpell::*;
-    Some(match (declared, bind(c, RELOCATION)?.3) {
-        (true, TeleportAllyThenDraw { .. }) => Target::None,
-        (true, ExchangeLocations { .. }) => Target::Swap,
-        (true, DiagonalTeleport { .. }) => Target::Displace,
-        (false, StepToWaterThenSubmerge { .. }) => Target::WaterSite,
-        (false, PushSurfaceCardinal { .. }) => Target::CardinalDirection,
-        (false, RotateSurfaceSquare { .. }) => Target::SquareRotation,
-        (false, FloodLineFromAlliedWater { .. }) => Target::WaterLine,
-        _ => return None,
+    Some(match bind(c, RELOCATION)?.3 {
+        TeleportAllyThenDraw { .. } => Target::None,
+        ExchangeLocations { .. } => Target::Swap,
+        DiagonalTeleport { .. } => Target::Displace,
+        StepToWaterThenSubmerge { .. } => Target::WaterSite,
+        PushSurfaceCardinal { .. } => Target::CardinalDirection,
+        RotateSurfaceSquare { .. } => Target::SquareRotation,
+        FloodLineFromAlliedWater { .. } => Target::WaterLine,
     })
 }
 

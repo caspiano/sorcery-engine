@@ -919,13 +919,6 @@ impl Slots {
         }
     }
 
-    pub(crate) fn sequence_start(&self) -> Option<crate::declarations::sequences::Action> {
-        self.sources.iter().find_map(|(_, rule)| match rule {
-            Bound::Sequence(id) => SEQUENCES[*id].first.first().copied(),
-            _ => None,
-        })
-    }
-
     pub(crate) fn immediate(&self) -> Option<usize> {
         self.sources.iter().find_map(|(_, rule)| match rule {
             Bound::Immediate(id) => Some(*id),

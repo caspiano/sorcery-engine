@@ -5,1192 +5,1192 @@ use crate::effects::{CardIr, CountedDraw, Duration, EffectOp, OpLoc, OpTarget, T
 use crate::grid::Region;
 
 pub static CARD_IR: &[CardIr] = &[
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // 13 Treasures of Britain
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // A Midsummer Night's Dream
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Aaj-kegon Ghost Crabs
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Abaddon Succubus
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 1, static_power: 0, is_tier2: false }, // Abundance
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Abyssal Assault
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Accursed Albatross
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Accursed Desert
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Accursed Tower
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Accusation
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Acid Rain
+    CardIr::EMPTY, // 13 Treasures of Britain
+    CardIr::EMPTY, // A Midsummer Night's Dream
+    CardIr::EMPTY, // Aaj-kegon Ghost Crabs
+    CardIr::EMPTY, // Abaddon Succubus
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 1, static_power: 0 }, // Abundance
+    CardIr::EMPTY, // Abyssal Assault
+    CardIr::EMPTY, // Accursed Albatross
+    CardIr::EMPTY, // Accursed Desert
+    CardIr::EMPTY, // Accursed Tower
+    CardIr::EMPTY, // Accusation
+    CardIr::EMPTY, // Acid Rain
     CardIr::EMPTY, // Active Volcano
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Adept Illusionist
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Adtonitum
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Aethermoeba
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Aino
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Alabaster Box
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Albespine Pikemen
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Algae Bloom
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Algor Omphalos
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::KillUnit { target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // All Mortals Gone
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // All-terrain Vestments
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Altar of Malachai
+    CardIr::EMPTY, // Adept Illusionist
+    CardIr::EMPTY, // Adtonitum
+    CardIr::EMPTY, // Aethermoeba
+    CardIr::EMPTY, // Aino
+    CardIr::EMPTY, // Alabaster Box
+    CardIr::EMPTY, // Albespine Pikemen
+    CardIr::EMPTY, // Algae Bloom
+    CardIr::EMPTY, // Algor Omphalos
+    CardIr::EMPTY, // All Mortals Gone
+    CardIr::EMPTY, // All-terrain Vestments
+    CardIr::EMPTY, // Altar of Malachai
     CardIr::EMPTY, // Amazon Warriors
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 1, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Amethyst Core
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Amulet of Niniane
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Ancient Dragon
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Angel Ascendant
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Angel's Egg
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::KillUnit { target: OpTarget::ChosenUnit }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Angry Mob
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Animist
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Annual Fair
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Anui Undine
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Apostles of Thamariel
-    CardIr { target: TargetSpec::Site, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Apply Alkahest
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DrawSpellbook { count: 1, who: Who::Controller }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Apprentice Wizard
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 1, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Aquamarine Core
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 1, aura_extra_mana: 0, static_power: 0 }, // Amethyst Core
+    CardIr::EMPTY, // Amulet of Niniane
+    CardIr::EMPTY, // Ancient Dragon
+    CardIr::EMPTY, // Angel Ascendant
+    CardIr::EMPTY, // Angel's Egg
+    CardIr::EMPTY, // Angry Mob
+    CardIr::EMPTY, // Animist
+    CardIr::EMPTY, // Annual Fair
+    CardIr::EMPTY, // Anui Undine
+    CardIr::EMPTY, // Apostles of Thamariel
+    CardIr { target: TargetSpec::NearbySite, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Apply Alkahest
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DrawSpellbook { count: 1, who: Who::Controller }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Apprentice Wizard
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 1, aura_extra_mana: 0, static_power: 0 }, // Aquamarine Core
     CardIr::EMPTY, // Aqueduct
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Aramos Mercenaries
-    CardIr { target: TargetSpec::NearbyUnit, on_cast: &[EffectOp::DealDamage { amount: 4, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Arc Lightning
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Arcade of Bones
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Arcane Barrage
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Archangel Gabriel
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Archangel Michael
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Archangel Raphael
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Archangel Samael
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Archimago
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Arid Desert
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Arjaro Exorcist
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::KillUnit { target: OpTarget::ChosenUnit }, EffectOp::DestroySite { at: OpLoc::ChosenSq }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Armageddon
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Army of the Dead
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Askelon Phoenix
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Asmodeus
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Assimilator Snail
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Assorted Animals
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Astral Alcazar
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Atlantean Fate
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Atlas Wanderers
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::GrantKeyword { kw: Keywords::STRIKE_FIRST, duration: Duration::EndOfTurn, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Attack by Night
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Autumn Bloom
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Autumn River
+    CardIr::EMPTY, // Aramos Mercenaries
+    CardIr { target: TargetSpec::NearbyUnit, on_cast: &[EffectOp::DealDamage { amount: 4, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Arc Lightning
+    CardIr::EMPTY, // Arcade of Bones
+    CardIr::EMPTY, // Arcane Barrage
+    CardIr::EMPTY, // Archangel Gabriel
+    CardIr::EMPTY, // Archangel Michael
+    CardIr::EMPTY, // Archangel Raphael
+    CardIr::EMPTY, // Archangel Samael
+    CardIr::EMPTY, // Archimago
+    CardIr::EMPTY, // Arid Desert
+    CardIr::EMPTY, // Arjaro Exorcist
+    CardIr::EMPTY, // Armageddon
+    CardIr::EMPTY, // Army of the Dead
+    CardIr::EMPTY, // Askelon Phoenix
+    CardIr::EMPTY, // Asmodeus
+    CardIr::EMPTY, // Assimilator Snail
+    CardIr::EMPTY, // Assorted Animals
+    CardIr::EMPTY, // Astral Alcazar
+    CardIr::EMPTY, // Atlantean Fate
+    CardIr::EMPTY, // Atlas Wanderers
+    CardIr::EMPTY, // Attack by Night
+    CardIr::EMPTY, // Autumn Bloom
+    CardIr::EMPTY, // Autumn River
     CardIr::EMPTY, // Autumn Unicorn
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Avalon
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Avatar of Air
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Avatar of Earth
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Avatar of Fire
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Avatar of Water
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Avenging Angel
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Awakened Mummies
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Azuridge Caravan
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Baba Yaga's Hut
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Babbling Brook
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Backstab
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Bailey
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Ball Lightning
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Balor of the Evil Eye
+    CardIr::EMPTY, // Avalon
+    CardIr::EMPTY, // Avatar of Air
+    CardIr::EMPTY, // Avatar of Earth
+    CardIr::EMPTY, // Avatar of Fire
+    CardIr::EMPTY, // Avatar of Water
+    CardIr::EMPTY, // Avenging Angel
+    CardIr::EMPTY, // Awakened Mummies
+    CardIr::EMPTY, // Azuridge Caravan
+    CardIr::EMPTY, // Baba Yaga's Hut
+    CardIr::EMPTY, // Babbling Brook
+    CardIr::EMPTY, // Backstab
+    CardIr::EMPTY, // Bailey
+    CardIr::EMPTY, // Ball Lightning
+    CardIr::EMPTY, // Balor of the Evil Eye
     CardIr::EMPTY, // Band of Thieves
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::KillUnit { target: OpTarget::ChosenUnit }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Bane Widow
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Bane of Aventis
-    CardIr { target: TargetSpec::Site, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Baptize
+    CardIr::EMPTY, // Bane Widow
+    CardIr::EMPTY, // Bane of Aventis
+    CardIr { target: TargetSpec::WaterSite, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Baptize
     CardIr::EMPTY, // Barging Barghest
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Barrow Wight
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Battering Ram
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Battlefield
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Battlemage
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Beacon
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Beast of Burden
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Bedrock
-    CardIr { target: TargetSpec::EvilMinion, on_cast: &[EffectOp::BanishUnit { target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Begone!
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::UntapUnit { target: OpTarget::AllAlliesInProximity { nearby: true } }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Belfry
+    CardIr::EMPTY, // Barrow Wight
+    CardIr::EMPTY, // Battering Ram
+    CardIr::EMPTY, // Battlefield
+    CardIr::EMPTY, // Battlemage
+    CardIr::EMPTY, // Beacon
+    CardIr::EMPTY, // Beast of Burden
+    CardIr::EMPTY, // Bedrock
+    CardIr { target: TargetSpec::EvilMinion, on_cast: &[EffectOp::BanishUnit { target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Begone!
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::UntapUnit { target: OpTarget::AllAlliesInProximity { nearby: true } }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Belfry
     CardIr::EMPTY, // Belmotte Longbowmen
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Betrayal
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Bind Evil
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Bitten
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Bitter Departed
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Black Cat
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Black Knight
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Black Mass
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Black Obelisk
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Blacksmith Family
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Bladderblimp
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::LoseLife { amount: 2, who: Who::Controller }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Blade of Thorns
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Bladedancer
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::DealDamage { amount: 1, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Blasphemy
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Blasted Oak
-    CardIr { target: TargetSpec::Unit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Blaze
-    CardIr { target: TargetSpec::Unit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Blaze of Glory
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Bleeding Skull
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Bless
+    CardIr { target: TargetSpec::EnemyMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Betrayal
+    CardIr { target: TargetSpec::NearbyEvilMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Bind Evil
+    CardIr::EMPTY, // Bitten
+    CardIr::EMPTY, // Bitter Departed
+    CardIr::EMPTY, // Black Cat
+    CardIr::EMPTY, // Black Knight
+    CardIr::EMPTY, // Black Mass
+    CardIr::EMPTY, // Black Obelisk
+    CardIr::EMPTY, // Blacksmith Family
+    CardIr::EMPTY, // Bladderblimp
+    CardIr::EMPTY, // Blade of Thorns
+    CardIr::EMPTY, // Bladedancer
+    CardIr::EMPTY, // Blasphemy
+    CardIr::EMPTY, // Blasted Oak
+    CardIr { target: TargetSpec::AllyUnit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Blaze
+    CardIr::EMPTY, // Blaze of Glory
+    CardIr::EMPTY, // Bleeding Skull
+    CardIr { target: TargetSpec::Bless, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Bless
     CardIr::EMPTY, // Blessed Village
     CardIr::EMPTY, // Blessed Well
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Blightstone
-    CardIr { target: TargetSpec::Unit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Blink
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Blizzard
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Blood Mana
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Blood Ravens
+    CardIr::EMPTY, // Blightstone
+    CardIr::EMPTY, // Blink
+    CardIr::EMPTY, // Blizzard
+    CardIr::EMPTY, // Blood Mana
+    CardIr::EMPTY, // Blood Ravens
     CardIr::EMPTY, // Blue Knight
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Bluecap Knockers
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Blunderbore
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Bodach Bogeyman
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Bog
-    CardIr { target: TargetSpec::Site, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Boil
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Bone Jumble
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Bone Rabble
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Bone Spear
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Boneyard
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Bonfire
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Book Burners
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Book of Blessings
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Book of the Dead
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Border Militia
+    CardIr::EMPTY, // Bluecap Knockers
+    CardIr::EMPTY, // Blunderbore
+    CardIr::EMPTY, // Bodach Bogeyman
+    CardIr::EMPTY, // Bog
+    CardIr { target: TargetSpec::Boil, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Boil
+    CardIr::EMPTY, // Bone Jumble
+    CardIr::EMPTY, // Bone Rabble
+    CardIr { target: TargetSpec::SacrificeUndead, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Bone Spear
+    CardIr::EMPTY, // Boneyard
+    CardIr::EMPTY, // Bonfire
+    CardIr::EMPTY, // Book Burners
+    CardIr::EMPTY, // Book of Blessings
+    CardIr::EMPTY, // Book of the Dead
+    CardIr::EMPTY, // Border Militia
     CardIr::EMPTY, // Bosk Troll
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Bottomless Pit
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Boudicca
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Boulevard of Bones
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Bound Spirit
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Bower of Bliss
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Briar Patch
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Bridge Troll
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Brobdingnag Bullfrog
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::UntapUnit { target: OpTarget::MinionsNearSiteOfType(crate::generated_cards::FAERIE_MINION_TYPE) }, EffectOp::TapUnit { target: OpTarget::MinionsNearSiteOfType(crate::generated_cards::MORTAL_MINION_TYPE) }, EffectOp::GrantKeyword { kw: Keywords::STEALTH, duration: Duration::Permanent, target: OpTarget::MinionsNearSiteOfType(crate::generated_cards::BEAST_MINION_TYPE) }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Brocéliande
+    CardIr::EMPTY, // Bottomless Pit
+    CardIr::EMPTY, // Boudicca
+    CardIr::EMPTY, // Boulevard of Bones
+    CardIr::EMPTY, // Bound Spirit
+    CardIr::EMPTY, // Bower of Bliss
+    CardIr::EMPTY, // Briar Patch
+    CardIr::EMPTY, // Bridge Troll
+    CardIr::EMPTY, // Brobdingnag Bullfrog
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::UntapUnit { target: OpTarget::MinionsNearSiteOfType(crate::generated_cards::FAERIE_MINION_TYPE) }, EffectOp::TapUnit { target: OpTarget::MinionsNearSiteOfType(crate::generated_cards::MORTAL_MINION_TYPE) }, EffectOp::GrantKeyword { kw: Keywords::STEALTH, duration: Duration::Permanent, target: OpTarget::MinionsNearSiteOfType(crate::generated_cards::BEAST_MINION_TYPE) }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Brocéliande
     CardIr::EMPTY, // Broomstick Witch
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Brother Knight
+    CardIr::EMPTY, // Brother Knight
     CardIr::EMPTY, // Brown Bears
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Browse
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Bruin
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Bull Demons of Adum
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Bull Whip
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Bureau of Occult Control
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Buried Alive
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Buried Treasure
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Burning Hands
-    CardIr { target: TargetSpec::MinionOrArtifact, on_cast: &[EffectOp::DepthTarget(Region::Underground)], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Bury
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Caelestis
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Caerleon-Upon-Usk
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Cage of Sidrak
-    CardIr { target: TargetSpec::WaterSite, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Call of the Sea
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Call to War
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Camelot
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Candlemas Monks
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Captain Baldassare
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Carrion Beetles
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Carrionette
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Cast into Exile
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Castle Haunt
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Castle Servants
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[EffectOp::DestroySite { at: OpLoc::ChosenSq }], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Castle's Ablaze!
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Cauldron Crones
+    CardIr::EMPTY, // Browse
+    CardIr::EMPTY, // Bruin
+    CardIr::EMPTY, // Bull Demons of Adum
+    CardIr::EMPTY, // Bull Whip
+    CardIr::EMPTY, // Bureau of Occult Control
+    CardIr { target: TargetSpec::AdjacentMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Buried Alive
+    CardIr::EMPTY, // Buried Treasure
+    CardIr::EMPTY, // Burning Hands
+    CardIr { target: TargetSpec::MinionOrArtifact, on_cast: &[EffectOp::DepthTarget(Region::Underground)], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Bury
+    CardIr::EMPTY, // Caelestis
+    CardIr::EMPTY, // Caerleon-Upon-Usk
+    CardIr::EMPTY, // Cage of Sidrak
+    CardIr { target: TargetSpec::WaterSite, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Call of the Sea
+    CardIr::EMPTY, // Call to War
+    CardIr::EMPTY, // Camelot
+    CardIr::EMPTY, // Candlemas Monks
+    CardIr::EMPTY, // Captain Baldassare
+    CardIr::EMPTY, // Carrion Beetles
+    CardIr::EMPTY, // Carrionette
+    CardIr { target: TargetSpec::CastIntoExile, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Cast into Exile
+    CardIr::EMPTY, // Castle Haunt
+    CardIr::EMPTY, // Castle Servants
+    CardIr::EMPTY, // Castle's Ablaze!
+    CardIr::EMPTY, // Cauldron Crones
     CardIr::EMPTY, // Cave Trolls
-    CardIr { target: TargetSpec::LandSite, on_cast: &[EffectOp::DepthSite(Region::Underground)], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Cave-In
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Cemetery Rats
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Cerberus in Chains
-    CardIr { target: TargetSpec::Unit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Chain Lightning
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Chains of Prometheus
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Chaos Twister
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Chaoswish
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Char Omphalos
-    CardIr { target: TargetSpec::Unit, on_cast: &[EffectOp::GrantKeyword { kw: Keywords::CHARGE, duration: Duration::EndOfTurn, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Charge
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Cherubim
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Chorus of Condemnation
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // City of Glass
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // City of Plenty
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // City of Souls
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // City of Traitors
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Clairvoyant
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Clamor of Harpies
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Clay Golem
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Cloud City
+    CardIr { target: TargetSpec::LandSite, on_cast: &[EffectOp::DepthSite(Region::Underground)], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Cave-In
+    CardIr::EMPTY, // Cemetery Rats
+    CardIr::EMPTY, // Cerberus in Chains
+    CardIr { target: TargetSpec::NearbyUnit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Chain Lightning
+    CardIr::EMPTY, // Chains of Prometheus
+    CardIr { target: TargetSpec::AnyMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Chaos Twister
+    CardIr::EMPTY, // Chaoswish
+    CardIr::EMPTY, // Char Omphalos
+    CardIr { target: TargetSpec::AllyUnit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Charge
+    CardIr::EMPTY, // Cherubim
+    CardIr::EMPTY, // Chorus of Condemnation
+    CardIr::EMPTY, // City of Glass
+    CardIr::EMPTY, // City of Plenty
+    CardIr::EMPTY, // City of Souls
+    CardIr::EMPTY, // City of Traitors
+    CardIr::EMPTY, // Clairvoyant
+    CardIr::EMPTY, // Clamor of Harpies
+    CardIr::EMPTY, // Clay Golem
+    CardIr::EMPTY, // Cloud City
     CardIr::EMPTY, // Cloud Spirit
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Cold Iron Rod
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Colicky Dragonettes
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Common Cottagers
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Common Sense
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Common Village
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Cone of Flame
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Conqueror Worm
-    CardIr { target: TargetSpec::Unit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Consecrate
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Consecrated Ground
+    CardIr::EMPTY, // Cold Iron Rod
+    CardIr::EMPTY, // Colicky Dragonettes
+    CardIr::EMPTY, // Common Cottagers
+    CardIr::EMPTY, // Common Sense
+    CardIr::EMPTY, // Common Village
+    CardIr::EMPTY, // Cone of Flame
+    CardIr::EMPTY, // Conqueror Worm
+    CardIr { target: TargetSpec::AllyUnit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Consecrate
+    CardIr::EMPTY, // Consecrated Ground
     CardIr::EMPTY, // Coral-Reef Kelpie
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Cornerstone
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Corpse Catapult
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Corpse Explosion
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Corruptor
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::DamageSite { amount: 2, at: OpLoc::SourceSq }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Corruptor Freak
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Court Jester
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Courtesan Thaïs
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Coy Nixie
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Cradle of Etherrum
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Cranky Overseer
-    CardIr { target: TargetSpec::Site, on_cast: &[EffectOp::DestroySite { at: OpLoc::ChosenSq }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Craterize
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Crave Golem
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Crawler
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Crawling Congregation
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Critical Strike
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Croaking Swamp
+    CardIr::EMPTY, // Cornerstone
+    CardIr::EMPTY, // Corpse Catapult
+    CardIr::EMPTY, // Corpse Explosion
+    CardIr::EMPTY, // Corruptor
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::DamageSite { amount: 2, at: OpLoc::SourceSq }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Corruptor Freak
+    CardIr::EMPTY, // Court Jester
+    CardIr::EMPTY, // Courtesan Thaïs
+    CardIr::EMPTY, // Coy Nixie
+    CardIr::EMPTY, // Cradle of Etherrum
+    CardIr::EMPTY, // Cranky Overseer
+    CardIr { target: TargetSpec::AnySite, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Craterize
+    CardIr::EMPTY, // Crave Golem
+    CardIr::EMPTY, // Crawler
+    CardIr::EMPTY, // Crawling Congregation
+    CardIr::EMPTY, // Critical Strike
+    CardIr::EMPTY, // Croaking Swamp
     CardIr::EMPTY, // Croll Morlocks
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Crossroads
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[EffectOp::BounceUnit { target: OpTarget::ChosenUnit }], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Crown Prince
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Crown of the Victor
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::BounceUnit { target: OpTarget::ChosenUnit }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Crucifix
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Crusade
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Cursed Iron
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Cursed Land
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Dalcean Phalanx
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Dame Britomart
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Dank Omphalos
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Daperyll Vampire
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Dark Alley
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Dark Tower
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Darkest Dungeon
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Day of Judgment
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // De Vermis Mysteriis
+    CardIr::EMPTY, // Crossroads
+    CardIr::EMPTY, // Crown Prince
+    CardIr::EMPTY, // Crown of the Victor
+    CardIr::EMPTY, // Crucifix
+    CardIr::EMPTY, // Crusade
+    CardIr::EMPTY, // Cursed Iron
+    CardIr::EMPTY, // Cursed Land
+    CardIr::EMPTY, // Dalcean Phalanx
+    CardIr::EMPTY, // Dame Britomart
+    CardIr::EMPTY, // Dank Omphalos
+    CardIr::EMPTY, // Daperyll Vampire
+    CardIr::EMPTY, // Dark Alley
+    CardIr::EMPTY, // Dark Tower
+    CardIr::EMPTY, // Darkest Dungeon
+    CardIr::EMPTY, // Day of Judgment
+    CardIr::EMPTY, // De Vermis Mysteriis
     CardIr::EMPTY, // Dead of Night Demon
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::KillUnit { target: OpTarget::ChosenUnit }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Death Dealer
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Death Knight
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Deathspeaker
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Deathwish
+    CardIr::EMPTY, // Death Dealer
+    CardIr::EMPTY, // Death Knight
+    CardIr::EMPTY, // Deathspeaker
+    CardIr::EMPTY, // Deathwish
     CardIr::EMPTY, // Deep Sea
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Deep-Sea Mermaids
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Defiler Spire
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Degradation
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::BanishUnit { target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Deliverance
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::KillUnit { target: OpTarget::ChosenUnit }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Demon Hunter
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Demonic Contract
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Den of Evil
-    CardIr { target: TargetSpec::Unit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Desecrate
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Desecrated Ground
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::DamageSite { amount: 1, at: OpLoc::SourceSq }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Desecrator Kite
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Desert Bloom
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Detonate
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Devil's Egg
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Dhol Chants
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Diluvian Kraken
+    CardIr::EMPTY, // Deep-Sea Mermaids
+    CardIr::EMPTY, // Defiler Spire
+    CardIr { target: TargetSpec::MortalMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Degradation
+    CardIr::EMPTY, // Deliverance
+    CardIr::EMPTY, // Demon Hunter
+    CardIr::EMPTY, // Demonic Contract
+    CardIr::EMPTY, // Den of Evil
+    CardIr { target: TargetSpec::EvilAllyUnit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Desecrate
+    CardIr::EMPTY, // Desecrated Ground
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::DamageSite { amount: 1, at: OpLoc::SourceSq }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Desecrator Kite
+    CardIr::EMPTY, // Desert Bloom
+    CardIr::EMPTY, // Detonate
+    CardIr::EMPTY, // Devil's Egg
+    CardIr::EMPTY, // Dhol Chants
+    CardIr::EMPTY, // Diluvian Kraken
     CardIr::EMPTY, // Dirium Fomorians
-    CardIr { target: TargetSpec::LocationWithinTwoSteps, on_cast: &[EffectOp::Dispel], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Disenchant
-    CardIr { target: TargetSpec::NearbyMinion, on_cast: &[EffectOp::BanishUnit { target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Disintegrate
-    CardIr { target: TargetSpec::LocationWithinTwoSteps, on_cast: &[EffectOp::Dispel], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Dispel
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Displace
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::GainLife { amount: 7, who: Who::Controller }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Divine Healing
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Divine Intervention
-    CardIr { target: TargetSpec::Site, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Divine Lance
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Doctor Demetrius
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Dodge Roll
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Dome of Osiros
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Donnybrook Inn
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Doomsday Cult
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Doomsday Device
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Doomsday Prophet
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Dormant Monstrosity
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Dozmary Pool
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Draco Corvus
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Draconian Bonekite
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Dragonlord
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Dragonlord's Lair
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Dread Thicket
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Dreadwing
-    CardIr { target: TargetSpec::Unit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Dream-Quest
-    CardIr { target: TargetSpec::Site, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Dredge
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Driftwood Marrows
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Drought
-    CardIr { target: TargetSpec::MinionOrArtifact, on_cast: &[EffectOp::DepthTarget(Region::Underwater)], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Drown
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Drowned
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Druid
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Drums of Doom
-    CardIr { target: TargetSpec::Unit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Duel
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Duplicator
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Dwarven Digging Team
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Dwarven Forge
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Earl of the Ivory Towers
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Earthquake
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // East-West Dragon
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Eclipse
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Edge of the World
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Eerie Coral
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Elder Ruins
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Elementalist
+    CardIr { target: TargetSpec::LocationWithinTwoSteps, on_cast: &[EffectOp::Dispel], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Disenchant
+    CardIr { target: TargetSpec::NearbyMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Disintegrate
+    CardIr { target: TargetSpec::LocationWithinTwoSteps, on_cast: &[EffectOp::Dispel], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Dispel
+    CardIr { target: TargetSpec::Displace, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Displace
+    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::GainLife { amount: 7, who: Who::Controller }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Divine Healing
+    CardIr::EMPTY, // Divine Intervention
+    CardIr { target: TargetSpec::Site, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Divine Lance
+    CardIr::EMPTY, // Doctor Demetrius
+    CardIr::EMPTY, // Dodge Roll
+    CardIr::EMPTY, // Dome of Osiros
+    CardIr::EMPTY, // Donnybrook Inn
+    CardIr::EMPTY, // Doomsday Cult
+    CardIr::EMPTY, // Doomsday Device
+    CardIr::EMPTY, // Doomsday Prophet
+    CardIr::EMPTY, // Dormant Monstrosity
+    CardIr::EMPTY, // Dozmary Pool
+    CardIr::EMPTY, // Draco Corvus
+    CardIr::EMPTY, // Draconian Bonekite
+    CardIr::EMPTY, // Dragonlord
+    CardIr::EMPTY, // Dragonlord's Lair
+    CardIr::EMPTY, // Dread Thicket
+    CardIr::EMPTY, // Dreadwing
+    CardIr::EMPTY, // Dream-Quest
+    CardIr { target: TargetSpec::WaterSite, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Dredge
+    CardIr::EMPTY, // Driftwood Marrows
+    CardIr::EMPTY, // Drought
+    CardIr { target: TargetSpec::MinionOrArtifact, on_cast: &[EffectOp::DepthTarget(Region::Underwater)], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Drown
+    CardIr::EMPTY, // Drowned
+    CardIr::EMPTY, // Druid
+    CardIr::EMPTY, // Drums of Doom
+    CardIr { target: TargetSpec::Duel, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Duel
+    CardIr::EMPTY, // Duplicator
+    CardIr::EMPTY, // Dwarven Digging Team
+    CardIr::EMPTY, // Dwarven Forge
+    CardIr::EMPTY, // Earl of the Ivory Towers
+    CardIr::EMPTY, // Earthquake
+    CardIr::EMPTY, // East-West Dragon
+    CardIr::EMPTY, // Eclipse
+    CardIr::EMPTY, // Edge of the World
+    CardIr::EMPTY, // Eerie Coral
+    CardIr::EMPTY, // Elder Ruins
+    CardIr::EMPTY, // Elementalist
     CardIr::EMPTY, // Eltham Townsfolk
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Enchantress
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Endless Fence
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Enduring Faith
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Enraged Familiar
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Entangle Terrain
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Entombed
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Erik's Curiosa
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Ersatz Platz
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Escyllion Cyclops
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Estranged Loner
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Ether Core
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Evil Presence
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Evil Twin
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Excalibur
-    CardIr { target: TargetSpec::Site, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Exhume
-    CardIr { target: TargetSpec::Square, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Exorcism
-    CardIr { target: TargetSpec::Site, on_cast: &[EffectOp::BanishUnit { target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Extinguish
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Fade
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Fae City
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Fail-not Bow
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Failed Mutation
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Faith Incarnate
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Fallen Angel
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Falling Star
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // False Idol
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Far East Assassin
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::KillUnit { target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Fatality
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Feast for Crows
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Feign Death
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Felbog Frog Men
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Fenvale Muse
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Ferryman's Coin
+    CardIr::EMPTY, // Enchantress
+    CardIr::EMPTY, // Endless Fence
+    CardIr::EMPTY, // Enduring Faith
+    CardIr::EMPTY, // Enraged Familiar
+    CardIr::EMPTY, // Entangle Terrain
+    CardIr::EMPTY, // Entombed
+    CardIr::EMPTY, // Erik's Curiosa
+    CardIr::EMPTY, // Ersatz Platz
+    CardIr::EMPTY, // Escyllion Cyclops
+    CardIr::EMPTY, // Estranged Loner
+    CardIr::EMPTY, // Ether Core
+    CardIr::EMPTY, // Evil Presence
+    CardIr::EMPTY, // Evil Twin
+    CardIr::EMPTY, // Excalibur
+    CardIr { target: TargetSpec::LandSite, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Exhume
+    CardIr { target: TargetSpec::LocationWithinTwoSteps, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Exorcism
+    CardIr { target: TargetSpec::Extinguish, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Extinguish
+    CardIr { target: TargetSpec::AllyMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Fade
+    CardIr::EMPTY, // Fae City
+    CardIr::EMPTY, // Fail-not Bow
+    CardIr::EMPTY, // Failed Mutation
+    CardIr::EMPTY, // Faith Incarnate
+    CardIr::EMPTY, // Fallen Angel
+    CardIr::EMPTY, // Falling Star
+    CardIr::EMPTY, // False Idol
+    CardIr::EMPTY, // Far East Assassin
+    CardIr { target: TargetSpec::WoundedMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Fatality
+    CardIr::EMPTY, // Feast for Crows
+    CardIr { target: TargetSpec::AllyMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Feign Death
+    CardIr::EMPTY, // Felbog Frog Men
+    CardIr::EMPTY, // Fenvale Muse
+    CardIr::EMPTY, // Ferryman's Coin
     CardIr::EMPTY, // Fertile Earth
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::BounceUnit { target: OpTarget::ChosenUnit }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Fey Changeling
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Field Laborers
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Fields of Camlann
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Fields of Phyxis
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Fine Courser
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Finwife
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::DealDamage { amount: 1, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Fire Harpoons!
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Fireball
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Firebolts
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Firebreathing
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Fisherman's Family
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Flagellant
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Flame Strike
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Flame Wave
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Flame of the First Ones
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Flamecaller
+    CardIr::EMPTY, // Fey Changeling
+    CardIr::EMPTY, // Field Laborers
+    CardIr::EMPTY, // Fields of Camlann
+    CardIr::EMPTY, // Fields of Phyxis
+    CardIr::EMPTY, // Fine Courser
+    CardIr::EMPTY, // Finwife
+    CardIr { target: TargetSpec::FireHarpoons, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Fire Harpoons!
+    CardIr::EMPTY, // Fireball
+    CardIr::EMPTY, // Firebolts
+    CardIr::EMPTY, // Firebreathing
+    CardIr::EMPTY, // Fisherman's Family
+    CardIr::EMPTY, // Flagellant
+    CardIr::EMPTY, // Flame Strike
+    CardIr::EMPTY, // Flame Wave
+    CardIr::EMPTY, // Flame of the First Ones
+    CardIr::EMPTY, // Flamecaller
     CardIr::EMPTY, // Flaming Skull
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Flaming Sword
-    CardIr { target: TargetSpec::Square, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Flanking Maneuver
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DealDamage { amount: 1, target: OpTarget::ChosenUnit }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Flayer
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Flood
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Floodplain
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Font of Life
+    CardIr::EMPTY, // Flaming Sword
+    CardIr::EMPTY, // Flanking Maneuver
+    CardIr::EMPTY, // Flayer
+    CardIr::EMPTY, // Flood
+    CardIr::EMPTY, // Floodplain
+    CardIr::EMPTY, // Font of Life
     CardIr::EMPTY, // Foot Soldier (English)
     CardIr::EMPTY, // Foot Soldier (Saracen)
     CardIr::EMPTY, // Foot Soldier 1
     CardIr::EMPTY, // Foot Soldier 2
     CardIr::EMPTY, // Foot Soldier 3
     CardIr::EMPTY, // Foot Soldiers
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Forge
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Forgotten Tomb
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Forlorn Keep
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Forsaken
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Forsaken Crypt
-    CardIr { target: TargetSpec::Site, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Four Fat Frogs
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Four Waters of Paradise
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Fourberie Knot
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Fowl Bones
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Free City
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Freeze
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Frisky Red Squirrel
+    CardIr::EMPTY, // Forge
+    CardIr::EMPTY, // Forgotten Tomb
+    CardIr::EMPTY, // Forlorn Keep
+    CardIr::EMPTY, // Forsaken
+    CardIr::EMPTY, // Forsaken Crypt
+    CardIr { target: TargetSpec::AlliedSite, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Four Fat Frogs
+    CardIr::EMPTY, // Four Waters of Paradise
+    CardIr::EMPTY, // Fourberie Knot
+    CardIr::EMPTY, // Fowl Bones
+    CardIr::EMPTY, // Free City
+    CardIr { target: TargetSpec::NearbyMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Freeze
+    CardIr::EMPTY, // Frisky Red Squirrel
     CardIr::EMPTY, // Frog
     CardIr::EMPTY, // Frog (Blue)
     CardIr::EMPTY, // Frog (Green)
     CardIr::EMPTY, // Frog (Red)
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Frontier Settlers
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Frost Nova
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Frozen Horror
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Funeral Pyre
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Garden of Eden
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Gargantula
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Geomancer
-    CardIr { target: TargetSpec::Site, on_cast: &[EffectOp::FloodSite { at: OpLoc::ChosenSq }, EffectOp::GrantKeyword { kw: Keywords::AIRBORNE, duration: Duration::EndOfTurn, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Geyser
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Ghost Ship
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Ghost Town
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Ghostfire
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Ghoul
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::KillUnit { target: OpTarget::ChosenUnit }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Giant Killer
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Giant Shark
+    CardIr::EMPTY, // Frontier Settlers
+    CardIr::EMPTY, // Frost Nova
+    CardIr::EMPTY, // Frozen Horror
+    CardIr::EMPTY, // Funeral Pyre
+    CardIr::EMPTY, // Garden of Eden
+    CardIr::EMPTY, // Gargantula
+    CardIr::EMPTY, // Geomancer
+    CardIr { target: TargetSpec::Site, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Geyser
+    CardIr::EMPTY, // Ghost Ship
+    CardIr::EMPTY, // Ghost Town
+    CardIr::EMPTY, // Ghostfire
+    CardIr::EMPTY, // Ghoul
+    CardIr::EMPTY, // Giant Killer
+    CardIr::EMPTY, // Giant Shark
     CardIr::EMPTY, // Gibbous Nightgaunts
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Gift of the Frog
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Gift of the Raven
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::GrantKeyword { kw: Keywords::LETHAL, duration: Duration::EndOfTurn, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Gift of the Serpent
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::ModifyPower { delta: 2, duration: Duration::EndOfTurn, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Gift of the Wolf
-    CardIr { target: TargetSpec::Unit, on_cast: &[EffectOp::ModifyPower { delta: 6, duration: Duration::EndOfTurn, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Gigantism
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Gilded Aegis
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Gilman House
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Glastonbury Tor
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Gloam Toads
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Gnarled Wendigo
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Gneissgnath Gnomes
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Gnome Hollows
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Goat for Azazel
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Golden Dawn
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Golden Harp
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Golgor
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Gossamer Ghost
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Goswhit Helmet
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Gothic Tower
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::GainLife { amount: 2, who: Who::Controller }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Grain Sparrow
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Granary Rats
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Grand Old Boar
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DrawSpellbook { count: 3, who: Who::Controller }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Grandmaster Wizard
-    CardIr { target: TargetSpec::Unit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Grapple Shot
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Grasping Ground
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Gravedigger
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::RealmFlood], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Great Old One
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Great Wall
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::LoseLife { amount: 4, who: Who::Controller }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Greater Blood Demon
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Grey Wolves
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::DamageSite { amount: 1, at: OpLoc::SourceSq }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Grief Larvae
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Grievous Insult
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Grigori Rasputin
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Grim Guisarme
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Grim Reaper
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Grösse Poltergeist
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Guardian Angel
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Guards!
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Guile Sirens
+    CardIr { target: TargetSpec::AllyMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Gift of the Frog
+    CardIr { target: TargetSpec::AllyMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Gift of the Raven
+    CardIr { target: TargetSpec::AllyMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Gift of the Serpent
+    CardIr { target: TargetSpec::AllyMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Gift of the Wolf
+    CardIr { target: TargetSpec::AllyUnit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Gigantism
+    CardIr::EMPTY, // Gilded Aegis
+    CardIr::EMPTY, // Gilman House
+    CardIr::EMPTY, // Glastonbury Tor
+    CardIr::EMPTY, // Gloam Toads
+    CardIr::EMPTY, // Gnarled Wendigo
+    CardIr::EMPTY, // Gneissgnath Gnomes
+    CardIr::EMPTY, // Gnome Hollows
+    CardIr::EMPTY, // Goat for Azazel
+    CardIr::EMPTY, // Golden Dawn
+    CardIr::EMPTY, // Golden Harp
+    CardIr::EMPTY, // Golgor
+    CardIr::EMPTY, // Gossamer Ghost
+    CardIr::EMPTY, // Goswhit Helmet
+    CardIr::EMPTY, // Gothic Tower
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::GainLife { amount: 2, who: Who::Controller }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Grain Sparrow
+    CardIr::EMPTY, // Granary Rats
+    CardIr::EMPTY, // Grand Old Boar
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DrawSpellbook { count: 3, who: Who::Controller }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Grandmaster Wizard
+    CardIr { target: TargetSpec::AllyUnit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Grapple Shot
+    CardIr::EMPTY, // Grasping Ground
+    CardIr::EMPTY, // Gravedigger
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::RealmFlood], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Great Old One
+    CardIr::EMPTY, // Great Wall
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::LoseLife { amount: 4, who: Who::Controller }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Greater Blood Demon
+    CardIr::EMPTY, // Grey Wolves
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::DamageSite { amount: 1, at: OpLoc::SourceSq }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Grief Larvae
+    CardIr { target: TargetSpec::NearbyMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Grievous Insult
+    CardIr::EMPTY, // Grigori Rasputin
+    CardIr::EMPTY, // Grim Guisarme
+    CardIr::EMPTY, // Grim Reaper
+    CardIr::EMPTY, // Grösse Poltergeist
+    CardIr::EMPTY, // Guardian Angel
+    CardIr::EMPTY, // Guards!
+    CardIr::EMPTY, // Guile Sirens
     CardIr::EMPTY, // Gyre Hippogriffs
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Haast Eagle
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Hamlet
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mock Court
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Overflowing Court
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Court of Equity
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mobbed Court
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[EffectOp::DestroySite { at: OpLoc::ChosenSq }], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Hamlet's Ablaze!
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Hand of Glory
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Harassing Ruffians
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Harbinger
-    CardIr { target: TargetSpec::Unit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Harpyon Urge
-    CardIr { target: TargetSpec::Site, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Harvest Festival
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Hauntless Head
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Haystack
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Headless Haunt
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Hearkening Kraken
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Heat Ray
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Heirloom Lost
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::DealDamage { amount: 2, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Hellfire
+    CardIr::EMPTY, // Haast Eagle
+    CardIr::EMPTY, // Hamlet
+    CardIr::EMPTY, // Mock Court
+    CardIr::EMPTY, // Overflowing Court
+    CardIr::EMPTY, // Court of Equity
+    CardIr::EMPTY, // Mobbed Court
+    CardIr::EMPTY, // Hamlet's Ablaze!
+    CardIr::EMPTY, // Hand of Glory
+    CardIr::EMPTY, // Harassing Ruffians
+    CardIr::EMPTY, // Harbinger
+    CardIr::EMPTY, // Harpyon Urge
+    CardIr { target: TargetSpec::AlliedSite, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Harvest Festival
+    CardIr::EMPTY, // Hauntless Head
+    CardIr::EMPTY, // Haystack
+    CardIr::EMPTY, // Headless Haunt
+    CardIr::EMPTY, // Hearkening Kraken
+    CardIr::EMPTY, // Heat Ray
+    CardIr::EMPTY, // Heirloom Lost
+    CardIr::EMPTY, // Hellfire
     CardIr::EMPTY, // Hellhounds
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Hellmouth
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Hellstar
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::UntapUnit { target: OpTarget::ChosenUnit }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Helpful Hob
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Hemogoblet
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Hemogoblin
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Hemogolem
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Heretics of Seth
+    CardIr::EMPTY, // Hellmouth
+    CardIr::EMPTY, // Hellstar
+    CardIr::EMPTY, // Helpful Hob
+    CardIr::EMPTY, // Hemogoblet
+    CardIr::EMPTY, // Hemogoblin
+    CardIr::EMPTY, // Hemogolem
+    CardIr::EMPTY, // Heretics of Seth
     CardIr::EMPTY, // Highland Clansmen
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Highland Falconer
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Highland Princess
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Hillock Basilisk
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Hillside Chapel
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Hollow One
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::GainLife { amount: 3, who: Who::Controller }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Holy Ground
-    CardIr { target: TargetSpec::CasterOrAlliedWard, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Holy Nova
+    CardIr::EMPTY, // Highland Falconer
+    CardIr::EMPTY, // Highland Princess
+    CardIr::EMPTY, // Hillock Basilisk
+    CardIr::EMPTY, // Hillside Chapel
+    CardIr::EMPTY, // Hollow One
+    CardIr::EMPTY, // Holy Ground
+    CardIr { target: TargetSpec::CasterOrAlliedWard, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Holy Nova
     CardIr::EMPTY, // Holy Warrior
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Holy Water
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Homecoming
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Horn of Caerleon
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Horns of Behemoth
+    CardIr::EMPTY, // Holy Water
+    CardIr::EMPTY, // Homecoming
+    CardIr::EMPTY, // Horn of Caerleon
+    CardIr::EMPTY, // Horns of Behemoth
     CardIr::EMPTY, // Horrible Hybrids
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Hotwheel
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Hounds of Ondaros
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // House Arn Bannerman
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Howl from Beyond
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Humble Village
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::RemoveStealth { target: OpTarget::AllEnemyUnits }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Hunter's Lodge
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Hunting Party
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Hyperparasite
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Hyter Sprites
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // I Am Colossus!
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Ice Lance
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Ice Shards
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Iceberg
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Ignis Rex
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Ignited
-    CardIr { target: TargetSpec::NearbyMinion, on_cast: &[EffectOp::DealDamage { amount: 7, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Immolation
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Impenetrable Copse
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Imperial Road
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Imposter
-    CardIr { target: TargetSpec::Square, on_cast: &[EffectOp::DealDamage { amount: 4, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Incinerate
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::DealDamage { amount: 3, target: OpTarget::OtherAdjacentUnits }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Infernal Legion
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Infiltrate
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Infusion Factory
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Innsmouth Dock
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Instigator Imp
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Interrogator
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Into the Abyss
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Intrepid Hero
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Invasion
-    CardIr { target: TargetSpec::Unit, on_cast: &[EffectOp::GainLife { amount: 3, who: Who::Controller }, EffectOp::ModifyPower { delta: 3, duration: Duration::EndOfTurn, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Invigorate
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Iron Maiden
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Iron Man Talus
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Iron Shackles
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Ironclad
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Island Leviathan
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Jack the Ripper
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Jihad
-    CardIr { target: TargetSpec::Unit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Joust!
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Joyous Garde
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Just a Rock
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Kairos the Archivist
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Karkemish Chimera
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Keening Banshee
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Kelp Cavern
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[EffectOp::DrawAtlas { count: 1, who: Who::Controller }], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Kettletop Leprechaun
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 1, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Key to the City
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Khamaseen Mummy
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // King Arthur
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // King of the Realm
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // King's Council
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Kingdom of Agartha
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Kingswood Poachers
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::KillUnit { target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Kiss of Death
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Kiss of Judas
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::GainLife { amount: 2, who: Who::Controller }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Kissers of Wounds
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Kite Archer
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Knighthood
+    CardIr::EMPTY, // Hotwheel
+    CardIr::EMPTY, // Hounds of Ondaros
+    CardIr::EMPTY, // House Arn Bannerman
+    CardIr::EMPTY, // Howl from Beyond
+    CardIr::EMPTY, // Humble Village
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::RemoveStealth { target: OpTarget::AllEnemyUnits }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Hunter's Lodge
+    CardIr::EMPTY, // Hunting Party
+    CardIr::EMPTY, // Hyperparasite
+    CardIr::EMPTY, // Hyter Sprites
+    CardIr::EMPTY, // I Am Colossus!
+    CardIr::EMPTY, // Ice Lance
+    CardIr::EMPTY, // Ice Shards
+    CardIr::EMPTY, // Iceberg
+    CardIr::EMPTY, // Ignis Rex
+    CardIr::EMPTY, // Ignited
+    CardIr { target: TargetSpec::NearbyMinion, on_cast: &[EffectOp::DealDamage { amount: 7, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Immolation
+    CardIr::EMPTY, // Impenetrable Copse
+    CardIr::EMPTY, // Imperial Road
+    CardIr::EMPTY, // Imposter
+    CardIr { target: TargetSpec::Incinerate, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Incinerate
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::DealDamage { amount: 3, target: OpTarget::OtherAdjacentUnits }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Infernal Legion
+    CardIr { target: TargetSpec::EnemyMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Infiltrate
+    CardIr::EMPTY, // Infusion Factory
+    CardIr::EMPTY, // Innsmouth Dock
+    CardIr::EMPTY, // Instigator Imp
+    CardIr::EMPTY, // Interrogator
+    CardIr { target: TargetSpec::IntoTheAbyss, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Into the Abyss
+    CardIr::EMPTY, // Intrepid Hero
+    CardIr::EMPTY, // Invasion
+    CardIr { target: TargetSpec::AllyUnit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Invigorate
+    CardIr::EMPTY, // Iron Maiden
+    CardIr::EMPTY, // Iron Man Talus
+    CardIr::EMPTY, // Iron Shackles
+    CardIr::EMPTY, // Ironclad
+    CardIr::EMPTY, // Island Leviathan
+    CardIr::EMPTY, // Jack the Ripper
+    CardIr::EMPTY, // Jihad
+    CardIr::EMPTY, // Joust!
+    CardIr::EMPTY, // Joyous Garde
+    CardIr::EMPTY, // Just a Rock
+    CardIr::EMPTY, // Kairos the Archivist
+    CardIr::EMPTY, // Karkemish Chimera
+    CardIr::EMPTY, // Keening Banshee
+    CardIr::EMPTY, // Kelp Cavern
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[EffectOp::DrawAtlas { count: 1, who: Who::Controller }], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Kettletop Leprechaun
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 1, aura_extra_mana: 0, static_power: 0 }, // Key to the City
+    CardIr::EMPTY, // Khamaseen Mummy
+    CardIr::EMPTY, // King Arthur
+    CardIr::EMPTY, // King of the Realm
+    CardIr::EMPTY, // King's Council
+    CardIr::EMPTY, // Kingdom of Agartha
+    CardIr::EMPTY, // Kingswood Poachers
+    CardIr { target: TargetSpec::MinionAtCaster, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Kiss of Death
+    CardIr { target: TargetSpec::AnyAvatar, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Kiss of Judas
+    CardIr::EMPTY, // Kissers of Wounds
+    CardIr::EMPTY, // Kite Archer
+    CardIr::EMPTY, // Knighthood
     CardIr::EMPTY, // Kor Crematory
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Koschei's Egg
+    CardIr::EMPTY, // Koschei's Egg
     CardIr::EMPTY, // Kythera Mechanism
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Lacuna Entity
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Lady Iseult
+    CardIr::EMPTY, // Lacuna Entity
+    CardIr::EMPTY, // Lady Iseult
     CardIr::EMPTY, // Lake Afanc
     CardIr::EMPTY, // Lance
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Land Deed
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DrawAtlas { count: 1, who: Who::Controller }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Land Surveyor
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Landmass
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::DealDamage { amount: 1, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Lash
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Lava Flow
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Lava Salamander
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Leadworks
-    CardIr { target: TargetSpec::Unit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Leap Attack
-    CardIr { target: TargetSpec::Square, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Led Astray
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Legion of Gall
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::LoseLife { amount: 2, who: Who::Controller }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Lesser Blood Demon
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DrawCounted(CountedDraw::SpellPerAdjacentSiteCopy)], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Leyline Henge
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Lifewish
+    CardIr::EMPTY, // Land Deed
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DrawAtlas { count: 1, who: Who::Controller }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Land Surveyor
+    CardIr::EMPTY, // Landmass
+    CardIr { target: TargetSpec::NearbyMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Lash
+    CardIr::EMPTY, // Lava Flow
+    CardIr::EMPTY, // Lava Salamander
+    CardIr::EMPTY, // Leadworks
+    CardIr::EMPTY, // Leap Attack
+    CardIr::EMPTY, // Led Astray
+    CardIr::EMPTY, // Legion of Gall
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::LoseLife { amount: 2, who: Who::Controller }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Lesser Blood Demon
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DrawCounted(CountedDraw::SpellPerAdjacentSiteCopy)], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Leyline Henge
+    CardIr::EMPTY, // Lifewish
     CardIr::EMPTY, // Lighthouse
-    CardIr { target: TargetSpec::RandomUnitAtLocation, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Lightning Bolt
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Lilith
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Locusts of Illyria
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Lone Tower
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Lookout
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Lord of Destruction
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Lord of Fear
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Lord of Greed
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Lord of Lies
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Lord of Unland
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Lord of the Void
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Love Potion
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Lucid Dreamers
+    CardIr { target: TargetSpec::RandomUnitAtLocation, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Lightning Bolt
+    CardIr::EMPTY, // Lilith
+    CardIr::EMPTY, // Locusts of Illyria
+    CardIr::EMPTY, // Lone Tower
+    CardIr::EMPTY, // Lookout
+    CardIr::EMPTY, // Lord of Destruction
+    CardIr::EMPTY, // Lord of Fear
+    CardIr::EMPTY, // Lord of Greed
+    CardIr::EMPTY, // Lord of Lies
+    CardIr::EMPTY, // Lord of Unland
+    CardIr::EMPTY, // Lord of the Void
+    CardIr::EMPTY, // Love Potion
+    CardIr::EMPTY, // Lucid Dreamers
     CardIr::EMPTY, // Lucky Charm
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Lugbog Cat
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Lumbering Giant
-    CardIr { target: TargetSpec::Unit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Lure
-    CardIr { target: TargetSpec::Unit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mad Dash
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Maddening Bells
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Maelström
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::KillUnit { target: OpTarget::ChosenUnit }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Mage Slayer
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Magellan Globe
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Magic Missiles
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Magician
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Magnetic Muzzle
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::GainLife { amount: 3, who: Who::Controller }], deathrite: &[EffectOp::LoseLife { amount: 3, who: Who::Opponent }], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Maiden, Mother, Crone
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Major City
-    CardIr { target: TargetSpec::LocationWithinTwoSteps, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Major Explosion
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Makeshift Barricade
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::UntapUnit { target: OpTarget::SelfUnit }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Malakhim
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Mandrake Jars
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Marine Voyage
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mariner's Curse
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Martyrs of Tomorrow
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mask of Mayhem
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Master Necromancer
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Master Tracker
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mayor of Milborne
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Maze Minotaur
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Meat Hook
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Megalurker
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Megamoeba
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Men of Leng
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mephistopheles
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Merlin
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Merlin's Staff
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Merlin's Tower
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mesmer Demon
-    CardIr { target: TargetSpec::NearbyMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mesmerism
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mester Stoor Worm
-    CardIr { target: TargetSpec::Site, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Meteor Shower
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Midland Army
+    CardIr::EMPTY, // Lugbog Cat
+    CardIr::EMPTY, // Lumbering Giant
+    CardIr::EMPTY, // Lure
+    CardIr { target: TargetSpec::AllyUnit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Mad Dash
+    CardIr::EMPTY, // Maddening Bells
+    CardIr::EMPTY, // Maelström
+    CardIr::EMPTY, // Mage Slayer
+    CardIr::EMPTY, // Magellan Globe
+    CardIr::EMPTY, // Magic Missiles
+    CardIr::EMPTY, // Magician
+    CardIr::EMPTY, // Magnetic Muzzle
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::GainLife { amount: 3, who: Who::Controller }], deathrite: &[EffectOp::LoseLife { amount: 3, who: Who::Opponent }], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Maiden, Mother, Crone
+    CardIr::EMPTY, // Major City
+    CardIr { target: TargetSpec::LocationWithinTwoSteps, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Major Explosion
+    CardIr::EMPTY, // Makeshift Barricade
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::UntapUnit { target: OpTarget::SelfUnit }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Malakhim
+    CardIr::EMPTY, // Mandrake Jars
+    CardIr::EMPTY, // Marine Voyage
+    CardIr::EMPTY, // Mariner's Curse
+    CardIr::EMPTY, // Martyrs of Tomorrow
+    CardIr::EMPTY, // Mask of Mayhem
+    CardIr::EMPTY, // Master Necromancer
+    CardIr::EMPTY, // Master Tracker
+    CardIr::EMPTY, // Mayor of Milborne
+    CardIr::EMPTY, // Maze Minotaur
+    CardIr::EMPTY, // Meat Hook
+    CardIr::EMPTY, // Megalurker
+    CardIr::EMPTY, // Megamoeba
+    CardIr::EMPTY, // Men of Leng
+    CardIr::EMPTY, // Mephistopheles
+    CardIr::EMPTY, // Merlin
+    CardIr::EMPTY, // Merlin's Staff
+    CardIr::EMPTY, // Merlin's Tower
+    CardIr::EMPTY, // Mesmer Demon
+    CardIr { target: TargetSpec::NearbyMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Mesmerism
+    CardIr::EMPTY, // Mester Stoor Worm
+    CardIr::EMPTY, // Meteor Shower
+    CardIr::EMPTY, // Midland Army
     CardIr::EMPTY, // Midnight Rogue
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mimic
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Minecart Madness
-    CardIr { target: TargetSpec::LocationWithinTwoSteps, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Minor Explosion
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Miracle Workers
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Mirage
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mirror Realm
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mismanaged Mortuary
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mix Aer
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mix Aqua
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mix Ignis
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mix Terra
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Molten Maar
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Monastery Gargoyle
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Monks of Kobalsa
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::KillUnit { target: OpTarget::ChosenUnit }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Monster Hunter
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Monstermorphosis
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Monstrous Lion
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Moon Clan Werewolf
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Moonsong Talagelum
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Mordric Druids
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Morgana le Fay
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Mortal Soil
-    CardIr { target: TargetSpec::Square, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mortality
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Moss Troll
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mother Nature
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Mount Ussar Sanctuary
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Mountain Giant
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Mountain Pass
+    CardIr::EMPTY, // Mimic
+    CardIr::EMPTY, // Minecart Madness
+    CardIr { target: TargetSpec::LocationWithinTwoSteps, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Minor Explosion
+    CardIr::EMPTY, // Miracle Workers
+    CardIr::EMPTY, // Mirage
+    CardIr::EMPTY, // Mirror Realm
+    CardIr::EMPTY, // Mismanaged Mortuary
+    CardIr::EMPTY, // Mix Aer
+    CardIr::EMPTY, // Mix Aqua
+    CardIr::EMPTY, // Mix Ignis
+    CardIr::EMPTY, // Mix Terra
+    CardIr::EMPTY, // Molten Maar
+    CardIr::EMPTY, // Monastery Gargoyle
+    CardIr::EMPTY, // Monks of Kobalsa
+    CardIr::EMPTY, // Monster Hunter
+    CardIr { target: TargetSpec::NearbyMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Monstermorphosis
+    CardIr::EMPTY, // Monstrous Lion
+    CardIr::EMPTY, // Moon Clan Werewolf
+    CardIr::EMPTY, // Moonsong Talagelum
+    CardIr::EMPTY, // Mordric Druids
+    CardIr::EMPTY, // Morgana le Fay
+    CardIr::EMPTY, // Mortal Soil
+    CardIr { target: TargetSpec::LocationWithinTwoSteps, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Mortality
+    CardIr::EMPTY, // Moss Troll
+    CardIr::EMPTY, // Mother Nature
+    CardIr::EMPTY, // Mount Ussar Sanctuary
+    CardIr::EMPTY, // Mountain Giant
+    CardIr::EMPTY, // Mountain Pass
     CardIr::EMPTY, // Mountain Peaks
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mover of Mountains
+    CardIr::EMPTY, // Mover of Mountains
     CardIr::EMPTY, // Muck Lampreys
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[EffectOp::GainLife { amount: 3, who: Who::Controller }], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Muddy Pigs
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mudflow
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Mudslide
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[EffectOp::GainLife { amount: 3, who: Who::Controller }], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Muddy Pigs
+    CardIr::EMPTY, // Mudflow
+    CardIr::EMPTY, // Mudslide
     CardIr::EMPTY, // Muirid Fomorians
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Murder of Crows
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Myrrh's Trophy Room
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[EffectOp::LoseLife { amount: 2, who: Who::Controller }], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Màzuj Ifrit
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Nadir Seed
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Necromancer
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Necronomiconcert
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::ModifyPower { delta: 3, duration: Duration::EndOfTurn, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Necropotence
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Nelly Longarms
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Nightmare
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Nightwatchmen
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Nimbus Jinn
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // No Man's Land
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Noisome Twosome
+    CardIr::EMPTY, // Murder of Crows
+    CardIr::EMPTY, // Myrrh's Trophy Room
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[EffectOp::LoseLife { amount: 2, who: Who::Controller }], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Màzuj Ifrit
+    CardIr::EMPTY, // Nadir Seed
+    CardIr::EMPTY, // Necromancer
+    CardIr::EMPTY, // Necronomiconcert
+    CardIr { target: TargetSpec::NearbyAlliedUndead, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Necropotence
+    CardIr::EMPTY, // Nelly Longarms
+    CardIr::EMPTY, // Nightmare
+    CardIr::EMPTY, // Nightwatchmen
+    CardIr::EMPTY, // Nimbus Jinn
+    CardIr::EMPTY, // No Man's Land
+    CardIr::EMPTY, // Noisome Twosome
     CardIr::EMPTY, // Nommo Monitor
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[EffectOp::BanishUnit { target: OpTarget::ChosenUnit }], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Nosferatu
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Novice Necromancer
+    CardIr::EMPTY, // Nosferatu
+    CardIr::EMPTY, // Novice Necromancer
     CardIr::EMPTY, // Noxious Corpse
     CardIr::EMPTY, // Oasis
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Observatory
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Occult Ritual
+    CardIr::EMPTY, // Observatory
+    CardIr::EMPTY, // Occult Ritual
     CardIr::EMPTY, // Ogre Goons
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Old Mortimer's Den
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Old Salt Anchorman
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Ominous Owl
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // One-shot Wizard
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::ModifyPower { delta: 1, duration: Duration::EndOfTurn, target: OpTarget::ChosenUnit }, EffectOp::GrantKeyword { kw: Keywords::CHARGE, duration: Duration::EndOfTurn, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Onslaught
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 1, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Onyx Core
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Open Grave
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Open Mausoleum
+    CardIr::EMPTY, // Old Mortimer's Den
+    CardIr::EMPTY, // Old Salt Anchorman
+    CardIr::EMPTY, // Ominous Owl
+    CardIr::EMPTY, // One-shot Wizard
+    CardIr::EMPTY, // Onslaught
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 1, aura_extra_mana: 0, static_power: 0 }, // Onyx Core
+    CardIr::EMPTY, // Open Grave
+    CardIr::EMPTY, // Open Mausoleum
     CardIr::EMPTY, // Ophanim
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Orb of Ba'al Berith
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Order of the Pale Worm
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Order of the Sacred Oak
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Order of the White Wing
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::DamageSite { amount: 1, at: OpLoc::SourceSq }, EffectOp::GainLife { amount: 1, who: Who::Controller }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Orm Infestor
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Ormund Harpooneers
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Orpheus' Crossing
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Outback Strider
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Overbearing Bailiff
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Overflow
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::ModifyPower { delta: 2, duration: Duration::EndOfTurn, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Overpower
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Pact with the Devil
+    CardIr::EMPTY, // Orb of Ba'al Berith
+    CardIr::EMPTY, // Order of the Pale Worm
+    CardIr::EMPTY, // Order of the Sacred Oak
+    CardIr::EMPTY, // Order of the White Wing
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::DamageSite { amount: 1, at: OpLoc::SourceSq }, EffectOp::GainLife { amount: 1, who: Who::Controller }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Orm Infestor
+    CardIr::EMPTY, // Ormund Harpooneers
+    CardIr::EMPTY, // Orpheus' Crossing
+    CardIr::EMPTY, // Outback Strider
+    CardIr::EMPTY, // Overbearing Bailiff
+    CardIr::EMPTY, // Overflow
+    CardIr::EMPTY, // Overpower
+    CardIr::EMPTY, // Pact with the Devil
     CardIr::EMPTY, // Paladins of Bazia
     CardIr::EMPTY, // Palliburrie Bats
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::UntapUnit { target: OpTarget::ChosenUnit }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Panorama Manticore
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Panpipes of Pnom
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Pathfinder
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Payload Trebuchet
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Peace Offering
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Peacemaker Arbalest
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::DestroySite { at: OpLoc::ChosenSq }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Peasant Revolt
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Pebbled Paths
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Peculiar Port
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Pendragon Banner
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Pendragon Legacy
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Pendulum of Peril
+    CardIr::EMPTY, // Panorama Manticore
+    CardIr::EMPTY, // Panpipes of Pnom
+    CardIr::EMPTY, // Pathfinder
+    CardIr::EMPTY, // Payload Trebuchet
+    CardIr::EMPTY, // Peace Offering
+    CardIr::EMPTY, // Peacemaker Arbalest
+    CardIr::EMPTY, // Peasant Revolt
+    CardIr::EMPTY, // Pebbled Paths
+    CardIr::EMPTY, // Peculiar Port
+    CardIr::EMPTY, // Pendragon Banner
+    CardIr::EMPTY, // Pendragon Legacy
+    CardIr::EMPTY, // Pendulum of Peril
     CardIr::EMPTY, // Penitent Knight
     CardIr::EMPTY, // Peregrine Apparition
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Perilous Bridge
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Persecutor
+    CardIr::EMPTY, // Perilous Bridge
+    CardIr::EMPTY, // Persecutor
     CardIr::EMPTY, // Petrosian Cavalry
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Phantasmal Shade
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Phantom Steed
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Phase Assassin
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Philosopher's Stone
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Pied Piper of Hameln
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Pigs of the Sounder
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Pile of Skulls
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Pilgrim's Shrine
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Pillar of Zeiros
+    CardIr::EMPTY, // Phantasmal Shade
+    CardIr::EMPTY, // Phantom Steed
+    CardIr::EMPTY, // Phase Assassin
+    CardIr::EMPTY, // Philosopher's Stone
+    CardIr::EMPTY, // Pied Piper of Hameln
+    CardIr::EMPTY, // Pigs of the Sounder
+    CardIr::EMPTY, // Pile of Skulls
+    CardIr::EMPTY, // Pilgrim's Shrine
+    CardIr::EMPTY, // Pillar of Zeiros
     CardIr::EMPTY, // Pirate Ship
     CardIr::EMPTY, // Pit Vipers
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Pith Imp
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Plague Pits
+    CardIr::EMPTY, // Pith Imp
+    CardIr::EMPTY, // Plague Pits
     CardIr::EMPTY, // Plague Rat
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Plague of Frogs
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Planar Gate
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Plate of the Whale
+    CardIr::EMPTY, // Plague of Frogs
+    CardIr::EMPTY, // Planar Gate
+    CardIr::EMPTY, // Plate of the Whale
     CardIr::EMPTY, // Plumed Pegasus
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Pnakotic Manuscript
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Poison Nova
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Poisoned Well
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Poisonous Dagger
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Polar Bears
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Polar Explorers
-    CardIr { target: TargetSpec::NearbyMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Pollimorph
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Pond
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Pookas
+    CardIr::EMPTY, // Pnakotic Manuscript
+    CardIr::EMPTY, // Poison Nova
+    CardIr::EMPTY, // Poisoned Well
+    CardIr::EMPTY, // Poisonous Dagger
+    CardIr::EMPTY, // Polar Bears
+    CardIr::EMPTY, // Polar Explorers
+    CardIr { target: TargetSpec::NearbyMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Pollimorph
+    CardIr::EMPTY, // Pond
+    CardIr::EMPTY, // Pookas
     CardIr::EMPTY, // Porcupine Pufferfish
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Postern Gate
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::GrantKeyword { kw: Keywords::AIRBORNE, duration: Duration::Permanent, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Power of Flight
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Powerwish
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DrawCounted(CountedDraw::SitesWhenBehind(3))], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Primordial Spring
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Pristine Paradise
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Profane Revenant
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::DealDamage { amount: 1, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Psionic Blast
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Pudge Butcher
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Puppet Master
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Purgatory
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Purge Juggernaut
+    CardIr::EMPTY, // Postern Gate
+    CardIr { target: TargetSpec::AllyMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Power of Flight
+    CardIr::EMPTY, // Powerwish
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DrawCounted(CountedDraw::SitesWhenBehind(3))], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Primordial Spring
+    CardIr::EMPTY, // Pristine Paradise
+    CardIr::EMPTY, // Profane Revenant
+    CardIr::EMPTY, // Psionic Blast
+    CardIr::EMPTY, // Pudge Butcher
+    CardIr::EMPTY, // Puppet Master
+    CardIr::EMPTY, // Purgatory
+    CardIr::EMPTY, // Purge Juggernaut
     CardIr::EMPTY, // Purple Knight
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Putrid Presence
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Quagmire
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Quarrelsome Kobolds
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Queen Guinevere
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Queen of Midland
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Questing Beast
+    CardIr::EMPTY, // Putrid Presence
+    CardIr::EMPTY, // Quagmire
+    CardIr::EMPTY, // Quarrelsome Kobolds
+    CardIr::EMPTY, // Queen Guinevere
+    CardIr::EMPTY, // Queen of Midland
+    CardIr::EMPTY, // Questing Beast
     CardIr::EMPTY, // Raal Dromedary
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::DealDamage { amount: 1, target: OpTarget::AbovegroundMinions }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Rain of Arrows
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Raise Dead
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Raise Militia
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Rat King
+    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::DealDamage { amount: 1, target: OpTarget::AbovegroundMinions }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Rain of Arrows
+    CardIr::EMPTY, // Raise Dead
+    CardIr::EMPTY, // Raise Militia
+    CardIr::EMPTY, // Rat King
     CardIr::EMPTY, // Ravenous Werewolf
-    CardIr { target: TargetSpec::Unit, on_cast: &[EffectOp::KillUnit { target: OpTarget::ChosenUnit }, EffectOp::DestroySite { at: OpLoc::ChosenSq }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Raze
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Realm-Eater
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Rebecks
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Recall
+    CardIr { target: TargetSpec::AllyUnit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Raze
+    CardIr::EMPTY, // Realm-Eater
+    CardIr::EMPTY, // Rebecks
+    CardIr::EMPTY, // Recall
     CardIr::EMPTY, // Reckless Squire
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Recurring Specter
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Red Desert
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Red Rock of Ravannis
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::DealDamage { amount: 1, target: OpTarget::OtherUnitsHere }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Redbreast Robin
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::KillUnit { target: OpTarget::ChosenUnit }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Redcap Powries
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Redmane Hyena
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Regurgitator
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Release the Hounds
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Relentless Crowd
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Remote Desert
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Renatus Trueblood
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Replication
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Rescue
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Rest in Peace
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Return to Nature
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Returned King
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Revered Revenant
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Rhitta Gawr of Snowdonia
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Rhongomyniad
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Ribble Boggart
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Riddle Sphinx
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Rift Valley
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Rimland Nomads
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Ring of Morrigan
-    CardIr { target: TargetSpec::Site, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Riptide
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // River Rapids
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // River of Blood
+    CardIr::EMPTY, // Recurring Specter
+    CardIr::EMPTY, // Red Desert
+    CardIr::EMPTY, // Red Rock of Ravannis
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::DealDamage { amount: 1, target: OpTarget::OtherUnitsHere }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Redbreast Robin
+    CardIr::EMPTY, // Redcap Powries
+    CardIr::EMPTY, // Redmane Hyena
+    CardIr::EMPTY, // Regurgitator
+    CardIr::EMPTY, // Release the Hounds
+    CardIr::EMPTY, // Relentless Crowd
+    CardIr::EMPTY, // Remote Desert
+    CardIr::EMPTY, // Renatus Trueblood
+    CardIr::EMPTY, // Replication
+    CardIr { target: TargetSpec::CemeteryMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Rescue
+    CardIr::EMPTY, // Rest in Peace
+    CardIr::EMPTY, // Return to Nature
+    CardIr::EMPTY, // Returned King
+    CardIr::EMPTY, // Revered Revenant
+    CardIr::EMPTY, // Rhitta Gawr of Snowdonia
+    CardIr::EMPTY, // Rhongomyniad
+    CardIr::EMPTY, // Ribble Boggart
+    CardIr::EMPTY, // Riddle Sphinx
+    CardIr::EMPTY, // Rift Valley
+    CardIr::EMPTY, // Rimland Nomads
+    CardIr::EMPTY, // Ring of Morrigan
+    CardIr { target: TargetSpec::WaterSite, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Riptide
+    CardIr::EMPTY, // River Rapids
+    CardIr::EMPTY, // River of Blood
     CardIr::EMPTY, // River of Flame
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Road to Perdition
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Roaming Monster
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Rolling Boulder
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Root Spider
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Roots of Yggdrasil
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Rowdy Boys
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Royal Bodyguard
+    CardIr::EMPTY, // Road to Perdition
+    CardIr::EMPTY, // Roaming Monster
+    CardIr::EMPTY, // Rolling Boulder
+    CardIr::EMPTY, // Root Spider
+    CardIr::EMPTY, // Roots of Yggdrasil
+    CardIr::EMPTY, // Rowdy Boys
+    CardIr::EMPTY, // Royal Bodyguard
     CardIr::EMPTY, // Rubble
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 1, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Ruby Core
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 1, aura_extra_mana: 0, static_power: 0 }, // Ruby Core
     CardIr::EMPTY, // Ruins
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Ruler of Thul
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Rustic Village
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[EffectOp::DealDamage { amount: 3, target: OpTarget::ChosenUnit }], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sacred Scarabs
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sacred Stag
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Saint of Redemption
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Saintweald
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Salmon of Knowledge
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DestroySite { at: OpLoc::ChosenSq }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Salt the Earth
+    CardIr::EMPTY, // Ruler of Thul
+    CardIr::EMPTY, // Rustic Village
+    CardIr::EMPTY, // Sacred Scarabs
+    CardIr::EMPTY, // Sacred Stag
+    CardIr::EMPTY, // Saint of Redemption
+    CardIr::EMPTY, // Saintweald
+    CardIr::EMPTY, // Salmon of Knowledge
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DestroySite { at: OpLoc::ChosenSq }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Salt the Earth
     CardIr::EMPTY, // Sand Worm
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sandstorm
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Saracen Raiders
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Saracen Scout
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Satanic Panic
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Savior
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sawbones
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::BounceUnit { target: OpTarget::ChosenUnit }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Scarecrow
-    CardIr { target: TargetSpec::Square, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Scatter
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Scavenging Fiend
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Scent Hounds
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Scorched Earth
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Scourge Zombies
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Screamer
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Screaming Skull
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sea Raider
+    CardIr::EMPTY, // Sandstorm
+    CardIr::EMPTY, // Saracen Raiders
+    CardIr::EMPTY, // Saracen Scout
+    CardIr { target: TargetSpec::OtherMinion { excluded: crate::generated_rule_permissions::targeted::Victims::Demons.mask() }, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Satanic Panic
+    CardIr::EMPTY, // Savior
+    CardIr::EMPTY, // Sawbones
+    CardIr::EMPTY, // Scarecrow
+    CardIr::EMPTY, // Scatter
+    CardIr::EMPTY, // Scavenging Fiend
+    CardIr::EMPTY, // Scent Hounds
+    CardIr::EMPTY, // Scorched Earth
+    CardIr::EMPTY, // Scourge Zombies
+    CardIr::EMPTY, // Screamer
+    CardIr::EMPTY, // Screaming Skull
+    CardIr::EMPTY, // Sea Raider
     CardIr::EMPTY, // Sea Serpent
     CardIr::EMPTY, // Sea Witch
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sea of Ash
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Search Party
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Searing Truth
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Seasoned Sellsword
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Second Wind
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Secret Tunnel
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sedge Crabs
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Seelie Court
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Seer
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Seirawan Hydra
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Selfsame Simulacrum
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sensu of the Fang
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sentinel Trap
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Seraphim
+    CardIr::EMPTY, // Sea of Ash
+    CardIr::EMPTY, // Search Party
+    CardIr { target: TargetSpec::PlayerAvatar, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Searing Truth
+    CardIr::EMPTY, // Seasoned Sellsword
+    CardIr::EMPTY, // Second Wind
+    CardIr::EMPTY, // Secret Tunnel
+    CardIr::EMPTY, // Sedge Crabs
+    CardIr::EMPTY, // Seelie Court
+    CardIr::EMPTY, // Seer
+    CardIr::EMPTY, // Seirawan Hydra
+    CardIr::EMPTY, // Selfsame Simulacrum
+    CardIr::EMPTY, // Sensu of the Fang
+    CardIr::EMPTY, // Sentinel Trap
+    CardIr::EMPTY, // Seraphim
     CardIr::EMPTY, // Serava Townsfolk
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Seven-League Boots
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sewer Rats
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Shackled Demon
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::MillSpellbook { count: 2 }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Shallow Grave
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Shameless Squire
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Shapeshift
-    CardIr { target: TargetSpec::Unit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Shatter Strike
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Shellycoat
+    CardIr::EMPTY, // Seven-League Boots
+    CardIr::EMPTY, // Sewer Rats
+    CardIr::EMPTY, // Shackled Demon
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::MillSpellbook { count: 2 }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Shallow Grave
+    CardIr::EMPTY, // Shameless Squire
+    CardIr::EMPTY, // Shapeshift
+    CardIr::EMPTY, // Shatter Strike
+    CardIr::EMPTY, // Shellycoat
     CardIr::EMPTY, // Sherwood Huntress
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Shield Maidens
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Shield Wall
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Shifting Sands
+    CardIr::EMPTY, // Shield Maidens
+    CardIr::EMPTY, // Shield Wall
+    CardIr::EMPTY, // Shifting Sands
     CardIr::EMPTY, // Shoggoth
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Shrike Orchard
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 1, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Shrine of the Dragonlord
-    CardIr { target: TargetSpec::NearbyUnit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Shrink
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Siege Ballista
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Siege Giant
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Silence
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Silent Hills
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Silver Bullet
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::UntapUnit { target: OpTarget::AllAlliesInProximity { nearby: false } }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Silver Valkyries
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Simple Village
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sinister Pond
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sinkhole
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sinterfee
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sir Agravaine
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sir Balin
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sir Bedivere
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sir Bors the Younger
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::UntapUnit { target: OpTarget::SelfUnit }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sir Gaheris
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sir Galahad
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sir Gareth
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sir Gawain
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sir Ironside
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sir Kay
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sir Lamorak
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sir Lancelot
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sir Mordred
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sir Morien
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sir Pelleas
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sir Pellinore
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sir Perceval
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sir Priamus
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[EffectOp::BounceUnit { target: OpTarget::ChosenUnit }], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sir Tom Thumb
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sir Tristan
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sir Yvain
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sirian Templar
+    CardIr::EMPTY, // Shrike Orchard
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 1, aura_extra_mana: 0, static_power: 0 }, // Shrine of the Dragonlord
+    CardIr { target: TargetSpec::NearbyUnit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Shrink
+    CardIr::EMPTY, // Siege Ballista
+    CardIr::EMPTY, // Siege Giant
+    CardIr::EMPTY, // Silence
+    CardIr::EMPTY, // Silent Hills
+    CardIr::EMPTY, // Silver Bullet
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::UntapUnit { target: OpTarget::AllAlliesInProximity { nearby: false } }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Silver Valkyries
+    CardIr::EMPTY, // Simple Village
+    CardIr::EMPTY, // Sinister Pond
+    CardIr::EMPTY, // Sinkhole
+    CardIr::EMPTY, // Sinterfee
+    CardIr::EMPTY, // Sir Agravaine
+    CardIr::EMPTY, // Sir Balin
+    CardIr::EMPTY, // Sir Bedivere
+    CardIr::EMPTY, // Sir Bors the Younger
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::UntapUnit { target: OpTarget::SelfUnit }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Sir Gaheris
+    CardIr::EMPTY, // Sir Galahad
+    CardIr::EMPTY, // Sir Gareth
+    CardIr::EMPTY, // Sir Gawain
+    CardIr::EMPTY, // Sir Ironside
+    CardIr::EMPTY, // Sir Kay
+    CardIr::EMPTY, // Sir Lamorak
+    CardIr::EMPTY, // Sir Lancelot
+    CardIr::EMPTY, // Sir Mordred
+    CardIr::EMPTY, // Sir Morien
+    CardIr::EMPTY, // Sir Pelleas
+    CardIr::EMPTY, // Sir Pellinore
+    CardIr::EMPTY, // Sir Perceval
+    CardIr::EMPTY, // Sir Priamus
+    CardIr::EMPTY, // Sir Tom Thumb
+    CardIr::EMPTY, // Sir Tristan
+    CardIr::EMPTY, // Sir Yvain
+    CardIr::EMPTY, // Sirian Templar
     CardIr::EMPTY, // Sirocco Scorpions
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sister Stefánia
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sisters of Avalon
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sisters of Silence
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::BanishUnit { target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sjaelström
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Skeleton
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Skeleton Mage
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Skirmishers of Mu
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sky Baron
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sleep
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Slimy Mutants
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sling Pixies
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Slobbermaw
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Slumbering Giantess
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::GrantKeyword { kw: Keywords::STEALTH, duration: Duration::Permanent, target: OpTarget::SelfUnit }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sly Fox
-    CardIr { target: TargetSpec::Smite, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Smite
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Smokestacks of Gnaak
+    CardIr::EMPTY, // Sister Stefánia
+    CardIr::EMPTY, // Sisters of Avalon
+    CardIr::EMPTY, // Sisters of Silence
+    CardIr::EMPTY, // Sjaelström
+    CardIr::EMPTY, // Skeleton
+    CardIr::EMPTY, // Skeleton Mage
+    CardIr::EMPTY, // Skirmishers of Mu
+    CardIr::EMPTY, // Sky Baron
+    CardIr { target: TargetSpec::Sleep, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Sleep
+    CardIr::EMPTY, // Slimy Mutants
+    CardIr::EMPTY, // Sling Pixies
+    CardIr::EMPTY, // Slobbermaw
+    CardIr::EMPTY, // Slumbering Giantess
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::GrantKeyword { kw: Keywords::STEALTH, duration: Duration::Permanent, target: OpTarget::SelfUnit }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Sly Fox
+    CardIr { target: TargetSpec::Smite, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Smite
+    CardIr::EMPTY, // Smokestacks of Gnaak
     CardIr::EMPTY, // Snallygaster
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sneak Thief
+    CardIr::EMPTY, // Sneak Thief
     CardIr::EMPTY, // Snow Leopard
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Snowball
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sold-out Cemetery
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sorcerer
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sow the Earth
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sparkmage
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Spear of Destiny
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Spearmarshal
+    CardIr::EMPTY, // Snowball
+    CardIr::EMPTY, // Sold-out Cemetery
+    CardIr::EMPTY, // Sorcerer
+    CardIr::EMPTY, // Sow the Earth
+    CardIr::EMPTY, // Sparkmage
+    CardIr::EMPTY, // Spear of Destiny
+    CardIr::EMPTY, // Spearmarshal
     CardIr::EMPTY, // Spectral Stalker
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Spellslinger
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sphere of Animosity
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sphinx Sarcophagus
-    CardIr { target: TargetSpec::Unit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Spin Attack
+    CardIr::EMPTY, // Spellslinger
+    CardIr::EMPTY, // Sphere of Animosity
+    CardIr::EMPTY, // Sphinx Sarcophagus
+    CardIr { target: TargetSpec::AllyUnit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Spin Attack
     CardIr::EMPTY, // Spire
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Spire Lich
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Spore Spouts
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Spring River
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Squeakers
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Squirming Mass
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Stagecoach
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Standing Stones
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Star-seeds of Uhr
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DrawCounted(CountedDraw::SpellPerVoidMinion)], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Stargazer
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DealDamage { amount: 1, target: OpTarget::ChosenUnit }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Static Servant
+    CardIr::EMPTY, // Spire Lich
+    CardIr::EMPTY, // Spore Spouts
+    CardIr::EMPTY, // Spring River
+    CardIr::EMPTY, // Squeakers
+    CardIr::EMPTY, // Squirming Mass
+    CardIr::EMPTY, // Stagecoach
+    CardIr::EMPTY, // Standing Stones
+    CardIr::EMPTY, // Star-seeds of Uhr
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DrawCounted(CountedDraw::SpellPerVoidMinion)], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Stargazer
+    CardIr::EMPTY, // Static Servant
     CardIr::EMPTY, // Steppe
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Stinging Kelp
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Stitched Abomination
-    CardIr { target: TargetSpec::Site, on_cast: &[EffectOp::DealDamage { amount: 1, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Stone Rain
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Stone-gaze Gorgons
-    CardIr { target: TargetSpec::WaterSite, on_cast: &[EffectOp::DepthSite(Region::Underwater)], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Stormy Seas
+    CardIr::EMPTY, // Stinging Kelp
+    CardIr::EMPTY, // Stitched Abomination
+    CardIr { target: TargetSpec::SiteWithinTwoSteps, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Stone Rain
+    CardIr::EMPTY, // Stone-gaze Gorgons
+    CardIr { target: TargetSpec::WaterSite, on_cast: &[EffectOp::DepthSite(Region::Underwater)], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Stormy Seas
     CardIr::EMPTY, // Stream
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sturmgeist
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Stygian Archers
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sugarplum Pixies
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Summer River
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Summoning Sphere
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sunken Treasure
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::GrantKeyword { kw: Keywords::STEALTH, duration: Duration::Permanent, target: OpTarget::SelfWithoutNearbyEnemies }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Survivors of Serava
+    CardIr::EMPTY, // Sturmgeist
+    CardIr::EMPTY, // Stygian Archers
+    CardIr::EMPTY, // Sugarplum Pixies
+    CardIr::EMPTY, // Summer River
+    CardIr::EMPTY, // Summoning Sphere
+    CardIr::EMPTY, // Sunken Treasure
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[EffectOp::GrantKeyword { kw: Keywords::STEALTH, duration: Duration::Permanent, target: OpTarget::SelfWithoutNearbyEnemies }], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Survivors of Serava
     CardIr::EMPTY, // Swamp Buffalo
     CardIr::EMPTY, // Swan Maidens
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Swap
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Swindler Troupe
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Swiven Scout
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sword and Shield
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sylvan Splendor
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Symmetric Suffering
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Tabula Rasa
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Tactical Move
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Tadpole Pool
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Talamh Dreig
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Tawny
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Tax Collector
-    CardIr { target: TargetSpec::Artifact, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Telekinesis
-    CardIr { target: TargetSpec::Unit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Teleport
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Templar
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Temple of Moloch
+    CardIr { target: TargetSpec::Swap, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Swap
+    CardIr::EMPTY, // Swindler Troupe
+    CardIr::EMPTY, // Swiven Scout
+    CardIr::EMPTY, // Sword and Shield
+    CardIr::EMPTY, // Sylvan Splendor
+    CardIr::EMPTY, // Symmetric Suffering
+    CardIr::EMPTY, // Tabula Rasa
+    CardIr::EMPTY, // Tactical Move
+    CardIr::EMPTY, // Tadpole Pool
+    CardIr::EMPTY, // Talamh Dreig
+    CardIr::EMPTY, // Tawny
+    CardIr::EMPTY, // Tax Collector
+    CardIr { target: TargetSpec::Telekinesis, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Telekinesis
+    CardIr { target: TargetSpec::Teleport, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Teleport
+    CardIr::EMPTY, // Templar
+    CardIr::EMPTY, // Temple of Moloch
     CardIr::EMPTY, // Ten-tonne Slug
     CardIr::EMPTY, // Thankless Squire
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // The Apex of Babel
+    CardIr::EMPTY, // The Apex of Babel
     CardIr::EMPTY, // The Base of Babel
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // The Black Plague
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // The Colour Out of Space
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // The Doom of Dilmun
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // The Empyrean
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // The Faerie Queene
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::TheFlood], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // The Flood
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // The Geistwood
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[EffectOp::DestroySite { at: OpLoc::ChosenSq }], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // The Great Drowning of Men
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // The Great Famine
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // The Green Knight
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // The Hexham Haunts
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // The Immortal Throne
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // The Inquisition
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // The Lady of the Lake
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // The Malleus Maleficarum
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // The Manor at Daperyll Hill
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[EffectOp::BounceUnit { target: OpTarget::ChosenUnit }], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // The Ninth Legion
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // The Pallid Bust
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // The Rack
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // The Round Table
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // The Void
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // The Wild Hunt
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Thieving Magpie
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Thin Ice
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Thing in the Ice
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Those Who Linger
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Thumb Screws
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Thundering Giant
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Thunderstorm
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Tide Naiads
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Tintagel
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::DrawAtlas { count: 3, who: Who::Controller }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Tithe
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Tombstone Wardens
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Toolbox
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Tooth Faeries
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Torch and Pitchfork
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Torrid Omphalos
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Torshammar Trinket
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Tournament Grounds
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Town
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::BounceUnit { target: OpTarget::ChosenUnit }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Town Priest
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Trade Encampment
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Tragedy Worrywart
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Treetop Hideout
-    CardIr { target: TargetSpec::NearbyMinion, on_cast: &[EffectOp::DealDamage { amount: 3, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Trial by Fire
-    CardIr { target: TargetSpec::Unit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Trial by Water
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Tringh Constrictor
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Troll Bridge
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Troubled Town
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Truesight Crossbow
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Tufted Turtles
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Tvinnax Berserker
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Twilight Bloom
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Twist of Fate
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Ultimate Horror
-    CardIr { target: TargetSpec::Unit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Undead Ambush
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Undertaker Engine
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Undertow
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Undesirables
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Unland Angler
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Unland Eel
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Unlikely Alliance
-    CardIr { target: TargetSpec::Square, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Unravel
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Unseelie Court
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Updraft Ridge
-    CardIr { target: TargetSpec::Site, on_cast: &[EffectOp::BounceUnit { target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Upwelling
+    CardIr::EMPTY, // The Black Plague
+    CardIr::EMPTY, // The Colour Out of Space
+    CardIr::EMPTY, // The Doom of Dilmun
+    CardIr::EMPTY, // The Empyrean
+    CardIr::EMPTY, // The Faerie Queene
+    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::TheFlood], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // The Flood
+    CardIr::EMPTY, // The Geistwood
+    CardIr::EMPTY, // The Great Drowning of Men
+    CardIr::EMPTY, // The Great Famine
+    CardIr::EMPTY, // The Green Knight
+    CardIr::EMPTY, // The Hexham Haunts
+    CardIr::EMPTY, // The Immortal Throne
+    CardIr::EMPTY, // The Inquisition
+    CardIr::EMPTY, // The Lady of the Lake
+    CardIr::EMPTY, // The Malleus Maleficarum
+    CardIr::EMPTY, // The Manor at Daperyll Hill
+    CardIr::EMPTY, // The Ninth Legion
+    CardIr::EMPTY, // The Pallid Bust
+    CardIr::EMPTY, // The Rack
+    CardIr::EMPTY, // The Round Table
+    CardIr::EMPTY, // The Void
+    CardIr::EMPTY, // The Wild Hunt
+    CardIr::EMPTY, // Thieving Magpie
+    CardIr::EMPTY, // Thin Ice
+    CardIr::EMPTY, // Thing in the Ice
+    CardIr::EMPTY, // Those Who Linger
+    CardIr::EMPTY, // Thumb Screws
+    CardIr::EMPTY, // Thundering Giant
+    CardIr::EMPTY, // Thunderstorm
+    CardIr::EMPTY, // Tide Naiads
+    CardIr::EMPTY, // Tintagel
+    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::DrawAtlas { count: 3, who: Who::Controller }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Tithe
+    CardIr::EMPTY, // Tombstone Wardens
+    CardIr::EMPTY, // Toolbox
+    CardIr::EMPTY, // Tooth Faeries
+    CardIr::EMPTY, // Torch and Pitchfork
+    CardIr::EMPTY, // Torrid Omphalos
+    CardIr::EMPTY, // Torshammar Trinket
+    CardIr::EMPTY, // Tournament Grounds
+    CardIr::EMPTY, // Town
+    CardIr::EMPTY, // Town Priest
+    CardIr::EMPTY, // Trade Encampment
+    CardIr::EMPTY, // Tragedy Worrywart
+    CardIr::EMPTY, // Treetop Hideout
+    CardIr { target: TargetSpec::NearbyMinion, on_cast: &[EffectOp::DealDamage { amount: 3, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Trial by Fire
+    CardIr { target: TargetSpec::TrialByWater, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Trial by Water
+    CardIr::EMPTY, // Tringh Constrictor
+    CardIr::EMPTY, // Troll Bridge
+    CardIr::EMPTY, // Troubled Town
+    CardIr::EMPTY, // Truesight Crossbow
+    CardIr::EMPTY, // Tufted Turtles
+    CardIr::EMPTY, // Tvinnax Berserker
+    CardIr::EMPTY, // Twilight Bloom
+    CardIr { target: TargetSpec::Opponent, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Twist of Fate
+    CardIr::EMPTY, // Ultimate Horror
+    CardIr { target: TargetSpec::EnemyUnit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Undead Ambush
+    CardIr::EMPTY, // Undertaker Engine
+    CardIr::EMPTY, // Undertow
+    CardIr::EMPTY, // Undesirables
+    CardIr::EMPTY, // Unland Angler
+    CardIr::EMPTY, // Unland Eel
+    CardIr::EMPTY, // Unlikely Alliance
+    CardIr { target: TargetSpec::LocationWithinTwoSteps, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Unravel
+    CardIr::EMPTY, // Unseelie Court
+    CardIr::EMPTY, // Updraft Ridge
+    CardIr { target: TargetSpec::NearbySite, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Upwelling
     CardIr::EMPTY, // Valley
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Valley of Delight
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Valor
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Vampire Bats
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DestroyRandomArtifact], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Vandal Imp
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Vanguard Knights
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::GrantKeyword { kw: Keywords::STEALTH, duration: Duration::Permanent, target: OpTarget::AllAllyMinions }, EffectOp::DrawSpellbook { count: 1, who: Who::Controller }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Vanishment
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Vantage Hills
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Varistus the Evictor
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Varmint Warrens
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Vast Desert
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Vatn Draconis
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Vaults of Zul
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Vengeful Heir
+    CardIr::EMPTY, // Valley of Delight
+    CardIr::EMPTY, // Valor
+    CardIr::EMPTY, // Vampire Bats
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DestroyRandomArtifact], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Vandal Imp
+    CardIr::EMPTY, // Vanguard Knights
+    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::GrantKeyword { kw: Keywords::STEALTH, duration: Duration::Permanent, target: OpTarget::AllAllyMinions }, EffectOp::DrawSpellbook { count: 1, who: Who::Controller }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Vanishment
+    CardIr::EMPTY, // Vantage Hills
+    CardIr::EMPTY, // Varistus the Evictor
+    CardIr::EMPTY, // Varmint Warrens
+    CardIr::EMPTY, // Vast Desert
+    CardIr::EMPTY, // Vatn Draconis
+    CardIr::EMPTY, // Vaults of Zul
+    CardIr::EMPTY, // Vengeful Heir
     CardIr::EMPTY, // Verdant Knight
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Vesper Swarm
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Vesuvius
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Vikings
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DealDamage { amount: 2, target: OpTarget::ChosenUnit }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Vile Imp
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Vindictive Nation
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Virgin in Prayer
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Vivien the Enchantress
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Vril Revenant
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Wall of Air
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Wall of Brambles
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Wall of Fire
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Wall of Ice
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // War Horse
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Warp Spasm
+    CardIr::EMPTY, // Vesper Swarm
+    CardIr::EMPTY, // Vesuvius
+    CardIr::EMPTY, // Vikings
+    CardIr::EMPTY, // Vile Imp
+    CardIr::EMPTY, // Vindictive Nation
+    CardIr::EMPTY, // Virgin in Prayer
+    CardIr::EMPTY, // Vivien the Enchantress
+    CardIr::EMPTY, // Vril Revenant
+    CardIr::EMPTY, // Wall of Air
+    CardIr::EMPTY, // Wall of Brambles
+    CardIr::EMPTY, // Wall of Fire
+    CardIr::EMPTY, // Wall of Ice
+    CardIr::EMPTY, // War Horse
+    CardIr::EMPTY, // Warp Spasm
     CardIr::EMPTY, // Wasteland
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Watchtower
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Watery Grave
-    CardIr { target: TargetSpec::WaterLine, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Wave of Eviction
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Waveshaper
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Wayfaring Pilgrim
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Waypoint Portal
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Weathered Trunks
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Wedding Hall
+    CardIr::EMPTY, // Watchtower
+    CardIr::EMPTY, // Watery Grave
+    CardIr { target: TargetSpec::WaterLine, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Wave of Eviction
+    CardIr::EMPTY, // Waveshaper
+    CardIr::EMPTY, // Wayfaring Pilgrim
+    CardIr::EMPTY, // Waypoint Portal
+    CardIr::EMPTY, // Weathered Trunks
+    CardIr::EMPTY, // Wedding Hall
     CardIr::EMPTY, // Weightless Squire
-    CardIr { target: TargetSpec::Unit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Whirling Blades
-    CardIr { target: TargetSpec::SquareRotation, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Whirlwind
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // White Hart
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // White Knight
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Wiccan Tools
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Wicked Witch
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Wicker Manikin
+    CardIr::EMPTY, // Whirling Blades
+    CardIr { target: TargetSpec::SquareRotation, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Whirlwind
+    CardIr::EMPTY, // White Hart
+    CardIr::EMPTY, // White Knight
+    CardIr::EMPTY, // Wiccan Tools
+    CardIr::EMPTY, // Wicked Witch
+    CardIr::EMPTY, // Wicker Manikin
     CardIr::EMPTY, // Wild Boars
     CardIr::EMPTY, // Wild Fanatic
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Wildfire
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Willing Tribute
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Wills-o'-the-Wisp
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Wind Sylph
-    CardIr { target: TargetSpec::CardinalDirection, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Windblast
+    CardIr::EMPTY, // Wildfire
+    CardIr::EMPTY, // Willing Tribute
+    CardIr::EMPTY, // Wills-o'-the-Wisp
+    CardIr::EMPTY, // Wind Sylph
+    CardIr { target: TargetSpec::CardinalDirection, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Windblast
     CardIr::EMPTY, // Windmill
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Wings of Invention
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Winter Nymph
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Winter River
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Witch
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::ModifyPower { delta: 1, duration: Duration::EndOfTurn, target: OpTarget::ChosenUnit }, EffectOp::GrantKeyword { kw: Keywords::AIRBORNE, duration: Duration::EndOfTurn, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Witching Hour
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Witherwing Hero
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DrawSpellbook { count: 1, who: Who::Controller }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Wizard's Den
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Wolpertinger
+    CardIr::EMPTY, // Wings of Invention
+    CardIr::EMPTY, // Winter Nymph
+    CardIr::EMPTY, // Winter River
+    CardIr::EMPTY, // Witch
+    CardIr::EMPTY, // Witching Hour
+    CardIr::EMPTY, // Witherwing Hero
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DrawSpellbook { count: 1, who: Who::Controller }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Wizard's Den
+    CardIr::EMPTY, // Wolpertinger
     CardIr::EMPTY, // Wormelow Tump
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Wraetannis Titan
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::WrathOfTheSea], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Wrath of the Sea
-    CardIr { target: TargetSpec::Square, on_cast: &[EffectOp::DealDamage { amount: 2, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Wreathed in Righteousness
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Wuthering Heights
+    CardIr::EMPTY, // Wraetannis Titan
+    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::WrathOfTheSea], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Wrath of the Sea
+    CardIr { target: TargetSpec::Square, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Wreathed in Righteousness
+    CardIr::EMPTY, // Wuthering Heights
     CardIr::EMPTY, // Wyvern
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Xeraphine Konrul
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[EffectOp::DestroySite { at: OpLoc::ChosenSq }], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Year of the Blaze
+    CardIr::EMPTY, // Xeraphine Konrul
+    CardIr::EMPTY, // Year of the Blaze
     CardIr::EMPTY, // Yellow Knight
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Yog-Sothoth
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Yokai Kappas
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Young Master Damion
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Yourke Crossbowmen
-    CardIr { target: TargetSpec::UnitInRegion, on_cast: &[EffectOp::DealDamage { amount: 1, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Zap!
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Zephyranne Airship
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Zeppelin of Zealots
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Zombie Bruiser
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Zombie Horde
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 1, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Älvalinne Dryads
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Frost Mage
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Lavamancer
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Frostbolt
-    CardIr { target: TargetSpec::Unit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Ground Slam
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Smoldering Hollow
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // The White Death
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Aria Wraith
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::KillUnit { target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Shatter
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Scoria
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Tundra
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DealDamage { amount: 2, target: OpTarget::ChosenUnit }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Lava Elemental
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Frost Elemental
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Lone Wolf
+    CardIr::EMPTY, // Yog-Sothoth
+    CardIr::EMPTY, // Yokai Kappas
+    CardIr::EMPTY, // Young Master Damion
+    CardIr::EMPTY, // Yourke Crossbowmen
+    CardIr { target: TargetSpec::UnitInRegion, on_cast: &[EffectOp::DealDamage { amount: 1, target: OpTarget::ChosenUnit }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Zap!
+    CardIr::EMPTY, // Zephyranne Airship
+    CardIr::EMPTY, // Zeppelin of Zealots
+    CardIr::EMPTY, // Zombie Bruiser
+    CardIr::EMPTY, // Zombie Horde
+    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 1, aura_extra_mana: 0, static_power: 0 }, // Älvalinne Dryads
+    CardIr::EMPTY, // Frost Mage
+    CardIr::EMPTY, // Lavamancer
+    CardIr::EMPTY, // Frostbolt
+    CardIr { target: TargetSpec::AllyUnit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Ground Slam
+    CardIr::EMPTY, // Smoldering Hollow
+    CardIr::EMPTY, // The White Death
+    CardIr::EMPTY, // Aria Wraith
+    CardIr { target: TargetSpec::NearbyArtifactOrDisabledMinion, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Shatter
+    CardIr::EMPTY, // Scoria
+    CardIr::EMPTY, // Tundra
+    CardIr::EMPTY, // Lava Elemental
+    CardIr::EMPTY, // Frost Elemental
+    CardIr::EMPTY, // Lone Wolf
     CardIr::EMPTY, // Namira Cheetah
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Southpaw Dyrodor
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Pass-plug Serpent
+    CardIr::EMPTY, // Southpaw Dyrodor
+    CardIr::EMPTY, // Pass-plug Serpent
     CardIr::EMPTY, // Snapjaw Raptor
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Flat Realm Society
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Spike Trap
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Volcanic Eruption
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Icicle Dome
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Springstem Meadow
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Deep Snow
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Combusting Busts
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sulfur Vents
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Avalanche
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Supervolcano
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Trapper's Rest
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Bouldermaw
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[EffectOp::DestroySite { at: OpLoc::ChosenSq }], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Rite of Eruption
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Stiff-pitch Witch
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Emberleaf Dryad
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::DrawSpellbook { count: 1, who: Who::Controller }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Polar Shift
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Ash of Effort
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Ancient Thaw
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Arctic Fox
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // A Yeti So Shy
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Bearserker
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::DrawAtlas { count: 2, who: Who::Controller }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Chart
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Dust Devil
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Flametongue Newt
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Frost Breath
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Full-tilt Goliaths
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Gnarled Laborers
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DealDamage { amount: 1, target: OpTarget::ChosenUnit }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Hailstriker
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Hibernal Legion
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Highgate Guide
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Humming Hummocks
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Jormungand
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Jussi Puffins
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DestroySite { at: OpLoc::ChosenSq }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // King Krakalak
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Landslide
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Man-made Ice Age
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Myrmidons
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Nanurluk
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // None Survive the Sun
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Permafrost
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Reed Cord Measurer
-    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::DrawSpellbook { count: 2, who: Who::Controller }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Research
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Runeling
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Sissi Marksmen
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Slag Slug
-    CardIr { target: TargetSpec::Slide, on_cast: &[EffectOp::DrawSpellbook { count: 1, who: Who::Controller }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Slide
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: false }, // Stomping Mammoth
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sunspear Tribe
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Swealand Longship
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Terraform
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Tusslin' Trolls
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // When the Peaks Fell
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Krampus Crew
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Loot Goblin
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Pirates
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Seeker
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Sindbad
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Treasure Map
+    CardIr::EMPTY, // Flat Realm Society
+    CardIr::EMPTY, // Spike Trap
+    CardIr::EMPTY, // Volcanic Eruption
+    CardIr::EMPTY, // Icicle Dome
+    CardIr::EMPTY, // Springstem Meadow
+    CardIr::EMPTY, // Deep Snow
+    CardIr::EMPTY, // Combusting Busts
+    CardIr::EMPTY, // Sulfur Vents
+    CardIr::EMPTY, // Avalanche
+    CardIr::EMPTY, // Supervolcano
+    CardIr::EMPTY, // Trapper's Rest
+    CardIr::EMPTY, // Bouldermaw
+    CardIr::EMPTY, // Rite of Eruption
+    CardIr::EMPTY, // Stiff-pitch Witch
+    CardIr::EMPTY, // Emberleaf Dryad
+    CardIr::EMPTY, // Polar Shift
+    CardIr { target: TargetSpec::AlliedSite, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Ash of Effort
+    CardIr::EMPTY, // Ancient Thaw
+    CardIr::EMPTY, // Arctic Fox
+    CardIr::EMPTY, // A Yeti So Shy
+    CardIr::EMPTY, // Bearserker
+    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::DrawAtlas { count: 2, who: Who::Controller }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Chart
+    CardIr::EMPTY, // Dust Devil
+    CardIr::EMPTY, // Flametongue Newt
+    CardIr::EMPTY, // Frost Breath
+    CardIr::EMPTY, // Full-tilt Goliaths
+    CardIr::EMPTY, // Gnarled Laborers
+    CardIr::EMPTY, // Hailstriker
+    CardIr::EMPTY, // Hibernal Legion
+    CardIr::EMPTY, // Highgate Guide
+    CardIr::EMPTY, // Humming Hummocks
+    CardIr::EMPTY, // Jormungand
+    CardIr::EMPTY, // Jussi Puffins
+    CardIr::EMPTY, // King Krakalak
+    CardIr::EMPTY, // Landslide
+    CardIr::EMPTY, // Man-made Ice Age
+    CardIr::EMPTY, // Myrmidons
+    CardIr::EMPTY, // Nanurluk
+    CardIr::EMPTY, // None Survive the Sun
+    CardIr::EMPTY, // Permafrost
+    CardIr::EMPTY, // Reed Cord Measurer
+    CardIr { target: TargetSpec::None, on_cast: &[EffectOp::DrawSpellbook { count: 2, who: Who::Controller }], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Research
+    CardIr::EMPTY, // Runeling
+    CardIr::EMPTY, // Sissi Marksmen
+    CardIr::EMPTY, // Slag Slug
+    CardIr { target: TargetSpec::Slide, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Slide
+    CardIr::EMPTY, // Stomping Mammoth
+    CardIr::EMPTY, // Sunspear Tribe
+    CardIr::EMPTY, // Swealand Longship
+    CardIr::EMPTY, // Terraform
+    CardIr::EMPTY, // Tusslin' Trolls
+    CardIr::EMPTY, // When the Peaks Fell
+    CardIr::EMPTY, // Krampus Crew
+    CardIr::EMPTY, // Loot Goblin
+    CardIr::EMPTY, // Pirates
+    CardIr::EMPTY, // Seeker
+    CardIr::EMPTY, // Sindbad
+    CardIr::EMPTY, // Treasure Map
     CardIr::EMPTY, // Foot Soldier
     CardIr::EMPTY, // Spirit
-    CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0, is_tier2: true }, // Treasure
+    CardIr::EMPTY, // Treasure
 ];
 pub(crate) fn is_combat_spell(card: CardId) -> bool { crate::combat::magic::window(card).is_some() }
 
@@ -1249,107 +1249,6 @@ pub(crate) fn cast_rule(card: CardId) -> Option<CastRule> {
 
 pub fn native_group_cast(card: CardId) -> Option<crate::effects::NativeCast> {
     card.area_damage().map(|_| crate::effects::NativeCast::AreaDamage)
-}
-
-pub(crate) fn declared_target(card: CardId) -> Option<TargetSpec> {
-    Some(match card.0 {
-        9 => TargetSpec::None, // Accusation
-        34 => TargetSpec::NearbySite, // Apply Alkahest
-        58 => TargetSpec::None, // Attack by Night
-        79 => TargetSpec::WaterSite, // Baptize
-        91 => TargetSpec::EnemyMinion, // Betrayal
-        92 => TargetSpec::NearbyEvilMinion, // Bind Evil
-        97 => TargetSpec::None, // Black Mass
-        103 => TargetSpec::None, // Blasphemy
-        105 => TargetSpec::AllyUnit, // Blaze
-        106 => TargetSpec::None, // Blaze of Glory
-        108 => TargetSpec::Bless, // Bless
-        112 => TargetSpec::None, // Blink
-        121 => TargetSpec::Boil, // Boil
-        124 => TargetSpec::SacrificeUndead, // Bone Spear
-        149 => TargetSpec::AdjacentMinion, // Buried Alive
-        163 => TargetSpec::CastIntoExile, // Cast into Exile
-        172 => TargetSpec::NearbyUnit, // Chain Lightning
-        174 => TargetSpec::AnyMinion, // Chaos Twister
-        177 => TargetSpec::AllyUnit, // Charge
-        196 => TargetSpec::AllyUnit, // Consecrate
-        209 => TargetSpec::AnySite, // Craterize
-        213 => TargetSpec::None, // Critical Strike
-        236 => TargetSpec::None, // Deathwish
-        240 => TargetSpec::MortalMinion, // Degradation
-        245 => TargetSpec::EvilAllyUnit, // Desecrate
-        251 => TargetSpec::None, // Dhol Chants
-        255 => TargetSpec::NearbyMinion, // Disintegrate
-        257 => TargetSpec::Displace, // Displace
-        276 => TargetSpec::None, // Dream-Quest
-        277 => TargetSpec::WaterSite, // Dredge
-        284 => TargetSpec::Duel, // Duel
-        311 => TargetSpec::LandSite, // Exhume
-        312 => TargetSpec::LocationWithinTwoSteps, // Exorcism
-        313 => TargetSpec::Extinguish, // Extinguish
-        314 => TargetSpec::AllyMinion, // Fade
-        323 => TargetSpec::WoundedMinion, // Fatality
-        324 => TargetSpec::None, // Feast for Crows
-        325 => TargetSpec::AllyMinion, // Feign Death
-        336 => TargetSpec::FireHarpoons, // Fire Harpoons!
-        364 => TargetSpec::AlliedSite, // Four Fat Frogs
-        369 => TargetSpec::NearbyMinion, // Freeze
-        382 => TargetSpec::Site, // Geyser
-        390 => TargetSpec::AllyMinion, // Gift of the Frog
-        391 => TargetSpec::AllyMinion, // Gift of the Raven
-        392 => TargetSpec::AllyMinion, // Gift of the Serpent
-        393 => TargetSpec::AllyMinion, // Gift of the Wolf
-        394 => TargetSpec::AllyUnit, // Gigantism
-        413 => TargetSpec::AllyUnit, // Grapple Shot
-        421 => TargetSpec::NearbyMinion, // Grievous Insult
-        441 => TargetSpec::AlliedSite, // Harvest Festival
-        474 => TargetSpec::None, // Howl from Beyond
-        490 => TargetSpec::Incinerate, // Incinerate
-        492 => TargetSpec::EnemyMinion, // Infiltrate
-        497 => TargetSpec::IntoTheAbyss, // Into the Abyss
-        500 => TargetSpec::AllyUnit, // Invigorate
-        523 => TargetSpec::MinionAtCaster, // Kiss of Death
-        524 => TargetSpec::AnyAvatar, // Kiss of Judas
-        538 => TargetSpec::NearbyMinion, // Lash
-        566 => TargetSpec::AllyUnit, // Mad Dash
-        580 => TargetSpec::None, // Marine Voyage
-        599 => TargetSpec::None, // Meteor Shower
-        603 => TargetSpec::None, // Minecart Madness
-        617 => TargetSpec::NearbyMinion, // Monstermorphosis
-        624 => TargetSpec::LocationWithinTwoSteps, // Mortality
-        642 => TargetSpec::None, // Necronomiconcert
-        643 => TargetSpec::NearbyAlliedUndead, // Necropotence
-        662 => TargetSpec::None, // Onslaught
-        691 => TargetSpec::None, // Pendragon Legacy
-        712 => TargetSpec::None, // Plague of Frogs
-        727 => TargetSpec::AllyMinion, // Power of Flight
-        728 => TargetSpec::None, // Powerwish
-        750 => TargetSpec::AllyUnit, // Raze
-        767 => TargetSpec::CemeteryMinion, // Rescue
-        779 => TargetSpec::WaterSite, // Riptide
-        805 => TargetSpec::OtherMinion { excluded: crate::generated_rule_permissions::targeted::Victims::Demons.mask() }, // Satanic Panic
-        812 => TargetSpec::None, // Scorched Earth
-        821 => TargetSpec::PlayerAvatar, // Searing Truth
-        839 => TargetSpec::None, // Shapeshift
-        844 => TargetSpec::None, // Shield Wall
-        891 => TargetSpec::Sleep, // Sleep
-        913 => TargetSpec::AllyUnit, // Spin Attack
-        928 => TargetSpec::SiteWithinTwoSteps, // Stone Rain
-        941 => TargetSpec::Swap, // Swap
-        946 => TargetSpec::None, // Symmetric Suffering
-        953 => TargetSpec::Telekinesis, // Telekinesis
-        954 => TargetSpec::Teleport, // Teleport
-        1006 => TargetSpec::TrialByWater, // Trial by Water
-        1014 => TargetSpec::Opponent, // Twist of Fate
-        1016 => TargetSpec::EnemyUnit, // Undead Ambush
-        1023 => TargetSpec::LocationWithinTwoSteps, // Unravel
-        1026 => TargetSpec::NearbySite, // Upwelling
-        1062 => TargetSpec::None, // Waypoint Portal
-        1111 => TargetSpec::AllyUnit, // Ground Slam
-        1115 => TargetSpec::NearbyArtifactOrDisabledMinion, // Shatter
-        1141 => TargetSpec::AlliedSite, // Ash of Effort
-        _ => return None,
-    })
 }
 
 pub(crate) type SpellHandler<const TRACE: bool, R> = fn(&mut crate::state::GameState, crate::effects::EffectCtx, crate::state::PlayerId, bool, &R, &mut Vec<crate::effects::TraceHit>) -> bool;

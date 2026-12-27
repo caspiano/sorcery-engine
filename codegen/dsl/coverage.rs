@@ -40,7 +40,6 @@ pub(crate) fn verify_direct_operations(pilot: &str) {
         if direct.iter().any(|row| row[0] == card.name) {
             // The direct projection must not rely on a secondary hook summary.
             card.properties = &[];
-            card.compact = Default::default();
         }
     }
     cards.reverse();

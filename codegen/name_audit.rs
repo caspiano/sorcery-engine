@@ -43,7 +43,7 @@ fn audit_printing_names() {
                 || AVATAR_RULES.iter().any(|(name, ..)| *name == original),
         );
         check(
-            "coarse target",
+            "cast target",
             domain != target(card),
             false,
         );
@@ -69,27 +69,22 @@ fn audit_printing_names() {
     }
 }
 
-// Change the rule while keeping the name and legacy classification fixed.
-// A rename-only test would miss a default applied to every allied selector.
 #[test]
-fn coarse_targets_follow_the_action_and_respect_imported_inputs() {
+fn cast_targets_follow_the_action_and_respect_imported_inputs() {
     use crate::dsl::book;
     let mut source = crate::catalogue()
         .into_iter()
         .find(|c| c.name == book::Gigantism::NAME)
         .unwrap();
     for (line, expected) in [
-        (book::Gigantism::TEXT, Target::Unit),
-        (book::GiftOfTheWolf::TEXT, Target::None),
-        (book::Riptide::TEXT, Target::Site),
-        (book::HarvestFestival::TEXT, Target::Site),
-        (book::AshOfEffort::TEXT, Target::None),
-        (book::DreamQuest::TEXT, Target::Unit),
-        (book::LeapAttack::TEXT, Target::Unit),
-        (book::TacticalMove::TEXT, Target::None),
-        (book::Scatter::TEXT, Target::Square),
-        (book::MeteorShower::TEXT, Target::Site),
-        (book::Telekinesis::TEXT, Target::Artifact),
+        (book::Gigantism::TEXT, Target::AllyUnit),
+        (book::GiftOfTheWolf::TEXT, Target::AllyMinion),
+        (book::Riptide::TEXT, Target::WaterSite),
+        (book::HarvestFestival::TEXT, Target::AlliedSite),
+        (book::AshOfEffort::TEXT, Target::AlliedSite),
+        (book::DreamQuest::TEXT, Target::None),
+        (book::MeteorShower::TEXT, Target::None),
+        (book::Telekinesis::TEXT, Target::Telekinesis),
     ] {
         source.text = line.into();
         assert_eq!(target(&source), expected, "{line}");
@@ -97,6 +92,5 @@ fn coarse_targets_follow_the_action_and_respect_imported_inputs() {
     source.script = serde_json::json!({"targets": [{"what": "enemyUnit"}]});
     assert_eq!(target(&source), Target::EnemyUnit);
     source.script = Value::Null;
-    source.compact = crate::compact::Legacy::None;
-    assert_eq!(target(&source), Target::None);
+    assert_eq!(target(&source), Target::Telekinesis);
 }

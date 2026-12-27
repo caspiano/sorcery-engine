@@ -16,7 +16,6 @@ mod audit;
 mod domain;
 mod dsl;
 mod catalog;
-mod compact;
 mod declarations;
 mod effects;
 mod operand;
@@ -53,8 +52,6 @@ struct Card {
     script: Value,
     #[serde(skip)]
     properties: &'static [dsl::traits::Property],
-    #[serde(skip)]
-    compact: compact::Legacy,
 }
 impl Card {
     fn subtype(&self, s: &str) -> bool {
@@ -1206,7 +1203,7 @@ mod tests {
         for (name, op) in [("Bearserker","TransformMortalOrBearFromHand"),("Arctic Fox","BanishFromCemeteryForStealthAndDisableImmunity")] {
             assert!(permissions.contains(&format!("{} => Some(SpecialAction::{op}",ids[name])));
         }
-        let (result, owners) = effects::generate(&cards, &ids);
+        let (result, owners, evidence) = effects::emit_with_evidence(&cards, &ids, &catalog::bind_cards(&cards));
         for owner in owners {
             assert_eq!(owner.id, ids[owner.card()]);
         }
@@ -1216,7 +1213,7 @@ mod tests {
             let genesis = routes::genesis(card);
             if let Some(rule) = cast {
                 counts.0 += 1;
-                assert!(result.contains(&format!("{id} => TargetSpec::{:?}, // {}\n", rule.target(), card.name)));
+                assert_eq!(evidence[id].domain, format!("{:?}", rule.target()), "{}", card.name);
             }
             counts.1 += usize::from(genesis.is_some());
             for path in cast.map(routes::CastRoute::handler).into_iter().chain(genesis) {

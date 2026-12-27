@@ -438,10 +438,12 @@ impl PreparedMagic {
         match self.resolution {
             Resolution::Displace { target: DisplaceTarget::Minion { unit_id, .. }, .. } => Some(unit_id),
             Resolution::Displace { .. } | Resolution::Swap { .. } => None,
-            _ => match CARD_IR[self.ctx.source_card.0 as usize].target {
+            _ => match crate::catalog::magic::target_spec(self.ctx.source_card) {
                 TargetSpec::Unit | TargetSpec::EnemyUnit | TargetSpec::AllyUnit
                 | TargetSpec::EvilMinion | TargetSpec::UnitInRegion | TargetSpec::NearbyUnit
-                | TargetSpec::NearbyMinion | TargetSpec::Smite | TargetSpec::MinionOrArtifact => {
+                | TargetSpec::NearbyMinion | TargetSpec::Smite | TargetSpec::MinionOrArtifact
+                | TargetSpec::EvilAllyUnit | TargetSpec::Teleport | TargetSpec::TrialByWater
+                | TargetSpec::Duel => {
                     self.ctx.target_unit
                 }
                 _ => None,

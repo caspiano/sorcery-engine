@@ -25,8 +25,7 @@ use crate::summon;
 
 /// Effective targeting specification for Magic spells.
 pub(crate) fn target_spec(card: CardId) -> TargetSpec {
-    crate::generated_effects::declared_target(card)
-        .or_else(|| crate::catalog::spell_sequences::target_spec(card))
+    crate::catalog::spell_sequences::target_spec(card)
         .unwrap_or(CARD_IR[card.0 as usize].target)
 }
 
