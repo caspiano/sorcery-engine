@@ -5,7 +5,9 @@
 //! Use [session::GameConfig::deal] for trusted local play and [simulation]
 //! for policy experiments with full information.
 //!
-//! Low-level play requires an explicit registry or an explicit choice to omit hooks.
+//! [prelude] imports the usual local game types. [game] owns trusted play.
+//! Low-level [engine] and [actions] functions require a registry or explicitly
+//! omit hooks. The optional `analysis` API reads compiler reports.
 //!
 //! [ecs] exposes privileged storage, queries and replay machinery.
 //! Generated tables and numeric card IDs depend on the exact build.
@@ -20,7 +22,7 @@ mod artifact_life;
 mod aura_expiry;
 pub mod cards;
 mod casting;
-/// Advanced native rule helpers. Ordinary play uses trusted game methods.
+/// Advanced native rule helpers. Ordinary play uses [game].
 pub mod catalog;
 mod cemetery;
 mod collection;
@@ -85,6 +87,24 @@ pub mod game;
 
 #[cfg(feature = "analysis")]
 pub mod analysis;
+
+/// Private match recovery and diagnostic snapshots. Requires `ecs-replay`.
+#[cfg(feature = "ecs-replay")]
+pub mod replay {
+    pub use crate::ecs::{random_tape, snapshot};
+    pub use crate::session::{Replay, ReplayError};
+}
+
+/// Common imports for a trusted game. Hosted request and reply types live in [crate::session].
+pub mod prelude {
+    pub use crate::cards::{CardId, CardMark, card_by_name};
+    pub use crate::simulation::{GameLimits, Simulation};
+    pub use crate::game::{
+        Action, ActionError, DeckChoice, DeckSpec, GameConfig, GameFormat, GameState,
+        LocalDecision, Phase, PlayerId, SetupError, StaticScriptRegistry,
+    };
+    pub use crate::grid::{Loc, Region};
+}
 
 static RULES: std::sync::LazyLock<StaticScriptRegistry> =
     std::sync::LazyLock::new(StaticScriptRegistry::build);
@@ -166,3 +186,7 @@ mod tests {
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 mod readme {}
+
+#[cfg(doctest)]
+#[doc = include_str!("../docs/integration.md")]
+mod integration_guide {}

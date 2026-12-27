@@ -29,9 +29,10 @@ and determines who acts next.
 | --- | --- | --- |
 | Card names and quantities | [`deck::validate_entries`](docs/integration.md#deck-registration) | Structured violations without expanding stacks |
 | Two decks and remote players | [`session::Session`](docs/integration.md#hosting-a-match) | Viewer-specific decisions and checked replies |
-| A trusted local game | [`GameConfig::deal`](docs/integration.md#trusted-play) | A `GameState` with `actions` and `apply` |
-| A pair of automated policies | [`simulation::run`](docs/integration.md#policy-simulations) | A result, stop reason and optional transition callbacks |
+| A trusted local game | [`GameConfig::deal`](docs/integration.md#trusted-play) | A `GameState` with `pending_decisions`, `actions` and `apply` |
+| A pair of automated policies | [`simulation::Simulation`](docs/integration.md#policy-simulations) | A result, stop reason and optional transition callbacks |
 | A card database or rules explorer | [`cards::card_by_name` and `reveal`](docs/integration.md#inspect-a-reveal-rule) | Typed queries for supported card abilities |
+| A compiler report | [`analysis::Analysis`](docs/integration.md#semantic-queries) | Rule dependencies and change impact with the `analysis` feature |
 | A saved match or a disputed play | [`Replay::restore` and telemetry](docs/integration.md#recovery-and-diagnostics) | Private recovery or a detailed record of resolution |
 
 The crate includes **1,186 catalogue identities** and runs locally with no

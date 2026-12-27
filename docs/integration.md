@@ -231,7 +231,7 @@ game advances when that follow-up succeeds. Persist both replies.
 
 The optional serialized decision contains `revision`, `seat`, `view` and
 `special`. Only the host retains the reply mapping. Never send the game,
-raw offers, internal errors or a replay to a client. If `is_supported()` is
+raw offers, internal errors or a replay to a client. If `has_choices()` is
 false, pause for trusted handling. A nonempty list alone cannot prove full
 coverage of a card. The standalone observation helpers have narrower contracts.
 They do not issue session requests.
@@ -293,12 +293,12 @@ is due, use `decision(viewer)` so the client also receives special choices.
 A blank visible list can still mean a stolen cast or a special choice is
 available. If all three lists are empty for a pending player, preserve the
 session and route the position to trusted review. Do not auto-pass.
-Test representative positions for every supported interaction. For trusted
-diagnostics call `session.unrepresented_actions(&decision)` before submitting.
-It checks the current revision, expands legal offers again and returns any
-actions without a reply mapping. A blind commitment covers its source's
-destinations. An empty result establishes mapping coverage only. Never send
-the result or its size to the viewer.
+Test representative positions for every supported interaction. Call
+`session.check_projection(&decision)` before submitting to detect a stale
+request, no choices or incomplete coverage. The host can inspect missing
+offers with `session.unrepresented_actions(&decision)`. A blind commitment
+covers its source's destinations. Keep diagnostics and counts private.
+Successful projection only establishes coverage of the current offers.
 
 Use `Session::from_study_state(state)` to exercise the hosted interface on a
 trusted, constructed position. This starts a new session at revision zero.
@@ -442,84 +442,65 @@ legal destinations and determines how the unit moves.
 
 ### Applying a decision
 
-Use `game.actions(player)` and `game.apply(player, action)` for trusted play.
-Both share one lazily initialised built-in registry across games. See the
-[opening example](../examples/opening.rs) for deck setup and independent opening decisions.
+Import `sorcery_engine::prelude::*` for local play or use `game` for explicit
+imports. Start with a checked deal as in the [opening example](../examples/opening.rs).
+The opening can have two pending decisions. During a controlled turn,
+`player()` identifies the chooser and `seat()` identifies whose resources
+they use. Query again after every move.
 
 ```rust
-use sorcery_engine::session::{GameState, Phase};
+use sorcery_engine::prelude::*;
 
-fn advance_after_opening(game: &mut GameState) -> Result<(), &'static str> {
-    if matches!(game.phase, Phase::Mulligan | Phase::Over) {
-        return Err("expected a turn in progress");
-    }
-    let player = game.action_player();
-    let offers = game.actions(player);
-    let action = offers.first().ok_or("no candidate action")?;
-    game.apply(player, *action)
+fn step(game: &mut GameState) -> Result<bool, ActionError> {
+    let Some(decision) = game.pending_decisions().next() else { return Ok(false) };
+    let player = decision.player();
+    let Some(action) = decision.actions().first().copied() else { return Ok(false) };
+    game.apply(player, action)?;
+    Ok(true)
 }
 ```
 
-This example chooses the first candidate. Trusted callers own rollback on
-error. A session applies to a private copy before publishing the new state.
-The low-level `create_game*` constructors assume valid inputs.
-`DeckSpec::validate_setup` alone does not check the avatar type or first seat.
+`actions` and `apply` share the built-in registry. For a custom registry,
+pair `actions_with(player, rules)` with `apply_with(player, action, rules)`.
+Reuse a vector with `actions_into` or `actions_into_with`. To collect hook hits
+call `apply_traced(player, action, rules, &mut trace)` and clear the trace
+between moves. Only use the low-level `*_without_hooks` functions in
+fixtures that deliberately omit scripts.
 
-For reusable action buffers, custom hooks or traces, pass an explicit
-`StaticScriptRegistry` to the corresponding `_with` functions.
-For simulations that deliberately omit registered hooks, pair
-`actions::expand_actions_without_hooks` (or `expand_actions_into_without_hooks`)
-with `engine::apply_action_without_hooks`. The older names `expand_actions`,
-`expand_actions_into` and `apply_action` remain aliases with the same behaviour.
+Match `ActionError` variants to handle refusals. Log the diagnostic privately.
+A rejected local action can mutate the position. Discard the failed branch
+or use `Session` for transactional submission.
+
+For an external catalogue index, use `CardId::try_from(index)` with a
+`usize` or `u16`. Check an existing ID with `try_def()`. Use
+`CardMark::try_from(*b"A1")` for a printed coordinate and
+`card.with_mark(mark)` to check the card accepts that mark.
 
 ## Policy simulations
 
-Start with a freshly dealt game in `Phase::Mulligan`. The runner expects
-this phase and internally checks the limits with `expect`. Validate external
-inputs first. Reuse a `StaticScriptRegistry::build()` across a batch.
-
-| Callback | What to implement |
-| --- | --- |
-| `opening` | Select an opening action for each seat. |
-| `choose` | Return an action for the current player. Fill the supplied action buffer if your policy needs offers. The runner clears it before the call. |
-| `observer` | With tracking enabled, record the acting player, action, before and after states, hook hits and any offers supplied by the policy. |
-
-The [match runner](../src/simulation.rs) dispatches both seats through these
-callbacks. Use the player argument to select a policy. Call
-`simulation::run::<true, _>` for tracking or `simulation::run::<false, _>`
-to skip observation. The callbacks have access to hidden state.
-Validate limits with `GameLimits::validate` before running. The format must
-match the deal and the cap must fit u16. Both opening actions reach the
-observer and consume none of the cap. Offer slices may be empty.
-Use a seat-specific observation for an untrusted policy. An action cap or
-draw-pass cutoff is a simulation limit, separate from a rules-defined draw.
-
-Here is a minimal harness for testing the runner. It keeps both hands and
-selects the first candidate at each step. Replace that selection with your
-policy. The explicit registry ensures that enumeration and resolution use
-the same hooks.
+The [match runner](../src/simulation.rs) takes a fresh deal. It returns
+`SimulationError` for an invalid opening, format or action budget.
+Without explicit limits the runner uses the deal's format and a cap of
+65,535 actions. A bare count such as `.limits(256usize)` selects Constructed.
+For Limited, pass `GameLimits` with the deal's format, action cap and idle rounds.
+Select a custom registry before installing the policy. Both seats keep
+by default. The optional observer enables tracing. All callbacks have
+access to private information.
 
 ```rust
-use sorcery_engine::{StaticScriptRegistry, actions::expand_actions_into_with,
-    session::{Action, GameState, Phase}, simulation::{self, GameLimits, GameOutcome}};
+use sorcery_engine::{prelude::*, simulation::{GameOutcome, SimulationError}};
 
-fn trial(game: GameState, rules: &StaticScriptRegistry) -> Result<GameOutcome, &'static str> {
-    if game.phase != Phase::Mulligan {
-        return Err("expected a fresh deal");
-    }
-    let limits = GameLimits { format: game.format, action_cap: 256, draw_pass_rounds: 8 };
-    limits.validate(&game)?;
-    Ok(simulation::run::<true, _>(
-        game, limits, rules,
-        |_, _| Action::KeepHand,
-        |_, state, player, offers, _, _| {
-            expand_actions_into_with(state, player, rules, offers);
-            *offers.first().expect("test policy requires a candidate")
-        },
-        |_, player, action, _, hits, _| {
-            println!("seat {player} chose {action:?}, {} hooks fired", hits.len());
-        },
-    ))
+fn trial(game: GameState, rules: &StaticScriptRegistry) -> Result<GameOutcome, SimulationError> {
+    Simulation::new()
+        .registry(rules)
+        .limits(256usize)
+        .opening(|_| Action::KeepHand)
+        .policy(|mut turn| turn.legal_actions()[0])
+        .observer(|event| {
+            println!("player {} chose {:?}, {} hooks fired",
+                event.player, event.action, event.trace.len());
+        })
+        .run(game)
 }
 ```
 
@@ -538,9 +519,36 @@ branches. Continue with the local action loop. The match runner requires
 a fresh opening. A search policy that can inspect the entire state can see
 future draws, so use seat projections when measuring player-visible play.
 
+## Semantic queries
+
+Generate a report from the same engine revision as your application.
+
+```sh
+cargo run --locked --example codegen -- --analysis > analysis.json
+```
+
+Enable the `analysis` feature to query this file without embedding it in
+each game. `card` takes an exact catalogue name. `occurrence` takes an
+instruction ID. `impact` accepts either and returns the compiler's dependency
+summary. Use `readers`, `writers`, `invalidated_by`, `emitters` and `listeners`
+to search by resource or event. These are static dependencies. Use a
+game trace to see which hooks actually ran.
+
+```rust
+# #[cfg(feature = "analysis")]
+fn inspect(bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    let report = sorcery_engine::analysis::Analysis::from_slice(bytes)?;
+    for (id, _) in report.card("Riptide") {
+        println!("{id} {:?}", report.impact(id));
+    }
+    Ok(())
+}
+```
+
 ## Recovery and diagnostics
 
-With `ecs-replay`, start with `Session::recording(config, build)`, persist
+With `ecs-replay`, the `replay` module groups recovery logs, snapshots and
+random tapes. Start with `Session::recording(config, build)`, persist
 `session.replay()` privately and use `Replay::restore` with the same independently
 pinned build ID covering source, registry and catalogue. Schema 1 records the
 deal and ordered accepted list indices. Choice ordering is build-specific.
@@ -556,6 +564,7 @@ as an owned `Replay` from authenticated storage.
 ```rust
 use sorcery_engine::session::*;
 
+# #[cfg(feature = "ecs-replay")]
 fn recover(log: Replay, pinned_build: &str) -> Result<Session, ReplayError> {
     let restored = log.restore(pinned_build)?;
     for viewer in restored.pending_players() {
