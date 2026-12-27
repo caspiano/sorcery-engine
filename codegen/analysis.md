@@ -3,6 +3,11 @@
 Run these read-only queries from the engine checkout. They use the canonical catalogue and require no application checkout.
 
 ```sh
+cargo run --locked --example codegen -- --explain 'Riptide'
+cargo run --locked --example codegen -- --explain 'DreamQuest#StartOfTurn/1'
+cargo run --locked --example codegen -- --inventory > /tmp/card-inventory.json
+cargo run --locked --example codegen -- --audit-bindings
+cargo run --locked --example codegen -- --audit-custom
 cargo run --locked --example codegen -- --impact 'Dodge Roll'
 cargo run --locked --example codegen -- --impact 'Permafrost#Static/0'
 cargo run --locked --example codegen -- --analysis > /tmp/effects-before.json
@@ -11,6 +16,17 @@ cargo run --locked --example codegen -- --analysis-diff /tmp/effects-before.json
 ```
 
 ## Reading the result
+
+Use the printed name or its Rust symbol for `--explain` and `--impact`. Append `#Hook/ordinal` to select one occurrence. An unknown key lists the valid choices. The [walkthrough](../spec/card-dsl-dx.md) covers twelve examples.
+
+- `--explain` gives the checked text, the source file, symbol, local tags, shared owner, keywords and properties. Look at `declaration.text_derived_keys` for rules inferred by the text grammar. For example, Duplicator's site action comes from its printed line.
+- Each instruction gives the checkpoint, binding, consumer, family, operand, projector, regression references, possible effects and ordered terms. For supported continuations `plan.flow` distinguishes a target from a later choice. Read `paths` for cancellation, continuation and completion conditions. These describe current engine paths. They do not settle a disputed ruling.
+- `executions` groups known shared dispatches. Its absence does not imply an inert ability. A scoped explanation keeps the whole relevant group. Both of Apprentice Wizard's Genesis keys lead to the same draw. Blaze's key list records evidence order. In play the trail is recorded before the fire resolves.
+- `--inventory` returns a JSON object keyed by printing. `declarations` describes the registrations and their types. `instructions` describes occurrences. A declaration may cover several occurrences. A vanilla printing has no instructions. Its characteristic record remains available to `--impact`.
+- `--audit-bindings` gives the projector, route, clause count and number of distinct consumers for each binding group as TSV.
+- `--audit-custom` checks ownership, reasons, consumers, coverage and scenarios for explicit custom handlers. It currently covers four guarded permissions and Druid's companion rules. See the [hardcode audit](../spec/hardcode-audit.md) for single-use operations and other identity dependencies outside that set.
+
+The versioned `--analysis` output omits reviewer metadata. The present migration preserves its bytes. See [review snapshots](../spec/audit/explanations.json) for Bedrock, Dream-Quest and Riptide.
 
 A key identifies one occurrence by printing, hook and ordinal. An occurrence describes a clause. Several clauses may share one execution. Never use the number of occurrences to infer how many times an effect executes.
 
