@@ -6,8 +6,8 @@ pub(super) fn printed_redirection(card: CardId) -> Option<Rule> {
     match card.0 {
         145 => Some(Rule::required(Avatar, Nearby)), // Bruin
         402 => Some(Rule::required(Ally, Anywhere)), // Goat for Azazel
-        867 => Some(Rule::required(Ally, Adjacent).draw_on_death()), // Sir Gawain
         789 => Some(Rule::optional(AvatarOrRoyalty, Nearby)), // Royal Bodyguard
+        867 => Some(Rule::required(Ally, Adjacent).draw_on_death()), // Sir Gawain
         _ => None,
     }
 }

@@ -271,9 +271,6 @@ macro_rules! each {
 }
 pub(crate) use each;
 
-#[path = "legacy_order.rs"]
-pub(crate) mod legacy_order;
-
 // A tag must be registered exactly once, even when several cards use it.
 #[derive(Clone, Copy)]
 pub(crate) struct Tag {
@@ -336,32 +333,27 @@ macro_rules! register {
             #[allow(unused_imports)]
             use $crate::dsl::printed::$default as default_selector;
             let mut tables: Tables<$(Option<[$ty; SIZES.$tag]>),+> = Tables { $($tag: None),+ };
-            let mut ranks = Tables { $($tag: [0usize; SIZES.$tag]),+ };
             let mut next = Counts { $($tag: 0),+ };
             macro_rules! append {
-                ($field:ident, $symbol:ident, $value:expr) => {{
+                ($field:ident, $value:expr) => {{
                     // Inline const supports non-Copy operands. Every slot is filled below.
                     if tables.$field.is_none() {
                         tables.$field = Some([const { $value }; SIZES.$field]);
                     }
                     let values = tables.$field.as_mut().unwrap();
                     values[next.$field] = $value;
-                    let rank = $crate::dsl::cards::legacy_order::rank(
-                        $crate::dsl::cards::legacy_order::order!($field), stringify!($symbol)
-                    );
-                    $crate::dsl::cards::legacy_order::insert(values, &mut ranks.$field, next.$field, rank);
                     next.$field += 1;
                 }};
             }
             macro_rules! visit {
                 $(
-                    ($tag, $symbol:ident, $value:tt) => { append!($tag, $symbol, $value); };
-                    $(($alias, $symbol:ident, $value:tt) => { append!($tag, $symbol, $value); };)*
+                    ($tag, $symbol:ident, $value:tt) => { append!($tag, $value); };
+                    $(($alias, $symbol:ident, $value:tt) => { append!($tag, $value); };)*
                 )+
                 ($other:ident, $symbol:ident, $value:tt) => {};
             }
             $crate::dsl::cards::each!(visit);
-            $($($(append!($tag, Shared, $extra);)+)?)+
+            $($($(append!($tag, $extra);)+)?)+
             $(assert!(next.$tag == SIZES.$tag);)+
             Tables { $($tag: tables.$tag.unwrap()),+ }
         };

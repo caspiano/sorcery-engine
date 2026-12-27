@@ -219,11 +219,9 @@ pub struct Program { pub replay: &'static str, pub ops: &'static [Op], pub draw:
 pub static PROGRAMS: &[Program] = &[
     Program { replay: "Backstab", ops: &[CheckCastPair, ChooseContact, PushToContact, Strike(Together, DeclaredMover)], draw: 0 },
     Program { replay: "Corpse", ops: &[ChooseArea, BindSites, ChooseDeadMinion, HoldForSite, DamageSites(PrintedPower, Everyone)], draw: 0 },
-    Program { replay: "Dozmary", ops: &[ChooseHand(SubmersibleArtifact(3)), SubmergeHere], draw: 0 },
     Program { replay: "Flanking", ops: &[ChooseOrigin([1, 2]), ChooseDestination([1, 2]), SelectFits, TeleportTogether], draw: 1 },
     Program { replay: "Grasping", ops: &[FreezeBurrowed, ChooseAbove, Drag(CheckWard)], draw: 0 },
     Program { replay: "Harpyon", ops: &[ChooseAlly(With(WeakerMinion)), ChooseRelative(WeakerMinion, CheckWard), GrantFlight, Approach, FlyStep, Strike(Together, AllyActor)], draw: 0 },
-    Program { replay: "Imperial", ops: &[OfferAdjacent([Opponent, Controller]), PlayAdjacent], draw: 0 },
     Program { replay: "Joust", ops: &[ChooseAlly(With(AdjacentDisjointEnemy)), ChooseRelative(AdjacentDisjointEnemy, CheckWard), SwapSteps, FightIfBothArrived], draw: 0 },
     Program { replay: "Knighthood", ops: &[ChooseAlly(OrdinaryMortal), ChooseHand(KnightSirDame), SummonAtAlly], draw: 0 },
     Program { replay: "LeapAttack", ops: &[ChooseAlly(AnyAlly), MayStep, StepActor, SelectPortion, BindPortion, StrikeHere(Enemies)], draw: 0 },
@@ -232,8 +230,10 @@ pub static PROGRAMS: &[Program] = &[
     Program { replay: "Scatter", ops: &[FreezeObjects(Everyone), ChoosePush, PushOne], draw: 0 },
     Program { replay: "ShatterStrike", ops: &[ChooseAlly(With(AdjacentEnemy)), ChooseRelative(AdjacentEnemy, CheckWard), ChooseEquipment, BreakEquipment, Strike(Always, AllyActor)], draw: 0 },
     Program { replay: "Tactical", ops: &[ChooseWalker(Each), StartPath(NoStrikes), OfferStep(2), TakeStep, RecordArrival(NoStrikes), FinishPath(Each, NoStrikes)], draw: 0 },
-    Program { replay: "Trade", ops: &[ChooseHand(TradableArtifact), EqualRarity, Exchange], draw: 0 },
     Program { replay: "Whirling", ops: &[ChooseWalker(One), StartPath(AlongPath(Enemies)), OfferStep(2), TakeStep, RecordArrival(AlongPath(Enemies)), FinishPath(One, AlongPath(Enemies))], draw: 0 },
+    Program { replay: "Dozmary", ops: &[ChooseHand(SubmersibleArtifact(3)), SubmergeHere], draw: 0 },
+    Program { replay: "Imperial", ops: &[OfferAdjacent([Opponent, Controller]), PlayAdjacent], draw: 0 },
+    Program { replay: "Trade", ops: &[ChooseHand(TradableArtifact), EqualRarity, Exchange], draw: 0 },
 ];
 }
 
@@ -2561,21 +2561,21 @@ impl crate::cards::CardId {
         match self.0 {
             72 => Some(ProgramId(0)), // Backstab
             201 => Some(ProgramId(1)), // Corpse Explosion
-            269 => Some(ProgramId(2)), // Dozmary Pool
-            348 => Some(ProgramId(3)), // Flanking Maneuver
-            414 => Some(ProgramId(4)), // Grasping Ground
-            440 => Some(ProgramId(5)), // Harpyon Urge
-            488 => Some(ProgramId(6)), // Imperial Road
-            508 => Some(ProgramId(7)), // Joust!
-            527 => Some(ProgramId(8)), // Knighthood
-            542 => Some(ProgramId(9)), // Leap Attack
-            543 => Some(ProgramId(10)), // Led Astray
-            565 => Some(ProgramId(11)), // Lure
-            809 => Some(ProgramId(12)), // Scatter
-            840 => Some(ProgramId(13)), // Shatter Strike
-            948 => Some(ProgramId(14)), // Tactical Move
-            1002 => Some(ProgramId(15)), // Trade Encampment
-            1066 => Some(ProgramId(16)), // Whirling Blades
+            269 => Some(ProgramId(14)), // Dozmary Pool
+            348 => Some(ProgramId(2)), // Flanking Maneuver
+            414 => Some(ProgramId(3)), // Grasping Ground
+            440 => Some(ProgramId(4)), // Harpyon Urge
+            488 => Some(ProgramId(15)), // Imperial Road
+            508 => Some(ProgramId(5)), // Joust!
+            527 => Some(ProgramId(6)), // Knighthood
+            542 => Some(ProgramId(7)), // Leap Attack
+            543 => Some(ProgramId(8)), // Led Astray
+            565 => Some(ProgramId(9)), // Lure
+            809 => Some(ProgramId(10)), // Scatter
+            840 => Some(ProgramId(11)), // Shatter Strike
+            948 => Some(ProgramId(12)), // Tactical Move
+            1002 => Some(ProgramId(16)), // Trade Encampment
+            1066 => Some(ProgramId(13)), // Whirling Blades
             _ => None,
         }
     }
@@ -2584,7 +2584,6 @@ impl crate::cards::CardId {
         use crate::{aura_expiry::may_summon_from_hand, grid::Region::Surface, ongoing::{minions, units}};
         match self.0 {
             113 => Some(Behavior::CombatShield), // Blizzard
-            802 => Some(Behavior::CombatShield), // Sandstorm
             301 => Some(Behavior::EntangleTerrain), // Entangle Terrain
             320 => Some(Behavior::OnExpiry(&const
 {
@@ -2592,6 +2591,7 @@ impl crate::cards::CardId {
     Surface).then_strike_at_landing(units().other())
 })), // Falling Star
             499 => Some(Behavior::EndTurn(SummonAtEachEmptyEnemySite(named::FootSoldier), Finish)), // Invasion
+            802 => Some(Behavior::CombatShield), // Sandstorm
             989 => Some(Behavior::EndTurn(DamageRandomUnitAtopSites(3), MayStep)), // Thunderstorm
             _ => None,
         }
@@ -2601,8 +2601,8 @@ impl crate::cards::CardId {
         match self.0 {
             961 => Some(AuraEndTrigger { timing: AuraEndTiming::ControllerTurn, effect: AuraEndEffect::KillWeakest }), // The Black Plague
             969 => Some(AuraEndTrigger { timing: AuraEndTiming::ControllerTurn, effect: AuraEndEffect::KillStrongest }), // The Great Famine
-            1163 => Some(AuraEndTrigger { timing: AuraEndTiming::EveryTurn, effect: AuraEndEffect::DamageThenMove(SurfaceMinions { here: 20, elsewhere: 1 }, WestOrDispel) }), // None Survive the Sun
             1075 => Some(AuraEndTrigger { timing: AuraEndTiming::EveryTurn, effect: AuraEndEffect::DamageThenMove(UnitsHere(3), UnvisitedAdjacentOrDispel) }), // Wildfire
+            1163 => Some(AuraEndTrigger { timing: AuraEndTiming::EveryTurn, effect: AuraEndEffect::DamageThenMove(SurfaceMinions { here: 20, elsewhere: 1 }, WestOrDispel) }), // None Survive the Sun
             _ => None,
         }
     }
@@ -2611,10 +2611,10 @@ impl crate::cards::CardId {
         match self.0 {
             166 => Some(SingleSitePlacement::EliteOrUniqueSite), // Castle's Ablaze!
             436 => Some(SingleSitePlacement::OrdinaryOrExceptionalSite), // Hamlet's Ablaze!
-            1137 => Some(SingleSitePlacement::AnySite), // Rite of Eruption
             800 => Some(SingleSitePlacement::AnySite), // Salt the Earth
             905 => Some(SingleSitePlacement::EmptyVoid), // Sow the Earth
             1075 => Some(SingleSitePlacement::NearbySite), // Wildfire
+            1137 => Some(SingleSitePlacement::AnySite), // Rite of Eruption
             _ => None,
         }
     }
@@ -2623,8 +2623,8 @@ impl crate::cards::CardId {
         match self.0 {
             166 => Some(StartDestroyAura::SurfaceMinionsAndSites), // Castle's Ablaze!
             436 => Some(StartDestroyAura::SurfaceMinionsAndSites), // Hamlet's Ablaze!
-            1096 => Some(StartDestroyAura::AllAndArtifacts), // Year of the Blaze
             968 => Some(StartDestroyAura::DestroyFloodSubmerge), // The Great Drowning of Men
+            1096 => Some(StartDestroyAura::AllAndArtifacts), // Year of the Blaze
             _ => None,
         }
     }
@@ -2632,8 +2632,8 @@ impl crate::cards::CardId {
         use crate::sites::rules::AuraFieldRule;
         match self.0 {
             220 => Some(AuraFieldRule::AlliedEarthBuff), // Crusade
-            507 => Some(AuraFieldRule::AlliedFireBuff), // Jihad
             291 => Some(AuraFieldRule::AlliedEvilBuff), // Eclipse
+            507 => Some(AuraFieldRule::AlliedFireBuff), // Jihad
             936 => Some(AuraFieldRule::SummonAnyMinion), // Summoning Sphere
             _ => None,
         }
@@ -2641,23 +2641,23 @@ impl crate::cards::CardId {
     pub(crate) fn aura_field_rule(self) -> Option<crate::sites::rules::AuraFieldRule> {
         use crate::sites::rules::AuraFieldRule;
         match self.0 {
-            220 => Some(AuraFieldRule::AlliedEarthBuff), // Crusade
-            507 => Some(AuraFieldRule::AlliedFireBuff), // Jihad
-            291 => Some(AuraFieldRule::AlliedEvilBuff), // Eclipse
             1 => Some(AuraFieldRule::MidsummerFaerieMortal), // A Midsummer Night's Dream
+            220 => Some(AuraFieldRule::AlliedEarthBuff), // Crusade
+            291 => Some(AuraFieldRule::AlliedEvilBuff), // Eclipse
+            507 => Some(AuraFieldRule::AlliedFireBuff), // Jihad
             _ => None,
         }
     }
     pub(crate) fn site_static_rule(self) -> Option<crate::sites::rules::SiteStaticRule> {
         use crate::sites::rules::SiteStaticRule;
         match self.0 {
+            197 => Some(SiteStaticRule::EvilNoPowerHere), // Consecrated Ground
+            264 => Some(SiteStaticRule::CastMinionDiscountOne), // Donnybrook Inn
             781 => Some(SiteStaticRule::HalveHealing), // River of Blood
+            819 => Some(SiteStaticRule::KillBelowNearby), // Sea of Ash
+            999 => Some(SiteStaticRule::CastKnightNoThreshold), // Tournament Grounds
             1116 => Some(SiteStaticRule::EqualizeEarthFire), // Scoria
             1117 => Some(SiteStaticRule::EqualizeAirWater), // Tundra
-            197 => Some(SiteStaticRule::EvilNoPowerHere), // Consecrated Ground
-            819 => Some(SiteStaticRule::KillBelowNearby), // Sea of Ash
-            264 => Some(SiteStaticRule::CastMinionDiscountOne), // Donnybrook Inn
-            999 => Some(SiteStaticRule::CastKnightNoThreshold), // Tournament Grounds
             _ => None,
         }
     }
@@ -2682,12 +2682,12 @@ impl crate::cards::CardId {
     pub(crate) fn site_board_rule(self) -> Option<crate::sites::rules::SiteBoardRule> {
         use crate::sites::rules::SiteBoardRule;
         match self.0 {
-            898 => Some(SiteBoardRule::SilenceNearbyOtherSites), // Smokestacks of Gnaak
+            134 => Some(SiteBoardRule::SummonOnAdjacentSitePlayed(named::Skeleton)), // Boulevard of Bones
+            222 => Some(SiteBoardRule::DamageOnNearbySitePlayed), // Cursed Land
             333 => Some(SiteBoardRule::SilenceFrontSite), // Fields of Phyxis
             351 => Some(SiteBoardRule::FloodAdjacentOncePerTurn), // Floodplain
+            898 => Some(SiteBoardRule::SilenceNearbyOtherSites), // Smokestacks of Gnaak
             1046 => Some(SiteBoardRule::PunishNearbyAllyChange), // Vindictive Nation
-            222 => Some(SiteBoardRule::DamageOnNearbySitePlayed), // Cursed Land
-            134 => Some(SiteBoardRule::SummonOnAdjacentSitePlayed(named::Skeleton)), // Boulevard of Bones
             _ => None,
         }
     }
@@ -2695,10 +2695,10 @@ impl crate::cards::CardId {
         use crate::sites::rules::{SiteActivation, SiteActivationEffect};
         match self.0 {
             31 => Some(SiteActivation { requires_control: true, once_per_turn: false, mana_cost: 1, fire_threshold: 0, air_threshold: 0, effect: SiteActivationEffect::AddTemporaryAffinity }), // Annual Fair
-            1043 => Some(SiteActivation { requires_control: true, once_per_turn: false, mana_cost: 0, fire_threshold: 3, air_threshold: 0, effect: SiteActivationEffect::DestroyAndDamageNearby { damage: 3 } }), // Vesuvius
+            70 => Some(SiteActivation { requires_control: true, once_per_turn: true, mana_cost: 0, fire_threshold: 0, air_threshold: 0, effect: SiteActivationEffect::SwapWithUnoccupiedBackRowSite }), // Baba Yaga's Hut
             956 => Some(SiteActivation { requires_control: false, once_per_turn: true, mana_cost: 0, fire_threshold: 0, air_threshold: 0, effect: SiteActivationEffect::SacrificeMinionHereForMana { mana: 2 } }), // Temple of Moloch
             976 => Some(SiteActivation { requires_control: true, once_per_turn: true, mana_cost: 0, fire_threshold: 0, air_threshold: 4, effect: SiteActivationEffect::DamageEnemyHereAndHeal { damage: 3, life: 3 } }), // The Manor at Daperyll Hill
-            70 => Some(SiteActivation { requires_control: true, once_per_turn: true, mana_cost: 0, fire_threshold: 0, air_threshold: 0, effect: SiteActivationEffect::SwapWithUnoccupiedBackRowSite }), // Baba Yaga's Hut
+            1043 => Some(SiteActivation { requires_control: true, once_per_turn: false, mana_cost: 0, fire_threshold: 3, air_threshold: 0, effect: SiteActivationEffect::DestroyAndDamageNearby { damage: 3 } }), // Vesuvius
             _ => None,
         }
     }
@@ -2709,63 +2709,63 @@ impl crate::cards::CardId {
             180 => Some(SiteModifier::ThresholdBonusMana { element: Element::Air, bonus: 1, drawback: SiteDrawback::DestroyWhenDamaged }), // City of Glass
             182 => Some(SiteModifier::ThresholdBonusMana { element: Element::Earth, bonus: 1, drawback: SiteDrawback::RedirectDamageToUnit }), // City of Souls
             183 => Some(SiteModifier::ThresholdBonusMana { element: Element::Fire, bonus: 1, drawback: SiteDrawback::OpponentMayCastStealthedHere }), // City of Traitors
-            730 => Some(SiteModifier::ManaOnlyWhenEmpty), // Pristine Paradise
-            790 => Some(SiteModifier::NoPrintedMana), // Rubble
-            1064 => Some(SiteModifier::NoPrintedMana), // Wedding Hall
+            227 => Some(SiteModifier::FirstEntryStealth), // Dark Alley
             450 => Some(SiteModifier::NearbyEvilBurrowing), // Hellmouth
             483 => Some(SiteModifier::BlockNearbySubmergeToggle), // Iceberg
-            787 => Some(SiteModifier::DestroyAllOnDeath), // Roots of Yggdrasil
-            227 => Some(SiteModifier::FirstEntryStealth), // Dark Alley
             658 => Some(SiteModifier::KillEntryAndBounceAsRubble), // Old Mortimer's Den
+            730 => Some(SiteModifier::ManaOnlyWhenEmpty), // Pristine Paradise
+            787 => Some(SiteModifier::DestroyAllOnDeath), // Roots of Yggdrasil
+            790 => Some(SiteModifier::NoPrintedMana), // Rubble
+            1064 => Some(SiteModifier::NoPrintedMana), // Wedding Hall
             _ => None,
         }
     }
     pub(crate) fn site_modifier_genesis(self) -> Option<crate::sites::rules::SiteModifierGenesis> {
         use crate::sites::rules::{NearbySiteEffect, SiteModifierGenesis};
         match self.0 {
-            120 => Some(SiteModifierGenesis::GrantAtopNearbyTargetUntilNextTurn { keywords: crate::cards::Keywords::IMMOBILE }), // Bog
-            384 => Some(SiteModifierGenesis::GainMana { amount: 1 }), // Ghost Town
-            228 => Some(SiteModifierGenesis::GainManaIfUniqueControlled { amount: 1 }), // Dark Tower
-            408 => Some(SiteModifierGenesis::GainManaIfUniqueControlled { amount: 1 }), // Gothic Tower
-            552 => Some(SiteModifierGenesis::GainManaIfUniqueControlled { amount: 1 }), // Lone Tower
-            85 => Some(SiteModifierGenesis::GainManaPerNearbyEnemySite { amount: 1 }), // Beacon
-            949 => Some(SiteModifierGenesis::SummonHere { token: named::Frog, count: 3, water_threshold: 3, submerged: true }), // Tadpole Pool
             71 => Some(SiteModifierGenesis::MarkNearbyUntilNextTurn { effect: NearbySiteEffect::DisableMinionsAtop }), // Babbling Brook
-            853 => Some(SiteModifierGenesis::MarkNearbyUntilNextTurn { effect: NearbySiteEffect::SilenceMinionsAtop }), // Silent Hills
+            85 => Some(SiteModifierGenesis::GainManaPerNearbyEnemySite { amount: 1 }), // Beacon
+            120 => Some(SiteModifierGenesis::GrantAtopNearbyTargetUntilNextTurn { keywords: crate::cards::Keywords::IMMOBILE }), // Bog
+            228 => Some(SiteModifierGenesis::GainManaIfUniqueControlled { amount: 1 }), // Dark Tower
+            384 => Some(SiteModifierGenesis::GainMana { amount: 1 }), // Ghost Town
+            408 => Some(SiteModifierGenesis::GainManaIfUniqueControlled { amount: 1 }), // Gothic Tower
             541 => Some(SiteModifierGenesis::MarkNearbyUntilNextTurn { effect: NearbySiteEffect::SilenceSites }), // Leadworks
-            739 => Some(SiteModifierGenesis::MarkNearbyUntilNextTurn { effect: NearbySiteEffect::ImmobileUnits }), // Quagmire
-            1112 => Some(SiteModifierGenesis::MarkNearbyDamageBonusThisTurn { bonus: 1 }), // Smoldering Hollow
-            916 => Some(SiteModifierGenesis::AllowLowPowerCastAnySiteThisTurn { max_power: 2 }), // Spore Spouts
+            552 => Some(SiteModifierGenesis::GainManaIfUniqueControlled { amount: 1 }), // Lone Tower
             673 => Some(SiteModifierGenesis::EnterDeathsDoorAndSummonDead), // Orpheus' Crossing
+            739 => Some(SiteModifierGenesis::MarkNearbyUntilNextTurn { effect: NearbySiteEffect::ImmobileUnits }), // Quagmire
+            853 => Some(SiteModifierGenesis::MarkNearbyUntilNextTurn { effect: NearbySiteEffect::SilenceMinionsAtop }), // Silent Hills
+            916 => Some(SiteModifierGenesis::AllowLowPowerCastAnySiteThisTurn { max_power: 2 }), // Spore Spouts
+            949 => Some(SiteModifierGenesis::SummonHere { token: named::Frog, count: 3, water_threshold: 3, submerged: true }), // Tadpole Pool
+            1112 => Some(SiteModifierGenesis::MarkNearbyDamageBonusThisTurn { bonus: 1 }), // Smoldering Hollow
             _ => None,
         }
     }
     pub(crate) fn site_trigger(self) -> Option<crate::sites::rules::SiteTrigger> {
         use crate::sites::rules::SiteTrigger;
         match self.0 {
-            494 => Some(SiteTrigger::ActivateLureAdjacentMinion), // Innsmouth Dock
-            780 => Some(SiteTrigger::ActivatePushOnConnectedRivers), // River Rapids
-            1093 => Some(SiteTrigger::ActivateFlyMinionNearby), // Wuthering Heights
             55 => Some(SiteTrigger::ConnectVoidAdjacency), // Astral Alcazar
-            608 => Some(SiteTrigger::SwapCemeteries), // Mismanaged Mortuary
-            1089 => Some(SiteTrigger::ProtectCemetery { earth_threshold: 3 }), // Wormelow Tump
             274 => Some(SiteTrigger::FirstAttackUndefendable), // Dread Thicket
             298 => Some(SiteTrigger::BlockVoidEntryOnLandSpan), // Endless Fence
+            315 => Some(SiteTrigger::ActivateTapFaerieShoot { damage: 1 }), // Fae City
             417 => Some(SiteTrigger::BlockEnemyTopBorderGround), // Great Wall
             487 => Some(SiteTrigger::BlockIncomingProjectiles), // Impenetrable Copse
+            494 => Some(SiteTrigger::ActivateLureAdjacentMinion), // Innsmouth Dock
             528 => Some(SiteTrigger::BanishCemeteryReplacement { fire_threshold: 4 }), // Kor Crematory
-            629 => Some(SiteTrigger::BlockGroundEntryIfOccupied), // Mountain Pass
+            608 => Some(SiteTrigger::SwapCemeteries), // Mismanaged Mortuary
             627 => Some(SiteTrigger::DeathsDoorFleeHereWithWard { earth_threshold: 4 }), // Mount Ussar Sanctuary
-            1058 => Some(SiteTrigger::SummonOnNearbyEnemyDrown(named::Skeleton)), // Watery Grave
-            1164 => Some(SiteTrigger::Departure(Departure::ExpireDisables)), // Permafrost
-            705 => Some(SiteTrigger::Departure(Departure::TransferWard)), // Pilgrim's Shrine
-            824 => Some(SiteTrigger::ConnectBurrowedAlliedSites), // Secret Tunnel
-            1025 => Some(SiteTrigger::FreeAirborneDeparture), // Updraft Ridge
+            629 => Some(SiteTrigger::BlockGroundEntryIfOccupied), // Mountain Pass
             634 => Some(SiteTrigger::StartOfTurnRevealNearbyMinions), // Mudflow
-            315 => Some(SiteTrigger::ActivateTapFaerieShoot { damage: 1 }), // Fae City
+            705 => Some(SiteTrigger::Departure(Departure::TransferWard)), // Pilgrim's Shrine
+            780 => Some(SiteTrigger::ActivatePushOnConnectedRivers), // River Rapids
+            824 => Some(SiteTrigger::ConnectBurrowedAlliedSites), // Secret Tunnel
             847 => Some(SiteTrigger::OnSummonKillNearbyEnemyBeast { max_power: 2 }), // Shrike Orchard
             903 => Some(SiteTrigger::OnUndeadEntryPushAnotherOneStep), // Sold-out Cemetery
             1008 => Some(SiteTrigger::FirstLoneEnemyDiscardOrStrike { damage: 3 }), // Troll Bridge
+            1025 => Some(SiteTrigger::FreeAirborneDeparture), // Updraft Ridge
+            1058 => Some(SiteTrigger::SummonOnNearbyEnemyDrown(named::Skeleton)), // Watery Grave
+            1089 => Some(SiteTrigger::ProtectCemetery { earth_threshold: 3 }), // Wormelow Tump
+            1093 => Some(SiteTrigger::ActivateFlyMinionNearby), // Wuthering Heights
+            1164 => Some(SiteTrigger::Departure(Departure::ExpireDisables)), // Permafrost
             _ => None,
         }
     }
@@ -2789,15 +2789,15 @@ impl crate::cards::CardId {
     pub(crate) fn artifact_ability(self) -> Option<crate::sites::rules::ArtifactAbility> {
         use crate::sites::rules::ArtifactAbility;
         match self.0 {
-            534 => Some(ArtifactAbility::BreakOnFirstStrike { damage: 1 }), // Lance
-            502 => Some(ArtifactAbility::ImmuneToDisableAndForcedMove), // Iron Man Talus
+            0 => Some(ArtifactAbility::PickupDrawAndTeleport), // 13 Treasures of Britain
             347 => Some(ArtifactAbility::SplashPowerWeapon), // Flaming Sword
             423 => Some(ArtifactAbility::DoubleUnitStrikeDamage), // Grim Guisarme
-            1072 => Some(ArtifactAbility::NonFireSpellcaster), // Wicker Manikin
-            510 => Some(ArtifactAbility::CastOntoCarriedArtifactToBanish), // Just a Rock
-            0 => Some(ArtifactAbility::PickupDrawAndTeleport), // 13 Treasures of Britain
             455 => Some(ArtifactAbility::MirrorLifeLink), // Hemogolem
+            502 => Some(ArtifactAbility::ImmuneToDisableAndForcedMove), // Iron Man Talus
+            510 => Some(ArtifactAbility::CastOntoCarriedArtifactToBanish), // Just a Rock
+            534 => Some(ArtifactAbility::BreakOnFirstStrike { damage: 1 }), // Lance
             993 => Some(ArtifactAbility::AnimateOnOpponentTurn), // Tombstone Wardens
+            1072 => Some(ArtifactAbility::NonFireSpellcaster), // Wicker Manikin
             834 => Some(ArtifactAbility::BearerMovementBonus { bonus: 7 }),
             _ => None,
         }
@@ -2834,9 +2834,9 @@ impl crate::cards::CardId {
     pub(crate) fn entry_copy_rule(self) -> Option<crate::ecs::identity::CopySource> {
         use crate::ecs::identity::CopySource;
         match self.0 {
-            829 => Some(CopySource::NearbyMinion), // Selfsame Simulacrum
-            602 => Some(CopySource::CarriableArtifact), // Mimic
             309 => Some(CopySource::EnemyMinion), // Evil Twin
+            602 => Some(CopySource::CarriableArtifact), // Mimic
+            829 => Some(CopySource::NearbyMinion), // Selfsame Simulacrum
             _ => None,
         }
     }
@@ -2851,37 +2851,37 @@ impl crate::cards::CardId {
     pub(crate) fn minion_passive(self) -> Option<crate::sites::rules::MinionPassive> {
         use crate::sites::rules::MinionPassive;
         match self.0 {
+            96 => Some(MinionPassive::LifeCompareCastDiscount { discount: 2, more_life: true }), // Black Knight
             223 => Some(MinionPassive::MoveForwardOnly), // Dalcean Phalanx
             290 => Some(MinionPassive::FreeSidewaysMovement), // East-West Dragon
-            96 => Some(MinionPassive::LifeCompareCastDiscount { discount: 2, more_life: true }), // Black Knight
             406 => Some(MinionPassive::ImmuneToImmobilizeAndDisable), // Gossamer Ghost
             411 => Some(MinionPassive::ChargeIfDead { target: named::Squeakers }), // Grand Old Boar
-            873 => Some(MinionPassive::GenesisSummonAndBlockProjectiles), // Sir Morien
-            803 => Some(MinionPassive::CastAnySiteWithoutEnemies), // Saracen Raiders
-            804 => Some(MinionPassive::CastAnySiteWithoutEnemies), // Saracen Scout
-            1063 => Some(MinionPassive::CastAlliedSiteWithEnemy), // Weathered Trunks
-            1069 => Some(MinionPassive::LifeCompareCastDiscount { discount: 2, more_life: false }), // White Knight
-            990 => Some(MinionPassive::FloodOccupiedSite), // Tide Naiads
-            698 => Some(MinionPassive::DestroyWhenStruck), // Phantasmal Shade
-            788 => Some(MinionPassive::UntapAfterStrikingUndead), // Rowdy Boys
-            807 => Some(MinionPassive::HealNearbyAlliesSurvivingDamage), // Sawbones
-            868 => Some(MinionPassive::OpponentTurnPowerBonus { bonus: 3 }), // Sir Ironside
-            1088 => Some(MinionPassive::PowerPerDeadBeast { per_beast: 1 }), // Wolpertinger
+            484 => Some(MinionPassive::ActivateDiscardFireBlast { damage: 3 }), // Ignis Rex
+            625 => Some(MinionPassive::LoseStealthOnMove), // Moss Troll
             674 => Some(MinionPassive::FreeUnoccupiedLandMovement), // Outback Strider
-            825 => Some(MinionPassive::MoveSidewaysOnly), // Sedge Crabs
-            874 => Some(MinionPassive::FreeWaterMovement), // Sir Pelleas
-            963 => Some(MinionPassive::ImmuneToBanishDestroyModify), // The Doom of Dilmun
+            698 => Some(MinionPassive::DestroyWhenStruck), // Phantasmal Shade
+            700 => Some(MinionPassive::GainStealthOnVoidEntry), // Phase Assassin
             330 => Some(MinionPassive::SummonToAnySite), // Fey Changeling
             784 => Some(MinionPassive::SummonToAnySite), // Roaming Monster
-            1104 => Some(MinionPassive::AirborneWhileWarded), // Zeppelin of Zealots
-            929 => Some(MinionPassive::DisableAdjacentRestingMinions), // Stone-gaze Gorgons
+            788 => Some(MinionPassive::UntapAfterStrikingUndead), // Rowdy Boys
+            803 => Some(MinionPassive::CastAnySiteWithoutEnemies), // Saracen Raiders
+            804 => Some(MinionPassive::CastAnySiteWithoutEnemies), // Saracen Scout
+            807 => Some(MinionPassive::HealNearbyAlliesSurvivingDamage), // Sawbones
+            825 => Some(MinionPassive::MoveSidewaysOnly), // Sedge Crabs
+            868 => Some(MinionPassive::OpponentTurnPowerBonus { bonus: 3 }), // Sir Ironside
             871 => Some(MinionPassive::UntapOnFirstFightEachTurn), // Sir Lancelot
-            1171 => Some(MinionPassive::AttackExcessDamageToSite), // Stomping Mammoth
-            625 => Some(MinionPassive::LoseStealthOnMove), // Moss Troll
-            700 => Some(MinionPassive::GainStealthOnVoidEntry), // Phase Assassin
+            873 => Some(MinionPassive::GenesisSummonAndBlockProjectiles), // Sir Morien
+            874 => Some(MinionPassive::FreeWaterMovement), // Sir Pelleas
+            929 => Some(MinionPassive::DisableAdjacentRestingMinions), // Stone-gaze Gorgons
+            963 => Some(MinionPassive::ImmuneToBanishDestroyModify), // The Doom of Dilmun
+            990 => Some(MinionPassive::FloodOccupiedSite), // Tide Naiads
             1035 => Some(MinionPassive::KillEnemiesOnVoidEntry), // Varistus the Evictor
             1061 => Some(MinionPassive::DrawOnFirstCornerEntry), // Wayfaring Pilgrim
-            484 => Some(MinionPassive::ActivateDiscardFireBlast { damage: 3 }), // Ignis Rex
+            1063 => Some(MinionPassive::CastAlliedSiteWithEnemy), // Weathered Trunks
+            1069 => Some(MinionPassive::LifeCompareCastDiscount { discount: 2, more_life: false }), // White Knight
+            1088 => Some(MinionPassive::PowerPerDeadBeast { per_beast: 1 }), // Wolpertinger
+            1104 => Some(MinionPassive::AirborneWhileWarded), // Zeppelin of Zealots
+            1171 => Some(MinionPassive::AttackExcessDamageToSite), // Stomping Mammoth
             _ => None,
         }
     }
@@ -2892,53 +2892,53 @@ impl crate::cards::CardId {
     pub(crate) fn unit_genesis(self) -> Option<crate::summon::unit_genesis::UnitGenesis> {
         use crate::summon::unit_genesis::{UnitArea, UnitFilter, UnitGenesis};
         match self.0 {
+            219 => Some(UnitGenesis::BounceMinionsHere { filter: UnitFilter::Evil }), // Crucifix
+            808 => Some(UnitGenesis::BounceMinionsHere { filter: UnitFilter::Airborne }), // Scarecrow
+            848 => Some(UnitGenesis::TeleportAllDragonsHere), // Shrine of the Dragonlord
             45 => Some(UnitGenesis::LoseLifePerEvilMinion { include_cemetery: true, per_minion: 1 }), // Archangel Samael
             78 => Some(UnitGenesis::GainControlNearbyWardedMinions), // Bane of Aventis
             170 => Some(UnitGenesis::MillSpellbook { count: 2 }), // Cemetery Rats
-            219 => Some(UnitGenesis::BounceMinionsHere { filter: UnitFilter::Evil }), // Crucifix
             233 => Some(UnitGenesis::KillOtherMinions), // Death Dealer
             238 => Some(UnitGenesis::DrawBottomSpellbook), // Deep-Sea Mermaids
             349 => Some(UnitGenesis::DamageOtherUnits { area: UnitArea::Nearby, amount: 1 }), // Flayer
-            1150 => Some(UnitGenesis::CoverNearbySitesWithSilencingSnow), // Full-tilt Goliaths
             584 => Some(UnitGenesis::SummonTokenEachAdjacentSite { token: named::Skeleton }), // Master Necromancer
             646 => Some(UnitGenesis::WardHereSite), // Nightwatchmen
             652 => Some(UnitGenesis::SummonTokenHere { token: named::Skeleton, count: 1 }), // Novice Necromancer
-            808 => Some(UnitGenesis::BounceMinionsHere { filter: UnitFilter::Airborne }), // Scarecrow
-            848 => Some(UnitGenesis::TeleportAllDragonsHere), // Shrine of the Dragonlord
             873 => Some(UnitGenesis::SummonTokenHere { token: named::FootSoldier, count: 2 }), // Sir Morien
             895 => Some(UnitGenesis::FallAsleep), // Slumbering Giantess
             924 => Some(UnitGenesis::DamageOtherUnits { area: UnitArea::Here, amount: 1 }), // Static Servant
             1090 => Some(UnitGenesis::StrikeEachEnemyHere), // Wraetannis Titan
+            1150 => Some(UnitGenesis::CoverNearbySitesWithSilencingSnow), // Full-tilt Goliaths
             _ => None,
         }
     }
     pub(crate) fn unit_activated(self) -> Option<crate::hooks::minions::activated::UnitActivatedSpec> {
         use crate::hooks::minions::activated::{UnitActivated, UnitActivatedSpec};
         match self.0 {
+            65 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::FireSitesAreFireballsThisTurn }), // Avatar of Fire
+            345 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::TapBanishDeadFireMinionsShootProjectile }), // Flamecaller
+            1108 => Some(UnitActivatedSpec { once_per_turn: true, effect: UnitActivated::EncaseNearbyMinionInIce { mana_cost: 2, air_threshold: 2, water_threshold: 2 } }), // Frost Mage
             3 => Some(UnitActivatedSpec { once_per_turn: true, effect: UnitActivated::LureAdjacentEnemy { damage: 2, heal: 2 } }), // Abaddon Succubus
-            1114 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::BreakStealthDestroyNearby { artifacts: true, disabled_minions: true } }), // Aria Wraith
+            127 => Some(UnitActivatedSpec { once_per_turn: true, effect: UnitActivated::BanishDocumentOrCemeteryMagic }), // Book Burners
+            146 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::TapCardinalMoveAndStrikeUntapped { steps: 3 } }), // Bull Demons of Adum
+            184 => Some(UnitActivatedSpec { once_per_turn: true, effect: UnitActivated::BanishDeadMinionPeekTopSpell }), // Clairvoyant
+            206 => Some(UnitActivatedSpec { once_per_turn: true, effect: UnitActivated::PullNearbyEnemyAndTap }), // Coy Nixie
+            270 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::TapTeleportToBurrowTappedMinion }), // Draco Corvus
             377 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::BreakStealthDisableNearby { other: true } }), // Frozen Horror
             398 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::TapDragAdjacent { may_strike: true } }), // Gloam Toads
-            65 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::FireSitesAreFireballsThisTurn }), // Avatar of Fire
-            1108 => Some(UnitActivatedSpec { once_per_turn: true, effect: UnitActivated::EncaseNearbyMinionInIce { mana_cost: 2, air_threshold: 2, water_threshold: 2 } }), // Frost Mage
-            345 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::TapBanishDeadFireMinionsShootProjectile }), // Flamecaller
-            270 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::TapTeleportToBurrowTappedMinion }), // Draco Corvus
-            206 => Some(UnitActivatedSpec { once_per_turn: true, effect: UnitActivated::PullNearbyEnemyAndTap }), // Coy Nixie
-            146 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::TapCardinalMoveAndStrikeUntapped { steps: 3 } }), // Bull Demons of Adum
             574 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::PayManaDrawSpell { mana_cost: 3, count: 1 } }), // Maiden, Mother, Crone
-            1049 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::PayManaGainTempPower { mana_cost: 1, bonus: 1 } }), // Vril Revenant
-            741 => Some(UnitActivatedSpec { once_per_turn: true, effect: UnitActivated::UntapAlliedMinion }), // Queen Guinevere
-            1076 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::SacrificeUntapAdjacentEvilAlly }), // Willing Tribute
-            908 => Some(UnitActivatedSpec { once_per_turn: true, effect: UnitActivated::AcquireArtifact(named::Lance) }), // Spearmarshal
-            127 => Some(UnitActivatedSpec { once_per_turn: true, effect: UnitActivated::BanishDocumentOrCemeteryMagic }), // Book Burners
-            184 => Some(UnitActivatedSpec { once_per_turn: true, effect: UnitActivated::BanishDeadMinionPeekTopSpell }), // Clairvoyant
-            1099 => Some(UnitActivatedSpec { once_per_turn: true, effect: UnitActivated::DiscardWaterSiteUntapSelf }), // Yokai Kappas
             647 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::DiscardSpellDamageRandomOtherHere { damage: 3 } }), // Nimbus Jinn
-            1138 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::TapBanishDeadMinionDamageLocation { range: 3, damage: 2 } }), // Stiff-pitch Witch
-            1122 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::TapFacingGrid { grid: Grid(&[(-1, 1, 3), (0, 1, 2), (1, 1, 1), (-1, 0, 4)]) } }), // Southpaw Dyrodor
+            741 => Some(UnitActivatedSpec { once_per_turn: true, effect: UnitActivated::UntapAlliedMinion }), // Queen Guinevere
             879 => Some(UnitActivatedSpec { once_per_turn: true, effect: UnitActivated::TapNearbyEnemySkipUntap }), // Sir Tristan
+            908 => Some(UnitActivatedSpec { once_per_turn: true, effect: UnitActivated::AcquireArtifact(named::Lance) }), // Spearmarshal
             988 => Some(UnitActivatedSpec { once_per_turn: true, effect: UnitActivated::TeleportNearbyAndTapOthers }), // Thundering Giant
             1042 => Some(UnitActivatedSpec { once_per_turn: true, effect: UnitActivated::FlyToWoundedMinion }), // Vesper Swarm
+            1049 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::PayManaGainTempPower { mana_cost: 1, bonus: 1 } }), // Vril Revenant
+            1076 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::SacrificeUntapAdjacentEvilAlly }), // Willing Tribute
+            1099 => Some(UnitActivatedSpec { once_per_turn: true, effect: UnitActivated::DiscardWaterSiteUntapSelf }), // Yokai Kappas
+            1114 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::BreakStealthDestroyNearby { artifacts: true, disabled_minions: true } }), // Aria Wraith
+            1122 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::TapFacingGrid { grid: Grid(&[(-1, 1, 3), (0, 1, 2), (1, 1, 1), (-1, 0, 4)]) } }), // Southpaw Dyrodor
+            1138 => Some(UnitActivatedSpec { once_per_turn: false, effect: UnitActivated::TapBanishDeadMinionDamageLocation { range: 3, damage: 2 } }), // Stiff-pitch Witch
             _ => None,
         }
     }
@@ -2946,14 +2946,14 @@ impl crate::cards::CardId {
         use crate::hooks::units_artifacts::{TargetRange, UnitRuleAbility, UnitRuleAbilitySpec};
         match self.0 {
             26 => Some(UnitRuleAbilitySpec { once_per_turn: false, effect: UnitRuleAbility::TapLocationDamage { range: TargetRange::Nearby, amount: 4, exclude_self: true, token_per_death: None } }), // Ancient Dragon
-            1044 => Some(UnitRuleAbilitySpec { once_per_turn: false, effect: UnitRuleAbility::TapLocationDamage { range: TargetRange::Adjacent, amount: 2, exclude_self: false, token_per_death: None } }), // Vikings
-            600 => Some(UnitRuleAbilitySpec { once_per_turn: false, effect: UnitRuleAbility::TapLocationDamage { range: TargetRange::Steps(3), amount: 4, exclude_self: false, token_per_death: None } }), // Midland Army
-            271 => Some(UnitRuleAbilitySpec { once_per_turn: false, effect: UnitRuleAbility::TapLocationDamage { range: TargetRange::Nearby, amount: 3, exclude_self: true, token_per_death: Some(Skeleton) } }), // Draconian Bonekite
-            331 => Some(UnitRuleAbilitySpec { once_per_turn: false, effect: UnitRuleAbility::TapGainMana { amount: 2 } }), // Field Laborers
+            208 => Some(UnitRuleAbilitySpec { once_per_turn: true, effect: UnitRuleAbility::DamageAndUntapAdjacentOrdinary { amount: 1 } }), // Cranky Overseer
             252 => Some(UnitRuleAbilitySpec { once_per_turn: false, effect: UnitRuleAbility::TapSurfaceAndStrikeNearby }), // Diluvian Kraken
             261 => Some(UnitRuleAbilitySpec { once_per_turn: true, effect: UnitRuleAbility::WardAdjacentOtherMinion }), // Doctor Demetrius
-            208 => Some(UnitRuleAbilitySpec { once_per_turn: true, effect: UnitRuleAbility::DamageAndUntapAdjacentOrdinary { amount: 1 } }), // Cranky Overseer
+            271 => Some(UnitRuleAbilitySpec { once_per_turn: false, effect: UnitRuleAbility::TapLocationDamage { range: TargetRange::Nearby, amount: 3, exclude_self: true, token_per_death: Some(Skeleton) } }), // Draconian Bonekite
+            331 => Some(UnitRuleAbilitySpec { once_per_turn: false, effect: UnitRuleAbility::TapGainMana { amount: 2 } }), // Field Laborers
             405 => Some(UnitRuleAbilitySpec { once_per_turn: true, effect: UnitRuleAbility::BanishWeakMinionsAtAdjacent { max_power: 2 } }), // Golgor
+            600 => Some(UnitRuleAbilitySpec { once_per_turn: false, effect: UnitRuleAbility::TapLocationDamage { range: TargetRange::Steps(3), amount: 4, exclude_self: false, token_per_death: None } }), // Midland Army
+            1044 => Some(UnitRuleAbilitySpec { once_per_turn: false, effect: UnitRuleAbility::TapLocationDamage { range: TargetRange::Adjacent, amount: 2, exclude_self: false, token_per_death: None } }), // Vikings
             1173 => Some(UnitRuleAbilitySpec { once_per_turn: true, effect: UnitRuleAbility::MoveToAdjacentWaterSite }), // Swealand Longship
             _ => None,
         }
@@ -2969,10 +2969,11 @@ impl crate::cards::CardId {
     pub(crate) fn hook_deathrite(self) -> Option<crate::hooks::minions::deathrite::HookDeathrite> {
         use crate::hooks::minions::deathrite::HookDeathrite;
         match self.0 {
+            186 => Some(HookDeathrite::PlayTopSiteToAdjacentVoidOrRubble), // Clay Golem
             93 => Some(HookDeathrite::SummonTokenHereForOpponent { token: named::Skeleton, count: 1 }), // Bitten
             159 => Some(HookDeathrite::ProceedToEndPhase), // Candlemas Monks
-            186 => Some(HookDeathrite::PlayTopSiteToAdjacentVoidOrRubble), // Clay Golem
             217 => Some(HookDeathrite::ReturnSelfIfOtherMortal), // Crown Prince
+            454 => Some(HookDeathrite::SetPlayersMaxLifeToCurrent), // Hemogoblin
             582 => Some(HookDeathrite::WardAlliedMinion), // Martyrs of Tomorrow
             795 => Some(HookDeathrite::DamageUnitsHere { amount: 3 }), // Sacred Scarabs
             796 => Some(HookDeathrite::WardHereSite), // Sacred Stag
@@ -2980,7 +2981,6 @@ impl crate::cards::CardId {
             872 => Some(HookDeathrite::KillAdjacentEnemyMinion), // Sir Mordred
             878 => Some(HookDeathrite::ReturnSelfToHand), // Sir Tom Thumb
             977 => Some(HookDeathrite::ReturnSelfToHand), // The Ninth Legion
-            454 => Some(HookDeathrite::SetPlayersMaxLifeToCurrent), // Hemogoblin
             _ => None,
         }
     }
@@ -2998,16 +2998,16 @@ impl crate::cards::CardId {
         use crate::catalog::minion_combat::CombatRule;
         match self.0 {
             17 => Some(CombatRule::StrikeFirstWhileAttacking), // Albespine Pikemen
-            1147 => Some(CombatRule::NoDamageWhileAttacking), // Dust Devil
-            305 => Some(CombatRule::NoDefensiveStrike), // Escyllion Cyclops
-            498 => Some(CombatRule::LethalToEvil), // Intrepid Hero
             133 => Some(CombatRule::OtherAlliesSiteAttackBonus { bonus: 3 }), // Boudicca
-            555 => Some(CombatRule::EnemiesCannotDefendAlone), // Lord of Fear
-            410 => Some(CombatRule::SuppressSiteThreshold), // Granary Rats
-            558 => Some(CombatRule::OtherAlliesInWaterBodyBonus { bonus: 1 }), // Lord of Unland
             211 => Some(CombatRule::ProjectilesFlyOver { adjacent_allies: false }), // Crawler
             212 => Some(CombatRule::ProjectilesFlyOver { adjacent_allies: true }), // Crawling Congregation
+            305 => Some(CombatRule::NoDefensiveStrike), // Escyllion Cyclops
             341 => Some(CombatRule::HealControllerOnDamage { amount: 1 }), // Flagellant
+            410 => Some(CombatRule::SuppressSiteThreshold), // Granary Rats
+            498 => Some(CombatRule::LethalToEvil), // Intrepid Hero
+            555 => Some(CombatRule::EnemiesCannotDefendAlone), // Lord of Fear
+            558 => Some(CombatRule::OtherAlliesInWaterBodyBonus { bonus: 1 }), // Lord of Unland
+            1147 => Some(CombatRule::NoDamageWhileAttacking), // Dust Devil
             _ => None,
         }
     }
@@ -3018,8 +3018,8 @@ impl crate::cards::CardId {
             73 => Some(PermanentStaticRule::BlockEnemyGroundMovement), // Bailey
             189 => Some(PermanentStaticRule::DisableFaeriesHere), // Cold Iron Rod
             219 => Some(PermanentStaticRule::BlockEntry { filter: EntryBlockFilter::Evil }), // Crucifix
-            808 => Some(PermanentStaticRule::BlockEntry { filter: EntryBlockFilter::Airborne }), // Scarecrow
             682 => Some(PermanentStaticRule::RaiseNearbyDamageTo { minimum: 2 }), // Panpipes of Pnom
+            808 => Some(PermanentStaticRule::BlockEntry { filter: EntryBlockFilter::Airborne }), // Scarecrow
             955 => Some(PermanentStaticRule::DiscountFirstKnight { discount: 1 }), // Templar
             _ => None,
         }
@@ -3027,11 +3027,11 @@ impl crate::cards::CardId {
     pub(crate) fn site_aura_static_rule(self) -> Option<crate::catalog::sites_auras::SiteAuraStaticRule> {
         use crate::catalog::sites_auras::SiteAuraStaticRule;
         match self.0 {
-            1160 => Some(SiteAuraStaticRule::DisableSurfacePermanents), // Man-made Ice Age
             221 => Some(SiteAuraStaticRule::PreventArtifactDropAndDamageBearer { damage: 1 }), // Cursed Iron
             911 => Some(SiteAuraStaticRule::RestrictAvatars), // Sphere of Animosity
-            921 => Some(SiteAuraStaticRule::GrantSpellcasterHere), // Standing Stones
+            1160 => Some(SiteAuraStaticRule::DisableSurfacePermanents), // Man-made Ice Age
             263 => Some(SiteAuraStaticRule::PreventSiteAndMinionAttacks), // Dome of Osiros
+            921 => Some(SiteAuraStaticRule::GrantSpellcasterHere), // Standing Stones
             _ => None,
         }
     }
@@ -3044,29 +3044,25 @@ impl crate::cards::CardId {
     pub(crate) fn minion_entry_rule(self) -> Option<crate::catalog::minion_entry::MinionEntryRule> {
         use crate::catalog::minion_entry::MinionEntryRule;
         match self.0 {
-            1175 => Some(MinionEntryRule::EndTurnStrikeAdjacent), // Tusslin' Trolls
-            892 => Some(MinionEntryRule::TransformAllyWithSubmerge { mana_cost: 3 }), // Slimy Mutants
-            859 => Some(MinionEntryRule::GenesisSilenceAdjacentSite), // Sinterfee
-            1100 => Some(MinionEntryRule::GenesisSummonProtected { minion: named::Ghoul, count: 2 }), // Young Master Damion
-            1082 => Some(MinionEntryRule::TapNearbySummon), // Winter Nymph
-            1012 => Some(MinionEntryRule::UntapOnAttackKill), // Tvinnax Berserker
-            933 => Some(MinionEntryRule::SummonOnKill(named::Skeleton)), // Stygian Archers
             814 => Some(MinionEntryRule::GenesisTapAdjacentEnemyStepAway), // Screamer
             838 => Some(MinionEntryRule::GenesisTapNearbyEnemyDropAll), // Shameless Squire
+            859 => Some(MinionEntryRule::GenesisSilenceAdjacentSite), // Sinterfee
             884 => Some(MinionEntryRule::GenesisDiscardSpellDrawSpell), // Sisters of Avalon
+            892 => Some(MinionEntryRule::TransformAllyWithSubmerge { mana_cost: 3 }), // Slimy Mutants
             894 => Some(MinionEntryRule::GenesisSacrificeMinionOrDamage { damage: 4 }), // Slobbermaw
+            933 => Some(MinionEntryRule::SummonOnKill(named::Skeleton)), // Stygian Archers
             952 => Some(MinionEntryRule::GenesisTaxOpponentSpells { amount: 1 }), // Tax Collector
             1001 => Some(MinionEntryRule::GenesisBounceAdjacentEvilMinion), // Town Priest
+            1012 => Some(MinionEntryRule::UntapOnAttackKill), // Tvinnax Berserker
+            1082 => Some(MinionEntryRule::TapNearbySummon), // Winter Nymph
+            1100 => Some(MinionEntryRule::GenesisSummonProtected { minion: named::Ghoul, count: 2 }), // Young Master Damion
+            1175 => Some(MinionEntryRule::EndTurnStrikeAdjacent), // Tusslin' Trolls
             _ => None,
         }
     }
     pub(crate) fn minion_trigger_rule(self) -> Option<crate::catalog::minion_triggers::MinionTriggerRule> {
         use crate::catalog::minion_triggers::MinionTriggerRule;
         match self.0 {
-            866 => Some(MinionTriggerRule::RevealTransformAlliedMortal), // Sir Gareth
-            1095 => Some(MinionTriggerRule::EndTurnBanishTwoReturnOneFromThree), // Xeraphine Konrul
-            970 => Some(MinionTriggerRule::CompelEnemyAttack), // The Green Knight
-            1012 => Some(MinionTriggerRule::MustAttackUnit), // Tvinnax Berserker
             42 => Some(MinionTriggerRule::GenesisPrivateSpell), // Archangel Gabriel
             43 => Some(MinionTriggerRule::GenesisStepThenStrikeEnemies), // Archangel Michael
             44 => Some(MinionTriggerRule::GenesisStrikeOrWardNearbyAvatar), // Archangel Raphael
@@ -3074,7 +3070,11 @@ impl crate::cards::CardId {
             275 => Some(MinionTriggerRule::GenesisStrikeAvatarUnlessDiscard), // Dreadwing
             605 => Some(MinionTriggerRule::GenesisMayReturnMinionDiedThisTurn), // Miracle Workers
             760 => Some(MinionTriggerRule::GenesisBanishBecomeDemon { count: 3, power_bonus: 2 }), // Redmane Hyena
+            866 => Some(MinionTriggerRule::RevealTransformAlliedMortal), // Sir Gareth
+            970 => Some(MinionTriggerRule::CompelEnemyAttack), // The Green Knight
+            1012 => Some(MinionTriggerRule::MustAttackUnit), // Tvinnax Berserker
             1045 => Some(MinionTriggerRule::GenesisMayDamageAdjacent { damage: 2 }), // Vile Imp
+            1095 => Some(MinionTriggerRule::EndTurnBanishTwoReturnOneFromThree), // Xeraphine Konrul
             _ => None,
         }
     }
@@ -3089,10 +3089,10 @@ impl crate::cards::CardId {
     pub(crate) fn turn_choice_rule(self) -> Option<crate::catalog::minion_turn_choices::TurnChoiceRule> {
         use crate::catalog::minion_turn_choices::TurnChoiceRule;
         match self.0 {
-            631 => Some(TurnChoiceRule::SwapNearbyEmptySites), // Mover of Mountains
-            1153 => Some(TurnChoiceRule::EndTurnFreezeHere), // Hibernal Legion
             551 => Some(TurnChoiceRule::EndTurnCopyNearby), // Locusts of Illyria
+            631 => Some(TurnChoiceRule::SwapNearbyEmptySites), // Mover of Mountains
             761 => Some(TurnChoiceRule::EndTurnEatOrShoot), // Regurgitator
+            1153 => Some(TurnChoiceRule::EndTurnFreezeHere), // Hibernal Legion
             1167 => Some(TurnChoiceRule::GenesisDrawPrivateSpell), // Runeling
             _ => None,
         }
@@ -3100,8 +3100,8 @@ impl crate::cards::CardId {
     pub(crate) fn genesis_zone_rule(self) -> Option<crate::catalog::genesis_zones::GenesisZoneRule> {
         use crate::catalog::genesis_zones::GenesisZoneRule;
         match self.0 {
-            375 => Some(GenesisZoneRule::TapPlayTopSiteMoveLoseAbility), // Frontier Settlers
             167 => Some(GenesisZoneRule::GenesisMaySacrificeOtherDraw { count: 1 }), // Cauldron Crones
+            375 => Some(GenesisZoneRule::TapPlayTopSiteMoveLoseAbility), // Frontier Settlers
             1139 => Some(GenesisZoneRule::GenesisPlayTopSiteToAdjacentRubble), // Emberleaf Dryad
             1165 => Some(GenesisZoneRule::GenesisPlayOrDrawSite), // Reed Cord Measurer
             _ => None,
@@ -3120,11 +3120,11 @@ impl crate::cards::CardId {
     pub(crate) fn end_turn_policy(self) -> Option<crate::turn::end::EndTurnPolicy> {
         use crate::turn::end::EndTurnPolicy;
         match self.0 {
+            998 => Some(EndTurnPolicy::ReturnToOwnerHand), // Torshammar Trinket
+            1055 => Some(EndTurnPolicy::DelayedDestroyTarget), // Warp Spasm
             195 => Some(EndTurnPolicy::ClaimUnoccupiedSite), // Conqueror Worm
             400 => Some(EndTurnPolicy::MayBurrow), // Gneissgnath Gnomes
             681 => Some(EndTurnPolicy::UntapIfCastNonFireSpell), // Panorama Manticore
-            998 => Some(EndTurnPolicy::ReturnToOwnerHand), // Torshammar Trinket
-            1055 => Some(EndTurnPolicy::DelayedDestroyTarget), // Warp Spasm
             _ => None,
         }
     }
@@ -3132,12 +3132,12 @@ impl crate::cards::CardId {
         use crate::turn::start::StartTurnPolicy;
         match self.0 {
             210 => Some(StartTurnPolicy::AttackOrStepTowardClosestMinion), // Crave Golem
+            1185 => Some(StartTurnPolicy::MaySacrificeSelfAndOtherArtifactDraw { count: 1 }), // Treasure
+            827 => Some(StartTurnPolicy::PeekTopSiteOrSpellMayBottom), // Seer
             428 => Some(StartTurnPolicy::PullNearbyEnemyOneStep), // Guile Sirens
             826 => Some(StartTurnPolicy::EachPlayerDrawPerFaerie), // Seelie Court
-            827 => Some(StartTurnPolicy::PeekTopSiteOrSpellMayBottom), // Seer
-            1185 => Some(StartTurnPolicy::MaySacrificeSelfAndOtherArtifactDraw { count: 1 }), // Treasure
-            1024 => Some(StartTurnPolicy::EachPlayerDiscardPerFaerie), // Unseelie Court
             995 => Some(StartTurnPolicy::TapNearbyEnemy), // Tooth Faeries
+            1024 => Some(StartTurnPolicy::EachPlayerDiscardPerFaerie), // Unseelie Court
             1064 => Some(StartTurnPolicy::WinWithGuests { guests: [named::KingArthur, named::QueenGuinevere] }), // Wedding Hall
             _ => None,
         }
@@ -3163,7 +3163,6 @@ impl crate::cards::CardId {
             325 => Some(ImmediateMagicRule::TriggerDeathriteStealthAndDraw { draw: 1 }), // Feign Death
             336 => Some(ImmediateMagicRule::DamagePullAndDraw { damage: 1, draw: 1 }), // Fire Harpoons!
             391 => Some(ImmediateMagicRule::NextStrikeHealsAndDraw { draw: 1 }), // Gift of the Raven
-            1111 => Some(ImmediateMagicRule::StrikeSiteAndDamageNearby { damage: 2 }), // Ground Slam
             474 => Some(ImmediateMagicRule::DealOuterVoidSpellsKeepVoidwalkOrMonster), // Howl from Beyond
             492 => Some(ImmediateMagicRule::StealMinionWhileStealthed), // Infiltrate
             497 => Some(ImmediateMagicRule::SubmergeOrPullToVoid), // Into the Abyss
@@ -3176,15 +3175,16 @@ impl crate::cards::CardId {
             953 => Some(ImmediateMagicRule::SnatchNearbyArtifact), // Telekinesis
             1006 => Some(ImmediateMagicRule::SubmergeTargetMinion), // Trial by Water
             1014 => Some(ImmediateMagicRule::ExchangeLifeTotals), // Twist of Fate
+            1111 => Some(ImmediateMagicRule::StrikeSiteAndDamageNearby { damage: 2 }), // Ground Slam
             _ => None,
         }
     }
     pub(crate) fn deck_look_rule(self) -> Option<crate::sites::river_genesis::OrderRule> {
         use crate::sites::river_genesis::OrderRule;
         match self.0 {
-            655 => Some(OrderRule::OrderTopSpells), // Observatory
             216 => Some(OrderRule::KeepTopSite), // Crossroads
             514 => Some(OrderRule::RaiseBottomSpell), // Kelp Cavern
+            655 => Some(OrderRule::OrderTopSpells), // Observatory
             _ => None,
         }
     }
@@ -3226,8 +3226,8 @@ impl crate::cards::CardId {
             430 => Some(UnitTransport::OneWeakerAlliedMinion), // Haast Eagle
             478 => Some(UnitTransport::OneAnyMinion), // Hyperparasite
             699 => Some(UnitTransport::OneAlliedMinion), // Phantom Steed
-            1103 => Some(UnitTransport::AlliedMinions), // Zephyranne Airship
             920 => Some(UnitTransport::AnyMinions), // Stagecoach
+            1103 => Some(UnitTransport::AlliedMinions), // Zephyranne Airship
             _ => None,
         }
     }
@@ -3387,8 +3387,8 @@ impl crate::cards::CardId {
     pub(crate) fn equipment_ranged_range(self) -> u8 {
         match self.0 {
             316 => 3, // Fail-not Bow
-            1010 => 1, // Truesight Crossbow
             686 => 1, // Peacemaker Arbalest
+            1010 => 1, // Truesight Crossbow
             _ => 0,
         }
     }
@@ -3405,15 +3405,15 @@ impl crate::cards::CardId {
     pub(crate) fn minion_condition(self) -> Option<crate::sites::rules::MinionCondition> {
         use crate::sites::rules::MinionCondition;
         match self.0 {
-            300 => Some(MinionCondition::PowerIfLostLifeThisTurn { bonus: 2 }), // Enraged Familiar
             67 => Some(MinionCondition::ChargeAndLethalIfAllyDiedLastTurn), // Avenging Angel
-            462 => Some(MinionCondition::DisabledUntilNearbyMortalOrBeastDies), // Hollow One
-            513 => Some(MinionCondition::FreeCastIfAlliedMortalDiedThisTurn), // Keening Banshee
-            164 => Some(MinionCondition::CastEliteOrUniqueDiesIfLeaves), // Castle Haunt
-            326 => Some(MinionCondition::LeapOverAdjacentSites), // Felbog Frog Men
             81 => Some(MinionCondition::SacrificeSkeletonToSummonFromCemetery { mana_cost: 2, use_skeleton_region: false }), // Barrow Wight
             122 => Some(MinionCondition::SacrificeSkeletonToSummonFromCemetery { mana_cost: 1, use_skeleton_region: false }), // Bone Jumble
+            164 => Some(MinionCondition::CastEliteOrUniqueDiesIfLeaves), // Castle Haunt
+            300 => Some(MinionCondition::PowerIfLostLifeThisTurn { bonus: 2 }), // Enraged Familiar
+            326 => Some(MinionCondition::LeapOverAdjacentSites), // Felbog Frog Men
             367 => Some(MinionCondition::SacrificeSkeletonToSummonFromCemetery { mana_cost: 1, use_skeleton_region: false }), // Fowl Bones
+            462 => Some(MinionCondition::DisabledUntilNearbyMortalOrBeastDies), // Hollow One
+            513 => Some(MinionCondition::FreeCastIfAlliedMortalDiedThisTurn), // Keening Banshee
             1105 => Some(MinionCondition::SacrificeSkeletonToSummonFromCemetery { mana_cost: 4, use_skeleton_region: true }), // Zombie Bruiser
             _ => None,
         }
@@ -3459,11 +3459,11 @@ impl crate::cards::CardId {
     pub(crate) fn site_income(self) -> crate::sites::rules::SiteIncome {
         use crate::sites::rules::SiteIncome;
         match self.0 {
-            154 | 397 | 509 | 991 => SiteIncome::BackRow,
-            962 => SiteIncome::AdjacentVoid,
             62 => SiteIncome::Shared,
+            154 | 397 | 509 | 991 => SiteIncome::BackRow,
             181 => SiteIncome::SharedWithWater,
             638 => SiteIncome::UniqueEnemyDead,
+            962 => SiteIncome::AdjacentVoid,
             _ => SiteIncome::Standard,
         }
     }
@@ -3474,20 +3474,20 @@ impl crate::cards::CardId {
     pub(crate) fn replaceable_as_rubble(self) -> bool { matches!(self.0, 790) }
     pub(crate) fn eligible_for_skeleton_sacrifice(self) -> bool { matches!(self.0, 887) }
     pub(crate) fn eligible_for_damion_protection(self) -> bool { matches!(self.0, 386) }
-    pub(crate) fn erupts_at_turn_start(self) -> bool { matches!(self.0, 1137) }
-    pub(crate) fn submerges_minions_at_turn_end(self) -> bool { matches!(self.0, 984) }
-    pub(crate) fn grants_evil_occupancy_life_loss(self) -> bool { matches!(self.0, 239) }
     pub(crate) fn uses_artifact_cast_for_automaton(self) -> bool { matches!(self.0, 480) }
-    pub(crate) fn immutable_site(self) -> bool { matches!(self.0, 87) }
-    pub(crate) fn protects_own_site(self) -> bool { matches!(self.0, 117) }
+    pub(crate) fn erupts_at_turn_start(self) -> bool { matches!(self.0, 1137) }
+    pub(crate) fn grants_evil_occupancy_life_loss(self) -> bool { matches!(self.0, 239) }
+    pub(crate) fn submerges_minions_at_turn_end(self) -> bool { matches!(self.0, 984) }
     pub(crate) fn alternate_minion_cost(self) -> bool { matches!(self.0, 231) }
+    pub(crate) fn protects_own_site(self) -> bool { matches!(self.0, 117) }
+    pub(crate) fn immutable_site(self) -> bool { matches!(self.0, 87) }
     pub(crate) fn is_fire_spellcaster_site(self) -> bool { matches!(self.0, 782) }
     pub(crate) fn collection_genesis(self) -> Option<(&'static [Self], crate::cards::Thresholds)> {
         use crate::cards::Thresholds;
         Some(match self.0 {
-            613 => (const { &[named::Hellhounds] }, Thresholds { air: 0, earth: 0, fire: 2, water: 0 }), // Molten Maar
             361 => (const { &[named::PenitentKnight] }, Thresholds { air: 0, earth: 2, fire: 0, water: 0 }), // Forlorn Keep
             363 => (const { &[named::Ghoul] }, Thresholds { air: 2, earth: 0, fire: 0, water: 0 }), // Forsaken Crypt
+            613 => (const { &[named::Hellhounds] }, Thresholds { air: 0, earth: 0, fire: 2, water: 0 }), // Molten Maar
             689 => (const { &[named::HorribleHybrids] }, Thresholds { air: 0, earth: 0, fire: 0, water: 2 }), // Peculiar Port
             1009 => (const { &[named::ElthamTownsfolk, named::SeravaTownsfolk] }, Thresholds { air: 0, earth: 0, fire: 0, water: 0 }), // Troubled Town
             _ if matches!(self.collection_entry(),Some(CollectionEntry::CastAlphaBeastHere {..})) => (Self::ALPHA_BEASTS, Thresholds::default()),
@@ -3533,20 +3533,20 @@ impl crate::cards::CardId {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SitePlacement {
-    ReturnOwned,
     Corner,
     VoidAdjacent,
     ReplaceEliteOrUnique,
+    ReturnOwned,
     CopyNearby,
     OpenRift,
 }
 impl crate::cards::CardId {
     pub(crate) fn placement(self) -> Option<SitePlacement> {
         Some(match self.0 {
-            606 => SitePlacement::ReturnOwned, // Mirage
             199 => SitePlacement::Corner, // Cornerstone
             292 => SitePlacement::VoidAdjacent, // Edge of the World
             447 => SitePlacement::ReplaceEliteOrUnique, // Heirloom Lost
+            606 => SitePlacement::ReturnOwned, // Mirage
             607 => SitePlacement::CopyNearby, // Mirror Realm
             776 => SitePlacement::OpenRift, // Rift Valley
             _ => return None,
@@ -3557,17 +3557,17 @@ impl crate::cards::CardId {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum WallRule {
     BlockAir,
-    BlockGround,
     Thorns,
     Burn,
+    BlockGround,
 }
 impl crate::cards::CardId {
     pub(crate) fn wall_rule(self) -> Option<WallRule> {
         Some(match self.0 {
             1050 => WallRule::BlockAir, // Wall of Air
-            1053 => WallRule::BlockGround, // Wall of Ice
             1051 => WallRule::Thorns, // Wall of Brambles
             1052 => WallRule::Burn, // Wall of Fire
+            1053 => WallRule::BlockGround, // Wall of Ice
             _ => return None,
         })
     }

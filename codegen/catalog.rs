@@ -596,8 +596,6 @@ pub(crate) fn instructions(card: &Card) -> Slots {
         temporary_affinity: temp_genesis_affinity_rule(card),
         damage_trap: damage_trap(card),
         layers: layers::contributions(card).collect(),
-        movement: d::MOVEMENT_RULES.iter().enumerate().filter_map(|(index, &(kind, text, op))|
-            (kind == card.kind && card.clause(text)).then_some(PrintedRule { index, text, op })).collect(),
         site_aura_end: {
             let mut hits = d::SITE_AURA_END_TRIGGERS.iter().enumerate().filter_map(|(index, &(kind, text, timing, effect))|
                 (kind == card.kind && card.text == text).then_some(PrintedRule { index, text, op: (timing, effect) }));
@@ -626,9 +624,6 @@ pub(crate) fn instructions(card: &Card) -> Slots {
         redirect: redirect_binding(card),
         ..Slots::default()
     };
-    for (i, rule) in slots.movement.iter().enumerate() {
-        assert!(!slots.movement[..i].iter().any(|r| r.op == rule.op), "duplicate clause {}", rule.op);
-    }
     for (i, (_, strike)) in slots.strikes.iter().enumerate() {
         assert!(!slots.strikes[..i].iter().any(|(_, rule)| rule.method() == strike.method()),
             "duplicate {} on {}", strike.method(), card.name);
@@ -641,6 +636,12 @@ pub(crate) fn instructions(card: &Card) -> Slots {
             ("Avatar", "Tap → Play or draw a site.") if !card.text.contains("Treasure Maps") => Some(Bound::TapSite),
             _ => None,
         };
+        for (index, &(kind, text, op)) in d::MOVEMENT_RULES.iter().enumerate() {
+            if kind == card.kind && text == line {
+                assert!(!slots.movement.iter().any(|r| r.op == op), "duplicate clause {op}");
+                slots.movement.push(PrintedRule { index, text, op });
+            }
+        }
         if let Some(rule) = authored(card, line) {
             assert!(source.replace(rule).is_none(), "conflicting instruction on {}", card.name);
         }
@@ -2054,8 +2055,10 @@ fn repeated_instructions_need_distinct_approved_keys() {
 
 #[test]
 fn independent_instructions_validate_before_narrowing() {
-    let cat = INSTRUCTIONS[1].0;
-    let lives = INSTRUCTIONS[0].0;
+    let text = |rule| INSTRUCTIONS.iter().find(|(_, op)| *op == rule).unwrap().0;
+    let cat = text(Instruction::Determine(RandomRule::OpposingByUnitController));
+    let lives = text(Instruction::Lives(9));
+    let bearer = text(Instruction::Determine(RandomRule::AllByBearerController));
     let make = |text: &str, kind: &str| -> Card {
         serde_json::from_value(serde_json::json!({"name":"Renamed","type":kind,"text":text,"keywords":{},"script":{}})).unwrap()
     };
@@ -2075,7 +2078,7 @@ fn independent_instructions_validate_before_narrowing() {
         assert_eq!((slots.preventions, slots.random.is_some()), (count, random));
     }
     for (text, kind) in [(format!("{lives}\n{lives}"),"Minion"), (format!("{cat}\n{cat}"),"Minion"),
-        (format!("{cat} Also draw."),"Minion"), (cat.into(),"Artifact"), (INSTRUCTIONS[2].0.into(),"Minion")] {
+        (format!("{cat} Also draw."),"Minion"), (cat.into(),"Artifact"), (bearer.into(),"Minion")] {
         assert!(std::panic::catch_unwind(|| instructions(&make(&text, kind))).is_err());
     }
     for n in [0, 1, 3, 9, 255, 256] {
@@ -2677,20 +2680,19 @@ pub fn emit_permissions(cards: &[Card], slots: &[Slots]) -> String {
     }
     out.push_str("            _ => &[],\n        }\n    }\n");
     out.push_str("    pub(crate) fn conditional_keywords(self) -> &'static [(crate::catalog::minion_modifiers::KeywordCondition, u32)] {\n        use crate::catalog::minion_modifiers::KeywordCondition::*;\n        use crate::cards::Keywords;\n        match self.0 {\n");
-    let mut keywords = std::collections::BTreeMap::<usize, Vec<String>>::new();
     for &(text, condition, keyword) in CONDITIONAL_KEYWORDS {
-        let mut found = false;
-        for (id, slot) in slots.iter().enumerate() {
-            if slot.sources.iter().any(|(_, b)| *b == Bound::When(condition, keyword)) {
-                found = true;
-                let mask = format!("{keyword:?}").to_uppercase();
-                keywords.entry(id).or_default().push(format!("({condition:?}, Keywords::{mask})"));
-            }
-        }
-        assert!(found, "review clause {text}");
+        assert!(slots.iter().any(|slot| slot.sources.iter().any(|(_, b)| *b == Bound::When(condition, keyword))),
+            "review clause {text}");
     }
-    for (id, rules) in keywords {
-        writeln!(out, "            {id} => &[{}], // {}", rules.join(", "), cards[id].name).unwrap();
+    for (id, slot) in slots.iter().enumerate() {
+        let rules: Vec<_> = slot.sources.iter().filter_map(|(_, binding)| {
+            let Bound::When(condition, keyword) = binding else { return None };
+            let mask = format!("{keyword:?}").to_uppercase();
+            Some(format!("({condition:?}, Keywords::{mask})"))
+        }).collect();
+        if !rules.is_empty() {
+            writeln!(out, "            {id} => &[{}], // {}", rules.join(", "), cards[id].name).unwrap();
+        }
     }
     out.push_str("            _ => &[],\n        }\n    }\n");
     out.push_str("    pub(crate) fn entry_copy_rule(self) -> Option<crate::ecs::identity::CopySource> {\n        use crate::ecs::identity::CopySource;\n        match self.0 {\n");

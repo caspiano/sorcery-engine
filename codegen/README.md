@@ -11,7 +11,7 @@ Start with `cargo run --locked --example codegen -- --explain DreamQuest` to see
 ## Change a card
 
 1. Find the printing by type and Rust symbol in [dsl/cards](dsl/cards/). A single definition can cover several printings. Preserve catalogue order because the engine uses row indices as card IDs.
-2. For new printings add a checked declaration and tests. For new instructions record the selector and checkpoint in [occurrences.tsv](../spec/occurrences.tsv), and review the handler and scenarios in [clauses.tsv](../spec/clauses.tsv) using the [evidence workflow](../verification/README.md). Supported instructions require no second per-printing registration or change to historical ordering.
+2. For new printings add a checked declaration and tests. For new instructions record the selector and checkpoint in [occurrences.tsv](../spec/occurrences.tsv), and review the handler and scenarios in [clauses.tsv](../spec/clauses.tsv) using the [evidence workflow](../verification/README.md). The compiler collects each supported instruction from its declaration.
 3. Change the declaration, then run `cargo run --locked --example codegen` from the engine root. Review the diff in `src/generated/`.
 4. Test the affected game interactions and run the checks below. Include a variant that changes an operand or combines abilities when adding a rule.
 

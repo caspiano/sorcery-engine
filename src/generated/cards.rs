@@ -1409,8 +1409,8 @@ impl PaidToken {
 pub(crate) fn site_genesis(card: CardId) -> Option<crate::ecs::site_genesis::Rule> {
     use crate::ecs::site_genesis::Rule;
     match card.0 {
-        47 | 756 | 764 | 1037 => Some(Rule::Scorch),
         7 | 8 => Some(Rule::BreakWards),
+        47 | 756 | 764 | 1037 => Some(Rule::Scorch),
         1155 => Some(Rule::ProtectNearby),
         723 => Some(Rule::NextCast(crate::casting::destination_grant::SiteFilter::Beast)),
         244 => Some(Rule::NextCast(crate::casting::destination_grant::SiteFilter::Evil)),
