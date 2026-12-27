@@ -1,0 +1,54 @@
+spell	effective_target	raw_CARD_IR	allied_minion	book_cast_traces	ward_after_cast_action	scope	note
+Arc Lightning	NearbyUnit	NearbyUnit	Bosk Troll	1	no	other_minion_branch	Damage removes the granted Ward
+Begone!	EvilMinion	EvilMinion	Greater Blood Demon	1	gone	other_minion_branch	Chosen Demon is Evil, cannot bear Ward
+Bind Evil	NearbyEvilMinion	None	Greater Blood Demon	0	no	other_minion_branch	Chosen Demon is Evil, cannot bear Ward
+Blaze	AllyUnit	Unit	Bosk Troll	1	yes	direct_ally	""
+Bless	Bless	None	Bosk Troll	0	yes	other_minion_branch	Grants Ward by its own effect despite absent Book trace
+Bone Spear	SacrificeUndead	None	Skeleton	0	no	special	Selects an Undead sacrifice. Projectile continues separately
+Buried Alive	AdjacentMinion	None	Bosk Troll	0	gone	other_minion_branch	""
+Bury	MinionOrArtifact	MinionOrArtifact	Bosk Troll	1	gone	other_minion_branch	Minion branch on land
+Cast into Exile	CastIntoExile	None	Bosk Troll	0	gone	other_minion_branch	""
+Chain Lightning	NearbyUnit	Unit	Bosk Troll	0	no	special	Initial target only. Payment can add more targets
+Chaos Twister	AnyMinion	None	Bosk Troll	0	gone	other_minion_branch	""
+Charge	AllyUnit	Unit	Bosk Troll	1	yes	direct_ally	""
+Consecrate	AllyUnit	Unit	Bosk Troll	1	yes	direct_ally	""
+Degradation	MortalMinion	None	Foot Soldier	0	no	other_minion_branch	Transforms a Mortal
+Desecrate	EvilAllyUnit	Unit	Greater Blood Demon	1	no	other_minion_branch	Chosen Demon is Evil, cannot bear Ward
+Disintegrate	NearbyMinion	NearbyMinion	Bosk Troll	1	gone	other_minion_branch	""
+Displace	Displace	None	Bosk Troll	1	yes	other_minion_branch	Minion branch. Checked before destination choice
+Drown	MinionOrArtifact	MinionOrArtifact	Tide Naiads	1	yes	other_minion_branch	Minion branch. Used a swimmer
+Fade	AllyMinion	None	Bosk Troll	0	no	direct_ally	""
+Fatality	WoundedMinion	None	Bosk Troll	0	gone	other_minion_branch	Wounded minion
+Feign Death	AllyMinion	None	Bosk Troll	0	no	direct_ally	""
+Fire Harpoons!	FireHarpoons	None	Bosk Troll	0	no	other_minion_branch	Adjacent water. Damage and pull before draw choices
+Freeze	NearbyMinion	None	Bosk Troll	0	no	other_minion_branch	Disables chosen minion
+Gift of the Frog	AllyMinion	None	Bosk Troll	0	no	direct_ally	""
+Gift of the Raven	AllyMinion	None	Bosk Troll	0	no	direct_ally	""
+Gift of the Serpent	AllyMinion	None	Bosk Troll	0	no	direct_ally	""
+Gift of the Wolf	AllyMinion	None	Bosk Troll	0	no	direct_ally	""
+Gigantism	AllyUnit	Unit	Bosk Troll	1	yes	direct_ally	""
+Grapple Shot	AllyUnit	Unit	Bosk Troll	1	yes	direct_ally	Selected shooter. Projectile continues separately
+Grievous Insult	NearbyMinion	None	Bosk Troll	0	no	other_minion_branch	""
+Ground Slam	AllyUnit	Unit	Bosk Troll	1	yes	direct_ally	Selected striker. Other units may take damage
+Holy Nova	CasterOrAlliedWard	CasterOrAlliedWard	Bosk Troll	0	no	special	Chooses an existing Ward as a center, then breaks it
+Immolation	NearbyMinion	NearbyMinion	Bosk Troll	1	no	other_minion_branch	Damage removes the granted Ward
+Into the Abyss	IntoTheAbyss	None	Tide Naiads	0	no	other_minion_branch	Underwater branch. Used a swimmer
+Invigorate	AllyUnit	Unit	Bosk Troll	1	yes	direct_ally	""
+Kiss of Death	MinionAtCaster	None	Bosk Troll	0	gone	other_minion_branch	""
+Lash	NearbyMinion	None	Bosk Troll	0	no	other_minion_branch	""
+Mad Dash	AllyUnit	Unit	Bosk Troll	1	yes	direct_ally	""
+Mesmerism	NearbyMinion	NearbyMinion	Bosk Troll	1	yes	other_minion_branch	""
+Monstermorphosis	NearbyMinion	None	Bosk Troll	0	no	other_minion_branch	Disables chosen minion, possible later transformation
+Necropotence	NearbyAlliedUndead	None	Skeleton	0	no	other_minion_branch	Chosen Skeleton is Undead
+Pollimorph	NearbyMinion	NearbyMinion	Bosk Troll	1	yes	other_minion_branch	Transforms the minion
+Power of Flight	AllyMinion	None	Bosk Troll	0	no	direct_ally	""
+Raze	AllyUnit	Unit	Bosk Troll	1	yes	direct_ally	""
+Satanic Panic	OtherMinion	None	Bosk Troll	0	gone	other_minion_branch	Also kills Demons, one chosen minion
+Shatter	NearbyArtifactOrDisabledMinion	None	Bosk Troll	0	gone	other_minion_branch	Disabled minion branch. Disabled units cannot bear Ward
+Shrink	NearbyUnit	NearbyUnit	Bosk Troll	1	yes	other_minion_branch	""
+Sleep	Sleep	None	Bosk Troll	0	no	other_minion_branch	Disables chosen minion
+Spin Attack	AllyUnit	Unit	Bosk Troll	1	yes	direct_ally	""
+Teleport	Teleport	Unit	Bosk Troll	1	yes	other_minion_branch	One minion with destination square
+Trial by Fire	NearbyMinion	NearbyMinion	Bosk Troll	1	no	other_minion_branch	Damage removes the granted Ward
+Trial by Water	TrialByWater	Unit	Tide Naiads	1	yes	other_minion_branch	Selects minion subject to nearby ally check. Used a swimmer
+Zap!	UnitInRegion	UnitInRegion	Bosk Troll	1	no	other_minion_branch	Damage removes the granted Ward

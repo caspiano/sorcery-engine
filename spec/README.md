@@ -12,6 +12,11 @@ and tests for the implementation in this snapshot.
 | [Ordering](ordering.md) | Trigger precedence, control and continuous modifiers |
 | [Combat](combat.md) | Movement, damage and projectiles |
 | [Effects](effects.md) | Dispatch, primitive operations and domain ownership |
+| [Card DSL adoption](card-dsl-adoption.md) | Migration status, invariants and verification |
+| [Authoring walkthrough](card-dsl-dx.md) | Twelve printings, implicit rules and reviewer diagnostics |
+| [Catalogue comparison](kairos-comparison.md) | All engine cards, Kairos and publisher records, printing differences and gameplay probes |
+| [Hardcode audit](hardcode-audit.md) | Where printing identity still selects a rule and how to repeat the checks |
+| [Rule decomposition](card-rule-decomposition.md) | Tested substitutions, publisher rulings and counterexamples |
 | [Action inventory](actions.tsv) | Rust variants, owners and payloads |
 | [Ruling register](rulings.json) | Official decisions with clause and regression identifiers |
 | [Occurrence selectors](occurrences.tsv) | Printed clauses and checkpoints for [semantic analysis](../codegen/analysis.md) |

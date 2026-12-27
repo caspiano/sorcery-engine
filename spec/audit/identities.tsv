@@ -1,0 +1,29 @@
+printing	category	baseline_assignments	current_assignments	baseline_codegen	current_codegen	decision
+A Yeti So Shy	source	1	0	catalog.rs:3186 requires_disable_check	catalog.rs#continuous_properties	derived requires_disable_check
+Bedrock	source	2	1	dsl/cards/site.rs:49 rule_permissions | catalog.rs:3182 resists_deed	dsl/cards/site.rs:64 rule_permissions via printed_rules.rs#named	guarded permission also supplies deed immunity
+Bluecap Knockers	source	1	1	dsl/cards/minion.rs:176 rule_permissions	dsl/cards/minion.rs:288 rule_permissions via printed_rules.rs#named	guarded permission
+Brown Bears	membership	1	1	dsl/families/named_objects.rs:14 BEARS	dsl/families/named_objects.rs:18 BEARS	reference set or edition
+Bruin	membership	1	1	dsl/families/named_objects.rs:14 BEARS	dsl/families/named_objects.rs:18 BEARS	reference set or edition
+Corruptor Freak	source	1	0	dsl/cards/minion.rs:303 damage_site	effects.rs#printed_trigger	kind + instruction, owner evidence checked independently
+De Vermis Mysteriis	source	1	1	dsl/cards/artifact.rs:138 rule_permissions	dsl/cards/artifact.rs:179 rule_permissions via printed_rules.rs#named	guarded permission
+Desecrator Kite	source	1	0	dsl/cards/minion.rs:364 damage_site	effects.rs#printed_trigger	kind + instruction, owner evidence checked independently
+Duplicator	source	1	1	dsl/cards/avatar.rs:61 avatar	dsl/cards/avatar.rs:92 avatar via printed_rules.rs#avatar	guarded deck rule
+Ghoul	membership	1	1	dsl/families/references.rs:325 CARD_ROLES	dsl/families/references.rs:325 CARD_ROLES	reference set or edition
+Grey Wolves	source	1	0	dsl/cards/minion.rs:583 unlimited_spells	catalog.rs#unlimited_copies	printed allowance must name the current printing
+Grief Larvae	source	1	0	dsl/cards/minion.rs:587 damage_site	effects.rs#printed_trigger	kind + instruction, owner evidence checked independently
+Hollow One	source	1	0	catalog.rs:3186 requires_disable_check	catalog.rs#continuous_properties	derived requires_disable_check
+Infernal Legion	source	1	0	dsl/cards/minion.rs:712 end_turn_area	effects.rs#printed_trigger	kind + instruction, owner evidence checked independently
+Jormungand	source	1	0	catalog.rs:3187 intrinsic_voidwalk	catalog.rs#continuous_properties	derived intrinsic_voidwalk
+King Arthur	membership	1	1	dsl/families/abilities.rs:31 COURT_GUESTS	dsl/families/abilities.rs:18 COURT_GUESTS	reference set or edition
+Mismanaged Mortuary	source	1	0	catalog.rs:3183 supplies_water_while_active	catalog.rs#continuous_properties	derived supplies_water_while_active
+Pathfinder	source	1	1	dsl/cards/avatar.rs:119 avatar	dsl/cards/avatar.rs:175 avatar via printed_rules.rs#avatar	guarded deck rule
+Polar Bears	membership	2	2	dsl/families/named_objects.rs:14 BEARS | dsl/families/named_objects.rs:33 ALPHA_BEAST_PRINTINGS	dsl/families/named_objects.rs:18 BEARS | dsl/families/named_objects.rs:21 ALPHA_BEAST_PRINTINGS	reference set or edition
+Redbreast Robin	source	1	0	dsl/cards/minion.rs:1111 end_turn_area	effects.rs#printed_trigger	kind + instruction, owner evidence checked independently
+Relentless Crowd	source	1	0	dsl/cards/minion.rs:1131 unlimited_spells	catalog.rs#unlimited_copies	printed allowance must name the current printing
+River of Flame	source	1	1	dsl/cards/site.rs:498 rule_permissions	dsl/cards/site.rs:615 rule_permissions via printed_rules.rs#named	guarded permission
+Rubble	membership	1	1	dsl/families/references.rs:323 CARD_ROLES	dsl/families/references.rs:323 CARD_ROLES	reference set or edition
+Shallow Grave	source	1	0	dsl/cards/site.rs:525 mill	effects.rs#printed_trigger	kind + instruction, owner evidence checked independently
+Skeleton	membership	1	1	dsl/families/references.rs:324 CARD_ROLES	dsl/families/references.rs:324 CARD_ROLES	reference set or edition
+Stone-gaze Gorgons	source	1	0	catalog.rs:3186 requires_disable_check	catalog.rs#continuous_properties	derived requires_disable_check
+Tombstone Wardens	source	1	0	catalog.rs:3184 animates_as_flying_automaton	catalog.rs#continuous_properties	derived animates_as_flying_automaton
+Wicker Manikin	source	1	0	catalog.rs:3185 innate_spellcaster	catalog.rs#continuous_properties	derived innate_spellcaster

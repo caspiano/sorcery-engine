@@ -1,0 +1,692 @@
+method	type	variant	count	names
+activated_program	Program	TapToFind	1	Adept Illusionist
+after_magic_program	Program	MayPushHereAfterMagic	1	Wind Sylph
+allocation	Plan	BottomFromOneCemetery	1	Return to Nature
+allocation	Plan	BreakWards	1	Divine Lance
+allocation	Plan	Carry	2	Snowball;When the Peaks Fell
+allocation	Plan	Directional	7	Burning Hands;Cone of Flame;Firebreathing;Flame Strike;Flame Wave;Lava Flow;Frost Breath
+allocation	Plan	DividePower	1	Abyssal Assault
+allocation	Plan	EachDiscards	1	Chorus of Condemnation
+allocation	Plan	FillVoids	1	Star-seeds of Uhr
+allocation	Plan	Grid	3	Day of Judgment;Major Explosion;Wreathed in Righteousness
+allocation	Plan	SlideToLimit	1	Slide
+allocation	Plan	SummonNearby	1	Carrionette
+allocation	Plan	TeleportAllies	1	Recall
+allocation	Plan	WrapColumns	1	Polar Shift
+ally_attacked_program	Program	MayReturnAttackedAllyHere	1	Witherwing Hero
+ally_death_program	Program	RiseOnAllyDeath	1	Scourge Zombies
+ambush	Ambush	Ambush::KillMortal	1	Jack the Ripper
+animation_rule	AnimationRule	AnimationRule::AnimateAdjacentArtifacts	1	Infusion Factory
+animation_rule	AnimationRule	AnimationRule::OnCastMayAnimateAuraUntilNextStart	1	Enchantress
+animation_rule	AnimationRule	AnimationRule::TapToControlAndAnimateAtCost	1	Grösse Poltergeist
+archive_cycle	ArchiveCycle	ArchiveCycle::CaptureOnEntryRestoreOnDeath	1	Kairos the Archivist
+area_damage	AreaDamage	AreaDamage::EnemiesFromCasterOrWard	1	Holy Nova
+area_damage	AreaDamage	AreaDamage::LocationWithinTwoSteps	1	Minor Explosion
+area_damage	AreaDamage	AreaDamage::OtherNearbyMinionsLethal	1	Poison Nova
+area_silence	AreaSilence	AreaSilence::Affected	1	Acid Rain
+artifact_ability	ArtifactAbility	ArtifactAbility::AnimateOnOpponentTurn	1	Tombstone Wardens
+artifact_ability	ArtifactAbility	ArtifactAbility::BearerMovementBonus	1	Seven-League Boots
+artifact_ability	ArtifactAbility	ArtifactAbility::BreakOnFirstStrike	1	Lance
+artifact_ability	ArtifactAbility	ArtifactAbility::CastOntoCarriedArtifactToBanish	1	Just a Rock
+artifact_ability	ArtifactAbility	ArtifactAbility::DoubleUnitStrikeDamage	1	Grim Guisarme
+artifact_ability	ArtifactAbility	ArtifactAbility::ImmuneToDisableAndForcedMove	1	Iron Man Talus
+artifact_ability	ArtifactAbility	ArtifactAbility::MirrorLifeLink	1	Hemogolem
+artifact_ability	ArtifactAbility	ArtifactAbility::NonFireSpellcaster	1	Wicker Manikin
+artifact_ability	ArtifactAbility	ArtifactAbility::PickupDrawAndTeleport	1	13 Treasures of Britain
+artifact_ability	ArtifactAbility	ArtifactAbility::SplashPowerWeapon	1	Flaming Sword
+artifact_activation	Ability	Ability::Collection	2	Silver Bullet;Toolbox
+artifact_activation	Ability	Ability::DragShot	1	Meat Hook
+artifact_activation	Ability	Ability::Equipment	8	Corpse Catapult;Hemogoblet;Holy Water;Love Potion;Payload Trebuchet;Pile of Skulls;Rhongomyniad;Spear of Destiny
+artifact_activation	Ability	Ability::Relic	11	Battering Ram;Bull Whip;Ferryman's Coin;Four Waters of Paradise;Mix Aer;Mix Aqua;Mix Ignis;Mix Terra;Pnakotic Manuscript;Siege Ballista;Wiccan Tools
+artifact_copy	ArtifactCopy	ArtifactCopy::ConjureCarriedCopy	1	Replication
+artifact_income	ArtifactIncome	ArtifactIncome::InVoid	1	Ether Core
+artifact_liability	Liability	Liability::ControllerLoss	1	Blade of Thorns
+artifact_liability	Liability	Liability::SiteControllerUnspent	1	Nadir Seed
+artifact_pull	ArtifactPull	ArtifactPull::StepTowardSource	1	Red Rock of Ravannis
+atlas_play	AtlasPlay	AtlasPlay::ReplaceRubble	1	Geomancer
+atlas_play	AtlasPlay	AtlasPlay::TopAdjacentOnly	1	Pathfinder
+atlas_replacement	AtlasReplacement	AtlasReplacement::ColumnFromControllers	1	Terraform
+atlas_spell	AtlasSpell	AtlasSpell::DrawThenMayPlay	2	Landmass;Overflow
+attack_kill	AttackKill	AttackKill::DrawSpells	1	Battlemage
+attack_kill	AttackKill	AttackKill::UntapBearer	1	Screaming Skull
+aura_behavior	Behavior	Behavior::CombatShield	2	Blizzard;Sandstorm
+aura_behavior	Behavior	Behavior::EndTurn	2	Invasion;Thunderstorm
+aura_behavior	Behavior	Behavior::EntangleTerrain	1	Entangle Terrain
+aura_behavior	Behavior	Behavior::OnExpiry	1	Falling Star
+aura_field_rule	AuraFieldRule	AuraFieldRule::AlliedEarthBuff	1	Crusade
+aura_field_rule	AuraFieldRule	AuraFieldRule::AlliedEvilBuff	1	Eclipse
+aura_field_rule	AuraFieldRule	AuraFieldRule::AlliedFireBuff	1	Jihad
+aura_field_rule	AuraFieldRule	AuraFieldRule::MidsummerFaerieMortal	1	A Midsummer Night's Dream
+aura_summon_rule	AuraFieldRule	AuraFieldRule::AlliedEarthBuff	1	Crusade
+aura_summon_rule	AuraFieldRule	AuraFieldRule::AlliedEvilBuff	1	Eclipse
+aura_summon_rule	AuraFieldRule	AuraFieldRule::AlliedFireBuff	1	Jihad
+aura_summon_rule	AuraFieldRule	AuraFieldRule::SummonAnyMinion	1	Summoning Sphere
+avatar_action	AvatarAction	AvatarAction::FlyFromAirSite	1	Avatar of Air
+avatar_action	AvatarAction	AvatarAction::TapRandomDamageByAirCast	1	Sparkmage
+avatar_activation	AvatarActivation	AvatarActivation::StepTowardClosestEvil	1	Persecutor
+avatar_activation	AvatarActivation	AvatarActivation::SummonHere	1	Necromancer
+avatar_activation	AvatarActivation	AvatarActivation::TapDraw	1	Sorcerer
+avatar_activation	AvatarActivation	AvatarActivation::WardNewMinion	1	Savior
+avatar_cast_mode	AvatarCastMode	AvatarCastMode::BanishCemeteryMagicCopyOne	1	Archimago
+avatar_cast_mode	AvatarCastMode	AvatarCastMode::HandMagicAsSpirit	1	Animist
+battle_rule	BattleRule	BattleRule::AttackUnits	1	Karkemish Chimera
+battle_rule	BattleRule	BattleRule::BoostDefender	1	Valor
+battle_rule	BattleRule	BattleRule::DrawOnAvatarStrikeUnlessPaid	1	Interrogator
+battle_rule	BattleRule	BattleRule::ForbidAttackAndDefense	1	Hellstar
+battle_rule	BattleRule	BattleRule::MoveAttackedAllyAdjacent	1	Dodge Roll
+battle_rule	BattleRule	BattleRule::TeleportWhenAttackedNearby	1	Wills-o'-the-Wisp
+body_shape	BodyShape	BodyShape::Expand	2	Aethermoeba;Megamoeba
+body_shape	BodyShape	BodyShape::OuterRing	1	Jormungand
+body_shape	BodyShape	BodyShape::SquareTwoByTwo	1	Mountain Giant
+borrowing	Borrow	BanishAvatar	1	Imposter
+borrowing	Borrow	BanishDeadMinion	1	The Pallid Bust
+borrowing	Borrow	DestroyStruckSite	1	Realm-Eater
+borrowing	Borrow	FightPair	1	Lord of Lies
+borrowing	Borrow	PrintedInRealm	1	Vivien the Enchantress
+borrowing	Borrow	RepeatDeathrite	1	Saintweald
+borrowing	Borrow	SetAsideDragon	1	Dragonlord
+borrowing	Borrow	StepAfterFirstAttack	1	Bladedancer
+burst	Burst	Burst::DiscardSiteForBlast	1	Craterize
+burst	Burst	Burst::SacrificeSiteOnEntry	1	King Krakalak
+burst	Burst	Burst::StartDamageOthers	1	Hellstar
+cast_reaction	CastReaction	CastReaction::BearerMayDamageNearby	1	Ring of Morrigan
+cast_reaction	CastReaction	CastReaction::CasterLoses	1	Mobbed Court
+cast_reaction	CastReaction	CastReaction::EnemyMagicApproachStrike	1	Sturmgeist
+cast_reaction	CastReaction	CastReaction::MayRepeatRiverGenesis	1	Fenvale Muse
+cast_reaction	CastReaction	CastReaction::NearbyAvatarLoss	1	Thumb Screws
+cast_response	CastResponse	CastResponse::BeastOrFaerieOnAffectedSite	1	Sylvan Splendor
+cast_response	CastResponse	CastResponse::CopyNearbyMagic	1	Orb of Ba'al Berith
+cast_response	CastResponse	CastResponse::WardSingleChosenAlliedMinion	1	Book of Blessings
+change_control	ChangeControl	ChangeControl::AvatarDiscardToControl	1	Seasoned Sellsword
+change_control	ChangeControl	ChangeControl::BanishDeadCopyUntilNextStart	1	Assimilator Snail
+change_control	ChangeControl	ChangeControl::ControlHereWhilePresent	1	Puppet Master
+change_control	ChangeControl	ChangeControl::MayGiveToHostForNextTurnTruce	1	Peace Offering
+change_control	ChangeControl	ChangeControl::NextAvatarStrikePullBothHere	1	Darkest Dungeon
+collection_access	CollectionAccessRule	CollectionAccessRule::NewSiteDrain	1	Flame of the First Ones
+collection_access	CollectionAccessRule	CollectionAccessRule::RipToDraw	1	Erik's Curiosa
+collection_access	CollectionAccessRule	CollectionAccessRule::SacrificeHereCast	1	Elder Ruins
+collection_access	CollectionAccessRule	CollectionAccessRule::SummonAtAvatar	1	Release the Hounds
+collection_access	CollectionAccessRule	CollectionAccessRule::Tax	1	Bureau of Occult Control
+collection_entry	CollectionEntry	CollectionEntry::CastAlphaBeastHere	1	Ancient Thaw
+combat_rule	CombatRule	CombatRule::EnemiesCannotDefendAlone	1	Lord of Fear
+combat_rule	CombatRule	CombatRule::HealControllerOnDamage	1	Flagellant
+combat_rule	CombatRule	CombatRule::LethalToEvil	1	Intrepid Hero
+combat_rule	CombatRule	CombatRule::NoDamageWhileAttacking	1	Dust Devil
+combat_rule	CombatRule	CombatRule::NoDefensiveStrike	1	Escyllion Cyclops
+combat_rule	CombatRule	CombatRule::OtherAlliesInWaterBodyBonus	1	Lord of Unland
+combat_rule	CombatRule	CombatRule::OtherAlliesSiteAttackBonus	1	Boudicca
+combat_rule	CombatRule	CombatRule::ProjectilesFlyOver	2	Crawler;Crawling Congregation
+combat_rule	CombatRule	CombatRule::StrikeFirstWhileAttacking	1	Albespine Pikemen
+combat_rule	CombatRule	CombatRule::SuppressSiteThreshold	1	Granary Rats
+companion_rule	CompanionRule	CompanionRule::SummonThenFlip	1	Druid
+court_rule	CourtRule	CourtRule::CasterSurcharge	1	Maddening Bells
+court_rule	CourtRule	CourtRule::DisableCourtsUntilNextStart	1	Overflowing Court
+court_rule	CourtRule	CourtRule::DisableHostSite	1	Blightstone
+court_rule	CourtRule	CourtRule::FirstNewElementDiscount	1	Philosopher's Stone
+court_rule	CourtRule	CourtRule::SurchargeByRarity	1	Court of Equity
+death_program	Program	DeployAdjacent	1	Rat King
+death_program	Program	FromCollectionOnDeath	1	Those Who Linger
+death_program	Program	ReturnAtStart	1	Nosferatu
+deck_look_rule	OrderRule	OrderRule::KeepTopSite	1	Crossroads
+deck_look_rule	OrderRule	OrderRule::OrderTopSpells	1	Observatory
+deck_look_rule	OrderRule	OrderRule::RaiseBottomSpell	1	Kelp Cavern
+destination_price	DestinationPrice	DestinationPrice::Dragon	1	Dragonlord's Lair
+destination_price	DestinationPrice	DestinationPrice::Rarity	4	Camelot;Hamlet;Major City;Town
+digging_grant	DiggingGrant	DiggingGrant::AllMinions	1	Kingdom of Agartha
+digging_grant	DiggingGrant	DiggingGrant::AlliedOnSites	1	Dwarven Digging Team
+document_cast	DocumentCast	DocumentCast::OnceCastCollectionMagicAtEnemyCaster	1	The Malleus Maleficarum
+document_cast	DocumentCast	DocumentCast::OnceCastDeadAsUndeadBanishOnDeath	1	Book of the Dead
+draw_effect	DrawEffect	DrawEffect::NearbyLifeLoss	1	Iron Maiden
+draw_effect	DrawEffect	DrawEffect::TapStrongest	1	Chains of Prometheus
+edge_rule	EdgeRule	EdgeRule::ConnectOpposite	1	Magellan Globe
+edge_rule	EdgeRule	EdgeRule::Forbid	1	Flat Realm Society
+encounter_genesis	EncounterGenesis	EncounterGenesis::Banish	1	Arjaro Exorcist
+encounter_genesis	EncounterGenesis	EncounterGenesis::FightTwoEnemyMinions	1	Instigator Imp
+encounter_rule	EncounterRule	EncounterRule::BeastCompanion	1	Sir Yvain
+encounter_rule	EncounterRule	EncounterRule::ConfineNearbyEnemies	1	Maze Minotaur
+encounter_rule	EncounterRule	EncounterRule::ConjureBrokenArtifact	1	Scavenging Fiend
+encounter_rule	EncounterRule	EncounterRule::DestroySiteAndBurrowOnAvatarStrike	1	Sir Balin
+encounter_rule	EncounterRule	EncounterRule::DrawOnStrongestKill	1	Sir Pellinore
+encounter_rule	EncounterRule	EncounterRule::Frozen	1	Thing in the Ice
+encounter_rule	EncounterRule	EncounterRule::MayDrawWhenBehind	1	Queen of Midland
+encounter_rule	EncounterRule	EncounterRule::MirrorUndefendedLoss	1	Mordric Druids
+encounter_rule	EncounterRule	EncounterRule::PullAcrossWater	1	Ormund Harpooneers
+encounter_rule	EncounterRule	EncounterRule::PullAdjacentKiller	1	Megalurker
+encounter_rule	EncounterRule	EncounterRule::QuestSite	1	Sir Perceval
+encounter_rule	EncounterRule	EncounterRule::RaiseMortalOrArtifactThenShuffleSelf	1	The Lady of the Lake
+encounter_rule	EncounterRule	EncounterRule::RaiseNearbyVoidwalkers	1	Ultimate Horror
+encounter_rule	EncounterRule	EncounterRule::RevealHandInMovementRange	1	Swiven Scout
+encounter_rule	EncounterRule	EncounterRule::SacrificeMortalToSummonFromHand	1	Moon Clan Werewolf
+encounter_rule	EncounterRule	EncounterRule::ShootOrGainSpellcaster	1	One-shot Wizard
+encounter_rule	EncounterRule	EncounterRule::StealWithoutBreakingStealth	1	Sneak Thief
+encounter_rule	EncounterRule	EncounterRule::StrikeAfterAdjacentAttack	1	Sir Agravaine
+encounter_rule	EncounterRule	EncounterRule::ThrowWeakerAllyOnce	1	Siege Giant
+end_movement	EndMovement	EndMovement::MayCrossTopBottom	1	Aino
+end_movement	EndMovement	EndMovement::TakeArtifact	1	Lord of Greed
+end_program	Program	OnTurn	3	Monastery Gargoyle;Nightmare;Seraphim
+end_site_removal	EndSiteRemoval	EndSiteRemoval::MayBanishAdjacent	1	Lord of the Void
+end_turn_policy	EndTurnPolicy	EndTurnPolicy::ClaimUnoccupiedSite	1	Conqueror Worm
+end_turn_policy	EndTurnPolicy	EndTurnPolicy::DelayedDestroyTarget	1	Warp Spasm
+end_turn_policy	EndTurnPolicy	EndTurnPolicy::MayBurrow	1	Gneissgnath Gnomes
+end_turn_policy	EndTurnPolicy	EndTurnPolicy::ReturnToOwnerHand	1	Torshammar Trinket
+end_turn_policy	EndTurnPolicy	EndTurnPolicy::UntapIfCastNonFireSpell	1	Panorama Manticore
+entry_choice	EntryChoice	EntryChoice::CageMinions	1	Cage of Sidrak
+entry_choice	EntryChoice	EntryChoice::CastOrdinaryMagicAndBanish	1	Skeleton Mage
+entry_choice	EntryChoice	EntryChoice::ProhibitSpellUntilNextTurn	1	Hyter Sprites
+entry_choice	EntryChoice	EntryChoice::StealRandomSpellUntilDeparture	1	Pith Imp
+entry_choice	EntryChoice	EntryChoice::StealthNearbyAlly	2	Swindler Troupe;Treetop Hideout
+entry_choice	EntryChoice	EntryChoice::StitchFromOneCemetery	1	Stitched Abomination
+entry_constraint	EntryConstraint	EntryConstraint::ImmuneToDisable	1	Arctic Fox
+entry_constraint	EntryConstraint	EntryConstraint::Outerbound	1	A Yeti So Shy
+entry_copy_rule	CopySource	CopySource::CarriableArtifact	1	Mimic
+entry_copy_rule	CopySource	CopySource::EnemyMinion	1	Evil Twin
+entry_copy_rule	CopySource	CopySource::NearbyMinion	1	Selfsame Simulacrum
+entry_hand_or_control	EntryCommand	EntryCommand::PreviousPlayerControlsNextTurn	1	Courtesan Thaïs
+entry_hand_or_control	EntryCommand	EntryCommand::PrivateHand	1	Morgana le Fay
+entry_spell	EntrySpell	EntrySpell::DealMinionsToRow	1	Golden Dawn
+entry_spell	EntrySpell	EntrySpell::TokensAtBorders	1	Border Militia
+equipment_permission	EquipmentPermission	EquipmentPermission::CastOnAnyUnit	1	Tabula Rasa
+equipment_permission	EquipmentPermission	EquipmentPermission::PickUpCarried	1	Thieving Magpie
+equipment_rule	EquipmentRule	EquipmentRule::BackRowCourt	1	The Round Table
+equipment_rule	EquipmentRule	EquipmentRule::BearerIgnoresSites	1	Key to the City
+equipment_rule	EquipmentRule	EquipmentRule::CapNearbyStrikes	1	Golden Harp
+equipment_rule	EquipmentRule	EquipmentRule::DisableBearer	1	Iron Shackles
+equipment_rule	EquipmentRule	EquipmentRule::LevelOnMatchingCost	1	The Immortal Throne
+equipment_rule	EquipmentRule	EquipmentRule::NearbyStrikes	1	Mask of Mayhem
+equipment_rule	EquipmentRule	EquipmentRule::PreventAlliedDamage	1	Makeshift Barricade
+equipment_rule	EquipmentRule	EquipmentRule::SilenceAndReattach	1	Magnetic Muzzle
+equipment_rule	EquipmentRule	EquipmentRule::Spellcaster	1	Merlin's Staff
+genesis_program	Program	Banish	2	Kingswood Poachers;Legion of Gall
+genesis_program	Program	DeployAdjacent	1	Rat King
+genesis_program	Program	Find	3	Apostles of Thamariel;Brother Knight;Highland Falconer
+genesis_program	Program	ForwardStrike	1	Hotwheel
+genesis_program	Program	Meet	3	Brobdingnag Bullfrog;Gargantula;Guardian Angel
+genesis_program	Program	Order	1	Riddle Sphinx
+genesis_program	Program	Select	7	Helpful Hob;Heretics of Seth;Kissers of Wounds;Mage Slayer;Mesmer Demon;Monster Hunter;Lava Elemental
+genesis_zone_rule	GenesisZoneRule	GenesisZoneRule::GenesisMaySacrificeOtherDraw	1	Cauldron Crones
+genesis_zone_rule	GenesisZoneRule	GenesisZoneRule::GenesisPlayOrDrawSite	1	Reed Cord Measurer
+genesis_zone_rule	GenesisZoneRule	GenesisZoneRule::GenesisPlayTopSiteToAdjacentRubble	1	Emberleaf Dryad
+genesis_zone_rule	GenesisZoneRule	GenesisZoneRule::TapPlayTopSiteMoveLoseAbility	1	Frontier Settlers
+hook_deathrite	HookDeathrite	HookDeathrite::DamageUnitsHere	1	Sacred Scarabs
+hook_deathrite	HookDeathrite	HookDeathrite::KillAdjacentEnemyMinion	1	Sir Mordred
+hook_deathrite	HookDeathrite	HookDeathrite::PlayTopSiteToAdjacentVoidOrRubble	1	Clay Golem
+hook_deathrite	HookDeathrite	HookDeathrite::ProceedToEndPhase	1	Candlemas Monks
+hook_deathrite	HookDeathrite	HookDeathrite::ReturnSelfIfOtherMortal	1	Crown Prince
+hook_deathrite	HookDeathrite	HookDeathrite::ReturnSelfToHand	2	Sir Tom Thumb;The Ninth Legion
+hook_deathrite	HookDeathrite	HookDeathrite::SetPlayersMaxLifeToCurrent	1	Hemogoblin
+hook_deathrite	HookDeathrite	HookDeathrite::StrikeEachNearbyEnemy	1	Sir Lamorak
+hook_deathrite	HookDeathrite	HookDeathrite::SummonTokenHereForOpponent	1	Bitten
+hook_deathrite	HookDeathrite	HookDeathrite::WardAlliedMinion	1	Martyrs of Tomorrow
+hook_deathrite	HookDeathrite	HookDeathrite::WardHereSite	1	Sacred Stag
+hook_end_of_turn	HookEndOfTurn	HookEndOfTurn::KillSelf	1	Ignited
+hook_end_of_turn	HookEndOfTurn	HookEndOfTurn::MayStep	1	Questing Beast
+hook_end_of_turn	HookEndOfTurn	HookEndOfTurn::MaySubmerge	1	Vatn Draconis
+hook_end_of_turn	HookEndOfTurn	HookEndOfTurn::StrikeSelfOrAdjacent	1	Quarrelsome Kobolds
+hook_end_of_turn	HookEndOfTurn	HookEndOfTurn::UntapOtherAlly	1	Sugarplum Pixies
+immediate_magic_rule	ImmediateMagicRule	ImmediateMagicRule::AllyStrikesEachEnemyHere	1	Spin Attack
+immediate_magic_rule	ImmediateMagicRule	ImmediateMagicRule::AvatarUndefendableAndDrawOnAttack	1	Kiss of Judas
+immediate_magic_rule	ImmediateMagicRule	ImmediateMagicRule::DamagePullAndDraw	1	Fire Harpoons!
+immediate_magic_rule	ImmediateMagicRule	ImmediateMagicRule::DealOuterVoidSpellsKeepVoidwalkOrMonster	1	Howl from Beyond
+immediate_magic_rule	ImmediateMagicRule	ImmediateMagicRule::DrawPerDistinctNearbyUndeadOrInstrument	1	Necronomiconcert
+immediate_magic_rule	ImmediateMagicRule	ImmediateMagicRule::EmpowerAlliesThisTurn	1	Onslaught
+immediate_magic_rule	ImmediateMagicRule	ImmediateMagicRule::ExchangeLifeTotals	1	Twist of Fate
+immediate_magic_rule	ImmediateMagicRule	ImmediateMagicRule::NextStrikeDamageBonus	1	Critical Strike
+immediate_magic_rule	ImmediateMagicRule	ImmediateMagicRule::NextStrikeHealsAndDraw	1	Gift of the Raven
+immediate_magic_rule	ImmediateMagicRule	ImmediateMagicRule::PreventPerNearbyAlly	1	Shield Wall
+immediate_magic_rule	ImmediateMagicRule	ImmediateMagicRule::SnatchNearbyArtifact	1	Telekinesis
+immediate_magic_rule	ImmediateMagicRule	ImmediateMagicRule::StealMinionWhileStealthed	1	Infiltrate
+immediate_magic_rule	ImmediateMagicRule	ImmediateMagicRule::StrikeAndTransformSite	1	Desecrate
+immediate_magic_rule	ImmediateMagicRule	ImmediateMagicRule::StrikeSiteAndDamageNearby	1	Ground Slam
+immediate_magic_rule	ImmediateMagicRule	ImmediateMagicRule::SubmergeOrPullToVoid	1	Into the Abyss
+immediate_magic_rule	ImmediateMagicRule	ImmediateMagicRule::SubmergeTargetMinion	1	Trial by Water
+immediate_magic_rule	ImmediateMagicRule	ImmediateMagicRule::TargetDrawsAndTakesMaxCost	1	Searing Truth
+immediate_magic_rule	ImmediateMagicRule	ImmediateMagicRule::TriggerDeathriteStealthAndDraw	1	Feign Death
+immediate_magic_rule	ImmediateMagicRule	ImmediateMagicRule::WardAndTransformSite	1	Consecrate
+inheritance	Inheritance	Inheritance::BanishAllyToCastHereWithPowerAndAbilities	1	Grigori Rasputin
+interaction	Interaction	Interaction::ConstrictUntilUntapKill	1	Tringh Constrictor
+interaction	Interaction	Interaction::RangedDuringBasicMove	1	Skirmishers of Mu
+interaction	Interaction	Interaction::ReplaceAttackWithRescue	1	Dame Britomart
+interaction	Interaction	Interaction::RestingDisable	1	Hillock Basilisk
+interaction	Interaction	Interaction::TapNextFreeCastHere	1	Caelestis
+interaction	Interaction	Interaction::TargetPriority	1	Blasted Oak
+kill_trigger_policy	KillTriggerPolicy	KillTriggerPolicy::UntapAttacker	1	Warp Spasm
+magic_rule	MagicRule	BanishFireMinionsAndAurasAtTarget	1	Extinguish
+magic_rule	MagicRule	BanishNearbyEvil	1	Deliverance
+magic_rule	MagicRule	BanishNearbySpiritsAndAurasDrawEach	1	Sjaelström
+magic_rule	MagicRule	BounceMinionsAndArtifactsAtTargetSite	1	Upwelling
+magic_rule	MagicRule	BuffEvilSpellcasterSpiritAllies	1	Witching Hour
+magic_rule	MagicRule	Damage	3	Hellfire;Incinerate;Psionic Blast
+magic_rule	MagicRule	DestroyAllAtTargetSite	1	Apply Alkahest
+magic_rule	MagicRule	DestroyEverything	1	Armageddon
+magic_rule	MagicRule	DestroyUniqueOrElite	1	Peasant Revolt
+magic_rule	MagicRule	DrawPerAlliedMinionRarity	1	Unlikely Alliance
+magic_rule	MagicRule	DrawPerUniqueAlly	1	King's Council
+magic_rule	MagicRule	FreezeNearbyEnemies	1	Frost Nova
+magic_rule	MagicRule	FreezeTargetMinion	1	Freeze
+magic_rule	MagicRule	FullyHealBothAvatars	1	Lifewish
+magic_rule	MagicRule	GainManaPerAlliedSpellcasterHere	1	Occult Ritual
+magic_rule	MagicRule	HealAlliesByWaterBodySize	1	Font of Life
+magic_rule	MagicRule	KillAllMinionsByType	1	All Mortals Gone
+magic_rule	MagicRule	KillMinionsAtTargetWaterSite	1	Boil
+magic_rule	MagicRule	RemoveAtLocation	3	Exorcism;Mortality;Unravel
+magic_rule	MagicRule	ReturnFromDeathsDoor	1	Divine Intervention
+magic_rule	MagicRule	ShuffleTargetMinionIntoSpellbook	1	Cast into Exile
+magic_rule	MagicRule	SleepTargetMinion	1	Sleep
+magic_rule	MagicRule	Summon	2	Guards!;Raise Militia
+magic_rule	MagicRule	WardAlliesAtTargetSite	1	Baptize
+map_bonus	MapBonus	MapBonus::MarkedDocuments	1	Seeker
+marked_reward	MarkedReward	MarkedReward::BanishAtMarkForTreasure	1	Treasure Map
+minion_condition	MinionCondition	MinionCondition::CastEliteOrUniqueDiesIfLeaves	1	Castle Haunt
+minion_condition	MinionCondition	MinionCondition::ChargeAndLethalIfAllyDiedLastTurn	1	Avenging Angel
+minion_condition	MinionCondition	MinionCondition::DisabledUntilNearbyMortalOrBeastDies	1	Hollow One
+minion_condition	MinionCondition	MinionCondition::FreeCastIfAlliedMortalDiedThisTurn	1	Keening Banshee
+minion_condition	MinionCondition	MinionCondition::LeapOverAdjacentSites	1	Felbog Frog Men
+minion_condition	MinionCondition	MinionCondition::PowerIfLostLifeThisTurn	1	Enraged Familiar
+minion_condition	MinionCondition	MinionCondition::SacrificeSkeletonToSummonFromCemetery	4	Barrow Wight;Bone Jumble;Fowl Bones;Zombie Bruiser
+minion_deathrite	MinionDeathrite	MinionDeathrite::DeathriteStrikeNearbyEnemy	1	The Green Knight
+minion_deathrite	MinionDeathrite	MinionDeathrite::MaySummonFromCollection	1	Estranged Loner
+minion_deathrite	MinionDeathrite	MinionDeathrite::RevealAndSummon	2	Pigs of the Sounder;Squeakers
+minion_entry_rule	MinionEntryRule	MinionEntryRule::EndTurnStrikeAdjacent	1	Tusslin' Trolls
+minion_entry_rule	MinionEntryRule	MinionEntryRule::GenesisBounceAdjacentEvilMinion	1	Town Priest
+minion_entry_rule	MinionEntryRule	MinionEntryRule::GenesisDiscardSpellDrawSpell	1	Sisters of Avalon
+minion_entry_rule	MinionEntryRule	MinionEntryRule::GenesisSacrificeMinionOrDamage	1	Slobbermaw
+minion_entry_rule	MinionEntryRule	MinionEntryRule::GenesisSilenceAdjacentSite	1	Sinterfee
+minion_entry_rule	MinionEntryRule	MinionEntryRule::GenesisSummonProtected	1	Young Master Damion
+minion_entry_rule	MinionEntryRule	MinionEntryRule::GenesisTapAdjacentEnemyStepAway	1	Screamer
+minion_entry_rule	MinionEntryRule	MinionEntryRule::GenesisTapNearbyEnemyDropAll	1	Shameless Squire
+minion_entry_rule	MinionEntryRule	MinionEntryRule::GenesisTaxOpponentSpells	1	Tax Collector
+minion_entry_rule	MinionEntryRule	MinionEntryRule::SummonOnKill	1	Stygian Archers
+minion_entry_rule	MinionEntryRule	MinionEntryRule::TapNearbySummon	1	Winter Nymph
+minion_entry_rule	MinionEntryRule	MinionEntryRule::TransformAllyWithSubmerge	1	Slimy Mutants
+minion_entry_rule	MinionEntryRule	MinionEntryRule::UntapOnAttackKill	1	Tvinnax Berserker
+minion_passive	MinionPassive	MinionPassive::ActivateDiscardFireBlast	1	Ignis Rex
+minion_passive	MinionPassive	MinionPassive::AirborneWhileWarded	1	Zeppelin of Zealots
+minion_passive	MinionPassive	MinionPassive::AttackExcessDamageToSite	1	Stomping Mammoth
+minion_passive	MinionPassive	MinionPassive::CastAlliedSiteWithEnemy	1	Weathered Trunks
+minion_passive	MinionPassive	MinionPassive::CastAnySiteWithoutEnemies	2	Saracen Raiders;Saracen Scout
+minion_passive	MinionPassive	MinionPassive::ChargeIfDead	1	Grand Old Boar
+minion_passive	MinionPassive	MinionPassive::DestroyWhenStruck	1	Phantasmal Shade
+minion_passive	MinionPassive	MinionPassive::DisableAdjacentRestingMinions	1	Stone-gaze Gorgons
+minion_passive	MinionPassive	MinionPassive::DrawOnFirstCornerEntry	1	Wayfaring Pilgrim
+minion_passive	MinionPassive	MinionPassive::FloodOccupiedSite	1	Tide Naiads
+minion_passive	MinionPassive	MinionPassive::FreeSidewaysMovement	1	East-West Dragon
+minion_passive	MinionPassive	MinionPassive::FreeUnoccupiedLandMovement	1	Outback Strider
+minion_passive	MinionPassive	MinionPassive::FreeWaterMovement	1	Sir Pelleas
+minion_passive	MinionPassive	MinionPassive::GainStealthOnVoidEntry	1	Phase Assassin
+minion_passive	MinionPassive	MinionPassive::GenesisSummonAndBlockProjectiles	1	Sir Morien
+minion_passive	MinionPassive	MinionPassive::HealNearbyAlliesSurvivingDamage	1	Sawbones
+minion_passive	MinionPassive	MinionPassive::ImmuneToBanishDestroyModify	1	The Doom of Dilmun
+minion_passive	MinionPassive	MinionPassive::ImmuneToImmobilizeAndDisable	1	Gossamer Ghost
+minion_passive	MinionPassive	MinionPassive::KillEnemiesOnVoidEntry	1	Varistus the Evictor
+minion_passive	MinionPassive	MinionPassive::LifeCompareCastDiscount	2	Black Knight;White Knight
+minion_passive	MinionPassive	MinionPassive::LoseStealthOnMove	1	Moss Troll
+minion_passive	MinionPassive	MinionPassive::MoveForwardOnly	1	Dalcean Phalanx
+minion_passive	MinionPassive	MinionPassive::MoveSidewaysOnly	1	Sedge Crabs
+minion_passive	MinionPassive	MinionPassive::OpponentTurnPowerBonus	1	Sir Ironside
+minion_passive	MinionPassive	MinionPassive::PowerPerDeadBeast	1	Wolpertinger
+minion_passive	MinionPassive	MinionPassive::SummonToAnySite	2	Fey Changeling;Roaming Monster
+minion_passive	MinionPassive	MinionPassive::UntapAfterStrikingUndead	1	Rowdy Boys
+minion_passive	MinionPassive	MinionPassive::UntapOnFirstFightEachTurn	1	Sir Lancelot
+minion_rule	MinionRule	MinionRule::AttackSubsurfaceNearby	1	Putrid Presence
+minion_rule	MinionRule	MinionRule::BlockAlliedEntry	1	Undesirables
+minion_rule	MinionRule	MinionRule::CastMinionsHere	1	Ominous Owl
+minion_rule	MinionRule	MinionRule::DamageOnDeparture	1	Slag Slug
+minion_rule	MinionRule	MinionRule::DiscardOnAvatarStrike	1	Men of Leng
+minion_rule	MinionRule	MinionRule::EnforceOwnerControl	1	King Arthur
+minion_rule	MinionRule	MinionRule::GainDeadMinionPower	1	Squirming Mass
+minion_rule	MinionRule	MinionRule::GiantsBanishKills	1	Blunderbore
+minion_rule	MinionRule	MinionRule::KillKillersOtherAllies	1	Accursed Albatross
+minion_rule	MinionRule	MinionRule::LeaveToken	1	Army of the Dead
+minion_rule	MinionRule	MinionRule::ManaPerNearbyEnemyAvatar	1	Finwife
+minion_rule	MinionRule	MinionRule::NearbyNonStrikeDamage	1	Doomsday Prophet
+minion_rule	MinionRule	MinionRule::PreventNearbyAttacks	1	White Hart
+minion_rule	MinionRule	MinionRule::ProtectAlliesFromSites	1	Highgate Guide
+minion_rule	MinionRule	MinionRule::ProtectionFromOrdinary	1	Earl of the Ivory Towers
+minion_rule	MinionRule	MinionRule::SilenceOtherMinions	1	Sister Stefánia
+minion_rule	MinionRule	MinionRule::UntapOnFirstDamage	1	Gnarled Laborers
+minion_rule	MinionRule	MinionRule::WrapMovement	3	Polar Bears;Polar Explorers;Jussi Puffins
+minion_rule	MinionRule	MinionRule::WrapVerticalShots	1	Sissi Marksmen
+minion_trigger_rule	MinionTriggerRule	MinionTriggerRule::CompelEnemyAttack	1	The Green Knight
+minion_trigger_rule	MinionTriggerRule	MinionTriggerRule::EndTurnBanishTwoReturnOneFromThree	1	Xeraphine Konrul
+minion_trigger_rule	MinionTriggerRule	MinionTriggerRule::GenesisBanishBecomeDemon	1	Redmane Hyena
+minion_trigger_rule	MinionTriggerRule	MinionTriggerRule::GenesisBanishFromOneCemetery	1	Carrion Beetles
+minion_trigger_rule	MinionTriggerRule	MinionTriggerRule::GenesisMayDamageAdjacent	1	Vile Imp
+minion_trigger_rule	MinionTriggerRule	MinionTriggerRule::GenesisMayReturnMinionDiedThisTurn	1	Miracle Workers
+minion_trigger_rule	MinionTriggerRule	MinionTriggerRule::GenesisPrivateSpell	1	Archangel Gabriel
+minion_trigger_rule	MinionTriggerRule	MinionTriggerRule::GenesisStepThenStrikeEnemies	1	Archangel Michael
+minion_trigger_rule	MinionTriggerRule	MinionTriggerRule::GenesisStrikeAvatarUnlessDiscard	1	Dreadwing
+minion_trigger_rule	MinionTriggerRule	MinionTriggerRule::GenesisStrikeOrWardNearbyAvatar	1	Archangel Raphael
+minion_trigger_rule	MinionTriggerRule	MinionTriggerRule::MustAttackUnit	1	Tvinnax Berserker
+minion_trigger_rule	MinionTriggerRule	MinionTriggerRule::RevealTransformAlliedMortal	1	Sir Gareth
+mortality	Mortality	Mortality::BanishKilledMinionAndCopies	1	Grim Reaper
+mortality	Mortality	Mortality::GenesisAlsoDeathrite	1	The Geistwood
+mortality	Mortality	Mortality::HealBearerAndBanishSelf	1	Gilded Aegis
+mortality	Mortality	Mortality::HealSurvivingDamage	1	Seirawan Hydra
+mortality	Mortality	Mortality::LifeLossPerNearbySite	1	Bladderblimp
+mortality	Mortality	Mortality::OnNearbyEvilDeath	1	Purgatory
+mortality	Mortality	Mortality::ReturnOtherAllyInstead	1	Lady Iseult
+movement_trap	MovementTrap	MovementTrap::ExchangeSites	1	Landslide
+movement_trap	MovementTrap	MovementTrap::FlingAtopUnit	1	Springstem Meadow
+movement_trap	MovementTrap	MovementTrap::SweepSurface	1	Avalanche
+on_unburrow	Unburrow	Unburrow::MayRepeatDesertGenesis	1	Khamaseen Mummy
+opening_hand	OpeningRule	OpeningRule::Hand	4	Duplicator;Magician;Pathfinder;Spellslinger
+payment_result	CastResult	CastResult::AtopSites	1	Meteor Shower
+payment_result	CastResult	CastResult::CopyOffered	1	Vengeful Heir
+payment_result	CastResult	CastResult::DamageChosen	1	Chain Lightning
+payment_result	CastResult	CastResult::NextSpellLife	1	Blood Mana
+payment_result	CastResult	CastResult::RevealToHandThenShuffle	1	Demonic Contract
+permanent_rule	PermanentRule	PermanentRule::ConjureBrokenArms	1	Battlefield
+permanent_rule	PermanentRule	PermanentRule::ConjureTreasureOnEnemySite	1	Pirates
+permanent_rule	PermanentRule	PermanentRule::HideSoul	1	Koschei's Egg
+permanent_rule	PermanentRule	PermanentRule::KillHereAndAdjacent	1	Pendulum of Peril
+permanent_rule	PermanentRule	PermanentRule::OccupyAll	1	Yog-Sothoth
+permanent_rule	PermanentRule	PermanentRule::OpenArmsMarket	1	Dwarven Forge
+permanent_rule	PermanentRule	PermanentRule::OpponentBuries	2	Buried Treasure;Sunken Treasure
+permanent_rule	PermanentRule	PermanentRule::OpponentDrawsOnNearbyTap	1	False Idol
+permanent_rule	PermanentRule	PermanentRule::OpponentStepsLeavingTreasure	1	Loot Goblin
+permanent_rule	PermanentRule	PermanentRule::SacrificeAtSiteInsteadOfDeathOnce	1	Altar of Malachai
+permanent_rule	PermanentRule	PermanentRule::ToggleBurialHere	1	Undertaker Engine
+permanent_rule	PermanentRule	PermanentRule::TreasureOnResummon	1	Sindbad
+permanent_static_rule	PermanentStaticRule	PermanentStaticRule::BlockEnemyGroundMovement	1	Bailey
+permanent_static_rule	PermanentStaticRule	PermanentStaticRule::BlockEntry	2	Crucifix;Scarecrow
+permanent_static_rule	PermanentStaticRule	PermanentStaticRule::DisableFaeriesHere	1	Cold Iron Rod
+permanent_static_rule	PermanentStaticRule	PermanentStaticRule::DiscountFirstKnight	1	Templar
+permanent_static_rule	PermanentStaticRule	PermanentStaticRule::RaiseNearbyDamageTo	1	Panpipes of Pnom
+permanent_static_rule	PermanentStaticRule	PermanentStaticRule::UndeadRowPrivileges	1	Arcade of Bones
+placement	SitePlacement	SitePlacement::CopyNearby	1	Mirror Realm
+placement	SitePlacement	SitePlacement::Corner	1	Cornerstone
+placement	SitePlacement	SitePlacement::OpenRift	1	Rift Valley
+placement	SitePlacement	SitePlacement::ReplaceEliteOrUnique	1	Heirloom Lost
+placement	SitePlacement	SitePlacement::ReturnOwned	1	Mirage
+placement	SitePlacement	SitePlacement::VoidAdjacent	1	Edge of the World
+plunder_rule	PlunderRule	PlunderRule::OnAttack	1	Captain Baldassare
+plunder_rule	PlunderRule	PlunderRule::OnEnemyAttackKill	1	Sea Raider
+prompted_genesis	PromptedGenesis	PromptedGenesis::AdjacentArea	1	Hailstriker
+prompted_genesis	PromptedGenesis	PromptedGenesis::MayTeleportToLastKillerAndStrike	1	Bitter Departed
+prompted_genesis	PromptedGenesis	PromptedGenesis::MoveWeakerHere	2	Clamor of Harpies;Lacuna Entity
+prompted_genesis	PromptedGenesis	PromptedGenesis::Select	9	Angry Mob;Bane Widow;Bitten;Demon Hunter;Fey Changeling;Giant Killer;Gravedigger;Virgin in Prayer;Frost Elemental
+random_event	RandomEvent	RandomEvent::BearerExtraRolls	1	Lucky Charm
+random_event	RandomEvent	RandomEvent::DamageUnitAtLocation	1	Lightning Bolt
+random_event	RandomEvent	RandomEvent::DeathDiscard	1	Pookas
+random_event	RandomEvent	RandomEvent::EndDiscardNearbyAvatars	1	Court Jester
+random_event	RandomEvent	RandomEvent::StartMutation	1	Ribble Boggart
+random_event	RandomEvent	RandomEvent::StartTeleport	2	Hauntless Head;Headless Haunt
+random_event	RandomEvent	RandomEvent::TapOtherHereD20	1	Salmon of Knowledge
+relic_event	RelicEvent	RelicEvent::EndTurnCountdown	1	Doomsday Device
+relic_event	RelicEvent	RelicEvent::StretchStruckAvatar	1	The Rack
+relic_event	RelicEvent	RelicEvent::TapCurseAvatar	1	Witch
+relic_event	RelicEvent	RelicEvent::TapHereToRoll	1	Rolling Boulder
+relocation	RelocationSpell	RelocationSpell::DiagonalTeleport	1	Displace
+relocation	RelocationSpell	RelocationSpell::ExchangeLocations	1	Swap
+relocation	RelocationSpell	RelocationSpell::FloodLineFromAlliedWater	1	Wave of Eviction
+relocation	RelocationSpell	RelocationSpell::PushSurfaceCardinal	1	Windblast
+relocation	RelocationSpell	RelocationSpell::RotateSurfaceSquare	1	Whirlwind
+relocation	RelocationSpell	RelocationSpell::StepToWaterThenSubmerge	1	Call of the Sea
+relocation	RelocationSpell	RelocationSpell::TeleportAllyThenDraw	1	Blink
+resurrection	Resurrection	Resurrection::EachMaySummonHere	1	Boneyard
+resurrection	Resurrection	Resurrection::MayReturnHereOnSitePlay	1	Bone Rabble
+resurrection	Resurrection	Resurrection::RandomDeadMinion	1	Raise Dead
+reveal_genesis	RevealGenesis	RevealGenesis::HideCarriableUnderSite	1	Frisky Red Squirrel
+reveal_genesis	RevealGenesis	RevealGenesis::RevealOpponentHand	1	The Inquisition
+rift_action	RiftAction	RiftAction::SplitAndDamageNearRubble	1	Lavamancer
+search_rule	SearchRule	SearchRule::CheapArtifact	1	Highland Princess
+search_rule	SearchRule	SearchRule::DistinctBeastsUpToCostX	1	Assorted Animals
+search_rule	SearchRule	SearchRule::ExceptionalMortal	1	Call to War
+search_rule	SearchRule	SearchRule::LimitOpponentSearchTop	1	Haystack
+shot_rule	ShotRule	ShotRule::Bounce	1	Ball Lightning
+shot_rule	ShotRule	ShotRule::DisableAdjacent	1	Frostbolt
+shot_rule	ShotRule	ShotRule::Explode	1	Fireball
+shot_rule	ShotRule	ShotRule::PierceAll	1	Heat Ray
+shot_rule	ShotRule	ShotRule::PierceOptional	1	Ice Lance
+shot_rule	ShotRule	ShotRule::Volley	5	Arcane Barrage;Firebolts;Ghostfire;Ice Shards;Magic Missiles
+shot_trigger	ShotTrigger	ShotTrigger::DistinctDirections	1	Volcanic Eruption
+shot_trigger	ShotTrigger	ShotTrigger::DragOnHit	2	Nelly Longarms;Pudge Butcher
+single_site_placement	SingleSitePlacement	SingleSitePlacement::AnySite	2	Salt the Earth;Rite of Eruption
+single_site_placement	SingleSitePlacement	SingleSitePlacement::EliteOrUniqueSite	1	Castle's Ablaze!
+single_site_placement	SingleSitePlacement	SingleSitePlacement::EmptyVoid	1	Sow the Earth
+single_site_placement	SingleSitePlacement	SingleSitePlacement::NearbySite	1	Wildfire
+single_site_placement	SingleSitePlacement	SingleSitePlacement::OrdinaryOrExceptionalSite	1	Hamlet's Ablaze!
+site_arrival	SiteArrival	SiteArrival::ChoosePermanentAffinity	1	Valley of Delight
+site_arrival	SiteArrival	SiteArrival::EnemyLifePerNearbySite	1	Poisoned Well
+site_aura_static_rule	SiteAuraStaticRule	SiteAuraStaticRule::DisableSurfacePermanents	1	Man-made Ice Age
+site_aura_static_rule	SiteAuraStaticRule	SiteAuraStaticRule::GrantSpellcasterHere	1	Standing Stones
+site_aura_static_rule	SiteAuraStaticRule	SiteAuraStaticRule::PreventArtifactDropAndDamageBearer	1	Cursed Iron
+site_aura_static_rule	SiteAuraStaticRule	SiteAuraStaticRule::PreventSiteAndMinionAttacks	1	Dome of Osiros
+site_aura_static_rule	SiteAuraStaticRule	SiteAuraStaticRule::RestrictAvatars	1	Sphere of Animosity
+site_board_rule	SiteBoardRule	SiteBoardRule::DamageOnNearbySitePlayed	1	Cursed Land
+site_board_rule	SiteBoardRule	SiteBoardRule::FloodAdjacentOncePerTurn	1	Floodplain
+site_board_rule	SiteBoardRule	SiteBoardRule::PunishNearbyAllyChange	1	Vindictive Nation
+site_board_rule	SiteBoardRule	SiteBoardRule::SilenceFrontSite	1	Fields of Phyxis
+site_board_rule	SiteBoardRule	SiteBoardRule::SilenceNearbyOtherSites	1	Smokestacks of Gnaak
+site_board_rule	SiteBoardRule	SiteBoardRule::SummonOnAdjacentSitePlayed	1	Boulevard of Bones
+site_caster_grant	SiteCasterGrant	SiteCasterGrant::ThisTurn	1	Merlin's Tower
+site_contact	SiteContact	SiteContact::CrossingDamage	1	Briar Patch
+site_contact	SiteContact	SiteContact::KillEnteringSurfaceMinion	1	Bottomless Pit
+site_defence	SiteDefence	SiteDefence::PreventEnemyDestruction	1	Order of the Sacred Oak
+site_engagement	SiteEngagement	SiteEngagement::DiscardSpellOnSuccess	1	Wizard's Den
+site_engagement	SiteEngagement	SiteEngagement::FightHere	1	Free City
+site_event	SiteEvent	SiteEvent::FirstAvatarStopDrawAndSkip	1	Vaults of Zul
+site_event	SiteEvent	SiteEvent::NearbyAngelOrWardAffinity	1	The Empyrean
+site_event	SiteEvent	SiteEvent::PullWaterBodyOneStep	1	Maelström
+site_event	SiteEvent	SiteEvent::ReactivateAdjacentTrap	1	Trapper's Rest
+site_exchange	SiteExchange	SiteExchange::OnEntry	1	Atlas Wanderers
+site_flight	SiteFlight	SiteFlight::ToVacancy	1	Cloud City
+site_genesis_rule	SiteGenesisRule	SiteGenesisRule::BanishCemeteriesIfThreeDeadMinions	1	Plague Pits
+site_genesis_rule	SiteGenesisRule	SiteGenesisRule::BanishDeadMinionsHeal	1	Pillar of Zeiros
+site_genesis_rule	SiteGenesisRule	SiteGenesisRule::HealNearbyAvatars3	1	Holy Ground
+site_modifier	SiteModifier	SiteModifier::BlockNearbySubmergeToggle	1	Iceberg
+site_modifier	SiteModifier	SiteModifier::DestroyAllOnDeath	1	Roots of Yggdrasil
+site_modifier	SiteModifier	SiteModifier::FirstEntryStealth	1	Dark Alley
+site_modifier	SiteModifier	SiteModifier::KillEntryAndBounceAsRubble	1	Old Mortimer's Den
+site_modifier	SiteModifier	SiteModifier::ManaOnlyWhenEmpty	1	Pristine Paradise
+site_modifier	SiteModifier	SiteModifier::NearbyEvilBurrowing	1	Hellmouth
+site_modifier	SiteModifier	SiteModifier::NoPrintedMana	2	Rubble;Wedding Hall
+site_modifier	SiteModifier	SiteModifier::ThresholdBonusMana	3	City of Glass;City of Souls;City of Traitors
+site_modifier_genesis	SiteModifierGenesis	SiteModifierGenesis::AllowLowPowerCastAnySiteThisTurn	1	Spore Spouts
+site_modifier_genesis	SiteModifierGenesis	SiteModifierGenesis::EnterDeathsDoorAndSummonDead	1	Orpheus' Crossing
+site_modifier_genesis	SiteModifierGenesis	SiteModifierGenesis::GainMana	1	Ghost Town
+site_modifier_genesis	SiteModifierGenesis	SiteModifierGenesis::GainManaIfUniqueControlled	3	Dark Tower;Gothic Tower;Lone Tower
+site_modifier_genesis	SiteModifierGenesis	SiteModifierGenesis::GainManaPerNearbyEnemySite	1	Beacon
+site_modifier_genesis	SiteModifierGenesis	SiteModifierGenesis::GrantAtopNearbyTargetUntilNextTurn	1	Bog
+site_modifier_genesis	SiteModifierGenesis	SiteModifierGenesis::MarkNearbyDamageBonusThisTurn	1	Smoldering Hollow
+site_modifier_genesis	SiteModifierGenesis	SiteModifierGenesis::MarkNearbyUntilNextTurn	4	Babbling Brook;Leadworks;Quagmire;Silent Hills
+site_modifier_genesis	SiteModifierGenesis	SiteModifierGenesis::SummonHere	1	Tadpole Pool
+site_overlap	SiteOverlap	SiteOverlap::AdditionalVoid	1	The Void
+site_sacrifice	SiteSacrifice	SiteSacrifice::DestroySite	1	Sinkhole
+site_stack	SiteStack	SiteStack::BanishForCollectionSite	1	Ersatz Platz
+site_stack	SiteStack	SiteStack::Crown	1	The Apex of Babel
+site_stack	SiteStack	SiteStack::Foundation	1	The Base of Babel
+site_static_rule	SiteStaticRule	SiteStaticRule::CastKnightNoThreshold	1	Tournament Grounds
+site_static_rule	SiteStaticRule	SiteStaticRule::CastMinionDiscountOne	1	Donnybrook Inn
+site_static_rule	SiteStaticRule	SiteStaticRule::EqualizeAirWater	1	Tundra
+site_static_rule	SiteStaticRule	SiteStaticRule::EqualizeEarthFire	1	Scoria
+site_static_rule	SiteStaticRule	SiteStaticRule::EvilNoPowerHere	1	Consecrated Ground
+site_static_rule	SiteStaticRule	SiteStaticRule::HalveHealing	1	River of Blood
+site_static_rule	SiteStaticRule	SiteStaticRule::KillBelowNearby	1	Sea of Ash
+site_trigger	SiteTrigger	SiteTrigger::ActivateFlyMinionNearby	1	Wuthering Heights
+site_trigger	SiteTrigger	SiteTrigger::ActivateLureAdjacentMinion	1	Innsmouth Dock
+site_trigger	SiteTrigger	SiteTrigger::ActivatePushOnConnectedRivers	1	River Rapids
+site_trigger	SiteTrigger	SiteTrigger::ActivateTapFaerieShoot	1	Fae City
+site_trigger	SiteTrigger	SiteTrigger::BanishCemeteryReplacement	1	Kor Crematory
+site_trigger	SiteTrigger	SiteTrigger::BlockEnemyTopBorderGround	1	Great Wall
+site_trigger	SiteTrigger	SiteTrigger::BlockGroundEntryIfOccupied	1	Mountain Pass
+site_trigger	SiteTrigger	SiteTrigger::BlockIncomingProjectiles	1	Impenetrable Copse
+site_trigger	SiteTrigger	SiteTrigger::BlockVoidEntryOnLandSpan	1	Endless Fence
+site_trigger	SiteTrigger	SiteTrigger::ConnectBurrowedAlliedSites	1	Secret Tunnel
+site_trigger	SiteTrigger	SiteTrigger::ConnectVoidAdjacency	1	Astral Alcazar
+site_trigger	SiteTrigger	SiteTrigger::DeathsDoorFleeHereWithWard	1	Mount Ussar Sanctuary
+site_trigger	SiteTrigger	SiteTrigger::Departure	2	Pilgrim's Shrine;Permafrost
+site_trigger	SiteTrigger	SiteTrigger::FirstAttackUndefendable	1	Dread Thicket
+site_trigger	SiteTrigger	SiteTrigger::FirstLoneEnemyDiscardOrStrike	1	Troll Bridge
+site_trigger	SiteTrigger	SiteTrigger::FreeAirborneDeparture	1	Updraft Ridge
+site_trigger	SiteTrigger	SiteTrigger::OnSummonKillNearbyEnemyBeast	1	Shrike Orchard
+site_trigger	SiteTrigger	SiteTrigger::OnUndeadEntryPushAnotherOneStep	1	Sold-out Cemetery
+site_trigger	SiteTrigger	SiteTrigger::ProtectCemetery	1	Wormelow Tump
+site_trigger	SiteTrigger	SiteTrigger::StartOfTurnRevealNearbyMinions	1	Mudflow
+site_trigger	SiteTrigger	SiteTrigger::SummonOnNearbyEnemyDrown	1	Watery Grave
+site_trigger	SiteTrigger	SiteTrigger::SwapCemeteries	1	Mismanaged Mortuary
+site_trigger_genesis	SiteTriggerGenesis	SiteTriggerGenesis::BanishFromOneCemetery	1	Funeral Pyre
+site_trigger_genesis	SiteTriggerGenesis	SiteTriggerGenesis::BanishIdenticalPairToDraw	1	Sphinx Sarcophagus
+site_trigger_genesis	SiteTriggerGenesis	SiteTriggerGenesis::DamageMinionsAtWaterBodySite	1	Stinging Kelp
+site_trigger_genesis	SiteTriggerGenesis	SiteTriggerGenesis::KeepOneMinionEach	1	Fields of Camlann
+site_trigger_genesis	SiteTriggerGenesis	SiteTriggerGenesis::MayDestroyNearbyEquipment	1	Bonfire
+site_trigger_genesis	SiteTriggerGenesis	SiteTriggerGenesis::MayPayTapWardNearbyAlly	1	Hillside Chapel
+site_trigger_genesis	SiteTriggerGenesis	SiteTriggerGenesis::ModifyNearbyEvilPowerThisTurn	1	Road to Perdition
+site_trigger_genesis	SiteTriggerGenesis	SiteTriggerGenesis::MoveUnitInWaterBody	1	Undertow
+site_trigger_genesis	SiteTriggerGenesis	SiteTriggerGenesis::RevealOpponentsHand	1	Lookout
+site_trigger_genesis	SiteTriggerGenesis	SiteTriggerGenesis::SearchTopDiscardMinion	1	Forgotten Tomb
+site_trigger_genesis	SiteTriggerGenesis	SiteTriggerGenesis::SlideColumnLandUnits	1	Mudslide
+site_upkeep	SiteUpkeep	SiteUpkeep::LoseLifeGainMana	1	Black Obelisk
+special_action	SpecialAction	SpecialAction::BanishFromCemeteryForStealthAndDisableImmunity	1	Arctic Fox
+special_action	SpecialAction	SpecialAction::CastMinionsToThisVoid	1	Lucid Dreamers
+special_action	SpecialAction	SpecialAction::Fight	2	Blaze of Glory;Duel
+special_action	SpecialAction	SpecialAction::MayUnburrowOnEnemyEntry	1	Pass-plug Serpent
+special_action	SpecialAction	SpecialAction::PickupAdjacentEnemies	1	Bodach Bogeyman
+special_action	SpecialAction	SpecialAction::TransformMortalOrBearFromHand	1	Bearserker
+spell_plan	SpellPlan	SpellPlan::AllyPowerThisTurn	1	Overpower
+spell_plan	SpellPlan	SpellPlan::DamageNearbyMinion	1	Trial by Fire
+spell_plan	SpellPlan	SpellPlan::DestroyOwnedOrControlledThenExplode	1	Detonate
+spell_plan	SpellPlan	SpellPlan::EnemySurfaceMinions	1	Murder of Crows
+spell_plan	SpellPlan	SpellPlan::RedirectNearbyAlliesUntilNextTurn	1	Enduring Faith
+spell_plan	SpellPlan	SpellPlan::StealthAlliedMinions	1	Vanishment
+spell_plan	SpellPlan	SpellPlan::StepAlliedMinion	1	Second Wind
+spell_plan	SpellPlan	SpellPlan::StrikeAdjacentEnemy	1	Smite
+spell_sequence	SpellSequence	SpellSequence::FloodRealmAndSubmerge	1	The Flood
+spell_sequence	SpellSequence	SpellSequence::RandomFreeCopyThenOffer	1	Chaoswish
+spell_sequence	SpellSequence	SpellSequence::RearrangeTwoByTwo	1	Earthquake
+spell_sequence	SpellSequence	SpellSequence::SacrificeCasterOrLoseHalf	1	Pact with the Devil
+start_destroy_aura	StartDestroyAura	StartDestroyAura::AllAndArtifacts	1	Year of the Blaze
+start_destroy_aura	StartDestroyAura	StartDestroyAura::DestroyFloodSubmerge	1	The Great Drowning of Men
+start_destroy_aura	StartDestroyAura	StartDestroyAura::SurfaceMinionsAndSites	2	Castle's Ablaze!;Hamlet's Ablaze!
+start_program	Program	OnTurn	2	Monastery Gargoyle;Unland Angler
+start_turn_policy	StartTurnPolicy	StartTurnPolicy::AttackOrStepTowardClosestMinion	1	Crave Golem
+start_turn_policy	StartTurnPolicy	StartTurnPolicy::EachPlayerDiscardPerFaerie	1	Unseelie Court
+start_turn_policy	StartTurnPolicy	StartTurnPolicy::EachPlayerDrawPerFaerie	1	Seelie Court
+start_turn_policy	StartTurnPolicy	StartTurnPolicy::MaySacrificeSelfAndOtherArtifactDraw	1	Treasure
+start_turn_policy	StartTurnPolicy	StartTurnPolicy::PeekTopSiteOrSpellMayBottom	1	Seer
+start_turn_policy	StartTurnPolicy	StartTurnPolicy::PullNearbyEnemyOneStep	1	Guile Sirens
+start_turn_policy	StartTurnPolicy	StartTurnPolicy::TapNearbyEnemy	1	Tooth Faeries
+start_turn_policy	StartTurnPolicy	StartTurnPolicy::WinWithGuests	1	Wedding Hall
+strike_rider	StrikeRider	StrikeRider::BonusPerTrait	1	Peacemaker Arbalest
+summon_modifier	SummonModifier	SummonModifier::BanishUnlessHandCast	1	Order of the White Wing
+summon_modifier	SummonModifier	SummonModifier::Surcharge	1	Mock Court
+summon_modifier	SummonModifier	SummonModifier::UndergroundAmbush	1	Awakened Mummies
+summon_when_seen	SightTrigger	SightTrigger::OpponentSees	1	The Inquisition
+targeted	Rule	AirborneUntilStart	1	Power of Flight
+targeted	Rule	Banish	1	Disintegrate
+targeted	Rule	Boost	6	Charge;Gift of the Serpent;Gift of the Wolf;Gigantism;Invigorate;Necropotence
+targeted	Rule	BurrowTarget	1	Buried Alive
+targeted	Rule	ControlThisTurn	1	Betrayal
+targeted	Rule	DamageSurface	1	Stone Rain
+targeted	Rule	DamageUnit	1	Lash
+targeted	Rule	DestroyArtifactOrDisabledMinion	1	Shatter
+targeted	Rule	DestroyOccupiedSiteAndArtifacts	1	Raze
+targeted	Rule	DisarmEnemies	1	Attack by Night
+targeted	Rule	DivideMaxLife	1	Deathwish
+targeted	Rule	FloodAndDraw	1	Geyser
+targeted	Rule	KillTarget	2	Fatality;Kiss of Death
+targeted	Rule	KillTribeAndTarget	1	Satanic Panic
+targeted	Rule	MinionsDamageSites	1	Blasphemy
+targeted	Rule	MovementAndDraw	1	Mad Dash
+targeted	Rule	RandomLanding	1	Chaos Twister
+targeted	Rule	RecoverDeadMinion	1	Rescue
+targeted	Rule	SacrificeMinions	1	Powerwish
+targeted	Rule	SacrificeSite	1	Ash of Effort
+targeted	Rule	SilenceThisTurn	1	Grievous Insult
+targeted	Rule	Stealth	1	Fade
+targeted	Rule	Summon	3	Four Fat Frogs;Gift of the Frog;Plague of Frogs
+targeted	Rule	SummonAdjacent	1	Undead Ambush
+targeted	Rule	SummonCollectionPair	1	Harvest Festival
+targeted	Rule	SurfaceAll	2	Dredge;Exhume
+targeted	Rule	TapAlliesToRevealAndCast	1	Dhol Chants
+targeted	Rule	TeleportToSurface	1	Teleport
+targeted	Rule	Transform	1	Degradation
+targeted	Rule	WardTarget	1	Bless
+terrain_policy	TerrainPolicy	TerrainPolicy::BlockGroundBorder	1	Perilous Bridge
+terrain_policy	TerrainPolicy	TerrainPolicy::BlockSummons	1	No Man's Land
+terrain_policy	TerrainPolicy	TerrainPolicy::EnterUnderOpponent	1	Postern Gate
+terrain_policy	TerrainPolicy	TerrainPolicy::ForbidEntry	1	Gnome Hollows
+terrain_rule	TerrainRule	TerrainRule::BanishDeadMinionToPreventSiteDamage	1	Mortal Soil
+terrain_rule	TerrainRule	TerrainRule::BurrowSpiritOrUndeadOnLand	1	Rest in Peace
+terrain_rule	TerrainRule	TerrainRule::DestroyAndBlockSitePlay	1	Salt the Earth
+terrain_rule	TerrainRule	TerrainRule::GrantVoidTraversal	1	Planar Gate
+terrain_rule	TerrainRule	TerrainRule::PlayAtlasTopAndDoubleIncome	1	Sow the Earth
+terrain_rule	TerrainRule	TerrainRule::ShieldBeastsFromEnemyTargets	1	Varmint Warrens
+terrain_rule	TerrainRule	TerrainRule::SilenceMortalsAsBeasts	1	Bower of Bliss
+terrain_rule	TerrainRule	TerrainRule::SpellDrawLimit	1	Garden of Eden
+terrain_rule	TerrainRule	TerrainRule::SubmergeOnWaterEntryAndReturn	1	Mariner's Curse
+terrain_rule	TerrainRule	TerrainRule::SummonSpiritWithChargeAndReturn	1	Evil Presence
+terrain_rule	TerrainRule	TerrainRule::TapForMana	1	Homecoming
+tether	Tether	Tether::FollowAvatar	1	Cerberus in Chains
+top_access	TopAccess	TopAccess::ReadOwnMagic	1	Merlin
+top_access	TopAccess	TopAccess::RevealMinionsHere	1	Doomsday Cult
+trap_rule	TrapRule	TrapRule::DestroyAdjacentMinion	1	Icicle Dome
+trap_rule	TrapRule	TrapRule::RollBoulderFromCollection	1	Bouldermaw
+trap_rule	TrapRule	TrapRule::TapMinionsAtAdjacentSite	1	Deep Snow
+travel	Travel	Travel::AllyFires	1	Grapple Shot
+travel	Travel	Travel::TapBearerToFire	1	Meat Hook
+travel	Travel	Travel::TrailThisTurn	1	Blaze
+turn_choice_rule	TurnChoiceRule	TurnChoiceRule::EndTurnCopyNearby	1	Locusts of Illyria
+turn_choice_rule	TurnChoiceRule	TurnChoiceRule::EndTurnEatOrShoot	1	Regurgitator
+turn_choice_rule	TurnChoiceRule	TurnChoiceRule::EndTurnFreezeHere	1	Hibernal Legion
+turn_choice_rule	TurnChoiceRule	TurnChoiceRule::GenesisDrawPrivateSpell	1	Runeling
+turn_choice_rule	TurnChoiceRule	TurnChoiceRule::SwapNearbyEmptySites	1	Mover of Mountains
+turn_event	TurnEvent	TurnEvent::EndAttachIfAbandoned	1	Magnetic Muzzle
+turn_event	TurnEvent	TurnEvent::EndDieUnlessAttacked	1	Redcap Powries
+turn_event	TurnEvent	TurnEvent::StartDrawIfEquipped	1	Sir Bedivere
+turn_event	TurnEvent	TurnEvent::StartMoveKillOtherMinions	1	Purge Juggernaut
+unit_action	UnitAction	UnitAction::BreakStealthDestroyOthers	1	Asmodeus
+unit_action	UnitAction	UnitAction::TapThrowForCost	1	Far East Assassin
+unit_genesis	UnitGenesis	UnitGenesis::BounceMinionsHere	2	Crucifix;Scarecrow
+unit_genesis	UnitGenesis	UnitGenesis::CoverNearbySitesWithSilencingSnow	1	Full-tilt Goliaths
+unit_genesis	UnitGenesis	UnitGenesis::DamageOtherUnits	2	Flayer;Static Servant
+unit_genesis	UnitGenesis	UnitGenesis::DrawBottomSpellbook	1	Deep-Sea Mermaids
+unit_genesis	UnitGenesis	UnitGenesis::FallAsleep	1	Slumbering Giantess
+unit_genesis	UnitGenesis	UnitGenesis::GainControlNearbyWardedMinions	1	Bane of Aventis
+unit_genesis	UnitGenesis	UnitGenesis::KillOtherMinions	1	Death Dealer
+unit_genesis	UnitGenesis	UnitGenesis::LoseLifePerEvilMinion	1	Archangel Samael
+unit_genesis	UnitGenesis	UnitGenesis::MillSpellbook	1	Cemetery Rats
+unit_genesis	UnitGenesis	UnitGenesis::StrikeEachEnemyHere	1	Wraetannis Titan
+unit_genesis	UnitGenesis	UnitGenesis::SummonTokenEachAdjacentSite	1	Master Necromancer
+unit_genesis	UnitGenesis	UnitGenesis::SummonTokenHere	2	Novice Necromancer;Sir Morien
+unit_genesis	UnitGenesis	UnitGenesis::TeleportAllDragonsHere	1	Shrine of the Dragonlord
+unit_genesis	UnitGenesis	UnitGenesis::WardHereSite	1	Nightwatchmen
+unit_projectile_rule	UnitProjectileRule	UnitProjectileRule::EndTurnShoot	1	Colicky Dragonettes
+unit_projectile_rule	UnitProjectileRule	UnitProjectileRule::SacrificeUndeadShoot	1	Bone Spear
+unit_response	UnitResponse	UnitResponse::DestroyStruckSite	1	Lord of Destruction
+unit_response	UnitResponse	UnitResponse::FromVoidMaySummonSpirit	1	Ghost Ship
+unit_response	UnitResponse	UnitResponse::OnAttackBankRemainingMana	1	Bridge Troll
+unit_rule_deathrite	UnitRuleDeathrite	UnitRuleDeathrite::SummonTokenEachAdjacent	1	Midland Army
+unit_rule_deathrite	UnitRuleDeathrite	UnitRuleDeathrite::SummonTokenHere	1	Noisome Twosome
+unit_trait	UnitTrait	UnitTrait::AllTypesAndElements	1	Azuridge Caravan
+unit_trait	UnitTrait	UnitTrait::PreventMinionUntap	1	Rhitta Gawr of Snowdonia
+unit_transport	UnitTransport	UnitTransport::AdjacentEnemies	1	Bodach Bogeyman
+unit_transport	UnitTransport	UnitTransport::AlliedMinions	1	Zephyranne Airship
+unit_transport	UnitTransport	UnitTransport::AnyMinions	1	Stagecoach
+unit_transport	UnitTransport	UnitTransport::OneAlliedMinion	1	Phantom Steed
+unit_transport	UnitTransport	UnitTransport::OneAnyMinion	1	Hyperparasite
+unit_transport	UnitTransport	UnitTransport::OneWeakerAlliedMinion	1	Haast Eagle
+unit_transport_ongoing	UnitTransport	UnitTransport::Belly	1	Brobdingnag Bullfrog
+wall_rule	WallRule	WallRule::BlockAir	1	Wall of Air
+wall_rule	WallRule	WallRule::BlockGround	1	Wall of Ice
+wall_rule	WallRule	WallRule::Burn	1	Wall of Fire
+wall_rule	WallRule	WallRule::Thorns	1	Wall of Brambles
+water_aura_rule	WaterAuraRule	WaterAuraRule::AtlanteanFate	1	Atlantean Fate
+water_aura_rule	WaterAuraRule	WaterAuraRule::Drought	1	Drought
+water_aura_rule	WaterAuraRule	WaterAuraRule::Flood	1	Flood
+water_pursuit	WaterPursuit	WaterPursuit::FightOnArrival	1	Giant Shark
+zero_unless_adjacent	AdjacentAlly	AdjacentAlly::Evil	1	Profane Revenant
+zero_unless_adjacent	AdjacentAlly	AdjacentAlly::Ward	1	Revered Revenant
+zone_plan	ZonePlan	ZonePlan::BanishNamedSpellFromOpponentZones	1	Feast for Crows
+zone_plan	ZonePlan	ZonePlan::BindUntilSpellcaster	2	Bind Evil;Shackled Demon
+zone_plan	ZonePlan	ZonePlan::CollectionForm	1	Gilman House
+zone_plan	ZonePlan	ZonePlan::DestroyChosenAlliedSitesAndContents	1	Scorched Earth
+zone_plan	ZonePlan	ZonePlan::DisableThenMayTransformAtStart	1	Monstermorphosis
+zone_plan	ZonePlan	ZonePlan::DrawDistinctEvilMinions	1	Black Mass
+zone_plan	ZonePlan	ZonePlan::LinkContiguousSites	2	Marine Voyage;Minecart Madness
+zone_plan	ZonePlan	ZonePlan::LinkTwoSites	1	Waypoint Portal
+zone_plan	ZonePlan	ZonePlan::MatchSacrificesByType	1	Symmetric Suffering
+zone_plan	ZonePlan	ZonePlan::MayTransformFromTop	1	Shapeshift
+zone_plan	ZonePlan	ZonePlan::MortalToEvilFromHand	1	Sinister Pond
+zone_plan	ZonePlan	ZonePlan::RevealAndBanish	1	Accusation
+zone_plan	ZonePlan	ZonePlan::ThenDraw	2	Pendragon Legacy;Riptide
