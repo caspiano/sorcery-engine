@@ -221,9 +221,9 @@ fn trigger(t: &mut Vec<Term>, key: &str, rule: shot_trigger::ops::ShotTrigger) {
                     .branch(Branch::OnArrival),
             );
             let condition = match arrival {
-                MayFight => emit(Source, E::Attack).when("may fight dragged unit after arrival"),
-                MayStrike => emit(Source, E::Strike).when("may strike dragged unit after arrival"),
-                MaySubmerge => write(Selected, R::Region, Replace)
+                Fight => emit(Source, E::Attack).when("may fight dragged unit after arrival"),
+                Strike => emit(Source, E::Strike).when("may strike dragged unit after arrival"),
+                Submerge => write(Selected, R::Region, Replace)
                     .when("may submerge dragged unit after arrival"),
             };
             t.push(condition.branch(Branch::Optional).branch(Branch::OnArrival));

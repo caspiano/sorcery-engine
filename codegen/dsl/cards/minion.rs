@@ -1487,7 +1487,7 @@ printings! { Minion;
     NellyLongarms {
         keywords [Submerge];
         shot_trigger => DragOnHit {
-            arrival: MaySubmerge,
+            arrival: Submerge,
         };
     },
     /// At the end of your turn, for each enemy minion here, you may push it to an adjacent location or void.
@@ -1707,7 +1707,7 @@ printings! { Minion;
     /// Tap → Shoot a projectile. If it hits a unit, drag it to this location. Pudge may fight it when it arrives.
     PudgeButcher {
         keywords [Immobile];
-        shot_trigger => DragOnHit { arrival: MayFight };
+        shot_trigger => DragOnHit { arrival: Fight };
     },
     /// Airborne
     ///

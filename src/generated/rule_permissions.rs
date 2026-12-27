@@ -359,16 +359,16 @@ pub enum Below {
     Underground,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Grant {
+pub enum KeywordEffect {
     GrantCharge,
     GrantLethal,
     NoKeyword,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum At {
-    AtSquare,
-    AtUnit,
-    AtCaster,
+pub enum SummonAt {
+    Square,
+    Unit,
+    Caster,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(dead_code)]
@@ -426,13 +426,13 @@ pub enum Rule {
     },
     KillTarget,
     Boost {
-        keyword: Grant,
+        keyword: KeywordEffect,
         power: i8,
         heal: i16,
         draw: usize,
     },
     Summon {
-        at: At,
+        at: SummonAt,
         token: Token,
         count: u8,
         draw: usize,
@@ -467,7 +467,7 @@ pub enum Rule {
         count: u8,
     },
 }
-use self::{Caster::*, Below::*, Grant::*, At::*, Victims::*, Rule::*};
+use self::{Caster::*, Below::*, KeywordEffect::*, SummonAt::*, Victims::*, Rule::*};
 impl crate::cards::CardId { pub(crate) fn targeted(self)->Option<(Caster,Rule)>{match self.0 {
     58 => Some((Normal, DisarmEnemies { strike_first: true })), // Attack by Night
     91 => Some((Normal, ControlThisTurn { untap: true })), // Betrayal
@@ -484,9 +484,9 @@ impl crate::cards::CardId { pub(crate) fn targeted(self)->Option<(Caster,Rule)>{
     311 => Some((Normal, SurfaceAll { from: Underground, token: Bone, count: 2 })), // Exhume
     314 => Some((Normal, Stealth { draw_on_enemy_site: true })), // Fade
     323 => Some((Normal, KillTarget)), // Fatality
-    364 => Some((Normal, Summon { at: AtSquare, token: Frog, count: 4, draw: 0 })), // Four Fat Frogs
+    364 => Some((Normal, Summon { at: Square, token: Frog, count: 4, draw: 0 })), // Four Fat Frogs
     382 => Some((Normal, FloodAndDraw { airborne: true })), // Geyser
-    390 => Some((Normal, Summon { at: AtUnit, token: Frog, count: 1, draw: 1 })), // Gift of the Frog
+    390 => Some((Normal, Summon { at: Unit, token: Frog, count: 1, draw: 1 })), // Gift of the Frog
     392 => Some((Normal, Boost { keyword: GrantLethal, power: 0, heal: 0, draw: 1 })), // Gift of the Serpent
     393 => Some((Normal, Boost { keyword: NoKeyword, power: 2, heal: 0, draw: 1 })), // Gift of the Wolf
     394 => Some((Normal, Boost { keyword: NoKeyword, power: 6, heal: 0, draw: 0 })), // Gigantism
@@ -497,7 +497,7 @@ impl crate::cards::CardId { pub(crate) fn targeted(self)->Option<(Caster,Rule)>{
     538 => Some((Normal, DamageUnit { amount: 1, untap: true })), // Lash
     566 => Some((Normal, MovementAndDraw { steps: 1 })), // Mad Dash
     643 => Some((Normal, Boost { keyword: NoKeyword, power: 3, heal: 0, draw: 0 })), // Necropotence
-    712 => Some((Normal, Summon { at: AtCaster, token: Frog, count: 7, draw: 0 })), // Plague of Frogs
+    712 => Some((Normal, Summon { at: Caster, token: Frog, count: 7, draw: 0 })), // Plague of Frogs
     727 => Some((Normal, AirborneUntilStart { draw: 1 })), // Power of Flight
     728 => Some((Normal, SacrificeMinions { power_each: 1 })), // Powerwish
     750 => Some((Normal, DestroyOccupiedSiteAndArtifacts)), // Raze
@@ -742,9 +742,12 @@ _ => None,
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OnArrival {
-    MayStrike,
-    MayFight,
-    MaySubmerge,
+    #[cfg_attr(feature = "ecs-replay", serde(rename = "MayStrike"))]
+    Strike,
+    #[cfg_attr(feature = "ecs-replay", serde(rename = "MayFight"))]
+    Fight,
+    #[cfg_attr(feature = "ecs-replay", serde(rename = "MaySubmerge"))]
+    Submerge,
 }
 use self::OnArrival::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -753,8 +756,8 @@ pub enum ShotTrigger {
     DistinctDirections { mana: u8, shots: u16, damage: i16 },
 }
 impl crate::cards::CardId { pub(crate) fn shot_trigger(self)->Option<ShotTrigger> { match self.0 {
-    644 => Some(ShotTrigger::DragOnHit { arrival: MaySubmerge }), // Nelly Longarms
-    733 => Some(ShotTrigger::DragOnHit { arrival: MayFight }), // Pudge Butcher
+    644 => Some(ShotTrigger::DragOnHit { arrival: Submerge }), // Nelly Longarms
+    733 => Some(ShotTrigger::DragOnHit { arrival: Fight }), // Pudge Butcher
     1127 => Some(ShotTrigger::DistinctDirections { mana: 2, shots: 3, damage: 1 }), // Volcanic Eruption
 _ => None,
 } } }
@@ -2059,8 +2062,8 @@ _ => None,
 } } }
 impl crate::cards::CardId { pub(crate) fn travel(self)->Option<Travel> { match self.0 {
     105 => Some(Travel::TrailThisTurn { movement: 2, prevent_interception: true, damage: 2 }), // Blaze
-    413 => Some(Travel::AllyFires { move_shooter: true, arrival: MayStrike }), // Grapple Shot
-    588 => Some(Travel::TapBearerToFire { move_shooter: false, arrival: MayFight }), // Meat Hook
+    413 => Some(Travel::AllyFires { move_shooter: true, arrival: Strike }), // Grapple Shot
+    588 => Some(Travel::TapBearerToFire { move_shooter: false, arrival: Fight }), // Meat Hook
 _ => None,
 } } }
 impl crate::cards::CardId { pub(crate) fn site_contact(self)->Option<SiteContact> { match self.0 {

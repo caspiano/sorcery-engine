@@ -305,19 +305,19 @@ fn travel(t: &mut Vec<Term>, op: Travel, key: &str) {
                 "Cast/2" | "Activated/2" => {
                     t.push(choice(Controller).branch(Branch::OnArrival));
                     match arrival {
-                        OnArrival::MayStrike | OnArrival::MayFight => {
+                        OnArrival::Strike | OnArrival::Fight => {
                             t.extend([
                                 emit(actor, E::Strike).branch(Branch::OnArrival),
                                 write(Selected, R::Damage, Add).branch(Branch::OnArrival),
                             ]);
-                            if arrival == OnArrival::MayFight {
+                            if arrival == OnArrival::Fight {
                                 t.extend([
                                     emit(Selected, E::Strike).branch(Branch::OnArrival),
                                     write(actor, R::Damage, Add).branch(Branch::OnArrival),
                                 ]);
                             }
                         }
-                        OnArrival::MaySubmerge => t.push(
+                        OnArrival::Submerge => t.push(
                             write(Selected, R::Region, Set)
                                 .branch(Branch::OnArrival)
                                 .when("submerge"),

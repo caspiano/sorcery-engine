@@ -395,9 +395,9 @@ impl AfterMove {
                     return;
                 }
                 match arrival {
-                    MayStrike => open(state, ctx, Step::Strike),
-                    MayFight => open(state, ctx, Step::Fight),
-                    MaySubmerge => crate::catalog::minion_drags::may_submerge(state, shooter.controller, &victim),
+                    Strike => open(state, ctx, Step::Strike),
+                    Fight => open(state, ctx, Step::Fight),
+                    Submerge => crate::catalog::minion_drags::may_submerge(state, shooter.controller, &victim),
                 }
             }
         }

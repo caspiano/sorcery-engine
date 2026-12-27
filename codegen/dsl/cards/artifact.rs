@@ -390,7 +390,7 @@ printings! { Artifact;
     MeatHook {
         travel.clauses(&["Activated/0", "Activated/1", "Activated/2", "Static/0"]) => Travel::TapBearerToFire {
             move_shooter: false,
-            arrival: OnArrival::MayFight,
+            arrival: OnArrival::Fight,
         };
     },
     /// Bearer has Spellcaster and +1 power for each magic spell they've cast this turn while holding Merlin's Staff.

@@ -17,7 +17,6 @@ pub(crate) fn bind(c: &Card) -> Option<(&'static str, ShotTrigger)> {
 }
 
 pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[Slots]) {
-    out.push_str("#[cfg_attr(feature = \"ecs-replay\", derive(serde::Serialize))]\n");
     out.push_str(include_str!("shot_arrival.rs"));
     out.push_str("use self::OnArrival::*;\n");
     out.push_str(include_str!("shot_trigger_ops.rs"));

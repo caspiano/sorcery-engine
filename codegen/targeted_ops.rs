@@ -10,16 +10,16 @@ pub enum Below {
     Underground,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Grant {
+pub enum KeywordEffect {
     GrantCharge,
     GrantLethal,
     NoKeyword,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum At {
-    AtSquare,
-    AtUnit,
-    AtCaster,
+pub enum SummonAt {
+    Square,
+    Unit,
+    Caster,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(dead_code)]
@@ -77,13 +77,13 @@ pub enum Rule {
     },
     KillTarget,
     Boost {
-        keyword: Grant,
+        keyword: KeywordEffect,
         power: i8,
         heal: i16,
         draw: usize,
     },
     Summon {
-        at: At,
+        at: SummonAt,
         token: Token,
         count: u8,
         draw: usize,

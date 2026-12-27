@@ -475,7 +475,7 @@ printings! { Magic;
     FourFatFrogs {
         targeted: instruction.target(Target::AlliedSite)
         .cast_by(Normal) => Summon {
-            at: AtSquare,
+            at: Square,
             token: Frog,
             count: 4,
             draw: 0,
@@ -510,7 +510,7 @@ printings! { Magic;
     GiftOfTheFrog {
         targeted: instruction.target(Target::AllyMinion)
         .cast_by(Normal) => Summon {
-            at: AtUnit,
+            at: Unit,
             token: Frog,
             count: 1,
             draw: 1,
@@ -561,7 +561,7 @@ printings! { Magic;
     GrappleShot {
         travel.clauses(&["Cast/0", "Cast/1", "Cast/2"]) => Travel::AllyFires {
             move_shooter: true,
-            arrival: OnArrival::MayStrike,
+            arrival: OnArrival::Strike,
         };
     },
     /// Each burrowed ally may drag down a target minion or artifact above them.
@@ -864,7 +864,7 @@ printings! { Magic;
     PlagueOfFrogs {
         targeted: instruction.untargeted()
         .cast_by(Normal) => Summon {
-            at: AtCaster,
+            at: Caster,
             token: Frog,
             count: 7,
             draw: 0,

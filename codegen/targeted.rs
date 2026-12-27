@@ -13,7 +13,7 @@ pub(crate) mod ops {
     }
     include!("targeted_ops.rs");
 }
-use ops::{At::*, Below::*, Caster, Caster::*, Grant::*, Rule, Rule::*, Token::*, Victims::*};
+use ops::{SummonAt::*, Below::*, Caster, Caster::*, KeywordEffect::*, Rule, Rule::*, Token::*, Victims::*};
 #[path = "dsl/families/targeted.rs"]
 mod targeted_rules;
 use targeted_rules::RULES;
@@ -54,7 +54,7 @@ pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[Slots]) {
     out.push_str("pub(crate) mod targeted {\n");
     out.push_str("use crate::cards::CardId as Token;\nuse super::named::{Frog, FootSoldier as Soldier, Skeleton as Bone, ElthamTownsfolk as Eltham, SeravaTownsfolk as Serava};\n");
     out.push_str(include_str!("targeted_ops.rs"));
-    out.push_str("use self::{Caster::*, Below::*, Grant::*, At::*, Victims::*, Rule::*};\nimpl crate::cards::CardId { pub(crate) fn targeted(self)->Option<(Caster,Rule)>{match self.0 {\n");
+    out.push_str("use self::{Caster::*, Below::*, KeywordEffect::*, SummonAt::*, Victims::*, Rule::*};\nimpl crate::cards::CardId { pub(crate) fn targeted(self)->Option<(Caster,Rule)>{match self.0 {\n");
     for (id, c) in cards.iter().enumerate() {
         if let Some((_, caster, rule)) = slots[id].targeted() {
             writeln!(

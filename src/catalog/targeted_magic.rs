@@ -20,7 +20,7 @@ use crate::engine::{DeckChoice, check_state_based_with};
 use crate::generated_cards::{
     DEMON_MINION_TYPE, MORTAL_MINION_TYPE, SPIRIT_MINION_TYPE, UNDEAD_MINION_TYPE,
 };
-use crate::generated_rule_permissions::targeted::{At, Below, Caster, Grant, Rule, Victims};
+use crate::generated_rule_permissions::targeted::{Below, Caster, KeywordEffect, Rule, SummonAt, Victims};
 use crate::grid::{Loc, Region, adjacent_mask, bit, nearby_mask};
 use crate::state::{GameState, PlayerId, Unit};
 use crate::summon;
@@ -533,9 +533,9 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         } => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
             match keyword {
-                Grant::GrantCharge => grant_temp_keyword(state, ctx.target_unit, Keywords::CHARGE),
-                Grant::GrantLethal => grant_temp_keyword(state, ctx.target_unit, Keywords::LETHAL),
-                Grant::NoKeyword => {}
+                KeywordEffect::GrantCharge => grant_temp_keyword(state, ctx.target_unit, Keywords::CHARGE),
+                KeywordEffect::GrantLethal => grant_temp_keyword(state, ctx.target_unit, Keywords::LETHAL),
+                KeywordEffect::NoKeyword => {}
             }
             if power != 0 {
                 modify_temp_power(state, ctx.target_unit, power);
@@ -553,12 +553,12 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         } => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
             let loc = match at {
-                At::AtSquare => ctx.target_sq.map(|sq| (sq, ctx.region)),
-                At::AtUnit => ctx
+                SummonAt::Square => ctx.target_sq.map(|sq| (sq, ctx.region)),
+                SummonAt::Unit => ctx
                     .target_unit
                     .and_then(|id| state.unit_index(id))
                     .map(|i| (state.units[i].sq, state.units[i].region)),
-                At::AtCaster => Some((ctx.sq, ctx.region)),
+                SummonAt::Caster => Some((ctx.sq, ctx.region)),
             };
             if let Some((sq, region)) = loc {
                 summon_tokens_at(state, token, ctx.controller, sq, region, count);

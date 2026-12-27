@@ -1254,7 +1254,7 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
                     if heal != 0 {
                         t.push(write(Controller, R::Health, Add).n(heal))
                     }
-                    if !matches!(keyword, super::targeted::ops::Grant::NoKeyword) {
+                    if !matches!(keyword, super::targeted::ops::KeywordEffect::NoKeyword) {
                         t.push(
                             write(Selected, R::Keyword, Grant)
                                 .when(format!("{keyword:?}"))
@@ -1272,7 +1272,7 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
                     draw: n,
                 } => {
                     t.extend(
-                        summon(Controller).map(|x| x.n(count).when(format!("{at:?}/{token:?}"))),
+                        summon(Controller).map(|x| x.n(count).when(format!("At{at:?}/{token:?}"))),
                     );
                     if n > 0 {
                         t.extend(draw(Controller, n as i32))
