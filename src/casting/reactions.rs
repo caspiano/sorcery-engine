@@ -571,14 +571,17 @@ impl Sources {
                 copy_targets: SmallVec::new(),
             },
         );
-        if let Some(parent) = state.cast_reactions.take() {
-            state.cast_reaction_parents.push(parent);
-        }
-        state.cast_reactions = Some(Box::new(CastReactions {
+        let cursor = CastReactions {
             progress,
             waiting: false,
             advancing: false,
-        }));
+        };
+        // Nested casts share the active cursor's allocation.
+        if let Some(active) = state.cast_reactions.as_deref_mut() {
+            state.cast_reaction_parents.push(std::mem::replace(active, cursor));
+        } else {
+            state.cast_reactions = Some(Box::new(cursor));
+        }
         resume::<TRACE, R>(state, registry, trace);
     }
 
@@ -1233,7 +1236,8 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
                         let payment = cast.payment.take().unwrap();
                         pending.progress.finish();
                         if let Some(parent) = state.cast_reaction_parents.pop() {
-                            during_effect(state, parent, |state| {
+                            *pending = parent;
+                            during_effect(state, pending, |state| {
                                 payment.finish::<TRACE, R>(state, resolve, registry, trace)
                             });
                         } else {
@@ -1304,16 +1308,17 @@ pub(crate) fn cancel<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    while let Some(pending) = state
+    while let Some(mut pending) = state
         .cast_reactions
         .take()
+        .map(|active| *active)
         .or_else(|| state.cast_reaction_parents.pop())
     {
         pending
             .progress
-            .payload()
+            .payload_mut()
             .payment
-            .clone()
+            .take()
             .unwrap()
             .finish::<TRACE, R>(state, false, registry, trace);
     }

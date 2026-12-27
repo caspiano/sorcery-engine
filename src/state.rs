@@ -1165,7 +1165,7 @@ pub struct GameState {
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) cast_reactions: Option<Box<crate::casting::reactions::CastReactions>>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
-    pub(crate) cast_reaction_parents: Vec<Box<crate::casting::reactions::CastReactions>>,
+    pub(crate) cast_reaction_parents: Vec<crate::casting::reactions::CastReactions>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(crate) orbs_copied: Vec<(u16, u16)>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
