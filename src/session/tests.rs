@@ -250,11 +250,16 @@ fn audit_detects_partial_requests_and_rejects_foreign_decisions() {
     let viewer = Player::try_from(0).unwrap();
     let mut request = game.decision(viewer).unwrap();
     assert_eq!(game.unrepresented_actions(&request), Ok(vec![]));
+    assert_eq!(game.check_projection(&request), Ok(()));
     let omitted = request.view.visible_choices.pop().unwrap();
-    assert!(request.is_supported());
+    assert!(request.has_choices());
+    assert_eq!(game.check_projection(&request), Err(ProjectionError::Incomplete { missing: 1 }));
     assert_eq!(game.unrepresented_actions(&request), Ok(vec![omitted]));
     let other = Session::from_study_state(game.state.clone());
     assert_eq!(other.unrepresented_actions(&request), Err(SubmitError::Stale));
+    assert_eq!(other.check_projection(&request), Err(ProjectionError::Stale));
+    request.view.visible_choices.clear();
+    assert_eq!(game.check_projection(&request), Err(ProjectionError::NoChoices));
 }
 
 #[test]

@@ -166,7 +166,7 @@ use crate::ecs::observation::observe_for_policy;
 use std::sync::Arc;
 mod offers;
 use offers::Reply;
-pub use offers::SpecialChoice;
+pub use offers::{ProjectionError, SpecialChoice};
 
 /// One writer per match. Keep this object on the trusted host.
 pub struct Session {
@@ -212,7 +212,7 @@ impl Decision {
         &self.special
     }
     /// True when at least one response is available. This does not certify completeness.
-    pub fn is_supported(&self) -> bool {
+    pub fn has_choices(&self) -> bool {
         !self.special.is_empty()
             || !self.view.visible_choices.is_empty()
             || !self.view.stolen_choices.is_empty()

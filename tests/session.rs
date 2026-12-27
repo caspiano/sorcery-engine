@@ -125,7 +125,7 @@ fn replay_only_accepted_replies_with_pinned_rules() {
     for i in 0..10 {
         let p = game.pending_players().next().unwrap();
         let d = game.decision(p).unwrap();
-        assert!(d.is_supported());
+        assert!(d.has_choices());
         let choice = if i < 2 { keep(&d) } else { Choice::Visible(0) };
         game.submit(p, &d, choice).unwrap();
         assert!(game.submit(p, &d, choice).is_err());

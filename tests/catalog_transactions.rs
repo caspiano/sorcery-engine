@@ -36,7 +36,7 @@ fn check_projection(session: &Session, name: &str, failures: &mut Vec<String>) {
         }
         let request = session.decision(viewer).unwrap();
         let missing = session.unrepresented_actions(&request).unwrap();
-        if !missing.is_empty() || !request.is_supported() {
+        if !missing.is_empty() || !request.has_choices() {
             failures.push(format!(
                 "{name} viewer {viewer:?}: {} missing, first {:?}",
                 missing.len(), missing.first()

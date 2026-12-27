@@ -201,3 +201,45 @@ impl Session {
         Ok(offers)
     }
 }
+
+/// Host-only validation failure. Do not forward private coverage diagnostics to clients.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ProjectionError {
+    /// An expired decision or a decision from another session.
+    Stale,
+    /// A decision with no reply available.
+    NoChoices,
+    /// Some legal actions lack a public reply mapping.
+    Incomplete {
+        /// Number of missing mappings, for host diagnostics only.
+        missing: usize,
+    },
+}
+
+impl std::fmt::Display for ProjectionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Stale => f.write_str("stale decision"),
+            Self::NoChoices => f.write_str("decision has no choices"),
+            Self::Incomplete { missing } => write!(f, "{missing} legal actions lack a reply mapping"),
+        }
+    }
+}
+
+impl std::error::Error for ProjectionError {}
+
+impl Session {
+    /// Verify the current request has choices and covers all eligible legal actions.
+    /// Repeats expansion. Use [Self::unrepresented_actions] for the private list.
+    pub fn check_projection(&self, request: &Decision) -> Result<(), ProjectionError> {
+        let missing = self.unrepresented_actions(request)
+            .map_err(|_| ProjectionError::Stale)?.len();
+        if !request.has_choices() {
+            Err(ProjectionError::NoChoices)
+        } else if missing > 0 {
+            Err(ProjectionError::Incomplete { missing })
+        } else {
+            Ok(())
+        }
+    }
+}
