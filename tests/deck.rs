@@ -260,3 +260,137 @@ fn constructed_collection_treats_avatars_as_unique_even_when_printed_elite() {
         assert!(!allowed(2));
     }
 }
+
+#[test]
+fn duplicator_collection_rules_follow_format_while_preserving_main_pile_pairs() {
+    use sorcery_engine::{
+        cards::{CardType, Rarity},
+        deck::{Copies as Counts, DeckRules},
+        generated_cards::CARDS,
+    };
+
+    let duplicator = id("Duplicator");
+    let wolves = id("Grey Wolves");
+    let unique_spell = id("Golden Dawn");
+    assert_eq!(unique_spell.def().rarity, Rarity::Unique);
+
+    // Build a legal Duplicator main deck (30 Unique spell pairs = 60, 15 Unique site pairs = 30).
+    let plain_unique = |c: &sorcery_engine::cards::CardDef| {
+        !c.is_token
+            && c.rarity == Rarity::Unique
+            && DeckSpec {
+                avatar: duplicator,
+                spellbook: vec![CardId(c.id)],
+                atlas: vec![],
+                collection: vec![],
+            }
+            .validate_setup()
+            .is_ok()
+    };
+    let unique_spells: Vec<CardId> = CARDS
+        .iter()
+        .filter(|c| plain_unique(c) && !matches!(c.card_type, CardType::Avatar | CardType::Site))
+        .take(30)
+        .map(|c| CardId(c.id))
+        .collect();
+    let unique_sites: Vec<CardId> = CARDS
+        .iter()
+        .filter(|c| plain_unique(c) && c.card_type == CardType::Site)
+        .take(15)
+        .map(|c| CardId(c.id))
+        .collect();
+    let mut spellbook = Vec::with_capacity(60);
+    for &c in &unique_spells {
+        spellbook.push(c);
+        spellbook.push(c);
+    }
+    let mut atlas = Vec::with_capacity(30);
+    for &c in &unique_sites {
+        atlas.push(c);
+        atlas.push(c);
+    }
+    let main_unique = unique_spells[0];
+
+    // 1. Incremental builder edits (`DeckRules::for_format` + `within_limits` / `check` / `incomplete_pair`).
+    let five_wolves = Counts {
+        collection: 5,
+        ..Counts::default()
+    };
+    let matching_unique = Counts {
+        spellbook: 2,
+        collection: 1,
+        ..Counts::default()
+    };
+    let single_unique = Counts {
+        spellbook: 1,
+        ..Counts::default()
+    };
+    let non_unique_in_main = Counts {
+        spellbook: 1,
+        ..Counts::default()
+    };
+    for format in [Constructed, Casual, Limited] {
+        let rules = DeckRules::for_format(format, Some(duplicator));
+        let expect_collection_allowed = format != Constructed;
+        assert_eq!(
+            rules.check(wolves, five_wolves, CopyRule::Collection).is_none(),
+            expect_collection_allowed,
+            "Collection rule applicability for {format:?}"
+        );
+        assert_eq!(
+            rules.within_limits(wolves, five_wolves),
+            expect_collection_allowed,
+            "5 Grey Wolves in Collection for {format:?}"
+        );
+        assert_eq!(
+            rules.within_limits(main_unique, matching_unique),
+            expect_collection_allowed,
+            "matching Unique in Collection for {format:?}"
+        );
+        // Main-pile pairing restriction holds in every format.
+        assert!(rules.incomplete_pair(unique_spell, single_unique));
+        assert!(!rules.within_limits(wolves, non_unique_in_main));
+    }
+
+    // 2. Final registration (`DeckSpec::validate` and `validate_entries`).
+    let mut deck = DeckSpec {
+        avatar: duplicator,
+        spellbook,
+        atlas,
+        collection: vec![wolves; 5],
+    };
+    deck.collection.push(main_unique);
+    assert_eq!(
+        deck.validate(Constructed),
+        Err(vec![
+            Copies(main_unique, CopyRule::Collection, 1, 0),
+            Copies(wolves, CopyRule::Collection, 5, 4),
+        ])
+    );
+    assert!(deck.validate(Casual).is_ok());
+    assert!(deck.validate(Limited).is_ok());
+
+    // Main-pile pairing still fails final registration in Casual and Limited.
+    let mut broken_pair = deck.clone();
+    broken_pair.spellbook.pop();
+    for format in [Constructed, Casual, Limited] {
+        assert!(
+            broken_pair
+                .validate(format)
+                .unwrap_err()
+                .contains(&IncompletePair(*unique_spells.last().unwrap())),
+            "incomplete pair must fail in {format:?}"
+        );
+    }
+    let mut non_unique_main = deck;
+    non_unique_main.spellbook.push(wolves);
+    for format in [Constructed, Casual, Limited] {
+        assert!(
+            non_unique_main
+                .validate(format)
+                .unwrap_err()
+                .contains(&Copies(wolves, CopyRule::Pair, 1, 0)),
+            "non-Unique in main pile must fail in {format:?}"
+        );
+    }
+}

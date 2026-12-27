@@ -193,8 +193,9 @@ impl DeckRules {
     }
     /// Evaluate a copy rule, returning None when it does not apply.
     pub fn check(self, card: CardId, n: Copies, rule: CopyRule) -> Option<CopyCheck> {
-        if self.format == GameFormat::Limited
-            && matches!(rule, CopyRule::Rarity | CopyRule::Collection)
+        if (self.format == GameFormat::Limited
+            && matches!(rule, CopyRule::Rarity | CopyRule::Collection))
+            || (self.format == GameFormat::Casual && rule == CopyRule::Collection)
         {
             return None;
         }
