@@ -81,24 +81,13 @@ pub mod reveal {
     };
 }
 
+pub mod game;
+
 #[cfg(feature = "analysis")]
 pub mod analysis;
 
 static RULES: std::sync::LazyLock<StaticScriptRegistry> =
     std::sync::LazyLock::new(StaticScriptRegistry::build);
-
-impl state::GameState {
-    /// Enumerate actions with all built-in card hooks. Seats are 0 and 1.
-    pub fn actions(&self, player: state::PlayerId) -> Vec<engine::Action> {
-        actions::expand_actions_with(self, player, &*RULES)
-    }
-
-    /// Submit a decision with the same built-in hooks as [Self::actions].
-    /// For hook traces or a custom registry, use [engine::apply_action_with].
-    pub fn apply(&mut self, player: state::PlayerId, action: engine::Action) -> Result<(), &'static str> {
-        engine::apply_action_with::<false, _>(self, player, action, &*RULES, &mut Vec::new())
-    }
-}
 
 #[cfg(test)]
 mod tests {

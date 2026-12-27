@@ -290,26 +290,39 @@ pub fn apply_action_with<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
+    resolve_action::<TRACE, R>(state, player, action, registry, trace)
+        .map_err(crate::game::ActionError::reason)
+}
+
+pub(crate) fn resolve_action<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    player: PlayerId,
+    action: Action,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) -> Result<(), crate::game::ActionError> {
+    use crate::game::ActionError;
+
     if player >= 2 {
-        return Err("invalid player");
+        return Err(ActionError::InvalidPlayer(player));
     }
     if state.turn_controlled && player != state.action_player() {
-        return Err("controlled seat cannot submit decisions");
+        return Err(ActionError::WrongPlayer("controlled seat cannot submit decisions"));
     }
     if crate::resolution::target_priority::applies(state,action)
         && !crate::actions::expand_actions_with(state,player,registry).contains(&action) {
-        return Err("target precedence or illegal declaration");
+        return Err(ActionError::InvalidTarget("target precedence or illegal declaration"));
     }
     let player = if state.turn_controlled { state.action_seat() } else { player };
     if !state.prohibited_spells.is_empty()
         && offered_spell(state, player, action).is_some_and(|id| state.spell_prohibited(id)) {
-        return Err("spell name prohibited");
+        return Err(ActionError::RuleViolation("spell name prohibited"));
     }
     if let Some(result) = crate::abilities_layer::apply_borrowed::<TRACE, R>(state, player, action, registry, trace) {
-        return result;
+        return result.map_err(ActionError::classify);
     }
     let flames = crate::catalog::collection_access::flame_squares(state);
-    dispatch_reply::<TRACE, R>(state, player, action, registry, trace)?;
+    dispatch_reply::<TRACE, R>(state, player, action, registry, trace).map_err(ActionError::classify)?;
     resume_effects::<TRACE, R>(state, action, registry, trace, &flames);
     if state.phase == Phase::Over {
         finish_terminal::<TRACE, R>(state, registry, trace);

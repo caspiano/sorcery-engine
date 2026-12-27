@@ -774,3 +774,46 @@ fn blind_atlas_commit_and_reveal_round_trip_through_replay() {
     restored.submit(p0, &restored_after, Choice::Visible(0)).unwrap();
     assert_eq!(capture(restored.state()), capture(game.state()));
 }
+
+#[test]
+fn local_decisions_follow_the_opening_and_clear_stale_offers() {
+    use sorcery_engine::game::ActionError;
+    let mut setup = config();
+    setup.first_player = 1;
+    let mut state = setup.deal().unwrap();
+    let rules = sorcery_engine::StaticScriptRegistry::build();
+    let pending = |s: &GameState| {
+        s.pending_decisions()
+            .map(|d| (d.player(), d.seat()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(pending(&state), [(0, 0), (1, 1)]);
+    let mut offers = state.actions(0);
+    assert!(offers.contains(&Action::KeepHand));
+    assert_eq!(offers, state.actions_with(0, &rules));
+    state.actions_into(2, &mut offers);
+    assert!(offers.is_empty());
+    assert_eq!(
+        state.apply(2, Action::KeepHand),
+        Err(ActionError::InvalidPlayer(2))
+    );
+    let err = state.clone().apply(0, Action::EndTurn).unwrap_err();
+    assert!(matches!(err, ActionError::InvalidPhase(_)));
+    assert_eq!(err.to_string(), "must mulligan or keep");
+    state.apply_with(1, Action::KeepHand, &rules).unwrap();
+    assert_eq!(pending(&state), [(0, 0)]);
+    offers.push(Action::KeepHand);
+    state.actions_into_with(1, &rules, &mut offers);
+    assert!(offers.is_empty());
+    assert!(matches!(
+        state.clone().apply(1, Action::KeepHand),
+        Err(ActionError::InvalidChoice(_))
+    ));
+    let mut direct = state.clone();
+    direct.apply(0, Action::KeepHand).unwrap();
+    state.apply_traced(0, Action::KeepHand, &rules, &mut Vec::new()).unwrap();
+    assert_eq!(pending(&state), [(1, 1)]);
+    assert_eq!(state.actions(1), direct.actions(1));
+    state.phase = Phase::Over;
+    assert!(pending(&state).is_empty());
+}

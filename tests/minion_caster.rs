@@ -416,7 +416,7 @@ fn spellcasters_offer_and_resolve_only_permitted_minion_elements() {
             } else {
                 assert_eq!(
                     result,
-                    Err("illegal minion caster"),
+                    Err(sorcery_engine::game::ActionError::RuleViolation("illegal minion caster")),
                     "{name} casting {spell}"
                 );
                 assert_eq!(state.players[0].hand, [card(spell)]);

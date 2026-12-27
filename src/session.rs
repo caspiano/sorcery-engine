@@ -241,15 +241,27 @@ pub enum SubmitError {
     /// The index is outside the selected list.
     InvalidChoice,
     /// The engine refused resolution. Treat the diagnostic as host-only.
-    Rejected(&'static str),
+    Rejected(crate::game::ActionError),
+    /// The session has exhausted the space of revision identifiers.
+    RevisionExhausted,
 }
 
 impl std::fmt::Display for SubmitError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "session submission failed ({self:?})")
+        match self {
+            Self::Rejected(error) => write!(f, "session submission rejected ({error})"),
+            _ => write!(f, "session submission failed ({self:?})"),
+        }
     }
 }
-impl std::error::Error for SubmitError {}
+impl std::error::Error for SubmitError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Rejected(error) => Some(error),
+            _ => None,
+        }
+    }
+}
 
 impl Session {
     /// Check setup and deal a match without recording a recovery log.
@@ -290,13 +302,7 @@ impl Session {
 
     /// Eligible viewers in seat order. Two may decide during opening and none after game over.
     pub fn pending_players(&self) -> impl Iterator<Item = Player> + '_ {
-        (0..2u8)
-            .filter(|&p| match self.state.phase {
-                Phase::Over => false,
-                Phase::Mulligan => !self.state.players[usize::from(p)].kept_hand,
-                _ => self.state.action_player() == p,
-            })
-            .map(|p| p.try_into().unwrap())
+        self.state.pending_decisions().map(|d| Player::try_from(d.player()).unwrap())
     }
 
     /// Read seat-visible facts. Use [Self::decision] for all response lists.
@@ -308,15 +314,8 @@ impl Session {
 
     /// Issue a request for an eligible viewer, or return None for a waiting seat.
     pub fn decision(&self, viewer: Player) -> Option<Decision> {
-        if !self.pending_players().any(|p| p == viewer) {
-            return None;
-        }
-        let seat = if self.state.phase == Phase::Mulligan {
-            viewer
-        } else {
-            self.state.action_seat().try_into().unwrap()
-        };
-        Some(self.project_decision(viewer, seat))
+        let decision = self.state.pending_decisions().find(|d| d.player() == u8::from(viewer))?;
+        Some(self.project_decision(viewer, decision.seat().try_into().unwrap()))
     }
 
     /// The host authenticates the viewer. A successful reply expires all decisions
@@ -336,7 +335,7 @@ impl Session {
         let revision = self
             .revision
             .checked_add(1)
-            .ok_or(SubmitError::Rejected("revision exhausted"))?;
+            .ok_or(SubmitError::RevisionExhausted)?;
         let reply = match choice {
             Choice::Visible(i) => decision
                 .view
@@ -408,6 +407,9 @@ fn controlled_and_terminal_decisions_follow_the_chooser() {
     game.state.turn_controlled = true;
     let actor = Player::try_from(0).unwrap();
     let controller = Player::try_from(1).unwrap();
+    let local = game.state.pending_decisions().next().unwrap();
+    assert_eq!((local.player(), local.seat()), (1, 0));
+    assert_eq!(local.actions(), game.state.actions(1));
     assert!(game.decision(actor).is_none());
     let decision = game.decision(controller).unwrap();
     assert_eq!(decision.seat(), actor);
@@ -421,6 +423,7 @@ fn controlled_and_terminal_decisions_follow_the_chooser() {
         .unwrap();
     game.state.phase = Phase::Over;
     assert_eq!(game.pending_players().count(), 0);
+    assert_eq!(game.state.pending_decisions().count(), 0);
 }
 
 #[cfg(test)]
