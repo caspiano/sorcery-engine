@@ -15,10 +15,6 @@ pub(crate) enum UnitProjectileRule {
     EndTurnShoot { damage: i16 },
 }
 
-const BONE_SPEAR_DAMAGE: i16 = 3;
-
-// --- Bone Spear ---
-
 /// Any Undead minion the caster's controller has in the realm may be sacrificed.
 pub(crate) fn magic_choices(state: &GameState, caster: &Unit, mut add: impl FnMut(Option<u8>, Option<u16>)) {
     for unit in &state.units {
@@ -44,6 +40,9 @@ pub(crate) fn bone_spear<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
+    let Some(UnitProjectileRule::SacrificeUndeadShoot { damage }) = ctx.source_card.unit_projectile_rule() else {
+        return false;
+    };
     if TRACE {
         trace.push(TraceHit { card: ctx.source_card, controller: ctx.controller, hook_kind: HookKind::Cast });
     }
@@ -58,10 +57,6 @@ pub(crate) fn bone_spear<const TRACE: bool, R: ScriptRegistry>(
         }
         check_state_based_with::<TRACE, R>(state, registry, trace);
         return true;
-    };
-    let damage = match ctx.source_card.unit_projectile_rule() {
-        Some(UnitProjectileRule::SacrificeUndeadShoot { damage }) => damage,
-        _ => BONE_SPEAR_DAMAGE,
     };
     let shot = UnitShot {
         damage,
