@@ -84,10 +84,12 @@ pub(crate) enum SitePrompt {
         player: PlayerId,
         count: u8,
     },
-    /// Hillside Chapel: pay (1) to tap and Ward a nearby allied minion.
-    HillsideChapel {
+    #[cfg_attr(feature = "ecs-replay", serde(rename = "HillsideChapel"))]
+    TapWardNearbyAlly {
         player: PlayerId,
         sq: u8,
+        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "default_ward_price"))]
+        mana_cost: u8,
     },
     /// Mudflow: at start of turn, target a nearby site to surface/unburrow all minions there.
     Mudflow {
@@ -158,6 +160,24 @@ fn water_steps<'a>(
         .filter(move |&sq| water_mask & bit(sq) != 0)
 }
 
+// Original replay frames omitted the price. Keep those frames byte-identical.
+#[cfg(feature = "ecs-replay")]
+fn default_ward_price(cost: &u8) -> bool {
+    *cost == 1
+}
+
+fn tap_ward_candidates(
+    state: &GameState, player: PlayerId, sq: u8, mana_cost: u8,
+) -> impl Iterator<Item = u16> + '_ {
+    let affordable = state.available_mana(player) >= u16::from(mana_cost);
+    let near = nearby_mask(sq, state.edges_connected());
+    state.units.iter().filter_map(move |u| {
+        (affordable && !u.is_avatar && u.controller == player
+            && u.region != Region::Void && geometry::occupied_squares(u) & near != 0)
+            .then_some(u.id)
+    })
+}
+
 impl AccessPayload for SitePrompt {
     fn source(self, _state: &GameState) -> Option<CardId> {
         match self {
@@ -178,7 +198,7 @@ impl AccessPayload for SitePrompt {
             | Self::Cemetery { player, .. }
             | Self::BonfireDestroy { player, .. }
             | Self::ForgottenTomb { player, .. }
-            | Self::HillsideChapel { player, .. }
+            | Self::TapWardNearbyAlly { player, .. }
             | Self::Mudflow { player, .. }
             | Self::Mudslide { player, .. }
             | Self::RoadToPerdition { player, .. }
@@ -237,18 +257,9 @@ impl AccessPayload for SitePrompt {
                 }
                 offer(Action::ChooseFoundCard { card: None });
             }
-            Self::HillsideChapel { sq, .. } => {
-                if state.available_mana(player) >= 1 {
-                    let near = nearby_mask(sq, state.edges_connected());
-                    for u in &state.units {
-                        if !u.is_avatar
-                            && u.controller == player
-                            && u.region != Region::Void
-                            && geometry::occupied_squares(u) & near != 0
-                        {
-                            offer(Action::ChooseEntity { entity_id: Some(u.id) });
-                        }
-                    }
+            Self::TapWardNearbyAlly { sq, mana_cost, .. } => {
+                for id in tap_ward_candidates(state, player, sq, mana_cost) {
+                    offer(Action::ChooseEntity { entity_id: Some(id) });
                 }
                 offer(Action::ChooseEntity { entity_id: None });
             }
@@ -1104,10 +1115,10 @@ fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
                 deck.insert(0, c);
             }
         }
-        (SitePrompt::HillsideChapel { player, .. }, Action::ChooseEntity { entity_id: source }) => {
+        (SitePrompt::TapWardNearbyAlly { player, mana_cost, .. }, Action::ChooseEntity { entity_id: source }) => {
             if let Some(uid) = source
-                && state.pay_mana(player, 1)
                 && let Some(ui) = state.unit_index(uid)
+                && state.pay_mana(player, mana_cost)
             {
                 state.units[ui].tapped = true;
                 state.grant_ward_at(ui);
@@ -1390,22 +1401,8 @@ pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
         }
         Some(crate::sites::rules::SiteTriggerGenesis::MayPayTapWardNearbyAlly { mana_cost }) => {
             record(trace);
-            let near = nearby_mask(sq, wrap);
-            let has_target = state.available_mana(controller) >= u16::from(mana_cost)
-                && state.units.iter().any(|u| {
-                    !u.is_avatar
-                        && u.controller == controller
-                        && u.region != Region::Void
-                        && geometry::occupied_squares(u) & near != 0
-                });
-            if has_target {
-                open_prompt(
-                    state,
-                    SitePrompt::HillsideChapel {
-                        player: controller,
-                        sq,
-                    },
-                );
+            if tap_ward_candidates(state, controller, sq, mana_cost).next().is_some() {
+                open_prompt(state, SitePrompt::TapWardNearbyAlly { player: controller, sq, mana_cost });
             }
             true
         }
@@ -1666,5 +1663,46 @@ pub(crate) fn start_prompt(state: &GameState, site: Site) -> Option<SitePrompt> 
             Some(SitePrompt::Mudflow { player: site.controller, sq: site.sq })
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tap_and_ward_uses_the_same_price_for_the_offer_and_payment() {
+        use crate::cards::card_by_name;
+        use crate::engine::{DeckSpec, create_game_with_first};
+        let deck = || DeckSpec {
+            avatar: card_by_name("Sorcerer").unwrap(),
+            atlas: vec![], spellbook: vec![], collection: vec![],
+        };
+        let mut state = create_game_with_first([deck(), deck()], 1, 0);
+        state.phase = crate::state::Phase::Main;
+        state.sites[7] = Some(Site::played(card_by_name("Valley").unwrap(), 0, 7));
+        let ally = crate::effects::summon_token_at(&mut state, "Bosk Troll", 0, 7, Region::Surface).unwrap();
+        let prompt = SitePrompt::TapWardNearbyAlly { player: 0, sq: 7, mana_cost: 2 };
+        let choose = Action::ChooseEntity { entity_id: Some(ally) };
+        let mut offers = vec![];
+        prompt.actions(&state, 0, |action| offers.push(action));
+        assert_eq!(offers, [Action::ChooseEntity { entity_id: None }]);
+        state.gain_mana(0, 2);
+        let before = state.available_mana(0);
+        open_prompt(&mut state, prompt);
+        respond::<false, _>(&mut state, 0, choose, &crate::StaticScriptRegistry::build(), &mut vec![]).unwrap();
+        assert_eq!(state.available_mana(0), before - 2);
+        let unit = &state.units[state.unit_index(ally).unwrap()];
+        assert!(unit.tapped && unit.ward);
+    }
+
+    #[cfg(feature = "ecs-replay")]
+    #[test]
+    fn tap_and_ward_replays_preserve_old_frames_and_record_other_prices() {
+        let frame = |mana_cost| serde_json::to_string(
+            &SitePrompt::TapWardNearbyAlly { player: 0, sq: 7, mana_cost }
+        ).unwrap();
+        assert_eq!(frame(1), r#"{"variant":"HillsideChapel","fields":{"player":0,"sq":7}}"#);
+        assert_eq!(frame(2), r#"{"variant":"HillsideChapel","fields":{"player":0,"sq":7,"mana_cost":2}}"#);
     }
 }
