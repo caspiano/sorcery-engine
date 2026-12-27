@@ -709,7 +709,7 @@ fn koschei_s_egg_owner_loses_after_three_of_their_own_turns() {
 fn koschei_s_egg_owner_loses_when_it_leaves_the_realm() {
     let mut state = realm(0);
     let egg = cast_egg_on_avatar(&mut state, 0);
-    assert!(sorcery_engine::catalog_minion_conditions::banish_artifact_id(&mut state, egg));
+    assert!(sorcery_engine::catalog::minion_conditions::banish_artifact_id(&mut state, egg));
     assert_eq!((state.phase, state.winner), (Phase::Over, Some(1)));
 }
 

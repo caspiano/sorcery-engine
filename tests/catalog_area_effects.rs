@@ -1257,7 +1257,7 @@ fn leaving_permafrost_and_losing_shackles_expire_independently() {
                 assert_eq!(unit(&branch, giant).sq, 14);
                 assert!(!unit(&branch, giant).is_asleep());
             } else {
-                assert!(sorcery_engine::catalog_minion_conditions::banish_artifact_id(&mut branch, id));
+                assert!(sorcery_engine::catalog::minion_conditions::banish_artifact_id(&mut branch, id));
                 settle(&mut branch);
             }
             assert_eq!(unit(&branch, giant).is_disabled(), moving == move_first);

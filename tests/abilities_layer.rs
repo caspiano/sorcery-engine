@@ -357,7 +357,7 @@ fn dragonlord_realm(dragon: &str) -> GameState {
     let mut state = realm();
     let av = avatar(&state, 0);
     unit_mut(&mut state, av).card = card("Dragonlord");
-    assert!(sorcery_engine::catalog_borrowed_abilities::set_aside_dragon(&mut state, 0, card(dragon)));
+    assert!(sorcery_engine::catalog::borrowed_abilities::set_aside_dragon(&mut state, 0, card(dragon)));
     state
 }
 
@@ -367,9 +367,9 @@ fn the_dragonlord_must_set_aside_a_unique_dragon() {
     let av = avatar(&state, 0);
     unit_mut(&mut state, av).card = card("Dragonlord");
     for name in ["Wyvern", "Foot Soldier", "Arc Lightning"] {
-        assert!(!sorcery_engine::catalog_borrowed_abilities::set_aside_dragon(&mut state, 0, card(name)), "{name}");
+        assert!(!sorcery_engine::catalog::borrowed_abilities::set_aside_dragon(&mut state, 0, card(name)), "{name}");
     }
-    assert!(sorcery_engine::catalog_borrowed_abilities::set_aside_dragon(&mut state, 0, card("Ignis Rex")));
+    assert!(sorcery_engine::catalog::borrowed_abilities::set_aside_dragon(&mut state, 0, card("Ignis Rex")));
 }
 
 #[test]

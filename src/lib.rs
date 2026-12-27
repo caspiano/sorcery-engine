@@ -23,7 +23,8 @@ mod artifact_life;
 mod aura_expiry;
 pub mod cards;
 mod casting;
-mod catalog;
+/// Advanced native rule helpers. Ordinary play uses trusted game methods.
+pub mod catalog;
 mod cemetery;
 mod collection;
 mod combat;
@@ -82,12 +83,6 @@ pub mod reveal {
         TopSpell, reveal_top,
     };
 }
-
-// Public aliases retained for clients using the original catalogue paths.
-pub use catalog::borrowed_abilities as catalog_borrowed_abilities;
-pub use catalog::minion_conditions as catalog_minion_conditions;
-pub use catalog::minion_genesis as catalog_minion_genesis;
-pub use catalog::minion_turn_choices as catalog_minion_turn_choices;
 
 #[cfg(feature = "analysis")]
 pub mod analysis;
