@@ -3,7 +3,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::{NoopRegistry, summon_token_at};
 use sorcery_engine::engine::{
-    Action, CastSource, CastTarget, DeckSpec, apply_action, create_game_in_format,
+    Action, CastSource, CastTarget, DeckSpec, apply_action_without_hooks, create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site};
@@ -66,7 +66,7 @@ fn rarity_discounts_share_offer_and_payment_and_only_apply_to_matching_destinati
         assert!(offered(&state, cast_at(7)));
         assert!(!offered(&state, cast_at(6)));
         assert_eq!(
-            apply_action(&mut state, 0, cast_at(6)),
+            apply_action_without_hooks(&mut state, 0, cast_at(6)),
             Err("not enough mana")
         );
 
@@ -82,13 +82,13 @@ fn rarity_discounts_share_offer_and_payment_and_only_apply_to_matching_destinati
         silenced.sites[7].as_mut().unwrap().silenced = true;
         assert!(!offered(&silenced, cast_at(7)));
         assert_eq!(
-            apply_action(&mut silenced, 0, cast_at(7)),
+            apply_action_without_hooks(&mut silenced, 0, cast_at(7)),
             Err("not enough mana")
         );
         assert_eq!(silenced.available_mana(0), 1);
         assert_eq!(silenced.players[0].hand, [card(minion)]);
 
-        apply_action(&mut state, 0, cast_at(7)).unwrap();
+        apply_action_without_hooks(&mut state, 0, cast_at(7)).unwrap();
         assert_eq!(state.available_mana(0), 0);
         assert!(
             state
@@ -114,10 +114,10 @@ fn camelot_reaches_nearby_sites_and_a_replaced_camelot_loses_its_discount() {
     replacement.sites[7] = Some(Site::played(card("Valley"), 0, 7));
     assert!(!offered(&replacement, cast_at(13)));
     assert_eq!(
-        apply_action(&mut replacement, 0, cast_at(13)),
+        apply_action_without_hooks(&mut replacement, 0, cast_at(13)),
         Err("not enough mana")
     );
-    apply_action(&mut state, 0, cast_at(13)).unwrap();
+    apply_action_without_hooks(&mut state, 0, cast_at(13)).unwrap();
     assert_eq!(state.available_mana(0), 0);
 }
 
@@ -130,7 +130,7 @@ fn dragons_use_the_lair_discount_and_threshold_waiver_from_hand_and_cradle() {
     let bearer = summon_token_at(&mut state, "Field Laborers", 0, 7, Region::Surface).unwrap();
     state.players[0].hand = vec![card("Cradle of Etherrum")];
     let cradle = state.next_id;
-    apply_action(
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::CastCarriedArtifact {
@@ -147,7 +147,7 @@ fn dragons_use_the_lair_discount_and_threshold_waiver_from_hand_and_cradle() {
     assert!(offered(&hand, action));
     assert!(!offered(&hand, cast_at(6)));
     assert_eq!(
-        apply_action(&mut hand, 0, cast_at(6)),
+        apply_action_without_hooks(&mut hand, 0, cast_at(6)),
         Err("threshold not met")
     );
 
@@ -155,12 +155,12 @@ fn dragons_use_the_lair_discount_and_threshold_waiver_from_hand_and_cradle() {
     silenced.sites[7].as_mut().unwrap().silenced = true;
     assert!(!offered(&silenced, action));
     assert_eq!(
-        apply_action(&mut silenced, 0, action),
+        apply_action_without_hooks(&mut silenced, 0, action),
         Err("threshold not met")
     );
     assert_eq!(silenced.players[0].hand, [dragon]);
     assert_eq!(silenced.available_mana(0), 6);
-    apply_action(&mut hand, 0, action).unwrap();
+    apply_action_without_hooks(&mut hand, 0, action).unwrap();
     assert_eq!(hand.available_mana(0), 0);
 
     state.players[0].spellbook = [card("Zap!"), dragon].into_iter().collect();
@@ -174,7 +174,7 @@ fn dragons_use_the_lair_discount_and_threshold_waiver_from_hand_and_cradle() {
         }),
     };
     assert!(offered(&state, from_cradle));
-    apply_action(&mut state, 0, from_cradle).unwrap();
+    apply_action_without_hooks(&mut state, 0, from_cradle).unwrap();
     assert_eq!(state.available_mana(0), 0);
     assert_eq!(state.players[0].spellbook.as_slice(), &[card("Zap!")]);
     assert!(

@@ -4,7 +4,7 @@ use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::ecs::observation::observe_for_policy;
 use sorcery_engine::effects::{NoopRegistry, summon_token_at};
 use sorcery_engine::engine::{
-    Action, CardinalDirection, CastSource, CastTarget, DamagePrevention, DeckSpec, apply_action,
+    Action, CardinalDirection, CastSource, CastTarget, DamagePrevention, DeckSpec, apply_action_without_hooks,
     create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region};
@@ -43,7 +43,7 @@ fn realm(target: &str) -> (GameState, u16) {
 
 fn shoot(state: &mut GameState) {
     let caster_id = state.players[0].avatar_unit_id;
-    apply_action(
+    apply_action_without_hooks(
         state,
         0,
         Action::CastSpell {
@@ -56,7 +56,7 @@ fn shoot(state: &mut GameState) {
         },
     )
     .unwrap();
-    apply_action(
+    apply_action_without_hooks(
         state,
         0,
         Action::ChooseDirection {
@@ -79,8 +79,8 @@ fn the_receivers_controller_chooses_ward_or_turtles_and_the_other_shield_remains
     let expected = [Spend(PreventionKind::Printed), Ward].map(|effect| prevent(victim, effect));
     assert_eq!(expand_actions_with(&state, 1, &NoopRegistry), expected);
     assert!(expand_actions_with(&state, 0, &NoopRegistry).is_empty());
-    assert!(apply_action(&mut state, 0, expected[1]).is_err());
-    assert!(apply_action(&mut state, 1, prevent(victim, Spend(PreventionKind::Bearer))).is_err());
+    assert!(apply_action_without_hooks(&mut state, 0, expected[1]).is_err());
+    assert!(apply_action_without_hooks(&mut state, 1, prevent(victim, Spend(PreventionKind::Bearer))).is_err());
     assert!(state.players[0].cemetery.is_empty());
     let observation = observe_for_policy(&state, 1u8.try_into().unwrap(), &NoopRegistry);
     assert_eq!(observation.visible_choices, expected);
@@ -88,11 +88,11 @@ fn the_receivers_controller_chooses_ward_or_turtles_and_the_other_shield_remains
     let index = state.unit_index(victim).unwrap();
     for (choice, keeps_ward) in [(expected[0], true), (expected[1], false)] {
         let mut branch = state.clone();
-        apply_action(&mut branch, 1, choice).unwrap();
+        apply_action_without_hooks(&mut branch, 1, choice).unwrap();
         assert_eq!(branch.units[index].ward, keeps_ward);
         assert_eq!(branch.units[index].damage, 0);
         assert_eq!(branch.players[0].cemetery.as_slice(), &[card("Ghostfire")]);
-        assert!(apply_action(&mut branch, 1, choice).is_err());
+        assert!(apply_action_without_hooks(&mut branch, 1, choice).is_err());
         shoot(&mut branch);
         assert!(!branch.has_pending_response());
         assert!(!branch.units[index].ward);
@@ -136,7 +136,7 @@ fn single_projectile_damage_offers_plate_or_ward_to_the_bearers_controller() {
     let expected = [Spend(PreventionKind::Bearer), Ward].map(|effect| prevent(victim, effect));
     assert_eq!(expand_actions_with(&state, 1, &NoopRegistry), expected);
     let index = state.unit_index(victim).unwrap();
-    apply_action(&mut state, 1, expected[1]).unwrap();
+    apply_action_without_hooks(&mut state, 1, expected[1]).unwrap();
     assert!(!state.units[index].ward);
     shoot(&mut state);
     assert_eq!(state.units[index].damage, 0);
@@ -164,7 +164,7 @@ fn heat_ray_orders_both_players_prevention_then_applies_both_death_blows_togethe
         state.units[index].life = 0;
     }
 
-    apply_action(
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::CastSiteMagic {
@@ -175,7 +175,7 @@ fn heat_ray_orders_both_players_prevention_then_applies_both_death_blows_togethe
         },
     )
     .unwrap();
-    apply_action(
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::ChooseDirection {
@@ -189,11 +189,11 @@ fn heat_ray_orders_both_players_prevention_then_applies_both_death_blows_togethe
     assert_eq!(state.action_player(), 0);
     assert_eq!(expand_actions_with(&state, 0, &NoopRegistry), ally_choices);
     assert!(expand_actions_with(&state, 1, &NoopRegistry).is_empty());
-    assert!(apply_action(&mut state, 1, enemy_choices[0]).is_err());
+    assert!(apply_action_without_hooks(&mut state, 1, enemy_choices[0]).is_err());
     assert_eq!(state.phase, Phase::Main);
     assert!(state.players[0].cemetery.is_empty());
 
-    apply_action(&mut state, 0, ally_choices[1]).unwrap();
+    apply_action_without_hooks(&mut state, 0, ally_choices[1]).unwrap();
     assert!(!state.units[ally_slot].ward);
     assert!(state.units[enemy_slot].ward);
     assert_eq!(state.action_player(), 1);
@@ -201,7 +201,7 @@ fn heat_ray_orders_both_players_prevention_then_applies_both_death_blows_togethe
     assert_eq!(state.phase, Phase::Main);
     assert!(state.players[0].cemetery.is_empty());
 
-    apply_action(&mut state, 1, enemy_choices[0]).unwrap();
+    apply_action_without_hooks(&mut state, 1, enemy_choices[0]).unwrap();
     assert_eq!(state.phase, Phase::Over);
     assert_eq!(state.winner, None);
     assert!(state.units[enemy_slot].ward);
@@ -245,10 +245,10 @@ fn ranged_prevention_retains_lethal_and_spends_the_lance_after_the_receivers_cho
         summon_token_at(&mut unshielded, "Atlas Wanderers", 1, 2, Region::Surface).unwrap();
     let stronger_slot = unshielded.unit_index(stronger).unwrap();
     assert!(unshielded.unit_defence(&unshielded.units[stronger_slot]) > attack + 1);
-    apply_action(&mut unshielded, 0, strike).unwrap();
+    apply_action_without_hooks(&mut unshielded, 0, strike).unwrap();
     assert!(unshielded.unit_index(stronger).is_none());
 
-    apply_action(&mut state, 0, strike).unwrap();
+    apply_action_without_hooks(&mut state, 0, strike).unwrap();
     assert_eq!(state.action_player(), 1);
     let expected = [Spend(PreventionKind::Printed), Ward].map(|effect| prevent(victim, effect));
     assert_eq!(expand_actions_with(&state, 1, &NoopRegistry), expected);
@@ -263,7 +263,7 @@ fn ranged_prevention_retains_lethal_and_spends_the_lance_after_the_receivers_cho
     assert_eq!(state.units[index].damage, 0);
     for (choice, retains_ward) in [(expected[0], true), (expected[1], false)] {
         let mut branch = state.clone();
-        apply_action(&mut branch, 1, choice).unwrap();
+        apply_action_without_hooks(&mut branch, 1, choice).unwrap();
         assert_eq!(branch.units[index].ward, retains_ward);
         assert_eq!(branch.units[index].damage, 0);
         assert!(
@@ -284,7 +284,7 @@ fn kite_archer_returns_to_the_shooters_step_only_after_ranged_prevention() {
     let shooter = summon_token_at(&mut state, "Kite Archer", 0, 2, Region::Surface).unwrap();
     state.turn += 1;
     let decline = Action::ChooseStep { dest: None };
-    apply_action(
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::ShootRanged {
@@ -294,8 +294,8 @@ fn kite_archer_returns_to_the_shooters_step_only_after_ranged_prevention() {
     )
     .unwrap();
     assert_eq!(state.action_player(), 1);
-    assert!(apply_action(&mut state, 0, decline).is_err());
-    apply_action(
+    assert!(apply_action_without_hooks(&mut state, 0, decline).is_err());
+    apply_action_without_hooks(
         &mut state,
         1,
         prevent(victim, DamagePrevention::Spend(PreventionKind::Printed)),
@@ -304,7 +304,7 @@ fn kite_archer_returns_to_the_shooters_step_only_after_ranged_prevention() {
     assert_eq!(state.action_player(), 0);
     assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&decline));
     assert!(state.units[state.unit_index(victim).unwrap()].ward);
-    apply_action(
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::ChooseStep {
@@ -321,7 +321,7 @@ fn kite_archer_returns_to_the_shooters_step_only_after_ranged_prevention() {
 
 fn join_fight(state: &mut GameState, attacker: u16, target: u16, defender: u16) {
     state.turn += 1;
-    apply_action(
+    apply_action_without_hooks(
         state,
         0,
         Action::AttackUnit {
@@ -331,8 +331,8 @@ fn join_fight(state: &mut GameState, attacker: u16, target: u16, defender: u16) 
     )
     .unwrap();
     let units = 1 << state.unit_index(defender).unwrap();
-    apply_action(state, 1, Action::Defend { units }).unwrap();
-    apply_action(state, 1, Action::StayInFight { stay: true }).unwrap();
+    apply_action_without_hooks(state, 1, Action::Defend { units }).unwrap();
+    apply_action_without_hooks(state, 1, Action::StayInFight { stay: true }).unwrap();
 }
 
 #[test]
@@ -351,7 +351,7 @@ fn allocated_fight_damage_waits_for_both_players_prevention_before_settlement() 
         amount: 1,
     };
     assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&assign));
-    apply_action(&mut state, 0, assign).unwrap();
+    apply_action_without_hooks(&mut state, 0, assign).unwrap();
     let active_choices = [Spend(PreventionKind::Printed), Ward].map(|effect| prevent(attacker, effect));
     let opposing_choices = [Spend(PreventionKind::Printed), Ward].map(|effect| prevent(target, effect));
     assert_eq!(
@@ -359,10 +359,10 @@ fn allocated_fight_damage_waits_for_both_players_prevention_before_settlement() 
         active_choices
     );
     assert!(expand_actions_with(&state, 1, &NoopRegistry).is_empty());
-    assert!(apply_action(&mut state, 1, opposing_choices[0]).is_err());
+    assert!(apply_action_without_hooks(&mut state, 1, opposing_choices[0]).is_err());
     assert!(state.unit_index(defender).is_some());
 
-    apply_action(&mut state, 0, active_choices[1]).unwrap();
+    apply_action_without_hooks(&mut state, 0, active_choices[1]).unwrap();
     assert!(!state.units[attacker_slot].ward);
     assert_eq!(state.units[attacker_slot].damage, 0);
     assert_eq!(
@@ -373,7 +373,7 @@ fn allocated_fight_damage_waits_for_both_players_prevention_before_settlement() 
     assert_eq!(pending.visible_choices, opposing_choices);
     assert!(state.unit_index(defender).is_some());
     assert!(!pending.units.iter().any(|unit| unit.damage != 0));
-    apply_action(&mut state, 1, opposing_choices[0]).unwrap();
+    apply_action_without_hooks(&mut state, 1, opposing_choices[0]).unwrap();
     assert!(state.unit_index(defender).is_none());
     assert!(state.units[state.unit_index(target).unwrap()].ward);
     assert_eq!(state.units[state.unit_index(target).unwrap()].damage, 0);
@@ -409,8 +409,8 @@ fn first_strike_prevention_finishes_lance_then_returns_to_normal_lethal_allocati
         target_id: target,
         amount: 1,
     };
-    assert!(apply_action(&mut state, 0, assign).is_err());
-    apply_action(&mut state, 0, first_choices[1]).unwrap();
+    assert!(apply_action_without_hooks(&mut state, 0, assign).is_err());
+    apply_action_without_hooks(&mut state, 0, first_choices[1]).unwrap();
     assert!(
         !state
             .artifacts
@@ -418,7 +418,7 @@ fn first_strike_prevention_finishes_lance_then_returns_to_normal_lethal_allocati
             .any(|artifact| artifact.card == card("Lance"))
     );
     assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&assign));
-    apply_action(&mut state, 0, assign).unwrap();
+    apply_action_without_hooks(&mut state, 0, assign).unwrap();
     assert!(state.unit_index(target).is_none());
     assert!(state.unit_index(defender).is_none());
     let survivor = &state.units[state.unit_index(attacker).unwrap()];
@@ -452,16 +452,16 @@ fn stale_spell_prevention_preserves_the_held_spell_and_surviving_reply() {
     let slot = state.unit_index(target).unwrap();
     state.units[slot].controller = 0;
     let cast = arc_lightning(&state, target);
-    apply_action(&mut state, 0, cast).unwrap();
+    apply_action_without_hooks(&mut state, 0, cast).unwrap();
     let ward = prevent(target, DamagePrevention::Ward);
     let shell = prevent(target, DamagePrevention::Spend(PreventionKind::Printed));
     assert_eq!(expand_actions_with(&state, 0, &NoopRegistry), [shell, ward]);
     state.units[slot].ward = false;
     let before = format!("{state:?}");
     assert_eq!(expand_actions_with(&state, 0, &NoopRegistry), [shell]);
-    assert!(apply_action(&mut state, 0, ward).is_err());
+    assert!(apply_action_without_hooks(&mut state, 0, ward).is_err());
     assert_eq!(format!("{state:?}"), before);
-    apply_action(&mut state, 0, shell).unwrap();
+    apply_action_without_hooks(&mut state, 0, shell).unwrap();
     assert_eq!(state.players[0].cemetery.as_slice(), &[card("Arc Lightning")]);
     assert_eq!(state.units[slot].damage, 0);
 }
@@ -475,7 +475,7 @@ fn arc_lightning_holds_its_spell_for_allied_prevention_but_enemy_ward_stops_targ
     let cast = arc_lightning(&enemy, target);
     let mut friendly = enemy.clone();
     friendly.units[target_slot].controller = 0;
-    apply_action(&mut friendly, 0, cast).unwrap();
+    apply_action_without_hooks(&mut friendly, 0, cast).unwrap();
 
     let offered = [Spend(PreventionKind::Printed), Ward].map(|effect| prevent(target, effect));
     assert!(friendly.players[0].hand.is_empty());
@@ -483,31 +483,31 @@ fn arc_lightning_holds_its_spell_for_allied_prevention_but_enemy_ward_stops_targ
     assert_eq!(friendly.pending_spell_damage_source(), Some(spell));
     assert_eq!(expand_actions_with(&friendly, 0, &NoopRegistry), offered);
     assert!(expand_actions_with(&friendly, 1, &NoopRegistry).is_empty());
-    assert!(apply_action(&mut friendly, 1, offered[0]).is_err());
+    assert!(apply_action_without_hooks(&mut friendly, 1, offered[0]).is_err());
     assert_eq!(friendly.units[target_slot].damage, 0);
     for (choice, retains_ward) in [(offered[0], true), (offered[1], false)] {
         let mut branch = friendly.clone();
-        apply_action(&mut branch, 0, choice).unwrap();
+        apply_action_without_hooks(&mut branch, 0, choice).unwrap();
         assert_eq!(branch.units[target_slot].ward, retains_ward);
         assert_eq!(branch.units[target_slot].damage, 0);
         assert_eq!(branch.players[0].cemetery.as_slice(), &[spell]);
-        assert!(apply_action(&mut branch, 0, choice).is_err());
+        assert!(apply_action_without_hooks(&mut branch, 0, choice).is_err());
         assert!(!branch.has_pending_response());
     }
 
-    apply_action(&mut enemy, 0, cast).unwrap();
+    apply_action_without_hooks(&mut enemy, 0, cast).unwrap();
     assert!(!enemy.has_pending_response());
     assert!(!enemy.units[target_slot].ward);
     assert_eq!(enemy.units[target_slot].damage, 0);
     assert_eq!(enemy.players[0].cemetery.as_slice(), &[spell]);
     enemy.players[0].hand.push(spell);
-    apply_action(&mut enemy, 0, cast).unwrap();
+    apply_action_without_hooks(&mut enemy, 0, cast).unwrap();
     assert_eq!(
         enemy.units[target_slot].damage, 0,
         "Turtles was still available"
     );
     enemy.players[0].hand.push(spell);
-    apply_action(&mut enemy, 0, cast).unwrap();
+    apply_action_without_hooks(&mut enemy, 0, cast).unwrap();
     assert!(enemy.unit_index(target).is_none());
 }
 
@@ -664,12 +664,12 @@ fn a_shield_maidens_reduction_can_resolve_before_or_after_projectile_ward() {
     let choices = [Ward, Reduction].map(|effect| prevent(victim, effect));
     assert_eq!(expand_actions_with(&state, 1, &NoopRegistry), choices);
     assert!(state.players[0].cemetery.is_empty());
-    assert!(apply_action(&mut state, 0, choices[1]).is_err());
-    assert!(apply_action(&mut state, 1, prevent(maidens, Reduction)).is_err());
+    assert!(apply_action_without_hooks(&mut state, 0, choices[1]).is_err());
+    assert!(apply_action_without_hooks(&mut state, 1, prevent(maidens, Reduction)).is_err());
 
     for (choice, preserves_ward) in [(choices[0], false), (choices[1], true)] {
         let mut branch = state.clone();
-        apply_action(&mut branch, 1, choice).unwrap();
+        apply_action_without_hooks(&mut branch, 1, choice).unwrap();
         assert_eq!(branch.units[target].ward, preserves_ward);
         assert_eq!(branch.units[target].damage, 0);
         assert_eq!(branch.players[0].cemetery.as_slice(), &[card("Ghostfire")]);
@@ -703,23 +703,23 @@ fn strike_prevention_can_return_a_chosen_helmet_to_its_owners_hand() {
     });
     state.turn += 1;
     let ranged = Action::ShootRanged { unit_id: shooter, direction: CardinalDirection::North };
-    apply_action(&mut state, 0, ranged).unwrap();
+    apply_action_without_hooks(&mut state, 0, ranged).unwrap();
     let choices = [
         prevent(victim, Ward),
         prevent(victim, ReturnArtifact { artifact_id: helmets[0] }),
         prevent(victim, ReturnArtifact { artifact_id: helmets[1] }),
     ];
     assert_eq!(expand_actions_with(&state, 1, &registry), choices);
-    assert!(apply_action(&mut state, 1, prevent(victim, ReturnArtifact { artifact_id: shooter })).is_err());
+    assert!(apply_action_without_hooks(&mut state, 1, prevent(victim, ReturnArtifact { artifact_id: shooter })).is_err());
 
     let mut spent_ward = state.clone();
-    apply_action(&mut spent_ward, 1, choices[0]).unwrap();
+    apply_action_without_hooks(&mut spent_ward, 1, choices[0]).unwrap();
     assert!(!spent_ward.units[target].ward);
     assert_eq!(spent_ward.artifacts.len(), 2);
     for owner in 0..2 {
         let mut branch = state.clone();
         let hand = branch.players[owner].hand.len();
-        apply_action(&mut branch, 1, choices[owner + 1]).unwrap();
+        apply_action_without_hooks(&mut branch, 1, choices[owner + 1]).unwrap();
         assert_eq!(branch.players[owner].hand.len(), hand + 1);
         assert_eq!(branch.players[owner].hand.last(), Some(&card));
         assert!(!branch.artifacts.iter().any(|artifact| artifact.id == helmets[owner]));
@@ -751,7 +751,7 @@ fn a_helmet_prevents_strikes_but_does_not_prevent_spell_damage() {
     assert_eq!(state.artifacts.len(), 1);
     let attacker = summon_token_at(&mut state, "Field Laborers", 0, 7, Region::Surface).unwrap();
     state.turn += 1;
-    apply_action(&mut state, 0, Action::AttackUnit { attacker_id: attacker, target_id: victim }).unwrap();
+    apply_action_without_hooks(&mut state, 0, Action::AttackUnit { attacker_id: attacker, target_id: victim }).unwrap();
     assert!(state.unit_index(victim).is_some());
     assert_eq!(state.units[state.unit_index(victim).unwrap()].damage, 1);
     assert!(state.artifacts.is_empty());

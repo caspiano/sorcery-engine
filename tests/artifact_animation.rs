@@ -1,10 +1,10 @@
 use sorcery_engine::engine::Activation;
 use sorcery_engine::{
-    actions::expand_actions,
+    actions::expand_actions_without_hooks,
     cards::{Keywords, card_by_name},
     ecs::query::{View, validate_world},
     effects::{banish_minion, move_unit_to, summon_token_at},
-    engine::{Action, DeckSpec, apply_action, check_state_based, create_game_with_first},
+    engine::{Action, DeckSpec, apply_action_without_hooks, check_state_based, create_game_with_first},
     grid::Region,
     state::{Artifact, GameState, Phase, Site},
 };
@@ -73,17 +73,17 @@ fn possession_detaches_a_carried_artifact_and_expires_when_source_leaves() {
         source_id: source,
         ability: Activation::Printed { slot: 0, target_sq: None, target_unit: Some(id) },
     };
-    assert!(!expand_actions(&s, 0).contains(&a));
+    assert!(!expand_actions_without_hooks(&s, 0).contains(&a));
     let slot = s.unit_index(source).unwrap();
     s.units[slot].entered_turn = 1;
     s.units[slot].stealth = true;
-    assert!(expand_actions(&s, 0).contains(&a));
+    assert!(expand_actions_without_hooks(&s, 0).contains(&a));
     assert!(s.units[slot].stealth);
-    apply_action(&mut s, 0, a).unwrap();
+    apply_action_without_hooks(&mut s, 0, a).unwrap();
     let ghost = &s.units[s.unit_index(source).unwrap()];
     assert!(ghost.tapped);
     assert!(!ghost.stealth);
-    assert!(apply_action(&mut s, 0, a).is_err());
+    assert!(apply_action_without_hooks(&mut s, 0, a).is_err());
     let u = &s.units[s.unit_index(id).unwrap()];
     assert_eq!((u.owner, u.controller, u.carried_by), (1, 0, None));
     assert_eq!(s.unit_power(u), i16::from(u.card.def().cost.unwrap()) + 2);

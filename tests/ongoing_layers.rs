@@ -6,7 +6,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::effects::{NoopRegistry, deal_damage_to_unit_id, summon_token_at};
 use sorcery_engine::engine::{
-    Action, DeckChoice, DeckSpec, apply_action, check_state_based,
+    Action, DeckChoice, DeckSpec, apply_action_without_hooks, check_state_based,
     create_game_in_format,
 };
 use sorcery_engine::grid::Region;
@@ -206,9 +206,9 @@ fn coral_enables_bound_spirit_and_only_grants_water_casts() {
             .any(|a| matches!(a,Action::CastMagic {hand_idx:1,caster_id,..} if *caster_id==spirit))
     );
     let before = format!("{s:?}");
-    assert!(apply_action(&mut s, 0, cast(1)).is_err());
+    assert!(apply_action_without_hooks(&mut s, 0, cast(1)).is_err());
     assert_eq!(before, format!("{s:?}"));
-    apply_action(&mut s, 0, cast(0)).unwrap();
+    apply_action_without_hooks(&mut s, 0, cast(0)).unwrap();
     assert_eq!(s.unit_attack(unit(&s, spirit)), 1);
 }
 
@@ -227,7 +227,7 @@ fn elemental_relics_grant_power_and_only_offer_matching_thresholds() {
         s.sites[2] = Some(Site::played(card("Wasteland"), 0, 2));
         let bearer = minion(&mut s, "Bosk Troll", 0, 10);
         s.players[0].hand.push(card(relic));
-        apply_action(
+        apply_action_without_hooks(
             &mut s,
             0,
             Action::CastCarriedArtifact {
@@ -257,7 +257,7 @@ fn elemental_relics_grant_power_and_only_offer_matching_thresholds() {
         }
         let mut departed = s.clone();
         let artifact_id = departed.artifacts[0].id;
-        apply_action(
+        apply_action_without_hooks(
             &mut departed,
             0,
             Action::Drop {
@@ -274,10 +274,10 @@ fn elemental_relics_grant_power_and_only_offer_matching_thresholds() {
         );
         let before = format!("{departed:?}");
         let cast = cast.unwrap();
-        assert!(apply_action(&mut departed, 0, cast).is_err());
+        assert!(apply_action_without_hooks(&mut departed, 0, cast).is_err());
         assert_eq!(format!("{departed:?}"), before);
 
-        apply_action(&mut s, 0, cast).unwrap();
+        apply_action_without_hooks(&mut s, 0, cast).unwrap();
         assert!(!s.players[0].hand.contains(&card(spells[element])));
     }
 }
@@ -308,7 +308,7 @@ fn relic_spellcaster_permissions_combine_then_fall_away_under_acid_rain() {
             .collect::<std::collections::BTreeSet<_>>()
     };
     assert_eq!(offered_by_bearer(&s), [0, 1, 2].into());
-    apply_action(
+    apply_action_without_hooks(
         &mut s,
         0,
         Action::CastAura {
@@ -336,9 +336,9 @@ fn shrink_sets_base_before_additions_and_expires_before_untap() {
         target_unit: Some(target),
     };
     let before = format!("{s:?}");
-    assert!(apply_action(&mut s, 0, cast(distant)).is_err());
+    assert!(apply_action_without_hooks(&mut s, 0, cast(distant)).is_err());
     assert_eq!(before, format!("{s:?}"));
-    apply_action(&mut s, 0, cast(troll)).unwrap();
+    apply_action_without_hooks(&mut s, 0, cast(troll)).unwrap();
     assert_eq!(s.unit_attack(unit(&s, troll)), 2);
     assert_eq!(s.unit_defence(unit(&s, troll)), 2);
     let mut unequipped = s.clone();
@@ -352,9 +352,9 @@ fn shrink_sets_base_before_additions_and_expires_before_untap() {
     assert_eq!(unequipped.unit_attack(unit(&unequipped, troll)), 0);
     assert!(s.players[0].cemetery.contains(&card("Shrink")));
     s.players[1].atlas.push(card("Valley"));
-    apply_action(&mut s, 0, Action::EndTurn).unwrap();
+    apply_action_without_hooks(&mut s, 0, Action::EndTurn).unwrap();
     assert_eq!(s.unit_attack(unit(&s, troll)), 2);
-    apply_action(
+    apply_action_without_hooks(
         &mut s,
         1,
         Action::DrawChoice {
@@ -362,7 +362,7 @@ fn shrink_sets_base_before_additions_and_expires_before_untap() {
         },
     )
     .unwrap();
-    apply_action(&mut s, 1, Action::EndTurn).unwrap();
+    apply_action_without_hooks(&mut s, 1, Action::EndTurn).unwrap();
     assert_eq!(s.unit_attack(unit(&s, troll)), 5);
 }
 
@@ -419,10 +419,10 @@ fn shrink_respects_ward_protection_and_silenced_marks() {
             .protected_from_magic
     );
     assert!(!expand_actions_with(&amulet, 0, &NoopRegistry).contains(&cast));
-    assert!(apply_action(&mut amulet, 0, cast).is_err());
+    assert!(apply_action_without_hooks(&mut amulet, 0, cast).is_err());
     assert!(unit(&amulet, target).ward);
     assert!(expand_actions_with(&s, 0, &NoopRegistry).contains(&cast));
-    apply_action(&mut s, 0, cast).unwrap();
+    apply_action_without_hooks(&mut s, 0, cast).unwrap();
     let after = View::new(&s).effective_unit(key).unwrap();
     assert!(!after.keywords.has(Keywords::WARD));
     assert_eq!(after.attack, 3);
@@ -470,8 +470,8 @@ fn overpower_chooses_an_ally_after_payment_and_expires_at_turn_end() {
         target_unit,
     };
     assert!(expand_actions_with(&s, 0, &NoopRegistry).contains(&cast(None)));
-    assert!(apply_action(&mut s, 0, cast(Some(troll))).is_err());
-    apply_action(&mut s, 0, cast(None)).unwrap();
+    assert!(apply_action_without_hooks(&mut s, 0, cast(Some(troll))).is_err());
+    apply_action_without_hooks(&mut s, 0, cast(None)).unwrap();
     assert_eq!(s.available_mana(0), mana - 1);
     assert!(s.players[0].hand.is_empty() && s.players[0].cemetery.is_empty());
     let pick = |unit_id| Action::ChooseUnit { unit_id };
@@ -483,17 +483,17 @@ fn overpower_chooses_an_ally_after_payment_and_expires_at_turn_end() {
             .is_empty()
     );
     let before = format!("{s:?}");
-    assert!(apply_action(&mut s, 1, pick(enemy)).is_err());
-    assert!(apply_action(&mut s, 0, pick(enemy)).is_err());
+    assert!(apply_action_without_hooks(&mut s, 1, pick(enemy)).is_err());
+    assert!(apply_action_without_hooks(&mut s, 0, pick(enemy)).is_err());
     assert_eq!(before, format!("{s:?}"));
     let mut branch = s.clone();
-    apply_action(&mut branch, 0, pick(monks)).unwrap();
+    apply_action_without_hooks(&mut branch, 0, pick(monks)).unwrap();
     assert_eq!(branch.unit_attack(unit(&branch, monks)), 4);
-    apply_action(&mut s, 0, pick(troll)).unwrap();
+    apply_action_without_hooks(&mut s, 0, pick(troll)).unwrap();
     assert_eq!(s.unit_attack(unit(&s, troll)), 5);
     assert_eq!(s.players[0].cemetery.as_slice(), [spell]);
-    assert!(apply_action(&mut s, 0, pick(troll)).is_err());
-    apply_action(&mut s, 0, Action::EndTurn).unwrap();
+    assert!(apply_action_without_hooks(&mut s, 0, pick(troll)).is_err());
+    apply_action_without_hooks(&mut s, 0, Action::EndTurn).unwrap();
     assert_eq!(s.unit_attack(unit(&s, troll)), 3);
 }
 
@@ -507,13 +507,13 @@ fn boneyard_orders_passive_kings_active_first_even_though_genesis_is_reversed() 
     }
     s.sites[3] = None;
     s.players[0].hand.push(card("Boneyard"));
-    apply_action(&mut s, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 3 }).unwrap();
+    apply_action_without_hooks(&mut s, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 3 }).unwrap();
     for player in [1, 0] {
         assert_eq!(s.action_player(), player);
         let pick = Action::ChoosePlacement {
             placement: Some(Placement::Cemetery { index: 0, region: Region::Surface }),
         };
-        apply_action(&mut s, player, pick).unwrap();
+        apply_action_without_hooks(&mut s, player, pick).unwrap();
     }
     let kings: Vec<_> = s.units.iter().filter(|u| u.card == king).copied().collect();
     assert_eq!(kings.len(), 2);
@@ -562,7 +562,7 @@ fn mesmerizing_a_king_changes_his_grants_and_deed_before_settlement() {
         target_unit: Some(king),
     };
     assert!(expand_actions_with(&s, 0, &NoopRegistry).contains(&cast));
-    apply_action(&mut s, 0, cast).unwrap();
+    apply_action_without_hooks(&mut s, 0, cast).unwrap();
     for _ in 0..3 {
         check_state_based(&mut s);
         assert_eq!(
@@ -628,7 +628,7 @@ fn silence_affects_whole_sites_and_keeps_marks_grants_and_oversized_shape() {
     let voidwalker = summon_token_at(&mut state, "Lacuna Entity", 1, 13, Region::Void).unwrap();
 
     state.players[0].hand = vec![card("Silence")];
-    apply_action(&mut state, 0, Action::CastAura { hand_idx: 0, anchor_sq: 7 }).unwrap();
+    apply_action_without_hooks(&mut state, 0, Action::CastAura { hand_idx: 0, anchor_sq: 7 }).unwrap();
     let affected = unit(&state, wizard);
     assert!(affected.silenced && affected.ward && affected.stealth);
     let keywords = state.unit_keywords(affected);
@@ -643,7 +643,7 @@ fn silence_affects_whole_sites_and_keeps_marks_grants_and_oversized_shape() {
     assert!(state.players[1].cemetery.contains(&card("Hounds of Ondaros")));
 
     state.players[0].hand = vec![card("Dispel")];
-    apply_action(&mut state, 0, Action::CastMagic {
+    apply_action_without_hooks(&mut state, 0, Action::CastMagic {
         hand_idx: 0, caster_id: caster, target_sq: Some(7), target_unit: None,
     }).unwrap();
     assert!(!unit(&state, giant).silenced);
@@ -665,14 +665,14 @@ fn animated_silence_keeps_its_effect_unless_an_older_remover_applies_first() {
         state.units[slot].extra_keywords = Keywords(Keywords::BURROWING);
         let older_sisters = sisters_first.then(|| minion(&mut state, "Sisters of Silence", 1, 6));
         state.players[0].hand = vec![card("Silence")];
-        apply_action(&mut state, 0, Action::CastAura { hand_idx: 0, anchor_sq: 6 }).unwrap();
+        apply_action_without_hooks(&mut state, 0, Action::CastAura { hand_idx: 0, anchor_sq: 6 }).unwrap();
         let aura = state.auras[0].id;
         assert!(unit(&state, below).silenced);
         let sisters = older_sisters.unwrap_or_else(|| minion(&mut state, "Sisters of Silence", 1, 6));
 
         state.players[0].hand = vec![card("Kythera Mechanism")];
-        apply_action(&mut state, 0, Action::CastCarriedArtifact { hand_idx: 0, unit_id: caster }).unwrap();
-        apply_action(&mut state, 0, Action::AnimateAura { aura_id: Some(aura) }).unwrap();
+        apply_action_without_hooks(&mut state, 0, Action::CastCarriedArtifact { hand_idx: 0, unit_id: caster }).unwrap();
+        apply_action_without_hooks(&mut state, 0, Action::AnimateAura { aura_id: Some(aura) }).unwrap();
         for _ in 0..2 {
             check_state_based(&mut state);
             assert!(unit(&state, aura).silenced);
@@ -694,7 +694,7 @@ fn tabula_can_be_cast_on_an_enemy_and_removes_a_control_source_until_detached() 
         unit_id: king,
     };
     assert!(expand_actions_with(&s, 0, &NoopRegistry).contains(&cast));
-    apply_action(&mut s, 0, cast).unwrap();
+    apply_action_without_hooks(&mut s, 0, cast).unwrap();
     assert!(unit(&s, king).silenced);
     assert_eq!(unit(&s, soldier).controller, 0);
     s.artifacts.clear();
@@ -749,7 +749,7 @@ fn golden_dawn_lets_the_player_order_simultaneous_sisters_without_changing_locat
         target_unit: None,
     };
     assert!(expand_actions_with(&s, 0, &NoopRegistry).contains(&cast));
-    apply_action(&mut s, 0, cast).unwrap();
+    apply_action_without_hooks(&mut s, 0, cast).unwrap();
     assert_eq!(s.players[0].spellbook.last(), Some(&card("Foot Soldier")));
     let actions = expand_actions_with(&s, 0, &NoopRegistry);
     assert_eq!(actions.len(), 2);
@@ -759,9 +759,9 @@ fn golden_dawn_lets_the_player_order_simultaneous_sisters_without_changing_locat
         };
         let mut branch = s.clone();
         let before = format!("{branch:?}");
-        assert!(apply_action(&mut branch, 1, action).is_err());
+        assert!(apply_action_without_hooks(&mut branch, 1, action).is_err());
         assert_eq!(before, format!("{branch:?}"));
-        apply_action(&mut branch, 0, action).unwrap();
+        apply_action_without_hooks(&mut branch, 0, action).unwrap();
         for u in branch.units.iter().filter(|u| !u.is_avatar) {
             assert_eq!(u.sq, unit(&s, u.id).sq);
             assert_eq!(u.silenced, u.id != unit_id);
@@ -788,7 +788,7 @@ fn crown_credits_the_spellcaster_and_the_retaliating_defender() {
         target_sq: None,
         target_unit: Some(target),
     };
-    apply_action(&mut s, 0, cast).unwrap();
+    apply_action_without_hooks(&mut s, 0, cast).unwrap();
     assert!(s.unit_index(target).is_none());
     let base = s.unit_attack(unit(&s, caster_id));
     equip(&mut s, caster_id, "Crown of the Victor");
@@ -797,7 +797,7 @@ fn crown_credits_the_spellcaster_and_the_retaliating_defender() {
     let i = s.unit_index(attacker_id).unwrap();
     s.units[i].entered_turn = 1;
     let target_id = minion(&mut s, "Bosk Troll", 1, 7);
-    apply_action(
+    apply_action_without_hooks(
         &mut s,
         0,
         Action::AttackUnit {
@@ -946,7 +946,7 @@ fn airborne_loss_overrides_later_equipment_but_leaves_the_movement_grant() {
     assert!(s.unit_keywords(unit(&s, baron)).has(Keywords::AIRBORNE));
     assert!(expand_actions_with(&s, 0, &NoopRegistry).contains(&movement));
     let mut branch = s.clone();
-    apply_action(&mut branch, 0, movement).unwrap();
+    apply_action_without_hooks(&mut branch, 0, movement).unwrap();
     assert_eq!(unit(&branch, id).sq, 8);
     s.remove_unit(s.unit_index(baron).unwrap());
     assert!(s.unit_keywords(unit(&s, id)).has(Keywords::AIRBORNE));
@@ -1260,12 +1260,12 @@ fn boneyard_pipers_apply_active_first_after_power_in_both_seats() {
         let sq = if active == 0 { 3 } else { 16 };
         s.sites[sq as usize] = None;
         s.players[active as usize].hand.push(card("Boneyard"));
-        apply_action(&mut s, active, Action::AvatarPlaySite { hand_idx: 0, sq }).unwrap();
+        apply_action_without_hooks(&mut s, active, Action::AvatarPlaySite { hand_idx: 0, sq }).unwrap();
         for player in [other, active] {
             let pick = Action::ChoosePlacement {
                 placement: Some(Placement::Cemetery { index: 0, region: Region::Surface }),
             };
-            apply_action(&mut s, player, pick).unwrap();
+            apply_action_without_hooks(&mut s, player, pick).unwrap();
         }
         assert_eq!(s.units.iter().filter(|u| u.card == piper).count(), 2);
         for _ in 0..2 {

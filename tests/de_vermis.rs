@@ -4,7 +4,7 @@ use sorcery_engine::ecs::observation::observe_for_policy;
 use sorcery_engine::effects::{NoopRegistry, summon_token_at};
 use sorcery_engine::engine::CastTarget;
 use sorcery_engine::engine::MinionCost;
-use sorcery_engine::engine::{Action, CastSource, DeckSpec, apply_action, create_game_in_format};
+use sorcery_engine::engine::{Action, CastSource, DeckSpec, apply_action_without_hooks, create_game_in_format};
 use sorcery_engine::grid::{Loc, Region, bit};
 use sorcery_engine::state::{Artifact, Aura, GameFormat, GameState, Phase, Site};
 
@@ -70,7 +70,7 @@ fn the_book_gives_only_its_spellcaster_an_optional_five_mana_quote() {
     state.players[0]
         .hand
         .extend([card("De Vermis Mysteriis"), spell]);
-    apply_action(
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::CastCarriedArtifact {
@@ -95,7 +95,7 @@ fn the_book_gives_only_its_spellcaster_an_optional_five_mana_quote() {
     assert!(!offers.contains(&enemy_site));
     let mana = state.available_mana(0);
     for illegal in [ordinary, wrong_caster, enemy_site] {
-        assert!(apply_action(&mut state, 0, illegal).is_err());
+        assert!(apply_action_without_hooks(&mut state, 0, illegal).is_err());
         assert_eq!(state.available_mana(0), mana);
         assert_eq!(state.players[0].hand.as_slice(), &[spell]);
     }
@@ -105,7 +105,7 @@ fn the_book_gives_only_its_spellcaster_an_optional_five_mana_quote() {
     let offers = expand_actions_with(&with_threshold, 0, &NoopRegistry);
     assert!(offers.contains(&ordinary) && offers.contains(&alternate));
     let mana = with_threshold.available_mana(0);
-    apply_action(&mut with_threshold, 0, ordinary).unwrap();
+    apply_action_without_hooks(&mut with_threshold, 0, ordinary).unwrap();
     assert_eq!(with_threshold.available_mana(0), mana - 2);
 
     let mut suppressed = state.clone();
@@ -124,14 +124,14 @@ fn the_book_gives_only_its_spellcaster_an_optional_five_mana_quote() {
         copied_from: None,
     });
     assert!(!expand_actions_with(&suppressed, 0, &NoopRegistry).contains(&alternate));
-    assert!(apply_action(&mut suppressed, 0, alternate).is_err());
+    assert!(apply_action_without_hooks(&mut suppressed, 0, alternate).is_err());
     assert_eq!(
         suppressed.available_mana(0),
         mana,
         "suppression did not charge for the rejected cast"
     );
 
-    apply_action(&mut state, 0, alternate).unwrap();
+    apply_action_without_hooks(&mut state, 0, alternate).unwrap();
     assert_eq!(state.available_mana(0), 11);
     assert!(state.players[0].hand.is_empty());
     assert!(
@@ -158,7 +158,7 @@ fn the_book_stacks_with_philosophers_stone_and_the_harbinger_discount() {
     let action = cast(CastSource::Hand(0), caster, 3, true);
     assert_eq!(state.available_mana(0), 3);
     assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&action));
-    apply_action(&mut state, 0, action).unwrap();
+    apply_action_without_hooks(&mut state, 0, action).unwrap();
     assert_eq!(state.available_mana(0), 0);
     assert_eq!(state.sites[3].unwrap().controller, 1);
     assert!(
@@ -172,10 +172,10 @@ fn the_book_stacks_with_philosophers_stone_and_the_harbinger_discount() {
         site.controller = 0;
     }
     let retry = cast(CastSource::Hand(0), caster, 11, true);
-    assert!(apply_action(&mut state, 0, retry).is_err());
+    assert!(apply_action_without_hooks(&mut state, 0, retry).is_err());
     let ordinary_site = cast(CastSource::Hand(0), caster, 6, false);
     let mana = state.available_mana(0);
-    apply_action(&mut state, 0, ordinary_site).unwrap();
+    apply_action_without_hooks(&mut state, 0, ordinary_site).unwrap();
     assert_eq!(
         state.available_mana(0),
         mana - 5,
@@ -209,9 +209,9 @@ fn the_books_cemetery_cast_keeps_taxes_and_cannot_grant_cemetery_access() {
     let invalid = cast(CastSource::Cemetery(1), caster, 6, false);
     let mana = state.available_mana(0);
     assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&action));
-    assert!(apply_action(&mut state, 0, invalid).is_err());
+    assert!(apply_action_without_hooks(&mut state, 0, invalid).is_err());
     assert_eq!(state.available_mana(0), mana);
-    apply_action(&mut state, 0, action).unwrap();
+    apply_action_without_hooks(&mut state, 0, action).unwrap();
     assert_eq!(state.available_mana(0), mana - 10);
     assert_eq!(state.players[0].cemetery.as_slice(), &[troll]);
     assert!(
@@ -233,7 +233,7 @@ fn morgana_uses_the_book_for_her_private_minion_without_exposing_the_slot() {
     state.players[0]
         .spellbook
         .extend([card("Zap!"), card("Research"), troll]);
-    apply_action(&mut state, 0, cast(CastSource::Hand(0), avatar, 6, false)).unwrap();
+    apply_action_without_hooks(&mut state, 0, cast(CastSource::Hand(0), avatar, 6, false)).unwrap();
     let caster = *state
         .units
         .iter()
@@ -256,7 +256,7 @@ fn morgana_uses_the_book_for_her_private_minion_without_exposing_the_slot() {
     assert!(opponent.visible_choices.is_empty());
     assert!(opponent.private_spells.is_empty());
     let mana = state.available_mana(0);
-    apply_action(&mut state, 0, action).unwrap();
+    apply_action_without_hooks(&mut state, 0, action).unwrap();
     assert_eq!(state.available_mana(0), mana - 5);
     assert!(
         state
@@ -278,7 +278,7 @@ fn the_books_stolen_minion_projects_a_viewer_local_choice_and_keeps_its_owner() 
     let troll = card("Bosk Troll");
     state.players[0].hand.push(imp_card);
     state.players[1].hand.push(troll);
-    apply_action(&mut state, 0, cast(CastSource::Hand(0), avatar, 6, false)).unwrap();
+    apply_action_without_hooks(&mut state, 0, cast(CastSource::Hand(0), avatar, 6, false)).unwrap();
     let imp = state
         .units
         .iter_mut()
@@ -330,7 +330,7 @@ fn the_books_stolen_minion_projects_a_viewer_local_choice_and_keeps_its_owner() 
         resolve_stolen_cast(&state, other, choice, &NoopRegistry),
         None
     );
-    apply_action(&mut state, 0, action).unwrap();
+    apply_action_without_hooks(&mut state, 0, action).unwrap();
     let summoned = state.units.iter().find(|unit| unit.card == troll).unwrap();
     assert_eq!(
         (summoned.owner, summoned.controller, summoned.sq),
@@ -352,9 +352,9 @@ fn moving_the_book_invalidates_the_previous_bearers_quote() {
     book.carried_by = Some(new);
     book.sq = sq;
     let mana = state.available_mana(0);
-    assert!(apply_action(&mut state, 0, quote(old)).is_err());
+    assert!(apply_action_without_hooks(&mut state, 0, quote(old)).is_err());
     assert_eq!(state.available_mana(0), mana);
     assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&quote(new)));
-    apply_action(&mut state, 0, quote(new)).unwrap();
+    apply_action_without_hooks(&mut state, 0, quote(new)).unwrap();
     assert_eq!(state.available_mana(0), mana - 5);
 }

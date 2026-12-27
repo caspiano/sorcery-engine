@@ -1,7 +1,7 @@
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::{NoopRegistry, summon_token_at};
-use sorcery_engine::engine::{Action, DeckSpec, apply_action, create_game_in_format};
+use sorcery_engine::engine::{Action, DeckSpec, apply_action_without_hooks, create_game_in_format};
 use sorcery_engine::grid::Region;
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site, Unit};
 
@@ -43,7 +43,7 @@ fn act(state: &mut GameState, action: Action) {
         expand_actions_with(state, 0, &NoopRegistry).contains(&action),
         "{action:?}"
     );
-    apply_action(state, 0, action).unwrap();
+    apply_action_without_hooks(state, 0, action).unwrap();
 }
 
 fn equip(state: &mut GameState, name: &str, bearer: u16) -> u16 {

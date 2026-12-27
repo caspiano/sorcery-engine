@@ -1,8 +1,8 @@
 use sorcery_engine::{
-    actions::expand_actions,
+    actions::expand_actions_without_hooks,
     cards::{CardId, card_by_name},
     effects::summon_token_at,
-    engine::{Action, DeckSpec, apply_action, create_game_with_first},
+    engine::{Action, DeckSpec, apply_action_without_hooks, create_game_with_first},
     grid::Region,
     state::{Artifact, Phase, Site},
 };
@@ -81,11 +81,11 @@ fn carried_maps_stack_transfer_and_banish_once_at_the_owners_x() {
     s.artifacts[0].carried_by = Some(other);
     assert_eq!((speed(&s, first), speed(&s, other)), (2, 2));
     let use_map = |artifact_id| Action::ClaimTreasure { artifact_id };
-    assert!(apply_action(&mut s, 0, use_map(ids[1])).is_err());
+    assert!(apply_action_without_hooks(&mut s, 0, use_map(ids[1])).is_err());
     let claim = use_map(ids[0]);
-    assert!(expand_actions(&s, 0).contains(&claim));
-    apply_action(&mut s, 0, claim).unwrap();
-    assert!(apply_action(&mut s, 0, claim).is_err());
+    assert!(expand_actions_without_hooks(&s, 0).contains(&claim));
+    apply_action_without_hooks(&mut s, 0, claim).unwrap();
+    assert!(apply_action_without_hooks(&mut s, 0, claim).is_err());
     assert_eq!(
         s.artifacts
             .iter()
@@ -98,5 +98,5 @@ fn carried_maps_stack_transfer_and_banish_once_at_the_owners_x() {
         s.players[0].banished.last().unwrap().marked_square(),
         Some(6)
     );
-    assert!(expand_actions(&s, 0).contains(&Action::AvatarDrawSite));
+    assert!(expand_actions_without_hooks(&s, 0).contains(&Action::AvatarDrawSite));
 }

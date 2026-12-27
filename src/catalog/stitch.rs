@@ -230,11 +230,11 @@ pub(crate) fn cancel_for(s: &mut GameState, id: u16) {
 
 #[test]
 fn stitching_interrupts_a_suspended_catalog_prompt() {
-    use crate::actions::expand_actions;
+    use crate::actions::expand_actions_without_hooks;
     use crate::cards::card_by_name;
     use crate::catalog::permanent_actions::Prompt::Altar;
     use crate::ecs::access::AccessPrompt;
-    use crate::engine::{DeckSpec, apply_action, create_game};
+    use crate::engine::{DeckSpec, apply_action_without_hooks, create_game};
 
     let deck = || DeckSpec {
         avatar: card_by_name("Avatar of Earth").unwrap(),
@@ -247,11 +247,11 @@ fn stitching_interrupts_a_suspended_catalog_prompt() {
     state.stitching.push_back(Decision { id, player: 1, choice: Choice::Add { owner: None } });
     let skip = Action::Stitch { unit_id: id, card: None };
     assert_eq!(state.response_player(), Some(1));
-    assert!(expand_actions(&state, 0).is_empty());
-    assert_eq!(expand_actions(&state, 1), vec![skip]);
-    apply_action(&mut state, 1, skip).unwrap();
+    assert!(expand_actions_without_hooks(&state, 0).is_empty());
+    assert_eq!(expand_actions_without_hooks(&state, 1), vec![skip]);
+    apply_action_without_hooks(&mut state, 1, skip).unwrap();
     assert_eq!(state.response_player(), Some(0));
-    assert!(expand_actions(&state, 0).contains(&Action::ChooseEntity { entity_id: None }));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&Action::ChooseEntity { entity_id: None }));
 }
 
 #[test]

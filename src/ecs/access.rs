@@ -421,12 +421,12 @@ impl GameState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::actions::expand_actions;
+    use crate::actions::expand_actions_without_hooks;
     use crate::cards::card_by_name;
     use crate::catalog::identity_control::Prompt::Offering;
     use crate::catalog::permanent_actions::Prompt::Altar;
     use crate::ecs::interrupt::Window;
-    use crate::engine::{DeckSpec, apply_action, create_game};
+    use crate::engine::{DeckSpec, apply_action_without_hooks, create_game};
     use crate::state::Phase;
 
     #[test]
@@ -496,23 +496,23 @@ mod tests {
             let quake = card("Earthquake");
             crate::catalog::earthquake::start::<false, _>(&mut state, quake, other,
                 FinalZone::spell(quake, other), &NoopRegistry, &mut Vec::new());
-            let parent = expand_actions(&state, other);
+            let parent = expand_actions_without_hooks(&state, other);
             assert!(!parent.is_empty());
 
             crate::catalog::maelstrom::start::<false>(&mut state, site, &mut Vec::new());
             let decline = Action::ChooseOptional { effect: OptionalEffect::PullTowardSite { sq: 12 }, accept: false };
             assert_eq!(Window::pending(&state), Some(Window::Maelstrom));
             assert_eq!(state.action_seat(), player);
-            assert!(expand_actions(&state, other).is_empty());
-            assert!(expand_actions(&state, player).contains(&decline));
-            assert!(apply_action(&mut state, other, decline).is_err());
-            assert!(apply_action(&mut state, player, parent[0]).is_err());
-            apply_action(&mut state, player, decline).unwrap();
+            assert!(expand_actions_without_hooks(&state, other).is_empty());
+            assert!(expand_actions_without_hooks(&state, player).contains(&decline));
+            assert!(apply_action_without_hooks(&mut state, other, decline).is_err());
+            assert!(apply_action_without_hooks(&mut state, player, parent[0]).is_err());
+            apply_action_without_hooks(&mut state, player, decline).unwrap();
             assert_eq!(Window::pending(&state), Some(Window::Earthquake));
             assert_eq!(state.action_seat(), other);
-            assert_eq!(expand_actions(&state, other), parent);
-            assert!(apply_action(&mut state, player, decline).is_err());
-            apply_action(&mut state, other, parent[0]).unwrap();
+            assert_eq!(expand_actions_without_hooks(&state, other), parent);
+            assert!(apply_action_without_hooks(&mut state, player, decline).is_err());
+            apply_action_without_hooks(&mut state, other, parent[0]).unwrap();
             assert!(state.earthquake.is_none());
         }
     }
@@ -547,13 +547,13 @@ mod tests {
             mesmerism: None, animation: None, copied_from: None,
         });
         state.players[0].hand.push(card("Zap!"));
-        apply_action(&mut state, 0, Action::CastMagic {
+        apply_action_without_hooks(&mut state, 0, Action::CastMagic {
             hand_idx: 0, caster_id: caster, target_sq: None, target_unit: Some(target),
         }).unwrap();
-        apply_action(&mut state, 1, Action::OrderCastReaction { source_id: first }).unwrap();
+        apply_action_without_hooks(&mut state, 1, Action::OrderCastReaction { source_id: first }).unwrap();
         assert_eq!(Window::pending(&state), Some(Window::CastReaction));
         let animate = Action::AnimateAura { aura_id: Some(id) };
-        let parent = expand_actions(&state, 0);
+        let parent = expand_actions_without_hooks(&state, 0);
         assert!(parent.contains(&animate));
         // Install a child prompt for the same seat to isolate route priority.
         let ctx = EffectCtx {
@@ -564,14 +564,14 @@ mod tests {
             FinalZone::spell(ctx.source_card, 0), Default::default(), &mut Vec::new());
         let child = Action::ChooseUnit { unit_id: caster };
         assert_eq!(Window::pending(&state), Some(Window::EnduringFaith));
-        assert_eq!(expand_actions(&state, 0), [child]);
+        assert_eq!(expand_actions_without_hooks(&state, 0), [child]);
         let before = format!("{state:?}");
-        assert!(apply_action(&mut state, 0, animate).is_err());
+        assert!(apply_action_without_hooks(&mut state, 0, animate).is_err());
         assert_eq!(format!("{state:?}"), before);
-        apply_action(&mut state, 0, child).unwrap();
+        apply_action_without_hooks(&mut state, 0, child).unwrap();
         assert_eq!(Window::pending(&state), Some(Window::CastReaction));
-        assert_eq!(expand_actions(&state, 0), parent);
-        apply_action(&mut state, 0, animate).unwrap();
+        assert_eq!(expand_actions_without_hooks(&state, 0), parent);
+        apply_action_without_hooks(&mut state, 0, animate).unwrap();
         assert!(state.unit_index(id).is_some());
     }
 
@@ -607,16 +607,16 @@ mod tests {
             let child = Action::ChooseUnit { unit_id: ally };
             assert_eq!(Window::pending(&state), Some(Window::Warp));
             assert_eq!(state.action_seat(), player);
-            assert_eq!(expand_actions(&state, player), [child]);
-            assert!(expand_actions(&state, other).is_empty());
-            assert!(apply_action(&mut state, other, parent).is_err());
-            assert!(apply_action(&mut state, player, parent).is_err());
-            apply_action(&mut state, player, child).unwrap();
+            assert_eq!(expand_actions_without_hooks(&state, player), [child]);
+            assert!(expand_actions_without_hooks(&state, other).is_empty());
+            assert!(apply_action_without_hooks(&mut state, other, parent).is_err());
+            assert!(apply_action_without_hooks(&mut state, player, parent).is_err());
+            apply_action_without_hooks(&mut state, player, child).unwrap();
             assert_eq!(Window::pending(&state), Some(Window::EnduringFaith));
             assert_eq!(state.action_seat(), other);
-            assert_eq!(expand_actions(&state, other), [parent]);
-            assert!(apply_action(&mut state, player, child).is_err());
-            apply_action(&mut state, other, parent).unwrap();
+            assert_eq!(expand_actions_without_hooks(&state, other), [parent]);
+            assert!(apply_action_without_hooks(&mut state, player, child).is_err());
+            apply_action_without_hooks(&mut state, other, parent).unwrap();
             assert_eq!(Window::pending(&state), None);
         }
     }
@@ -650,17 +650,17 @@ mod tests {
             assert!(state.aura_expiry.is_some());
             let decline = Action::ChoosePlacement { placement: None };
             let reply = Action::RespondToRip { concede: false };
-            assert!(expand_actions(&state, player).contains(&decline));
-            assert!(expand_actions(&state, owner).is_empty());
+            assert!(expand_actions_without_hooks(&state, player).contains(&decline));
+            assert!(expand_actions_without_hooks(&state, owner).is_empty());
             assert_eq!(state.action_seat(), player);
             assert_eq!(Window::pending(&state), Some(Window::AuraExpiry));
-            assert!(apply_action(&mut state, owner, reply).is_err());
-            assert!(apply_action(&mut state, player, reply).is_err());
-            apply_action(&mut state, player, decline).unwrap();
+            assert!(apply_action_without_hooks(&mut state, owner, reply).is_err());
+            assert!(apply_action_without_hooks(&mut state, player, reply).is_err());
+            apply_action_without_hooks(&mut state, player, decline).unwrap();
             assert_eq!(state.action_seat(), owner);
             assert_eq!(Window::pending(&state), Some(Window::Collection));
-            assert!(expand_actions(&state, owner).contains(&reply));
-            assert!(expand_actions(&state, player).is_empty());
+            assert!(expand_actions_without_hooks(&state, owner).contains(&reply));
+            assert!(expand_actions_without_hooks(&state, player).is_empty());
         }
     }
 
@@ -692,7 +692,7 @@ mod tests {
                 state.players[1 - cast as usize].cemetery.push(card_by_name("Blink").unwrap());
                 state.players[cast as usize].spellbook.push(card_by_name("Zap!").unwrap());
                 state.players[cast as usize].hand = vec![card_by_name("Skeleton Mage").unwrap()];
-                apply_action(&mut state, cast, Action::CastMinion {
+                apply_action_without_hooks(&mut state, cast, Action::CastMinion {
                     hand_idx: 0, sq: home(cast), region: Region::Surface,
                 }).unwrap();
             }
@@ -741,11 +741,11 @@ mod tests {
                 };
                 assert_eq!(Window::pending(&state), Some(window), "{line}");
                 assert_eq!(state.action_seat(), seat, "{line}");
-                assert!(expand_actions(&state, 1 - seat).is_empty(), "{line}");
-                let offered = expand_actions(&state, seat);
+                assert!(expand_actions_without_hooks(&state, 1 - seat).is_empty(), "{line}");
+                let offered = expand_actions_without_hooks(&state, seat);
                 assert!(offered.contains(&reply), "{line}");
                 let before = format!("{state:?}");
-                assert!(apply_action(&mut state, 1 - seat, reply).is_err(), "{line}");
+                assert!(apply_action_without_hooks(&mut state, 1 - seat, reply).is_err(), "{line}");
                 assert_eq!(format!("{state:?}"), before, "wrong seat mutated {line}");
                 for other in [
                     decline, Action::DeclineBuriedMagic, Action::ChooseCard { card: None },
@@ -753,11 +753,11 @@ mod tests {
                 ] {
                     if other != reply {
                         assert!(!offered.contains(&other), "{line}");
-                        assert!(apply_action(&mut state, seat, other).is_err(), "{line}");
+                        assert!(apply_action_without_hooks(&mut state, seat, other).is_err(), "{line}");
                         assert_eq!(format!("{state:?}"), before, "wrong reply mutated {line}");
                     }
                 }
-                apply_action(&mut state, seat, reply).unwrap();
+                apply_action_without_hooks(&mut state, seat, reply).unwrap();
             }
             assert!(!state.has_pending_response(), "{line}");
             assert!(state.buried_magic.is_empty(), "{line}");
@@ -786,13 +786,13 @@ mod tests {
         let skip = Action::ChooseCard { card: None };
         assert_eq!(Window::pending(&state), Some(Window::Search));
         assert_eq!(state.action_seat(), 1);
-        assert!(expand_actions(&state, 0).is_empty());
-        assert!(expand_actions(&state, 1).contains(&skip));
-        apply_action(&mut state, 1, skip).unwrap();
+        assert!(expand_actions_without_hooks(&state, 0).is_empty());
+        assert!(expand_actions_without_hooks(&state, 1).contains(&skip));
+        apply_action_without_hooks(&mut state, 1, skip).unwrap();
         assert!(state.pending_search.is_none());
         assert_eq!(state.action_seat(), 0);
         assert_eq!(Window::pending(&state), Some(Window::Catalog(CatalogRoute::PermanentActions)));
-        apply_action(&mut state, 0, Action::ChooseEntity { entity_id: None }).unwrap();
+        apply_action_without_hooks(&mut state, 0, Action::ChooseEntity { entity_id: None }).unwrap();
         assert!(!state.has_pending_response());
     }
 
@@ -811,13 +811,13 @@ mod tests {
         assert_eq!(Window::pending(&state), Some(Window::Catalog(CatalogRoute::Cemetery)));
         let skip = Action::ChoosePlacement { placement: None };
         assert_eq!(state.action_seat(), 1);
-        assert!(expand_actions(&state, 0).is_empty());
-        assert_eq!(expand_actions(&state, 1), vec![skip]);
-        apply_action(&mut state, 1, skip).unwrap();
+        assert!(expand_actions_without_hooks(&state, 0).is_empty());
+        assert_eq!(expand_actions_without_hooks(&state, 1), vec![skip]);
+        apply_action_without_hooks(&mut state, 1, skip).unwrap();
         assert!(state.cemetery_prompt.is_none());
         assert_eq!(state.action_seat(), 0);
         assert_eq!(Window::pending(&state), Some(Window::Catalog(CatalogRoute::PermanentActions)));
-        apply_action(&mut state, 0, Action::ChooseEntity { entity_id: None }).unwrap();
+        apply_action_without_hooks(&mut state, 0, Action::ChooseEntity { entity_id: None }).unwrap();
         assert!(!state.has_pending_response());
     }
 
@@ -838,10 +838,10 @@ mod tests {
         for (seat, route) in [(0, CatalogRoute::PermanentActions), (1, CatalogRoute::IdentityControl)] {
             assert_eq!(state.action_seat(), seat);
             assert_eq!(Window::pending(&state), Some(Window::Catalog(route)));
-            assert!(expand_actions(&state, 1 - seat).is_empty());
-            assert!(apply_action(&mut state, 1 - seat, decline).is_err());
-            assert!(expand_actions(&state, seat).contains(&decline));
-            apply_action(&mut state, seat, decline).unwrap();
+            assert!(expand_actions_without_hooks(&state, 1 - seat).is_empty());
+            assert!(apply_action_without_hooks(&mut state, 1 - seat, decline).is_err());
+            assert!(expand_actions_without_hooks(&state, seat).contains(&decline));
+            apply_action_without_hooks(&mut state, seat, decline).unwrap();
         }
         assert!(state.catalog_decision().is_none());
     }

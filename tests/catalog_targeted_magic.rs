@@ -1,4 +1,4 @@
-use sorcery_engine::actions::expand_actions;
+use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::{Keywords, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
@@ -59,7 +59,7 @@ fn cast(state: &mut GameState, target_sq: Option<u8>, target_unit: Option<u16>) 
         target_sq,
         target_unit,
     };
-    assert!(expand_actions(state, 0).contains(&action));
+    assert!(expand_actions_without_hooks(state, 0).contains(&action));
     apply(state, 0, action).unwrap();
 }
 
@@ -104,7 +104,7 @@ fn ash_of_effort_sacrifices_allied_site_and_draws_three_sites() {
         target_sq: Some(5),
         target_unit: None,
     };
-    assert!(!expand_actions(&state, 0).contains(&illegal));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&illegal));
     let atlas_before = state.players[0].atlas.len();
     cast(&mut state, Some(1), None);
     assert!(state.sites[1].unwrap().is_rubble);
@@ -132,7 +132,7 @@ fn attack_by_night_drops_enemy_artifacts_and_grants_strike_first() {
 fn betrayal_excludes_avatars() {
     let state = realm("Betrayal");
     let enemy = state.players[1].avatar_unit_id;
-    assert!(!expand_actions(&state, 0).iter().any(|a| matches!(a,
+    assert!(!expand_actions_without_hooks(&state, 0).iter().any(|a| matches!(a,
         Action::CastMagic { hand_idx: 0, target_unit: Some(id), .. } if *id == enemy)));
 }
 
@@ -203,7 +203,7 @@ fn buried_alive_allows_any_ally_to_burrow_adjacent_minion() {
         target_sq: None,
         target_unit: Some(burrower),
     };
-    assert!(expand_actions(&state, 0).contains(&action));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&action));
     apply(&mut state, 0, action).unwrap();
     assert_eq!(
         state.units[state.unit_index(burrower).unwrap()].region,
@@ -304,7 +304,7 @@ fn fatality_kills_only_wounded_minions() {
         target_sq: None,
         target_unit: Some(healthy),
     };
-    assert!(!expand_actions(&state, 0).contains(&illegal));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&illegal));
     cast(&mut state, None, Some(wounded));
     assert!(state.unit_index(wounded).is_none());
     assert!(state.unit_index(healthy).is_some());
@@ -343,7 +343,7 @@ fn ordinary_magic_offers_unoccupied_sites_and_rejects_void() {
     let target = |sq| Action::CastMagic {
         hand_idx: 0, caster_id, target_sq: Some(sq), target_unit: None,
     };
-    let actions = expand_actions(&state, 0);
+    let actions = expand_actions_without_hooks(&state, 0);
     assert!(actions.contains(&target(6)));
     assert!(!actions.contains(&target(8)));
     assert!(apply(&mut state, 0, target(8)).is_err());
@@ -360,7 +360,7 @@ fn ordinary_magic_rejects_an_enemy_supplied_for_an_allied_target() {
         target_sq: Some(state.units[state.unit_index(enemy).unwrap()].sq),
         target_unit: Some(enemy),
     };
-    assert!(!expand_actions(&state, 0).contains(&action));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&action));
     assert!(apply(&mut state, 0, action).is_err());
     assert_eq!(state.players[0].hand.len(), 1);
 }
@@ -432,7 +432,7 @@ fn grievous_insult_silences_taps_and_draws_spell() {
         target_sq: None,
         target_unit: Some(enemy),
     };
-    assert!(expand_actions(&state, 0).contains(&action));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&action));
     apply(&mut state, 0, action).unwrap();
     let e = &state.units[state.unit_index(enemy).unwrap()];
     assert!(e.silenced && e.tapped);
@@ -473,7 +473,7 @@ fn kiss_of_death_allows_spirit_or_undead_to_kill_minion_here() {
         target_sq: None,
         target_unit: Some(victim),
     };
-    assert!(expand_actions(&state, 0).contains(&action));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&action));
     apply(&mut state, 0, action).unwrap();
     assert!(state.unit_index(victim).is_none());
 }
@@ -613,7 +613,7 @@ fn casting_at_artifacts_uses_only_visible_identities_not_the_first_row() {
     let target = |target_unit| Action::CastMagic {
         caster_id, hand_idx: 0, target_sq: Some(1), target_unit,
     };
-    let actions = expand_actions(&state, 0);
+    let actions = expand_actions_without_hooks(&state, 0);
     let [hidden, first, second] = [0, 1, 2].map(|i| state.artifacts[i].id);
     assert!(!actions.contains(&target(Some(hidden))));
     assert!(actions.contains(&target(Some(first))));
@@ -685,11 +685,11 @@ fn artifact_choices_use_turn_order_then_destroy_together() {
     cast(&mut state, None, None);
     assert_eq!(state.avatar_of(0).unwrap().life, life - 2);
     assert_eq!(state.action_player(), 0);
-    assert_eq!(expand_actions(&state, 0), [a, b, c]);
+    assert_eq!(expand_actions_without_hooks(&state, 0), [a, b, c]);
     assert!(apply(&mut state, 1, b).is_err());
     apply(&mut state, 0, c).unwrap();
     assert_eq!(state.action_player(), 1);
-    assert_eq!(expand_actions(&state, 1), [a, b]);
+    assert_eq!(expand_actions_without_hooks(&state, 1), [a, b]);
     assert!(apply(&mut state, 1, c).is_err());
     assert_eq!(state.artifacts.len(), 3);
     for id in [first, second] {
@@ -758,7 +758,7 @@ fn an_additional_victim_must_be_outside_the_affected_tribe() {
     let pick = |target_unit| Action::CastMagic {
         hand_idx: 0, caster_id: state.players[0].avatar_unit_id, target_sq: None, target_unit,
     };
-    let actions = expand_actions(&state, 0);
+    let actions = expand_actions_without_hooks(&state, 0);
     assert!(actions.contains(&pick(Some(other))));
     assert!(!actions.contains(&pick(None)));
     assert!(!actions.contains(&pick(Some(demon))));

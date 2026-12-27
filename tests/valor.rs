@@ -1,10 +1,10 @@
 use sorcery_engine::engine::ResponseTarget;
-use sorcery_engine::actions::expand_actions;
+use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::ecs::{observation::observe_for_policy};
 use sorcery_engine::effects::{NoopRegistry, summon_token_at};
 use sorcery_engine::engine::{
-    Action, CastSource, DeckChoice, DeckSpec, apply_action, create_game_in_format,
+    Action, CastSource, DeckChoice, DeckSpec, apply_action_without_hooks, create_game_in_format,
 };
 use sorcery_engine::grid::Region;
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site};
@@ -46,10 +46,10 @@ fn summon(state: &mut GameState, name: &str, player: u8, sq: u8) -> u16 {
 
 fn play(state: &mut GameState, player: u8, action: Action) {
     assert!(
-        expand_actions(state, player).contains(&action),
+        expand_actions_without_hooks(state, player).contains(&action),
         "missing {action:?} for {player}"
     );
-    apply_action(state, player, action).unwrap();
+    apply_action_without_hooks(state, player, action).unwrap();
 }
 
 fn attack_site(state: &mut GameState) -> u16 {
@@ -84,18 +84,18 @@ fn valor_offers_only_arrived_defenders_and_boosts_power_before_the_fight() {
     let cast = valor(CastSource::Hand(0), caster, defender);
 
     let attacker = attack_site(&mut state);
-    assert!(!expand_actions(&state, 1).contains(&cast));
-    assert!(apply_action(&mut state, 1, cast).is_err());
+    assert!(!expand_actions_without_hooks(&state, 1).contains(&cast));
+    assert!(apply_action_without_hooks(&mut state, 1, cast).is_err());
     defend(&mut state, defender);
     assert_eq!(state.units[state.unit_index(defender).unwrap()].sq, 12);
-    let offered = expand_actions(&state, 1);
+    let offered = expand_actions_without_hooks(&state, 1);
     assert!(offered.contains(&cast));
     assert_eq!(sorcery_engine::engine::offered_spell(&state, 1, cast), Some(card("Valor")));
     let unrelated = valor(CastSource::Hand(0), caster, other);
     assert!(!offered.contains(&unrelated));
-    assert!(apply_action(&mut state, 1, unrelated).is_err());
-    assert!(apply_action(&mut state, 0, cast).is_err());
-    assert_eq!(expand_actions(&state, 1), offered);
+    assert!(apply_action_without_hooks(&mut state, 1, unrelated).is_err());
+    assert!(apply_action_without_hooks(&mut state, 0, cast).is_err());
+    assert_eq!(expand_actions_without_hooks(&state, 1), offered);
 
     play(&mut state, 1, cast);
     let unit = &state.units[state.unit_index(defender).unwrap()];
@@ -118,7 +118,7 @@ fn valor_is_unavailable_in_main_and_when_a_unit_fights_in_its_own_defense() {
     let mut state = realm(0);
     state.players[0].hand.push(card("Valor"));
     state.players[1].hand.push(card("Valor"));
-    assert!(!expand_actions(&state, 0).iter().any(|action| matches!(
+    assert!(!expand_actions_without_hooks(&state, 0).iter().any(|action| matches!(
         action,
         Action::CastMagic { hand_idx: 0, .. }
             | Action::CastSpell {
@@ -137,7 +137,7 @@ fn valor_is_unavailable_in_main_and_when_a_unit_fights_in_its_own_defense() {
         },
     );
     let caster = state.players[1].avatar_unit_id;
-    assert!(apply_action(&mut state, 1, valor(CastSource::Hand(0), caster, target)).is_err());
+    assert!(apply_action_without_hooks(&mut state, 1, valor(CastSource::Hand(0), caster, target)).is_err());
     assert!(
         state.players[1]
             .cemetery

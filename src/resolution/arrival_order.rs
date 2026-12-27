@@ -203,7 +203,7 @@ pub(crate) fn chooser(orders: &mut Orders, active: PlayerId) -> Option<PlayerId>
 mod tests {
     use crate::cards::card_by_name;
     use crate::effects::{NoopRegistry, summon_token_at};
-    use crate::engine::{Action, DeckSpec, HandChoice, apply_action, create_game_with_first};
+    use crate::engine::{Action, DeckSpec, HandChoice, apply_action_without_hooks, create_game_with_first};
     use crate::grid::Region;
     use crate::state::{Phase, Site};
     use crate::summon::EntryBatch;
@@ -315,12 +315,12 @@ mod tests {
                         for _ in 0..4 {
                             if !branch.has_pending_response() { break; }
                             let player = branch.action_seat();
-                            let mut options = crate::actions::expand_actions(&branch, player);
+                            let mut options = crate::actions::expand_actions_without_hooks(&branch, player);
                             if active == 1 { options.reverse(); }
                             let reply = if discards(player) { Action::discard(0) } else { Action::ChooseHandCard { choice: HandChoice::DeclineDiscard } };
                             let action = options.into_iter().find(|a| *a == reply
                                 || matches!(a, Action::OrderSummonSite { .. })).expect(line);
-                            apply_action(&mut branch, player, action).expect(line);
+                            apply_action_without_hooks(&mut branch, player, action).expect(line);
                         }
                         assert!(!branch.has_pending_response(), "{path:?} {line}");
                         let spent = u32::from(victim2 < 3) << 2 | u32::from(victim3 < 3) << 3;
@@ -378,7 +378,7 @@ mod tests {
         let mut hooks = RelocationHooks::for_step(&mut state, wide, at(7), at(2), true).unwrap();
         hooks.advance::<false, _>(&mut state, &NoopRegistry, &mut Vec::new());
         assert_eq!(state.site_triggers.troll_bridge_triggered_turn, 1 << 3);
-        apply_action(&mut state, 0, Action::ChooseHandCard { choice: HandChoice::DeclineDiscard }).unwrap();
+        apply_action_without_hooks(&mut state, 0, Action::ChooseHandCard { choice: HandChoice::DeclineDiscard }).unwrap();
         assert!(state.unit_index(wide).is_none());
     }
 
@@ -401,7 +401,7 @@ mod tests {
             id
         });
         batch.resume::<false, _>(&mut state, &NoopRegistry, &mut Vec::new());
-        apply_action(&mut state, 0, Action::ChooseHandCard { choice: HandChoice::DeclineDiscard }).unwrap();
+        apply_action_without_hooks(&mut state, 0, Action::ChooseHandCard { choice: HandChoice::DeclineDiscard }).unwrap();
         assert!(state.unit_index(lone).is_none());
         assert!(state.unit_index(a).is_some() && state.unit_index(b).is_some());
         assert!(!state.has_pending_response());

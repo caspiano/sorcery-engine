@@ -1,5 +1,5 @@
 use sorcery_engine::engine::CastSource;
-use sorcery_engine::actions::expand_actions;
+use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::card_by_name;
 use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_in_format, ResponseTarget, CastTarget};
 use sorcery_engine::grid::Region;
@@ -36,7 +36,7 @@ fn cast(state: &mut GameState) {
         sq: 2,
         region: Region::Surface,
     };
-    assert!(expand_actions(state, 0).contains(&action));
+    assert!(expand_actions_without_hooks(state, 0).contains(&action));
     apply_action_with::<false, _>(
         state,
         0,
@@ -97,10 +97,10 @@ fn pith_imp_declares_x_and_arcane_barrage_goes_to_its_owners_cemetery() {
     state.units[enemy].sq = 3;
     let life = state.units[enemy].life;
     let action = Action::CastSpell { source: CastSource::Stolen(0), caster_id: imp, target: CastTarget::MagicWithX { x: 2 } };
-    assert!(!expand_actions(&state, 0).contains(&action));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&action));
     let imp_index = state.unit_index(imp).unwrap();
     state.units[imp_index].extra_keywords.0 |= sorcery_engine::cards::Keywords::SPELLCASTER;
-    assert!(expand_actions(&state, 0).contains(&action));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&action));
     let registry = StaticScriptRegistry::build();
     let before = format!("{state:?}");
     for invalid in [
@@ -144,7 +144,7 @@ fn terminal_stolen_arcane_barrage_reaches_its_owners_cemetery_once() {
     state.units[enemy].door_turn = 1;
     let cast = Action::CastSpell { source: CastSource::Stolen(0), caster_id, target: CastTarget::MagicWithX { x: 2 } };
     let fire = Action::ChooseDirection { direction: East };
-    assert!(expand_actions(&state, 0).contains(&cast));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&cast));
     apply_action_with::<false, _>(&mut state, 0, cast, &registry, &mut Vec::new()).unwrap();
     assert_eq!(state.pending_projectile_source(), Some(spell));
     assert!(state.players[1].cemetery.is_empty());
@@ -181,11 +181,11 @@ fn stolen_border_militia_waits_for_site_choice_before_returning_to_its_owner() {
     let respond = |state: &mut GameState, player, action| {
         apply_action_with::<false, _>(state, player, action, &registry, &mut Vec::new())
     };
-    assert!(expand_actions(&state, 0).contains(&cast));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&cast));
     respond(&mut state, 0, cast).unwrap();
     assert_eq!(state.pith_imp_spells(imp, 0).count(), 0);
     assert!(state.players.iter().all(|seat| seat.cemetery.is_empty()));
-    let choices = expand_actions(&state, 0);
+    let choices = expand_actions_without_hooks(&state, 0);
     assert_eq!(choices.len(), 4);
     let before = format!("{state:?}");
     assert!(respond(&mut state, 1, choices[0]).is_err());
@@ -225,7 +225,7 @@ fn stolen_dispel_reserves_space_in_the_original_owners_cemetery() {
             entered_at: 1,
             border: None,
         });
-        assert!(expand_actions(&state, 0).contains(&action));
+        assert!(expand_actions_without_hooks(&state, 0).contains(&action));
         let filler = card_by_name("Zap!").unwrap();
         for _ in 0..64 {
             state.players[0].cemetery.push(filler);
@@ -235,7 +235,7 @@ fn stolen_dispel_reserves_space_in_the_original_owners_cemetery() {
         let respond = |state: &mut GameState| {
             apply_action_with::<false, _>(state, 0, action, &registry, &mut Vec::new())
         };
-        assert!(expand_actions(&state, 0).contains(&action));
+        assert!(expand_actions_without_hooks(&state, 0).contains(&action));
         respond(&mut state).unwrap();
         assert_eq!(&state.players[1].cemetery[64..], &[dispel, flood]);
         assert_eq!(state.players[0].cemetery.as_slice(), &[filler; 64]);
@@ -272,7 +272,7 @@ fn pith_imp_can_cast_stolen_dodge_roll_during_an_attack() {
     let mut trace = Vec::new();
     apply_action_with::<false, _>(&mut state, 1, Action::AttackUnit { attacker_id: attacker, target_id: target }, &registry, &mut trace).unwrap();
     let response = Action::CastResponse { source: CastSource::Stolen(0), caster_id: imp, target: ResponseTarget::AttackedAlly };
-    assert!(expand_actions(&state, 0).contains(&response));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&response));
     assert_eq!(sorcery_engine::engine::offered_spell(&state, 0, response), Some(roll));
     assert_eq!(sorcery_engine::engine::offered_spell(&state, 1, response), None);
     let viewer = 0.try_into().unwrap();
@@ -318,8 +318,8 @@ fn kythera_gives_the_victim_a_choice_only_between_spells() {
     cast(&mut state);
     assert!(state.has_pending_response());
     assert_eq!(state.action_player(), 1);
-    assert!(expand_actions(&state, 0).is_empty());
-    let options = expand_actions(&state, 1);
+    assert!(expand_actions_without_hooks(&state, 0).is_empty());
+    let options = expand_actions_without_hooks(&state, 1);
     let view = sorcery_engine::ecs::observation::observe_for_policy(
         &state, 1u8.try_into().unwrap(), &StaticScriptRegistry::build(),
     );
@@ -377,10 +377,10 @@ fn exhausted_entity_ids_refuse_a_minion_cast_before_payment() {
         sq: 2,
         region: Region::Surface,
     };
-    assert!(expand_actions(&state, 0).contains(&action));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&action));
     state.next_id = 0;
     let before = format!("{state:?}");
-    assert!(!expand_actions(&state, 0).contains(&action));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&action));
     let mut trace = Vec::new();
     assert_eq!(
         apply_action_with::<true, _>(&mut state, 0, action, &registry, &mut trace),
@@ -683,7 +683,7 @@ fn lucky_charm_offers_only_sampled_spell_outcomes() {
         cast(&mut state);
         if state.has_pending_response() {
             assert_eq!(state.action_player(), 0);
-            let options = expand_actions(&state, 0);
+            let options = expand_actions_without_hooks(&state, 0);
             assert_eq!(options.len(), 2);
             assert!(
                 options
@@ -719,11 +719,11 @@ fn stolen_blink_chooses_the_ally_after_casting() {
     let imp = state.units.iter_mut().find(|u| u.card == card_by_name("Pith Imp").unwrap()).unwrap();
     imp.extra_keywords.0 |= sorcery_engine::cards::Keywords::SPELLCASTER;
     let action = Action::CastSpell { source: CastSource::Stolen(0), caster_id: imp.id, target: CastTarget::Magic { target_sq: None, target_unit: None } };
-    let offers: Vec<_> = expand_actions(&state, 0).into_iter()
+    let offers: Vec<_> = expand_actions_without_hooks(&state, 0).into_iter()
         .filter(|a| matches!(a, Action::CastSpell { source: CastSource::Stolen(_), target: CastTarget::Magic { .. }, .. })).collect();
     assert_eq!(offers, [action]);
     apply_action_with::<false, _>(&mut state, 0, action, &StaticScriptRegistry::build(), &mut Vec::new()).unwrap();
-    assert!(expand_actions(&state, 0).iter().any(|a| matches!(
+    assert!(expand_actions_without_hooks(&state, 0).iter().any(|a| matches!(
         a, Action::Teleport { unit_id, .. } if *unit_id == state.players[0].avatar_unit_id
     )));
 }
@@ -754,7 +754,7 @@ fn blind_random_steal_preserves_spell_ordinals_without_leaking_hand_identities()
             assert_eq!(option.selection, RandomSelection::BlindSpell { ordinal });
             assert_eq!(option.action, Action::ChooseRandomOutcome { outcome: ordinal });
         }
-        assert_eq!(public.visible_choices, expand_actions(&state, 0));
+        assert_eq!(public.visible_choices, expand_actions_without_hooks(&state, 0));
         apply_action_with::<false, _>(&mut state, 0, public.visible_choices[1], &registry, &mut Vec::new()).unwrap();
         assert_eq!(state.players[1].hand.len(), 2);
         assert_eq!(state.players[1].hand[0], card_by_name(labels[0]).unwrap());

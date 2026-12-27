@@ -1,7 +1,7 @@
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::effects::{NoopRegistry, summon_token_at};
-use sorcery_engine::engine::{Action, DeckSpec, apply_action, create_game_in_format};
+use sorcery_engine::engine::{Action, DeckSpec, apply_action_without_hooks, create_game_in_format};
 use sorcery_engine::grid::{CardinalDirection, Loc, Region};
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site, Unit};
 
@@ -84,13 +84,13 @@ fn a_tower_grants_spire_lich_live_power_ranged_and_spellcasting() {
     }
     assert_power(&state, lich, 3);
     let mut armed = state.clone();
-    apply_action(&mut armed, 0, shot).unwrap();
+    apply_action_without_hooks(&mut armed, 0, shot).unwrap();
     assert!(
         armed.unit_index(target).is_none(),
         "Ranged strike uses the granted 3 power"
     );
     let mut casting = state.clone();
-    apply_action(&mut casting, 0, cast).unwrap();
+    apply_action_without_hooks(&mut casting, 0, cast).unwrap();
     assert_eq!(unit(&casting, target).damage, 1);
 
     state.sites[7].as_mut().unwrap().silenced = true;
@@ -101,7 +101,7 @@ fn a_tower_grants_spire_lich_live_power_ranged_and_spellcasting() {
     let unchanged = format!("{state:?}");
     for action in [cast, shot] {
         assert!(!offers(&state, action));
-        assert!(apply_action(&mut state, 0, action).is_err());
+        assert!(apply_action_without_hooks(&mut state, 0, action).is_err());
         assert_eq!(format!("{state:?}"), unchanged);
     }
 
@@ -141,7 +141,7 @@ fn overbearing_bailiff_uses_its_controllers_back_row_and_royalty_in_its_region()
         },
     };
     assert!(offers(&state, advance));
-    apply_action(&mut state, 0, advance).unwrap();
+    apply_action_without_hooks(&mut state, 0, advance).unwrap();
     assert_power(&state, bailiff, 0);
     assert_power(&state, opposing, 7);
 }

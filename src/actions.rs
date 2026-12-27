@@ -439,9 +439,6 @@ pub(crate) fn enabled_trap<R: ScriptRegistry>(
         && state.thresholds_of(player).meets(ability.thresholds)).then_some(ability)
 }
 
-/// Compatibility alias for [`expand_actions_without_hooks`]. Uses an empty hook registry.
-pub use expand_actions_without_hooks as expand_actions;
-
 /// Enumerate decisions without registered card hooks.
 /// For ordinary play use [`GameState::actions`]. For a custom registry use [`expand_actions_with`].
 pub fn expand_actions_without_hooks(state: &GameState, player: PlayerId) -> Vec<Action> {
@@ -457,9 +454,6 @@ pub fn expand_actions_with<R: ScriptRegistry>(
     expand_actions_into_with(state, player, registry, &mut out);
     out
 }
-
-/// Compatibility alias for [`expand_actions_into_without_hooks`]. Uses an empty hook registry.
-pub use expand_actions_into_without_hooks as expand_actions_into;
 
 /// Enumerate decisions without registered card hooks.
 /// For ordinary play use [`GameState::actions`]. For a custom registry use [`expand_actions_into_with`].

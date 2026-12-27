@@ -1,4 +1,4 @@
-use sorcery_engine::actions::expand_actions;
+use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::{Keywords, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_with_first};
@@ -36,7 +36,7 @@ fn lugbog_cat_can_and_must_be_cast_to_a_water_site() {
     }
     state.sites[13].as_mut().unwrap().flooded_at = Some(1);
     let cast = |sq, region| Action::CastMinion { hand_idx: 0, sq, region };
-    let actions = expand_actions(&state, 0);
+    let actions = expand_actions_without_hooks(&state, 0);
     let legal = [0, 1, 12, 13].map(|sq| cast(sq, Region::Surface));
     for action in legal {
         assert!(actions.contains(&action), "missing {action:?}");
@@ -68,7 +68,7 @@ fn sewer_rats_can_cast_under_opposing_sites_but_only_atop_allied_sites() {
     state.sites[12].as_mut().unwrap().controller = 1;
     state.sites[13] = Some(Site::played(stream, 1, 13));
     let cast = |sq, region| Action::CastMinion { hand_idx: 0, sq, region };
-    let actions = expand_actions(&state, 0);
+    let actions = expand_actions_without_hooks(&state, 0);
     for action in [cast(12, Region::Underground), cast(13, Region::Underwater), cast(0, Region::Surface)] {
         assert!(actions.contains(&action), "missing {action:?}");
         apply(&mut state.clone(), 0, action).unwrap();
@@ -92,7 +92,7 @@ fn corner_and_outer_column_cast_restrictions_preserve_site_ownership() {
             state.sites[sq] = None;
         }
         let cast = |sq, region| Action::CastMinion { hand_idx: 0, sq, region };
-        let actions = expand_actions(&state, 0);
+        let actions = expand_actions_without_hooks(&state, 0);
         for (action, allowed) in [
             (cast(0, Region::Surface), true), (cast(1, Region::Surface), false),
             (cast(4, Region::Surface), false), (cast(5, Region::Surface), allowed_inner_row),
@@ -122,16 +122,16 @@ fn dormant_monstrosity_counts_units_in_the_void_corner_and_its_adjacent_squares(
     assert!(scarce_mana.pay_mana(0, payable));
     let cast = |sq, region| Action::CastMinion { hand_idx: 0, sq, region };
     let corner = cast(0, Region::Void);
-    assert!(!expand_actions(&scarce_mana, 0).contains(&corner));
+    assert!(!expand_actions_without_hooks(&scarce_mana, 0).contains(&corner));
     assert!(apply(&mut scarce_mana, 0, corner).is_err());
 
     summon_token_at(&mut state, "Forsaken", 1, 0, Region::Void).unwrap();
     for action in [cast(4, Region::Surface), cast(9, Region::Void)] {
-        assert!(!expand_actions(&state, 0).contains(&action));
+        assert!(!expand_actions_without_hooks(&state, 0).contains(&action));
         assert!(apply(&mut state.clone(), 0, action).is_err());
     }
     assert!(state.pay_mana(0, payable));
-    assert!(expand_actions(&state, 0).contains(&corner));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&corner));
     apply(&mut state, 0, corner).unwrap();
     assert_eq!(state.available_mana(0), 0);
     assert!(state.units.iter().any(|u| u.card.def().name == "Dormant Monstrosity" && u.sq == 0));
@@ -143,7 +143,7 @@ fn no_mans_land_blocks_summoning_at_its_site_and_in_front() {
         let mut state = realm("Field Laborers");
         state.sites[12] = Some(Site::played(card_by_name("No Man's Land").unwrap(), controller, 12));
         let action = |sq, region| Action::CastMinion { hand_idx: 0, sq, region };
-        let actions = expand_actions(&state, 0);
+        let actions = expand_actions_without_hooks(&state, 0);
         for sq in [12, protected_front] {
             let prohibited = action(sq, Region::Surface);
             assert!(!actions.contains(&prohibited), "site {sq} is prohibited");
@@ -159,7 +159,7 @@ fn no_mans_land_blocks_summoning_at_its_site_and_in_front() {
         assert!(state.players[1].banished.contains(&laborers));
         assert!(summon_token_at(&mut state, "Foot Soldier", 1, behind, Region::Surface).is_some());
         state.sites[12].as_mut().unwrap().silenced = true;
-        assert!(expand_actions(&state, 0).contains(&action(protected_front, Region::Surface)));
+        assert!(expand_actions_without_hooks(&state, 0).contains(&action(protected_front, Region::Surface)));
         assert!(summon_token_at(&mut state, "Foot Soldier", 1, protected_front, Region::Surface).is_some());
     }
 }
@@ -171,7 +171,7 @@ fn kingdom_of_agartha_grants_burrowing_to_both_players_before_summoning_and_in_p
     state.sites[11].as_mut().unwrap().controller = 1;
     state.sites[13].as_mut().unwrap().controller = 1;
     let underground = Action::CastMinion { hand_idx: 0, sq: 5, region: Region::Underground };
-    assert!(expand_actions(&state, 0).contains(&underground));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&underground));
     apply(&mut state, 0, underground).unwrap();
     let unit = state.units.iter().find(|unit| unit.card.def().name == "Field Laborers").unwrap();
     assert_eq!(unit.region, Region::Underground);
@@ -188,10 +188,10 @@ fn kingdom_requires_its_controllers_three_earth_affinity() {
     state.sites[12] = Some(Site::played(card_by_name("Kingdom of Agartha").unwrap(), 1, 12));
     state.sites[11].as_mut().unwrap().controller = 1;
     let underground = Action::CastMinion { hand_idx: 0, sq: 5, region: Region::Underground };
-    assert!(!expand_actions(&state, 0).contains(&underground));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&underground));
     assert!(apply(&mut state, 0, underground).is_err());
     state.sites[13].as_mut().unwrap().controller = 1;
-    assert!(expand_actions(&state, 0).contains(&underground));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&underground));
 }
 
 #[test]
@@ -199,7 +199,7 @@ fn digging_team_grants_burrowing_only_after_an_allied_minion_occupies_a_nearby_s
     let mut state = realm("Field Laborers");
     let team = summon_token_at(&mut state, "Dwarven Digging Team", 0, 12, Region::Surface).unwrap();
     let underground = Action::CastMinion { hand_idx: 0, sq: 11, region: Region::Underground };
-    assert!(!expand_actions(&state, 0).contains(&underground));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&underground));
     assert!(apply(&mut state, 0, underground).is_err());
     let nearby = summon_token_at(&mut state, "Field Laborers", 0, 11, Region::Surface).unwrap();
     let enemy = summon_token_at(&mut state, "Field Laborers", 1, 11, Region::Surface).unwrap();
@@ -210,7 +210,7 @@ fn digging_team_grants_burrowing_only_after_an_allied_minion_occupies_a_nearby_s
     assert!(!has(&state, distant));
     let underground = Loc { sq: 11, region: Region::Underground };
     state.turn += 1;
-    assert!(expand_actions(&state, 0).contains(&Action::MoveUnit { unit_id: nearby, dest: underground }));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&Action::MoveUnit { unit_id: nearby, dest: underground }));
     let index = state.unit_index(team).unwrap();
     state.units[index].silenced = true;
     assert!(!has(&state, nearby));
@@ -228,12 +228,12 @@ fn cerberus_and_mephistopheles_cast_only_at_their_avatars_location() {
         }
         let home = Action::CastMinion { hand_idx: 0, sq: 2, region: Region::Surface };
         let elsewhere = Action::CastMinion { hand_idx: 0, sq: 3, region: Region::Surface };
-        let actions = expand_actions(&state, 0);
+        let actions = expand_actions_without_hooks(&state, 0);
         assert!(actions.contains(&home), "{name} can be cast at the avatar");
         assert!(!actions.contains(&elsewhere), "{name} cannot be cast elsewhere");
         assert!(apply(&mut state, 0, elsewhere).is_err());
         state.sites[2].as_mut().unwrap().controller = 1;
-        assert!(!expand_actions(&state, 0).iter().any(|action| matches!(action, Action::CastMinion { .. })));
+        assert!(!expand_actions_without_hooks(&state, 0).iter().any(|action| matches!(action, Action::CastMinion { .. })));
         assert!(apply(&mut state, 0, home).is_err());
         state.sites[2].as_mut().unwrap().controller = 0;
         apply(&mut state, 0, home).unwrap();
@@ -266,11 +266,11 @@ fn raise_dead_observes_summoning_restrictions_but_not_casting_restrictions() {
             target_sq: None,
             target_unit: None,
         };
-        assert!(expand_actions(&state, 0).contains(&cast));
+        assert!(expand_actions_without_hooks(&state, 0).contains(&cast));
         apply(&mut state, 0, cast).unwrap();
         let at_avatar = Action::RaiseMinion { dest: Loc { sq: 2, region: Region::Surface } };
         let elsewhere = Action::RaiseMinion { dest: Loc { sq: 3, region: Region::Surface } };
-        let actions = expand_actions(&state, 0);
+        let actions = expand_actions_without_hooks(&state, 0);
         assert!(actions.contains(&at_avatar));
         if name == "Cerberus in Chains" {
             assert!(!actions.contains(&elsewhere));
@@ -292,14 +292,14 @@ fn follows_avatar_and_only_voluntary_steps_are_distance_limited() {
     let avatar = state.players[0].avatar_unit_id;
     let step = |sq| Action::MoveUnit { unit_id: id, dest: Loc { sq, region: Region::Surface } };
     state.turn += 1;
-    assert!(!expand_actions(&state, 0).contains(&step(3)));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&step(3)));
     assert!(apply(&mut state, 0, step(3)).is_err());
     sorcery_engine::effects::move_unit_to(&mut state, avatar, 7, Region::Surface);
     let pos = |s: &GameState| s.units[s.unit_index(id).unwrap()].sq;
     assert_eq!(pos(&state), 7);
     sorcery_engine::effects::move_unit_to(&mut state, id, 12, Region::Surface);
     assert_eq!(pos(&state), 12);
-    let offers = expand_actions(&state, 0);
+    let offers = expand_actions_without_hooks(&state, 0);
     assert!(offers.contains(&step(7)));
     assert!(!offers.contains(&step(17)));
     assert!(apply(&mut state, 0, step(17)).is_err());
@@ -328,7 +328,7 @@ fn isolated_sites_follow_both_controllers_and_preserve_offer_order() {
             let near = sorcery_engine::grid::nearby_mask(sq, false);
             !s.units.iter().any(|u| u.controller == player && near & (1 << u.sq) != 0)
         }).collect();
-        let actual: Vec<_> = expand_actions(&s, player).into_iter().filter_map(|action| match action {
+        let actual: Vec<_> = expand_actions_without_hooks(&s, player).into_iter().filter_map(|action| match action {
             Action::CastMinion { hand_idx: 0, sq, region: Region::Surface } => Some(sq),
             _ => None,
         }).collect();

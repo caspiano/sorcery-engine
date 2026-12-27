@@ -1,5 +1,5 @@
 use sorcery_engine::engine::CostChoice;
-use sorcery_engine::actions::expand_actions;
+use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_in_format, CemeteryCard};
@@ -52,7 +52,7 @@ fn apply(state: &mut GameState, player: u8, action: Action) -> Result<(), &'stat
 }
 
 fn offered(state: &GameState, player: u8) -> Vec<Action> {
-    expand_actions(state, player)
+    expand_actions_without_hooks(state, player)
 }
 
 fn legal(state: &GameState, player: u8, action: Action) -> bool {

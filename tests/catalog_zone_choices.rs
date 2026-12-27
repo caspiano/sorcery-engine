@@ -1,7 +1,7 @@
 use sorcery_engine::engine::HandChoice;
 use sorcery_engine::engine::{ChoicePurpose, SacrificeKind};
 use sorcery_engine::engine::Restraint;
-use sorcery_engine::actions::expand_actions;
+use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::ecs::observation::observe;
 use sorcery_engine::effects::{conjure_artifact_for, summon_token_at};
@@ -53,7 +53,7 @@ fn apply(state: &mut GameState, player: u8, action: Action) -> Result<(), &'stat
 }
 
 fn legal(state: &GameState, player: u8, action: Action) -> bool {
-    expand_actions(state, player).contains(&action)
+    expand_actions_without_hooks(state, player).contains(&action)
 }
 
 fn choose(state: &mut GameState, player: u8, action: Action) {
@@ -102,7 +102,7 @@ fn veteran(state: &mut GameState, name: &str, owner: u8, sq: u8) -> u16 {
 }
 
 fn offered(state: &GameState, player: u8) -> Vec<Action> {
-    expand_actions(state, player)
+    expand_actions_without_hooks(state, player)
 }
 
 /// The names `viewer` has seen in `owner`'s hand.

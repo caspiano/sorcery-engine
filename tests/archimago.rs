@@ -4,7 +4,7 @@ use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::ecs::{observation::observe_for_policy};
 use sorcery_engine::effects::{NoopRegistry, summon_token_at};
 use sorcery_engine::engine::{
-    Action, CastTarget, DeckChoice, DeckSpec, apply_action, create_game_in_format,
+    Action, CastTarget, DeckChoice, DeckSpec, apply_action_without_hooks, create_game_in_format,
 };
 use sorcery_engine::grid::{CardinalDirection, Region};
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site};
@@ -40,9 +40,9 @@ fn offering(index: usize) -> Action {
 
 fn select_three(state: &mut GameState, indices: [usize; 3]) {
     let source_id = state.players[0].avatar_unit_id;
-    apply_action(state, 0, Action::CopyFromCemetery { source_id }).unwrap();
+    apply_action_without_hooks(state, 0, Action::CopyFromCemetery { source_id }).unwrap();
     for index in indices {
-        apply_action(state, 0, offering(index)).unwrap();
+        apply_action_without_hooks(state, 0, offering(index)).unwrap();
     }
 }
 
@@ -82,18 +82,18 @@ fn archimago_banishes_exact_occurrences_and_casts_a_copy_with_normal_cost_and_a_
         let mana = state.available_mana(0);
         let mut before_draw = state.clone();
         before_draw.phase = Phase::Start;
-        assert!(apply_action(&mut before_draw, 0, Action::CopyFromCemetery { source_id: avatar }).is_err());
+        assert!(apply_action_without_hooks(&mut before_draw, 0, Action::CopyFromCemetery { source_id: avatar }).is_err());
         assert_eq!(before_draw.phase, Phase::Start);
         assert_eq!(before_draw.players[0].cemetery, state.players[0].cemetery);
         assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&Action::CopyFromCemetery { source_id: avatar }));
-        apply_action(&mut state, 0, Action::CopyFromCemetery { source_id: avatar }).unwrap();
-        assert!(apply_action(&mut state, 1, offering(0)).is_err());
-        assert!(apply_action(&mut state, 0, offering(1)).is_err());
-        apply_action(&mut state, 0, offering(0)).unwrap();
-        assert!(apply_action(&mut state, 0, offering(0)).is_err());
+        apply_action_without_hooks(&mut state, 0, Action::CopyFromCemetery { source_id: avatar }).unwrap();
+        assert!(apply_action_without_hooks(&mut state, 1, offering(0)).is_err());
+        assert!(apply_action_without_hooks(&mut state, 0, offering(1)).is_err());
+        apply_action_without_hooks(&mut state, 0, offering(0)).unwrap();
+        assert!(apply_action_without_hooks(&mut state, 0, offering(0)).is_err());
         assert_eq!(state.available_mana(0), mana);
         let mut decline = state.clone();
-        apply_action(
+        apply_action_without_hooks(
             &mut decline,
             0,
             Action::ChooseCemeteryCard { card: None },
@@ -103,8 +103,8 @@ fn archimago_banishes_exact_occurrences_and_casts_a_copy_with_normal_cost_and_a_
         assert!(decline.players[0].banished.is_empty());
         assert!(!decline.has_pending_response());
 
-        apply_action(&mut state, 0, offering(3)).unwrap();
-        apply_action(&mut state, 0, offering(2)).unwrap();
+        apply_action_without_hooks(&mut state, 0, offering(3)).unwrap();
+        apply_action_without_hooks(&mut state, 0, offering(2)).unwrap();
         assert_eq!(state.available_mana(0), mana - 2);
         #[cfg(feature = "ecs-replay")]
         {
@@ -132,12 +132,12 @@ fn archimago_banishes_exact_occurrences_and_casts_a_copy_with_normal_cost_and_a_
                 .iter()
                 .any(|choice| matches!(choice, Action::CastCopiedMagic { index: 0 | 2, .. }))
         );
-        apply_action(&mut state, 0, copied).unwrap();
+        apply_action_without_hooks(&mut state, 0, copied).unwrap();
         assert_eq!(state.available_mana(0), mana - 3);
         assert_eq!(state.units[state.unit_index(target).unwrap()].damage, 1);
         assert_eq!(state.players[0].cemetery.as_slice(), [card("Wild Boars")]);
         assert_eq!(state.players[0].banished.len(), 3);
-        assert!(apply_action(&mut state, 0, copied).is_err());
+        assert!(apply_action_without_hooks(&mut state, 0, copied).is_err());
     }
 }
 
@@ -153,20 +153,20 @@ fn copied_pact_retains_its_draw_completion_through_deckout() {
         .extend(["Pact with the Devil", "Valor", "Dodge Roll"].map(card));
     select_three(&mut state, [0, 1, 2]);
     let pact = choose_magic(&state, "Pact with the Devil", avatar, None);
-    apply_action(&mut state, 0, pact).unwrap();
-    apply_action(
+    apply_action_without_hooks(&mut state, 0, pact).unwrap();
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::ChooseSacrifice { sacrifice: false },
     )
     .unwrap();
     assert_eq!(state.avatar_of(0).unwrap().life, 10);
-    apply_action(&mut state, 0, Action::DeclareDrawSplit { sites: 0 }).unwrap();
+    apply_action_without_hooks(&mut state, 0, Action::DeclareDrawSplit { sites: 0 }).unwrap();
     let draw = Action::DrawChoice {
         deck: DeckChoice::Spellbook,
     };
     let mut terminal = state.clone();
-    apply_action(&mut terminal, 0, draw).unwrap();
+    apply_action_without_hooks(&mut terminal, 0, draw).unwrap();
     assert_eq!(terminal.winner, Some(1));
     assert!(terminal.players[0].cemetery.is_empty());
     assert_eq!(terminal.players[0].banished.len(), 3);
@@ -174,7 +174,7 @@ fn copied_pact_retains_its_draw_completion_through_deckout() {
 
     state.players[0].spellbook.extend([card("Zap!"); 3]);
     for _ in 0..3 {
-        apply_action(&mut state, 0, draw).unwrap();
+        apply_action_without_hooks(&mut state, 0, draw).unwrap();
     }
     assert_eq!(state.players[0].hand.as_slice(), [card("Zap!"); 3]);
     assert!(state.players[0].cemetery.is_empty());
@@ -221,7 +221,7 @@ fn a_copied_projectile_and_a_canceled_copy_never_add_a_card_to_a_zone() {
         .extend(["Ghostfire", "Zap!", "Valor"].map(card));
     select_three(&mut canceled, [0, 1, 2]);
     let zap = choose_magic(&canceled, "Zap!", wizard, Some(victim));
-    apply_action(&mut canceled, 0, zap).unwrap();
+    apply_action_without_hooks(&mut canceled, 0, zap).unwrap();
     assert!(canceled.unit_index(wizard).is_none());
     assert_eq!(
         canceled.units[canceled.unit_index(victim).unwrap()].damage,
@@ -234,8 +234,8 @@ fn a_copied_projectile_and_a_canceled_copy_never_add_a_card_to_a_zone() {
     assert_eq!(canceled.players[0].banished.len(), 3);
 
     let ghostfire = choose_magic(&state, "Ghostfire", avatar, None);
-    apply_action(&mut state, 0, ghostfire).unwrap();
-    apply_action(
+    apply_action_without_hooks(&mut state, 0, ghostfire).unwrap();
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::ChooseDirection {
@@ -258,14 +258,14 @@ fn copied_blink_survives_draw_prompts_without_a_physical_card_to_finalize() {
         .extend(["Blink", "Valor", "Dodge Roll"].map(card));
     select_three(&mut state, [0, 1, 2]);
     let blink = choose_magic(&state, "Blink", avatar, None);
-    apply_action(&mut state, 0, blink).unwrap();
+    apply_action_without_hooks(&mut state, 0, blink).unwrap();
     let step = expand_actions_with(&state, 0, &NoopRegistry)
         .into_iter()
         .find(|action| matches!(action, Action::Teleport { .. }))
         .unwrap();
-    apply_action(&mut state, 0, step).unwrap();
+    apply_action_without_hooks(&mut state, 0, step).unwrap();
     let mut terminal = state.clone();
-    apply_action(
+    apply_action_without_hooks(
         &mut terminal,
         0,
         Action::DrawChoice {
@@ -279,7 +279,7 @@ fn copied_blink_survives_draw_prompts_without_a_physical_card_to_finalize() {
     assert!(!terminal.has_pending_response());
 
     state.players[0].spellbook.push(card("Zap!"));
-    apply_action(
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::DrawChoice {
@@ -308,7 +308,7 @@ fn copied_golden_dawn_still_grants_charge_after_its_minions_enter() {
         .extend(["Golden Dawn", "Valor", "Dodge Roll"].map(card));
     select_three(&mut state, [0, 1, 2]);
     let dawn = choose_magic(&state, "Golden Dawn", avatar, None);
-    apply_action(&mut state, 0, dawn).unwrap();
+    apply_action_without_hooks(&mut state, 0, dawn).unwrap();
     let boar = state
         .units
         .iter()
@@ -330,7 +330,7 @@ fn copied_area_declares_all_sites_before_spending_mana() {
     select_three(&mut state, [0, 1, 2]);
     let cast = choose_magic(&state, "Meteor Shower", caster, None);
     let mana = state.available_mana(0);
-    apply_action(&mut state, 0, cast).unwrap();
+    apply_action_without_hooks(&mut state, 0, cast).unwrap();
     let pick = |sq| Action::ChooseSquare { sq: Some(sq) };
     assert_eq!(state.available_mana(0), mana);
     let targets = expand_actions_with(&state, 0, &NoopRegistry);
@@ -338,14 +338,14 @@ fn copied_area_declares_all_sites_before_spending_mana() {
     assert!(targets.contains(&pick(17)));
     assert!(targets.iter().all(|a| matches!(a, Action::ChooseSquare { .. })));
     assert!(expand_actions_with(&state, 1, &NoopRegistry).is_empty());
-    assert!(apply_action(&mut state, 0, cast).is_err());
+    assert!(apply_action_without_hooks(&mut state, 0, cast).is_err());
     assert_eq!(expand_actions_with(&state, 0, &NoopRegistry), targets);
-    assert!(apply_action(&mut state, 1, pick(17)).is_err());
-    apply_action(&mut state, 0, pick(17)).unwrap();
-    assert!(apply_action(&mut state, 0, pick(16)).is_err());
-    apply_action(&mut state, 0, pick(4)).unwrap();
+    assert!(apply_action_without_hooks(&mut state, 1, pick(17)).is_err());
+    apply_action_without_hooks(&mut state, 0, pick(17)).unwrap();
+    assert!(apply_action_without_hooks(&mut state, 0, pick(16)).is_err());
+    apply_action_without_hooks(&mut state, 0, pick(4)).unwrap();
     assert_eq!(state.available_mana(0), mana);
-    apply_action(&mut state, 0, pick(0)).unwrap();
+    apply_action_without_hooks(&mut state, 0, pick(0)).unwrap();
     assert_eq!(state.avatar_of(1).unwrap().life, 13);
     assert_eq!(state.available_mana(0), mana - 9);
     assert!(state.players[0].cemetery.is_empty());
@@ -367,9 +367,9 @@ fn copied_magic_requires_the_secondary_minion_before_payment() {
     select_three(&mut state, [0, 1, 2]);
     let cast = choose_magic(&state, "Backstab", caster, Some(mover));
     let mana = state.available_mana(0);
-    apply_action(&mut state, 0, cast).unwrap();
+    apply_action_without_hooks(&mut state, 0, cast).unwrap();
     assert_eq!(state.available_mana(0), mana);
-    apply_action(&mut state, 0, Action::ChooseUnit { unit_id: victim }).unwrap();
+    apply_action_without_hooks(&mut state, 0, Action::ChooseUnit { unit_id: victim }).unwrap();
     assert_eq!(state.units[slot].damage, 3);
     assert!(state.players[0].cemetery.is_empty());
     assert!(!state.has_pending_response());
@@ -386,21 +386,21 @@ fn borrowed_cemetery_copy_preserves_the_grant_across_the_selection() {
     state.units[host].card = card("Sorcerer");
     state.players[0].cemetery.extend([card("Zap!"); 3]);
     let start = Action::CopyFromCemetery { source_id };
-    assert!(apply_action(&mut state, 0, start).is_err());
+    assert!(apply_action_without_hooks(&mut state, 0, start).is_err());
     grant_abilities(&mut state, source_id, card("Archimago"), GrantDuration::Mask);
     let wrong = Action::CopyFromCemetery { source_id: state.players[1].avatar_unit_id };
-    assert!(apply_action(&mut state, 0, wrong).is_err());
+    assert!(apply_action_without_hooks(&mut state, 0, wrong).is_err());
     assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&start));
-    apply_action(&mut state, 0, start).unwrap();
+    apply_action_without_hooks(&mut state, 0, start).unwrap();
     assert_eq!(state.units[host].card, card("Sorcerer"));
-    apply_action(&mut state, 0, offering(2)).unwrap();
-    apply_action(&mut state, 0, offering(1)).unwrap();
+    apply_action_without_hooks(&mut state, 0, offering(2)).unwrap();
+    apply_action_without_hooks(&mut state, 0, offering(1)).unwrap();
     let mut expired = state.clone();
     remove_mask(&mut expired, source_id);
-    assert!(apply_action(&mut expired, 0, offering(0)).is_err());
+    assert!(apply_action_without_hooks(&mut expired, 0, offering(0)).is_err());
     assert_eq!(expired.players[0].cemetery, state.players[0].cemetery);
     assert!(expired.players[0].banished.is_empty());
-    apply_action(&mut expired, 0, Action::ChooseCemeteryCard { card: None }).unwrap();
+    apply_action_without_hooks(&mut expired, 0, Action::ChooseCemeteryCard { card: None }).unwrap();
     let mut trace = Vec::new();
     apply_action_with::<true, _>(&mut state, 0, offering(0), &NoopRegistry, &mut trace).unwrap();
     assert!(trace.iter().any(|hit| hit.card == card("Archimago") && hit.hook_kind == HookKind::Activate));
@@ -415,10 +415,10 @@ fn copying_from_a_swapped_cemetery_keeps_physical_selection_and_banishment() {
     state.sites[2] = Some(Site::played(card("Mismanaged Mortuary"), 0, 2));
     state.players[1].cemetery.extend(["Major Explosion", "Valor", "Dodge Roll"].map(card));
     let source_id = state.players[0].avatar_unit_id;
-    apply_action(&mut state, 0, Action::CopyFromCemetery { source_id }).unwrap();
+    apply_action_without_hooks(&mut state, 0, Action::CopyFromCemetery { source_id }).unwrap();
     for index in [2, 0, 1] {
         assert!(!state.actions(0).contains(&offering(index)));
-        apply_action(&mut state, 0, Action::ChooseCemeteryCard {
+        apply_action_without_hooks(&mut state, 0, Action::ChooseCemeteryCard {
             card: Some(CemeteryCard { owner: 1, index }),
         }).unwrap();
     }

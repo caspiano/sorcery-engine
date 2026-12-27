@@ -3,7 +3,7 @@
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::ecs::observation::observe;
 use sorcery_engine::effects::NoopRegistry;
-use sorcery_engine::engine::{Action, DeckSpec, apply_action, create_game_in_format, Activation};
+use sorcery_engine::engine::{Action, DeckSpec, apply_action_without_hooks, create_game_in_format, Activation};
 use sorcery_engine::grid::{Region, sq_of};
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site};
 use std::io::{self, BufRead};
@@ -79,7 +79,7 @@ fn trace(draws: &str, played: &str) -> String {
             tapped: false,
             facing: 0,
         });
-        apply_action(
+        apply_action_without_hooks(
             &mut state,
             0,
             Action::ActivateAbility {
@@ -100,7 +100,7 @@ fn trace(draws: &str, played: &str) -> String {
             .collect();
         result.push(' ');
         result.push_str(&choices);
-        apply_action(
+        apply_action_without_hooks(
             &mut state,
             0,
             Action::DrawFromCollection { card: id(chosen) },
@@ -115,7 +115,7 @@ fn trace(draws: &str, played: &str) -> String {
             .iter()
             .position(|&card| card == id(letter))
             .unwrap();
-        apply_action(
+        apply_action_without_hooks(
             &mut state,
             0,
             Action::AvatarPlaySite {

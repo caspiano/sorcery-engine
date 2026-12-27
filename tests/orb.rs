@@ -5,7 +5,7 @@ use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::ecs::observation::observe_for_policy;
 use sorcery_engine::effects::{NoopRegistry, summon_token_at};
 use sorcery_engine::engine::{
-    Action, CastSource, CastTarget, DeckChoice, DeckSpec, apply_action,
+    Action, CastSource, CastTarget, DeckChoice, DeckSpec, apply_action_without_hooks,
     create_game_in_format,
 };
 use sorcery_engine::grid::{CardinalDirection, Loc, Region};
@@ -85,7 +85,7 @@ fn enemy_orb_uses_its_location_and_the_spells_controller_chooses_the_new_target(
     let same_zone =
         summon_token_at(&mut state, "Cave Trolls", 1, 7, Region::Underground).unwrap();
     let mana = state.available_mana(0);
-    apply_action(&mut state, 0, cast(caster, Some(original))).unwrap();
+    apply_action_without_hooks(&mut state, 0, cast(caster, Some(original))).unwrap();
     let copy_choice = retarget(copy, 8);
     let offers = expand_actions_with(&state, 0, &NoopRegistry);
     assert!(offers.contains(&copy_choice));
@@ -97,17 +97,17 @@ fn enemy_orb_uses_its_location_and_the_spells_controller_chooses_the_new_target(
         },
     };
     let frozen = format!("{state:?}");
-    assert!(apply_action(&mut state, 0, wrong_origin).is_err());
+    assert!(apply_action_without_hooks(&mut state, 0, wrong_origin).is_err());
     assert_eq!(format!("{state:?}"), frozen);
     assert!(!offers.contains(&retarget(original, 5)));
     assert!(!offers.contains(&retarget(same_zone, 7)));
     assert!(expand_actions_with(&state, 1, &NoopRegistry).is_empty());
     let own = observe_for_policy(&state, 0u8.try_into().unwrap(), &NoopRegistry);
     assert!(own.visible_choices.contains(&copy_choice));
-    assert!(apply_action(&mut state, 1, copy_choice).is_err());
+    assert!(apply_action_without_hooks(&mut state, 1, copy_choice).is_err());
     assert!(state.players[0].cemetery.is_empty());
     assert!(state.unit_index(original).is_some());
-    apply_action(&mut state, 0, copy_choice).unwrap();
+    apply_action_without_hooks(&mut state, 0, copy_choice).unwrap();
     assert!(state.unit_index(original).is_none());
     assert!(state.unit_index(copy).is_none());
     assert!(state.unit_index(same_zone).is_some());
@@ -118,7 +118,7 @@ fn enemy_orb_uses_its_location_and_the_spells_controller_chooses_the_new_target(
     );
 
     let second = summon_token_at(&mut state, "Field Laborers", 1, 5, Region::Surface).unwrap();
-    apply_action(&mut state, 0, cast(caster, Some(second))).unwrap();
+    apply_action_without_hooks(&mut state, 0, cast(caster, Some(second))).unwrap();
     assert!(state.unit_index(second).is_none());
     assert_eq!(state.players[0].cemetery.as_slice(), &[magic, magic]);
     assert!(!state.has_pending_response());
@@ -127,9 +127,9 @@ fn enemy_orb_uses_its_location_and_the_spells_controller_chooses_the_new_target(
     let third = summon_token_at(&mut state, "Field Laborers", 1, 5, Region::Surface).unwrap();
     let copy_target =
         summon_token_at(&mut state, "Field Laborers", 1, 8, Region::Surface).unwrap();
-    apply_action(&mut state, 0, cast(caster, Some(third))).unwrap();
+    apply_action_without_hooks(&mut state, 0, cast(caster, Some(third))).unwrap();
     assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&retarget(copy_target, 8)));
-    apply_action(&mut state, 0, Action::ChooseCast { declaration: CastDeclaration::KeepTargets }).unwrap();
+    apply_action_without_hooks(&mut state, 0, Action::ChooseCast { declaration: CastDeclaration::KeepTargets }).unwrap();
     assert!(state.unit_index(third).is_none());
     assert!(state.unit_index(copy_target).is_some());
     assert_eq!(state.players[0].cemetery.as_slice(), &[magic, magic, magic]);
@@ -146,7 +146,7 @@ fn orb_copies_paid_x_and_fires_from_the_artifact_before_the_original() {
     let fire = Action::ChooseDirection {
         direction: CardinalDirection::North,
     };
-    apply_action(
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::CastMagicWithX {
@@ -158,11 +158,11 @@ fn orb_copies_paid_x_and_fires_from_the_artifact_before_the_original() {
     .unwrap();
     assert!(state.players[0].hand.is_empty());
     assert_eq!(state.available_mana(0), mana - 2);
-    apply_action(&mut state, 0, fire).unwrap();
+    apply_action_without_hooks(&mut state, 0, fire).unwrap();
     assert_eq!(state.units[state.unit_index(target).unwrap()].damage, 2);
     assert_eq!(state.units[state.unit_index(original).unwrap()].damage, 0);
     assert!(state.players[0].cemetery.is_empty());
-    apply_action(&mut state, 0, fire).unwrap();
+    apply_action_without_hooks(&mut state, 0, fire).unwrap();
     assert_eq!(state.units[state.unit_index(original).unwrap()].damage, 2);
     assert_eq!(state.players[0].cemetery.as_slice(), &[magic]);
     assert!(!state.has_pending_response());
@@ -181,34 +181,34 @@ fn pact_can_sacrifice_an_allied_orb_and_keeps_the_original_while_the_copy_draws(
         let draw = Action::DrawChoice {
             deck: DeckChoice::Spellbook,
         };
-        apply_action(&mut state, 0, cast(caster, None)).unwrap();
+        apply_action_without_hooks(&mut state, 0, cast(caster, None)).unwrap();
         assert_eq!(
             expand_actions_with(&state, 0, &NoopRegistry).contains(&sacrifice),
             controller == 0
         );
         if controller == 0 {
-            apply_action(&mut state, 0, sacrifice).unwrap();
+            apply_action_without_hooks(&mut state, 0, sacrifice).unwrap();
             assert!(!state.artifacts.iter().any(|a| a.id == orb));
             assert_eq!(
                 state.players[0].cemetery.as_slice(),
                 &[card("Orb of Ba'al Berith")]
             );
         } else {
-            assert!(apply_action(&mut state, 0, sacrifice).is_err());
-            apply_action(&mut state, 0, lose_life).unwrap();
+            assert!(apply_action_without_hooks(&mut state, 0, sacrifice).is_err());
+            apply_action_without_hooks(&mut state, 0, lose_life).unwrap();
             assert!(state.artifacts.iter().any(|a| a.id == orb));
         }
-        apply_action(&mut state, 0, start_draw).unwrap();
+        apply_action_without_hooks(&mut state, 0, start_draw).unwrap();
         for _ in 0..3 {
-            apply_action(&mut state, 0, draw).unwrap();
+            apply_action_without_hooks(&mut state, 0, draw).unwrap();
         }
         assert_eq!(state.players[0].hand.len(), 3);
         assert!(!state.players[0].cemetery.contains(&pact));
         assert!(!expand_actions_with(&state, 0, &NoopRegistry).contains(&sacrifice));
-        apply_action(&mut state, 0, lose_life).unwrap();
-        apply_action(&mut state, 0, start_draw).unwrap();
+        apply_action_without_hooks(&mut state, 0, lose_life).unwrap();
+        apply_action_without_hooks(&mut state, 0, start_draw).unwrap();
         for _ in 0..3 {
-            apply_action(&mut state, 0, draw).unwrap();
+            apply_action_without_hooks(&mut state, 0, draw).unwrap();
         }
         assert_eq!(state.players[0].hand.len(), 6);
         assert_eq!(
@@ -229,7 +229,7 @@ fn orb_nearby_does_not_cross_regions() {
     let magic = card("Arc Lightning");
     state.players[0].hand.push(magic);
     let target = summon_token_at(&mut state, "Field Laborers", 1, 7, Region::Surface).unwrap();
-    apply_action(&mut state, 0, cast(caster, Some(target))).unwrap();
+    apply_action_without_hooks(&mut state, 0, cast(caster, Some(target))).unwrap();
     assert_eq!(state.players[0].cemetery.as_slice(), &[magic]);
     assert!(state.unit_index(target).is_none());
     assert!(!state.has_pending_response());
@@ -255,13 +255,13 @@ fn river_and_orb_keep_separate_caster_identities_on_the_storyline() {
         deck: DeckChoice::Spellbook,
     };
     assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&cast));
-    apply_action(&mut state, 0, cast).unwrap();
-    apply_action(&mut state, 0, sacrifice).unwrap();
+    apply_action_without_hooks(&mut state, 0, cast).unwrap();
+    apply_action_without_hooks(&mut state, 0, sacrifice).unwrap();
     assert!(!state.artifacts.iter().any(|a| a.id == orb));
     assert!(!state.sites[6].unwrap().is_rubble);
-    apply_action(&mut state, 0, start_draw).unwrap();
+    apply_action_without_hooks(&mut state, 0, start_draw).unwrap();
     for _ in 0..3 {
-        apply_action(&mut state, 0, draw).unwrap();
+        apply_action_without_hooks(&mut state, 0, draw).unwrap();
     }
     assert!(
         state.players[0]
@@ -269,11 +269,11 @@ fn river_and_orb_keep_separate_caster_identities_on_the_storyline() {
             .contains(&card("Orb of Ba'al Berith"))
     );
     assert!(!state.players[0].cemetery.contains(&pact));
-    apply_action(&mut state, 0, sacrifice).unwrap();
+    apply_action_without_hooks(&mut state, 0, sacrifice).unwrap();
     assert!(state.sites[6].unwrap().is_rubble);
-    apply_action(&mut state, 0, start_draw).unwrap();
+    apply_action_without_hooks(&mut state, 0, start_draw).unwrap();
     for _ in 0..3 {
-        apply_action(&mut state, 0, draw).unwrap();
+        apply_action_without_hooks(&mut state, 0, draw).unwrap();
     }
     assert_eq!(
         state.players[0].cemetery.as_slice(),
@@ -298,13 +298,13 @@ fn paid_omphalos_magic_can_sacrifice_the_actual_artifact_caster() {
         },
     };
     assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&cast));
-    apply_action(&mut state, 0, cast).unwrap();
-    apply_action(&mut state, 0, Action::ChooseSacrifice { sacrifice: true }).unwrap();
+    apply_action_without_hooks(&mut state, 0, cast).unwrap();
+    apply_action_without_hooks(&mut state, 0, Action::ChooseSacrifice { sacrifice: true }).unwrap();
     assert!(state.artifacts.is_empty());
     assert_eq!(state.players[0].cemetery.as_slice(), &[omphalos]);
-    apply_action(&mut state, 0, Action::DeclareDrawSplit { sites: 0 }).unwrap();
+    apply_action_without_hooks(&mut state, 0, Action::DeclareDrawSplit { sites: 0 }).unwrap();
     for _ in 0..3 {
-        apply_action(
+        apply_action_without_hooks(
             &mut state,
             0,
             Action::DrawChoice {
@@ -321,15 +321,15 @@ fn deckout_during_the_copy_finalizes_only_the_original_physical_spell() {
     let (mut state, caster, _) = realm(0, Region::Surface);
     let pact = card("Pact with the Devil");
     state.players[0].hand.push(pact);
-    apply_action(&mut state, 0, cast(caster, None)).unwrap();
-    apply_action(
+    apply_action_without_hooks(&mut state, 0, cast(caster, None)).unwrap();
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::ChooseSacrifice { sacrifice: false },
     )
     .unwrap();
-    apply_action(&mut state, 0, Action::DeclareDrawSplit { sites: 0 }).unwrap();
-    apply_action(
+    apply_action_without_hooks(&mut state, 0, Action::DeclareDrawSplit { sites: 0 }).unwrap();
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::DrawChoice {
@@ -346,7 +346,7 @@ fn attack_ally(state: &mut GameState, ally: u16, at: u8) -> u16 {
     let attacker = summon_token_at(state, "Bosk Troll", 1, at, Region::Surface).unwrap();
     let index = state.unit_index(attacker).unwrap();
     state.units[index].entered_turn = state.turn - 1;
-    apply_action(
+    apply_action_without_hooks(
         state,
         1,
         Action::AttackUnit {
@@ -367,7 +367,7 @@ fn prepare_dodge_roll(state: &mut GameState, caster_id: u16) {
     attack_ally(state, caster_id, 6);
     let cast = Action::CastResponse { source: CastSource::Hand(0), caster_id, target: ResponseTarget::AttackedAlly };
     assert!(expand_actions_with(state, 0, &NoopRegistry).contains(&cast));
-    apply_action(state, 0, cast).unwrap();
+    apply_action_without_hooks(state, 0, cast).unwrap();
 }
 
 fn dodge_to(sq: u8) -> Action {
@@ -390,8 +390,8 @@ fn orb_dodge_roll_decline_resumes_the_original_and_both_share_the_attacked_ally(
     assert!(choices.contains(&move_away));
     assert!(choices.contains(&decline));
     assert!(expand_actions_with(&state, 1, &NoopRegistry).is_empty());
-    assert!(apply_action(&mut state, 1, decline).is_err());
-    assert!(apply_action(&mut state, 0, dodge_to(8)).is_err());
+    assert!(apply_action_without_hooks(&mut state, 1, decline).is_err());
+    assert!(apply_action_without_hooks(&mut state, 0, dodge_to(8)).is_err());
     assert!(state.players[0].cemetery.is_empty());
     assert!(state.players[0].hand.is_empty());
     #[cfg(feature = "ecs-replay")]
@@ -403,12 +403,12 @@ fn orb_dodge_roll_decline_resumes_the_original_and_both_share_the_attacked_ally(
     let _ = orb;
 
     let mut moved_by_copy = state.clone();
-    apply_action(&mut moved_by_copy, 0, move_away).unwrap();
+    apply_action_without_hooks(&mut moved_by_copy, 0, move_away).unwrap();
     assert_eq!(moved_by_copy.avatar_of(0).unwrap().sq, 7);
     assert_eq!(moved_by_copy.players[0].cemetery.as_slice(), &[roll]);
     assert!(!moved_by_copy.has_pending_response());
 
-    apply_action(&mut state, 0, decline).unwrap();
+    apply_action_without_hooks(&mut state, 0, decline).unwrap();
     assert_eq!(state.avatar_of(0).unwrap().sq, 6);
     assert!(state.players[0].cemetery.is_empty());
     assert_eq!(expand_actions_with(&state, 0, &NoopRegistry), choices);
@@ -418,7 +418,7 @@ fn orb_dodge_roll_decline_resumes_the_original_and_both_share_the_attacked_ally(
             ["copy_caster"]
             .is_null()
     );
-    apply_action(&mut state, 0, move_away).unwrap();
+    apply_action_without_hooks(&mut state, 0, move_away).unwrap();
     assert_eq!(state.avatar_of(0).unwrap().sq, 7);
     assert_eq!(state.players[0].cemetery.as_slice(), &[roll]);
     assert!(!state.has_pending_response());
@@ -429,7 +429,7 @@ fn orb_dodge_roll_waits_through_vaults_and_terminal_cleanup_counts_only_the_orig
     let (mut state, caster, _) = realm(0, Region::Surface);
     state.sites[7] = Some(Site::played(card("Vaults of Zul"), 0, 7));
     prepare_dodge_roll(&mut state, caster);
-    apply_action(&mut state, 0, dodge_to(7)).unwrap();
+    apply_action_without_hooks(&mut state, 0, dodge_to(7)).unwrap();
     assert!(state.players[0].cemetery.is_empty());
     assert_eq!(state.avatar_of(0).unwrap().sq, 7);
     let split = Action::DeclareDrawSplit { sites: 3 };
@@ -438,9 +438,9 @@ fn orb_dodge_roll_waits_through_vaults_and_terminal_cleanup_counts_only_the_orig
     };
     let mut survives = state.clone();
     survives.players[0].atlas.extend([card("Valley"); 3]);
-    apply_action(&mut survives, 0, split).unwrap();
+    apply_action_without_hooks(&mut survives, 0, split).unwrap();
     for _ in 0..3 {
-        apply_action(&mut survives, 0, draw).unwrap();
+        apply_action_without_hooks(&mut survives, 0, draw).unwrap();
     }
     assert_eq!(
         survives.players[0].cemetery.as_slice(),
@@ -448,8 +448,8 @@ fn orb_dodge_roll_waits_through_vaults_and_terminal_cleanup_counts_only_the_orig
     );
     assert!(!survives.has_pending_response());
 
-    apply_action(&mut state, 0, split).unwrap();
-    apply_action(&mut state, 0, draw).unwrap();
+    apply_action_without_hooks(&mut state, 0, split).unwrap();
+    apply_action_without_hooks(&mut state, 0, draw).unwrap();
     assert_eq!(state.phase, Phase::Over);
     assert_eq!(state.winner, Some(1));
     assert_eq!(state.players[0].cemetery.as_slice(), &[card("Dodge Roll")]);
@@ -464,7 +464,7 @@ fn valor_defense(state: &mut GameState) -> (u16, u16) {
         let index = state.unit_index(id).unwrap();
         state.units[index].entered_turn = state.turn - 1;
     }
-    apply_action(
+    apply_action_without_hooks(
         state,
         1,
         Action::AttackSite {
@@ -474,7 +474,7 @@ fn valor_defense(state: &mut GameState) -> (u16, u16) {
     )
     .unwrap();
     let units = (1 << state.unit_index(first).unwrap()) | (1 << state.unit_index(second).unwrap());
-    apply_action(state, 0, Action::Defend { units }).unwrap();
+    apply_action_without_hooks(state, 0, Action::Defend { units }).unwrap();
     (first, second)
 }
 
@@ -488,7 +488,7 @@ fn orb_valor_buffs_the_same_declared_defender_twice_without_a_retarget_prompt() 
     state.players[0].hand.extend([card("Valor"); 2]);
     let (defender_id, other) = valor_defense(&mut state);
     let cast = Action::CastResponse { source: CastSource::Hand(0), caster_id: caster, target: ResponseTarget::Defender(defender_id) };
-    apply_action(&mut state, 0, cast).unwrap();
+    apply_action_without_hooks(&mut state, 0, cast).unwrap();
     assert_eq!(
         state.units[state.unit_index(defender_id).unwrap()].temp_power,
         8
@@ -498,7 +498,7 @@ fn orb_valor_buffs_the_same_declared_defender_twice_without_a_retarget_prompt() 
     assert!(
         expand_actions_with(&state, 0, &NoopRegistry).contains(&Action::PassDefenseResponses)
     );
-    apply_action(
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::CastResponse { source: CastSource::Hand(0), caster_id: caster, target: ResponseTarget::Defender(other) },
@@ -518,7 +518,7 @@ fn orb_valor_uses_the_private_omphalos_origin_instead_of_the_avatar() {
     state.units[slot].sq = 19;
     state.players[0].hand.push(card("Algor Omphalos"));
     let holder = state.next_id;
-    apply_action(
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::CastArtifact {
@@ -530,8 +530,8 @@ fn orb_valor_uses_the_private_omphalos_origin_instead_of_the_avatar() {
     .unwrap();
     state.players[0].spellbook.push(card("Valor"));
     state.players[1].spellbook.push(card("Bone Spear"));
-    apply_action(&mut state, 0, Action::EndTurn).unwrap();
-    apply_action(
+    apply_action_without_hooks(&mut state, 0, Action::EndTurn).unwrap();
+    apply_action_without_hooks(
         &mut state,
         1,
         Action::DrawChoice {
@@ -542,7 +542,7 @@ fn orb_valor_uses_the_private_omphalos_origin_instead_of_the_avatar() {
     assert_eq!(state.private_spell_at(holder, 0, 0), Some(card("Valor")));
     let (defender_id, _) = valor_defense(&mut state);
     let cast = Action::CastResponse { source: CastSource::Private(0), caster_id: holder, target: ResponseTarget::Defender(defender_id) };
-    apply_action(&mut state, 0, cast).unwrap();
+    apply_action_without_hooks(&mut state, 0, cast).unwrap();
     assert_eq!(
         state.units[state.unit_index(defender_id).unwrap()].temp_power,
         8
@@ -561,7 +561,7 @@ fn orb_dodge_roll_copies_a_held_spell_when_only_the_omphalos_is_nearby() {
     state.units[slot].sq = 19;
     state.players[0].hand.push(card("Algor Omphalos"));
     let holder = state.next_id;
-    apply_action(
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::CastArtifact {
@@ -574,8 +574,8 @@ fn orb_dodge_roll_copies_a_held_spell_when_only_the_omphalos_is_nearby() {
     let roll = card("Dodge Roll");
     state.players[0].spellbook.push(roll);
     state.players[1].spellbook.push(card("Bone Spear"));
-    apply_action(&mut state, 0, Action::EndTurn).unwrap();
-    apply_action(
+    apply_action_without_hooks(&mut state, 0, Action::EndTurn).unwrap();
+    apply_action_without_hooks(
         &mut state,
         1,
         Action::DrawChoice {
@@ -587,13 +587,13 @@ fn orb_dodge_roll_copies_a_held_spell_when_only_the_omphalos_is_nearby() {
     attack_ally(&mut state, caster, 19);
     let cast = Action::CastResponse { source: CastSource::Private(0), caster_id: holder, target: ResponseTarget::AttackedAlly };
     assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&cast));
-    apply_action(&mut state, 0, cast).unwrap();
+    apply_action_without_hooks(&mut state, 0, cast).unwrap();
     let decline = Action::Evade { dest: None };
-    apply_action(&mut state, 0, decline).unwrap();
+    apply_action_without_hooks(&mut state, 0, decline).unwrap();
     assert_eq!(state.private_spell_at(holder, 0, 0), None);
     assert!(state.players[0].cemetery.is_empty());
     assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&dodge_to(18)));
-    apply_action(&mut state, 0, dodge_to(18)).unwrap();
+    apply_action_without_hooks(&mut state, 0, dodge_to(18)).unwrap();
     assert_eq!(state.players[0].cemetery.as_slice(), &[roll]);
     assert_eq!(state.avatar_of(0).unwrap().sq, 18);
     assert!(!state.has_pending_response());

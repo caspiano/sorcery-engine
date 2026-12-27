@@ -1,10 +1,10 @@
 use sorcery_engine::{
-    actions::expand_actions,
+    actions::expand_actions_without_hooks,
     cards::{CardId, card_by_name},
     ecs::observation::observe_for_policy,
     effects::NoopRegistry,
     engine::{
-        Action, CastSource, CastTarget, DeckChoice, DeckSpec, apply_action, create_game_with_first,
+        Action, CastSource, CastTarget, DeckChoice, DeckSpec, apply_action_without_hooks, create_game_with_first,
     },
     grid::{Loc, Region},
     state::{GameState, Phase, Site},
@@ -30,7 +30,7 @@ fn realm() -> GameState {
 }
 fn summon(s: &mut GameState) {
     s.players[0].hand = vec![card("Skeleton Mage")];
-    apply_action(
+    apply_action_without_hooks(
         s,
         0,
         Action::CastMinion {
@@ -42,15 +42,15 @@ fn summon(s: &mut GameState) {
     .unwrap();
 }
 fn blink(s: &GameState, owner: u8) -> Action {
-    expand_actions(s,0).into_iter().find(|a|matches!(a,Action::CastBuriedMagic{owner:p,card:id,..} if *p==owner && *id==card("Blink"))).expect("Blink available")
+    expand_actions_without_hooks(s,0).into_iter().find(|a|matches!(a,Action::CastBuriedMagic{owner:p,card:id,..} if *p==owner && *id==card("Blink"))).expect("Blink available")
 }
 fn finish(s: &mut GameState) {
-    let step = expand_actions(s, 0)
+    let step = expand_actions_without_hooks(s, 0)
         .into_iter()
         .find(|a| matches!(a, Action::Teleport { .. }))
         .unwrap();
-    apply_action(s, 0, step).unwrap();
-    apply_action(
+    apply_action_without_hooks(s, 0, step).unwrap();
+    apply_action_without_hooks(
         s,
         0,
         Action::DrawChoice {
@@ -71,15 +71,15 @@ fn ordinary_magic_is_paid_once_and_banished_after_resolution_to_its_owner() {
         let spell = blink(&s, owner);
         let mana = s.available_mana(0);
         let before = format!("{s:?}");
-        assert!(expand_actions(&s, 1).is_empty());
+        assert!(expand_actions_without_hooks(&s, 1).is_empty());
         assert!(
             observe_for_policy(&s, 0.try_into().unwrap(), &NoopRegistry)
                 .visible_choices
                 .contains(&spell)
         );
-        assert!(apply_action(&mut s, 1, spell).is_err());
+        assert!(apply_action_without_hooks(&mut s, 1, spell).is_err());
         assert_eq!(before, format!("{s:?}"));
-        assert!(expand_actions(&s, 0).iter().all(|a| matches!(
+        assert!(expand_actions_without_hooks(&s, 0).iter().all(|a| matches!(
             a,
             Action::DeclineBuriedMagic
                 | Action::CastBuriedMagic {
@@ -88,16 +88,16 @@ fn ordinary_magic_is_paid_once_and_banished_after_resolution_to_its_owner() {
                 }
         )));
         let mut declined = s.clone();
-        apply_action(&mut declined, 0, Action::DeclineBuriedMagic).unwrap();
+        apply_action_without_hooks(&mut declined, 0, Action::DeclineBuriedMagic).unwrap();
         assert_eq!(declined.available_mana(0), mana);
         assert_eq!(declined.players[owner as usize].cemetery.len(), 4);
-        assert!(apply_action(&mut declined, 0, spell).is_err());
+        assert!(apply_action_without_hooks(&mut declined, 0, spell).is_err());
         let mut stale = s.clone();
         stale.players[owner as usize].cemetery.clear();
         let before = format!("{stale:?}");
-        assert!(apply_action(&mut stale, 0, spell).is_err());
+        assert!(apply_action_without_hooks(&mut stale, 0, spell).is_err());
         assert_eq!(before, format!("{stale:?}"));
-        apply_action(&mut s, 0, spell).unwrap();
+        apply_action_without_hooks(&mut s, 0, spell).unwrap();
         assert_eq!(s.available_mana(0), mana - 4);
         assert!(s.players[owner as usize].banished.is_empty());
         let mut terminal = s.clone();
@@ -114,7 +114,7 @@ fn ordinary_magic_is_paid_once_and_banished_after_resolution_to_its_owner() {
             [card("Blink")]
         );
         assert_eq!(s.players[owner as usize].cemetery.len(), 3);
-        assert!(apply_action(&mut s, 0, spell).is_err());
+        assert!(apply_action_without_hooks(&mut s, 0, spell).is_err());
         assert_eq!(s.available_mana(0), mana - 4);
     }
 }
@@ -132,9 +132,9 @@ fn deathspeaker_keeps_the_temporary_caster_until_the_nested_spell_finishes() {
             region: Region::Surface,
         }),
     };
-    apply_action(&mut s, 0, cast).unwrap();
+    apply_action_without_hooks(&mut s, 0, cast).unwrap();
     let spell = blink(&s, 1);
-    apply_action(&mut s, 0, spell).unwrap();
+    apply_action_without_hooks(&mut s, 0, spell).unwrap();
     assert!(s.units.iter().any(|u| u.card == card("Skeleton Mage")));
     finish(&mut s);
     assert!(!s.units.iter().any(|u| u.card == card("Skeleton Mage")));
@@ -179,7 +179,7 @@ fn a_protected_spell_is_unavailable_even_to_a_mage_with_either_cemetery_permissi
     assert!(!s.has_pending_response());
     assert!(s.apply(0, spell).is_err());
     assert_eq!(s.players[1].cemetery.as_slice(), [card("Blink")]);
-    apply_action(&mut swapped, 0, spell).unwrap();
+    apply_action_without_hooks(&mut swapped, 0, spell).unwrap();
     finish(&mut swapped);
     assert_eq!(swapped.players[1].banished, [card("Blink")]);
 }

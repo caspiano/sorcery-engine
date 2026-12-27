@@ -245,9 +245,9 @@ fn vaults_finishes_draws_before_the_player_chooses_an_attack() {
     assert!(state.has_pending_response());
     assert!(state.pending_attack().is_none());
     let choice = Action::ChooseMoveAttack { attacker_id: avatar, target: Some(AttackTarget::Unit(enemy)) };
-    assert!(!sorcery_engine::actions::expand_actions(&state, 0).contains(&choice));
+    assert!(!sorcery_engine::actions::expand_actions_without_hooks(&state, 0).contains(&choice));
     finish_draw(&mut state, 0);
-    assert!(sorcery_engine::actions::expand_actions(&state, 0).contains(&choice));
+    assert!(sorcery_engine::actions::expand_actions_without_hooks(&state, 0).contains(&choice));
     act(&mut state, 0, choice).unwrap();
     assert!(state.pending_attack().is_some() || state.unit_index(enemy).is_none() || state.units[state.unit_index(enemy).unwrap()].damage > 0);
 }

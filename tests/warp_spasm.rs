@@ -2,7 +2,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::{HookKind, NoopRegistry, summon_token_at};
 use sorcery_engine::engine::{
-    Action, DeckSpec, apply_action, apply_action_with, create_game_in_format,
+    Action, DeckSpec, apply_action_without_hooks, apply_action_with, create_game_in_format,
 };
 use sorcery_engine::grid::Region;
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site, Unit};
@@ -52,12 +52,12 @@ fn cast(s: &mut GameState, name: &str) {
         target_unit: None,
     };
     assert!(expand_actions_with(s, 0, &NoopRegistry).contains(&action));
-    apply_action(s, 0, action).unwrap();
+    apply_action_without_hooks(s, 0, action).unwrap();
 }
 
 fn warp(s: &mut GameState, unit_id: u16) {
     cast(s, "Warp Spasm");
-    apply_action(s, 0, Action::ChooseUnit { unit_id }).unwrap();
+    apply_action_without_hooks(s, 0, Action::ChooseUnit { unit_id }).unwrap();
 }
 
 #[test]
@@ -77,22 +77,22 @@ fn warp_chooses_after_payment_multiplies_last_and_expires_even_if_death_is_preve
     assert!(expand_actions_with(&s, 1, &NoopRegistry).is_empty());
     let before = format!("{s:?}");
     for (player, id) in [(0, enemy), (0, avatar), (1, enemy), (1, troll)] {
-        assert!(apply_action(&mut s, player, pick(id)).is_err());
+        assert!(apply_action_without_hooks(&mut s, player, pick(id)).is_err());
     }
     assert_eq!(before, format!("{s:?}"));
-    apply_action(&mut s, 0, pick(troll)).unwrap();
+    apply_action_without_hooks(&mut s, 0, pick(troll)).unwrap();
     assert_eq!(s.players[0].cemetery.as_slice(), [card("Warp Spasm")]);
     cast(&mut s, "Overpower");
-    apply_action(&mut s, 0, Action::ChooseUnit { unit_id: troll }).unwrap();
+    apply_action_without_hooks(&mut s, 0, Action::ChooseUnit { unit_id: troll }).unwrap();
     assert_eq!(s.unit_attack(unit(&s, troll)), 10);
     assert_eq!(s.unit_defence(unit(&s, troll)), 10);
     let mut branch = s.clone();
     let index = s.unit_index(troll).unwrap();
     s.units[index].ward = true;
-    apply_action(&mut s, 0, Action::EndTurn).unwrap();
+    apply_action_without_hooks(&mut s, 0, Action::EndTurn).unwrap();
     assert!(!unit(&s, troll).ward);
     assert_eq!(s.unit_attack(unit(&s, troll)), 3);
-    apply_action(&mut branch, 0, Action::EndTurn).unwrap();
+    apply_action_without_hooks(&mut branch, 0, Action::EndTurn).unwrap();
     assert!(branch.unit_index(troll).is_none());
 }
 
@@ -146,9 +146,9 @@ fn kill_and_delayed_triggers_keep_spell_occurrences_distinct_across_clones() {
         };
         assert_eq!(victim_id, victim);
         let mut branch = s.clone();
-        assert!(apply_action(&mut branch, 1, choice).is_err());
+        assert!(apply_action_without_hooks(&mut branch, 1, choice).is_err());
         assert!(
-            apply_action(
+            apply_action_without_hooks(
                 &mut branch,
                 0,
                 Action::OrderKillTrigger {
@@ -172,10 +172,10 @@ fn kill_and_delayed_triggers_keep_spell_occurrences_distinct_across_clones() {
         assert_eq!(ids[0], source_id);
         assert!(!unit(&branch, troll).tapped);
         assert!(branch.unit_index(victim).is_none());
-        apply_action(&mut branch, 0, Action::EndTurn).unwrap();
+        apply_action_without_hooks(&mut branch, 0, Action::EndTurn).unwrap();
         let end = Action::OrderEndTrigger { source_id };
         assert!(expand_actions_with(&branch, 0, &NoopRegistry).contains(&end));
-        apply_action(&mut branch, 0, end).unwrap();
+        apply_action_without_hooks(&mut branch, 0, end).unwrap();
         assert!(branch.unit_index(troll).is_none());
     }
 }
@@ -255,7 +255,7 @@ fn a_warp_without_an_available_occurrence_is_rejected_before_payment() {
     };
     let before = format!("{s:?}");
     assert!(!expand_actions_with(&s, 0, &NoopRegistry).contains(&action));
-    assert!(apply_action(&mut s, 0, action).is_err());
+    assert!(apply_action_without_hooks(&mut s, 0, action).is_err());
     assert_eq!(before, format!("{s:?}"));
 }
 

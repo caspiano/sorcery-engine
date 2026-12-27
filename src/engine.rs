@@ -272,9 +272,6 @@ pub(crate) fn receive_draw(
     crate::catalog::minion_drags::after_draw(state, player);
 }
 
-/// Compatibility alias for [`apply_action_without_hooks`]. Uses an empty hook registry.
-pub use apply_action_without_hooks as apply_action;
-
 /// Apply a decision without registered card hooks.
 /// For ordinary play use [`GameState::apply`]. For a custom registry use [`apply_action_with`].
 pub fn apply_action_without_hooks(
@@ -2221,12 +2218,12 @@ mod deck_out_tests {
             let mut state = create_game([deck.clone(), deck.clone()], 1);
             state.phase = Phase::Start;
             state.active_player = 1;
-            apply_action(&mut state, 1, Action::DrawChoice { deck: pile }).unwrap();
+            apply_action_without_hooks(&mut state, 1, Action::DrawChoice { deck: pile }).unwrap();
             assert_eq!(state.phase, Phase::Main);
             assert_eq!(state.winner, None);
 
             state.phase = Phase::Start;
-            apply_action(&mut state, 1, Action::DrawChoice { deck: pile }).unwrap();
+            apply_action_without_hooks(&mut state, 1, Action::DrawChoice { deck: pile }).unwrap();
             assert_eq!(state.phase, Phase::Over);
             assert_eq!(state.winner, Some(0));
         }

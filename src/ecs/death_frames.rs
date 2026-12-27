@@ -89,7 +89,7 @@ impl DeathFrames {
 
     pub fn wait_for_response(&mut self, window: Window, state: &crate::state::GameState) {
         let chooser = state.action_seat();
-        let choices = crate::actions::expand_actions(state, state.action_player());
+        let choices = crate::actions::expand_actions_without_hooks(state, state.action_player());
         let parent = self.driver.top().expect("interrupted death wave");
         let child = self.driver.push(Some(parent), Payload::Response(window))
             .expect("ready death wave");

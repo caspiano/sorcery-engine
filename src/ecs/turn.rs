@@ -191,7 +191,7 @@ impl<P> TurnProgress<P> {
 
     pub fn suspend(self, state: &mut GameState, window: Window) -> Self {
         let player = state.action_seat();
-        let choices = crate::actions::expand_actions(state, state.action_player());
+        let choices = crate::actions::expand_actions_without_hooks(state, state.action_player());
         self.park(state, |frame| {
             let child = frame
                 .driver

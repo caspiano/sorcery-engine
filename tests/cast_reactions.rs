@@ -9,7 +9,7 @@ use sorcery_engine::effects::{
     deal_damage_to_unit_id, summon_token_at,
 };
 use sorcery_engine::engine::{
-    Action, DeckSpec, apply_action, apply_action_with, create_game_in_format,
+    Action, DeckSpec, apply_action_without_hooks, apply_action_with, create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region, bit};
 use sorcery_engine::state::{Aura, GameFormat, GameState, Phase, Site, Unit};
@@ -149,7 +149,7 @@ impl ScriptRegistry for OpensAttack {
                 .find(|unit| unit.controller == 1 && unit.sq == 3)
                 .unwrap()
                 .id;
-            apply_action(
+            apply_action_without_hooks(
                 state,
                 0,
                 Action::AttackUnit {
@@ -173,7 +173,7 @@ impl ScriptRegistry for OpensAttack {
         ) {
             if open_attack(state, site, id, from, to) {
                 let caster = state.players[1].avatar_unit_id;
-                apply_action(state, 1, dodge_roll(caster)).unwrap();
+                apply_action_without_hooks(state, 1, dodge_roll(caster)).unwrap();
             }
         }
         (card.def().name == "Spire").then_some(if self.cast_in_hook {
@@ -677,7 +677,7 @@ fn ring_binds_a_nearby_target_before_the_spell_and_heals_only_when_damage_lands(
         assert_eq!(unit(&state, victim).damage, 0);
         assert!(state.players[0].hand.is_empty());
         assert!(state.players[0].cemetery.is_empty());
-        assert!(apply_action(&mut state, 0, ring_target(far)).is_err());
+        assert!(apply_action_without_hooks(&mut state, 0, ring_target(far)).is_err());
         let mut declined = state.clone();
         act(&mut declined, 0, refuse, &NoopRegistry);
         assert_eq!(declined.avatar_of(0).unwrap().life, 10);

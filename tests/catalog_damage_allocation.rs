@@ -1,6 +1,6 @@
 use sorcery_engine::engine::PreventionKind;
 use sorcery_engine::engine::CemeteryCard;
-use sorcery_engine::actions::expand_actions;
+use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::card_by_name;
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
@@ -56,7 +56,7 @@ fn apply(state: &mut GameState, player: u8, action: Action) -> Result<(), &'stat
 }
 
 fn legal(state: &GameState, player: u8, action: Action) -> bool {
-    expand_actions(state, player).contains(&action)
+    expand_actions_without_hooks(state, player).contains(&action)
 }
 
 fn cast_by(state: &mut GameState, caster_id: u16, target_sq: Option<u8>, target_unit: Option<u16>) {
@@ -109,7 +109,7 @@ fn flame_wave_flows_from_the_chosen_edge_and_only_hits_units_atop_sites() {
     let columns = [6, 7, 8, 9].map(|sq| spawn(&mut state, "Ten-tonne Slug", 1, sq));
     let buried = summon_token_at(&mut state, "Cave Trolls", 1, 6, Region::Underground).unwrap();
     cast(&mut state, None, None);
-    let offered: Vec<_> = expand_actions(&state, 0);
+    let offered: Vec<_> = expand_actions_without_hooks(&state, 0);
     assert!(offered.contains(&direction(CardinalDirection::East)));
     assert!(offered.contains(&direction(CardinalDirection::West)));
     assert!(!offered.contains(&direction(CardinalDirection::North)), "Flame Wave cannot be rotated");
@@ -249,7 +249,7 @@ fn burning_hands_needs_two_different_directions_from_an_allied_mortal() {
     choose(&mut state, direction(CardinalDirection::North));
     let expected: Vec<_> = CardinalDirection::ALL.into_iter()
         .filter(|d| *d != CardinalDirection::North).map(direction).collect();
-    assert_eq!(expand_actions(&state, 0), expected);
+    assert_eq!(expand_actions_without_hooks(&state, 0), expected);
     #[cfg(feature = "ecs-replay")]
     {
         use sorcery_engine::ecs::{observation::observe, snapshot::capture};
@@ -363,7 +363,7 @@ fn abyssal_assault_uses_the_whole_ring_and_panpipes_per_point() {
         }
         cast(&mut s, None, None);
         choose(&mut s, Action::ChooseUnit { unit_id: monster });
-        let options = expand_actions(&s, 0);
+        let options = expand_actions_without_hooks(&s, 0);
         for id in [avatar, inside, monster] {
             let target = Action::ChooseTarget { target_id: Some(id) };
             assert_eq!(options.iter().filter(|a| **a == target).count(), 1);
@@ -393,7 +393,7 @@ fn carrionette_summons_an_undead_from_any_cemetery_nearby() {
     state.players[1].cemetery.push(card_by_name("Ghoul").unwrap());
     state.players[1].cemetery.push(card_by_name("Brown Bears").unwrap());
     cast(&mut state, None, None);
-    let offered = expand_actions(&state, 0);
+    let offered = expand_actions_without_hooks(&state, 0);
     assert_eq!(
         offered.iter().filter(|a| matches!(a, Action::ChooseCemeteryCard { .. })).count(),
         1,
@@ -402,7 +402,7 @@ fn carrionette_summons_an_undead_from_any_cemetery_nearby() {
     for owner in [0, 2] {
         let wrong = Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner, index: 0 }) };
         assert!(state.apply(0, wrong).is_err());
-        assert_eq!(expand_actions(&state, 0), offered);
+        assert_eq!(expand_actions_without_hooks(&state, 0), offered);
     }
     choose(&mut state, Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner: 1, index: 0 }) });
     assert!(!legal(&state, 0, Action::ChooseStep { dest: Some(Loc { sq: 12, region: Region::Surface }) }));
@@ -719,7 +719,7 @@ fn divine_lance_accepts_a_site_ward_and_can_stop_without_breaking_it() {
     let target = spawn(&mut state, "Ten-tonne Slug", 1, 12);
     state.sites[3].as_mut().unwrap().ward = true;
     cast(&mut state, Some(12), None);
-    let offers = expand_actions(&state, 0);
+    let offers = expand_actions_without_hooks(&state, 0);
     assert_eq!(offers.len(), 2, "break the only allied site Ward or stop");
     assert_eq!(damage(&state, target), 0);
     assert!(!card_named(&state, 0, "Divine Lance"));
@@ -811,11 +811,11 @@ fn frost_waits_for_prevention_before_disabling_the_original_occupants() {
     choose(&mut state, direction(CardinalDirection::North));
     let options = [DamagePrevention::Spend(PreventionKind::Printed), DamagePrevention::Ward]
         .map(|effect| Action::ChooseDamagePrevention { unit_id: turtles, effect });
-    assert_eq!(expand_actions(&state, 1), options);
+    assert_eq!(expand_actions_without_hooks(&state, 1), options);
     assert!(!state.units[slot].is_disabled());
     assert!(!state.players[0].cemetery.contains(&spell));
     assert!(apply(&mut state, 0, options[0]).is_err());
-    assert_eq!(expand_actions(&state, 1), options);
+    assert_eq!(expand_actions_without_hooks(&state, 1), options);
     apply(&mut state, 1, options[0]).unwrap();
     assert!(state.units[slot].is_disabled());
     assert!(!state.units[slot].ward, "the subsequent disable removes the unspent Ward");

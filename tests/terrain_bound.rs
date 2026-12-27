@@ -1,4 +1,4 @@
-use sorcery_engine::actions::expand_actions;
+use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::card_by_name;
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{Action, DeckSpec, check_state_based, create_game_with_first};
@@ -30,7 +30,7 @@ fn waterbound_minion_on_land_is_disabled_before_it_can_act() {
     let unit = &state.units[state.unit_index(shark).unwrap()];
     assert!(unit.is_disabled());
     assert!(
-        !expand_actions(&state, 0).iter().any(|action| {
+        !expand_actions_without_hooks(&state, 0).iter().any(|action| {
             matches!(action, Action::MoveUnit { unit_id, .. } if *unit_id == shark)
         })
     );
@@ -64,7 +64,7 @@ fn waterbound_minion_stops_being_disabled_when_its_site_is_flooded() {
     let unit = &state.units[state.unit_index(shark).unwrap()];
     assert!(!unit.is_disabled());
     assert!(
-        expand_actions(&state, 0).iter().any(|action| {
+        expand_actions_without_hooks(&state, 0).iter().any(|action| {
             matches!(action, Action::MoveUnit { unit_id, .. } if *unit_id == shark)
         })
     );
@@ -94,7 +94,7 @@ fn silence_removes_the_waterbound_ability() {
 
 #[test]
 fn waterbound_minion_becomes_disabled_when_it_moves_onto_land() {
-    use sorcery_engine::engine::apply_action;
+    use sorcery_engine::engine::apply_action_without_hooks;
     use sorcery_engine::grid::Loc;
 
     let mut state = realm();
@@ -109,8 +109,8 @@ fn waterbound_minion_becomes_disabled_when_it_moves_onto_land() {
         unit_id: shark,
         dest,
     };
-    assert!(expand_actions(&state, 0).contains(&action));
-    apply_action(&mut state, 0, action).unwrap();
+    assert!(expand_actions_without_hooks(&state, 0).contains(&action));
+    apply_action_without_hooks(&mut state, 0, action).unwrap();
     let unit = &state.units[state.unit_index(shark).unwrap()];
     assert_eq!(unit.sq, 4);
     assert!(unit.is_disabled());
@@ -146,7 +146,7 @@ fn burrowed_root_spider_disables_only_minions_directly_above_it() {
     assert!(!unit.stealth && !unit.ward);
     state.turn += 1;
     assert!(
-        !expand_actions(&state, 0).iter().any(|action| {
+        !expand_actions_without_hooks(&state, 0).iter().any(|action| {
             matches!(action, Action::MoveUnit { unit_id, .. } if *unit_id == ally)
         })
     );
@@ -155,7 +155,7 @@ fn burrowed_root_spider_disables_only_minions_directly_above_it() {
 #[test]
 fn root_spider_disable_moves_with_the_spider_and_clears_on_its_death() {
     use sorcery_engine::effects::deal_damage_to_unit_id;
-    use sorcery_engine::engine::apply_action;
+    use sorcery_engine::engine::apply_action_without_hooks;
     use sorcery_engine::grid::Loc;
 
     let mut state = realm();
@@ -163,7 +163,7 @@ fn root_spider_disable_moves_with_the_spider_and_clears_on_its_death() {
     let second = summon_token_at(&mut state, "Field Laborers", 0, 2, Region::Surface).unwrap();
     let spider = summon_token_at(&mut state, "Root Spider", 0, 1, Region::Underground).unwrap();
     state.turn += 1;
-    apply_action(
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::MoveUnit {
@@ -262,7 +262,7 @@ fn bearer_power_bonuses_stack_and_follow_the_carrier() {
 #[test]
 fn dropping_sword_and_shield_checks_immediately_for_lethal_damage() {
     use sorcery_engine::effects::deal_damage_to_unit_id;
-    use sorcery_engine::engine::apply_action;
+    use sorcery_engine::engine::apply_action_without_hooks;
 
     let mut state = realm();
     let bearer = summon_token_at(&mut state, "Field Laborers", 0, 2, Region::Surface).unwrap();
@@ -282,7 +282,7 @@ fn dropping_sword_and_shield_checks_immediately_for_lethal_damage() {
     check_state_based(&mut state);
     assert!(state.unit_index(bearer).is_some());
 
-    apply_action(
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::Drop {

@@ -1,8 +1,8 @@
 use sorcery_engine::{
-    actions::expand_actions,
+    actions::expand_actions_without_hooks,
     cards::card_by_name,
     effects::{move_unit_to, summon_token_at, untap_unit},
-    engine::{Action, DeckSpec, apply_action, check_state_based, create_game_with_first},
+    engine::{Action, DeckSpec, apply_action_without_hooks, check_state_based, create_game_with_first},
     grid::{Loc, Region},
     state::{Phase, Site},
 };
@@ -34,8 +34,8 @@ fn constrict_replaces_only_the_next_actual_untap_and_only_while_bound() {
             target_id,
             at: Loc { sq, region },
         };
-        assert!(expand_actions(&s, 0).contains(&act));
-        assert!(apply_action(&mut s, 1, act).is_err());
+        assert!(expand_actions_without_hooks(&s, 0).contains(&act));
+        assert!(apply_action_without_hooks(&mut s, 1, act).is_err());
         assert!(s.units[i].stealth);
         let mut warded = s.clone();
         let j = warded.unit_index(target_id).unwrap();
@@ -43,16 +43,16 @@ fn constrict_replaces_only_the_next_actual_untap_and_only_while_bound() {
         let mut allied = warded.clone();
         allied.units[j].controller = 0;
         allied.units[j].owner = 0;
-        apply_action(&mut allied, 0, act).unwrap();
+        apply_action_without_hooks(&mut allied, 0, act).unwrap();
         assert_eq!(allied.units[j].carried_by, Some(source_id));
         assert!(allied.units[j].is_disabled());
 
-        apply_action(&mut warded, 0, act).unwrap();
+        apply_action_without_hooks(&mut warded, 0, act).unwrap();
         assert!(!warded.units[j].ward);
         assert_eq!(warded.units[j].carried_by, None);
         assert!(!warded.units[i].stealth);
 
-        apply_action(&mut s, 0, act).unwrap();
+        apply_action_without_hooks(&mut s, 0, act).unwrap();
         assert!(!s.units[i].stealth, "constrict is a special ability");
         let j = s.unit_index(target_id).unwrap();
         assert!(s.units[j].is_disabled());

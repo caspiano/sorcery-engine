@@ -3,7 +3,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::{NoopRegistry, deal_damage_to_unit_id, summon_token_at};
 use sorcery_engine::engine::{
-    Action, DeckSpec, apply_action, check_state_based, create_game_in_format,
+    Action, DeckSpec, apply_action_without_hooks, check_state_based, create_game_in_format,
 };
 use sorcery_engine::grid::Region;
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site};
@@ -55,7 +55,7 @@ fn undamaged_zero_defence_survives_until_positive_damage() {
     let avatar = *state.avatar_of(0).unwrap();
     let salmon = card("Salmon of Knowledge");
     state.players[0].hand.push(salmon);
-    apply_action(
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::CastMinion {
@@ -107,16 +107,16 @@ fn fishing_requires_a_live_grant_and_an_eligible_tap() {
     let fisher_slot = state.unit_index(fisher).unwrap();
     let minion_action = Action::activate(fisher, Activation::TapForRoll { grantor_id: salmon });
     assert!(!expand_actions_with(&state, 0, &NoopRegistry).contains(&minion_action));
-    assert!(apply_action(&mut state, 0, minion_action).is_err());
+    assert!(apply_action_without_hooks(&mut state, 0, minion_action).is_err());
     state.units[fisher_slot].entered_turn -= 1;
     state.units[fisher_slot].silenced = true;
     assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&minion_action));
     state.units[salmon_slot].silenced = true;
     assert!(!expand_actions_with(&state, 0, &NoopRegistry).contains(&minion_action));
-    assert!(apply_action(&mut state, 0, minion_action).is_err());
+    assert!(apply_action_without_hooks(&mut state, 0, minion_action).is_err());
     assert!(!state.units[fisher_slot].tapped);
     state.units[salmon_slot].silenced = false;
-    apply_action(&mut state, 0, minion_action).unwrap();
+    apply_action_without_hooks(&mut state, 0, minion_action).unwrap();
     assert!(state.units[state.unit_index(fisher).unwrap()].tapped);
 }
 
@@ -240,7 +240,7 @@ mod replay {
             assert!(missed.players[0].hand.is_empty());
             assert!(!missed.has_pending_response());
             let after_miss = capture(&missed);
-            assert!(apply_action(&mut missed, 0, activate).is_err());
+            assert!(apply_action_without_hooks(&mut missed, 0, activate).is_err());
             assert_eq!(capture(&missed), after_miss);
             let mut caught = branch(choices[1]);
             assert!(caught.unit_index(salmon).is_none());
@@ -255,7 +255,7 @@ mod replay {
             assert_eq!(offered.len(), tap.len());
             assert!(tap.iter().all(|action| offered.contains(action)));
             let chains = capture_death_parity(&caught);
-            apply_action(&mut caught, 0, tap[1]).unwrap();
+            apply_action_without_hooks(&mut caught, 0, tap[1]).unwrap();
             assert!(!caught.has_pending_response());
             assert_eq!(caught.players[0].hand.len(), 3);
             assert!(caught.players[0].spellbook.is_empty());
@@ -310,7 +310,7 @@ mod replay {
                 face, sides: 20,
             });
         }
-        apply_action(&mut state, 1, Action::ChooseRandomOutcome { outcome: 14 }).unwrap();
+        apply_action_without_hooks(&mut state, 1, Action::ChooseRandomOutcome { outcome: 14 }).unwrap();
         assert_eq!(state.seed, seed);
         assert!(state.unit_index(salmon).is_none());
         assert_eq!(state.players[0].hand.len(), 1);

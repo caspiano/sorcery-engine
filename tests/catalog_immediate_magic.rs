@@ -1,4 +1,4 @@
-use sorcery_engine::actions::expand_actions;
+use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::{Keywords, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
@@ -60,7 +60,7 @@ fn cast(state: &mut GameState, target_sq: Option<u8>, target_unit: Option<u16>) 
         target_unit,
     };
     assert!(
-        expand_actions(state, 0).contains(&action),
+        expand_actions_without_hooks(state, 0).contains(&action),
         "expected CastMagic({target_sq:?}, {target_unit:?}) to be legal"
     );
     apply(state, 0, action).unwrap();
@@ -362,7 +362,7 @@ fn kiss_of_judas_prevents_defense_and_draws_when_attacked() {
             assert_eq!(branch.avatar_of(1).unwrap().life, life);
             let sites = u8::from(i == 0);
             let declare = Action::DeclareDrawSplit { sites };
-            assert!(expand_actions(&branch, 1).is_empty());
+            assert!(expand_actions_without_hooks(&branch, 1).is_empty());
             assert!(apply(&mut branch, 1, declare).is_err());
             assert_eq!(branch.pending_declared_draw_source(), card_by_name("Kiss of Judas"));
             apply(&mut branch, 0, declare).unwrap();
@@ -658,11 +658,11 @@ fn the_only_opponent_is_still_a_target() {
     far.units[i].region = Region::Void;
     let sq = far.units[i].sq;
     far.sites[usize::from(sq)] = None;
-    assert!(!expand_actions(&far, 0).contains(&cast));
+    assert!(!expand_actions_without_hooks(&far, 0).contains(&cast));
     assert!(apply(&mut far, 0, cast).is_err());
     assert!(far.units[i].ward);
     assert_eq!(far.players[0].hand.len(), 1);
-    assert!(expand_actions(&base, 0).contains(&cast));
+    assert!(expand_actions_without_hooks(&base, 0).contains(&cast));
     apply(&mut base, 0, cast).unwrap();
     assert_eq!(base.available_mana(0), mana - 2);
     assert!(!base.units[i].ward);
@@ -681,14 +681,14 @@ fn difference_price_rejects_extra_bindings_and_requotes_before_payment() {
     let second = base.unit_index(target).unwrap();
     base.units[first].life = 1;
     base.units[second].life = 1 + mana as i16;
-    assert!(expand_actions(&base, 0).contains(&cast));
+    assert!(expand_actions_without_hooks(&base, 0).contains(&cast));
     for bad in [
         Action::CastMagic { hand_idx: 0, caster_id, target_sq: Some(19), target_unit: None },
         Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: Some(target) },
         Action::CastMagicWithX { hand_idx: 0, caster_id, x: 0 },
     ] {
         let mut branch = base.clone();
-        assert!(!expand_actions(&branch, 0).contains(&bad));
+        assert!(!expand_actions_without_hooks(&branch, 0).contains(&bad));
         assert!(apply(&mut branch, 0, bad).is_err(), "accepted {bad:?}");
         assert_eq!(branch.available_mana(0), mana);
         assert_eq!(branch.players[0].hand, base.players[0].hand);
@@ -698,7 +698,7 @@ fn difference_price_rejects_extra_bindings_and_requotes_before_payment() {
     apply(&mut exact, 0, cast).unwrap();
     assert_eq!(exact.available_mana(0), 0);
     base.units[second].life += 1;
-    assert!(!expand_actions(&base, 0).contains(&cast));
+    assert!(!expand_actions_without_hooks(&base, 0).contains(&cast));
     assert!(apply(&mut base, 0, cast).is_err());
     assert_eq!(base.available_mana(0), mana);
     assert_eq!(base.players[0].hand.len(), 1);

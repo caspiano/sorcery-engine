@@ -1,5 +1,5 @@
 use sorcery_engine::engine::{CastSource, CastTarget, MovementTarget};
-use sorcery_engine::actions::expand_actions;
+use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::card_by_name;
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
@@ -74,9 +74,9 @@ fn stormy_seas_submerges_artifacts_and_minions_at_one_water_site() {
         target_sq: Some(square),
         target_unit: None,
     };
-    assert!(!expand_actions(&state, 0).contains(&cast(4)));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&cast(4)));
     assert!(apply(&mut state, cast(4)).is_err());
-    assert!(expand_actions(&state, 0).contains(&cast(0)));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&cast(0)));
     apply(&mut state, cast(0)).unwrap();
 
     assert_eq!(
@@ -102,7 +102,7 @@ fn wave_of_eviction_requires_a_controlled_water_origin() {
         caster_id,
         target: CastTarget::Movement(MovementTarget::Line { origin, direction: CardinalDirection::East }),
     };
-    let legal = expand_actions(&state, 0);
+    let legal = expand_actions_without_hooks(&state, 0);
     for origin in [1, 3, 4] {
         assert!(!legal.contains(&cast(origin)));
         assert!(apply(&mut state, cast(origin)).is_err());
@@ -124,7 +124,7 @@ fn the_flood_applies_to_sites_played_into_voids_after_cast() {
         target_sq: None,
         target_unit: None,
     };
-    assert!(expand_actions(&state, 0).contains(&cast));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&cast));
     apply(&mut state, cast).unwrap();
 
     assert_ne!(state.terrain_masks().water & (1 << 6), 0);

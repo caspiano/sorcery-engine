@@ -7,7 +7,7 @@ use sorcery_engine::cards::{CardId, Elements, Keywords, card_by_name};
 use sorcery_engine::ecs::observation::observe;
 use sorcery_engine::effects::{HookKind, NoopRegistry, summon_token_at};
 use sorcery_engine::engine::{
-    Action, AttackTarget, DeckSpec, apply_action, apply_action_with, check_state_based,
+    Action, AttackTarget, DeckSpec, apply_action_without_hooks, apply_action_with, check_state_based,
     create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region, bit};
@@ -341,7 +341,7 @@ fn enchantress_animates_before_hand_and_stolen_dodge_rolls_resolve() {
             assert_eq!(state.players[spell_owner].cemetery.as_slice(), [roll]);
             assert!(state.players[1 - spell_owner].cemetery.is_empty());
             assert!(!state.has_pending_response());
-            assert!(apply_action(&mut state, 1, dodge).is_err());
+            assert!(apply_action_without_hooks(&mut state, 1, dodge).is_err());
             assert_eq!(state.players[spell_owner].cemetery.as_slice(), [roll]);
             records
         });
@@ -437,7 +437,7 @@ fn pollimorph_chooses_one_occupied_location_of_an_oversized_minion() {
         target_sq: None,
         target_unit: Some(giant),
     };
-    apply_action(&mut state, 0, cast).unwrap();
+    apply_action_without_hooks(&mut state, 0, cast).unwrap();
     assert_eq!(unit(&state, giant).card, card("Mountain Giant"));
     let locations =
         sorcery_engine::ecs::geometry::locations(&state, unit(&state, giant)).collect::<Vec<_>>();
@@ -453,14 +453,14 @@ fn pollimorph_chooses_one_occupied_location_of_an_oversized_minion() {
             region: Region::Underground,
         },
     };
-    assert!(apply_action(&mut state, 0, bad).is_err());
-    assert!(apply_action(&mut state, 1, choices[1]).is_err());
+    assert!(apply_action_without_hooks(&mut state, 0, bad).is_err());
+    assert!(apply_action_without_hooks(&mut state, 1, choices[1]).is_err());
     let mut keep_anchor = state.clone();
-    apply_action(&mut keep_anchor, 0, choices[0]).unwrap();
+    apply_action_without_hooks(&mut keep_anchor, 0, choices[0]).unwrap();
     assert_eq!(keep_anchor.artifacts[0].carried_by, None);
     assert_eq!(keep_anchor.artifacts[0].sq, anchor + 6);
     let dest = locations.last().unwrap();
-    apply_action(&mut state, 0, *choices.last().unwrap()).unwrap();
+    apply_action_without_hooks(&mut state, 0, *choices.last().unwrap()).unwrap();
     assert_eq!(state.artifacts[0].carried_by, Some(giant));
     let frog = unit(&state, giant);
     assert_eq!(frog.card, card("Frog (Blue)"));
@@ -489,7 +489,7 @@ fn simulacrum_copies_printed_form_and_genesis_then_reverts_in_the_cemetery() {
     let drawn = card("Zap!");
     state.players[0].hand.push(simulacrum);
     state.players[0].spellbook.push(drawn);
-    apply_action(&mut state, 0, cast).unwrap();
+    apply_action_without_hooks(&mut state, 0, cast).unwrap();
 
     let choose = Action::ChooseEntity { entity_id: Some(source) };
     let pass = Action::ChooseEntity { entity_id: None };
@@ -503,12 +503,12 @@ fn simulacrum_copies_printed_form_and_genesis_then_reverts_in_the_cemetery() {
             .is_empty()
     );
     let before = format!("{state:?}");
-    assert!(apply_action(&mut state, 1, choose).is_err());
-    assert!(apply_action(&mut state, 0, Action::ChooseEntity { entity_id: Some(0) }).is_err());
+    assert!(apply_action_without_hooks(&mut state, 1, choose).is_err());
+    assert!(apply_action_without_hooks(&mut state, 0, Action::ChooseEntity { entity_id: Some(0) }).is_err());
     assert_eq!(format!("{state:?}"), before);
 
     let mut declined = state.clone();
-    apply_action(&mut declined, 0, pass).unwrap();
+    apply_action_without_hooks(&mut declined, 0, pass).unwrap();
     assert_eq!(declined.units.last().unwrap().card, simulacrum);
     let mut trace = vec![];
     apply_action_with::<true, _>(&mut state, 0, choose, &NoopRegistry, &mut trace).unwrap();
@@ -542,7 +542,7 @@ fn leviathan_keeps_the_same_card_and_water_affinity_after_becoming_a_minion() {
     let activate = Action::TransformSite { sq };
     let pond = state.sites[1].take();
     assert!(!expand_actions_with(&state, 0, &NoopRegistry).contains(&activate));
-    assert!(apply_action(&mut state, 0, activate).is_err());
+    assert!(apply_action_without_hooks(&mut state, 0, activate).is_err());
     state.sites[1] = pond;
     assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&activate));
     let mut trace = vec![];
@@ -576,11 +576,11 @@ fn simulacrum_can_copy_the_permanently_transformed_leviathan() {
     let mut state = realm();
     let leviathan = card("Island Leviathan");
     state.sites[0] = Some(Site::played(leviathan, 0, 0));
-    apply_action(&mut state, 0, Action::TransformSite { sq: 0 }).unwrap();
+    apply_action_without_hooks(&mut state, 0, Action::TransformSite { sq: 0 }).unwrap();
     let source = state.units.last().unwrap().id;
     let simulacrum = card("Selfsame Simulacrum");
     state.players[0].hand.push(simulacrum);
-    apply_action(
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::CastMinion {
@@ -590,7 +590,7 @@ fn simulacrum_can_copy_the_permanently_transformed_leviathan() {
         },
     )
     .unwrap();
-    apply_action(
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::ChooseEntity { entity_id: Some(source) },
@@ -617,8 +617,8 @@ fn a_site_transform_preserves_the_turn_it_entered() {
     let sq = 8;
     let leviathan = card("Island Leviathan");
     state.players[0].hand.push(leviathan);
-    apply_action(&mut state, 0, Action::AvatarPlaySite { hand_idx: 0, sq }).unwrap();
-    apply_action(&mut state, 0, Action::TransformSite { sq }).unwrap();
+    apply_action_without_hooks(&mut state, 0, Action::AvatarPlaySite { hand_idx: 0, sq }).unwrap();
+    apply_action_without_hooks(&mut state, 0, Action::TransformSite { sq }).unwrap();
 
     let awakened = state.units.last().unwrap();
     assert_eq!(awakened.entered_turn, state.turn);
@@ -635,7 +635,7 @@ fn horns_of_behemoth_leaves_rubble_and_preserves_its_fire_affinity() {
     }
     let activate = Action::TransformSite { sq: 0 };
     assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&activate));
-    apply_action(&mut state, 0, activate).unwrap();
+    apply_action_without_hooks(&mut state, 0, activate).unwrap();
 
     let awakened = state.units.last().unwrap();
     assert_eq!(awakened.physical_card(), horns);
@@ -654,15 +654,15 @@ fn enemy_copy_is_mandatory_evil_and_strikes_first_only_against_the_original() {
     let ally = summon_token_at(&mut state, "Apprentice Wizard", 0, 0, Region::Surface).unwrap();
     let original = summon_token_at(&mut state, "Foot Soldier", 1, 7, Region::Surface).unwrap();
     let other = summon_token_at(&mut state, "Foot Soldier", 1, 7, Region::Surface).unwrap();
-    apply_action(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 0, region: Region::Surface }).unwrap();
+    apply_action_without_hooks(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 0, region: Region::Surface }).unwrap();
     let pick = |source| Action::ChooseEntity { entity_id: source };
     let offers = expand_actions_with(&state, 0, &NoopRegistry);
     assert!(offers.contains(&pick(Some(original))));
     for illegal in [pick(None), pick(Some(ally))] {
         assert!(!offers.contains(&illegal));
-        assert!(apply_action(&mut state, 0, illegal).is_err());
+        assert!(apply_action_without_hooks(&mut state, 0, illegal).is_err());
     }
-    apply_action(&mut state, 0, pick(Some(original))).unwrap();
+    apply_action_without_hooks(&mut state, 0, pick(Some(original))).unwrap();
     let id = state.units.last().unwrap().id;
     assert_eq!(unit(&state, id).physical_card(), twin);
     assert!(state.treats_as_evil(unit(&state, id), 0));
@@ -671,7 +671,7 @@ fn enemy_copy_is_mandatory_evil_and_strikes_first_only_against_the_original() {
     for target in [original, other] {
         let mut branch = state.clone();
         sorcery_engine::effects::move_unit_to(&mut branch, target, 0, Region::Surface);
-        apply_action(&mut branch, 0, Action::AttackUnit { attacker_id: id, target_id: target }).unwrap();
+        apply_action_without_hooks(&mut branch, 0, Action::AttackUnit { attacker_id: id, target_id: target }).unwrap();
         assert!(branch.unit_index(target).is_none(), "{:?}", expand_actions_with(&branch,1,&NoopRegistry));
         assert_eq!(branch.unit_index(id).is_some(), target == original);
         assert_eq!(branch.players[0].cemetery.contains(&twin), target != original);
@@ -771,16 +771,16 @@ fn copying_a_copy_tracks_live_support_and_rejects_a_lost_source() {
     state.gain_mana(0, 10);
     let cast = Action::CastMinion { hand_idx: 0, sq: 0, region: Region::Surface };
     let choose = |id| Action::ChooseEntity { entity_id: Some(id) };
-    apply_action(&mut state, 0, cast).unwrap();
-    apply_action(&mut state, 0, choose(source)).unwrap();
+    apply_action_without_hooks(&mut state, 0, cast).unwrap();
+    apply_action_without_hooks(&mut state, 0, choose(source)).unwrap();
     let first = state.units.last().unwrap().id;
-    apply_action(&mut state, 0, cast).unwrap();
+    apply_action_without_hooks(&mut state, 0, cast).unwrap();
     state.remove_unit(state.unit_index(source).unwrap());
     let views = |s: &GameState| [0, 1].map(|p| observe(s, p.try_into().unwrap(), &NoopRegistry));
     let before = (capture(&state), views(&state));
-    assert!(apply_action(&mut state, 0, choose(source)).is_err());
+    assert!(apply_action_without_hooks(&mut state, 0, choose(source)).is_err());
     assert_eq!(before, (capture(&state), views(&state)));
-    apply_action(&mut state, 0, choose(first)).unwrap();
+    apply_action_without_hooks(&mut state, 0, choose(first)).unwrap();
     let second = state.units.last().unwrap().id;
     assert_ne!(first, second);
     for id in [first, second] {

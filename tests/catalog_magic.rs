@@ -1,5 +1,5 @@
 use sorcery_engine::engine::Placement;
-use sorcery_engine::actions::expand_actions;
+use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::{Keywords, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
@@ -58,7 +58,7 @@ fn cast_untargeted(state: &mut GameState) {
         target_sq: None,
         target_unit: None,
     };
-    assert!(expand_actions(state, 0).contains(&action));
+    assert!(expand_actions_without_hooks(state, 0).contains(&action));
     apply(state, 0, action).unwrap();
 }
 
@@ -77,7 +77,7 @@ fn ward_protects_a_site_and_its_locations_only_against_targeting() {
             target_sq: Some(1),
             target_unit: None,
         };
-        assert!(expand_actions(&state, 0).contains(&action));
+        assert!(expand_actions_without_hooks(&state, 0).contains(&action));
         apply(&mut state, 0, action).unwrap();
         assert_eq!(state.unit_index(minion).is_some(), blocked, "{name}");
         assert_eq!(state.sites[1].unwrap().ward, !blocked, "{name}");
@@ -100,7 +100,7 @@ fn baptize_wards_allied_minions_at_target_water_site() {
         target_sq: Some(sq),
         target_unit: None,
     };
-    assert!(!expand_actions(&state, 0).contains(&cast(5)));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&cast(5)));
     assert!(apply(&mut state, 0, cast(5)).is_err());
     apply(&mut state, 0, cast(1)).unwrap();
 
@@ -129,8 +129,8 @@ fn boil_destroys_minions_at_water_site_within_two_steps() {
         target_unit: None,
     };
     // Square 4 is 3 steps from 0 (row 0 col 0 -> row 0 col 4? wait 4 is col 4 row 0 = 4 steps).
-    assert!(!expand_actions(&state, 0).contains(&cast(4)));
-    assert!(!expand_actions(&state, 0).contains(&cast(5)));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&cast(4)));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&cast(5)));
     apply(&mut state, 0, cast(1)).unwrap();
 
     assert!(state.unit_index(near_victim).is_none());
@@ -307,7 +307,7 @@ fn apply_alkahest_destroys_minions_artifacts_and_auras_at_nearby_site() {
         target_sq: Some(sq),
         target_unit: None,
     };
-    assert!(!expand_actions(&state, 0).contains(&cast(3)));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&cast(3)));
     apply(&mut state, 0, cast(1)).unwrap();
 
     assert!(state.unit_index(victim).is_none());
@@ -861,7 +861,7 @@ fn cast_into_exile_shuffles_target_minion_on_allied_site_into_spellbook() {
         target_sq: None,
         target_unit: Some(unit),
     };
-    assert!(!expand_actions(&state, 0).contains(&cast(on_enemy)));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&cast(on_enemy)));
     apply(&mut state, 0, cast(on_allied)).unwrap();
 
     assert!(state.unit_index(on_allied).is_none());

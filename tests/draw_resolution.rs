@@ -465,7 +465,7 @@ fn iron_maiden_and_chains_nonactive_declares_and_resolves_first() {
     );
     s.artifacts.remove(2);
     s.artifacts.remove(0);
-    sorcery_engine::engine::apply_action(&mut s, 0, Action::EndTurn).unwrap();
+    sorcery_engine::engine::apply_action_without_hooks(&mut s, 0, Action::EndTurn).unwrap();
     draw_spellbook(&mut s, 0, 1);
     assert_eq!(s.avatar_of(0).unwrap().life, life - 6);
 }

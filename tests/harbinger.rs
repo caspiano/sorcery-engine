@@ -1,5 +1,5 @@
 use sorcery_engine::StaticScriptRegistry;
-use sorcery_engine::actions::expand_actions;
+use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::card_by_name;
 use sorcery_engine::engine::{
     Action, CastSource, CastTarget, DeckSpec, MinionCost, apply_action_with, create_game_with_first,
@@ -27,7 +27,7 @@ fn harbinger(seed: u32) -> GameState {
 }
 
 fn empowered_actions(state: &GameState) -> Vec<Action> {
-    expand_actions(state, 0)
+    expand_actions_without_hooks(state, 0)
         .into_iter()
         .filter(|action| {
             matches!(
@@ -76,7 +76,7 @@ fn setup_selects_three_reproducible_squares_and_offer_can_be_saved() {
     assert_eq!(actions, empowered_actions(&harbinger(17)));
     assert_ne!(actions, empowered_actions(&harbinger(18)));
     assert_eq!(
-        expand_actions(&state, 0)
+        expand_actions_without_hooks(&state, 0)
             .iter()
             .filter(|a| matches!(a, Action::CastMinion { .. }))
             .count(),
@@ -133,8 +133,8 @@ fn harbinger_can_cast_to_an_opponents_marked_site_and_rejects_unmarked_sites() {
             cost: MinionCost::MARKED,
         },
     };
-    assert!(expand_actions(&state, 0).contains(&action));
-    assert!(!expand_actions(&state, 0).contains(&illegal));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&action));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&illegal));
     assert!(
         apply_action_with::<false, _>(
             &mut state,
@@ -172,7 +172,7 @@ fn a_regular_cast_at_a_marked_square_keeps_harbinger_available() {
         sq,
         region: Region::Surface,
     };
-    assert!(expand_actions(&state, 0).contains(&normal));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&normal));
     let starting_mana = state.available_mana(0);
     apply_action_with::<false, _>(
         &mut state,
@@ -228,7 +228,7 @@ fn harbinger_discount_applies_to_a_molten_maar_collection_cast() {
             cost: MinionCost::MARKED,
         },
     };
-    assert!(expand_actions(&state, 0).contains(&cast));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&cast));
     apply_action_with::<false, _>(
         &mut state,
         0,
@@ -272,7 +272,7 @@ fn harbinger_combines_with_a_cemetery_cast() {
             cost: MinionCost::MARKED,
         },
     };
-    assert!(expand_actions(&state, 0).contains(&cast));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&cast));
     apply_action_with::<false, _>(
         &mut state,
         0,
@@ -338,7 +338,7 @@ fn harbinger_collection_cast_can_save_the_discount() {
             cost: MinionCost::MARKED,
         },
     };
-    let choices = expand_actions(&state, 0);
+    let choices = expand_actions_without_hooks(&state, 0);
     assert!(choices.contains(&normal));
     assert!(choices.contains(&discounted));
     let registry = StaticScriptRegistry::build();
@@ -376,7 +376,7 @@ fn harbinger_collection_cast_can_save_the_discount() {
         assert!(state.apply(0, forged).is_err());
         assert_eq!(state.available_mana(0), prior.available_mana(0));
         assert_eq!(state.players[0].collection, prior.players[0].collection);
-        assert_eq!(expand_actions(&state, 0), choices);
+        assert_eq!(expand_actions_without_hooks(&state, 0), choices);
     }
     let mana = state.available_mana(0);
     apply_action_with::<false, _>(

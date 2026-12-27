@@ -1,10 +1,10 @@
 use sorcery_engine::engine::CastDeclaration;
 use sorcery_engine::engine::{OptionalEffect, Placement};
-use sorcery_engine::actions::expand_actions;
+use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
-    Action, CastTarget, Spellcaster, DeckChoice, DeckSpec, apply_action,
+    Action, CastTarget, Spellcaster, DeckChoice, DeckSpec, apply_action_without_hooks,
     create_game_in_format,
 };
 use sorcery_engine::grid::{CardinalDirection, Loc, Region};
@@ -61,10 +61,10 @@ fn in_hand(state: &mut GameState, name: &str) -> u8 {
 
 fn play(state: &mut GameState, player: u8, action: Action) {
     assert!(
-        expand_actions(state, player).contains(&action),
+        expand_actions_without_hooks(state, player).contains(&action),
         "missing {action:?}"
     );
-    apply_action(state, player, action).unwrap();
+    apply_action_without_hooks(state, player, action).unwrap();
 }
 
 fn equip(state: &mut GameState, name: &str, unit_id: u16) -> u16 {
@@ -88,7 +88,7 @@ fn magic(state: &mut GameState, name: &str, caster_id: u16) {
 }
 
 fn max_x(state: &GameState, caster: u16) -> Option<u16> {
-    expand_actions(state, 0)
+    expand_actions_without_hooks(state, 0)
         .into_iter()
         .filter_map(|action| match action {
             Action::CastMagicWithX { caster_id, x, .. } if caster_id == caster => Some(x),
@@ -245,7 +245,7 @@ fn first_arcane_barrage_can_spend_the_discount_on_x_with_no_mana_available() {
     };
     assert_eq!(max_x(&state, avatar), Some(1));
     assert_eq!(
-        apply_action(&mut state, 0, barrage(2)),
+        apply_action_without_hooks(&mut state, 0, barrage(2)),
         Err("not enough mana")
     );
     assert_eq!(max_x(&state, avatar), Some(1));

@@ -3,7 +3,7 @@ use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::ecs::{observation::observe_for_policy};
 use sorcery_engine::effects::{NoopRegistry, summon_token_at};
 use sorcery_engine::engine::{
-    Action, DeckSpec, apply_action, create_game_in_format,
+    Action, DeckSpec, apply_action_without_hooks, create_game_in_format,
 };
 use sorcery_engine::grid::{Region, bit};
 use sorcery_engine::state::{Artifact, Aura, GameFormat, GameState, Phase, Site};
@@ -71,7 +71,7 @@ fn cast(caster_id: u16, target_unit: u16, target_sq: Option<u8>) -> Action {
 fn assert_refused(state: &mut GameState, action: Action) {
     assert!(!expand_actions_with(state, 0, &NoopRegistry).contains(&action));
     let before = format!("{state:?}");
-    assert!(apply_action(state, 0, action).is_err());
+    assert!(apply_action_without_hooks(state, 0, action).is_err());
     assert_eq!(before, format!("{state:?}"));
 }
 
@@ -98,10 +98,10 @@ fn truesight_crossbow_opens_the_bearers_spell_target_and_respects_ward() {
     let warded_index = state.unit_index(target).unwrap();
     let mut warded = state.clone();
     warded.units[warded_index].ward = true;
-    apply_action(&mut warded, 0, zap).unwrap();
+    apply_action_without_hooks(&mut warded, 0, zap).unwrap();
     assert!(!warded.units[warded_index].ward);
     assert_eq!(warded.units[warded_index].damage, 0);
-    apply_action(&mut state, 0, zap).unwrap();
+    apply_action_without_hooks(&mut state, 0, zap).unwrap();
     assert_eq!(state.units[state.unit_index(target).unwrap()].damage, 1);
     assert_eq!(state.players[0].cemetery.as_slice(), &[card("Zap!")]);
 }
@@ -154,7 +154,7 @@ fn truesight_crossbow_can_target_an_artifact_carried_by_a_stealthed_enemy() {
     assert_refused(&mut state, bury);
     equip(&mut state, "Truesight Crossbow", bearer);
     assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&bury));
-    apply_action(&mut state, 0, bury).unwrap();
+    apply_action_without_hooks(&mut state, 0, bury).unwrap();
     assert_eq!(
         state.units[state.unit_index(hidden_carrier).unwrap()].region,
         Region::Underground

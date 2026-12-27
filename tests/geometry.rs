@@ -349,8 +349,8 @@ fn giant_chooses_a_nearest_legal_placement_when_connected_edges_close() {
         expand_actions_with(&state, 0, &registry),
         [place(5), place(8)]
     );
-    assert!(sorcery_engine::engine::apply_action(&mut state, 1, place(8)).is_err());
-    assert!(sorcery_engine::engine::apply_action(&mut state, 0, place(7)).is_err());
+    assert!(sorcery_engine::engine::apply_action_without_hooks(&mut state, 1, place(8)).is_err());
+    assert!(sorcery_engine::engine::apply_action_without_hooks(&mut state, 0, place(7)).is_err());
     act(&mut state, &registry, place(5));
     assert_eq!(unit(&state, giant).sq, 5);
     assert!(!state.has_pending_response());
@@ -399,7 +399,7 @@ fn giant_moves_its_bow_on_the_same_portion_and_shoots_from_a_chosen_square() {
         expand_actions_with(&state, 0, &registry),
         [6, 7, 11, 12].map(origin)
     );
-    assert!(sorcery_engine::engine::apply_action(&mut state, 0, origin(13)).is_err());
+    assert!(sorcery_engine::engine::apply_action_without_hooks(&mut state, 0, origin(13)).is_err());
     act(&mut state, &registry, origin(12));
     assert!(state.unit_index(victim).is_none());
     assert!(!state.has_pending_response());
@@ -1093,7 +1093,7 @@ fn enchantress(owner: u8) -> (GameState, u16) {
 
 #[test]
 fn enchantress_preserves_the_aura_through_movement_and_next_turn_expiry() {
-    use sorcery_engine::engine::{DeckChoice, apply_action};
+    use sorcery_engine::engine::{DeckChoice, apply_action_without_hooks};
     let registry = StaticScriptRegistry::build();
     let (mut s, id) = enchantress(0);
     s.players[0].hand.push(card("Mountain Giant"));
@@ -1106,8 +1106,8 @@ fn enchantress_preserves_the_aura_through_movement_and_next_turn_expiry() {
     assert!(s.players[0].hand.is_empty());
     assert_eq!(s.units.len(), 2);
     let animate = Action::AnimateAura { aura_id: Some(id) };
-    assert!(apply_action(&mut s, 1, animate).is_err());
-    assert!(apply_action(&mut s, 0, Action::AnimateAura { aura_id: Some(777) }).is_err());
+    assert!(apply_action_without_hooks(&mut s, 1, animate).is_err());
+    assert!(apply_action_without_hooks(&mut s, 0, Action::AnimateAura { aura_id: Some(777) }).is_err());
     let mut declined = s.clone();
     act(
         &mut declined,
@@ -1126,9 +1126,9 @@ fn enchantress_preserves_the_aura_through_movement_and_next_turn_expiry() {
     assert_eq!(s.auras[0].sq_mask, mask);
     s.players[1].atlas.push(card("Valley"));
     s.players[0].atlas.push(card("Pond"));
-    apply_action(&mut s, 0, Action::EndTurn).unwrap();
+    apply_action_without_hooks(&mut s, 0, Action::EndTurn).unwrap();
     assert!(s.unit_index(id).is_some());
-    apply_action(
+    apply_action_without_hooks(
         &mut s,
         1,
         Action::DrawChoice {
@@ -1136,7 +1136,7 @@ fn enchantress_preserves_the_aura_through_movement_and_next_turn_expiry() {
         },
     )
     .unwrap();
-    apply_action(&mut s, 1, Action::EndTurn).unwrap();
+    apply_action_without_hooks(&mut s, 1, Action::EndTurn).unwrap();
     assert!(s.unit_index(id).is_none());
     assert_eq!(s.auras[0].animation, None);
     assert_eq!(s.auras[0].sq_mask, mask);
@@ -1170,7 +1170,7 @@ fn simulacrum_copies_an_animated_enemy_aura_around_the_declared_location() {
         expand_actions_with(&s, 0, &registry),
         [0, 1, 5, 6].map(place)
     );
-    assert!(sorcery_engine::engine::apply_action(&mut s, 0, place(7)).is_err());
+    assert!(sorcery_engine::engine::apply_action_without_hooks(&mut s, 0, place(7)).is_err());
     act(&mut s, &registry, place(1));
     assert_eq!(s.units.len(), 3);
     let copy = s.auras[1];

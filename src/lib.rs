@@ -5,10 +5,7 @@
 //! Use [session::GameConfig::deal] for trusted local play and [simulation]
 //! for policy experiments with full information.
 //!
-//! [cards] resolves names. [engine] and [actions] provide low-level execution
-//! and enumeration. Pair their registry arguments consistently. The short
-//! free function aliases omit hooks. [state::GameState::actions] and
-//! [state::GameState::apply] share the built-in registry.
+//! Low-level play requires an explicit registry or an explicit choice to omit hooks.
 //!
 //! [ecs] exposes privileged storage, queries and replay machinery.
 //! Generated tables and numeric card IDs depend on the exact build.
@@ -106,7 +103,7 @@ impl state::GameState {
 #[cfg(test)]
 mod tests {
     use super::cards::{Keywords, card_by_name};
-    use super::engine::{Action, DeckSpec, apply_action, create_game};
+    use super::engine::{Action, DeckSpec, apply_action_without_hooks, create_game};
     use super::grid::{Loc, Region, TerrainMasks, bit, reachable_masks, sq_of};
     use std::time::Instant;
 
@@ -150,16 +147,16 @@ mod tests {
             spellbook: vec![minion; 60],
         };
         let mut g = create_game([deck.clone(), deck], 42);
-        apply_action(&mut g, 0, Action::KeepHand).unwrap();
-        apply_action(&mut g, 1, Action::KeepHand).unwrap();
+        apply_action_without_hooks(&mut g, 0, Action::KeepHand).unwrap();
+        apply_action_without_hooks(&mut g, 1, Action::KeepHand).unwrap();
 
         let p = g.active_player;
         let site_idx = g.players[p as usize].hand.iter().position(|c| *c == site).unwrap() as u8;
         let sq = g.avatar_of(p).unwrap().sq;
-        apply_action(&mut g, p, Action::AvatarPlaySite { hand_idx: site_idx, sq }).unwrap();
+        apply_action_without_hooks(&mut g, p, Action::AvatarPlaySite { hand_idx: site_idx, sq }).unwrap();
         assert_eq!(g.available_mana(p), 1);
 
-        let legal = super::actions::expand_actions(&g, p);
+        let legal = super::actions::expand_actions_without_hooks(&g, p);
         assert!(legal.contains(&Action::EndTurn));
 
         // Micro-benchmark: 10,000 GameState clones + terrain bitboard + BFS

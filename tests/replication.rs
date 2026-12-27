@@ -1,5 +1,5 @@
 use sorcery_engine::engine::Placement;
-use sorcery_engine::actions::expand_actions;
+use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::ecs::{
     observation::observe_for_policy,
@@ -7,7 +7,7 @@ use sorcery_engine::ecs::{
 };
 use sorcery_engine::effects::NoopRegistry;
 use sorcery_engine::engine::{
-    Action, DeckSpec, apply_action, create_game_in_format,
+    Action, DeckSpec, apply_action_without_hooks, create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site};
@@ -49,8 +49,8 @@ fn cast_magic(state: &mut GameState, name: &str, target_sq: Option<u8>) {
         target_sq,
         target_unit: None,
     };
-    assert!(expand_actions(state, 0).contains(&action));
-    apply_action(state, 0, action).unwrap();
+    assert!(expand_actions_without_hooks(state, 0).contains(&action));
+    apply_action_without_hooks(state, 0, action).unwrap();
 }
 
 fn equip(state: &mut GameState, name: &str) -> u16 {
@@ -58,8 +58,8 @@ fn equip(state: &mut GameState, name: &str) -> u16 {
     let hand_idx = state.players[0].hand.len().try_into().unwrap();
     state.players[0].hand.push(card(name));
     let action = Action::CastCarriedArtifact { hand_idx, unit_id };
-    assert!(expand_actions(state, 0).contains(&action));
-    apply_action(state, 0, action).unwrap();
+    assert!(expand_actions_without_hooks(state, 0).contains(&action));
+    apply_action_without_hooks(state, 0, action).unwrap();
     state.artifacts.last().unwrap().id
 }
 
@@ -78,7 +78,7 @@ fn replication_chooses_a_carried_source_and_conjures_on_an_enemy_site() {
     let mut state = realm();
     let whip = equip(&mut state, "Bull Whip");
     state.players[0].hand.push(card("Torshammar Trinket"));
-    apply_action(
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::CastArtifact {
@@ -92,7 +92,7 @@ fn replication_chooses_a_carried_source_and_conjures_on_an_enemy_site() {
 
     cast_magic(&mut state, "Replication", None);
     assert!(!state.players[0].cemetery.contains(&card("Replication")));
-    let offers = expand_actions(&state, 0);
+    let offers = expand_actions_without_hooks(&state, 0);
     let chosen = choice(whip, 13, Region::Surface);
     assert!(offers.contains(&chosen));
     assert!(offers.contains(&choice(whip, 13, Region::Underwater)));
@@ -100,15 +100,15 @@ fn replication_chooses_a_carried_source_and_conjures_on_an_enemy_site() {
     assert!(offers.contains(&choice(whip, 14, Region::Void)));
     assert!(!offers.contains(&choice(loose, 12, Region::Surface)));
     assert!(!offers.contains(&choice(whip, 14, Region::Surface)));
-    assert!(expand_actions(&state, 1).is_empty());
-    assert!(apply_action(&mut state, 1, chosen).is_err());
-    assert!(apply_action(&mut state, 0, choice(loose, 12, Region::Surface)).is_err());
-    assert!(apply_action(&mut state, 0, choice(whip, 14, Region::Surface)).is_err());
-    assert_eq!(expand_actions(&state, 0), offers);
+    assert!(expand_actions_without_hooks(&state, 1).is_empty());
+    assert!(apply_action_without_hooks(&mut state, 1, chosen).is_err());
+    assert!(apply_action_without_hooks(&mut state, 0, choice(loose, 12, Region::Surface)).is_err());
+    assert!(apply_action_without_hooks(&mut state, 0, choice(whip, 14, Region::Surface)).is_err());
+    assert_eq!(expand_actions_without_hooks(&state, 0), offers);
 
     let mut cloned = state.clone();
     for current in [&mut state, &mut cloned] {
-        apply_action(current, 0, chosen).unwrap();
+        apply_action_without_hooks(current, 0, chosen).unwrap();
         let copies =
             observe_for_policy(current, 1u8.try_into().unwrap(), &NoopRegistry).artifacts;
         let original = copies.iter().find(|row| row.id == whip).unwrap();
@@ -124,7 +124,7 @@ fn replication_chooses_a_carried_source_and_conjures_on_an_enemy_site() {
         );
         assert!(original.carried_by.is_some());
         assert!(copy.carried_by.is_none());
-        assert!(apply_action(current, 0, chosen).is_err());
+        assert!(apply_action_without_hooks(current, 0, chosen).is_err());
         cast_magic(current, "Dispel", Some(13));
         assert!(current.artifacts.iter().any(|row| row.id == whip));
         assert!(current.artifacts.iter().all(|row| row.id != copy.id));
@@ -144,9 +144,9 @@ fn copied_trinket_uses_printed_power_but_cannot_create_a_card_in_hand() {
     let unit_id = state.players[0].avatar_unit_id;
     let prior = state.unit_defence(state.avatar_of(0).unwrap());
     cast_magic(&mut state, "Replication", None);
-    apply_action(&mut state, 0, choice(original, 12, Region::Surface)).unwrap();
+    apply_action_without_hooks(&mut state, 0, choice(original, 12, Region::Surface)).unwrap();
     let artifact_id = state.artifacts.last().unwrap().id;
-    apply_action(
+    apply_action_without_hooks(
         &mut state,
         0,
         Action::PickUp {
@@ -157,7 +157,7 @@ fn copied_trinket_uses_printed_power_but_cannot_create_a_card_in_hand() {
     .unwrap();
     assert_eq!(state.unit_defence(state.avatar_of(0).unwrap()), prior + 1);
 
-    apply_action(&mut state, 0, Action::EndTurn).unwrap();
+    apply_action_without_hooks(&mut state, 0, Action::EndTurn).unwrap();
     assert!(state.artifacts.is_empty());
     assert_eq!(state.players[0].hand, [card("Torshammar Trinket")]);
     assert_eq!(state.players[0].cemetery.as_slice(), &[card("Replication")]);

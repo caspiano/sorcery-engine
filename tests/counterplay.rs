@@ -2,7 +2,7 @@ use sorcery_engine::engine::Placement;
 use sorcery_engine::engine::SiteSelection;
 use sorcery_engine::engine::Activation;
 use sorcery_engine::engine::{CastSource, CastTarget, MovementTarget};
-use sorcery_engine::actions::{expand_actions, expand_actions_with};
+use sorcery_engine::actions::{expand_actions_without_hooks, expand_actions_with};
 use sorcery_engine::cards::card_by_name;
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_in_format, create_game_with_first, PullApartSource, SiteTarget};
@@ -34,7 +34,7 @@ fn realm_with_driver(spell: &str) -> GameState {
 }
 
 fn cast_actions(state: &GameState) -> Vec<Action> {
-    expand_actions(state, 0)
+    expand_actions_without_hooks(state, 0)
         .into_iter()
         .filter(|action| matches!(action, Action::CastMagic { .. }))
         .collect()
@@ -281,10 +281,10 @@ fn persecutor_can_brand_a_warded_enemy_for_begone_once_per_turn() {
         ability: Activation::Printed { slot: 0, target_sq: None, target_unit: Some(enemy) },
     };
     assert!(cast_actions(&state).is_empty());
-    assert!(expand_actions(&state, 0).contains(&brand));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&brand));
     apply(&mut state, brand).unwrap();
     assert!(state.units[ei].ward);
-    assert!(!expand_actions(&state, 0).contains(&brand));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&brand));
     assert!(apply(&mut state, brand).is_err());
     let action = cast_actions(&state)[0];
     apply(&mut state, action).unwrap();
@@ -305,7 +305,7 @@ fn persecutor_steps_toward_the_closest_evil_by_a_legal_route() {
         source_id: caster,
         ability: Activation::Printed { slot: 0, target_sq: Some(sq), target_unit: None },
     };
-    assert!(expand_actions(&state, 0).contains(&step(1)));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&step(1)));
     assert!(apply(&mut state, step(7)).is_err());
     apply(&mut state, step(1)).unwrap();
     assert_eq!(state.avatar_of(0).unwrap().sq, 1);
@@ -324,7 +324,7 @@ fn smite_allows_a_non_spellcaster_ally_to_strike_an_adjacent_enemy() {
         target_sq: None,
         target_unit: Some(enemy),
     };
-    assert!(expand_actions(&state, 0).contains(&action));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&action));
     apply(&mut state, action).unwrap();
     let remaining = state.unit_index(enemy).map(|i| state.units[i].damage);
     assert!(remaining.is_none() || remaining == Some(power));
@@ -959,7 +959,7 @@ fn carried_curiosa(state: &mut GameState, owner: u8) -> Action {
 }
 
 fn access_boundary(state: &GameState) -> String {
-    let offers = [0, 1].map(|player| expand_actions(state, player));
+    let offers = [0, 1].map(|player| expand_actions_without_hooks(state, player));
     let boundary = format!("{} {offers:?}", state.action_player());
     #[cfg(feature = "ecs-replay")]
     let boundary = format!("{boundary} {}", sorcery_engine::ecs::snapshot::capture_death_parity(state));
@@ -1186,7 +1186,7 @@ fn release_the_hounds_can_pay_one_bureau_toll_for_both_summons() {
     let cast = cast_actions(&state)[0];
     let mana = state.available_mana(0);
     apply(&mut state, cast).unwrap();
-    assert!(expand_actions(&state, 0).contains(&Action::ChoosePayment { pay: true }));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&Action::ChoosePayment { pay: true }));
     assert!(state.units.iter().all(|unit| unit.card != hellhounds));
     let mut decline = state.clone();
     apply(&mut decline, Action::ChoosePayment { pay: false }).unwrap();
@@ -1215,7 +1215,7 @@ fn release_the_hounds_fires_bottomless_pit_on_summon() {
     let cast = cast_actions(&state)[0];
     apply(&mut state, cast).unwrap();
     assert!(state.players[0].collection.is_empty());
-    let offered = expand_actions(&state, 0);
+    let offered = expand_actions_without_hooks(&state, 0);
     assert_eq!(offered.len(), 2);
     assert!(offered.iter().all(|choice| matches!(choice,
         Action::OrderSummonSite { sq: 3, granted: false, .. }
@@ -1274,7 +1274,7 @@ fn gnome_hollows_blocks_an_ordinary_cast_from_summoning_a_three_power_minion() {
         sq: 3,
         region: Region::Surface,
     };
-    assert!(!expand_actions(&state, 0).contains(&cast));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&cast));
     assert!(apply(&mut state, cast).is_err());
     assert_eq!(state.players[0].hand.len(), 1);
 }
@@ -1300,7 +1300,7 @@ fn molten_maar_offers_an_optional_paid_cast_after_its_genesis() {
     let caster_id = state.avatar_of(0).unwrap().id;
     let cast = Action::CastSpell { source: CastSource::Collection(hounds), caster_id, target: CastTarget::minion(Loc { sq: 3, region: Region::Surface }) };
     let mana = state.available_mana(0);
-    assert!(expand_actions(&state, 0).contains(&cast));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&cast));
     assert!(apply(&mut state, Action::EndTurn).is_err());
     let mut declined = state.clone();
     apply(&mut declined, Action::DeclineCollectionCast).unwrap();
@@ -1347,7 +1347,7 @@ fn maddening_bells_filter_collection_casts_by_the_chosen_spellcaster() {
     let wizard = minion(&mut state, "Apprentice Wizard", 0, 17);
     apply(&mut state, play).unwrap();
     assert_eq!(state.available_mana(0), 3);
-    let choices = expand_actions(&state, 0);
+    let choices = expand_actions_without_hooks(&state, 0);
     assert!(choices.contains(&cast(wizard)));
     assert!(!choices.contains(&cast(avatar)));
     assert!(apply(&mut state, cast(avatar)).is_err());
@@ -1402,7 +1402,7 @@ fn troubled_town_offers_collection_casts_when_a_townsfolk_is_affordable() {
     state.players[0].collection.extend([serava, hounds]);
     let caster_id = state.avatar_of(0).unwrap().id;
     assert_eq!(
-        expand_actions(&state, 0),
+        expand_actions_without_hooks(&state, 0),
         [
             Action::CastSpell { source: CastSource::Collection(eltham), caster_id, target: CastTarget::minion(Loc { sq: 3, region: Region::Surface }) },
             Action::DeclineCollectionCast
@@ -1532,9 +1532,9 @@ fn elder_ruins_realm() -> GameState {
 fn elder_ruins_offers_the_sacrifice_as_a_site_ability() {
     let mut state = elder_ruins_realm();
     minion(&mut state, "Hellhounds", 0, 3);
-    let with_ruins = expand_actions(&state, 0).len();
+    let with_ruins = expand_actions_without_hooks(&state, 0).len();
     state.sites[3] = Some(Site::played(card_by_name("Pond").unwrap(), 0, 3));
-    assert!(with_ruins > expand_actions(&state, 0).len());
+    assert!(with_ruins > expand_actions_without_hooks(&state, 0).len());
 }
 
 #[test]
@@ -1553,14 +1553,14 @@ fn elder_ruins_sacrifices_through_ward_and_delays_the_offerings_cemetery_move() 
     let activate = Action::ActivateSite { sq: 3, target: SiteTarget::Offering(offering_id) };
     let cast = Action::CastSpell { source: CastSource::Collection(shoggoth), caster_id: avatar_id, target: CastTarget::minion(Loc { sq: 3, region: Region::Underwater }) };
     let mana = state.available_mana(0);
-    assert!(expand_actions(&state, 0).contains(&activate));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&activate));
     apply(&mut state, activate).unwrap();
 
     assert!(state.unit_index(offering_id).is_none());
     assert_eq!(state.avatar_of(0).unwrap().life, 13);
     assert!(!state.players[1].cemetery.contains(&pigs));
     assert_eq!(state.available_mana(0), mana);
-    assert_eq!(expand_actions(&state, 0), [cast]);
+    assert_eq!(expand_actions_without_hooks(&state, 0), [cast]);
     assert!(apply(&mut state, Action::DeclineCollectionCast).is_err());
 
     apply(&mut state, cast).unwrap();
@@ -1729,7 +1729,7 @@ fn elder_ruins_rejects_enemy_minions_avatars_and_minions_at_other_sites() {
     state.units[avatar_slot].sq = 3;
     for offering_id in [enemy, elsewhere, avatar] {
         let action = Action::ActivateSite { sq: 3, target: SiteTarget::Offering(offering_id) };
-        assert!(!expand_actions(&state, 0).contains(&action));
+        assert!(!expand_actions_without_hooks(&state, 0).contains(&action));
         assert!(apply(&mut state, action).is_err());
         assert!(state.unit_index(offering_id).is_some());
     }
@@ -2024,7 +2024,7 @@ fn pathfinder_resolves_molten_maars_genesis_before_moving() {
         source_id: avatar_id,
         ability: Activation::Printed { slot: 0, target_sq: Some(3), target_unit: None },
     };
-    assert!(expand_actions(&state, 0).contains(&Action::AvatarPlayAtlasSite { sq: 3 }));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&Action::AvatarPlayAtlasSite { sq: 3 }));
     apply(&mut state, play).unwrap();
     assert!(state.has_pending_response());
     assert_eq!(state.avatar_of(0).unwrap().sq, 2);
@@ -2061,7 +2061,7 @@ fn geomancer_reclaim_triggers_site_genesis() {
         source_id: avatar_id,
         ability: Activation::Printed { slot: 0, target_sq: Some(3), target_unit: None },
     };
-    assert!(expand_actions(&state, 0).contains(&Action::AvatarPlayAtlasSite { sq: 3 }));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&Action::AvatarPlayAtlasSite { sq: 3 }));
     apply(&mut state, play).unwrap();
     assert!(state.has_pending_response());
     assert_eq!(state.avatar_of(0).unwrap().sq, 2);
@@ -2091,7 +2091,7 @@ fn geomancer_chooses_an_adjacent_void_after_an_earth_sites_genesis() {
     )
     .unwrap();
     assert_eq!(
-        expand_actions(&state, 0),
+        expand_actions_without_hooks(&state, 0),
         [
             Action::ChooseSquare { sq: Some(1) },
             Action::ChooseSquare { sq: Some(7) },
@@ -2120,7 +2120,7 @@ fn pathfinder_opens_under_the_avatar_and_replaces_adjacent_rubble_even_when_immo
     state.turn = 1;
     state.phase = Phase::Start;
     let first = Action::AvatarPlayAtlasSite { sq: 2 };
-    assert_eq!(expand_actions(&state, 0), [first]);
+    assert_eq!(expand_actions_without_hooks(&state, 0), [first]);
     apply(&mut state, first).unwrap();
     assert_eq!(state.sites[2].unwrap().card, valley);
     assert_eq!(state.avatar_of(0).unwrap().sq, 2);
@@ -2175,7 +2175,7 @@ fn surrounded_pathfinder_reveals_the_top_site_without_removing_it() {
     assert!(apply(&mut state, wrong).is_err());
     assert_eq!(state.players[0].atlas.as_slice(), &[top, top]);
     assert!(!state.units[avatar].tapped);
-    assert!(expand_actions(&state, 0).contains(&action));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&action));
     let mut trace = Vec::new();
     apply_action_with::<true, _>(
         &mut state,
@@ -2206,7 +2206,7 @@ fn surrounded_pathfinder_reveals_the_top_site_without_removing_it() {
 fn mirage_replaces_a_site_owned_and_controlled_by_the_player() {
     let mut state = realm("Mirage");
     let play = Action::AvatarPlaySite { hand_idx: 0, sq: 3 };
-    assert!(expand_actions(&state, 0).contains(&play));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&play));
     apply(&mut state, play).unwrap();
     assert_eq!(
         state.sites[3].unwrap().card,
@@ -2222,7 +2222,7 @@ fn pathfinder_can_play_mirage_to_an_adjacent_site_it_owns_and_controls() {
     state.units[avatar].card = card_by_name("Pathfinder").unwrap();
     state.players[0].atlas.push(card_by_name("Mirage").unwrap());
     let play = Action::AvatarPlayAtlasSite { sq: 3 };
-    assert!(expand_actions(&state, 0).contains(&play));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&play));
     apply(&mut state, play).unwrap();
     assert_eq!(state.avatar_of(0).unwrap().sq, 3);
     assert_eq!(
@@ -2238,9 +2238,9 @@ fn rift_valley_adds_placement_choices_for_an_occupied_line() {
     for sq in [2, 6, 7] {
         state.sites[sq as usize] = Some(Site::played(card_by_name("Valley").unwrap(), 0, sq));
     }
-    let rift_actions = expand_actions(&state, 0).len();
+    let rift_actions = expand_actions_without_hooks(&state, 0).len();
     state.players[0].hand[0] = card_by_name("Valley").unwrap();
-    assert!(rift_actions > expand_actions(&state, 0).len());
+    assert!(rift_actions > expand_actions_without_hooks(&state, 0).len());
 }
 
 #[test]
@@ -2250,7 +2250,7 @@ fn mirage_requires_both_ownership_and_control() {
     state.sites[4].as_mut().unwrap().controller = 1;
     for sq in [3, 4] {
         let play = Action::AvatarPlaySite { hand_idx: 0, sq };
-        assert!(!expand_actions(&state, 0).contains(&play));
+        assert!(!expand_actions_without_hooks(&state, 0).contains(&play));
         assert!(apply(&mut state, play).is_err());
     }
     assert_eq!(state.players[0].hand, [card_by_name("Mirage").unwrap()]);
@@ -2294,7 +2294,7 @@ fn rift_valley_shifts_the_entire_run_with_its_occupants_and_cargo() {
         sq: 6,
         direction: RiftDirection::East,
     };
-    assert!(expand_actions(&state, 0).contains(&play));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&play));
     let registry = StaticScriptRegistry::build();
     let mut trace = Vec::new();
     apply_action_with::<true, _>(&mut state, 0, play, &registry, &mut trace).unwrap();
@@ -2348,7 +2348,7 @@ fn pathfinder_can_open_a_rift_when_every_adjacent_square_is_occupied() {
         sq: 3,
         direction: RiftDirection::East,
     };
-    let actions = expand_actions(&state, 0);
+    let actions = expand_actions_without_hooks(&state, 0);
     assert!(actions.contains(&play));
     assert!(!actions.contains(&Action::activate(state.avatar_of(0).unwrap().id, Activation::RevealAtlas)));
     apply(&mut state, play).unwrap();
@@ -2383,7 +2383,7 @@ fn rift_valley_rejects_a_shift_that_moves_bedrock_or_strands_edge_of_the_world()
         sq: 2,
         direction: RiftDirection::West,
     };
-    assert!(!expand_actions(&state, 0).contains(&stranding));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&stranding));
     assert!(apply(&mut state, stranding).is_err());
     assert!(state.sites[1].is_none());
 
@@ -2393,7 +2393,7 @@ fn rift_valley_rejects_a_shift_that_moves_bedrock_or_strands_edge_of_the_world()
         sq: 3,
         direction: RiftDirection::East,
     };
-    assert!(!expand_actions(&state, 0).contains(&bedrock));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&bedrock));
     assert!(apply(&mut state, bedrock).is_err());
     assert_eq!(
         state.players[0].hand,
@@ -2407,7 +2407,7 @@ fn mirror_realm_requires_a_copy_choice_when_a_nearby_site_is_available() {
     let mut state = realm("Mirror Realm");
     state.sites[3] = None;
     let blank = Action::AvatarPlaySite { hand_idx: 0, sq: 3 };
-    assert!(!expand_actions(&state, 0).contains(&blank));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&blank));
     assert!(apply(&mut state, blank).is_err());
     assert!(state.sites[3].is_none());
     assert!(!state.avatar_of(0).unwrap().tapped);
@@ -2434,7 +2434,7 @@ fn mirror_realm_copies_before_genesis_and_returns_as_mirror_realm() {
     let action = Action::PlaySiteCopy {
         hand_idx: Some(0), sq: 3, source_sq: 4,
     };
-    assert!(expand_actions(&state, 0).contains(&action));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&action));
     let mut trace = Vec::new();
     apply_action_with::<true, _>(&mut state, 0, action, &StaticScriptRegistry::build(), &mut trace).unwrap();
     let entered = state.sites[3].unwrap();
@@ -2484,7 +2484,7 @@ fn mirror_realm_can_copy_rubble_without_mana_and_is_banished_when_replaced() {
     let copy = Action::PlaySiteCopy {
         hand_idx: Some(0), sq: 3, source_sq: 4,
     };
-    assert!(expand_actions(&state, 0).contains(&copy));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&copy));
     apply(&mut state, copy).unwrap();
     assert_eq!(state.source_mana(0), before);
     assert_eq!(state.sites[3].unwrap().card, rubble);
@@ -2494,7 +2494,7 @@ fn mirror_realm_can_copy_rubble_without_mana_and_is_banished_when_replaced() {
     state.units[avatar].tapped = false;
     state.players[0].hand.push(card_by_name("Valley").unwrap());
     let replace = Action::AvatarPlaySite { hand_idx: 0, sq: 3 };
-    assert!(expand_actions(&state, 0).contains(&replace));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&replace));
     apply(&mut state, replace).unwrap();
     assert_eq!(state.players[0].banished.as_slice(), &[mirror]);
 }
@@ -2516,7 +2516,7 @@ fn pathfinder_can_copy_rift_valley_via_a_shift_and_follows_after_the_copy_enters
         source: PullApartSource::Site { hand_idx: None, copy_from: Some(3) },
         sq: 3, direction: RiftDirection::East,
     };
-    let actions = expand_actions(&state, 0);
+    let actions = expand_actions_without_hooks(&state, 0);
     assert!(actions.contains(&copy));
     assert!(!actions.contains(&Action::activate(state.avatar_of(0).unwrap().id, Activation::RevealAtlas)));
     apply(&mut state, copy).unwrap();
@@ -2539,7 +2539,7 @@ fn rift_copy_checks_nearby_after_the_sites_shift_and_can_fizzle_on_an_empty_open
         source: PullApartSource::Site { hand_idx: Some(0), copy_from: Some(2) },
         sq: 1, direction: RiftDirection::East,
     };
-    assert!(!expand_actions(&state, 0).contains(&too_far));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&too_far));
     assert!(apply(&mut state, too_far).is_err());
     assert_eq!(state.players[0].hand.as_slice(), &[mirror]);
     assert_eq!(state.sites[2].unwrap().card, rift);
@@ -2548,7 +2548,7 @@ fn rift_copy_checks_nearby_after_the_sites_shift_and_can_fizzle_on_an_empty_open
     state.phase = Phase::Start;
     state.sites.fill(None);
     let blank = Action::AvatarPlaySite { hand_idx: 0, sq: 2 };
-    assert_eq!(expand_actions(&state, 0), [blank]);
+    assert_eq!(expand_actions_without_hooks(&state, 0), [blank]);
     apply(&mut state, blank).unwrap();
     assert_eq!(state.sites[2].unwrap().card, mirror);
 }
@@ -2564,7 +2564,7 @@ fn mirror_realm_can_use_a_copied_cornerstones_extra_placement() {
     let copy = Action::PlaySiteCopy {
         hand_idx: Some(0), sq: 0, source_sq: 6,
     };
-    assert!(expand_actions(&state, 0).contains(&copy));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&copy));
     apply(&mut state, copy).unwrap();
     assert_eq!(state.sites[0].unwrap().card, cornerstone);
 }
@@ -2659,7 +2659,7 @@ fn rift_valley_charges_life_for_sites_near_vindictive_nation_before_the_shift() 
     state.sites[2] = Some(Site::played(card_by_name("Valley").unwrap(), 1, 2));
     state.sites[3] = None;
     let shift = Action::PullApart { source: PullApartSource::Site { hand_idx: Some(0), copy_from: None }, sq: 1, direction: RiftDirection::East };
-    assert!(expand_actions(&state, 0).contains(&shift));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&shift));
     let life = state.avatar_of(0).unwrap().life;
     apply(&mut state, shift).unwrap();
     assert_eq!(state.avatar_of(0).unwrap().life, life - 3);
@@ -2727,7 +2727,7 @@ fn atlantean_fate_modifies_each_eligible_site_once_and_submerges_on_ordinary_wat
     let before = state.thresholds_of(1);
 
     let cast = Action::CastAura { hand_idx: 0, anchor_sq: 2 };
-    assert!(expand_actions(&state, 0).contains(&cast));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&cast));
     apply(&mut state, cast).unwrap();
 
     assert_eq!(state.avatar_of(0).unwrap().life, life - 2);
@@ -2758,7 +2758,7 @@ fn atlantean_fate_covers_later_sites_and_removal_restores_the_printed_land() {
     let dispel = Action::CastMagic {
         hand_idx: 0, caster_id: state.players[0].avatar_unit_id, target_sq: Some(2), target_unit: None,
     };
-    assert!(expand_actions(&state, 0).contains(&dispel));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&dispel));
     apply(&mut state, dispel).unwrap();
     assert!(state.auras.is_empty());
     assert!(state.players[0].cemetery.contains(&card_by_name("Atlantean Fate").unwrap()));
@@ -2780,7 +2780,7 @@ fn newer_floodplain_overrides_drought_once_this_turn_then_the_site_drains() {
     assert_eq!(state.terrain_masks().water & (1 << 3), 0);
     assert_eq!(state.thresholds_of(0).water, 0);
     let flood = Action::ActivateSite { sq: 2, target: SiteTarget::Site(3) };
-    assert!(expand_actions(&state, 0).contains(&flood));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&flood));
     apply(&mut state, flood).unwrap();
     assert_ne!(state.terrain_masks().water & (1 << 3), 0);
     assert_eq!(state.thresholds_of(0).water, 1);
@@ -2801,7 +2801,7 @@ fn wrath_of_the_sea_floods_one_ring_and_submerges_on_old_and_new_water() {
     let cast = Action::CastMagic {
         hand_idx: 0, caster_id: state.players[0].avatar_unit_id, target_sq: None, target_unit: None,
     };
-    assert!(expand_actions(&state, 0).contains(&cast));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&cast));
     apply(&mut state, cast).unwrap();
     for id in [old_water, new_water] {
         assert_eq!(state.units[state.unit_index(id).unwrap()].region, Region::Underwater);
@@ -2828,7 +2828,7 @@ fn rift_valley_can_shift_sites_into_an_atlantean_fate_footprint() {
     let shift = Action::PullApart {
         source: PullApartSource::Site { hand_idx: Some(0), copy_from: None }, sq: 3, direction: RiftDirection::East,
     };
-    assert!(expand_actions(&state, 0).contains(&shift));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&shift));
     apply(&mut state, shift).unwrap();
     assert_eq!(state.sites[3].unwrap().card, rift);
     assert!(state.site_is_silenced(3));
@@ -2877,9 +2877,9 @@ fn dispel_targets_locations_in_range_and_leaves_artifacts_in_other_regions() {
     let cast_at = |sq| Action::CastMagic {
         hand_idx: 0, caster_id, target_sq: Some(sq), target_unit: None,
     };
-    assert!(!expand_actions(&state, 0).contains(&cast_at(14)));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&cast_at(14)));
     assert!(apply(&mut state, cast_at(14)).is_err());
-    assert!(expand_actions(&state, 0).contains(&cast_at(3)));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&cast_at(3)));
     apply(&mut state, cast_at(3)).unwrap();
     assert_eq!(state.artifacts.len(), 1);
     assert_eq!(state.artifacts[0].region, Region::Underwater);
@@ -2932,7 +2932,7 @@ fn dispel_batch_roundtrip(spell: &str) -> String {
         seat.cemetery.extend(std::iter::repeat_n(card("Zap!"), 64));
     }
 
-    assert!(expand_actions(&state, 0).contains(&cast));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&cast));
     #[cfg(feature = "ecs-replay")]
     {
         let attempt = sorcery_engine::ecs::snapshot::attempt(
@@ -3056,7 +3056,7 @@ fn the_flood_starts_a_spell_controller_choice_and_floods_later_sites() {
     cast_the_flood(&mut state);
     assert!(state.has_pending_response());
     assert_eq!(state.action_player(), 0);
-    assert!(expand_actions(&state, 1).is_empty());
+    assert!(expand_actions_without_hooks(&state, 1).is_empty());
     assert_eq!(state.terrain_masks().water & 1 << 2, 1 << 2);
     assert_eq!(state.terrain_masks().void & 1 << 7, 1 << 7);
 }
@@ -3090,16 +3090,16 @@ fn the_flood_rejects_overlapping_types_and_submerges_untyped_minions_and_artifac
     cast_the_flood(&mut state);
     let spare_bonekite = Action::ChooseUnit { unit_id: bonekite };
     let spare_wyvern = Action::ChooseUnit { unit_id: wyvern };
-    assert!(expand_actions(&state, 0).contains(&spare_bonekite));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&spare_bonekite));
     let registry = StaticScriptRegistry::build();
     let viewer = 0u8.try_into().unwrap();
     let policy = sorcery_engine::ecs::observation::observe_for_policy(&state, viewer, &registry);
     assert_eq!(policy.choice_purpose, Some(sorcery_engine::engine::ChoicePurpose::SpareFromSubmersion));
-    assert_eq!(policy.visible_choices, expand_actions(&state, 0));
+    assert_eq!(policy.visible_choices, expand_actions_without_hooks(&state, 0));
     let recorded = sorcery_engine::ecs::observation::observe(&state, viewer, &registry);
     assert!(recorded.visible_choices.is_empty());
     assert_eq!(recorded.choice_purpose, None);
-    assert!(!expand_actions(&state, 0).contains(&Action::ChooseUnit { unit_id: untyped }));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&Action::ChooseUnit { unit_id: untyped }));
     assert!(apply_action_with::<false, _>(&mut state, 1, spare_bonekite, &StaticScriptRegistry::build(), &mut Vec::new()).is_err());
     assert!(apply(&mut state, Action::EndTurn).is_err());
     apply(&mut state, spare_bonekite).unwrap();
@@ -3239,7 +3239,7 @@ fn waveshaper_moves_its_standing_wave_without_removing_other_floods() {
     state.units[avatar].tapped = false;
     let mut has_another_flood = state.clone();
     has_another_flood.flood_site(3, 0);
-    assert!(expand_actions(&state, 0).contains(&second));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&second));
     apply(&mut state, second).unwrap();
     assert_eq!(state.terrain_masks().water & ((1 << 3) | (1 << 9)), 1 << 9);
     apply(&mut has_another_flood, second).unwrap();
@@ -3295,12 +3295,12 @@ fn avatar_of_water_can_flood_existing_water_and_teleport_to_a_distant_shore() {
     let (mut state, avatar_id) = water_avatar_realm("Avatar of Water");
     state.sites[3] = Some(Site::played(card_by_name("Pond").unwrap(), 1, 3));
     state.sites[4] = Some(Site::played(card_by_name("Briar Patch").unwrap(), 1, 4));
-    assert!(expand_actions(&state, 0).contains(&avatar_wave(avatar_id, 3)));
-    assert!(!expand_actions(&state, 0).contains(&avatar_wave(avatar_id, 9)));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&avatar_wave(avatar_id, 3)));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&avatar_wave(avatar_id, 9)));
 
     let life = state.avatar_of(0).unwrap().life;
     let action = Action::FloodAndTeleport { sq: 4 };
-    assert!(expand_actions(&state, 0).contains(&action));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&action));
     let mut trace = Vec::new();
     apply_action_with::<true, _>(&mut state, 0, action, &StaticScriptRegistry::build(), &mut trace).unwrap();
 
@@ -3380,7 +3380,7 @@ fn wave_of_eviction_carries_a_submerged_enemy_into_sites_as_they_flood() {
     let other_enemy = minion(&mut state, "Field Laborers", 1, 1);
     let ally = minion(&mut state, "Field Laborers", 0, 1);
     let action = evict(&state, 0, CardinalDirection::East);
-    assert!(expand_actions(&state, 0).contains(&action));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&action));
     let mut trace = Vec::new();
     apply_action_with::<true, _>(&mut state, 0, action, &StaticScriptRegistry::build(), &mut trace).unwrap();
 
@@ -3595,7 +3595,7 @@ fn windblast_with_cargo() -> String {
         caster_id: state.players[0].avatar_unit_id,
         target: CastTarget::Movement(MovementTarget::Direction(CardinalDirection::East)),
     };
-    assert!(expand_actions(&state, 0).contains(&cast));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&cast));
     let mut trace = Vec::new();
     apply_action_with::<true, _>(&mut state, 0, cast, &ObserveBatch, &mut trace).unwrap();
     assert!(trace.iter().any(|hit| hit.hook_kind == sorcery_engine::effects::HookKind::SiteMovement));
@@ -3662,7 +3662,7 @@ fn whirlwind_rotation() -> Vec<String> {
             caster_id: game.players[0].avatar_unit_id,
             target: CastTarget::Movement(MovementTarget::Rotation { anchor: 1, clockwise }),
         };
-        assert!(expand_actions(&game, 0).contains(&cast));
+        assert!(expand_actions_without_hooks(&game, 0).contains(&cast));
         apply(&mut game, cast).unwrap();
         assert_eq!(occupants.map(|id| game.units[game.unit_index(id).unwrap()].sq), squares);
         assert_eq!(game.artifacts[0].sq, artifact_sq);
@@ -3697,7 +3697,7 @@ fn magellan_globe_connects_the_edges_until_it_is_dispelled() {
         caster_id,
         target: CastTarget::Movement(MovementTarget::Rotation { anchor: 4, clockwise: false }),
     };
-    assert!(expand_actions(&state, 0).contains(&spin));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&spin));
     let mut wrapped = state.clone();
     apply(&mut wrapped, spin).unwrap();
     assert_eq!(wrapped.units[wrapped.unit_index(unit).unwrap()].sq, 5);
@@ -3705,7 +3705,7 @@ fn magellan_globe_connects_the_edges_until_it_is_dispelled() {
     let dispel = Action::CastMagic { hand_idx: 1, caster_id, target_sq: Some(3), target_unit: None };
     apply(&mut state, dispel).unwrap();
     assert!(!state.edges_connected());
-    assert!(!expand_actions(&state, 0).contains(&spin));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&spin));
     assert!(apply(&mut state, spin).is_err());
 }
 
@@ -3762,7 +3762,7 @@ fn bury_requires_a_target_and_spends_the_targets_ward_on_resolution() {
     let cast = |target_unit| Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit };
     assert!(apply(&mut state, cast(None)).is_err());
     let action = cast(Some(enemy));
-    assert!(expand_actions(&state, 0).contains(&action));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&action));
     apply(&mut state, action).unwrap();
     assert!(!state.units[slot].ward);
     assert_eq!(state.units[slot].region, Region::Surface);
@@ -3785,7 +3785,7 @@ fn drown_carried_artifact() -> String {
     let cast = Action::CastMagic {
         hand_idx: 0, caster_id: state.players[0].avatar_unit_id, target_sq: None, target_unit: Some(cargo),
     };
-    assert!(expand_actions(&state, 0).contains(&cast));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&cast));
     apply(&mut state, cast).unwrap();
     assert_eq!(state.units[state.unit_index(bearer).unwrap()].region, Region::Underwater);
     assert_eq!(state.artifacts[0].carried_by, Some(bearer));
@@ -3820,9 +3820,9 @@ fn drown_rejects_cross_region_targets_but_can_resolve_on_dry_land() {
     let dry = minion(&mut state, "Field Laborers", 1, 3);
     let caster_id = state.players[0].avatar_unit_id;
     let cast = |target| Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: Some(target) };
-    assert!(!expand_actions(&state, 0).contains(&cast(below)));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&cast(below)));
     assert!(apply(&mut state, cast(below)).is_err());
-    assert!(expand_actions(&state, 0).contains(&cast(dry)));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&cast(dry)));
     apply(&mut state, cast(dry)).unwrap();
     assert_eq!(state.units[state.unit_index(dry).unwrap()].region, Region::Surface);
 }
@@ -3876,7 +3876,7 @@ fn call_of_the_sea_surface_steps() -> String {
     let cast = Action::CastMagic {
         hand_idx: 0, caster_id: state.players[0].avatar_unit_id, target_sq: Some(2), target_unit: None,
     };
-    assert!(expand_actions(&state, 0).contains(&cast));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&cast));
     apply(&mut state, cast).unwrap();
     for (id, sq, region) in [
         (anchor, 2, Region::Surface),
@@ -3929,7 +3929,7 @@ fn depth_restricted_minions_cast_only_into_their_printed_region() {
             sq: if region == Region::Underground { 3 } else { 1 },
             region,
         };
-        let actions = expand_actions(&state, 0);
+        let actions = expand_actions_without_hooks(&state, 0);
         assert!(actions.contains(&action), "{name} should be offered at depth");
         assert!(actions.iter().all(|action| {
             !matches!(action, Action::CastMinion { region: offered, .. } if *offered != region)
@@ -3946,7 +3946,7 @@ fn depth_restricted_minions_cast_only_into_their_printed_region() {
         assert_eq!((unit.sq, unit.region), (sq, region));
         if name == "Awakened Mummies" {
             state.turn += 1;
-            assert!(!expand_actions(&state, 0).contains(&Action::MoveUnit {
+            assert!(!expand_actions_without_hooks(&state, 0).contains(&Action::MoveUnit {
                 unit_id: unit.id, dest: sorcery_engine::grid::Loc { sq, region: Region::Surface },
             }));
         }
@@ -3965,7 +3965,7 @@ fn hearkening_kraken_cast_cost_depends_on_the_connected_water_at_its_destination
     minion(&mut state, "Field Laborers", 1, 13);
     assert!(state.pay_mana(0, (state.available_mana(0) - 4) as u8));
     let cast = |sq| Action::CastMinion { hand_idx: 0, sq, region: Region::Underwater };
-    let actions = expand_actions(&state, 0);
+    let actions = expand_actions_without_hooks(&state, 0);
     assert!(actions.contains(&cast(0)));
     assert!(!actions.contains(&cast(13)));
     assert!(apply(&mut state, cast(13)).is_err());
@@ -3981,7 +3981,7 @@ fn hexham_haunts_can_be_cast_burrowed_from_the_cemetery() {
     state.players[0].cemetery.extend(std::iter::repeat_n(card_by_name("Zap!").unwrap(), 256));
     state.players[0].cemetery.push(haunts);
     state.players[0].cemetery.push(card_by_name("Drowned").unwrap());
-    let actions = expand_actions(&state, 0);
+    let actions = expand_actions_without_hooks(&state, 0);
     let action = Action::CastCemeteryMinion { cemetery_idx: 256, sq: 2, region: Region::Underground };
     let surface = Action::CastCemeteryMinion { cemetery_idx: 256, sq: 2, region: Region::Surface };
     let drowned = Action::CastCemeteryMinion { cemetery_idx: 257, sq: 0, region: Region::Underwater };
@@ -4062,7 +4062,7 @@ fn the_random_chooser_sees_the_casters_eligible_cemetery_indices() {
     );
     let mut trace = Vec::new();
     apply_action_with::<false, _>(&mut state, 1, options[1].action, &registry, &mut trace).unwrap();
-    let place = expand_actions(&state, 0).into_iter().find(|a| matches!(a, Action::RaiseMinion { .. })).unwrap();
+    let place = expand_actions_without_hooks(&state, 0).into_iter().find(|a| matches!(a, Action::RaiseMinion { .. })).unwrap();
     apply(&mut state, place).unwrap();
     assert_eq!(&state.players[0].cemetery[..2], &[chosen, card_by_name("Zap!").unwrap()]);
     assert_eq!(state.players[1].cemetery.as_slice(), [protected]);
@@ -4081,7 +4081,7 @@ fn raise_dead_draws_from_both_cemeteries_and_summons_without_casting() {
     assert!(state.has_pending_response(), "Raise Dead should prompt for placement");
     assert!(state.players[1].cemetery.contains(&drowned));
     let action = Action::RaiseMinion { dest: sorcery_engine::grid::Loc { sq: 3, region: Region::Surface } };
-    assert!(expand_actions(&state, 0).contains(&action), "can raise Drowned to an opposing surface");
+    assert!(expand_actions_without_hooks(&state, 0).contains(&action), "can raise Drowned to an opposing surface");
     let mana = state.available_mana(0);
     apply(&mut state, action).unwrap();
     assert_eq!(state.available_mana(0), mana);
@@ -4113,8 +4113,8 @@ fn trace_boneyard_access() -> Vec<String> {
     boundaries.push(access_boundary(&state));
     assert!(state.has_pending_response(), "Boneyard should prompt for cemetery choices");
     assert_eq!(state.action_player(), 1);
-    assert!(expand_actions(&state, 0).is_empty());
-    let choice = expand_actions(&state, 1)[0];
+    assert!(expand_actions_without_hooks(&state, 0).is_empty());
+    let choice = expand_actions_without_hooks(&state, 1)[0];
     assert_eq!(choice, Action::ChoosePlacement { placement: Some(Placement::Cemetery { index: 256, region: Region::Surface }) });
     let before = format!("{state:?}");
     assert!(apply(&mut state, choice).is_err());
@@ -4124,7 +4124,7 @@ fn trace_boneyard_access() -> Vec<String> {
     assert_eq!(state.action_player(), 0);
     assert!(state.units.iter().all(|unit| unit.card != order));
     assert!(state.players[1].cemetery.contains(&order));
-    let choice = expand_actions(&state, 0)[0];
+    let choice = expand_actions_without_hooks(&state, 0)[0];
     apply(&mut state, choice).unwrap();
     boundaries.push(access_boundary(&state));
     assert!(!state.has_pending_response());
@@ -4183,7 +4183,7 @@ fn boneyard_resolves_genesis_after_both_arrive_and_in_non_active_first_order() {
     apply_action_with::<true, _>(&mut state, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 3 }, &GenesisProbe, &mut trace).unwrap();
     for player in [1, 0] {
         let choice = Action::ChoosePlacement { placement: Some(Placement::Cemetery { index: 0, region: Region::Surface }) };
-        assert!(expand_actions(&state, player).contains(&choice));
+        assert!(expand_actions_without_hooks(&state, player).contains(&choice));
         apply_action_with::<true, _>(&mut state, player, choice, &GenesisProbe, &mut trace).unwrap();
     }
     let summons: Vec<_> = trace.iter().filter(|hit| matches!(hit.hook_kind, HookKind::CemeteryPlacement { .. }))
@@ -4344,8 +4344,8 @@ fn boneyard_waits_for_chains_between_genesis_abilities() {
         assert_eq!(state.players[0].spellbook.as_slice(), &[card("Bone Spear")]);
         let mut waiting = Vec::new();
         for options in strongest.map(|pair| pair.map(|unit_id| Action::ChooseUnit { unit_id })) {
-            assert_eq!(expand_actions(&state, 0), options);
-            assert!(expand_actions(&state, 1).is_empty());
+            assert_eq!(expand_actions_without_hooks(&state, 0), options);
+            assert!(expand_actions_without_hooks(&state, 1).is_empty());
             waiting.push(access_boundary(&state));
             respond(&mut state, 0, options[0]);
         }
@@ -4428,7 +4428,7 @@ fn boneyard_waits_for_pith_imps_random_choice_and_arrival_deathrites() {
         }
         let waiting = access_boundary(&state);
         let options = [1, 0].map(|outcome| Action::ChooseRandomOutcome { outcome });
-        assert_eq!(expand_actions(&state, 1), options);
+        assert_eq!(expand_actions_without_hooks(&state, 1), options);
         assert_eq!(state.seed, 1u32.wrapping_add(0x6d2b_79f5u32.wrapping_mul(2)));
         let branches = [1, 0].into_iter().zip(options).map(|(ordinal, option)| {
             let mut branch = state.clone();
@@ -4475,7 +4475,7 @@ fn raise_dead_bureau_toll_is_optional_and_precedes_the_random_choice_with_driver
     apply(&mut state, Action::ChoosePayment { pay: true }).unwrap();
     assert_ne!(state.seed, seed);
     assert_eq!(state.available_mana(0), mana - 2);
-    assert!(matches!(expand_actions(&state, 0)[0], Action::RaiseMinion { .. }));
+    assert!(matches!(expand_actions_without_hooks(&state, 0)[0], Action::RaiseMinion { .. }));
 }
 
 #[test]
@@ -4491,7 +4491,7 @@ fn mock_court_stacks_and_taxes_entry_after_the_spell_has_been_cast() {
     let action = Action::CastMinion { hand_idx: 0, sq: 3, region: Region::Surface };
     let mut short = state.clone();
     assert!(short.pay_mana(0, (short.available_mana(0) - 4) as u8));
-    assert!(expand_actions(&short, 0).contains(&action));
+    assert!(expand_actions_without_hooks(&short, 0).contains(&action));
     apply(&mut short, action).unwrap();
     assert_eq!(short.available_mana(0), 1);
     assert!(short.players[0].banished.contains(&wizard));
@@ -4519,7 +4519,7 @@ fn mock_court_banishes_the_unpaid_boneyard_summon_before_genesis() {
     let before = state.available_mana(0);
     for player in [1, 0] {
         let choice = Action::ChoosePlacement { placement: Some(Placement::Cemetery { index: 0, region: Region::Surface }) };
-        assert!(expand_actions(&state, player).contains(&choice));
+        assert!(expand_actions_without_hooks(&state, player).contains(&choice));
         apply_action_with::<false, _>(&mut state, player, choice, &StaticScriptRegistry::build(), &mut Vec::new()).unwrap();
     }
     assert!(state.players[1].banished.contains(&wizard));
@@ -4551,8 +4551,8 @@ fn border_militia_allows_the_caster_to_choose_which_summons_mock_court_is_paid_f
         assert_eq!(state.pending_choice_source(0, site_choice(1 << 12)), Some(militia));
         assert_eq!(state.pending_choice_source(0, site_choice(0)), None);
         assert_eq!(state.pending_choice_source(1, site_choice(1 << 12)), None);
-        assert_eq!(expand_actions(&state, 0), squares.map(|sq| site_choice(1 << sq)));
-        assert!(expand_actions(&state, 1).is_empty());
+        assert_eq!(expand_actions_without_hooks(&state, 0), squares.map(|sq| site_choice(1 << sq)));
+        assert!(expand_actions_without_hooks(&state, 1).is_empty());
         let token = card_by_name("Foot Soldier").unwrap();
         assert!(state.units.iter().all(|unit| unit.card != token));
 
@@ -4646,7 +4646,7 @@ fn border_militia_waits_for_deathrites_between_site_entries() {
         let mut trace = Vec::new();
         apply_action_with::<true, _>(&mut state, 0, cast, &registry, &mut trace).unwrap();
         let choice = Action::ChooseSites { sites: SiteSelection::Subset((1 << 2) | (1 << 6) | (1 << 8) | (1 << 12)) };
-        assert!(expand_actions(&state, 0).contains(&choice));
+        assert!(expand_actions_without_hooks(&state, 0).contains(&choice));
         #[cfg(feature = "ecs-replay")]
         let prompt_frame = {
             let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
@@ -4740,7 +4740,7 @@ fn overflowing_court_disables_other_courts_until_its_controllers_next_turn() {
     let jester_unit = state.units[state.unit_index(jester).unwrap()];
     assert!(!jester_unit.ward && !jester_unit.stealth);
     let movement = |unit_id| Action::MoveUnit { unit_id, dest: sorcery_engine::grid::Loc { sq: 9, region: Region::Surface } };
-    let choices = expand_actions(&state, 0);
+    let choices = expand_actions_without_hooks(&state, 0);
     assert!(!choices.contains(&movement(jester)));
     assert!(choices.contains(&movement(courtesan)));
     assert!(apply(&mut state, movement(jester)).is_err());
@@ -4752,7 +4752,7 @@ fn overflowing_court_disables_other_courts_until_its_controllers_next_turn() {
     state.phase = Phase::Main;
     let th = state.thresholds_of(0);
     assert_eq!((th.air, th.earth), (thresholds_before.air, thresholds_before.earth));
-    assert!(expand_actions(&state, 0).contains(&movement(jester)));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&movement(jester)));
     assert!(!state.units[state.unit_index(jester).unwrap()].ward);
 }
 
@@ -4794,10 +4794,10 @@ fn court_of_equity_charges_once_per_copy_for_elite_and_unique_spells() {
         state.sites[5].as_mut().unwrap().controller = 1;
         let card = state.players[0].hand[0];
         let is_cast = |action: &Action| matches!(action, Action::CastArtifact { .. } | Action::CastAura { .. });
-        let intended = expand_actions(&state, 0).into_iter().find(is_cast).unwrap();
+        let intended = expand_actions_without_hooks(&state, 0).into_iter().find(is_cast).unwrap();
         let mut short = state.clone();
         assert!(short.pay_mana(0, (short.available_mana(0) - base) as u8));
-        assert!(!expand_actions(&short, 0).iter().any(is_cast));
+        assert!(!expand_actions_without_hooks(&short, 0).iter().any(is_cast));
         assert!(apply(&mut short, intended).is_err());
         assert_eq!(short.players[0].hand[0], card);
 
@@ -4903,14 +4903,14 @@ fn unseelie_court_takes_spell_choices_from_both_players_before_discarding_with_d
     apply(&mut state, Action::EndTurn).unwrap();
     assert!(state.has_pending_response(), "Unseelie Court asks for spell discards before the normal draw");
     assert_eq!(state.action_player(), 1);
-    assert!(expand_actions(&state, 0).is_empty());
-    let choices = expand_actions(&state, 1);
+    assert!(expand_actions_without_hooks(&state, 0).is_empty());
+    let choices = expand_actions_without_hooks(&state, 1);
     assert_eq!(choices.len(), 1);
     let before = state.players[1].hand.clone();
     apply_action_with::<false, _>(&mut state, 1, choices[0], &StaticScriptRegistry::build(), &mut Vec::new()).unwrap();
     assert_eq!(state.action_player(), 0);
     assert_eq!(state.players[1].hand, before, "discards take effect together");
-    let choices = expand_actions(&state, 0);
+    let choices = expand_actions_without_hooks(&state, 0);
     assert_eq!(choices.len(), 2);
     apply(&mut state, choices[1]).unwrap();
     assert_eq!(state.action_player(), 1);
@@ -4935,7 +4935,7 @@ fn start_trigger_order_is_chosen_before_seelie_or_unseelie_resolves_with_driver(
         p.spellbook.push(spell);
     }
     apply(&mut state, Action::EndTurn).unwrap();
-    assert_eq!(expand_actions(&state, 1), [
+    assert_eq!(expand_actions_without_hooks(&state, 1), [
         Action::OrderStartTrigger { unit_id: seelie },
         Action::OrderStartTrigger { unit_id: unseelie },
     ]);
@@ -4952,7 +4952,7 @@ fn start_trigger_order_is_chosen_before_seelie_or_unseelie_resolves_with_driver(
     assert!(apply_action_with::<false, _>(&mut draw_first, 1, Action::DrawChoice { deck: sorcery_engine::engine::DeckChoice::Atlas }, &registry, &mut trace).is_err());
     for player in [1, 0] {
         for _ in 0..2 {
-            let action = expand_actions(&draw_first, player)[0];
+            let action = expand_actions_without_hooks(&draw_first, player)[0];
             assert!(matches!(action, Action::ChooseHandCard { .. }));
             apply_action_with::<false, _>(&mut draw_first, player, action, &registry, &mut trace).unwrap();
         }
@@ -5068,7 +5068,7 @@ fn stacked_lucky_charms_roll_each_time_even_when_outcomes_repeat() {
     apply(&mut state, cast).unwrap();
     assert_eq!(state.seed, expected.seed);
     assert_eq!(state.players[1].cemetery.len(), 2);
-    let offered = expand_actions(&state, 0);
+    let offered = expand_actions_without_hooks(&state, 0);
     assert_eq!(offered.len(), 2, "repeated outcomes must share a choice");
     apply(&mut state, offered[1]).unwrap();
     let dest = Action::RaiseMinion { dest: sorcery_engine::grid::Loc { sq: 3, region: Region::Surface } };
@@ -5098,7 +5098,7 @@ fn kythera_newest_copy_controls_a_hidden_discard_then_end_turn_resumes_with_driv
     apply(&mut state, Action::EndTurn).unwrap();
     assert_eq!(state.turn, turn, "the turn is suspended for the Kythera choice");
     assert_eq!(state.action_player(), 1);
-    let offered = expand_actions(&state, 1);
+    let offered = expand_actions_without_hooks(&state, 1);
     assert_eq!(offered.len(), 2, "offer one choice per kind, not per hidden card");
     let site = offered[0];
     apply_action_with::<false, _>(&mut state, 1, site, &StaticScriptRegistry::build(), &mut Vec::new()).unwrap();
@@ -5139,7 +5139,7 @@ fn black_cat_can_choose_lightning_bolts_random_hit_at_the_declared_location_with
     apply(&mut state, spell).unwrap();
     assert_eq!(state.action_player(), 1);
     assert_eq!(state.seed, seed, "Black Cat chooses without a roll");
-    assert_eq!(expand_actions(&state, 1), [
+    assert_eq!(expand_actions_without_hooks(&state, 1), [
         Action::ChooseRandomOutcome { outcome: warded },
         Action::ChooseRandomOutcome { outcome: stealthed },
     ]);
@@ -5173,7 +5173,7 @@ fn lightning_bolt_holds_its_card_through_random_redirect_and_prevention() {
     };
     let mut trace = Vec::new();
     apply_action_with::<false, _>(&mut state, 0, cast, &registry, &mut trace).unwrap();
-    assert_eq!(expand_actions(&state, 1), [avatar, bystander].map(|outcome| Action::ChooseRandomOutcome { outcome }));
+    assert_eq!(expand_actions_without_hooks(&state, 1), [avatar, bystander].map(|outcome| Action::ChooseRandomOutcome { outcome }));
     let bolt = card_by_name("Lightning Bolt").unwrap();
     assert!(!state.players[0].cemetery.contains(&bolt));
     let picked = Action::ChooseRandomOutcome { outcome: avatar };
@@ -5181,12 +5181,12 @@ fn lightning_bolt_holds_its_card_through_random_redirect_and_prevention() {
     let redirects = bruins.map(|unit_id| Action::ChooseDamageRedirect {
         from: avatar, choice: Some(DamageRedirect::Printed { unit_id }),
     });
-    assert_eq!(expand_actions(&state, 1), redirects);
+    assert_eq!(expand_actions_without_hooks(&state, 1), redirects);
     apply_action_with::<false, _>(&mut state, 1, redirects[0], &registry, &mut trace).unwrap();
     let defenses = [DamagePrevention::Ward, DamagePrevention::Immunity].map(|effect| {
         Action::ChooseDamagePrevention { unit_id: bruins[0], effect }
     });
-    assert_eq!(expand_actions(&state, 1), defenses);
+    assert_eq!(expand_actions_without_hooks(&state, 1), defenses);
     assert!(!state.players[0].cemetery.contains(&bolt));
     apply_action_with::<false, _>(&mut state, 1, defenses[1], &registry, &mut trace).unwrap();
     assert!(state.units[guard].ward);
@@ -5378,7 +5378,7 @@ fn chains_resolves_a_tie_before_research_draws_its_second_spell() {
     apply(&mut state, cast).unwrap();
     assert_eq!(state.players[0].spellbook.len(), 1);
     assert_eq!(state.action_player(), 0);
-    let choices = expand_actions(&state, 0);
+    let choices = expand_actions_without_hooks(&state, 0);
     assert_eq!(choices.len(), 2);
     assert!(state.units.iter().filter(|u| !u.is_avatar).all(|u| !u.tapped));
     for choice in choices {
@@ -5408,8 +5408,8 @@ fn chains_ties_on_an_opponents_draw_are_chosen_by_the_active_player() {
     apply(&mut state, Action::EndTurn).unwrap();
     assert!(state.has_pending_response());
     assert_eq!(state.action_player(), 1, "the active player breaks the tie");
-    assert!(expand_actions(&state, 0).is_empty());
-    let action = expand_actions(&state, 1)[1];
+    assert!(expand_actions_without_hooks(&state, 0).is_empty());
+    let action = expand_actions_without_hooks(&state, 1)[1];
     apply_action_with::<false, _>(&mut state, 1, action, &StaticScriptRegistry::build(), &mut Vec::new()).unwrap();
     assert!(!state.has_pending_response());
     assert!(!state.units[state.unit_index(first).unwrap()].tapped);
@@ -5503,7 +5503,7 @@ fn common_sense_searches_without_drawing() {
     assert!(apply(&mut state, Action::ChooseCard { card: Some(rare) }).is_err());
     assert_eq!(state.available_mana(0), mana);
     assert!(state.has_pending_response());
-    let options = expand_actions(&state, 0);
+    let options = expand_actions_without_hooks(&state, 0);
     assert_eq!(options.len(), 2);
     for option in options {
         let mut outcome = state.clone();
@@ -5575,7 +5575,7 @@ fn chains_trigger_is_traced_when_apprentice_wizard_draws() {
     place_chains(&mut state, 1, 3);
     minion(&mut state, "Bosk Troll", 0, 2);
     state.players[0].spellbook.push(card_by_name("Bone Spear").unwrap());
-    let cast = expand_actions(&state, 0).into_iter().find(|action| matches!(action, Action::CastMinion { .. })).unwrap();
+    let cast = expand_actions_without_hooks(&state, 0).into_iter().find(|action| matches!(action, Action::CastMinion { .. })).unwrap();
     let mut trace = Vec::new();
     apply_action_with::<true, _>(&mut state, 0, cast, &StaticScriptRegistry::build(), &mut trace).unwrap();
     assert!(trace.iter().any(|hit| hit.card.def().name == "Chains of Prometheus" && hit.hook_kind == HookKind::DrawTrigger));
@@ -5756,7 +5756,7 @@ fn edge_of_the_world_protects_its_last_void_from_hand_and_atlas_plays() {
     state.sites[3] = None;
     state.sites[4] = None; // diagonal, so it cannot sustain Edge
     let hand = Action::AvatarPlaySite { hand_idx: 0, sq: 3 };
-    assert!(!expand_actions(&state, 0).contains(&hand));
+    assert!(!expand_actions_without_hooks(&state, 0).contains(&hand));
     assert!(apply(&mut state, hand).is_err());
     assert!(state.sites[3].is_none());
     assert_eq!(state.players[0].hand, [card_by_name("Valley").unwrap()]);
@@ -5768,17 +5768,17 @@ fn edge_of_the_world_protects_its_last_void_from_hand_and_atlas_plays() {
     let top = card_by_name("Pond").unwrap();
     atlas.players[0].atlas.push(top);
     let play = Action::AvatarPlayAtlasSite { sq: 3 };
-    assert!(!expand_actions(&atlas, 0).contains(&play));
+    assert!(!expand_actions_without_hooks(&atlas, 0).contains(&play));
     assert!(apply(&mut atlas, play).is_err());
     assert_eq!(atlas.players[0].atlas.as_slice(), &[top]);
     atlas.sites[9] = None;
-    assert!(expand_actions(&atlas, 0).contains(&play));
+    assert!(expand_actions_without_hooks(&atlas, 0).contains(&play));
     apply(&mut atlas, play).unwrap();
     assert_eq!(atlas.sites[3].unwrap().card, top);
     assert_eq!(atlas.sites[8].unwrap().card, edge);
 
     state.players[0].hand[0] = card_by_name("The Void").unwrap();
-    assert!(expand_actions(&state, 0).contains(&hand));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&hand));
     apply(&mut state, hand).unwrap();
     assert_ne!(state.terrain_masks().void_overlap & (1 << 3), 0);
     assert_eq!(state.sites[8].unwrap().card, edge);
@@ -5795,7 +5795,7 @@ fn edge_of_the_world_can_be_surrounded_while_silenced_and_then_destroys_itself()
     apply(&mut state, Action::CastAura { hand_idx: 0, anchor_sq: 2 }).unwrap();
     assert!(state.site_is_silenced(7));
     let play = Action::AvatarPlaySite { hand_idx: 0, sq: 6 };
-    assert!(expand_actions(&state, 0).contains(&play));
+    assert!(expand_actions_without_hooks(&state, 0).contains(&play));
     apply(&mut state, play).unwrap();
     assert_eq!(state.sites[7].unwrap().card, edge);
     let caster_id = state.players[0].avatar_unit_id;

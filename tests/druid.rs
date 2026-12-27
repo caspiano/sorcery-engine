@@ -1,4 +1,4 @@
-use sorcery_engine::actions::expand_actions;
+use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::{Elements, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_with_first};
@@ -71,7 +71,7 @@ fn draw_triggers_resolve_before_tawny_arrives() {
     });
     act(&mut state, 0, Action::AvatarDrawSite);
     assert!(tawny(&state, 0).is_empty());
-    let choices = expand_actions(&state, 0);
+    let choices = expand_actions_without_hooks(&state, 0);
     assert!(choices.contains(&Action::ChooseUnit { unit_id: first }));
     assert!(choices.contains(&Action::ChooseUnit { unit_id: second }));
     act(&mut state, 0, choices[0]);

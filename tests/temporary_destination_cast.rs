@@ -4,7 +4,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::{NoopRegistry, summon_token_at};
 use sorcery_engine::engine::{
-    Action, CastSource, CastTarget, DeckChoice, DeckSpec, apply_action,
+    Action, CastSource, CastTarget, DeckChoice, DeckSpec, apply_action_without_hooks,
     create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region};
@@ -52,7 +52,7 @@ fn act(state: &mut GameState, action: Action) {
         expand_actions_with(state, player, &NoopRegistry).contains(&action),
         "{action:?}"
     );
-    apply_action(state, player, action).unwrap_or_else(|error| panic!("{action:?}: {error}"));
+    apply_action_without_hooks(state, player, action).unwrap_or_else(|error| panic!("{action:?}: {error}"));
 }
 
 fn offered(state: &GameState, action: Action) -> bool {
@@ -119,7 +119,7 @@ fn pond_grant_survives_silence_and_follows_the_site_occurrence_once() {
     replacement.sites[7] = Some(Site::played(card("Pond"), 0, 7));
     assert!(!offered(&replacement, cast_at(7)));
     assert_eq!(
-        apply_action(&mut replacement, 0, cast_at(7)),
+        apply_action_without_hooks(&mut replacement, 0, cast_at(7)),
         Err("threshold not met")
     );
 
@@ -129,7 +129,7 @@ fn pond_grant_survives_silence_and_follows_the_site_occurrence_once() {
     with_mana(&mut state, 1);
     assert!(!offered(&state, cast_at(7)));
     assert_eq!(
-        apply_action(&mut state, 0, cast_at(7)),
+        apply_action_without_hooks(&mut state, 0, cast_at(7)),
         Err("threshold not met")
     );
     act(&mut state, cast_at(8));
@@ -179,7 +179,7 @@ fn caelestis_binds_the_activation_location_and_keeps_normal_threshold_and_placem
     let source_index = state.unit_index(source).unwrap();
     state.units[source_index].entered_turn = state.turn;
     assert!(!offered(&state, activate(source)));
-    assert!(apply_action(&mut state, 0, activate(source)).is_err());
+    assert!(apply_action_without_hooks(&mut state, 0, activate(source)).is_err());
     state.units[source_index].entered_turn -= 1;
     act(&mut state, activate(source));
     assert!(state.units[source_index].tapped);
@@ -187,7 +187,7 @@ fn caelestis_binds_the_activation_location_and_keeps_normal_threshold_and_placem
     state.players[0].hand = vec![card("Ancient Dragon")];
     assert!(!offered(&state, cast_at(7)));
     assert_eq!(
-        apply_action(&mut state, 0, cast_at(7)),
+        apply_action_without_hooks(&mut state, 0, cast_at(7)),
         Err("threshold not met")
     );
     for sq in 0..3 {
@@ -203,7 +203,7 @@ fn caelestis_binds_the_activation_location_and_keeps_normal_threshold_and_placem
     enemy_site.sites[7].as_mut().unwrap().controller = 1;
     assert!(!offered(&enemy_site, cast_at(7)));
     assert_eq!(
-        apply_action(&mut enemy_site, 0, cast_at(7)),
+        apply_action_without_hooks(&mut enemy_site, 0, cast_at(7)),
         Err("illegal summoning location")
     );
 
@@ -307,7 +307,7 @@ fn saint_of_redemption_prevents_den_of_evil_from_qualifying_a_spell_in_hand() {
 
     let saint = summon_token_at(&mut state, "Saint of Redemption", 1, 19, Region::Surface).unwrap();
     assert!(!offered(&state, cast_at(7)));
-    assert_eq!(apply_action(&mut state, 0, cast_at(7)), Err("threshold not met"));
+    assert_eq!(apply_action_without_hooks(&mut state, 0, cast_at(7)), Err("threshold not met"));
     assert_eq!(state.players[0].hand, [demon]);
     let slot = state.unit_index(saint).unwrap();
     state.units[slot].silenced = true;
@@ -327,9 +327,9 @@ fn pond_and_caelestis_grants_cannot_be_reused_on_a_later_turn() {
     end_turn(&mut s);
     end_turn(&mut s);
     assert!(!offered(&s, cast_at(7)));
-    assert_eq!(apply_action(&mut s, 0, cast_at(7)), Err("threshold not met"));
+    assert_eq!(apply_action_without_hooks(&mut s, 0, cast_at(7)), Err("threshold not met"));
     s.players[0].hand = vec![card("Foot Soldier")];
     with_mana(&mut s, 0);
     assert!(!offered(&s, cast_at(7)));
-    assert!(apply_action(&mut s, 0, cast_at(7)).is_err());
+    assert!(apply_action_without_hooks(&mut s, 0, cast_at(7)).is_err());
 }
