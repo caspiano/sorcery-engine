@@ -103,6 +103,29 @@ fn zap(caster_id: u16, target: u16) -> Action {
 }
 
 #[test]
+fn the_book_wards_a_single_ally_when_gigantism_uses_a_narrower_cast_target() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.gain_mana(0, 8);
+    let caster_id = unit(&mut state, "Apprentice Wizard", 0, 6);
+    let ally = unit(&mut state, "Bosk Troll", 0, 7);
+    artifact(&mut state, "Book of Blessings", 0, 6, Some(caster_id));
+    state.players[0].hand.push(card("Gigantism"));
+
+    let action = Action::CastMagic {
+        hand_idx: 0,
+        caster_id,
+        target_sq: Some(7),
+        target_unit: Some(ally),
+    };
+    let trace = play(&mut state, 0, action, &registry);
+    let target = &state.units[state.unit_index(ally).unwrap()];
+    assert_eq!(target.temp_power, 6);
+    assert_eq!(blessings(&trace), 1);
+    assert!(target.ward);
+}
+
+#[test]
 fn a_books_bearer_wards_its_single_allied_zap_target_before_damage() {
     let registry = StaticScriptRegistry::build();
     let mut state = realm();

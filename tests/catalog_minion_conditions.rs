@@ -169,7 +169,9 @@ fn enraged_familiar_gains_power_when_life_lost_this_turn() {
 fn avenging_angel_gains_charge_and_lethal_after_ally_died_on_opponents_last_turn() {
     let mut state = realm();
     let angel = summon_token_at(&mut state, "Avenging Angel", 0, 5, Region::Surface).unwrap();
-    assert!(!state.unit_keywords(unit(&state, angel)).has(Keywords::CHARGE));
+    let before = state.unit_keywords(unit(&state, angel));
+    assert!(!before.has(Keywords::CHARGE));
+    assert!(!before.has(Keywords::LETHAL));
 
     // Switch to P1's turn, kill P0's Foot Soldier, then end P1's turn
     state.active_player = 1;
@@ -180,7 +182,8 @@ fn avenging_angel_gains_charge_and_lethal_after_ally_died_on_opponents_last_turn
 
     assert_eq!(state.active_player, 0);
     let kw = state.unit_keywords(unit(&state, angel));
-    assert!(kw.has(Keywords::CHARGE | Keywords::LETHAL));
+    assert!(kw.has(Keywords::CHARGE));
+    assert!(kw.has(Keywords::LETHAL));
 }
 
 #[test]
