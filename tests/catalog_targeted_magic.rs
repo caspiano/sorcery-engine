@@ -320,6 +320,7 @@ fn four_fat_frogs_and_plague_of_frogs_summon_frog_tokens() {
     );
 
     let frog = state.units.iter().find(|u| u.card.def().name == "Frog").unwrap();
+    assert_eq!((state.unit_attack(frog), state.unit_defence(frog)), (0, 0));
     let (id, card) = (frog.id, frog.card);
     sorcery_engine::effects::kill_minion(&mut state, id);
     sorcery_engine::engine::check_state_based(&mut state);

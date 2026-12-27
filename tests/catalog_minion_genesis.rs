@@ -120,6 +120,20 @@ fn offers_ability(state: &GameState, source_id: u16) -> bool {
 }
 
 #[test]
+fn a_yeti_so_shy_costs_four_mana() {
+    let mut state = realm();
+    let hand_idx = state.players[0].hand.len() as u8;
+    state.players[0].hand.push(card("A Yeti So Shy"));
+    let cast = Action::CastMinion { hand_idx, sq: 5, region: Region::Surface };
+    set_mana(&mut state, 0, 3);
+    assert!(!actions(&state, 0).contains(&cast));
+    set_mana(&mut state, 0, 4);
+    assert!(actions(&state, 0).contains(&cast));
+    apply(&mut state, 0, cast).unwrap();
+    assert_eq!(state.available_mana(0), 0);
+}
+
+#[test]
 fn a_yeti_so_shy_is_disabled_off_the_outer_squares() {
     let mut state = realm();
     let edge = token(&mut state, "A Yeti So Shy", 0, 5);

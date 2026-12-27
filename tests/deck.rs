@@ -76,6 +76,27 @@ fn reported_failures_are_ordered_and_unknown_ids_never_index_the_catalogue() {
 }
 
 #[test]
+fn runeling_has_the_exceptional_copy_limit() {
+    let mut deck = pack();
+    deck.spellbook[..3].fill(id("Runeling"));
+    assert_eq!(deck.validate(Constructed), Ok(()));
+    deck.spellbook[3] = id("Runeling");
+    assert_eq!(deck.validate(Constructed), Err(vec![Copies(id("Runeling"), CopyRule::Rarity, 4, 3)]));
+}
+
+#[test]
+fn rubble_is_a_token_even_in_zones_that_accept_sites() {
+    let rubble = id("Rubble");
+    let mut deck = pack();
+    deck.spellbook[0] = rubble;
+    assert_eq!(deck.validate(Constructed), Err(vec![Token(Spellbook, rubble)]));
+    deck.avatar = id("Sorcerer");
+    deck.spellbook[0] = id("Grey Wolves");
+    deck.atlas.push(rubble);
+    assert!(deck.validate(Constructed).unwrap_err().contains(&Token(Atlas, rubble)));
+}
+
+#[test]
 fn constructed_collection_and_copy_limits_are_independent() {
     let mut deck = pack();
     deck.collection = vec![id("Grey Wolves"); 11];
