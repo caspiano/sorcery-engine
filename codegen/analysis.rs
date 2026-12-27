@@ -535,6 +535,17 @@ mod tests {
     #[test]
     fn catalogue_projects_actual_consumers_and_movement_dependencies() {
         let (cards, report) = catalogue_report();
+        #[cfg(feature = "analysis")]
+        {
+            let bytes = serde_json::to_vec(&report).unwrap();
+            let api = sorcery_engine::analysis::Analysis::from_slice(&bytes).unwrap();
+            assert_eq!(api.occurrences().len(), report.occurrences.len());
+            let card = cards.iter().find(|c| c.name == "Riptide").unwrap();
+            assert_eq!(
+                serde_json::to_value(api.impact("Riptide")).unwrap(),
+                report.impact(card, None)
+            );
+        }
         let explain = |name: &str| report.explain(cards.iter().find(|c| c.name == name).unwrap());
         let inventory = report.inventory();
         assert_eq!(inventory.len(), cards.len());
