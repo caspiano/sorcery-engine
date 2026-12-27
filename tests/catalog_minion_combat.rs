@@ -113,7 +113,7 @@ fn azuridge_caravan_has_all_elements_and_minion_types() {
 #[test]
 fn flat_realm_society_has_stealth_and_disconnects_realm_edges() {
     let mut state = realm();
-    assert!(state.edges_connected() == false);
+    assert!(!state.edges_connected());
     // Connect edges with Flat Realm Society absent vs present:
     // Actually edges_connected() is false by default unless Planar Gate etc., let's place Flat Realm Society
     // and check Stealth + edges_connected() == false even if an edge-connector exists.

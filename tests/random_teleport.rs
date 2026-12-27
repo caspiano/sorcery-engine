@@ -43,7 +43,7 @@ fn haunt_rolls_once_for_any_square_and_teleports_to_its_top() {
     for name in HAUNTS {
         let (mut state, haunt) = realm(name);
         let mut reference = state.clone();
-        let sq = (u64::from(reference.next_rand()) * NUM_SQUARES as u64 >> 32) as u8;
+        let sq = ((u64::from(reference.next_rand()) * NUM_SQUARES as u64) >> 32) as u8;
         assert_ne!(sq, 6, "fixture exercises an actual teleport");
         let region = if state.sites[usize::from(sq)].is_some() {
             Region::Surface

@@ -251,10 +251,21 @@ fn arcane_barrage_resolves_ward_death_and_ironclad_in_one_direction() {
         assert_eq!(expand_actions_with(&state, 1, &registry), choices);
         apply_action_with::<true, _>(&mut state, 1, choices[1], &registry, &mut trace).unwrap();
     }
-    let hits: Vec<_> = trace.iter().filter_map(|hit| {
-        matches!(hit.hook_kind, HookKind::ProjectileHit { .. }).then(|| hit.card.def().name)
-    }).collect();
-    assert_eq!(hits, ["Foot Soldier", "Foot Soldier", "Ironclad", "Ironclad", "Ironclad"]);
+    let hits: Vec<_> = trace
+        .iter()
+        .filter(|&hit| matches!(hit.hook_kind, HookKind::ProjectileHit { .. }))
+        .map(|hit| hit.card.def().name)
+        .collect();
+    assert_eq!(
+        hits,
+        [
+            "Foot Soldier",
+            "Foot Soldier",
+            "Ironclad",
+            "Ironclad",
+            "Ironclad"
+        ]
+    );
     assert!(state.unit_index(blocker).is_none());
     assert_eq!(state.avatar_of(1).unwrap().life, 20);
     assert!(state.avatar_of(1).unwrap().ward);

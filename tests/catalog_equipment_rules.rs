@@ -98,7 +98,7 @@ fn next_turn(state: &mut GameState, player: u8) {
     );
 }
 
-fn unit<'a>(state: &'a GameState, id: u16) -> &'a Unit {
+fn unit(state: &GameState, id: u16) -> &Unit {
     &state.units[state.unit_index(id).unwrap()]
 }
 

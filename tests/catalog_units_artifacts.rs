@@ -54,7 +54,7 @@ fn act(state: &mut GameState, player: u8, action: Action) {
     apply_action_with::<false, _>(state, player, action, &reg, &mut Vec::new()).unwrap();
 }
 
-fn unit<'a>(state: &'a GameState, id: u16) -> &'a Unit {
+fn unit(state: &GameState, id: u16) -> &Unit {
     &state.units[state.unit_index(id).unwrap()]
 }
 
@@ -122,10 +122,8 @@ fn ether_core_provides_three_mana_only_in_void() {
 #[test]
 fn blightstone_disables_site_mana_and_affinity() {
     let mut state = realm();
-    for site in &mut state.sites {
-        if let Some(s) = site {
-            s.controller = 1;
-        }
+    for s in state.sites.iter_mut().flatten() {
+        s.controller = 1;
     }
     state.sites[7] = Some(Site::played(card("Red Desert"), 0, 7));
     assert_eq!(state.source_mana(0), 1);

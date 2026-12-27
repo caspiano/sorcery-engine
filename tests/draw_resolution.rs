@@ -156,7 +156,8 @@ fn competing_chains_skip_a_departed_source_before_its_turn() {
                 expand_actions_with(&state, 0, &NoopRegistry),
                 [tap(first), tap(second)]
             );
-            let branches = [tap(first), tap(second)].map(|choice| {
+
+            [tap(first), tap(second)].map(|choice| {
                 let mut branch = state.clone();
                 // Model a nested event removing the unstarted trigger's source.
                 if active_leaves {
@@ -189,8 +190,7 @@ fn competing_chains_skip_a_departed_source_before_its_turn() {
                 assert_eq!(branch.phase, Phase::Over);
                 assert_eq!(capture(&branch)["players"][0]["mana_gained"], 0);
                 receipt
-            });
-            branches
+            })
         });
         assert_eq!(first, replay);
     }

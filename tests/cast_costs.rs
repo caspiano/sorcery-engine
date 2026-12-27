@@ -232,7 +232,7 @@ fn wendigo_sacrifices_only_allied_minions_at_its_location_and_pays_the_reduced_c
     apply(&mut flexible, 0, cast).unwrap();
     assert_eq!(unit_replies(&flexible), vec![near, other], "only allied minions at the location, not the Avatar");
     apply(&mut state, 0, cast).unwrap();
-    let mut here = vec![near, other];
+    let mut here = [near, other];
     here.sort_unstable();
     assert_eq!(unit_replies(&state), vec![here[0]], "both sacrifices must remain reachable");
     assert!(apply(&mut state, 0, Action::ChooseUnit { unit_id: here[1] }).is_err());

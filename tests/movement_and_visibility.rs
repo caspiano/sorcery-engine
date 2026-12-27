@@ -1222,8 +1222,8 @@ fn hamlet_discounts_only_ordinary_minions_for_its_controller_and_not_as_rubble()
     let cast_cost = |state: &GameState| {
         let mut probe = state.clone();
         assert!(probe.pay_mana(0, (probe.available_mana(0) - (cost - 1)) as u8));
-        let affordable = expand_actions_with(&probe, 0, &registry).contains(&cast);
-        affordable
+
+        expand_actions_with(&probe, 0, &registry).contains(&cast)
     };
     assert!(cast_cost(&base), "Hamlet makes the Ordinary minion cost one less");
     let mut rubble = base.clone();

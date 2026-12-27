@@ -769,7 +769,9 @@ fn bodach_bogeyman_losing_the_ability_drops_the_captives_and_a_stronger_captive_
 use sorcery_engine::ecs::geometry::{occupied_squares, occupies};
 
 fn ring() -> u32 {
-    (0u8..20).filter(|&sq| sq % 5 == 0 || sq % 5 == 4 || sq < 5 || sq >= 15).fold(0, |m, sq| m | 1 << sq)
+    (0u8..20)
+        .filter(|&sq| sq % 5 == 0 || sq % 5 == 4 || !(5..15).contains(&sq))
+        .fold(0, |m, sq| m | 1 << sq)
 }
 
 fn jormungand_realm() -> (GameState, Action) {
