@@ -1,0 +1,485 @@
+{
+  "Bedrock": {
+    "declaration": {
+      "declarations": [
+        {
+          "explicit_keys": [],
+          "owner": "codegen::declarations::references",
+          "rust_type": "(&str, &str, &str, codegen::dsl::printed::NamedPermission)",
+          "selector": "named",
+          "table": "RULE_PERMISSIONS",
+          "tag": "rule_permissions"
+        }
+      ],
+      "file": "codegen/dsl/cards/site.rs",
+      "keywords": [],
+      "kind": "Site",
+      "mode": "body",
+      "properties": [],
+      "shared_from": null,
+      "symbol": "Bedrock",
+      "text_derived_keys": []
+    },
+    "executions": [],
+    "instructions": [
+      {
+        "binding": "site_board_rule",
+        "checkpoint": "Continuous",
+        "consumer": "src/sites/rules.rs#immutable_site",
+        "coverage": "Conservative",
+        "effects": {
+          "choice": false,
+          "copied_magic": false,
+          "depends_on": [],
+          "durations": [
+            "Continuous"
+          ],
+          "emits": [],
+          "forced_step": false,
+          "hidden": false,
+          "listens": [],
+          "random": false,
+          "reads": [],
+          "reveal": false,
+          "writes": [
+            "Existence",
+            "Abilities",
+            "Site",
+            "Movement",
+            "Water"
+          ]
+        },
+        "instruction": "Can't be moved, destroyed, or modified.",
+        "key": "Static/0",
+        "plan": {
+          "family": "Custom",
+          "handler": {
+            "Permission": "ImmutableSite"
+          },
+          "operand": "SiteBoardRule::Immutable",
+          "projector": "terrain"
+        },
+        "program": "Static/0",
+        "route": "Native"
+      }
+    ],
+    "kind": "Site",
+    "selected_key": null,
+    "text": "Can't be moved, destroyed, or modified."
+  },
+  "Dream-Quest": {
+    "declaration": {
+      "declarations": [
+        {
+          "explicit_keys": [],
+          "owner": "codegen::dsl::families::zone_spells",
+          "rust_type": "(&str, codegen::dsl::vocabulary::SleepRule)",
+          "selector": "instruction",
+          "table": "SLEEP_RULES",
+          "tag": "sleep"
+        }
+      ],
+      "file": "codegen/dsl/cards/magic.rs",
+      "keywords": [],
+      "kind": "Magic",
+      "mode": "body",
+      "properties": [],
+      "shared_from": null,
+      "symbol": "DreamQuest",
+      "text_derived_keys": []
+    },
+    "executions": [
+      {
+        "binding": "delayed_program",
+        "hook": "Cast",
+        "keys": [
+          "Cast/0"
+        ],
+        "operations": [
+          {
+            "index": 0,
+            "keys": [
+              "Cast/0"
+            ],
+            "operand": "Sleep(SleepUntilHurt { choose: AlliedSpellcaster, next_start: Some(MayWake { then: Some(SearchToHand { filter: AnySpell, shuffle: true }) }) })"
+          }
+        ]
+      },
+      {
+        "binding": "delayed_program",
+        "hook": "StartOfTurn",
+        "keys": [
+          "StartOfTurn/1",
+          "Cast/2"
+        ],
+        "operations": [
+          {
+            "index": 0,
+            "keys": [
+              "StartOfTurn/1"
+            ],
+            "operand": "Wake(Some(SearchToHand { filter: AnySpell, shuffle: true }))"
+          },
+          {
+            "index": 1,
+            "keys": [
+              "Cast/2"
+            ],
+            "operand": "Shuffle"
+          }
+        ]
+      }
+    ],
+    "instructions": [
+      {
+        "binding": "delayed_program",
+        "checkpoint": "AfterInstruction",
+        "consumer": "src/catalog/zone_choices.rs#fn put_to_sleep",
+        "coverage": "Conservative",
+        "effects": {
+          "choice": true,
+          "copied_magic": false,
+          "depends_on": [],
+          "durations": [
+            "Instant",
+            "NextTurn",
+            "Delayed"
+          ],
+          "emits": [],
+          "forced_step": false,
+          "hidden": false,
+          "listens": [
+            "Cast"
+          ],
+          "random": false,
+          "reads": [
+            "Existence",
+            "Keyword",
+            "Targetable",
+            "Mana",
+            "Threshold"
+          ],
+          "reveal": false,
+          "writes": [
+            "Disabled",
+            "Activation"
+          ]
+        },
+        "instruction": "An allied Spellcaster falls asleep and is disabled until hurt.",
+        "key": "Cast/0",
+        "plan": {
+          "family": "Cast",
+          "flow": {
+            "choose": "Allied Spellcaster",
+            "paths": [
+              {
+                "outcome": "Finish",
+                "when": "No sleep was applied"
+              },
+              {
+                "outcome": {
+                  "Schedule": "StartOfTurn/1"
+                },
+                "when": "Sleep was applied"
+              }
+            ]
+          },
+          "operand": "Sleep until hurt: AlliedSpellcaster",
+          "projector": "bound_operand"
+        },
+        "program": "delayed_program/Cast",
+        "route": "Native"
+      },
+      {
+        "binding": "delayed_program",
+        "checkpoint": "BeforePhaseDraw",
+        "consumer": "src/catalog/zone_choices.rs#Step::MayWake",
+        "coverage": "Conservative",
+        "effects": {
+          "choice": true,
+          "copied_magic": false,
+          "depends_on": [
+            "Disabled",
+            "Existence"
+          ],
+          "durations": [
+            "Instant"
+          ],
+          "emits": [],
+          "forced_step": false,
+          "hidden": true,
+          "listens": [
+            "Start"
+          ],
+          "random": false,
+          "reads": [
+            "Disabled",
+            "Spellbook",
+            "Search"
+          ],
+          "reveal": false,
+          "writes": [
+            "Disabled",
+            "Hand",
+            "Spellbook"
+          ]
+        },
+        "instruction": "At the start of your next turn, if it's still asleep, you may wake it up to search your spellbook for a card and put it into your hand.",
+        "key": "StartOfTurn/1",
+        "plan": {
+          "event": "Start",
+          "family": "Triggered",
+          "flow": {
+            "choose": "After waking, search your spellbook for AnySpell",
+            "paths": [
+              {
+                "outcome": "Cancel",
+                "when": "Unit is absent or the original sleep has ended or been replaced"
+              },
+              {
+                "outcome": "Finish",
+                "when": "Controller declines to wake the unit"
+              },
+              {
+                "outcome": {
+                  "Continue": "Cast/2"
+                },
+                "when": "Original sleep is consumed and search finishes"
+              }
+            ],
+            "private_to": "Controller"
+          },
+          "operand": "Next start if still asleep: MayWake { then: Some(SearchToHand { filter: AnySpell, shuffle: true }) }",
+          "projector": "bound_operand",
+          "shared_deathrite": false
+        },
+        "program": "delayed_program/Cast",
+        "route": "Native"
+      },
+      {
+        "binding": "delayed_program",
+        "checkpoint": "AfterInstruction",
+        "consumer": "src/catalog/zone_choices.rs#Step::SearchSpellbook",
+        "coverage": "Conservative",
+        "effects": {
+          "choice": false,
+          "copied_magic": false,
+          "depends_on": [],
+          "durations": [
+            "Instant"
+          ],
+          "emits": [
+            "Random"
+          ],
+          "forced_step": false,
+          "hidden": false,
+          "listens": [
+            "Start"
+          ],
+          "random": true,
+          "reads": [
+            "Random"
+          ],
+          "reveal": false,
+          "writes": [
+            "DeckOrder"
+          ]
+        },
+        "instruction": "Shuffle if needed.",
+        "key": "Cast/2",
+        "plan": {
+          "event": "Start",
+          "family": "Triggered",
+          "flow": {
+            "paths": [
+              {
+                "outcome": "Finish",
+                "when": "Shuffle if needed after the search"
+              }
+            ]
+          },
+          "operand": "Shuffle after searching",
+          "projector": "bound_operand",
+          "shared_deathrite": false
+        },
+        "program": "delayed_program/Cast",
+        "route": "Native"
+      }
+    ],
+    "kind": "Magic",
+    "selected_key": null,
+    "text": "An allied Spellcaster falls asleep and is disabled until hurt. At the start of your next turn, if it's still asleep, you may wake it up to search your spellbook for a card and put it into your hand. Shuffle if needed."
+  },
+  "Riptide": {
+    "declaration": {
+      "declarations": [
+        {
+          "explicit_keys": [],
+          "owner": "codegen::catalog::zone_plan::zone_plan_rules",
+          "rust_type": "(&str, &str, codegen::catalog::zone_plan::ops::ZonePlan)",
+          "selector": "whole",
+          "table": "RULES",
+          "tag": "zone_plan"
+        }
+      ],
+      "file": "codegen/dsl/cards/magic.rs",
+      "keywords": [],
+      "kind": "Magic",
+      "mode": "body",
+      "properties": [],
+      "shared_from": null,
+      "symbol": "Riptide",
+      "text_derived_keys": []
+    },
+    "executions": [
+      {
+        "binding": "zone_plan",
+        "hook": "Cast",
+        "keys": [
+          "Cast/0",
+          "Cast/1"
+        ],
+        "operations": [
+          {
+            "index": 0,
+            "keys": [
+              "Cast/0"
+            ],
+            "operand": "PullAdjacent(Pull(Adjacent { destination: Target(WaterSite), subject: AbovegroundUnit }))"
+          },
+          {
+            "index": 1,
+            "keys": [
+              "Cast/1"
+            ],
+            "operand": "Draw(1)"
+          }
+        ]
+      }
+    ],
+    "instructions": [
+      {
+        "binding": "zone_plan",
+        "checkpoint": "AfterInstruction",
+        "consumer": "src/catalog/zone_choices.rs#fn pullable",
+        "coverage": "Conservative",
+        "effects": {
+          "choice": true,
+          "copied_magic": false,
+          "depends_on": [],
+          "durations": [
+            "Instant"
+          ],
+          "emits": [
+            "Entry",
+            "Move"
+          ],
+          "forced_step": true,
+          "hidden": false,
+          "listens": [
+            "Cast"
+          ],
+          "random": false,
+          "reads": [
+            "Region",
+            "Mana",
+            "Threshold",
+            "Water"
+          ],
+          "reveal": false,
+          "writes": [
+            "Location"
+          ]
+        },
+        "instruction": "Target water site pulls in an aboveground unit it's adjacent to.",
+        "key": "Cast/0",
+        "plan": {
+          "family": "Cast",
+          "flow": {
+            "choose": "One adjacent single-square surface unit, including an avatar, neither marked for death nor protected from forced movement",
+            "paths": [
+              {
+                "outcome": "Cancel",
+                "when": "Target site is absent, rubble or no longer water at resolution"
+              },
+              {
+                "outcome": {
+                  "Continue": "Cast/1"
+                },
+                "when": "Site is valid but no unit can be pulled"
+              },
+              {
+                "outcome": {
+                  "Continue": "Cast/1"
+                },
+                "when": "A unit was chosen and the pull was attempted"
+              }
+            ],
+            "target": "WaterSite"
+          },
+          "operand": "ThenDraw(PullIntoWater)",
+          "projector": "specialist"
+        },
+        "program": "zone_plan/Cast",
+        "route": "Native"
+      },
+      {
+        "binding": "zone_plan",
+        "checkpoint": "AfterInstruction",
+        "consumer": "src/catalog/zone_choices.rs#Step::ChooseDraw",
+        "coverage": "Conservative",
+        "effects": {
+          "choice": true,
+          "copied_magic": false,
+          "depends_on": [],
+          "durations": [
+            "Instant"
+          ],
+          "emits": [
+            "Draw"
+          ],
+          "forced_step": false,
+          "hidden": true,
+          "listens": [
+            "Cast"
+          ],
+          "random": false,
+          "reads": [
+            "Atlas",
+            "Spellbook",
+            "Mana",
+            "Threshold"
+          ],
+          "reveal": false,
+          "writes": [
+            "Hand",
+            "Atlas",
+            "Spellbook"
+          ]
+        },
+        "instruction": "Draw a card.",
+        "key": "Cast/1",
+        "plan": {
+          "family": "Cast",
+          "flow": {
+            "choose": "Draw 1 from the spellbook or atlas",
+            "paths": [
+              {
+                "outcome": "Finish",
+                "when": "Mandatory draw resolves"
+              }
+            ],
+            "private_to": "Controller"
+          },
+          "operand": "ThenDraw(PullIntoWater)",
+          "projector": "specialist"
+        },
+        "program": "zone_plan/Cast",
+        "route": "Native"
+      }
+    ],
+    "kind": "Magic",
+    "selected_key": null,
+    "text": "Target water site pulls in an aboveground unit it's adjacent to. Draw a card."
+  }
+}

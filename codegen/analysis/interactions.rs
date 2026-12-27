@@ -1,6 +1,7 @@
 //! Generate combat cases from typed mover and site contracts. Exercise the
 //! actual response window, including a control unit that never leaves.
 use super::*;
+mod aim;
 use crate::catalog::battle_rule::{bind, ops::BattleRule};
 use crate::declarations::{SITE_TRIGGER_RULES, SiteTriggerSpec, departure::Departure};
 use sorcery_engine::{
@@ -284,4 +285,212 @@ fn nested_drag_matches_the_declared_mutation_and_event() {
         check_movement(contract, before, after, moved);
     }
     assert!(s.players[0].cemetery.contains(&card("Drown")));
+}
+
+#[test]
+fn water_pull_paths_match_resolution_after_a_cast_reaction() {
+    use catalog::flow::{Condition::*, Outcome};
+    use sorcery_engine::engine::DeckChoice;
+    let (_, report) = catalogue_report();
+    let flow = report.plans["Riptide#Cast/0"].flow.as_ref().unwrap();
+    let card = |name| card_by_name(name).unwrap();
+    let deck = || DeckSpec {
+        avatar: card("Elementalist"),
+        atlas: vec![],
+        spellbook: vec![],
+        collection: vec![],
+    };
+    let mut state = create_game_in_format([deck(), deck()], 17, 0, GameFormat::Constructed);
+    state.phase = Phase::Main;
+    state.turn = 3;
+    for (sq, site) in state.sites.iter_mut().enumerate() {
+        *site = Some(Site::played(card("Pond"), 0, sq as u8));
+    }
+    let caster_id = state.players[0].avatar_unit_id;
+    for (player, sq) in [(0, 0), (1, 19)] {
+        let i = state.unit_index(state.players[player].avatar_unit_id).unwrap();
+        state.units[i].sq = sq;
+    }
+    state.players[0].hand.push(card("Riptide"));
+    state.players[0].spellbook.push(card("Zap!"));
+    state.players[0].atlas.push(card("Valley"));
+    state.gain_mana(0, 15);
+    // A real response suspends the paid spell before its target is checked again.
+    let responder = summon_token_at(&mut state, "Sturmgeist", 1, 19, Region::Surface).unwrap();
+    let registry = StaticScriptRegistry::build();
+    let apply = |s: &mut GameState, player, action| {
+        assert!(expand_actions_with(s, player, &registry).contains(&action), "{action:?}");
+        apply_action_with::<true, _>(s, player, action, &registry, &mut vec![])
+            .unwrap_or_else(|e| panic!("failed for player {player}, {action:?}: {e}"));
+    };
+    apply(&mut state, 0, Action::CastMagic {
+        hand_idx: 0, caster_id, target_sq: Some(12), target_unit: None,
+    });
+    let steps = expand_actions_with(&state, 1, &registry);
+    let mut rubble = Site::played(card("Pond"), 0, 12);
+    rubble.is_rubble = true;
+    let original = state.sites[12];
+    for (site, condition) in [
+        (None, InvalidTarget),
+        (Some(rubble), InvalidTarget),
+        (Some(Site::played(card("Valley"), 0, 12)), InvalidTarget),
+        (original, NoEligibleUnit),
+        (original, PullAttempted),
+    ] {
+        let mut s = state.clone();
+        s.sites[12] = site;
+        // Select a legal response which does or does not move the reacting
+        // unit next to the water. The route via 18 relies on square 12
+        // existing, so use the independent diagonal route after removal.
+        let step = steps.iter().copied().find(|action| matches!(action,
+            Action::ChooseStep { dest: Some(dest) }
+                if (sorcery_engine::grid::manhattan(dest.sq, 12) == 1)
+                    == (condition != NoEligibleUnit)
+        )).expect("cast must pause with both response paths");
+        apply(&mut s, 1, step);
+        if condition == PullAttempted {
+            let id = responder;
+            apply(&mut s, 0, Action::ChooseGenesisTarget { id: Some(id), at: None });
+            assert_eq!(s.units[s.unit_index(id).unwrap()].sq, 12);
+            assert!(report.occurrences["Riptide#Cast/0"].effects.forced_step);
+        }
+        let prediction = flow.paths.iter().find(|path| path.when == condition).unwrap();
+        let draw = Action::DrawChoice { deck: DeckChoice::Spellbook };
+        let offered = expand_actions_with(&s, 0, &registry).contains(&draw);
+        match prediction.outcome {
+            Outcome::Cancel => assert!(!offered),
+            Outcome::Continue(key) => {
+                assert!(offered, "{condition:?}, step {step:?}, actions {:?}, enemy {:?}",
+                    expand_actions_with(&s, 0, &registry), expand_actions_with(&s, 1, &registry));
+                assert!(report.occurrences[&format!("Riptide#{key}")].effects.emits.contains(&Event::Draw));
+                apply(&mut s, 0, draw);
+                assert!(s.players[0].hand.contains(&card("Zap!")));
+            }
+            other => panic!("unexpected pull outcome {other:?}"),
+        }
+        assert_eq!(s.players[0].cemetery.as_slice(), [card("Riptide")]);
+    }
+}
+
+#[test]
+fn queries_resolve_printed_names_symbols_and_scoped_occurrences() {
+    use serde_json::json;
+    let (cards, report) = catalogue_report();
+    let explain = |input: &str| {
+        let (i, key) = report.select(&cards, input).unwrap();
+        report.explain_bound(&cards[i], &catalog::instructions(&cards[i]), key)
+    };
+    let impact = |input: &str| {
+        let (i, key) = report.select(&cards, input).unwrap();
+        report.impact(&cards[i], key)
+    };
+    for suffix in ["", "#StartOfTurn/1"] {
+        let name = format!("Dream-Quest{suffix}");
+        let symbol = format!("DreamQuest{suffix}");
+        assert_eq!(explain(&name), explain(&symbol));
+        assert_eq!(impact(&name), impact(&symbol));
+    }
+    let selected = impact("DreamQuest#StartOfTurn/1");
+    assert_eq!(selected.as_object().unwrap().len(), 1);
+    assert!(selected["Dream-Quest#StartOfTurn/1"].is_object());
+    // The characteristics row is still queryable, even with no printed instructions.
+    assert!(impact("AmazonWarriors")["Amazon Warriors#-"].is_object());
+    assert_eq!(impact("AmazonWarriors"), impact("Amazon Warriors#-"));
+
+    let wizard = explain("ApprenticeWizard#Genesis/1");
+    let keys = json!(["Genesis/0", "Genesis/1"]);
+    assert_eq!(wizard["selected_key"], "Genesis/1");
+    assert_eq!(wizard["instructions"].as_array().unwrap().len(), 1);
+    assert_eq!(wizard["instructions"][0]["key"], "Genesis/1");
+    assert_eq!(wizard["executions"][0]["keys"], keys);
+    assert_eq!(wizard["declaration"]["text_derived_keys"], keys);
+    assert_eq!(wizard["declaration"]["keywords"], json!(["Spellcaster"]));
+    assert_eq!(wizard["declaration"]["mode"], "from_text");
+    assert_eq!(wizard["declaration"]["file"], "codegen/dsl/cards/minion.rs");
+    assert_eq!(wizard["declaration"]["symbol"], "ApprenticeWizard");
+
+    let avatar = explain("Duplicator#Activated/0");
+    assert_eq!(avatar["instructions"][0]["binding"], "avatar_site_action");
+    assert_eq!(avatar["declaration"]["text_derived_keys"], json!(["Activated/0"]));
+    assert_eq!(avatar["declaration"]["declarations"][1]["explicit_keys"], json!(["Setup/0"]));
+    assert_eq!(explain("DreamQuest#Cast/0")["executions"].as_array().unwrap().len(), 1);
+
+    for (input, hint) in [
+        ("Unknown Printing", "--inventory"),
+        ("DreamQuest#", "StartOfTurn/1"),
+        ("Dream-Quest#Cast/9", "Cast/0"),
+        ("AmazonWarriors#Static/0", "no instructions"),
+    ] {
+        assert!(report.select(&cards, input).unwrap_err().contains(hint), "{input}");
+    }
+}
+
+#[test]
+fn review_snapshots_and_invalid_evidence() {
+    use crate::catalog::flow::Outcome;
+    use serde_json::{Value, json};
+
+    let (cards, mut report) = catalogue_report();
+    let examples: Value = serde_json::from_str(include_str!("../../spec/audit/explanations.json")).unwrap();
+    for name in ["Riptide", "Dream-Quest", "Bedrock"] {
+        let card = cards.iter().find(|card| card.name == name).unwrap();
+        let mut result = report.explain(card);
+        for row in result["instructions"].as_array_mut().unwrap() {
+            // The baseline analysis separately checks terms and scenario names.
+            row.as_object_mut().unwrap().remove("terms");
+            row.as_object_mut().unwrap().remove("tests");
+        }
+        assert_eq!(examples[name], json!({
+            "kind": result["kind"],
+            "declaration": result["declaration"],
+            "selected_key": result["selected_key"],
+            "text": result["text"],
+            "executions": result["executions"],
+            "instructions": result["instructions"],
+        }), "review changed explanation for {name}");
+    }
+
+    // A site lure requires an eligible minion before activation. It has
+    // no draw continuation and no extra cast target.
+    let dock = report.plans["Innsmouth Dock#Activated/0"].flow.as_ref().unwrap();
+    assert!(dock.target.is_none() && dock.choose.is_some());
+    assert!(dock.paths.iter().any(|p| p.outcome == Outcome::Unavailable));
+    assert!(!dock.paths.iter().any(|p| matches!(p.outcome, Outcome::Continue(_))));
+
+    let read = "Browse#Cast/1";
+    let take = |report: &mut Report, viewer, origin| {
+        let flow = report.plans.get_mut(read).unwrap().flow.as_mut().unwrap();
+        flow.private_to = viewer;
+        flow.inspected_at = origin;
+    };
+    for (viewer, origin) in [
+        (Some(Role::Opponent), Some("Cast/0")),
+        (None, Some("Cast/0")),
+        (Some(Role::Controller), None),
+        (Some(Role::Controller), Some("Cast/1")),
+    ] {
+        take(&mut report, viewer, origin);
+        assert!(std::panic::catch_unwind(|| report.validate_links()).is_err());
+    }
+    take(&mut report, Some(Role::Controller), Some("Cast/0"));
+    report.validate_links();
+
+    let replace_draw = |report: &mut Report, outcome| {
+        report.plans.get_mut("Riptide#Cast/1").unwrap().flow.as_mut().unwrap()
+            .paths[0].outcome = outcome;
+    };
+    for target in ["Cast/0", "Cast/1", "Cast/99"] {
+        replace_draw(&mut report, Outcome::Continue(target));
+        assert!(std::panic::catch_unwind(|| report.validate_links()).is_err());
+    }
+    replace_draw(&mut report, Outcome::Finish);
+    report.validate_links();
+
+    let key = "Bedrock#Static/0";
+    let missing = report.plans.remove(key).unwrap();
+    assert!(std::panic::catch_unwind(|| report.audit_custom()).is_err());
+    report.plans.insert(key.into(), missing);
+    report.audit_custom();
+    report.occurrences.get_mut(key).unwrap().ability.tests.clear();
+    assert!(std::panic::catch_unwind(|| report.audit_custom()).is_err());
 }
