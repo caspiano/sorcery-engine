@@ -1,7 +1,13 @@
 use sorcery_engine::cards::Keywords;
-use crate::dsl::{book,cards,printed::instruction};
+use sorcery_engine::ongoing::{Grant, minions, nearby, outer_row_sites, tribes::{Filter, Demon, Mortal, Undead}};
+#[path = "dsl/selectors.rs"]
+mod selectors;
+use crate::dsl::{cards, printed::{Evidence::Explicit, instruction, matches_clause, PaidToken, SimpleGenesis}};
 #[path = "aim.rs"]
 mod aim;
+#[cfg(test)]
+#[path = "compound.rs"]
+mod compound;
 #[path = "delayed.rs"]
 mod delayed;
 use super::declarations::resolutions::{DEFINITIONS, ops::Program};
@@ -23,7 +29,7 @@ pub fn format_affinity(values:[u64;4])->String {
     let fields = std::array::from_fn::<_,4,_>(|i|format!("{}: {}", ELEMENTS[i], values[i]));
     format!("Thresholds {{ {} }}", fields.join(", "))
 }
-use super::declarations::{NO_TRIBE, element_mask, token};
+use super::declarations::{no_printed_tribes, element_mask, token};
 pub fn set(v: &Value) -> bool {
     !v.is_null() && v != false && v != 0 && v != ""
 }
@@ -121,7 +127,7 @@ fn minion_types(out: &mut String, cards: &[Card]) {
     .unwrap();
     out.push_str("pub(crate) static MINION_TYPES: [u32; CARD_COUNT] = {\n    let mut types = [0; CARD_COUNT];\n");
     for (id, c) in cards.iter().enumerate() {
-        if NO_TRIBE.contains(&c.name.as_str()) {
+        if no_printed_tribes(c) {
             continue;
         }
         let mask = c
@@ -164,7 +170,7 @@ fn definitions(cards: &[Card]) -> String {
     out.push_str("];\n");
     out
 }
-fn ids(cards: &[Card], matches: impl Fn(&Card) -> bool) -> String {
+fn ids<T>(cards: &[T], matches: impl Fn(&T) -> bool) -> String {
     cards
         .iter()
         .enumerate()
@@ -182,50 +188,40 @@ pub(super) fn has_standalone_genesis(card: &Card) -> bool {
     })
 }
 
-const SITE_GENESIS_SIMPLE_RULES: &[(&str, &str)] = &[
-    cards::AridDesert!(genesis),
-    cards::AccursedDesert!(genesis),
-    cards::HummingHummocks!(genesis),
-];
+cards::register! {
+    SITE_GENESIS_SIMPLE_RULES: (crate::dsl::printed::SimpleGenesis, &str) => genesis_simple;
+    REACTIVATE_DESERT_GENESIS_TEXTS: &str => reactivate_desert_genesis_text;
+    PAID_TOKENS: (&str, crate::dsl::printed::PaidToken) => paid_token;
+    TEMPORARY_AFFINITIES: (&str, [u8; 4]) => temporary_affinity;
+    NEXT_CASTS: (&str, SiteFilter) => next_cast;
+    GRANTS: (&str, Grant) => grant | control_grant;
+    SEASONAL_RIVER_CLAUSES: &str => seasonal_river_clause;
+    SITE_INCOME_RULES: (SiteIncome, &str) => income;
+}
 
-const REACTIVATE_DESERT_GENESIS_TEXT: &str = cards::ShiftingSands!(reactivate_desert_genesis_text);
+const REACTIVATE_DESERT_GENESIS_TEXT: &str = REACTIVATE_DESERT_GENESIS_TEXTS[0];
 
-const PAID_TOKENS: &[(&str, &str)] = &[
-    cards::CommonVillage!(paid_token),
-    cards::CroakingSwamp!(paid_token),
-    cards::Forge!(paid_token),
-    cards::HumbleVillage!(paid_token),
-    cards::OpenGrave!(paid_token),
-    cards::OpenMausoleum!(paid_token),
-    cards::RusticVillage!(paid_token),
-    cards::SimpleVillage!(paid_token),
-];
-const TEMPORARY_AFFINITIES: &[(&str, [u8; 4])] = &[
-    cards::AlgaeBloom!(temporary_affinity),
-    cards::AutumnBloom!(temporary_affinity),
-    cards::DesertBloom!(temporary_affinity),
-    cards::TwilightBloom!(temporary_affinity),
-];
-const NEXT_CASTS: &[(&str, SiteFilter)] = &[
-    cards::DenOfEvil!(next_cast),
-    cards::Pond!(next_cast),
-];
-fn paid_token_rule(c: &Card) -> Option<String> {
+fn paid_token_rule(c: &Card) -> Option<PaidToken> {
     if c.kind != "Site" {
         return None;
     }
     if let Some((_,token)) = PAID_TOKENS.iter().find(|(line,_)| c.text == *line) {
-        return Some((*token).to_owned());
+        return Some(*token);
     }
     if c.text == "Genesis → You may pay (1) to conjure a Lance token here." {
-        return Some("Lance".into());
+        return Some(PaidToken::Lance);
     }
     let body = c
         .text
         .strip_prefix("Genesis → You may pay (1) to summon a ")
         .or_else(|| c.text.strip_prefix("Genesis → You may pay ① to summon a "))?;
     let token = body.strip_suffix(" token here.")?;
-    matches!(token, "Foot Soldier" | "Frog" | "Skeleton").then(|| token.replace(' ', ""))
+    match token {
+        "Foot Soldier" => Some(PaidToken::FootSoldier),
+        "Frog" => Some(PaidToken::Frog),
+        "Skeleton" => Some(PaidToken::Skeleton),
+        _ => None,
+    }
 }
 
 fn temp_genesis_affinity_rule(c: &Card) -> Option<[u64;4]> {
@@ -253,11 +249,12 @@ fn temp_genesis_affinity_rule(c: &Card) -> Option<[u64;4]> {
     Some(['A','E','F','W'].map(|ch|pips.matches(ch).count() as u64))
 }
 
-fn sites(out: &mut String, cards: &[Card], slots: &[Slots]) {
-    for &(rule, text) in SITE_GENESIS_SIMPLE_RULES {
-        let group = ids(cards, |c| c.kind == "Site" && c.text == text);
+fn sites(out: &mut String, slots: &[Slots]) {
+    for (index, &(rule, _)) in SITE_GENESIS_SIMPLE_RULES.iter().enumerate() {
+        let group = slots.iter().enumerate().filter(|(_, slot)| slot.simple_genesis.is_some_and(|r| r.index == index))
+            .map(|(id, _)| id.to_string()).collect::<Vec<_>>();
         if !group.is_empty() {
-            writeln!(out, "        {group} => Some(Rule::{rule}),").unwrap()
+            writeln!(out, "        {} => Some(Rule::{rule}),", group.join(" | ")).unwrap()
         }
     }
     for filter in [SiteFilter::Beast, SiteFilter::Evil] {
@@ -267,47 +264,56 @@ fn sites(out: &mut String, cards: &[Card], slots: &[Slots]) {
         writeln!(out, "        {} => Some(Rule::NextCast(crate::casting::destination_grant::SiteFilter::{filter:?})),", group.join(" | ")).unwrap();
     }
 }
-fn casting(c: &Card) -> Option<String> {
-    if !c.unit() {
-        return None;
+#[derive(Debug)]
+struct SpellRestriction {
+    permitted: Vec<&'static str>,
+    excluded: Option<&'static str>,
+    rarity: Option<&'static str>,
+}
+
+impl SpellRestriction {
+    fn bind(card: &Card) -> Option<Self> {
+        if !card.unit() {
+            return None;
+        }
+        let k = &card.keywords;
+        let element = |value: &Value| {
+            ELEMENTS.into_iter().find(|&e| value == e)
+                .unwrap_or_else(|| panic!("invalid spellcaster element on {}: {value}", card.name))
+        };
+        let mut permitted = k["spellcasterElements"].as_array().into_iter().flatten()
+            .map(element).collect::<Vec<_>>();
+        if permitted.is_empty() && k["spellcasterElement"].is_string() {
+            permitted.push(element(&k["spellcasterElement"]));
+        }
+        let excluded = k["spellcasterExclude"].is_string().then(|| element(&k["spellcasterExclude"]));
+        let rarity = k["spellcasterExcludeRarity"].as_str().map(|r| {
+            ["Ordinary", "Exceptional", "Elite", "Unique"].into_iter().find(|&name| r == name)
+                .unwrap_or_else(|| panic!("invalid spellcaster rarity on {}: {r}", card.name))
+        });
+        if permitted.is_empty() && excluded.is_none() && rarity.is_none() {
+            return None;
+        }
+        Some(Self { permitted, excluded, rarity })
     }
-    let k = &c.keywords;
-    let mut elements = k["spellcasterElements"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>();
-    if elements.is_empty() && k["spellcasterElement"].is_string() {
-        elements.push(&k["spellcasterElement"])
-    }
-    let mut checks = vec![];
-    if !elements.is_empty() {
-        checks.push(
-            elements
-                .iter()
-                .map(|e| {
-                    let el = e.as_str().unwrap();
-                    assert!(ELEMENTS.contains(&el));
-                    format!("spell.thresholds.{el} > 0")
-                })
-                .collect::<Vec<_>>()
-                .join(" || "),
-        )
-    }
-    if let Some(e) = k["spellcasterExclude"].as_str() {
-        assert!(ELEMENTS.contains(&e));
-        checks.push(format!("spell.thresholds.{e} == 0"))
-    }
-    if let Some(r) = k["spellcasterExcludeRarity"].as_str() {
-        assert!(matches!(r, "Ordinary" | "Exceptional" | "Elite" | "Unique"));
-        checks.push(format!("spell.rarity != Rarity::{r}"))
-    }
-    if checks.len() < 2 {
-        checks.pop()
-    } else {
-        Some(format!("({})", checks.join(") && (")))
+
+    fn emit(&self) -> String {
+        let mut checks = vec![];
+        if !self.permitted.is_empty() {
+            checks.push(self.permitted.iter().map(|el| format!("spell.thresholds.{el} > 0"))
+                .collect::<Vec<_>>().join(" || "));
+        }
+        if let Some(e) = self.excluded {
+            checks.push(format!("spell.thresholds.{e} == 0"));
+        }
+        if let Some(r) = self.rarity {
+            checks.push(format!("spell.rarity != Rarity::{r}"));
+        }
+        if checks.len() == 1 { checks.pop().unwrap() }
+        else { format!("({})", checks.join(") && (")) }
     }
 }
+
 impl Card {
     fn unit(&self) -> bool {
         matches!(self.kind.as_str(), "Minion" | "Avatar")
@@ -324,87 +330,26 @@ fn rows(out: &mut String, cards: &[Card], mut rule: impl FnMut(&Card) -> Option<
         }
     }
 }
-// Match complete printed clauses. The generated expressions are type-checked
-// in core, where selector semantics and layer ordering live.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Tribe { Mortal, Undead, Demon }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Scope { All, Nearby, OuterRows }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Effect { Control, Power(i16) }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Grant {
-    scope: Scope,
-    other: bool,
-    allies: bool,
-    tribe: Option<Tribe>,
-    max_power: Option<i16>,
-    effect: Effect,
-}
-
 fn grant(card: &Card, line: &str) -> Option<Grant> {
-    use {Scope::*, Tribe::*, Effect::*};
-    const GRANTS: &[(&str, Grant)] = &[
-        cards::DeathKnight!(grant_text),
-        cards::FallenAngel!(grant_line_2),
-        cards::HouseArnBannerman!(grant_text),
-        cards::KingOfTheRealm!(grant_line_1),
-        cards::KingOfTheRealm!(grant_line_2),
-        cards::MayorOfMilborne!(grant_text),
-        cards::PiedPiperOfHameln!(grant_text),
-        cards::ReturnedKing!(grant_line_1),
-        cards::ReturnedKing!(grant_line_2),
-        cards::WickedWitch!(grant_line_2),
-    ];
-    if let Some((_,grant))=GRANTS.iter().find(|(text,_)| line == *text) {
-        return Some(*grant);
+    if line == super::declarations::VERTICAL_WRAP_CLAUSE {
+        return Some(outer_row_sites().other().allies().gain_power(1));
     }
-    let all = Grant { scope: All, other: false, allies: false, tribe: None, max_power: None, effect: Control };
-    let amount = |body: &str, suffix: &str| body.strip_suffix(suffix).and_then(|n| n.parse().ok())
-        .unwrap_or_else(|| panic!("review ongoing effect on {}: {line}", card.name));
-    match line {
-        "You control all Mortals." => return Some(Grant { tribe: Some(Mortal), ..all }),
-        "You control all Undead." => return Some(Grant { tribe: Some(Undead), ..all }),
-        super::declarations::VERTICAL_WRAP_CLAUSE => return Some(Grant {
-            scope: OuterRows, other: true, allies: true, effect: Power(1), ..all
-        }),
-        _ => {}
-    }
-    if let Some(body) = line.strip_prefix("You control all minions with ") {
-        return Some(Grant { max_power: Some(amount(body, " or less power.")), ..all });
-    }
-    for (prefix, scope, other, allies, tribe) in [
-        ("Other nearby allies have ", Nearby, true, true, None),
-        ("Other nearby minions have ", Nearby, true, false, None),
-        ("Other nearby Undead allies have ", Nearby, true, true, Some(Undead)),
-        ("Nearby allied Demons have ", Nearby, false, true, Some(Demon)),
-        ("Other nearby Mortals have ", Nearby, true, false, Some(Mortal)),
-        ("Other Mortals have ", All, true, false, Some(Mortal)),
-        ("Other Undead have ", All, true, false, Some(Undead)),
-    ] {
-        if let Some(body) = line.strip_prefix(prefix) {
-            return Some(Grant { scope, other, allies, tribe, max_power: None, effect: Power(amount(body, " power.")) });
+    let mut bound = None;
+    for &(printed, mut grant) in GRANTS {
+        let amount = match &mut grant {
+            Grant::Power(_, n) | Grant::Control(_, Some(n)) => Some(n),
+            _ => None,
+        };
+        if let Some(n) = amount {
+            let Some(value) = crate::dsl::printed::number_in(printed, *n, line) else { continue };
+            *n = value.unwrap_or_else(|_| panic!("review ongoing effect on {}: {line}", card.name));
+        } else if printed != line {
+            continue;
         }
+        assert!(bound.replace(grant).is_none_or(|other| other == grant),
+            "conflicting grants on {}: {line}", card.name);
     }
-    None
-}
-
-fn emit_grant(g: Grant) -> String {
-    let mut out = String::from(match g.scope {
-        Scope::All => "minions()", Scope::Nearby => "nearby()", Scope::OuterRows => "outer_row_sites()",
-    });
-    if g.other { out.push_str(".other()"); }
-    if g.allies { out.push_str(".allies()"); }
-    else if g.scope == Scope::Nearby && g.tribe.is_none() { out.push_str(".minions()"); }
-    if let Some(t) = g.tribe {
-        write!(out, ".of_type({}_MINION_TYPE)", format!("{t:?}").to_uppercase()).unwrap();
-    }
-    if let Some(n) = g.max_power { write!(out, ".power_at_most({n})").unwrap(); }
-    match g.effect {
-        Effect::Control => out.push_str(".control()"),
-        Effect::Power(n) => write!(out, ".gain_power({n})").unwrap(),
-    }
-    out
+    bound
 }
 
 pub(super) fn ongoing_grants(out: &mut String, cards: &[Card], slots: &[Slots]) {
@@ -422,8 +367,8 @@ pub(super) fn ongoing_grants(out: &mut String, cards: &[Card], slots: &[Slots]) 
             panic!("review companion clause on {}: {line}", c.name);
         }
         if grants.is_empty() { continue; }
-        grants.sort_by_key(|g| matches!(g.effect, Effect::Power(_)));
-        let list = grants.into_iter().map(emit_grant).collect::<Vec<_>>().join(", ");
+        grants.sort_by_key(|g| matches!(g, Grant::Power(..)));
+        let list = grants.into_iter().map(selectors::emit).collect::<Vec<_>>().join(", ");
         writeln!(out, "        {id} => const {{ &[{list}] }}, // {}", c.name).unwrap();
     }
     out.push_str("        _ => &[],\n    }\n}");
@@ -455,19 +400,35 @@ fn pip_label(pips:[u64;4], sparse:bool)->Value {
     ELEMENTS.into_iter().zip(pips).filter(|(_,n)|!sparse || *n!=0)
         .map(|(e,n)|(e.to_owned(),Value::from(n))).collect()
 }
-fn collection_rules(cards: &[Card], out: &mut String) {
+#[derive(Debug, Copy, Clone)]
+struct CollectionGenesis {
+    index: usize,
+    choices: &'static [&'static str],
+    thresholds: [u64; 4],
+}
+
+impl CollectionGenesis {
+    fn bind(card: &Card) -> Option<Self> {
+        if card.kind != "Site" { return None; }
+        let mut hits = crate::declarations::COLLECTION_GENESIS.iter().enumerate()
+            .filter(|(_, (text, _))| card.text == *text);
+        let (index, &(printed, choices)) = hits.next()?;
+        assert!(hits.next().is_none(), "duplicate Collection Genesis for {}", card.name);
+        Some(Self { index, choices, thresholds: collection_requirement(printed) })
+    }
+}
+
+fn collection_rules(cards: &[Card], slots: &[Slots], out: &mut String) {
     out.push_str("    pub(crate) fn collection_genesis(self) -> Option<(&'static [Self], crate::cards::Thresholds)> {\n");
     out.push_str("        use crate::cards::Thresholds;\n        Some(match self.0 {\n");
-    let mut seen = BTreeSet::new();
-    for &(printed, choices) in super::declarations::COLLECTION_GENESIS {
-        for (source,card) in cards.iter().enumerate().filter(|(_,card)|card.kind=="Site" && card.text==printed) {
-        let site=&card.name;
-        assert!(seen.insert(source), "duplicate Collection Genesis for {site}");
+    let mut bound = slots.iter().enumerate().filter_map(|(id, slot)| slot.collection.map(|rule| (id, rule))).collect::<Vec<_>>();
+    bound.sort_by_key(|(_, rule)| rule.index);
+    for (source, CollectionGenesis { choices, thresholds, .. }) in bound {
+        let site = &cards[source].name;
         let (_, effect) = cards[source].text.split_once("Genesis → You may cast a ")
             .unwrap_or_else(|| panic!("review Collection Genesis for {site}"));
         let subject = effect.strip_suffix(" from your collection to this site.")
             .unwrap_or_else(|| panic!("review Collection destination for {site}"));
-        let requirement=collection_requirement(printed);
         // Validate the complete group without deriving offer order from catalogue order.
         let eligible = cards.iter().filter(|card| {
             card.kind == "Minion" && !token(card) && (card.name == subject
@@ -477,17 +438,49 @@ fn collection_rules(cards: &[Card], out: &mut String) {
             && eligible == choices.iter().copied().collect(),
             "review {subject} choices for {site}");
         let ids = choices.iter().map(|name| format!("named::{}", name.replace(' ', ""))).collect::<Vec<_>>();
-        writeln!(out, "            {source} => (const {{ &[{}] }}, {}), // {site}", ids.join(", "), format_affinity(requirement)).unwrap();
-        }
+        writeln!(out, "            {source} => (const {{ &[{}] }}, {}), // {site}", ids.join(", "), format_affinity(thresholds)).unwrap();
     }
     out.push_str("            _ if matches!(self.collection_entry(),Some(CollectionEntry::CastAlphaBeastHere {..})) => (Self::ALPHA_BEASTS, Thresholds::default()),\n");
     out.push_str("            _ => return None,\n        })\n    }\n");
 }
 
-use super::declarations::{Instruction, RandomRule, INSTRUCTIONS};
+use super::declarations::{Instruction, RandomRule, INSTRUCTIONS, UNIT_ACTIVATED_RULES, UNIT_RULE_ABILITIES, IMMEDIATE_MAGIC_RULES};
 
-#[derive(Default, Debug, PartialEq, Eq)]
+#[path = "printed_rules.rs"]
+mod printed_rules;
+pub(crate) use printed_rules::PrintedRule;
+use printed_rules::{PrintedRules, emit_printed, emit_rows, emit_value, printed_rows};
+
+#[derive(Default, Debug)]
 pub struct Slots {
+    spell_restriction: Option<SpellRestriction>,
+    collection: Option<CollectionGenesis>,
+    simple_genesis: Option<PrintedRule<SimpleGenesis>>,
+    paid_token: Option<PaidToken>,
+    temporary_affinity: Option<[u64; 4]>,
+    pub(crate) printed: PrintedRules,
+    movement: Vec<PrintedRule<crate::declarations::MovementRuleSpec>>,
+    site_aura_end: Option<PrintedRule<(crate::declarations::SiteAuraEndTiming, crate::declarations::SiteAuraEndEffect)>>,
+    layers: Vec<(&'static str, layers::Rule)>,
+    aura_duration: Option<u8>,
+    artifact_activation: Option<ArtifactActivation>,
+    transformation: Option<Transformation>,
+    equipment: Option<(&'static str, equipment_rule::EquipmentRule)>,
+    permanent: Option<(&'static str, permanent_rule::ops::PermanentRule)>,
+    borrowing: Option<(&'static str, borrowing::ops::Borrow)>,
+    bearer_movement: Option<(Box<str>, i8)>,
+    damage_trap: Option<(&'static str, crate::declarations::DamageTrap)>,
+    strikes: Vec<(&'static str, crate::declarations::StrikePolicy)>,
+    terrain: Option<(&'static str, terrain_rule::TerrainRule)>,
+    encounter: Option<(&'static str, encounter_rule::ops::EncounterRule)>,
+    site_income: Option<(SiteIncome, &'static str)>,
+    minion_rule: Option<(Box<str>, minion_rule::ops::MinionRule)>,
+    minion_deathrite: Option<(Box<str>, crate::declarations::MinionDeathriteSpec)>,
+    battle_rule: Option<(&'static str, battle_rule::ops::BattleRule)>,
+    entry_constraint: Option<(&'static str, entry_constraint::ops::EntryConstraint)>,
+    pub(crate) allocation: Option<allocations::Allocation>,
+    redirect: Option<(&'static str, crate::declarations::Redirect, bool)>,
+    damage_policies: Vec<(Box<str>, prevention::Policy)>,
     sources: Vec<(usize, Bound)>,
     preventions: Option<u8>,
     random: Option<RandomRule>,
@@ -500,6 +493,16 @@ enum SiteFilter { Beast, Evil }
 #[derive(Debug, PartialEq, Eq)]
 enum Bound {
     Aim(core_plans::ops::Aim),
+    Magic(magic::Plan),
+    Targeted(targeted::Plan, targeted::Part),
+    Immediate(usize),
+    UnitActivated(usize),
+    UnitAbility(usize),
+    ZonePlan(zone_plan::ops::ZonePlan),
+    ShotTrigger(shot_trigger::ops::ShotTrigger),
+    ShotRule(shot_rule::ops::ShotRule),
+    ShotRecast,
+    PromptedGenesis(prompted_genesis::ops::PromptedGenesis),
     TakeThenBottom(u8),
     Delayed(delayed::ops::SleepUntilHurt),
     Sequence(usize),
@@ -579,8 +582,58 @@ fn authored(card: &Card, line: &str) -> Option<Bound> {
     bound
 }
 
-fn instructions(card: &Card) -> Slots {
-    let mut slots = Slots::default();
+pub(crate) fn instructions(card: &Card) -> Slots {
+    use crate::declarations as d;
+    use crate::dsl::printed::unique_match;
+    let mut slots = Slots {
+        printed: PrintedRules::bind(card),
+        spell_restriction: SpellRestriction::bind(card),
+        collection: CollectionGenesis::bind(card),
+        simple_genesis: unique_match("Site", &card.name,
+            SITE_GENESIS_SIMPLE_RULES.iter().enumerate().filter_map(|(index, &(op, text))|
+                (card.kind == "Site" && card.text == text).then_some((text, PrintedRule { index, text, op })))),
+        paid_token: paid_token_rule(card),
+        temporary_affinity: temp_genesis_affinity_rule(card),
+        damage_trap: damage_trap(card),
+        layers: layers::contributions(card).collect(),
+        movement: d::MOVEMENT_RULES.iter().enumerate().filter_map(|(index, &(kind, text, op))|
+            (kind == card.kind && card.clause(text)).then_some(PrintedRule { index, text, op })).collect(),
+        site_aura_end: {
+            let mut hits = d::SITE_AURA_END_TRIGGERS.iter().enumerate().filter_map(|(index, &(kind, text, timing, effect))|
+                (kind == card.kind && card.text == text).then_some(PrintedRule { index, text, op: (timing, effect) }));
+            let rule = hits.next();
+            assert!(hits.next().is_none(), "ambiguous site aura end trigger on {}", card.name);
+            rule
+        },
+        aura_duration: aura_duration(card),
+        artifact_activation: ArtifactActivation::bind(card),
+        transformation: transformation(card),
+        equipment: equipment_rule::bind(card),
+        permanent: permanent_rule::bind(card),
+        borrowing: borrowing::bind(card),
+        bearer_movement: d::bearer_movement(card).map(|(line, n)| (line.into(), n)),
+        strikes: d::strikes(card).collect(),
+        terrain: terrain_rule::bind(card),
+        encounter: encounter_rule::bind(card),
+        site_income: unique_match("Site", &card.name, card.text.lines().filter(|_| card.kind == "Site")
+            .flat_map(|line| SITE_INCOME_RULES.iter().filter_map(move |&(op, text)|
+                (line == text).then_some((text, (op, text)))))),
+        minion_rule: minion_rule::bind(card).map(|(line, op)| (line.into(), op)),
+        minion_deathrite: d::minion_deathrite(card).map(|(line, op)| (line.into(), op)),
+        battle_rule: battle_rule::bind(card),
+        entry_constraint: entry_constraint::bind(card),
+        allocation: allocations::bind(card),
+        redirect: redirect_binding(card),
+        ..Slots::default()
+    };
+    for (i, rule) in slots.movement.iter().enumerate() {
+        assert!(!slots.movement[..i].iter().any(|r| r.op == rule.op), "duplicate clause {}", rule.op);
+    }
+    for (i, (_, strike)) in slots.strikes.iter().enumerate() {
+        assert!(!slots.strikes[..i].iter().any(|(_, rule)| rule.method() == strike.method()),
+            "duplicate {} on {}", strike.method(), card.name);
+    }
+    slots.bind_prevention(card);
     for (i, line) in card.text.lines().enumerate() {
         let mut source = match (card.kind.as_str(), line) {
             ("Site", _) => NEXT_CASTS.iter().find(|(text,_)| line == *text).map(|(_,f)| Bound::NextCast(*f)),
@@ -653,9 +706,134 @@ fn instructions(card: &Card) -> Slots {
             slots.sources.push((i, binding));
         }
     }
+    // Associate each policy with its exact printed line once, before either emitter runs.
+    let mut attach = |text: &str, rule: Bound| {
+        let mut matches = card.text.lines().enumerate().filter(|(_, line)| *line == text);
+        let (i, _) = matches.next().unwrap_or_else(|| panic!("unbound rule on {}: {text}", card.name));
+        assert!(matches.next().is_none(), "duplicate rule on {}: {text}", card.name);
+        let Err(index) = slots.sources.binary_search_by_key(&i, |(line, _)| *line) else {
+            panic!("conflicting rule on {}: {text}", card.name);
+        };
+        slots.sources.insert(index, (i, rule));
+    };
+    if let Some((text, index)) = activation(card, UNIT_ACTIVATED_RULES) {
+        attach(text, Bound::UnitActivated(index));
+    }
+    if let Some((text, index)) = activation(card, UNIT_RULE_ABILITIES) {
+        attach(text, Bound::UnitAbility(index));
+    }
+    if let Some(plan) = targeted::bind(card) {
+        if let Some((permission, effect)) = card.text.split_once("\n\n") {
+            attach(permission, Bound::Targeted(plan, targeted::Part::Permission));
+            attach(effect, Bound::Targeted(plan, targeted::Part::Effect));
+        } else {
+            attach(&card.text, Bound::Targeted(plan, targeted::Part::Cast));
+        }
+    }
+    if let Some(plan) = magic::bind(card) {
+        attach(&card.text, Bound::Magic(plan));
+    }
+    if let Some(index) = crate::routes::immediate(card) {
+        attach(&card.text, Bound::Immediate(index));
+    }
+    if let Some((text, plan)) = zone_plan::bind(card) {
+        attach(text, Bound::ZonePlan(plan));
+    }
+    if let Some((text, rule)) = prompted_genesis::bind(card) {
+        attach(text, Bound::PromptedGenesis(rule));
+    }
+    if let Some((text, trigger)) = shot_trigger::bind(card) {
+        // A leading keyword has its own occurrence.
+        attach(text.rsplit("\n\n").next().unwrap(), Bound::ShotTrigger(trigger));
+    }
+    if let Some((text, rule)) = shot_rule::bind(card) {
+        if rule.cemetery() {
+            let (shot, permission) = text.split_once("\n\n").expect("missing recast permission");
+            attach(shot, Bound::ShotRule(rule));
+            attach(permission, Bound::ShotRecast);
+        } else {
+            attach(text, Bound::ShotRule(rule));
+        }
+    }
     slots
 }
 
+// Each activation column can encode a single ability per printing.
+fn activation<T>(card: &Card, rules: &[(&str, &'static str, T)]) -> Option<(&'static str, usize)> {
+    let mut matches = rules.iter().enumerate().filter(|(_, (kind, printed, _))| {
+        card.kind == *kind && card.text.lines().any(|line| line == *printed)
+    });
+    let (index, (_, text, _)) = matches.next()?;
+    assert!(matches.next().is_none(), "ambiguous activation on {}", card.name);
+    Some((text, index))
+}
+
+#[test]
+#[should_panic(expected = "ambiguous activation")]
+fn different_unit_activations_cannot_shadow_one_another() {
+    let mut card = crate::catalogue().into_iter().find(|c| c.name == "Abaddon Succubus").unwrap();
+    card.text.push_str("\n\n");
+    card.text.push_str(crate::dsl::book::BookBurners::TEXT);
+    instructions(&card);
+}
+
+#[test]
+fn conflicting_or_repeated_site_income_cannot_shadow_another_clause() {
+    use crate::dsl::book::{Avalon, CaerleonUponUsk};
+    let mut card = crate::catalogue().into_iter().find(|c| c.name == Avalon::NAME).unwrap();
+    assert!(matches!(instructions(&card).site_income, Some((SiteIncome::Shared, _))));
+    for second in [CaerleonUponUsk::TEXT, Avalon::TEXT] {
+        card.text = format!("{}\n\n{second}", Avalon::TEXT);
+        let error = std::panic::catch_unwind(|| instructions(&card)).err().expect("ambiguous income");
+        let message = error.downcast_ref::<String>().unwrap();
+        assert!(message.contains("ambiguous") && message.contains(Avalon::NAME) && message.contains(second));
+    }
+}
+
+// The grammar can resolve these rules without looking up a printing or a
+// registered operand. Check the actual typed source, including bound companions.
+pub(crate) fn text_rule(card: &Card, slots: &Slots, owner: &str, key: &str, clause: &str) -> bool {
+    use crate::declarations::{Cast, DrawHook, MinionDeathriteSpec};
+    match owner {
+        "CARD_IR" => {
+            let hook = match key.split_once('/').map(|(hook, _)| hook) {
+                Some("Genesis") => DrawHook::Genesis,
+                Some("Deathrite") => DrawHook::Deathrite,
+                Some("EndOfTurn") => return card.text.lines().any(|line| line.trim() == clause)
+                    && crate::effects::end_step_program(&card.kind, &card.name, clause).is_some(),
+                _ => return false,
+            };
+            // The ledger can cite both the full trigger and its effect.
+            crate::effects::grammar_draw(card, hook).is_some_and(|(line, _)| {
+                line == clause || line.split_once(" → ").is_some_and(|(_, effect)| effect == clause)
+            })
+        },
+        "CAST_PROGRAMS" => matches!(
+            crate::effects::reviewed_cast(card),
+            Some(Cast::Aboveground(_))
+        ),
+        "minion_rule" => matches!(
+            slots.minion_rule,
+            Some((_, minion_rule::ops::MinionRule::LeaveToken { .. }))
+        ),
+        "minion_deathrite" => matches!(slots.minion_deathrite, Some((_, MinionDeathriteSpec::RevealAndSummon { .. }))),
+        "site_transform" => slots.transformation.is_some(),
+        "relic_discount" => slots.relic_discount(&card.text).is_some(),
+        "generated_cards" => {
+            keywords(card) & (Keywords::CARRIES_ALLIED_MINIONS | Keywords::CARRIES_ONE_ALLY) != 0
+        }
+        _ => slots.sources.iter().any(|(_, rule)| match (owner, rule) {
+            ("avatar_site_action", Bound::TapSite)
+            | ("marked_cast_policy", Bound::MarkedCast(..)) => true,
+            ("start_reveal", Bound::Reveal(0)) | ("end_reveal", Bound::Reveal(1)) => true,
+            (
+                "minion_grants+allies_wrap_vertical",
+                Bound::Grant(grant),
+            ) => selectors::selector(*grant).area == sorcery_engine::ongoing::Area::OuterRowSites,
+            _ => false,
+        }),
+    }
+}
 pub fn bind_cards(cards: &[Card]) -> Vec<Slots> {
     cards.iter().map(instructions).collect()
 }
@@ -700,26 +878,32 @@ const CHECKPOINTS: &[(Checkpoint, &str)] = &[
     (Checkpoint::AfterMagic, "after_magic"), (Checkpoint::AllyAttacked, "ally_attacked"),
 ];
 
-impl Slots {
-    fn programs(&self) -> [Option<usize>; CHECKPOINTS.len()] {
+impl Program {
+    // Runtime tables and explanation groups use the same dispatch points.
+    fn checkpoints(self) -> &'static [Checkpoint] {
         use super::declarations::resolutions::ops::Timing;
         use Checkpoint::*;
+        match self {
+            Program::OnTurn(Timing::Start, _) => &[Start],
+            Program::OnTurn(Timing::End, _) => &[End],
+            Program::OnTurn(Timing::StartAndEnd, _) => &[Start, End],
+            Program::TapToFind(_) => &[Activated],
+            Program::DeployAdjacent { also_on_death: true, .. } => &[Genesis, Death],
+            Program::ReturnAtStart { .. } | Program::FromCollectionOnDeath { .. } => &[Death],
+            Program::RiseOnAllyDeath { .. } => &[AllyDeath],
+            Program::MayPushHereAfterMagic { .. } => &[AfterMagic],
+            Program::MayReturnAttackedAllyHere { .. } => &[AllyAttacked],
+            _ => &[Genesis],
+        }
+    }
+}
+
+impl Slots {
+    fn programs(&self) -> [Option<usize>; CHECKPOINTS.len()] {
         let mut slots = [None; CHECKPOINTS.len()];
         for (_, bound) in &self.sources {
             let Bound::Resolution(id) = bound else { continue };
-            let events: &[Checkpoint] = match DEFINITIONS[*id].1 {
-                Program::OnTurn(Timing::Start, _) => &[Start],
-                Program::OnTurn(Timing::End, _) => &[End],
-                Program::OnTurn(Timing::StartAndEnd, _) => &[Start, End],
-                Program::TapToFind(_) => &[Activated],
-                Program::DeployAdjacent { also_on_death: true, .. } => &[Genesis, Death],
-                Program::ReturnAtStart { .. } | Program::FromCollectionOnDeath { .. } => &[Death],
-                Program::RiseOnAllyDeath { .. } => &[AllyDeath],
-                Program::MayPushHereAfterMagic { .. } => &[AfterMagic],
-                Program::MayReturnAttackedAllyHere { .. } => &[AllyAttacked],
-                _ => &[Genesis],
-            };
-            for &event in events {
+            for &event in DEFINITIONS[*id].1.checkpoints() {
                 assert!(slots[event as usize].replace(*id).is_none(), "overlapping resolution checkpoint");
             }
         }
@@ -733,6 +917,20 @@ impl Slots {
             Program::Find(_) => Some("catalog::genesis_zones::search_genesis"),
             _ => Some("catalog::minion_turn_choices::resolve_genesis"),
         }
+    }
+
+    pub(crate) fn sequence_start(&self) -> Option<crate::declarations::sequences::Action> {
+        self.sources.iter().find_map(|(_, rule)| match rule {
+            Bound::Sequence(id) => SEQUENCES[*id].first.first().copied(),
+            _ => None,
+        })
+    }
+
+    pub(crate) fn immediate(&self) -> Option<usize> {
+        self.sources.iter().find_map(|(_, rule)| match rule {
+            Bound::Immediate(id) => Some(*id),
+            _ => None,
+        })
     }
 
     pub(super) fn chooses_on_resolution(&self) -> bool {
@@ -819,6 +1017,18 @@ fn printed_keyword_projection(card:&Card,text:&str)->Option<(String,&'static str
     Some((format!("printed: {}",text.split(", ").map(str::trim).collect::<Vec<_>>().join(", ")),"generated_cards"))
 }
 
+// Index in the generated CardIr hook array. StartTrigger is a ledger alias.
+fn hook_slot(hook: &str) -> Option<(usize, &'static str)> {
+    Some(match hook {
+        "Cast" => (0, "Cast"),
+        "Genesis" => (1, "Genesis"),
+        "Deathrite" => (2, "Deathrite"),
+        "StartOfTurn" | "StartTrigger" => (3, "StartOfTurn"),
+        "EndOfTurn" => (4, "EndOfTurn"),
+        _ => return None,
+    })
+}
+
 fn program_projection(
     ev: &crate::effects::ProgramEvidence,
     hook: &str,
@@ -830,11 +1040,6 @@ fn program_projection(
         }
     }
     let idx = match hook {
-        "Cast" => 0,
-        "Genesis" => 1,
-        "Deathrite" => 2,
-        "StartOfTurn" | "StartTrigger" => 3,
-        "EndOfTurn" => 4,
         "Static" => {
             let mut parts = Vec::new();
             if ev.static_extra_mana != 0 {
@@ -848,7 +1053,7 @@ fn program_projection(
             }
             return (!parts.is_empty()).then(|| (parts.join(", "), "CARD_IR"));
         }
-        _ => return None,
+        _ => hook_slot(hook)?.0,
     };
     let ops = &ev.hooks[idx];
     if ops.is_empty() {
@@ -865,9 +1070,10 @@ fn program_projection(
     Some((summary, "CARD_IR"))
 }
 
-fn timed_aura(card: &Card) -> Option<(&str, u8, &str)> {
-    if card.kind != "Aura" { return None; }
-    let (before, rest) = card.text.split_once("Lasts ")?;
+// Use the canonical declaration itself as the template. Only the duration
+// may vary when a synthetic printing reuses a timed aura.
+fn timed_aura(text: &str) -> Option<(&str, u8, &str)> {
+    let (before, rest) = text.split_once("Lasts ")?;
     if !before.is_empty() && !before.ends_with(char::is_whitespace) { return None; }
     let (amount, after) = rest.split_once(" of your turns.")?;
     if after.contains("Lasts ") { return None; }
@@ -875,18 +1081,20 @@ fn timed_aura(card: &Card) -> Option<(&str, u8, &str)> {
 }
 
 pub(crate) fn aura_duration(card: &Card) -> Option<u8> {
-    timed_aura(card).map(|(_, turns, _)| turns)
+    if card.kind != "Aura" { return None; }
+    timed_aura(&card.text).map(|(_, turns, _)| turns)
 }
 
 pub(crate) fn aura_matches(card: &Card, pattern: &str) -> bool {
-    match pattern.split_once("Lasts {turns} of your turns.") {
-        None => card.kind == "Aura" && card.text == pattern,
-        Some((prefix, suffix)) => timed_aura(card)
+    if card.kind != "Aura" { return false; }
+    match timed_aura(pattern) {
+        None => card.text == pattern,
+        Some((prefix, _, suffix)) => timed_aura(&card.text)
             .is_some_and(|(before, _, after)| before == prefix && after == suffix),
     }
 }
 
-const SEASONAL_RIVER_CLAUSE: &str = cards::AutumnRiver!(seasonal_river_clause);
+const SEASONAL_RIVER_CLAUSE: &str = SEASONAL_RIVER_CLAUSES[0];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SiteIncome { BackRow, AdjacentVoid, Shared, SharedWithWater, UniqueEnemyDead }
@@ -897,39 +1105,34 @@ enum SiteEndOfTurn {
     SubmergeByTotalPower(i16),
 }
 
-fn site_end_of_turn(card: &Card, clause: &str) -> Option<SiteEndOfTurn> {
-    if card.kind != "Site" { return None; }
-    match clause {
-        "\"Sites occupied by Evil have \"\"At the end of your turn, you lose 1 life.\"\"\""
-            if card.text.contains("At the end of your turn, you lose 1 life.") => Some(SiteEndOfTurn::OccupiedLifeLoss(1)),
-        "At the end of your turn, if minions atop this site total 5 or more power, submerge them."
-            if card.text == clause => Some(SiteEndOfTurn::SubmergeByTotalPower(5)),
-        _ => None,
+const ALTERNATE_MINION_COST: i16 = 5;
+
+impl PrintedRules {
+    fn named_at(&self, card: &Card, key: &str, clause: &str) -> Option<crate::dsl::printed::NamedPermission> {
+        use crate::dsl::printed::NamedPermission::*;
+        let op = self.named_permission?.op;
+        let keys: &[_] = match op {
+            ProtectOwnSite => &["Static/1"],
+            ImmutableSite | AlternateMinionCost | FireSpellcasterSite => &["Static/0"],
+        };
+        matches_clause(card, &Explicit(keys), key, clause).then_some(op)
     }
-}
 
-const SITE_INCOME_RULES: &[(SiteIncome, &str)] = &[
-    cards::CaerleonUponUsk!(income),
-    cards::TheColourOutOfSpace!(income),
-    cards::Avalon!(income),
-    cards::CityOfPlenty!(income),
-    cards::MyrrhsTrophyRoom!(income),
-];
+    fn site_end_of_turn(&self, card: &Card, key: &str, clause: &str) -> Option<SiteEndOfTurn> {
+        use crate::dsl::printed::PrintedRule::*;
+        let policy = match self.permission?.op {
+            EvilOccupancyLifeLoss => SiteEndOfTurn::OccupiedLifeLoss(1),
+            SubmergeAtTurnEnd => SiteEndOfTurn::SubmergeByTotalPower(5),
+            EruptAtTurnStart | AutomatonArtifactCost => return None,
+        };
+        matches_clause(card, &Explicit(&["EndOfTurn/0"]), key, clause).then_some(policy)
+    }
 
-fn unique_rule_tables() -> &'static [(&'static str, &'static [(&'static str, &'static str, &'static str)])] {
-    use super::declarations as d;
-    &[
-        ("single_site_placement", d::SINGLE_SITE_PLACEMENTS),
-        ("start_destroy_aura", d::START_DESTROY_AURAS),
-        ("site_static_rule", d::SITE_STATIC_RULES),
-        ("site_genesis_rule", d::SITE_GENESIS_RULES),
-        ("water_aura_rule", d::WATER_AURA_RULES),
-        ("site_board_rule", d::SITE_BOARD_RULES),
-        ("unit_transport_ongoing", d::UNIT_TRANSPORT_ONGOING),
-        ("casts_top_dragon_discount", d::CRADLE_ARTIFACTS),
-        ("recasts_banished_dead_minion", d::DEATHSPEAKER_AVATARS),
-        ("extends_surface_range", d::SURFACE_RANGE_SITES),
-    ]
+    fn eruption(&self, card: &Card, key: &str, clause: &str) -> Option<[i16; 3]> {
+        use crate::dsl::printed::PrintedRule::EruptAtTurnStart;
+        (self.permission?.op == EruptAtTurnStart && matches_clause(card, &Explicit(&["StartOfTurn/0"]), key, clause))
+            .then_some([5, 3, 1])
+    }
 }
 
 fn is_shared_mechanic(method: &str, value: &str) -> bool {
@@ -967,10 +1170,6 @@ fn is_shared_mechanic(method: &str, value: &str) -> bool {
             | "egg_rule"
             | "site_genesis_rule"
             | "unit_genesis"
-            | "unit_activated"
-            | "immediate_magic"
-            | "magic_rule"
-            | "unit_rule_ability"
             | "unit_rule_deathrite"
             | "hook_deathrite"
             | "hook_end_of_turn"
@@ -1043,51 +1242,76 @@ fn explicit_split_clause(printed: &str, clause: &str) -> bool {
     SPLITS.iter().any(|&(full, parts)| full == printed && parts.contains(&clause))
 }
 
-/// Bind one independent policy column. Other columns may match other paragraphs
-/// on the same definition. Two matches in this column would discard an effect.
-fn bind_policy<T: Copy>(
-    card: &Card,
-    rows: &[(&str, &'static str, T)],
-) -> Option<(&'static str, T)> {
-    let mut matches = rows.iter().filter(|&&(kind, text, _)| {
-        card.kind == kind && (card.text == text || card.text.split("\n\n").any(|p| p == text))
-    });
-    let &(_, text, rule) = matches.next()?;
-    assert!(matches.next().is_none(), "ambiguous {} on {}", std::any::type_name::<T>(), card.name);
-    Some((text, rule))
+macro_rules! bind_policy {
+    ($card:ident, $rules:path, $ty:ty) => {{
+        static INDEX: std::sync::LazyLock<crate::dsl::printed::InstructionIndex<$ty>> =
+            std::sync::LazyLock::new(|| crate::dsl::printed::InstructionIndex::new($rules));
+        INDEX.bind(&$card.kind, &$card.text, &$card.name)
+    }};
 }
+use bind_policy;
 
 /// Only the generated static lookup is linked into the engine.
-fn emit_policy<'a, 'text, T: std::fmt::Debug>(
+fn emit_bound_policy<T: std::fmt::Debug>(
     out: &mut String,
-    cards: &'a [Card],
+    cards: &[Card],
     method: &str,
     ty: &str,
-    bind: impl Fn(&'a Card) -> Option<(&'text str, T)>,
+    rules: impl ExactSizeIterator<Item = Option<T>>,
 ) {
+    assert_eq!(cards.len(), rules.len());
     writeln!(out, "impl crate::cards::CardId {{ pub(crate) fn {method}(self)->Option<{ty}> {{ match self.0 {{").unwrap();
-    for (id, card) in cards.iter().enumerate() {
-        if let Some((_, op)) = bind(card) {
+    for (id, (card, op)) in cards.iter().zip(rules).enumerate() {
+        if let Some(op) = op {
             writeln!(out, "    {id} => Some({ty}::{op:?}), // {}", card.name).unwrap();
         }
     }
     out.push_str("_ => None,\n} } }");
 }
 
-// Ledger joins printed paragraphs and escapes quoted TSV fields.
-fn relic_discount_rule(card: &Card, line: &str) -> Option<String> {
-    let (element, discount) = relic_discount_operands(card, line)?;
-    let mask = match element {
-        "elemental" => "Elements::AIR | Elements::EARTH | Elements::FIRE | Elements::WATER".into(),
-        _ => format!("Elements::{}", element.to_ascii_uppercase()),
-    };
-    Some(format!("Ability::Relic(Relic::Discount {{ elements: {mask}, amount: {discount} }})"))
+#[derive(Debug)]
+enum ArtifactActivation {
+    Declared(&'static str, &'static str, crate::declarations::ArtifactActivationSpec),
+    Discount { printed: Box<str>, element: Box<str>, amount: u16 },
+    BearerShot,
 }
 
-pub(super) fn relic_discount_operands<'a>(card: &Card, line: &'a str) -> Option<(&'a str, u16)> {
-    if card.kind != "Artifact" || !card.text.lines().any(|l| l == line) {
-        return None;
+impl ArtifactActivation {
+    fn bind(card: &Card) -> Option<Self> {
+        if card.kind != "Artifact" { return None; }
+        let mut rules = card.text.lines().flat_map(|line| {
+            crate::declarations::ARTIFACT_ACTIVATIONS.iter()
+                .filter_map(move |&(name, text, rule)| (text == line).then_some(Self::Declared(name, text, rule)))
+                .chain(relic_discount(card, line))
+        }).chain(core_plans::bearer_shot(card).then_some(Self::BearerShot));
+        let rule = rules.next()?;
+        assert!(rules.next().is_none(), "review multiple activations on {}", card.name);
+        Some(rule)
     }
+
+    fn emit(&self) -> String {
+        match self {
+            Self::Declared(_, _, op) => op.emit(),
+            Self::BearerShot => "Ability::DragShot".into(),
+            Self::Discount { element, amount, .. } => {
+                let mask = match element.as_ref() {
+                    "elemental" => "Elements::AIR | Elements::EARTH | Elements::FIRE | Elements::WATER".into(),
+                    _ => format!("Elements::{}", element.to_ascii_uppercase()),
+                };
+                format!("Ability::Relic(Relic::Discount {{ elements: {mask}, amount: {amount} }})")
+            }
+        }
+    }
+}
+
+impl Slots {
+    fn relic_discount(&self, clause: &str) -> Option<(&str, u16)> {
+        let ArtifactActivation::Discount { printed, element, amount } = self.artifact_activation.as_ref()? else { return None };
+        (printed.as_ref() == clause).then_some((element, *amount))
+    }
+}
+
+fn relic_discount(card: &Card, line: &str) -> Option<ArtifactActivation> {
     let (cost, body) = line.split_once(" → This turn, bearer's next ")?;
     let (element, amount) = body.split_once(" spell requires no threshold and costs ")?;
     let amount = amount.strip_suffix(" less to cast.").expect("review bearer discount duration");
@@ -1099,9 +1323,10 @@ pub(super) fn relic_discount_operands<'a>(card: &Card, line: &'a str) -> Option<
         _ => amount.strip_prefix('(').and_then(|n| n.strip_suffix(')'))
             .and_then(|n| n.parse().ok()).expect("review bearer discount amount"),
     };
-    Some((element, discount))
+    Some(ArtifactActivation::Discount { printed: line.into(), element: element.into(), amount: discount })
 }
 
+// Ledger joins printed paragraphs and escapes quoted TSV fields.
 fn covers(instruction: &str, cell: &str) -> bool {
     let decoded;
     let text = if let Some(inner) = cell.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
@@ -1112,91 +1337,59 @@ fn covers(instruction: &str, cell: &str) -> bool {
         || instruction.split("\n\n").any(|part| part == text)
 }
 
-fn declared_rule_projection(card: &Card, text: &str) -> Option<(String, &'static str, &'static str, &'static str)> {
-    if let Some((target, caster, rule)) = targeted::bind(card)
-        && (card.text == text || card.text.split("\n\n").any(|part| part == text)) {
-        let description = if text == card.text {
-            format!("{caster:?} → {target:?} → {rule:?}")
-        } else {
-            let key = if card.text.split_once("\n\n")?.0 == text { "Cast/0" } else { "Cast/1" };
-            match targeted::part(card, key)? {
-                targeted::Part::Permission => format!("Additional caster: {caster:?}"),
-                targeted::Part::Effect => format!("{target:?} → {rule:?}"),
-                targeted::Part::Cast => return None,
-            }
-        };
-        return Some((description, "targeted", "authored program", "typed"));
-    }
-    if let Some((instruction,rule)) = minion_rule::bind(card) && covers(instruction,text) {
+fn declared_rule_projection(card: &Card, slots: &Slots, key: &str, text: &str) -> Option<(String, &'static str, &'static str, &'static str)> {
+    if let Some((instruction,rule)) = &slots.minion_rule && covers(instruction,text) {
         return Some((format!("{rule:?}"), "minion_rule", "authored parameter", "typed"));
     }
-    if let Some((instruction,rule)) = shot_rule::bind(card) && (covers(instruction,text) || instruction.split_once(". ").is_some_and(|(first,rest)| text == format!("{first}.") || text == rest)) {
-        return Some((format!("{rule:?}"), "shot_rule", "authored parameter", "typed"));
-    }
-    if let Some((instruction,rule)) = shot_trigger::bind(card) && (covers(instruction,text) || instruction.lines().flat_map(|line|line.split_inclusive(". ")).any(|part|part.trim() == text)) {
-        return Some((format!("{rule:?}"), "shot_trigger", "authored parameter", "typed"));
-    }
-    if let Some((instruction,rule)) = prompted_genesis::bind(card) && covers(instruction,text) {
-        return Some((format!("{rule:?}"), "prompted_genesis", "authored parameter", "typed"));
-    }
-    if let Some((instruction,rule)) = entry_constraint::bind(card) && instruction.split(", ").last()==Some(text) {
+    if let Some((instruction,rule)) = slots.entry_constraint && instruction.split(", ").last()==Some(text) {
         return Some((format!("{rule:?}"), "entry_constraint", "authored parameter", "typed"));
     }
-    if let Some((instruction,rule)) = zone_plan::bind(card) && (covers(instruction,text) || instruction.split_inclusive(". ").any(|sentence| sentence.trim()==text)) {
-        return Some((format!("{rule:?}"), "zone_plan", "authored parameter", "typed"));
-    }
-    for &(kind,printed,timing,effect) in super::declarations::SITE_AURA_END_TRIGGERS {
-        if card.kind==kind && card.text==printed && covers(printed.rsplit("\n\n").next()?,text) {
+    if let Some(PrintedRule { text: printed, op: (timing, effect), .. }) = slots.site_aura_end {
+        if covers(printed.rsplit("\n\n").next()?,text) {
             return Some((format!("{timing} → {effect}"),"site_aura_end_trigger","authored program","typed"));
         }
     }
-    for &(kind,printed,placement) in super::declarations::SINGLE_SITE_PLACEMENTS {
-        if card.kind==kind && card.text==printed && (
-            covers(printed.split("\n\n").next()?,text) && (text.starts_with("Conjure atop") || placement == "NearbySite")
+    if let Some(PrintedRule { text: printed, op: placement, .. }) = slots.printed.site_placement {
+        if covers(printed.split("\n\n").next()?,text) && (text.starts_with("Conjure atop") || placement == crate::dsl::printed::SingleSitePlacement::NearbySite)
             || text == "Conjure to a single site." && printed.starts_with("Conjure to a single site. ")
-        ) {
-            return Some((placement.into(),"single_site_placement","authored parameter","typed"));
+        {
+            return Some((placement.to_string(),"single_site_placement","authored parameter","typed"));
         }
     }
-    if let Some((instruction,rule)) = terrain_rule::bind(card) && covers(instruction,text) {
+    if let Some((instruction,rule)) = slots.terrain && covers(instruction,text) {
         return Some((format!("{rule:?}"), "terrain_rule", "authored parameter", "typed"));
     }
-    for (method,table) in [("aura_behavior",super::declarations::AURA_BEHAVIORS)] {
-        for &(kind,printed,rule) in table {
-            if card.kind==kind && card.text==printed && rule==super::declarations::AuraBehaviorSpec::CombatShield && printed.split_once(". ").is_some_and(|(first,_)|text==format!("{first}.")) {
-                return Some((rule.to_string(),method,"authored parameter","typed"));
-            }
-            if rule==super::declarations::AuraBehaviorSpec::CombatShield && card.kind==kind && card.text==printed && printed.lines().next()==Some(text) {
-                return Some((rule.to_string(),method,"authored parameter","typed"));
-            }
-        }
+    if let Some(rule) = slots.printed.aura && rule.op == crate::declarations::AuraBehaviorSpec::CombatShield
+        && rule.text == card.text && (rule.text.lines().next() == Some(text)
+            || rule.text.split_once(". ").is_some_and(|(first, _)| text == format!("{first}."))) {
+        return Some((rule.op.to_string(), "aura_behavior", "authored parameter", "typed"));
     }
-    if let Some((instruction,rule)) = battle_rule::bind(card) && (covers(instruction,text) || instruction.split_once(". ").is_some_and(|(first,rest)|text==format!("{first}.")||(text==rest && first.starts_with("May be cast"))||first.strip_prefix("Airborne, ").is_some_and(|body|Some(body)==text.strip_suffix('.')))) {
+    if let Some((instruction,rule)) = slots.battle_rule && (covers(instruction,text) || instruction.split_once(". ").is_some_and(|(first,rest)|text==format!("{first}.")||(text==rest && first.starts_with("May be cast"))||first.strip_prefix("Airborne, ").is_some_and(|body|Some(body)==text.strip_suffix('.')))) {
         return Some((format!("{rule:?}"), "battle_rule", "authored parameter", "typed"));
     }
-    if let Some((instruction,rule)) = permanent_rule::bind(card) && (covers(instruction,text) || instruction.split_once(". ").is_some_and(|(first,rest)|text==format!("{first}.")||text==rest)) {
+    if let Some((instruction,rule)) = slots.permanent && (covers(instruction,text) || instruction.split_once(". ").is_some_and(|(first,rest)|text==format!("{first}.")||text==rest)) {
         return Some((format!("{rule:?}"), "permanent_rule", "authored parameter", "typed"));
     }
-    if let Some((instruction,rule)) = equipment_rule::bind(card) && covers(instruction,text) && !text.starts_with("At the end of each player") {
+    if let Some((instruction,rule)) = slots.equipment && covers(instruction,text) && !text.starts_with("At the end of each player") {
         return Some((format!("{rule:?}"), "equipment_rule", "authored parameter", "typed"));
     }
-    if let Some((instruction,rule)) = encounter_rule::bind(card) && (covers(instruction,text) || instruction.lines().any(|line| {
+    if let Some((instruction,rule)) = slots.encounter && (covers(instruction,text) || instruction.lines().any(|line| {
         let line=line.strip_prefix("Lance. ").unwrap_or(line);
         line==text || line.split_once(". ").is_some_and(|(first,rest)|text==format!("{first}.")||text==rest)
     })) {
         return Some((format!("{rule:?}"), "encounter_rule", "authored parameter", "typed"));
     }
-    if let Some(meaning) = allocations::projection(card, text) {
-        return Some((meaning, "allocation", "authored program", "typed"));
+    if let Some(plan) = slots.allocation && card.text.contains(text) {
+        return Some((plan.description(), "allocation", "authored program", "typed"));
     }
-    if let Some(meaning) = borrowing::projection(card, text) {
+    if let Some(meaning) = borrowing::projection(slots, text) {
         return Some((meaning, "borrowing", "authored program", "typed"));
     }
-    if let Some((meaning, method)) = layers::projection(card, text) {
+    if let Some((meaning, method)) = layers::projection(slots, text) {
         return Some((meaning, method, "authored parameter", "typed"));
     }
-    if let Some((meaning, method)) = prevention::projection(&card.kind, text) {
-        return Some((meaning, method, "authored parameter", "typed"));
+    if let Some((_, policy)) = slots.damage_policies.iter().find(|(printed, _)| printed.as_ref() == text.trim_end_matches('.')) {
+        return Some((format!("{policy:?}"), policy.method(), "authored parameter", "typed"));
     }
     let classify = |meaning: String, method: &'static str, value: &str| {
         if is_shared_mechanic(method, value) {
@@ -1206,17 +1399,17 @@ fn declared_rule_projection(card: &Card, text: &str) -> Option<(String, &'static
         }
     };
     let trimmed = text.trim();
-    if let Some((clause,rule,draw))=redirect_binding(card)
+    if let Some((clause,rule,draw))=slots.redirect
         && (trimmed==clause || draw && trimmed==REDIRECT_DRAW) {
         return Some((format!("{rule:?} draw_on_death={draw}"), "printed_redirection","authored parameter","typed"));
     }
-    if trimmed==card.text && let Some(op)=transformation(card) {
+    if trimmed==card.text && let Some(op)=slots.transformation {
         return Some((format!("{op:?}"), "site_transform", "authored parameter","typed"));
     }
     if trimmed==card.text && let Some(op)=crate::effects::genesis_draw(card) {
         return Some((format!("DrawCounted({op:?})"),"genesis_draw","authored program","typed"));
     }
-    if let Some((target, op)) = super::declarations::depth_cast(card) && trimmed == card.text {
+    if let Some((target, op)) = slots.printed.depth_cast.map(|r| r.op) && trimmed == card.text {
         return Some((format!("{target:?} => {op:?}"), "depth_cast", "authored program", "typed"));
     }
     if card.kind == "Minion" && trimmed == "Can't be moved by force." && card.clause(trimmed)
@@ -1225,226 +1418,165 @@ fn declared_rule_projection(card: &Card, text: &str) -> Option<(String, &'static
     }
 
     if card.kind == "Site" {
-        for &(condition, clause) in SITE_INCOME_RULES {
-            if trimmed == clause && card.clause(clause) {
-                return Some(classify(format!("SiteIncome::{condition:?}"), "site_income", &format!("{condition:?}")));
-            }
+        if let Some((condition, clause)) = slots.site_income && trimmed == clause {
+            return Some(classify(format!("SiteIncome::{condition:?}"), "site_income", &format!("{condition:?}")));
         }
         if trimmed == SEASONAL_RIVER_CLAUSE && card.clause(SEASONAL_RIVER_CLAUSE) {
             return Some(classify("is_seasonal_river=true".into(), "is_seasonal_river", "true"));
         }
     }
-    for (method, rules) in [
-        ("aura_summon_rule", super::declarations::AURA_SUMMON_RULES),
-        ("aura_field_rule", super::declarations::AURA_FIELD_RULES),
-    ] {
-        for &(kind, clause, rule) in rules {
-            if card.kind == kind && trimmed == clause && card.clause(clause) {
-                return Some(classify(format!("AuraFieldRule::{rule}"), method, rule));
-            }
+    for (method, rule) in [("aura_summon_rule", slots.printed.aura_summon), ("aura_field_rule", slots.printed.aura_field)] {
+        if let Some(rule) = rule && trimmed == rule.text {
+            return Some(classify(format!("AuraFieldRule::{}", rule.op), method, &rule.op.to_string()));
         }
     }
-    for &(kind, clause, rule) in super::declarations::MOVEMENT_RULES {
-        if card.kind == kind && trimmed == clause && card.clause(clause) {
-            return Some(classify(format!("MovementRule::{rule}"), "movement_rules", "typed"));
-        }
+    if let Some(rule) = slots.movement.iter().find(|r| r.text == trimmed) {
+        return Some(classify(format!("MovementRule::{}", rule.op), "movement_rules", "typed"));
     }
     if card.kind == "Site" && trimmed == card.text {
-        for &(rule, text) in SITE_GENESIS_SIMPLE_RULES {
-            if trimmed == text {
-                return Some((format!("Rule::{rule}"), "site_genesis", "shared rule", "typed"));
-            }
+        if let Some(rule) = slots.simple_genesis.map(|r| r.op) {
+            return Some((format!("Rule::{rule}"), "site_genesis", "shared rule", "typed"));
         }
         if trimmed == REACTIVATE_DESERT_GENESIS_TEXT {
             return Some(("reactivates_desert_genesis=true".into(), "reactivates_desert_genesis", "shared rule", "typed"));
         }
-        if let Some(kind) = paid_token_rule(card) {
+        if let Some(kind) = slots.paid_token {
             return Some((format!("Rule::PaidToken(PaidToken::{kind})"), "site_genesis", "shared rule", "typed"));
         }
-        if let Some(value) = temp_genesis_affinity_rule(card) {
+        if let Some(value) = slots.temporary_affinity {
             return Some((format!("Thresholds({})", pip_label(value,false)), "temporary_genesis_affinity", "shared rule", "typed"));
         }
     }
-    for &(kind, printed, spec) in super::declarations::SITE_MODIFIER_RULES {
-        if card.kind == kind && card.text == printed && (trimmed == printed || explicit_split_clause(printed, trimmed)) {
-            return Some(classify(spec.emit(), "site_modifier", "typed"));
-        }
+    if let Some(rule) = slots.printed.site_modifier && rule.covers(trimmed) {
+        let spec = rule.op;
+        return Some(classify(spec.emit(), "site_modifier", "typed"));
     }
-    for &(kind, printed, spec) in super::declarations::SITE_MODIFIER_GENESIS_RULES {
-        if card.kind == kind && card.text == printed && (trimmed == printed || explicit_split_clause(printed, trimmed)) {
-            return Some(classify(spec.emit(), "site_modifier_genesis", "typed"));
-        }
+    if let Some(rule) = slots.printed.site_modifier_genesis && rule.covers(trimmed) {
+        let spec = rule.op;
+        return Some(classify(spec.emit(), "site_modifier_genesis", "typed"));
     }
-    for &(kind, printed, spec) in super::declarations::SITE_TRIGGER_RULES {
-        if card.kind == kind && card.text == printed && (trimmed == printed || explicit_split_clause(printed, trimmed)) {
-            return Some(classify(spec.emit(), "site_trigger", "typed"));
-        }
+    if let Some(rule) = slots.printed.site_trigger && rule.covers(trimmed) {
+        let spec = rule.op;
+        return Some(classify(spec.emit(), "site_trigger", "typed"));
     }
-    if let Some(placement) = super::declarations::site_placement(card)
+    if let Some(placement) = slots.printed.placement.map(|r| r.op)
         && covers(&card.text, trimmed)
     {
         return Some(classify(format!("SitePlacement::{placement}"), "site_placement", "typed"));
     }
-    for &(name, printed, activation) in super::declarations::ARTIFACT_ACTIVATIONS {
-        if card.kind=="Artifact" && card.text==printed && activation.equipment() {
-            let quotation=printed.split_once(['"','“']).map(|(_,body)|body.trim_end_matches(['"','”']));
-            if covers(printed,text) || quotation==Some(text) || printed.split_once(" and has ").is_some_and(|(grant,ability)|grant==text||covers(&format!("and has {ability}"),text)) {
-                return Some((activation.emit(),"artifact_activation","authored parameter","typed"));
+    // The source printing is checked during emission. A reused activation
+    // owns its bound line and the ledger fragments of that line.
+    if let Some(ArtifactActivation::Declared(_, printed, activation)) = slots.artifact_activation {
+        if activation.equipment() {
+            let quotation = printed.split_once(['"', '“']).map(|(_, body)| body.trim_end_matches(['"', '”']));
+            if covers(printed, text) || quotation == Some(text)
+                || printed.split_once(" and has ").is_some_and(|(grant, ability)| {
+                    grant == text || covers(&format!("and has {ability}"), text)
+                })
+            {
+                return Some((activation.emit(), "artifact_activation", "authored parameter", "typed"));
             }
         }
-        if card.kind == "Artifact" && card.name == name && card.text == printed && (trimmed == printed || explicit_split_clause(printed, trimmed)) {
+        if covers(printed, trimmed) || explicit_split_clause(printed, trimmed) {
             return Some(classify(activation.emit(), "artifact_activation", "typed"));
         }
     }
-    for &(kind, printed, spec) in super::declarations::SITE_TRIGGER_GENESIS_RULES {
-        if card.kind == kind && card.text == printed && trimmed == printed {
-            return Some(classify(spec.emit(), "site_trigger_genesis", "typed"));
-        }
+    if let Some(rule) = slots.printed.site_trigger_genesis && rule.text == trimmed {
+        let spec = rule.op;
+        return Some(classify(spec.emit(), "site_trigger_genesis", "typed"));
     }
-    for &(kind, printed, spec) in super::declarations::ARTIFACT_RULES {
-        if card.kind == kind && card.text == printed && trimmed == printed {
-            return Some(classify(spec.emit(), "artifact_ability", "typed"));
-        }
+    if let Some(rule) = slots.printed.artifact && rule.text == trimmed {
+        return Some(classify(rule.op.emit(), "artifact_ability", "typed"));
     }
-    for &(kind, printed, spec) in super::declarations::MINION_PASSIVE_RULES {
-        if card.kind == kind && (card.text == printed || card.text.lines().any(|l| l == printed)) && covers(printed,trimmed) {
-            return Some(classify(spec.emit(), "minion_passive", "typed"));
-        }
+    if let Some(rule) = slots.printed.minion_passive && covers(rule.text, trimmed) {
+        return Some(classify(rule.op.emit(), "minion_passive", "typed"));
     }
-    if let Some((line, spec)) = super::declarations::minion_deathrite(card)
+    if let Some((line, spec)) = &slots.minion_deathrite
         && trimmed.starts_with("Deathrite →") && covers(line, trimmed)
     {
         return Some(classify(spec.emit(), "minion_deathrite", "typed"));
     }
-    for &(kind, printed, spec) in super::declarations::MINION_CONDITION_RULES {
-        if card.kind == kind && (card.text == printed || card.text.lines().any(|l| l == printed)) && covers(printed,trimmed) {
-            return Some(classify(spec.emit(), "minion_condition", "typed"));
-        }
+    if let Some(rule) = slots.printed.minion_condition && covers(rule.text, trimmed) {
+        return Some(classify(rule.op.emit(), "minion_condition", "typed"));
     }
-    for &(kind, printed, spec) in super::declarations::UNIT_GENESIS_RULES {
-        let charge_prefixed = trimmed.strip_prefix("Charge ") == Some(printed)
-            && card.text.lines().any(|l| l == "Charge");
-        if card.kind == kind
-            && (card.text == printed && trimmed == printed
-                || card.text.lines().any(|l| l == printed) && (trimmed == printed || charge_prefixed))
-        {
-            return Some(classify(spec.emit(), "unit_genesis", "typed"));
-        }
+    if let Some(rule) = slots.printed.unit_genesis && (trimmed == rule.text || trimmed.strip_prefix("Charge ") == Some(rule.text) && card.text.lines().any(|l| l == "Charge")) {
+        return Some(classify(rule.op.emit(), "unit_genesis", "typed"));
     }
-    for &(kind, printed, spec) in super::declarations::UNIT_ACTIVATED_RULES {
-        let ward_prefixed = trimmed.strip_prefix("Ward ") == Some(printed)
-            && card.text.lines().any(|l| l == "Ward");
-        if card.kind == kind
-            && (card.text == printed && trimmed == printed
-                || card.text.lines().any(|l| l == printed) && (trimmed == printed || ward_prefixed))
-        {
-            return Some(classify(spec.emit(), "unit_activated", "typed"));
-        }
+    if let Some(rule) = slots.printed.unit_rule_deathrite && rule.text == trimmed {
+        return Some(classify(rule.op.emit(), "unit_rule_deathrite", "typed"));
     }
-    for &(printed, _, spec) in super::declarations::IMMEDIATE_MAGIC_RULES {
-        if card.kind == "Magic" && card.text == printed && trimmed == printed {
-            return Some(classify(spec.emit(), "immediate_magic", "typed"));
-        }
+    if let Some(rule) = slots.printed.hook_deathrite && rule.text == trimmed {
+        return Some(classify(rule.op.emit(), "hook_deathrite", "typed"));
     }
-    if let Some((target,rule)) = magic::bind(card) && trimmed == card.text {
-        return Some(classify(format!("{target:?} → {rule:?}"), "magic_rule", "typed"));
+    if let Some(rule) = slots.printed.hook_end_of_turn && rule.text == trimmed {
+        return Some(classify(rule.op.emit(), "hook_end_of_turn", "typed"));
     }
-    for &(kind, printed, spec) in super::declarations::UNIT_RULE_ABILITIES {
-        if card.kind == kind && card.text.lines().any(|l| l == printed && l == trimmed) {
-            return Some(classify(spec.emit(), "unit_rule_ability", "typed"));
-        }
+    if let Some(rule) = slots.printed.combat && rule.text == trimmed {
+        let spec = rule.op;
+        return Some(classify(spec.emit(), "combat_rule", "typed"));
     }
-    for &(kind, printed, spec) in super::declarations::UNIT_RULE_DEATHRITES {
-        if card.kind == kind && card.text.lines().any(|l| l == printed && l == trimmed) {
-            return Some(classify(spec.emit(), "unit_rule_deathrite", "typed"));
-        }
+    if let Some(rule) = slots.printed.permanent_static && rule.text == trimmed {
+        return Some(classify(rule.op.emit(), "permanent_static_rule", "typed"));
     }
-    for &(kind, printed, spec) in super::declarations::HOOK_DEATHRITE_RULES {
-        if card.kind == kind && card.text.lines().any(|l| l == printed && l == trimmed) {
-            return Some(classify(spec.emit(), "hook_deathrite", "typed"));
-        }
-    }
-    for &(kind, printed, spec) in super::declarations::HOOK_END_OF_TURN_RULES {
-        if card.kind == kind && card.text.lines().any(|l| l == printed && l == trimmed) {
-            return Some(classify(spec.emit(), "hook_end_of_turn", "typed"));
-        }
-    }
-    for &(kind, printed, spec) in super::declarations::COMBAT_RULES {
-        if card.kind == kind && card.text.lines().any(|l| l == printed && l == trimmed) {
-            return Some(classify(spec.emit(), "combat_rule", "typed"));
-        }
-    }
-    for &(kind, printed, spec) in super::declarations::PERMANENT_STATIC_RULES {
-        if card.kind == kind && card.text.lines().any(|l| l.trim() == printed && l.trim() == trimmed) {
-            return Some(classify(spec.emit(), "permanent_static_rule", "typed"));
-        }
-    }
-    for &(kind, printed, spec) in super::declarations::SITE_AURA_STATIC_RULES {
-        let cursed_split = card.text == printed
+    if let Some(rule) = slots.printed.site_aura_static {
+        let cursed_split = card.text == rule.text
             && (trimmed == "Artifacts here can't be dropped"
                 || trimmed == "and each deals 1 damage to its bearer at the end of each turn.");
-        if card.kind == kind && (card.text.lines().any(|l| l == printed && l == trimmed) || cursed_split) {
-            return Some(classify(spec.emit(), "site_aura_static_rule", "typed"));
+        if rule.text == trimmed || cursed_split {
+            return Some(classify(rule.op.emit(), "site_aura_static_rule", "typed"));
         }
     }
-    for &(kind, printed, dmg) in super::declarations::SENTINEL_TRAP_RULES {
-        if card.kind == kind && card.text.lines().any(|l| l == printed && l == trimmed) {
-            return Some((format!("sentinel_trap_damage=Some({dmg})"), "sentinel_trap_damage", "authored parameter", "typed"));
-        }
+    if let Some(rule) = slots.printed.sentinel_trap && rule.text == trimmed {
+        let dmg = rule.op;
+        return Some((format!("sentinel_trap_damage=Some({dmg})"), "sentinel_trap_damage", "authored parameter", "typed"));
     }
-    for &(kind, printed, spec) in super::declarations::MINION_ENTRY_RULES {
-        if card.kind == kind && card.text.lines().any(|l| l == printed && l == trimmed) {
-            return Some(classify(spec.emit(), "minion_entry_rule", "typed"));
-        }
+    if let Some(rule) = slots.printed.minion_entry && rule.text == trimmed {
+        return Some(classify(rule.op.emit(), "minion_entry_rule", "typed"));
     }
-    for &(kind, printed, spec) in super::declarations::MINION_TRIGGER_RULES {
-        if card.kind == kind && card.text.lines().any(|l| l == printed && l == trimmed) {
-            return Some(classify(spec.emit(), "minion_trigger_rule", "typed"));
-        }
+    if let Some(rule) = slots.printed.minion_trigger && rule.text == trimmed {
+        return Some(classify(rule.op.emit(), "minion_trigger_rule", "typed"));
     }
-    for &(kind, printed, spec) in super::declarations::UNIT_PROJECTILE_RULES {
-        if card.kind == kind && card.text.lines().any(|l| l == printed && l == trimmed) {
-            return Some(classify(spec.emit(), "unit_projectile_rule", "typed"));
-        }
+    if let Some(rule) = slots.printed.unit_projectile && rule.text == trimmed {
+        return Some(classify(rule.op.emit(), "unit_projectile_rule", "typed"));
     }
-    for &(kind, printed, spec) in super::declarations::TURN_CHOICE_RULES {
-        if card.kind == kind && card.text.lines().any(|l| l == printed && l == trimmed) {
-            return Some(classify(spec.emit(), "turn_choice_rule", "typed"));
-        }
+    if let Some(rule) = slots.printed.turn_choice && rule.text == trimmed {
+        return Some(classify(rule.op.emit(), "turn_choice_rule", "typed"));
     }
-    for &(kind, printed, spec) in super::declarations::GENESIS_ZONE_RULES {
-        if card.kind == kind && card.text.lines().any(|l| l == printed && l == trimmed) {
-            return Some(classify(spec.emit(), "genesis_zone_rule", "typed"));
-        }
+    if let Some(rule) = slots.printed.genesis_zone && rule.text == trimmed {
+        return Some(classify(rule.op.emit(), "genesis_zone_rule", "typed"));
     }
-    for &(kind, printed, spec) in super::declarations::SEARCH_RULES {
-        if card.kind == kind && card.text.lines().any(|l| l == printed && l == trimmed) {
-            return Some(classify(spec.emit(), "search_rule", "typed"));
-        }
+    if let Some(rule) = slots.printed.search && rule.text == trimmed {
+        return Some(classify(rule.op.emit(), "search_rule", "typed"));
     }
-    if let Some(spec) = super::declarations::turn_binding(super::declarations::END_TURN_POLICY_RULES, card, trimmed) {
-        return Some(classify(spec.emit(), "end_turn_policy", "typed"));
+    if let Some(rule) = slots.printed.end_turn && rule.text == trimmed {
+        return Some(classify(rule.op.emit(), "end_turn_policy", "typed"));
     }
-    if let Some(spec) = super::declarations::turn_binding(super::declarations::START_TURN_POLICY_RULES, card, trimmed) {
-        return Some(classify(spec.emit(), "start_turn_policy", "typed"));
+    if let Some(rule) = slots.printed.start_turn && rule.text == trimmed {
+        return Some(classify(rule.op.emit(), "start_turn_policy", "typed"));
     }
     for &(kind, printed) in super::declarations::CARRIED_BY_BEAST_RULES {
         if card.kind == kind && card.text.lines().any(|l| l == printed && l == trimmed) {
             return Some(("carried_by_beast=true".into(), "carried_by_beast", "shared rule", "typed"));
         }
     }
-    for &(kind, printed, spec) in super::declarations::KILL_TRIGGER_POLICY_RULES {
-        if card.kind == kind && card.text.contains(printed) && trimmed == printed {
-            return Some(classify(spec.emit(), "kill_trigger_policy", "typed"));
-        }
+    if let Some(rule) = slots.printed.kill_trigger_policy && rule.text == trimmed {
+        return Some(classify(rule.op.emit(), "kill_trigger_policy", "typed"));
     }
-    if card.kind == "Minion" && trimmed == "Bluecap Knockers’ site can't be moved, destroyed, or modified." && card.text.lines().any(|l| l == trimmed) {
-        return Some(("protects_own_site=true".into(), "protects_own_site", "shared rule", "typed"));
+    if let Some(permission) = slots.printed.named_at(card, key, text) {
+        use crate::dsl::printed::NamedPermission::*;
+        let meaning = match permission {
+            ImmutableSite => "SiteBoardRule::Immutable".into(),
+            ProtectOwnSite => format!("{permission}=true"),
+            AlternateMinionCost => format!("{permission}={ALTERNATE_MINION_COST} (ignore threshold)"),
+            // The keyword projector owns Fire Spellcaster.
+            FireSpellcasterSite => return None,
+        };
+        return Some((meaning, permission.binding(), "shared rule", "typed"));
     }
-    if let Some(rule) = relic_discount_rule(card, trimmed) {
-        return Some((rule, "relic_discount", "authored parameter", "typed"));
+    if let Some(rule @ ArtifactActivation::Discount { printed, .. }) = &slots.artifact_activation && printed.as_ref() == trimmed {
+        return Some((rule.emit(), "relic_discount", "authored parameter", "typed"));
     }
-    if let Some((_, rule)) = super::declarations::strikes(card).find(|(line,_)| *line == trimmed) {
+    if let Some((_, rule)) = slots.strikes.iter().copied().find(|(line,_)| *line == trimmed) {
         return Some((format!("{rule:?}"), rule.method(), "authored parameter", "typed"));
     }
     if card.kind == "Minion" && card.required_region() == Some("underground")
@@ -1480,45 +1612,43 @@ fn declared_rule_projection(card: &Card, text: &str) -> Option<(String, &'static
     {
         return Some(("Keywords::CHARGE | Keywords::CANT_ATTACK_SITES".into(), "printed_keywords", "printed attribute", "typed"));
     }
-    if let Some((line, bonus)) = super::declarations::bearer_movement(card) && trimmed == line {
+    if let Some((line, bonus)) = &slots.bearer_movement && trimmed == line.as_ref() {
         return Some((format!("ArtifactAbility::BearerMovementBonus {{ bonus: {bonus} }}"), "artifact_ability", "shared rule", "typed"));
     }
-    if let Some(turns) = aura_duration(card) && trimmed == format!("Lasts {turns} of your turns.") {
+    if let Some(turns) = slots.aura_duration && trimmed == format!("Lasts {turns} of your turns.") {
         return Some((format!("aura_duration={turns}"), "aura_duration", "authored parameter", "typed"));
     }
     if card.kind == "Aura" {
-        for &(_, printed, rule) in super::declarations::AURA_BEHAVIORS {
+        if let Some(PrintedRule { text: printed, op: rule, .. }) = slots.printed.aura {
             let flat = rule.to_string().split_whitespace().collect::<Vec<_>>().join(" ");
-            if aura_matches(card, printed) && (
-                covers(&card.text, trimmed)
+            if covers(&card.text, trimmed)
                 || printed.contains(trimmed) && (
                     trimmed == "Minions occupying affected sites lose Airborne and are Immobile."
                     || trimmed == "When the star falls, you may summon a minion from your hand atop an affected site."
                     || trimmed == "It strikes each other unit where it lands."
                     || trimmed == "At the end of your turn, summon a Foot Soldier token to each affected enemy site with no units."
                     || trimmed == "At the end of your turn, deal 3 damage to a random unit atop affected sites, then you may move Thunderstorm one step."
-                )
-            ) {
+                ) {
                 return Some((format!("Behavior::{flat}"), "aura_behavior", "authored parameter", "typed"));
             }
         }
         if trimmed == "At the end of your turn, summon a Foot Soldier token to each affected enemy site with no units." && card.text.replace('\n', " ").contains(trimmed) {
             return Some(("Behavior::EndTurn(SummonAtEachEmptyEnemySite(named::FootSoldier), Finish)".into(), "aura_behavior", "authored parameter", "typed"));
         }
-        for &(_, printed, variant) in super::declarations::START_DESTROY_AURAS {
-            if card.text == printed && covers(printed, trimmed) && trimmed.starts_with("At the start of your turn, destroy ") {
+        if let Some(PrintedRule { text: printed, op: variant, .. }) = slots.printed.start_destroy {
+            if covers(printed, trimmed) && trimmed.starts_with("At the start of your turn, destroy ") {
                 return Some((format!("StartDestroyAura::{variant}"), "start_destroy_aura", "shared rule", "typed"));
             }
         }
-        if trimmed == "At the start of your turn, deal damage to each unit at affected sites, then destroy everything in this square: 5 at its site, 3 at each orthogonally adjacent site, and 1 at each diagonally adjacent site." && card.text.contains(trimmed) {
-            return Some(("aura_turn::rite_of_eruption(5, 3, 1)".into(), "aura_behavior", "authored parameter", "typed"));
+        if let Some([center, orthogonal, diagonal]) = slots.printed.eruption(card, key, text) {
+            return Some((format!("aura_turn::rite_of_eruption({center}, {orthogonal}, {diagonal})"), "aura_behavior", "authored parameter", "typed"));
         }
-        for &(_, printed, rule) in super::declarations::WATER_AURA_RULES {
-            if card.text == printed && covers(printed, trimmed) {
+        if let Some(PrintedRule { text: printed, op: rule, .. }) = slots.printed.water_aura {
+            if covers(printed, trimmed) {
                 return Some((format!("WaterAuraRule::{rule}"), "water_aura_rule", "shared rule", "typed"));
             }
         }
-        if let Some(rule) = super::declarations::wall_rule(card)
+        if let Some(rule) = slots.printed.wall.map(|r| r.op)
             && (covers(&card.text, trimmed)
                 || card.text.split("\n\n").any(|line| covers(line, trimmed)))
         {
@@ -1528,36 +1658,24 @@ fn declared_rule_projection(card: &Card, text: &str) -> Option<(String, &'static
             return Some(("AuraFieldRule::MidsummerFaerieMortal".into(), "aura_field_rule", "shared rule", "typed"));
         }
     }
-    if card.kind == "Site" && trimmed == "Can't be moved, destroyed, or modified." && card.text == trimmed {
-        return Some(("SiteBoardRule::Immutable".into(), "site_board_rule", "shared rule", "typed"));
-    }
-    if let Some((printed,rule)) = damage_trap(card) && printed == trimmed {
+    if let Some((printed,rule)) = slots.damage_trap && printed == trimmed {
         return Some((format!("{rule:?}"), "trap_damage", "authored parameter", "typed"));
     }
-    if let Some(policy) = site_end_of_turn(card, trimmed) {
+    if let Some(policy) = slots.printed.site_end_of_turn(card, key, text) {
         let meaning = match policy {
             SiteEndOfTurn::OccupiedLifeLoss(loss) => format!("site_end_of_turn::defiler_spire({loss})"),
             SiteEndOfTurn::SubmergeByTotalPower(power) => format!("site_end_of_turn::thin_ice({power})"),
         };
         return Some((meaning, "site_end_of_turn", "shared rule", "typed"));
     }
-    for &(_, printed, mask) in super::declarations::OMPHALOS_ELEMENTS {
-        if card.kind == "Artifact" && card.text == printed && covers(printed, trimmed) {
-            return Some((format!("omphalos_elements={mask}"), "omphalos_elements", "shared rule", "typed"));
-        }
+    if let Some(rule) = slots.printed.omphalos && covers(rule.text, trimmed) {
+        return Some((format!("omphalos_elements={}", rule.op), "omphalos_elements", "shared rule", "typed"));
     }
-    for &(_, printed, _) in super::declarations::CRADLE_ARTIFACTS {
-        if card.kind == "Artifact" && card.text == printed && covers(printed, trimmed) {
-            return Some(("casts_top_dragon_discount=true".into(), "casts_top_dragon_discount", "shared rule", "typed"));
-        }
+    if let Some(rule) = slots.printed.cradle && covers(rule.text, trimmed) {
+        return Some((format!("casts_top_dragon_discount={}", rule.op), "casts_top_dragon_discount", "shared rule", "typed"));
     }
-    for &(_, printed, _) in super::declarations::DEATHSPEAKER_AVATARS {
-        if card.kind == "Avatar" && card.text == printed && covers(printed, trimmed) {
-            return Some(("recasts_banished_dead_minion=true".into(), "recasts_banished_dead_minion", "shared rule", "typed"));
-        }
-    }
-    if card.kind == "Artifact" && trimmed == "Spellcaster bearer may cast minion spells for (5), ignoring threshold." && card.text == trimmed {
-        return Some(("alternate_minion_cost=5 (ignore threshold)".into(), "alternate_minion_cost", "shared rule", "typed"));
+    if let Some(rule) = slots.printed.deathspeaker && covers(rule.text, trimmed) {
+        return Some((format!("recasts_banished_dead_minion={}", rule.op), "recasts_banished_dead_minion", "shared rule", "typed"));
     }
     if let Some(v) = card.affinity() {
         let provides_match = match trimmed {
@@ -1581,52 +1699,57 @@ fn declared_rule_projection(card: &Card, text: &str) -> Option<(String, &'static
             return Some((label, "affinity_bonus", "authored parameter", "typed"));
         }
     }
-    for &(kind, printed, policy) in super::declarations::UNIT_TRANSPORTS {
-        if card.kind == kind && card.text == printed
-            && (printed.lines().last() == Some(trimmed) || printed.replace("\n\n", " ") == trimmed) {
-            let policy = format!("{policy:?}");
-            return Some(classify(format!("UnitTransport::{policy}"), "unit_transport", &policy));
-        }
+    if let Some(rule) = slots.printed.unit_transport && (rule.text.lines().last() == Some(trimmed) || rule.text.replace("\n\n", " ") == trimmed) {
+        let policy = format!("{:?}", rule.op);
+        return Some(classify(format!("UnitTransport::{policy}"), "unit_transport", &policy));
     }
-    for &(kind, printed, value) in super::declarations::SITE_ACTIVATION_RULES {
-        if card.kind == kind && card.text == printed && trimmed == printed {
-            let value = value.to_string();
-            return Some(classify(format!("site_activation={value}"), "site_activation", &value));
-        }
+    if let Some(rule) = slots.printed.site_activation && rule.text == trimmed {
+        let value = rule.op;
+        let value = value.to_string();
+        return Some(classify(format!("site_activation={value}"), "site_activation", &value));
     }
-    for &(kind, printed, rule) in super::declarations::DEATH_LIFE_RULES {
-        if card.kind == kind && card.text == printed && trimmed == printed {
-            let value = rule.to_string();
-            return Some(classify(format!("death_life_rule={value}"), "death_life_rule", &value));
-        }
+    if let Some(rule) = slots.printed.death_life && rule.text == trimmed {
+        let value = rule.op.to_string();
+        return Some(classify(format!("death_life_rule={value}"), "death_life_rule", &value));
     }
-    for &(kind, printed, policy) in super::declarations::DECK_LOOK_RULES {
-        if card.kind == kind && card.text == printed && trimmed == printed {
-            return Some(classify(format!("deck_look_rule={policy}"), "deck_look_rule", "typed"));
-        }
+    if let Some(rule) = slots.printed.deck_look && rule.text == trimmed {
+        return Some(classify(format!("deck_look_rule={}", rule.op), "deck_look_rule", "typed"));
     }
-    for &(method, table) in unique_rule_tables() {
-        for &(kind, printed, value) in table {
-            if card.kind == kind && card.text == printed && (trimmed == printed) {
-                return Some(classify(format!("{method}={value}"), method, value));
-            }
+    if trimmed == card.text {
+        macro_rules! policy {
+            ($method:literal, $table:ident) => {
+                if let Some(PrintedRule { op: value, .. }) = slots.printed.$table {
+                    return Some(classify(format!("{}={value}", $method), $method, &value.to_string()));
+                }
+            };
         }
+        policy!("single_site_placement", site_placement);
+        policy!("start_destroy_aura", start_destroy);
+        policy!("site_static_rule", site_static);
+        policy!("site_genesis_rule", site_genesis);
+        policy!("water_aura_rule", water_aura);
+        policy!("site_board_rule", site_board);
+        policy!("unit_transport_ongoing", transport_ongoing);
+        policy!("casts_top_dragon_discount", cradle);
+        policy!("recasts_banished_dead_minion", deathspeaker);
+        policy!("extends_surface_range", surface_range);
     }
-    for &(kind, printed, life_delta) in super::declarations::EGG_RULES {
-        if card.kind == kind && card.text == printed && trimmed == printed {
-            let value = format!("Egg {{ life_delta: {life_delta} }}");
-            return Some(classify(format!("egg_rule={value}"), "egg_rule", &value));
-        }
+    if let Some(rule) = slots.printed.egg && rule.text == trimmed {
+        let value = format!("Egg {{ life_delta: {} }}", rule.op);
+        return Some(classify(format!("egg_rule={value}"), "egg_rule", &value));
     }
-    for &(kind, printed, range) in super::declarations::EQUIPMENT_RANGED_RANGE {
-        if card.kind == kind && card.text == printed && (trimmed == printed
-            || trimmed == "Bearer has Ranged" && printed.starts_with("Bearer has Ranged and ")) {
-            return Some(classify(format!("equipment_ranged_range={range}"), "equipment_ranged_range", &range.to_string()));
-        }
+    if let Some(rule) = slots.printed.equipment_range && (trimmed == rule.text
+        || trimmed == "Bearer has Ranged" && rule.text.starts_with("Bearer has Ranged and ")) {
+        let range = rule.op;
+        return Some(classify(format!("equipment_ranged_range={range}"), "equipment_ranged_range", &range.to_string()));
     }
     None
 }
 
+#[path="flow.rs"]
+pub(crate) mod flow;
+#[path="rule.rs"]
+pub(crate) mod rule;
 #[path="abstract_rules.rs"]
 mod abstract_rules;
 pub fn pilot_review(cards:&[Card], bindings:&[Slots], ledger:&str, index:&str, evidence:&[crate::effects::ProgramEvidence])->String {
@@ -1641,7 +1764,7 @@ pub fn review_and_analysis(
 ) -> (String,String,String) {
     let index: Value = serde_json::from_str(index).unwrap();
     let owners = index["clauses"].as_array().unwrap();
-    let (pilot, rows, audit) = project(cards,bindings,app_clauses(ledger),owners,evidence);
+    let Projection { pilot, rows, audit, .. } = project(cards,bindings,app_clauses(ledger),owners,evidence);
     let mut wire = String::new();
     for row in rows {
         writeln!(wire, "{}", serde_json::to_string(&row).unwrap()).unwrap();
@@ -1683,13 +1806,21 @@ pub(crate) fn app_clauses(ledger: &str) -> impl Iterator<Item=Clause<'_>> {
     })
 }
 
+pub(crate) struct Projection {
+    pub pilot: String,
+    pub rows: Vec<crate::domain::Ability>,
+    pub audit: String,
+    pub plans: std::collections::BTreeMap<String, rule::Plan>,
+}
+
 pub(crate) fn project<'a>(
     cards: &[Card],
     bindings: &[Slots],
     ledger: impl IntoIterator<Item=Clause<'a>>,
     owners: &[Value],
     evidence: &[crate::effects::ProgramEvidence],
-) -> (String, Vec<crate::domain::Ability>, String) {
+) -> Projection {
+    let mut plans = std::collections::BTreeMap::new();
     let mut families = std::collections::BTreeMap::new();
     let mut analysis = Vec::new();
     assert_eq!(cards.len(), evidence.len());
@@ -1719,6 +1850,15 @@ pub(crate) fn project<'a>(
         for (i, line) in card.text.lines().enumerate().filter(|(_, s)| !s.is_empty()) {
             let source = slots.sources.iter().find(|(n,_)| *n == i).map(|(_,v)| v);
             let (meaning, generated, disposition) = match source {
+                Some(Bound::Magic((target, rule))) => (format!("{target:?} → {rule:?}"), "magic_rule".into(), "shared rule"),
+                Some(Bound::Targeted(plan, part)) => (part.describe(*plan), "targeted".into(), "authored program"),
+                Some(Bound::Immediate(id)) => (IMMEDIATE_MAGIC_RULES[*id].2.emit(), "immediate_magic".into(), "shared rule"),
+                Some(Bound::ShotRule(_) | Bound::ShotRecast) => (format!("{:?}", slots.shot_rule().unwrap()), "shot_rule".into(), "authored parameter"),
+                Some(Bound::ShotTrigger(rule)) => (format!("{rule:?}"), "shot_trigger".into(), "authored parameter"),
+                Some(Bound::PromptedGenesis(rule)) => (format!("{rule:?}"), "prompted_genesis".into(), "authored parameter"),
+                Some(Bound::ZonePlan(plan)) => (format!("{plan:?}"), "zone_plan".into(), "authored parameter"),
+                Some(Bound::UnitActivated(id)) => (UNIT_ACTIVATED_RULES[*id].2.emit(), "unit_activated".into(), "shared rule"),
+                Some(Bound::UnitAbility(id)) => (UNIT_RULE_ABILITIES[*id].2.emit(), "unit_rule_ability".into(), "shared rule"),
                 Some(Bound::Aim(plan)) => (format!("{plan:?}"), "aim".into(), "authored parameter"),
                 Some(Bound::Direct(Instruction::Lives(n))) =>
                     (format!("{n} lives, {} preventions per occurrence", slots.preventions.unwrap()), "death_preventions".to_owned(), "authored parameter"),
@@ -1736,12 +1876,12 @@ pub(crate) fn project<'a>(
                     (format!("Zero power unless adjacent to allied {r:?}"), "zero_unless_adjacent".into(), "shared rule"),
                 Some(Bound::When(c, k)) =>
                     (format!("{k:?} while {c:?}"), "conditional_keywords".into(), "shared rule"),
-                Some(Bound::Grant(g)) if line == super::declarations::VERTICAL_WRAP_CLAUSE =>
-                    (format!("Allies wrap vertically; {:?} {:?} other={} allies={}", g.effect, g.scope, g.other, g.allies),
-                     "minion_grants+allies_wrap_vertical".into(), "shared rule"),
-                Some(Bound::Grant(g)) =>
-                    (format!("{:?} {:?} other={} allies={} {:?} max={:?}", g.effect, g.scope, g.other, g.allies, g.tribe, g.max_power),
-                     "minion_grants".into(), "shared rule"),
+                Some(Bound::Grant(g)) => {
+                    let binding = if line == super::declarations::VERTICAL_WRAP_CLAUSE {
+                        "minion_grants+allies_wrap_vertical"
+                    } else { "minion_grants" };
+                    (selectors::review(*g), binding.into(), "shared rule")
+                }
                 Some(Bound::Copy(requirement)) =>
                     (format!("CopySource::{requirement:?}"), "entry_copy_rule".into(), "shared rule"),
                 Some(Bound::TakeThenBottom(n)) =>
@@ -1754,6 +1894,11 @@ pub(crate) fn project<'a>(
                 (Some(Bound::Cast(_)), "Voidwalk. Must be cast to a corner.") => "Must be cast to a corner.",
                 _ => line,
             };
+            // The legacy clause ledger joins Ward and the following activation.
+            let line = if matches!(source, Some(Bound::UnitActivated(_))) && card.text.lines().any(|l| l == "Ward") {
+                rows.iter().find(|row| row.clause.strip_prefix("Ward ") == Some(line))
+                    .map_or(line, |row| row.clause)
+            } else { line };
             let resolution_keys;
             let keys: &[&str] = match source {
                 Some(Bound::Resolution(id)) => {
@@ -1761,6 +1906,13 @@ pub(crate) fn project<'a>(
                     &resolution_keys
                 }
                 Some(Bound::Sequence(id)) => SEQUENCES[*id].keys(),
+                Some(Bound::ZonePlan(plan)) => plan.keys(),
+                Some(Bound::ShotRule(shot_rule::ops::ShotRule::Explode { .. })) => &["Cast/0", "Cast/1"],
+                Some(Bound::ShotRecast | Bound::Targeted(_, targeted::Part::Effect)) => &["Cast/1"],
+                Some(Bound::ShotRule(_) | Bound::Targeted(..) | Bound::Magic(_) | Bound::Immediate(_)) => &["Cast/0"],
+                Some(Bound::ShotTrigger(shot_trigger::ops::ShotTrigger::DistinctDirections { .. })) => &["Trap/0"],
+                Some(Bound::ShotTrigger(shot_trigger::ops::ShotTrigger::DragOnHit { .. })) => &["Activated/0", "Activated/1", "Activated/2"],
+                Some(Bound::PromptedGenesis(_)) => &["Genesis/0"],
                 Some(Bound::MarkedCast(..)) => &["Setup/0", "Static/0"],
                 Some(Bound::TakeThenBottom(_)) => &["Cast/0", "Cast/1"],
                 Some(Bound::Delayed(program)) => program.keys(),
@@ -1787,11 +1939,17 @@ pub(crate) fn project<'a>(
                     Some(Bound::Sequence(id)) if rows[position].ordinal == "1" => format!("{:?}", SEQUENCES[*id].then),
                     _ => meaning.clone(),
                 };
-                entries.push((i, position, line, meaning, generated.clone(), disposition, status));
+                let instruction = if matches!(source, Some(Bound::ZonePlan(_) | Bound::ShotTrigger(_) | Bound::ShotRule(_))) {
+                    rows[position].clause
+                } else {
+                    line
+                };
+                entries.push((i, position, instruction, meaning, generated.clone(), disposition, status));
             }
         }
         for (position, row) in rows.iter().enumerate() {
-            if !seen.insert(format!("{}/{}", row.hook, row.ordinal)) { continue; }
+            let key = format!("{}/{}", row.hook, row.ordinal);
+            if !seen.insert(key.clone()) { continue; }
             let mut hits = card.text.lines().enumerate().filter(|(_, l)| l.contains(row.clause));
             let line = hits.next().filter(|_| hits.next().is_none()).map_or(usize::MAX, |(i,_)| i);
             let (meaning, generated, disposition, status) = if row.route == "Inert" {
@@ -1815,12 +1973,12 @@ pub(crate) fn project<'a>(
             } else if matches!(row.hook, "Keyword" | "Static") {
                 if let Some((m, g)) = printed_keyword_projection(card, row.clause) {
                     (m, g.into(), "printed attribute", "typed")
-                } else if let Some((m, g, disp, status)) = declared_rule_projection(card, row.clause) {
+                } else if let Some((m, g, disp, status)) = declared_rule_projection(card, slots, &key, row.clause) {
                     (m, g.into(), disp, status)
                 } else {
                     ("-".into(), "-".into(), "unmapped", "unmapped")
                 }
-            } else if let Some((m, g, disp, status)) = declared_rule_projection(card, row.clause) {
+            } else if let Some((m, g, disp, status)) = declared_rule_projection(card, slots, &key, row.clause) {
                 (m, g.into(), disp, status)
             } else {
                 ("-".into(), "-".into(), "unmapped", "unmapped")
@@ -1831,7 +1989,7 @@ pub(crate) fn project<'a>(
         for (i, position, line, meaning, generated, disposition, status) in entries {
                 let row = &rows[position];
                 let key = format!("{}/{}", row.hook, row.ordinal);
-                let (meaning, generated, disposition, status) = match core_plans::projection(card, &key, line) {
+                let (meaning, generated, disposition, status) = match core_plans::projection(card, slots, &key, line) {
                     Some((meaning, method)) => (meaning, method.into(), "authored parameter", "typed"),
                     None => (meaning, generated, disposition, status),
                 };
@@ -1851,7 +2009,20 @@ pub(crate) fn project<'a>(
                     let k = &item["key"];
                     k["card"] == name.as_str() && k["hook"] == row.hook && k["ordinal"] == row.ordinal.parse::<usize>().unwrap()
                 }).and_then(|item| item["generated_owner"].as_str()).unwrap_or("missing");
-                let path = abstract_rules::record(&mut analysis,card,slots,ev,row,i,&key,&generated);
+                let mut instruction = rule::Instruction::bind(card, slots, row, i, &key, &generated);
+                if generated == "CARD_IR" {
+                    instruction.bind_program_origins(card, &rows, ev);
+                }
+                let path = abstract_rules::record(&mut analysis, card, slots, ev, &instruction);
+                let plan = rule::Plan {
+                    execution: instruction.execution(ev, i),
+                    rule: instruction.rule,
+                    flow: flow::describe(&instruction),
+                    projector: path,
+                    operand: meaning.clone(),
+                };
+                assert!(plans.insert(format!("{name}#{key}"), plan).is_none(),
+                    "duplicate plan on {name}#{key}");
                 let entry = families.entry((generated.clone(),path,row.route))
                     .or_insert_with(|| (0usize, std::collections::BTreeSet::new()));
                 entry.0 += 1;
@@ -1859,6 +2030,7 @@ pub(crate) fn project<'a>(
                 let native = if row.route != "Native" { "n/a".into() }
                     else if matches!(row.handler, "" | "-") { "missing".into() }
                     else { format!("{}#{}", row.source, row.handler) };
+                let i = if generated == "unit_activated" && !card.text.contains(line) { usize::MAX } else { i };
                 writeln!(out, "{name}\t{}\t{}\t{line}\t{key}\t{}\t{meaning}\t{generated}\t{}\t{}\t{native}\t{owner}\t{}\t{}\t{disposition}\t{status}",
                     card.kind, i.checked_add(1).map_or("-".into(), |n| n.to_string()), if row.rulings.is_empty() {"none"} else {row.rulings}, row.checkpoint, row.policy, row.scenarios, row.route).unwrap();
         }
@@ -1869,7 +2041,7 @@ pub(crate) fn project<'a>(
     for ((family,path,route),(count,handlers)) in families {
         writeln!(audit, "{family}\t{path}\t{route}\t{count}\t{}",handlers.len()).unwrap();
     }
-    (out,analysis,audit)
+    Projection { pilot: out, rows: analysis, audit, plans }
 }
 
 #[test]
@@ -2083,31 +2255,76 @@ fn named_targets(cards: &[Card], out: &mut String) {
     out.push_str("}\n");
 }
 
-fn artifact_activations(cards: &[Card], out: &mut String) {
+#[test]
+fn reused_artifact_activations_share_the_emitted_rule_and_projection() {
+    use crate::dsl::book::{BullWhip, FerrymansCoin, HolyWater, SilverBullet};
+    let mut cards = crate::catalogue();
+    let first = cards.len();
+    let quoted = format!("\"{}\"", SilverBullet::TEXT.replace('"', "\"\""));
+    let cases = [
+        (BullWhip::TEXT, BullWhip::TEXT, "0"),
+        (SilverBullet::TEXT, quoted.as_str(), "0"),
+        (HolyWater::TEXT, HolyWater::TEXT.strip_prefix("Bearer has \"").unwrap().trim_end_matches('"'), "0"),
+        (FerrymansCoin::TEXT, "Banish this coin → Gain (1)", "0"),
+        (FerrymansCoin::TEXT, "or banish up to three cards from any cemetery.", "1"),
+    ];
+    for (i, (line, _, _)) in cases.iter().enumerate() {
+        cards.push(serde_json::from_value(serde_json::json!({
+            "name": format!("Renamed {i}"), "type": "Artifact",
+            "text": format!("Ward\n\n{line}"), "keywords": {"ward":true}
+        })).unwrap());
+    }
+    let slots = bind_cards(&cards);
+    let mut generated = String::new();
+    artifact_activations(&cards, &slots, &mut generated);
+    for (i, (_, clause, ordinal)) in cases.into_iter().enumerate() {
+        let id = first + i;
+        let card = &cards[id];
+        let ability = slots[id].artifact_activation.as_ref().unwrap().emit();
+        assert!(generated.contains(&format!("{id} => Some({ability}), // {}", card.name)));
+        let rows = [
+            Clause { card: &card.name, hook: "Keyword", ordinal: "0", clause: "Ward", route: "Native", ..Default::default() },
+            Clause { card: &card.name, hook: "Activated", ordinal, clause, route: "Native", ..Default::default() },
+        ];
+        let review = project(&cards[id..=id], &slots[id..=id], rows, &[], &[Default::default()]);
+        assert_eq!(review.pilot.matches("\tartifact_activation\t").count(), 1);
+        assert_eq!(review.plans[&format!("{}#Activated/{ordinal}", card.name)].operand, ability);
+    }
+}
+
+#[test]
+fn artifact_activation_binding_rejects_duplicate_and_competing_instructions() {
+    use crate::dsl::book::{BullWhip, Toolbox};
+    for second in [BullWhip::TEXT, Toolbox::TEXT] {
+        let card: Card = serde_json::from_value(serde_json::json!({
+            "name": "Renamed", "type": "Artifact", "keywords": {},
+            "text": format!("{}\n\n{second}", BullWhip::TEXT)
+        })).unwrap();
+        assert!(std::panic::catch_unwind(|| instructions(&card)).is_err());
+    }
+}
+
+fn artifact_activations(cards: &[Card], slots: &[Slots], out: &mut String) {
     use super::declarations::ARTIFACT_ACTIVATIONS;
-    for &(source, clause, _) in ARTIFACT_ACTIVATIONS {
-        assert!(cards.iter().any(|c| c.kind == "Artifact" && c.name == source && c.clause(clause)),
-            "review activated ability on {source}");
+    for &(source, clause, rule) in ARTIFACT_ACTIVATIONS {
+        assert!(cards.iter().zip(slots).any(|(card, slot)| {
+            card.kind == "Artifact" && card.name == source && card.clause(clause)
+                && matches!(slot.artifact_activation, Some(ArtifactActivation::Declared(owner, text, op))
+                    if owner == source && text == clause && op == rule)
+        }), "review activated ability on {source}");
     }
     out.push_str("    pub(crate) fn artifact_activation(self) -> Option<crate::artifact_activation::Ability> {\n        use crate::artifact_activation::{Ability, Equipment, Relic};\n        use crate::cards::Elements;\n        match self.0 {\n");
-    for (id, card) in cards.iter().enumerate().filter(|(_, c)| c.kind == "Artifact") {
-        let mut rules = card.text.lines().filter_map(|line| {
-            if let Some(&(_, _, rule)) = ARTIFACT_ACTIVATIONS.iter().find(|(_, clause, _)| *clause == line) {
-                return Some(rule.emit());
-            }
-            relic_discount_rule(card, line)
-        }).chain(core_plans::bearer_shot(card).then(|| "Ability::DragShot".to_owned()));
-        if let Some(rule) = rules.next() {
-            assert!(rules.next().is_none(), "review multiple activations on {}", card.name);
-            writeln!(out, "            {id} => Some({rule}), // {}", card.name).unwrap();
+    for (id, slot) in slots.iter().enumerate() {
+        if let Some(rule) = &slot.artifact_activation {
+            writeln!(out, "            {id} => Some({}), // {}", rule.emit(), cards[id].name).unwrap();
         }
     }
     out.push_str("            _ => None,\n        }\n    }\n");
 }
 
-#[derive(Debug)]
-struct Transformation<'a> { air:usize,earth:usize,fire:usize,water:usize,tribe:&'a str,flooded:bool }
-fn transformation(card:&Card)->Option<Transformation<'_>> {
+#[derive(Debug, Clone, Copy)]
+struct Transformation { air:usize,earth:usize,fire:usize,water:usize,tribe:&'static str,flooded:bool }
+fn transformation(card:&Card)->Option<Transformation> {
         if card.kind!="Site" {return None;}
         let mut clauses = card.text.lines().filter(|line| line.contains("May transform into"));
         let line=clauses.next()?;
@@ -2117,68 +2334,20 @@ fn transformation(card:&Card)->Option<Transformation<'_>> {
         });
         let parts = RULE.captures(line).unwrap_or_else(|| panic!("review site transformation on {}: {line}", card.name));
         let tribe = parts.get(2).expect("captured tribe").as_str();
-        assert!(MINION_TRIBES.contains(&tribe), "unknown transformation tribe {tribe}");
+        let tribe = MINION_TRIBES.into_iter().find(|&name| name == tribe)
+            .unwrap_or_else(|| panic!("unknown transformation tribe {tribe}"));
         let [air, earth, fire, water] = ["(A)", "(E)", "(F)", "(W)"].map(|pip| parts[1].matches(pip).count());
         let flooded = parts.get(3).is_some();
         Some(Transformation {air,earth,fire,water,tribe,flooded})
 }
 
-fn site_transforms(cards: &[Card], out: &mut String) {
+fn site_transforms(cards: &[Card], slots: &[Slots], out: &mut String) {
     out.push_str("    pub(crate) fn site_transform(self) -> Option<crate::ecs::identity::SiteTransform> {\n        use crate::cards::Thresholds;\n        use crate::ecs::identity::SiteTransform;\n        match self.0 {\n");
     for (id, card) in cards.iter().enumerate().filter(|(_, c)| c.kind == "Site") {
-        let Some(Transformation {air,earth,fire,water,tribe,flooded})=transformation(card) else {continue};
+        let Some(Transformation {air,earth,fire,water,tribe,flooded})=slots[id].transformation else {continue};
         writeln!(out, "            {id} => Some(SiteTransform {{ threshold: Thresholds {{ air: {air}, earth: {earth}, fire: {fire}, water: {water} }}, tribe: crate::tribes::{tribe}, flooded_rubble: {flooded} }}), // {}", card.name).unwrap();
     }
     out.push_str("            _ => None,\n        }\n    }\n");
-}
-
-pub(crate) fn unique_text_bindings<'a, T: Copy + std::fmt::Display>(
-    cards: &'a [Card],
-    label: &str,
-    entries: &[(&str, &str, T)],
-) -> Vec<(usize, T, &'a str)> {
-    unique_bindings(cards, label, entries, |card, text| card.text == text)
-}
-
-fn unique_bindings<'a, T: Copy + std::fmt::Display>(
-    cards: &'a [Card],
-    label: &str,
-    entries: &[(&str, &str, T)],
-    matches: impl Fn(&Card, &str) -> bool,
-) -> Vec<(usize, T, &'a str)> {
-    let mut seen: std::collections::BTreeMap<usize, T> = std::collections::BTreeMap::new();
-    let mut bindings = Vec::new();
-    for &(kind, text, value) in entries {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate().filter(|(_, c)| c.kind == kind && matches(c, text)) {
-            if let Some(prev) = seen.insert(id, value) {
-                panic!("ambiguous {label} for card {id} ({}): already bound to {prev}, also matches {value}", card.name);
-            }
-            bindings.push((id, value, card.name.as_str()));
-            found = true;
-        }
-        assert!(found, "review {label} {value}");
-    }
-    bindings
-}
-
-// Several independent clauses can contribute to a form, in declaration order.
-fn clause_groups<T: Copy + Eq + std::fmt::Display>(
-    cards: &[Card],
-    entries: &[(&str, &str, T)],
-) -> std::collections::BTreeMap<usize, Vec<T>> {
-    let mut groups = std::collections::BTreeMap::<usize, Vec<T>>::new();
-    for &(kind, clause, rule) in entries {
-        let mut found = false;
-        for (id, _) in cards.iter().enumerate().filter(|(_, c)| c.kind == kind && c.clause(clause)) {
-            let rules = groups.entry(id).or_default();
-            assert!(!rules.contains(&rule), "duplicate clause {rule}");
-            rules.push(rule);
-            found = true;
-        }
-        assert!(found, "review clause {rule}");
-    }
-    groups
 }
 
 fn lance_count(text: &str) -> usize {
@@ -2262,8 +2431,7 @@ use self::{Actors::*, Actor::*, Audience::*, Damage::*, HandFilter::*, Relation:
 pub struct Program { pub replay: &'static str, pub ops: &'static [Op], pub draw: u8 }
 pub static PROGRAMS: &[Program] = &[\n");
     assert!(SEQUENCES.len() <= 256);
-    for rule in SEQUENCES {
-        let plan = rule.lower();
+    for (rule, plan) in SEQUENCES.iter().zip(crate::declarations::sequences::PLANS.iter()) {
         writeln!(out, "    Program {{ replay: {:?}, ops: &{:?}, draw: {} }},", rule.replay, plan.ops, plan.draw).unwrap();
     }
     out.push_str("];\n}\n");
@@ -2271,17 +2439,55 @@ pub static PROGRAMS: &[Program] = &[\n");
 
 fn damage_trap(card: &Card) -> Option<(&'static str, super::declarations::DamageTrap)> {
     if !card.has(crate::dsl::traits::Property::Trap) { return None; }
-    bind_policy(card, super::declarations::DAMAGE_TRAPS)
+    bind_policy!(card, super::declarations::DAMAGE_TRAPS, super::declarations::DamageTrap)
 }
 
-fn emit_damage_traps(out: &mut String, cards: &[Card]) {
+fn emit_damage_traps(out: &mut String, cards: &[Card], slots: &[Slots]) {
     out.push_str("pub(crate) fn damage_traps() -> impl Iterator<Item=(usize,crate::effects::TrapAbility)> {\n    use crate::{cards::Thresholds, effects::{TrapAbility, TrapEffect, TrapDamage}};\n    [\n");
     for (id, card) in cards.iter().enumerate() {
-        if let Some((_, rule)) = damage_trap(card) {
+        if let Some((_, rule)) = slots[id].damage_trap {
             writeln!(out, "        ({id}, {}), // {}", rule.emit(), card.name).unwrap();
         }
     }
     out.push_str("    ].into_iter()\n}\n");
+}
+
+// Keep declaration order in the generated table, even for renamed printings.
+fn emit_indexed<K: std::fmt::Debug, T: Copy>(
+    out: &mut String, cards: &[Card], slots: &[Slots], rules: &[(&str, K, T)],
+    index: impl Fn(&Bound) -> Option<usize> + Copy, emit: impl Fn(T) -> String,
+) {
+    let bound = slots.iter().enumerate().flat_map(|(id, slot)| {
+        slot.sources.iter().filter_map(move |(_, source)| index(source).map(|rule| (id, rule, rules[rule].2)))
+    });
+    emit_rows(out, cards, rules, bound, |op| format!("Some({})", emit(op)));
+}
+
+// Deck construction reads the copy allowance on this printing. A name
+// shared in play (or a reference to another minion) conveys no permission.
+fn unlimited_copies(card: &Card) -> bool {
+    card.kind == "Minion" && !card.name.is_empty() && card.text.lines().any(|line| {
+        let Some(subject) = line.strip_prefix("Your spellbook may include any number of ")
+            .and_then(|s| s.strip_suffix('.')) else { return false };
+        subject == card.name || subject.strip_suffix('s') == Some(&card.name)
+    })
+}
+
+#[test]
+fn spellbook_copy_limit_requires_its_own_allowance() {
+    let mut card: Card = serde_json::from_value(serde_json::json!({
+        "name": "Sea Wolves", "type": "Minion", "keywords": {},
+        "text": "Your spellbook may include any number of Sea Wolves."
+    })).unwrap();
+    assert!(unlimited_copies(&card));
+    card.name = "Other".into();
+    assert!(!unlimited_copies(&card));
+    card.text = "Counts as a Grey Wolves and has +1 power for each other Grey Wolves nearby.".into();
+    assert!(!unlimited_copies(&card));
+    card.text = "Airborne\nYour spellbook may include any number of Others.".into();
+    assert!(unlimited_copies(&card));
+    card.kind = "Avatar".into();
+    assert!(!unlimited_copies(&card));
 }
 
 pub fn emit_permissions(cards: &[Card], slots: &[Slots]) -> String {
@@ -2299,31 +2505,31 @@ pub fn emit_permissions(cards: &[Card], slots: &[Slots]) -> String {
 
     out.push_str("use crate::cards::CardId as OutputCard;\nuse named::{Skeleton, FootSoldier, Shoggoth, Hellhounds, HorribleHybrids};\n");
     emit_sequences(&mut out);
-    allocations::emit(&mut out, cards);
-    targeted::emit(&mut out,cards);
-    magic::emit(&mut out, cards);
+    allocations::emit(&mut out, cards, slots);
+    targeted::emit(&mut out, cards, slots);
+    magic::emit(&mut out, cards, slots);
     out.push_str("pub(crate) mod immediate {\nuse crate::cards::CardId as Form;\n");
     out.push_str(include_str!("immediate_ops.rs"));
     out.push_str("}\n");
-    minion_rule::emit(&mut out,cards);
-    shot_rule::emit(&mut out,cards);
-    shot_trigger::emit(&mut out,cards);
+    minion_rule::emit(&mut out, cards, slots);
+    shot_rule::emit(&mut out, cards, slots);
+    shot_trigger::emit(&mut out, cards, slots);
     out.push_str("pub(crate) mod selection {\n");
     out.push_str(include_str!("dsl/selection.rs"));
     out.push_str("}\n");
-    prompted_genesis::emit(&mut out,cards);
-    entry_constraint::emit(&mut out,cards);
-    zone_plan::emit(&mut out,cards);
-    terrain_rule::emit(&mut out,cards);
-    battle_rule::emit(&mut out,cards);
-    permanent_rule::emit(&mut out,cards);
-    equipment_rule::emit(&mut out,cards);
-    encounter_rule::emit(&mut out,cards);
-    emit_damage_traps(&mut out, cards);
+    prompted_genesis::emit(&mut out, cards, slots);
+    entry_constraint::emit(&mut out, cards, slots);
+    zone_plan::emit(&mut out, cards, slots);
+    terrain_rule::emit(&mut out, cards, slots);
+    battle_rule::emit(&mut out, cards, slots);
+    permanent_rule::emit(&mut out, cards, slots);
+    equipment_rule::emit(&mut out, cards, slots);
+    encounter_rule::emit(&mut out, cards, slots);
+    emit_damage_traps(&mut out, cards, slots);
     core_plans::emit(&mut out,cards);
     aim::emit(&mut out, cards, slots);
     payments::emit(&mut out,cards);
-    borrowing::emit(&mut out, cards);
+    borrowing::emit(&mut out, cards, slots);
     emit_resolutions(&mut out, cards, slots);
     out.push_str("impl crate::cards::CardId {\n");
     out.push_str("    pub(crate) fn attack_trigger(self, weaker: impl FnOnce() -> bool) -> Option<crate::combat::AttackTrigger> {\n        use crate::combat::AttackTrigger;\n        match self.0 {\n");
@@ -2333,7 +2539,7 @@ pub fn emit_permissions(cards: &[Card], slots: &[Slots]) -> String {
         }
     }
     for (id, card) in cards.iter().enumerate() {
-        if super::declarations::strikes(card).any(|(_,rule)|rule == super::declarations::StrikePolicy::UntapAgainstWeaker) {
+        if slots[id].strikes.iter().copied().any(|(_,rule)|rule == super::declarations::StrikePolicy::UntapAgainstWeaker) {
             writeln!(out, "            {id} => weaker().then_some(AttackTrigger::UntapAgainstWeaker), // {}",card.name).unwrap();
         }
     }
@@ -2355,7 +2561,7 @@ pub fn emit_permissions(cards: &[Card], slots: &[Slots]) -> String {
     assert!(!fire_sites.is_empty(), "missing fire sites");
     writeln!(out, "    pub(crate) fn fire_site_spell(self) -> Option<Self> {{\n        matches!(self.0, {fire_sites}).then_some(named::Fireball)\n    }}").unwrap();
     out.push_str("    pub(crate) fn directional_area(self) -> Option<&'static crate::catalog::damage_allocation::Area> {\n        use crate::catalog::damage_allocation::*;\n        use crate::generated_cards::{BEAST_MINION_TYPE, DRAGON_MINION_TYPE, MORTAL_MINION_TYPE, SPIRIT_MINION_TYPE};\n        match self.0 {\n");
-    allocations::emit_areas(&mut out, cards);
+    allocations::emit_areas(&mut out, cards, slots);
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn sequence(self) -> Option<crate::catalog::spell_sequences::ProgramId> {\n        use crate::catalog::spell_sequences::ProgramId;\n        match self.0 {\n");
     let mut found = vec![false; SEQUENCES.len()];
@@ -2372,135 +2578,81 @@ pub fn emit_permissions(cards: &[Card], slots: &[Slots]) -> String {
     }
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn aura_behavior(self) -> Option<crate::turn::aura::Behavior> {\n        use crate::turn::aura::{Behavior, EndEffect::*, AfterEffect::*};\n        use crate::{aura_expiry::may_summon_from_hand, grid::Region::Surface, ongoing::{minions, units}};\n        match self.0 {\n");
-    for (id, behavior, name) in unique_bindings(cards, "aura behavior", super::declarations::AURA_BEHAVIORS, aura_matches) {
+    for (id, behavior, name) in printed_rows(cards, slots, "aura behavior", super::declarations::AURA_BEHAVIORS, |s| s.printed.aura) {
         writeln!(out, "            {id} => Some(Behavior::{behavior}), // {name}").unwrap();
     }
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn site_aura_end_trigger(self) -> Option<crate::catalog::site_modifiers::AuraEndTrigger> {\n        use crate::catalog::site_modifiers::{AuraEndEffect, AuraEndTiming, AuraEndTrigger, AuraDamage::*, AuraMove::*};\n        match self.0 {\n");
-    let mut seen_end: std::collections::BTreeMap<usize, super::declarations::SiteAuraEndEffect> = std::collections::BTreeMap::new();
-    for &(kind, text, timing, effect) in super::declarations::SITE_AURA_END_TRIGGERS {
+    for (index, (_, _, _, expected)) in super::declarations::SITE_AURA_END_TRIGGERS.iter().enumerate() {
         let mut found = false;
-        for (id, card) in cards.iter().enumerate().filter(|(_, c)| c.kind == kind && c.text == text) {
-            if let Some(prev) = seen_end.insert(id, effect) {
-                panic!("ambiguous site aura end trigger for card {id} ({}): already bound to {prev}, also matches {effect}", card.name);
-            }
-            writeln!(
-                out,
-                "            {id} => Some(AuraEndTrigger {{ timing: AuraEndTiming::{timing}, effect: AuraEndEffect::{effect} }}), // {}",
-                card.name
-            )
-            .unwrap();
+        for (id, slot) in slots.iter().enumerate() {
+            let Some(rule) = slot.site_aura_end.filter(|r| r.index == index) else { continue };
+            let (timing, effect) = rule.op;
+            writeln!(out, "            {id} => Some(AuraEndTrigger {{ timing: AuraEndTiming::{timing}, effect: AuraEndEffect::{effect} }}), // {}", cards[id].name).unwrap();
             found = true;
         }
-        assert!(found, "review site aura end trigger {effect}");
+        assert!(found, "review site aura end trigger {expected}");
     }
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn single_site_placement(self) -> Option<crate::sites::rules::SingleSitePlacement> {\n        use crate::sites::rules::SingleSitePlacement;\n        match self.0 {\n");
-    for (id, placement, name) in unique_text_bindings(cards, "single-site placement", super::declarations::SINGLE_SITE_PLACEMENTS) {
+    for (id, placement, name) in printed_rows(cards, slots, "single-site placement", super::declarations::SINGLE_SITE_PLACEMENTS, |s| s.printed.site_placement) {
         writeln!(out, "            {id} => Some(SingleSitePlacement::{placement}), // {name}").unwrap();
     }
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn start_destroy_aura(self) -> Option<crate::sites::rules::StartDestroyAura> {\n        use crate::sites::rules::StartDestroyAura;\n        match self.0 {\n");
-    for (id, kind, name) in unique_text_bindings(cards, "start destroy aura", super::declarations::START_DESTROY_AURAS) {
+    for (id, kind, name) in printed_rows(cards, slots, "start destroy aura", super::declarations::START_DESTROY_AURAS, |s| s.printed.start_destroy) {
         writeln!(out, "            {id} => Some(StartDestroyAura::{kind}), // {name}").unwrap();
     }
     out.push_str("            _ => None,\n        }\n    }\n");
-    for (method, rules) in [
-        ("aura_summon_rule", super::declarations::AURA_SUMMON_RULES),
-        ("aura_field_rule", super::declarations::AURA_FIELD_RULES),
+    for (method, values) in [
+        ("aura_summon_rule", printed_rows(cards, slots, "aura_summon_rule", super::declarations::AURA_SUMMON_RULES, |s| s.printed.aura_summon)),
+        ("aura_field_rule", printed_rows(cards, slots, "aura_field_rule", super::declarations::AURA_FIELD_RULES, |s| s.printed.aura_field)),
     ] {
         out.push_str(&format!("    pub(crate) fn {method}(self) -> Option<crate::sites::rules::AuraFieldRule> {{\n        use crate::sites::rules::AuraFieldRule;\n        match self.0 {{\n"));
-        for (id, rule, name) in unique_bindings(cards, method, rules, Card::clause) {
+        for (id, rule, name) in values {
             writeln!(out, "            {id} => Some(AuraFieldRule::{rule}), // {name}").unwrap();
         }
         out.push_str("            _ => None,\n        }\n    }\n");
     }
     out.push_str("    pub(crate) fn site_static_rule(self) -> Option<crate::sites::rules::SiteStaticRule> {\n        use crate::sites::rules::SiteStaticRule;\n        match self.0 {\n");
-    for (id, rule, name) in unique_text_bindings(cards, "site static rule", super::declarations::SITE_STATIC_RULES) {
+    for (id, rule, name) in printed_rows(cards, slots, "site static rule", super::declarations::SITE_STATIC_RULES, |s| s.printed.site_static) {
         writeln!(out, "            {id} => Some(SiteStaticRule::{rule}), // {name}").unwrap();
     }
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn site_genesis_rule(self) -> Option<crate::sites::rules::SiteGenesisRule> {\n        use crate::sites::rules::SiteGenesisRule;\n        match self.0 {\n");
-    for (id, rule, name) in unique_text_bindings(cards, "site genesis rule", super::declarations::SITE_GENESIS_RULES) {
+    for (id, rule, name) in printed_rows(cards, slots, "site genesis rule", super::declarations::SITE_GENESIS_RULES, |s| s.printed.site_genesis) {
         writeln!(out, "            {id} => Some(SiteGenesisRule::{rule}), // {name}").unwrap();
     }
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn water_aura_rule(self) -> Option<crate::sites::rules::WaterAuraRule> {\n        use crate::sites::rules::WaterAuraRule;\n        match self.0 {\n");
-    for (id, rule, name) in unique_text_bindings(cards, "water aura rule", super::declarations::WATER_AURA_RULES) {
+    for (id, rule, name) in printed_rows(cards, slots, "water aura rule", super::declarations::WATER_AURA_RULES, |s| s.printed.water_aura) {
         writeln!(out, "            {id} => Some(WaterAuraRule::{rule}), // {name}").unwrap();
     }
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn site_board_rule(self) -> Option<crate::sites::rules::SiteBoardRule> {\n        use crate::sites::rules::SiteBoardRule;\n        match self.0 {\n");
-    for (id, rule, name) in unique_text_bindings(cards, "site board rule", super::declarations::SITE_BOARD_RULES) {
+    for (id, rule, name) in printed_rows(cards, slots, "site board rule", super::declarations::SITE_BOARD_RULES, |s| s.printed.site_board) {
         writeln!(out, "            {id} => Some(SiteBoardRule::{rule}), // {name}").unwrap();
     }
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn site_activation(self) -> Option<crate::sites::rules::SiteActivation> {\n        use crate::sites::rules::{SiteActivation, SiteActivationEffect};\n        match self.0 {\n");
-    for (id, rule, name) in unique_text_bindings(cards, "site activation", super::declarations::SITE_ACTIVATION_RULES) {
-        writeln!(out, "            {id} => Some({rule}), // {name}").unwrap();
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::SITE_ACTIVATION_RULES, |s| s.printed.site_activation, |op| op.to_string());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn site_modifier(self) -> Option<crate::sites::rules::SiteModifier> {\n        use crate::cards::Element;\n        use crate::sites::rules::{SiteDrawback, SiteModifier};\n        match self.0 {\n");
-    for &(kind, printed, spec) in super::declarations::SITE_MODIFIER_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && card.text == printed {
-                writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                found = true;
-            }
-        }
-        assert!(found, "review site modifier {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::SITE_MODIFIER_RULES, |s| s.printed.site_modifier, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn site_modifier_genesis(self) -> Option<crate::sites::rules::SiteModifierGenesis> {\n        use crate::sites::rules::{NearbySiteEffect, SiteModifierGenesis};\n        match self.0 {\n");
-    for &(kind, printed, spec) in super::declarations::SITE_MODIFIER_GENESIS_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && card.text == printed {
-                writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                found = true;
-            }
-        }
-        assert!(found, "review site modifier genesis {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::SITE_MODIFIER_GENESIS_RULES, |s| s.printed.site_modifier_genesis, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn site_trigger(self) -> Option<crate::sites::rules::SiteTrigger> {\n        use crate::sites::rules::SiteTrigger;\n        match self.0 {\n");
-    for &(kind, printed, spec) in super::declarations::SITE_TRIGGER_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && card.text == printed {
-                writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                found = true;
-            }
-        }
-        assert!(found, "review site trigger {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::SITE_TRIGGER_RULES, |s| s.printed.site_trigger, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn site_trigger_genesis(self) -> Option<crate::sites::rules::SiteTriggerGenesis> {\n        use crate::sites::rules::SiteTriggerGenesis;\n        match self.0 {\n");
-    for &(kind, printed, spec) in super::declarations::SITE_TRIGGER_GENESIS_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && card.text == printed {
-                writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                found = true;
-            }
-        }
-        assert!(found, "review site trigger genesis {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::SITE_TRIGGER_GENESIS_RULES, |s| s.printed.site_trigger_genesis, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn artifact_ability(self) -> Option<crate::sites::rules::ArtifactAbility> {\n        use crate::sites::rules::ArtifactAbility;\n        match self.0 {\n");
-    for &(kind, printed, spec) in super::declarations::ARTIFACT_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && card.text == printed {
-                writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                found = true;
-            }
-        }
-        assert!(found, "review artifact ability {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::ARTIFACT_RULES, |s| s.printed.artifact, |op| op.emit());
     for (id, card) in cards.iter().enumerate() {
-        if let Some((_, bonus)) = super::declarations::bearer_movement(card) {
+        if let Some((_, bonus)) = &slots[id].bearer_movement {
             writeln!(out, "            {id} => Some(ArtifactAbility::BearerMovementBonus {{ bonus: {bonus} }}),").unwrap();
         } else if card.kind == "Artifact" && card.text.lines().any(|line| line.trim().starts_with("Bearer has Movement +")) {
             panic!("review bearer movement for {}", card.name);
@@ -2512,14 +2664,23 @@ pub fn emit_permissions(cards: &[Card], slots: &[Slots]) -> String {
         assert!(cards.iter().any(|c| c.kind == kind && c.text == printed), "review minion deathrite {printed}");
     }
     for (id, card) in cards.iter().enumerate() {
-        if let Some((_, spec)) = super::declarations::minion_deathrite(card) {
+        if let Some((_, spec)) = &slots[id].minion_deathrite {
             writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
         }
     }
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn movement_rules(self) -> &'static [crate::movement::MovementRule] {\n        use crate::movement::{Displacement::*, MovementRule::*};\n        match self.0 {\n");
-    for (id, rules) in clause_groups(cards, super::declarations::MOVEMENT_RULES) {
-        writeln!(out, "            {id} => &[{}], // {}", rules.iter().map(ToString::to_string).collect::<Vec<_>>().join(", "), cards[id].name).unwrap();
+    let mut movement_used = vec![false; super::declarations::MOVEMENT_RULES.len()];
+    for (id, slot) in slots.iter().enumerate() {
+        if slot.movement.is_empty() { continue; }
+        let rules = slot.movement.iter().map(|rule| {
+            movement_used[rule.index] = true;
+            rule.op.to_string()
+        }).collect::<Vec<_>>().join(", ");
+        writeln!(out, "            {id} => &[{rules}], // {}", cards[id].name).unwrap();
+    }
+    for ((_, _, rule), used) in super::declarations::MOVEMENT_RULES.iter().zip(movement_used) {
+        assert!(used, "review clause {rule}");
     }
     out.push_str("            _ => &[],\n        }\n    }\n");
     out.push_str("    pub(crate) fn conditional_keywords(self) -> &'static [(crate::catalog::minion_modifiers::KeywordCondition, u32)] {\n        use crate::catalog::minion_modifiers::KeywordCondition::*;\n        use crate::cards::Keywords;\n        match self.0 {\n");
@@ -2565,19 +2726,7 @@ pub fn emit_permissions(cards: &[Card], slots: &[Slots]) -> String {
     }
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn minion_passive(self) -> Option<crate::sites::rules::MinionPassive> {\n        use crate::sites::rules::MinionPassive;\n        match self.0 {\n");
-    let mut emitted_passives = BTreeSet::new();
-    for &(kind, printed, spec) in super::declarations::MINION_PASSIVE_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && (card.text == printed || card.text.lines().any(|l| l == printed)) {
-                found = true;
-                if emitted_passives.insert(id) {
-                    writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                }
-            }
-        }
-        assert!(found, "review minion passive {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::MINION_PASSIVE_RULES, |s| s.printed.minion_passive, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     let knights = ids(cards, |card| card.name.split(|c: char| !c.is_alphanumeric())
         .any(|word| matches!(word, "Knight" | "Knights" | "Sir" | "Dame")));
@@ -2600,272 +2749,64 @@ pub fn emit_permissions(cards: &[Card], slots: &[Slots]) -> String {
     assert!(!genesis.is_empty(), "missing standalone Genesis abilities");
     writeln!(out, "    pub(crate) fn has_standalone_genesis(self) -> bool {{ matches!(self.0, {genesis}) }}").unwrap();
     out.push_str("    pub(crate) fn unit_genesis(self) -> Option<crate::summon::unit_genesis::UnitGenesis> {\n        use crate::summon::unit_genesis::{UnitArea, UnitFilter, UnitGenesis};\n        match self.0 {\n");
-    let mut emitted_unit_genesis = BTreeSet::new();
-    for &(kind, printed, spec) in super::declarations::UNIT_GENESIS_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && (card.text == printed || card.text.lines().any(|l| l == printed)) {
-                found = true;
-                if emitted_unit_genesis.insert(id) {
-                    writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                }
-            }
-        }
-        assert!(found, "review unit genesis {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::UNIT_GENESIS_RULES, |s| s.printed.unit_genesis, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn unit_activated(self) -> Option<crate::hooks::minions::activated::UnitActivatedSpec> {\n        use crate::hooks::minions::activated::{UnitActivated, UnitActivatedSpec};\n        match self.0 {\n");
-    let mut emitted_unit_activated = BTreeSet::new();
-    for &(kind, printed, spec) in super::declarations::UNIT_ACTIVATED_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && (card.text == printed || card.text.lines().any(|l| l == printed)) {
-                found = true;
-                if emitted_unit_activated.insert(id) {
-                    writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                }
-            }
-        }
-        assert!(found, "review unit activated {printed}");
-    }
+    emit_indexed(&mut out, cards, slots, UNIT_ACTIVATED_RULES, |bound| match bound {
+        Bound::UnitActivated(id) => Some(*id),
+        _ => None,
+    }, |spec| spec.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn unit_rule_ability(self) -> Option<crate::hooks::units_artifacts::UnitRuleAbilitySpec> {\n        use crate::hooks::units_artifacts::{TargetRange, UnitRuleAbility, UnitRuleAbilitySpec};\n        match self.0 {\n");
-    let mut emitted_unit_rule_ability = BTreeSet::new();
-    for &(kind, printed, spec) in super::declarations::UNIT_RULE_ABILITIES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && card.text.lines().any(|l| l == printed) {
-                found = true;
-                if emitted_unit_rule_ability.insert(id) {
-                    writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                }
-            }
-        }
-        assert!(found, "review unit rule ability {printed}");
-    }
+    emit_indexed(&mut out, cards, slots, UNIT_RULE_ABILITIES, |bound| match bound {
+        Bound::UnitAbility(id) => Some(*id),
+        _ => None,
+    }, |spec| spec.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn unit_rule_deathrite(self) -> Option<crate::hooks::units_artifacts::UnitRuleDeathrite> {\n        use crate::hooks::units_artifacts::UnitRuleDeathrite;\n        match self.0 {\n");
-    let mut emitted_unit_rule_deathrite = BTreeSet::new();
-    for &(kind, printed, spec) in super::declarations::UNIT_RULE_DEATHRITES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && card.text.lines().any(|l| l == printed) {
-                found = true;
-                if emitted_unit_rule_deathrite.insert(id) {
-                    writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                }
-            }
-        }
-        assert!(found, "review unit rule deathrite {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::UNIT_RULE_DEATHRITES, |s| s.printed.unit_rule_deathrite, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn hook_deathrite(self) -> Option<crate::hooks::minions::deathrite::HookDeathrite> {\n        use crate::hooks::minions::deathrite::HookDeathrite;\n        match self.0 {\n");
-    let mut emitted_hook_deathrite = BTreeSet::new();
-    for &(kind, printed, spec) in super::declarations::HOOK_DEATHRITE_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && card.text.lines().any(|l| l == printed) {
-                found = true;
-                if emitted_hook_deathrite.insert(id) {
-                    writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                }
-            }
-        }
-        assert!(found, "review hook deathrite {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::HOOK_DEATHRITE_RULES, |s| s.printed.hook_deathrite, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn hook_end_of_turn(self) -> Option<HookEndOfTurn> {\n        match self.0 {\n");
-    let mut emitted_hook_end_of_turn = BTreeSet::new();
-    for &(kind, printed, spec) in super::declarations::HOOK_END_OF_TURN_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && card.text.lines().any(|l| l == printed) {
-                found = true;
-                if emitted_hook_end_of_turn.insert(id) {
-                    writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                }
-            }
-        }
-        assert!(found, "review hook end of turn {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::HOOK_END_OF_TURN_RULES, |s| s.printed.hook_end_of_turn, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn combat_rule(self) -> Option<crate::catalog::minion_combat::CombatRule> {\n        use crate::catalog::minion_combat::CombatRule;\n        match self.0 {\n");
-    let mut emitted_combat_rule = BTreeSet::new();
-    for &(kind, printed, spec) in super::declarations::COMBAT_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && card.text.lines().any(|l| l == printed) {
-                found = true;
-                if emitted_combat_rule.insert(id) {
-                    writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                }
-            }
-        }
-        assert!(found, "review combat rule {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::COMBAT_RULES, |s| s.printed.combat, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn permanent_static_rule(self) -> Option<crate::catalog::artifacts_avatars::PermanentStaticRule> {\n        use crate::catalog::artifacts_avatars::{EntryBlockFilter, PermanentStaticRule};\n        match self.0 {\n");
-    let mut emitted_perm_static = BTreeSet::new();
-    for &(kind, printed, spec) in super::declarations::PERMANENT_STATIC_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && card.text.lines().any(|l| l.trim() == printed) {
-                found = true;
-                if emitted_perm_static.insert(id) {
-                    writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                }
-            }
-        }
-        assert!(found, "review permanent static rule {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::PERMANENT_STATIC_RULES, |s| s.printed.permanent_static, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn site_aura_static_rule(self) -> Option<crate::catalog::sites_auras::SiteAuraStaticRule> {\n        use crate::catalog::sites_auras::SiteAuraStaticRule;\n        match self.0 {\n");
-    let mut emitted_site_aura_static = BTreeSet::new();
-    for &(kind, printed, spec) in super::declarations::SITE_AURA_STATIC_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && card.text.lines().any(|l| l == printed) {
-                found = true;
-                if emitted_site_aura_static.insert(id) {
-                    writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                }
-            }
-        }
-        assert!(found, "review site aura static rule {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::SITE_AURA_STATIC_RULES, |s| s.printed.site_aura_static, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn sentinel_trap_damage(self) -> Option<i16> {\n        match self.0 {\n");
-    let mut emitted_sentinel = BTreeSet::new();
-    for &(kind, printed, dmg) in super::declarations::SENTINEL_TRAP_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && card.text.lines().any(|l| l == printed) {
-                found = true;
-                if emitted_sentinel.insert(id) {
-                    writeln!(out, "            {id} => Some({dmg}), // {}", card.name).unwrap();
-                }
-            }
-        }
-        assert!(found, "review sentinel trap rule {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::SENTINEL_TRAP_RULES, |s| s.printed.sentinel_trap, |op| op.to_string());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn minion_entry_rule(self) -> Option<crate::catalog::minion_entry::MinionEntryRule> {\n        use crate::catalog::minion_entry::MinionEntryRule;\n        match self.0 {\n");
-    let mut emitted_minion_entry = BTreeSet::new();
-    for &(kind, printed, spec) in super::declarations::MINION_ENTRY_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && card.text.lines().any(|l| l == printed) {
-                found = true;
-                if emitted_minion_entry.insert(id) {
-                    writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                }
-            }
-        }
-        assert!(found, "review minion entry rule {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::MINION_ENTRY_RULES, |s| s.printed.minion_entry, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn minion_trigger_rule(self) -> Option<crate::catalog::minion_triggers::MinionTriggerRule> {\n        use crate::catalog::minion_triggers::MinionTriggerRule;\n        match self.0 {\n");
-    let mut emitted_minion_trigger = BTreeSet::new();
-    for &(kind, printed, spec) in super::declarations::MINION_TRIGGER_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && card.text.lines().any(|l| l == printed) {
-                found = true;
-                if emitted_minion_trigger.insert(id) {
-                    writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                }
-            }
-        }
-        assert!(found, "review minion trigger rule {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::MINION_TRIGGER_RULES, |s| s.printed.minion_trigger, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn unit_projectile_rule(self) -> Option<crate::catalog::unit_projectiles::UnitProjectileRule> {\n        use crate::catalog::unit_projectiles::UnitProjectileRule;\n        match self.0 {\n");
-    let mut emitted_unit_proj = BTreeSet::new();
-    for &(kind, printed, spec) in super::declarations::UNIT_PROJECTILE_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && card.text.lines().any(|l| l == printed) {
-                found = true;
-                if emitted_unit_proj.insert(id) {
-                    writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                }
-            }
-        }
-        assert!(found, "review unit projectile rule {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::UNIT_PROJECTILE_RULES, |s| s.printed.unit_projectile, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn turn_choice_rule(self) -> Option<crate::catalog::minion_turn_choices::TurnChoiceRule> {\n        use crate::catalog::minion_turn_choices::TurnChoiceRule;\n        match self.0 {\n");
-    let mut emitted_turn_choice = BTreeSet::new();
-    for &(kind, printed, spec) in super::declarations::TURN_CHOICE_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && card.text.lines().any(|l| l == printed) {
-                found = true;
-                if emitted_turn_choice.insert(id) {
-                    writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                }
-            }
-        }
-        assert!(found, "review turn choice rule {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::TURN_CHOICE_RULES, |s| s.printed.turn_choice, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn genesis_zone_rule(self) -> Option<crate::catalog::genesis_zones::GenesisZoneRule> {\n        use crate::catalog::genesis_zones::GenesisZoneRule;\n        match self.0 {\n");
-    let mut emitted_genesis_zone = BTreeSet::new();
-    for &(kind, printed, spec) in super::declarations::GENESIS_ZONE_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && card.text.lines().any(|l| l == printed) {
-                found = true;
-                if emitted_genesis_zone.insert(id) {
-                    writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                }
-            }
-        }
-        assert!(found, "review genesis zone rule {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::GENESIS_ZONE_RULES, |s| s.printed.genesis_zone, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn search_rule(self) -> Option<crate::search::SearchRule> {\n        use crate::search::SearchRule;\n        match self.0 {\n");
-    let mut emitted_search = BTreeSet::new();
-    for &(kind, printed, spec) in super::declarations::SEARCH_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && card.text.lines().any(|l| l == printed) {
-                found = true;
-                if emitted_search.insert(id) {
-                    writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                }
-            }
-        }
-        assert!(found, "review search rule {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::SEARCH_RULES, |s| s.printed.search, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn end_turn_policy(self) -> Option<crate::turn::end::EndTurnPolicy> {\n        use crate::turn::end::EndTurnPolicy;\n        match self.0 {\n");
-    let mut emitted_end_turn = BTreeSet::new();
-    for &(kind, printed, spec) in super::declarations::END_TURN_POLICY_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && printed.on(card) {
-                found = true;
-                assert!(emitted_end_turn.insert(id), "conflicting turn policies on {}", card.name);
-                writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-            }
-        }
-        assert!(found, "review end turn policy {}", printed.line);
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::END_TURN_POLICY_RULES, |s| s.printed.end_turn, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn start_turn_policy(self) -> Option<crate::turn::start::StartTurnPolicy> {\n        use crate::turn::start::StartTurnPolicy;\n        match self.0 {\n");
-    let mut emitted_start_turn = BTreeSet::new();
-    for &(kind, printed, spec) in super::declarations::START_TURN_POLICY_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && printed.on(card) {
-                found = true;
-                assert!(emitted_start_turn.insert(id), "conflicting turn policies on {}", card.name);
-                writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-            }
-        }
-        assert!(found, "review start turn policy {}", printed.line);
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::START_TURN_POLICY_RULES, |s| s.printed.start_turn, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn carried_by_beast(self) -> bool {\n        matches!(self.0,\n");
     let mut emitted_beast = BTreeSet::new();
@@ -2883,57 +2824,30 @@ pub fn emit_permissions(cards: &[Card], slots: &[Slots]) -> String {
     writeln!(out, "            {}", beast_ids.join(" | ")).unwrap();
     out.push_str("        )\n    }\n");
     out.push_str("    pub(crate) fn kill_trigger_policy(self) -> Option<crate::catalog::warp::KillTriggerPolicy> {\n        use crate::catalog::warp::KillTriggerPolicy;\n        match self.0 {\n");
-    let mut emitted_kill = BTreeSet::new();
-    for &(kind, printed, spec) in super::declarations::KILL_TRIGGER_POLICY_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && card.text.contains(printed) {
-                found = true;
-                if emitted_kill.insert(id) {
-                    writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                }
-            }
-        }
-        assert!(found, "review kill trigger policy {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::KILL_TRIGGER_POLICY_RULES, |s| s.printed.kill_trigger_policy, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn immediate_magic_rule(self) -> Option<crate::catalog::immediate_magic::ImmediateMagicRule> {\n        use crate::catalog::immediate_magic::ImmediateMagicRule;\n        match self.0 {\n");
-    let mut emitted_immediate_magic = BTreeSet::new();
-    for &(printed, _, spec) in super::declarations::IMMEDIATE_MAGIC_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == "Magic" && card.text == printed {
-                found = true;
-                if emitted_immediate_magic.insert(id) {
-                    writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                }
-            }
-        }
-        assert!(found, "review immediate magic {printed}");
-    }
+    emit_indexed(&mut out, cards, slots, IMMEDIATE_MAGIC_RULES, |bound| match bound {
+        Bound::Immediate(id) => Some(*id),
+        _ => None,
+    }, |spec| spec.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn deck_look_rule(self) -> Option<crate::sites::river_genesis::OrderRule> {\n        use crate::sites::river_genesis::OrderRule;\n        match self.0 {\n");
-    for (id, kind, name) in unique_text_bindings(cards, "deck look rule", super::declarations::DECK_LOOK_RULES) {
-        writeln!(out, "            {id} => Some(OrderRule::{kind}), // {name}").unwrap();
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::DECK_LOOK_RULES, |s| s.printed.deck_look, |op| format!("OrderRule::{op}"));
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn water_flood_rule(self) -> Option<crate::catalog::water_avatar::WaterFloodRule> {\n        use crate::catalog::water_avatar::WaterFloodRule;\n        match self.0 {\n");
-    for (id, rule, name) in unique_text_bindings(cards, "water flood rule", super::declarations::WATER_FLOOD_RULES) {
+    for (id, rule, name) in printed_rows(cards, slots, "water flood rule", super::declarations::WATER_FLOOD_RULES, |s| s.printed.water_flood) {
         writeln!(out, "            {id} => Some({rule}), // {name}").unwrap();
     }
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn egg_rule(self) -> Option<crate::artifact_life::Egg> {\n        use crate::artifact_life::Egg;\n        match self.0 {\n");
-    for (id, life_delta, name) in unique_text_bindings(cards, "egg rule", super::declarations::EGG_RULES) {
-        writeln!(out, "            {id} => Some(Egg {{ life_delta: {life_delta} }}), // {name}").unwrap();
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::EGG_RULES, |s| s.printed.egg, |life_delta| format!("Egg {{ life_delta: {life_delta} }}"));
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn death_life_rule(self) -> Option<crate::artifact_life::DeathLifeRule> {\n        use crate::artifact_life::DeathLifeRule;\n        match self.0 {\n");
-    for (id, rule, name) in unique_text_bindings(cards, "death life rule", super::declarations::DEATH_LIFE_RULES) {
-        writeln!(out, "            {id} => Some({rule}), // {name}").unwrap();
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::DEATH_LIFE_RULES, |s| s.printed.death_life, |op| op.to_string());
     out.push_str("            _ => None,\n        }\n    }\n");
     out.push_str("    pub(crate) fn unit_transport_ongoing(self) -> Option<crate::ecs::attachment::UnitTransport> {\n        use crate::ecs::attachment::UnitTransport;\n        match self.0 {\n");
-    for (id, kind, name) in unique_text_bindings(cards, "ongoing unit transport", super::declarations::UNIT_TRANSPORT_ONGOING) {
+    for (id, kind, name) in printed_rows(cards, slots, "ongoing unit transport", super::declarations::UNIT_TRANSPORT_ONGOING, |s| s.printed.transport_ongoing) {
         writeln!(out, "            {id} => Some(UnitTransport::{kind}), // {name}").unwrap();
     }
     out.push_str("            _ => None,\n        }\n    }\n");
@@ -2943,24 +2857,22 @@ pub fn emit_permissions(cards: &[Card], slots: &[Slots]) -> String {
             writeln!(out,"            {id} => Some(UnitTransport::AdjacentEnemies {{ weaker_only: {weaker_only}, disable: {disable} }}), // {}",c.name).unwrap();
         }
     }
-    for (id, kind, name) in unique_text_bindings(cards, "unit transport", super::declarations::UNIT_TRANSPORTS) {
-        writeln!(out, "            {id} => Some(UnitTransport::{kind}), // {name}").unwrap();
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::UNIT_TRANSPORTS, |s| s.printed.unit_transport, |op| format!("UnitTransport::{op}"));
     out.push_str("            _ => None,\n        }\n    }\n");
-    for (method, label, table) in [
-        ("casts_top_dragon_discount", "cradle artifact", super::declarations::CRADLE_ARTIFACTS),
-        ("recasts_banished_dead_minion", "deathspeaker avatar", super::declarations::DEATHSPEAKER_AVATARS),
-        ("extends_surface_range", "surface range site", super::declarations::SURFACE_RANGE_SITES),
+    for (method, values) in [
+        ("casts_top_dragon_discount", printed_rows(cards, slots, "cradle artifact", super::declarations::CRADLE_ARTIFACTS, |s| s.printed.cradle)),
+        ("recasts_banished_dead_minion", printed_rows(cards, slots, "deathspeaker avatar", super::declarations::DEATHSPEAKER_AVATARS, |s| s.printed.deathspeaker)),
+        ("extends_surface_range", printed_rows(cards, slots, "surface range site", super::declarations::SURFACE_RANGE_SITES, |s| s.printed.surface_range)),
     ] {
         writeln!(out, "    pub(crate) fn {method}(self) -> bool {{\n        match self.0 {{").unwrap();
-        for (id, val, name) in unique_text_bindings(cards, label, table) {
+        for (id, val, name) in values {
             writeln!(out, "            {id} => {val}, // {name}").unwrap();
         }
         out.push_str("            _ => false,\n        }\n    }\n");
     }
     out.push_str("    pub(crate) fn steps_after_ranged_strike(self) -> bool {\n        match self.0 {\n");
     for (id, card) in cards.iter().enumerate() {
-        if super::declarations::strikes(card).any(|(_,rule)|rule == super::declarations::StrikePolicy::MayStepAfterRanged) {
+        if slots[id].strikes.iter().copied().any(|(_,rule)|rule == super::declarations::StrikePolicy::MayStepAfterRanged) {
             writeln!(out, "            {id} => true, // {}",card.name).unwrap();
         }
     }
@@ -3021,32 +2933,19 @@ pub fn emit_permissions(cards: &[Card], slots: &[Slots]) -> String {
         out.push_str("            _ => false,\n        }\n    }\n");
     }
     out.push_str("    pub(crate) fn equipment_ranged_range(self) -> u8 {\n        match self.0 {\n");
-    for (id, range, name) in unique_text_bindings(cards, "equipment ranged range", super::declarations::EQUIPMENT_RANGED_RANGE) {
-        writeln!(out, "            {id} => {range}, // {name}").unwrap();
-    }
+    emit_value(&mut out, cards, slots, super::declarations::EQUIPMENT_RANGED_RANGE, |s| s.printed.equipment_range, |op| op.to_string());
     out.push_str("            _ => 0,\n        }\n    }\n");
     out.push_str("    pub(crate) fn omphalos_elements(self) -> u8 {\n        use crate::cards::Elements;\n        match self.0 {\n");
-    for (id, mask, name) in unique_text_bindings(cards, "omphalos elements", super::declarations::OMPHALOS_ELEMENTS) {
-        writeln!(out, "            {id} => {mask}, // {name}").unwrap();
-    }
+    emit_value(&mut out, cards, slots, super::declarations::OMPHALOS_ELEMENTS, |s| s.printed.omphalos, |op| op.to_string());
     out.push_str("            _ => 0,\n        }\n    }\n");
     out.push_str("    pub(crate) fn minion_condition(self) -> Option<crate::sites::rules::MinionCondition> {\n        use crate::sites::rules::MinionCondition;\n        match self.0 {\n");
-    for &(kind, printed, spec) in super::declarations::MINION_CONDITION_RULES {
-        let mut found = false;
-        for (id, card) in cards.iter().enumerate() {
-            if card.kind == kind && card.text == printed {
-                writeln!(out, "            {id} => Some({}), // {}", spec.emit(), card.name).unwrap();
-                found = true;
-            }
-        }
-        assert!(found, "review minion condition {printed}");
-    }
+    emit_printed(&mut out, cards, slots, super::declarations::MINION_CONDITION_RULES, |s| s.printed.minion_condition, |op| op.emit());
     out.push_str("            _ => None,\n        }\n    }\n");
-    artifact_activations(cards, &mut out);
-    site_transforms(cards, &mut out);
+    artifact_activations(cards, slots, &mut out);
+    site_transforms(cards, slots, &mut out);
     out.push_str("    pub(crate) fn site_income(self) -> crate::sites::rules::SiteIncome {\n        use crate::sites::rules::SiteIncome;\n        match self.0 {\n");
     for &(condition, clause) in SITE_INCOME_RULES {
-        let group = ids(cards, |c| c.kind == "Site" && c.clause(clause));
+        let group = ids(slots, |s| s.site_income == Some((condition, clause)));
         assert!(!group.is_empty(), "review changed site income: {condition:?}");
         writeln!(out, "            {group} => SiteIncome::{condition:?},").unwrap();
     }
@@ -3054,17 +2953,17 @@ pub fn emit_permissions(cards: &[Card], slots: &[Slots]) -> String {
     let seasonal = ids(cards, |c| c.kind == "Site" && c.clause(SEASONAL_RIVER_CLAUSE));
     assert!(!seasonal.is_empty(), "review changed seasonal river genesis");
     writeln!(out, "    pub(crate) fn is_seasonal_river(self) -> bool {{ matches!(self.0, {seasonal}) }}").unwrap();
-    for &(method, name, expected) in super::declarations::AVATAR_RULES {
-        let group = ids(cards, |c| c.kind == "Avatar" && c.name == name && c.text.contains(expected));
+    for (index, &(name, _, method)) in super::declarations::AVATAR_RULES.iter().enumerate() {
+        let group = ids(slots, |s| s.printed.deck.is_some_and(|r| r.index == index));
         assert!(!group.is_empty(), "review changed avatar rule for {name}");
         writeln!(out,"    pub fn {method}(self) -> bool {{ matches!(self.0, {group}) }}").unwrap();
     }
-    let unlimited = super::declarations::UNLIMITED_SPELLS;
-    for &(name, clause) in unlimited {
-        assert!(cards.iter().any(|c| c.kind == "Minion" && c.name == name && c.clause(clause)),
+    // Check the reviewed source separately from applying the permission.
+    for &(name, clause) in super::declarations::UNLIMITED_SPELLS {
+        assert!(cards.iter().any(|c| c.name == name && c.clause(clause) && unlimited_copies(c)),
             "review changed spellbook allowance for {name}");
     }
-    let group = ids(cards, |c| unlimited.iter().any(|&(name, _)| c.name == name));
+    let group = ids(cards, unlimited_copies);
     writeln!(out, "    pub(crate) fn unlimited_spellbook_copies(self) -> bool {{ matches!(self.0, {group}) }}").unwrap();
     for &(symbol, kind, name, clause) in super::declarations::CHECKED_EFFECT_SOURCES {
         let mut matches = cards.iter().filter(|c| c.kind == kind && c.clause(clause));
@@ -3077,13 +2976,13 @@ pub fn emit_permissions(cards: &[Card], slots: &[Slots]) -> String {
         assert!(!group.is_empty(), "review changed role for {name}");
         writeln!(out, "    pub(crate) fn {method}(self) -> bool {{ matches!(self.0, {group}) }}").unwrap();
     }
-    for &(method, kind, clause) in super::declarations::PRINTED_RULES {
-        let group = ids(cards, |c| c.kind == kind && c.clause(clause));
+    for (index, &(_, _, method)) in super::declarations::PRINTED_RULES.iter().enumerate() {
+        let group = ids(slots, |s| s.printed.permission.is_some_and(|r| r.index == index));
         assert!(!group.is_empty(), "review changed printed rule for {method}");
         writeln!(out, "    pub(crate) fn {method}(self) -> bool {{ matches!(self.0, {group}) }}").unwrap();
     }
-    for &(method, name, expected) in super::declarations::RULE_PERMISSIONS {
-        let group = ids(cards, |c| c.name == name && c.text.contains(expected));
+    for (index, &(_, name, _, method)) in super::declarations::RULE_PERMISSIONS.iter().enumerate() {
+        let group = ids(slots, |s| s.printed.named_permission.is_some_and(|r| r.index == index));
         assert!(!group.is_empty(), "review changed rule for {name}");
         writeln!(out,"    pub(crate) fn {method}(self) -> bool {{ matches!(self.0, {group}) }}").unwrap();
     }
@@ -3092,7 +2991,7 @@ pub fn emit_permissions(cards: &[Card], slots: &[Slots]) -> String {
         cards.iter().position(|c| c.kind == "Minion" && c.name == name)
             .unwrap_or_else(|| panic!("missing minion {name}"))
     };
-    collection_rules(cards, &mut out);
+    collection_rules(cards, slots, &mut out);
     let alpha_beast = |card: &Card| {
         card.kind == "Minion" && !token(card) && card.subtype("Beast")
             && card.sets.iter().any(|set| set == "Alpha")
@@ -3136,7 +3035,7 @@ impl crate::cards::CardId {{
     }
     fn printed_rules<T: Copy + std::fmt::Display>(
         out: &mut String, cards: &[Card], ty: &str, method: &str,
-        rules: &[(&str, &str, T)],
+        rules: &[(&str, &str, T)], slots: &[Slots], get: impl Fn(&Slots) -> Option<PrintedRule<T>>,
     ) {
         writeln!(out, "\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub(crate) enum {ty} {{").unwrap();
         let mut variants = BTreeSet::new();
@@ -3146,13 +3045,13 @@ impl crate::cards::CardId {{
             }
         }
         writeln!(out, "}}\nimpl crate::cards::CardId {{\n    pub(crate) fn {method}(self) -> Option<{ty}> {{\n        Some(match self.0 {{").unwrap();
-        for (id, effect, name) in unique_text_bindings(cards, ty, rules) {
+        for (id, effect, name) in printed_rows(cards, slots, ty, rules, get) {
             writeln!(out, "            {id} => {ty}::{effect}, // {name}").unwrap();
         }
         out.push_str("            _ => return None,\n        })\n    }\n}\n");
     }
-    printed_rules(&mut out, cards, "SitePlacement", "placement", super::declarations::SITE_PLACEMENTS);
-    printed_rules(&mut out, cards, "WallRule", "wall_rule", super::declarations::WALL_RULES);
+    printed_rules(&mut out, cards, "SitePlacement", "placement", super::declarations::SITE_PLACEMENTS, slots, |s| s.printed.placement);
+    printed_rules(&mut out, cards, "WallRule", "wall_rule", super::declarations::WALL_RULES, slots, |s| s.printed.wall);
     out
 }
 
@@ -3174,23 +3073,80 @@ pub fn artifact_subtypes(cards: &[Card]) -> String {
 #[path = "layers.rs"]
 mod layers;
 
-fn continuous_properties(out: &mut String, cards: &[Card], index: &HashMap<&str, usize>) {
+fn continuous_properties(out: &mut String, cards: &[Card], slots: &[Slots]) {
     let royalty = ids(cards, |c| c.name.split(|ch: char| !ch.is_alphanumeric())
         .any(|word| matches!(word, "King" | "Queen" | "Queene" | "Prince" | "Princess")));
     writeln!(out, "\nimpl CardId {{\n    pub(crate) fn is_royalty(self) -> bool {{ matches!(self.0, {royalty}) }}").unwrap();
-    for (property, names) in [
-        ("resists_deed", &["Bedrock"][..]),
-        ("supplies_water_while_active", &["Mismanaged Mortuary"]),
-        ("animates_as_flying_automaton", &["Tombstone Wardens"]),
-        ("innate_spellcaster", &["Wicker Manikin"]),
-        ("requires_disable_check", &["Hollow One", "Stone-gaze Gorgons", "A Yeti So Shy"]),
-        ("intrinsic_voidwalk", &["Jormungand"]),
+    use crate::declarations::{ArtifactAbilitySpec, MinionConditionSpec, MinionPassiveSpec};
+    use crate::dsl::printed::NamedPermission;
+    use core_plans::ops::BodyShape;
+    use entry_constraint::ops::EntryConstraint;
+
+    // Emit printed characteristics from the bound rules. The runtime layer
+    // decides separately which characteristics survive silence or disablement.
+    for (property, group) in [
+        ("resists_deed", ids(slots, |s| {
+            s.printed.named_permission.is_some_and(|r| r.op == NamedPermission::ImmutableSite)
+        })),
+        ("supplies_water_while_active", ids(cards, |c| {
+            c.kind == "Site" && c.text.lines().any(|line| line.split_whitespace().next() == Some("Flooded."))
+        })),
+        ("animates_as_flying_automaton", ids(slots, |s| {
+            s.printed.artifact.is_some_and(|r| r.op == ArtifactAbilitySpec::AnimateOnOpponentTurn)
+        })),
+        ("innate_spellcaster", ids(slots, |s| {
+            s.printed.artifact.is_some_and(|r| r.op == ArtifactAbilitySpec::NonFireSpellcaster)
+        })),
+        ("requires_disable_check", ids(slots, |s| {
+            s.printed.minion_condition.is_some_and(|r| r.op == MinionConditionSpec::DisabledUntilNearbyMortalOrBeastDies)
+                || s.printed.minion_passive.is_some_and(|r| r.op == MinionPassiveSpec::DisableAdjacentRestingMinions)
+                || matches!(s.entry_constraint, Some((_, EntryConstraint::Outerbound)))
+        })),
+        ("intrinsic_voidwalk", ids(cards, |c| {
+            matches!(core_plans::bind(c, core_plans::BODY_SHAPE), Some((_, _, _, BodyShape::OuterRing)))
+        })),
     ] {
-        let group = names.iter().map(|name| index[*name].to_string()).collect::<Vec<_>>().join(" | ");
+        assert!(!group.is_empty(), "missing continuous property {property}");
         writeln!(out, "    pub(crate) fn {property}(self) -> bool {{ matches!(self.0, {group}) }}").unwrap();
     }
     out.push_str("}\n");
-    layers::emit(out, cards, index);
+}
+
+#[test]
+fn continuous_properties_follow_the_printed_rules() {
+    use crate::dsl::book::*;
+    let card = |kind: &str, name: &str, text: &str| -> Card {
+        serde_json::from_value(serde_json::json!({
+            "name": name, "type": kind, "text": text, "keywords": {}
+        })).unwrap()
+    };
+    let cards = [
+        card("Site", Bedrock::NAME, Bedrock::TEXT),
+        card("Site", "New marsh", "Flooded. A different instruction."),
+        card("Artifact", "New guardian", TombstoneWardens::TEXT),
+        card("Artifact", "New caster", WickerManikin::TEXT),
+        card("Minion", "New sleeper", HollowOne::TEXT),
+        card("Minion", "New gorgon", StoneGazeGorgons::TEXT),
+        card("Minion", "New yeti", AYetiSoShy::TEXT),
+        card("Minion", "New serpent", Jormungand::TEXT),
+        card("Site", Bedrock::NAME, "Ward"),
+        card("Site", MismanagedMortuary::NAME, "Treat your opponent's cemetery as yours, and vice versa."),
+        card("Minion", "Not a site", "Flooded."),
+        card("Artifact", WickerManikin::NAME, TombstoneWardens::TEXT),
+        card("Minion", Jormungand::NAME, "Stealth"),
+    ];
+    let mut out = String::new();
+    continuous_properties(&mut out, &cards, &bind_cards(&cards));
+    for (method, ids) in [
+        ("resists_deed", "0"),
+        ("supplies_water_while_active", "1"),
+        ("animates_as_flying_automaton", "2 | 11"),
+        ("innate_spellcaster", "3"),
+        ("requires_disable_check", "4 | 5 | 6"),
+        ("intrinsic_voidwalk", "7"),
+    ] {
+        assert!(out.contains(&format!("fn {method}(self) -> bool {{ matches!(self.0, {ids}) }}")), "{method}");
+    }
 }
 
 #[cfg(test)]
@@ -3200,7 +3156,8 @@ pub fn cards(cards: &[Card], index: &HashMap<&str, usize>) -> String {
 
 pub fn emit_cards(cards: &[Card], index: &HashMap<&str, usize>, slots: &[Slots]) -> String {
     let mut out = definitions(cards);
-    continuous_properties(&mut out, cards, index);
+    continuous_properties(&mut out, cards, slots);
+    layers::emit(&mut out, cards, slots, index);
     out.push_str("\npub(crate) fn is_desert_site(card: CardId) -> bool {\n    ");
     let group = ids(cards, |c| {
         c.kind == "Site" && (has!(&c.name, r"(?i)\bdesert\b") || c.subtype("Desert"))
@@ -3217,7 +3174,7 @@ pub fn emit_cards(cards: &[Card], index: &HashMap<&str, usize>, slots: &[Slots])
 
     // Pending paid offers serialize the variant name. Keep it stable across
     // catalogue reordering and derive its ID from the same token symbol.
-    let paid: BTreeSet<_> = cards.iter().filter_map(paid_token_rule).collect();
+    let paid: BTreeSet<_> = slots.iter().filter_map(|s| s.paid_token).map(|token| token.to_string()).collect();
     out.push_str("\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[cfg_attr(feature = \"ecs-replay\", derive(serde::Serialize))]\npub(crate) enum PaidToken {\n");
     for symbol in &paid {
         writeln!(out, "    {symbol},").unwrap();
@@ -3228,17 +3185,19 @@ pub fn emit_cards(cards: &[Card], index: &HashMap<&str, usize>, slots: &[Slots])
     }
     out.push_str("        }\n    }\n}");
     out.push_str("\n\npub(crate) fn site_genesis(card: CardId) -> Option<crate::ecs::site_genesis::Rule> {\n    use crate::ecs::site_genesis::Rule;\n    match card.0 {\n");
-    sites(&mut out, cards, slots);
-    rows(&mut out, cards, |c| {
-        paid_token_rule(c).map(|kind| {
-            format!("Some(Rule::PaidToken(PaidToken::{kind}))")
-        })
-    });
+    sites(&mut out, slots);
+    for (id, slot) in slots.iter().enumerate() {
+        if let Some(kind) = slot.paid_token {
+            writeln!(out, "        {id} => Some(Rule::PaidToken(PaidToken::{kind})), // {}", cards[id].name).unwrap();
+        }
+    }
     out.push_str("        _ => None,\n    }\n}");
     out.push_str("\n\npub(crate) fn temporary_genesis_affinity(card: CardId) -> Option<Thresholds> {\n    match card.0 {\n");
-    rows(&mut out, cards, |c| {
-        temp_genesis_affinity_rule(c).map(|value| format!("Some({})", format_affinity(value)))
-    });
+    for (id, slot) in slots.iter().enumerate() {
+        if let Some(value) = slot.temporary_affinity {
+            writeln!(out, "        {id} => Some({}), // {}", format_affinity(value), cards[id].name).unwrap();
+        }
+    }
     out.push_str("        _ => None,\n    }\n}");
     out.push('\n');
     minion_types(&mut out, cards);
@@ -3286,10 +3245,14 @@ pub fn emit_cards(cards: &[Card], index: &HashMap<&str, usize>, slots: &[Slots])
     out.push_str(
         "\n\npub(crate) fn aura_duration(card: CardId) -> Option<u8> {\n    match card.0 {\n",
     );
-    rows(&mut out, cards, |c| aura_duration(c).map(|turns| format!("Some({turns})")));
+    for (id, slot) in slots.iter().enumerate() {
+        if let Some(turns) = slot.aura_duration {
+            writeln!(out, "        {id} => Some({turns}), // {}", cards[id].name).unwrap();
+        }
+    }
     out.push_str("        _ => None,\n    }\n}");
     out.push_str("\n\npub(crate) fn strike_damage_heals(card: CardId) -> bool {\n    ");
-    let group = ids(cards, |c| super::declarations::strikes(c).any(|(_,rule)|
+    let group = ids(slots, |s| s.strikes.iter().copied().any(|(_,rule)|
         rule == super::declarations::StrikePolicy::HealControllerByDealtDamage));
     assert!(!group.is_empty());
     writeln!(out, "matches!(card.0, {group})").unwrap();
@@ -3308,10 +3271,14 @@ pub fn emit_cards(cards: &[Card], index: &HashMap<&str, usize>, slots: &[Slots])
     out.push('\n');
     out
 }
-pub fn unit_casting(cards: &[Card]) -> String {
+pub fn unit_casting(cards: &[Card], slots: &[Slots]) -> String {
     let mut out = String::new();
     out.push_str("// @generated by sorcery-codegen — do not edit manually.\nuse crate::cards::{CardDef, CardId, Rarity};\n\npub(super) fn allows_spell(caster: CardId, spell: &CardDef) -> bool {\n    match caster.0 {\n");
-    rows(&mut out, cards, casting);
+    for (id, slot) in slots.iter().enumerate() {
+        if let Some(rule) = &slot.spell_restriction {
+            writeln!(out, "        {id} => {}, // {}", rule.emit(), cards[id].name).unwrap();
+        }
+    }
     out.push_str("        _ => true,\n    }\n}");
     out.push('\n');
     out
@@ -3333,12 +3300,13 @@ fn redirect_binding(c:&Card)->Option<(&'static str,crate::declarations::Redirect
     assert!(rows.next().is_none(),"conflicting redirects");
     Some(first)
 }
-pub fn damage_redirect(cards: &[Card]) -> String {
+pub fn damage_redirect(cards: &[Card], slots: &[Slots]) -> String {
+    assert_eq!(cards.len(), slots.len());
     let mut out = String::new();
     out.push_str("// @generated by sorcery-codegen — do not edit manually.\nuse super::{Range::*, Recipient::*, Rule};\nuse crate::cards::CardId;\n\npub(super) fn printed_redirection(card: CardId) -> Option<Rule> {\n    match card.0 {\n");
     for &(_,clause,_) in crate::declarations::REDIRECTIONS {
         let mut bindings=cards.iter().enumerate().filter_map(|(id,c)|{
-            let (line,rule,draw)=redirect_binding(c)?;
+            let (line,rule,draw)=slots[id].redirect?;
             (line==clause).then_some((id,rule,draw,&c.name))
         });
         let (id,rule,draw,name)=bindings.next().expect("missing redirection");

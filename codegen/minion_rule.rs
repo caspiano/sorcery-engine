@@ -26,7 +26,7 @@ fn leave_token(line: &str) -> Option<MinionRule> {
 }
 
 pub(crate) fn bind(c: &Card) -> Option<(&str, MinionRule)> {
-    let fixed = super::bind_policy(c, RULES);
+    let fixed = super::bind_policy!(c, RULES, MinionRule);
     if c.kind != "Minion" {
         return fixed;
     }
@@ -42,9 +42,9 @@ pub(crate) fn bind(c: &Card) -> Option<(&str, MinionRule)> {
     Some(trigger)
 }
 
-pub(super) fn emit(out: &mut String, cards: &[Card]) {
+pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[super::Slots]) {
     out.push_str(include_str!("minion_rule_ops.rs"));
-    super::emit_policy(out, cards, "minion_rule", "MinionRule", bind);
+    super::emit_bound_policy(out, cards, "minion_rule", "MinionRule", slots.iter().map(|s| s.minion_rule.as_ref().map(|(_, op)| *op)));
     out.push('\n');
 }
 

@@ -58,7 +58,12 @@ pub struct Sources<'a> {
 }
 
 // Inspect typed operands before rendering, including slots with no declaration.
-pub fn owner(id: usize, card: &Card, domain: Target, hooks: &[Hook; 5]) -> Option<Owner> {
+#[cfg(test)]
+fn owner(id: usize, card: &Card, domain: Target, hooks: &[Hook; 5]) -> Option<Owner> {
+    bound_owner(id, card, &crate::catalog::instructions(card), domain, hooks)
+}
+
+pub fn bound_owner(id: usize, card: &Card, slots: &crate::catalog::Slots, domain: Target, hooks: &[Hook; 5]) -> Option<Owner> {
     let name = card.name.as_str();
     let [cast, genesis, death, start, end] = hooks;
     let all_ops = || {
@@ -81,6 +86,8 @@ pub fn owner(id: usize, card: &Card, domain: Target, hooks: &[Hook; 5]) -> Optio
         })
         .count();
 
+    // The report attests to each reviewed printing, even when several names
+    // supply the same instruction. These identities never choose the hook.
     let mill = MILL.iter().find(|r| r.card == name);
     let site_damage = DAMAGE_SITE.iter().find(|r| r.card == name);
     let area = END_TURN_AREA.iter().find(|r| r.card == name);
@@ -90,8 +97,10 @@ pub fn owner(id: usize, card: &Card, domain: Target, hooks: &[Hook; 5]) -> Optio
     assert!(matches <= 1, "duplicate family owner for {name}");
 
     if let Some(rule) = mill {
+        assert_eq!(card.kind, "Site", "wrong type for {name}");
+        assert_eq!(card.text, rule.printed, "changed printing for {name}");
         assert!(
-            crate::routes::genesis(card).is_none()
+            crate::routes::genesis_route(card, slots).is_none()
                 && exact(card, GENESIS_RULES).is_none(),
             "duplicate Genesis owner for {name}"
         );
@@ -114,6 +123,8 @@ pub fn owner(id: usize, card: &Card, domain: Target, hooks: &[Hook; 5]) -> Optio
     }
 
     if let Some(rule) = site_damage {
+        assert_eq!(card.kind, "Minion", "wrong type for {name}");
+        assert_eq!(card.text, rule.printed, "changed printing for {name}");
         assert!(
             exact(card, SITE_DRAIN).is_none(),
             "duplicate site damage owner for {name}"
@@ -140,6 +151,8 @@ pub fn owner(id: usize, card: &Card, domain: Target, hooks: &[Hook; 5]) -> Optio
     }
 
     if let Some(rule) = area {
+        assert_eq!(card.kind, "Minion", "wrong type for {name}");
+        assert_eq!(card.text, rule.printed, "changed printing for {name}");
         assert_eq!(
             domain,
             Target::None,
@@ -625,13 +638,16 @@ mod tests {
     fn reject_unbound_wrong_slot_or_incomplete_operations() {
         let rule = &MILL[0];
         let mut card: Card = serde_json::from_value(
-            json!({"name":rule.card,"type":"Site","keywords":[],"script":{}}),
+            json!({"name":rule.card,"type":"Site","text":rule.printed,"keywords":[],"script":{}}),
         )
         .unwrap();
         let mut hooks: [Hook; 5] = Default::default();
         hooks[1] = Hook::fixed(&[Operand::MillSpellbook(rule.count)]);
         assert!(owner(0, &card, Target::None, &hooks).is_some());
         assert!(catch_unwind(|| owner(0, &card, Target::Unit, &hooks)).is_err());
+        card.text.clear();
+        assert!(catch_unwind(|| owner(0, &card, Target::None, &hooks)).is_err());
+        card.text = rule.printed.into();
         hooks[1].incomplete = true;
         assert!(catch_unwind(|| owner(0, &card, Target::None, &hooks)).is_err());
         hooks[1].incomplete = false;
@@ -643,13 +659,16 @@ mod tests {
         // SiteDamage positive and negative checks
         let site_rule = &DAMAGE_SITE[0];
         let mut site_card: Card = serde_json::from_value(
-            json!({"name":site_rule.card,"type":"Minion","keywords":[],"script":{}}),
+            json!({"name":site_rule.card,"type":"Minion","text":site_rule.printed,"keywords":[],"script":{}}),
         )
         .unwrap();
         let mut site_hooks: [Hook; 5] = Default::default();
         site_hooks[4] = Hook::fixed(&[Operand::DamageSite(site_rule.amount)]);
         assert!(owner(1, &site_card, Target::None, &site_hooks).is_some());
         assert!(catch_unwind(|| owner(1, &site_card, Target::Unit, &site_hooks)).is_err());
+        site_card.text.push_str(" Changed.");
+        assert!(catch_unwind(|| owner(1, &site_card, Target::None, &site_hooks)).is_err());
+        site_card.text = site_rule.printed.into();
         site_hooks[4].incomplete = true;
         assert!(catch_unwind(|| owner(1, &site_card, Target::None, &site_hooks)).is_err());
         site_hooks[4].incomplete = false;
@@ -661,7 +680,7 @@ mod tests {
         // EndTurnArea positive and negative checks
         let area_rule = &END_TURN_AREA[0];
         let mut area_card: Card = serde_json::from_value(
-            json!({"name":area_rule.card,"type":"Minion","keywords":[],"script":{}}),
+            json!({"name":area_rule.card,"type":"Minion","text":area_rule.printed,"keywords":[],"script":{}}),
         )
         .unwrap();
         let mut area_hooks: [Hook; 5] = Default::default();

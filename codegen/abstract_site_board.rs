@@ -1,16 +1,16 @@
 use super::*;
-use crate::catalog::{SITE_GENESIS_SIMPLE_RULES, paid_token_rule, transformation};
 
 pub(super) fn project(
     t: &mut Vec<Term>,
     c: &Card,
+    slots: &Slots,
     clause: &str,
     key: &str,
     binding: &str,
 ) -> Option<bool> {
     match binding {
         "site_transform" => {
-            let op = transformation(c)?;
+            let op = slots.transformation?;
             if c.text != clause {
                 return None;
             }
@@ -46,12 +46,10 @@ pub(super) fn project(
             ]);
         }
         "site_genesis" if c.text == clause => {
-            if let Some(&(policy, _)) = SITE_GENESIS_SIMPLE_RULES
-                .iter()
-                .find(|&&(_, text)| text == clause)
-            {
+            if let Some(policy) = slots.simple_genesis.map(|r| r.op) {
+                use crate::dsl::printed::SimpleGenesis::*;
                 match policy {
-                    "Scorch" => {
+                    Scorch => {
                         t.extend([
                             choice(Controller),
                             read(Selected, R::Site, Present).at(Scope::Nearby),
@@ -61,18 +59,17 @@ pub(super) fn project(
                                 .when("minions atop selected site")
                         }));
                     }
-                    "BreakWards" => t.push(write(Each, R::Ward, Clear).at(Scope::Nearby)),
-                    "ProtectNearby" => t.push(
+                    BreakWards => t.push(write(Each, R::Ward, Clear).at(Scope::Nearby)),
+                    ProtectNearby => t.push(
                         write(Ally, R::Damage, Prevent)
                             .at(Scope::Nearby)
                             .until(Lifetime::NextTurn)
                             .layer(Layer::Restriction)
                             .when("non-unit sources"),
                     ),
-                    _ => return None,
                 }
             } else {
-                let token = paid_token_rule(c)?;
+                let token = slots.paid_token?.to_string();
                 t.extend([
                     read(Controller, R::Mana, AtLeast).n(1),
                     choice(Controller).branch(Branch::Optional),
@@ -89,7 +86,7 @@ pub(super) fn project(
         }
         "site_end_of_turn" => {
             use crate::catalog::SiteEndOfTurn::*;
-            match crate::catalog::site_end_of_turn(c, clause)? {
+            match slots.printed.site_end_of_turn(c, key, clause)? {
                 OccupiedLifeLoss(loss) => t.extend([
                     listen(Each, E::End),
                     read(Location, R::Type, Present).when("site occupied by Evil minion"),
@@ -114,9 +111,8 @@ pub(super) fn project(
             }
         }
         "site_board_rule"
-            if d::RULE_PERMISSIONS.iter().any(|&(method, name, text)| {
-                method == "immutable_site" && c.name == name && c.text == text && clause == text
-            }) =>
+            if slots.printed.named_at(c, key, clause)
+                == Some(crate::dsl::printed::NamedPermission::ImmutableSite) =>
         {
             t.extend(
                 [R::Movement, R::Existence, R::Site, R::Abilities, R::Water].map(|resource| {
@@ -125,21 +121,17 @@ pub(super) fn project(
                 }),
             )
         }
-        "site_genesis_rule" | "site_static_rule" | "site_board_rule" => {
-            let rows = match binding {
-                "site_genesis_rule" => d::SITE_GENESIS_RULES,
-                "site_static_rule" => d::SITE_STATIC_RULES,
-                _ => d::SITE_BOARD_RULES,
-            };
-            let &(_, _, policy) = rows.iter().find(|&&(kind, printed, _)| {
-                kind == c.kind && c.text == printed && clause == printed
-            })?;
-            return Some(site(t, policy));
+        "site_genesis_rule" if clause == c.text => {
+            site_genesis(t, slots.printed.site_genesis?.op);
+        }
+        "site_static_rule" if clause == c.text => {
+            site_static(t, slots.printed.site_static?.op);
+        }
+        "site_board_rule" if clause == c.text => {
+            site_board(t, slots.printed.site_board?.op);
         }
         "site_aura_static_rule" => {
-            let &(_, _, policy) = d::SITE_AURA_STATIC_RULES
-                .iter()
-                .find(|&&(kind, printed, _)| kind == c.kind && c.text == printed)?;
+            let policy = slots.printed.site_aura_static?.op;
             use d::SiteAuraStaticRuleSpec::*;
             match policy {
                 DisableSurfacePermanents => t.push(
@@ -190,15 +182,16 @@ pub(super) fn project(
     Some(true)
 }
 
-fn site(t: &mut Vec<Term>, policy: &str) -> bool {
+fn site_genesis(t: &mut Vec<Term>, policy: crate::dsl::printed::SiteGenesisRule) {
+    use crate::dsl::printed::SiteGenesisRule::*;
     match policy {
-        "HealNearbyAvatars3" => t.push(
+        HealNearbyAvatars3 => t.push(
             write(Each, R::Life, Add)
                 .n(3)
                 .at(Scope::Nearby)
                 .when("Avatar healing"),
         ),
-        "BanishDeadMinionsHeal" => t.extend([
+        BanishDeadMinionsHeal => t.extend([
             Term::new(Each, Op::Transfer(R::Cemetery, R::Banished))
                 .range(0, None)
                 .when("dead minions in unprotected cemeteries"),
@@ -207,7 +200,7 @@ fn site(t: &mut Vec<Term>, policy: &str) -> bool {
                 .branch(Branch::Success)
                 .when("one heal for the total number of minions banished"),
         ]),
-        "BanishCemeteriesIfThreeDeadMinions" => t.extend([
+        BanishCemeteriesIfThreeDeadMinions => t.extend([
             read(Each, R::Cemetery, AtLeast)
                 .n(3)
                 .when("combined dead minion count"),
@@ -215,12 +208,18 @@ fn site(t: &mut Vec<Term>, policy: &str) -> bool {
                 .range(0, None)
                 .when("all cards in unprotected cemeteries if condition holds"),
         ]),
-        "HalveHealing" => t.extend([R::Life, R::Health].map(|resource| {
+    }
+}
+
+fn site_static(t: &mut Vec<Term>, policy: crate::dsl::printed::SiteStaticRule) {
+    use crate::dsl::printed::SiteStaticRule::*;
+    match policy {
+        HalveHealing => t.extend([R::Life, R::Health].map(|resource| {
             continuous(write(Each, resource, Replace), Layer::Replacement)
                 .when("halve healing amount, rounded down")
         })),
-        "EqualizeEarthFire" | "EqualizeAirWater" => {
-            let pair = if policy == "EqualizeEarthFire" {
+        EqualizeEarthFire | EqualizeAirWater => {
+            let pair = if policy == EqualizeEarthFire {
                 ["earth", "fire"]
             } else {
                 ["air", "water"]
@@ -232,19 +231,19 @@ fn site(t: &mut Vec<Term>, policy: &str) -> bool {
                     .when(format!("maximum of {} and {}", pair[0], pair[1]))
             }));
         }
-        "EvilNoPowerHere" => t.push(
+        EvilNoPowerHere => t.push(
             continuous(write(Each, R::Power, Set).n(0), Layer::Power)
                 .at(Scope::Here)
                 .when("Evil units"),
         ),
-        "KillBelowNearby" => t.extend([
+        KillBelowNearby => t.extend([
             write(Each, R::Existence, Remove)
                 .at(Scope::Nearby)
                 .when("minions below sites"),
             emit(Each, E::Death).branch(Branch::Success),
         ]),
-        "CastMinionDiscountOne" | "CastKnightNoThreshold" => {
-            let qualification = if policy == "CastMinionDiscountOne" {
+        CastMinionDiscountOne | CastKnightNoThreshold => {
+            let qualification = if policy == CastMinionDiscountOne {
                 "minion cast"
             } else {
                 "Knight, Sir or Dame minion cast"
@@ -255,7 +254,7 @@ fn site(t: &mut Vec<Term>, policy: &str) -> bool {
                     .when("available cast destination for either player")
                     .when(qualification),
             );
-            let term = if policy == "CastMinionDiscountOne" {
+            let term = if policy == CastMinionDiscountOne {
                 write(Any, R::CastCost, Add).n(-1)
             } else {
                 write(Any, R::Threshold, Prevent).when("threshold requirement")
@@ -266,8 +265,14 @@ fn site(t: &mut Vec<Term>, policy: &str) -> bool {
                     .when(qualification),
             );
         }
-        "SilenceNearbyOtherSites" | "SilenceFrontSite" => {
-            let scope = if policy == "SilenceNearbyOtherSites" {
+    }
+}
+
+fn site_board(t: &mut Vec<Term>, policy: crate::dsl::printed::SiteBoardRule) {
+    use crate::dsl::printed::SiteBoardRule::*;
+    match policy {
+        SilenceNearbyOtherSites | SilenceFrontSite => {
+            let scope = if policy == SilenceNearbyOtherSites {
                 Scope::Nearby
             } else {
                 Scope::Forward
@@ -278,7 +283,7 @@ fn site(t: &mut Vec<Term>, policy: &str) -> bool {
                     .when("eligible sites other than source"),
             );
         }
-        "FloodAdjacentOncePerTurn" => t.extend([
+        FloodAdjacentOncePerTurn => t.extend([
             read(Source, R::Activation, Absent).when("unused on controller's turn"),
             read(Source, R::Control, Present).when("active site controlled by activating player"),
             read(Selected, R::Site, Present)
@@ -295,7 +300,7 @@ fn site(t: &mut Vec<Term>, policy: &str) -> bool {
                 .until(Lifetime::Turn)
                 .branch(Branch::Success),
         ]),
-        "PunishNearbyAllyChange" => t.extend([
+        PunishNearbyAllyChange => t.extend([
             listen(Ally, E::Move)
                 .at(Scope::Nearby)
                 .when("nearby allied site moved by opponent"),
@@ -315,7 +320,7 @@ fn site(t: &mut Vec<Term>, policy: &str) -> bool {
                 .branch(Branch::PerItem)
                 .when("per nearby allied site opponent destroyed"),
         ]),
-        "DamageOnNearbySitePlayed" => t.extend([
+        DamageOnNearbySitePlayed => t.extend([
             listen(Selected, E::SitePlay)
                 .at(Scope::Nearby)
                 .when("another site"),
@@ -323,7 +328,7 @@ fn site(t: &mut Vec<Term>, policy: &str) -> bool {
                 .n(-2)
                 .when("controller of the newly played site"),
         ]),
-        "SummonOnAdjacentSitePlayed(named::Skeleton)" => t.extend([
+        SummonSkeletonOnAdjacentSitePlayed => t.extend([
             listen(Selected, E::SitePlay)
                 .at(Scope::Adjacent)
                 .when("another site"),
@@ -333,7 +338,38 @@ fn site(t: &mut Vec<Term>, policy: &str) -> bool {
                 .when("Skeleton at newly played site"),
             emit(Selected, E::Summoned).branch(Branch::Success),
         ]),
-        _ => return false,
     }
-    true
+}
+
+#[test]
+fn immutable_permission_and_ordinary_site_rules_share_the_board_binding() {
+    let cards = crate::catalogue();
+    let project_board = |name: &str, key: &str| {
+        let card = cards.iter().find(|c| c.name == name).unwrap();
+        let slots = crate::catalog::instructions(card);
+        let mut terms = Vec::new();
+        project(&mut terms, card, &slots, &card.text, key, "site_board_rule")
+            .map(|_| terms.into_iter().map(|t| t.op).collect::<Vec<_>>())
+    };
+    assert!(project_board("Bedrock", "Static/0").unwrap().contains(&Op::Write(R::Movement, Prevent)));
+    assert!(project_board("Bedrock", "Trigger/0").is_none());
+    assert!(project_board("Boulevard of Bones", "Trigger/0").unwrap().contains(&Op::Emit(E::Summoned)));
+}
+
+#[test]
+fn paid_genesis_binds_the_token_from_the_offer() {
+    use crate::dsl::printed::PaidToken;
+    let mut card = crate::catalogue().into_iter().find(|c| c.kind == "Site").unwrap();
+    card.name = "Synthetic site".into();
+    card.text = "Genesis → You may pay ① to summon a Frog token here.".into();
+    let slots = crate::catalog::instructions(&card);
+    assert_eq!(slots.paid_token, Some(PaidToken::Frog));
+    let mut terms = Vec::new();
+    project(&mut terms, &card, &slots, &card.text, "Genesis/0", "site_genesis").unwrap();
+    assert!(terms.iter().any(|term| term.op == Op::Write(R::Mana, Spend)
+        && term.branch == Branch::Optional));
+    assert!(terms.iter().any(|term| term.op == Op::Write(R::Realm, Create)
+        && term.branch == Branch::Success && term.conditions.iter().any(|s| s == "Frog")));
+    card.text = card.text.replace("Frog", "Unknown");
+    assert!(crate::catalog::instructions(&card).paid_token.is_none());
 }

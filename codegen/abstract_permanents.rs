@@ -1,5 +1,5 @@
 use super::*;
-use crate::catalog::{core_plans as core, permanent_rule, permanent_rule::ops::PermanentRule};
+use crate::catalog::{core_plans as core, permanent_rule::ops::PermanentRule};
 use core::ops::{
     ArtifactCopy, ArtifactIncome, ArtifactPull, EntryChoice, EquipmentPermission, Liability,
     RelicEvent,
@@ -8,12 +8,13 @@ use core::ops::{
 pub(super) fn project(
     t: &mut Vec<Term>,
     c: &Card,
+    slots: &Slots,
     clause: &str,
     key: &str,
     binding: &str,
 ) -> Option<bool> {
     match binding {
-        "permanent_rule" => permanent(t, permanent_rule::bind(c)?.1, key)?,
+        "permanent_rule" => permanent(t, slots.permanent?.1, key)?,
         "relic_event" => event(t, core::bind(c, core::RELIC_EVENT)?.3, key)?,
         "entry_choice" => entry_choice(t, core::bind(c, core::ENTRY_CHOICE)?.3),
         "artifact_income" => {
@@ -99,7 +100,7 @@ pub(super) fn project(
             ]),
         },
         "relic_discount" => {
-            let (element, amount) = crate::catalog::relic_discount_operands(c, clause.trim())?;
+            let (element, amount) = slots.relic_discount(clause.trim())?;
             sacrifice_artifact(t);
             t.extend([
                 write(Bearer, R::Threshold, Prevent)
@@ -135,12 +136,10 @@ pub(super) fn project(
             }
         }
         "elemental_bearer_spellcaster + bearer_power" | "bearer_power" | "bearer_keywords" => {
-            bearer(t, c, binding)?;
+            bearer(t, layers::for_clause(slots, clause)?, binding)?;
         }
         "equipment_ranged_range" => {
-            let range = d::EQUIPMENT_RANGED_RANGE
-                .iter()
-                .find_map(|&(kind, text, n)| (c.kind == kind && c.text == text).then_some(n))?;
+            let range = slots.printed.equipment_range?.op;
             t.push(
                 ongoing(Bearer, R::Range, Grant, Layer::Ability)
                     .n(range)
@@ -148,7 +147,7 @@ pub(super) fn project(
             );
         }
         "egg_rule" => {
-            let amount = typed(d::EGG_RULES, c, clause)?;
+            let amount = slots.printed.egg.filter(|r| r.text == clause)?.op;
             t.extend([
                 read(Location, R::Control, Observe)
                     .at(Scope::Here)
@@ -181,50 +180,48 @@ pub(super) fn project(
     Some(true)
 }
 
-fn bearer(t: &mut Vec<Term>, c: &Card, binding: &str) -> Option<()> {
+fn bearer(t: &mut Vec<Term>, rule: layers::Rule, binding: &str) -> Option<()> {
     use crate::catalog::layers::{self, Rule};
     use layers::ops::BearerPower;
-    for (_, rule) in layers::contributions(c) {
-        match (binding, rule) {
-            ("elemental_bearer_spellcaster + bearer_power", Rule::Caster(affinity, amount)) => t
-                .extend([
-                    ongoing(Bearer, R::Keyword, Grant, Layer::Ability)
-                        .when(format!("{affinity:?} Spellcaster")),
-                    ongoing(Bearer, R::Power, Add, Layer::Power).n(amount),
-                ]),
-            ("bearer_power", Rule::Bearer(power)) => {
-                let term = ongoing(Bearer, R::Power, Add, Layer::Power);
-                t.push(match power {
-                    BearerPower::Fixed(amount) => term.n(amount),
-                    BearerPower::AfterKill(amount) => {
-                        term.n(amount).when("bearer has killed a minion")
-                    }
-                    BearerPower::ElementCount => term
-                        .n(1)
-                        .branch(Branch::PerItem)
-                        .when("per element of bearer"),
-                });
-            }
-            ("bearer_keywords", Rule::FlyingMinion(amount)) => t.extend([
-                ongoing(Bearer, R::Keyword, Grant, Layer::Ability).when("Airborne minion bearer"),
-                ongoing(Bearer, R::SelfMovement, Add, Layer::Ability)
-                    .n(amount)
-                    .when("minion bearer"),
+    match (binding, rule) {
+        ("elemental_bearer_spellcaster + bearer_power", Rule::Caster(affinity, amount)) => t
+            .extend([
+                ongoing(Bearer, R::Keyword, Grant, Layer::Ability)
+                    .when(format!("{affinity:?} Spellcaster")),
+                ongoing(Bearer, R::Power, Add, Layer::Power).n(amount),
             ]),
-            ("bearer_keywords", Rule::MinionTravel) => {
-                t.extend(["Burrowing", "Submerge", "Voidwalk"].map(|keyword| {
-                    ongoing(Bearer, R::Keyword, Grant, Layer::Ability)
-                        .when(keyword)
-                        .when("minion bearer")
-                }))
-            }
-            ("bearer_keywords", Rule::BearerLethal) => {
-                t.push(ongoing(Bearer, R::Keyword, Grant, Layer::Ability).when("Lethal"))
-            }
-            _ => {}
+        ("bearer_power", Rule::Bearer(power)) => {
+            let term = ongoing(Bearer, R::Power, Add, Layer::Power);
+            t.push(match power {
+                BearerPower::Fixed(amount) => term.n(amount),
+                BearerPower::AfterKill(amount) => {
+                    term.n(amount).when("bearer has killed a minion")
+                }
+                BearerPower::ElementCount => term
+                    .n(1)
+                    .branch(Branch::PerItem)
+                    .when("per element of bearer"),
+            });
         }
+        ("bearer_keywords", Rule::FlyingMinion(amount)) => t.extend([
+            ongoing(Bearer, R::Keyword, Grant, Layer::Ability).when("Airborne minion bearer"),
+            ongoing(Bearer, R::SelfMovement, Add, Layer::Ability)
+                .n(amount)
+                .when("minion bearer"),
+        ]),
+        ("bearer_keywords", Rule::MinionTravel) => {
+            t.extend(["Burrowing", "Submerge", "Voidwalk"].map(|keyword| {
+                ongoing(Bearer, R::Keyword, Grant, Layer::Ability)
+                    .when(keyword)
+                    .when("minion bearer")
+            }))
+        }
+        ("bearer_keywords", Rule::BearerLethal) => {
+            t.push(ongoing(Bearer, R::Keyword, Grant, Layer::Ability).when("Lethal"))
+        }
+        _ => return None,
     }
-    (!t.is_empty()).then_some(())
+    Some(())
 }
 
 fn permanent(t: &mut Vec<Term>, rule: PermanentRule, key: &str) -> Option<()> {

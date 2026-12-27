@@ -1,10 +1,10 @@
 use super::*;
 
-pub(super) fn project(t: &mut Vec<Term>, c: &Card, clause: &str, binding: &str) -> Option<bool> {
+pub(super) fn project(t: &mut Vec<Term>, c: &Card, slots: &Slots, clause: &str, binding: &str) -> Option<bool> {
     match binding {
         "unit_rule_deathrite" => {
             use d::UnitRuleDeathriteSpec::*;
-            let (scope, token) = match bound(c, d::UNIT_RULE_DEATHRITES)?.2 {
+            let (scope, token) = match slots.printed.unit_rule_deathrite?.op {
                 SummonTokenHere { token } => (Scope::Here, token),
                 SummonTokenEachAdjacent { token } => (Scope::Adjacent, token),
             };
@@ -18,10 +18,10 @@ pub(super) fn project(t: &mut Vec<Term>, c: &Card, clause: &str, binding: &str) 
                 )
             }));
         }
-        "minion_deathrite" => deathrite(t, d::minion_deathrite(c)?.1),
+        "minion_deathrite" => deathrite(t, slots.minion_deathrite.as_ref()?.1),
         "hook_deathrite" => {
             use d::HookDeathriteSpec::*;
-            match bound(c, d::HOOK_DEATHRITE_RULES)?.2.effect() {
+            match slots.printed.hook_deathrite?.op.effect() {
                 ProceedToEndPhase => t.push(
                     write(Controller, R::TurnEnd, Set)
                         .when("proceed to end phase after current settlement"),
@@ -98,15 +98,11 @@ pub(super) fn project(t: &mut Vec<Term>, c: &Card, clause: &str, binding: &str) 
                 ]),
             }
         }
-        "hook_end_of_turn" => end(t, bound(c, d::HOOK_END_OF_TURN_RULES)?.2),
-        "genesis_zone_rule" => zone(t, bound(c, d::GENESIS_ZONE_RULES)?.2),
-        "turn_choice_rule" => turn(t, bound(c, d::TURN_CHOICE_RULES)?.2),
+        "hook_end_of_turn" => end(t, slots.printed.hook_end_of_turn?.op),
+        "genesis_zone_rule" => zone(t, slots.printed.genesis_zone?.op),
+        "turn_choice_rule" => turn(t, slots.printed.turn_choice?.op),
         "kill_trigger_policy" => {
-            let &(_, _, d::KillTriggerPolicySpec::UntapAttacker) = d::KILL_TRIGGER_POLICY_RULES
-                .iter()
-                .find(|&&(kind, printed, _)| {
-                    c.kind == kind && printed == clause && c.text.contains(printed)
-                })?;
+            let d::KillTriggerPolicySpec::UntapAttacker = slots.printed.kill_trigger_policy.filter(|r| r.text == clause)?.op;
             t.extend([
                 listen(Each, E::Death).when("affected attacker credited for victim"),
                 read(Selected, R::SkipUntap, Observe),
@@ -119,7 +115,7 @@ pub(super) fn project(t: &mut Vec<Term>, c: &Card, clause: &str, binding: &str) 
     Some(true)
 }
 
-fn deathrite(t: &mut Vec<Term>, rule: d::MinionDeathriteSpec<'_>) {
+fn deathrite(t: &mut Vec<Term>, rule: d::MinionDeathriteSpec) {
     use d::MinionDeathriteSpec::*;
     match rule {
         DeathriteStrikeNearbyEnemy => {
@@ -139,7 +135,9 @@ fn deathrite(t: &mut Vec<Term>, rule: d::MinionDeathriteSpec<'_>) {
             ]);
             t.extend(summon(Each).map(|term| term.at(Scope::Here).branch(Branch::Optional)));
         }
-        RevealAndSummon { count, printed: chosen, .. } => {
+        RevealAndSummon { count, target, plural } => {
+            let name = format!("{target}{}", if plural { "s" } else { "" });
+            let chosen = name.as_str();
             t.extend([
                 read(Controller, R::Spellbook, Observe)
                     .at(Scope::Top)

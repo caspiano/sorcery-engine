@@ -1,4 +1,4 @@
-use super::Card;
+use super::{Card, Slots};
 use crate::declarations::Target;
 use std::fmt::Write;
 #[allow(dead_code)]
@@ -131,7 +131,39 @@ const AREA_CASTERS: &[(&str, &str)] = &[
     ),
 ];
 
-pub(super) fn directional(c: &Card) -> Option<(usize, Pattern, &'static str)> {
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Allocation {
+    pub(super) plan: Plan,
+    direction: Option<(usize, &'static str)>,
+}
+
+impl Allocation {
+    pub(super) fn directional(self) -> Option<(Pattern, &'static str)> {
+        self.direction
+            .map(|(index, caster)| (DIRECTIONS[index].1, caster))
+    }
+
+    pub(crate) fn target(self) -> Target {
+        match self.plan {
+            Grid { aim: WithinTwo, .. } => Target::LocationWithinTwoSteps,
+            Grid { aim: Location, .. } => Target::Square,
+            BreakWards { .. } => Target::Site,
+            SlideToLimit { .. } => Target::Slide,
+            _ => Target::None,
+        }
+    }
+
+    pub(super) fn description(self) -> String {
+        let description = if let Some((area, casters)) = self.directional() {
+            area.lower(casters)
+        } else {
+            format!("{:?}", self.plan)
+        };
+        format!("{:?} → {description}", self.target())
+    }
+}
+
+pub(crate) fn bind(c: &Card) -> Option<Allocation> {
     if c.kind != "Magic" {
         return None;
     }
@@ -139,18 +171,38 @@ pub(super) fn directional(c: &Card) -> Option<(usize, Pattern, &'static str)> {
         .iter()
         .find_map(|(prefix, types)| c.text.strip_prefix(prefix).map(|t| (t, *types)))
         .unwrap_or((&c.text, ""));
-    DIRECTIONS
+    let mut candidates = DIRECTIONS
         .iter()
         .enumerate()
-        .find_map(|(i, &(text, rule))| (body == text).then_some((i, rule, caster)))
+        .filter(|(_, (text, _))| body == *text)
+        .map(|(index, _)| Allocation {
+            plan: Directional,
+            direction: Some((index, caster)),
+        })
+        .chain(
+            PLANS
+                .iter()
+                .filter(|(text, _)| c.text == *text)
+                .map(|&(_, plan)| Allocation {
+                    plan,
+                    direction: None,
+                }),
+        );
+    let plan = candidates.next()?;
+    assert!(
+        candidates.next().is_none(),
+        "ambiguous allocation on {}",
+        c.name
+    );
+    Some(plan)
 }
 
-pub(super) fn emit_areas(out: &mut String, cards: &[Card]) {
+pub(super) fn emit_areas(out: &mut String, cards: &[Card], slots: &[Slots]) {
     let mut used = [false; DIRECTIONS.len()];
     for (id, c) in cards.iter().enumerate() {
-        if let Some((index, rule, caster)) = directional(c) {
+        if let Some((index, caster)) = slots[id].allocation.and_then(|a| a.direction) {
             used[index] = true;
-            let area = rule.lower(caster);
+            let area = DIRECTIONS[index].1.lower(caster);
             writeln!(
                 out,
                 "            {id} => Some(const {{ &{area} }}), // {}",
@@ -162,45 +214,12 @@ pub(super) fn emit_areas(out: &mut String, cards: &[Card]) {
     assert!(used.into_iter().all(|v| v), "unbound directional template");
 }
 
-pub(super) fn bind(c: &Card) -> Option<Plan> {
-    if c.kind != "Magic" {
-        return None;
-    }
-    if directional(c).is_some() {
-        return Some(Directional);
-    }
-    PLANS
-        .iter()
-        .find_map(|&(text, rule)| (c.text == text).then_some(rule))
-}
-pub(crate) fn target(c: &Card) -> Option<Target> {
-    Some(match bind(c)? {
-        Grid { aim: WithinTwo, .. } => Target::LocationWithinTwoSteps,
-        Grid { aim: Location, .. } => Target::Square,
-        BreakWards { .. } => Target::Site,
-        SlideToLimit { .. } => Target::Slide,
-        _ => Target::None,
-    })
-}
-pub(super) fn projection(c: &Card, clause: &str) -> Option<String> {
-    if !c.text.contains(clause) {
-        return None;
-    }
-    let target = target(c)?;
-    let plan = bind(c)?;
-    let description = if let Some((_, area, casters)) = directional(c) {
-        area.lower(casters)
-    } else {
-        format!("{plan:?}")
-    };
-    Some(format!("{target:?} → {description}"))
-}
-pub(super) fn emit(out: &mut String, cards: &[Card]) {
+pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[Slots]) {
     out.push_str("\npub(crate) mod allocation {\n");
     out.push_str(include_str!("allocation_ops.rs"));
     out.push_str("use self::{Plan::*, Aim::*, Origin::*, Tribe::*, Amount::*};\nimpl crate::cards::CardId { pub(crate) fn allocation(self) -> Option<&'static Plan> { match self.0 {\n");
     for (id, card) in cards.iter().enumerate() {
-        if let Some(plan) = bind(card) {
+        if let Some(Allocation { plan, .. }) = slots[id].allocation {
             let expression = match plan {
                 Grid {
                     aim,
@@ -230,12 +249,10 @@ fn renamed_instructions_preserve_binding_and_require_the_right_kind() {
             "name": "Synthetic", "type": kind, "text": text, "keywords": {}, "script": {}
         }))
         .unwrap();
-        let meaning = projection(&card, text).unwrap();
+        let meaning = bind(&card).unwrap().description();
         card.name = "Another host".into();
-        assert_eq!(projection(&card, text), Some(meaning.clone()));
-        assert!(target(&card).is_some());
+        assert_eq!(bind(&card).unwrap().description(), meaning);
         card.kind = "Site".into();
-        assert!(target(&card).is_none());
-        assert!(projection(&card, text).is_none());
+        assert!(bind(&card).is_none());
     }
 }

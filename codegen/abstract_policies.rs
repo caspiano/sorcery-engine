@@ -5,42 +5,66 @@ use crate::declarations::{
     self as d, MinionEntryRuleSpec as EntryRule, MinionTriggerRuleSpec as Trigger,
 };
 
-fn bound<T: Copy>(rows: &[(&str, &str, T)], card: &Card, clause: &str) -> Option<T> {
-    let mut matches = rows
-        .iter()
-        .filter(|(kind, line, _)| *kind == card.kind && *line == clause);
-    let value = matches.next()?.2;
-    matches.next().is_none().then_some(value)
+use crate::dsl::movement::{Adjacent, Destination, Subject as Mover};
+
+// This report preserves the native movement encoding. Site lures currently
+// use the grouped push path. See the movement cases in the hardcode audit.
+pub(super) fn adjacent(t: &mut Vec<Term>, selection: Adjacent, payment: Option<Term>) {
+    let destination = match selection.destination {
+        Destination::Target(d::Target::WaterSite) => {
+            t.push(read(Location, R::Water, Present));
+            Scope::AtDestination
+        }
+        Destination::Here => Scope::Here,
+        Destination::Target(other) => panic!("unsupported pull target {other:?}"),
+    };
+    step(t, selection.subject, Scope::Adjacent, destination, payment);
+}
+
+fn step(
+    t: &mut Vec<Term>,
+    subject: Mover,
+    origin: Scope,
+    destination: Scope,
+    payment: Option<Term>,
+) {
+    match subject {
+        Mover::AbovegroundUnit => t.extend([
+            choice(Controller),
+            read(Selected, R::Region, Present).at(origin).when("surface"),
+        ]),
+        Mover::Minion => t.extend([
+            read(Selected, R::Type, Present).when("minion affected by sites"),
+            read(Selected, R::Location, Observe).at(origin),
+            choice(Controller),
+        ]),
+    }
+    t.extend(payment);
+    t.extend(forced_step(Selected).map(|term| term.at(destination)));
 }
 
 // Exhaustive matches keep new policies from silently falling through. Deferred
 // variants remain unknown until their effects can be represented.
-pub(super) fn spatial(t: &mut Vec<Term>, card: &Card, clause: &str, binding: &str) -> bool {
+pub(super) fn spatial(t: &mut Vec<Term>, slots: &Slots, clause: &str, binding: &str) -> bool {
     match binding {
         "water_flood_rule" => {
-            let rule = bound(d::WATER_FLOOD_RULES, card, &card.text)
-                .expect("missing or ambiguous flood definition");
+            let rule = slots.printed.water_flood.expect("missing flood definition").op;
             flood(t, rule);
         }
         "site_trigger" => {
             use d::SiteTriggerSpec::*;
-            let Some(rule) = bound(d::SITE_TRIGGER_RULES, card, clause) else {
+            let Some(rule) = slots.printed.site_trigger.filter(|r| r.text == clause).map(|r| r.op) else {
                 return false;
             };
             match rule {
-                ForceStep(step) => {
-                    let (origin, destination) = match step {
-                        d::SiteStep::AdjacentToHere => (Scope::Adjacent, Scope::Here),
-                        d::SiteStep::OnConnectedRivers => (Scope::ConnectedRivers, Scope::Adjacent),
-                    };
-                    t.extend([
-                        read(Source, R::Activation, Absent).when("own turn, unused"),
-                        read(Selected, R::Type, Present).when("minion affected by sites"),
-                        read(Selected, R::Location, Observe).at(origin),
-                        choice(Controller),
-                        write(Source, R::Activation, Set).until(Lifetime::Turn),
-                    ]);
-                    t.extend(forced_step(Selected).map(|term| term.at(destination)));
+                ForceStep(movement) => {
+                    t.push(read(Source, R::Activation, Absent).when("own turn, unused"));
+                    let payment = Some(write(Source, R::Activation, Set).until(Lifetime::Turn));
+                    match movement {
+                        d::SiteStep::Lure(op) => adjacent(t, op.selection(), payment),
+                        d::SiteStep::OnConnectedRivers =>
+                            step(t, Mover::Minion, Scope::ConnectedRivers, Scope::Adjacent, payment),
+                    }
                 }
                 ActivateFlyMinionNearby
                 | ConnectVoidAdjacency
@@ -66,7 +90,7 @@ pub(super) fn spatial(t: &mut Vec<Term>, card: &Card, clause: &str, binding: &st
         }
         "minion_passive" => {
             use d::MinionPassiveSpec::*;
-            let Some(rule) = bound(d::MINION_PASSIVE_RULES, card, clause) else {
+            let Some(rule) = slots.printed.minion_passive.filter(|r| r.text == clause).map(|r| r.op) else {
                 return false;
             };
             match rule {

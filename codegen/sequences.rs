@@ -54,8 +54,34 @@ pub struct Plan {
     pub ops: Vec<Op>,
     pub draw: u8,
     /// First operation owned by the second printed occurrence, if present.
-    pub then_start: Option<usize>,
+    then_start: Option<usize>,
 }
+
+impl Plan {
+    /// A completion draw belongs to the final occurrence. It can own a
+    /// printed line even when all the prompt and commit ops are on the first.
+    pub(crate) fn part(&self, ordinal: &str) -> Option<(std::ops::Range<usize>, u8)> {
+        match (ordinal, self.then_start) {
+            ("0", None) => Some((0..self.ops.len(), self.draw)),
+            ("0", Some(split)) => Some((0..split, 0)),
+            ("1", Some(split)) => Some((split..self.ops.len(), self.draw)),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn operations(&self, ordinal: &str) -> Vec<(usize, String)> {
+        let (range, draw) = self.part(ordinal).expect("unbound sequence occurrence");
+        let mut ops: Vec<_> = range.map(|i| (i, format!("{:?}", self.ops[i]))).collect();
+        if draw > 0 {
+            ops.push((self.ops.len(), format!("{:?}", Draw(draw))));
+        }
+        ops
+    }
+}
+
+/// Stable replay IDs index the same lowered plans in both emitters.
+pub(crate) static PLANS: std::sync::LazyLock<Vec<Plan>> =
+    std::sync::LazyLock::new(|| crate::dsl::SEQUENCES.iter().map(Definition::lower).collect());
 
 impl Definition {
     pub fn kind(&self) -> &'static str {
@@ -324,8 +350,15 @@ mod tests {
             ]
         );
         assert_eq!(plan.draw, 2);
+        assert_eq!(plan.part("0"), Some((0..7, 0)));
+        assert_eq!(plan.part("1"), Some((7..7, 2)));
+        assert_eq!(plan.operations("1"), [(7, "Draw(2)".into())]);
         let plan = magic(&[DealDeadMinions], &[DamageEachSite(Fixed(3), Allies)]).lower();
         assert_eq!(plan.ops.last(), Some(&Op::DamageSites(Fixed(3), Allies)));
+        let split = plan.ops.len() - 1;
+        assert_eq!(plan.operations("0").len(), split);
+        assert_eq!(plan.operations("1"), [(split, "DamageSites(Fixed(3), Allies)".into())]);
+        assert_eq!(plan.part("2"), None);
     }
 
     #[test]

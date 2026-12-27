@@ -91,30 +91,9 @@ pub fn extract(src: Option<&str>) -> Hook {
         src,
         r#"ctx\.grantKeyword\s*\(\s*[^,]+,\s*['"]([a-zA-Z]+)['"]\s*(?:,\s*['"]([^'"]+)['"])?"#
     ) {
-        let kw = match &m[1] {
-            "strikeFirst" => "STRIKE_FIRST".into(),
-            s if [
-                "airborne",
-                "burrowing",
-                "submerge",
-                "voidwalk",
-                "charge",
-                "immobile",
-                "lethal",
-                "stealth",
-                "ward",
-                "lance",
-                "spellcaster",
-                "waterbound",
-                "landbound",
-            ]
-            .contains(&s) =>
-            {
-                s.to_uppercase()
-            }
-            _ => continue,
-        };
-        ops.push(GrantKeyword(kw.into(), duration(m.get(2)), Subject::ChosenUnit))
+        if let Some(kw) = GrantedKeyword::imported(&m[1]) {
+            ops.push(GrantKeyword(kw, duration(m.get(2)), Subject::ChosenUnit))
+        }
     }
     for m in captures!(
         src,

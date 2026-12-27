@@ -69,6 +69,7 @@ pub(super) fn aim(t: &mut Vec<Term>, plan: core::ops::Aim) {
 pub(super) fn project(
     t: &mut Vec<Term>,
     c: &Card,
+    slots: &Slots,
     clause: &str,
     key: &str,
     binding: &str,
@@ -76,65 +77,42 @@ pub(super) fn project(
 ) -> Option<bool> {
     Some(match binding {
         "unit_rule_ability" => {
-            let &(_, _, spec) = d::UNIT_RULE_ABILITIES.iter().find(|&&(kind, printed, _)| {
-                c.kind == kind && c.text.lines().any(|line| line == printed)
-            })?;
-            unit_ability(t, spec)
+            let Bound::UnitAbility(id) = source? else { return None };
+            unit_ability(t, d::UNIT_RULE_ABILITIES[*id].2)
         }
-        "minion_condition" => {
-            let &(_, _, spec) = d::MINION_CONDITION_RULES
-                .iter()
-                .find(|&&(kind, printed, _)| {
-                    c.kind == kind
-                        && (c.text == printed || c.text.lines().any(|line| line == printed))
-                })?;
-            condition(t, spec)
-        }
-        "minion_passive" => {
-            let &(_, _, spec) = bound(c, d::MINION_PASSIVE_RULES)?;
-            abilities::passive(t, key, spec)
-        }
-        "unit_genesis" => {
-            let &(_, _, spec) = bound(c, d::UNIT_GENESIS_RULES)?;
-            abilities::genesis(t, spec)
-        }
+        "minion_condition" => condition(t, slots.printed.minion_condition?.op),
+        "minion_passive" => abilities::passive(t, key, slots.printed.minion_passive?.op),
+        "unit_genesis" => abilities::genesis(t, slots.printed.unit_genesis?.op),
         "minion_rule" => {
-            let (instruction, rule) = crate::catalog::minion_rule::bind(c)?;
+            let (instruction, rule) = slots.minion_rule.as_ref()?;
             if !crate::catalog::covers(instruction, clause) {
                 return None;
             }
-            abilities::rules(t, rule)
+            abilities::rules(t, *rule)
         }
-        "unit_activated" => abilities::activated(t, bound(c, d::UNIT_ACTIVATED_RULES)?.2),
+        "unit_activated" => {
+            let Bound::UnitActivated(id) = source? else { return None };
+            abilities::activated(t, d::UNIT_ACTIVATED_RULES[*id].2)
+        }
         "minion_entry_rule" => {
-            policies::entry(t, bound(c, d::MINION_ENTRY_RULES)?.2);
+            policies::entry(t, slots.printed.minion_entry?.op);
             true
         }
         "minion_trigger_rule" => {
-            policies::trigger(t, bound(c, d::MINION_TRIGGER_RULES)?.2);
+            policies::trigger(t, slots.printed.minion_trigger?.op);
             true
         }
-        "battle_rule" => battle(t, key, super::super::battle_rule::bind(c)?.1)?,
+        "battle_rule" => battle(t, key, slots.battle_rule?.1)?,
         "mortality" => {
-            let (_, _, rows, op) = core::bind(c, core::MORTALITY)?;
-            if !rows.iter().any(|&(k, line)| k == key && line == clause) {
-                return None;
-            }
-            mortality(t, *op)
+            mortality(t, *core::occurrence(c, key, clause, core::MORTALITY)?)
         }
         _ => {
-            return shots::project(t, c, key, binding)
-                .or_else(|| lifecycle::project(t, c, clause, binding))
-                .or_else(|| unit_core::project(t, c, key, binding))
-                .or_else(|| unit_triggers::project(t, c, binding))
-                .or_else(|| avatar::project(t, c, key, binding, source));
+            return shots::project(t, slots, key, binding, source)
+                .or_else(|| lifecycle::project(t, c, slots, clause, binding))
+                .or_else(|| unit_core::project(t, c, slots, clause, key, binding))
+                .or_else(|| unit_triggers::project(t, slots, binding, source))
+                .or_else(|| avatar::project(t, c, slots, clause, key, binding, source));
         }
-    })
-}
-
-fn bound<'a, T>(c: &Card, defs: &'a [(&str, &str, T)]) -> Option<&'a (&'a str, &'a str, T)> {
-    defs.iter().find(|(kind, printed, _)| {
-        c.kind == *kind && (c.text == *printed || c.text.lines().any(|line| line == *printed))
     })
 }
 

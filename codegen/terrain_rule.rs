@@ -9,12 +9,12 @@ mod terrain_rule_rules;
 use terrain_rule_rules::RULES;
 
 pub(crate) fn bind(c: &Card) -> Option<(&'static str, TerrainRule)> {
-    super::bind_policy(c, RULES)
+    super::bind_policy!(c, RULES, TerrainRule)
 }
 
-pub(super) fn emit(out: &mut String, cards: &[Card]) {
+pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[super::Slots]) {
     out.push_str(include_str!("terrain_rule_ops.rs"));
-    super::emit_policy(out, cards, "terrain_rule", "TerrainRule", bind);
+    super::emit_bound_policy(out, cards, "terrain_rule", "TerrainRule", slots.iter().map(|s| s.terrain.map(|(_, op)| op)));
     out.push('\n');
 }
 

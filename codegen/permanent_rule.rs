@@ -8,12 +8,12 @@ mod permanent_rule_rules;
 use permanent_rule_rules::RULES;
 
 pub(crate) fn bind(c: &Card) -> Option<(&'static str, PermanentRule)> {
-    super::bind_policy(c, RULES)
+    super::bind_policy!(c, RULES, PermanentRule)
 }
 
-pub(super) fn emit(out: &mut String, cards: &[Card]) {
+pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[super::Slots]) {
     out.push_str(include_str!("permanent_rule_ops.rs"));
-    super::emit_policy(out, cards, "permanent_rule", "PermanentRule", bind);
+    super::emit_bound_policy(out, cards, "permanent_rule", "PermanentRule", slots.iter().map(|s| s.permanent.map(|(_, op)| op)));
     out.push('\n');
 }
 
@@ -30,9 +30,9 @@ fn printed_rules_survive_a_rename_and_reject_the_wrong_kind() {
     }
 }
 
-pub(crate) fn on_entry(c: &Card) -> bool {
+pub(crate) fn on_entry(slot: &super::Slots) -> bool {
     matches!(
-        bind(c),
+        slot.permanent,
         Some((
             _,
             HideSoul { .. }

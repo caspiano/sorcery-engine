@@ -32,15 +32,15 @@ pub(crate) fn symbol(name: &str) -> String {
 }
 
 pub(crate) fn snapshot(cards: &[Card]) -> String {
-    let mut names = std::collections::BTreeSet::new();
+    let mut names = std::collections::BTreeMap::new();
     let mut output =
         String::from("// @generated from cards/catalogue.json by codegen --refresh-printings\n");
     for card in cards {
         let id = symbol(&card.name);
-        assert!(
-            !id.is_empty() && names.insert(id.clone()),
-            "duplicate or empty symbol {id}"
-        );
+        assert!(!id.is_empty() && id != "Self", "invalid printing symbol for {:?}", card.name);
+        if let Some(previous) = names.insert(id.clone(), card.name.as_str()) {
+            panic!("duplicate printing symbol {id} for {previous:?} and {:?}", card.name);
+        }
         writeln!(output, "pub mod {id} {{").unwrap();
         writeln!(output, "    pub const NAME: &str = {:?};", card.name).unwrap();
         writeln!(output, "    pub const TEXT: &str = {:?};", card.text).unwrap();
@@ -57,4 +57,21 @@ pub(crate) fn snapshot(cards: &[Card]) -> String {
         output.push_str("}\n");
     }
     output
+}
+
+#[test]
+#[should_panic(expected = "duplicate printing symbol FirstLight for \"First-Light\" and \"First Light\"")]
+fn normalized_symbols_report_both_printings() {
+    let mut cards = crate::catalogue();
+    cards[0].name = "First-Light".into();
+    cards[1].name = "First Light".into();
+    snapshot(&cards[..2]);
+}
+
+#[test]
+#[should_panic(expected = "invalid printing symbol")]
+fn reserved_symbol_cannot_be_written_to_the_snapshot() {
+    let mut cards = crate::catalogue();
+    cards[0].name = "Self".into();
+    snapshot(&cards[..1]);
 }

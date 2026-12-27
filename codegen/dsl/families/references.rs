@@ -146,7 +146,7 @@ pub const CHECKED_EFFECT_SOURCES: &[(&str, &str, &str, &str)] = &[
         "SLIMY_TRANSFORM",
         "Minion",
         "Slimy Mutants",
-        book::SlimyMutants::LINE_2,
+        closing(book::SlimyMutants::TEXT),
     ),
     (
         "SINTERFEE_SILENCE",
@@ -164,7 +164,7 @@ pub const CHECKED_EFFECT_SOURCES: &[(&str, &str, &str, &str)] = &[
         "XERAPHINE_KONRUL",
         "Minion",
         "Xeraphine Konrul",
-        book::XeraphineKonrul::LINE_2,
+        closing(book::XeraphineKonrul::TEXT),
     ),
     (
         "SIR_GARETH",
@@ -176,31 +176,31 @@ pub const CHECKED_EFFECT_SOURCES: &[(&str, &str, &str, &str)] = &[
         "MOVER_OF_MOUNTAINS",
         "Minion",
         "Mover of Mountains",
-        book::MoverOfMountains::LINE_2,
+        closing(book::MoverOfMountains::TEXT),
     ),
     (
         "LOCUSTS_OF_ILLYRIA",
         "Minion",
         "Locusts of Illyria",
-        book::LocustsOfIllyria::LINE_2,
+        closing(book::LocustsOfIllyria::TEXT),
     ),
     (
         "BLOCK_EVIL_ENTRY",
         "Artifact",
         "Crucifix",
-        book::Crucifix::LINE_2,
+        closing(book::Crucifix::TEXT),
     ),
     (
         "BLOCK_AIRBORNE_ENTRY",
         "Artifact",
         "Scarecrow",
-        book::Scarecrow::LINE_2,
+        closing(book::Scarecrow::TEXT),
     ),
     (
         "DISCOUNT_FIRST_KNIGHT",
         "Avatar",
         "Templar",
-        book::Templar::LINE_2,
+        closing(book::Templar::TEXT),
     ),
     (
         "STRIKE_FIRST_ATTACKING",
@@ -260,43 +260,43 @@ pub const CHECKED_EFFECT_SOURCES: &[(&str, &str, &str, &str)] = &[
         "BODY_OF_WATER_POWER",
         "Minion",
         "Lord of Unland",
-        book::LordOfUnland::LINE_2,
+        closing(book::LordOfUnland::TEXT),
     ),
     (
         "SUMMON_SKELETON_ON_KILL",
         "Minion",
         "Stygian Archers",
-        book::StygianArchers::LINE_2,
+        closing(book::StygianArchers::TEXT),
     ),
     (
         "UNTAP_ON_ATTACK_KILL",
         "Minion",
         "Tvinnax Berserker",
-        book::TvinnaxBerserker::LINE_2,
+        closing(book::TvinnaxBerserker::TEXT),
     ),
     (
         "TAP_NEARBY_SUMMON",
         "Minion",
         "Winter Nymph",
-        book::WinterNymph::LINE_2,
+        closing(book::WinterNymph::TEXT),
     ),
     (
         "PREVENT_DAMAGE_ATTACKING",
         "Minion",
         "Dust Devil",
-        book::DustDevil::LINE_2,
+        closing(book::DustDevil::TEXT),
     ),
     (
         "COMPEL_ENEMY_ATTACK",
         "Minion",
         "The Green Knight",
-        book::TheGreenKnight::LINE_1,
+        opening(book::TheGreenKnight::TEXT),
     ),
     (
         "MUST_ATTACK_UNIT",
         "Minion",
         "Tvinnax Berserker",
-        book::TvinnaxBerserker::LINE_1,
+        opening(book::TvinnaxBerserker::TEXT),
     ),
     (
         "SENTINEL_TRAP",
@@ -325,23 +325,10 @@ pub const CARD_ROLES: &[(&str, &str, &str)] = &[
     ("eligible_for_damion_protection", "Minion", "Ghoul"),
 ];
 
-pub(crate) const ERUPTION_TEXT: &str = book::RiteOfEruption::TEXT;
-
-pub const PRINTED_RULES: &[(&str, &str, &str)] = &[
-    cards::RiteOfEruption!(printed),
-    cards::ThinIce!(printed),
-    cards::DefilerSpire!(printed),
-    cards::IAmColossus!(printed),
-];
-
-pub const RULE_PERMISSIONS: &[(&str, &str, &str)] = &[
-    cards::Bedrock!(rule_permissions),
-    cards::BluecapKnockers!(rule_permissions),
-    cards::DeVermisMysteriis!(rule_permissions),
-    cards::RiverOfFlame!(rule_permissions),
-];
-
-pub const NO_TRIBE: &[&str] = &["Azuridge Caravan"];
+cards::register! {
+    pub PRINTED_RULES: (&str, &str, PrintedRule) => printed;
+    pub RULE_PERMISSIONS: (&str, &str, &str, NamedPermission) => rule_permissions;
+}
 
 // A new Townsfolk expands the site choices but cannot expand this named pair.
 pub const NAMED_SUMMONS: &[(&str, &str, &str)] = &[(

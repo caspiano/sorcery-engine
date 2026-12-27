@@ -8,12 +8,12 @@ mod entry_constraint_rules;
 use entry_constraint_rules::RULES;
 
 pub(crate) fn bind(c: &Card) -> Option<(&'static str, EntryConstraint)> {
-    super::bind_policy(c, RULES)
+    super::bind_policy!(c, RULES, EntryConstraint)
 }
 
-pub(super) fn emit(out: &mut String, cards: &[Card]) {
+pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[super::Slots]) {
     out.push_str(include_str!("entry_constraint_ops.rs"));
-    super::emit_policy(out, cards, "entry_constraint", "EntryConstraint", bind);
+    super::emit_bound_policy(out, cards, "entry_constraint", "EntryConstraint", slots.iter().map(|s| s.entry_constraint.as_ref().map(|(_, op)| *op)));
     out.push('\n');
 }
 

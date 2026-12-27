@@ -1,5 +1,6 @@
 use super::*;
-use zone_plan::ops::{ZoneAction, ZonePlan as Z};
+use zone_plan::ops::ZonePlan as Z;
+use crate::catalog::flow::Step;
 
 fn form(t: &mut Vec<Term>, from: R, guard: &str) {
     t.extend(
@@ -231,36 +232,25 @@ pub(super) fn apply(t: &mut Vec<Term>, key: &str, plan: Z) {
             }
             _ => panic!("unexpected site destruction clause {key}"),
         },
-        Z::ThenDraw(action) => match key {
-            "Cast/0" => match action {
-                ZoneAction::PullIntoWater => {
-                    t.extend([
-                        read(Location, R::Water, Present),
-                        choice(Controller),
-                        read(Selected, R::Region, Present)
-                            .at(Scope::Adjacent)
-                            .when("surface"),
-                    ]);
-                    t.extend(forced_step(Selected).map(|x| x.at(Scope::AtDestination)));
+        Z::ThenDraw(action) => match action.step(key) {
+            Step::PullAdjacent(pull) => policies::adjacent(t, pull.0, None),
+            Step::RecycleUniques => {
+                t.extend([
+                    choice(Controller).branch(Branch::PerItem),
+                    read(Selected, R::Type, Observe).when("Unique"),
+                ]);
+                for zone in [R::Atlas, R::Spellbook] {
+                    t.push(
+                        Term::new(Controller, Op::Transfer(R::Cemetery, zone))
+                            .range(0, None)
+                            .when("sites to Atlas, spells to Spellbook"),
+                    );
                 }
-                ZoneAction::RecycleUniques => {
-                    t.extend([
-                        choice(Controller).branch(Branch::PerItem),
-                        read(Selected, R::Type, Observe).when("Unique"),
-                    ]);
-                    for zone in [R::Atlas, R::Spellbook] {
-                        t.push(
-                            Term::new(Controller, Op::Transfer(R::Cemetery, zone))
-                                .range(0, None)
-                                .when("sites to Atlas, spells to Spellbook"),
-                        );
-                    }
-                    random(t);
-                    t.push(write(Controller, R::DeckOrder, Reorder).when("shuffle affected decks"));
-                }
+                random(t);
+                t.push(write(Controller, R::DeckOrder, Reorder).when("shuffle affected decks"));
             },
-            "Cast/1" => choose_draw(t, 1),
-            _ => panic!("unexpected draw sequence clause {key}"),
+            Step::Draw(count) => choose_draw(t, count),
+            _ => unreachable!("non-draw operation in a draw sequence"),
         },
         Z::MayTransformFromTop { look } => match key {
             "Cast/0" => t.extend([read(Ally, R::Existence, Present), choice(Controller)]),
@@ -349,6 +339,10 @@ pub(super) fn apply(t: &mut Vec<Term>, key: &str, plan: Z) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zone_plan::ops::ZoneAction;
+    use crate::dsl::movement::{target, Subject::AbovegroundUnit};
+    const PULL: ZoneAction = ZoneAction::Pull(target(crate::declarations::Target::WaterSite).pull_adjacent(AbovegroundUnit));
+
     fn terms(plan: Z, ordinal: u8) -> Vec<Term> {
         let mut t = vec![];
         apply(&mut t, &format!("Cast/{ordinal}"), plan);
@@ -357,11 +351,11 @@ mod tests {
 
     #[test]
     fn draw_continuation_is_private_only_after_the_first_action() {
-        for action in [ZoneAction::PullIntoWater, ZoneAction::RecycleUniques] {
+        for action in [PULL, ZoneAction::RecycleUniques] {
             let plan = Z::ThenDraw(action);
             let first = terms(plan, 0);
             let draw = terms(plan, 1);
-            assert!(first.iter().any(|x| x.op == Op::ForceStep) == (action == ZoneAction::PullIntoWater));
+            assert!(first.iter().any(|x| x.op == Op::ForceStep) == (action == PULL));
             assert!(!first.iter().any(|x| matches!(x.op, Op::Hidden | Op::Transfer(_, R::Hand) | Op::Emit(E::Draw))));
             assert_eq!(draw.iter().filter(|x| x.op == Op::Hidden).count(), 1);
             assert_eq!(draw.iter().filter(|x| x.op == Op::Emit(E::Draw)).count(), 1);
@@ -396,7 +390,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "unexpected draw sequence clause Cast/2")]
     fn unbound_draw_clause_fails_closed() {
-        terms(Z::ThenDraw(ZoneAction::PullIntoWater), 2);
+        terms(Z::ThenDraw(PULL), 2);
     }
 
     #[test]

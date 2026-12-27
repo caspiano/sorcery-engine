@@ -119,6 +119,16 @@ impl Program {
         }
     }
 
+    /// Only Order is an indexed list of operations. Multiple fragments of
+    /// another program identify parts of one runtime instruction at index 0.
+    pub(crate) fn operations(self, key: &str) -> Vec<(usize, String)> {
+        self.fragment(key).expect("unbound resolution occurrence");
+        match self {
+            Order(ops) => ops.iter().enumerate().map(|(i, op)| (i, format!("{op:?}"))).collect(),
+            _ => vec![(0, format!("{self:?}"))],
+        }
+    }
+
     pub(crate) fn repeated_trigger(self) -> Option<(&'static str, &'static str)> {
         matches!(self, DeployAdjacent { also_on_death: true, .. })
             .then_some(("Genesis & Deathrite", "Deathrite/3"))
@@ -178,6 +188,24 @@ pub fn validate(program: Program) {
             assert_eq!(select.subject(), Warded, "a transfer requires a donor")
         }
         _ => {}
+    }
+}
+
+#[test]
+fn operations_keep_repeated_indices_and_shared_fragment_identity() {
+    let order = Order(&[MayBottom, MayBottom, Draw(1)]);
+    assert_eq!(order.operations("Genesis/0"), [
+        (0, "MayBottom".into()),
+        (1, "MayBottom".into()),
+        (2, "Draw(1)".into()),
+    ]);
+    let deploy = DeployAdjacent {
+        top: 4,
+        eligible: ordinary_named(&["Rat"]),
+        also_on_death: true,
+    };
+    for key in ["Genesis/0", "Genesis/1", "Genesis/2", "Deathrite/3"] {
+        assert_eq!(deploy.operations(key), [(0, format!("{deploy:?}"))]);
     }
 }
 

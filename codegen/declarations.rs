@@ -112,6 +112,7 @@ pub enum Cast {
 
 // The family fixes Genesis timing, controller, zones and settlement.
 pub struct GenesisMill {
+    pub printed: &'static str,
     pub card: &'static str,
     pub ordinal: u16,
     pub count: u8,
@@ -119,6 +120,7 @@ pub struct GenesisMill {
 }
 
 pub struct EndTurnSiteDamage {
+    pub printed: &'static str,
     pub card: &'static str,
     pub ordinal: u16,
     pub amount: i16,
@@ -126,6 +128,7 @@ pub struct EndTurnSiteDamage {
 }
 
 pub struct EndTurnAreaDamage {
+    pub printed: &'static str,
     pub card: &'static str,
     pub ordinal: u16,
     pub amount: i16,
@@ -173,20 +176,6 @@ impl std::fmt::Display for WallRuleSpec {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{self:?}")
     }
-}
-
-fn printed_rule<T: Copy>(card: &crate::Card, rules: &[(&str, &str, T)]) -> Option<T> {
-    rules.iter().find_map(|&(kind, instruction, rule)| {
-        (card.kind == kind && card.text == instruction).then_some(rule)
-    })
-}
-
-pub fn site_placement(card: &crate::Card) -> Option<SitePlacementSpec> {
-    printed_rule(card, SITE_PLACEMENTS)
-}
-
-pub fn wall_rule(card: &crate::Card) -> Option<WallRuleSpec> {
-    printed_rule(card, WALL_RULES)
 }
 
 /// Reviewed activated clauses. The source name guards against catalogue drift.
@@ -250,7 +239,7 @@ pub fn depth_cast(card: &Card) -> Option<(Target, &'static Operand)> {
 }
 
 fn printing(card: &Card) -> Option<&'static Printing> {
-    PRINTINGS.iter().find(|p| p.name == card.name)
+    PRINTINGS.iter().find(|p| p.kind == card.kind && p.name == card.name)
 }
 
 pub fn element_mask(card: &Card) -> u8 {
@@ -263,6 +252,24 @@ pub fn element_mask(card: &Card) -> u8 {
         "Air" => 1, "Earth" => 2, "Fire" => 4, "Water" => 8,
         _ => panic!("unknown element {e}"),
     })
+}
+
+// All types are granted by a suppressible ability. Keep the feed subtypes
+// for catalogue metadata, but exclude them from the printed type mask.
+pub fn no_printed_tribes(card: &Card) -> bool {
+    printing(card).is_some_and(|p| p.no_printed_tribes)
+}
+
+#[test]
+fn printed_type_correction_follows_only_the_matching_printing() {
+    let mut card = crate::catalogue().into_iter().find(|c| c.name == "Azuridge Caravan").unwrap();
+    assert!(!card.subtypes.is_empty());
+    assert!(no_printed_tribes(&card));
+    card.kind = "Artifact".into();
+    assert!(!no_printed_tribes(&card));
+    card.kind = "Minion".into();
+    card.name = "Alternate caravan".into();
+    assert!(!no_printed_tribes(&card));
 }
 
 pub fn token(card: &Card) -> bool {
@@ -462,7 +469,7 @@ impl SiteModifierGenesisSpec {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SiteStep {
-    AdjacentToHere,
+    Lure(crate::dsl::movement::Lure),
     OnConnectedRivers,
 }
 
@@ -499,7 +506,7 @@ impl SiteTriggerSpec {
     pub fn emit(self) -> String {
         match self {
             Self::Departure(op) => format!("SiteTrigger::Departure(Departure::{op:?})"),
-            Self::ForceStep(SiteStep::AdjacentToHere) => "SiteTrigger::ActivateLureAdjacentMinion".into(),
+            Self::ForceStep(SiteStep::Lure(_)) => "SiteTrigger::ActivateLureAdjacentMinion".into(),
             Self::ForceStep(SiteStep::OnConnectedRivers) => "SiteTrigger::ActivatePushOnConnectedRivers".into(),
             Self::SummonSkeletonOnNearbyEnemyDrown =>
                 "SiteTrigger::SummonOnNearbyEnemyDrown(named::Skeleton)".into(),
@@ -552,13 +559,13 @@ impl ArtifactAbilitySpec {
 
 // Typed minion Deathrite declarations (no card-named enum variants).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MinionDeathriteSpec<'a> {
+pub enum MinionDeathriteSpec {
     DeathriteStrikeNearbyEnemy,
     DeathriteMaySummonFromCollection,
-    RevealAndSummon { count: u8, target: &'static str, printed: &'a str },
+    RevealAndSummon { count: u8, target: &'static str, plural: bool },
 }
 
-impl MinionDeathriteSpec<'_> {
+impl MinionDeathriteSpec {
     pub fn emit(self) -> String {
         match self {
             Self::RevealAndSummon { count, target, .. } => format!(
@@ -574,7 +581,7 @@ impl MinionDeathriteSpec<'_> {
 
 /// Parse a full instruction. The target must already be a reviewed named
 /// minion, with a unique definition verified by named_targets.
-pub fn reveal_and_summon(card: &Card) -> Option<(&str, MinionDeathriteSpec<'_>)> {
+pub fn reveal_and_summon(card: &Card) -> Option<(&str, MinionDeathriteSpec)> {
     if card.kind != "Minion" {
         return None;
     }
@@ -599,7 +606,7 @@ pub fn reveal_and_summon(card: &Card) -> Option<(&str, MinionDeathriteSpec<'_>)>
     if candidates.next().is_some() {
         return None;
     }
-    Some((line, MinionDeathriteSpec::RevealAndSummon { count, target, printed: name }))
+    Some((line, MinionDeathriteSpec::RevealAndSummon { count, target, plural: name != target }))
 }
 
 /// Unconditional movement only. Conditional grants have separate eligibility rules.
@@ -625,7 +632,7 @@ pub fn positive_amount(text: &str) -> Option<u8> {
     text.parse().ok()
 }
 
-pub fn minion_deathrite(card: &Card) -> Option<(&str, MinionDeathriteSpec<'_>)> {
+pub fn minion_deathrite(card: &Card) -> Option<(&str, MinionDeathriteSpec)> {
     MINION_DEATHRITE_RULES.iter().find_map(|&(kind, text, rule)| {
         (card.kind == kind && card.text == text).then_some((text, rule))
     }).or_else(|| reveal_and_summon(card))
@@ -939,7 +946,7 @@ impl std::fmt::Display for WaterFloodRule {
 // Artifact end-of-turn liabilities: (kind, full text, Liability variant).
 
 // Artifact nearby-death life rules: (kind, full text, DeathLifeRule struct literal).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct DeathLifeSpec {
     pub heal_controller: bool,
     pub amount: i16,
@@ -1440,25 +1447,34 @@ impl EndTurnPolicySpec {
 
 /// The catalogue sometimes joins a turn trigger to an earlier instruction.
 /// The ledger can also include a keyword on the preceding line.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct TurnText {
     pub line: &'static str,
-    pub clause: &'static str,
+    evidence: Option<(&'static str, &'static str)>,
 }
 impl TurnText {
-    const fn line(line: &'static str) -> Self { Self { line, clause: line } }
+    const fn line(line: &'static str) -> Self { Self { line, evidence: None } }
+
+    const fn occurrence(mut self, source: &'static str, key: &'static str) -> Self {
+        self.evidence = Some((source, key));
+        self
+    }
+
+    // Only the projection needs the reviewed fragment. Runtime dispatch
+    // continues to follow the printed line, even on a synthetic card.
+    pub fn clause(self, kind: &str) -> &'static str {
+        let Some((source, key)) = self.evidence else { return self.line };
+        crate::dsl::printed::fragment(kind, source, key)
+            .unwrap_or_else(|| panic!("missing {kind} turn occurrence {key} for {source}"))
+    }
+
     pub fn on(self, card: &super::Card) -> bool {
-        card.text.lines().any(|l| l == self.line)
+        let mut hits = card.text.lines().filter(|line| *line == self.line);
+        let found = hits.next().is_some();
+        assert!(hits.next().is_none(), "duplicate turn policy on {}: {}", card.name, self.line);
+        found
     }
 }
-pub fn turn_binding<T:Copy>(rules: &[(&str,TurnText,T)], card:&super::Card, clause:&str)->Option<T> {
-    let mut found = rules.iter().filter(|(kind,text,_)|
-        *kind == card.kind && text.clause == clause && text.on(card));
-    let rule = found.next()?.2;
-    assert!(found.next().is_none(), "conflicting turn clauses on {}", card.name);
-    Some(rule)
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StartTurnPolicySpec {
     AttackOrStepTowardClosestMinion,

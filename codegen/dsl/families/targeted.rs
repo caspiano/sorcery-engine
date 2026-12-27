@@ -2,44 +2,6 @@ use crate::dsl::cards;
 use super::*;
 use crate::dsl::printed::*;
 
-pub(crate) const RULES: &[(&str, Target, Caster, Rule)] = &[
-    cards::AshOfEffort!(targeted),
-    cards::AttackByNight!(targeted),
-    cards::Betrayal!(targeted),
-    cards::Blasphemy!(targeted),
-    cards::Bless!(targeted),
-    cards::BuriedAlive!(targeted),
-    cards::ChaosTwister!(targeted),
-    cards::Charge!(targeted),
-    cards::Deathwish!(targeted),
-    cards::Degradation!(targeted),
-    cards::DholChants!(targeted),
-    cards::Disintegrate!(targeted),
-    cards::Dredge!(targeted),
-    cards::Exhume!(targeted),
-    cards::Fade!(targeted),
-    cards::Fatality!(targeted),
-    cards::FourFatFrogs!(targeted),
-    cards::Geyser!(targeted),
-    cards::GiftOfTheFrog!(targeted),
-    cards::GiftOfTheSerpent!(targeted),
-    cards::GiftOfTheWolf!(targeted),
-    cards::Gigantism!(targeted),
-    cards::GrievousInsult!(targeted),
-    cards::HarvestFestival!(targeted),
-    cards::Invigorate!(targeted),
-    cards::KissOfDeath!(targeted),
-    cards::Lash!(targeted),
-    cards::MadDash!(targeted),
-    cards::Necropotence!(targeted),
-    cards::PlagueOfFrogs!(targeted),
-    cards::PowerOfFlight!(targeted),
-    cards::Powerwish!(targeted),
-    cards::Raze!(targeted),
-    cards::Rescue!(targeted),
-    cards::SatanicPanic!(targeted),
-    cards::Shatter!(targeted),
-    cards::StoneRain!(targeted),
-    cards::Teleport!(targeted),
-    cards::UndeadAmbush!(targeted),
-];
+cards::register! {
+    pub(crate) RULES: (&str, Target, Caster, Rule) => targeted;
+}

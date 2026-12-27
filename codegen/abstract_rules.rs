@@ -26,10 +26,9 @@ use resolutions::resolution;
 mod zones;
 use self::core::ops::{AttackKill, CompanionRule, SpellPlan, SpellSequence, TurnEvent};
 use super::{
-    Bound, Card, DeckOwner, Effect, Entry, Rest, Scope as Area, Slots, allocations,
+    Bound, Card, DeckOwner, Entry, Rest, Slots, allocations,
     core_plans as core, layers, prevention, zone_plan,
 };
-use crate::dsl::SEQUENCES;
 use crate::declarations::{
     Cast, ImmediateMagicRuleSpec as Immediate, Instruction, RandomRule,
     resolutions::{DEFINITIONS, ops::*},
@@ -58,33 +57,15 @@ pub(super) fn base(out: &mut Vec<Ability>, c: &Card) {
     };
     out.push(row);
 }
-fn listener(hook: &str) -> Option<E> {
-    Some(match hook {
-        "Genesis" => E::Genesis,
-        "Deathrite" => E::Death,
-        "StartOfTurn" | "StartTrigger" => E::Start,
-        "EndOfTurn" => E::End,
-        "Cast" => E::Cast,
-        "Activated" => E::Activated,
-        _ => return None,
-    })
-}
 pub(super) fn record(
     out: &mut Vec<Ability>,
     c: &Card,
     slots: &Slots,
     ev: &ProgramEvidence,
-    row: &super::Clause<'_>,
-    line: usize,
-    key: &str,
-    binding: &str,
+    instruction: &super::rule::Instruction<'_>,
 ) -> &'static str {
     let mut path = "inactive";
-    let source = slots
-        .sources
-        .iter()
-        .find(|(n, _)| *n == line)
-        .map(|(_, b)| b);
+    let &super::rule::Instruction { row, key, binding, source, prevention, rule, .. } = instruction;
     let mut terms = vec![];
     let coverage = if row.route == "Inert" {
         Coverage::Inert
@@ -92,35 +73,32 @@ pub(super) fn record(
         let complete = if binding == "generated_cards" {
             path = "printed";
             printed::project(&mut terms, c, row.clause)
-        } else if policies::spatial(&mut terms, c, row.clause, binding) {
+        } else if policies::spatial(&mut terms, slots, row.clause, binding) {
             path = "spatial";
             true
-        } else if let Some(ok) = equipment::project(&mut terms, c, row.clause, key, binding) {
+        } else if let Some(rule) = prevention {
+            path = combat::defence(&mut terms, rule);
+            true
+        } else if let Some(ok) = equipment::project(&mut terms, c, slots, row.clause, key, binding) {
             path = "equipment";
             ok
-        } else if let Some(ok) = casting::project(&mut terms, c, row.clause, key, binding) {
+        } else if let Some(ok) = casting::project(&mut terms, c, slots, source, row.clause, key, binding) {
             path = "casting";
             ok
-        } else if let Some(ok) = terrain::project(&mut terms, c, row.clause, key, binding) {
+        } else if let Some(ok) = terrain::project(&mut terms, c, slots, row.clause, key, binding) {
             path = "terrain";
             ok
-        } else if let Some(ok) = units::project(&mut terms, c, row.clause, key, binding, source) {
+        } else if let Some(ok) = units::project(&mut terms, c, slots, row.clause, key, binding, source) {
             path = "units";
             ok
-        } else if let Some(ok) = combat::project(&mut terms, c, key, binding) {
+        } else if let Some(ok) = combat::project(&mut terms, c, slots, key, binding) {
             path = "combat";
             ok
         } else {
-            interpret(&mut terms, c, slots, source, ev, key, binding, &mut path)
+            interpret(&mut terms, c, slots, instruction, ev, &mut path)
         };
         let modeled = !terms.is_empty();
-        // The ledger indexes the printed shuffle as a cast sentence.
-        // It executes inside the wake continuation, without a second payment.
-        let hook = match (source, key) {
-            (Some(Bound::Delayed(_)), "Cast/2") => "StartOfTurn",
-            _ => row.hook,
-        };
-        if hook == "Cast" {
+        if matches!(rule, super::rule::Rule::Cast) {
             if let Some(mana) = c.cost {
                 terms.insert(
                     0,
@@ -138,22 +116,7 @@ pub(super) fn record(
                 }
             }
         }
-        if let Some(e) = listener(hook) {
-            terms.insert(0, Term::new(Source, Op::Listen(e)).must());
-            // A combined ability has one set of operands and alternative triggers.
-            let shared = binding == "hook_deathrite" && crate::routes::shared_genesis(c);
-            if shared {
-                let other = if e == E::Genesis { E::Death } else { E::Genesis };
-                terms.insert(1, Term::new(Source, Op::Listen(other)).branch(Branch::Alternative));
-            }
-            if shared || e == E::Death {
-                // Some spells explicitly invoke the ability while its source is alive.
-                terms.insert(
-                    1,
-                    Term::new(Source, Op::Listen(E::Deathrite)).branch(Branch::Alternative),
-                );
-            }
-        }
+        rule.listeners(&mut terms);
         if !complete {
             terms.push(Term {
                 mode: Mode::Unknown,
@@ -175,21 +138,7 @@ pub(super) fn record(
         printed_keywords: super::keywords(c),
         thresholds: super::ELEMENTS.map(|k| c.thresholds[k].as_u64().unwrap_or(0) as u8),
         key: key.into(),
-        program: match binding {
-            // Later choices and deferred triggers resume the original cast.
-            "zone_plan" if c.kind == "Magic" => format!("{binding}/Cast"),
-            "take_then_bottom" | "delayed_program" => format!("{binding}/Cast"),
-            "resolution" => {
-                let Some(Bound::Resolution(id)) = source else { unreachable!("unbound resolution") };
-                let label = DEFINITIONS[*id].1.fragments().first().map_or(row.hook, |p| p.0);
-                format!("{binding}/{label}")
-            }
-            "CARD_IR" | "CAST_PROGRAMS" | "allocation" | "generated_cards"
-            | "sequence" => {
-                format!("{binding}/{}", row.hook)
-            }
-            _ => key.into(),
-        },
+        program: instruction.program(c),
         binding: binding.into(),
         consumer: format!("{}#{}", row.source, row.handler),
         checkpoint: row.checkpoint.into(),
@@ -344,16 +293,9 @@ fn submerge_occupants(t: &mut Vec<Term>) {
     ]);
 }
 
-// Split only programs whose instruction boundaries correspond to printed clauses.
-// Multi-instruction single clauses (e.g. damage and healing) stay together.
 fn project_clause(t: &mut Vec<Term>, ops: &[Operand], ordinal: &str) -> bool {
-    use Operand::*;
     match ops {
-        [UntapUnit(Target::Faeries), TapUnit(Target::Mortals), GrantKeyword(_, _, Target::Beasts)] => {
-            let index = ordinal.parse::<usize>().expect("tribal clause ordinal");
-            operand(t, &ops[index])
-        }
-        [WrathOfTheSea] => {
+        [Operand::WrathOfTheSea] => {
             match ordinal {
                 "0" => flood_front(t),
                 "1" => submerge_occupants(t),
@@ -361,7 +303,7 @@ fn project_clause(t: &mut Vec<Term>, ops: &[Operand], ordinal: &str) -> bool {
             }
             true
         }
-        _ => project_program(t, ops),
+        selected => project_program(t, selected),
     }
 }
 
@@ -460,7 +402,7 @@ fn operand(t: &mut Vec<Term>, op: &Operand) -> bool {
         ModifyPower(n, d) => t.push(write(Selected, R::Power, Add).n(*n).until(time(*d))),
         GrantKeyword(k, d, s) => t.push(
             write(target(s), R::Keyword, Grant)
-                .when(k.as_ref())
+                .when(k.symbol())
                 .until(time(*d))
                 .layer(Layer::Ability),
         ),
@@ -839,21 +781,15 @@ fn interpret(
     t: &mut Vec<Term>,
     c: &Card,
     slots: &Slots,
-    source: Option<&Bound>,
+    instruction: &super::rule::Instruction<'_>,
     ev: &ProgramEvidence,
-    key: &str,
-    binding: &str,
     path: &mut &'static str,
 ) -> bool {
+    let &super::rule::Instruction { source, key, binding, .. } = instruction;
     let (hook, ordinal) = key.split_once('/').unwrap();
     *path = "program_evidence";
     if binding == "CARD_IR" {
         let i = match hook {
-            "Cast" => 0,
-            "Genesis" => 1,
-            "Deathrite" => 2,
-            "StartOfTurn" | "StartTrigger" => 3,
-            "EndOfTurn" => 4,
             "Static" => {
                 for (r, n) in [
                     (R::Mana, ev.static_extra_mana),
@@ -870,9 +806,10 @@ fn interpret(
                 }
                 return !t.is_empty();
             }
-            _ => return false,
+            _ => match super::hook_slot(hook) { Some((slot, _)) => slot, None => return false },
         };
-        return project_clause(t, &ev.operations[i], ordinal) && !ev.incomplete[i];
+        let ops = &ev.operations[i];
+        return project_clause(t, &ops[instruction.operation_range(ops.len())], ordinal) && !ev.incomplete[i];
     }
     if binding == "CAST_PROGRAMS" {
         match ev.cast {
@@ -945,46 +882,42 @@ fn interpret(
         }
         (Some(Bound::Resolution(i)), "resolution") => return resolutions::project(t, DEFINITIONS[*i].1, key),
         (Some(Bound::Sequence(i)), "sequence") => {
-            let def = &SEQUENCES[*i];
-            let plan = def.lower();
-            let split = plan.then_start.unwrap_or(plan.ops.len());
-            let (ops, completes) = match ordinal {
-                "0" => (&plan.ops[..split], plan.then_start.is_none()),
-                "1" if plan.then_start.is_some() => (&plan.ops[split..], true),
-                _ => return false,
-            };
-            if !sequence(t, ops) {return false}
-            if completes { zones::declared_draw(t, plan.draw); }
+            let plan = &crate::declarations::sequences::PLANS[*i];
+            let Some((range, draw)) = plan.part(ordinal) else { return false };
+            if !sequence(t, &plan.ops[range]) {return false}
+            zones::declared_draw(t, draw);
             return true;
         }
         (Some(Bound::Grant(g)), "minion_grants" | "minion_grants+allies_wrap_vertical") => {
-            let at = match g.scope {
-                Area::All => Scope::Realm,
+            use sorcery_engine::ongoing::{Area, Grant as Modifier};
+            let selector = super::selectors::selector(*g);
+            let at = match selector.area {
+                Area::Realm => Scope::Realm,
                 Area::Nearby => Scope::Nearby,
-                Area::OuterRows => Scope::OuterRows,
+                Area::OuterRowSites => Scope::OuterRows,
             };
-            let role = if g.allies { Ally } else { Each };
+            let role = if selector.allied { Ally } else { Each };
             t.extend([
                 read(Source, R::Abilities, Present),
                 read(role, R::Location, Observe).at(at),
             ]);
-            if g.allies {
+            if selector.allied {
                 t.push(read(role, R::Control, Present).when("ally"))
             }
-            if let Some(n) = g.max_power {
+            if let Modifier::Control(_, Some(n)) = *g {
                 t.push(read(role, R::Power, AtMost).n(n))
             }
-            if let Some(tribe) = g.tribe {
-                t.push(read(role, R::Type, Present).when(format!("{tribe:?}")))
+            if let Some(filter) = selector.subtype {
+                t.push(read(role, R::Type, Present).when(super::selectors::predicate(filter)))
             }
-            let term = match g.effect {
-                Effect::Control => write(role, R::Control, Replace).layer(Layer::Control),
-                Effect::Power(n) => write(role, R::Power, Add).n(n).layer(Layer::Power),
+            let term = match *g {
+                Modifier::Control(..) => write(role, R::Control, Replace).layer(Layer::Control),
+                Modifier::Power(_, n) => write(role, R::Power, Add).n(n).layer(Layer::Power),
             };
             t.push(
                 term.at(at)
                     .until(Lifetime::SourcePresent)
-                    .when(format!("exclude_self={}", g.other)),
+                    .when(format!("exclude_self={}", selector.other)),
             );
             if binding == "minion_grants+allies_wrap_vertical" {
                 t.push(
@@ -1061,28 +994,16 @@ fn interpret(
         (Some(Bound::TakeThenBottom(n)), "take_then_bottom") => return project_look(t, *n, key),
         _ => {
             *path = "specialist";
-            return specialist(t, c, key, binding);
+            if let (Some(Bound::ZonePlan(plan)), "zone_plan") = (source, binding) {
+                zones::apply(t, key, *plan);
+                return true;
+            }
+            return specialist(t, c, key, binding, source, slots);
         }
     }
     true
 }
-fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str) -> bool {
-    if let Some((near, n, guard)) = prevention::reduction(c, binding) {
-        let recipient = if near { Ally } else { Source };
-        t.push(Term::new(recipient, Op::Listen(E::Damage)));
-        let mut effect = write(recipient, R::Damage, Prevent)
-            .when(guard)
-            .until(Lifetime::Continuous)
-            .layer(Layer::Replacement);
-        if near {
-            effect = effect.at(Scope::Nearby)
-        }
-        if let Some(n) = n {
-            effect = effect.n(n)
-        }
-        t.push(effect);
-        return n.is_some();
-    }
+fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Option<&Bound>, slots: &Slots) -> bool {
     let reach = |diagonal| {
         if diagonal {
             Scope::Nearby
@@ -1193,7 +1114,7 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str) -> bool {
             }
         },
         "printed_redirection" => {
-            let Some((_, r, after)) = super::redirect_binding(c) else {
+            let Some((_, r, after)) = slots.redirect else {
                 return false;
             };
             if key == "Death/0" && after {
@@ -1226,20 +1147,19 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str) -> bool {
         "payment" => return super::payments::analyse(c, key, t),
         "targeted" => {
             use super::targeted::ops::Rule::*;
-            let Some((domain, caster, op)) = super::targeted::bind(c) else {
+            let Some(&Bound::Targeted((domain, caster, op), part)) = source else {
                 return false;
             };
             use super::targeted::Part;
-            match super::targeted::part(c, key) {
-                Some(Part::Permission) => {
+            match part {
+                Part::Permission => {
                     t.push(read(Source, R::Abilities, Present).when(format!("caster={caster:?}")));
                     return true;
                 }
-                Some(Part::Cast) => t.push(read(Source, R::Abilities, Present)
+                Part::Cast => t.push(read(Source, R::Abilities, Present)
                     .when(format!("caster={caster:?} selector={domain:?}"))),
-                Some(Part::Effect) => t.push(read(Selected, R::Location, Observe)
+                Part::Effect => t.push(read(Selected, R::Location, Observe)
                     .when(format!("selector={domain:?}"))),
-                None => return false,
             }
             // Ward only blocks a hostile target, not an independent
             // continuation. Disabled minions and artifacts have no Ward.
@@ -1632,47 +1552,32 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str) -> bool {
                 _ => return false,
             },
         },
-        "allocation" => return allocation::project(t, c, key),
-        "zone_plan" => {
-            let Some((_, op)) = zone_plan::bind(c) else {
-                return false;
-            };
-            zones::apply(t, key, op);
-        }
+        "allocation" => return slots.allocation.is_some_and(|plan| allocation::project(t, plan, key)),
         "immediate_magic" => {
-            let Some((target, op)) = crate::routes::immediate(c) else {
+            let Some(&Bound::Immediate(id)) = source else {
                 return false;
             };
+            let (_, target, op) = crate::declarations::IMMEDIATE_MAGIC_RULES[id];
             spells::immediate(t, target, op);
         }
         "magic_rule" => {
-            let Some((target, rule)) = super::magic::bind(c) else {
+            let Some(&Bound::Magic((target, rule))) = source else {
                 return false;
             };
             spells::spell(t, target, rule);
         }
-        "bearer_power" | "turn_power_factor" | "silence_bearer" => {
-            for (_, rule) in layers::contributions(c) {
-                match (rule, binding) {
-                    (layers::Rule::Bearer(layers::ops::BearerPower::Fixed(n)), "bearer_power") => t
-                        .extend([
-                            read(Bearer, R::Equipment, Present),
-                            write(Bearer, R::Power, Add)
-                                .n(n)
-                                .until(Lifetime::SourcePresent)
-                                .layer(Layer::Power),
-                        ]),
-                    (layers::Rule::MultiplyThisTurn(n), "turn_power_factor") => t.extend([
-                        read(Selected, R::Power, Observe),
-                        write(Selected, R::Power, Multiply)
-                            .n(n)
-                            .until(Lifetime::Turn)
-                            .layer(Layer::Power),
-                    ]),
-                    _ => {}
-                }
-            }
-            return !t.is_empty();
+        "turn_power_factor" => {
+            let Some(n) = slots.layers.iter().find_map(|(_, rule)| match rule {
+                layers::Rule::MultiplyThisTurn(n) => Some(*n),
+                _ => None,
+            }) else { return false };
+            t.extend([
+                read(Selected, R::Power, Observe),
+                write(Selected, R::Power, Multiply)
+                    .n(n)
+                    .until(Lifetime::Turn)
+                    .layer(Layer::Power),
+            ]);
         }
         _ => return false,
     }
@@ -1833,7 +1738,7 @@ mod tests {
                 TapUnit(target),
                 UntapUnit(target),
                 ModifyPower(n as i8, duration),
-                GrantKeyword("WARD".into(), duration, target),
+                GrantKeyword(crate::operand::GrantedKeyword::Ward, duration, target),
                 RemoveStealth(target),
                 DepthSite(depth),
                 DepthTarget(depth),
@@ -1877,8 +1782,8 @@ mod tests {
                 ModifyPower(1, Duration::EndOfTurn),
             ),
             (
-                GrantKeyword("WARD".into(), Duration::Permanent, Target::ChosenUnit),
-                GrantKeyword("STEALTH".into(), Duration::Permanent, Target::ChosenUnit),
+                GrantKeyword(crate::operand::GrantedKeyword::Ward, Duration::Permanent, Target::ChosenUnit),
+                GrantKeyword(crate::operand::GrantedKeyword::Stealth, Duration::Permanent, Target::ChosenUnit),
             ),
         ] {
             changed(&a, &b);
@@ -1939,7 +1844,7 @@ mod tests {
     }
     #[test]
     fn renamed_selection_is_bound_by_its_program_and_operands() {
-        let mut card:Card=serde_json::from_value(serde_json::json!({"name":"A","type":"Avatar","text":core::AVATAR_ACTIVATION[0].1, "keywords":{},"script":{}})).unwrap();
+        let mut card:Card=serde_json::from_value(serde_json::json!({"name":"A","type":"Avatar","text":core::AVATAR_ACTIVATION.rows[0].1, "keywords":{},"script":{}})).unwrap();
         let mut terms = vec![];
         let mut second = vec![];
 
@@ -1948,6 +1853,7 @@ mod tests {
                 units::project(
                     terms,
                     card,
+                    &crate::catalog::instructions(card),
                     &card.text,
                     "Activated/0",
                     "avatar_activation",
@@ -2009,8 +1915,9 @@ mod tests {
 // Looking reveals a private prefix. Only the second clause consumes the
 // selection. The actual window is capped by the remaining spellbook.
 fn project_look(t: &mut Vec<Term>, n: u8, key: &str) -> bool {
-    match key {
-        "Cast/0" => {
+    use super::flow::{look, Step};
+    match look(n, key) {
+        Some(Step::Look(n)) => {
             let limit = Some(i32::from(n));
             t.extend([
                 read(Controller, R::Spellbook, Observe).at(Scope::Top).range(0, limit),
@@ -2018,7 +1925,7 @@ fn project_look(t: &mut Vec<Term>, n: u8, key: &str) -> bool {
                 Term::new(Controller, Op::Hidden).at(Scope::Top).range(0, limit),
             ]);
         }
-        "Cast/1" => {
+        Some(Step::TakeAndBottom(n)) => {
             t.extend([
                 choice(Controller).branch(Branch::Success),
                 transfer(Controller, R::Spellbook, R::Hand, 1).branch(Branch::Success),
@@ -2061,8 +1968,9 @@ fn project_sleep(
     program: super::delayed::ops::SleepUntilHurt,
     key: &str,
 ) -> bool {
-    match key {
-        "Cast/0" => {
+    use super::flow::Step;
+    match program.step(key) {
+        Some(Step::Sleep(program)) => {
             select(t, Ally);
             match program.choose {
                 super::delayed::ops::Sleeper::AlliedSpellcaster => {
@@ -2087,10 +1995,7 @@ fn project_sleep(
                 );
             }
         }
-        "StartOfTurn/1" => {
-            let Some(wake) = program.next_start else {
-                return false;
-            };
+        Some(Step::Wake(search)) => {
             t.extend([
                 read(Ally, R::Disabled, Present)
                     .application(Application::RequireSame { origin: "Cast/0".into() })
@@ -2100,7 +2005,7 @@ fn project_sleep(
                     .branch(Branch::Optional)
                     .when("awaken"),
             ]);
-            let Some(search) = wake.then else { return true };
+            let Some(search) = search else { return true };
             if search.filter == super::delayed::ops::SearchFilter::MinionOnly {
                 t.push(
                     read(Controller, R::Type, Present)
@@ -2123,7 +2028,7 @@ fn project_sleep(
                     .branch(Branch::Success),
             ]);
         }
-        "Cast/2" if program.search().is_some_and(|s| s.shuffle) => {
+        Some(Step::Shuffle) => {
             let start = t.len();
             t.push(
                 write(Controller, R::DeckOrder, Reorder)

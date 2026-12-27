@@ -7,7 +7,12 @@ use super::{
         ops::{Aim, AimCost, AimEffect, Grid},
     },
 };
+use AimCost::*;
 use std::fmt::Write;
+
+crate::dsl::cards::register! {
+    AIM: (&str, &str, Aim) => aim;
+}
 
 impl AimCost {
     pub(crate) const fn projectile(self, damage: i16) -> Aim {
@@ -41,15 +46,30 @@ impl AimCost {
 }
 
 pub(super) fn bind(line: &str) -> Option<Aim> {
-    let mut rules = core_plans::AIM
-        .iter()
-        .filter(|(kind, text, _)| *kind == "Minion" && *text == line);
-    let first = rules.next()?.2;
-    assert!(
-        rules.next().is_none(),
-        "ambiguous directional ability: {line}"
-    );
-    Some(first)
+    let mut bound = None;
+    for &(kind, printed, mut plan) in AIM {
+        if kind != "Minion" {
+            continue;
+        }
+        match &mut plan.effect {
+            AimEffect::Projectile(n) | AimEffect::Volley(n) => {
+                let Some(value) = crate::dsl::printed::number_in(printed, *n, line) else {
+                    continue;
+                };
+                *n = value
+                    .ok()
+                    .filter(|n| *n > 0)
+                    .unwrap_or_else(|| panic!("review aimed damage: {line}"));
+            }
+            AimEffect::LethalArea(_) if printed != line => continue,
+            AimEffect::LethalArea(_) => {}
+        }
+        assert!(
+            bound.replace(plan).is_none_or(|other| other == plan),
+            "ambiguous directional ability: {line}"
+        );
+    }
+    bound
 }
 
 pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[Slots]) {
@@ -81,7 +101,7 @@ mod tests {
     #[test]
     fn every_directional_clause_is_bound_by_its_instruction() {
         let cards = crate::catalogue();
-        for &(kind, text, plan) in core_plans::AIM {
+        for &(kind, text, plan) in AIM {
             let mut count = 0;
             for c in cards
                 .iter()
@@ -133,6 +153,57 @@ mod tests {
                 panic!("no aim")
             };
             assert_eq!(*plan, AimCost::OncePerGame.projectile(1));
+        }
+    }
+
+    #[test]
+    fn changed_payment_and_damage_reach_both_emitters() {
+        use crate::domain::{Change, Event, Op, Resource, Role, emit as event};
+        let mut card = crate::catalogue()
+            .into_iter()
+            .find(|c| c.name == "Cherubim")
+            .unwrap();
+        card.text = crate::dsl::book::Cherubim::LINE_2.into();
+        let cards = std::slice::from_ref(&card);
+        let mut bindings = super::super::bind_cards(cards);
+        assert_eq!(
+            bindings[0].sources,
+            [(0, Bound::Aim(AimCost::Tap.projectile(4)))]
+        );
+        for (cost, amount, payment) in [
+            (AimCost::Tap, 4, Resource::Tapped),
+            (AimCost::OncePerTurn, 7, Resource::Activation),
+        ] {
+            bindings[0].sources[0].1 = Bound::Aim(cost.projectile(amount));
+            let mut table = String::new();
+            emit(&mut table, cards, &bindings);
+            assert!(table.contains(&format!(
+                "cost: AimCost::{cost:?}, effect: AimEffect::Projectile({amount})"
+            )));
+            let clause = super::super::Clause {
+                card: &card.name,
+                hook: "Activated",
+                ordinal: "0",
+                clause: &card.text,
+                route: "Native",
+                ..Default::default()
+            };
+            let crate::catalog::Projection { rows: effects, .. } =
+                super::super::project(cards, &bindings, [clause], &[], &[Default::default()]);
+            let terms = &effects[0].terms;
+            assert!(
+                terms
+                    .iter()
+                    .any(|t| t.op == Op::Write(payment, Change::Set))
+            );
+            let damage = terms
+                .iter()
+                .find(|t| t.op == Op::Emit(Event::Damage))
+                .unwrap();
+            assert_eq!(
+                damage.quantity,
+                event(Role::Selected, Event::Damage).n(amount).quantity
+            );
         }
     }
 }

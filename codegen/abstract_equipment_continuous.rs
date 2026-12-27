@@ -1,10 +1,11 @@
 use super::*;
-use crate::catalog::{borrowing, core_plans as core, layers, prevention};
+use crate::catalog::{borrowing, core_plans as core, layers};
 use core::ops::*;
 
 pub(super) fn project(
     t: &mut Vec<Term>,
     c: &Card,
+    slots: &Slots,
     clause: &str,
     key: &str,
     binding: &str,
@@ -15,23 +16,7 @@ pub(super) fn project(
         | "named_power"
         | "position_power_rule"
         | "static_power_rule" => {
-            let decoded;
-            let clause =
-                if let Some(quoted) = clause.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
-                    decoded = quoted.replace("\"\"", "\"");
-                    decoded.as_str()
-                } else {
-                    clause
-                };
-            let (_, rule) = layers::contributions(c).find(|(definition, _)| {
-                *definition == clause
-                    || definition
-                        .strip_prefix(clause)
-                        .is_some_and(|rest| rest.starts_with(", "))
-                    || definition
-                        .strip_suffix(clause)
-                        .is_some_and(|rest| rest.ends_with(", "))
-            })?;
+            let rule = layers::for_clause(slots, clause)?;
             if matches!(rule, layers::Rule::Unmodifiable)
                 && key == "Static/0"
                 && let Some((_, _, _, shape @ BodyShape::OuterRing)) =
@@ -42,7 +27,7 @@ pub(super) fn project(
                 continuous(t, rule, key)?;
             }
         }
-        "borrowing" => borrowed(t, borrowing::bind(c)?.1, key)?,
+        "borrowing" => borrowed(t, slots.borrowing?.1, key)?,
         "change_control" => change_control(t, core::bind(c, core::CHANGE_CONTROL)?.3),
         "court_rule" => court(t, core::bind(c, core::COURT_RULE)?.3),
         "interaction" => interaction(t, core::bind(c, core::INTERACTION)?.3),
@@ -89,32 +74,8 @@ pub(super) fn project(
                 emit(Source, E::Move).when("successful follow relocation"),
             ]);
         }
-        "fire_to_turn_power" | "protects_nearby_from_lethal" | "grants_lethal_nearby" => {
-            match prevention::bind(&c.kind, clause.trim())? {
-                prevention::Policy::FireToTurnPower(amount) => t.extend([
-                    Term::new(Source, Op::Listen(E::Damage)).when("fire damage attempt"),
-                    write(Source, R::Damage, Prevent)
-                        .layer(Layer::Replacement)
-                        .when("fire damage"),
-                    write(Source, R::Power, Add)
-                        .n(amount)
-                        .until(Lifetime::Turn)
-                        .when("fire damage would be taken"),
-                ]),
-                prevention::Policy::ProtectAlliesFromLethal => t.push(
-                    ongoing(Ally, R::Damage, Prevent, Layer::Replacement)
-                        .at(Scope::Nearby)
-                        .when("Lethal upgrade to damage"),
-                ),
-                prevention::Policy::LethalNearby => t.push(
-                    ongoing(Each, R::Damage, Replace, Layer::Replacement)
-                        .at(Scope::Nearby)
-                        .when("damage dealt to nearby minion becomes lethal"),
-                ),
-                _ => return None,
-            }
-        }
-        "protects_own_site" => t.extend([
+        "protects_own_site" if slots.printed.named_at(c, key, clause)
+            == Some(crate::dsl::printed::NamedPermission::ProtectOwnSite) => t.extend([
             ongoing(Location, R::Movement, Prevent, Layer::Restriction)
                 .at(Scope::Here)
                 .when("source's site cannot move"),

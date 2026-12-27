@@ -1,6 +1,6 @@
 //! Lower cast declarations into the existing static offer tables. Only the
 //! result and the rule used for announcement are exposed to the simulation.
-use super::core_plans::{Definition, bind, grid_literal, ops::Grid, review};
+use super::core_plans::{Definition, Scoped, bind, grid_literal, ops::Grid, review};
 use crate::{Card, declarations::Target};
 use std::fmt::Write;
 #[derive(Clone, Copy, Debug)]
@@ -60,19 +60,19 @@ enum Terms {
 use {Fate::*, Select::*, Terms::*, Tribe::*, Zone::*};
 #[path = "dsl/families/payments.rs"]
 mod payments_rules;
-use payments_rules::RULES;
+static RULES: Scoped<'static, Terms> = Scoped::new(payments_rules::RULES, "payment", "Terms");
 pub(super) fn projection(c: &Card, key: &str, line: &str) -> Option<String> {
-    review(c, key, line, RULES)
+    review(c, key, line, &RULES)
 }
 pub(crate) fn target(c: &Card) -> Option<Target> {
-    match bind(c, RULES)?.3 {
+    match bind(c, &RULES)?.3 {
         NearbyChain { .. } => Some(Target::NearbyUnit),
         NonBorderingSites { .. } => Some(Target::None),
         _ => None,
     }
 }
 pub(crate) fn spell(c: &Card) -> bool {
-    c.kind == "Magic" && bind(c, RULES).is_some()
+    c.kind == "Magic" && bind(c, &RULES).is_some()
 }
 fn offer(zones: &[Zone], select: Select, fate: Fate, less: u16, limit: u8) -> String {
     assert!(!zones.is_empty() && limit > 0);
@@ -89,7 +89,7 @@ pub(super) fn emit(out: &mut String, cards: &[Card]) {
  Some(match self.0 {\n",
     );
     for (id, c) in cards.iter().enumerate() {
-        let Some(&(_, _, _, terms)) = bind(c, RULES) else {
+        let Some(&(_, _, _, terms)) = bind(c, &RULES) else {
             continue;
         };
         let mut required = String::new();
@@ -189,17 +189,18 @@ fn is_token_of_accord(name: &str) -> bool {
 
 #[test]
 fn payment_rules_bind_exact_occurrences_after_reordering() {
-    for &(kind, text, keys, _) in RULES.iter().rev() {
+    for &(kind, text, keys, _) in RULES.rows.iter().rev() {
         let mut card: Card = serde_json::from_value(
             serde_json::json!({"name":"Renamed","type":kind,"text":text,"keywords":{},"script":{}}),
         )
         .unwrap();
-        for &(key, clause) in keys {
+        for key in keys.iter() {
+            let clause = crate::dsl::printed::fragment(kind, text, key).unwrap();
             assert!(projection(&card, key, clause).is_some());
             assert!(projection(&card, key, "stale").is_none());
         }
         card.kind.clear();
-        assert!(bind(&card, RULES).is_none());
+        assert!(bind(&card, &RULES).is_none());
     }
 }
 
@@ -207,10 +208,10 @@ fn payment_rules_bind_exact_occurrences_after_reordering() {
 /// selection and resolution. Use the declared key, never the order of the
 /// review rows (the copy route can precede the original cast).
 pub(super) fn analyse(c: &Card, key: &str, t: &mut Vec<crate::domain::Term>) -> bool {
-    let Some(&(_, _, clauses, terms)) = bind(c, RULES) else {
+    let Some(&(_, _, clauses, terms)) = bind(c, &RULES) else {
         return false;
     };
-    if !clauses.iter().any(|&(id, _)| id == key) {
+    if !clauses.contains(key) {
         return false;
     }
     project(terms, key, clauses.len(), t)
@@ -448,8 +449,8 @@ mod tests {
 
     #[test]
     fn printed_costs_and_results_own_separate_mutations() {
-        for &(_, _, keys, terms) in RULES {
-            for &(key, _) in keys {
+        for &(_, _, keys, terms) in RULES.rows {
+            for key in keys.iter() {
                 let ts = effects(terms, key, keys.len());
                 let has = |op| ts.iter().any(|t| t.op == op);
                 match terms {

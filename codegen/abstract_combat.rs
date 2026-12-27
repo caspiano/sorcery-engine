@@ -1,6 +1,6 @@
 //! Abstract combat facts are lowered once per bound occurrence. No simulation state.
 use self::core::ops::EncounterGenesis;
-use super::super::encounter_rule::{self, ops::EncounterRule};
+use super::super::encounter_rule::ops::EncounterRule;
 use super::*;
 use crate::declarations::{self as d, CombatRuleSpec as Combat};
 
@@ -17,30 +17,14 @@ fn listener_of(role: Role, e: E) -> Term {
 fn continuous(term: Term) -> Term {
     term.until(Lifetime::Continuous)
 }
-fn core_op<T: Copy>(c: &Card, key: &str, defs: &[core::Definition<T>]) -> Option<T> {
-    let (_, _, rows, op) = core::bind(c, defs)?;
-    rows.iter().any(|(k, _)| *k == key).then_some(*op)
-}
-fn by_line<T: Copy>(c: &Card, defs: &[(&str, &str, T)]) -> Option<T> {
-    let mut hits = defs
-        .iter()
-        .filter(|(kind, text, _)| c.kind == *kind && c.text.lines().any(|line| line == *text));
-    let op = hits.next()?.2;
-    assert!(
-        hits.next().is_none(),
-        "ambiguous combat binding on {}",
-        c.name
-    );
-    Some(op)
-}
-pub(super) fn project(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str) -> Option<bool> {
+pub(super) fn project(t: &mut Vec<Term>, c: &Card, slots: &Slots, key: &str, binding: &str) -> Option<bool> {
     Some(match binding {
-        "encounter_rule" => encounter(t, key, encounter_rule::bind(c)?.1),
-        "encounter_genesis" => genesis(t, core_op(c, key, core::ENCOUNTER_GENESIS)?),
-        "combat_rule" => combat(t, by_line(c, d::COMBAT_RULES)?),
+        "encounter_rule" => encounter(t, key, slots.encounter?.1),
+        "encounter_genesis" => genesis(t, core::rule(c, key, core::ENCOUNTER_GENESIS)?),
+        "combat_rule" => combat(t, slots.printed.combat?.op),
         "site_defence" => {
             let core::ops::SiteDefence::PreventEnemyDestruction { diagonal } =
-                core_op(c, key, core::SITE_DEFENCE)?;
+                core::rule(c, key, core::SITE_DEFENCE)?;
             t.extend([
                 read(Opponent, R::Control, Observe).when("destroying player"),
                 continuous(
@@ -52,23 +36,15 @@ pub(super) fn project(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str) -> 
             ]);
             true
         }
-        "printed_prevention"
-        | "first_damage_above"
-        | "returns_to_prevent_strike"
-        | "bearer_immune_with_all_elements"
-        | "bearer_immunity_threshold" => {
-            let rule = prevention::policies(c).find(|p| p.method() == binding)?;
-            defence(t, rule)?
-        }
         "strike_damage_heals" | "attack_trigger" | "steps_after_ranged_strike" => {
-            let (_, rule) = d::strikes(c).find(|(_, r)| r.method() == binding)?;
+            let (_, rule) = slots.strikes.iter().copied().find(|(_, r)| r.method() == binding)?;
             strike(t, rule)
         }
-        "strike_rider" => rider(t, core_op(c, key, core::STRIKE_RIDER)?),
-        "area_damage" => area(t, core_op(c, key, core::AREA_DAMAGE)?),
-        "trap_damage" => trap(t, super::super::damage_trap(c)?.1),
+        "strike_rider" => rider(t, core::rule(c, key, core::STRIKE_RIDER)?),
+        "area_damage" => area(t, core::rule(c, key, core::AREA_DAMAGE)?),
+        "trap_damage" => trap(t, slots.damage_trap?.1),
         "sentinel_trap_damage" => {
-            let n = by_line(c, d::SENTINEL_TRAP_RULES)?;
+            let n = slots.printed.sentinel_trap?.op;
             t.push(read(Source, R::Equipment, Absent).when("uncarried at each turn end"));
             t.push(read(Source, R::Location, Observe).when("facing and current region"));
             hit(t, Each, n, Scope::Adjacent, "units at location faced");
@@ -555,7 +531,8 @@ fn unit_filter(filter: Filter) -> Term {
         Filter::RangedStrike => listener_of(Secondary, E::Strike).when("ranged damage only"),
     }
 }
-fn defence(t: &mut Vec<Term>, policy: Policy) -> Option<bool> {
+// Keep the original audit group for each policy as the emitters converge.
+pub(super) fn defence(t: &mut Vec<Term>, policy: Policy) -> &'static str {
     use Shield::*;
     let mut recipient = Source;
     let mut scope = Scope::Unspecified;
@@ -564,8 +541,21 @@ fn defence(t: &mut Vec<Term>, policy: Policy) -> Option<bool> {
     let mut helmet = false;
     match policy {
         Policy::Unit(rule) => match rule {
-            // Existing numeric reduction projection retains its original bindings.
-            Reduce(_) | ReduceNearbyAllied(_) => return None,
+            Reduce(n) | ReduceNearbyAllied(n) => {
+                let near = matches!(rule, ReduceNearbyAllied(_));
+                let role = if near { Ally } else { Source };
+                t.push(listener_of(role, E::Damage));
+                let effect = continuous(write(role, R::Damage, Prevent))
+                    .layer(Layer::Replacement)
+                    .when(format!("{policy:?}"))
+                    .n(n);
+                t.push(if near {
+                    effect.at(Scope::Nearby)
+                } else {
+                    effect
+                });
+                return "specialist";
+            }
             ImmuneToDeserts => gate = Some(read(Secondary, R::Type, Present).when("Desert site")),
             ImmuneToFireMagic => gate = Some(read(Secondary, R::Type, Present).when("fire Magic")),
             ImmuneToFireDamage => {
@@ -630,8 +620,34 @@ fn defence(t: &mut Vec<Term>, policy: Policy) -> Option<bool> {
                 );
             }
         }
-        Policy::LethalNearby | Policy::ProtectAlliesFromLethal | Policy::FireToTurnPower(_) => {
-            return None;
+        Policy::FireToTurnPower(amount) => {
+            t.extend([
+                Term::new(Source, Op::Listen(E::Damage)).when("fire damage attempt"),
+                write(Source, R::Damage, Prevent)
+                    .layer(Layer::Replacement)
+                    .when("fire damage"),
+                write(Source, R::Power, Add)
+                    .n(amount)
+                    .until(Lifetime::Turn)
+                    .when("fire damage would be taken"),
+            ]);
+            return "equipment";
+        }
+        Policy::ProtectAlliesFromLethal => {
+            t.push(
+                equipment::ongoing(Ally, R::Damage, Prevent, Layer::Replacement)
+                    .at(Scope::Nearby)
+                    .when("Lethal upgrade to damage"),
+            );
+            return "equipment";
+        }
+        Policy::LethalNearby => {
+            t.push(
+                equipment::ongoing(Each, R::Damage, Replace, Layer::Replacement)
+                    .at(Scope::Nearby)
+                    .when("damage dealt to nearby minion becomes lethal"),
+            );
+            return "equipment";
         }
     }
     t.push(
@@ -689,7 +705,7 @@ fn defence(t: &mut Vec<Term>, policy: Policy) -> Option<bool> {
             .branch(Branch::Success)
             .when("chosen replacement, return without destruction")]);
     }
-    Some(true)
+    "combat"
 }
 
 fn strike(t: &mut Vec<Term>, rule: d::StrikePolicy) -> bool {
@@ -806,7 +822,8 @@ fn area(t: &mut Vec<Term>, rule: core::ops::AreaDamage) -> bool {
             select(t, Location);
             t.extend([
                 read(Location, R::Ward, Observe),
-                write(Location, R::Ward, Clear).branch(Branch::Alternative)
+                write(Location, R::Ward, Clear)
+                    .branch(Branch::Alternative)
                     .when("opposing site protects the targeted location"),
             ]);
             t.push(
@@ -995,7 +1012,7 @@ mod tests {
             assert_eq!(super::super::super::damage_trap(card).unwrap().1, *plan);
             let mut terms = vec![];
             assert_eq!(
-                project(&mut terms, card, "Trap/0", "trap_damage"),
+                project(&mut terms, card, &crate::catalog::instructions(card), "Trap/0", "trap_damage"),
                 Some(true)
             );
             assert!(terms.iter().any(|x| x.op == Op::Emit(E::Damage)
@@ -1035,7 +1052,7 @@ mod tests {
                 card.name = name.into();
                 let mut terms = vec![];
                 assert_eq!(
-                    project(&mut terms, &card, "Static/0", rule.method()),
+                    project(&mut terms, &card, &crate::catalog::instructions(&card), "Static/0", rule.method()),
                     Some(status)
                 );
                 assert_eq!(terms, expected);

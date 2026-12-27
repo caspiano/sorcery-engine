@@ -12,30 +12,28 @@ mod site_core;
 mod turn_draw;
 #[path = "abstract_site_typed.rs"]
 mod typed;
-use super::super::{SITE_INCOME_RULES, explicit_split_clause, terrain_rule};
+use super::super::{explicit_split_clause, terrain_rule};
 use super::*;
 use crate::declarations::{self as d, SiteDrawbackSpec, SiteModifierSpec};
 
 pub(super) fn project(
     t: &mut Vec<Term>,
     c: &Card,
+    slots: &Slots,
     clause: &str,
     key: &str,
     binding: &str,
 ) -> Option<bool> {
     let clause = clause.trim();
     match binding {
-        "terrain_rule" => Some(terrain(t, terrain_rule::bind(c)?.1)),
+        "terrain_rule" => Some(terrain(t, slots.terrain?.1)),
         "site_income" => {
-            let &(policy, _) = SITE_INCOME_RULES.iter().find(|&&(_, printed)| {
-                c.kind == "Site" && printed == clause && c.clause(printed)
-            })?;
-            Some(income(t, policy))
+            let (policy, text) = slots.site_income?;
+            (clause == text).then(|| income(t, policy))
         }
         "site_modifier" => {
-            let &(_, printed, policy) = d::SITE_MODIFIER_RULES
-                .iter()
-                .find(|&&(kind, printed, _)| c.kind == kind && c.text == printed)?;
+            let rule = slots.printed.site_modifier?;
+            let (printed, policy) = (rule.text, rule.op);
             // Compound declarations may have separate ledger occurrences.
             let full = clause == printed;
             if !full
@@ -51,13 +49,13 @@ pub(super) fn project(
                 full || !printed.starts_with(clause),
             ))
         }
-        _ => typed::project(t, c, clause, binding)
+        _ => typed::project(t, slots, clause, binding)
             .or_else(|| site_core::project(t, c, clause, key, binding))
-            .or_else(|| board::project(t, c, clause, key, binding))
-            .or_else(|| aux::project(t, c, clause, key, binding))
-            .or_else(|| aura::project(t, c, clause, key, binding))
-            .or_else(|| mobility::project(t, c, clause, key, binding))
-            .or_else(|| turn_draw::project(t, c, clause, key, binding)),
+            .or_else(|| board::project(t, c, slots, clause, key, binding))
+            .or_else(|| aux::project(t, slots, clause, key, binding))
+            .or_else(|| aura::project(t, c, slots, clause, key, binding))
+            .or_else(|| mobility::project(t, c, slots, clause, key, binding))
+            .or_else(|| turn_draw::project(t, c, slots, clause, key, binding)),
     }
 }
 
@@ -410,7 +408,7 @@ mod tests {
         let drawback = &printed[printed.find("but ").unwrap()..];
         let mut terms = Vec::new();
         assert_eq!(
-            project(&mut terms, &card, drawback, "Static/1", "site_modifier"),
+            project(&mut terms, &card, &crate::catalog::instructions(&card), drawback, "Static/1", "site_modifier"),
             Some(true)
         );
         assert!(

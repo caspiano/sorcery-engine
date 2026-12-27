@@ -1,3 +1,4 @@
+use super::{Bound, Slots};
 use crate::Card;
 #[allow(dead_code)]
 pub(super) mod ops {
@@ -12,15 +13,19 @@ mod shot_trigger_rules;
 use shot_trigger_rules::RULES;
 
 pub(crate) fn bind(c: &Card) -> Option<(&'static str, ShotTrigger)> {
-    super::bind_policy(c, RULES)
+    super::bind_policy!(c, RULES, ShotTrigger)
 }
 
-pub(super) fn emit(out: &mut String, cards: &[Card]) {
+pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[Slots]) {
     out.push_str("#[cfg_attr(feature = \"ecs-replay\", derive(serde::Serialize))]\n");
     out.push_str(include_str!("shot_arrival.rs"));
     out.push_str("use self::OnArrival::*;\n");
     out.push_str(include_str!("shot_trigger_ops.rs"));
-    super::emit_policy(out, cards, "shot_trigger", "ShotTrigger", bind);
+    let rules = slots.iter().map(|slot| slot.sources.iter().find_map(|(_, source)| match source {
+        Bound::ShotTrigger(rule) => Some(*rule),
+        _ => None,
+    }));
+    super::emit_bound_policy(out, cards, "shot_trigger", "ShotTrigger", rules);
     out.push('\n');
 }
 

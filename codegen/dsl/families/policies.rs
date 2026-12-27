@@ -21,3 +21,15 @@ pub(crate) use shared::*;
 #[path = "policies/site.rs"]
 mod site;
 pub(crate) use site::*;
+
+pub(super) fn owners() -> Owners {
+    let mut owners = Owners::new();
+    artifact::index(&mut owners);
+    aura::index(&mut owners);
+    avatar::index(&mut owners);
+    magic::index(&mut owners);
+    minion::index(&mut owners);
+    shared::index(&mut owners);
+    site::index(&mut owners);
+    owners
+}

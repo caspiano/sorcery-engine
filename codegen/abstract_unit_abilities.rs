@@ -905,8 +905,9 @@ mod tests {
                     "name": "Fixture", "type": "Minion", "text": text, "keywords": {}, "script": {}
                 })).unwrap();
                 let mut terms = Vec::new();
+                let slots = crate::catalog::instructions(&card);
                 let project = |terms: &mut Vec<Term>, clause| {
-                    super::super::project(terms, &card, clause, "Trigger/0", "minion_rule", None)
+                    super::super::project(terms, &card, &slots, clause, "Trigger/0", "minion_rule", None)
                 };
                 assert_eq!(project(&mut terms, other), None);
                 assert!(terms.is_empty());

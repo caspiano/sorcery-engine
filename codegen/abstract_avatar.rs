@@ -7,11 +7,13 @@ use super::*;
 pub(super) fn project(
     t: &mut Vec<Term>,
     c: &Card,
+    slots: &Slots,
+    clause: &str,
     key: &str,
     binding: &str,
     source: Option<&Bound>,
 ) -> Option<bool> {
-    use unit_core::rule;
+    use self::core::rule;
     match binding {
         "avatar_action" => avatar_action(t, rule(c, key, core::AVATAR_ACTION)?),
         "avatar_activation" => avatar_activation(t, rule(c, key, core::AVATAR_ACTIVATION)?),
@@ -73,16 +75,10 @@ pub(super) fn project(
         "plunder_rule" => plunder(t, key, rule(c, key, core::PLUNDER_RULE)?),
         "resurrection" => resurrection(t, rule(c, key, core::RESURRECTION)?),
         "summon_modifier" => summon_modifier(t, key, rule(c, key, core::SUMMON_MODIFIER)?),
-        "ward_benefit" => ward(
-            t,
-            layers::contributions(c).find_map(|(_, rule)| {
-                if let layers::Rule::Ward(benefit) = rule {
-                    Some(benefit)
-                } else {
-                    None
-                }
-            })?,
-        ),
+        "ward_benefit" => {
+            let layers::Rule::Ward(benefit) = layers::for_clause(slots, clause)? else { return None };
+            ward(t, benefit)
+        }
         "trap_rule" => trap(t, rule(c, key, core::TRAP_RULE)?),
         "burst" => burst(t, key, rule(c, key, core::BURST)?),
         _ => return None,

@@ -5,20 +5,15 @@ use crate::catalog::{REVEAL_PHASES, reveal_top};
 pub(super) fn project(
     t: &mut Vec<Term>,
     c: &Card,
+    slots: &Slots,
     clause: &str,
     key: &str,
     binding: &str,
 ) -> Option<bool> {
-    macro_rules! policy {
-        ($defs:ident) => {{
-            let (_, _, occurrences, op) = core::bind(c, core::$defs)?;
-            occurrences.contains(&(key, clause)).then_some(*op)?
-        }};
-    }
     match binding {
         "draw_effect" => {
             t.push(listen(Each, E::Draw));
-            match policy!(DRAW_EFFECT) {
+            match *core::occurrence(c, key, clause, core::DRAW_EFFECT)? {
                 DrawEffect::TapStrongest { untapped_only } => {
                     if untapped_only {
                         t.push(read(Selected, R::Tapped, Absent));
@@ -42,7 +37,7 @@ pub(super) fn project(
                 ]),
             }
         }
-        "opening_hand" => match policy!(OPENING_HAND) {
+        "opening_hand" => match *core::occurrence(c, key, clause, core::OPENING_HAND)? {
             OpeningRule::Hand {
                 sites,
                 spells,
@@ -114,7 +109,7 @@ pub(super) fn project(
             }
         }
         "archive_cycle" => {
-            match policy!(ARCHIVE_CYCLE) {
+            match *core::occurrence(c, key, clause, core::ARCHIVE_CYCLE)? {
                 ArchiveCycle::CaptureOnEntryRestoreOnDeath { banish_source } => {
                     if key.starts_with("Genesis/") {
                         for resource in [
@@ -188,7 +183,7 @@ pub(super) fn project(
                 }
             }
         }
-        "top_access" => match policy!(TOP_ACCESS) {
+        "top_access" => match *core::occurrence(c, key, clause, core::TOP_ACCESS)? {
             TopAccess::ReadOwnMagic { include_start } => {
                 t.extend([
                     read(Controller, R::Spellbook, Observe).at(Scope::Top),
@@ -220,9 +215,7 @@ pub(super) fn project(
             ]),
         },
         "deck_look_rule" => {
-            let &(_, _, rule) = d::DECK_LOOK_RULES
-                .iter()
-                .find(|&&(kind, text, _)| c.kind == kind && c.text == text && clause == text)?;
+            let rule = slots.printed.deck_look.filter(|r| r.text == clause)?.op;
             let (deck, scope, count, destination) = match rule {
                 d::DeckLookSpec::OrderTopSpells => (
                     R::Spellbook,
@@ -257,7 +250,7 @@ pub(super) fn project(
                     .when(destination),
             ]);
         }
-        "reveal_genesis" => match policy!(REVEAL_GENESIS) {
+        "reveal_genesis" => match *core::occurrence(c, key, clause, core::REVEAL_GENESIS)? {
             RevealGenesis::HideCarriableUnderSite { diagonal } => {
                 let scope = if diagonal {
                     Scope::Nearby
@@ -295,7 +288,7 @@ pub(super) fn project(
                 }
             }
         },
-        "summon_when_seen" => match policy!(SUMMON_WHEN_SEEN) {
+        "summon_when_seen" => match *core::occurrence(c, key, clause, core::SUMMON_WHEN_SEEN)? {
             SightTrigger::OpponentSees { hand, book } => {
                 t.extend([
                     listen(Source, E::Reveal).when("seen by opponent"),
@@ -316,17 +309,15 @@ pub(super) fn project(
             }
         },
         "start_turn_policy" => {
-            let policy = d::turn_binding(d::START_TURN_POLICY_RULES, c, clause)?;
+            let policy = slots.printed.start_turn.filter(|r| r.text == clause)?.op;
             start(t, policy);
         }
         "end_turn_policy" => {
-            let policy = d::turn_binding(d::END_TURN_POLICY_RULES, c, clause)?;
+            let policy = slots.printed.end_turn.filter(|r| r.text == clause)?.op;
             end(t, policy);
         }
         "search_rule" => {
-            let &(_, _, rule) = d::SEARCH_RULES
-                .iter()
-                .find(|&&(kind, text, _)| c.kind == kind && c.clause(text) && clause == text)?;
+            let rule = slots.printed.search.filter(|r| r.text == clause)?.op;
             search(t, rule);
         }
         _ => return None,
@@ -529,6 +520,17 @@ mod binding_tests {
     }
 
     #[test]
+    #[should_panic(expected = "duplicate turn policy on Repeated")]
+    fn repeated_turn_line_cannot_silently_drop_a_trigger() {
+        let &(kind, text, _) = &d::START_TURN_POLICY_RULES[0];
+        let card: Card = serde_json::from_value(serde_json::json!({
+            "name": "Repeated", "type": kind, "text": format!("{0}\n\n{0}", text.line),
+            "keywords": {}, "script": {},
+        })).unwrap();
+        text.on(&card);
+    }
+
+    #[test]
     fn exact_turn_occurrences_reject_prefixes_and_ambiguous_rules() {
         for &(kind, text, rule) in d::START_TURN_POLICY_RULES {
             let mut card:Card=serde_json::from_value(serde_json::json!({"name":"renamed","type":kind,"text":text.line,"keywords":{},"script":{}})).unwrap();
@@ -537,7 +539,8 @@ mod binding_tests {
                 project(
                     &mut terms,
                     &card,
-                    text.clause,
+                    &crate::catalog::instructions(&card),
+                    text.clause(kind),
                     "StartOfTurn/0",
                     "start_turn_policy"
                 ),
@@ -549,12 +552,12 @@ mod binding_tests {
             assert_eq!(terms, expected);
             let duplicate = [(kind, text, rule); 2];
             assert!(
-                std::panic::catch_unwind(|| d::turn_binding(&duplicate, &card, text.clause))
+                std::panic::catch_unwind(|| crate::catalog::PrintedRule::turn(&card, &duplicate))
                     .is_err()
             );
             card.text.insert_str(0, "different condition ");
             assert_eq!(
-                d::turn_binding(d::START_TURN_POLICY_RULES, &card, text.clause),
+                crate::catalog::instructions(&card).printed.start_turn.map(|r| r.op),
                 None
             );
         }

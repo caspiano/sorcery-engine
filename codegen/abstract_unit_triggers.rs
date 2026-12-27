@@ -1,10 +1,13 @@
 use super::*;
 
-pub(super) fn project(t: &mut Vec<Term>, c: &Card, binding: &str) -> Option<bool> {
+pub(super) fn project(t: &mut Vec<Term>, slots: &Slots, binding: &str, source: Option<&Bound>) -> Option<bool> {
     match binding {
-        "entry_copy_rule" => entry_copy(t, bound(c, d::ENTRY_COPY_RULES)?.2),
+        "entry_copy_rule" => {
+            let Bound::Copy(rule) = source? else { return None };
+            entry_copy(t, *rule)
+        }
         "death_life_rule" => {
-            let rule = bound(c, d::DEATH_LIFE_RULES)?.2;
+            let rule = slots.printed.death_life?.op;
             let (role, change) = if rule.heal_controller {
                 (Controller, i32::from(rule.amount))
             } else {
@@ -19,7 +22,7 @@ pub(super) fn project(t: &mut Vec<Term>, c: &Card, binding: &str) -> Option<bool
                 write(role, R::Life, Add).n(change).at(Scope::Nearby),
             ]);
         }
-        "unit_transport" => transport(t, bound(c, d::UNIT_TRANSPORTS)?.2),
+        "unit_transport" => transport(t, slots.printed.unit_transport?.op),
         _ => return None,
     }
     Some(true)

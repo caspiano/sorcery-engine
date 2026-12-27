@@ -1,5 +1,5 @@
-use super::Card;
 use super::prevention_ops::{PrintedPrevention, PrintedPrevention::*, UnitDamageFilter::*};
+use super::{Card, Slots};
 
 #[derive(Debug, Copy, Clone)]
 pub(super) enum Policy {
@@ -37,34 +37,21 @@ impl Policy {
     }
 }
 
-use crate::dsl::{cards,printed::{avatar,artifact,minion}};
-const PRINTED: &[(&str, &str, Policy)] = &[
-    cards::AskelonPhoenix!(prevent),
-    cards::DrumsOfDoom!(prevent),
-    cards::Excalibur!(prevent),
-    cards::FourberieKnot!(prevent),
-    cards::GoswhitHelmet!(prevent),
-    cards::IgnisRex!(prevent),
-    cards::Ironclad!(prevent),
-    cards::LavaSalamander!(prevent),
-    cards::PlateOfTheWhale!(prevent),
-    cards::RimlandNomads!(prevent),
-    cards::Shellycoat!(prevent),
-    cards::ShieldMaidens!(prevent),
-    cards::SirGalahad!(prevent),
-    cards::SirPriamus!(prevent),
-    cards::SirianTemplar!(prevent),
-    cards::SlingPixies!(prevent),
-    cards::TheFaerieQueene!(prevent),
-    cards::TragedyWorrywart!(prevent),
-    cards::TuftedTurtles!(prevent),
-    cards::YourkeCrossbowmen!(prevent),
-];
+use crate::dsl::cards;
+cards::register! {
+    PRINTED: (&str, &str, Policy) => prevent;
+}
 
-pub(super) fn bind(kind: &str, text: &str) -> Option<Policy> {
+pub(super) fn bind(kind: &str, name: &str, text: &str) -> Option<Policy> {
     let text = text.trim_end_matches('.');
-    if let Some((_,_,policy)) = PRINTED.iter().find(|(ty,line,_)| *ty==kind && line.trim_end_matches('.')==text) {
-        return Some(*policy);
+    if let Some(policy) = crate::dsl::printed::unique_match(
+        kind,
+        text,
+        PRINTED.iter().filter_map(|&(ty, line, policy)| {
+            (ty == kind && line.trim_end_matches('.') == text).then_some((line, policy))
+        }),
+    ) {
+        return Some(policy);
     }
     // Parameterised variants can also be composed in alternate catalogues.
     let number = |prefix: &str, suffix: &str| {
@@ -96,11 +83,20 @@ pub(super) fn bind(kind: &str, text: &str) -> Option<Policy> {
         }
         ("Minion", "Nearby allies are immune to Lethal") => ProtectAlliesFromLethal,
         ("Minion" | "Avatar", _) => {
-            if let Some(n) = number(
-                "If Askelon Phoenix would take fire damage, it gains +",
-                " power this turn instead",
-            ) {
-                return Some(FireToTurnPower(n.try_into().ok()?));
+            // Accept a self-reference or the subject of a copied, reviewed
+            // instruction. A sentence about a third party is a different rule.
+            const FIRE: &str = " would take fire damage, it gains +";
+            if let Some((subject, rest)) = text.strip_prefix("If ").and_then(|s| s.split_once(FIRE)) {
+                let reviewed = PRINTED.iter().any(|&(_, line, rule)| {
+                    matches!(rule, FireToTurnPower(_))
+                        && line.strip_prefix("If ").and_then(|s| s.split_once(FIRE))
+                            .is_some_and(|(source, _)| source == subject)
+                });
+                if subject.is_empty() || !(subject == name || reviewed) {
+                    return None;
+                }
+                let power = rest.strip_suffix(" power this turn instead")?.parse::<i8>().ok()?;
+                return (power > 0).then_some(FireToTurnPower(power));
             }
             Unit(match text {
                 "Takes no damage from Deserts" => ImmuneToDeserts,
@@ -143,30 +139,42 @@ pub(super) fn bind(kind: &str, text: &str) -> Option<Policy> {
     })
 }
 
-pub(super) fn projection(kind: &str, text: &str) -> Option<(String, &'static str)> {
-    let policy = bind(kind, text)?;
-    Some((format!("{policy:?}"), policy.method()))
+impl Slots {
+    pub(super) fn prevention_for(&self, method: &str) -> Option<Policy> {
+        self.damage_policies
+            .iter()
+            .find(|(_, p)| p.method() == method)
+            .map(|(_, p)| *p)
+    }
+
+    pub(super) fn bind_prevention(&mut self, c: &Card) {
+        for sentence in c.text.lines().flat_map(|line| line.split(". ")) {
+            let mut text = sentence.trim_end_matches('.');
+            let policy = bind(&c.kind, &c.name, text).or_else(|| {
+                text = text.rsplit_once(", ")?.1;
+                bind(&c.kind, &c.name, text)
+            });
+            if let Some(policy) = policy {
+                let method = policy.method();
+                assert!(
+                    self.prevention_for(method).is_none(),
+                    "ambiguous {method} on {}",
+                    c.name
+                );
+                self.damage_policies.push((text.into(), policy));
+            }
+        }
+    }
 }
 
-pub(super) fn policies(c: &Card) -> impl Iterator<Item = Policy> + '_ {
-    c.text
-        .lines()
-        .flat_map(|line| line.split(". "))
-        .filter_map(move |line| {
-            bind(&c.kind, line).or_else(|| bind(&c.kind, line.rsplit_once(", ")?.1))
-        })
-}
-pub fn damage_prevention(cards: &[Card]) -> String {
+pub fn damage_prevention(cards: &[Card], slots: &[Slots]) -> String {
+    assert_eq!(cards.len(), slots.len());
     use std::fmt::Write;
     let mut out = String::from(
         "// @generated by sorcery-codegen — do not edit manually.\nuse crate::cards::CardId;\n",
     );
     out.push_str(include_str!("prevention_ops.rs"));
     out.push_str("use UnitDamageFilter::*;\n");
-    let rules: Vec<_> = cards
-        .iter()
-        .map(|c| policies(c).collect::<Vec<_>>())
-        .collect();
     for (example, ty) in [
         (FirstAbove(1), "Option<i16>"),
         (Unit(Reduce(1)), "Option<PrintedPrevention>"),
@@ -183,14 +191,8 @@ pub fn damage_prevention(cards: &[Card]) -> String {
             "\npub(super) fn {method}(card: CardId) -> {ty} {{\n    match card.0 {{"
         )
         .unwrap();
-        for (id, entries) in rules.iter().enumerate() {
-            let mut hits = entries.iter().filter(|rule| rule.method() == method);
-            if let Some(rule) = hits.next() {
-                assert!(
-                    hits.next().is_none(),
-                    "ambiguous {method} on {}",
-                    cards[id].name
-                );
+        for (id, slot) in slots.iter().enumerate() {
+            if let Some(rule) = slot.prevention_for(method) {
                 writeln!(
                     out,
                     "        {id} => {}, // {}",
@@ -229,23 +231,20 @@ fn thresholds_and_amounts_are_not_fixed_to_the_original_printing() {
             "Some(6)",
         ),
     ] {
-        assert_eq!(bind(kind, text).unwrap().expression(), expected);
-        assert!(bind("Magic", text).is_none());
+        assert_eq!(bind(kind, "Synthetic", text).unwrap().expression(), expected);
+        assert!(bind("Magic", "Synthetic", text).is_none());
     }
 }
 
-pub(super) fn reduction(c: &Card, method: &str) -> Option<(bool, Option<i16>, String)> {
-    let p = policies(c).find(|p| p.method() == method)?;
-    let (near, n) = match p {
-        Unit(Reduce(n)) => (false, Some(n)),
-        Unit(ReduceNearbyAllied(n)) => (true, Some(n)),
-        Unit(NearbyImmuneToMagic | NearbyAlliesImmuneToUnits { .. }) => (true, None),
-        Unit(_)
-        | ReturnToPreventStrike
-        | FirstAbove(_)
-        | BearerAllElements
-        | BearerAgainstPower(_) => (false, None),
-        _ => return None,
-    };
-    Some((near, n, format!("{p:?}")))
+#[test]
+fn fire_replacement_accepts_self_and_copied_subjects_only() {
+    let line = "If New Bird would take fire damage, it gains +2 power this turn instead.";
+    assert!(matches!(bind("Minion", "New Bird", line), Some(FireToTurnPower(2))));
+    assert!(bind("Minion", "Other", line).is_none());
+    assert!(bind("Magic", "New Bird", line).is_none());
+    let copy = line.replace("New Bird", "Askelon Phoenix");
+    assert!(matches!(bind("Minion", "Other", &copy), Some(FireToTurnPower(2))));
+    for power in ["0", "-1", "128"] {
+        assert!(bind("Minion", "New Bird", &line.replace('2', power)).is_none());
+    }
 }

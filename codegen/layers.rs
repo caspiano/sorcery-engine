@@ -1,6 +1,6 @@
 //! Compile continuous contributions once. Each query receives just its own
 //! typed column, so evaluation never walks an unrelated rule list.
-use super::Card;
+use super::{Card, Slots};
 use std::{collections::HashMap, fmt::Write};
 #[path = "layer_ops.rs"]
 #[allow(dead_code)]
@@ -77,7 +77,7 @@ pub(super) fn contributions(card: &Card) -> impl Iterator<Item = (&'static str, 
     })
 }
 
-pub(super) fn projection(card: &Card, clause: &str) -> Option<(String, &'static str)> {
+pub(super) fn for_clause(slots: &Slots, clause: &str) -> Option<Rule> {
     // Review ledger fields containing quotes are TSV-escaped.
     let decoded;
     let clause = if let Some(inner) = clause.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
@@ -86,13 +86,18 @@ pub(super) fn projection(card: &Card, clause: &str) -> Option<(String, &'static 
     } else {
         clause
     };
-    let (_, rule) = contributions(card).find(|(text, _)| {
+    let (_, rule) = slots.layers.iter().copied().find(|(text, _)| {
         *text == clause
             || text
                 .strip_prefix(clause)
                 .is_some_and(|s| s.starts_with(", "))
             || text.strip_suffix(clause).is_some_and(|s| s.ends_with(", "))
     })?;
+    Some(rule)
+}
+
+pub(super) fn projection(slots: &Slots, clause: &str) -> Option<(String, &'static str)> {
+    let rule = for_clause(slots, clause)?;
     Some((
         format!("{rule:?}"),
         match rule {
@@ -112,14 +117,14 @@ pub(super) fn projection(card: &Card, clause: &str) -> Option<(String, &'static 
     ))
 }
 
-pub(super) fn emit(out: &mut String, cards: &[Card], index: &HashMap<&str, usize>) {
+pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[Slots], index: &HashMap<&str, usize>) {
     out.push_str("\npub(crate) mod layer_ops {\n");
     out.push_str(include_str!("layer_ops.rs"));
     out.push_str("}\nuse layer_ops::*;\n");
-    let rows: Vec<_> = cards
+    let rows: Vec<_> = slots
         .iter()
         .enumerate()
-        .flat_map(|(id, c)| contributions(c).map(move |(_, r)| (id, r)))
+        .flat_map(|(id, slot)| slot.layers.iter().map(move |&(_, r)| (id, r)))
         .collect();
     macro_rules! column {
         ($name:ident, $ty:literal, $fallback:literal, $($pat:pat => $expr:expr),+) => {{
@@ -201,9 +206,9 @@ fn continuous_rules_follow_the_instruction_across_printings() {
         let expected = format!("{rule:?}");
         for name in ["First printing", "Other printing"] {
             card.name = name.into();
-            assert_eq!(projection(&card, text).unwrap().0, expected, "{text}");
+            assert_eq!(projection(&super::instructions(&card), text).unwrap().0, expected, "{text}");
         }
         card.kind.clear();
-        assert!(projection(&card, text).is_none());
+        assert!(projection(&super::instructions(&card), text).is_none());
     }
 }

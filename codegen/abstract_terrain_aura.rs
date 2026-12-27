@@ -1,35 +1,28 @@
 use super::*;
 use crate::catalog::{
-    REACTIVATE_DESERT_GENESIS_TEXT, SEASONAL_RIVER_CLAUSE, aura_duration,
-    temp_genesis_affinity_rule,
+    REACTIVATE_DESERT_GENESIS_TEXT, SEASONAL_RIVER_CLAUSE,
 };
 
 pub(super) fn project(
     t: &mut Vec<Term>,
     c: &Card,
+    slots: &Slots,
     clause: &str,
     key: &str,
     binding: &str,
 ) -> Option<bool> {
     match binding {
         "aura_behavior" => {
-            if let Some(&(_, _, policy)) = d::AURA_BEHAVIORS
-                .iter()
-                .find(|&&(kind, text, _)| c.kind == kind && crate::catalog::aura_matches(c, text))
-            {
-                behavior(t, policy, key);
-            } else if key == "StartOfTurn/0"
-                && d::PRINTED_RULES.iter().any(|&(method, kind, text)| {
-                    method == "erupts_at_turn_start" && c.kind == kind && c.text == text
-                })
-            {
-                eruption(t, [5, 3, 1]);
+            if let Some(rule) = slots.printed.aura {
+                behavior(t, rule.op, key);
+            } else if let Some(damage) = slots.printed.eruption(c, key, clause) {
+                eruption(t, damage);
             } else {
                 return None;
             }
         }
         "aura_duration" => {
-            let turns = aura_duration(c)?;
+            let turns = slots.aura_duration?;
             t.extend([
                 listen(Controller, E::End).when("only this aura controller's turns"),
                 write(Source, R::Expiry, Add)
@@ -45,14 +38,12 @@ pub(super) fn project(
             ]);
         }
         "start_destroy_aura" => {
-            let &(_, _, policy) = d::START_DESTROY_AURAS
-                .iter()
-                .find(|&&(kind, text, _)| c.kind == kind && c.text == text)?;
+            use crate::dsl::printed::StartDestroyAura::*;
+            let policy = slots.printed.start_destroy?.op;
             let (victims, artifacts, flood) = match policy {
-                "SurfaceMinionsAndSites" => (Some("surface minions"), false, false),
-                "AllAndArtifacts" => (Some("minions sharing the aura's surface or void locations"), true, false),
-                "DestroyFloodSubmerge" => (None, false, true),
-                _ => return None,
+                SurfaceMinionsAndSites => (Some("surface minions"), false, false),
+                AllAndArtifacts => (Some("minions sharing the aura's surface or void locations"), true, false),
+                DestroyFloodSubmerge => (None, false, true),
             };
             if let Some(victims) = victims {
                 t.extend([
@@ -92,14 +83,13 @@ pub(super) fn project(
             dispel(t, "after resolving destruction", Branch::Always);
         }
         "water_aura_rule" => {
-            let &(_, _, policy) = d::WATER_AURA_RULES
-                .iter()
-                .find(|&&(kind, text, _)| c.kind == kind && c.text == text)?;
+            use crate::dsl::printed::WaterAuraRule::*;
+            let policy = slots.printed.water_aura?.op;
             match policy {
-                "AtlanteanFate" if key.starts_with("Genesis/") => {
+                AtlanteanFate if key.starts_with("Genesis/") => {
                     submerge(t, "surface minions and artifacts at affected water sites");
                 }
-                "AtlanteanFate" => t.extend([
+                AtlanteanFate => t.extend([
                     continuous(write(Location, R::Water, Set), Layer::Ability)
                         .at(Scope::Here)
                         .when("affected non-Ordinary sites"),
@@ -110,12 +100,12 @@ pub(super) fn project(
                         .at(Scope::Here)
                         .when("other abilities of affected non-Ordinary sites"),
                 ]),
-                "Flood" => t.push(
+                Flood => t.push(
                     continuous(write(Location, R::Water, Set), Layer::Ability)
                         .at(Scope::Here)
                         .when("affected sites"),
                 ),
-                "Drought" => t.extend([
+                Drought => t.extend([
                     continuous(write(Location, R::Water, Clear), Layer::Ability)
                         .at(Scope::Here)
                         .when("affected sites"),
@@ -123,25 +113,21 @@ pub(super) fn project(
                         .at(Scope::Here)
                         .when("water contribution from affected sites"),
                 ]),
-                _ => return None,
             }
         }
         "aura_field_rule" | "aura_summon_rule" => {
-            let rules = if binding == "aura_field_rule" {
-                d::AURA_FIELD_RULES
+            use crate::dsl::printed::AuraFieldRule::*;
+            let policy = if binding == "aura_field_rule" {
+                slots.printed.aura_field?.op
             } else {
-                d::AURA_SUMMON_RULES
+                slots.printed.aura_summon?.op
             };
-            let &(_, _, policy) = rules.iter().find(|&&(kind, text, _)| {
-                c.kind == kind && (c.text == text || c.text.lines().any(|line| line == text))
-            })?;
             let filter = match policy {
-                "AlliedEarthBuff" => "Earth minions",
-                "AlliedFireBuff" => "Fire minions",
-                "AlliedEvilBuff" => "Evil minions",
-                "SummonAnyMinion" => "minions",
-                "MidsummerFaerieMortal" => "Mortals and Faeries",
-                _ => return None,
+                AlliedEarthBuff => "Earth minions",
+                AlliedFireBuff => "Fire minions",
+                AlliedEvilBuff => "Evil minions",
+                SummonAnyMinion => "minions",
+                MidsummerFaerieMortal => "Mortals and Faeries",
             };
             if binding == "aura_summon_rule" {
                 t.push(
@@ -150,7 +136,7 @@ pub(super) fn project(
                         .when("controller may summon to affected sites")
                         .when(filter),
                 );
-            } else if policy == "MidsummerFaerieMortal" {
+            } else if policy == MidsummerFaerieMortal {
                 if key.starts_with("Static/") {
                     t.extend([
                         continuous(write(Each, R::Disabled, Set), Layer::Ability)
@@ -181,23 +167,21 @@ pub(super) fn project(
             }
         }
         "single_site_placement" => {
-            let &(_, _, policy) = d::SINGLE_SITE_PLACEMENTS
-                .iter()
-                .find(|&&(kind, text, _)| c.kind == kind && c.text == text)?;
+            use crate::dsl::printed::SingleSitePlacement::*;
+            let policy = slots.printed.site_placement?.op;
             let qualifier = match policy {
-                "EliteOrUniqueSite" => "Elite or Unique site",
-                "OrdinaryOrExceptionalSite" => "Ordinary or Exceptional site",
-                "EmptyVoid" => "empty void square",
-                "NearbySite" => "nearby site",
-                "AnySite" => "site",
-                _ => return None,
+                EliteOrUniqueSite => "Elite or Unique site",
+                OrdinaryOrExceptionalSite => "Ordinary or Exceptional site",
+                EmptyVoid => "empty void square",
+                NearbySite => "nearby site",
+                AnySite => "site",
             };
             t.extend([
                 choice(Controller).when(qualifier),
                 read(
                     Location,
                     R::Site,
-                    if policy == "EmptyVoid" {
+                    if policy == EmptyVoid {
                         Absent
                     } else {
                         Present
@@ -211,10 +195,7 @@ pub(super) fn project(
         }
         "terrain_power" => {
             use layers::ops::TerrainPower::*;
-            let rule = layers::contributions(c).find_map(|(printed, rule)| match rule {
-                layers::Rule::Terrain(rule) if printed == clause => Some(rule),
-                _ => None,
-            })?;
+            let layers::Rule::Terrain(rule) = layers::for_clause(slots, clause)? else { return None };
             let (resource, scope, selector) = match rule {
                 VoidInRow => (R::Region, Scope::Horizontal, "void in unit's row"),
                 BodyOfWater => (R::Water, Scope::Region, "sites in connected body of water"),
@@ -256,7 +237,7 @@ pub(super) fn project(
             ]);
         }
         "temporary_genesis_affinity" if c.text == clause => {
-            let value = temp_genesis_affinity_rule(c)?;
+            let value = slots.temporary_affinity?;
             for (element,n) in crate::catalog::ELEMENTS.into_iter().zip(value) {
                 if n > 0 {
                     t.push(

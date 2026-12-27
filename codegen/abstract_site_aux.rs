@@ -2,29 +2,22 @@ use super::*;
 
 pub(super) fn project(
     t: &mut Vec<Term>,
-    c: &Card,
+    slots: &Slots,
     clause: &str,
     key: &str,
     binding: &str,
 ) -> Option<bool> {
     match binding {
         "site_aura_end_trigger" => {
-            let &(_, _, timing, effect) = d::SITE_AURA_END_TRIGGERS
-                .iter()
-                .find(|&&(kind, printed, _, _)| kind == c.kind && c.text == printed)?;
+            let (timing, effect) = slots.site_aura_end?.op;
             aura_end(t, timing, effect);
         }
         "site_activation" => {
-            let &(_, _, op) = d::SITE_ACTIVATION_RULES
-                .iter()
-                .find(|&&(kind, printed, _)| {
-                    kind == c.kind && c.text == printed && clause == printed
-                })?;
-            activation(t, op);
+            activation(t, slots.printed.site_activation.filter(|r| r.text == clause)?.op);
         }
-        "site_placement" => placement(t, d::site_placement(c)?),
+        "site_placement" => placement(t, slots.printed.placement?.op),
         "wall_rule" => {
-            let policy = d::wall_rule(c)?;
+            let policy = slots.printed.wall?.op;
             if key.starts_with("Cast/") {
                 t.extend([
                     read(Location, R::Site, Present).when("non-Rubble site controlled by caster"),

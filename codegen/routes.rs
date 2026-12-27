@@ -2,16 +2,17 @@
 //! the rule lookups. An announcement target is independent of a later choice.
 use crate::{Card, declarations::*};
 
-pub(crate) fn immediate(c: &Card) -> Option<(Target, ImmediateMagicRuleSpec)> {
+pub(crate) fn immediate(c: &Card) -> Option<usize> {
     if c.kind != "Magic" {
         return None;
     }
     let mut matches = IMMEDIATE_MAGIC_RULES
         .iter()
-        .filter(|(text, _, _)| c.text == *text);
-    let &(_, target, rule) = matches.next()?;
+        .enumerate()
+        .filter(|(_, (text, _, _))| c.text == *text);
+    let (index, _) = matches.next()?;
     assert!(matches.next().is_none(), "ambiguous Magic on {}", c.name);
-    Some((target, rule))
+    Some(index)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,11 +35,19 @@ impl CastRoute {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn cast(c: &Card) -> Option<CastRoute> {
+    cast_route(c, immediate(c))
+}
+
+pub(crate) fn cast_route(c: &Card, immediate: Option<usize>) -> Option<CastRoute> {
     if c.kind != "Magic" {
         return None;
     }
-    let mut route = immediate(c).map(|(target, rule)| CastRoute::Immediate(target, rule));
+    let mut route = immediate.map(|id| {
+        let (_, target, rule) = IMMEDIATE_MAGIC_RULES[id];
+        CastRoute::Immediate(target, rule)
+    });
     for &(kind, line, op) in UNIT_PROJECTILE_RULES {
         if kind == c.kind
             && c.text.lines().any(|s| s == line)
@@ -62,22 +71,19 @@ pub(crate) fn shared_genesis(c: &Card) -> bool {
     })
 }
 
+#[cfg(test)]
 pub(crate) fn genesis(c: &Card) -> Option<&'static str> {
+    genesis_route(c, &crate::catalog::instructions(c))
+}
+
+pub(crate) fn genesis_route(c: &Card, slots: &crate::catalog::Slots) -> Option<&'static str> {
     use GenesisZoneRuleSpec::*;
-    let matches = |kind: &str, text: &str| {
-        c.kind == kind && (c.text == text || c.text.lines().any(|s| s == text))
-    };
-    let mut routes = UNIT_GENESIS_RULES
-        .iter()
-        .filter(|(kind, text, _)| matches(kind, text))
+    let mut routes = slots.printed.unit_genesis.into_iter()
         .map(|_| "summon::unit_genesis::run")
         .chain(shared_genesis(c).then_some("hooks::minions::deathrite::genesis"))
         .chain(
-            GENESIS_ZONE_RULES
-                .iter()
-                .filter(|(kind, text, _)| matches(kind, text))
-                .filter_map(|(_, _, op)| {
-                    Some(match op {
+            slots.printed.genesis_zone.into_iter().filter_map(|rule| {
+                    Some(match rule.op {
                         TapPlayTopSiteMoveLoseAbility => return None,
                         GenesisMaySacrificeOtherDraw { .. } => {
                             "catalog::genesis_zones::cauldron_crones"
@@ -146,7 +152,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "duplicate Genesis")]
+    #[should_panic(expected = "conflicting rules")]
     fn conflicting_genesis_never_silently_selects_the_first_route() {
         let mut entries = UNIT_GENESIS_RULES.iter().filter(|r| r.0 == "Minion");
         let a = entries.next().unwrap().1;

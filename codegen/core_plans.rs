@@ -41,41 +41,115 @@ pub(super) mod ops {
 pub(crate) use ops::Grid;
 use ops::*;
 
-// Full printed identity binds execution. Explicit occurrences scope the review
-// to the clauses implemented by this policy, including split paragraphs.
+// Execution matches the entire printing. Only review resolves occurrence
+// keys, either from a single complete instruction or an explicit list.
 pub(super) type Definition<T> = (
     &'static str,
     &'static str,
-    &'static [(&'static str, &'static str)],
+    crate::dsl::printed::Evidence,
     T,
 );
-pub(super) fn bind<'a, T>(c: &Card, defs: &'a [Definition<T>]) -> Option<&'a Definition<T>> {
-    let mut candidates = defs
-        .iter()
-        .filter(|(kind, text, ..)| c.kind == *kind && c.text == *text);
-    let binding = candidates.next()?;
-    assert!(
-        candidates.next().is_none(),
-        "conflicting rules for {}",
-        c.name
-    );
-    Some(binding)
+// Keep declaration order for generated tables. Each family indexes the same
+// typed rows once for runtime, occurrence review and semantic projection.
+pub(crate) struct Scoped<'a, T> {
+    pub(super) rows: &'a [Definition<T>],
+    method: &'static str,
+    ty: &'static str,
+    index: std::sync::OnceLock<std::collections::HashMap<(&'static str, &'static str), usize>>,
 }
+
+impl<'a, T> Scoped<'a, T> {
+    pub(super) const fn new(rows: &'a [Definition<T>], method: &'static str, ty: &'static str) -> Self {
+        Self { rows, method, ty, index: std::sync::OnceLock::new() }
+    }
+
+    #[cfg(test)]
+    fn with_rows<'b>(&self, rows: &'b [Definition<T>]) -> Scoped<'b, T> {
+        Scoped::new(rows, self.method, self.ty)
+    }
+
+    fn emit(&self, out: &mut String, cards: &[Card]) where T: std::fmt::Debug {
+        super::emit_bound_policy(out, cards, self.method, self.ty,
+            cards.iter().map(|card| bind(card, self).map(|(_, _, _, op)| op)));
+        out.push('\n');
+    }
+}
+
+pub(super) fn bind<'a, T>(c: &Card, defs: &Scoped<'a, T>) -> Option<&'a Definition<T>> {
+    let index = defs.index.get_or_init(|| {
+        let mut index = std::collections::HashMap::with_capacity(defs.rows.len());
+        for (i, &(kind, text, ..)) in defs.rows.iter().enumerate() {
+            if let Some(previous) = index.insert((kind, text), i) {
+                panic!("conflicting rules for {kind} {text:?} on {:?} at rows {previous} and {i}",
+                    crate::dsl::printed::owners(kind, text));
+            }
+        }
+        index
+    });
+    index.get(&(c.kind.as_str(), c.text.as_str())).map(|&i| &defs.rows[i])
+}
+
+pub(super) fn rule<T: Copy>(c: &Card, key: &str, defs: &Scoped<'_, T>) -> Option<T> {
+    let (_, _, keys, op) = bind(c, defs)?;
+    keys.contains(key).then_some(*op)
+}
+
+pub(super) fn occurrence<'a, T>(
+    c: &Card,
+    key: &str,
+    line: &str,
+    defs: &Scoped<'a, T>,
+) -> Option<&'a T> {
+    let (_, _, keys, op) = bind(c, defs)?;
+    crate::dsl::printed::matches_clause(c, keys, key, line).then_some(op)
+}
+
 pub(super) fn review<T: std::fmt::Debug>(
     c: &Card,
     key: &str,
     line: &str,
-    defs: &[Definition<T>],
+    defs: &Scoped<'_, T>,
 ) -> Option<String> {
-    let (_, _, keys, op) = bind(c, defs)?;
-    let decoded;
-    let line = if let Some(quoted) = line.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
-        decoded = quoted.replace("\"\"", "\"");
-        decoded.as_str()
-    } else {
-        line
+    occurrence(c, key, line, defs).map(|op| format!("{op:?}"))
+}
+
+// Each registered table supplies both its native method and the operation
+// used to review an occurrence. Index these once instead of probing every
+// policy on every clause or duplicating the table names at both call sites.
+struct Owner {
+    method: &'static str,
+    review: fn(&Card, &str, &str) -> Option<String>,
+}
+type Owners = std::collections::HashMap<(&'static str, &'static str, &'static str), Owner>;
+
+macro_rules! scoped {
+    ($($name:ident: $ty:ty => $tag:ident;)+) => {
+        mod rows {
+            use super::*;
+            crate::dsl::cards::register! {
+                @single;
+                $(pub(super) $name: Definition<$ty> => $tag;)+
+            }
+        }
+        $(pub(crate) const $name: &Scoped<'static, $ty> = {
+            static RULES: Scoped<'static, $ty> = Scoped::new(rows::$name, stringify!($tag), stringify!($ty));
+            &RULES
+        };)+
+        pub(super) fn index(owners: &mut Owners) {
+            $(for &(kind, text, keys, _) in $name.rows {
+                for key in keys.iter() {
+                    let owner = Owner {
+                        method: $name.method,
+                        review: |card, key, line| review(card, key, line, $name),
+                    };
+                    if let Some(previous) = owners.insert((kind, text, key), owner) {
+                        panic!("conflicting {} and {} owners of {:?}#{key}",
+                            previous.method, $name.method, crate::dsl::printed::owners(kind, text));
+                    }
+                }
+            })+
+        }
     };
-    keys.contains(&(key, line)).then(|| format!("{op:?}"))
 }
 #[path = "dsl/families/policies.rs"]
 mod policies;
@@ -88,35 +162,14 @@ pub(crate) fn grid_literal(grid: Grid) -> String {
 pub(super) fn emit(out: &mut String, cards: &[Card]) {
     out.push_str("#[derive(Debug,Clone,Copy,PartialEq,Eq)]\npub struct Grid(pub &'static [(i8, i8, i16)]);\n");
     out.push_str(include_str!("core_ops.rs"));
-    super::emit_policy(out, cards, "spell_sequence", "SpellSequence", |c| {
-        bind(c, SPELL_SEQUENCE).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    SPELL_SEQUENCE.emit(out, cards);
+    CAST_RESPONSE.emit(out, cards);
 
-    super::emit_policy(out, cards, "cast_response", "CastResponse", |c| {
-        bind(c, CAST_RESPONSE).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    AVATAR_ACTION.emit(out, cards);
+    TURN_EVENT.emit(out, cards);
 
-    super::emit_policy(out, cards, "avatar_action", "AvatarAction", |c| {
-        bind(c, AVATAR_ACTION).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "turn_event", "TurnEvent", |c| {
-        bind(c, TURN_EVENT).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "interaction", "Interaction", |c| {
-        bind(c, INTERACTION).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "entry_choice", "EntryChoice", |c| {
-        bind(c, ENTRY_CHOICE).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    INTERACTION.emit(out, cards);
+    ENTRY_CHOICE.emit(out, cards);
 
     // The collection trap names the printed rolling artifact. Reindex its
     // unique printed instruction even in fixtures with renamed definitions.
@@ -129,45 +182,17 @@ pub(super) fn emit(out: &mut String, cards: &[Card]) {
     let (target, _) = targets.next().expect("missing rolling artifact");
     assert!(targets.next().is_none(), "ambiguous rolling artifact");
     out.push_str(&format!("pub(crate) const COLLECTION_BOULDER: crate::cards::CardId = crate::cards::CardId({target});\n"));
-    super::emit_policy(out, cards, "trap_rule", "TrapRule", |c| {
-        bind(c, TRAP_RULE).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    TRAP_RULE.emit(out, cards);
+    RELIC_EVENT.emit(out, cards);
 
-    super::emit_policy(out, cards, "relic_event", "RelicEvent", |c| {
-        bind(c, RELIC_EVENT).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    SITE_EVENT.emit(out, cards);
+    MOVEMENT_TRAP.emit(out, cards);
 
-    super::emit_policy(out, cards, "site_event", "SiteEvent", |c| {
-        bind(c, SITE_EVENT).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    RANDOM_EVENT.emit(out, cards);
+    SPECIAL_ACTION.emit(out, cards);
 
-    super::emit_policy(out, cards, "movement_trap", "MovementTrap", |c| {
-        bind(c, MOVEMENT_TRAP).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "random_event", "RandomEvent", |c| {
-        bind(c, RANDOM_EVENT).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "special_action", "SpecialAction", |c| {
-        bind(c, SPECIAL_ACTION).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "spell_plan", "SpellPlan", |c| {
-        bind(c, SPELL_PLAN).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "area_damage", "AreaDamage", |c| {
-        bind(c, AREA_DAMAGE).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    SPELL_PLAN.emit(out, cards);
+    AREA_DAMAGE.emit(out, cards);
 
     out.push_str(
         "impl crate::cards::CardId { pub(crate) fn burst(self)->Option<Burst> { match self.0 {\n",
@@ -199,85 +224,29 @@ pub(super) fn emit(out: &mut String, cards: &[Card]) {
         }
     }
     out.push_str("_=>false, } } }\n");
-    super::emit_policy(out, cards, "attack_kill", "AttackKill", |c| {
-        bind(c, ATTACK_KILL).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    ATTACK_KILL.emit(out, cards);
+    STRIKE_RIDER.emit(out, cards);
 
-    super::emit_policy(out, cards, "strike_rider", "StrikeRider", |c| {
-        bind(c, STRIKE_RIDER).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    SITE_DEFENCE.emit(out, cards);
+    MORTALITY.emit(out, cards);
 
-    super::emit_policy(out, cards, "site_defence", "SiteDefence", |c| {
-        bind(c, SITE_DEFENCE).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    SUMMON_WHEN_SEEN.emit(out, cards);
+    REVEAL_GENESIS.emit(out, cards);
 
-    super::emit_policy(out, cards, "mortality", "Mortality", |c| {
-        bind(c, MORTALITY).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    ARTIFACT_COPY.emit(out, cards);
+    INHERITANCE.emit(out, cards);
 
-    super::emit_policy(out, cards, "summon_when_seen", "SightTrigger", |c| {
-        bind(c, SUMMON_WHEN_SEEN).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    DOCUMENT_CAST.emit(out, cards);
+    RESURRECTION.emit(out, cards);
 
-    super::emit_policy(out, cards, "reveal_genesis", "RevealGenesis", |c| {
-        bind(c, REVEAL_GENESIS).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    PLUNDER_RULE.emit(out, cards);
+    MAP_BONUS.emit(out, cards);
 
-    super::emit_policy(out, cards, "artifact_copy", "ArtifactCopy", |c| {
-        bind(c, ARTIFACT_COPY).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    MARKED_REWARD.emit(out, cards);
+    ANIMATION_RULE.emit(out, cards);
 
-    super::emit_policy(out, cards, "inheritance", "Inheritance", |c| {
-        bind(c, INHERITANCE).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "document_cast", "DocumentCast", |c| {
-        bind(c, DOCUMENT_CAST).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "resurrection", "Resurrection", |c| {
-        bind(c, RESURRECTION).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "plunder_rule", "PlunderRule", |c| {
-        bind(c, PLUNDER_RULE).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "map_bonus", "MapBonus", |c| {
-        bind(c, MAP_BONUS).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "marked_reward", "MarkedReward", |c| {
-        bind(c, MARKED_REWARD).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "animation_rule", "AnimationRule", |c| {
-        bind(c, ANIMATION_RULE).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "archive_cycle", "ArchiveCycle", |c| {
-        bind(c, ARCHIVE_CYCLE).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "change_control", "ChangeControl", |c| {
-        bind(c, CHANGE_CONTROL).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    ARCHIVE_CYCLE.emit(out, cards);
+    CHANGE_CONTROL.emit(out, cards);
 
     // The printed noun covers both minions and sites. Classify once at lowering.
     out.push_str("impl crate::cards::CardId { pub(crate) fn court(self)->bool { match self.0 {\n");
@@ -291,179 +260,60 @@ pub(super) fn emit(out: &mut String, cards: &[Card]) {
         }
     }
     out.push_str("_=>false, } } }\n");
-    super::emit_policy(out, cards, "draw_effect", "DrawEffect", |c| {
-        bind(c, DRAW_EFFECT).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    DRAW_EFFECT.emit(out, cards);
+    COURT_RULE.emit(out, cards);
 
-    super::emit_policy(out, cards, "court_rule", "CourtRule", |c| {
-        bind(c, COURT_RULE).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    RELOCATION.emit(out, cards);
+    ON_UNBURROW.emit(out, cards);
 
-    super::emit_policy(out, cards, "relocation", "RelocationSpell", |c| {
-        bind(c, RELOCATION).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    WATER_PURSUIT.emit(out, cards);
+    TETHER.emit(out, cards);
 
-    super::emit_policy(out, cards, "on_unburrow", "Unburrow", |c| {
-        bind(c, ON_UNBURROW).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    COLLECTION_ENTRY.emit(out, cards);
+    RIFT_ACTION.emit(out, cards);
 
-    super::emit_policy(out, cards, "water_pursuit", "WaterPursuit", |c| {
-        bind(c, WATER_PURSUIT).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    UNIT_RESPONSE.emit(out, cards);
+    END_MOVEMENT.emit(out, cards);
 
-    super::emit_policy(out, cards, "tether", "Tether", |c| {
-        bind(c, TETHER).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    UNIT_ACTION.emit(out, cards);
+    ENCOUNTER_GENESIS.emit(out, cards);
 
-    super::emit_policy(out, cards, "collection_entry", "CollectionEntry", |c| {
-        bind(c, COLLECTION_ENTRY).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    TRAVEL.emit(out, cards);
+    SITE_CONTACT.emit(out, cards);
 
-    super::emit_policy(out, cards, "rift_action", "RiftAction", |c| {
-        bind(c, RIFT_ACTION).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    SITE_EXCHANGE.emit(out, cards);
+    SITE_OVERLAP.emit(out, cards);
 
-    super::emit_policy(out, cards, "unit_response", "UnitResponse", |c| {
-        bind(c, UNIT_RESPONSE).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    BODY_SHAPE.emit(out, cards);
+    SITE_FLIGHT.emit(out, cards);
 
-    super::emit_policy(out, cards, "end_movement", "EndMovement", |c| {
-        bind(c, END_MOVEMENT).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    ENTRY_SPELL.emit(out, cards);
+    AMBUSH.emit(out, cards);
 
-    super::emit_policy(out, cards, "unit_action", "UnitAction", |c| {
-        bind(c, UNIT_ACTION).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    TOP_ACCESS.emit(out, cards);
+    SUMMON_MODIFIER.emit(out, cards);
 
-    super::emit_policy(out, cards, "encounter_genesis", "EncounterGenesis", |c| {
-        bind(c, ENCOUNTER_GENESIS).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    CAST_REACTION.emit(out, cards);
+    AREA_SILENCE.emit(out, cards);
 
-    super::emit_policy(out, cards, "travel", "Travel", |c| {
-        bind(c, TRAVEL).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    EDGE_RULE.emit(out, cards);
+    EQUIPMENT_PERMISSION.emit(out, cards);
 
-    super::emit_policy(out, cards, "site_contact", "SiteContact", |c| {
-        bind(c, SITE_CONTACT).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    ARTIFACT_PULL.emit(out, cards);
+    SITE_UPKEEP.emit(out, cards);
 
-    super::emit_policy(out, cards, "site_exchange", "SiteExchange", |c| {
-        bind(c, SITE_EXCHANGE).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "site_overlap", "SiteOverlap", |c| {
-        bind(c, SITE_OVERLAP).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "body_shape", "BodyShape", |c| {
-        bind(c, BODY_SHAPE).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "site_flight", "SiteFlight", |c| {
-        bind(c, SITE_FLIGHT).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "entry_spell", "EntrySpell", |c| {
-        bind(c, ENTRY_SPELL).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "ambush", "Ambush", |c| {
-        bind(c, AMBUSH).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "top_access", "TopAccess", |c| {
-        bind(c, TOP_ACCESS).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "summon_modifier", "SummonModifier", |c| {
-        bind(c, SUMMON_MODIFIER).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "cast_reaction", "CastReaction", |c| {
-        bind(c, CAST_REACTION).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "area_silence", "AreaSilence", |c| {
-        bind(c, AREA_SILENCE).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "edge_rule", "EdgeRule", |c| {
-        bind(c, EDGE_RULE).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(
-        out,
-        cards,
-        "equipment_permission",
-        "EquipmentPermission",
-        |c| bind(c, EQUIPMENT_PERMISSION).map(|(_, text, _, op)| (*text, *op)),
-    );
-    out.push('\n');
-
-    super::emit_policy(out, cards, "artifact_pull", "ArtifactPull", |c| {
-        bind(c, ARTIFACT_PULL).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "site_upkeep", "SiteUpkeep", |c| {
-        bind(c, SITE_UPKEEP).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "artifact_liability", "Liability", |c| {
-        bind(c, ARTIFACT_LIABILITY).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    ARTIFACT_LIABILITY.emit(out, cards);
 
     out.push_str("use PriceRarity::{Ordinary, Elite, Unique};\n");
-    super::emit_policy(
-        out,
-        cards,
-        "collection_access",
-        "CollectionAccessRule",
-        |c| bind(c, COLLECTION_ACCESS).map(|(_, text, _, op)| (*text, *op)),
-    );
-    out.push('\n');
+    COLLECTION_ACCESS.emit(out, cards);
+    DIGGING_GRANT.emit(out, cards);
 
-    super::emit_policy(out, cards, "digging_grant", "DiggingGrant", |c| {
-        bind(c, DIGGING_GRANT).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "destination_price", "DestinationPrice", |c| {
-        bind(c, DESTINATION_PRICE).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    DESTINATION_PRICE.emit(out, cards);
 
     out.push_str("use crate::cards::CardId as Companion; use named::{Tawny, Bruin}; use PriceRarity::Exceptional;\n");
     // The public observation exposes a fixed array. Derive its width and
     // the commitment point from the same declaration.
-    let mut widths = AVATAR_CAST_MODE
+    let mut widths = AVATAR_CAST_MODE.rows
         .iter()
         .filter_map(|(_, _, _, op)| match op {
             AvatarCastMode::BanishCemeteryMagicCopyOne { offerings } => Some(*offerings),
@@ -479,29 +329,15 @@ pub(super) fn emit(out: &mut String, cards: &[Card]) {
         pub fn plays_only_from_atlas(self)->bool { matches!(self.atlas_play(),Some(AtlasPlay::TopAdjacentOnly { .. })) }
         pub fn replaces_rubble_from_atlas(self)->bool { matches!(self.atlas_play(),Some(AtlasPlay::ReplaceRubble { .. })) }
     }\n");
-    super::emit_policy(out, cards, "site_stack", "SiteStack", |c| {
-        bind(c, SITE_STACK).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    SITE_STACK.emit(out, cards);
+    ATLAS_PLAY.emit(out, cards);
 
-    super::emit_policy(out, cards, "atlas_play", "AtlasPlay", |c| {
-        bind(c, ATLAS_PLAY).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "companion_rule", "CompanionRule", |c| {
-        bind(c, COMPANION_RULE).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "avatar_cast_mode", "AvatarCastMode", |c| {
-        bind(c, AVATAR_CAST_MODE).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    COMPANION_RULE.emit(out, cards);
+    AVATAR_CAST_MODE.emit(out, cards);
 
     // A single power band has a single board mask. Fail at generation if a
     // second distinct band would require another mask.
-    let mut bands = TERRAIN_POLICY.iter().filter_map(|(_, _, _, op)| match op {
+    let mut bands = TERRAIN_POLICY.rows.iter().filter_map(|(_, _, _, op)| match op {
         TerrainPolicy::ForbidEntry { min_power } => Some(*min_power),
         _ => None,
     });
@@ -511,119 +347,37 @@ pub(super) fn emit(out: &mut String, cards: &[Card]) {
         "distinct power bands need independent masks"
     );
     out.push_str(&format!("pub(crate) const ENTRY_POWER:i16={threshold};\n"));
-    super::emit_policy(out, cards, "atlas_replacement", "AtlasReplacement", |c| {
-        bind(c, ATLAS_REPLACEMENT).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    ATLAS_REPLACEMENT.emit(out, cards);
+    SITE_CASTER_GRANT.emit(out, cards);
 
-    super::emit_policy(out, cards, "site_caster_grant", "SiteCasterGrant", |c| {
-        bind(c, SITE_CASTER_GRANT).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    END_SITE_REMOVAL.emit(out, cards);
+    SITE_ENGAGEMENT.emit(out, cards);
 
-    super::emit_policy(out, cards, "end_site_removal", "EndSiteRemoval", |c| {
-        bind(c, END_SITE_REMOVAL).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    ARTIFACT_INCOME.emit(out, cards);
+    UNIT_TRAIT.emit(out, cards);
 
-    super::emit_policy(out, cards, "site_engagement", "SiteEngagement", |c| {
-        bind(c, SITE_ENGAGEMENT).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    TERRAIN_POLICY.emit(out, cards);
+    ATLAS_SPELL.emit(out, cards);
 
-    super::emit_policy(out, cards, "artifact_income", "ArtifactIncome", |c| {
-        bind(c, ARTIFACT_INCOME).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    SITE_SACRIFICE.emit(out, cards);
+    SITE_ARRIVAL.emit(out, cards);
 
-    super::emit_policy(out, cards, "unit_trait", "UnitTrait", |c| {
-        bind(c, UNIT_TRAIT).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "terrain_policy", "TerrainPolicy", |c| {
-        bind(c, TERRAIN_POLICY).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "atlas_spell", "AtlasSpell", |c| {
-        bind(c, ATLAS_SPELL).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "site_sacrifice", "SiteSacrifice", |c| {
-        bind(c, SITE_SACRIFICE).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "site_arrival", "SiteArrival", |c| {
-        bind(c, SITE_ARRIVAL).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-
-    super::emit_policy(out, cards, "opening_hand", "OpeningRule", |c| {
-        bind(c, OPENING_HAND).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-    super::emit_policy(out, cards, "avatar_activation", "AvatarActivation", |c| {
-        bind(c, AVATAR_ACTIVATION).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
-    super::emit_policy(out, cards, "entry_hand_or_control", "EntryCommand", |c| {
-        bind(c, ENTRY_HAND_OR_CONTROL).map(|(_, text, _, op)| (*text, *op))
-    });
-    out.push('\n');
+    OPENING_HAND.emit(out, cards);
+    AVATAR_ACTIVATION.emit(out, cards);
+    ENTRY_HAND_OR_CONTROL.emit(out, cards);
     out.push_str("impl crate::cards::CardId { pub fn uses_spellbook_for_sites(self)->bool {matches!(self.opening_hand(), Some(OpeningRule::Hand{sites_in_spellbook:true,..}))} }\n");
 }
-pub(super) fn projection(c: &Card, key: &str, line: &str) -> Option<(String, &'static str)> {
-    if let Some(op) = review(c, key, line, OPENING_HAND) {
-        return Some((op, "opening_hand"));
+pub(super) fn projection(c: &Card, slots: &super::Slots, key: &str, line: &str) -> Option<(String, &'static str)> {
+    static OWNERS: std::sync::OnceLock<Owners> = std::sync::OnceLock::new();
+    let owners = OWNERS.get_or_init(policies::owners);
+    if let Some(owner) = owners.get(&(c.kind.as_str(), c.text.as_str(), key)) {
+        return (owner.review)(c, key, line).map(|op| (op, owner.method));
     }
-    if let Some(op) = review(c, key, line, AVATAR_ACTIVATION) {
-        return Some((op, "avatar_activation"));
-    }
-    if let Some(op) = review(c, key, line, ENTRY_HAND_OR_CONTROL) {
-        return Some((op, "entry_hand_or_control"));
-    }
-    if let Some(op) = review(c, key, line, SITE_ARRIVAL) {
-        return Some((op, "site_arrival"));
-    }
-    if let Some(op) = review(c, key, line, SITE_SACRIFICE) {
-        return Some((op, "site_sacrifice"));
-    }
-    if let Some(op) = review(c, key, line, ATLAS_SPELL) {
-        return Some((op, "atlas_spell"));
-    }
-    if key == "Activated/0" {
-        for &(kind, text, rule) in crate::declarations::WATER_FLOOD_RULES {
-            if c.kind == kind
-                && c.text == text
-                && text.split_once("\n\n").map(|(_, ability)| ability) == Some(line)
-            {
-                return Some((rule.to_string(), "water_flood_rule"));
-            }
-        }
-    }
-    if let Some(op) = review(c, key, line, TERRAIN_POLICY) {
-        return Some((op, "terrain_policy"));
-    }
-    if let Some(op) = review(c, key, line, UNIT_TRAIT) {
-        return Some((op, "unit_trait"));
-    }
-    if let Some(op) = review(c, key, line, ARTIFACT_INCOME) {
-        return Some((op, "artifact_income"));
-    }
-    if let Some(op) = review(c, key, line, SITE_ENGAGEMENT) {
-        return Some((op, "site_engagement"));
-    }
-    if let Some(op) = review(c, key, line, END_SITE_REMOVAL) {
-        return Some((op, "end_site_removal"));
-    }
-    if let Some(op) = review(c, key, line, SITE_CASTER_GRANT) {
-        return Some((op, "site_caster_grant"));
-    }
-    if let Some(op) = review(c, key, line, ATLAS_REPLACEMENT) {
-        return Some((op, "atlas_replacement"));
+    if key == "Activated/0"
+        && let Some(rule) = slots.printed.water_flood
+        && rule.text.split_once("\n\n").map(|(_, ability)| ability) == Some(line)
+    {
+        return Some((rule.op.to_string(), "water_flood_rule"));
     }
     if c.kind == "Artifact"
         && key == "Static/0"
@@ -644,18 +398,6 @@ pub(super) fn projection(c: &Card, key: &str, line: &str) -> Option<(String, &'s
             "Keywords::BEARER_TRUESIGHT",
         ));
     }
-    if let Some(op) = review(c, key, line, AVATAR_CAST_MODE) {
-        return Some((op, "avatar_cast_mode"));
-    }
-    if let Some(op) = review(c, key, line, COMPANION_RULE) {
-        return Some((op, "companion_rule"));
-    }
-    if let Some(op) = review(c, key, line, ATLAS_PLAY) {
-        return Some((op, "atlas_play"));
-    }
-    if let Some(op) = review(c, key, line, SITE_STACK) {
-        return Some((op, "site_stack"));
-    }
     if key == "Activated/0" && bind(c, ATLAS_PLAY).is_some()
         || key == "Activated/0" && bind(c, OPENING_HAND).is_some()
     {
@@ -673,31 +415,23 @@ pub(super) fn projection(c: &Card, key: &str, line: &str) -> Option<(String, &'s
             ));
         }
     }
-    if key == "Keyword/0" && c.text.lines().next() == Some(line) && super::casting(c).is_some() {
-        let elements = c.keywords["spellcasterElements"].as_array()?;
-        let label = elements
-            .iter()
-            .map(|v| {
-                let s = v.as_str().unwrap();
-                s[..1].to_uppercase() + &s[1..]
-            })
-            .collect::<Vec<_>>()
-            .join(" and ");
+    if key == "Keyword/0" && c.text.lines().next() == Some(line)
+        && let Some(rule) = &slots.spell_restriction
+        && rule.permitted.len() > 1
+    {
+        let label = rule.permitted.iter().map(|s| s[..1].to_uppercase() + &s[1..])
+            .collect::<Vec<_>>().join(" and ");
         if line == format!("{label} Spellcaster") {
+            // The review ledger displays elements as structured JSON values.
+            let elements = rule.permitted.iter().copied().map(serde_json::Value::from).collect::<Vec<_>>();
             return Some((format!("Spellcaster {elements:?}"), "allows_spell"));
         }
     }
-    if key == "Genesis/0"
-        && c.kind == "Site"
-        && c.text == line
-        && let Some((_, names)) = crate::declarations::COLLECTION_GENESIS
-            .iter()
-            .find(|(printed, _)| *printed == line)
-    {
+    if key == "Genesis/0" && c.text == line && let Some(plan) = slots.collection {
         return Some((
             format!(
-                "Optional cast here, threshold {:?}, choices {names:?}",
-                super::pip_label(super::collection_requirement(line),true)
+                "Optional cast here, threshold {:?}, choices {:?}",
+                super::pip_label(plan.thresholds, true), plan.choices
             ),
             "collection_genesis",
         ));
@@ -705,38 +439,9 @@ pub(super) fn projection(c: &Card, key: &str, line: &str) -> Option<(String, &'s
     if key == "Activated/0"
         && c.kind == "Artifact"
         && line == format!("\"{}\"", c.text.replace('"', "\"\""))
-        && let Some((_, _, op)) = crate::declarations::ARTIFACT_ACTIVATIONS
-            .iter()
-            .find(|(_, text, _)| *text == c.text)
+        && let Some(super::ArtifactActivation::Declared(_, _, op)) = slots.artifact_activation
     {
         return Some((op.emit(), "artifact_activation"));
-    }
-    if let Some(op) = review(c, key, line, COLLECTION_ACCESS) {
-        return Some((op, "collection_access"));
-    }
-    if let Some(op) = review(c, key, line, DESTINATION_PRICE) {
-        return Some((op, "destination_price"));
-    }
-    if let Some(op) = review(c, key, line, DIGGING_GRANT) {
-        return Some((op, "digging_grant"));
-    }
-    if let Some(op) = review(c, key, line, ARTIFACT_LIABILITY) {
-        return Some((op, "artifact_liability"));
-    }
-    if let Some(op) = review(c, key, line, SITE_UPKEEP) {
-        return Some((op, "site_upkeep"));
-    }
-    if let Some(op) = review(c, key, line, ARTIFACT_PULL) {
-        return Some((op, "artifact_pull"));
-    }
-    if let Some(op) = review(c, key, line, EQUIPMENT_PERMISSION) {
-        return Some((op, "equipment_permission"));
-    }
-    if let Some(op) = review(c, key, line, EDGE_RULE) {
-        return Some((op, "edge_rule"));
-    }
-    if let Some(op) = review(c, key, line, AREA_SILENCE) {
-        return Some((op, "area_silence"));
     }
     let flags = super::keywords(c);
     let printed = match (key, line) {
@@ -758,168 +463,6 @@ pub(super) fn projection(c: &Card, key: &str, line: &str) -> Option<(String, &'s
     {
         return Some((meaning.into(), "generated_cards"));
     }
-    if let Some(op) = review(c, key, line, CAST_REACTION) {
-        return Some((op, "cast_reaction"));
-    }
-    if let Some(op) = review(c, key, line, SUMMON_MODIFIER) {
-        return Some((op, "summon_modifier"));
-    }
-    if let Some(op) = review(c, key, line, TOP_ACCESS) {
-        return Some((op, "top_access"));
-    }
-    if let Some(op) = review(c, key, line, AMBUSH) {
-        return Some((op, "ambush"));
-    }
-    if let Some(op) = review(c, key, line, ENTRY_SPELL) {
-        return Some((op, "entry_spell"));
-    }
-    if let Some(op) = review(c, key, line, SITE_FLIGHT) {
-        return Some((op, "site_flight"));
-    }
-    if let Some(op) = review(c, key, line, BODY_SHAPE) {
-        return Some((op, "body_shape"));
-    }
-    if let Some(op) = review(c, key, line, SITE_OVERLAP) {
-        return Some((op, "site_overlap"));
-    }
-    if let Some(op) = review(c, key, line, SITE_EXCHANGE) {
-        return Some((op, "site_exchange"));
-    }
-    if let Some(op) = review(c, key, line, SITE_CONTACT) {
-        return Some((op, "site_contact"));
-    }
-    if let Some(op) = review(c, key, line, TRAVEL) {
-        return Some((op, "travel"));
-    }
-    if let Some(op) = review(c, key, line, ENCOUNTER_GENESIS) {
-        return Some((op, "encounter_genesis"));
-    }
-    if let Some(op) = review(c, key, line, UNIT_ACTION) {
-        return Some((op, "unit_action"));
-    }
-    if let Some(op) = review(c, key, line, END_MOVEMENT) {
-        return Some((op, "end_movement"));
-    }
-    if let Some(op) = review(c, key, line, UNIT_RESPONSE) {
-        return Some((op, "unit_response"));
-    }
-    if let Some(op) = review(c, key, line, RIFT_ACTION) {
-        return Some((op, "rift_action"));
-    }
-    if let Some(op) = review(c, key, line, COLLECTION_ENTRY) {
-        return Some((op, "collection_entry"));
-    }
-    if let Some(op) = review(c, key, line, TETHER) {
-        return Some((op, "tether"));
-    }
-    if let Some(op) = review(c, key, line, WATER_PURSUIT) {
-        return Some((op, "water_pursuit"));
-    }
-    if let Some(op) = review(c, key, line, ON_UNBURROW) {
-        return Some((op, "on_unburrow"));
-    }
-    if let Some(op) = review(c, key, line, RELOCATION) {
-        return Some((op, "relocation"));
-    }
-    if let Some(op) = review(c, key, line, COURT_RULE) {
-        return Some((op, "court_rule"));
-    }
-    if let Some(op) = review(c, key, line, DRAW_EFFECT) {
-        return Some((op, "draw_effect"));
-    }
-    if let Some(op) = review(c, key, line, CHANGE_CONTROL) {
-        return Some((op, "change_control"));
-    }
-    if let Some(op) = review(c, key, line, ARCHIVE_CYCLE) {
-        return Some((op, "archive_cycle"));
-    }
-    if let Some(op) = review(c, key, line, ANIMATION_RULE) {
-        return Some((op, "animation_rule"));
-    }
-    if let Some(op) = review(c, key, line, MARKED_REWARD) {
-        return Some((op, "marked_reward"));
-    }
-    if let Some(op) = review(c, key, line, MAP_BONUS) {
-        return Some((op, "map_bonus"));
-    }
-    if let Some(op) = review(c, key, line, PLUNDER_RULE) {
-        return Some((op, "plunder_rule"));
-    }
-    if let Some(op) = review(c, key, line, RESURRECTION) {
-        return Some((op, "resurrection"));
-    }
-    if let Some(op) = review(c, key, line, DOCUMENT_CAST) {
-        return Some((op, "document_cast"));
-    }
-    if let Some(op) = review(c, key, line, INHERITANCE) {
-        return Some((op, "inheritance"));
-    }
-    if let Some(op) = review(c, key, line, ARTIFACT_COPY) {
-        return Some((op, "artifact_copy"));
-    }
-    if let Some(op) = review(c, key, line, REVEAL_GENESIS) {
-        return Some((op, "reveal_genesis"));
-    }
-    if let Some(op) = review(c, key, line, SUMMON_WHEN_SEEN) {
-        return Some((op, "summon_when_seen"));
-    }
-    if let Some(op) = review(c, key, line, MORTALITY) {
-        return Some((op, "mortality"));
-    }
-    if let Some(op) = review(c, key, line, SITE_DEFENCE) {
-        return Some((op, "site_defence"));
-    }
-    if let Some(op) = review(c, key, line, STRIKE_RIDER) {
-        return Some((op, "strike_rider"));
-    }
-    if let Some(op) = review(c, key, line, ATTACK_KILL) {
-        return Some((op, "attack_kill"));
-    }
-    if let Some(op) = review(c, key, line, BURST) {
-        return Some((op, "burst"));
-    }
-    if let Some(op) = review(c, key, line, AREA_DAMAGE) {
-        return Some((op, "area_damage"));
-    }
-    if let Some(op) = review(c, key, line, SPELL_PLAN) {
-        return Some((op, "spell_plan"));
-    }
-    if let Some(op) = review(c, key, line, SPECIAL_ACTION) {
-        return Some((op, "special_action"));
-    }
-    if let Some(op) = review(c, key, line, RANDOM_EVENT) {
-        return Some((op, "random_event"));
-    }
-    if let Some(op) = review(c, key, line, MOVEMENT_TRAP) {
-        return Some((op, "movement_trap"));
-    }
-    if let Some(op) = review(c, key, line, SITE_EVENT) {
-        return Some((op, "site_event"));
-    }
-    if let Some(op) = review(c, key, line, RELIC_EVENT) {
-        return Some((op, "relic_event"));
-    }
-    if let Some(op) = review(c, key, line, TRAP_RULE) {
-        return Some((op, "trap_rule"));
-    }
-    if let Some(op) = review(c, key, line, ENTRY_CHOICE) {
-        return Some((op, "entry_choice"));
-    }
-    if let Some(op) = review(c, key, line, INTERACTION) {
-        return Some((op, "interaction"));
-    }
-    if let Some(op) = review(c, key, line, TURN_EVENT) {
-        return Some((op, "turn_event"));
-    }
-    if let Some(op) = review(c, key, line, AVATAR_ACTION) {
-        return Some((op, "avatar_action"));
-    }
-    if let Some(op) = review(c, key, line, CAST_RESPONSE) {
-        return Some((op, "cast_response"));
-    }
-    if let Some(op) = review(c, key, line, SPELL_SEQUENCE) {
-        return Some((op, "spell_sequence"));
-    }
     super::payments::projection(c, key, line).map(|v| (v, "payment"))
 }
 pub(super) fn site_action(c: &Card) -> Option<bool> {
@@ -934,18 +477,19 @@ pub(super) fn site_action(c: &Card) -> Option<bool> {
 }
 #[test]
 fn bindings_are_exact_and_independent_of_catalogue_order() {
-    for &(kind, text, keys, op) in OPENING_HAND {
+    for &(kind, text, keys, op) in OPENING_HAND.rows {
         let mut c: Card = serde_json::from_value(
             serde_json::json!({"name":"Renamed","type":kind,"text":text,"keywords":{},"script":{}}),
         )
         .unwrap();
-        let mut reversed = OPENING_HAND.to_vec();
+        let key = keys.iter().next().unwrap();
+        let mut reversed = OPENING_HAND.rows.to_vec();
         reversed.reverse();
-        assert_eq!(bind(&c, &reversed).unwrap().3, op);
-        assert!(projection(&c, keys[0].0, keys[0].1).is_some());
-        assert!(projection(&c, keys[0].0, "changed").is_none());
-        reversed.extend_from_slice(OPENING_HAND);
-        assert!(std::panic::catch_unwind(|| bind(&c, &reversed)).is_err());
+        assert_eq!(bind(&c, &OPENING_HAND.with_rows(&reversed)).unwrap().3, op);
+        assert!(projection(&c, &super::instructions(&c), key, crate::dsl::printed::fragment(kind, text, key).unwrap()).is_some());
+        assert!(projection(&c, &super::instructions(&c), key, "changed").is_none());
+        reversed.extend_from_slice(OPENING_HAND.rows);
+        assert!(std::panic::catch_unwind(|| bind(&c, &OPENING_HAND.with_rows(&reversed))).is_err());
         c.kind.clear();
         assert!(bind(&c, OPENING_HAND).is_none());
     }
@@ -1068,17 +612,20 @@ pub(crate) fn flood_operand(c: &Card) -> Option<&'static crate::operand::Operand
 #[test]
 fn rules_follow_printed_occurrences_and_reject_duplicate_bindings() {
     fn exercise<T: Copy + std::fmt::Debug + Eq + std::panic::RefUnwindSafe>(
-        defs: &[Definition<T>],
+        defs: &Scoped<'_, T>,
     ) {
-        let mut reversed = defs.to_vec();
+        let mut reversed = defs.rows.to_vec();
         reversed.reverse();
-        for &(kind, text, keys, op) in defs {
+        for &(kind, text, keys, op) in defs.rows {
             let mut card: Card = serde_json::from_value(serde_json::json!({
                 "name":"New printing","type":kind,"text":text,"keywords":{},"script":{}
             }))
             .unwrap();
-            assert_eq!(bind(&card, &reversed).unwrap().3, op);
-            for &(key, instruction) in keys {
+            assert_eq!(bind(&card, &defs.with_rows(&reversed)).unwrap().3, op);
+            assert_eq!(rule(&card, "Absent/999", defs), None);
+            for key in keys.iter() {
+                assert_eq!(rule(&card, key, defs), Some(op));
+                let instruction = crate::dsl::printed::fragment(kind, text, key).unwrap();
                 assert_eq!(
                     review(&card, key, instruction, defs),
                     Some(format!("{op:?}"))
@@ -1087,7 +634,7 @@ fn rules_follow_printed_occurrences_and_reject_duplicate_bindings() {
                 assert!(review(&card, "Absent/999", instruction, defs).is_none());
             }
             let duplicate = [(kind, text, keys, op); 2];
-            assert!(std::panic::catch_unwind(|| bind(&card, &duplicate)).is_err());
+            assert!(std::panic::catch_unwind(|| bind(&card, &defs.with_rows(&duplicate))).is_err());
             card.text.push('!');
             assert!(bind(&card, defs).is_none());
         }

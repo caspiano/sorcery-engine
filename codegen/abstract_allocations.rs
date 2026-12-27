@@ -1,11 +1,8 @@
 //! Project each instruction of a bound allocation plan exactly where it resolves.
 use super::*;
 use allocations::ops::Plan;
-pub(super) fn project(t: &mut Vec<Term>, c: &Card, key: &str) -> bool {
-    let Some(plan) = allocations::bind(c) else {
-        return false;
-    };
-    match (plan, key) {
+pub(super) fn project(t: &mut Vec<Term>, binding: allocations::Allocation, key: &str) -> bool {
+    match (binding.plan, key) {
         (Plan::DividePower { allied, per_point }, "Cast/0") => {
             t.extend([
                 read(Ally, R::Type, Present).when(format!("{allied:?}")),
@@ -92,7 +89,7 @@ pub(super) fn project(t: &mut Vec<Term>, c: &Card, key: &str) -> bool {
                 .when("increase the pending hit for each Ward spent"),
         ]),
         (Plan::Directional, "Cast/0" | "Cast/1") => {
-            let (_, shape, caster) = allocations::directional(c).unwrap();
+            let (shape, caster) = binding.directional().unwrap();
             directed_packets(t, shape, caster, key);
         }
         (Plan::SummonNearby { dead }, "Cast/0") => {
@@ -176,7 +173,7 @@ pub(super) fn project(t: &mut Vec<Term>, c: &Card, key: &str) -> bool {
             | Plan::WrapColumns { .. },
             "Cast/1",
         ) => {
-            t.extend(draw(Controller, plan.draw() as i32));
+            t.extend(draw(Controller, binding.plan.draw() as i32));
         }
         (Plan::Carry { from, .. }, "Cast/0") => {
             t.push(choice(Controller).when(format!("{from:?}")));
@@ -319,9 +316,10 @@ mod tests {
                 "name":"Synthetic", "type":"Magic", "text":text, "keywords": {}, "script":{}
             }))
             .unwrap();
+            let binding = allocations::bind(&card).unwrap();
             let mut terms = [vec![], vec![], vec![]];
             let [first, second, third] =
-                [0, 1, 2].map(|i| project(&mut terms[i], &card, &format!("Cast/{i}")));
+                [0, 1, 2].map(|i| project(&mut terms[i], binding, &format!("Cast/{i}")));
             let changes = |i: usize| {
                 terms[i]
                     .iter()
@@ -333,7 +331,7 @@ mod tests {
                     .collect::<Vec<_>>()
             };
             assert!(first);
-            assert!(!project(&mut vec![], &card, "Cast/3"));
+            assert!(!project(&mut vec![], binding, "Cast/3"));
             match plan {
                 Plan::Grid {
                     ward_centre, cells, ..

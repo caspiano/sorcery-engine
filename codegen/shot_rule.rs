@@ -1,3 +1,4 @@
+use super::{Bound, Slots};
 use crate::Card;
 #[path = "shot_rule_ops.rs"]
 pub(super) mod ops;
@@ -8,12 +9,12 @@ mod shot_rule_rules;
 use shot_rule_rules::RULES;
 
 pub(crate) fn bind(c: &Card) -> Option<(&'static str, ShotRule)> {
-    super::bind_policy(c, RULES)
+    super::bind_policy!(c, RULES, ShotRule)
 }
 
-pub(super) fn emit(out: &mut String, cards: &[Card]) {
+pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[Slots]) {
     out.push_str(include_str!("shot_rule_ops.rs"));
-    super::emit_policy(out, cards, "shot_rule", "ShotRule", bind);
+    super::emit_bound_policy(out, cards, "shot_rule", "ShotRule", slots.iter().map(Slots::shot_rule));
     out.push('\n');
 }
 
@@ -30,10 +31,21 @@ fn printed_rules_survive_a_rename_and_reject_the_wrong_kind() {
     }
 }
 
-pub(crate) fn cemetery(c: &Card) -> bool {
-    matches!(bind(c), Some((_, Volley { banish_recast: true, .. })))
+impl Slots {
+    pub(crate) fn shot_rule(&self) -> Option<ShotRule> {
+        self.sources.iter().find_map(|(_, rule)| match rule {
+            Bound::ShotRule(shot) => Some(*shot),
+            _ => None,
+        })
+    }
 }
 
-pub(crate) fn declares_x(c: &Card) -> bool {
-    matches!(bind(c), Some((_, Volley { count: None, .. })))
+impl ShotRule {
+    pub(crate) fn cemetery(self) -> bool {
+        matches!(self, Volley { banish_recast: true, .. })
+    }
+
+    pub(crate) fn declares_x(self) -> bool {
+        matches!(self, Volley { count: None, .. })
+    }
 }

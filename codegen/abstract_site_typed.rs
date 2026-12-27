@@ -1,14 +1,5 @@
 use super::*;
 
-fn bound<T: Copy>(c: &Card, clause: &str, rows: &[(&str, &str, T)]) -> Option<(T, bool)> {
-    rows.iter().find_map(|&(kind, printed, policy)| {
-        (kind == c.kind
-            && c.text == printed
-            && (clause == printed || explicit_split_clause(printed, clause)))
-        .then_some((policy, clause == printed || printed.starts_with(clause)))
-    })
-}
-
 fn move_entity(role: Role, scope: Scope, condition: &str) -> Term {
     write(role, R::Location, Set).at(scope).when(condition)
 }
@@ -29,16 +20,16 @@ fn banish(role: Role, min: i32, max: Option<i32>, eligible: &str) -> Term {
         .when(eligible)
 }
 
-pub(super) fn project(t: &mut Vec<Term>, c: &Card, clause: &str, binding: &str) -> Option<bool> {
+pub(super) fn project(t: &mut Vec<Term>, slots: &Slots, clause: &str, binding: &str) -> Option<bool> {
     match binding {
         "site_trigger" => {
-            let (policy, first) = bound(c, clause, d::SITE_TRIGGER_RULES)?;
-            trigger(t, policy, first, clause == c.text);
+            let rule = slots.printed.site_trigger.filter(|r| r.covers(clause))?;
+            trigger(t, rule.op, rule.text.starts_with(clause), clause == rule.text);
         }
-        "site_trigger_genesis" => genesis(t, bound(c, clause, d::SITE_TRIGGER_GENESIS_RULES)?.0),
+        "site_trigger_genesis" => genesis(t, slots.printed.site_trigger_genesis.filter(|r| r.text == clause)?.op),
         "site_modifier_genesis" => {
-            let (policy, first) = bound(c, clause, d::SITE_MODIFIER_GENESIS_RULES)?;
-            modifier(t, policy, first, clause == c.text)
+            let rule = slots.printed.site_modifier_genesis.filter(|r| r.covers(clause))?;
+            modifier(t, rule.op, rule.text.starts_with(clause), clause == rule.text)
         }
         _ => return None,
     }

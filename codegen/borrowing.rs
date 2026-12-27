@@ -16,16 +16,16 @@ pub(super) fn bind(c: &Card) -> Option<(&'static str, Borrow)> {
     assert!(matches.next().is_none(), "overlapping borrowing rules");
     Some((text, rule))
 }
-pub(super) fn projection(c: &Card, clause: &str) -> Option<String> {
-    let (text, rule) = bind(c)?;
+pub(super) fn projection(slots: &super::Slots, clause: &str) -> Option<String> {
+    let (text, rule) = slots.borrowing?;
     text.contains(clause).then(|| format!("{rule:?}"))
 }
-pub(super) fn emit(out: &mut String, cards: &[Card]) {
+pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[super::Slots]) {
     out.push_str("\npub(crate) mod borrowing {\n");
     out.push_str(include_str!("borrow_ops.rs"));
     out.push_str("use self::{Borrow::*,Lifetime::*};\nimpl crate::cards::CardId { pub(crate) fn borrowing(self) -> Option<Borrow> { match self.0 {\n");
     for (id, c) in cards.iter().enumerate() {
-        if let Some((_, rule)) = bind(c) {
+        if let Some((_, rule)) = slots[id].borrowing {
             writeln!(out, "    {id} => Some({rule:?}), // {}", c.name).unwrap();
         }
     }
@@ -39,13 +39,13 @@ fn renamed_instructions_preserve_binding_and_require_the_right_kind() {
             "name": "Synthetic", "type": kind, "text": text, "keywords": {}, "script": {}
         }))
         .unwrap();
-        let meaning = projection(&card, text).unwrap();
+        let meaning = projection(&super::instructions(&card), text).unwrap();
         card.name = "Another host".into();
-        assert_eq!(projection(&card, text), Some(meaning.clone()));
+        assert_eq!(projection(&super::instructions(&card), text), Some(meaning.clone()));
         let mut out = String::new();
-        emit(&mut out, std::slice::from_ref(&card));
+        emit(&mut out, std::slice::from_ref(&card), &[super::instructions(&card)]);
         assert!(out.contains(&format!("0 => Some({meaning})")));
         card.kind = "Magic".into();
-        assert!(projection(&card, text).is_none());
+        assert!(projection(&super::instructions(&card), text).is_none());
     }
 }

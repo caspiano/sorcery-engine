@@ -8,20 +8,6 @@ pub(super) fn project(
     key: &str,
     binding: &str,
 ) -> Option<bool> {
-    macro_rules! policy {
-        ($defs:ident) => {{
-            let (_, _, occurrences, op) = core::bind(c, core::$defs)?;
-            let decoded;
-            let clause =
-                if let Some(quoted) = clause.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
-                    decoded = quoted.replace("\"\"", "\"");
-                    decoded.as_str()
-                } else {
-                    clause
-                };
-            occurrences.contains(&(key, clause)).then_some(*op)?
-        }};
-    }
     let radius = |diagonal| {
         if diagonal {
             Scope::Nearby
@@ -30,7 +16,7 @@ pub(super) fn project(
         }
     };
     match binding {
-        "site_arrival" => match policy!(SITE_ARRIVAL) {
+        "site_arrival" => match *core::occurrence(c, key, clause, core::SITE_ARRIVAL)? {
             SiteArrival::EnemyLifePerNearbySite { loss } => t.extend([
                 read(Enemy, R::Control, Observe)
                     .at(Scope::Nearby)
@@ -54,7 +40,7 @@ pub(super) fn project(
                 }
             }
         },
-        "site_sacrifice" => match policy!(SITE_SACRIFICE) {
+        "site_sacrifice" => match *core::occurrence(c, key, clause, core::SITE_SACRIFICE)? {
             SiteSacrifice::DestroySite { diagonal } => t.extend([
                 choice(Controller),
                 write(Source, R::Existence, Remove).when("sacrifice this site"),
@@ -65,7 +51,7 @@ pub(super) fn project(
                 emit(Selected, E::Destroy).branch(Branch::Success),
             ]),
         },
-        "site_engagement" => match policy!(SITE_ENGAGEMENT) {
+        "site_engagement" => match *core::occurrence(c, key, clause, core::SITE_ENGAGEMENT)? {
             SiteEngagement::FightHere {
                 attack,
                 defend,
@@ -112,7 +98,7 @@ pub(super) fn project(
                 ]);
             }
         },
-        "site_caster_grant" => match policy!(SITE_CASTER_GRANT) {
+        "site_caster_grant" => match *core::occurrence(c, key, clause, core::SITE_CASTER_GRANT)? {
             SiteCasterGrant::ThisTurn {
                 air,
                 next_magic_discount,
@@ -127,7 +113,7 @@ pub(super) fn project(
                     .when("next magic cast by this site"),
             ]),
         },
-        "site_stack" => match policy!(SITE_STACK) {
+        "site_stack" => match *core::occurrence(c, key, clause, core::SITE_STACK)? {
             SiteStack::Foundation { group } => t.extend([
                 choice(Controller).branch(Branch::Optional),
                 continuous(write(Location, R::Site, Grant), Layer::Restriction)
@@ -173,7 +159,7 @@ pub(super) fn project(
                 emit(Controller, E::SitePlay).branch(Branch::Success),
             ]),
         },
-        "site_upkeep" => match policy!(SITE_UPKEEP) {
+        "site_upkeep" => match *core::occurrence(c, key, clause, core::SITE_UPKEEP)? {
             SiteUpkeep::LoseLifeGainMana { loss, mana } => t.extend([
                 read(Host, R::Control, Observe).when("whose turn begins"),
                 write(Any, R::Life, Add)
@@ -185,7 +171,7 @@ pub(super) fn project(
                     .when("host site's controller"),
             ]),
         },
-        "site_flight" => match policy!(SITE_FLIGHT) {
+        "site_flight" => match *core::occurrence(c, key, clause, core::SITE_FLIGHT)? {
             SiteFlight::ToVacancy {
                 air,
                 diagonal,
@@ -211,14 +197,14 @@ pub(super) fn project(
                 ]);
             }
         },
-        "site_overlap" => match policy!(SITE_OVERLAP) {
+        "site_overlap" => match *core::occurrence(c, key, clause, core::SITE_OVERLAP)? {
             SiteOverlap::AdditionalVoid => t.push(
                 continuous(write(Location, R::Region, Grant), Layer::Ability)
                     .at(Scope::Here)
                     .when("also void"),
             ),
         },
-        "site_exchange" => match policy!(SITE_EXCHANGE) {
+        "site_exchange" => match *core::occurrence(c, key, clause, core::SITE_EXCHANGE)? {
             SiteExchange::OnEntry { diagonal } => t.extend([
                 choice(Controller).when("valid second site"),
                 read(Selected, R::Site, Present).at(radius(diagonal)),
@@ -229,7 +215,7 @@ pub(super) fn project(
                 emit(Selected, E::Move).branch(Branch::Success),
             ]),
         },
-        "site_contact" => match policy!(SITE_CONTACT) {
+        "site_contact" => match *core::occurrence(c, key, clause, core::SITE_CONTACT)? {
             SiteContact::KillEnteringSurfaceMinion { spare_airborne } => t.extend([
                 listen(Selected, E::Entry)
                     .at(Scope::Here)
@@ -255,7 +241,7 @@ pub(super) fn project(
                 t.extend(damage(role, amount.into()).map(|term| term.at(Scope::Here)));
             }
         },
-        "site_event" => match policy!(SITE_EVENT) {
+        "site_event" => match *core::occurrence(c, key, clause, core::SITE_EVENT)? {
             SiteEvent::ReactivateAdjacentTrap { discount } => t.extend([
                 choice(Controller)
                     .when("eligible adjacent Trap")
@@ -320,7 +306,7 @@ pub(super) fn project(
                 }
             }
         },
-        "area_silence" => match policy!(AREA_SILENCE) {
+        "area_silence" => match *core::occurrence(c, key, clause, core::AREA_SILENCE)? {
             AreaSilence::Affected { sites, artifacts } => {
                 for (enabled, role, target) in
                     [(sites, Location, "sites"), (artifacts, Each, "artifacts")]
@@ -335,7 +321,7 @@ pub(super) fn project(
                 }
             }
         },
-        "terrain_policy" => match policy!(TERRAIN_POLICY) {
+        "terrain_policy" => match *core::occurrence(c, key, clause, core::TERRAIN_POLICY)? {
             TerrainPolicy::EnterUnderOpponent => {
                 t.push(write(Source, R::Control, Set).when("opponent gains control as site enters"))
             }
@@ -368,7 +354,7 @@ pub(super) fn project(
                     .when("units meeting power threshold entering this site"),
             ]),
         },
-        "edge_rule" => match policy!(EDGE_RULE) {
+        "edge_rule" => match *core::occurrence(c, key, clause, core::EDGE_RULE)? {
             EdgeRule::ConnectOpposite => t.push(
                 continuous(write(Location, R::Movement, Grant), Layer::Restriction)
                     .at(Scope::Realm)
@@ -396,7 +382,7 @@ pub(super) fn project(
                 }
             }
         },
-        "atlas_replacement" => match policy!(ATLAS_REPLACEMENT) {
+        "atlas_replacement" => match *core::occurrence(c, key, clause, core::ATLAS_REPLACEMENT)? {
             AtlasReplacement::ColumnFromControllers { start_at_home } => t.extend([
                 read(Location, R::Site, Observe)
                     .at(Scope::Realm)
@@ -418,7 +404,7 @@ pub(super) fn project(
                     .branch(Branch::PerItem),
             ]),
         },
-        "end_site_removal" => match policy!(END_SITE_REMOVAL) {
+        "end_site_removal" => match *core::occurrence(c, key, clause, core::END_SITE_REMOVAL)? {
             EndSiteRemoval::MayBanishAdjacent { except_avatar } => t.extend([
                 choice(Controller).branch(Branch::Optional),
                 read(Selected, R::Site, Present)
@@ -434,7 +420,7 @@ pub(super) fn project(
                     .when("selected site"),
             ]),
         },
-        "atlas_spell" => match policy!(ATLAS_SPELL) {
+        "atlas_spell" => match *core::occurrence(c, key, clause, core::ATLAS_SPELL)? {
             AtlasSpell::DrawThenMayPlay { draw: count, water } => {
                 let (_, full, _, _) = core::bind(c, core::ATLAS_SPELL)?;
                 if key == "Cast/0" {
@@ -458,7 +444,7 @@ pub(super) fn project(
                 }
             }
         },
-        "atlas_play" => match policy!(ATLAS_PLAY) {
+        "atlas_play" => match *core::occurrence(c, key, clause, core::ATLAS_PLAY)? {
             AtlasPlay::TopAdjacentOnly { move_there } => {
                 tap(t);
                 t.extend([

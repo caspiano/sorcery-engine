@@ -53,6 +53,46 @@ pub enum Recipient {
     Opponent,
     Dynamic,
 }
+// One closed vocabulary connects imported hook names, the emitted Keywords
+// constants and the spelling used in the public analysis ledger.
+macro_rules! grants {
+    ($($name:ident => ($input:literal, $output:literal)),+ $(,)?) => {
+        #[derive(serde::Deserialize, Clone, Copy, PartialEq, Eq)]
+        pub enum GrantedKeyword {
+            $(#[serde(rename = $output)] $name,)+
+        }
+        impl GrantedKeyword {
+            pub(crate) fn imported(name: &str) -> Option<Self> {
+                match name { $($input => Some(Self::$name),)+ _ => None }
+            }
+            pub(crate) const fn symbol(self) -> &'static str {
+                match self { $(Self::$name => $output,)+ }
+            }
+        }
+    };
+}
+grants! {
+    Airborne => ("airborne", "AIRBORNE"),
+    Burrowing => ("burrowing", "BURROWING"),
+    Charge => ("charge", "CHARGE"),
+    Immobile => ("immobile", "IMMOBILE"),
+    Lance => ("lance", "LANCE"),
+    Landbound => ("landbound", "LANDBOUND"),
+    Lethal => ("lethal", "LETHAL"),
+    Spellcaster => ("spellcaster", "SPELLCASTER"),
+    Stealth => ("stealth", "STEALTH"),
+    StrikeFirst => ("strikeFirst", "STRIKE_FIRST"),
+    Submerge => ("submerge", "SUBMERGE"),
+    Voidwalk => ("voidwalk", "VOIDWALK"),
+    Ward => ("ward", "WARD"),
+    Waterbound => ("waterbound", "WATERBOUND"),
+}
+impl std::fmt::Debug for GrantedKeyword {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.symbol().fmt(f)
+    }
+}
+
 #[derive(serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub enum Operand {
     Damage(i16),
@@ -76,7 +116,7 @@ pub enum Operand {
     DestroySite,
     FloodSite,
     ModifyPower(i8, Duration),
-    GrantKeyword(std::borrow::Cow<'static, str>, Duration, Subject),
+    GrantKeyword(GrantedKeyword, Duration, Subject),
     RemoveStealth(Subject),
     Dispel,
     DepthSite(Region),
@@ -120,7 +160,9 @@ impl Operand {
                     "undeclared summon target {token}"
                 );
                 let symbol = token.replace(' ', "");
-                format!("SummonToken {{ token: crate::cards::named::{symbol}, count: 1, at: OpLoc::SourceSq }}")
+                format!(
+                    "SummonToken {{ token: crate::cards::named::{symbol}, count: 1, at: OpLoc::SourceSq }}"
+                )
             }
             KillUnit | BanishUnit | BounceUnit => {
                 format!("{} {{ target: OpTarget::ChosenUnit }}", simple())
@@ -133,7 +175,8 @@ impl Operand {
                 "ModifyPower {{ delta: {d}, duration: Duration::{dur:?}, target: OpTarget::ChosenUnit }}"
             ),
             GrantKeyword(kw, dur, t) => format!(
-                "GrantKeyword {{ kw: Keywords::{kw}, duration: Duration::{dur:?}, target: OpTarget::{} }}",
+                "GrantKeyword {{ kw: Keywords::{}, duration: Duration::{dur:?}, target: OpTarget::{} }}",
+                kw.symbol(),
                 t.render()
             ),
             DepthSite(r) => format!("DepthSite(Region::{r:?})"),
@@ -170,4 +213,23 @@ fn summon_operand_resolves_to_a_named_id() {
         Operand::SummonToken("Foot Soldier".into()).render(),
         "SummonToken { token: crate::cards::named::FootSoldier, count: 1, at: OpLoc::SourceSq }"
     );
+}
+
+#[test]
+fn imported_keyword_grants_have_one_runtime_and_analysis_spelling() {
+    let hook = crate::vendor::extract(Some("ctx.grantKeyword(x, 'strikeFirst')"));
+    assert_eq!(
+        hook.ops,
+        [Operand::GrantKeyword(
+            GrantedKeyword::StrikeFirst,
+            Duration::EndOfTurn,
+            Subject::ChosenUnit
+        )]
+    );
+    assert!(hook.render().contains("Keywords::STRIKE_FIRST"));
+    assert_eq!(
+        format!("{:?}", GrantedKeyword::StrikeFirst),
+        "\"STRIKE_FIRST\""
+    );
+    assert!(GrantedKeyword::imported("strikefirst").is_none());
 }

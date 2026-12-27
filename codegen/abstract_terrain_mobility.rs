@@ -5,24 +5,11 @@ use super::*;
 pub(super) fn project(
     t: &mut Vec<Term>,
     c: &Card,
+    slots: &Slots,
     clause: &str,
     key: &str,
     binding: &str,
 ) -> Option<bool> {
-    macro_rules! policy {
-        ($defs:ident) => {{
-            let (_, _, occurrences, op) = core::bind(c, core::$defs)?;
-            let decoded;
-            let clause =
-                if let Some(quoted) = clause.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
-                    decoded = quoted.replace("\"\"", "\"");
-                    decoded.as_str()
-                } else {
-                    clause
-                };
-            occurrences.contains(&(key, clause)).then_some(*op)?
-        }};
-    }
     let scope = |diagonal| {
         if diagonal {
             Scope::Nearby
@@ -31,8 +18,8 @@ pub(super) fn project(
         }
     };
     match binding {
-        "travel" => travel(t, policy!(TRAVEL), key),
-        "relocation" => match policy!(RELOCATION) {
+        "travel" => travel(t, *core::occurrence(c, key, clause, core::TRAVEL)?, key),
+        "relocation" => match *core::occurrence(c, key, clause, core::RELOCATION)? {
             RelocationSpell::TeleportAllyThenDraw {
                 diagonal,
                 draw: cards,
@@ -100,9 +87,7 @@ pub(super) fn project(
             }
         },
         "movement_rules" => {
-            let &(_, _, rule) = d::MOVEMENT_RULES
-                .iter()
-                .find(|&&(kind, text, _)| c.kind == kind && clause == text && c.clause(text))?;
+            let rule = slots.movement.iter().find(|r| r.text == clause)?.op;
             match rule {
                 d::MovementRuleSpec::ProtectNearbyEnemyMove => t.push(
                     continuous(write(Ally, R::Movement, Prevent), Layer::Restriction)
@@ -146,7 +131,7 @@ pub(super) fn project(
                 }
             }
         }
-        "destination_price" => match policy!(DESTINATION_PRICE) {
+        "destination_price" => match *core::occurrence(c, key, clause, core::DESTINATION_PRICE)? {
             DestinationPrice::Rarity {
                 target,
                 nearby,
@@ -185,7 +170,7 @@ pub(super) fn project(
                 }
             }
         },
-        "end_movement" => match policy!(END_MOVEMENT) {
+        "end_movement" => match *core::occurrence(c, key, clause, core::END_MOVEMENT)? {
             EndMovement::MayCrossTopBottom { gain_stealth } => {
                 t.push(
                     choice(Controller)
@@ -215,7 +200,7 @@ pub(super) fn project(
                     .branch(Branch::Success),
             ]),
         },
-        "water_pursuit" => match policy!(WATER_PURSUIT) {
+        "water_pursuit" => match *core::occurrence(c, key, clause, core::WATER_PURSUIT)? {
             WaterPursuit::FightOnArrival { enemies_only } => {
                 let entrant = if enemies_only { Enemy } else { Selected };
                 t.extend([

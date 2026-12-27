@@ -61,6 +61,11 @@ impl Card {
         self.subtypes.iter().any(|t| t == s)
     }
 }
+fn query_error(message: impl std::fmt::Display) -> ! {
+    eprintln!("codegen: {message}");
+    std::process::exit(2)
+}
+
 fn main() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let catalogue = root.join("cards/catalogue.json");
@@ -80,12 +85,24 @@ fn main() {
             "--out" => dest = path(),
             "--app" => app = Some(path()),
             "--analysis" => query = Some(analysis::Query::All),
-            "--impact" => query = Some(analysis::Query::Impact(args.next().expect("expected card or occurrence"))),
+            "--explain" | "--impact" => {
+                let name = args.next().filter(|name| !name.is_empty() && !name.starts_with("--"))
+                    .unwrap_or_else(|| query_error(format!("{arg} requires a printed name or Rust symbol, optionally followed by #Hook/ordinal")));
+                query = Some(if arg == "--explain" {
+                    analysis::Query::Explain(name)
+                } else {
+                    analysis::Query::Impact(name)
+                });
+            }
+            "--audit-custom" => query = Some(analysis::Query::AuditCustom),
+            "--inventory" => query = Some(analysis::Query::Inventory),
+            "--audit-bindings" => query = Some(analysis::Query::Bindings),
             "--analysis-diff" => query = Some(analysis::Query::Diff(path())),
             "--check" => check = true,
             "--refresh-printings" => refresh = true,
             "--cards" => cards_only = true,
             "--effects" => effects_only = true,
+            _ if query.is_some() => query_error("run one query at a time and quote printed names containing spaces"),
             _ => panic!("unknown argument {arg}"),
         }
     }
@@ -96,7 +113,10 @@ fn main() {
     let mut cards: Vec<Card> = serde_json::from_slice(&raw).expect("invalid upstream catalog");
     if refresh {
         assert!(std::env::args().len() == 2, "refresh printings separately from generation");
-        publish(root.join("cards/printed.rs"), dsl::book::snapshot(&cards), false);
+        // Reject symbol collisions before refreshing any declaration headers.
+        let snapshot = dsl::book::snapshot(&cards);
+        dsl::cards::refresh_headers(&root, &cards);
+        publish(root.join("cards/printed.rs"), snapshot, false);
         return;
     }
     if input == catalogue {
@@ -118,15 +138,19 @@ fn main() {
     let bindings = catalog::bind_cards(&cards);
     let (effects, owners, evidence) = effects::emit_with_evidence(&cards, &ids, &bindings);
     if let Some(q) = &query {
-        let expected = if matches!(q, analysis::Query::All) { 2 } else { 3 };
-        assert_eq!(std::env::args().len(), expected, "analysis queries must run separately");
+        let expected = if matches!(q, analysis::Query::All | analysis::Query::Inventory | analysis::Query::Bindings | analysis::Query::AuditCustom) { 2 } else { 3 };
+        if std::env::args().len() != expected {
+            query_error("analysis queries must run separately");
+        }
     }
     // Verify the external ledger before publishing reports with a divergent checkpoint.
     let review = (check || app.is_some()) && input == catalogue && !cards_only && !effects_only;
     if query.is_some() || review {
         let report = analysis::compile(&root, &cards, &bindings, &evidence, app.as_deref());
         if let Some(query) = query {
-            query.run(&report);
+            if let Err(error) = query.run(&report, &cards, &bindings) {
+                query_error(error);
+            }
             return;
         }
     }
@@ -170,15 +194,15 @@ fn main() {
         ),
         (
             "src/generated/unit_casting.rs",
-            catalog::unit_casting(&cards),
+            catalog::unit_casting(&cards, &bindings),
         ),
         (
             "src/generated/damage_prevention.rs",
-            catalog::damage_prevention(&cards),
+            catalog::damage_prevention(&cards, &bindings),
         ),
         (
             "src/generated/damage_redirect.rs",
-            catalog::damage_redirect(&cards),
+            catalog::damage_redirect(&cards, &bindings),
         ),
     ];
     for (relative, content) in outputs {
@@ -386,7 +410,7 @@ mod tests {
         cards[knight].name = "Other guard".into();
         cards[magic].text = cards[goat].text.clone();
         cards.swap(knight, goat);
-        let rules = catalog::damage_redirect(&cards);
+        let rules = catalog::damage_redirect(&cards, &catalog::bind_cards(&cards));
         assert!(rules.contains(&format!(" {goat} => Some(Rule::required(Ally, Adjacent))")));
         assert!(rules.contains(&format!(" {knight} => Some(Rule::required(Ally, Anywhere).draw_on_death())")));
         assert_eq!(rules.matches("=> Some(Rule::").count(), 4);
@@ -394,7 +418,7 @@ mod tests {
         cards[armor].text = "If it has more than 5 power, prevent the first instance of damage it would take each turn.".into();
         cards[magic].text = cards[armor].text.clone();
         cards.swap(armor, goat);
-        let rules = catalog::damage_prevention(&cards);
+        let rules = catalog::damage_prevention(&cards, &catalog::bind_cards(&cards));
         assert!(rules.contains(&format!(" {goat} => Some(5)")));
         assert!(!rules.contains(&format!(" {magic} => Some(5)")));
     }
@@ -469,14 +493,16 @@ mod tests {
         let mut cards = catalogue();
         let mut checked = 0;
         for &(_, pattern, _) in declarations::AURA_BEHAVIORS {
-            if !pattern.contains("{turns}") { continue; }
+            if !pattern.contains("Lasts ") { continue; }
             let c = cards.iter_mut().find(|c| catalog::aura_matches(c, pattern)).unwrap();
+            let amount = format!("Lasts {} of your turns.", catalog::aura_duration(c).unwrap());
+            let with_duration = |turns: &str| pattern.replace(&amount, &format!("Lasts {turns} of your turns."));
             for invalid in ["0", "02", "256", "-1", "2 of your turns. Lasts 4"] {
-                c.text = pattern.replace("{turns}", invalid);
+                c.text = with_duration(invalid);
                 assert!(!catalog::aura_matches(c, pattern));
                 assert_eq!(catalog::aura_duration(c), None);
             }
-            c.text = pattern.replace("{turns}", "5");
+            c.text = with_duration("5");
             assert_eq!(catalog::aura_duration(c), Some(5));
             assert!(catalog::aura_matches(c, pattern));
             checked += 1;
@@ -503,15 +529,15 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "ambiguous aura behavior")]
+    #[should_panic(expected = "conflicting rules on Falling Star at rows 0 and 1")]
     fn ambiguous_aura_behavior_declaration_is_rejected() {
         let cards = catalogue();
         let falling_star = cards.iter().find(|c| c.name == "Falling Star").unwrap();
         let entries = [
-            ("Aura", falling_star.text.as_str(), "FallingStar"),
-            ("Aura", falling_star.text.as_str(), "Invasion"),
+            ("Aura", crate::dsl::book::FallingStar::TEXT, "FallingStar"),
+            ("Aura", crate::dsl::book::FallingStar::TEXT, "Invasion"),
         ];
-        catalog::unique_text_bindings(&cards, "aura behavior", &entries);
+        catalog::PrintedRule::exact(falling_star, &entries);
     }
 
     #[test]
@@ -535,28 +561,31 @@ mod tests {
     #[test]
     fn placement_and_border_rules_follow_printed_instructions() {
         let mut cards = catalogue();
+        let slots = catalog::bind_cards(&cards);
         for (id, c) in cards.iter_mut().enumerate() {
-            if declarations::site_placement(c).is_some() || declarations::wall_rule(c).is_some() {
+            if slots[id].printed.placement.is_some() || slots[id].printed.wall.is_some() {
                 c.name = format!("Renamed printing {id}");
             }
         }
         let permissions = catalog::rule_permissions(&cards);
         let mut seen = (0, 0);
         for (id, c) in cards.iter_mut().enumerate() {
-            if let Some(rule) = declarations::site_placement(c) {
+            if let Some(rule) = slots[id].printed.placement.map(|r| r.op) {
                 assert!(permissions.contains(&format!("{id} => SitePlacement::{rule}, // {}", c.name)));
                 seen.0 += 1;
-            } else if let Some(rule) = declarations::wall_rule(c) {
+            } else if let Some(rule) = slots[id].printed.wall.map(|r| r.op) {
                 assert!(permissions.contains(&format!("{id} => WallRule::{rule}, // {}", c.name)));
                 seen.1 += 1;
             } else {
                 continue;
             }
             let kind = std::mem::replace(&mut c.kind, "Magic".into());
-            assert!(declarations::wall_rule(c).is_none() && declarations::site_placement(c).is_none());
+            let invalid = catalog::instructions(c);
+            assert!(invalid.printed.wall.is_none() && invalid.printed.placement.is_none());
             c.kind = kind;
             c.text.push_str(" Draw a spell.");
-            assert!(declarations::wall_rule(c).is_none() && declarations::site_placement(c).is_none());
+            let invalid = catalog::instructions(c);
+            assert!(invalid.printed.wall.is_none() && invalid.printed.placement.is_none());
         }
         assert_eq!(seen, (6, 4));
     }
@@ -1166,11 +1195,11 @@ mod tests {
         assert!(pool.contains(&format!("CardId({polar})")));
         assert!(!pool.contains(&format!("CardId({})", ids["Bruin"])));
 
-        for (id, card) in cards.iter().enumerate() {
-            if let Some(rule) = declarations::site_placement(card) {
+        for (id, slot) in catalog::bind_cards(&cards).iter().enumerate() {
+            if let Some(rule) = slot.printed.placement.map(|r| r.op) {
                 assert!(permissions.contains(&format!("{id} => SitePlacement::{rule},")));
             }
-            if let Some(rule) = declarations::wall_rule(card) {
+            if let Some(rule) = slot.printed.wall.map(|r| r.op) {
                 assert!(permissions.contains(&format!("{id} => WallRule::{rule},")));
             }
         }
@@ -1289,15 +1318,15 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "ambiguous deck look rule")]
+    #[should_panic(expected = "conflicting rules on Observatory at rows 0 and 1")]
     fn duplicate_deck_look_binding_is_rejected() {
         let cards = catalogue();
         let obs = cards.iter().find(|c| c.name == "Observatory").unwrap();
         let entries = [
-            ("Site", obs.text.as_str(), "OrderTopSpells"),
-            ("Site", obs.text.as_str(), "KeepTopSite"),
+            ("Site", crate::dsl::book::Observatory::TEXT, "OrderTopSpells"),
+            ("Site", crate::dsl::book::Observatory::TEXT, "KeepTopSite"),
         ];
-        catalog::unique_text_bindings(&cards, "deck look rule", &entries);
+        catalog::PrintedRule::exact(obs, &entries);
     }
 
     #[test]
@@ -1329,15 +1358,15 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "ambiguous water flood rule")]
+    #[should_panic(expected = "conflicting rules on Avatar of Water at rows 0 and 1")]
     fn duplicate_water_flood_binding_is_rejected() {
         let cards = catalogue();
         let aow = cards.iter().find(|c| c.name == "Avatar of Water").unwrap();
         let entries = [
-            ("Avatar", aow.text.as_str(), "WaterFloodRule { diagonal_reach: false, teleport: true, tap_non_submerged: false }"),
-            ("Avatar", aow.text.as_str(), "WaterFloodRule { diagonal_reach: true, teleport: false, tap_non_submerged: true }"),
+            ("Avatar", crate::dsl::book::AvatarOfWater::TEXT, "WaterFloodRule { diagonal_reach: false, teleport: true, tap_non_submerged: false }"),
+            ("Avatar", crate::dsl::book::AvatarOfWater::TEXT, "WaterFloodRule { diagonal_reach: true, teleport: false, tap_non_submerged: true }"),
         ];
-        catalog::unique_text_bindings(&cards, "water flood rule", &entries);
+        catalog::PrintedRule::exact(aow, &entries);
     }
 
     #[test]

@@ -1,15 +1,31 @@
 use super::*;
 use crate::catalog::{entry_constraint, prompted_genesis, shot_rule, shot_trigger};
 
-pub(super) fn project(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str) -> Option<bool> {
+pub(super) fn project(
+    t: &mut Vec<Term>,
+    slots: &Slots,
+    key: &str,
+    binding: &str,
+    source: Option<&Bound>,
+) -> Option<bool> {
     match binding {
-        "shot_rule" => spell(t, key, shot_rule::bind(c)?.1),
-        "shot_trigger" => trigger(t, key, shot_trigger::bind(c)?.1),
-        "unit_projectile_rule" => projectile(t, bound(c, d::UNIT_PROJECTILE_RULES)?.2),
-        "prompted_genesis" => genesis(t, prompted_genesis::bind(c)?.1),
+        "shot_rule" => match source? {
+            Bound::ShotRule(rule) => spell(t, key, *rule),
+            Bound::ShotRecast => recast_permission(t),
+            _ => return None,
+        },
+        "shot_trigger" => {
+            let Bound::ShotTrigger(rule) = source? else { return None };
+            trigger(t, key, *rule);
+        }
+        "unit_projectile_rule" => projectile(t, slots.printed.unit_projectile?.op),
+        "prompted_genesis" => {
+            let Bound::PromptedGenesis(rule) = source? else { return None };
+            genesis(t, *rule);
+        }
         "entry_constraint" => {
             use entry_constraint::ops::EntryConstraint::*;
-            match entry_constraint::bind(c)?.1 {
+            match slots.entry_constraint?.1 {
                 Outerbound => t.extend([
                     read(Source, R::Location, Observe).when("check every occupied location"),
                     write(Source, R::Disabled, Set)
@@ -41,21 +57,19 @@ fn collision(t: &mut Vec<Term>, role: Role, bound: Option<u8>) {
     ]);
 }
 
+fn recast_permission(t: &mut Vec<Term>) {
+    t.extend([
+        read(Controller, R::Cemetery, Present).when("this spell occurrence"),
+        write(Source, R::Abilities, Grant).when("permission to cast from cemetery"),
+        transfer(Controller, R::Cemetery, R::Banished, 1)
+            .when("cast from cemetery")
+            .branch(Branch::Success),
+    ]);
+}
+
 fn spell(t: &mut Vec<Term>, key: &str, rule: shot_rule::ops::ShotRule) {
     use shot_rule::ops::ShotRule::*;
     match rule {
-        Volley {
-            banish_recast: true,
-            ..
-        } if key == "Cast/1" => {
-            t.extend([
-                read(Controller, R::Cemetery, Present).when("this spell occurrence"),
-                write(Source, R::Abilities, Grant).when("permission to cast from cemetery"),
-                transfer(Controller, R::Cemetery, R::Banished, 1)
-                    .when("cast from cemetery")
-                    .branch(Branch::Success),
-            ]);
-        }
         Volley {
             count,
             damage: n,
@@ -383,23 +397,25 @@ mod tests {
 
     #[test]
     fn cemetery_recast_clause_transfers_without_repeating_projectile_damage() {
-        let rule = ShotRule::Volley {
-            count: Some(1),
-            damage: 7,
-            range: None,
-            redirect: false,
-            banish_recast: true,
-        };
+        let card = crate::catalogue().into_iter().find(|c| c.name == "Ghostfire").unwrap();
+        let mut slots = crate::catalog::bind_cards(std::slice::from_ref(&card));
+        let [(0, Bound::ShotRule(ShotRule::Volley { damage, .. })), (2, Bound::ShotRecast)] =
+            slots[0].sources.as_mut_slice() else { panic!("expected shot and recast permission") };
+        *damage = 7;
         let mut cast = vec![];
-        spell(&mut cast, "Cast/0", rule);
+        let mut recast = vec![];
+        for ((_, rule), key, terms) in [
+            (&slots[0].sources[0], "Cast/0", &mut cast),
+            (&slots[0].sources[1], "Cast/1", &mut recast),
+        ] {
+            assert_eq!(project(terms, &slots[0], key, "shot_rule", Some(rule)), Some(true));
+        }
         assert!(cast.iter().any(|term| term.op == Op::Emit(E::Damage)
             && term.quantity
                 == Some(Bounds {
                     min: 7,
                     max: Some(7)
                 })));
-        let mut recast = vec![];
-        spell(&mut recast, "Cast/1", rule);
         assert!(
             recast
                 .iter()

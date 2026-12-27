@@ -1,33 +1,31 @@
 use super::*;
 use crate::catalog::core_plans as core;
-use crate::catalog::{Bound, SiteFilter, collection_requirement, instructions};
-use crate::declarations::{self as d, CastRule, Population};
+use crate::catalog::{Bound, SiteFilter};
+use crate::declarations::{CastRule, Population};
 use core::ops::{CastReaction, CastResponse, CollectionAccessRule, CollectionEntry, DocumentCast};
 
 pub(super) fn project(
     t: &mut Vec<Term>,
     c: &Card,
+    slots: &Slots,
+    source: Option<&Bound>,
     clause: &str,
     key: &str,
     binding: &str,
 ) -> Option<bool> {
     match binding {
         "cast permissions" => {
-            let rules = d::MINION_CAST.iter().find_map(|&(definition, rules)| {
-                (c.kind == "Minion"
-                    && c.text.lines().any(|line| line == definition)
-                    && (definition == clause || definition.ends_with(clause)))
-                .then_some(rules)
-            })?;
+            let Bound::Cast(rules) = source? else { return None };
             cast_permissions(t, rules);
         }
-        "allows_spell" => spellcaster(t, c)?,
-        "alternate_minion_cost" => {
+        "allows_spell" => spellcaster(t, slots.spell_restriction.as_ref()?),
+        "alternate_minion_cost" if slots.printed.named_at(c, key, clause)
+            == Some(crate::dsl::printed::NamedPermission::AlternateMinionCost) => {
             t.extend([
                 read(Bearer, R::Keyword, Present)
                     .when("eligible Spellcaster bearing active source"),
                 write(Bearer, R::CastCost, Set)
-                    .n(5)
+                    .n(crate::catalog::ALTERNATE_MINION_COST)
                     .layer(Layer::Ability)
                     .when("alternative base cost for a legal minion cast"),
                 write(Bearer, R::Threshold, Prevent)
@@ -106,7 +104,7 @@ pub(super) fn project(
             );
         }
         "depth_cast" => {
-            let (target, op) = d::depth_cast(c)?;
+            let (target, op) = slots.printed.depth_cast?.op;
             if !matches!(op, Operand::DepthTarget(_) | Operand::DepthSite(_)) {
                 return None;
             }
@@ -114,19 +112,10 @@ pub(super) fn project(
                 choice(Controller),
                 read(Selected, R::Targetable, Present).when(format!("{target:?}")),
             ]);
-            return Some(operand(t, &op));
+            return Some(operand(t, op));
         }
         "NextCast" => {
-            let filter =
-                instructions(c)
-                    .sources
-                    .iter()
-                    .find_map(|(line, source)| match source {
-                        Bound::NextCast(filter) if c.text.lines().nth(*line) == Some(clause) => {
-                            Some(*filter)
-                        }
-                        _ => None,
-                    })?;
+            let Bound::NextCast(filter) = source? else { return None };
             let condition = match filter {
                 SiteFilter::Beast => "next Beast cast here",
                 SiteFilter::Evil => "next Evil cast here",
@@ -168,11 +157,8 @@ pub(super) fn project(
             }
         }
         "collection_genesis" => {
-            let (_, eligible) = d::COLLECTION_GENESIS
-                .iter()
-                .find(|(text, _)| c.kind == "Site" && c.text == *text && clause == *text)?;
-            let thresholds = collection_requirement(clause);
-            for (element,n) in crate::catalog::ELEMENTS.into_iter().zip(thresholds) {
+            let plan = slots.collection.filter(|_| clause == c.text)?;
+            for (element,n) in crate::catalog::ELEMENTS.into_iter().zip(plan.thresholds) {
                 if n > 0 {
                     t.push(
                         read(Controller, R::Threshold, AtLeast)
@@ -183,7 +169,7 @@ pub(super) fn project(
             }
             collection_minion(
                 t,
-                &eligible.join(" or "),
+                &plan.choices.join(" or "),
                 "surface of live unsilenced source site",
             );
         }
@@ -292,41 +278,26 @@ fn cast_permissions(t: &mut Vec<Term>, rules: &[CastRule]) {
     }
 }
 
-fn spellcaster(t: &mut Vec<Term>, c: &Card) -> Option<()> {
-    let mut permitted = c.keywords["spellcasterElements"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|value| value.as_str())
-        .collect::<Vec<_>>();
-    if permitted.is_empty() {
-        permitted.extend(c.keywords["spellcasterElement"].as_str());
-    }
-    let excluded = c.keywords["spellcasterExclude"].as_str();
-    let rarity = c.keywords["spellcasterExcludeRarity"].as_str();
-    if permitted.is_empty() && excluded.is_none() && rarity.is_none() {
-        return None;
-    }
+fn spellcaster(t: &mut Vec<Term>, rule: &crate::catalog::SpellRestriction) {
     t.push(
         write(Source, R::Keyword, Grant)
             .layer(Layer::Ability)
             .when("Spellcaster"),
     );
-    if !permitted.is_empty() {
+    if !rule.permitted.is_empty() {
         t.push(read(Selected, R::Threshold, Present).when(format!(
             "chosen spell has a positive printed threshold in at least one of {}",
-            permitted.join(", ")
+            rule.permitted.join(", ")
         )));
     }
-    if let Some(excluded) = excluded {
+    if let Some(excluded) = rule.excluded {
         t.push(
             read(Selected, R::Threshold, Absent).when(format!("no printed {excluded} threshold")),
         );
     }
-    if let Some(rarity) = rarity {
+    if let Some(rarity) = rule.rarity {
         t.push(read(Selected, R::Type, Absent).when(format!("excluded spell rarity {rarity}")));
     }
-    Some(())
 }
 
 fn cemetery_cast(t: &mut Vec<Term>) {
@@ -681,6 +652,25 @@ fn collection_minion(t: &mut Vec<Term>, minion: &str, destination: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn combined_spell_restrictions_share_the_bound_operands() {
+        let mut card = crate::catalogue().into_iter().find(|c| c.name == "Frost Elemental").unwrap();
+        card.keywords["spellcasterExclude"] = "fire".into();
+        card.keywords["spellcasterExcludeRarity"] = "Elite".into();
+        let slots = crate::catalog::instructions(&card);
+        let rule = slots.spell_restriction.as_ref().unwrap();
+        assert_eq!(rule.emit(), "(spell.thresholds.air > 0 || spell.thresholds.water > 0) && (spell.thresholds.fire == 0) && (spell.rarity != Rarity::Elite)");
+
+        let mut terms = Vec::new();
+        spellcaster(&mut terms, rule);
+        let conditions = terms.iter().flat_map(|t| &t.conditions).collect::<Vec<_>>();
+        for fragment in ["air, water", "no printed fire threshold", "excluded spell rarity Elite"] {
+            assert!(conditions.iter().any(|text| text.contains(fragment)));
+        }
+        card.kind = "Site".into();
+        assert!(crate::catalog::instructions(&card).spell_restriction.is_none());
+    }
 
     #[test]
     fn collection_summon_and_followup_share_the_declared_target() {

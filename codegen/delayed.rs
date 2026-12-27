@@ -38,10 +38,11 @@ fn lower(rule: &SleepRule) -> SleepUntilHurt {
 }
 
 pub(super) fn bind(line: &str) -> Option<SleepUntilHurt> {
-    crate::dsl::SLEEP_RULES
-        .iter()
-        .find(|(text, _)| *text == line)
-        .map(|(_, rule)| lower(rule))
+    crate::dsl::printed::unique_match(
+        "Magic",
+        line,
+        crate::dsl::SLEEP_RULES.iter().filter_map(|(text, rule)| (*text == line).then_some((*text, rule))),
+    ).map(lower)
 }
 
 impl SleepUntilHurt {

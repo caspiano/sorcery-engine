@@ -1,4 +1,4 @@
-use crate::dsl::traits::Timing as HookTime;
+use crate::compact::Timing as HookTime;
 use crate::dsl::programs::{Phase, Income, HOOKS, MANA};
 use crate::dsl::printed::exact;
 use super::{
@@ -13,6 +13,9 @@ use std::{
     fmt::Write,
 };
 mod resolution;
+#[cfg(test)]
+#[path = "name_audit.rs"]
+mod name_audit;
 
 type Ids<'a> = HashMap<&'a str, usize>;
 fn lookup<T: Copy>(table: &[(&str, T)], name: &str) -> Option<T> {
@@ -20,7 +23,7 @@ fn lookup<T: Copy>(table: &[(&str, T)], name: &str) -> Option<T> {
         .iter()
         .find_map(|(key, v)| (*key == name).then_some(*v))
 }
-fn mill(text: &str, count: u8, evidence: &str) -> Hook {
+fn mill(text: &str, count: u8, evidence: &str) -> Operand {
     assert!(!evidence.trim().is_empty());
     let word = match count {
         1 => "spell",
@@ -31,17 +34,17 @@ fn mill(text: &str, count: u8, evidence: &str) -> Hook {
         _ => panic!("unsupported mill count"),
     };
     assert_eq!(text, format!("Genesis → Discard your top {word}."));
-    Hook::fixed(&[Operand::MillSpellbook(count)])
+    Operand::MillSpellbook(count)
 }
-fn site_damage(text: &str, amount: i16) -> Hook {
+fn site_damage(text: &str, amount: i16) -> Operand {
     assert!(amount > 0);
     assert_eq!(
         text,
         format!("At the end of your turn, deal {amount} damage to this site.")
     );
-    Hook::fixed(&[Operand::DamageSite(amount)])
+    Operand::DamageSite(amount)
 }
-fn end_turn_area(text: &str, amount: i16, subject: Subject) -> Hook {
+fn end_turn_area(text: &str, amount: i16, subject: Subject) -> Operand {
     assert!(amount > 0);
     let expected = match subject {
         Subject::OtherAdjacentUnits => {
@@ -53,11 +56,44 @@ fn end_turn_area(text: &str, amount: i16, subject: Subject) -> Hook {
         _ => panic!("unsupported end-turn area subject"),
     };
     assert_eq!(text, expected);
-    Hook::fixed(&[Operand::Area(amount, subject)])
+    Operand::Area(amount, subject)
 }
+/// Validate each declaration before coalescing identical instructions. A
+/// keyword on another paragraph does not participate in the trigger lookup.
+pub(crate) fn printed_trigger(c: &Card) -> Option<Operand> {
+    use crate::dsl::printed::InstructionIndex;
+    static INDEX: std::sync::LazyLock<InstructionIndex<Operand>> = std::sync::LazyLock::new(|| {
+        let mut rows = Vec::new();
+        for r in MILL {
+            rows.push(("Site", r.printed, mill(r.printed, r.count, r.scenario)));
+        }
+        for r in DAMAGE_SITE {
+            let line = r.printed.rsplit("\n\n").next().unwrap();
+            rows.push(("Minion", line, site_damage(line, r.amount)));
+        }
+        for r in END_TURN_AREA {
+            let line = r.printed.rsplit("\n\n").next().unwrap();
+            rows.push(("Minion", line, end_turn_area(line, r.amount, r.subject)));
+        }
+        InstructionIndex::new(&rows)
+    });
+    let (_, op) = INDEX.bind(&c.kind, &c.text, &c.name)?;
+    let count = c
+        .text
+        .lines()
+        .map(str::trim)
+        .filter(|line| match op {
+            Operand::MillSpellbook(_) => line.starts_with("Genesis →"),
+            _ => end_trigger(line),
+        })
+        .count();
+    assert_eq!(count, 1, "multiple triggers for {}", c.name);
+    Some(op)
+}
+
 // One trigger owns the ordered operations. Separate triggers need independent
 // ordering decisions and must never be flattened into this program.
-fn end_step_program(kind: &str, name: &str, line: &str) -> Option<Hook> {
+pub(crate) fn end_step_program(kind: &str, name: &str, line: &str) -> Option<Hook> {
     use Subject::*;
     let minion = kind == "Minion";
     let body = match line {
@@ -88,25 +124,29 @@ fn end_step_program(kind: &str, name: &str, line: &str) -> Option<Hook> {
 }
 
 /// Select a shared Genesis executor from the same policy that supplies its operands.
+#[cfg(test)]
 pub(crate) fn prompted_genesis(c: &Card) -> Option<&'static str> {
+    prompted_genesis_route(c, &crate::catalog::instructions(c))
+}
+
+fn prompted_genesis_route(c: &Card, slots: &crate::catalog::Slots) -> Option<&'static str> {
     use MinionEntryRuleSpec as Entry;
     use MinionTriggerRuleSpec as Trigger;
     use TurnChoiceRuleSpec as Turn;
-    let matches = |kind: &str, printed: &str| c.kind == kind && c.text.lines().any(|l| l == printed);
-    let mut routes = MINION_ENTRY_RULES.iter().filter(|(k,p,_)| matches(k,p)).filter_map(|(_,_,rule)| match rule {
+    let mut routes = slots.printed.minion_entry.into_iter().filter_map(|rule| match rule.op {
         Entry::GenesisSilenceAdjacentSite | Entry::GenesisSummonUndyingGhouls{..}
         | Entry::GenesisTapAdjacentEnemyStepAway | Entry::GenesisTapNearbyEnemyDropAll
         | Entry::GenesisDiscardSpellDrawSpell | Entry::GenesisSacrificeMinionOrDamage{..}
         | Entry::GenesisTaxOpponentSpells{..} | Entry::GenesisBounceAdjacentEvilMinion => Some("catalog::minion_entry::genesis"),
         _ => None,
-    }).chain(MINION_TRIGGER_RULES.iter().filter(|(k,p,_)| matches(k,p)).filter_map(|(_,_,rule)| match rule {
+    }).chain(slots.printed.minion_trigger.into_iter().filter_map(|rule| match rule.op {
         Trigger::GenesisPrivateSpell | Trigger::GenesisStepThenStrikeEnemies
         | Trigger::GenesisStrikeOrWardNearbyAvatar | Trigger::GenesisBanishFromOneCemetery{..}
         | Trigger::GenesisStrikeAvatarUnlessDiscard | Trigger::GenesisMayReturnMinionDiedThisTurn
         | Trigger::GenesisBanishBecomeDemon{..} | Trigger::GenesisMayDamageAdjacent{..} => Some("catalog::minion_triggers::genesis"),
         _ => None,
-    })).chain(TURN_CHOICE_RULES.iter().filter(|(k,p,_)| matches(k,p)).filter_map(|(_,_,rule)| {
-        matches!(rule, Turn::GenesisDrawPrivateSpell).then_some("catalog::minion_turn_choices::genesis")
+    })).chain(slots.printed.turn_choice.into_iter().filter_map(|rule| {
+        matches!(rule.op, Turn::GenesisDrawPrivateSpell).then_some("catalog::minion_turn_choices::genesis")
     }));
     let route = routes.next();
     assert!(routes.next().is_none(), "ambiguous prompted Genesis on {}", c.name);
@@ -121,16 +161,15 @@ fn counted_draw(text:&str, rule:Draw)->Hook {
     Hook::fixed(&[Operand::DrawCounted(rule)])
 }
 fn grant(target: Subject) -> Operand {
-    Operand::GrantKeyword("STEALTH".into(), Duration::Permanent, target)
+    Operand::GrantKeyword(crate::operand::GrantedKeyword::Stealth, Duration::Permanent, target)
 }
 fn genesis(c: &Card) -> Hook {
     // The draw belongs to the merge event, never to an ordinary site entry.
     if c.text.trim() == "When the Tower of Babel is built, draw a spell, then you may cast a spell for free." {
         return Hook::fixed(&[]);
     }
-    if let Some(rule) = MILL.iter().find(|r| r.card == c.name) {
-        assert_eq!(c.kind, "Site");
-        return mill(c.text.trim(), rule.count, rule.scenario);
+    if let Some(op @ Operand::MillSpellbook(_)) = printed_trigger(c) {
+        return Hook::fixed(&[op]);
     }
     if let Some(rule) = exact(c, GENESIS_RULES) {
         return Hook::fixed(std::slice::from_ref(rule));
@@ -194,31 +233,46 @@ pub(crate) fn income(c: &Card) -> (i64, i64) {
     }
 }
 
+// Keep the exact source of a grammar draw for both emission and ownership checks.
+pub(crate) fn grammar_draw(c: &Card, hook: DrawHook) -> Option<(&str, Operand)> {
+    let text = c.text.trim();
+    if c.kind == "Site" && text == FIRST_ATTACK_DISCARD && hook == DrawHook::Genesis {
+        let line = crate::dsl::printed::sentences(FIRST_ATTACK_DISCARD).0;
+        let (DrawHook::Genesis, op) = single_draw(line).expect("expected opening draw") else {
+            panic!("expected Genesis draw")
+        };
+        return Some((line, op));
+    }
+    if c.kind != "Minion" {
+        return None;
+    }
+    let (line, op) = text.lines().find_map(|line| {
+        let (phase, op) = single_draw(line)?;
+        (phase == hook).then_some((line, op))
+    })?;
+    let prefix = match hook { DrawHook::Genesis => "Genesis →", DrawHook::Deathrite => "Deathrite →" };
+    assert_eq!(text.lines().filter(|s| s.starts_with(prefix)).count(), 1,
+        "review multiple {prefix} abilities on {}", c.name);
+    Some((line, op))
+}
+
 fn hook_or_extract(c: &Card, hook: DrawHook) -> Hook {
-    let (prefix, field) = match hook {
-        DrawHook::Genesis => ("Genesis →", "genesis"),
-        DrawHook::Deathrite => ("Deathrite →", "deathrite"),
+    let field = match hook {
+        DrawHook::Genesis => "genesis",
+        DrawHook::Deathrite => "deathrite",
     };
     let text = c.text.trim();
     if let Some(expected) = lookup(REVIEWED_DRAWS, &c.name) {
         assert_eq!(text, expected, "review companion abilities on {}", c.name);
     }
-    if c.kind == "Site" && text == FIRST_ATTACK_DISCARD && hook == DrawHook::Genesis {
-        return Hook::fixed(&[Operand::DrawSpellbook(1)]);
-    }
-    if c.kind == "Minion" {
-        let mut draws = text.lines().filter_map(single_draw).filter(|(phase, _)| *phase == hook);
-        if let Some((_, op)) = draws.next() {
-            assert_eq!(text.lines().filter(|line| line.starts_with(prefix)).count(), 1,
-                "review multiple {prefix} abilities on {}", c.name);
-            return Hook::fixed(&[op]);
-        }
+    if let Some((_, op)) = grammar_draw(c, hook) {
+        return Hook::fixed(&[op]);
     }
     let phase = match hook {
         DrawHook::Genesis => Phase::Genesis,
         DrawHook::Deathrite => Phase::Deathrite,
     };
-    declared_hook(c, phase).or_else(|| c.printed_hook(match hook { DrawHook::Genesis => HookTime::Genesis, DrawHook::Deathrite => HookTime::Deathrite })).unwrap_or_else(|| catalogue_hook(&c.script[field]))
+    declared_hook(c, phase).or_else(|| c.compact.hook(match hook { DrawHook::Genesis => HookTime::Genesis, DrawHook::Deathrite => HookTime::Deathrite })).unwrap_or_else(|| catalogue_hook(&c.script[field]))
 }
 fn positive(text: &str, prefix: &str, suffix: &str) -> Option<i16> {
     let n = text.strip_prefix(prefix)?.strip_suffix(suffix)?;
@@ -227,11 +281,11 @@ fn positive(text: &str, prefix: &str, suffix: &str) -> Option<i16> {
     }
     Some(n.parse().expect("positive i16 damage"))
 }
+fn end_trigger(line: &str) -> bool {
+    line.starts_with("At the end of your turn,") || line.ends_with(" at the end of your turn.")
+}
 fn end_turn(c: &Card) -> Hook {
-    let text = c.text.trim().lines().last().unwrap_or("");
-    let triggers = c.text.lines().map(str::trim).filter(|line| {
-        line.starts_with("At the end of your turn,") || line.ends_with(" at the end of your turn.")
-    });
+    let triggers = c.text.lines().map(str::trim).filter(|line| end_trigger(line));
     if let Some(program) = triggers.clone().find_map(|line| end_step_program(&c.kind, &c.name, line)) {
         assert_eq!(triggers.count(), 1, "multiple end triggers for {}", c.name);
         return program;
@@ -239,23 +293,42 @@ fn end_turn(c: &Card) -> Hook {
     if let Some(ops) = exact(c, SITE_DRAIN) {
         return Hook::fixed(ops);
     }
-    if let Some(rule) = DAMAGE_SITE.iter().find(|r| r.card == c.name) {
-        assert_eq!(c.kind, "Minion");
-        return site_damage(text, rule.amount);
+    if let Some(op @ (Operand::DamageSite(_) | Operand::Area(..))) = printed_trigger(c) {
+        return Hook::fixed(&[op]);
     }
-    if let Some(rule) = END_TURN_AREA.iter().find(|r| r.card == c.name) {
-        assert_eq!(c.kind, "Minion");
-        return end_turn_area(text, rule.amount, rule.subject);
-    }
-    c.printed_hook(HookTime::End).unwrap_or_else(|| catalogue_hook(&c.script["endOfTurn"]))
+    c.compact.hook(HookTime::End).unwrap_or_else(|| catalogue_hook(&c.script["endOfTurn"]))
 }
+// Read the detailed cast selector once. The historic CardIr column is
+// coarser and still participates in reactions to casting a spell.
+fn declared_target(
+    c: &Card,
+    slots: &crate::catalog::Slots,
+    route: Option<crate::routes::CastRoute>,
+) -> Option<Target> {
+    use crate::catalog::{core_plans, payments};
+    slots.zone_plan().and_then(|plan| plan.target())
+        .or_else(|| slots.targeted().map(|v| v.0))
+        .or_else(|| slots.magic().and_then(|v| v.0.map(|selection| selection.subject())))
+        .or_else(|| payments::target(c))
+        .or_else(|| core_plans::ally_travel(c).then_some(Target::AllyUnit))
+        .or_else(|| core_plans::relocation_target(c, true))
+        .or_else(|| core_plans::fight_target(c))
+        .or_else(|| core_plans::site_blast(c).then_some(Target::AnySite))
+        .or_else(|| route.map(crate::routes::CastRoute::target))
+        .or_else(|| slots.chooses_on_resolution().then_some(Target::None))
+}
+
 fn target(c: &Card) -> Target {
+    let slots = crate::catalog::instructions(c);
+    let route = crate::routes::cast_route(c, slots.immediate());
+    target_for(c, &slots, declared_target(c, &slots, route))
+}
+
+fn target_for(c: &Card, slots: &crate::catalog::Slots, declared: Option<Target>) -> Target {
     if let Some(target)=super::catalog::core_plans::relocation_target(c,false) {return target;}
-    if let Some((target, _)) = depth_cast(c) { return target; }
-    if let Some(domain) = super::catalog::allocations::target(c) { return domain; }
-    if super::catalog::shot_rule::bind(c).is_some() {
-        return Target::None;
-    }
+    if let Some(rule) = slots.printed.depth_cast { return rule.op.0; }
+    if let Some(plan) = slots.allocation { return plan.target(); }
+    if slots.shot_rule().is_some() { return Target::None; }
     if let Some(target)=super::catalog::core_plans::group_target(c){return target;}
     match spell(c){Some(Spell::StrikeAdjacentEnemy{..})=>return Target::Smite,Some(Spell::AllyPowerThisTurn{..})=>return Target::None,_=>{}}
     if crate::catalog::core_plans::random_damage(c){return Target::RandomUnitAtLocation;}
@@ -266,13 +339,7 @@ fn target(c: &Card) -> Target {
         _ => {}
     }
     exact(c, TARGET_OVERRIDES).unwrap_or_else(|| {
-        use crate::dsl::traits::{Property,Target as Domain};
-        if let Some(domain)=c.properties.iter().find_map(|p|if let Property::Target(d)=p {Some(d)} else {None}){
-            return match domain {
-                Domain::Unit=>Target::Unit,Domain::Site=>Target::Site,
-                Domain::Square=>Target::Square,Domain::Artifact=>Target::Artifact,
-            }
-        }
+        if let Some(domain) = crate::compact::target(c, slots, declared) { return domain; }
         match c.script["targets"][0]["what"].as_str() {
             Some("unit") => Target::Unit,
             Some("enemyUnit") => Target::EnemyUnit,
@@ -322,7 +389,7 @@ impl Cast {
         )
     }
 
-    fn validate(self, text: &str, domain: Target, hook: &mut Hook) -> Target {
+    fn validate(self, text: &str, domain: Target, hook: &mut Hook, imported: bool) -> Target {
         use Cast::*;
         let (required, expected) = match self {
             Damage(amount, selector, ally) => {
@@ -334,7 +401,9 @@ impl Cast {
                 };
                 let prefix = if ally { "May be cast by any ally.\n\n" } else { "" };
                 assert!(amount > 0 && !hook.incomplete);
-                assert_eq!(hook.ops, [Operand::Damage(amount)]);
+                if imported || !hook.ops.is_empty() {
+                    assert_eq!(hook.ops, [Operand::Damage(amount)]);
+                }
                 assert_eq!(text, format!("{prefix}Deal {amount} damage to target {label}."));
                 // The vendor extraction is evidence only. Both outputs use the declaration.
                 hook.ops = vec![Operand::Damage(amount)];
@@ -348,7 +417,9 @@ impl Cast {
             }
             Heal(n) => {
                 assert!(n > 0 && !hook.incomplete);
-                assert_eq!(hook.ops, [Operand::GainLife(n, Recipient::Controller)]);
+                if imported || !hook.ops.is_empty() {
+                    assert_eq!(hook.ops, [Operand::GainLife(n, Recipient::Controller)]);
+                }
                 hook.ops = vec![Operand::GainLife(n, Recipient::Controller)];
                 (Target::None, format!("You gain {n} life."))
             }
@@ -470,17 +541,20 @@ pub fn emit_with_evidence(
     let mut programs = String::new();
     let mut ally = vec![];
     let mut life_difference = Vec::new();
-    let routes: Vec<_> = cards.iter().map(crate::routes::cast).collect();
+    let routes: Vec<_> = cards.iter().zip(bindings).map(|(card, slots)| crate::routes::cast_route(card, slots.immediate())).collect();
+    let declared: Vec<_> = cards.iter().zip(bindings).zip(&routes)
+        .map(|((card, slots), route)| declared_target(card, slots, *route))
+        .collect();
     for (id, c) in cards.iter().enumerate() {
         let name = c.name.as_str();
         let script = &c.script;
         let text = c.text.trim();
-        let mut cast = declared_hook(c, Phase::Cast).or_else(|| c.printed_hook(HookTime::Cast)).unwrap_or_else(|| catalogue_hook(&script["onCast"]));
-        let mut domain = target(c);
+        let mut cast = declared_hook(c, Phase::Cast).or_else(|| c.compact.hook(HookTime::Cast)).unwrap_or_else(|| catalogue_hook(&script["onCast"]));
+        let mut domain = target_for(c, &bindings[id], declared[id]);
         let program = reviewed_cast(c);
         if let Some(rule) = program {
             assert_eq!(c.kind, "Magic");
-            domain = rule.validate(text, domain, &mut cast);
+            domain = rule.validate(text, domain, &mut cast, !script.is_null());
             if matches!(rule, Cast::Damage(_, _, true)) {
                 ally.push(name)
             }
@@ -493,7 +567,7 @@ pub fn emit_with_evidence(
         } else if let Some(Spell::StrikeAdjacentEnemy{any_ally,..})=spell(c) {
             if any_ally {ally.push(name)}
             cast = Hook::default()
-        } else if let Some(rule) = depth_cast(c).map(|(_, op)| op)
+        } else if let Some(rule) = bindings[id].printed.depth_cast.map(|r| r.op.1)
             .or_else(|| crate::catalog::core_plans::flood_operand(c))
             .or_else(|| exact(c, SPECIAL_CASTS)) {
             cast = Hook::fixed(std::slice::from_ref(rule))
@@ -504,24 +578,24 @@ pub fn emit_with_evidence(
             cast,
             genesis(c),
             hook_or_extract(c, DrawHook::Deathrite),
-            declared_hook(c, Phase::Start).or_else(|| c.printed_hook(HookTime::Start)).unwrap_or_else(|| catalogue_hook(&script["startOfTurn"])),
+            declared_hook(c, Phase::Start).or_else(|| c.compact.hook(HookTime::Start)).unwrap_or_else(|| catalogue_hook(&script["startOfTurn"])),
             end_turn(c),
         ];
         if matches!(routes[id], Some(crate::routes::CastRoute::Immediate(_, ImmediateMagicRuleSpec::ExchangeLifeTotals))) {
             life_difference.push(name);
             assert_eq!(domain, Target::None, "life difference has no target");
             assert!(
-                !crate::catalog::shot_rule::declares_x(c),
+                !bindings[id].shot_rule().is_some_and(|rule| rule.declares_x()),
                 "life difference is determined by state"
             );
         }
-        if END_TURN_POLICY_RULES.iter().any(|(kind, line, spec)| matches!(spec, EndTurnPolicySpec::ClaimUnoccupiedSite | EndTurnPolicySpec::MayBurrow) && *kind == c.kind && line.on(c)) {
+        if bindings[id].printed.end_turn.is_some_and(|rule| matches!(rule.op, EndTurnPolicySpec::ClaimUnoccupiedSite | EndTurnPolicySpec::MayBurrow)) {
             assert!(
                 hooks[4].ops.is_empty(),
                 "duplicate end-turn program for {name}"
             );
         }
-        if let Some(owner) = crate::review::owner(id, c, domain, &hooks) {
+        if let Some(owner) = crate::review::bound_owner(id, c, &bindings[id], domain, &hooks) {
             owners.push(owner);
         }
         let (static_extra_mana, aura_extra_mana) = income(c);
@@ -545,22 +619,9 @@ pub fn emit_with_evidence(
             writeln!(out, "    CardIr::EMPTY, // {name}").unwrap();
             continue;
         }
-        let complex = matches!(c.compact, crate::compact::Legacy::Classified)
+        let complex = c.compact.classified()
             || hooks.iter().any(|h| h.incomplete)
-            || [
-                crate::dsl::traits::Property::Continuous,
-                crate::dsl::traits::Property::Ability,
-                crate::dsl::traits::Property::OnEntry,
-                crate::dsl::traits::Property::OnSpellCast,
-                crate::dsl::traits::Property::CostModifier,
-                crate::dsl::traits::Property::DamageModifier,
-                crate::dsl::traits::Property::DamagePreventer,
-                crate::dsl::traits::Property::GrantsPower,
-                crate::dsl::traits::Property::GrantsKeywords,
-                crate::dsl::traits::Property::OnWouldDie,
-            ]
-            .into_iter()
-            .any(|k| c.has(k));
+            || crate::compact::imported_tier2(script);
         let [cast, genesis, death, start, end] = hooks.map(|h| h.render());
         writeln!(out,"    CardIr {{ target: TargetSpec::{domain:?}, on_cast: {cast}, genesis: {genesis}, deathrite: {death}, start_of_turn: {start}, end_of_turn: {end}, static_extra_mana: {}, aura_extra_mana: {}, static_power: {}, is_tier2: {complex} }}, // {name}",static_extra_mana,aura_extra_mana,static_power).unwrap();
     }
@@ -569,11 +630,15 @@ pub fn emit_with_evidence(
     let mut cemetery:Vec<_>=cards.iter().filter(|c| matches!(spell(c),Some(
         Spell::StepAlliedMinion{cemetery_then_banish:true} | Spell::EnemySurfaceMinions{cemetery_then_banish:true,..}
     ))).map(|c|c.name.as_str()).collect();
-    cemetery.extend(cards.iter().filter(|c|super::catalog::shot_rule::cemetery(c)).map(|c|c.name.as_str()));
-    let mut variable: Vec<_> = cards.iter().filter(|c| crate::catalog::shot_rule::declares_x(c)).map(|c| c.name.as_str()).collect();
-    variable.extend(cards.iter().filter(|c| SEARCH_RULES.iter().any(|(kind, line, rule)|
-        c.kind == *kind && c.text.lines().any(|l| l == *line)
-            && matches!(rule, SearchRuleSpec::DistinctBeastsUpToCostX))).map(|c| c.name.as_str()));
+    let mut variable = vec![];
+    for (card, slot) in cards.iter().zip(bindings) {
+        if let Some(rule) = slot.shot_rule() {
+            if rule.cemetery() { cemetery.push(card.name.as_str()); }
+            if rule.declares_x() { variable.push(card.name.as_str()); }
+        }
+    }
+    variable.extend(cards.iter().zip(bindings).filter_map(|(card, slot)|
+        matches!(slot.printed.search?.op, SearchRuleSpec::DistinctBeastsUpToCostX).then_some(card.name.as_str())));
     for (name, keys) in [
         ("any_ally_can_cast", ally.as_slice()),
         ("life_difference_cost", life_difference.as_slice()),
@@ -611,7 +676,7 @@ pub fn emit_with_evidence(
     }
     let mut matched_search = false;
     for (id, c) in cards.iter().enumerate() {
-        if matches!(exact(c, SEARCH_RULES), Some(SearchRuleSpec::ExceptionalMortal)) {
+        if bindings[id].printed.search.is_some_and(|r| r.text == c.text && matches!(r.op, SearchRuleSpec::ExceptionalMortal)) {
             matched_search = true;
             writeln!(out, "        {id} => CastRule::CallToWar, // {}", c.name).unwrap();
         }
@@ -621,9 +686,9 @@ pub fn emit_with_evidence(
     out.push_str("\npub fn native_group_cast(card: CardId) -> Option<crate::effects::NativeCast> {\n    card.area_damage().map(|_| crate::effects::NativeCast::AreaDamage)\n}\n");
     out.push_str("\npub(crate) fn declared_target(card: CardId) -> Option<TargetSpec> {\n    Some(match card.0 {\n");
     for (id, c) in cards.iter().enumerate() {
-        if let Some(rule) = super::catalog::zone_plan::target(c).or_else(||super::catalog::targeted::bind(c).map(|v| v.0)).or_else(|| super::catalog::magic::bind(c).and_then(|v| v.0.map(|selection| selection.subject()))).or_else(||super::catalog::payments::target(c)).or_else(|| super::catalog::core_plans::ally_travel(c).then_some(Target::AllyUnit)).or_else(|| super::catalog::core_plans::relocation_target(c,true)).or_else(|| super::catalog::core_plans::fight_target(c)).or_else(||super::catalog::core_plans::site_blast(c).then_some(Target::AnySite)).or_else(||routes[id].map(crate::routes::CastRoute::target)).or_else(||bindings[id].chooses_on_resolution().then_some(Target::None)) {
+        if let Some(rule) = declared[id] {
             let selector = if rule == Target::OtherMinion {
-                super::catalog::targeted::other_minion(c)
+                super::catalog::targeted::other_minion(bindings[id].targeted())
             } else {
                 format!("{rule:?}")
             };
@@ -650,9 +715,9 @@ pub fn emit_with_evidence(
             let declared = if zones.is_some() {
                 routes[id].map(crate::routes::CastRoute::handler)
             } else {
-                crate::routes::genesis(c)
+                crate::routes::genesis_route(c, &bindings[id])
             };
-            if zones.is_none() && let Some(path) = prompted_genesis(c) {
+            if zones.is_none() && let Some(path) = prompted_genesis_route(c, &bindings[id]) {
                 assert!(declared.is_none() && bindings[id].genesis_resolution().is_none(), "duplicate Genesis on {}", c.name);
                 writeln!(out,"        {id} => crate::{path}::<TRACE, R>, // {}",c.name).unwrap();
             } else if zones.is_none() && super::catalog::core_plans::control_genesis(c) {
@@ -661,10 +726,10 @@ pub fn emit_with_evidence(
             } else if zones.is_none() && super::catalog::core_plans::encounter_genesis(c) {
                 assert!(declared.is_none());
                 writeln!(out,"        {id} => crate::catalog::minion_flights::encounter_genesis::<TRACE, R>, // {}",c.name).unwrap();
-            } else if zones.is_none() && super::catalog::encounter_rule::on_entry(c) {
+            } else if zones.is_none() && super::catalog::encounter_rule::on_entry(&bindings[id]) {
                 assert!(declared.is_none());
                 writeln!(out,"        {id} => crate::catalog::minion_drags::genesis::<TRACE, R>, // {}",c.name).unwrap();
-            } else if zones.is_none() && super::catalog::permanent_rule::on_entry(c) {
+            } else if zones.is_none() && super::catalog::permanent_rule::on_entry(&bindings[id]) {
                 assert!(declared.is_none());
                 writeln!(out,"        {id} => crate::catalog::permanent_actions::genesis::<TRACE, R>, // {}",c.name).unwrap();
             } else if zones.is_some() && super::catalog::core_plans::fight_target(c).is_some() {
@@ -679,19 +744,19 @@ pub fn emit_with_evidence(
             } else if zones.is_some() && super::catalog::payments::spell(c) {
                 assert!(declared.is_none());
                 writeln!(out,"        {id} => crate::catalog::cast_costs::resolve::<TRACE, R>, // {}",c.name).unwrap();
-            } else if zones.is_some() && super::catalog::zone_plan::target(c).is_some() {
+            } else if zones.is_some() && bindings[id].zone_plan().and_then(|plan| plan.target()).is_some() {
                 assert!(declared.is_none());
                 writeln!(out,"        {id} => crate::catalog::zone_choices::resolve::<TRACE, R>, // {}",c.name).unwrap();
-            } else if zones.is_none() && c.kind=="Minion" && super::catalog::zone_plan::bind(c).is_some() {
+            } else if zones.is_none() && c.kind=="Minion" && bindings[id].zone_plan().is_some() {
                 assert!(declared.is_none());
                 writeln!(out,"        {id} => crate::catalog::minion_drags::bind_on_entry::<TRACE, R>, // {}",c.name).unwrap();
-            } else if zones.is_some() && super::catalog::targeted::bind(c).is_some() {
+            } else if zones.is_some() && bindings[id].targeted().is_some() {
                 assert!(declared.is_none());
                 writeln!(out, "        {id} => crate::catalog::targeted_magic::resolve::<TRACE, R>, // {}", c.name).unwrap();
-            } else if zones.is_some() && super::catalog::magic::bind(c).is_some() {
+            } else if zones.is_some() && bindings[id].magic().is_some() {
                 assert!(declared.is_none());
                 writeln!(out, "        {id} => crate::catalog::magic::run::<TRACE, R>, // {}", c.name).unwrap();
-            } else if zones.is_some() && super::catalog::allocations::target(c).is_some() {
+            } else if zones.is_some() && bindings[id].allocation.is_some() {
                 assert!(declared.is_none(), "duplicate allocation on {}", c.name);
                 writeln!(out, "        {id} => crate::catalog::damage_allocation::resolve::<TRACE, R>, // {}", c.name).unwrap();
             } else if let Some(handler) = zones.and_then(|slots| slots[id].zone_handler()) {
@@ -732,14 +797,78 @@ mod tests {
         assert!(std::panic::catch_unwind(f).is_err())
     }
     #[test]
+    fn reviewed_triggers_bind_by_instruction_and_kind() {
+        use crate::dsl::book::*;
+        let fixture = |kind: &str, text: &str| -> Card {
+            serde_json::from_value(serde_json::json!({
+                "name":"Renamed", "type":kind, "text":text, "keywords":[]
+            }))
+            .unwrap()
+        };
+        let mill = ShallowGrave::TEXT;
+        assert_eq!(
+            genesis(&fixture("Site", mill)).ops,
+            [Operand::MillSpellbook(2)]
+        );
+        assert_eq!(
+            printed_trigger(&fixture("Minion", CemeteryRats::TEXT)),
+            None
+        );
+        let hit = DesecratorKite::LINE_2;
+        for text in [
+            DesecratorKite::TEXT,
+            GriefLarvae::TEXT,
+            hit,
+            &format!("Ward\n\n{hit}"),
+        ] {
+            assert_eq!(
+                end_turn(&fixture("Minion", text)).ops,
+                [Operand::DamageSite(1)]
+            );
+        }
+        assert_eq!(
+            end_turn(&fixture("Minion", CorruptorFreak::TEXT)).ops,
+            [Operand::DamageSite(2)]
+        );
+        assert_eq!(
+            end_turn(&fixture("Minion", InfernalLegion::TEXT)).ops,
+            [Operand::Area(3, Subject::OtherAdjacentUnits)]
+        );
+        assert_eq!(
+            end_turn(&fixture("Minion", RedbreastRobin::TEXT)).ops,
+            [Operand::Area(1, Subject::OtherUnitsHere)]
+        );
+        assert_eq!(printed_trigger(&fixture("Site", hit)), None);
+        assert_eq!(
+            printed_trigger(&fixture("Minion", &hit.to_lowercase())),
+            None
+        );
+        for other in [
+            hit,
+            InfernalLegion::TEXT,
+            "At the end of your turn, untap this.",
+        ] {
+            reject(|| {
+                end_turn(&fixture("Minion", &format!("{hit}\n\n{other}")));
+            });
+        }
+        reject(|| {
+            genesis(&fixture(
+                "Site",
+                &format!("{mill}\n\nGenesis → Draw a spell."),
+            ));
+        });
+    }
+
+    #[test]
     fn mill_validates_printed_count_and_evidence() {
         for (word, n) in [("two", 2), ("three", 3)] {
             assert_eq!(
-                mill(
+                Hook::fixed(&[mill(
                     &format!("Genesis → Discard your top {word} spells."),
                     n,
                     "fixture"
-                )
+                )])
                 .render(),
                 format!("&[EffectOp::MillSpellbook {{ count: {n} }}]")
             );
@@ -764,10 +893,10 @@ mod tests {
     fn site_damage_rejects_different_timing_and_subject() {
         for n in [1, 2] {
             assert!(
-                site_damage(
+                Hook::fixed(&[site_damage(
                     &format!("At the end of your turn, deal {n} damage to this site."),
                     n
-                )
+                )])
                 .render()
                 .contains("OpLoc::SourceSq")
             );
@@ -786,6 +915,20 @@ mod tests {
         })
     }
     #[test]
+    fn canonical_cast_uses_one_declaration_for_both_outputs() {
+        let mut hook = Hook::default();
+        let rule = Cast::Damage(4, Target::NearbyUnit, false);
+        let domain = rule.validate("Deal 4 damage to target nearby unit.", Target::None, &mut hook, false);
+        assert_eq!(domain, Target::NearbyUnit);
+        assert_eq!(hook.ops, [Operand::Damage(4)]);
+        let mut out = String::new();
+        rule.emit(&mut out, &HashMap::new(), 1, "example");
+        assert!(out.contains("DamageChosen(4)"));
+        let mut hook = Hook::default();
+        Cast::Heal(7).validate("You gain 7 life.", Target::None, &mut hook, false);
+        assert_eq!(hook.ops, [Operand::GainLife(7, Recipient::Controller)]);
+    }
+    #[test]
     fn chosen_damage_requires_a_single_complete_matching_vendor_call() {
         let cast = Cast::Damage(4, Target::NearbyUnit, false);
         let text = "Deal 4 damage to target nearby unit.";
@@ -796,12 +939,12 @@ mod tests {
             "",
         ] {
             reject(|| {
-                cast.validate(text, Target::Unit, &mut extract(Some(src)));
+                cast.validate(text, Target::Unit, &mut extract(Some(src)), true);
             })
         }
         let mut hook = extract(Some("ctx.dealDamage(x,4)"));
         assert_eq!(
-            cast.validate(text, Target::Unit, &mut hook),
+            cast.validate(text, Target::Unit, &mut hook, true),
             Target::NearbyUnit
         );
         let mut out = String::new();
@@ -816,7 +959,7 @@ mod tests {
             "ctx.gainLife(ctx.player,6)",
         ] {
             reject(|| {
-                Cast::Heal(7).validate("You gain 7 life.", Target::None, &mut extract(Some(src)));
+                Cast::Heal(7).validate("You gain 7 life.", Target::None, &mut extract(Some(src)), true);
             })
         }
     }
@@ -835,12 +978,12 @@ mod tests {
             ),
         ] {
             reject(|| {
-                cast.validate(text, Target::Unit, &mut Hook::default());
+                cast.validate(text, Target::Unit, &mut Hook::default(), false);
             });
             reject(|| {
-                cast.validate("wrong", domain, &mut Hook::default());
+                cast.validate("wrong", domain, &mut Hook::default(), false);
             });
-            cast.validate(text, domain, &mut Hook::default());
+            cast.validate(text, domain, &mut Hook::default(), false);
             let mut out = String::new();
             cast.emit(&mut out, &HashMap::new(), 0, "example");
             if cast == Cast::Search {
@@ -873,7 +1016,7 @@ mod tests {
             Subject::OtherAdjacentUnits,
         );
         assert_eq!(
-            legion.render(),
+            Hook::fixed(&[legion]).render(),
             "&[EffectOp::DealDamage { amount: 3, target: OpTarget::OtherAdjacentUnits }]"
         );
         let robin = end_turn_area(
@@ -882,7 +1025,7 @@ mod tests {
             Subject::OtherUnitsHere,
         );
         assert_eq!(
-            robin.render(),
+            Hook::fixed(&[robin]).render(),
             "&[EffectOp::DealDamage { amount: 1, target: OpTarget::OtherUnitsHere }]"
         );
         reject(|| {

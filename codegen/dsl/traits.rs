@@ -1,19 +1,8 @@
 //! Join intrinsic printing properties before text-based rule composition. Only
 //! the import boundary uses names. Subsequent dispatch works on the bound data.
-use crate::{
-    Card,
-    operand::{Hook, Operand},
-};
-use std::collections::{HashMap, HashSet};
+use crate::Card;
+use std::collections::HashMap;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum Timing {
-    Cast,
-    Genesis,
-    Deathrite,
-    Start,
-    End,
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Element {
     Air,
@@ -22,16 +11,7 @@ pub(crate) enum Element {
     Water,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Target {
-    Unit,
-    Site,
-    Square,
-    Artifact,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Property {
-    Program(Timing, &'static [Operand]),
-    Target(Target),
     Provides(&'static [Element]),
     BearerMovement(u8),
     SummonUnderground,
@@ -51,37 +31,19 @@ pub(crate) enum Property {
     CantDefend,
     CantBeDefended,
     CantIntercept,
-    // Stable classification for the existing CardIr representation.
-    Continuous,
-    Ability,
-    OnEntry,
-    OnSpellCast,
-    CostModifier,
-    DamageModifier,
-    DamagePreventer,
-    GrantsPower,
-    GrantsKeywords,
-    OnWouldDie,
-    Registered,
 }
 pub(crate) struct Row {
+    pub(super) printed: &'static str,
+    pub(super) header: &'static [&'static str],
+    pub(crate) mode: super::cards::Mode,
+    pub(crate) registrations: &'static [super::cards::Tag],
+    pub(crate) keywords: &'static [super::cards::PrintedKeyword],
     pub name: &'static str,
     pub kind: &'static str,
     pub properties: &'static [Property],
 }
 
 impl Card {
-    pub(crate) fn printed_hook(&self, phase: Timing) -> Option<Hook> {
-        use Property::*;
-        self.properties
-            .iter()
-            .find_map(|p| match *p {
-                Program(t, ops) if t == phase => Some(Hook::fixed(ops)),
-                _ => None,
-            })
-            .or_else(|| self.compact.hook(phase))
-    }
-
     /// Only historical imports populate script. Typed properties are kept as
     /// borrowed static slices through binding, analysis and emission.
     pub(crate) fn has(&self, flag: Property) -> bool {
@@ -105,17 +67,6 @@ impl Card {
             CantDefend => "cantDefend",
             CantBeDefended => "cantBeDefended",
             CantIntercept => "cantIntercept",
-            Continuous => "conts",
-            Ability => "abilities",
-            OnEntry => "onUnitEntersSquare",
-            OnSpellCast => "onSpellCast",
-            CostModifier => "costModifier",
-            DamageModifier => "damageModifier",
-            DamagePreventer => "damagePreventer",
-            GrantsPower => "grantsPower",
-            GrantsKeywords => "grantsKeywords",
-            OnWouldDie => "onWouldDie",
-            Registered => "registered",
             _ => panic!("expected a flag property"),
         };
         crate::catalog::set(&self.script[key])
@@ -162,14 +113,12 @@ impl Card {
 }
 
 fn validate(row: &Row) {
-    let mut phases = HashSet::new();
     for (index, property) in row.properties.iter().enumerate() {
         use Property::*;
         let previous = &row.properties[..index];
         assert!(
             !previous.iter().any(|other| std::mem::discriminant(property)
                 == std::mem::discriminant(other)
-                && !matches!(property, Program(..))
                 || matches!(
                     (property, other),
                     (SummonUnderground, SummonUnderwater) | (SummonUnderwater, SummonUnderground)
@@ -188,19 +137,6 @@ fn validate(row: &Row) {
                 row.name
             );
         }
-
-        let phase = match property {
-            Program(t, ops) => {
-                assert!(!ops.is_empty(), "empty hook on {}", row.name);
-                t
-            }
-            _ => continue,
-        };
-        assert!(
-            phases.insert(*phase),
-            "duplicate {phase:?} hook on {}",
-            row.name
-        );
     }
 }
 
@@ -220,7 +156,12 @@ pub(crate) fn bind(cards: &mut [Card], canonical: bool) {
             assert!(!canonical, "missing DSL printing {}", card.name);
             continue;
         };
+        if !canonical && row.kind != card.kind {
+            continue;
+        }
         if canonical {
+            row.check_header(&card.text);
+            row.check_keywords(&card.keywords);
             assert_eq!(row.kind, card.kind, "wrong card family for {}", card.name);
             assert!(
                 card.script.is_null(),
@@ -230,16 +171,9 @@ pub(crate) fn bind(cards: &mut [Card], canonical: bool) {
         }
         if card.script.is_null() {
             card.properties = row.properties;
-            card.compact = legacy.remove(row.name).unwrap_or_default();
-            if let crate::compact::Legacy::Summary(phase, _) = card.compact {
-                assert!(
-                    !row.properties
-                        .iter()
-                        .any(|p| matches!(p,Property::Program(t,_) if *t==phase)),
-                    "legacy summary conflicts with program on {}",
-                    row.name
-                );
-            }
+            card.compact = legacy
+                .remove(row.name)
+                .unwrap_or_else(|| crate::compact::Legacy::for_row(row));
         }
     }
     if canonical {
@@ -253,20 +187,34 @@ mod tests {
     use super::{Property::*, *};
 
     #[test]
+    fn alternate_printing_corrections_require_both_name_and_kind() {
+        let mut card: Card = serde_json::from_value(serde_json::json!({
+            "name": "Skeleton", "type": "Site", "text": "Changed.", "keywords": {}
+        })).unwrap();
+        bind(std::slice::from_mut(&mut card), false);
+        assert!(card.properties.is_empty());
+        assert!(!crate::declarations::token(&card));
+        card.kind = "Minion".into();
+        bind(std::slice::from_mut(&mut card), false);
+        assert!(card.has(CantDefend));
+        assert!(crate::declarations::token(&card));
+    }
+
+    #[test]
     fn reject_contradictory_printings_before_lowering() {
         let invalid: &[&'static [Property]] = &[
             &[SummonUnderwater, SummonUnderground],
-            &[Target(super::Target::Site), Target(super::Target::Unit)],
+            &[CantDrop, CantDrop],
             &[Provides(&[Element::Air, Element::Air])],
-            &[Program(Timing::Cast, &[])],
-            &[
-                Program(Timing::Genesis, &[Operand::DestroySite]),
-                Program(Timing::Genesis, &[Operand::KillUnit]),
-            ],
         ];
         for properties in invalid {
             let row = Row {
                 name: "Fixture",
+                printed: "",
+                registrations: &[],
+                header: &[],
+                keywords: &[],
+                mode: crate::dsl::cards::Mode::Body,
                 kind: "Minion",
                 properties,
             };

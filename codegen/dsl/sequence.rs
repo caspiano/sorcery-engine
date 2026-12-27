@@ -164,8 +164,8 @@ macro_rules! replay_label {
         stringify!($name)
     };
 }
-macro_rules! sequence {
-    ($phase:ident $name:ident { let $binding:pat = $selection:expr; $($step:expr;)* } $(then { $($next:expr;)+ })?) => {{
+macro_rules! steps {
+    ({ let $binding:pat = $selection:expr; $($step:expr;)* } $(then { $($next:expr;)+ })?) => {{
         const FIRST: &[$crate::declarations::sequences::Action] = &{
             let selection = $selection;
             #[allow(unused_variables)] let $binding = selection.1;
@@ -175,26 +175,26 @@ macro_rules! sequence {
             #[allow(unused_variables)] let $binding = ($selection).1;
             [$($($next),+)?]
         };
-        sequence!(@make $phase $name FIRST THEN)
+        (FIRST, THEN)
     }};
-    ($phase:ident $name:ident { $($step:expr;)+ } $(then { $($next:expr;)+ })?) => {{
+    ({ $($step:expr;)+ } $(then { $($next:expr;)+ })?) => {{
         const FIRST: &[$crate::declarations::sequences::Action] = &[$($step),+];
         const THEN: &[$crate::declarations::sequences::Action] = &[$($($next),+)?];
-        sequence!(@make $phase $name FIRST THEN)
+        (FIRST, THEN)
     }};
-    (@make $phase:ident $name:ident $first:ident $then:ident) => {
+}
+
+macro_rules! sequence {
+    (Magic $name:ident $steps:expr) => { sequence!(@make Cast $name $steps) };
+    (Site $name:ident $steps:expr) => { sequence!(@make Genesis $name $steps) };
+    (@make $phase:ident $name:ident $steps:expr) => {{
+        let (first, then) = $steps;
         $crate::declarations::sequences::Definition {
             timing: $crate::declarations::sequences::Timing::$phase,
             text: $crate::dsl::book::$name::TEXT,
             replay: replay_label!($name),
-            first: $first, then: $then,
+            first, then,
         }
-    };
+    }};
 }
-macro_rules! spell {
-    ($($body:tt)*) => { sequence!(Cast $($body)*) };
-}
-macro_rules! genesis {
-    ($($body:tt)*) => { sequence!(Genesis $($body)*) };
-}
-pub(crate) use {genesis, replay_label, sequence, spell};
+pub(crate) use {replay_label, sequence, steps};

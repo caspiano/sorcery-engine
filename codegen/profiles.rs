@@ -3,7 +3,7 @@ use crate::dsl::printed::exact;
 use super::{
     Card,
     declarations::{
-        Cast, DAMAGE_SITE, END_TURN_AREA, GENESIS_RULES, MILL, SITE_DRAIN, SPECIAL_CASTS,
+        Cast, GENESIS_RULES, SITE_DRAIN, SPECIAL_CASTS,
     },
     effects::reviewed_cast,
     operand::{Operand, Region},
@@ -235,20 +235,15 @@ pub fn generate(cards: &[Card]) -> String {
         if card.kind == "Avatar" {
             tags.push("avatar");
         }
-        if MILL.iter().any(|r| r.card == card.name) {
-            push_tag(&mut tags, "mill");
-        }
-        if let Some(r) = DAMAGE_SITE.iter().find(|r| r.card == card.name) {
-            push_tag(&mut tags, "damage");
-            if r.amount == 1 {
-                push_tag(&mut tags, "ping");
+        match super::effects::printed_trigger(card) {
+            Some(Operand::MillSpellbook(_)) => push_tag(&mut tags, "mill"),
+            Some(Operand::DamageSite(amount) | Operand::Area(amount, _)) => {
+                push_tag(&mut tags, "damage");
+                if amount == 1 {
+                    push_tag(&mut tags, "ping");
+                }
             }
-        }
-        if let Some(r) = END_TURN_AREA.iter().find(|r| r.card == card.name) {
-            push_tag(&mut tags, "damage");
-            if r.amount == 1 {
-                push_tag(&mut tags, "ping");
-            }
+            _ => {}
         }
         if exact(card, SITE_DRAIN).is_some() {
             push_tag(&mut tags, "damage");
@@ -505,6 +500,23 @@ mod tests {
             "script": {}
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn reviewed_trigger_tags_follow_instruction_and_kind() {
+        use crate::dsl::book::*;
+        let out = generate(&[
+            card("New site", "Site", ShallowGrave::TEXT),
+            card("New kite", "Minion", DesecratorKite::TEXT),
+            card("New larvae", "Minion", GriefLarvae::TEXT),
+            card("New robin", "Minion", RedbreastRobin::TEXT),
+            card("New legion", "Minion", InfernalLegion::TEXT),
+            card("Shallow Grave", "Site", ""),
+            card("Grief Larvae", "Minion", ""),
+        ]);
+        assert_eq!(out.matches(r#"tags:&["site", "mill"]"#).count(), 1);
+        assert_eq!(out.matches(r#"tags:&["unit", "damage", "ping"]"#).count(), 3);
+        assert_eq!(out.matches(r#"tags:&["unit", "damage"]"#).count(), 1);
     }
 
     #[test]

@@ -1,813 +1,982 @@
 use super::*;
 
 printings! { Site;
-    AccursedDesert [] {
-        genesis => ("BreakWards", book::AccursedDesert::TEXT);
+    /// Genesis → Break nearby Wards.
+    AccursedDesert {
+        genesis_simple: pattern => crate::dsl::printed::SimpleGenesis::BreakWards;
     },
-    AccursedTower [],
-    ActiveVolcano [],
-    AlgaeBloom [] {
-        temporary_affinity: instruction(TEXT) => [1, 1, 1, 0];
+    /// Genesis → Break nearby Wards.
+    AccursedTower = shared(AccursedDesert),
+    ActiveVolcano = vanilla,
+    /// Genesis → Provides (A)(E)(F) this turn.
+    AlgaeBloom {
+        temporary_affinity: instruction => [1, 1, 1, 0];
     },
-    AltarOfMalachai [Registered] {
-        permanent_rule: site(TEXT) => SacrificeAtSiteInsteadOfDeathOnce;
+    /// Once per game, if you would die, you may sacrifice a minion atop this Altar instead.
+    AltarOfMalachai {
+        permanent_rule => SacrificeAtSiteInsteadOfDeathOnce;
     },
-    AnnualFair [Continuous, Ability] {
-        site_activation: site(TEXT) => SiteActivationSpec { requires_control: true, once_per_turn: false, mana_cost: 1, fire_threshold: 0, air_threshold: 0, effect: SiteActivationEffectSpec::AddTemporaryAffinity };
+    /// (1) → Gain (A), (E), (F), or (W) this turn.
+    AnnualFair {
+        site_activation => SiteActivationSpec { requires_control: true, once_per_turn: false, mana_cost: 1, fire_threshold: 0, air_threshold: 0, effect: SiteActivationEffectSpec::AddTemporaryAffinity };
     },
-    Aqueduct [],
-    AridDesert [Continuous] {
-        genesis => ("Scorch", book::AridDesert::TEXT);
+    Aqueduct = vanilla,
+    /// Genesis → Deal 1 damage to each minion atop target nearby site.
+    AridDesert {
+        genesis_simple: pattern => crate::dsl::printed::SimpleGenesis::Scorch;
     },
-    AstralAlcazar [Registered] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::ConnectVoidAdjacency;
+    /// Units can move between this site and any void as if they were adjacent.
+    AstralAlcazar {
+        site_trigger => SiteTriggerSpec::ConnectVoidAdjacency;
     },
-    AutumnBloom [] {
-        temporary_affinity: instruction(TEXT) => [1, 0, 1, 1];
+    /// Genesis → Provides (A)(F)(W) this turn.
+    AutumnBloom {
+        temporary_affinity: instruction => [1, 0, 1, 1];
     },
-    AutumnRiver [Continuous] {
-        seasonal_river_clause => book::AutumnRiver::TEXT;
+    /// Genesis → Look at your next spell. You may put it on the bottom of your spellbook.
+    AutumnRiver {
+        seasonal_river_clause: text => ();
     },
-    Avalon [Registered] {
-        income => (SiteIncome::Shared, book::Avalon::TEXT);
+    /// Provides mana and threshold for everyone.
+    Avalon {
+        income: pattern => SiteIncome::Shared;
     },
-    BabaYagasHut [Continuous, Ability] {
-        site_activation: site(TEXT) => SiteActivationSpec { requires_control: true, once_per_turn: true, mana_cost: 0, fire_threshold: 0, air_threshold: 0, effect: SiteActivationEffectSpec::SwapWithUnoccupiedBackRowSite };
+    /// Once on your turn, this may swap positions with an empty site in your back row.
+    BabaYagasHut {
+        site_activation => SiteActivationSpec { requires_control: true, once_per_turn: true, mana_cost: 0, fire_threshold: 0, air_threshold: 0, effect: SiteActivationEffectSpec::SwapWithUnoccupiedBackRowSite };
     },
-    BabblingBrook [] {
-        site_modifier_genesis: site(TEXT) => SiteModifierGenesisSpec::MarkNearbyUntilNextTurn {
+    /// Genesis → Until your next turn, minions are disabled while atop nearby sites.
+    BabblingBrook {
+        site_modifier_genesis => SiteModifierGenesisSpec::MarkNearbyUntilNextTurn {
             effect: NearbySiteEffectSpec::DisableMinionsAtop,
         };
     },
-    Battlefield [Continuous] {
-        permanent_rule: site(TEXT) => ConjureBrokenArms;
+    /// Genesis → Conjure a broken Weapon or Armor here.
+    Battlefield {
+        permanent_rule => ConjureBrokenArms;
     },
-    Beacon [] {
-        site_modifier_genesis: site(TEXT) => SiteModifierGenesisSpec::GainManaPerNearbyEnemySite { amount: 1 };
+    /// Genesis → Gain (1) for each nearby site with an enemy atop it.
+    Beacon {
+        site_modifier_genesis => SiteModifierGenesisSpec::GainManaPerNearbyEnemySite { amount: 1 };
     },
-    Bedrock [Registered] {
-        rule_permissions => named(book::Bedrock::NAME)
-        .when(book::Bedrock::TEXT)
-        .permission("immutable_site");
+    /// Can't be moved, destroyed, or modified.
+    Bedrock {
+        rule_permissions: named => NamedPermission::ImmutableSite;
     },
-    BlessedVillage [],
-    BlessedWell [],
-    Bog [Continuous] {
-        site_modifier_genesis: site(TEXT) => SiteModifierGenesisSpec::GrantAtopNearbyTargetUntilNextTurn {
+    /// Ward
+    BlessedVillage {
+        keywords [Ward];
+    },
+    /// Ward
+    BlessedWell {
+        keywords [Ward];
+    },
+    /// Genesis → Until your next turn, units are Immobile while atop target nearby site.
+    Bog {
+        site_modifier_genesis => SiteModifierGenesisSpec::GrantAtopNearbyTargetUntilNextTurn {
             keyword: Keyword::Immobile,
         };
     },
-    Boneyard [Continuous] {
-        resurrection: site(TEXT).clauses(&[("Genesis/0", book::Boneyard::TEXT)]) => Resurrection::EachMaySummonHere {
+    /// Genesis → Each player may summon a minion from their cemetery here.
+    Boneyard {
+        resurrection.clauses(&["Genesis/0"]) => Resurrection::EachMaySummonHere {
             nonactive_first: true,
         };
     },
-    Bonfire [Continuous] {
-        site_trigger_genesis: site(TEXT) => SiteTriggerGenesisSpec::MayDestroyNearbyEquipment;
+    /// Genesis → You may destroy all Weapons and Armor nearby.
+    Bonfire {
+        site_trigger_genesis => SiteTriggerGenesisSpec::MayDestroyNearbyEquipment;
     },
-    BottomlessPit [OnEntry] {
-        site_contact: site(TEXT).clauses(&[("Trigger/0", book::BottomlessPit::TEXT)]) => SiteContact::KillEnteringSurfaceMinion {
+    /// Whenever a non-Airborne minion enters this site, kill it.
+    BottomlessPit {
+        site_contact.clauses(&["Trigger/0"]) => SiteContact::KillEnteringSurfaceMinion {
             spare_airborne: true,
         };
     },
-    BoulevardOfBones [Registered] {
-        site_board: site(TEXT) => "SummonOnAdjacentSitePlayed(named::Skeleton)";
+    /// Whenever another site is played to an adjacent square, summon a Skeleton token there.
+    BoulevardOfBones {
+        site_board => SiteBoardRule::SummonSkeletonOnAdjacentSitePlayed;
     },
-    BowerOfBliss [Registered] {
-        terrain_rule: site(TEXT) => SilenceMortalsAsBeasts;
+    /// Mortals in the realm become Beasts and are silenced.
+    BowerOfBliss {
+        terrain_rule => SilenceMortalsAsBeasts;
     },
-    BriarPatch [OnEntry] {
-        site_contact: site(TEXT).clauses(&[("SiteMovement/0", book::BriarPatch::TEXT)]) => SiteContact::CrossingDamage {
+    /// Whenever an enemy unit enters or leaves this site, it takes 1 damage.
+    BriarPatch {
+        site_contact.clauses(&["SiteMovement/0"]) => SiteContact::CrossingDamage {
             enemies_only: true,
             amount: 1,
         };
     },
-    Brocéliande [] {
-        genesis => site(book::Brocéliande::TEXT)
-        .at(Genesis)
-        .perform(&[
+    /// Genesis → Untap nearby Faeries. Tap nearby Mortals. Give nearby Beasts Stealth.
+    Brocéliande {
+        genesis: hook.at(Genesis) => &[
             UntapUnit(Faeries),
             TapUnit(Mortals),
-            GrantKeyword(Cow::Borrowed("STEALTH"), Permanent, Beasts),
-        ]);
+            GrantKeyword(GrantedKeyword::Stealth, Permanent, Beasts),
+        ];
     },
-    BureauOfOccultControl [Registered] {
-        collection_access: site(TEXT).clauses(&[("Static/0", book::BureauOfOccultControl::TEXT)]) => CollectionAccessRule::Tax { mana: 2 };
+    /// Players must pay (2) to access a collection or cemetery.
+    BureauOfOccultControl {
+        collection_access.clauses(&["Static/0"]) => CollectionAccessRule::Tax { mana: 2 };
     },
-    CaerleonUponUsk [Registered] {
-        income => (SiteIncome::BackRow, book::CaerleonUponUsk::TEXT);
+    /// Only provides mana and threshold while in your back row.
+    CaerleonUponUsk {
+        income: pattern => SiteIncome::BackRow;
     },
-    Camelot [CostModifier] {
-        destination_price: site(TEXT).clauses(&[("Static/0", book::Camelot::TEXT)]) => DestinationPrice::Rarity {
+    /// Unique minions cost (1) less to cast to nearby sites.
+    Camelot {
+        destination_price => DestinationPrice::Rarity {
             target: PriceRarity::Unique,
             nearby: true,
             less: 1,
         };
     },
-    CityOfGlass [Registered] {
-        site_modifier: site(TEXT) => SiteModifierSpec::ThresholdBonusMana { element: SiteElem::Air, bonus: 1, drawback: SiteDrawbackSpec::DestroyWhenDamaged };
+    /// (A) — Provides (2) instead but is destroyed when damaged.
+    CityOfGlass {
+        site_modifier => SiteModifierSpec::ThresholdBonusMana { element: SiteElem::Air, bonus: 1, drawback: SiteDrawbackSpec::DestroyWhenDamaged };
     },
-    CityOfPlenty [Registered] {
-        income => (SiteIncome::SharedWithWater, book::CityOfPlenty::TEXT);
+    /// (W) — Provides (2) instead but also provides (1) for your opponent.
+    CityOfPlenty {
+        income: pattern => SiteIncome::SharedWithWater;
     },
-    CityOfSouls [Registered] {
-        site_modifier: site(TEXT) => SiteModifierSpec::ThresholdBonusMana { element: SiteElem::Earth, bonus: 1, drawback: SiteDrawbackSpec::RedirectDamageToUnit };
+    /// (E) — Provides (2) instead but enemies can redirect damage dealt to this site to any unit.
+    CityOfSouls {
+        site_modifier => SiteModifierSpec::ThresholdBonusMana { element: SiteElem::Earth, bonus: 1, drawback: SiteDrawbackSpec::RedirectDamageToUnit };
     },
-    CityOfTraitors [Registered] {
-        site_modifier: site(TEXT) => SiteModifierSpec::ThresholdBonusMana { element: SiteElem::Fire, bonus: 1, drawback: SiteDrawbackSpec::OpponentMayCastStealthedHere };
+    /// (F) — Provides (2) instead but your opponent can cast minions to this site Stealthed.
+    CityOfTraitors {
+        site_modifier => SiteModifierSpec::ThresholdBonusMana { element: SiteElem::Fire, bonus: 1, drawback: SiteDrawbackSpec::OpponentMayCastStealthedHere };
     },
-    CloudCity [Continuous, Ability] {
-        site_flight: site(TEXT).clauses(&[("Activation/0", book::CloudCity::TEXT)]) => SiteFlight::ToVacancy {
+    /// (A)(A)(A) — Once on your turn, this site may fly to a nearby void.
+    CloudCity {
+        site_flight => SiteFlight::ToVacancy {
             air: 3,
             diagonal: true,
             once_per_turn: true,
         };
     },
-    CommonVillage [Continuous] {
-        paid_token: instruction(TEXT) => "FootSoldier";
+    /// Genesis → You may pay (1) to summon a Foot Soldier token here.
+    CommonVillage {
+        paid_token: instruction => crate::dsl::printed::PaidToken::FootSoldier;
     },
-    ConsecratedGround [Registered] {
-        site_static: site(TEXT) => "EvilNoPowerHere";
+    /// Evil has no power here.
+    ConsecratedGround {
+        site_static => SiteStaticRule::EvilNoPowerHere;
     },
-    Cornerstone [Registered] {
-        site_placements: site(TEXT) => SitePlacementSpec::Corner;
+    /// You may play this site to any corner.
+    Cornerstone {
+        site_placements => SitePlacementSpec::Corner;
     },
-    CroakingSwamp [Continuous] {
-        paid_token: instruction(TEXT) => "Frog";
+    /// Genesis → You may pay (1) to summon a Frog token here.
+    CroakingSwamp {
+        paid_token: instruction => crate::dsl::printed::PaidToken::Frog;
     },
-    Crossroads [Continuous] {
-        deck_look: site(TEXT) => DeckLookSpec::KeepTopSite;
+    /// Genesis → Look at your next four sites. Put three on the bottom of your atlas.
+    Crossroads {
+        deck_look => DeckLookSpec::KeepTopSite;
     },
-    CursedLand [Registered] {
-        site_board: site(TEXT) => "DamageOnNearbySitePlayed";
+    /// Whenever another site is played nearby, its controller loses 2 life.
+    CursedLand {
+        site_board => SiteBoardRule::DamageOnNearbySitePlayed;
     },
-    DarkAlley [OnEntry] {
-        site_modifier: site(TEXT) => SiteModifierSpec::FirstEntryStealth;
+    /// The first minion that enters here gains Stealth.
+    DarkAlley {
+        site_modifier => SiteModifierSpec::FirstEntryStealth;
     },
-    DarkTower [] {
-        site_modifier_genesis: site(TEXT) => SiteModifierGenesisSpec::GainManaIfUniqueControlled { amount: 1 };
+    /// Genesis → If this is the only Dark Tower you control, gain ① this turn.
+    DarkTower {
+        site_modifier_genesis => SiteModifierGenesisSpec::GainManaIfUniqueControlled { amount: 1 };
     },
-    DarkestDungeon [] {
-        change_control: site(TEXT).clauses(&[("Genesis/0", book::DarkestDungeon::TEXT)]) => ChangeControl::NextAvatarStrikePullBothHere { allied_only: true };
+    /// Genesis → The next time an ally strikes an Avatar this turn, drag both here if able.
+    DarkestDungeon {
+        change_control.clauses(&["Genesis/0"]) => ChangeControl::NextAvatarStrikePullBothHere { allied_only: true };
     },
-    DeepSea [],
-    DefilerSpire [Registered] {
-        printed => site(book::DefilerSpire::TEXT)
-        .permission("grants_evil_occupancy_life_loss");
+    DeepSea = vanilla,
+    /// Sites occupied by Evil have "At the end of your turn, you lose 1 life."
+    DefilerSpire {
+        printed => PrintedRule::EvilOccupancyLifeLoss;
     },
-    DenOfEvil [] {
-        next_cast: instruction(TEXT) => SiteFilter::Evil;
+    /// Genesis → This turn, the next Evil cast to this site costs (1) less, ignoring threshold.
+    DenOfEvil {
+        next_cast: instruction => SiteFilter::Evil;
     },
-    DesecratedGround [Registered] {
-        layers: site(TEXT) => Static(EvilHere);
+    /// Evil units here have +1 power.
+    DesecratedGround {
+        layers => Static(EvilHere);
     },
-    DesertBloom [] {
-        temporary_affinity: instruction(TEXT) => [1, 1, 0, 1];
+    /// Genesis → Provides (A)(E)(W) this turn.
+    DesertBloom {
+        temporary_affinity: instruction => [1, 1, 0, 1];
     },
-    DomeOfOsiros [Registered] {
-        site_aura_static: site(TEXT) => SiteAuraStaticRuleSpec::PreventSiteAndMinionAttacks;
+    /// This site and minions here can't be attacked.
+    DomeOfOsiros {
+        site_aura_static => SiteAuraStaticRuleSpec::PreventSiteAndMinionAttacks;
     },
-    DonnybrookInn [CostModifier] {
-        site_static: site(TEXT) => "CastMinionDiscountOne";
+    /// Anyone may cast minions here and they may do so for ① less.
+    DonnybrookInn {
+        site_static => SiteStaticRule::CastMinionDiscountOne;
     },
-    DozmaryPool [Continuous] {
-        sequence => genesis! { DozmaryPool {
+    /// (W)(W)(W) – Genesis → You may submerge an artifact from your hand here.
+    DozmaryPool {
+        sequence => steps!({
             let relic = may_choose_from_hand(SubmersibleArtifact(3));
             relic.submerge_here();
-        }};
+        });
     },
-    DragonlordsLair [CostModifier] {
-        destination_price: site(TEXT).clauses(&[("Static/0", book::DragonlordsLair::TEXT)]) => DestinationPrice::Dragon {
+    /// Dragons cast to this site require no threshold and cost (1) less.
+    DragonlordsLair {
+        destination_price => DestinationPrice::Dragon {
             less: 1,
             waive_threshold: true,
         };
     },
-    DreadThicket [Registered] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::FirstAttackUndefendable;
+    /// The first attack out of this site each turn can't be defended.
+    DreadThicket {
+        site_trigger => SiteTriggerSpec::FirstAttackUndefendable;
     },
-    DwarvenForge [CostModifier] {
-        permanent_rule: site(TEXT) => OpenArmsMarket { discount: 1 };
+    /// Anyone may conjure Weapons and Armor here, and for ① less.
+    DwarvenForge {
+        permanent_rule => OpenArmsMarket { discount: 1 };
     },
-    EdgeOfTheWorld [Registered] {
-        site_placements: site(TEXT) => SitePlacementSpec::VoidAdjacent;
+    /// Must always be adjacent to the void.
+    EdgeOfTheWorld {
+        site_placements => SitePlacementSpec::VoidAdjacent;
     },
-    ElderRuins [Continuous, Ability] {
-        collection_access: site(TEXT).clauses(&[("Activated/0", book::ElderRuins::TEXT)]) => CollectionAccessRule::SacrificeHereCast { minion: crate::catalog::OutputCard::Shoggoth, submerged: true };
+    /// Sacrifice a minion here → Cast a Shoggoth submerged here from your collection.
+    ElderRuins {
+        collection_access.clauses(&["Activated/0"]) => CollectionAccessRule::SacrificeHereCast { minion: crate::catalog::OutputCard::Shoggoth, submerged: true };
     },
-    EndlessFence [Registered] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::BlockVoidEntryOnLandSpan;
+    /// Minions can't enter this span of land from the void.
+    EndlessFence {
+        site_trigger => SiteTriggerSpec::BlockVoidEntryOnLandSpan;
     },
-    ErsatzPlatz [Continuous, Ability] {
-        site_stack: site(TEXT).clauses(&[("Static/0", book::ErsatzPlatz::TEXT)]) => SiteStack::BanishForCollectionSite {
+    /// You can play an Exceptional site from your collection here, banishing this site.
+    ErsatzPlatz {
+        site_stack.clauses(&["Static/0"]) => SiteStack::BanishForCollectionSite {
             rarity: PriceRarity::Exceptional,
         };
     },
-    FaeCity [Continuous, Ability] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::ActivateTapFaerieShoot { damage: 1 };
+    /// Tap an allied Faerie here → Shoot a projectile. It deals 1 damage.
+    FaeCity {
+        site_trigger => SiteTriggerSpec::ActivateTapFaerieShoot { damage: 1 };
     },
-    FertileEarth [],
-    FieldsOfCamlann [Continuous] {
-        site_trigger_genesis: site(TEXT) => SiteTriggerGenesisSpec::KeepOneMinionEach { fire_threshold: 3 };
+    FertileEarth = vanilla,
+    /// (F)(F)(F) – Genesis → Each player chooses one of their minions. Kill the rest.
+    FieldsOfCamlann {
+        site_trigger_genesis => SiteTriggerGenesisSpec::KeepOneMinionEach { fire_threshold: 3 };
     },
-    FieldsOfPhyxis [Registered] {
-        site_board: site(TEXT) => "SilenceFrontSite";
+    /// The site directly in front is silenced.
+    FieldsOfPhyxis {
+        site_board => SiteBoardRule::SilenceFrontSite;
     },
-    Floodplain [Ability] {
-        site_board: site(TEXT) => "FloodAdjacentOncePerTurn";
+    /// Once on your turn, you may flood an adjacent site this turn.
+    Floodplain {
+        site_board => SiteBoardRule::FloodAdjacentOncePerTurn;
     },
-    Forge [Continuous] {
-        paid_token: instruction(TEXT) => "Lance";
+    /// Genesis → You may pay (1) to conjure a Lance token here.
+    Forge {
+        paid_token: instruction => crate::dsl::printed::PaidToken::Lance;
     },
-    ForgottenTomb [Continuous] {
-        site_trigger_genesis: site(TEXT) => SiteTriggerGenesisSpec::SearchTopDiscardMinion { look_count: 5 };
+    /// Genesis → Search your top five spells for a minion to discard. Bottom the rest.
+    ForgottenTomb {
+        site_trigger_genesis => SiteTriggerGenesisSpec::SearchTopDiscardMinion { look_count: 5 };
     },
-    ForlornKeep [Continuous] {
-        collection_genesis => (
-            book::ForlornKeep::TEXT,
-            &["Penitent Knight"],
-        );
+    /// (E)(E) — Genesis → You may cast a Penitent Knight from your collection to this site.
+    ForlornKeep {
+        collection_genesis: instruction => &[crate::dsl::book::PenitentKnight::NAME];
     },
-    ForsakenCrypt [Continuous] {
-        collection_genesis => (
-            book::ForsakenCrypt::TEXT,
-            &["Ghoul"],
-        );
+    /// (A)(A) — Genesis → You may cast a Ghoul from your collection to this site.
+    ForsakenCrypt {
+        collection_genesis: instruction => &[crate::dsl::book::Ghoul::NAME];
     },
-    FreeCity [Continuous, Ability, OnWouldDie] {
-        site_engagement: site(TEXT).clauses(&[("Attack/0", book::FreeCity::TEXT)]) => SiteEngagement::FightHere {
+    /// Once per turn, may attack or defend against enemy units here.
+    FreeCity {
+        site_engagement.clauses(&["Attack/0"]) => SiteEngagement::FightHere {
             attack: true,
             defend: true,
             once: true,
         };
     },
-    FuneralPyre [Continuous] {
-        site_trigger_genesis: site(TEXT) => SiteTriggerGenesisSpec::BanishFromOneCemetery { max_count: 3 };
+    /// Genesis → Banish up to three cards from one cemetery.
+    FuneralPyre {
+        site_trigger_genesis => SiteTriggerGenesisSpec::BanishFromOneCemetery { max_count: 3 };
     },
-    GardenOfEden [Registered] {
-        terrain_rule: site(TEXT) => SpellDrawLimit(1);
+    /// Players can't draw more than one spell each turn.
+    GardenOfEden {
+        terrain_rule => SpellDrawLimit(1);
     },
-    GhostTown [] {
-        site_modifier_genesis: site(TEXT) => SiteModifierGenesisSpec::GainMana { amount: 1 };
+    /// Genesis → Gain (1) this turn.
+    GhostTown {
+        site_modifier_genesis => SiteModifierGenesisSpec::GainMana { amount: 1 };
     },
-    GilmanHouse [Continuous, Ability] {
-        zone_plan: site(TEXT) => CollectionForm { form: crate::catalog::OutputCard::HorribleHybrids, water: 4 };
+    /// (W)(W)(W)(W) → Transform a minion here into a Horrible Hybrids from your collection.
+    GilmanHouse {
+        zone_plan => CollectionForm { form: crate::catalog::OutputCard::HorribleHybrids, water: 4 };
     },
-    GlastonburyTor [Registered],
-    GnomeHollows [Registered] {
-        terrain_policy: site(TEXT).clauses(&[("Static/0", book::GnomeHollows::TEXT)]) => TerrainPolicy::ForbidEntry { min_power: 3 };
+    /// Only provides mana and threshold while in your back row.
+    GlastonburyTor = shared(CaerleonUponUsk),
+    /// Units with 3 or more power can’t enter this site.
+    GnomeHollows {
+        terrain_policy => TerrainPolicy::ForbidEntry { min_power: 3 };
     },
-    GothicTower [] {
-        site_modifier_genesis: site(TEXT) => SiteModifierGenesisSpec::GainManaIfUniqueControlled { amount: 1 };
+    /// Genesis → If this is the only Gothic Tower you control, gain ① this turn.
+    GothicTower {
+        site_modifier_genesis => SiteModifierGenesisSpec::GainManaIfUniqueControlled { amount: 1 };
     },
-    GreatWall [Registered] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::BlockEnemyTopBorderGround;
+    /// Enemy units can’t move through this site’s top border on the ground.
+    GreatWall {
+        site_trigger => SiteTriggerSpec::BlockEnemyTopBorderGround;
     },
-    Hamlet [CostModifier] {
-        destination_price: site(TEXT).clauses(&[("Static/0", book::Hamlet::TEXT)]) => DestinationPrice::Rarity {
+    /// Ordinary minions cost (1) less to cast to this site.
+    Hamlet {
+        destination_price => DestinationPrice::Rarity {
             target: PriceRarity::Ordinary,
             nearby: false,
             less: 1,
         };
     },
-    MockCourt [CostModifier] {
-        summon_modifier: site(TEXT).clauses(&[("Static/0", book::MockCourt::TEXT)]) => SummonModifier::Surcharge {
+    /// Ordinary minions cost an additional (1) to summon.
+    MockCourt {
+        summon_modifier.clauses(&["Static/0"]) => SummonModifier::Surcharge {
             rarity: PriceRarity::Ordinary,
             mana: 1,
         };
     },
-    OverflowingCourt [] {
-        court_rule: site(TEXT).clauses(&[("Genesis/0", book::OverflowingCourt::TEXT)]) => CourtRule::DisableCourtsUntilNextStart {
+    /// Genesis → Other Courts are disabled until your next turn.
+    OverflowingCourt {
+        court_rule.clauses(&["Genesis/0"]) => CourtRule::DisableCourtsUntilNextStart {
             exclude_source: true,
         };
     },
-    CourtOfEquity [CostModifier] {
-        court_rule: site(TEXT).clauses(&[("Static/0", book::CourtOfEquity::TEXT)]) => CourtRule::SurchargeByRarity {
+    /// Elite spells cost an additional (1) to cast, and Uniques (2).
+    CourtOfEquity {
+        court_rule.clauses(&["Static/0"]) => CourtRule::SurchargeByRarity {
             elite: 1,
             unique: 2,
         };
     },
-    MobbedCourt [OnSpellCast] {
-        cast_reaction: site(TEXT).clauses(&[("CastReaction/0", book::MobbedCourt::TEXT)]) => CastReaction::CasterLoses {
+    /// Players lose 1 life whenever they cast an Elite spell, and 2 for Uniques.
+    MobbedCourt {
+        cast_reaction.clauses(&["CastReaction/0"]) => CastReaction::CasterLoses {
             elite: 1,
             unique: 2,
         };
     },
-    Haystack [Registered] {
-        search: site(TEXT) => SearchRuleSpec::LimitOpponentSearchTop { count: 3 };
+    /// If an opponent would search a deck, they search the top three cards instead.
+    Haystack {
+        search => SearchRuleSpec::LimitOpponentSearchTop { count: 3 };
     },
-    HeirloomLost [Registered] {
-        site_placements: site(TEXT) => SitePlacementSpec::ReplaceEliteOrUnique;
+    /// You may play this to replace any player's Elite or Unique site, under their control.
+    HeirloomLost {
+        site_placements => SitePlacementSpec::ReplaceEliteOrUnique;
     },
-    Hellmouth [Registered] {
-        site_modifier: site(TEXT) => SiteModifierSpec::NearbyEvilBurrowing;
+    /// Evil minions nearby or being summoned nearby have Burrowing.
+    Hellmouth {
+        site_modifier => SiteModifierSpec::NearbyEvilBurrowing;
     },
-    HillsideChapel [Continuous] {
-        site_trigger_genesis: site(TEXT) => SiteTriggerGenesisSpec::MayPayTapWardNearbyAlly { mana_cost: 1 };
+    /// Genesis → You may pay (1) to tap and Ward a nearby allied minion.
+    HillsideChapel {
+        site_trigger_genesis => SiteTriggerGenesisSpec::MayPayTapWardNearbyAlly { mana_cost: 1 };
     },
-    HolyGround [] {
-        site_genesis: site(TEXT) => "HealNearbyAvatars3";
+    /// Genesis → Each nearby Avatar heals 3 life.
+    HolyGround {
+        site_genesis => SiteGenesisRule::HealNearbyAvatars3;
     },
-    HornsOfBehemoth [Ability],
-    HumbleVillage [Continuous] {
-        paid_token: instruction(TEXT) => "FootSoldier";
+    /// (F)(F)(F)(F)(F)(F) — May transform into a Demon. Place Rubble underneath.
+    HornsOfBehemoth = from_text,
+    /// Genesis → You may pay ① to summon a Foot Soldier token here.
+    HumbleVillage {
+        paid_token: instruction => crate::dsl::printed::PaidToken::FootSoldier;
     },
-    HuntersLodge [] {
-        genesis => site(book::HuntersLodge::TEXT)
-        .at(Genesis)
-        .perform(&[RemoveStealth(AllEnemyUnits)]);
+    /// Genesis → Enemies lose Stealth.
+    HuntersLodge {
+        genesis: hook.at(Genesis) => &[RemoveStealth(AllEnemyUnits)];
     },
-    Iceberg [Registered] {
-        site_modifier: site(TEXT) => SiteModifierSpec::BlockNearbySubmergeToggle;
+    /// Minions occupying nearby sites can't submerge or surface.
+    Iceberg {
+        site_modifier => SiteModifierSpec::BlockNearbySubmergeToggle;
     },
-    ImpenetrableCopse [Registered] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::BlockIncomingProjectiles;
+    /// Projectiles can't enter this site from the outside.
+    ImpenetrableCopse {
+        site_trigger => SiteTriggerSpec::BlockIncomingProjectiles;
     },
-    ImperialRoad [Continuous] {
-        sequence => genesis! { ImperialRoad {
+    /// Genesis → Target opponent, then you, may play a site adjacent to this one.
+    ImperialRoad {
+        sequence => steps!({
             may_play_adjacent([Opponent, Controller]);
-        }};
+        });
     },
-    InfusionFactory [OnEntry] {
-        animation_rule: site(TEXT).clauses(&[("Static/0", book::InfusionFactory::TEXT)]) => AnimationRule::AnimateAdjacentArtifacts { power: 2 };
+    /// Adjacent artifacts are Automatons with 2 power and their own bearer abilities.
+    InfusionFactory {
+        animation_rule.clauses(&["Static/0"]) => AnimationRule::AnimateAdjacentArtifacts { power: 2 };
     },
-    InnsmouthDock [Ability] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::ForceStep(SiteStep::AdjacentToHere);
+    /// Once on your turn, you may lure an adjacent minion to step here.
+    InnsmouthDock {
+        site_trigger => Here.lure_adjacent(Minion).once_on_your_turn();
     },
-    IslandLeviathan [Ability],
-    JoyousGarde [Registered],
-    KelpCavern [Continuous] {
-        deck_look: site(TEXT) => DeckLookSpec::RaiseBottomSpell;
+    /// (W)(W)(W)(W)(W)(W)(W)(W) — May transform into a Monster. Place flooded Rubble underneath.
+    IslandLeviathan = from_text,
+    /// Only provides mana and threshold while in your back row.
+    JoyousGarde = shared(CaerleonUponUsk),
+    /// Genesis → Look at your bottom three spells. Put one on top of your spellbook.
+    KelpCavern {
+        deck_look => DeckLookSpec::RaiseBottomSpell;
     },
-    KingdomOfAgartha [Registered] {
-        digging_grant: site(TEXT).clauses(&[("Static/0", book::KingdomOfAgartha::TEXT)]) => DiggingGrant::AllMinions { earth: 3 };
+    /// (E)(E)(E) — All minions have Burrowing.
+    KingdomOfAgartha {
+        digging_grant => DiggingGrant::AllMinions { earth: 3 };
     },
-    KorCrematory [] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::BanishCemeteryReplacement { fire_threshold: 4 };
+    /// (F)(F)(F)(F) — If a card would be placed in a cemetery, banish it instead.
+    KorCrematory {
+        site_trigger => SiteTriggerSpec::BanishCemeteryReplacement { fire_threshold: 4 };
     },
-    Leadworks [] {
-        site_modifier_genesis: site(TEXT) => SiteModifierGenesisSpec::MarkNearbyUntilNextTurn {
+    /// Genesis → Until your next turn, sites are silenced while nearby.
+    Leadworks {
+        site_modifier_genesis => SiteModifierGenesisSpec::MarkNearbyUntilNextTurn {
             effect: NearbySiteEffectSpec::SilenceSites,
         };
     },
-    LeylineHenge [] {
-        genesis_counted_draw => GenesisCountedDraw {
-            kind: "Site",
-            instruction: book::LeylineHenge::TEXT,
-            rule: crate::operand::Draw::SpellPerAdjacentSiteCopy,
-        };
+    /// Genesis → Draw a spell for each other adjacent Leyline Henge.
+    LeylineHenge {
+        genesis_counted_draw => crate::operand::Draw::SpellPerAdjacentSiteCopy;
     },
-    Lighthouse [],
-    LoneTower [] {
-        site_modifier_genesis: site(TEXT) => SiteModifierGenesisSpec::GainManaIfUniqueControlled { amount: 1 };
+    Lighthouse = vanilla,
+    /// Genesis → If this is the only Lone Tower you control, gain ① this turn.
+    LoneTower {
+        site_modifier_genesis => SiteModifierGenesisSpec::GainManaIfUniqueControlled { amount: 1 };
     },
-    Lookout [] {
-        site_trigger_genesis: site(TEXT) => SiteTriggerGenesisSpec::RevealOpponentsHand;
+    /// Genesis → Look at each opponent's hand.
+    Lookout {
+        site_trigger_genesis => SiteTriggerGenesisSpec::RevealOpponentsHand;
     },
-    Maelström [Continuous] {
-        site_event: site(TEXT).clauses(&[("Trigger/0", book::Maelström::TEXT)]) => SiteEvent::PullWaterBodyOneStep { minions_only: true };
+    /// At the start of your turn, you may pull in each minion in this body of water one step.
+    Maelström {
+        site_event.clauses(&["Trigger/0"]) => SiteEvent::PullWaterBodyOneStep { minions_only: true };
     },
-    MajorCity [CostModifier] {
-        destination_price: site(TEXT).clauses(&[("Static/0", book::MajorCity::TEXT)]) => DestinationPrice::Rarity {
+    /// Elite minions cost (1) less to cast to this site.
+    MajorCity {
+        destination_price => DestinationPrice::Rarity {
             target: PriceRarity::Elite,
             nearby: false,
             less: 1,
         };
     },
-    MerlinsTower [] {
-        site_caster_grant: site(TEXT).clauses(&[("Genesis/0", book::MerlinsTower::TEXT)]) => SiteCasterGrant::ThisTurn {
+    /// (A)(A)(A) – Genesis → This turn, gains Spellcaster and its next magic costs (3) less.
+    MerlinsTower {
+        site_caster_grant => SiteCasterGrant::ThisTurn {
             air: 3,
             next_magic_discount: 3,
         };
     },
-    Mirage [Registered] {
-        site_placements: site(TEXT) => SitePlacementSpec::ReturnOwned;
+    /// When played, you may return a site in play you own to your hand to play this site in its place.
+    Mirage {
+        site_placements => SitePlacementSpec::ReturnOwned;
     },
-    MirrorRealm [Continuous] {
-        site_placements: site(TEXT) => SitePlacementSpec::CopyNearby;
+    /// This site enters the realm as a copy of another nearby site.
+    MirrorRealm {
+        site_placements => SitePlacementSpec::CopyNearby;
     },
-    MismanagedMortuary [] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::SwapCemeteries;
+    /// Flooded. Treat your opponent's cemetery as yours, and vice versa.
+    MismanagedMortuary {
+        site_trigger => SiteTriggerSpec::SwapCemeteries;
     },
-    MoltenMaar [Continuous] {
-        collection_genesis => (
-            book::MoltenMaar::TEXT,
-            &["Hellhounds"],
-        );
+    /// (F)(F) — Genesis → You may cast a Hellhounds from your collection to this site.
+    MoltenMaar {
+        collection_genesis: instruction => &[crate::dsl::book::Hellhounds::NAME];
     },
-    MountUssarSanctuary [Registered] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::DeathsDoorFleeHereWithWard { earth_threshold: 4 };
+    /// (E)(E)(E)(E) — When your Avatar arrives at Death's Door, they flee here and gain Ward.
+    MountUssarSanctuary {
+        site_trigger => SiteTriggerSpec::DeathsDoorFleeHereWithWard { earth_threshold: 4 };
     },
-    MountainPass [Registered] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::BlockGroundEntryIfOccupied;
+    /// Minions can't enter this site on the ground if there's already a minion atop.
+    MountainPass {
+        site_trigger => SiteTriggerSpec::BlockGroundEntryIfOccupied;
     },
-    MountainPeaks [],
-    Mudflow [Continuous] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::StartOfTurnRevealNearbyMinions;
+    MountainPeaks = vanilla,
+    /// At the start of your turn, surface or unburrow each minion occupying target site nearby.
+    Mudflow {
+        site_trigger => SiteTriggerSpec::StartOfTurnRevealNearbyMinions;
     },
-    Mudslide [Continuous] {
-        site_trigger_genesis: site(TEXT) => SiteTriggerGenesisSpec::SlideColumnLandUnits;
+    /// Genesis → Slide all units at land sites in this column one step left or right.
+    Mudslide {
+        site_trigger_genesis => SiteTriggerGenesisSpec::SlideColumnLandUnits;
     },
-    MyrrhsTrophyRoom [Registered] {
-        income => (SiteIncome::UniqueEnemyDead, book::MyrrhsTrophyRoom::TEXT);
+    /// Provides an additional (1) for each Unique minion in an opponent's cemetery.
+    MyrrhsTrophyRoom {
+        income: pattern => SiteIncome::UniqueEnemyDead;
     },
-    NoMansLand [Registered] {
-        terrain_policy: site(TEXT).clauses(&[("Static/0", book::NoMansLand::TEXT)]) => TerrainPolicy::BlockSummons {
+    /// Players can't summon minions to this site or to the one directly in front of it.
+    NoMansLand {
+        terrain_policy => TerrainPolicy::BlockSummons {
             here: true,
             front: true,
         };
     },
-    Oasis [],
-    Observatory [] {
-        deck_look: site(TEXT) => DeckLookSpec::OrderTopSpells;
+    Oasis = vanilla,
+    /// Genesis → Look at your next three spells. Put them back in any order.
+    Observatory {
+        deck_look => DeckLookSpec::OrderTopSpells;
     },
-    OldMortimersDen [OnEntry] {
-        site_modifier: site(TEXT) => SiteModifierSpec::KillEntryAndBounceAsRubble;
+    /// When a minion enters here, kill it, then return this site to hand, leaving Rubble behind.
+    OldMortimersDen {
+        site_modifier => SiteModifierSpec::KillEntryAndBounceAsRubble;
     },
-    OpenGrave [Continuous] {
-        paid_token: instruction(TEXT) => "Skeleton";
+    /// Genesis → You may pay (1) to summon a Skeleton token here.
+    OpenGrave {
+        paid_token: instruction => crate::dsl::printed::PaidToken::Skeleton;
     },
-    OpenMausoleum [Continuous] {
-        paid_token: instruction(TEXT) => "Skeleton";
+    /// Genesis → You may pay (1) to summon a Skeleton token here.
+    OpenMausoleum {
+        paid_token: instruction => crate::dsl::printed::PaidToken::Skeleton;
     },
-    OrpheusCrossing [Continuous] {
-        site_modifier_genesis: site(TEXT) => SiteModifierGenesisSpec::EnterDeathsDoorAndSummonDead;
+    /// Genesis → You're on Death's Door until your next turn. Summon a dead minion here.
+    OrpheusCrossing {
+        site_modifier_genesis => SiteModifierGenesisSpec::EnterDeathsDoorAndSummonDead;
     },
-    PebbledPaths [Registered] {
-        layers: site(TEXT) => Charge(SuppressOnNearbySites);
+    /// Minions atop nearby sites lose Charge.
+    PebbledPaths {
+        layers => Charge(SuppressOnNearbySites);
     },
-    PeculiarPort [Continuous] {
-        collection_genesis => (
-            book::PeculiarPort::TEXT,
-            &["Horrible Hybrids"],
-        );
+    /// (W)(W) — Genesis → You may cast a Horrible Hybrids from your collection to this site.
+    PeculiarPort {
+        collection_genesis: instruction => &[crate::dsl::book::HorribleHybrids::NAME];
     },
-    PerilousBridge [Registered] {
-        terrain_policy: site(TEXT).clauses(&[("Static/0", book::PerilousBridge::TEXT)]) => TerrainPolicy::BlockGroundBorder { top: true };
+    /// Units can’t traverse this site’s top border on the ground.
+    PerilousBridge {
+        terrain_policy => TerrainPolicy::BlockGroundBorder { top: true };
     },
-    PilgrimsShrine [OnEntry] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::Departure(departure::Departure::TransferWard);
+    /// Ward. When a minion leaves here, transfer this site's Ward to it.
+    PilgrimsShrine {
+        keywords [Ward];
+        site_trigger => SiteTriggerSpec::Departure(departure::Departure::TransferWard);
     },
-    PillarOfZeiros [] {
-        site_genesis: site(TEXT) => "BanishDeadMinionsHeal";
+    /// Genesis → Banish all dead minions, and you heal 1 life for each.
+    PillarOfZeiros {
+        site_genesis => SiteGenesisRule::BanishDeadMinionsHeal;
     },
-    PlaguePits [] {
-        site_genesis: site(TEXT) => "BanishCemeteriesIfThreeDeadMinions";
+    /// Genesis → If there are three or more dead minions, banish all cemeteries.
+    PlaguePits {
+        site_genesis => SiteGenesisRule::BanishCemeteriesIfThreeDeadMinions;
     },
-    PlanarGate [OnEntry] {
-        terrain_rule: site(TEXT) => GrantVoidTraversal;
+    /// Minions here can traverse the void, gaining Voidwalk until leaving it.
+    PlanarGate {
+        terrain_rule => GrantVoidTraversal;
     },
-    PoisonedWell [] {
-        site_arrival: site(TEXT).clauses(&[("Genesis/0", book::PoisonedWell::TEXT)]) => SiteArrival::EnemyLifePerNearbySite { loss: 1 };
+    /// Genesis → Enemy Avatars lose 1 life for each nearby site they control.
+    PoisonedWell {
+        site_arrival => SiteArrival::EnemyLifePerNearbySite { loss: 1 };
     },
-    Pond [] {
-        next_cast: instruction(TEXT) => SiteFilter::Beast;
+    /// Genesis → This turn, the next Beast cast to this site costs (1) less, ignoring threshold.
+    Pond {
+        next_cast: instruction => SiteFilter::Beast;
     },
-    PosternGate [Registered] {
-        terrain_policy: site(TEXT).clauses(&[("Static/0", book::PosternGate::TEXT)]) => TerrainPolicy::EnterUnderOpponent;
+    /// Enters the realm under an opponent's control.
+    PosternGate {
+        terrain_policy => TerrainPolicy::EnterUnderOpponent;
     },
-    PrimordialSpring [Program(Genesis, &[DrawAtlas(3)])] {
-        genesis_counted_draw => GenesisCountedDraw {
-            kind: "Site",
-            instruction: book::PrimordialSpring::TEXT,
-            rule: crate::operand::Draw::SitesWhenBehind(3),
-        };
+    /// Genesis → If you control fewer sites than any opponent, draw three sites.
+    PrimordialSpring {
+        genesis_counted_draw => crate::operand::Draw::SitesWhenBehind(3);
     },
-    PristineParadise [Registered] {
-        site_modifier: site(TEXT) => SiteModifierSpec::ManaOnlyWhenEmpty;
+    /// Provides no mana or threshold unless completely empty.
+    PristineParadise {
+        site_modifier => SiteModifierSpec::ManaOnlyWhenEmpty;
     },
-    Purgatory [Registered] {
-        mortality: site(TEXT).clauses(&[("Death/0", book::Purgatory::TEXT)]) => Mortality::OnNearbyEvilDeath { life: 1 };
+    /// Whenever an Evil minion dies nearby, its controller loses 1 life.
+    Purgatory {
+        mortality.clauses(&["Death/0"]) => Mortality::OnNearbyEvilDeath { life: 1 };
     },
-    Quagmire [] {
-        site_modifier_genesis: site(TEXT) => SiteModifierGenesisSpec::MarkNearbyUntilNextTurn {
+    /// Genesis → Until your next turn, units are Immobile while they occupy nearby sites.
+    Quagmire {
+        site_modifier_genesis => SiteModifierGenesisSpec::MarkNearbyUntilNextTurn {
             effect: NearbySiteEffectSpec::ImmobileUnits,
         };
     },
-    RedDesert [Continuous],
-    RemoteDesert [Continuous],
-    RiftValley [Registered] {
-        site_placements: site(TEXT) => SitePlacementSpec::OpenRift;
+    /// Genesis → Deal 1 damage to each minion atop target nearby site.
+    RedDesert = shared(AridDesert),
+    /// Genesis → Deal 1 damage to each minion atop target nearby site.
+    RemoteDesert = shared(AridDesert),
+    /// You may pull apart a partial row or column to make a void in which to play this.
+    RiftValley {
+        site_placements => SitePlacementSpec::OpenRift;
     },
-    RiverRapids [Continuous, Ability] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::ForceStep(SiteStep::OnConnectedRivers);
+    /// Once on your turn, you may push a minion on connected Rivers one step.
+    RiverRapids {
+        site_trigger => SiteTriggerSpec::ForceStep(SiteStep::OnConnectedRivers);
     },
-    RiverOfBlood [Registered] {
-        site_static: site(TEXT) => "HalveHealing";
+    /// All healing is halved, rounded down.
+    RiverOfBlood {
+        site_static => SiteStaticRule::HalveHealing;
     },
-    RiverOfFlame [] {
-        rule_permissions => named(book::RiverOfFlame::NAME)
-        .when(book::RiverOfFlame::TEXT)
-        .permission("is_fire_spellcaster_site");
+    /// Fire Spellcaster
+    RiverOfFlame {
+        keywords [ElementalSpellcaster(&[Fire])];
+        rule_permissions: named => NamedPermission::FireSpellcasterSite;
     },
-    RoadToPerdition [Continuous] {
-        site_trigger_genesis: site(TEXT) => SiteTriggerGenesisSpec::ModifyNearbyEvilPowerThisTurn;
+    /// Genesis → Target nearby Evil gains or loses 1 power this turn.
+    RoadToPerdition {
+        site_trigger_genesis => SiteTriggerGenesisSpec::ModifyNearbyEvilPowerThisTurn;
     },
-    RootsOfYggdrasil [Registered] {
-        site_modifier: site(TEXT) => SiteModifierSpec::DestroyAllOnDeath;
+    /// When the Roots of Yggdrasil are destroyed, destroy everything.
+    RootsOfYggdrasil {
+        site_modifier => SiteModifierSpec::DestroyAllOnDeath;
     },
-    Rubble [] {
-        site_modifier: site(TEXT) => SiteModifierSpec::NoPrintedMana;
+    /// Provides no mana.
+    Rubble {
+        site_modifier => SiteModifierSpec::NoPrintedMana;
     },
-    Ruins [],
-    RusticVillage [Continuous] {
-        paid_token: instruction(TEXT) => "FootSoldier";
+    Ruins = vanilla,
+    /// Genesis → You may pay ① to summon a Foot Soldier token here.
+    RusticVillage {
+        paid_token: instruction => crate::dsl::printed::PaidToken::FootSoldier;
     },
-    Saintweald [Registered] {
-        borrowing: site(TEXT) => RepeatDeathrite { surface_only: true };
+    /// Deathrite abilities here are also Genesis abilities.
+    Saintweald {
+        borrowing => RepeatDeathrite { surface_only: true };
     },
-    SeaOfAsh [OnEntry] {
-        site_static: site(TEXT) => "KillBelowNearby";
+    /// Minions below nearby sites die.
+    SeaOfAsh {
+        site_static => SiteStaticRule::KillBelowNearby;
     },
-    SecretTunnel [Registered] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::ConnectBurrowedAlliedSites;
+    /// Burrowed allies can move as if this were adjacent to your other sites.
+    SecretTunnel {
+        site_trigger => SiteTriggerSpec::ConnectBurrowedAlliedSites;
     },
-    ShallowGrave [] {
-        mill => GenesisMill {
-            card: book::ShallowGrave::NAME,
-            ordinal: 0,
-            count: 2,
-            scenario: "site_affinity::shallow_grave_transfers_spells_in_top_order_without_a_draw",
-        };
+    /// Genesis → Discard your top two spells.
+    ShallowGrave {
+        mill.scenario(
+            "site_affinity::shallow_grave_transfers_spells_in_top_order_without_a_draw"
+        ) => 2;
     },
-    ShiftingSands [] {
-        reactivate_desert_genesis_text => book::ShiftingSands::TEXT;
+    /// Genesis → Reactivate the Genesis abilities of your nearby Deserts.
+    ShiftingSands {
+        reactivate_desert_genesis_text: text => ();
     },
-    ShrikeOrchard [Continuous] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::OnSummonKillNearbyEnemyBeast { max_power: 2 };
+    /// Whenever you summon a minion here, kill target nearby enemy Beast with 2 or less power.
+    ShrikeOrchard {
+        site_trigger => SiteTriggerSpec::OnSummonKillNearbyEnemyBeast { max_power: 2 };
     },
-    SilentHills [] {
-        site_modifier_genesis: site(TEXT) => SiteModifierGenesisSpec::MarkNearbyUntilNextTurn {
+    /// Genesis → Until your next turn, minions are silenced while atop nearby sites.
+    SilentHills {
+        site_modifier_genesis => SiteModifierGenesisSpec::MarkNearbyUntilNextTurn {
             effect: NearbySiteEffectSpec::SilenceMinionsAtop,
         };
     },
-    SimpleVillage [Continuous] {
-        paid_token: instruction(TEXT) => "FootSoldier";
+    /// Genesis → You may pay ① to summon a Foot Soldier token here.
+    SimpleVillage {
+        paid_token: instruction => crate::dsl::printed::PaidToken::FootSoldier;
     },
-    SinisterPond [Continuous] {
-        zone_plan: site(TEXT) => MortalToEvilFromHand;
+    /// Mortals here may transform into Evil from hand by paying the difference in cost.
+    SinisterPond {
+        zone_plan => MortalToEvilFromHand;
     },
-    Sinkhole [Ability] {
-        site_sacrifice: site(TEXT).clauses(&[("Activated/0", book::Sinkhole::TEXT)]) => SiteSacrifice::DestroySite { diagonal: true };
+    /// Sacrifice Sinkhole → Destroy a nearby site.
+    Sinkhole {
+        site_sacrifice => SiteSacrifice::DestroySite { diagonal: true };
     },
-    SmokestacksOfGnaak [Registered] {
-        site_board: site(TEXT) => "SilenceNearbyOtherSites";
+    /// Other nearby sites lose their abilities.
+    SmokestacksOfGnaak {
+        site_board => SiteBoardRule::SilenceNearbyOtherSites;
     },
-    SoldOutCemetery [Continuous, OnEntry] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::OnUndeadEntryPushAnotherOneStep;
+    /// Whenever Undead enter this site, push another Undead here away one step.
+    SoldOutCemetery {
+        site_trigger => SiteTriggerSpec::OnUndeadEntryPushAnotherOneStep;
     },
-    SphinxSarcophagus [Continuous] {
-        site_trigger_genesis: site(TEXT) => SiteTriggerGenesisSpec::BanishIdenticalPairToDraw;
+    /// Genesis → Banish two identical spells from cemeteries to draw a spell.
+    SphinxSarcophagus {
+        site_trigger_genesis => SiteTriggerGenesisSpec::BanishIdenticalPairToDraw;
     },
-    Spire [],
-    SporeSpouts [] {
-        site_modifier_genesis: site(TEXT) => SiteModifierGenesisSpec::AllowLowPowerCastAnySiteThisTurn { max_power: 2 };
+    Spire = vanilla,
+    /// Genesis → You can cast minions with 2 or less power to any site this turn.
+    SporeSpouts {
+        site_modifier_genesis => SiteModifierGenesisSpec::AllowLowPowerCastAnySiteThisTurn { max_power: 2 };
     },
-    SpringRiver [Continuous],
-    StandingStones [Registered] {
-        site_aura_static: site(TEXT) => SiteAuraStaticRuleSpec::GrantSpellcasterHere;
+    /// Genesis → Look at your next spell. You may put it on the bottom of your spellbook.
+    SpringRiver = shared(AutumnRiver),
+    /// Minions here are Spellcasters.
+    StandingStones {
+        site_aura_static => SiteAuraStaticRuleSpec::GrantSpellcasterHere;
     },
-    Steppe [],
-    StingingKelp [Continuous] {
-        site_trigger_genesis: site(TEXT) => SiteTriggerGenesisSpec::DamageMinionsAtWaterBodySite;
+    Steppe = vanilla,
+    /// Genesis → Deal 1 damage to each minion at target site in this body of water.
+    StingingKelp {
+        site_trigger_genesis => SiteTriggerGenesisSpec::DamageMinionsAtWaterBodySite;
     },
-    Stream [],
-    SummerRiver [Continuous],
-    TadpolePool [] {
-        site_modifier_genesis: site(TEXT) => SiteModifierGenesisSpec::SummonFrogsHere {
+    Stream = vanilla,
+    /// Genesis → Look at your next spell. You may put it on the bottom of your spellbook.
+    SummerRiver = shared(AutumnRiver),
+    /// (W)(W)(W) — Genesis → Summon three submerged Frog tokens here.
+    TadpolePool {
+        site_modifier_genesis => SiteModifierGenesisSpec::SummonFrogsHere {
             count: 3,
             water_threshold: 3,
             submerged: true,
         };
     },
-    TempleOfMoloch [Registered] {
-        site_activation: site(TEXT) => SiteActivationSpec { requires_control: false, once_per_turn: true, mana_cost: 0, fire_threshold: 0, air_threshold: 0, effect: SiteActivationEffectSpec::SacrificeMinionHereForMana { mana: 2 } };
+    /// Once on each player's turn, they may sacrifice a minion here to gain (2).
+    TempleOfMoloch {
+        site_activation => SiteActivationSpec { requires_control: false, once_per_turn: true, mana_cost: 0, fire_threshold: 0, air_threshold: 0, effect: SiteActivationEffectSpec::SacrificeMinionHereForMana { mana: 2 } };
     },
-    TheApexOfBabel [Continuous] {
-        site_stack: site(TEXT).clauses(&[("Genesis/0", book::TheApexOfBabel::TEXT)]) => SiteStack::Crown {
+    /// When the Tower of Babel is built, draw a spell, then you may cast a spell for free.
+    TheApexOfBabel {
+        site_stack.clauses(&["Genesis/0"]) => SiteStack::Crown {
             group: 1,
             draw: 1,
             may_cast_free: true,
         };
     },
-    TheBaseOfBabel [] {
-        site_stack: site(TEXT).clauses(&[("Play/0", book::TheBaseOfBabel::TEXT)]) => SiteStack::Foundation { group: 1 };
+    /// You may build The Tower of Babel by playing The Apex of Babel atop this.
+    TheBaseOfBabel {
+        site_stack.clauses(&["Play/0"]) => SiteStack::Foundation { group: 1 };
     },
-    TheColourOutOfSpace [Registered] {
-        income => (SiteIncome::AdjacentVoid, book::TheColourOutOfSpace::TEXT);
+    /// Provides no mana or threshold if not adjacent to the void.
+    TheColourOutOfSpace {
+        income: pattern => SiteIncome::AdjacentVoid;
     },
-    TheEmpyrean [Registered] {
-        site_event: site(TEXT).clauses(&[("Static/0", book::TheEmpyrean::TEXT)]) => SiteEvent::NearbyAngelOrWardAffinity {
+    /// Provides (A)(E)(F)(W) if you control a nearby Angel or Ward.
+    TheEmpyrean {
+        site_event.clauses(&["Static/0"]) => SiteEvent::NearbyAngelOrWardAffinity {
             air: 1,
             earth: 1,
             fire: 1,
             water: 1,
         };
     },
-    TheGeistwood [Registered] {
-        mortality: site(TEXT).clauses(&[("Static/0", book::TheGeistwood::TEXT)]) => Mortality::GenesisAlsoDeathrite {
+    /// Genesis abilities here are also Deathrite abilities.
+    TheGeistwood {
+        mortality.clauses(&["Static/0"]) => Mortality::GenesisAlsoDeathrite {
             include_depths: true,
         };
     },
-    TheManorAtDaperyllHill [Continuous, Ability] {
-        site_activation: site(TEXT) => SiteActivationSpec { requires_control: true, once_per_turn: true, mana_cost: 0, fire_threshold: 0, air_threshold: 4, effect: SiteActivationEffectSpec::DamageEnemyHereAndHeal { damage: 3, life: 3 } };
+    /// (A)(A)(A)(A) — Once on your turn, this may deal 3 damage to target enemy here to heal you 3.
+    TheManorAtDaperyllHill {
+        site_activation => SiteActivationSpec { requires_control: true, once_per_turn: true, mana_cost: 0, fire_threshold: 0, air_threshold: 4, effect: SiteActivationEffectSpec::DamageEnemyHereAndHeal { damage: 3, life: 3 } };
     },
-    TheVoid [Registered] {
-        site_overlap: site(TEXT).clauses(&[("Static/0", book::TheVoid::TEXT)]) => SiteOverlap::AdditionalVoid;
+    /// This site is also void.
+    TheVoid {
+        site_overlap => SiteOverlap::AdditionalVoid;
     },
-    ThinIce [] {
-        printed => site(book::ThinIce::TEXT)
-        .permission("submerges_minions_at_turn_end");
+    /// At the end of your turn, if minions atop this site total 5 or more power, submerge them.
+    ThinIce {
+        printed => PrintedRule::SubmergeAtTurnEnd;
     },
-    Tintagel [Registered],
-    TournamentGrounds [Registered] {
-        site_static: site(TEXT) => "CastKnightNoThreshold";
+    /// Only provides mana and threshold while in your back row.
+    Tintagel = shared(CaerleonUponUsk),
+    /// Anyone may cast Knights, Sirs, or Dames to this site and may do so for no threshold.
+    TournamentGrounds {
+        site_static => SiteStaticRule::CastKnightNoThreshold;
     },
-    Town [CostModifier] {
-        destination_price: site(TEXT).clauses(&[("Static/0", book::Town::TEXT)]) => DestinationPrice::Rarity {
+    /// Exceptional minions cost (1) less to cast to this site.
+    Town {
+        destination_price => DestinationPrice::Rarity {
             target: PriceRarity::Exceptional,
             nearby: false,
             less: 1,
         };
     },
-    TradeEncampment [Continuous] {
-        sequence => genesis! { TradeEncampment {
+    /// Genesis → You may trade an artifact in your hand with one of equal rarity from your collection
+    TradeEncampment {
+        sequence => steps!({
             let artifact = may_choose_from_hand(TradableArtifact);
             artifact.trade_for_equal_rarity();
-        }};
+        });
     },
-    TreetopHideout [Continuous] {
-        entry_choice: site(TEXT).clauses(&[("Genesis/0", book::TreetopHideout::TEXT)]) => EntryChoice::StealthNearbyAlly {
+    /// Genesis → You may give Stealth to a nearby allied minion.
+    TreetopHideout {
+        entry_choice => EntryChoice::StealthNearbyAlly {
             optional: true,
             other_only: false,
         };
     },
-    TrollBridge [Continuous, OnEntry] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::FirstLoneEnemyDiscardOrStrike { damage: 3 };
+    /// The first time a lone enemy enters here each turn, strike it unless they discard a card.
+    TrollBridge {
+        site_trigger => SiteTriggerSpec::FirstLoneEnemyDiscardOrStrike { damage: 3 };
     },
-    TroubledTown [Continuous] {
-        collection_genesis => (
-            book::TroubledTown::TEXT,
-            &["Eltham Townsfolk", "Serava Townsfolk"],
-        );
+    /// Genesis → You may cast a Townsfolk from your collection to this site.
+    TroubledTown {
+        collection_genesis: instruction => &[crate::dsl::book::ElthamTownsfolk::NAME, crate::dsl::book::SeravaTownsfolk::NAME];
     },
-    TwilightBloom [] {
-        temporary_affinity: instruction(TEXT) => [0, 1, 1, 1];
+    /// Genesis → Provides (E)(F)(W) this turn.
+    TwilightBloom {
+        temporary_affinity: instruction => [0, 1, 1, 1];
     },
-    Undertow [Continuous] {
-        site_trigger_genesis: site(TEXT) => SiteTriggerGenesisSpec::MoveUnitInWaterBody;
+    /// Genesis → Staying within this body of water, move target unit one step.
+    Undertow {
+        site_trigger_genesis => SiteTriggerGenesisSpec::MoveUnitInWaterBody;
     },
-    UpdraftRidge [Registered] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::FreeAirborneDeparture;
+    /// Airborne minions atop Updraft Ridge move freely away.
+    UpdraftRidge {
+        site_trigger => SiteTriggerSpec::FreeAirborneDeparture;
     },
-    Valley [],
-    ValleyOfDelight [Continuous] {
-        site_arrival: site(TEXT).clauses(&[("Genesis/0", book::ValleyOfDelight::TEXT)]) => SiteArrival::ChoosePermanentAffinity { elements: 0b1111 };
+    Valley = vanilla,
+    /// Genesis → Choose one: (A), (E), (F), (W). This site provides that permanently.
+    ValleyOfDelight {
+        site_arrival => SiteArrival::ChoosePermanentAffinity { elements: 0b1111 };
     },
-    VantageHills [Registered] {
-        surface_range_sites: site(TEXT) => "true";
+    /// Ranged units atop this site have +1 range.
+    VantageHills {
+        surface_range_sites => true;
     },
-    VarmintWarrens [Registered] {
-        terrain_rule: site(TEXT) => ShieldBeastsFromEnemyTargets;
+    /// Beasts here can't be targeted by enemies.
+    VarmintWarrens {
+        terrain_rule => ShieldBeastsFromEnemyTargets;
     },
-    VastDesert [Continuous],
-    VaultsOfZul [OnEntry] {
-        site_event: site(TEXT).clauses(&[("Trigger/0", book::VaultsOfZul::TEXT)]) => SiteEvent::FirstAvatarStopDrawAndSkip { draw: 3 };
+    /// Genesis → Deal 1 damage to each minion atop target nearby site.
+    VastDesert = shared(AridDesert),
+    /// The first time an Avatar stops here, they draw three cards and skip their next turn.
+    VaultsOfZul {
+        site_event.clauses(&["Trigger/0"]) => SiteEvent::FirstAvatarStopDrawAndSkip { draw: 3 };
     },
-    Vesuvius [Ability] {
-        site_activation: site(TEXT) => SiteActivationSpec { requires_control: true, once_per_turn: false, mana_cost: 0, fire_threshold: 3, air_threshold: 0, effect: SiteActivationEffectSpec::DestroyAndDamageNearby { damage: 3 } };
+    /// (F)(F)(F) — Sacrifice Vesuvius → Each unit occupying nearby sites takes 3 damage.
+    Vesuvius {
+        site_activation => SiteActivationSpec { requires_control: true, once_per_turn: false, mana_cost: 0, fire_threshold: 3, air_threshold: 0, effect: SiteActivationEffectSpec::DestroyAndDamageNearby { damage: 3 } };
     },
-    VindictiveNation [Registered] {
-        site_board: site(TEXT) => "PunishNearbyAllyChange";
+    /// Opponent loses 1, 3, or 7 life respectively if they modify, move, or destroy a nearby allied site.
+    VindictiveNation {
+        site_board => SiteBoardRule::PunishNearbyAllyChange;
     },
-    Wasteland [],
-    Watchtower [Registered] {
-        layers: site(TEXT) => Loss(EnemyStealthAtopNearbySites);
+    Wasteland = vanilla,
+    /// Enemy units atop nearby sites permanently lose Stealth.
+    Watchtower {
+        layers => Loss(EnemyStealthAtopNearbySites);
     },
-    WateryGrave [Registered] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::SummonSkeletonOnNearbyEnemyDrown;
+    /// Whenever an enemy drowns nearby, summon a Skeleton token atop that site.
+    WateryGrave {
+        site_trigger => SiteTriggerSpec::SummonSkeletonOnNearbyEnemyDrown;
     },
-    WeddingHall [] {
-        start_turn_policy => (
-            "Site",
-            TurnText {
-                line: concat!(
-                    "Provides no mana, ",
-                    "but if Arthur and Guinevere start your turn here, you win."
-                ),
-                clause: "but if Arthur and Guinevere start your turn here, you win.",
-            },
-            StartTurnPolicySpec::WinWithGuests,
-        );
-        site_modifier: site(TEXT) => SiteModifierSpec::NoPrintedMana;
+    /// Provides no mana, but if Arthur and Guinevere start your turn here, you win.
+    WeddingHall {
+        start_turn_policy: turn.occurrence("StartTrigger/0") => StartTurnPolicySpec::WinWithGuests;
+        site_modifier => SiteModifierSpec::NoPrintedMana;
     },
-    Windmill [],
-    WinterRiver [Continuous],
-    WizardsDen [] {
-        site_engagement: site(TEXT).clauses(&[(
-            "Trigger/0",
-            "Discard a spell when this site is first attacked successfully.",
-        )]) => SiteEngagement::DiscardSpellOnSuccess { first_only: true };
+    Windmill = vanilla,
+    /// Genesis → Look at your next spell. You may put it on the bottom of your spellbook.
+    WinterRiver = shared(AutumnRiver),
+    /// Genesis → Draw a spell. Discard a spell when this site is first attacked successfully.
+    WizardsDen {
+        site_engagement.clauses(&["Trigger/0"]) => SiteEngagement::DiscardSpellOnSuccess { first_only: true };
     },
-    WormelowTump [] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::ProtectCemetery { earth_threshold: 3 };
+    /// (E)(E)(E) – Opponents can't affect cards in your cemetery.
+    WormelowTump {
+        site_trigger => SiteTriggerSpec::ProtectCemetery { earth_threshold: 3 };
     },
-    WutheringHeights [Continuous, Ability] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::ActivateFlyMinionNearby;
+    /// Once on your turn, you may fly a minion atop here onto a nearby site.
+    WutheringHeights {
+        site_trigger => SiteTriggerSpec::ActivateFlyMinionNearby;
     },
-    SmolderingHollow [] {
-        site_modifier_genesis: site(TEXT) => SiteModifierGenesisSpec::MarkNearbyDamageBonusThisTurn { bonus: 1 };
+    /// Genesis → Damage dealt to nearby units is increased by 1 this turn.
+    SmolderingHollow {
+        site_modifier_genesis => SiteModifierGenesisSpec::MarkNearbyDamageBonusThisTurn { bonus: 1 };
     },
-    Scoria [Registered] {
-        site_static: site(TEXT) => "EqualizeEarthFire";
+    /// Your (E) and (F) are equal to the higher of the two.
+    Scoria {
+        site_static => SiteStaticRule::EqualizeEarthFire;
     },
-    Tundra [Registered] {
-        site_static: site(TEXT) => "EqualizeAirWater";
+    /// Your (A) and (W) are equal to the higher of the two.
+    Tundra {
+        site_static => SiteStaticRule::EqualizeAirWater;
     },
-    SpikeTrap [Continuous, Trap] {
-        damage_traps: site(TEXT) => DamageTrap {
+    /// Trap (1) → Deal 3 damage to a unit here.
+    SpikeTrap {
+        damage_traps => DamageTrap {
             mana: 1,
             fire: 0,
             group: HitGroup::UnitHere,
             amount: 3,
         };
     },
-    VolcanicEruption [Continuous, Trap] {
-        shot_trigger: site(TEXT) => DistinctDirections {
+    /// Trap (2) → Shoot three 1-damage projectiles in different cardinal directions.
+    VolcanicEruption {
+        shot_trigger => DistinctDirections {
             mana: 2,
             shots: 3,
             damage: 1,
         };
     },
-    IcicleDome [Continuous, Trap] {
-        trap_rule: site(TEXT).clauses(&[("Trap/0", book::IcicleDome::TEXT)]) => TrapRule::DestroyAdjacentMinion {
+    /// Trap (1) → Destroy target adjacent disabled or immobile minion.
+    IcicleDome {
+        trap_rule.clauses(&["Trap/0"]) => TrapRule::DestroyAdjacentMinion {
             mana: 1,
             disabled: true,
             immobile: true,
         };
     },
-    SpringstemMeadow [Continuous, Trap] {
-        movement_trap: site(TEXT).clauses(&[("Trap/0", book::SpringstemMeadow::TEXT)]) => MovementTrap::FlingAtopUnit {
+    /// Trap (1) → Fling a unit atop this site onto a nearby site.
+    SpringstemMeadow {
+        movement_trap.clauses(&["Trap/0"]) => MovementTrap::FlingAtopUnit {
             mana: 1,
             diagonal: true,
         };
     },
-    DeepSnow [Continuous, Trap] {
-        trap_rule: site(TEXT).clauses(&[("Trap/0", book::DeepSnow::TEXT)]) => TrapRule::TapMinionsAtAdjacentSite {
+    /// Trap (1) → Tap minions at one adjacent site. They don't untap the next time they would.
+    DeepSnow {
+        trap_rule.clauses(&["Trap/0"]) => TrapRule::TapMinionsAtAdjacentSite {
             mana: 1,
             skip_untap: true,
         };
     },
-    CombustingBusts [Continuous, Trap] {
-        damage_traps: site(TEXT) => DamageTrap {
+    /// Trap (4) → Deal 3 damage to each unit at another target adjacent location.
+    CombustingBusts {
+        damage_traps => DamageTrap {
             mana: 4,
             fire: 0,
             group: HitGroup::OtherAdjacentLocation,
             amount: 3,
         };
     },
-    SulfurVents [Trap] {
-        damage_traps: site(TEXT) => DamageTrap {
+    /// Trap (1) → Deal 1 damage to each adjacent minion.
+    SulfurVents {
+        damage_traps => DamageTrap {
             mana: 1,
             fire: 0,
             group: HitGroup::AdjacentMinions,
             amount: 1,
         };
     },
-    Avalanche [Trap] {
-        movement_trap: site(TEXT).clauses(&[("Trap/0", book::Avalanche::TEXT)]) => MovementTrap::SweepSurface {
+    /// Trap (2) → Snow flows forward, carrying and disabling surface units until your next turn.
+    Avalanche {
+        movement_trap.clauses(&["Trap/0"]) => MovementTrap::SweepSurface {
             mana: 2,
             forward: true,
         };
     },
-    Supervolcano [Trap] {
-        damage_traps: site(TEXT) => DamageTrap {
+    /// (F)(F)(F) — Trap (7) → All minions on the surface take 20 damage.
+    Supervolcano {
+        damage_traps => DamageTrap {
             mana: 7,
             fire: 3,
             group: HitGroup::SurfaceMinions,
             amount: 20,
         };
     },
-    TrappersRest [Continuous] {
-        site_event: site(TEXT).clauses(&[("Genesis/0", book::TrappersRest::TEXT)]) => SiteEvent::ReactivateAdjacentTrap { discount: 1 };
+    /// Genesis → You may reactivate an adjacent Trap for (1) less.
+    TrappersRest {
+        site_event.clauses(&["Genesis/0"]) => SiteEvent::ReactivateAdjacentTrap { discount: 1 };
     },
-    Bouldermaw [Continuous, Trap] {
-        trap_rule: site(TEXT).clauses(&[("Trap/0", book::Bouldermaw::TEXT)]) => TrapRule::RollBoulderFromCollection { mana: 6 };
+    /// Trap (6) → Roll a Rolling Boulder in your collection from here.
+    Bouldermaw {
+        trap_rule.clauses(&["Trap/0"]) => TrapRule::RollBoulderFromCollection { mana: 6 };
     },
-    AncientThaw [Continuous, CostModifier] {
-        collection_entry: site(TEXT).clauses(&[("Genesis/0", book::AncientThaw::TEXT)]) => CollectionEntry::CastAlphaBeastHere {
+    /// Genesis → Cast an @ Beast from your collection here, disabled until your next turn.
+    AncientThaw {
+        collection_entry => CollectionEntry::CastAlphaBeastHere {
             disable_until_next_start: true,
         };
     },
-    HummingHummocks [] {
-        genesis => ("ProtectNearby", book::HummingHummocks::TEXT);
+    /// Genesis → Until your next turn, nearby allies are Protected from all but units.
+    HummingHummocks {
+        genesis_simple: pattern => crate::dsl::printed::SimpleGenesis::ProtectNearby;
     },
-    Landslide [Continuous, Trap] {
-        movement_trap: site(TEXT).clauses(&[("Trap/0", book::Landslide::TEXT)]) => MovementTrap::ExchangeSites {
+    /// Trap (2) → Swap this site with another adjacent site.
+    Landslide {
+        movement_trap.clauses(&["Trap/0"]) => MovementTrap::ExchangeSites {
             mana: 2,
             diagonal: false,
         };
     },
-    Permafrost [OnEntry] {
-        site_trigger: site(TEXT) => SiteTriggerSpec::Departure(departure::Departure::ExpireDisables);
+    /// Disable effects on minions here are permanent, but are removed if they leave.
+    Permafrost {
+        site_trigger => SiteTriggerSpec::Departure(departure::Departure::ExpireDisables);
     },
 }

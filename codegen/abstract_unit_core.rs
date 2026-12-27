@@ -3,8 +3,9 @@ use self::core::ops::{
     UnitResponse, UnitTrait,
 };
 use super::*;
+use self::core::rule;
 
-pub(super) fn project(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str) -> Option<bool> {
+pub(super) fn project(t: &mut Vec<Term>, c: &Card, slots: &Slots, clause: &str, key: &str, binding: &str) -> Option<bool> {
     match binding {
         "entry_spell" => entry_spell(t, key, rule(c, key, core::ENTRY_SPELL)?),
         "unit_action" => action(t, rule(c, key, core::UNIT_ACTION)?),
@@ -110,10 +111,7 @@ pub(super) fn project(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str) -> 
         }
         "charge_rule" => {
             use layers::{Rule, ops::ChargeRule::*};
-            let op = layers::contributions(c).find_map(|(_, rule)| match rule {
-                Rule::Charge(rule) => Some(rule),
-                _ => None,
-            })?;
+            let Rule::Charge(op) = layers::for_clause(slots, clause)? else { return None };
             let (role, change, condition) = match op {
                 NearbyMinions => (Each, Grant, "nearby minions"),
                 NearbyAlliedGiants => (Ally, Grant, "nearby allied Giants"),
@@ -132,11 +130,6 @@ pub(super) fn project(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str) -> 
         _ => return None,
     }
     Some(true)
-}
-
-pub(super) fn rule<T: Copy>(c: &Card, key: &str, defs: &[core::Definition<T>]) -> Option<T> {
-    let (_, _, rows, op) = core::bind(c, defs)?;
-    rows.iter().any(|&(k, _)| k == key).then_some(*op)
 }
 
 fn reach(diagonal: bool) -> Scope {

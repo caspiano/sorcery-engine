@@ -2,34 +2,6 @@ use crate::dsl::cards;
 use super::*;
 use crate::dsl::printed::*;
 
-pub(crate) const RULES: &[(&str, Option<Selection<Target>>, MagicRule)] = &[
-    cards::AllMortalsGone!(magic),
-    cards::ApplyAlkahest!(magic),
-    cards::Armageddon!(magic),
-    cards::Baptize!(magic),
-    cards::Boil!(magic),
-    cards::CastIntoExile!(magic),
-    cards::Deliverance!(magic),
-    cards::DivineIntervention!(magic),
-    cards::Exorcism!(magic),
-    cards::Extinguish!(magic),
-    cards::FontOfLife!(magic),
-    cards::Freeze!(magic),
-    cards::FrostNova!(magic),
-    cards::Guards!(magic),
-    cards::Hellfire!(magic),
-    cards::Incinerate!(magic),
-    cards::KingsCouncil!(magic),
-    cards::Lifewish!(magic),
-    cards::Mortality!(magic),
-    cards::OccultRitual!(magic),
-    cards::PeasantRevolt!(magic),
-    cards::PsionicBlast!(magic),
-    cards::RaiseMilitia!(magic),
-    cards::Sjaelström!(magic),
-    cards::Sleep!(magic),
-    cards::UnlikelyAlliance!(magic),
-    cards::Unravel!(magic),
-    cards::Upwelling!(magic),
-    cards::WitchingHour!(magic),
-];
+cards::register! {
+    pub(crate) RULES: (&str, Option<Selection<Target>>, MagicRule) => magic;
+}

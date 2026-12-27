@@ -75,6 +75,12 @@ struct Occurrence {
 
 #[derive(Default, Serialize)]
 pub(crate) struct Report {
+    #[serde(skip)]
+    instructions: Vec<(String, String)>,
+    #[serde(skip)]
+    binding_audit: String,
+    #[serde(skip)]
+    plans: BTreeMap<String, catalog::rule::Plan>,
     version: u8,
     occurrences: BTreeMap<String, Occurrence>,
     writers: BTreeMap<Resource, Vec<String>>,
@@ -128,6 +134,53 @@ fn scheduled_application(
 
 impl Report {
     fn validate_links(&self) {
+        use catalog::flow::Outcome;
+        for (id, plan) in &self.plans {
+            let Some(flow) = &plan.flow else { continue };
+            let row = &self.occurrences[id];
+            assert!(flow.inspected_at.is_none() || flow.private_to.is_some(),
+                "private window without a viewer on {id}");
+            if let Some(viewer) = flow.private_to {
+                let origin = match flow.inspected_at {
+                    // Selecting from a captured window is not a second look.
+                    Some(key) => {
+                        let from = format!("{}#{key}", row.ability.card);
+                        let prior = self.plans[&from].flow.as_ref().expect("missing inspection");
+                        assert!(prior.private_to == Some(viewer) && prior.inspected_at.is_none(),
+                            "private window from {from} has another viewer or origin on {id}");
+                        assert!(prior.paths.iter().any(|p| {
+                            matches!(p.outcome, Outcome::Continue(next) if next == row.ability.key)
+                        }), "private window from {from} does not reach {id}");
+                        &self.occurrences[&from]
+                    }
+                    None => row,
+                };
+                assert!(origin.ability.terms.iter().any(|t| t.op == Op::Hidden && t.role == viewer),
+                    "unauthorized private read by {viewer:?} on {id}");
+            }
+            for path in &flow.paths {
+                let key = match path.outcome {
+                    Outcome::Schedule(key) | Outcome::Continue(key) => key,
+                    Outcome::Cancel | Outcome::Finish | Outcome::Unavailable => continue,
+                };
+                let next = format!("{}#{key}", row.ability.card);
+                let to = self.occurrences.get(&next)
+                    .unwrap_or_else(|| panic!("dangling continuation from {id} to {next}"));
+                assert!(id != &next && row.ability.program == to.ability.program,
+                    "invalid continuation from {id} to {next}");
+                let current = plan.execution.as_ref().expect("missing source execution");
+                let following = self.plans[&next].execution.as_ref().expect("missing continuation execution");
+                let forward = match path.outcome {
+                    Outcome::Continue(_) => current.hooks == following.hooks
+                        && current.slot == following.slot
+                        && current.operations.last().zip(following.operations.first())
+                            .is_some_and(|(a, b)| a.0 < b.0),
+                    Outcome::Schedule(_) => current.hooks != following.hooks,
+                    _ => unreachable!(),
+                };
+                assert!(forward, "invalid execution order from {id} to {next}");
+            }
+        }
         for (key, row) in &self.occurrences {
             for (position, term) in row.ability.terms.iter().enumerate() {
                 let Some(Application::RequireSame { origin }) = &term.application else {
@@ -179,7 +232,7 @@ impl Report {
     }
 }
 
-fn select<'a>(text: &'a str, selector: &'a str) -> &'a str {
+pub(crate) fn select<'a>(text: &'a str, selector: &'a str) -> &'a str {
     if selector == "TEXT" {
         text
     } else if let Some(n) = selector.strip_prefix("LINE_") {
@@ -194,7 +247,7 @@ fn select<'a>(text: &'a str, selector: &'a str) -> &'a str {
     }
 }
 
-fn unquote(s: &str) -> String {
+pub(crate) fn unquote(s: &str) -> String {
     s.strip_prefix('"')
         .and_then(|s| s.strip_suffix('"'))
         .map_or_else(|| s.to_owned(), |s| s.replace("\"\"", "\""))
@@ -297,8 +350,17 @@ pub(crate) fn compile(
         selectors.is_empty() && reference.is_empty(),
         "unused occurrence selectors"
     );
-    let (_, rows, _) = catalog::project(cards, slots, ledger, &[], ev);
+    // Keep ledger order and the exact selected fragment, including repeated instructions.
+    let instructions: Vec<_> = ledger.iter().map(|row| (
+        format!("{}#{}/{}", row.card, row.hook, row.ordinal),
+        unquote(row.clause),
+    )).collect();
+    let catalog::Projection { rows, audit: binding_audit, plans, .. } = catalog::project(cards, slots, ledger, &[], ev);
+    crate::dsl::cards::check_bindings(&rows, cards, slots, &instructions);
     let mut report = Report {
+        instructions,
+        binding_audit,
+        plans,
         version: 1,
         ..Report::default()
     };
@@ -317,6 +379,7 @@ pub(crate) fn compile(
     }
     assert!(routes.is_empty(), "unprojected occurrences");
     report.validate_links();
+    report.audit_custom();
     report
 }
 
@@ -425,6 +488,41 @@ mod tests {
         );
     }
 
+    fn assert_program_explanations(explain: impl Fn(&str) -> serde_json::Value) {
+        use serde_json::json;
+        let flanking = explain("Flanking Maneuver");
+        let ops = flanking["executions"][0]["operations"].as_array().unwrap();
+        assert_eq!(ops.len(), 5);
+        assert!(ops[..4].iter().all(|op| op["keys"] == json!(["Cast/0"])));
+        assert_eq!(ops[4], json!({"index": 4, "operand": "Draw(1)", "keys": ["Cast/1"]}));
+
+        let sphinx = explain("Riddle Sphinx");
+        assert_eq!(sphinx["executions"][0]["operations"], json!([
+            {"index": 0, "operand": "MayBottom", "keys": ["Genesis/0"]},
+            {"index": 1, "operand": "OpponentMayExchange", "keys": ["Genesis/0"]},
+            {"index": 2, "operand": "Draw(1)", "keys": ["Genesis/0"]},
+        ]));
+        for (name, hooks) in [
+            ("Rat King", [
+                ("Genesis", json!(["Genesis/0", "Genesis/1", "Genesis/2"])),
+                ("Deathrite", json!(["Deathrite/3"])),
+            ]),
+            ("Monastery Gargoyle", [
+                ("StartOfTurn", json!(["Triggered/0", "Triggered/1"])),
+                ("EndOfTurn", json!(["Triggered/0", "Triggered/1"])),
+            ]),
+        ] {
+            let card = explain(name);
+            let groups = card["executions"].as_array().unwrap();
+            assert_eq!(groups.len(), hooks.len());
+            for (hook, keys) in hooks {
+                let group = groups.iter().find(|g| g["hook"] == hook).unwrap();
+                assert_eq!(group["operations"].as_array().unwrap().len(), 1);
+                assert_eq!(group["operations"][0]["keys"], keys);
+            }
+        }
+    }
+
     #[test]
     fn catalogue_projects_actual_consumers_and_movement_dependencies() {
         let mut cards = crate::catalogue();
@@ -443,6 +541,85 @@ mod tests {
             &ev,
             None,
         );
+        let explain = |name: &str| report.explain(cards.iter().find(|c| c.name == name).unwrap());
+        let inventory = report.inventory();
+        assert_eq!(inventory.len(), cards.len());
+        for card in &cards {
+            let row = &inventory[card.name.as_str()];
+            assert_eq!(row["kind"], card.kind);
+            let tags = row["declarations"].as_array().unwrap();
+            let has_rules = tags.iter().any(|tag| tag["tag"] != "printing");
+            assert_eq!(row["mode"] == "body", has_rules, "{}", card.name);
+            for tag in tags {
+                for field in ["tag", "selector", "owner", "table", "rust_type"] {
+                    assert!(!tag[field].as_str().unwrap().is_empty(), "{} {field}", card.name);
+                }
+            }
+        }
+        assert_eq!(inventory["Amazon Warriors"]["mode"], "vanilla");
+        assert_eq!(inventory["Apprentice Wizard"]["mode"], "from_text");
+        assert_eq!(inventory["Blacksmith Family"]["mode"], "intrinsic");
+        assert_eq!(inventory["Pit Vipers"]["mode"], "keywords");
+        assert_eq!(inventory["Pit Vipers"]["keywords"], serde_json::json!(["Burrowing", "Lethal"]));
+        assert_eq!(inventory["Magic Missiles"]["shared_from"], "Firebolts");
+        let aim = &inventory["Cherubim"]["declarations"][0];
+        assert_eq!(aim["tag"], "aim");
+        assert_eq!(aim["selector"], "paragraph");
+        assert!(aim["rust_type"].as_str().unwrap().contains("Aim"));
+        assert_eq!(inventory["Riptide"]["declarations"].as_array().unwrap().len(), 1);
+        assert_eq!(inventory["Riptide"]["instructions"], explain("Riptide")["instructions"]);
+        let instruction = |name: &str, key: &str| {
+            inventory[name]["instructions"].as_array().unwrap().iter()
+                .find(|row| row["key"] == key).unwrap()
+        };
+        for (name, key, event) in [
+            ("Bottomless Pit", "Trigger/0", "Entry"),
+            ("Sylvan Splendor", "CastReaction/0", "Cast"),
+            ("Sylvan Splendor", "Trigger/0", "Attack"),
+        ] {
+            let row = instruction(name, key);
+            assert_eq!(row["plan"]["event"], event);
+            assert_eq!(row["effects"]["listens"], serde_json::json!([event]));
+            assert_eq!(row["terms"].as_array().unwrap().iter()
+                .filter(|term| term["op"]["Listen"] == event).count(), 1);
+        }
+        let both = instruction("Briar Patch", "SiteMovement/0");
+        assert_eq!(both["plan"]["events"], serde_json::json!(["Entry", "Move"]));
+        assert!(both["plan"].get("event").is_none());
+        let alias = instruction("Lavamancer", "Activate/0");
+        assert_eq!(alias["plan"]["event"], "Activated");
+        assert_eq!(alias["effects"]["listens"], serde_json::json!([]));
+        assert_eq!(instruction("Rift Valley", "Ability/0")["plan"]["family"], "Policy");
+        for (name, method) in [
+            ("Duplicator", "requires_unique_pairs"),
+            ("Pathfinder", "requires_unique_atlas"),
+        ] {
+            let row = instruction(name, "Static/0");
+            assert_eq!(row["binding"], method);
+            assert_eq!(row["plan"]["operand"], format!("CardId::{method}()"));
+            assert_eq!(row["consumer"], "src/deck.rs#DeckRules::constructed");
+            assert_eq!(row["route"], "Inert");
+            assert_eq!(instruction(name, "Setup/0")["binding"], "opening_hand");
+            assert_eq!(inventory[name]["instructions"], explain(name)["instructions"]);
+        }
+        assert_program_explanations(&explain);
+        let exceptions = report.audit_custom();
+        assert_eq!(exceptions["Bedrock"]["permission"], "immutable_site");
+        assert!(exceptions.get("Riptide").is_none());
+        assert_eq!(exceptions["Druid"]["occurrences"].as_object().unwrap().len(), 4);
+        assert_eq!(exceptions["Druid"]["handler"], "Companion");
+        let riptide = explain("Riptide");
+        let steps = riptide["instructions"].as_array().unwrap();
+        assert_eq!(steps.len(), 2);
+        assert_eq!(steps[0]["key"], "Cast/0");
+        assert_eq!(steps[0]["binding"], "zone_plan");
+        assert_eq!(steps[0]["effects"]["forced_step"], true);
+        assert_eq!(steps[1]["key"], "Cast/1");
+        assert_eq!(steps[1]["instruction"], "Draw a card.");
+        assert_eq!(steps[1]["effects"]["forced_step"], false);
+        assert_eq!(explain("Amazon Warriors")["instructions"], serde_json::json!([]));
+        assert_eq!(report.instructions.len(), report.occurrences.values()
+            .filter(|o| o.route != Route::Characteristics).count());
         for key in ["Lavamancer#Activate/0", "Persecutor#Activated/0", "Witch#Activated/0"] {
             let terms = &report.occurrences[key].ability.terms;
             assert!(terms.iter().any(|term| {

@@ -10,10 +10,10 @@ mod equipment_rule_rules;
 use equipment_rule_rules::RULES;
 
 pub(crate) fn bind(c: &Card) -> Option<(&'static str, EquipmentRule)> {
-    super::bind_policy(c, RULES)
+    super::bind_policy!(c, RULES, EquipmentRule)
 }
 
-pub(super) fn emit(out: &mut String, cards: &[Card]) {
+pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[super::Slots]) {
     // Named exception and titles are printed selection criteria.
     out.push_str(
         "impl crate::cards::CardId { pub(crate) fn court_guest(self)->bool { match self.0 {\n",
@@ -30,7 +30,7 @@ pub(super) fn emit(out: &mut String, cards: &[Card]) {
     }
     out.push_str("_=>false,} } }\n");
     out.push_str(include_str!("equipment_rule_ops.rs"));
-    super::emit_policy(out, cards, "equipment_rule", "EquipmentRule", bind);
+    super::emit_bound_policy(out, cards, "equipment_rule", "EquipmentRule", slots.iter().map(|s| s.equipment.map(|(_, op)| op)));
     out.push('\n');
 }
 
