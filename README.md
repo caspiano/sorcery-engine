@@ -98,12 +98,10 @@ repository root:
 
 ```sh
 cargo run --locked --example opening
-cargo run --locked --example stale_decision
 ```
 
 [Opening](examples/opening.rs) prints the number of choices for the first seat
-after both seats keep. [Stale decision](examples/stale_decision.rs) shows a
-server that rejects a stale reply and accepts the refreshed choice.
+after both seats keep.
 
 The [game example](examples/game/) uses Bun and the WASM bindings to run
 matches in the browser, replay decisions and compare deck revisions.
