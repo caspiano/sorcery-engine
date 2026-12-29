@@ -1,0 +1,101 @@
+//! Rules that hold for every card in the catalogue.
+//!
+//! A rule in `rules.rs` is a function of a random game: a crowded board, hands
+//! and Avatars from the whole catalogue, and a few random legal actions. To add
+//! one, write what must be true and list it here. A failure prints the fewest
+//! cards that still break it.
+//!
+//! `SURVEY=60 cargo test --release --test properties storage -- --nocapture`
+//! lists every game it can find in a minute instead of stopping at the first.
+mod rules;
+mod table;
+
+use sorcery_engine::cards::card_by_name;
+use table::{Cards, Piece, Property, Scenario, Verdict, piece};
+
+/// Listing every route can take minutes. See `verification/findings.md`.
+const OPEN: Cards = &[&["Seven-League Boots"]];
+
+/// Declares a test for each rule. Games with all the cards in one of its lists are skipped.
+macro_rules! rules {
+    ($($(#[$note:meta])* $rule:ident, except $except:expr;)*) => {
+        $($(#[$note])* #[test] fn $rule() {
+            Property { games: 8_000, except: &[OPEN, $except] }.holds(rules::$rule);
+        })*
+
+        const RULES: &[(&str, fn(&Scenario) -> Verdict)] = &[$((stringify!($rule), rules::$rule)),*];
+    };
+}
+
+rules! {
+    somebody_can_always_act, except &[];
+    settling_a_settled_board_changes_nothing, except &[];
+    replaying_an_action_gives_the_same_game, except &[];
+    objects_have_their_own_ids_and_stay_with_their_carrier, except &[];
+    offered_actions_can_be_played, except &[];
+    storage_order_changes_nothing, except &[];
+    /// Harbinger marks random squares, and Midland Army's soldiers are listed by square.
+    swapping_the_players_mirrors_the_game, except &[&["Harbinger"], &["Midland Army"]];
+    /// Open: free steps multiply the routes.
+    a_player_never_has_too_many_choices, except &[&["Arcade of Bones"]];
+    /// Correct: another minion joins the attack, being struck back destroys the
+    /// striker, or a splash ends the turn.
+    every_way_of_striking_does_the_same, except &[&["Sir Agravaine"], &["Phantasmal Shade"], &["Candlemas Monks"]];
+    every_way_of_taking_control_does_the_same, except &[];
+}
+
+/// Boards that once broke a rule. Every rule is checked on each of them.
+#[test]
+fn mended_boards_stay_mended() {
+    let dying = |piece: Piece| Piece { dying: true, ..piece };
+    let carried = |piece: Piece| Piece { carried: true, ..piece };
+    let holding = |cards: &[&str], pieces: Vec<Piece>| {
+        let hand = cards.iter().map(|name| card_by_name(name).expect(name)).collect();
+        Scenario { hands: [hand, vec![]], ..Scenario::plain(pieces) }
+    };
+    let led_by = |avatar: &str, game: Scenario| Scenario { avatars: [card_by_name(avatar).expect(avatar), game.avatars[1]], ..game };
+    let boards = [
+        vec![piece("Rimland Nomads", 0, 7), piece("Great Wall", 1, 7)],
+        vec![piece("Maze Minotaur", 1, 11), piece("Cloud Spirit", 0, 13)],
+        vec![piece("Azuridge Caravan", 0, 13), carried(piece("Cold Iron Rod", 1, 8))],
+        vec![piece("Sister Stefánia", 0, 12), piece("Sister Stefánia", 1, 6)],
+        vec![dying(piece("Sir Lamorak", 1, 8)), piece("Flagellant", 0, 7)],
+        vec![piece("Lady Iseult", 0, 7), dying(piece("Wicked Witch", 0, 8)), dying(piece("Vile Imp", 0, 8))],
+        vec![dying(piece("Lady Iseult", 0, 6)), dying(piece("Lady Iseult", 0, 7))],
+        vec![piece("Far East Assassin", 1, 13), dying(piece("King of the Realm", 1, 12)), dying(piece("Sir Bors the Younger", 0, 11))],
+        vec![dying(piece("Midnight Rogue", 0, 13)), piece("Kor Crematory", 1, 7), dying(piece("Granary Rats", 0, 11))],
+        vec![piece("Hillock Basilisk", 0, 6), piece("Hounds of Ondaros", 0, 6), piece("The Void", 0, 6)],
+        vec![piece("Bodach Bogeyman", 0, 7), carried(piece("Sir Balin", 1, 7)), piece("King of the Realm", 0, 12)],
+        vec![piece("Saracen Raiders", 0, 7), carried(piece("Flaming Sword", 0, 7)), piece("Bosk Troll", 1, 7)],
+        vec![piece("Giant Killer", 0, 12), carried(piece("Holy Water", 0, 13)), piece("Holy Warrior", 1, 11), piece("Kettletop Leprechaun", 1, 11)],
+        vec![piece("Aethermoeba", 0, 6), carried(piece("War Horse", 0, 7))],
+        vec![piece("Megamoeba", 0, 8), carried(piece("Onyx Core", 0, 11)), piece("Kingdom of Agartha", 0, 11)],
+        vec![piece("Vatn Draconis", 1, 12), carried(piece("Tide Naiads", 0, 8))],
+        vec![piece("Bull Demons of Adum", 0, 11), piece("Common Cottagers", 0, 12), piece("Makeshift Barricade", 0, 12), piece("Keening Banshee", 0, 12)],
+        vec![piece("Goat for Azazel", 0, 8), piece("Sindbad", 1, 12)],
+        vec![piece("Sir Gawain", 0, 8), piece("Sindbad", 1, 12)],
+    ];
+    let hands = [
+        holding(&["Jormungand"], vec![piece("Sinister Pond", 0, 8), piece("Horrible Hybrids", 0, 8), carried(piece("Sir Balin", 0, 8))]),
+        holding(&["Cage of Sidrak"], vec![piece("Infusion Factory", 0, 13), piece("Lady Iseult", 1, 11)]),
+        holding(&["Earthquake"], vec![piece("Edge of the World", 0, 6), piece("Order of the Sacred Oak", 0, 7)]),
+        holding(&["Bodach Bogeyman"], vec![piece("Hillock Basilisk", 1, 11)]),
+        holding(&["Ultimate Horror"], vec![piece("Barrow Wight", 0, 11), dying(piece("Lacuna Entity", 0, 13))]),
+        holding(&["The Lady of the Lake"], vec![dying(piece("Virgin in Prayer", 0, 12)), piece("Avalon", 0, 8)]),
+        holding(&["Divine Intervention", "Demonic Contract"], vec![piece("Fenvale Muse", 0, 8)]),
+        holding(&["Courtesan Thaïs", "Chain Lightning"], vec![piece("Bosk Troll", 1, 7)]),
+        holding(&["Selfsame Simulacrum"], vec![piece("Infusion Factory", 0, 7), piece("Gilded Aegis", 0, 8)]),
+        holding(&["Evil Twin"], vec![piece("Infusion Factory", 0, 7), piece("Rolling Boulder", 1, 8)]),
+        led_by("Frost Mage", holding(&[], vec![piece("Vivien the Enchantress", 0, 12), piece("Blasted Oak", 0, 13), piece("Squeakers", 0, 13)])),
+    ];
+    let games: Vec<_> = boards.into_iter().map(Scenario::plain).chain(hands).collect();
+    std::thread::scope(|scope| for board in &games {
+        scope.spawn(move || for (name, rule) in RULES {
+            for order in 0..24u64 {
+                let choices = (0..5).map(|step| (order * 37 + step * 101) as u16).collect();
+                let game = Scenario { choices, order, ..board.clone() };
+                rule(&game).unwrap_or_else(|error| panic!("{name}: {error}\n{}", game.describe()));
+            }
+        });
+    });
+}

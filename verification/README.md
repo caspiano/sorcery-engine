@@ -1,14 +1,18 @@
 # Rules verification
 
-Run `./verification/check.sh` from the repository root. It requires Elan, Cargo
-and Rust with edition 2024 support, Python 3 and a POSIX shell. Elan uses the
-version in `lean-toolchain`. For proofs alone run `cd verification && lake build`.
+`cargo test --test lean` compares the engine with every model. Name a test to run
+one, such as `cargo test --test lean fight_boards`. A plain `cargo test` includes
+them. Add `--features ecs-replay` for the death wave and shuffle comparisons.
+
+The tests need Elan, which uses the version in `lean-toolchain`. Without it they
+fail and say so. For proofs alone run `cd verification && lake build`.
+[tests/lean](../tests/lean/main.rs) holds the comparisons.
 
 ## Compiled proof dependencies
 
 After building, run `lake env lean -DwarningAsError=true Audit.lean` in
 `verification` to inspect every imported Sorcery theorem, including generated
-lemmas. The full check runs this automatically. Every model file under
+lemmas. The `proofs_rely_only_on_the_standard_axioms` test runs this. Every model file under
 `Sorcery/` must be imported by the library. Lean's `collectAxioms` checks
 transitive dependencies against `propext`, `Classical.choice` and `Quot.sound`.
 The audit rejects local safe axioms even when unused. It allows unsafe compiler
@@ -40,6 +44,23 @@ the rules for choosing destinations, the teleport planner, alternating
 responses by one player, protection or mid-resolution control changes.
 Separate Rust scenarios cover carriers and a synthetic horizontal unit
 whose second portion enters the site.
+
+## Frozen participants and live destinations
+
+[FrozenSelection](Sorcery/FrozenSelection.lean) proves a membership test for
+each selection window. A pair is offered exactly when it is currently eligible,
+its ID was in the initial group and no previous choice consumed that ID.
+The live candidates can change arbitrarily between windows. This assumes stable
+IDs and treats consumption as selection, even if the step later fails.
+
+[FrozenSelectionTrace](FrozenSelectionTrace.lean) supplies candidate steps for
+a fixed board. The first column of `frozen-selection.txt` gives the push order
+for Army of the Dead (0), Foot Soldier (1) and Wall of Ice (2). The next three
+columns give the `ID:square` pairs before each push. Moving the wall opens the
+step to square 8. The Army leaves a Skeleton (3) which can never join this cast.
+The Rust test compares the full offer multiset at all 18 windows, ignoring menu
+order, and checks completion. The proof assumes the geometry and live candidate
+calculation. It makes no claim about which order a player chooses.
 
 ## Decision priority
 
@@ -73,10 +94,21 @@ For a Skeleton with only the Piper side offering a bonus, assigning control
 to that side would make the Skeleton too strong to take. Leaving it with
 the other player would make it weak enough to take. Lean proves the circular
 rule has no solution here and the ordered rule has one unique result.
+With the bonus on the original side instead, either controller satisfies
+the circular rule. For an opposing Piper, `feedback_classification` gives
+the exact conditions for zero, one or two fixed points. This classifies
+the alternative reading within the model. The player has no choice of
+controller under the ordered rule.
 
 The columns of power-control.txt are prior seat, Piper seat (2 means absent),
-seat 0 and seat 1 Bannerman counts, final seat and power. The check script
-regenerates these 54 rows and compares them with the fixture used by Cargo.
+seat 0 and seat 1 Bannerman counts, final seat and power. The
+[compiler check](../codegen/analysis/interactions/power_control.rs) extracts
+the timing and operands from the typed terms. It compares each allied
+power grant and power-limited control grant with generated Rust by printing,
+layer, role, scope and amount, preserving duplicates. It passes a nearby
+allied bonus and a threshold of one to Lean. One pair must reproduce all
+54 rows used by the Rust gameplay test. It assumes that source
+eligibility, geometry and type filtering have already been resolved.
 The Rust test uses real units in both entry orders, repeats settlement and
 removes the bonuses. The fixture starts with owner equal to prior controller.
 
@@ -90,6 +122,128 @@ the surviving sources. The [timestamp deduction](../spec/authorities.md#layers) 
 eligible sources with fixed controllers. Rust separately tests simultaneous
 entry via Boneyard with each seat active.
 These comparisons do not prove equivalence for arbitrary game states.
+
+## Order of ongoing effects
+
+`codegen --layer-rules` exports every layered write in the catalogue with its
+inputs. [LayerOrderTrace](LayerOrderTrace.lean) reads that export and lists
+effects whose inputs can change after they apply. New cards need no Lean code.
+
+[LayerOrder](Sorcery/LayerOrder.lean) assigns each effect its layer from the
+[Codex](https://sorcerytcg.com/codex/aa624e74-7c3e-4622-8471-03e05b576c52)
+and moves conditional effects to just after the layer they depend on. The
+trace stops if that places any of six Codex examples wrongly.
+`undisturbed_inputs_are_final` proves that an effect with no finding keeps the
+inputs it used, for any card text and any timestamp order within a layer. The
+proof covers the exported inputs. It cannot see one the projection omits.
+
+The columns of layer-order.txt are status, later effect, value it changes, its
+layer, earlier effect, value that one writes, its layer, and loop. `6+` means
+just after layer 6. `published` rows follow the Bannerman example. A `review`
+row also has a definite published order, but the final board may contradict the
+earlier card's text. A loop of `none` means applying the earlier effect again
+afterwards cannot disturb the later one. `direct` and `via` rows could repeat.
+These are candidates. Guards may rule out a board containing both effects.
+A triggered or activated ability read its conditions when it resolved, so only
+the conditions of passive abilities can go stale.
+
+[layer-review.txt](layer-review.txt) records a verdict for each `review` row and
+the Rust scenario that shows it on a board. A dash means the code was read but no
+scenario covers the pair. A test fails if a row has no verdict.
+
+| Verdict | Rows | Meaning |
+| --- | --- | --- |
+| `earlier-layer` | 13 | The earlier effect keeps what it read, as the published order says. Bannerman's power in the Codex works this way. |
+| `on-use` | 23 | The rule limits an action, so it is checked when a player acts. This is our reading. |
+| `final-control` | 9 | The effect follows whoever controls its source once control settles. This covers mana, threshold, Land Deed, and a King taken by Pied Piper, whose subjects go with him. The Codex says this of a King taken by Mesmerism. Applying it to Pied Piper, mana and threshold is our reading. |
+| `cannot-meet` | 4 | No board lets the later effect change what the earlier one read. |
+
+Three kinds of row are left out. Effects in the same layer use timestamp order.
+Adding or removing an ability applies ahead of that ability's layer.
+Permission to enter or leave somewhere does not alter the current board.
+Replacement effects are outside the layers. The Codex
+[Damage](https://sorcerytcg.com/codex/d54c08da-2107-484a-9f68-123bb62581b5)
+entry orders damage modifiers by active player, then non-active player.
+
+## Whole boards
+
+[Board](Sorcery/Board.lean) works out who controls each unit, which are silenced and
+their power, with every ongoing effect on the board at once. It names no card.
+`codegen --board-rules` exports the typed rules of 497 of the 538 minions from the
+card definitions, and four worked examples from the Codex check the model.
+
+The `ongoing_effects_on_whole_boards` test deals 4,000 boards, plays Mesmerism on
+some of the minions and compares every unit. A failure shows the smallest board
+and counts the cards that differ. Cards with new rules of these kinds join without
+any Lean code.
+
+The model assumes that the exported rules say what the card says. It places units
+on the surface with a site on every square, and has no artifacts, Auras, large
+units or deaths. The other 41 minions have effects that are not typed rules of
+these kinds. That subjects follow a King taken by Pied Piper is our reading.
+
+## Generated boards
+
+Each of these models lists boards together with every result the rules allow.
+A Rust test sets up each board in the engine, tries every reply the engine
+offers and compares the full set of results. Both a missing result and an
+extra one fail the check. Rules come from the [Codex](https://sorcerytcg.com/codex)
+entries named in each model.
+
+| Model | Rules | Compared with the engine |
+| --- | --- | --- |
+| [Damage](Sorcery/Damage.lean) | Modifiers and redirects, then prevention, active player first | 11,196 boards, 16,420 reply sequences |
+| [Fight](Sorcery/Fight.lean) | First strike and Lance, splitting damage, Lethal, Ward, healing, Critical Strike, Gift of the Raven, leaving a fight, attacked sites | 85,440 fights, 744,828 reply sequences |
+| [DeathReplacement](Sorcery/DeathReplacement.lean) | Ward, Aegis, Lady Iseult, a minion's own lives, sacrifice | 6,912 simultaneous deaths |
+| [Movement](Sorcery/Movement.lean) | Steps in all four regions with Airborne, Burrowing, Submerge, Voidwalk and Movement +X | 5,312 units, 424,960 destinations |
+| [Cost](Sorcery/Cost.lean) | Additional costs, then increases, then reductions, and affinity | 1,704 boards, 7,824 prices |
+| [Projectile](Sorcery/Projectile.lean) | Flight through one region, first unit hit, ties, volleys, Ranged | 83,808 shots |
+| [Attachment](Sorcery/Attachment.lean) | Picking up, dropping, moving while carrying, leaving the realm | 11,508 sequences of three turns |
+| [EntryWindow](Sorcery/EntryWindow.lean) | Order of Genesis abilities and sites when minions enter together | 140 groups, 1,933 orders of events |
+| [SummonEntries](Sorcery/SummonEntries.lean) | Entry one minion at a time when no triggers compete, with child choices, departures and the end of the game | 266 queues |
+| [DodgeRoll](Sorcery/DodgeRoll.lean) | Where the spell is during Vaults of Zul and Chains of Prometheus | 30 boards, 772 reply sequences |
+
+The theorems hold for any board the model can describe. The comparison covers
+the listed boards only.
+
+[Findings](findings.md) lists every bug this work found and how.
+
+[The property tests](../tests/properties/main.rs) need neither Lean nor card text. They
+run with `cargo test --test properties`. To add a rule, write a function of a random
+game in [rules.rs](../tests/properties/rules.rs) and list it in `main.rs`, with any
+cards that still break it. `SURVEY=60 cargo test --release --test properties storage
+-- --nocapture` lists every violation of a rule that it finds in 60 seconds.
+Add `WITH="Cage of Sidrak + Infusion Factory"` to put those cards in every game.
+
+### Known differences
+
+The examples pin this result. They fail if the engine changes, so a fix must
+also remove the pin.
+
+- **Several Genesis abilities of one player with no reacting site.** The rules
+  let that player order them. The engine uses the order of entry without asking,
+  except for Golden Dawn. This was seen with a test Genesis on Foot Soldiers. The
+  only printed case found is Rat King with Cemetery Rats, whose order has no
+  effect. See `unasked` in [entry_window](../tests/lean/entry_window.rs).
+
+No published rule orders competing death replacements. The model proves that
+the engine's order (Aegis, Lady Iseult, the minion's own lives) gives one of the
+possible results. The comparison checks that exact order.
+
+### Outside the models
+
+- The text of individual cards, except where a card supplies one of the effects
+  above. [Card evidence](#card-evidence) covers those with Rust scenarios.
+- Strikes by a defending site, units larger than one square and connected edges
+  (except in Reachability).
+  [Rust scenarios](../tests/site_combat.rs) cover Free City.
+- When in a turn a unit may pick up or drop. The carrying comparison uses one
+  operation a turn.
+- Damage from card effects that cannot pause for a player's choice.
+- [World](Sorcery/World.lean), [Effects](Sorcery/Effects.lean) and
+  [RandomTape](Sorcery/RandomTape.lean) describe how the engine stores and
+  replays a game, not published rules. They have proofs but no generated
+  boards. Rust tests exercise the code they describe.
 
 ## Lean models
 
@@ -110,6 +264,7 @@ These comparisons do not prove equivalence for arbitrary game states.
   function, simultaneous displacement preserves retained edges' co-location
   and rank, and keeps nonmoving units in place. A batch pickup preserves
   acyclicity when the selected riders exclude the carrier and its ancestors.
+  `cargo_stays_with_its_carrier` covers every operation in the comparison.
 
 - [World](Sorcery/World.lean) models the shared entity ID cursor. For
   swap-removal of a row before the last, it proves that the removed ID no
@@ -150,14 +305,17 @@ These comparisons do not prove equivalence for arbitrary game states.
 - [Projectile](Sorcery/Projectile.lean) proves that spent and remaining
   shots conserve the initial budget through any modeled prefix. A pending
   child blocks another shot and completion. Its return leaves the counts
-  unchanged, and completion requires zero remaining shots.
+  unchanged, and completion requires zero remaining shots. A second part
+  proves that a flight stays in its region and that only the nearest legal
+  units can be hit.
 
 - [DodgeRoll](Sorcery/DodgeRoll.lean) models one paid spell and its move.
   Movement settlement, Vaults, and Chains keep it in escrow. The Vaults return consumes the
   move and can only occur after Chains returns. A transfer budget bounds
   cemetery writes to one across every modeled prefix.
 
-- [SummonEntries](Sorcery/SummonEntries.lean) models a queue of already placed
+- [SummonEntries](Sorcery/SummonEntries.lean) models entry when no triggers
+  compete for an order (see EntryWindow above). It takes a queue of already placed
   entrants and abstracts each suspended subresolution as a child. A pending
   Genesis child holds the current arrival, and a pending arrival child holds
   the next Genesis. A mismatched child return makes no progress. The model
@@ -176,12 +334,12 @@ These comparisons do not prove equivalence for arbitrary game states.
 
 ## Differential traces
 
-[Trace.lean](Trace.lean) and the [Rust queue adapter](../examples/trigger_order_trace.rs) compare single-queue operations
+[Trace.lean](Trace.lean) and the [Rust queue adapter](../tests/lean/triggers.rs) compare single-queue operations
 and final queues. For example, `012/21fnnnn` declares 2 then 1, automatically
 appends 0, drains the queue and checks the empty result. The corpus covers five
 initial queues, all sequences of up to four operations, and that longer example.
 
-[DeathTrace.lean](DeathTrace.lean) and the [Rust adapter](../examples/death_trace.rs)
+[DeathTrace.lean](DeathTrace.lean) and the [Rust adapter](../tests/lean/deaths.rs)
 run Frames. When replay tracing is enabled, a repeated run checks refusal
 strings, exact ordered offers, events, and snapshots at each boundary. The
 Lean comparison checks accepted and
@@ -196,7 +354,7 @@ membership. Event order is preserved. In the Wave of Eviction fixture,
 identical Root Spider Deathrites are recorded as counts at each step.
 
 [CollectionTrace.lean](CollectionTrace.lean) and the
-[Rust adapter](../examples/collection_observation_trace.rs)
+[Rust adapter](../tests/lean/collection.rs)
 compare Curiosa draws and a possible face-up or concealed site play. They
 check public counts and the chooser's ordered, deduplicated Collection
 offers. The Rust adapter checks that the other player receives no
@@ -206,23 +364,13 @@ then play the trap. The five card keys
 include two Spell identities and a synthetic Avatar in the reserve to
 exercise all three backs.
 
-To reproduce an individual trace after a Lean build, run both commands from
-`verification/` and compare their output.
-
-```sh
-echo n0/13090303 | lake env lean --run DeathTrace.lean
-echo n0/13090303 | cargo run --locked --quiet --features ecs-replay --example death_trace
-```
+To run these, use `cargo test --features ecs-replay --test lean death_waves`.
 
 The comparisons exercise bounded traces through the production Rust engine.
 The proofs apply to the abstract models. Eventual resumption for arbitrary card
 hooks remains open. It requires assumptions about finite trigger generation,
 answered prompts, continued execution, and absence of cancellation or a
 terminal game.
-
-## Possible extensions
-
-[Bounded Rattle experiment](RATTLE.md) describes a proposed second implementation of power and control.
 
 ## Card evidence
 
@@ -299,7 +447,7 @@ so the Rust fixture can place mana sites outside casting range.
 
 Each case runs in all four regions with a Sorcerer granted the relevant traversal
 keyword. Surface and void use Spires and empty squares. Underground and underwater
-use Spires and Aqueducts. The Rust example checks exact and duplicate-free
+use Spires and Aqueducts. The Rust test checks exact and duplicate-free
 Disenchant offers, then submits every square on a separate branch and checks
 acceptance and hand consumption (122,880 attempts).
 The Rust assertions additionally check removal of a borrowed Bull Whip, survival

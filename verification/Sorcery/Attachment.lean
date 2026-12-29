@@ -142,6 +142,87 @@ theorem batch_pickup_preserves_acyclic {parent : Nat → Option Nat} {chosen : N
   · exact pickup_cannot_link_back_to_a_chosen_rider safe selected
       (parent_path_append after (.step edge before))
 
+/-! ## Picking up, dropping, moving and leaving
+
+From the Codex entries "Carrying Artifacts" and "Carrying Units": what a unit
+carries moves with it, nothing is carried from another location, and what a
+unit carried stays behind when that unit leaves the realm. -/
+
+structure Cargo where
+  position : Nat → Nat
+  parent : Nat → Option Nat
+
+/-- Does walking up from `id` reach `carrier` within `fuel` links? -/
+def below (parent : Nat → Option Nat) (carrier : Nat) : Nat → Nat → Bool
+  | 0, id => id == carrier
+  | fuel + 1, id => id == carrier || match parent id with
+    | some next => below parent carrier fuel next
+    | none => false
+
+inductive Op
+  | pick (carrier : Nat) (chosen : List Nat)
+  | drop (carrier : Nat) (chosen : List Nat)
+  | move (unit : Nat) (dest : Nat)
+  | leave (unit : Nat)
+  deriving Repr
+
+def Cargo.apply (fuel : Nat) (w : Cargo) : Op → Cargo
+  | .pick carrier chosen => { w with parent := pickedUpParent w.parent chosen.contains carrier }
+  | .drop carrier chosen =>
+      { w with parent := fun id =>
+          if chosen.contains id && w.parent id == some carrier then none else w.parent id }
+  | .move unit dest =>
+      let moving := below w.parent unit fuel
+      { position := displacedPosition w.position (fun _ => dest) moving
+        parent := displacedParent w.parent moving }
+  | .leave unit =>
+      { w with parent := fun id =>
+          if id = unit ∨ w.parent id = some unit then none else w.parent id }
+
+/-- Only a pickup has a condition: everything chosen is where the carrier is. -/
+def Cargo.allows (w : Cargo) : Op → Prop
+  | .pick carrier chosen => ∀ id, chosen.contains id = true → w.position id = w.position carrier
+  | _ => True
+
+def Cargo.Together (w : Cargo) : Prop :=
+  ∀ id carrier, w.parent id = some carrier → w.position id = w.position carrier
+
+/-- No operation leaves anything carried from another location. -/
+theorem cargo_stays_with_its_carrier {w : Cargo} (fuel : Nat) (op : Op)
+    (together : w.Together) (allowed : w.allows op) : (w.apply fuel op).Together := by
+  intro id carrier edge
+  cases op with
+  | pick by_ chosen =>
+    simp only [Cargo.apply, pickedUpParent] at edge ⊢
+    split at edge
+    · rename_i picked
+      cases edge
+      exact allowed id picked
+    · exact together id carrier edge
+  | drop by_ chosen =>
+    simp only [Cargo.apply] at edge ⊢
+    split at edge
+    · cases edge
+    · exact together id carrier edge
+  | move unit dest =>
+    exact displacement_preserves_retained_location (destination := fun _ => dest) together edge
+  | leave unit =>
+    simp only [Cargo.apply] at edge ⊢
+    split at edge
+    · cases edge
+    · exact together id carrier edge
+
+/-- Leaving moves nothing that was carried. -/
+theorem leaving_moves_nothing (fuel : Nat) (w : Cargo) (unit : Nat) :
+    (w.apply fuel (.leave unit)).position = w.position := rfl
+
+/-- The mover itself is always free of the unit that carried it, if that stays. -/
+theorem mover_leaves_its_carrier (fuel : Nat) (w : Cargo) (unit dest carrier : Nat)
+    (carried : w.parent unit = some carrier) (stays : below w.parent unit fuel carrier = false) :
+    (w.apply fuel (.move unit dest)).parent unit = none := by
+  have moves : below w.parent unit fuel unit = true := by cases fuel <;> simp [below]
+  simp [Cargo.apply, displacedParent, carried, moves, stays]
+
 #print axioms walk_le_rank
 #print axioms visited_le_live
 #print axioms displacement_preserves_retained_location

@@ -10,7 +10,6 @@ use sorcery_engine::engine::{
 use sorcery_engine::grid::{CardinalDirection, Region};
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site};
 use std::fmt::Write;
-use std::io::{self, BufRead};
 
 const NAMES: [&str; 4] = [
     "Field Laborers",
@@ -69,7 +68,7 @@ struct BoundaryTranscript {
     output: String,
 }
 
-fn run(line: &str) -> Transcript {
+fn play(line: &str) -> Transcript {
     let mut transcript = Transcript::default();
     let (setup, ops) = line.split_once('/').unwrap();
     let wave = setup == "w";
@@ -254,15 +253,15 @@ fn run(line: &str) -> Transcript {
     transcript
 }
 
-fn main() {
-    for line in io::stdin().lock().lines() {
-        let line = line.unwrap();
-        let trace = run(&line);
+pub fn run(input: &str) -> String {
+    let mut out = String::new();
+    for line in input.lines() {
+        let trace = play(line);
         #[cfg(feature = "ecs-replay")]
         {
             use sorcery_engine::ecs::snapshot::{capture, first_difference};
 
-            let repeated = run(&line);
+            let repeated = play(line);
             assert_eq!(trace.boundaries.len(), repeated.boundaries.len(), "{line}");
             for (step, (expected, actual)) in trace
                 .boundaries
@@ -280,6 +279,7 @@ fn main() {
                 }
             }
         }
-        println!("{}", trace.lean);
+        writeln!(out, "{}", trace.lean).unwrap();
     }
+    out
 }

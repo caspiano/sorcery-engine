@@ -6,7 +6,7 @@ use sorcery_engine::effects::NoopRegistry;
 use sorcery_engine::engine::{Action, DeckSpec, apply_action_without_hooks, create_game_in_format, Activation};
 use sorcery_engine::grid::{Region, sq_of};
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site};
-use std::io::{self, BufRead};
+use std::fmt::Write;
 
 const CARDS: [(char, &str); 5] = [
     ('a', "Harbinger"),
@@ -134,11 +134,11 @@ fn trace(draws: &str, played: &str) -> String {
     result
 }
 
-fn main() -> io::Result<()> {
-    for line in io::stdin().lock().lines() {
-        let line = line?;
+pub fn run(input: &str) -> String {
+    let mut out = String::new();
+    for line in input.lines() {
         let (draws, play) = line.split_once('/').expect("draws/play");
-        println!("{line} {}", trace(draws, play));
+        writeln!(out, "{line} {}", trace(draws, play)).unwrap();
     }
-    Ok(())
+    out
 }

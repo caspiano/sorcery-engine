@@ -1,0 +1,61 @@
+published	Pied Piper of Hameln#Static/0	Control	6+	Boudicca#Static/0	Power	6	direct
+published	Pied Piper of Hameln#Static/0	Control	6+	Crusade#Static/1	Power	6	direct
+published	Pied Piper of Hameln#Static/0	Control	6+	Death Knight#Static/0	Power	6	direct
+published	Pied Piper of Hameln#Static/0	Control	6+	Eclipse#Static/1	Power	6	direct
+published	Pied Piper of Hameln#Static/0	Control	6+	Fallen Angel#Static/1	Power	6	direct
+published	Pied Piper of Hameln#Static/0	Control	6+	House Arn Bannerman#Static/0	Power	6	direct
+published	Pied Piper of Hameln#Static/0	Control	6+	Jihad#Static/1	Power	6	direct
+published	Pied Piper of Hameln#Static/0	Control	6+	Lord of Unland#Static/1	Power	6	direct
+published	Pied Piper of Hameln#Static/0	Control	6+	Pendragon Banner#Static/0	Power	6	direct
+published	Pied Piper of Hameln#Static/0	Control	6+	Ruler of Thul#Static/0	Power	6	direct
+published	Pied Piper of Hameln#Static/0	Control	6+	Sir Yvain#Static/0	Power	6	direct
+published	Pied Piper of Hameln#Static/0	Control	6+	Torch and Pitchfork#Static/0	Power	6	direct
+review	Bound Spirit#Static/0	Disabled	5+	Seasoned Sellsword#Static/0	Abilities	5	none
+review	Cursed Iron#Static/0	Equipment	5	Hyperparasite#Static/0	Disabled	3	none
+review	Grösse Poltergeist#Activated/0	Control	4	Bodach Bogeyman#Static/0	Disabled	3	none
+review	Grösse Poltergeist#Activated/0	Control	4	Corruptor#Static/0	Type	2	via King of the Realm#Static/1
+review	Iron Shackles#Static/0	Equipment	5	Hyperparasite#Static/0	Disabled	3	none
+review	King Arthur#Static/0	Control	4	Bodach Bogeyman#Static/0	Disabled	3	none
+review	King Arthur#Static/0	Control	4	Corruptor#Static/0	Type	2	none
+review	King of the Realm#Static/1	Control	4	Bodach Bogeyman#Static/0	Disabled	3	none
+review	King of the Realm#Static/1	Control	4	Corruptor#Static/0	Type	2	direct
+review	Magnetic Muzzle#Static/0	Equipment	5	Hyperparasite#Static/0	Disabled	3	none
+review	Mesmerism#Cast/0	Control	4	Bodach Bogeyman#Static/0	Disabled	3	none
+review	Mesmerism#Cast/0	Control	4	Corruptor#Static/0	Type	2	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Bailey#Static/0	Movement	5	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Blacksmith Family#Static/0	Threshold	5	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Bodach Bogeyman#Static/0	Disabled	3	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Bound Spirit#Static/0	Disabled	5+	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Castle Servants#Static/0	Threshold	5	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Common Cottagers#Static/0	Threshold	5	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Corruptor#Static/0	Type	2	via A Midsummer Night's Dream#Static/0
+review	Pied Piper of Hameln#Static/0	Control	6+	Dread Thicket#Static/0	Attack	5	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Dwarven Digging Team#Static/1	Keyword	5	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Ether Core#Static/0	Mana	5	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Fisherman's Family#Static/0	Threshold	5	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Great Wall#Static/0	Movement	5	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Grösse Poltergeist#Activated/0	Control	4	direct
+review	Pied Piper of Hameln#Static/0	Control	6+	Highgate Guide#Static/0	Abilities	5	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Highgate Guide#Static/0	Targetable	5	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Iron Shackles#Static/0	Equipment	5	none
+review	Pied Piper of Hameln#Static/0	Control	6+	King of the Realm#Static/1	Control	4	direct
+review	Pied Piper of Hameln#Static/0	Control	6+	Land Deed#Static/0	SiteControl	4	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Mask of Mayhem#Static/0	TurnEnd	5	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Maze Minotaur#Static/0	SelfMovement	5	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Old Salt Anchorman#Static/0	Movement	5	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Puppet Master#Genesis/0	Control	4	direct
+review	Pied Piper of Hameln#Static/0	Control	6+	Rebecks#Static/0	Keyword	5	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Returned King#Static/1	Control	4	direct
+review	Pied Piper of Hameln#Static/0	Control	6+	Ruler of Thul#Static/0	SelfMovement	5	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Secret Tunnel#Static/0	Movement	5	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Shrine of the Dragonlord#Static/0	Mana	5	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Shrine of the Dragonlord#Static/0	Threshold	5	none
+review	Pied Piper of Hameln#Static/0	Control	6+	Sir Morien#Static/0	Attack	5	none
+review	Pied Piper of Hameln#Static/0	Control	6+	The Empyrean#Static/0	Threshold	5	none
+review	Puppet Master#Genesis/0	Control	4	Bodach Bogeyman#Static/0	Disabled	3	none
+review	Puppet Master#Genesis/0	Control	4	Corruptor#Static/0	Type	2	via King of the Realm#Static/1
+review	Returned King#Static/1	Control	4	Bodach Bogeyman#Static/0	Disabled	3	none
+review	Returned King#Static/1	Control	4	Corruptor#Static/0	Type	2	direct
+review	Sir Tom Thumb#Static/0	Equipment	5	Hyperparasite#Static/0	Disabled	3	none
+review	Tabula Rasa#Static/0	Equipment	5	Hyperparasite#Static/0	Disabled	3	none
+review	Thieving Magpie#Static/0	Equipment	5	Hyperparasite#Static/0	Disabled	3	none

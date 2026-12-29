@@ -1,34 +1,35 @@
 // Compile the production queue directly to exercise its crate-private API.
 #[allow(dead_code)]
-#[path = "../src/turn/order.rs"]
+#[path = "../../src/turn/order.rs"]
 mod turn_order;
 
-use std::io;
 use turn_order::TriggerOrder;
+use std::fmt::Write;
 
-fn main() {
-    for line in io::stdin().lines() {
-        let line = line.unwrap();
+pub fn run(input: &str) -> String {
+    let mut out = String::new();
+    for line in input.lines() {
         let (ids, ops) = line.split_once('/').unwrap();
         let mut order = TriggerOrder::<u8, 4>::default();
         for id in ids.bytes() {
             order.push(id - b'0');
         }
-        print!("{line}");
+        write!(out, "{line}").unwrap();
         for op in ops.bytes() {
             match op {
-                b'f' => print!(" {}", order.complete_if_forced()),
+                b'f' => write!(out, " {}", order.complete_if_forced()).unwrap(),
                 b'n' => match order.next_declared() {
-                    Some(id) => print!(" {id}"),
-                    None => print!(" empty"),
+                    Some(id) => write!(out, " {id}").unwrap(),
+                    None => write!(out, " empty").unwrap(),
                 },
                 digit => match order.choose(|&id| id == digit - b'0') {
-                    Ok(()) => print!(" ok"),
-                    Err(_) => print!(" invalid"),
+                    Ok(()) => write!(out, " ok").unwrap(),
+                    Err(_) => write!(out, " invalid").unwrap(),
                 },
             }
         }
         let declared: Vec<_> = std::iter::from_fn(|| order.next_declared()).collect();
-        println!(" {:?} {declared:?}", order.remaining());
+        writeln!(out, " {:?} {declared:?}", order.remaining()).unwrap();
     }
+    out
 }

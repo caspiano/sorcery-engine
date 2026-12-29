@@ -15,16 +15,16 @@ import re
 from pathlib import Path
 
 root_files = {".gitignore", "Cargo.lock", "Cargo.toml", "LICENSE", "NOTICE", "README.md", "RELEASE.md",
-              "docs/integration.md", "docs/movement-profile.md", "cards/catalogue.json",
-              "cards/printed.rs", "codegen/tests/composition.sh"}
+              "llms.txt", "cards/catalogue.json", "cards/printed.rs", "codegen/tests/composition.sh"}
 types = {
     "codegen": {".rs", ".md"},
-    "examples": {".rs"}, "src": {".rs"}, "tests": {".rs", ".txt"},
+    "bindings": {".rs", ".toml", ".lock", ".html", ".ts"}, "docs": {".md"},
+    "examples": {".rs", ".md", ".ts", ".json", ".toml", ".lock"}, "src": {".rs"}, "tests": {".rs", ".txt"},
     "spec": {".md", ".tsv", ".json"},
     "verification": {".lean", ".md", ".py", ".sh", ".json", ".txt", ".toml"},
 }
 special = {"verification/.gitignore", "verification/lean-toolchain"}
-personal = re.compile(r"/(?:Users|home)/[^/\s]+/|[\w.+-]+@[\w.-]+\.\w+|-----BEGIN [A-Z ]*PRIVATE KEY-----")
+personal = re.compile(r"/(?:Users|home)/[^/\s]+/|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----")
 files = 0
 for path in Path(".").rglob("*"):
     if path.is_symlink() or set(path.parts) & {".git", "target", ".lake", "vendor", "node_modules"}:
@@ -52,10 +52,10 @@ cargo build --locked --features ecs-replay
 rustdoc --edition=2024 --test docs/integration.md \
     --extern sorcery_engine="$CARGO_TARGET_DIR/debug/libsorcery_engine.rlib" \
     -L dependency="$CARGO_TARGET_DIR/debug/deps"
-cargo run --locked --example delayed_reply
+cargo run --locked --example stale_decision
 cargo run --locked --example opening
 python3 -B verification/evidence.py --run
-./verification/check.sh
+python3 -B verification/test_evidence.py
 cargo run --locked --features ecs-replay --example telemetry > "$tmp/opening.jsonl"
 cargo run --locked --features ecs-replay --example telemetry > "$tmp/repeated.jsonl"
 cmp "$tmp/opening.jsonl" "$tmp/repeated.jsonl"

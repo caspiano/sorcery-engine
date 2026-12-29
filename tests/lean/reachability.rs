@@ -5,7 +5,6 @@ use sorcery_engine::cards::{Keywords, card_by_name};
 use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_in_format};
 use sorcery_engine::grid::Region;
 use sorcery_engine::state::{Artifact, Aura, GameFormat, GameState, Phase, Site};
-use std::io::{self, BufRead};
 
 // A borrowed artifact at a reachable square and an aura overlapping that
 // square. A second artifact at the other depth must survive the cast.
@@ -78,7 +77,7 @@ fn check_resolution(before: &GameState, after: &GameState, region: Region, sq: u
     assert!(after.auras.iter().map(|a| a.id).eq(aura));
 }
 
-fn main() {
+pub fn run(input: &str) {
     let registry = StaticScriptRegistry::build();
     let card = |name| card_by_name(name).unwrap();
     let decks = std::array::from_fn(|_| DeckSpec {
@@ -97,8 +96,7 @@ fn main() {
     let land = card("Spire");
     let water = card("Aqueduct");
     let mut count = 0;
-    for line in io::stdin().lock().lines() {
-        let line = line.unwrap();
+    for line in input.lines() {
         let mut fields = line.split_whitespace();
         state.magellan_wrap = fields.next().unwrap().parse().unwrap();
         let origin = fields.next().unwrap().parse().unwrap();

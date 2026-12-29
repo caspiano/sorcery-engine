@@ -10,12 +10,12 @@ import tempfile
 # against unrelated build failures accidentally satisfying a negative case.
 CASES = [
     ("site", "Here.lure_adjacent(Minion).once_on_your_turn()",
-     "Here.pull_adjacent(Minion).once_on_your_turn()", "no method named `once_on_your_turn`"),
+     "Here.pull_adjacent(Minion).once_on_your_turn()", "no method named `pull_adjacent`"),
     ("magic", "target(WaterSite).pull_adjacent(AbovegroundUnit)",
      "target(Target::Unit).pull_adjacent(AbovegroundUnit)",
-     "unsupported destination or unit for a pull followed by a draw"),
+     "expected `PullSite`, found `Target`"),
     ("magic", "target(WaterSite).pull_adjacent(AbovegroundUnit)",
-     "target(WaterSite).pull_adjacent(WaterSite)", "expected `Subject`, found `Target`"),
+     "target(WaterSite).pull_adjacent(WaterSite)", "expected `PullSubject`, found `PullSite`"),
     ("magic", "instruction.untargeted() => FullyHealBothAvatars",
      "instruction.target(Target::None) => FullyHealBothAvatars", "target requires a subject"),
     ("magic", "spell().look(YourSpellbook, 7)", "spell().look(YourHand, 7)",

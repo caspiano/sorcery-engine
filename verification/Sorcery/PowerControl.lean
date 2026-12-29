@@ -79,6 +79,27 @@ theorem unique_solution (i : Inputs) (v : View) :
     subst v
     exact ⟨rfl, rfl⟩
 
+/-- An opposing Piper gives the circular rule zero, one, or two fixed points.
+    When both seats agree on weakness, the sole fixed point is the ordered controller. -/
+theorem feedback_classification (i : Inputs) (opposing : i.piper = some (!i.prior))
+    (v : View) (ordered : consistent i v) :
+    let other := i.base + i.bonuses (!i.prior)
+    ((∀ c, feedback i c ≠ c) ↔ v.power ≤ 1 ∧ 1 < other) ∧
+    ((∀ c, feedback i c = c ↔ c = v.controller) ↔ (v.power ≤ 1 ↔ other ≤ 1)) ∧
+    ((∀ c, feedback i c = c) ↔ 1 < v.power ∧ other ≤ 1) := by
+  rw [(unique_solution i v).mp ordered]
+  cases i with
+  | mk prior base bonuses piper =>
+    cases prior <;>
+      simp_all [resolve, feedback, control, Bool.forall_bool, and_comm] <;> exact iff_comm
+
+/-- Skeleton with only its prior seat's Bannerman. Either controller satisfies
+    feedback, but the unique ordered result retains the Skeleton at power two. -/
+theorem feedback_ambiguity_witness :
+    let i : Inputs := ⟨false, 1, fun seat => if seat then 0 else 1, some true⟩
+    (∀ c, feedback i c = c) ∧ (∀ v, consistent i v ↔ v = ⟨false, 2⟩) := by
+  exact ⟨by intro c; cases c <;> decide, fun v => unique_solution _ v⟩
+
 def mirror (i : Inputs) : Inputs :=
   ⟨!i.prior, i.base, fun seat => i.bonuses (!seat), i.piper.map Bool.not⟩
 

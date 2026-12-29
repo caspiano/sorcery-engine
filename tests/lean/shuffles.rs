@@ -3,8 +3,10 @@ use sorcery_engine::{
     cards::card_by_name,
     engine::{DeckSpec, create_game_with_first},
 };
+use std::fmt::Write;
 
-fn main() {
+pub fn run(_: &str) -> String {
+    let mut out = String::new();
     let deck = DeckSpec {
         avatar: card_by_name("Sorcerer").unwrap(),
         atlas: vec![],
@@ -18,7 +20,8 @@ fn main() {
             let before = state.seed;
             let mut cards: Vec<_> = (0..n).collect();
             state.shuffle(&mut cards);
-            println!("{before} {cards:?} {}", state.seed);
+            writeln!(out, "{before} {cards:?} {}", state.seed).unwrap();
         }
     }
+    out
 }

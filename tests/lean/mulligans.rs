@@ -7,9 +7,10 @@ use sorcery_engine::{
     engine::{Action, DeckSpec, create_game_with_first},
     state::GameState,
 };
-use std::io::{self, BufRead};
+use std::fmt::Write;
 
-fn main() {
+pub fn run(input: &str) -> String {
+    let mut out = String::new();
     let id = |name| card_by_name(name).unwrap();
     let cards = [
         "Valley",
@@ -46,9 +47,8 @@ fn main() {
     );
     let registry = StaticScriptRegistry::build();
     type Projection = fn(&GameState, Player, &StaticScriptRegistry) -> Observation;
-    for line in io::stdin().lock().lines() {
+    for line in input.lines() {
         let nums: Vec<usize> = line
-            .unwrap()
             .split_whitespace()
             .map(|s| s.parse().unwrap())
             .collect();
@@ -109,12 +109,14 @@ fn main() {
         compare(&game, &alternate);
         let p = &game.players[seat];
         let label = |c: &CardId| cards.iter().position(|x| x == c).unwrap();
-        println!(
+        writeln!(
+            out,
             "{:?} {:?} {:?}",
             p.hand.iter().map(label).collect::<Vec<_>>(),
             p.atlas.iter().rev().map(label).collect::<Vec<_>>(),
             p.spellbook.iter().rev().map(label).collect::<Vec<_>>()
-        );
+        )
+        .unwrap();
 
         for state in [&mut game, &mut alternate] {
             state.apply(1 - seat as u8, Action::KeepHand).unwrap();
@@ -122,4 +124,5 @@ fn main() {
         }
         compare(&game, &alternate);
     }
+    out
 }

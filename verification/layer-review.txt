@@ -1,0 +1,49 @@
+Bound Spirit#Static/0	Disabled	Seasoned Sellsword#Static/0	Abilities	cannot-meet	-
+Cursed Iron#Static/0	Equipment	Hyperparasite#Static/0	Disabled	on-use	-
+Grösse Poltergeist#Activated/0	Control	Bodach Bogeyman#Static/0	Disabled	on-use	-
+Grösse Poltergeist#Activated/0	Control	Corruptor#Static/0	Type	cannot-meet	-
+Iron Shackles#Static/0	Equipment	Hyperparasite#Static/0	Disabled	on-use	-
+King Arthur#Static/0	Control	Bodach Bogeyman#Static/0	Disabled	on-use	-
+King Arthur#Static/0	Control	Corruptor#Static/0	Type	earlier-layer	-
+King of the Realm#Static/1	Control	Bodach Bogeyman#Static/0	Disabled	on-use	layer_pairs::a_carried_minion_is_disabled_exactly_while_it_is_carried
+King of the Realm#Static/1	Control	Corruptor#Static/0	Type	earlier-layer	ongoing_layers::corruptor_adds_types_before_control_and_keeps_the_original_tribe
+Magnetic Muzzle#Static/0	Equipment	Hyperparasite#Static/0	Disabled	on-use	-
+Mesmerism#Cast/0	Control	Bodach Bogeyman#Static/0	Disabled	on-use	layer_pairs::a_carried_minion_is_disabled_exactly_while_it_is_carried
+Mesmerism#Cast/0	Control	Corruptor#Static/0	Type	earlier-layer	layer_pairs::corruptors_types_follow_the_controller_before_every_control_effect
+Pied Piper of Hameln#Static/0	Control	Bailey#Static/0	Movement	on-use	layer_pairs::limits_on_enemy_movement_follow_the_current_controller
+Pied Piper of Hameln#Static/0	Control	Blacksmith Family#Static/0	Threshold	final-control	layer_pairs::provided_threshold_and_sites_follow_the_current_controller
+Pied Piper of Hameln#Static/0	Control	Bodach Bogeyman#Static/0	Disabled	on-use	layer_pairs::a_carried_minion_is_disabled_exactly_while_it_is_carried
+Pied Piper of Hameln#Static/0	Control	Bound Spirit#Static/0	Disabled	earlier-layer	layer_pairs::bound_spirit_checks_for_allies_before_pied_piper
+Pied Piper of Hameln#Static/0	Control	Castle Servants#Static/0	Threshold	final-control	layer_pairs::provided_threshold_and_sites_follow_the_current_controller
+Pied Piper of Hameln#Static/0	Control	Common Cottagers#Static/0	Threshold	final-control	layer_pairs::provided_threshold_and_sites_follow_the_current_controller
+Pied Piper of Hameln#Static/0	Control	Corruptor#Static/0	Type	earlier-layer	-
+Pied Piper of Hameln#Static/0	Control	Dread Thicket#Static/0	Attack	on-use	-
+Pied Piper of Hameln#Static/0	Control	Dwarven Digging Team#Static/1	Keyword	earlier-layer	layer_pairs::abilities_granted_to_allies_follow_the_controller_before_pied_piper
+Pied Piper of Hameln#Static/0	Control	Ether Core#Static/0	Mana	final-control	-
+Pied Piper of Hameln#Static/0	Control	Fisherman's Family#Static/0	Threshold	final-control	layer_pairs::provided_threshold_and_sites_follow_the_current_controller
+Pied Piper of Hameln#Static/0	Control	Great Wall#Static/0	Movement	on-use	layer_pairs::great_wall_and_ruler_of_thul_follow_the_current_controller
+Pied Piper of Hameln#Static/0	Control	Grösse Poltergeist#Activated/0	Control	earlier-layer	layer_pairs::pied_piper_does_not_take_what_a_poltergeist_animated
+Pied Piper of Hameln#Static/0	Control	Highgate Guide#Static/0	Abilities	earlier-layer	layer_pairs::abilities_granted_to_allies_follow_the_controller_before_pied_piper
+Pied Piper of Hameln#Static/0	Control	Highgate Guide#Static/0	Targetable	earlier-layer	layer_pairs::abilities_granted_to_allies_follow_the_controller_before_pied_piper
+Pied Piper of Hameln#Static/0	Control	Iron Shackles#Static/0	Equipment	on-use	-
+Pied Piper of Hameln#Static/0	Control	King of the Realm#Static/1	Control	final-control	layer_pairs::subjects_follow_a_king_taken_by_pied_piper
+Pied Piper of Hameln#Static/0	Control	Land Deed#Static/0	SiteControl	final-control	layer_pairs::provided_threshold_and_sites_follow_the_current_controller
+Pied Piper of Hameln#Static/0	Control	Mask of Mayhem#Static/0	TurnEnd	on-use	layer_pairs::mask_of_mayhem_makes_the_current_controller_attack
+Pied Piper of Hameln#Static/0	Control	Maze Minotaur#Static/0	SelfMovement	on-use	layer_pairs::limits_on_enemy_movement_follow_the_current_controller
+Pied Piper of Hameln#Static/0	Control	Old Salt Anchorman#Static/0	Movement	on-use	-
+Pied Piper of Hameln#Static/0	Control	Puppet Master#Genesis/0	Control	earlier-layer	layer_pairs::pied_piper_and_king_arthur_override_every_other_control_effect
+Pied Piper of Hameln#Static/0	Control	Rebecks#Static/0	Keyword	earlier-layer	layer_pairs::abilities_granted_to_allies_follow_the_controller_before_pied_piper
+Pied Piper of Hameln#Static/0	Control	Returned King#Static/1	Control	final-control	layer_pairs::subjects_follow_a_king_taken_by_pied_piper
+Pied Piper of Hameln#Static/0	Control	Ruler of Thul#Static/0	SelfMovement	on-use	layer_pairs::great_wall_and_ruler_of_thul_follow_the_current_controller
+Pied Piper of Hameln#Static/0	Control	Secret Tunnel#Static/0	Movement	on-use	-
+Pied Piper of Hameln#Static/0	Control	Shrine of the Dragonlord#Static/0	Mana	cannot-meet	-
+Pied Piper of Hameln#Static/0	Control	Shrine of the Dragonlord#Static/0	Threshold	cannot-meet	-
+Pied Piper of Hameln#Static/0	Control	Sir Morien#Static/0	Attack	on-use	-
+Pied Piper of Hameln#Static/0	Control	The Empyrean#Static/0	Threshold	final-control	layer_pairs::provided_threshold_and_sites_follow_the_current_controller
+Puppet Master#Genesis/0	Control	Bodach Bogeyman#Static/0	Disabled	on-use	-
+Puppet Master#Genesis/0	Control	Corruptor#Static/0	Type	earlier-layer	layer_pairs::corruptors_types_follow_the_controller_before_every_control_effect
+Returned King#Static/1	Control	Bodach Bogeyman#Static/0	Disabled	on-use	-
+Returned King#Static/1	Control	Corruptor#Static/0	Type	earlier-layer	ongoing_layers::corruptor_adds_types_before_control_and_keeps_the_original_tribe
+Sir Tom Thumb#Static/0	Equipment	Hyperparasite#Static/0	Disabled	on-use	-
+Tabula Rasa#Static/0	Equipment	Hyperparasite#Static/0	Disabled	on-use	-
+Thieving Magpie#Static/0	Equipment	Hyperparasite#Static/0	Disabled	on-use	-
