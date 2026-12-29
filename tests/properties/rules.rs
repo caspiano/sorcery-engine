@@ -75,6 +75,35 @@ pub fn objects_have_their_own_ids_and_stay_with_their_carrier(game: &Scenario) -
     })
 }
 
+pub fn avatars_never_enter_void_and_void_has_no_site(game: &Scenario) -> Verdict {
+    game.play(|state| {
+        for unit in &state.units {
+            if !unit.is_alive() { continue; }
+            if unit.is_avatar && unit.region == Region::Void {
+                return Err(format!("avatar {} is in the Void at {}", unit.card.def().name, unit.sq));
+            }
+            if unit.region == Region::Void && state.sites[usize::from(unit.sq)].is_some() {
+                return Err(format!("{} is in the Void on a site at {}", unit.card.def().name, unit.sq));
+            }
+        }
+        Ok(())
+    })
+}
+
+pub fn submerged_units_stay_on_water_sites(game: &Scenario) -> Verdict {
+    game.play(|state| {
+        let water = state.terrain_masks().water;
+        for unit in &state.units {
+            if !unit.is_alive() || unit.region != Region::Underwater { continue; }
+            let occ = occupied_squares(unit);
+            if occ & !water != 0 {
+                return Err(format!("submerged {} occupies non-water squares ({occ:#x} vs water {water:#x})", unit.card.def().name));
+            }
+        }
+        Ok(())
+    })
+}
+
 /// Units and artifacts are kept in arrays. Their order there means nothing.
 pub fn storage_order_changes_nothing(game: &Scenario) -> Verdict {
     let start = game.build();

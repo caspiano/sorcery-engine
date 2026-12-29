@@ -32,6 +32,8 @@ rules! {
     settling_a_settled_board_changes_nothing, except &[];
     replaying_an_action_gives_the_same_game, except &[];
     objects_have_their_own_ids_and_stay_with_their_carrier, except &[];
+    avatars_never_enter_void_and_void_has_no_site, except &[];
+    submerged_units_stay_on_water_sites, except &[];
     offered_actions_can_be_played, except &[];
     storage_order_changes_nothing, except &[];
     /// Harbinger marks random squares, and Midland Army's soldiers are listed by square.
