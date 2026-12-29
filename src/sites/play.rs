@@ -111,7 +111,10 @@ fn overflow_sites(
         {
             continue;
         }
-        let mut open = edge_safe_squares(state, *card, squares);
+        let mut open = state.avatar_of(player).map_or_else(
+            || edge_safe_squares(state, *card, squares),
+            |avatar| hand_site_squares(state, player, avatar, *card, squares),
+        );
         let special = state.avatar_of(player)
             .zip(u8::try_from(hand_idx).ok())
             .filter(|(avatar, _)| !avatar.card.plays_only_from_atlas());
@@ -1207,16 +1210,7 @@ pub(crate) fn install_site<const TRACE: bool, R: ScriptRegistry>(
     }
     state.sites[sq as usize] = Some(site);
     if was_void {
-        for unit in &mut state.units {
-            if unit.sq == sq && unit.region == Region::Void {
-                unit.region = Region::Surface;
-            }
-        }
-        for artifact in &mut state.artifacts {
-            if artifact.sq == sq && artifact.region == Region::Void {
-                artifact.region = Region::Surface;
-            }
-        }
+        fill_void(state, sq);
     }
     if crate::courts::site_is_disabled(state, &site) {
         state.sites[sq as usize].as_mut().expect("new site").ward = false;
@@ -1283,8 +1277,25 @@ pub(crate) fn offer_rubble(state: &GameState, out: &mut Vec<Action>) {
     }
 }
 
+/// A site now fills the void at `sq`, so what was in the void is atop it.
+fn fill_void(state: &mut GameState, sq: u8) {
+    for unit in &mut state.units {
+        if unit.sq == sq && unit.region == Region::Void {
+            unit.region = Region::Surface;
+        }
+    }
+    for artifact in &mut state.artifacts {
+        if artifact.sq == sq && artifact.region == Region::Void {
+            artifact.region = Region::Surface;
+        }
+    }
+}
+
 pub(crate) fn create_rubble(state: &mut GameState, player: PlayerId, sq: u8) {
-    state.sites[sq as usize] = Some(Site::rubble(player, sq));
+    let was_void = state.sites[sq as usize].replace(Site::rubble(player, sq)).is_none();
+    if was_void {
+        fill_void(state, sq);
+    }
 }
 
 pub(crate) fn rubble_source(state: &GameState, player: PlayerId, action: Action) -> Option<crate::cards::CardId> {

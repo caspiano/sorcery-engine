@@ -153,6 +153,21 @@ fn slide_runs_site_arrival_effects_at_every_square_it_passes() {
 }
 
 #[test]
+fn slide_may_choose_a_direction_the_unit_cannot_move_in() {
+    let mut state = realm("Slide");
+    state.players[0].spellbook.push(card("Zap!"));
+    let ally = spawn(&mut state, "Ten-tonne Slug", 0, 5);
+    cast(&mut state, Some(ally));
+    for toward in CardinalDirection::ALL {
+        assert!(offered(&state, 0).contains(&direction(toward)));
+    }
+    let trace = choose(&mut state, direction(CardinalDirection::West));
+    assert_eq!(unit_sq(&state, ally), Some(5));
+    assert!(forced_steps(&trace, ally).is_empty());
+    assert_eq!(state.players[0].hand, [card("Zap!")], "the spell is still drawn");
+}
+
+#[test]
 fn slide_moves_a_disabled_enemy_without_using_its_own_movement() {
     let mut state = realm("Slide");
     let enemy = spawn(&mut state, "Ten-tonne Slug", 1, 17);
@@ -269,16 +284,21 @@ fn abaddon_succubus_lure_is_a_step_that_crosses_a_wall_of_fire() {
 }
 
 #[test]
-fn abaddon_succubus_pulls_nothing_when_a_site_kills_the_lured_unit_on_arrival() {
-    let (mut state, succubus) = abaddon_realm();
-    state.sites[6] = Some(Site::played(card("Bottomless Pit"), 1, 6));
-    let enemy = spawn(&mut state, "Ten-tonne Slug", 1, 7);
-    let avatar = state.players[0].avatar_unit_id;
-    let index = state.unit_index(avatar).unwrap();
-    state.units[index].life = 15;
-    activate(&mut state, succubus, enemy);
-    assert!(!alive(&state, enemy));
-    assert_eq!(state.units[state.unit_index(avatar).unwrap()].life, 15, "no heal when the unit never shares her location");
+fn abaddon_succubus_heals_when_the_lured_unit_dies_as_it_arrives() {
+    // Codex, Splitting Events: a trigger interrupts the ability after the step, then the rest of it resolves.
+    let pit = |state: &mut GameState| state.sites[6] = Some(Site::played(card("Bottomless Pit"), 1, 6));
+    let wall = |state: &mut GameState| wall_of_fire(state, 6, CardinalDirection::East, 7);
+    for (kill, name) in [(&pit as &dyn Fn(&mut GameState), "Ten-tonne Slug"), (&wall, "Foot Soldier")] {
+        let (mut state, succubus) = abaddon_realm();
+        kill(&mut state);
+        let enemy = spawn(&mut state, name, 1, 7);
+        let avatar = state.players[0].avatar_unit_id;
+        let index = state.unit_index(avatar).unwrap();
+        state.units[index].life = 15;
+        activate(&mut state, succubus, enemy);
+        assert!(!alive(&state, enemy) && alive(&state, succubus));
+        assert_eq!(state.units[state.unit_index(avatar).unwrap()].life, 17, "{name}");
+    }
 }
 
 #[test]

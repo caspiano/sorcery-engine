@@ -712,7 +712,13 @@ fn defense_destinations(
     let masks = crate::movement::destinations(state, unit, terrain);
     let mut destinations = StackVec::<Loc, { NUM_SQUARES * 4 }>::new();
     if unit.footprint.is_none() {
-        if masks[destination.region as usize] & bit(destination.sq) != 0 {
+        // Free steps extend the walk beyond the unit's movement allowance.
+        let surface = bit(unit.sq) | masks[Region::Surface as usize];
+        if masks[destination.region as usize] & bit(destination.sq) != 0
+            || ((crate::catalog::site_triggers::updraft_ridge_in(state, unit, surface)
+                || crate::catalog::artifacts_avatars::undead_in_arcade_row(state, unit))
+                && shortest_path(state, unit, destination).is_some())
+        {
             destinations.push(destination);
         }
     } else {
@@ -817,8 +823,7 @@ pub(crate) fn hunt_attack<const TRACE: bool, R: ScriptRegistry>(
     {
         return;
     }
-    crate::catalog::borrowed_abilities::on_attack_declared(state, i);
-    state.units[i].turn_actions |= Unit::ATTACKED;
+    note_attack(state, i);
     let mut battle = Battle::new(
         state,
         attacker,
@@ -829,6 +834,12 @@ pub(crate) fn hunt_attack<const TRACE: bool, R: ScriptRegistry>(
     declare_attack::<TRACE, R>(state, i, battle, registry, trace);
 }
 
+/// Remember that this unit has made an attack this turn, however the attack was chosen.
+fn note_attack(state: &mut GameState, index: usize) {
+    crate::catalog::borrowed_abilities::on_attack_declared(state, index);
+    state.units[index].turn_actions |= Unit::ATTACKED;
+}
+
 pub(crate) fn begin_attack<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     index: usize,
@@ -836,8 +847,7 @@ pub(crate) fn begin_attack<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    crate::catalog::borrowed_abilities::on_attack_declared(state, index);
-    state.units[index].turn_actions |= Unit::ATTACKED;
+    note_attack(state, index);
     let attacker = state.units[index];
     let anchor = Loc { sq: attacker.sq, region: attacker.region };
     let Some(at) = attack_location(state, &attacker, anchor, target) else { return };
@@ -928,7 +938,8 @@ fn evasion_destinations(state: &GameState, unit: &Unit, teleport: bool) -> impl 
     for (region, squares) in [(unit.region, area & region_squares), (Region::Void, extra_void)] {
         for sq in geometry::squares(squares) {
             let to = Loc { sq, region };
-            if unit.footprint.is_none() || if teleport {
+            if unit.footprint.is_none() && !crate::catalog::sites_auras::sphere_blocks_entry(state, unit, bit(sq))
+                || unit.footprint.is_some() && if teleport {
                 geometry::legal_placement(state, unit, to, terrain)
             } else {
                 geometry::may_force_to(state, unit, to, terrain)
@@ -1377,6 +1388,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                     .expect("validated attack location");
                 battle.target = Some(target);
                 battle.response = Response::Stay;
+                note_attack(state, index);
                 declare_attack::<TRACE, R>(state, index, battle, registry, trace);
             } else {
                 offer_intercept(state, attacker_id);

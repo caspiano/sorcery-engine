@@ -471,7 +471,8 @@ pub(crate) fn sync_opponent_turn_artifacts(state: &mut GameState, active_player:
                     sq: unit.sq,
                     region: unit.region,
                     carried_by: None,
-                    tapped: unit.tapped,
+                    // It turns back in its controller's Start Phase, when their cards untap.
+                    tapped: false,
                     facing: 0,
                 }),
             ) && crate::ecs::lifecycle::remove_unit_at(state, ui).is_ok()

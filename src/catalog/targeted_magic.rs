@@ -648,7 +648,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                         i += 1;
                     }
                 }
-                if state.sites[usize::from(sq)].is_some_and(|s| !s.is_rubble) {
+                if state.sites[usize::from(sq)].is_some() {
                     destroy_site::<TRACE>(state, sq, ctx.controller, trace);
                 }
             }
@@ -841,7 +841,8 @@ fn raise_from_region<const TRACE: bool, R: ScriptRegistry>(
         }
         for i in 0..state.artifacts.len() {
             if state.artifacts[i].sq == sq && state.artifacts[i].region == from_region {
-                state.artifacts[i].region = Region::Surface;
+                let bearer = state.artifacts[i].carried_by;
+                crate::ecs::relocate::place_artifact(state, i, Loc { sq, region: Region::Surface }, bearer);
             }
         }
         summon_tokens_at(state, token, ctx.controller, sq, Region::Surface, count);
