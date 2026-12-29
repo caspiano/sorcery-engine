@@ -1,0 +1,84 @@
+export type Player = 0 | 1;
+export type GameFormat =
+  | { variant: "Constructed" }
+  | { variant: "Casual" }
+  | { variant: "Limited" };
+export type DeckZone = "Avatar" | "Spellbook" | "Atlas" | "Collection";
+export type Element = "Air" | "Earth" | "Fire" | "Water";
+export type Region = "Surface" | "Underground" | "Underwater" | "Void";
+export type DeckChoice = { variant: "Spellbook" } | { variant: "Atlas" };
+
+export interface Loc {
+  sq: number;
+  region: Region;
+}
+
+export type EntityRef =
+  | { unit: number }
+  | { artifact: number }
+  | { aura: number }
+  | { site: number };
+
+export type Placement =
+  | { loc: Loc }
+  | { square: number }
+  | { area: number };
+
+export type Zone =
+  | "spellbook"
+  | "atlas"
+  | "hand"
+  | { realm: Placement }
+  | "cemetery"
+  | "banished"
+  | "collection"
+  | "removed";
+
+export type ChoiceSource =
+  | { type: "realm"; entity: EntityRef }
+  | { type: "hand"; index: number }
+  | { type: "cemetery"; owner: Player; index: number }
+  | { type: "collection"; card: number }
+  | { type: "deck"; deck: DeckChoice }
+  | { type: "stolen"; index: number }
+  | { type: "prompt" };
+
+export type Choice =
+  | { Visible: number }
+  | { Stolen: number }
+  | { Special: number }
+  | { Cargo: { group: number; selected: number } };
+
+export type EntityChange =
+  | { type: "moved"; from: Placement; to: Placement }
+  | { type: "tapped"; tapped: boolean }
+  | { type: "controller"; controller: Player }
+  | { type: "carried_by"; carrier: number | null }
+  | { type: "transformed"; from: number; to: number }
+  | { type: "deaths_door"; active: boolean };
+
+export type ValueTarget = { player: Player } | { entity: EntityRef };
+export type ValueKind = "life" | "mana" | "damage" | { threshold: Element };
+export type EndReason = "victory" | "deck_out" | "rules_draw";
+
+export type Event =
+  | { revision: number; type: "phase"; turn: number; active: Player; phase: unknown }
+  | {
+      revision: number;
+      type: "zone_move";
+      owner: Player;
+      card: number | null;
+      entity?: EntityRef;
+      from: Zone;
+      to: Zone;
+    }
+  | { revision: number; type: "entity_update"; entity: EntityRef; change: EntityChange }
+  | {
+      revision: number;
+      type: "value_delta";
+      target: ValueTarget;
+      kind: ValueKind;
+      delta: number;
+      value: number;
+    }
+  | { revision: number; type: "outcome"; winner: Player | null; reason: EndReason };

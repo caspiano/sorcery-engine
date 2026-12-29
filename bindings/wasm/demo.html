@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Sorcery Engine — Live WASM Spectator</title>
+  <style>
+    :root {
+      --bg: #0b0d0c;
+      --surface: #121614;
+      --surface-2: #181d1a;
+      --line: rgba(212, 180, 114, 0.16);
+      --line-strong: rgba(212, 180, 114, 0.42);
+      --gold: #d4b472;
+      --ink: #e8e1cf;
+      --muted: #8f8878;
+      --p0: #7aa2c9;
+      --p1: #c97363;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 13px/1.45 system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    header h1 {
+      margin: 0 16px 0 0;
+      font: 500 15px/1 Georgia, "Times New Roman", serif;
+      letter-spacing: 0.06em;
+      color: var(--gold);
+    }
+    button, select {
+      font: 500 12px/1 system-ui, sans-serif;
+      padding: 6px 12px;
+      border-radius: 4px;
+      border: 1px solid var(--line);
+      background: var(--surface-2);
+      color: var(--ink);
+      cursor: pointer;
+    }
+    button.primary {
+      background: var(--gold);
+      color: #12100b;
+      border-color: var(--gold);
+      font-weight: 600;
+    }
+    button:hover { border-color: var(--line-strong); }
+    .meta {
+      margin-left: auto;
+      font: 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 310px;
+      gap: 20px;
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 18px 20px;
+    }
+    .hud {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      align-items: stretch;
+      margin-bottom: 12px;
+    }
+    .seat-card {
+      grid-column: span 2;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+    }
+    .seat-card.active { border-color: var(--gold); }
+    .seat-card.p0 { border-left: 2px solid var(--p0); }
+    .seat-card.p1 { border-left: 2px solid var(--p1); }
+    .avatar-thumb {
+      width: 36px;
+      height: 50px;
+      border-radius: 3px;
+      object-fit: cover;
+      background: #1a1f1c;
+      border: 1px solid var(--line);
+    }
+    .seat-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .seat-name { font: 600 13px/1.2 Georgia, "Times New Roman", serif; color: var(--ink); }
+    .seat-stats {
+      font: 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .turn-box {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      text-align: center;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+    }
+    .turn-box .big {
+      font: 600 14px/1.2 Georgia, "Times New Roman", serif;
+      color: var(--gold);
+    }
+    .turn-box div:last-child { font-size: 11px; color: var(--muted); }
+
+    .realm {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+    }
+    .sq {
+      position: relative;
+      aspect-ratio: 4 / 3;
+      border-radius: 6px;
+      border: 1px solid rgba(212, 180, 114, 0.1);
+      background: #0e1110;
+      overflow: hidden;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .sq.has-site { border-color: var(--line-strong); }
+    .sq-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0.62;
+      pointer-events: none;
+    }
+    .sq.has-site::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(11, 13, 12, 0.65) 0%, rgba(11, 13, 12, 0.08) 42%, rgba(11, 13, 12, 0.55) 100%);
+      pointer-events: none;
+    }
+    .sq-head {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--ink);
+      opacity: 0.85;
+      letter-spacing: 0.02em;
+    }
+    .units {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: flex-end;
+      padding-left: 2px;
+    }
+    .unit {
+      position: relative;
+      width: 44px;
+      height: 61px;
+      border-radius: 4px;
+      overflow: hidden;
+      border: 1.5px solid var(--p0);
+      background: #141816;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+      flex-shrink: 0;
+      transition: transform 0.15s ease, margin 0.15s ease;
+    }
+    .unit + .unit { margin-left: -14px; }
+    .units:hover .unit + .unit { margin-left: -4px; }
+    .unit:hover { transform: translateY(-4px); z-index: 2; }
+    .unit.p1 { border-color: var(--p1); }
+    .unit.tapped { transform: rotate(10deg); opacity: 0.82; }
+    .unit img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .unit .badge {
+      position: absolute;
+      bottom: 2px;
+      right: 2px;
+      background: rgba(11, 13, 12, 0.88);
+      color: var(--gold);
+      font: 600 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      padding: 2px 4px;
+      border-radius: 3px;
+    }
+
+    .sidebar {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100vh - 88px);
+    }
+    .sidebar h2 {
+      margin: 0 0 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--line);
+      font: 600 11px/1 system-ui, sans-serif;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--gold);
+    }
+    .feed { flex: 1; overflow: auto; display: flex; flex-direction: column; }
+    .ev {
+      padding: 6px 0 6px 8px;
+      border-bottom: 1px solid rgba(212, 180, 114, 0.08);
+      border-left: 2px solid transparent;
+      font-size: 12px;
+      color: var(--ink);
+    }
+    .ev.zone_move { border-left-color: var(--p0); }
+    .ev.entity_update { border-left-color: var(--gold); }
+    .ev.value_delta { border-left-color: var(--p1); }
+    .ev.phase { border-left-color: #6b8f71; color: var(--muted); }
+    .ev .rev {
+      font: 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+      margin-right: 6px;
+    }
+    .inspector {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+      display: none;
+      align-items: center;
+      gap: 10px;
+    }
+    .inspector.on { display: flex; }
+    .inspector img {
+      width: 84px;
+      height: 117px;
+      border-radius: 5px;
+      object-fit: cover;
+      border: 1px solid var(--line-strong);
+    }
+    .inspector .meta-col { display: flex; flex-direction: column; gap: 3px; }
+    .inspector .title { font: 600 13px/1.2 Georgia, "Times New Roman", serif; color: var(--gold); }
+    .inspector .sub { font-size: 11px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Sorcery Engine · Live WASM Spectator</h1>
+    <button id="toggle" class="primary">Play</button>
+    <button id="step">Step</button>
+    <button id="reset">Reset</button>
+    <select id="speed">
+      <option value="250">Fast (250ms)</option>
+      <option value="650" selected>Normal (650ms)</option>
+      <option value="1200">Slow (1.2s)</option>
+    </select>
+    <span id="status" class="meta">Loading WASM…</span>
+  </header>
+
+  <div class="layout">
+    <div>
+      <div class="hud">
+        <div id="seat0" class="seat-card p0"></div>
+        <div id="turnBox" class="turn-box"><div class="big">Turn 0</div><div id="phaseLabel">Opening</div></div>
+        <div id="seat1" class="seat-card p1"></div>
+      </div>
+      <div id="realm" class="realm"></div>
+    </div>
+
+    <aside class="sidebar">
+      <h2>Match Log</h2>
+      <div id="feed" class="feed"></div>
+      <div id="inspector" class="inspector"></div>
+    </aside>
+  </div>
+
+  <script type="module">
+    import init, { WasmSession, cardByName } from "./pkg/sorcery_engine_wasm.js";
+
+    const CARD_ART = {
+      "Magician": "https://d27a44hjr9gen3.cloudfront.net/cards/006-magician-b-s.png",
+      "Grey Wolves": "https://d27a44hjr9gen3.cloudfront.net/cards/001-grey_wolves-b-s.png",
+      "Foot Soldier": "https://d27a44hjr9gen3.cloudfront.net/cards/001-foot_soldier_1-bt-s.png",
+      "Autumn Bloom": "https://d27a44hjr9gen3.cloudfront.net/cards/006-autumn_bloom-b-s.png",
+      "Blessed Village": "https://d27a44hjr9gen3.cloudfront.net/cards/006-blessed_village-b-s.png",
+      "Common Village": "https://d27a44hjr9gen3.cloudfront.net/cards/004-common_village-b-s.png",
+      "Hillside Chapel": "https://d27a44hjr9gen3.cloudfront.net/cards/006-hillside_chapel-b-s.png",
+      "Humble Village": "https://d27a44hjr9gen3.cloudfront.net/cards/001-humble_village-b-s.png",
+      "Hunter's Lodge": "https://d27a44hjr9gen3.cloudfront.net/cards/004-hunters_lodge-b-s.png",
+    };
+
+    await init();
+
+    const idToName = new Map();
+    for (const name of Object.keys(CARD_ART)) {
+      const id = cardByName(name);
+      if (id != null) idToName.set(id, name);
+    }
+    const cardName = (id) => idToName.get(id) ?? `Card #${id}`;
+    const cardArt = (id) => CARD_ART[cardName(id)] ?? "";
+
+    let session = null;
+    let timer = null;
+    let lastRev = 0;
+    const eventLog = [];
+
+    function startMatch() {
+      try {
+        const magician = cardByName("Magician");
+        const wolves = cardByName("Grey Wolves");
+        const siteNames = [
+          "Autumn Bloom",
+          "Blessed Village",
+          "Common Village",
+          "Hillside Chapel",
+          "Humble Village",
+          "Hunter's Lodge",
+        ];
+        // Constructed-legal Magician deck: 4x each of 6 Ordinary Earth Sites (24) + 36x Grey Wolves.
+        const spellbook = [
+          ...siteNames.flatMap((n) => Array(4).fill(cardByName(n))),
+          ...Array(36).fill(wolves),
+        ];
+        const deck = { avatar: magician, spellbook, atlas: [], collection: [] };
+        session = new WasmSession({
+          decks: [deck, deck],
+          references: [null, null],
+          seed: Math.floor(Math.random() * 10000),
+          first_player: 0,
+          format: "Constructed",
+        });
+        lastRev = 0;
+        eventLog.length = 0;
+        render();
+      } catch (err) {
+        document.getElementById("status").textContent = `Error: ${err}`;
+        console.error(err);
+      }
+    }
+
+    function stepOnce() {
+      const pending = Array.from(session.pendingPlayers());
+      if (!pending.length) {
+        stopAuto();
+        return;
+      }
+      const seat = pending[0];
+      const decision = JSON.parse(session.decisionJson(seat));
+      const vis = decision.view.visible_choices || [];
+      if (!vis.length) {
+        stopAuto();
+        return;
+      }
+      // Prefer interesting actions: KeepHand -> PlaySite -> CastMinion -> Move/Attack -> Draw -> EndTurn
+      const priority = [
+        "KeepHand",
+        "AvatarPlaySite",
+        "CastMinion",
+        "AttackUnit",
+        "MoveAndAttack",
+        "MoveUnit",
+        "DrawChoice",
+        "EndTurn",
+      ];
+      let chosen = 0;
+      for (const wanted of priority) {
+        const idx = vis.findIndex((a) => a.variant === wanted);
+        if (idx !== -1) { chosen = idx; break; }
+      }
+      session.submitJson(seat, JSON.stringify({ Visible: chosen }));
+      const newEvents = JSON.parse(session.eventsSinceJson(255, BigInt(lastRev)));
+      lastRev = Number(session.revision());
+      eventLog.unshift(...newEvents.reverse());
+      if (eventLog.length > 80) eventLog.length = 80;
+      render();
+    }
+
+    function formatEvent(ev) {
+      if (ev.type === "phase") return `Turn ${ev.turn} · Seat ${ev.active} · ${ev.phase.variant ?? ev.phase}`;
+      if (ev.type === "zone_move") {
+        const who = `Seat ${ev.owner}`;
+        const label = ev.card == null ? "[Hidden]" : cardName(ev.card);
+        const from = typeof ev.from === "string" ? ev.from : "realm";
+        const to = typeof ev.to === "string" ? ev.to : "realm";
+        return `${who}: ${label} (${from} -> ${to})`;
+      }
+      if (ev.type === "entity_update") {
+        const ch = ev.change;
+        if (ch.type === "moved") return `Unit moved in the Realm`;
+        if (ch.type === "tapped") return `Entity ${ch.tapped ? "tapped" : "untapped"}`;
+        return `Entity update: ${ch.type}`;
+      }
+      if (ev.type === "value_delta") {
+        const sign = ev.delta > 0 ? `+${ev.delta}` : `${ev.delta}`;
+        const label = typeof ev.kind === "string" ? ev.kind : `${ev.kind.threshold} threshold`;
+        return `${label} ${sign} (now ${ev.value})`;
+      }
+      if (ev.type === "outcome") return `Match ended: ${ev.reason}`;
+      return JSON.stringify(ev);
+    }
+
+    const sqLabel = (sq) => `${"ABCDE"[sq % 5]}${Math.floor(sq / 5) + 1}`;
+    const inspector = document.getElementById("inspector");
+
+    function inspectCard(id, detail) {
+      const art = cardArt(id);
+      inspector.className = "inspector on";
+      inspector.innerHTML = `
+        ${art ? `<img src="${art}" alt="${cardName(id)}" />` : ""}
+        <div class="meta-col">
+          <div class="title">${cardName(id)}</div>
+          <div class="sub">${detail}</div>
+        </div>`;
+    }
+
+    function render() {
+      const view = JSON.parse(session.observeJson(255)); // Pure Spectator Observation!
+      const pending = Array.from(session.pendingPlayers());
+      document.getElementById("status").textContent =
+        `Spectator View · Rev ${session.revision()} · Pending: [${pending.join(", ")}]`;
+
+      document.getElementById("turnBox").innerHTML =
+        `<div class="big">Turn ${view.turn}</div><div>${view.phase.variant ?? view.phase}</div>`;
+
+      [0, 1].forEach((seat) => {
+        const p = view.players[seat];
+        const avatar = (view.units || []).find((u) => u.life != null && u.owner === seat);
+        const el = document.getElementById(`seat${seat}`);
+        el.className = `seat-card p${seat}` + (view.active_player === seat ? " active" : "");
+        el.innerHTML = `
+          <img class="avatar-thumb" src="${avatar ? cardArt(avatar.card) : CARD_ART.Magician}" alt="Avatar" />
+          <div class="seat-meta">
+            <div class="seat-name">Seat ${seat} · ${avatar ? cardName(avatar.card) : "Magician"}</div>
+            <div class="seat-stats">
+              <span>Life ${avatar ? avatar.life : 0}</span>
+              <span>Mana ${p.mana}</span>
+              <span>Hand ${p.hand_count}</span>
+              <span>Deck ${p.spellbook_count}</span>
+            </div>
+          </div>`;
+      });
+
+      const realm = document.getElementById("realm");
+      realm.innerHTML = "";
+      for (let sq = 0; sq < 20; sq++) {
+        const site = view.sites[sq];
+        const units = (view.units || []).filter((u) => u.location.sq === sq);
+        const cell = document.createElement("div");
+        cell.className = "sq" + (site ? " has-site" : "");
+        if (site) {
+          cell.innerHTML += `<img class="sq-bg" src="${cardArt(site.card)}" alt="" />`;
+          cell.onmouseenter = () => inspectCard(site.card, `Site · ${sqLabel(sq)}`);
+        }
+        cell.innerHTML += `<div class="sq-head"><span>${sqLabel(sq)}</span><span>${site ? cardName(site.card) : "Void"}</span></div>`;
+        const uBox = document.createElement("div");
+        uBox.className = "units";
+        for (const u of units) {
+          const uEl = document.createElement("div");
+          uEl.className = `unit p${u.controller}` + (u.tapped ? " tapped" : "");
+          uEl.title = `${cardName(u.card)} (Seat ${u.controller}, ${u.location.region})`;
+          uEl.onmouseenter = (e) => {
+            e.stopPropagation();
+            inspectCard(
+              u.card,
+              `Seat ${u.controller} · ${u.location.region?.variant ?? u.location.region} · ${u.life != null ? `Life ${u.life}` : `Damage ${u.damage}`}`
+            );
+          };
+          const art = cardArt(u.card);
+          uEl.innerHTML = `
+            ${art ? `<img src="${art}" alt="${cardName(u.card)}" />` : `<div style="padding:4px;font-size:9px;color:var(--ink);">${cardName(u.card)}</div>`}
+            <span class="badge">${u.life != null ? `${u.life} HP` : `D${u.damage}`}</span>`;
+          uBox.appendChild(uEl);
+        }
+        cell.appendChild(uBox);
+        realm.appendChild(cell);
+      }
+
+      const feed = document.getElementById("feed");
+      feed.innerHTML = eventLog
+        .map((ev) => `<div class="ev ${ev.type}"><span class="rev">r${ev.revision}</span>${formatEvent(ev)}</div>`)
+        .join("");
+    }
+
+    function stopAuto() {
+      if (timer) { clearInterval(timer); timer = null; }
+      document.getElementById("toggle").textContent = "Play";
+    }
+
+    document.getElementById("toggle").onclick = () => {
+      if (timer) {
+        stopAuto();
+      } else {
+        document.getElementById("toggle").textContent = "Pause";
+        timer = setInterval(stepOnce, Number(document.getElementById("speed").value));
+      }
+    };
+    document.getElementById("step").onclick = stepOnce;
+    document.getElementById("reset").onclick = () => { stopAuto(); startMatch(); };
+    document.getElementById("speed").onchange = () => {
+      if (timer) {
+        stopAuto();
+        document.getElementById("toggle").click();
+      }
+    };
+
+    startMatch();
+  </script>
+</body>
+</html>
