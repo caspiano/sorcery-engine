@@ -50,6 +50,8 @@ domain!(Resource {
     Equipment,
     Type,
     Threshold,
+    PrintedThreshold,
+    CastThreshold,
     Initiative,
     Site,
     Attack,
@@ -164,6 +166,19 @@ domain!(Layer {
     Restriction,
     Replacement
 });
+// When an operation samples its input. Missing timing makes no ordering claim.
+// These are named boundaries, not a total order on all effects.
+domain!(ReadAt {
+    BeforePayment,
+    OnCast,
+    BeforeEqualization,
+    BeforeUntap,
+    BeforeConditionalControl,
+    DuringConditionalControl,
+    Current,
+    ResolutionStart,
+    EachStep
+});
 domain!(Mode {
     Must,
     May,
@@ -217,7 +232,7 @@ pub struct Bounds {
     pub max: Option<i32>,
 }
 // A closed assignment at this boundary makes no claim about later settlement.
-domain!(ExactAt { UnitConstruction });
+domain!(ExactAt { UnitConstruction, ChoiceCommit, PowerContribution });
 /// A single damage operand before rotation and board clipping.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DamageCell {
@@ -241,6 +256,12 @@ pub struct Term {
     pub damage_cell: Option<DamageCell>,
     pub role: Role,
     pub op: Op,
+    /// Snapshot or live evaluation point of an explicit read, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_at: Option<ReadAt>,
+    /// An explicit input to an action or follow-up, independent of sibling grants.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub local_read: bool,
     pub mode: Mode,
     pub scope: Scope,
     pub duration: Lifetime,
@@ -252,11 +273,63 @@ pub struct Term {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quantity: Option<Bounds>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    /// For a read, the layer consuming it. For a write, the layer producing it.
     pub layer: Option<Layer>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<String>,
 }
 impl Term {
+    pub(crate) fn valid_input(&self) -> bool {
+        if self.local_read && self.layer.is_some() {
+            return false;
+        }
+        matches!(self.op, Op::Read(..)) || (!self.local_read && self.read_at.is_none())
+    }
+
+    /// Reject incompatible exactness claims even when the aggregate effects match.
+    pub(crate) fn valid_boundary(&self) -> bool {
+        use Resource::*;
+        let Some(boundary) = self.exact_at else { return true };
+        if self.mode != Mode::May {
+            return false;
+        }
+        match boundary {
+            ExactAt::UnitConstruction => {
+                self.duration == Lifetime::Instant && self.layer.is_none()
+                    && self.role == Role::Source && self.branch == Branch::Always
+                    && self.printed_flag.is_some_and(u32::is_power_of_two)
+                    && matches!(self.op, Op::Write(Stealth | Ward, Change::Set))
+                    && self.quantity.is_none()
+            }
+            ExactAt::ChoiceCommit => {
+                self.duration == Lifetime::Instant && self.layer.is_none()
+                    && self.branch == Branch::Success
+                    && self.quantity == Some(Bounds { min: 1, max: Some(1) })
+                    && matches!((self.role, self.op),
+                        (Role::Controller, Op::Transfer(Spellbook | Collection, Hand)
+                            | Op::Transfer(Hand, Collection))
+                            | (Role::Opponent, Op::Transfer(Hand, Banished)))
+            }
+            ExactAt::PowerContribution => {
+                self.duration == Lifetime::SourcePresent
+                    && self.layer == Some(Layer::Power)
+                    && self.branch == Branch::Always
+                    && self.op == Op::Write(Power, Change::Add)
+                    && self.quantity.is_some_and(|b| b.max == Some(b.min))
+                    && matches!(self.role, Role::Ally | Role::Each)
+            }
+        }
+    }
+
+    /// Explicit state read or prior value needed for the mutation.
+    pub fn input_resource(&self) -> Option<Resource> {
+        match self.op {
+            Op::Read(r, _) => Some(r),
+            Op::UnlessKeyword(_) => Some(Resource::Keyword),
+            _ => self.mutation_input(),
+        }
+    }
+
     /// Prior value needed by a mutation. Continuous contributions register
     /// a modifier without inspecting the accumulated value.
     pub fn mutation_input(&self) -> Option<Resource> {
@@ -279,6 +352,8 @@ impl Term {
             damage_cell: None,
             role,
             op,
+            read_at: None,
+            local_read: false,
             mode: Mode::May,
             scope: Scope::Unspecified,
             duration: Lifetime::Instant,
@@ -289,6 +364,16 @@ impl Term {
             layer: None,
             conditions: vec![],
         }
+    }
+    pub fn read_at(mut self, at: ReadAt) -> Self {
+        assert!(matches!(self.op, Op::Read(..)), "timing requires a read");
+        self.read_at = Some(at);
+        self
+    }
+    pub fn local(mut self) -> Self {
+        assert!(matches!(self.op, Op::Read(..)) && self.layer.is_none());
+        self.local_read = true;
+        self
     }
     pub fn must(mut self) -> Self {
         self.mode = Mode::Must;
@@ -403,6 +488,16 @@ pub struct Ability {
     pub terms: Vec<Term>,
 }
 impl Ability {
+    /// A listener and the ordinary cast quote alone do not describe resolution.
+    pub fn has_effect_body(&self) -> bool {
+        self.terms.iter().any(|t| match t.op {
+            Op::Listen(_) => false,
+            Op::Read(Resource::Mana | Resource::Threshold, Need::AtLeast)
+            | Op::Read(Resource::CastThreshold, Need::Observe) => !self.key.starts_with("Cast/"),
+            _ => true,
+        })
+    }
+
     pub fn unknown(&self) -> bool {
         matches!(self.coverage, Coverage::Partial | Coverage::Unsupported)
     }
@@ -437,37 +532,44 @@ pub struct EffectSummary {
 }
 
 impl Ability {
+    /// Explicit reads are shared unless scoped. A mutation's old value
+    /// belongs to that operation, even if another write has the same layer.
+    pub(crate) fn inputs_for(&self, output: usize) -> impl Iterator<Item = (usize, Resource)> {
+        let layer = self.terms[output].layer;
+        self.terms.iter().enumerate().filter_map(move |(i, t)| {
+            let shared = matches!(t.op, Op::Read(..) | Op::UnlessKeyword(_))
+                && !t.local_read && (t.layer.is_none() || t.layer == layer);
+            if i == output || shared { Some((i, t.input_resource()?)) } else { None }
+        })
+    }
+
     pub fn effect_summary(&self) -> EffectSummary {
         use Resource as R;
         let mut f = EffectSummary::default();
-        let mut persistent = false;
-        for t in &self.terms {
+        for (index, t) in self.terms.iter().enumerate() {
             if let (Some(Application::RequireSame { .. }), Op::Read(r, _)) = (&t.application, t.op)
             {
                 f.depends_on.extend([r, R::Existence]);
             }
             f.durations.insert(t.duration);
             let ongoing = matches!(t.duration, Lifetime::Continuous | Lifetime::SourcePresent);
-            persistent |= ongoing;
+            if ongoing {
+                f.depends_on.extend(self.inputs_for(index).map(|(_, r)| r));
+            }
             if ongoing && !matches!(t.scope, Scope::Unspecified | Scope::Realm | Scope::Top) {
                 f.depends_on.insert(R::Location);
             }
             if t.duration == Lifetime::SourcePresent {
                 f.depends_on.insert(R::Existence);
             }
-            f.reads.extend(t.mutation_input());
+            f.reads.extend(t.input_resource());
             match t.op {
-                Op::Read(r, _) => {
-                    f.reads.insert(r);
-                }
+                Op::Read(..) | Op::UnlessKeyword(_) => {}
                 Op::Write(r, _) => {
                     f.writes.insert(r);
                 }
                 Op::Transfer(from, to) => {
                     f.writes.extend([from, to]);
-                }
-                Op::UnlessKeyword(_) => {
-                    f.reads.insert(R::Keyword);
                 }
                 Op::Listen(e) => {
                     f.listens.insert(e);
@@ -486,9 +588,6 @@ impl Ability {
                 Op::Choice => f.choice = true,
                 Op::Unknown => {}
             }
-        }
-        if persistent {
-            f.depends_on.extend(&f.reads);
         }
         f
     }

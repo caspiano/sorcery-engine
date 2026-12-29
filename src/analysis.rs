@@ -4,9 +4,14 @@
 //! Impact describes possible dependencies, not legal plays or guaranteed outcomes.
 //! In particular, absence from a conservative summary does not prove impossibility.
 
+#[path = "../codegen/cycles.rs"]
+pub mod cycles;
 #[path = "../codegen/domain.rs"]
 mod domain;
 pub use domain::*;
+#[path = "../codegen/paths.rs"]
+mod paths;
+pub use paths::{Condition, Outcome, Path as RulePath};
 
 use serde::{Deserialize, Deserializer, Serialize, de};
 use std::{
@@ -31,6 +36,9 @@ pub struct Occurrence {
     pub route: Route,
     pub ability: Ability,
     pub effects: EffectSummary,
+    /// Known branch outcomes. A missing path list leaves control flow unspecified.
+    #[serde(default)]
+    pub paths: Vec<RulePath>,
 }
 
 /// One entry in the compiler's `--impact` output. Links point to occurrence IDs.
@@ -158,6 +166,12 @@ impl Analysis {
         lookup(&self.report.listeners, event)
     }
 
+    /// Potential feedback in layered effects. A cycle can be harmless if a
+    /// read uses an earlier snapshot or guards cannot hold simultaneously.
+    pub fn layer_cycles(&self) -> Vec<cycles::LayerCycle<&str>> {
+        cycles::layer_cycles(self.occurrences().iter().map(|(id, row)| (id.as_str(), &row.ability)))
+    }
+
     /// Direct links in both directions for a card name or full occurrence ID.
     /// Unknown selectors return an empty map. Links retain the report's order.
     pub fn impact(&self, selector: &str) -> BTreeMap<&str, Impact<'_>> {
@@ -272,17 +286,31 @@ impl Report {
         if !valid_key || (active && matches!(a.binding.as_str(), "" | "-" | "missing")) {
             return Err(format!("invalid key or binding for {id}"));
         }
-        let has_body = a.terms.iter().any(|t| match t.op {
-            Op::Listen(_) => false,
-            Op::Read(Resource::Mana | Resource::Threshold, Need::AtLeast) => {
-                !a.key.starts_with("Cast/")
+        let mut guards = BTreeSet::new();
+        for path in &row.paths {
+            if !active || !guards.insert(path.when) {
+                return Err(format!("invalid or duplicate guard {:?} on {id}", path.when));
             }
-            _ => true,
-        });
-        if (active && !has_body) || (!active && !a.terms.is_empty()) {
+            if let Outcome::Continue(key) | Outcome::Schedule(key) = &path.outcome {
+                let target = format!("{}#{key}", a.card);
+                if target == id || !self.occurrences.get(&target).is_some_and(|other| {
+                    matches!(other.route, Route::Native | Route::Program)
+                        && other.ability.program == a.program
+                }) {
+                    return Err(format!("invalid continuation from {id} to {target}"));
+                }
+            }
+        }
+        if (active && !a.has_effect_body()) || (!active && !a.terms.is_empty()) {
             return Err(format!("invalid effect body for {id}"));
         }
         for term in &a.terms {
+            if !term.valid_boundary() {
+                return Err(format!("invalid exact operation for {id}"));
+            }
+            if !term.valid_input() {
+                return Err(format!("invalid input scope or timing for {id}"));
+            }
             if term.mode == Mode::Unknown
                 || term.op == Op::Unknown
                 || term.duration == Lifetime::Unknown
@@ -315,7 +343,16 @@ impl Report {
                 _ => return Err(format!("invalid application for {id}")),
             }
         }
-        if a.effect_summary() != row.effects {
+        let mut summary = a.effect_summary();
+        // Earlier v1 reports conservatively assigned every read to any persistent
+        // result. Accept that specific summary, with its matching reverse index.
+        if summary.depends_on != row.effects.depends_on
+            && !a.terms.iter().any(|t| t.local_read)
+            && summary.durations.iter().any(|d| matches!(d, Lifetime::Continuous | Lifetime::SourcePresent))
+        {
+            summary.depends_on.extend(&summary.reads);
+        }
+        if summary != row.effects {
             return Err(format!("inconsistent effect summary for {id}"));
         }
         Ok(())

@@ -3,13 +3,15 @@
 use super::{
     Bound,
     delayed::ops::{SearchToHand, SleepUntilHurt, Sleeper},
-    zone_plan::ops::{ZoneAction, ZonePlan},
+    zone_plan::ops::{PullSite, PullSubject, ZoneAction, ZoneContinuation, ZonePlan},
 };
 use crate::domain::Role;
+use crate::paths::Path;
+pub(crate) use crate::paths::{Condition, Outcome};
 use crate::{
     declarations::Target,
     dsl::{
-        movement::{Destination, Lure, Pull},
+        movement::Lure,
         selection::Selection,
     },
 };
@@ -17,9 +19,8 @@ use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Step {
-    PullAdjacent(Pull),
+    Zone(ZoneAction, Option<ZoneContinuation>),
     LureAdjacent(Lure),
-    RecycleUniques,
     Draw(u8),
     Look(u8),
     TakeAndBottom(u8),
@@ -29,30 +30,21 @@ pub(super) enum Step {
 }
 
 impl ZoneAction {
-    pub(super) fn step(self, key: &str) -> Step {
-        match key {
-            "Cast/0" => match self {
-                Self::Pull(pull) => Step::PullAdjacent(pull),
-                Self::RecycleUniques => Step::RecycleUniques,
-            },
-            "Cast/1" => Step::Draw(1),
-            _ => panic!("unexpected draw sequence clause {key}"),
+    pub(super) fn step(self, then: Option<ZoneContinuation>, key: &str) -> Step {
+        match (key, then) {
+            ("Cast/0", _) => Step::Zone(self, then),
+            ("Cast/1", Some(ZoneContinuation::Draw)) => Step::Draw(1),
+            _ => panic!("unexpected zone sequence clause {key}"),
         }
     }
 
     pub(super) fn target(self) -> Target {
         match self {
-            Self::Pull(pull) => pull.target(),
+            Self::PullAdjacent(pull) => match pull.destination {
+                PullSite::Water => Target::WaterSite,
+                PullSite::Land => Target::LandSite,
+            },
             Self::RecycleUniques => Target::None,
-        }
-    }
-}
-
-impl Pull {
-    pub(super) fn target(self) -> Target {
-        match self.0.destination {
-            Destination::Target(site) => site,
-            Destination::Here => Target::None,
         }
     }
 }
@@ -76,60 +68,20 @@ pub(super) fn look(count: u8, key: &str) -> Option<Step> {
     }
 }
 
-// Outcomes concern this operation, not reachability of its preconditions.
-// A missing eligible object may skip an operation. A lost target may instead
-// cancel the entire program. Neither outcome implies optional payment.
-#[derive(Clone, Copy, Debug, Serialize, Eq, PartialEq)]
-pub(crate) enum Outcome {
-    Cancel,
-    Unavailable,
-    Finish,
-    Continue(&'static str),
-    Schedule(&'static str),
-}
-
-#[derive(Clone, Copy, Debug, Serialize, Eq, PartialEq)]
-pub(crate) enum Condition {
-    #[serde(rename = "Target site is absent, rubble or no longer water at resolution")]
-    InvalidTarget,
-    #[serde(rename = "Site is valid but no unit can be pulled")]
-    NoEligibleUnit,
-    #[serde(rename = "No adjacent minion can legally step here")]
-    NoActivationChoice,
-    #[serde(rename = "A minion was chosen to step here")]
-    LureAttempted,
-    #[serde(rename = "A unit was chosen and the pull was attempted")]
-    PullAttempted,
-    #[serde(rename = "Recycling and any shuffles finish, including zero chosen")]
-    RecyclingComplete,
-    #[serde(rename = "Mandatory draw resolves")]
-    DrawComplete,
-    #[serde(rename = "Window is empty")]
-    EmptyWindow,
-    #[serde(rename = "At least one card is visible")]
-    CardsVisible,
-    #[serde(rename = "Remaining cards have been ordered")]
-    BottomComplete,
-    #[serde(rename = "No sleep was applied")]
-    SleepFailed,
-    #[serde(rename = "Sleep was applied")]
-    SleepApplied,
-    #[serde(rename = "Unit is absent or the original sleep has ended or been replaced")]
-    StaleApplication,
-    #[serde(rename = "Controller declines to wake the unit")]
-    WakeDeclined,
-    #[serde(rename = "Original sleep is consumed and search finishes")]
-    SearchFinished,
-    #[serde(rename = "Original sleep is consumed")]
-    Woken,
-    #[serde(rename = "Shuffle if needed after the search")]
-    ShuffleIfNeeded,
-}
-
-#[derive(Clone, Copy, Debug, Serialize, Eq, PartialEq)]
-pub(crate) struct Path {
-    pub when: Condition,
-    pub outcome: Outcome,
+// Review output retains the printed explanations. Analysis serializes Path directly.
+fn review_paths<S: serde::Serializer>(
+    paths: &[Path<&'static str>],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    #[derive(Serialize)]
+    struct ReviewPath {
+        when: &'static str,
+        outcome: Outcome<&'static str>,
+    }
+    serializer.collect_seq(paths.iter().map(|path| ReviewPath {
+        when: path.when.label(),
+        outcome: path.outcome,
+    }))
 }
 
 #[derive(Debug, Serialize)]
@@ -142,8 +94,8 @@ pub(crate) struct Flow {
     pub private_to: Option<Role>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inspected_at: Option<&'static str>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub paths: Vec<Path>,
+    #[serde(skip_serializing_if = "Vec::is_empty", serialize_with = "review_paths")]
+    pub paths: Vec<Path<&'static str>>,
 }
 
 impl Flow {
@@ -165,7 +117,7 @@ impl Flow {
         flow
     }
 
-    fn when(&mut self, when: Condition, outcome: Outcome) {
+    fn when(&mut self, when: Condition, outcome: Outcome<&'static str>) {
         self.paths.push(Path { when, outcome });
     }
 
@@ -180,7 +132,8 @@ impl Step {
     pub(super) fn operation(self) -> (usize, String) {
         use Step::*;
         let index = match self {
-            PullAdjacent(_) | LureAdjacent(_) | RecycleUniques | Look(_) | Sleep(_) | Wake(_) => 0,
+            Zone(first, _) => return (0, format!("{first:?}")),
+            LureAdjacent(_) | Look(_) | Sleep(_) | Wake(_) => 0,
             Draw(_) | TakeAndBottom(_) | Shuffle => 1,
         };
         (index, format!("{self:?}"))
@@ -191,21 +144,43 @@ impl Step {
         use Step::*;
         let mut flow = Flow::new(None);
         match self {
-            PullAdjacent(pull) => {
-                flow = Flow::new(Some(Selection::Target(pull.target())));
-                flow.choose = Some("One adjacent single-square surface unit, including an avatar, neither marked for death nor protected from forced movement".into());
-                flow.when(Condition::InvalidTarget, Cancel);
-                flow.when(Condition::NoEligibleUnit, Continue("Cast/1"));
-                flow.when(Condition::PullAttempted, Continue("Cast/1"));
+            Zone(first, then) => {
+                let next = match then {
+                    Some(ZoneContinuation::Draw) => Continue("Cast/1"),
+                    None => Finish,
+                };
+                match first {
+                    ZoneAction::PullAdjacent(pull) => {
+                        use super::zone_plan::ops::SelectionDecision;
+                        flow = Flow::new(Some(Selection::Target(first.target())));
+                        let who = match pull.subject {
+                            PullSubject::AbovegroundUnit => "unit, including an avatar,",
+                            PullSubject::SurfaceMinion => "minion",
+                        };
+                        flow.choose = Some(format!("One adjacent single-square surface {who} neither marked for death nor protected from forced movement"));
+                        // A suspended choice reaches its continuation only after a legal reply.
+                        for (when, valid, any) in [
+                            (Condition::InvalidTarget, false, false),
+                            (Condition::NoEligibleUnit, true, false),
+                            (Condition::PullAttempted, true, true),
+                        ] {
+                            let outcome = match SelectionDecision::classify(valid, any) {
+                                SelectionDecision::Cancel => Cancel,
+                                SelectionDecision::Skip | SelectionDecision::Choose => next,
+                            };
+                            flow.when(when, outcome);
+                        }
+                    }
+                    ZoneAction::RecycleUniques => {
+                        flow.choose = Some("Any number of Uniques in your cemetery".into());
+                        flow.when(Condition::RecyclingComplete, next);
+                    }
+                }
             }
             LureAdjacent(_) => {
                 flow.choose = Some("One adjacent minion affected by sites. The native engine currently checks push eligibility.".into());
                 flow.when(Condition::NoActivationChoice, Unavailable);
                 flow.when(Condition::LureAttempted, Finish);
-            }
-            RecycleUniques => {
-                flow.choose = Some("Any number of Uniques in your cemetery".into());
-                flow.when(Condition::RecyclingComplete, Continue("Cast/1"));
             }
             Draw(count) => {
                 flow.choose = Some(format!("Draw {count} from the spellbook or atlas"));
@@ -284,7 +259,7 @@ pub(super) fn step(
         return Some(Step::LureAdjacent(lure));
     }
     match (source?, binding) {
-        (Bound::ZonePlan(ZonePlan::ThenDraw(action)), "zone_plan") => Some(action.step(key)),
+        (Bound::ZonePlan(ZonePlan::Sequence { first, then }), "zone_plan") => Some(first.step(*then, key)),
         (Bound::TakeThenBottom(n), "take_then_bottom") => look(*n, key),
         (Bound::Delayed(program), "delayed_program") => program.step(key),
         _ => None,
@@ -312,4 +287,27 @@ pub(super) fn describe(instruction: &super::rule::Instruction<'_>) -> Option<Flo
         _ => return None,
     };
     (target != Target::None).then(|| Flow::new(Some(Selection::Target(target))))
+}
+
+#[test]
+fn analysis_paths_use_symbols_while_reviews_keep_their_labels() {
+    use serde_json::{json, to_value};
+    let mut flow = Flow::new(None);
+    flow.when(Condition::InvalidTarget, Outcome::Cancel);
+    flow.when(Condition::NoEligibleUnit, Outcome::Continue("Cast/1"));
+    flow.when(Condition::SleepApplied, Outcome::Schedule("StartOfTurn/1"));
+
+    let wire = to_value(&flow.paths).unwrap();
+    assert_eq!(wire, json!([
+        {"when": "InvalidTarget", "outcome": "Cancel"},
+        {"when": "NoEligibleUnit", "outcome": {"Continue": "Cast/1"}},
+        {"when": "SleepApplied", "outcome": {"Schedule": "StartOfTurn/1"}}
+    ]));
+    let decoded: Vec<Path> = serde_json::from_value(wire).unwrap();
+    assert!(decoded.into_iter().eq(flow.paths.iter().copied().map(Path::into_owned)));
+    let review = to_value(&flow).unwrap();
+    assert_eq!(review["paths"][1], json!({
+        "when": "Site is valid but no unit can be pulled",
+        "outcome": {"Continue": "Cast/1"}
+    }));
 }

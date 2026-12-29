@@ -21,7 +21,7 @@ pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
                     .n(crate::catalog::ALTERNATE_MINION_COST)
                     .layer(Layer::Ability)
                     .when("alternative base cost for a legal minion cast"),
-                write(Bearer, R::Threshold, Prevent)
+                write(Bearer, R::CastThreshold, Prevent)
                     .layer(Layer::Ability)
                     .when("threshold bypass only for this alternate minion cast"),
             ]);
@@ -71,11 +71,16 @@ pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
                 read(Source, R::Activation, Absent).when("unused this turn; Avatar active"),
                 choice(Controller),
                 read(Owner, R::Cemetery, Present).when("dead minion from either cemetery"),
+                read(Controller, R::DeathsDoor, Present)
+                    .read_at(ReadAt::BeforePayment)
+                    .layer(Layer::Ability),
                 write(Controller, R::CastCost, Set)
                     .n(0)
                     .layer(Layer::Ability)
                     .when("base cost only when Avatar is at Death's Door"),
                 read(Controller, R::Mana, Observe)
+                    .read_at(ReadAt::BeforePayment)
+                    .local()
                     .when("legal cast payment including cemetery access"),
                 write(Controller, R::Mana, Spend)
                     .when("successful cast payment and cemetery access"),
@@ -116,7 +121,7 @@ pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
                     .at(Scope::Here)
                     .until(Lifetime::Turn)
                     .when(condition),
-                write(Any, R::Threshold, Prevent)
+                write(Any, R::CastThreshold, Prevent)
                     .at(Scope::Here)
                     .until(Lifetime::Turn)
                     .when(condition),
@@ -272,18 +277,25 @@ fn spellcaster(t: &mut Vec<Term>, rule: &crate::catalog::SpellRestriction) {
             .when("Spellcaster"),
     );
     if !rule.permitted.is_empty() {
-        t.push(read(Selected, R::Threshold, Present).when(format!(
-            "chosen spell has a positive printed threshold in at least one of {}",
-            rule.permitted.join(", ")
-        )));
+        t.push(
+            read(Selected, R::PrintedThreshold, Present).read_at(ReadAt::BeforePayment).local()
+                .when(format!(
+                    "chosen spell has a positive printed threshold in at least one of {}",
+                    rule.permitted.join(", ")
+                )),
+        );
     }
     if let Some(excluded) = rule.excluded {
         t.push(
-            read(Selected, R::Threshold, Absent).when(format!("no printed {excluded} threshold")),
+            read(Selected, R::PrintedThreshold, Absent).read_at(ReadAt::BeforePayment).local()
+                .when(format!("no printed {excluded} threshold")),
         );
     }
     if let Some(rarity) = rule.rarity {
-        t.push(read(Selected, R::Type, Absent).when(format!("excluded spell rarity {rarity}")));
+        t.push(
+            read(Selected, R::Type, Absent).read_at(ReadAt::BeforePayment).local()
+                .when(format!("excluded spell rarity {rarity}")),
+        );
     }
 }
 
@@ -645,6 +657,11 @@ mod tests {
 
         let mut terms = Vec::new();
         spellcaster(&mut terms, rule);
+        let filters: Vec<_> = terms.iter().filter(|t| matches!(t.op, Op::Read(..))).collect();
+        assert_eq!(filters.len(), 3);
+        assert!(filters.iter().all(|t| t.local_read && t.read_at == Some(ReadAt::BeforePayment)));
+        assert_eq!(filters[0].op, Op::Read(R::PrintedThreshold, Present));
+        assert_eq!(filters[1].op, Op::Read(R::PrintedThreshold, Absent));
         let conditions = terms.iter().flat_map(|t| &t.conditions).collect::<Vec<_>>();
         for fragment in ["air, water", "no printed fire threshold", "excluded spell rarity Elite"] {
             assert!(conditions.iter().any(|text| text.contains(fragment)));

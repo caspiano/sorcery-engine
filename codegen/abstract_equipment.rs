@@ -168,6 +168,8 @@ fn equipment(terms: &mut Vec<Term>, rule: EquipmentRule, key: &str) -> Option<bo
         }
         (PreventAlliedDamage { break_at }, "Static/0") => {
             terms.extend([
+                current_input(Ally, R::Control, Observe, Layer::Replacement).when("same controller"),
+                current_input(Ally, R::Location, Present, Layer::Replacement).at(Scope::Here),
                 ongoing(Ally, R::Damage, Prevent, Layer::Replacement).at(Scope::Here),
                 transfer(Source, R::Realm, R::Cemetery, 1)
                     .branch(Branch::Success)
@@ -488,7 +490,7 @@ fn activation(terms: &mut Vec<Term>, rule: ArtifactActivationSpec, key: &str) ->
                 write(Bearer, R::Keyword, Grant)
                     .when("Spellcaster")
                     .until(Lifetime::Turn),
-                write(Bearer, R::Threshold, Prevent)
+                write(Bearer, R::CastThreshold, Prevent)
                     .when("additional casting permission bypasses thresholds")
                     .until(Lifetime::Turn),
             ]);
@@ -580,15 +582,23 @@ fn activation(terms: &mut Vec<Term>, rule: ArtifactActivationSpec, key: &str) ->
             kill(terms, Selected);
         }
         ControlHere => {
+            terms.push(current_input(Source, R::Cargo, Present, Layer::Control)
+                .when("original bearer of sacrificed artifact"));
             select(terms, Enemy);
+            terms.push(current_input(Enemy, R::Control, Observe, Layer::Control)
+                .when("target must be an enemy before sacrifice"));
             target_ward(terms, Enemy, Scope::Here, Branch::Always);
             terms.push(
-                read(Enemy, R::Location, Present)
+                current_input(Enemy, R::Location, Present, Layer::Control)
                     .at(Scope::Here)
                     .when("enemy minion"),
             );
             sacrifice_artifact(terms);
             terms.extend([
+                read(Enemy, R::Control, Observe)
+                    .read_at(ReadAt::Current)
+                    .local()
+                    .when("save controller after Ward check, before takeover, for later restoration"),
                 write(Enemy, R::Control, Set)
                     .layer(Layer::Control)
                     .until(Lifetime::Delayed)

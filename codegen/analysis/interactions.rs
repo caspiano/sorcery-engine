@@ -2,6 +2,8 @@
 //! actual response window, including a control unit that never leaves.
 use super::*;
 mod aim;
+mod choice_commit;
+mod power_control;
 use crate::catalog::battle_rule::{bind, ops::BattleRule};
 use crate::declarations::{SITE_TRIGGER_RULES, SiteTriggerSpec, departure::Departure};
 use sorcery_engine::{
@@ -316,12 +318,13 @@ fn water_pull_paths_match_resolution_after_a_cast_reaction() {
     let mut rubble = Site::played(card("Pond"), 0, 12);
     rubble.is_rubble = true;
     let original = state.sites[12];
-    for (site, condition) in [
-        (None, InvalidTarget),
-        (Some(rubble), InvalidTarget),
-        (Some(Site::played(card("Valley"), 0, 12)), InvalidTarget),
-        (original, NoEligibleUnit),
-        (original, PullAttempted),
+    assert_eq!(flow.paths.len(), 3);
+    for (site, adjacent, condition) in [
+        (None, true, InvalidTarget),
+        (Some(rubble), true, InvalidTarget),
+        (Some(Site::played(card("Valley"), 0, 12)), false, InvalidTarget),
+        (original, false, NoEligibleUnit),
+        (original, true, PullAttempted),
     ] {
         let mut s = state.clone();
         s.sites[12] = site;
@@ -331,26 +334,48 @@ fn water_pull_paths_match_resolution_after_a_cast_reaction() {
         let step = steps.iter().copied().find(|action| matches!(action,
             Action::ChooseStep { dest: Some(dest) }
                 if (sorcery_engine::grid::manhattan(dest.sq, 12) == 1)
-                    == (condition != NoEligibleUnit)
+                    == adjacent
         )).expect("cast must pause with both response paths");
+        let draw = Action::DrawChoice { deck: DeckChoice::Spellbook };
+        let atlas = Action::DrawChoice { deck: DeckChoice::Atlas };
+        let pull = |id| Action::ChooseGenesisTarget { id: Some(id), at: None };
+        let extra = (condition == PullAttempted).then(|| {
+            summon_token_at(&mut s, "Foot Soldier", 0, 7, Region::Surface).unwrap()
+        });
         apply(&mut s, 1, step);
-        if condition == PullAttempted {
-            let id = responder;
-            apply(&mut s, 0, Action::ChooseGenesisTarget { id: Some(id), at: None });
-            assert_eq!(s.units[s.unit_index(id).unwrap()].sq, 12);
+        if let Some(other) = extra {
+            let offers = expand_actions_with(&s, 0, &registry);
+            assert_eq!(offers.len(), 2);
+            assert!(offers.contains(&pull(responder)) && offers.contains(&pull(other)));
+            assert!(expand_actions_with(&s, 1, &registry).is_empty());
+            // A premature draw, a non-candidate and the wrong chooser must all
+            // leave the original choice open and the paid spell in escrow.
+            for (player, action) in [(0, draw), (0, pull(caster_id)), (1, pull(responder))] {
+                assert!(apply_action_with::<true, _>(&mut s, player, action, &registry, &mut vec![]).is_err());
+                assert_eq!(expand_actions_with(&s, 0, &registry), offers);
+                assert!(s.players[0].cemetery.is_empty());
+                assert_ne!(s.units[s.unit_index(responder).unwrap()].sq, 12);
+            }
+            apply(&mut s, 0, pull(responder));
+            assert_eq!(s.units[s.unit_index(responder).unwrap()].sq, 12);
+            assert_eq!(s.units[s.unit_index(other).unwrap()].sq, 7);
             assert!(report.occurrences["Riptide#Cast/0"].effects.forced_step);
         }
         let prediction = flow.paths.iter().find(|path| path.when == condition).unwrap();
-        let draw = Action::DrawChoice { deck: DeckChoice::Spellbook };
-        let offered = expand_actions_with(&s, 0, &registry).contains(&draw);
+        let offers = expand_actions_with(&s, 0, &registry);
         match prediction.outcome {
-            Outcome::Cancel => assert!(!offered),
+            Outcome::Cancel => {
+                assert_eq!(condition, InvalidTarget);
+                assert!(!offers.contains(&draw) && !offers.contains(&atlas));
+                assert!(!s.has_pending_response());
+            }
             Outcome::Continue(key) => {
-                assert!(offered, "{condition:?}, step {step:?}, actions {:?}, enemy {:?}",
-                    expand_actions_with(&s, 0, &registry), expand_actions_with(&s, 1, &registry));
+                assert_ne!(condition, InvalidTarget);
+                assert_eq!(offers, [draw, atlas]);
                 assert!(report.occurrences[&format!("Riptide#{key}")].effects.emits.contains(&Event::Draw));
                 apply(&mut s, 0, draw);
                 assert!(s.players[0].hand.contains(&card("Zap!")));
+                assert!(!s.has_pending_response());
             }
             other => panic!("unexpected pull outcome {other:?}"),
         }
@@ -398,7 +423,7 @@ fn queries_resolve_printed_names_symbols_and_scoped_occurrences() {
     let avatar = explain("Duplicator#Activated/0");
     assert_eq!(avatar["instructions"][0]["binding"], "avatar_site_action");
     assert_eq!(avatar["declaration"]["text_derived_keys"], json!(["Activated/0"]));
-    assert_eq!(avatar["declaration"]["declarations"][1]["explicit_keys"], json!(["Setup/0"]));
+    assert_eq!(avatar["declaration"]["declarations"][1]["explicit_keys"], json!([]));
     assert_eq!(explain("DreamQuest#Cast/0")["executions"].as_array().unwrap().len(), 1);
 
     for (input, hint) in [

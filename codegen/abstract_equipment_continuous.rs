@@ -384,10 +384,13 @@ fn borrowed(t: &mut Vec<Term>, rule: borrowing::ops::Borrow, key: &str) -> Optio
             },
             "Static/0",
         ) => t.extend([
-            read(Each, R::Abilities, Observe)
+            current_input(Each, R::Existence, Present, Layer::Ability)
+                .at(Scope::Realm)
+                .when("other units in the realm"),
+            current_input(Each, R::Form, Observe, Layer::Ability)
                 .at(Scope::Realm)
                 .when(format!(
-                    "other active printed donors; Avatars: {avatars}, Spellcasters: {spellcasters}"
+                    "exclude other sources of this borrowing rule; Avatars: {avatars}, printed Spellcasters: {spellcasters}"
                 )),
             ongoing(Source, R::Abilities, Grant, Layer::Ability)
                 .at(Scope::Realm)
@@ -477,8 +480,14 @@ fn change_control(t: &mut Vec<Term>, rule: ChangeControl) {
             ]);
         }
         AvatarDiscardToControl { diagonal } => t.extend([
-            ongoing(Each, R::Abilities, Grant, Layer::Ability).at(Scope::Nearby)
+            read(Source, R::Abilities, Present).read_at(ReadAt::Current),
+            read(Source, R::Disabled, Absent).read_at(ReadAt::Current),
+            read(Each, R::Location, Present).read_at(ReadAt::Current)
+                .at(if diagonal { Scope::Nearby } else { Scope::Adjacent }),
+            ongoing(Each, R::Abilities, Grant, Layer::Ability)
+                .at(if diagonal { Scope::Nearby } else { Scope::Adjacent })
                 .when(format!("Avatar gains payment and control activation; diagonal: {diagonal}")),
+            current_input(Any, R::Hand, Present, Layer::Control).when("discard cost"),
             transfer(Any, R::Hand, R::Cemetery, 1).when("activating Avatar's player discards"),
             write(Source, R::Control, Set).layer(Layer::Control).when("activating Avatar's player"),
         ]),
@@ -490,13 +499,25 @@ fn change_control(t: &mut Vec<Term>, rule: ChangeControl) {
             write(Host, R::Attack, Prevent).layer(Layer::Restriction).until(Lifetime::NextTurn)
                 .when("host-controlled units cannot attack player who gave the offering on host's next turn"),
         ]),
-        ControlHereWhilePresent { tapped_only } => t.extend([
-            read(Each, R::Tapped, if tapped_only { Present } else { Observe }).at(Scope::Here).when("minion"),
-            write(Each, R::Control, Set).at(Scope::Here).layer(Layer::Control).until(Lifetime::SourcePresent)
-                .when("eligible minions under source controller"),
-            write(Each, R::Control, Set).layer(Layer::Control).branch(Branch::Delayed)
-                .when("restore prior controllers when source leaves realm"),
-        ]),
+        ControlHereWhilePresent { tapped_only } => {
+            // Capture the victims once. Moving or untapping later does not release them.
+            let capture = |r, n| read(Each, r, n).read_at(ReadAt::ResolutionStart).local();
+            t.extend([
+                capture(R::Location, Present).at(Scope::Here).when("other living minion"),
+                capture(R::Control, Observe).when("opponent controls minion at entry"),
+            ]);
+            if tapped_only {
+                t.push(capture(R::Tapped, Present));
+            }
+            t.extend([
+                current_input(Source, R::Existence, Present, Layer::Control),
+                current_input(Each, R::Existence, Present, Layer::Control),
+                write(Each, R::Control, Set).layer(Layer::Control).until(Lifetime::SourcePresent)
+                    .when("captured minions under source controller"),
+                write(Each, R::Control, Set).layer(Layer::Control).branch(Branch::Delayed)
+                    .when("restore prior controllers when source leaves realm"),
+            ]);
+        }
         NextAvatarStrikePullBothHere { allied_only } => t.extend([
             write(Source, R::Activation, Set).until(Lifetime::Turn).when("arm next qualifying strike"),
             Term::new(Any, Op::Listen(E::Strike)).until(Lifetime::Turn)
@@ -557,7 +578,9 @@ fn interaction(t: &mut Vec<Term>, rule: Interaction) {
         ReplaceAttackWithRescue { mortals_only } => t.extend([
             Term::new(Source, Op::Listen(E::Attack)).when("would successfully attack enemy site"),
             choice(Controller).branch(Branch::Optional),
-            read(Controller, R::Cemetery, Present).when(format!(
+            current_input(Source, R::Location, Observe, Layer::Replacement).at(Scope::Here),
+            current_input(Source, R::Region, Observe, Layer::Replacement),
+            current_input(Controller, R::Cemetery, Present, Layer::Replacement).when(format!(
                 "eligible dead minion; Mortal required: {mortals_only}"
             )),
             write(Source, R::Attack, Prevent)
@@ -568,7 +591,20 @@ fn interaction(t: &mut Vec<Term>, rule: Interaction) {
                 .branch(Branch::Optional),
         ].into_iter().chain(successful_ally_entry_here())),
         ConstrictUntilUntapKill { may_step } => {
-            artifact_tap(t, Source, true);
+            let capture = |role, resource, need| {
+                read(role, resource, need).read_at(ReadAt::Current).local()
+            };
+            let before_untap = |role, resource, need| {
+                read(role, resource, need)
+                    .read_at(ReadAt::BeforeUntap)
+                    .layer(Layer::Replacement)
+            };
+            t.extend([
+                capture(Source, R::Tapped, Absent),
+                capture(Source, R::Disabled, Absent),
+                write(Source, R::Tapped, Set),
+                write(Source, R::Stealth, Clear),
+            ]);
             if may_step {
                 t.extend([
                     choice(Controller).branch(Branch::Optional),
@@ -581,14 +617,20 @@ fn interaction(t: &mut Vec<Term>, rule: Interaction) {
             }
             t.extend([
                 choice(Controller),
-                read(Selected, R::Type, Present)
+                capture(Selected, R::Type, Present)
                     .at(Scope::Here)
                     .when("eligible minion"),
-                write(Selected, R::Equipment, Set).when("carried by source"),
+                write(Selected, R::Cargo, Set).when("carried and constricted by source"),
                 write(Selected, R::Disabled, Set)
                     .until(Lifetime::SourcePresent)
                     .when("while constricted"),
                 Term::new(Source, Op::Listen(E::Untap)).until(Lifetime::NextUntap),
+                before_untap(Source, R::Tapped, Present),
+                before_untap(Source, R::SkipUntap, Absent),
+                before_untap(Source, R::Disabled, Absent),
+                before_untap(Source, R::Abilities, Present).when("source not silenced"),
+                before_untap(Selected, R::Cargo, Present)
+                    .when("still carried and constricted by this source"),
                 write(Source, R::Tapped, Prevent)
                     .layer(Layer::Replacement)
                     .until(Lifetime::NextUntap)
@@ -722,19 +764,24 @@ fn body_shape(t: &mut Vec<Term>, rule: BodyShape) {
         BodyShape::Expand {
             void_only,
             power_per_location,
-        } => t.extend([
-            ongoing(Source, R::SelfMovement, Replace, Layer::Ability)
-                .when("extend from any occupied part"),
-            write(Source, R::Location, Add)
-                .until(Lifetime::Permanent)
-                .when("keeps every occupied location"),
-            ongoing(Source, R::Power, Add, Layer::Power)
+        } => {
+            t.extend([
+                current_input(Source, R::Location, Observe, Layer::Ability),
+                ongoing(Source, R::SelfMovement, Replace, Layer::Ability)
+                    .when("extend from any occupied part"),
+                write(Source, R::Location, Add)
+                    .until(Lifetime::Permanent)
+                    .when("keeps every occupied location"),
+                current_input(Source, R::Location, Observe, Layer::Power),
+            ]);
+            if void_only {
+                t.push(current_input(Source, R::Region, Observe, Layer::Power).when("void only"));
+            }
+            t.push(ongoing(Source, R::Power, Add, Layer::Power)
                 .n(power_per_location)
                 .branch(Branch::PerItem)
-                .when(format!(
-                    "per occupied location; count void only: {void_only}"
-                )),
-        ]),
+                .when(format!("per occupied location; count void only: {void_only}")));
+        }
         BodyShape::SquareTwoByTwo => t.push(
             ongoing(Source, R::Location, Set, Layer::Ability)
                 .n(4)
@@ -751,6 +798,78 @@ fn body_shape(t: &mut Vec<Term>, rule: BodyShape) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn printed_donors_depend_on_units_and_their_current_cards() {
+        let mut terms = vec![];
+        let rule = borrowing::ops::Borrow::PrintedInRealm { avatars: true, spellcasters: true };
+        assert_eq!(borrowed(&mut terms, rule, "Static/0"), Some(()));
+        for resource in [R::Existence, R::Form] {
+            assert!(terms.iter().any(|t| matches!(t.op, Op::Read(r, _) if r == resource)
+                && t.read_at == Some(ReadAt::Current) && t.layer == Some(Layer::Ability)));
+        }
+        assert!(!terms.iter().any(|t| matches!(t.op, Op::Read(R::Abilities | R::Keyword, _))));
+        assert!(terms.iter().any(|t| t.op == Op::Write(R::Abilities, Grant)));
+    }
+
+    #[test]
+    fn constriction_rechecks_the_carrier_link_and_opposite_tap_state_at_untap() {
+        for may_step in [false, true] {
+            let mut terms = vec![];
+            interaction(&mut terms, Interaction::ConstrictUntilUntapKill { may_step });
+            assert!(terms.iter().any(|t| t.local_read && t.op == Op::Read(R::Tapped, Absent)));
+            assert!(terms.iter().any(|t| t.op == Op::Write(R::Cargo, Set)));
+            let live = |role, op| terms.iter().any(|t| t.role == role && t.op == op
+                && t.read_at == Some(ReadAt::BeforeUntap) && t.layer == Some(Layer::Replacement));
+            assert!(live(Source, Op::Read(R::Tapped, Present)));
+            assert!(live(Source, Op::Read(R::SkipUntap, Absent)));
+            assert!(live(Source, Op::Read(R::Disabled, Absent)));
+            assert!(live(Selected, Op::Read(R::Cargo, Present)));
+            assert!(!terms.iter().any(|t| matches!(t.op, Op::Read(R::Type, _)) && !t.local_read));
+        }
+    }
+
+    #[test]
+    fn expansion_counts_the_current_footprint_and_filters_regions_only_for_void_power() {
+        for void_only in [false, true] {
+            let mut terms = vec![];
+            body_shape(&mut terms, BodyShape::Expand { void_only, power_per_location: 1 });
+            let reads = |resource, layer| terms.iter().any(|t|
+                t.op == Op::Read(resource, Observe)
+                    && t.read_at == Some(ReadAt::Current)
+                    && t.layer == Some(layer));
+            assert!(reads(R::Location, Layer::Ability));
+            assert!(reads(R::Location, Layer::Power));
+            assert_eq!(reads(R::Region, Layer::Power), void_only);
+            assert!(!reads(R::Region, Layer::Ability));
+        }
+    }
+
+    #[test]
+    fn only_original_victims_follow_the_control_source() {
+        for tapped_only in [false, true] {
+            let mut terms = vec![];
+            change_control(&mut terms, ChangeControl::ControlHereWhilePresent { tapped_only });
+            let frozen: Vec<_> = terms.iter().filter(|t| t.read_at == Some(ReadAt::ResolutionStart))
+                .map(|t| { assert!(t.local_read); t.op }).collect();
+            assert!(frozen.contains(&Op::Read(R::Location, Present)));
+            assert!(frozen.contains(&Op::Read(R::Control, Observe)));
+            assert_eq!(frozen.contains(&Op::Read(R::Tapped, Present)), tapped_only);
+            assert!(terms.iter().filter(|t| t.layer == Some(Layer::Control))
+                .all(|t| matches!(t.op, Op::Read(R::Existence, Present) | Op::Write(R::Control, Set))));
+        }
+    }
+
+    #[test]
+    fn discard_is_a_control_cost_and_does_not_gate_the_granted_ability() {
+        let mut terms = vec![];
+        change_control(&mut terms, ChangeControl::AvatarDiscardToControl { diagonal: true });
+        let mut costs = terms.iter().filter(|t| t.op == Op::Read(R::Hand, Present));
+        let cost = costs.next().unwrap();
+        assert_eq!(cost.layer, Some(Layer::Control));
+        assert_eq!(cost.read_at, Some(ReadAt::Current));
+        assert!(costs.next().is_none());
+    }
 
     #[test]
     fn type_grants_preserve_printed_types_and_evil_prevention_does_not_clear_keywords() {

@@ -133,7 +133,8 @@ fn modifier(t: &mut Vec<Term>, policy: SiteModifierSpec, income: bool, drawback:
                         write(Controller, R::Life, Add)
                             .branch(Branch::Alternative)
                             .when("lose the incoming damage amount"),
-                        read(Selected, R::Region, Observe).when("unit outside void"),
+                        current_input(Selected, R::Region, Observe, Layer::Replacement)
+                            .when("unit outside void"),
                         write(Selected, R::Damage, Add)
                             .branch(Branch::Success)
                             .when("incoming site damage amount"),
@@ -231,6 +232,9 @@ fn terrain(t: &mut Vec<Term>, policy: terrain_rule::TerrainRule) -> bool {
             transfer(Owner, R::Realm, R::Hand, 1).when("this aura returned on water entry"),
         ]),
         SummonSpiritWithChargeAndReturn => t.extend([
+            current_input(Source, R::Control, Observe, Layer::Restriction),
+            current_input(Location, R::Location, Present, Layer::Restriction).at(Scope::Here),
+            current_input(Selected, R::Type, Present, Layer::Restriction).when("Spirit"),
             continuous(write(Location, R::Site, Grant), Layer::Restriction)
                 .at(Scope::Here)
                 .when("controller's Spirit summon destination"),
@@ -244,7 +248,8 @@ fn terrain(t: &mut Vec<Term>, policy: terrain_rule::TerrainRule) -> bool {
             listen(Location, E::Damage)
                 .at(Scope::Here)
                 .when("affected site"),
-            read(Controller, R::Cemetery, Present).when("dead minion in controlled cemetery"),
+            current_input(Controller, R::Cemetery, Present, Layer::Replacement)
+                .when("dead minion in controlled cemetery"),
             choice(Controller).when("more than one eligible dead minion"),
             Term::new(Controller, Op::Transfer(R::Cemetery, R::Banished))
                 .n(1)
@@ -275,6 +280,7 @@ fn terrain(t: &mut Vec<Term>, policy: terrain_rule::TerrainRule) -> bool {
                 .at(Scope::Here)
                 .when("site selected on conjure"));
             t.extend(replace_site_with_rubble(Location, "destroyed physical site"));
+            t.push(current_input(Source, R::Location, Present, Layer::Restriction).at(Scope::Here));
             t.push(continuous(write(Location, R::Site, Prevent), Layer::Restriction)
                 .at(Scope::Here)
                 .when("site play"));
@@ -285,6 +291,8 @@ fn terrain(t: &mut Vec<Term>, policy: terrain_rule::TerrainRule) -> bool {
                 .at(Scope::Here)
                 .when("top site played to selected void square"),
             emit(Location, E::SitePlay).branch(Branch::Success),
+            current_input(Location, R::Site, Present, Layer::Ability).when("modifiable site"),
+            current_input(Location, R::Location, Observe, Layer::Ability).at(Scope::Here),
             continuous(write(Controller, R::Mana, Multiply).n(2), Layer::Ability)
                 .when("this site's mana contribution"),
             continuous(
@@ -314,10 +322,13 @@ fn terrain(t: &mut Vec<Term>, policy: terrain_rule::TerrainRule) -> bool {
             return true;
         }
         TapForMana(amount) => t.extend([
+            current_input(Each, R::Location, Present, Layer::Ability).at(Scope::Here),
             continuous(write(Each, R::Abilities, Grant), Layer::Ability)
                 .at(Scope::Here)
                 .when("minion tap ability"),
             read(Selected, R::Tapped, Absent)
+                .read_at(ReadAt::Current)
+                .local()
                 .at(Scope::Here)
                 .when("eligible minion"),
             write(Selected, R::Tapped, Set)

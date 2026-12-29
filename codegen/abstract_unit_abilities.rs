@@ -493,7 +493,7 @@ pub(super) fn activated(t: &mut Vec<Term>, spec: d::UnitActivatedSpec) -> bool {
             t.extend([
                 choice(Controller).when("cardinal direction"),
                 read(Controller, R::Cemetery, Observe).when("fire minions"),
-                read(Controller, R::Threshold, Observe)
+                read(Controller, R::PrintedThreshold, Observe).read_at(ReadAt::Current)
                     .when("printed fire thresholds of banished minions"),
                 transfer(Controller, R::Cemetery, R::Banished, 1)
                     .branch(Branch::PerItem)
@@ -690,7 +690,8 @@ pub(super) fn rules(t: &mut Vec<Term>, rule: crate::catalog::minion_rule::ops::M
     use crate::catalog::minion_rule::ops::MinionRule::*;
     match rule {
         GiantsBanishKills { power } => t.extend([
-            read(Ally, R::Type, Present).when("Giant"),
+            current_input(Ally, R::Type, Present, Layer::Replacement).when("Giant"),
+            current_input(Ally, R::Control, Observe, Layer::Replacement).when("same controller"),
             listen(Selected, E::Death).when("minion dies with an allied Giant credited"),
             write(Ally, R::Power, Add)
                 .n(power)

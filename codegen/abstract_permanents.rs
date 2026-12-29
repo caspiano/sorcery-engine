@@ -97,7 +97,7 @@ pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
             let (element, amount) = slots.relic_discount(clause.trim())?;
             sacrifice_artifact(t);
             t.extend([
-                write(Bearer, R::Threshold, Prevent)
+                write(Bearer, R::CastThreshold, Prevent)
                     .until(Lifetime::Turn)
                     .when(format!("next matching {element} spell bypasses threshold")),
                 write(Bearer, R::CastCost, Add)
@@ -576,6 +576,7 @@ fn entry_choice(t: &mut Vec<Term>, rule: EntryChoice) {
                 .when("chosen parts"),
             write(Source, R::Form, Set).when("install separate parts"),
             write(Source, R::Power, Set).when("sum of remaining parts' power"),
+            current_input(Source, R::Form, Present, Layer::Replacement).when("live stitched parts"),
             write(Source, R::Damage, Replace)
                 .layer(Layer::Replacement)
                 .when("damage distributed to individual parts"),

@@ -1,5 +1,7 @@
 //! Offline occurrence analysis. Only the compiler sees these indexes.
 use crate::{Card, catalog, domain::*, effects::ProgramEvidence};
+#[path = "cycles.rs"]
+mod cycles;
 mod query;
 pub(crate) use query::Query;
 use serde::{Deserialize, Serialize};
@@ -20,7 +22,6 @@ enum Route {
 use crate::domain::EffectSummary as Effects;
 
 fn summarize(a: &Ability, route: Route) -> Effects {
-    use Resource as R;
     let active = matches!(route, Route::Native | Route::Program);
     assert_eq!(
         active,
@@ -40,7 +41,6 @@ fn summarize(a: &Ability, route: Route) -> Effects {
         a.card,
         a.key
     );
-    let mut body = false;
     for t in &a.terms {
         assert!(
             t.mode != Mode::Unknown && t.duration != Lifetime::Unknown && t.op != Op::Unknown,
@@ -48,12 +48,8 @@ fn summarize(a: &Ability, route: Route) -> Effects {
             a.card,
             a.key
         );
-        if !matches!(t.op, Op::Listen(_))
-            && !(a.key.starts_with("Cast/")
-                && matches!(t.op, Op::Read(R::Threshold | R::Mana, Need::AtLeast)))
-        {
-            body = true
-        }
+        assert!(t.valid_boundary(), "invalid exact operation on {}#{}", a.card, a.key);
+        assert!(t.valid_input(), "invalid input scope or timing on {}#{}", a.card, a.key);
         if let Some(link) = &t.application {
             match (link, t.op) {
                 (Application::Begin, Op::Write(..)) => {}
@@ -62,7 +58,7 @@ fn summarize(a: &Ability, route: Route) -> Effects {
             }
         }
     }
-    assert!(body, "listener or payment only {}#{}", a.card, a.key);
+    assert!(a.has_effect_body(), "listener or payment only {}#{}", a.card, a.key);
     a.effect_summary()
 }
 
@@ -71,6 +67,8 @@ struct Occurrence {
     route: Route,
     effects: Effects,
     ability: Ability,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    paths: Vec<crate::paths::Path>,
 }
 
 #[derive(Default, Serialize)]
@@ -158,7 +156,9 @@ impl Report {
                 assert!(origin.ability.terms.iter().any(|t| t.op == Op::Hidden && t.role == viewer),
                     "unauthorized private read by {viewer:?} on {id}");
             }
+            let mut guards = std::collections::BTreeSet::new();
             for path in &flow.paths {
+                assert!(guards.insert(path.when), "duplicate guard {:?} on {id}", path.when);
                 let key = match path.outcome {
                     Outcome::Schedule(key) | Outcome::Continue(key) => key,
                     Outcome::Cancel | Outcome::Finish | Outcome::Unavailable => continue,
@@ -201,9 +201,14 @@ impl Report {
         }
     }
 
-    fn insert(&mut self, ability: Ability, route: Route) {
+    fn insert(&mut self, mut ability: Ability, route: Route) {
+        ability.terms.iter_mut().for_each(place_in_layer);
         let key = format!("{}#{}", ability.card, ability.key);
         let effects = summarize(&ability, route);
+        let paths = self.plans.get(&key)
+            .and_then(|plan| plan.flow.as_ref())
+            .map(|flow| flow.paths.iter().copied().map(crate::paths::Path::into_owned).collect())
+            .unwrap_or_default();
         for r in &effects.writes {
             self.writers.entry(*r).or_default().push(key.clone());
         }
@@ -223,6 +228,7 @@ impl Report {
                     Occurrence {
                         route,
                         effects,
+                        paths,
                         ability
                     }
                 )
@@ -392,6 +398,20 @@ fn catalogue_report() -> (Vec<Card>, Report) {
     (cards, report)
 }
 
+/// An ongoing change to a unit that names no layer belongs to the usual one for
+/// its value. Without a layer, the review of effect order would not see it.
+fn place_in_layer(term: &mut Term) {
+    let Op::Write(resource, change) = term.op else { return };
+    if term.layer.is_some() || !matches!(term.duration, Lifetime::Continuous | Lifetime::SourcePresent) { return; }
+    term.layer = match (resource, change) {
+        (Resource::Disabled, _) | (Resource::Abilities, Change::Clear | Change::Remove | Change::Prevent) => Some(Layer::Restriction),
+        (Resource::Type | Resource::Form | Resource::Abilities, _) => Some(Layer::Ability),
+        (Resource::Control, _) => Some(Layer::Control),
+        (Resource::Power, _) => Some(Layer::Power),
+        _ => None,
+    };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -413,6 +433,20 @@ mod tests {
             coverage: Coverage::Conservative,
             terms: vec![Term::new(Role::Selected, op)],
         }
+    }
+
+    #[test]
+    fn ongoing_changes_to_a_unit_always_have_a_layer() {
+        let terms = |duration| {
+            [Resource::Type, Resource::Disabled, Resource::Control, Resource::Power].map(|resource| {
+                let mut term = write(Role::Source, resource, Change::Set).until(duration);
+                place_in_layer(&mut term);
+                term.layer
+            })
+        };
+        assert_eq!(terms(Lifetime::Continuous),
+            [Some(Layer::Ability), Some(Layer::Restriction), Some(Layer::Control), Some(Layer::Power)]);
+        assert_eq!(terms(Lifetime::Instant), [None; 4]);
     }
 
     #[test]
@@ -533,6 +567,32 @@ mod tests {
     }
 
     #[test]
+    fn printed_cast_requirements_do_not_feed_granted_effects() {
+        let (_, report) = catalogue_report();
+        let mut checked = 0;
+        for (id, plan) in &report.plans {
+            if !matches!(plan.rule, catalog::rule::Rule::Cast) {
+                continue;
+            }
+            let a = &report.occurrences[id].ability;
+            let quote = |r| a.terms.iter().filter(move |t| {
+                t.op == Op::Read(r, Need::AtLeast) && t.local_read
+                    && t.read_at == Some(ReadAt::BeforePayment)
+            }).count();
+            assert_eq!(quote(Resource::Mana), usize::from(a.printed_cost.is_some()), "{id}");
+            assert_eq!(quote(Resource::Threshold), a.thresholds.iter().filter(|&&n| n != 0).count(), "{id}");
+            let requirements = a.terms.iter().filter(|t| {
+                t.op == Op::Read(Resource::CastThreshold, Need::Observe)
+                    && t.local_read && t.read_at == Some(ReadAt::BeforePayment)
+            }).count();
+            assert_eq!(requirements, usize::from(a.thresholds != [0; 4]), "{id}");
+            assert!(a.layer_dependencies().all(|d| !a.terms[d.input].local_read), "{id}");
+            checked += 1;
+        }
+        assert!(checked > 0);
+    }
+
+    #[test]
     fn catalogue_projects_actual_consumers_and_movement_dependencies() {
         let (cards, report) = catalogue_report();
         #[cfg(feature = "analysis")]
@@ -540,6 +600,15 @@ mod tests {
             let bytes = serde_json::to_vec(&report).unwrap();
             let api = sorcery_engine::analysis::Analysis::from_slice(&bytes).unwrap();
             assert_eq!(api.occurrences().len(), report.occurrences.len());
+            for (id, row) in api.occurrences() {
+                assert_eq!(serde_json::to_value(&row.paths).unwrap(),
+                    serde_json::to_value(&report.occurrences[id].paths).unwrap(), "{id}");
+            }
+            assert!(api.occurrences().values().any(|row| !row.paths.is_empty()));
+            assert_eq!(
+                serde_json::to_value(api.layer_cycles()).unwrap(),
+                serde_json::to_value(report.layer_cycles()).unwrap()
+            );
             let card = cards.iter().find(|c| c.name == "Riptide").unwrap();
             assert_eq!(
                 serde_json::to_value(api.impact("Riptide")).unwrap(),

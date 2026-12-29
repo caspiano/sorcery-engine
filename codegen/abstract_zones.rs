@@ -185,7 +185,7 @@ pub(super) fn apply(t: &mut Vec<Term>, key: &str, plan: Z) {
                 read(Opponent, R::Hand, Observe),
                 Term::new(Opponent, Op::Reveal),
                 choice(Opponent),
-                transfer(Opponent, R::Hand, R::Banished, 1).when("nonempty hand"),
+                committed_transfer(Opponent, R::Hand, R::Banished).when("nonempty hand"),
             ]),
             "Cast/1" if caster_chooses_if_evil => t.extend([
                 read(Enemy, R::Type, Observe).when("Evil card or ally"),
@@ -232,9 +232,9 @@ pub(super) fn apply(t: &mut Vec<Term>, key: &str, plan: Z) {
             }
             _ => panic!("unexpected site destruction clause {key}"),
         },
-        Z::ThenDraw(action) => match action.step(key) {
-            Step::PullAdjacent(pull) => policies::adjacent(t, pull.0, None),
-            Step::RecycleUniques => {
+        Z::Sequence { first, then } => match first.step(then, key) {
+            Step::Zone(zone_plan::ops::ZoneAction::PullAdjacent(pull), _) => policies::pull(t, pull),
+            Step::Zone(zone_plan::ops::ZoneAction::RecycleUniques, _) => {
                 t.extend([
                     choice(Controller).branch(Branch::PerItem),
                     read(Selected, R::Type, Observe).when("Unique"),
@@ -339,9 +339,11 @@ pub(super) fn apply(t: &mut Vec<Term>, key: &str, plan: Z) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zone_plan::ops::ZoneAction;
-    use crate::dsl::movement::{target, Subject::AbovegroundUnit};
-    const PULL: ZoneAction = ZoneAction::Pull(target(crate::declarations::Target::WaterSite).pull_adjacent(AbovegroundUnit));
+    use zone_plan::ops::{AdjacentPull, PullSite, PullSubject, ZoneAction, ZoneContinuation};
+    const PULL: ZoneAction = ZoneAction::PullAdjacent(AdjacentPull {
+        destination: PullSite::Water,
+        subject: PullSubject::AbovegroundUnit,
+    });
 
     fn terms(plan: Z, ordinal: u8) -> Vec<Term> {
         let mut t = vec![];
@@ -350,9 +352,18 @@ mod tests {
     }
 
     #[test]
+    fn a_standalone_pull_has_one_occurrence_and_no_draw() {
+        let plan = Z::Sequence { first: PULL, then: None };
+        assert_eq!(plan.keys(), &["Cast/0"]);
+        let first = terms(plan, 0);
+        assert!(first.iter().any(|t| t.op == Op::ForceStep));
+        assert!(!first.iter().any(|t| t.op == Op::Emit(E::Draw)));
+    }
+
+    #[test]
     fn draw_continuation_is_private_only_after_the_first_action() {
         for action in [PULL, ZoneAction::RecycleUniques] {
-            let plan = Z::ThenDraw(action);
+            let plan = Z::Sequence { first: action, then: Some(ZoneContinuation::Draw) };
             let first = terms(plan, 0);
             let draw = terms(plan, 1);
             assert!(first.iter().any(|x| x.op == Op::ForceStep) == (action == PULL));
@@ -388,9 +399,9 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "unexpected draw sequence clause Cast/2")]
+    #[should_panic(expected = "unexpected zone sequence clause Cast/2")]
     fn unbound_draw_clause_fails_closed() {
-        terms(Z::ThenDraw(PULL), 2);
+        terms(Z::Sequence { first: PULL, then: Some(ZoneContinuation::Draw) }, 2);
     }
 
     #[test]

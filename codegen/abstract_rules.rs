@@ -94,6 +94,7 @@ pub(super) fn record(
     instruction: &super::rule::Instruction<'_>,
 ) -> &'static str {
     let mut path = "inactive";
+    let printed = characteristics(c);
     let &super::rule::Instruction { row, key, binding, source, prevention, rule, .. } = instruction;
     let mut terms = vec![];
     let coverage = if row.route == "Inert" {
@@ -133,17 +134,21 @@ pub(super) fn record(
                 terms.insert(
                     0,
                     read(Controller, R::Mana, AtLeast)
-                        .n(mana)
+                        .read_at(ReadAt::BeforePayment).local().n(mana)
                         .when("standard payment before modifiers"),
                 )
             }
-            for k in super::ELEMENTS {
-                if let Some(n) = c.thresholds[k].as_u64().filter(|n| *n > 0) {
-                    terms.insert(
-                        0,
-                        read(Controller, R::Threshold, AtLeast).n(n as i32).when(k),
-                    );
+            if printed.thresholds != [0; 4] {
+                for (element, n) in super::ELEMENTS.into_iter().zip(printed.thresholds) {
+                    if n > 0 {
+                        terms.insert(
+                            0,
+                            read(Controller, R::Threshold, AtLeast)
+                                .read_at(ReadAt::BeforePayment).local().n(i32::from(n)).when(element),
+                        );
+                    }
                 }
+                terms.insert(0, cast_requirement());
             }
         }
         rule.listeners(&mut terms);
@@ -170,10 +175,20 @@ pub(super) fn record(
         tests: row.scenarios.into(),
         coverage,
         terms,
-        ..characteristics(c)
+        ..printed
     });
     path
 }
+
+// A waiver changes this cast's requirement. It cannot change player supply.
+fn cast_requirement() -> Term {
+    read(Controller, R::CastThreshold, Observe).read_at(ReadAt::BeforePayment).local()
+}
+
+fn current_input(role: Role, resource: Resource, need: Need, layer: Layer) -> Term {
+    read(role, resource, need).read_at(ReadAt::Current).layer(layer)
+}
+
 fn successful_ally_entry_here() -> [Term; 2] {
     [E::Summoned, E::Genesis].map(|event| emit(Ally, event).at(Scope::Here).branch(Branch::Success))
 }
@@ -508,6 +523,14 @@ fn group_strike(t: &mut Vec<Term>, recipient: Role, scope: Scope) {
     }));
 }
 
+// A validated selection moves one actual card before any follow-up.
+// Draws, replacements and transfers through escrow do not have this guarantee.
+fn committed_transfer(role: Role, from: R, to: R) -> Term {
+    let mut term = transfer(role, from, to, 1).branch(Branch::Success);
+    term.exact_at = Some(ExactAt::ChoiceCommit);
+    term
+}
+
 fn sequence(t: &mut Vec<Term>, ops: &[SequenceOp]) -> bool {
     use crate::declarations::sequences::ops::{Audience, Damage, HandFilter, Relation, Side, Ward};
     use SequenceOp::*;
@@ -681,8 +704,16 @@ fn sequence(t: &mut Vec<Term>, ops: &[SequenceOp]) -> bool {
                 read(subjects(a), R::Location, Present).at(Scope::AtDestination),
             ]),
             FreezeObjects(a) => {
-                t.push(choice(Controller).branch(Branch::PerItem));
-                t.extend(forced_step(subjects(a)).map(|x| x.branch(Branch::PerItem)))
+                // The participant list is fixed, but each step uses the live board.
+                let role = subjects(a);
+                t.extend([
+                    read(role, R::Location, Present).at(Scope::AtDestination)
+                        .read_at(ReadAt::ResolutionStart),
+                    read(role, R::Location, Observe).at(Scope::Adjacent)
+                        .read_at(ReadAt::EachStep).branch(Branch::PerItem),
+                    choice(Controller).branch(Branch::PerItem),
+                ]);
+                t.extend(forced_step(role).map(|x| x.branch(Branch::PerItem)))
             }
             ChooseOrigin(offset) => {
                 t.extend([
@@ -774,10 +805,8 @@ fn sequence(t: &mut Vec<Term>, ops: &[SequenceOp]) -> bool {
                 read(Controller, R::Collection, Present).when("equal rarity artifact"),
                 Term::new(Controller, Op::Reveal).when("exchanged cards"),
                 choice(Controller),
-                transfer(Controller, R::Hand, R::Collection, 1).branch(Branch::Success),
-                transfer(Controller, R::Collection, R::Hand, 1)
-                    .when("equal rarity")
-                    .branch(Branch::Success),
+                committed_transfer(Controller, R::Hand, R::Collection),
+                committed_transfer(Controller, R::Collection, R::Hand).when("equal rarity"),
             ]),
             OfferAdjacent(order) => {
                 for side in order {
@@ -926,31 +955,50 @@ fn interpret(
                 Area::OuterRowSites => Scope::OuterRows,
             };
             let role = if selector.allied { Ally } else { Each };
-            t.extend([
-                read(Source, R::Abilities, Present),
-                read(role, R::Location, Observe).at(at),
-            ]);
+            let layer = match *g {
+                Modifier::Control(..) => Layer::Control,
+                Modifier::Power(..) => Layer::Power,
+            };
+            t.push(read(Source, R::Abilities, Present).read_at(ReadAt::Current));
+            if at != Scope::Realm {
+                t.push(current_input(role, R::Location, Observe, layer).at(at));
+            }
+            // Selector::matches compares both controllers before conditional
+            // control. Eligibility by power is evaluated at each source's turn.
             if selector.allied {
-                t.push(read(role, R::Control, Present).when("ally"))
+                for subject in [Source, role] {
+                    t.push(read(subject, R::Control, Present)
+                        .read_at(ReadAt::BeforeConditionalControl).layer(layer).when("ally"));
+                }
             }
             if let Modifier::Control(_, Some(n)) = *g {
-                t.push(read(role, R::Power, AtMost).n(n))
+                t.push(read(role, R::Power, AtMost).n(n)
+                    .read_at(ReadAt::DuringConditionalControl).layer(layer));
             }
             if let Some(filter) = selector.subtype {
-                t.push(read(role, R::Type, Present).when(super::selectors::predicate(filter)))
+                t.push(current_input(role, R::Type, Present, layer)
+                    .when(super::selectors::predicate(filter)))
             }
-            let term = match *g {
-                Modifier::Control(..) => write(role, R::Control, Replace).layer(Layer::Control),
-                Modifier::Power(_, n) => write(role, R::Power, Add).n(n).layer(Layer::Power),
+            let mut term = match *g {
+                Modifier::Control(..) => write(role, R::Control, Replace),
+                Modifier::Power(_, n) => write(role, R::Power, Add).n(n),
             };
+            if matches!(*g, Modifier::Power(..)) {
+                term.exact_at = Some(ExactAt::PowerContribution);
+            }
             t.push(
-                term.at(at)
+                term.layer(layer).at(at)
                     .until(Lifetime::SourcePresent)
                     .when(format!("exclude_self={}", selector.other)),
             );
             if binding == "minion_grants+allies_wrap_vertical" {
+                for subject in [Source, Ally] {
+                    t.push(read(subject, R::Control, Present)
+                        .read_at(ReadAt::Current).layer(Layer::Ability).when("vertical movement"));
+                }
                 t.push(
                     write(Ally, R::SelfMovement, Grant)
+                        .layer(Layer::Ability)
                         .at(Scope::Realm)
                         .until(Lifetime::SourcePresent)
                         .when("allies can wrap north and south edges while source enabled"),
@@ -1165,6 +1213,20 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
                     .at(at)
                     .when(format!("{:?}", r.protected)),
             );
+            use crate::declarations::Protected;
+            let replacement = Layer::Replacement;
+            t.push(current_input(Source, R::Control, Observe, replacement).when("redirect chooser"));
+            match r.protected {
+                Protected::Ally | Protected::Avatar => t.push(
+                    current_input(Selected, R::Control, Observe, replacement).when("same controller"),
+                ),
+                Protected::AvatarOrRoyalty => t.push(
+                    current_input(Selected, R::Type, Observe, replacement).when("Avatar or royalty"),
+                ),
+            }
+            if !matches!(r.reach, Range::Anywhere) {
+                t.push(current_input(Selected, R::Location, Present, replacement).at(at));
+            }
             if r.optional {
                 t.push(choice(Controller).branch(Branch::Optional))
             }
@@ -1542,7 +1604,7 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
                 }
                 t.extend([
                     write(Controller, R::CastCost, Set).n(0).when("random copy"),
-                    write(Controller, R::Threshold, Prevent)
+                    write(Controller, R::CastThreshold, Prevent)
                         .when("ignore requirements for random copy"),
                     choice(Controller).when("legal targets of copy"),
                 ]);
@@ -1617,6 +1679,29 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
 mod tests {
     use super::*;
     #[test]
+    fn redirect_eligibility_follows_reach_and_recipient_without_reading_accumulated_damage() {
+        use crate::declarations::{Protected, Reach, REDIRECTIONS};
+        for &(kind, text, rule) in REDIRECTIONS {
+            let card: Card = serde_json::from_value(serde_json::json!({
+                "name": "Renamed", "type": kind, "text": text, "keywords": {}, "script": {}
+            })).unwrap();
+            let mut terms = vec![];
+            let slots = crate::catalog::instructions(&card);
+            assert!(specialist(&mut terms, &card, "Static/0", "printed_redirection", None, &slots));
+            let reads = |resource| terms.iter().any(|t| t.role == Selected
+                && matches!(t.op, Op::Read(r, _) if r == resource)
+                && t.layer == Some(Layer::Replacement)
+                && t.read_at == Some(ReadAt::Current));
+            let royalty = matches!(rule.protected, Protected::AvatarOrRoyalty);
+            assert_eq!(reads(R::Type), royalty);
+            assert_eq!(reads(R::Control), !royalty);
+            assert_eq!(reads(R::Location), !matches!(rule.reach, Reach::Anywhere));
+            assert!(!terms.iter().any(|t| matches!(t.op, Op::Read(R::Damage, _))));
+            assert!(terms.iter().any(|t| t.op == Op::Write(R::Damage, Add) && t.layer.is_none()));
+        }
+    }
+
+    #[test]
     fn group_strikes_follow_scope_audience_and_successful_movement() {
         use crate::declarations::sequences::ops::{Actors, Audience, Strikes::*};
         use SequenceOp::{ChooseWalker, FinishPath, OfferStep, RecordArrival, StartPath, StrikeHere, TakeStep};
@@ -1665,6 +1750,29 @@ mod tests {
                 assert!(hits.next().is_none(), "duplicate {op:?}");
             }
             assert_eq!(t.iter().filter(|term| term.op == Op::Transfer(R::Escrow, R::Banished)).count(), 1);
+        }
+    }
+
+    #[test]
+    fn batch_membership_and_step_legality_have_distinct_read_times() {
+        use crate::declarations::sequences::ops::Audience;
+        use SequenceOp::*;
+        for (audience, role) in [
+            (Audience::Allies, Role::Ally),
+            (Audience::Enemies, Enemy),
+            (Audience::Everyone, Each),
+        ] {
+            let mut terms = Vec::new();
+            sequence(&mut terms, &[FreezeObjects(audience), ChoosePush, PushOne]);
+            let timed: Vec<_> = terms.iter().filter_map(|term| {
+                Some((term.read_at?, term.op, term.role, term.scope, term.branch))
+            }).collect();
+            assert_eq!(timed, [
+                (ReadAt::ResolutionStart, Op::Read(R::Location, Present), role,
+                    Scope::AtDestination, Branch::Always),
+                (ReadAt::EachStep, Op::Read(R::Location, Observe), role,
+                    Scope::Adjacent, Branch::PerItem),
+            ]);
         }
     }
 
@@ -1951,7 +2059,7 @@ fn project_look(t: &mut Vec<Term>, n: u8, key: &str) -> bool {
         Some(Step::TakeAndBottom(n)) => {
             t.extend([
                 choice(Controller).branch(Branch::Success),
-                transfer(Controller, R::Spellbook, R::Hand, 1).branch(Branch::Success),
+                committed_transfer(Controller, R::Spellbook, R::Hand),
             ]);
             if n > 1 {
                 t.push(write(Controller, R::DeckOrder, Reorder)

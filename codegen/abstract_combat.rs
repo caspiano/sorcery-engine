@@ -597,7 +597,7 @@ pub(super) fn defence(t: &mut Vec<Term>, policy: Policy) -> &'static str {
             recipient = Bearer;
             helmet = true;
             t.extend([
-                read(Bearer, R::Equipment, Present),
+                current_input(Bearer, R::Equipment, Present, Layer::Replacement),
                 listener_of(Secondary, E::Strike).when("strike against bearer"),
             ]);
         }
@@ -623,6 +623,8 @@ pub(super) fn defence(t: &mut Vec<Term>, policy: Policy) -> &'static str {
         Policy::FireToTurnPower(amount) => {
             t.extend([
                 Term::new(Source, Op::Listen(E::Damage)).when("fire damage attempt"),
+                read(Secondary, R::Elements, Observe).layer(Layer::Replacement)
+                    .when("fire damage from ability element or printed card"),
                 write(Source, R::Damage, Prevent)
                     .layer(Layer::Replacement)
                     .when("fire damage"),
@@ -688,8 +690,9 @@ pub(super) fn defence(t: &mut Vec<Term>, policy: Policy) -> &'static str {
     }
     if helmet {
         t.extend([
-            read(Source, R::Owner, Observe),
-            read(Source, R::Cargo, Present).when("specific helmet carried by strike recipient"),
+            read(Source, R::Owner, Observe).read_at(ReadAt::Current).local(),
+            current_input(Source, R::Cargo, Present, Layer::Replacement)
+                .when("specific helmet carried by strike recipient"),
         ]);
         t.extend(
             [

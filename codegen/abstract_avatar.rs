@@ -137,7 +137,7 @@ fn avatar_action(t: &mut Vec<Term>, rule: AvatarAction) {
             t.push(choice(Controller).at(reach(diagonal)));
             random(t);
             t.extend([
-                read(Controller, R::Threshold, Observe)
+                read(Controller, R::PrintedThreshold, Observe).read_at(ReadAt::OnCast)
                     .when("sum of printed Air thresholds on spells cast this turn"),
                 read(Selected, R::Location, Present)
                     .at(Scope::AtDestination)
@@ -626,7 +626,7 @@ fn plunder(t: &mut Vec<Term>, key: &str, rule: PlunderRule) {
                 .range(0, Some(spells as i32))
                 .until(Lifetime::Turn)
                 .when("permission to cast each discarded occurrence once this turn"),
-            write(Controller, R::Threshold, Prevent)
+            write(Controller, R::CastThreshold, Prevent)
                 .until(Lifetime::Turn)
                 .when("ignore threshold only for those casts"),
             emit(Selected, E::Cast)
@@ -699,7 +699,7 @@ fn resurrection(t: &mut Vec<Term>, rule: Resurrection) {
         Resurrection::MayReturnHereOnSitePlay { element } => {
             t.extend([
                 listen(Controller, E::SitePlay),
-                read(Location, R::Threshold, Observe)
+                read(Location, R::Elements, Observe)
                     .when(format!("played site matches element mask {element:#06b}")),
                 read(Controller, R::Cemetery, Present).when("source card"),
                 choice(Controller)

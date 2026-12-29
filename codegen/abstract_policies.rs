@@ -5,46 +5,35 @@ use crate::declarations::{
     self as d, MinionEntryRuleSpec as EntryRule, MinionTriggerRuleSpec as Trigger,
 };
 
-use crate::dsl::movement::{Adjacent, Destination, Subject as Mover};
+use zone_plan::ops::{AdjacentPull, PullSite, PullSubject};
 
-// This report preserves the native movement encoding. Site lures currently
-// use the grouped push path. See the movement cases in the hardcode audit.
-pub(super) fn adjacent(t: &mut Vec<Term>, selection: Adjacent, payment: Option<Term>) {
-    let destination = match selection.destination {
-        Destination::Target(d::Target::WaterSite) => {
-            t.push(read(Location, R::Water, Present));
-            Scope::AtDestination
-        }
-        Destination::Here => Scope::Here,
-        Destination::Target(other) => panic!("unsupported pull target {other:?}"),
-    };
-    step(t, selection.subject, Scope::Adjacent, destination, payment);
+pub(super) fn pull(t: &mut Vec<Term>, pull: AdjacentPull) {
+    if pull.destination == PullSite::Land {
+        t.push(read(Location, R::Site, Present).when("land"));
+    } else {
+        t.push(read(Location, R::Water, Present));
+    }
+    t.extend([
+        choice(Controller),
+        read(Selected, R::Region, Present).at(Scope::Adjacent).when("surface"),
+    ]);
+    if pull.subject == PullSubject::SurfaceMinion {
+        t.push(read(Selected, R::Type, Present).when("minion"));
+    }
+    t.extend(forced_step(Selected).map(|term| term.at(Scope::AtDestination)));
 }
 
-fn step(
-    t: &mut Vec<Term>,
-    subject: Mover,
-    origin: Scope,
-    destination: Scope,
-    payment: Option<Term>,
-) {
-    match subject {
-        Mover::AbovegroundUnit => t.extend([
-            choice(Controller),
-            read(Selected, R::Region, Present).at(origin).when("surface"),
-        ]),
-        Mover::Minion => t.extend([
-            read(Selected, R::Type, Present).when("minion affected by sites"),
-            read(Selected, R::Location, Observe).at(origin),
-            choice(Controller),
-        ]),
-    }
-    t.extend(payment);
+// Site lures use the grouped push path in the current engine.
+fn site_step(t: &mut Vec<Term>, origin: Scope, destination: Scope, payment: Term) {
+    t.extend([
+        read(Selected, R::Type, Present).when("minion affected by sites"),
+        read(Selected, R::Location, Observe).at(origin),
+        choice(Controller),
+        payment,
+    ]);
     t.extend(forced_step(Selected).map(|term| term.at(destination)));
 }
 
-// Exhaustive matches keep new policies from silently falling through. Deferred
-// variants remain unknown until their effects can be represented.
 pub(super) fn spatial(t: &mut Vec<Term>, slots: &Slots, clause: &str, binding: &str) -> bool {
     match binding {
         "water_flood_rule" => {
@@ -59,11 +48,11 @@ pub(super) fn spatial(t: &mut Vec<Term>, slots: &Slots, clause: &str, binding: &
             match rule {
                 ForceStep(movement) => {
                     t.push(read(Source, R::Activation, Absent).when("own turn, unused"));
-                    let payment = Some(write(Source, R::Activation, Set).until(Lifetime::Turn));
+                    let payment = write(Source, R::Activation, Set).until(Lifetime::Turn);
                     match movement {
-                        d::SiteStep::Lure(op) => adjacent(t, op.selection(), payment),
+                        d::SiteStep::Lure(_) => site_step(t, Scope::Adjacent, Scope::Here, payment),
                         d::SiteStep::OnConnectedRivers =>
-                            step(t, Mover::Minion, Scope::ConnectedRivers, Scope::Adjacent, payment),
+                            site_step(t, Scope::ConnectedRivers, Scope::Adjacent, payment),
                     }
                 }
                 ActivateFlyMinionNearby

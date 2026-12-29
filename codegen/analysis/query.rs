@@ -6,6 +6,9 @@ use std::path::Path;
 
 pub(crate) enum Query {
     All,
+    LayerCycles,
+    LayerRules,
+    BoardRules,
     Explain(String),
     Bindings,
     Inventory,
@@ -29,6 +32,15 @@ impl Query {
                 serde_json::to_writer_pretty(out, &report.explain_bound(&cards[i], &slots[i], key))
             }
             Self::All => serde_json::to_writer(out, report),
+            Self::LayerCycles => serde_json::to_writer_pretty(out, &report.layer_cycles()),
+            Self::LayerRules => {
+                print!("{}", report.layer_rules());
+                return Ok(());
+            }
+            Self::BoardRules => {
+                print!("{}", report.board_rules(cards, slots));
+                return Ok(());
+            }
             Self::Impact(name) => {
                 let (i, key) = report.select(cards, &name)?;
                 serde_json::to_writer_pretty(out, &report.impact(&cards[i], key))
@@ -49,6 +61,70 @@ fn join<'a, T: Ord + Copy>(
 }
 
 impl Report {
+    pub(super) fn layer_cycles(&self) -> Vec<super::cycles::LayerCycle<&str>> {
+        super::cycles::layer_cycles(self.occurrences.iter().map(|(id, row)| (id.as_str(), &row.ability)))
+    }
+
+    /// One tab-separated row per layered write, for the Lean ordering check.
+    /// The row copies the typed terms and draws no conclusion about order.
+    pub(super) fn layer_rules(&self) -> String {
+        use crate::domain::{Need, Op};
+        use std::fmt::Write;
+        let mut out = String::new();
+        for (id, row) in &self.occurrences {
+            let a = &row.ability;
+            for (output, term) in a.terms.iter().enumerate() {
+                let Some(layer) = term.layer else { continue };
+                let (change, resource) = match term.op {
+                    Op::Write(r, change) => (format!("{change:?}"), format!("{r:?}")),
+                    Op::Transfer(from, to) => ("Transfer".into(), format!("{from:?}>{to:?}")),
+                    _ => continue,
+                };
+                let inputs: Vec<_> = a.inputs_for(output)
+                    .filter(|&(i, _)| i != output)
+                    .map(|(i, r)| {
+                        let t = &a.terms[i];
+                        let need = if let Op::Read(_, need) = t.op { need } else { Need::Absent };
+                        let at = t.read_at.map_or("-".into(), |at| format!("{at:?}"));
+                        format!("{:?}:{r:?}:{need:?}:{at}", t.role)
+                    })
+                    .collect();
+                writeln!(out, "{id}\t{}\t{layer:?}\t{:?}\t{:?}\t{change}\t{resource}\t{}",
+                    a.kind, term.duration, term.role, inputs.join(",")).unwrap();
+            }
+        }
+        out
+    }
+
+    /// One tab-separated row per unit whose ongoing effects on types, abilities,
+    /// control and power are all typed rules, for the Lean board model. A unit
+    /// with any other effect on those is left out.
+    pub(super) fn board_rules(&self, cards: &[Card], slots: &[catalog::Slots]) -> String {
+        use crate::domain::{Layer, Lifetime, Op, Resource};
+        use std::fmt::Write;
+        let shapes_a_board = |term: &crate::domain::Term| {
+            matches!(term.duration, Lifetime::Continuous | Lifetime::SourcePresent)
+                && term.layer.is_some_and(|layer| layer != Layer::Replacement)
+                && matches!(term.op, Op::Write(Resource::Type | Resource::Form | Resource::Location | Resource::Abilities
+                    | Resource::Disabled | Resource::Control | Resource::Power, _))
+        };
+        let mut out = String::new();
+        for (card, slot) in cards.iter().zip(slots).filter(|(card, _)| matches!(card.kind.as_str(), "Minion" | "Avatar")) {
+            let prefix = format!("{}#", card.name);
+            let effects = self.occurrences.range(prefix.clone()..)
+                .take_while(|(id, _)| id.starts_with(&prefix))
+                .flat_map(|(_, row)| &row.ability.terms)
+                .filter(|term| shapes_a_board(term))
+                .count();
+            let rules = catalog::board_rules(card, slot);
+            if effects != rules.len() { continue; }
+            let own_types = if crate::declarations::no_printed_tribes(card) { "ability" } else { "printed" };
+            writeln!(out, "{}\t{}\t{}\t{}\t{own_types}\t{}\t{}", card.name, card.kind,
+                card.attack.unwrap_or(0), card.defence.unwrap_or(1), card.subtypes.join("+"), rules.join(" ")).unwrap();
+        }
+        out
+    }
+
     // Audit the typed exceptions independently of the ordinary analysis
     // summary. They must retain a real consumer and evidence for each key.
     pub(super) fn audit_custom(&self) -> Value {
@@ -321,6 +397,7 @@ impl Report {
             previous.tests.clone_from(&after.ability.tests);
             if previous != after.ability
                 || before.effects != after.effects
+                || before.paths != after.paths
                 || before.route != after.route
             {
                 changed.insert(key, json!({"before":before,"after":after}));
@@ -335,6 +412,32 @@ mod tests {
     use super::*;
     use crate::domain::*;
     #[test]
+    fn layer_rules_export_each_layered_write_with_its_own_inputs() {
+        let mut a = super::super::tests::ability(Op::Read(Resource::Power, Need::AtMost));
+        a.kind = "Minion".into();
+        a.terms[0] = read(Role::Each, Resource::Power, Need::AtMost)
+            .read_at(ReadAt::DuringConditionalControl)
+            .layer(Layer::Control);
+        a.terms.extend([
+            read(Role::Source, Resource::Hand, Need::Present).local(),
+            write(Role::Each, Resource::Control, Change::Replace)
+                .until(Lifetime::SourcePresent)
+                .layer(Layer::Control),
+            write(Role::Each, Resource::Power, Change::Add)
+                .until(Lifetime::SourcePresent)
+                .layer(Layer::Power),
+            write(Role::Source, Resource::Tapped, Change::Set),
+            transfer(Role::Source, Resource::Realm, Resource::Banished, 1).layer(Layer::Replacement),
+        ]);
+        let mut report = Report::default();
+        report.insert(a, super::super::Route::Native);
+        assert_eq!(report.layer_rules(), "\
+Synthetic#Cast/0\tMinion\tControl\tSourcePresent\tEach\tReplace\tControl\tEach:Power:AtMost:DuringConditionalControl\n\
+Synthetic#Cast/0\tMinion\tPower\tSourcePresent\tEach\tAdd\tPower\t\n\
+Synthetic#Cast/0\tMinion\tReplacement\tInstant\tSource\tTransfer\tRealm>Banished\t\n");
+    }
+
+    #[test]
     fn diff_keeps_operand_changes_and_ignores_evidence_moves() {
         let mut report = Report::default();
         let mut a = super::super::tests::ability(Op::Write(Resource::Power, Change::Add));
@@ -348,6 +451,12 @@ mod tests {
         next.insert(a, super::super::Route::Native);
         assert_eq!(next.changes(&report.occurrences)["changed"], json!({}));
         let key = "Synthetic#Cast/0";
+        next.occurrences.get_mut(key).unwrap().paths.push(crate::paths::Path {
+            when: crate::paths::Condition::InvalidTarget,
+            outcome: crate::paths::Outcome::Cancel,
+        });
+        assert!(next.changes(&report.occurrences)["changed"][key].is_object());
+        next.occurrences.get_mut(key).unwrap().paths.clear();
         next.occurrences.get_mut(key).unwrap().ability.terms[0].quantity = Some(Bounds {
             min: 2,
             max: Some(2),

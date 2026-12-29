@@ -157,7 +157,7 @@ pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
                 ]);
                 if waive_threshold {
                     t.push(
-                        continuous(write(Any, R::Threshold, Prevent), Layer::Restriction)
+                        continuous(write(Any, R::CastThreshold, Prevent), Layer::Restriction)
                             .at(Scope::Here)
                             .when("waives Dragon's threshold requirement"),
                     );

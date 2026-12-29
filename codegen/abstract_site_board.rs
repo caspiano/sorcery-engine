@@ -218,7 +218,10 @@ fn site_static(t: &mut Vec<Term>, policy: crate::dsl::printed::SiteStaticRule) {
             } else {
                 ["air", "water"]
             };
-            t.extend(pair.map(|element| read(Controller, R::Threshold, Observe).when(element)));
+            t.extend(pair.map(|element| {
+                read(Controller, R::Threshold, Observe)
+                    .read_at(ReadAt::BeforeEqualization).layer(Layer::Ability).when(element)
+            }));
             t.extend(pair.map(|element| {
                 continuous(write(Controller, R::Threshold, Replace), Layer::Ability)
                     .when(element)
@@ -251,7 +254,7 @@ fn site_static(t: &mut Vec<Term>, policy: crate::dsl::printed::SiteStaticRule) {
             let term = if policy == CastMinionDiscountOne {
                 write(Any, R::CastCost, Add).n(-1)
             } else {
-                write(Any, R::Threshold, Prevent).when("threshold requirement")
+                write(Any, R::CastThreshold, Prevent).when("threshold requirement")
             };
             t.push(
                 continuous(term, Layer::Restriction)

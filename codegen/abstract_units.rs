@@ -551,11 +551,15 @@ fn mortality(t: &mut Vec<Term>, spec: core::ops::Mortality) -> bool {
             let eligible = "other allied minion would die without being sacrificed; source enabled";
             t.extend([
                 listen(Ally, E::Replacement).at(scope).when(eligible),
+                current_input(Ally, R::Control, Observe, Layer::Replacement).when("same controller"),
+                current_input(Ally, R::Location, Present, Layer::Replacement).at(scope),
                 write(Ally, R::Existence, Prevent)
                     .at(scope)
                     .layer(Layer::Replacement)
                     .when("prevent death through extraction"),
                 read(Ally, R::Owner, Observe)
+                    .read_at(ReadAt::Current)
+                    .local()
                     .at(scope)
                     .when("recipient of returned minion card"),
                 transfer(Ally, R::Realm, R::Hand, 1)
