@@ -1,0 +1,59 @@
+@font-face {
+  font-family: Cinzel;
+  src: url("/fonts/cinzel.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: Enriqueta;
+  src: url("/fonts/enriqueta-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: Enriqueta;
+  src: url("/fonts/enriqueta-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Fantaisie Artistique";
+  src: url("/fonts/fantaisie-artistique.ttf") format("truetype");
+  font-display: swap;
+}
+:root {
+  --display: "Fantaisie Artistique", var(--title);
+  --card: Cambria, var(--body);
+  --title: Cinzel, Georgia, serif;
+  --body: Enriqueta, Georgia, serif;
+  color-scheme: dark;
+  --paper: #efe9d9;
+  --muted: #a2afa9;
+  --gold: #e2be7e;
+  --line: #303b38;
+  --panel: #151e1c;
+}
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  min-height: 100svh;
+  background: radial-gradient(ellipse at top, #192522, #0c1110 78%);
+  color: var(--paper);
+  font: 13px/1.4 var(--body);
+  font-variant-numeric: tabular-nums;
+}
+main {
+  --top: clamp(12px, 6vh - 28px, 34px);
+  width: min(1800px, 100% - clamp(32px, 5vw, 96px));
+  margin: auto;
+  padding: var(--top) 0 20px;
+}
+header { padding-bottom: 12px; border-bottom: 1px solid #e2be7e42 }
+h1 { font: 400 32px/1 var(--display); letter-spacing: .025em; color: var(--gold) }
+[data-seat="0"] { --team: #8ec7fa }
+[data-seat="1"] { --team: #f2997e }
+@media(max-width:610px) {
+  main { width: calc(100% - 20px); padding-top: 12px }
+  h1 { font-size: 27px }
+  header { padding-bottom: 9px }
+}

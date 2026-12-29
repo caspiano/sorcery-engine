@@ -105,6 +105,9 @@ cargo run --locked --example stale_decision
 after both seats keep. [Stale decision](examples/stale_decision.rs) shows a
 server that rejects a stale reply and accepts the refreshed choice.
 
+The [game example](examples/game/) uses Bun and the WASM bindings to run
+matches in the browser, replay decisions and compare deck revisions.
+
 ## Use the engine in your Rust project
 
 Run this command to add the crate:

@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Deck lab · Sorcery</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+  h1,h2,h3,p { margin:0 }
+  h2 { font:600 18px var(--title) }
+  h3, .label { font:700 11px var(--title); letter-spacing:.05em }
+  header,.row,.tools,.changes,.actions {display:flex; align-items:center; gap:12px}
+  .row,header,.actions {justify-content:space-between}
+  header .label {border-left:1px solid #786749;padding-left:14px}
+  a {color:var(--gold); text-decoration:none}
+  a:hover {text-decoration:underline}
+  button,select {font:inherit; border-radius:5px; border:1px solid #465551; background:var(--panel); color:var(--paper); padding:7px 12px; cursor:pointer;max-width:100%}
+  button:hover,select:hover { border-color:var(--gold) }
+  button:disabled {opacity:.5;cursor:default}
+  .primary {background:var(--gold);color:#13201c;font-weight:bold;border-color:var(--gold)}
+  .tools {flex-wrap:wrap;margin:14px 0 10px}
+  .tools select {max-width:100%}
+  .tools button {margin-left:auto}
+  .muted,small,th,label,summary, .label {color:var(--muted)}
+  small {font-size:12px}
+  #summary {margin-bottom:10px;color:var(--muted)}
+  #rounds {display:flex;gap:6px;overflow:auto;padding:4px 0}
+  #rounds button {border:0;border-radius:0;background:transparent;flex:none;font-size:12px}
+  #rounds span {color:var(--muted);margin-left:6px}
+  #rounds button:is(:hover,[aria-pressed=true]) {box-shadow:inset 0 -2px var(--gold);color:var(--gold)}
+  .pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px;margin:10px 0 18px}
+  article {min-width:0;padding:6px 0}
+  .surface,dialog {background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:17px 19px}
+  article h2 {font:25px var(--display);color:var(--team)}
+  .verdict {font-weight:700;color:var(--gold)}
+  .changes {display:grid;grid-template-columns:1fr 18px 1fr;margin:10px 0;gap:6px;border-top:1px solid var(--line);padding:12px 0 0}
+  .card {display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}
+  .card img {width:46px;aspect-ratio:.72;object-fit:cover;border-radius:3px;box-shadow:0 3px 9px #0006}
+  .card small {display:block}
+  article p {margin:10px 0 0;line-height:1.55}
+  th {font:400 12px var(--body)}
+  .scores td {padding:6px 2px}
+  .scores td:last-child {color:var(--muted)}
+  .scores td.changed {color:var(--team);font-weight:bold}
+  .paired {font-size:12px}
+  .paired th {white-space:nowrap}
+  .paired th:not(:first-child) {padding-left:8px}
+  .paired td {padding:5px 2px}
+  .paired td:first-child {overflow-wrap:anywhere}
+  .paired td:not(:first-child) {white-space:nowrap}
+  .paired tr:nth-child(odd) td:not([rowspan]) {border-bottom:none;padding-bottom:0}
+  .paired tr:nth-child(even) td {padding-top:1px}
+  .paired tr:nth-child(odd) td:nth-child(2) {color:var(--muted)}
+  .paired td[rowspan] {text-align:left;vertical-align:middle}
+  .paired tr:nth-child(even) td:first-child {text-align:right;color:var(--muted)}
+  details {border-top:1px solid var(--line);margin-top:16px;padding-top:12px}
+  summary {cursor:pointer;font-weight:bold}
+  article details {margin-top:10px;padding-top:9px}
+  summary:hover {color:var(--gold)}
+  table {width:100%;border-collapse:collapse;margin-top:8px}
+  td,th {text-align:right; padding:8px 2px; border-bottom:1px solid var(--line)}
+  th:first-child,td:first-child {text-align:left}
+  .surface h2 {font-size:15px}
+  .surface .row {flex-wrap:wrap}
+  .surface select {font-size:12px}
+  #fixtures {max-height:300px; overflow:auto}
+  #fixtures th {position:sticky;top:0;background:var(--panel)}
+  dialog {width:min(440px,95vw); color:var(--paper)}
+  dialog::backdrop {background:#040909be}
+  dialog label {display:flex;align-items:center;justify-content:space-between;margin:14px 0}
+  dialog p {margin:15px 0}
+  .actions {margin-top:18px}
+  progress {width:100%;accent-color:var(--gold)}
+  #message {margin:12px 0;color:var(--gold)}
+  #lineage {margin:12px 0 18px}
+  .decks {display:grid;grid-template-columns:1fr 1fr;gap:24px}
+  .decks div div {padding:2px 0}
+  .decks h3 {color:var(--team);margin:14px 0 6px}
+  #download {margin-right:12px}
+  @media(min-width:1280px){
+    #report:not([hidden]) {
+      display:grid;
+      grid-template-columns:minmax(0,1fr) minmax(420px,34%);
+      grid-template-rows:auto auto 1fr;
+      column-gap:clamp(24px,2.5vw,48px);
+      align-items:start;
+    }
+    #report > .games {grid-area:1/2/4;min-width:0}
+    #fixtures {max-height:clamp(394px,100svh - 275px,850px)}
+    .pair {gap:clamp(20px,2vw,36px)}
+    .card img {width:clamp(46px,4vw,72px)}
+    #fixtures table {font-size:12px}
+    #fixtures th {letter-spacing:0}
+    #lineage {margin:0}
+  }
+  @media(max-width:760px){
+    .pair {grid-template-columns:minmax(0,1fr);gap:20px}
+    .surface {padding:12px}
+    .tools {gap:8px}
+    .tools select:first-child {width:100%}
+    #mode {flex:1;min-width:0}
+    .card {gap:6px;font-size:12px}
+    .card img {width:34px}
+    .card small {display:inline}
+    #fixtures table,.decks {font-size:11px}
+    .row {gap:6px}
+    #fixtures td:nth-child(2),#fixtures th:nth-child(2){display:none}
+    #lineage .row {flex-wrap:wrap}
+    .actions {flex-wrap:wrap}
+    header > a:last-child {font-size:12px}
+  }
+</style>
+</head>
+<body>
+<main>
+  <header><div class="row"><h1><a href="/">Sorcery</a></h1><span class="label">Deck lab</span></div><a href="/">Back to match</a></header>
+  <div class="tools">
+    <select id="source" aria-label="Starting match"></select>
+    <select id="mode" aria-label="Review and play method">
+      <option value="local">Local self-play</option>
+      <option value="advisor">Model review · Local play</option>
+      <option value="modelPlayer">Model review &amp; play</option>
+    </select>
+    <button id="launch" class="primary">Run tests</button>
+  </div>
+  <p id="summary"></p>
+  <div id="message" role="status"></div>
+  <div id="running" hidden><progress id="progress"></progress><button id="stop">Stop testing</button></div>
+  <section id="report" hidden>
+    <nav id="rounds" aria-label="Generation"></nav>
+    <div id="pair" class="pair"></div>
+    <div class="surface" id="lineage">
+      <div class="row"><h2>Retained decks</h2><div><a id="download" download="sorcery-decks.json">Export</a><button id="rematch">Play these decks</button></div></div>
+      <details><summary id="versions"></summary><div id="decks" class="decks"></div></details>
+    </div>
+    <div class="surface games">
+      <div class="row"><h2 id="gameTitle"></h2><select id="filter" aria-label="Comparison"><option value="">All comparisons</option><option value="0">Originals</option><option value="1">P0 vs opponent</option><option value="2">P1 vs opponent</option><option value="3">P0 vs parent</option><option value="5">P1 vs parent</option></select></div>
+      <div id="fixtures"></div>
+    </div>
+  </section>
+</main>
+<dialog id="setup">
+  <form id="run">
+    <h2>Run self-play</h2>
+    <label>Generations<select id="count"><option>1</option><option>2</option><option>4</option><option>10</option></select></label>
+    <label>Seeds per generation<select id="pairs"><option>1</option><option>2</option><option selected>5</option><option>10</option></select></label>
+    <p id="estimate"></p>
+    <div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary">Start testing</button></div>
+  </form>
+</dialog>
+<dialog id="challenge">
+  <h2>Play retained decks</h2>
+  <p>Start a new match using the latest retained decks. The previous match will stay in History.</p>
+  <label>Players<select id="drivers"><option value="scripted">Scripted</option><option value="modelPlayer">Model player</option></select></label>
+  <p id="warning"></p>
+  <div class="actions"><button id="dismiss">Cancel</button><button id="play" class="primary">Start match</button></div>
+</dialog>
+<script type="module">
+const $=id=>document.getElementById(id);
+const el=(tag,text="",cls="")=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e};
+let data,series,round,catalog,history;
+const card=id=>catalog[id]?.name??"Card "+id;
+const names=()=>history.find(g=>g.id===$("source").value).avatars;
+const options=()=>({source:$("source").value,mode:$("mode").value});
+const rows=(labels,values)=>{
+  const table=el("table"),head=table.createTHead().insertRow(),body=table.createTBody();
+  for(const title of labels)head.append(el("th",title));
+  for(const cells of values){
+    const row=body.insertRow();
+    for(const value of cells)row.insertCell().append(value);
+  }
+  return table;
+};
+function imageCard(id,qty){
+  const entry=el("div","","card");
+  if(catalog[id]?.art){
+    const img=el("img");img.alt="";img.onerror=()=>img.remove();img.src=catalog[id].art;entry.append(img);
+  }
+  const text=el("b",card(id));text.append(el("small"," × "+qty));entry.append(text);return entry;
+}
+function efficiency(m){
+  const total=m.spent+m.unused;
+  return total?Math.round(100*m.spent/total)+"%":"—";
+}
+function panel(r,i){
+  const box=el("article");box.dataset.seat=i;
+  const title=el("div","","row");
+  title.append(el("h2",names()[i]),el("span",r.adopted?"Revision kept":"Parent kept",r.adopted?"verdict":"muted"));
+  const change=el("div","","changes"),s=r.swap;
+  change.append(imageCard(s.out,s.copies),el("span","→","muted"),imageCard(s.into,s.copies));
+  box.append(title,el("small",`P${i} · Version ${r.parent} → Trial ${r.proposed}`),change);
+  const h=r.headToHead;
+  const count=r.control.wins+r.control.draws+r.control.losses+r.control.incomplete;
+  const opponent="P"+(1-i);
+  const result=(label,parent,trial)=>{
+    const delta=trial-parent;
+    return [label,parent,trial,delta>0?"+"+delta:delta<0?"−"+Math.abs(delta):"0"];
+  };
+  const scores=rows(["Result","Parent","Trial","Change"],[
+    result("Head-to-head wins",h.losses,h.wins),
+    result("Points vs "+opponent+" (of "+count+")",r.control.points,r.candidate.points),
+  ]);
+  scores.className="scores";
+  for(const row of scores.tBodies[0].rows) if(row.cells[3].textContent!=="0")row.cells[3].className="changed";
+  box.append(scores);
+  const incomplete=h.incomplete+r.control.incomplete+r.candidate.incomplete;
+  if(h.draws)box.append(el("small",h.draws+" head-to-head "+(h.draws===1?"draw":"draws")));
+  if(incomplete)box.append(el("p",incomplete+" incomplete games. Parent retained."));
+  box.append(el("p",s.review));
+  const comparison=el("details");
+  comparison.append(el("summary","Trial details"),el("p",s.hypothesis,"muted"),rows(["Same opponent","Parent","Trial"],[
+    ["Wins",r.control.wins,r.candidate.wins],
+    ["Draws",r.control.draws,r.candidate.draws],
+    ["Losses",r.control.losses,r.candidate.losses],
+    ["Mana used",efficiency(r.before),efficiency(r.after)],
+    ["Unspent mana",r.before.unused,r.after.unused],
+    ["Attacks",r.before.attacks,r.after.attacks],
+  ]));
+  const details=el("details");
+  details.append(el("summary","Card performance"),el("p","Held and playable count turns. Casts count plays. A dash means no observation.","muted"));
+  const before=r.before.cards, after=r.after.cards;
+  const ids=[...new Set([...Object.keys(before),...Object.keys(after)])];
+  const casts=id=>(before[id]?.played??0)+(after[id]?.played??0);
+  ids.sort((a,b)=>casts(b)-casts(a)||card(a).localeCompare(card(b)));
+  const table=rows(["Card","Deck","Held","Playable","Casts"],[]);
+  table.className="paired";
+  for(const id of ids){
+    const parent=table.tBodies[0].insertRow();
+    const name=parent.insertCell();
+    name.textContent=card(id);
+    name.rowSpan=2;
+    for(const [row,label,stats] of [[parent,"Parent",before[id]],[table.tBodies[0].insertRow(),"Trial",after[id]]]){
+      for(const value of [label,stats?.held,stats?.playable,stats?.played])row.insertCell().textContent=value??"–";
+    }
+  }
+  details.append(table);
+  box.append(comparison,details);
+  return box;
+}
+
+function fixtures(){
+  const filter=$("filter").value;
+  const labels=["Originals","P0 revision","P1 revision","P0 trial in seat 0","P0 trial in seat 1","P1 trial in seat 0","P1 trial in seat 1"];
+  $("gameTitle").textContent="Generation "+round.number+" games";
+  const games=round.games.filter(g=>!filter||g.variant===+filter||(+filter>=3&&g.variant===+filter+1));
+  $("fixtures").replaceChildren(rows(["Comparison","Seed","Starts","Turns","Result",""],games.map(g=>{
+    const link=el("a","Replay");
+    link.href="/?"+new URLSearchParams({game:g.id,...options(),generation:round.number});
+    const outcome=!g.over?"Incomplete":g.winner==null?"Draw":g.variant<3?"P"+g.winner+" won":g.winner===(g.variant%2?0:1)?"Trial won":"Parent won";
+    return [labels[g.variant],g.seed,"P"+g.first,g.turns,outcome,link];
+  })));
+}
+function show(r){
+  round=r;
+  const query=new URLSearchParams({...options(),generation:r.number});
+  window.history.replaceState(null,"","/lab?"+query);
+  for(const b of $("rounds").children)b.setAttribute("aria-pressed",b.value===String(r.number));
+  $("pair").replaceChildren(...r.seats.map(panel));
+  fixtures();
+}
+async function report(){
+  const {source,mode}=options();
+  series=data.series.find(s=>s.mode===mode&&s.source===source);
+  $("report").hidden=!series;
+  $("launch").disabled=!source||data.busy||data.progress.running||(mode!=="local"&&!data.api);
+  $("launch").textContent=series?"Continue tests":"Run tests";
+  if(!series){
+    $("summary").textContent=!source?"Finish a match to start testing.":mode!=="local"&&!data.api?"Set OPENAI_API_KEY on the server to enable model review.":"Start from the selected match. The two players will test a change to each deck.";
+    return;
+  }
+  const total=series.rounds.reduce((n,r)=>n+r.games.length,0);
+  const calls=series.rounds.reduce((n,r)=>n+r.usage.requests,0);
+  const tokens=series.rounds.reduce((n,r)=>n+r.usage.input+r.usage.output,0);
+  const retained=series.rounds.flatMap(r=>r.seats).filter(s=>s.adopted).length;
+  $("summary").textContent=`${total} games · ${retained} of ${series.rounds.length*2} changes kept${calls?" · "+calls+" API calls · "+tokens.toLocaleString()+" tokens":""}`;
+  const versions=[0,0];
+  $("rounds").replaceChildren(...series.rounds.map(r=>{
+    const b=el("button","Gen "+r.number);b.value=r.number;
+    const kept=[];
+    r.seats.forEach((s,i)=>{
+      if(s.adopted){versions[i]=r.number;kept.push("P"+i)}
+    });
+    if(kept.length)b.append(el("span",kept.join(" + ")+" revised"));
+    b.title=r.seats.map((s,i)=>"P"+i+(s.adopted?" trial kept":" parent kept")).join(", ");
+    b.onclick=()=>show(r);return b;
+  }));
+  const params=new URLSearchParams(location.search);
+  const same=params.get("source")===source&&params.get("mode")===mode;
+  show(same&&series.rounds.find(r=>r.number===Number(params.get("generation")))||series.rounds.at(-1));
+  $("versions").textContent=names().map((name,i)=>name+" v"+versions[i]).join(" · ");
+  const url="/decks?"+new URLSearchParams({source,mode});
+  const decks=await (await fetch(url)).json();
+  if(source!==options().source||mode!==options().mode)return;
+  $("download").href=url;
+  $("decks").replaceChildren(...decks.map((deck,i)=>{
+    const col=el("div");col.dataset.seat=i;
+    for(const key of ["spellbook","atlas","collection"]){
+      const ids=deck[key];
+      if(!ids.length)continue;
+      col.append(el("h3",card(deck.avatar)+" · "+key));
+      const counts=new Map();
+      for(const id of ids)counts.set(id,(counts.get(id)??0)+1);
+      for(const [id,n] of counts)col.append(el("div",n+" × "+card(id)));
+    }
+    return col;
+  }));
+}
+async function post(url,body={}){
+  const response=await fetch(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+  if(!response.ok)throw Error(await response.text());
+}
+let poll;
+async function refresh(){
+  clearTimeout(poll);
+  data=await (await fetch("/evolution")).json();
+  const p=data.progress;
+  $("running").hidden=!p.running;
+  $("message").textContent=p.message&&p.message!=="Complete"?
+    `${p.message} · ${p.done}/${p.total} games · ${p.usage.requests} requests · ${p.usage.input+p.usage.output} tokens`:"";
+  $("progress").max=p.total||1;
+  $("progress").value=p.done;
+  $("drivers").options[1].disabled=!data.api;
+  $("rematch").disabled=p.running||data.busy;
+  if(p.running){
+    $("launch").disabled=true;
+    poll=setTimeout(refresh,1000);
+  }else if(data.busy){
+    $("message").textContent="Finish or stop the current match before running tests.";
+    poll=setTimeout(refresh,3000);
+  }
+  if(!p.running||!series||data.series.find(s=>s.source===series.source&&s.mode===series.mode)?.rounds.length!==series.rounds.length)await report();
+}
+function estimate(){
+  const n=+$("count").value,games=n*14*+$("pairs").value;
+  const method={
+    local:"Local rules choose the changes and moves. No API calls.",
+    advisor:`Model reviews each deck. Local rules play the games. ${n*2} paid API requests.`,
+    modelPlayer:`Model reviews decks and plays both seats. Up to ${(games*320+n*2).toLocaleString()} paid API requests. Stop at any time.`,
+  }[options().mode];
+  $("estimate").textContent=`${games} games. ${method}`;
+}
+$("source").onchange=$("mode").onchange=report;
+$("filter").onchange=fixtures;
+$("launch").onclick=()=>{if(options().mode==="modelPlayer")$("pairs").value="1";estimate();$("setup").showModal()};
+$("cancel").onclick=()=>$("setup").close();
+$("count").onchange=$("pairs").onchange=estimate;
+$("run").onsubmit=async event=>{
+  event.preventDefault();$("setup").close();
+  $("launch").disabled=true;
+  window.history.replaceState(null,"","/lab?"+new URLSearchParams(options()));
+  await post("/evolution",{...options(),generations:+$("count").value,pairs:+$("pairs").value});
+  await refresh();
+};
+$("stop").onclick=async()=>{await post("/cancel");await refresh()};
+$("drivers").onchange=()=>$("warning").textContent=$("drivers").value==="modelPlayer"?"Each non-forced decision uses a paid API request.":"No API calls.";
+$("rematch").onclick=()=>{$("drivers").onchange();$("challenge").showModal()};
+$("dismiss").onclick=()=>$("challenge").close();
+$("play").onclick=async()=>{
+  $("challenge").close();
+  await post("/reset",{...options(),kinds:Array(2).fill($("drivers").value)});
+  location.assign("/");
+};
+window.addEventListener("unhandledrejection",event=>{$("message").textContent=event.reason.message});
+catalog=await (await fetch("/catalog")).json();
+history=(await (await fetch("/history")).json()).filter(g=>g.over);
+for(const [i,g] of history.entries())$("source").add(new Option("#"+(history.length-i)+" · "+g.avatars.join(" vs "),g.id));
+const params=new URLSearchParams(location.search);
+const initial=params.get("source");
+if(["local","advisor","modelPlayer"].includes(params.get("mode")))$("mode").value=params.get("mode");
+if(history.some(g=>g.id===initial))$("source").value=initial;
+await refresh();
+</script>
+</body>
+</html>

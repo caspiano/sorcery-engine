@@ -1,0 +1,1420 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Sorcery</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+  header, .controls, .heading, .stats, .names { display: flex; align-items: center; gap: 10px }
+  header, .heading, .stats { justify-content: space-between }
+  header { margin-bottom: 14px }
+  h2, #turn { color: var(--gold) }
+  h1, h2, p { margin: 0 }
+  h2, .flag { font: 700 11px/1.4 var(--title); text-transform: uppercase; letter-spacing: .08em }
+  time, footer, .stats, #phase { color: var(--muted) }
+  button { font: inherit; color: inherit; cursor: pointer; background: transparent; border: 1px solid var(--line); border-radius: 5px }
+  button:hover { border-color: var(--gold); background-color: #ffffff08 }
+  button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px }
+  #reset { font-weight: bold; padding: 7px 12px; font-size: 12px; border-color: #786749; color: var(--gold) }
+  #status { font-size: 11px; color:var(--gold); overflow-wrap:anywhere }
+  #status::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 7px; background: var(--gold) }
+  #status.live::before { background: #85d6ab; box-shadow: 0 0 8px #85d6ab66 }
+  .arena { display: grid; grid-template-columns: minmax(0, 1fr) clamp(272px, 27vw, 460px); gap: clamp(16px, 1.6vw, 28px) }
+  .score { display: grid; grid-template-columns: minmax(0,1fr) 88px minmax(0,1fr); margin-bottom: 12px; align-items: center }
+  aside { border-radius: 6px; background: var(--panel); border: 1px solid var(--line) }
+  article { min-width: 0; padding: 3px 0 9px; border-bottom: 2px solid var(--line) }
+  article.active { border-color: var(--team) }
+  .names { color: var(--team); font: 400 22px/1.1 var(--display); gap: 7px }
+  .flag { margin-left: auto; letter-spacing: .07em }
+  .stats { margin-top: 7px; font-size: 11px; gap: 3px }
+  .stats b { color: var(--paper); font-size: 13px; margin-left: 4px }
+  .round { text-align: center }
+  #turn { font: 600 15px/1.3 var(--title) }
+  #phase, footer { font-size: 11px }
+  .board { position: relative }
+  #route { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; filter: drop-shadow(0 1px 2px #000) }
+  #realm .square.destination { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold) }
+  #realm .square.origin { border-color: #b7a077; border-style: dashed }
+  #realm .square.origin.affected { box-shadow: none }
+  .arena:not(:has(#preview:not([hidden]))) .unit.actor { outline: 2px solid var(--gold); outline-offset: 1px }
+  .square[aria-pressed=true] { outline: 2px solid var(--gold); outline-offset: 1px }
+  #realm { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 5px }
+  .square {
+    position: relative; width: 100%; min-width: 0; isolation: isolate; overflow: clip; padding: 5px;
+    aspect-ratio: 1.28; display: flex; flex-direction: column; align-items: stretch;
+    background-color: #141c1a; border-color: #293431; container-type: inline-size;
+  }
+  .square[data-seat] {
+    background: linear-gradient(145deg, transparent 48%, #142923 49%), linear-gradient(35deg, #243a33 44%, transparent 45%), #34423e;
+    border-color: color-mix(in srgb, var(--team) 50%, #18201e) }
+  .square:hover, .square[aria-pressed=true] { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold) }
+  .terrain { z-index: -2; position: absolute; width: 80%; height: 130%; left: 10%; top: -15%; object-fit: cover; transform: rotate(90deg) scale(1.16) }
+  .square[data-seat]::after {
+    content: ''; position: absolute; inset: 0; z-index: -1;
+    background: linear-gradient(#080e0ef5, #080e0e38 45%, #080e0ebb);
+  }
+  .caption { display: flex; align-items: baseline; gap: 5px; font-size: 11px; text-shadow: 0 1px 3px black }
+  .coord { font: bold 10px var(--body); color: var(--team,#869690) }
+  .site { font-family: var(--card); overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+  .stack { display: flex; justify-content: center; align-items: end; margin: auto 0 2px; gap: 3px }
+  .unit {
+    position: relative; width: 31cqw; aspect-ratio: .72; background: #101716; border: 1px solid var(--team);
+    border-radius: 3px; box-shadow: 0 2px 4px #0009; color: var(--team); font: bold 12px var(--title);
+    display: grid; place-content: center;
+  }
+  .unit img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover }
+  .tapped { transform: rotate(9deg); filter: saturate(.55) }
+  .badge, .more { background: #0b100fee; font: bold 10px var(--body); border-radius: 3px; padding: 1px 3px }
+  .badge { position: absolute; bottom: 0; right: 0 }
+
+  aside { contain: size; min-height: 0; display: flex; flex-direction: column; overflow: hidden }
+  .heading { padding: 12px 14px; border-bottom: 1px solid var(--line) }
+  .tabs { display: flex; border-bottom: 1px solid var(--line) }
+  .tabs button { flex: 1; color: var(--muted); font: 700 11px var(--title); padding: 12px 0; border: none; border-radius: 0 }
+  .tabs button[aria-pressed=true] { color: var(--gold); box-shadow: inset 0 -2px var(--gold) }
+  .tabs button:focus-visible { outline-offset: -3px }
+  footer { align-items: center }
+  footer button { height: 31px; min-width: 32px; font-size: 18px; color: var(--paper) }
+  button:disabled { opacity: .45; cursor: default }
+
+
+  #meta { min-width: 50px; text-align: right }
+  .decision { z-index: 1; cursor: pointer; position: sticky; top: 0; padding: 9px 12px; background: #202925; font-size: 12px }
+  .decision b, .step-head b { color: var(--team) }
+  .option { display: flex; align-items: center; gap: 10px; padding: 10px 0; margin: 0 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere }
+  .option-body { flex: 1; min-width: 0 }
+  .description, .notice, .effects, small { color: var(--muted); font-size: 12px }
+  .thumb { width: 41px; aspect-ratio: .72; object-fit: cover; border-radius: 3px }
+  .targets { display: flex; flex-wrap: wrap; gap: 5px }
+  .description + .targets { margin-top: 6px }
+  .target { overflow-wrap: anywhere; min-height: 30px; padding: 4px 8px; font-size: 12px; text-align: left; border-color: #44504b }
+  .chosen, .target:is(:hover,:focus-visible) { color: var(--gold); border-color: var(--gold); background: #e2be7e10 }
+  .square.affected { box-shadow: inset 0 0 0 2px var(--gold); border-color: var(--gold) }
+  .square.affected .coord { color: #ffdb99; font-size: 12px }
+  #outcome { flex: 0 0 min(154px, 29%); overflow: auto; border-top: 1px solid var(--line); background: #1c2724; padding: 11px 12px }
+  #options[hidden] + #outcome, #outcome:has(#preview:not([hidden])) #actual { display: none }
+  #outcome h2 { margin-bottom: 5px }
+  #actual p { color: var(--paper); line-height: 1.4 }
+  #outcome:has(#preview:not([hidden])) { box-shadow: inset 2px 0 var(--gold) }
+  .redraw { padding: 14px 12px }
+  .slots { display: grid; grid-template-columns: repeat(6,1fr); gap: 5px; margin: 12px 0 }
+  .slots button { min-height: 42px; font-weight: bold; font-size: 14px }
+  .slots button[aria-pressed=true] { background: var(--gold); color: var(--panel) }
+  .redraw p { color: var(--muted); margin-top: 5px }
+  .redraw .target { width: 100%; text-align: center }
+
+  #preview .effects { color: var(--paper); font-size: 13px }
+  .effects { margin: 4px 0 0; padding-left: 16px; font-family: var(--card); line-height: 1.55 }
+  .effects li::marker { color: #869790 }
+  .pilot { color: var(--muted); font-size: 11px; margin-top: 2px }
+  .turn-heading { position: sticky; top: 0; z-index: 1; background: #202b27; color: var(--gold); margin: 0; padding: 7px 12px; font: 600 11px var(--title); letter-spacing: .07em }
+  .step { width: 100%; display: block; border: 0; text-align: left; padding: 9px 12px; border-radius: 0 }
+  .step[aria-current] { background: #e2be7e0d; box-shadow: inset 3px 0 var(--gold) }
+  .step:focus-visible { outline-offset: -2px }
+  .step-head { display: grid; grid-template-columns: 20px 1fr auto; align-items: baseline; gap: 5px; line-height: 1.35 }
+  .number { color: var(--muted); font-size: 11px }
+  .step .effects { margin: 6px 0 2px 25px; padding-left: 14px }
+  .step[aria-current] .title { color: var(--gold); font-weight: bold }
+  footer { display: grid; grid-template-columns: auto 1fr auto; gap: 5px 10px; padding: 8px 0 0 }
+  .transport { display: flex; align-items: center; gap: 3px }
+  .transport button { height: 32px; min-width: 32px; display: grid; place-items: center; border: 0 }
+  .transport button:hover { background: #ffffff10 }
+  .transport #pause { color: #14211e; background: var(--gold); min-width: 34px; border-radius: 50%; height: 34px }
+  .transport svg { width: 17px; height: 17px; fill: currentColor }
+  .life-track { grid-column: 1/-1; display: grid; grid-template-columns: 72px 1fr; gap: 10px; align-items: center }
+  .life-labels { display: grid; font-size: 12px; line-height: 24px }
+  .life-labels span { display: flex; justify-content: space-between; color: var(--team) }
+  .life-labels b { color: var(--paper) }
+  .life-plot { position: relative; height: 48px }
+  .life-plot svg { width: calc(100% - 4px); height: 100%; margin-left: 2px; display: block }
+  .life-plot path { stroke: var(--team, #42514b); stroke-width: 1.8; vector-effect: non-scaling-stroke; fill: none }
+  .life-plot path:first-child { stroke-width: 1 }
+  #scrub { appearance: none; cursor: ew-resize; margin: 0; position: absolute; inset: 0; width: 100%; height: 100%; background: transparent }
+  #scrub::-webkit-slider-thumb { appearance: none; width: 4px; height: 46px; border-radius: 2px; background: var(--gold) }
+  #scrub::-moz-range-thumb { width: 4px; height: 46px; border-radius: 2px; border: 0; background: var(--gold) }
+  #readout { position: absolute; bottom: 100%; transform: translateX(-50%); pointer-events: none; padding: 6px 10px; white-space: nowrap; background: #0c1110; color: var(--paper); font-size: 12px; border: 1px solid var(--line); border-radius: 4px }
+  .life-delta { color: var(--team); white-space: nowrap; font-size: 12px; margin-left: 6px }
+  #scrub:focus-visible { outline: 1px solid var(--gold) }
+  #now { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--paper); font-size: 13px }
+  #meta { width: auto; padding-inline: 5px; white-space: nowrap }
+  select { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; color: var(--paper); font: 12px var(--body); height: 31px; padding: 0 4px }
+  .tools { display: flex; gap: 5px; align-items: center }
+  #live { font-size: 12px; color: var(--gold) }
+  @media(max-width: 610px) {
+    footer { grid-template-columns: auto 1fr; gap: 4px }
+    #now { grid-column: 1/-1; grid-row: 2 }
+    .tools { justify-content: flex-end }
+    .pilot { font-size: 10px }
+    .transport { gap: 0 }
+    #meta { min-width: 0; padding: 0 }
+    select { padding: 0; font-size: 11px }
+    #jump { max-width: 65px }
+  }
+  .notice { padding: 14px }
+  .notice button { margin-top:10px }
+  #options, #timeline { position: relative; height: 0; flex: 1; overflow: auto; scrollbar-width: thin }
+  .agent { color: var(--team); font: 700 11px var(--body) }
+  time { font-size: 10px }
+  #detail:not([hidden]) { display: flex; flex-direction: column; height: 100% }
+  #detail:not([hidden]) ~ * { display: none }
+  #contents { overflow-y: auto; scrollbar-width: thin; padding: 0 13px }
+  .piece { padding: 13px 0 }
+  .piece + .piece { border-top: 1px solid var(--line) }
+  .piece-head { display: flex; align-items: center; gap: 10px }
+  .piece-head img { display: block }
+  .piece b { color: var(--team); overflow-wrap: anywhere }
+  .piece small { display: block; margin-top: 3px; line-height: 1.5 }
+  .piece p { font: 13px/1.45 var(--card); margin-top: 8px; white-space: pre-line }
+  .piece .thumb { width: 49px; flex: none }
+  .piece .landscape { width: 68px; height: 49px; flex: none; display: grid; place-content: center }
+  .landscape .thumb { transform: rotate(90deg) }
+  #close { font-size: 18px; width: 30px }
+  @media(min-width: 861px) {
+    main { max-width: max(1000px, 196svh) }
+    .stage {
+      display: flex; flex-direction: column;
+      min-height: min(calc(100svh - var(--top) - 48px), 83vw, 1500px);
+    }
+    .arena { flex: 1 0 auto }
+    .arena > section { display: flex; flex-direction: column; min-width: 0 }
+    .board { flex: 1; min-height: 320px }
+    #realm { position: absolute; inset: 0; grid-template-rows: repeat(4, minmax(0,1fr)); gap: clamp(5px,.45vw,9px) }
+    .square { aspect-ratio: auto; min-height: 0; container-type: size }
+    .terrain {
+      width: 100cqh; height: 100cqw; left: 50%; top: 50%;
+      transform: translate(-50%, -50%) rotate(90deg) scale(1.18);
+    }
+    .unit { width: min(30cqw, 49cqh) }
+    .stack { gap: clamp(3px, 3cqw, 9px) }
+    .caption { font-size: clamp(11px, 8.3cqw, 15px) }
+    .coord, .badge, .more { font-size: clamp(10px, 7.4cqw, 13px) }
+  }
+  @media(min-width: 861px) and (max-height: 625px) {
+    header { margin-bottom: 8px; padding-bottom: 6px }
+    .score { margin-bottom: 6px }
+    article { padding-block: 0 5px }
+    .stats { margin-top: 2px }
+    .board { min-height: 304px }
+    footer { padding-top: 2px; row-gap: 0 }
+    .square { padding: 3px }
+    .caption { font-size: 11px }
+  }
+  @media(min-width: 1200px) {
+    .score { grid-template-columns: minmax(0,1fr) 10vw minmax(0,1fr) }
+    .names { font-size: clamp(23px,1.8vw,30px) }
+    .stats, .pilot, #phase, #meta, .number { font-size: 12px }
+    .stats b, #now, .step-head { font-size: 14px }
+    .step { padding: 10px 16px }
+    .turn-heading { padding: 8px 16px }
+    .option { margin-inline: 16px }
+    .target, .effects, .description, .piece p, .piece small { font-size: 13px }
+    .thumb { width: 50px }
+  }
+  @media(max-width: 860px) {
+    .arena { grid-template-columns: 100% }
+    aside { height: 340px }
+    aside:has(#options:not([hidden])) { height: min(520px,75svh) }
+    aside:has(#detail:not([hidden])) { height: min(460px,65svh) }
+    .target { min-height: 36px }
+  }
+  @media(max-width: 610px) {
+    .flag { display: none }
+    .round { font-size: 11px }
+    .score { grid-template-columns: minmax(0,1fr) 60px minmax(0,1fr) }
+    article { padding: 0 0 6px }
+    .names { font-size: 16px }
+    #turn { font-size: 12px }
+    .names { gap: 4px }
+    .names .agent { font-size: 10px }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; margin-top: 4px }
+    .stats b { font-size: 12px; margin-left: 2px }
+    #realm { gap: 3px }
+    .square { aspect-ratio: .88; min-height: 76px; padding: 3px }
+    .terrain { width: 116%; left: -8% }
+    .caption { display: block; text-align: left; font-size: 10px; line-height: 1.15 }
+    .site { display: block; white-space: normal; overflow-wrap: anywhere; max-height: 2.3em }
+    .unit { font-size: 10px }
+    .badge { font-size: 9px; padding: 0 1px }
+    .stack { gap: 1px }
+    footer { font-size: 10px }
+  }
+  dialog { width: min(360px, 94vw); padding: 22px; background: var(--panel); color: var(--paper); border: 1px solid #786749; border-radius: 8px }
+  #connect { width: min(470px,94vw) }
+  #connect textarea, #connect input { min-width: 0; background: #0f1816; color: var(--paper); padding: 9px; border: 1px solid #44534e; border-radius: 4px }
+  #connect input { flex: 1; font: 12px monospace }
+  #connect textarea { width: 100%; resize: vertical; height: min(29vh,230px); font: inherit; line-height: 1.5; margin-top: 8px }
+  #connect label { gap: 8px }
+  #connect button { white-space: nowrap }
+  #external { width:100%; color:var(--gold); margin-bottom:8px }
+  dialog::backdrop { background: #030805be }
+  dialog h2 { font-size: 16px; margin-bottom: 18px }
+  dialog label, dialog .actions { display: flex; align-items: center; justify-content: space-between; margin-top: 12px }
+  dialog select { min-width: 65%; padding-inline: 8px }
+  dialog button, #stop { padding: 7px 12px }
+  dialog button[type=submit] { background: var(--gold); color: #14211e; font-weight: bold }
+  dialog p { color: var(--muted); margin-block: 16px; line-height: 1.55 }
+  #activity { color: var(--gold); font-size: 12px; overflow-wrap: anywhere; display: flex; align-items: center; gap: 12px }
+  #activity:not(:empty) { margin-bottom: 10px }
+  #stop { margin-left: auto; color: var(--paper) }
+  #lab { color:var(--gold); text-decoration:none; font-size:12px }
+  #lab:hover { text-decoration:underline }
+  .source-picker { margin: 8px 12px; width:calc(100% - 24px) }
+  #receipt { font-size: 12px; color:var(--muted); margin-top: 10px }
+  #receipt summary {cursor:pointer}
+  #receipt pre {white-space:pre-wrap; overflow-wrap:anywhere; max-height:260px; overflow:auto; padding:12px; background:var(--panel)}
+  #history { padding: 7px 5px; font-size: 12px; border: 0; color:var(--gold) }
+  #archive { width: min(580px, 96vw); max-height: 84svh }
+  #archive h2 { margin: 0 }
+  .archive-head, .pilot { display: flex; align-items: center; justify-content: space-between }
+  #dismiss { padding: 2px 10px; font-size: 20px }
+  #archive table { width: 100%; border-collapse: collapse; margin: 0 0 24px; font-size: 12px }
+  #archive :is(th,td) { text-align: left; padding: 8px 4px; border-bottom: 1px solid var(--line) }
+  #archive th { font-weight: normal; color: var(--muted) }
+  .form span { display: inline-block; text-align: center; width: 14px; font-weight: bold }
+  .result-W { color: #85d6ab }
+  .result-L { color: #f2997e }
+  .match { display: grid; grid-template-columns: 32px 1fr auto 12px; align-items: center; gap: 8px; padding: 13px 5px; text-decoration: none; color: var(--paper); border-bottom: 1px solid var(--line) }
+  .match:hover, .match[aria-current] { background: #ffffff06 }
+  .match small { display: block; margin-top: 3px }
+  .result { text-align: right; color: var(--team,var(--muted)) }
+  @media(max-width: 610px) {
+    header, .controls { gap: 5px; flex-wrap:wrap }
+    #history, #reset { padding: 6px; font-size: 11px }
+    #status { font-size: 10px }
+    #status::before { display:none }
+    #archive { padding: 12px }
+    #archive :is(th,td) { padding: 6px 2px; font-size: 11px }
+    #archive td:first-child { max-width: 85px }
+    .form { max-width: 72px }
+    .pilot { flex-wrap: wrap; font-size: 10px }
+    .controls { margin-left:auto }
+    .names, .pilot { overflow-wrap:anywhere }
+    .names { line-height:1.2 }
+    .score { align-items:stretch }
+    article { display:flex; flex-direction:column }
+    .pilot { margin-bottom:auto }
+    .round { align-self:center }
+    .round, .stats, .pilot {font-variant-numeric:lining-nums tabular-nums}
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+  <header>
+    <h1>Sorcery</h1>
+    <div class="controls"><a id="lab" href="/lab">Deck lab</a><button id="history">History</button><button id="reset">New match</button></div>
+  </header>
+  <dialog id="archive" aria-labelledby="archive-title">
+    <div class="archive-head"><h2 id="archive-title">Match history</h2><button id="dismiss" aria-label="Close history">×</button></div>
+    <p id="totals"></p>
+    <table>
+      <thead><tr><th>Player</th><th>Record</th><th>Win rate</th><th>Last 10</th></tr></thead>
+      <tbody id="records"></tbody>
+    </table>
+    <h2>Games</h2>
+    <div id="matches"></div>
+  </dialog>
+  <dialog id="setup" aria-labelledby="setup-title">
+    <form id="start">
+      <h2 id="setup-title">New match</h2>
+      <button type="button" id="external">Connect two agents via MCP</button>
+      <label>P0<select id="p0"></select></label>
+      <label>P1<select id="p1"></select></label>
+      <p id="cost"></p>
+      <p>Previous matches stay available in History.</p>
+      <div class="actions"><button type="button" id="cancel">Cancel</button><button type="submit">Start match</button></div>
+    </form>
+  </dialog>
+  <dialog id="connect" aria-labelledby="connect-title">
+    <h2 id="connect-title">Connect agents</h2>
+    <p>Assign one local HTTP endpoint to each agent. Give both the same prompt. The first registration stops any running players and the second starts the match.</p>
+    <label>P0<input readonly id="url0"><button data-copy="url0">Copy URL</button></label>
+    <label>P1<input readonly id="url1"><button data-copy="url1">Copy URL</button></label>
+    <label for="prompt">Agent prompt<button data-copy="prompt">Copy prompt</button></label>
+    <textarea readonly id="prompt"></textarea>
+    <div class="actions"><span role="status" id="copied"></span><button id="done">Done</button></div>
+  </dialog>
+  <div id="activity"></div>
+  <div class="arena">
+    <section aria-label="Match">
+      <div class="score">
+        <article data-seat="0"></article>
+        <div class="round"><div id="turn"></div><div id="phase"></div><span id="status" role="status">Connecting</span></div>
+        <article data-seat="1"></article>
+      </div>
+      <div class="board">
+        <div id="realm" aria-label="Realm"></div>
+        <svg id="route" viewBox="0 0 500 400" preserveAspectRatio="none" aria-hidden="true">
+          <defs><marker id="tip" markerWidth="6" markerHeight="6" orient="auto" refX="5" refY="3">
+            <path d="M0 0 6 3 0 6 1.5 3Z" fill="var(--gold)"/>
+          </marker></defs>
+          <path id="path" fill="none" stroke="var(--gold)" stroke-width="2.5" stroke-linecap="round" marker-end="url(#tip)"/>
+        </svg>
+      </div>
+      <footer aria-label="Match playback">
+        <div class="life-track">
+          <div class="life-labels">
+            <span data-seat="0">P0 life <b id="life0"></b></span>
+            <span data-seat="1">P1 life <b id="life1"></b></span>
+          </div>
+          <div class="life-plot">
+            <svg viewBox="0 0 1000 48" preserveAspectRatio="none" aria-hidden="true">
+              <path id="baseline"/>
+              <path data-seat="0" id="trace0"/>
+              <path data-seat="1" id="trace1"/>
+            </svg>
+            <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Match position" disabled>
+            <span id="readout" hidden></span>
+          </div>
+        </div>
+        <div class="transport">
+          <button id="back" aria-label="Previous decision" title="Previous decision (←)" disabled><svg viewBox="0 0 20 20"><path d="M4 3h2v14H4zm3 7 10-7v14z"/></svg></button>
+          <button id="pause" aria-label="Pause" disabled><svg viewBox="0 0 20 20"><path id="symbol"/></svg></button>
+          <button id="next" aria-label="Next decision" title="Next decision (→)" disabled><svg viewBox="0 0 20 20"><path d="M14 3h2v14h-2zM3 3l10 7-10 7z"/></svg></button>
+        </div>
+        <span id="now"></span>
+        <div class="tools">
+          <output id="meta" for="scrub"></output>
+          <select id="jump" aria-label="Jump to turn"></select>
+          <select id="speed" aria-label="Replay speed">
+            <option value=".5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option>
+          </select>
+          <button id="live" hidden>Live</button>
+        </div>
+      </footer>
+    </section>
+    <aside>
+      <section id="detail" aria-labelledby="location" hidden>
+        <div class="heading"><h2 id="location"></h2><button id="close" aria-label="Close square details">×</button></div>
+        <div id="contents" tabindex="0"></div>
+      </section>
+      <div class="tabs" role="group" aria-label="Playback view">
+        <button aria-pressed="true" aria-controls="options">Legal options</button>
+        <button aria-pressed="false" aria-controls="timeline">Timeline</button>
+      </div>
+      <div id="options" tabindex="0" aria-label="Legal options"></div>
+      <div id="outcome" hidden>
+        <section id="actual"></section>
+        <section id="preview" hidden aria-live="polite"></section>
+      </div>
+      <div id="timeline" hidden tabindex="0" aria-label="Choices and effects"></div>
+    </aside>
+  </div>
+  </div>
+  <details id="receipt">
+    <summary>Engine data · Selected move</summary>
+    <pre id="payload"></pre>
+  </details>
+</main>
+<script type="module">
+const byId = id => document.getElementById(id);
+const label = i => "ABCDE"[i % 5] + (Math.floor(i / 5) + 1);
+
+let selected = null;
+let state;
+
+
+function element(tag, className, text = "") {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+function artwork(src, className) {
+  const img = element("img", className);
+  img.alt = "";
+  img.onerror = () => img.remove();
+  img.src = src;
+  return img;
+}
+
+const squares = Array.from({ length: 20 }, (_, i) => {
+  const button = element("button", "square");
+  button.disabled = true;
+  button.onclick = () => select(selected === i ? null : i);
+  byId("realm").append(button);
+  return button;
+});
+
+function select(i) {
+  if (i != null) {
+    clearPreview();
+    pause();
+  }
+  selected = i;
+  renderBoard();
+  if (i == null) focusStep();
+  else {
+    byId("close").focus({ preventScroll: true });
+    byId("detail").scrollIntoView({ block: "nearest" });
+  }
+}
+
+byId("close").onclick = () => {
+  squares[selected].focus();
+  select(null);
+};
+
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && selected != null && !document.querySelector("dialog[open]")) byId("close").click();
+});
+
+const cardRules = new Map();
+function rulesFor(id) {
+  if (!cardRules.has(id)) {
+    cardRules.set(id, fetch("/catalog/" + id).then(response => {
+      if (!response.ok) throw Error("Missing card");
+      return response.json();
+    }).catch(() => {
+      cardRules.delete(id);
+      return null;
+    }));
+  }
+  return cardRules.get(id);
+}
+
+function piece(entry, title, site = false) {
+  const box = element("section", "piece");
+  box.dataset.seat = entry.controller;
+  const head = element("div", "piece-head");
+  const src = catalog[entry.card]?.art;
+  if (src) {
+    const frame = element("div", site ? "landscape" : "");
+    const img = artwork(src, "thumb");
+    img.onerror = () => frame.remove();
+    frame.append(img);
+    head.append(frame);
+  }
+  const text = element("div");
+  const status = ["P" + entry.controller];
+  if (entry.life != null) status.push(entry.life + " life");
+  if (entry.damage) status.push(entry.damage + " damage");
+  if (entry.location?.region?.variant && entry.location.region.variant !== "Surface")
+    status.push(words(entry.location.region.variant));
+  for (const [key, title] of Object.entries({
+    tapped:"Tapped", ward:"Ward", stealth:"Stealth", silenced:"Silenced", disabled:"Disabled",
+    deaths_door:"Death’s door", is_rubble:"Rubble", has_flood_marker:"Flooded"
+  })) if (entry[key]) status.push(title);
+  text.append(element("b", "", title), element("small", "", status.join(" · ")));
+  head.append(text);
+  box.append(head);
+  rulesFor(entry.card).then(card => {
+    if (!card) return text.append(element("small", "", "Card rules unavailable"));
+    const printed = [card.type];
+    if (card.cost != null) printed.push(card.cost + " mana");
+    if (card.attack != null && card.defence != null) printed.push(card.attack + "/" + card.defence);
+    text.append(element("small", "", printed.join(" · ")));
+    if (card.text) box.append(element("p", "", card.text));
+  });
+  return box;
+}
+
+function inspectSquare(i, site, units) {
+  const contents = byId("contents");
+  const key = JSON.stringify([i, site, units]);
+  if (contents.dataset.key === key) return;
+  contents.dataset.key = key;
+  byId("location").textContent = label(i) + " · " + (site ? cardName(site.card) : "Void");
+  const entries = units.map(unit => {
+    const duplicate = units.some(other => other.id !== unit.id && other.card === unit.card);
+    return piece(unit, duplicate ? unitName(unit.id) : cardName(unit.card));
+  });
+  if (site) entries.push(piece(site, cardName(site.card), true));
+  if (!entries.length) entries.push(element("p", "notice", "No site or units here."));
+  contents.replaceChildren(...entries);
+  contents.scrollTop = 0;
+}
+
+function renderBoard() {
+  const { view, cardCatalog } = state;
+  const name = id => cardCatalog[id]?.name ?? "Card #" + id;
+  byId("detail").hidden = selected === null;
+  const action = historySteps[state.revision - 1]?.action;
+  const actor = action?.fields?.unit_id ?? action?.fields?.attacker_id;
+  const marked = selected == null ? actor : null;
+  squares.forEach((button, i) => {
+    button.disabled = false;
+    const site = view.sites[i];
+    const units = view.units.filter(u => u.location?.sq === i);
+    const title = site ? name(site.card) : "Void";
+    const descriptions = units.map(u => {
+      const stat = u.life != null ? u.life + " life" : u.damage + " damage";
+      return `P${u.controller} · ${name(u.card)} · ${stat}${u.tapped ? " · Tapped" : ""}`;
+    });
+    button.setAttribute("aria-pressed", selected === i);
+    if (selected === i) inspectSquare(i, site, units);
+
+    const key = JSON.stringify([site, units, units.some(u => u.id === marked) ? marked : null]);
+    if (button.dataset.key === key) return;
+    button.dataset.key = key;
+    button.title = [label(i) + " · " + title, ...descriptions].join("\n");
+    button.setAttribute("aria-label", button.title);
+    button.replaceChildren();
+    delete button.dataset.seat;
+    const caption = element("span", "caption");
+    caption.append(element("span", "coord", label(i)));
+    if (site) {
+      button.dataset.seat = site.controller;
+      const src = cardCatalog[site.card]?.art;
+      if (src) button.append(artwork(src, "terrain"));
+      caption.append(element("span", "site", title));
+    }
+    const stack = element("span", "stack");
+    if (units.length > 3) units.sort((a,b) => priority(b) - priority(a));
+    function priority(u) { return u.id === marked ? 2 : u.life != null ? 1 : 0; }
+    const visible = units.length > 3 ? units.slice(0, 2) : units;
+    for (const u of visible) {
+      const unit = element("span", u.tapped ? "unit tapped" : "unit", name(u.card)[0]);
+      unit.dataset.seat = u.controller;
+      if (u.id === marked) unit.classList.add("actor");
+      const src = cardCatalog[u.card]?.art;
+      if (src) unit.append(artwork(src, ""));
+      if (u.life != null || u.damage) unit.append(element("span", "badge", u.life ?? "D" + u.damage));
+      stack.append(unit);
+    }
+    if (units.length > visible.length) stack.append(element("span", "more", "+" + (units.length - visible.length)));
+    button.append(caption, stack);
+  });
+  showRoute(selected == null ? historySteps[state.revision - 1] : null);
+}
+
+function showRoute(step) {
+  const path = byId("path");
+  path.removeAttribute("d");
+  for (const sq of squares) sq.classList.remove("origin","destination");
+  if (!step) return;
+  const fields = step.action.fields ?? {};
+  const move = step.events.find(e => e.change?.type === "moved" && e.entity?.unit === fields.unit_id);
+  const from = move?.change.from?.loc?.sq;
+  const to = move?.change.to?.loc?.sq ?? fields.dest?.sq ?? fields.sq;
+  if (to == null || !squares[to]) return;
+  squares[to].classList.add("destination");
+  if (from == null || from === to || !squares[from]) return;
+  squares[from].classList.add("origin");
+  const x = i => (i % 5) * 100 + 50;
+  const y = i => Math.floor(i / 5) * 100 + 50;
+  const dx = x(to) - x(from), dy = y(to) - y(from);
+  const inset = 32 / Math.max(Math.abs(dx), Math.abs(dy));
+  path.setAttribute("d", `M${x(from)+dx*inset} ${y(from)+dy*inset} L${x(to)-dx*inset} ${y(to)-dy*inset}`);
+}
+
+function renderScore(view) {
+  byId("turn").textContent = view.turn ? "Turn " + view.turn : "Opening";
+  byId("phase").textContent = view.winner == null ? view.phase.variant ?? view.phase : "P" + view.winner + " wins";
+  document.querySelectorAll("article").forEach((panel, seat) => {
+    const player = view.players[seat];
+    const avatar = view.units.find(u => u.id === player.avatar_id);
+    const life = avatar?.life;
+    const active = (view.phase.variant === "Over" ? view.winner : view.active_player) === seat;
+    panel.classList.toggle("active", active);
+    const names = element("div", "names");
+    names.append(element("span", "agent", "P" + seat), state.cardCatalog[avatar?.card]?.name ?? "Agent " + seat);
+    if (active && view.winner == null) names.append(element("span", "flag", "Active"));
+    const stats = element("div", "stats");
+    for (const [key, value] of Object.entries({ Life: life ?? "–", Mana: player.mana, Hand: player.hand_count, Deck: player.spellbook_count })) {
+      const stat = element("span", "", key);
+      stat.append(element("b", "", value));
+      stats.append(stat);
+    }
+    const pilot = element("div", "pilot", pilots[seat]);
+    const statsSoFar = record(seat, pilots[seat]);
+    if (statsSoFar.finished.length) pilot.append(element("span","",statsSoFar.label));
+    panel.replaceChildren(names, pilot, stats);
+  });
+}
+
+const words = value => String(value).replaceAll("_", " ").replace(/([a-z])([A-Z])/g, "$1 $2");
+const cardName = id => catalog[id]?.name ?? "Card #" + id;
+const findUnit = id => state.view.units.find(u => u.id === id);
+const unitName = id => findUnit(id) ? cardName(findUnit(id).card) + " #" + id : "Unit #" + id;
+
+function place(value) {
+  if (typeof value === "string") return words(value);
+  const p = value.realm ?? value;
+  if (p.area != null) return squares.flatMap((_, i) => p.area & (1 << i) ? [label(i)] : []).join(", ");
+  const region = p.loc?.region?.variant;
+  return label(p.square ?? p.loc.sq) + (region && region !== "Surface" ? " " + words(region) : "");
+}
+
+function entity(ref) {
+  if (ref.player != null) return "P" + ref.player;
+  if (ref.entity) return entity(ref.entity);
+  if (ref.unit != null) return rememberedName(ref.unit);
+  if (ref.site != null) return label(ref.site);
+  const [kind, id] = Object.entries(ref)[0];
+  return words(kind) + " #" + id;
+}
+
+function valueName(value) {
+  if (typeof value !== "object") return words(value);
+  if (value.variant) return words(value.variant);
+  return Object.entries(value).map(([k,v]) => valueName(v) + " " + words(k)).join(", ");
+}
+
+function effect(e) {
+  switch (e.type) {
+    case "zone_move":
+      return `P${e.owner} · ${e.card == null ? "Card" : cardName(e.card)} · ${place(e.from)} → ${place(e.to)}`;
+    case "value_delta":
+      return `${entity(e.target)} ${valueName(e.kind)} ${e.value - e.delta} → ${e.value}`;
+    case "phase":
+      return `Turn ${e.turn} · P${e.active} · ${valueName(e.phase)}`;
+    case "outcome":
+      return (e.winner == null ? "Draw" : "P" + e.winner + " wins") + " · " + valueName(e.reason);
+    case "entity_update": {
+      const c = e.change;
+      const who = entity(e.entity);
+      switch (c.type) {
+        case "moved": return who + " · " + place(c.from) + " → " + place(c.to);
+        case "tapped": return who + (c.tapped ? " tapped" : " untapped");
+        case "controller": return who + " now controlled by P" + c.controller;
+        case "carried_by": return who + (c.carrier == null ? " dropped" : " carried by unit #" + c.carrier);
+        case "transformed": return who + " · " + cardName(c.from) + " → " + cardName(c.to);
+        case "deaths_door": return who + (c.active ? " at death’s door" : " left death’s door");
+      }
+    }
+    default: return words(e.type);
+  }
+}
+
+function effects(events) {
+  const lines = element("ol", "effects");
+  for (const e of events) lines.append(element("li", "", effect(e)));
+  if (!events.length) lines.append(element("li", "", "No public board change"));
+  return lines;
+}
+
+const verbs = {
+  AvatarPlaySite: "Play site", AvatarDrawSite: "Draw site", DrawChoice: "Draw",
+  CastMinion: "Cast", MoveUnit: "Move", AttackUnit: "Attack", AttackSite: "Attack site",
+  KeepHand: "Keep hand", Mulligan: "Redraw", ChooseMoveAttack: "After moving", EndTurn: "End turn",
+};
+const verb = action => verbs[action.variant] ?? words(action.variant);
+
+function attackTarget(target) {
+  if (target == null) return "Pass";
+  const fields = target.fields;
+  const id = typeof fields === "number" ? fields : fields?.unit_id ?? fields?.target_id;
+  return id == null ? valueName(target).toLowerCase() : rememberedName(id);
+}
+
+function describe(action) {
+  const f = action.fields ?? {};
+  if (action.variant === "Mulligan") return "Hand " + f.indices.slice(0, f.count).map(i => i + 1).join(", ");
+  if (action.variant === "Defend") return headline(action);
+  if (action.variant === "ChooseMoveAttack") return f.target ? "Attack " + attackTarget(f.target) : "Pass";
+  if (action.variant === "AttackSite") return rememberedName(f.attacker_id) + " → " + label(f.sq);
+  if (action.variant === "AttackUnit") return rememberedName(f.attacker_id) + " → " + rememberedName(f.target_id);
+  const describeField = ([key, v]) => {
+    if (v == null) return "";
+    if (key === "hand_idx") return action.card == null ? "Hand " + (v + 1) : cardName(action.card);
+    if (key === "sq" || key.endsWith("_sq")) return label(v);
+    if (key === "dest" && v.sq != null) return place({loc:v});
+    if (key.endsWith("_id")) return words(key.slice(0,-3)) + " #" + v;
+    if (Array.isArray(v)) return v.join(", ");
+    if (typeof v === "object") {
+      if (v.variant) return [words(v.variant), ...Object.entries(v.fields ?? {}).map(describeField)].filter(Boolean).join(" ");
+      return Object.entries(v).map(describeField).filter(Boolean).join(" ");
+    }
+    return words(key) + " " + v;
+  };
+  return Object.entries(f).map(describeField).filter(Boolean).join(" · ");
+}
+
+const historySteps = [];
+const unitCards = new Map();
+const rememberedName = id => unitCards.has(id) ? cardName(unitCards.get(id)) : "Unit #" + id;
+
+function headline(action) {
+  const f = action.fields ?? {};
+  switch (action.variant) {
+    case "AvatarPlaySite": return "Play " + cardName(action.card) + " · " + label(f.sq);
+    case "CastMinion": return "Cast " + cardName(action.card) + " · " + label(f.sq);
+    case "MoveUnit": return rememberedName(f.unit_id) + " → " + place({loc:f.dest});
+    case "ChooseMoveAttack": {
+      return rememberedName(f.attacker_id) + (f.target ? " attacks " + attackTarget(f.target) : " passes");
+    }
+    case "Defend": {
+      const n = BigInt(f.units).toString(2).replaceAll("0","").length;
+      return n === 0 ? "No defenders" : n === 1 ? "One defender" : n + " defenders";
+    }
+    case "AttackUnit": return rememberedName(f.attacker_id) + " attacks " + rememberedName(f.target_id);
+    case "AttackSite": return rememberedName(f.attacker_id) + " attacks " + label(f.sq);
+    case "DrawChoice": return "Draw from " + valueName(f.deck).toLowerCase();
+    case "EndTurn": return "End turn";
+    case "KeepHand": return "Keep opening hand";
+    case "Mulligan": return "Redraw " + f.count + (f.count === 1 ? " card" : " cards");
+    default: return [verb(action), describe(action)].filter(Boolean).join(" · ");
+  }
+}
+
+function appendSteps(steps) {
+  const list = byId("timeline");
+  if (steps.length) list.querySelector(".notice")?.remove();
+  for (const step of steps) {
+    if (historySteps.at(-1)?.turn !== step.turn) {
+      const name = step.turn ? "Turn " + step.turn : "Opening";
+      list.append(element("h3", "turn-heading", name));
+      if (![...byId("jump").options].some(option => option.text === name)) byId("jump").add(new Option(name, step.revision - 1));
+    }
+    historySteps.push(step);
+    step.title = headline(step.action);
+    const row = element("button", "step");
+    row.dataset.seat = step.viewer;
+    row.id = "step-" + step.revision;
+    const head = element("div", "step-head");
+    head.append(element("b", "", "P" + step.viewer), element("span", "title", step.title),
+      element("span", "number", step.revision));
+    for (const event of step.events.filter(lifeChange)) {
+      const seat = event.target.player;
+      const delta = event.delta > 0 ? "+" + event.delta : String(event.delta).replace("-", "−");
+      const note = element("span", "life-delta", "P" + seat + " " + delta + " life");
+      note.dataset.seat = seat;
+      head.querySelector(".title").append(note);
+    }
+    row.append(head);
+    row.onclick = () => seek(step.revision);
+    list.append(row);
+    for (const e of step.events) {
+      if (e.entity?.unit == null) continue;
+      if (e.card != null) unitCards.set(e.entity.unit, e.card);
+      if (e.change?.type === "transformed") unitCards.set(e.entity.unit, e.change.to);
+    }
+  }
+}
+
+function focusStep() {
+  const list = byId("timeline");
+  const previous = list.querySelector("[aria-current]");
+  previous?.querySelector(".effects")?.remove();
+  previous?.removeAttribute("aria-current");
+  const current = byId("step-" + state.revision);
+  if (!current) { list.scrollTop = 0; return; }
+  current.setAttribute("aria-current", "step");
+  current.append(effects(historySteps[state.revision - 1].events));
+  if (!list.hidden && (current.offsetTop < list.scrollTop + 30 ||
+      current.offsetTop + current.offsetHeight > list.scrollTop + list.clientHeight)) {
+    list.scrollTop = Math.max(0, current.offsetTop - list.clientHeight * .35);
+  }
+}
+
+let previewRequest;
+let previewChoice;
+let inspecting = false;
+function clearPreview() {
+  if (inspecting) {
+    inspecting = false;
+    controls();
+    schedule();
+  }
+  previewRequest?.abort();
+  previewChoice = undefined;
+  if (!byId("preview").hidden) showRoute(selected == null ? historySteps[state.revision - 1] : null);
+  byId("preview").hidden = true;
+  byId("outcome").scrollTop = 0;
+  for (const sq of squares) sq.classList.remove("affected");
+}
+
+async function preview(seat, index, choice) {
+  if (previewChoice === choice) return;
+  clearPreview();
+  previewChoice = choice;
+  if (cursor == null || playing) {
+    inspecting = true;
+    request?.abort();
+    clearTimeout(timer);
+    status("Preview");
+  }
+  const controller = previewRequest = new AbortController();
+  const box = byId("preview");
+  const f = choice.fields ?? {};
+  function mark(i) { squares[i]?.classList.add("affected"); }
+  mark(f.sq);
+  mark(f.dest?.sq);
+  for (const id of [f.unit_id, f.target_id, f.attacker_id, f.caster_id, f.source_id]) {
+    if (id != null) mark(findUnit(id)?.location?.sq);
+  }
+  const action = choice.variant === "ChooseMoveAttack" ? describe(choice)
+    : choice.variant === "Mulligan" ? "Redraw " + choice.fields.count
+    : verb(choice);
+  const title = element("h2", "", "Preview · " + action);
+  byId("outcome").scrollTop = 0;
+  box.replaceChildren(title);
+  box.hidden = false;
+  showRoute(null);
+  try {
+    const query = new URLSearchParams({ match:state.match, revision:state.revision, seat, preview:index });
+    if (gameId) query.set("game", gameId);
+    const response = await fetch("/playback?" + query, {signal: controller.signal});
+    if (!response.ok) throw Error("Preview unavailable");
+    const result = await response.json();
+    if (controller.signal.aborted) return;
+    if (choice.variant === "MoveUnit") showRoute({ action: choice, events: result.events });
+    for (const event of result.events) {
+      for (const p of [event.from?.realm, event.to?.realm, event.change?.from, event.change?.to]) {
+        mark(p?.square ?? p?.loc?.sq);
+      }
+      mark(findUnit(event.entity?.unit ?? event.target?.entity?.unit)?.location?.sq);
+    }
+    box.append(effects(result.events));
+    if (result.pending.length) box.append(element("small", "", "Next decision · " + result.pending.map(p => "P" + p).join(", ")));
+  } catch (error) {
+    if (!controller.signal.aborted) {
+      previewChoice = undefined;
+      box.append("Preview unavailable");
+    }
+  }
+}
+
+function optionButton(seat, choices, index, played, text) {
+  const choice = choices[index];
+  const button = element("button", "target", text);
+  button.dataset.index = index;
+
+  button.setAttribute("aria-label", verb(choice) + " " + describe(choice) + ", option " + index);
+  if (played?.viewer === seat && played.choice.Visible === index) {
+    button.classList.add("chosen");
+    button.append(" · Played");
+  }
+  button.onpointermove = e => { if (e.pointerType === "mouse") preview(seat, index, choice); };
+  button.onpointerleave = e => { if (e.pointerType === "mouse" && document.activeElement !== button) clearPreview(); };
+  button.onfocus = () => preview(seat, index, choice);
+  button.onblur = () => { if (previewChoice === choice) clearPreview(); };
+  button.onkeydown = event => { if (event.key === "Escape") clearPreview(); };
+  button.onclick = () => { pause(); preview(seat, index, choice); };
+  return button;
+}
+
+// Preserve the engine's ordering. For example, 2 then 1 and 1 then 2
+// are separate choices, even when they refer to the same hand slots.
+function redrawPicker(seat, choices, played) {
+  const indices = new Map();
+  const slots = new Set();
+  choices.forEach(({variant, fields}, index) => {
+    if (variant !== "Mulligan") return;
+    const order = fields.indices.slice(0, fields.count);
+    indices.set(order.join(","), index);
+    for (const slot of order) slots.add(slot);
+  });
+  const panel = element("section", "redraw");
+  const buttons = element("div", "slots");
+  const result = element("div");
+  const order = [];
+  const max = Math.max(...choices.map(c => c.fields?.count ?? 0));
+  panel.append(element("b", "", "Redraw cards"), element("p", "", "Select up to " + max + " hand positions in order."), buttons, result);
+  for (const slot of [...slots].sort((a,b) => a-b)) {
+    const button = element("button", "", slot + 1);
+    button.setAttribute("aria-label", "Hand position " + (slot + 1));
+    button.onclick = () => {
+      pause();
+      clearPreview();
+      const at = order.indexOf(slot);
+      if (at < 0) order.push(slot);
+      else order.splice(at, 1);
+      update();
+    };
+    buttons.append(button);
+  }
+  function update() {
+    for (const button of buttons.children) {
+      const slot = Number(button.textContent) - 1;
+      const selected = order.includes(slot);
+      button.setAttribute("aria-pressed", selected);
+      button.disabled = !selected && !indices.has([...order, slot].join(","));
+    }
+    const index = indices.get(order.join(","));
+    result.replaceChildren();
+    if (index != null) {
+      result.append(optionButton(seat, choices, index, played, "Redraw " + order.map(i => i+1).join(" → ")));
+    }
+  }
+  update();
+  return panel;
+}
+
+// Keep the engine index on every target even when several plays share a heading.
+function renderOptions() {
+  const list = byId("options");
+  list.replaceChildren();
+  list.scrollTop = 0;
+  const played = historySteps[state.revision];
+  const actual = byId("actual");
+  byId("outcome").scrollTop = 0;
+  byId("outcome").hidden = !state.legalOptions.length;
+  actual.replaceChildren();
+  if (played) {
+    const title = played.action.variant === "Mulligan" ? "Redraw · " + describe(played.action) : played.title;
+    actual.append(element("h2", "", "Played · P" + played.viewer), element("p", "", title), effects(played.events));
+  } else {
+    actual.append(element("h2", "", "Preview"), element("p", "", "Hover or focus a choice to see its effects."));
+  }
+  if (!state.legalOptions.length) {
+    const notice = element("section", "notice");
+    notice.append(element("p", "", "No pending decisions"));
+    if (state.revision) {
+      const previous = element("button", "target", "Review last decision");
+      previous.onclick = () => seek(state.revision - 1);
+      notice.append(previous);
+    }
+    list.append(notice);
+  }
+  for (const { seat, choices, sources = [] } of state.legalOptions) {
+    const group = element("details", "");
+    group.open = state.legalOptions.length === 1 || played?.viewer === seat;
+    if (state.legalOptions.length > 1) group.name = "deciding-seat";
+    const heading = element("summary", "decision");
+    heading.dataset.seat = seat;
+    heading.append(element("b", "", "P" + seat), " · " + choices.length + (choices.length === 1 ? " option" : " options"));
+    group.append(heading);
+    list.append(group);
+    const filter = element("select", "source-picker");
+    filter.setAttribute("aria-label","Filter P"+seat+" options by source");
+    filter.add(new Option("All sources",""));
+    for (const {source:s,indices} of sources) {
+      const title = s.type==="realm" ? entity(s.entity) : s.type==="deck" ? s.deck :
+        s.type==="collection"?cardName(s.card): words(s.type)+(s.index==null?"":" "+(s.index+1));
+      filter.add(new Option(title+" · "+indices.length,indices.join(",")));
+    }
+    if(sources.length>1)group.append(filter);
+    filter.onchange=()=>{
+      const allowed = filter.value.split(",");
+      for(const b of group.querySelectorAll(".target"))b.hidden=!!filter.value&&!allowed.includes(b.dataset.index);
+      for(const row of group.querySelectorAll(".option"))row.style.display=row.querySelector(".target:not([hidden])")?"":"none";
+    };
+    const groups = new Map();
+    const counts = new Map();
+    for (const { variant } of choices) counts.set(variant, (counts.get(variant) ?? 0) + 1);
+    choices.forEach((choice, index) => {
+      const f = choice.fields ?? {};
+      if (choice.variant === "Mulligan") {
+        if (!groups.has("Mulligan")) {
+          const picker = redrawPicker(seat, choices, played);
+          groups.set("Mulligan", picker);
+          group.append(picker);
+        }
+        return;
+      }
+      const move = choice.variant === "MoveUnit";
+      const followUp = choice.variant === "ChooseMoveAttack";
+      const play = ["AvatarPlaySite","CastMinion"].includes(choice.variant);
+      const key = play ? choice.variant + f.hand_idx : move ? "move" + f.unit_id : followUp ? "after" + f.attacker_id : choice.variant;
+      if (!groups.has(key)) {
+        const row = element("section", "option");
+        const body = element("div", "option-body");
+        let title = verb(choice);
+        if (play) title += " · Hand " + (f.hand_idx + 1);
+        if (move && findUnit(f.unit_id)) title += " from " + label(findUnit(f.unit_id).location.sq);
+        const identity = play ? choice.card : move ? findUnit(f.unit_id)?.card : followUp ? findUnit(f.attacker_id)?.card : null;
+        if (catalog[identity]?.art) row.append(artwork(catalog[identity].art, "thumb"));
+        if (identity != null) body.append(element("b", "", move ? unitName(f.unit_id) : cardName(identity)));
+        const targets = element("div", "targets");
+        if (identity != null || counts.get(choice.variant) > 1) {
+          body.append(element("div", "description", title));
+        }
+        body.append(targets);
+        row.append(body);
+        groups.set(key, targets);
+        group.append(row);
+      }
+      const targets = groups.get(key);
+      const detail = play ? place({loc:f}) : move ? place({loc:f.dest}) : describe(choice);
+      const text = targets.previousSibling ? detail || verb(choice) : [verb(choice), detail].filter(Boolean).join(" · ");
+      const button = optionButton(seat, choices, index, played, text);
+      targets.append(button);
+    });
+  }
+}
+
+for (const button of document.querySelectorAll(".tabs button")) {
+  button.onclick = () => {
+    clearPreview();
+    for (const tab of document.querySelectorAll(".tabs button")) {
+      tab.setAttribute("aria-pressed", tab === button);
+      byId(tab.getAttribute("aria-controls")).hidden = tab !== button;
+    }
+    if (state) focusStep();
+  };
+}
+
+let catalog;
+let pilots = [];
+let cursor = null;
+let playing = false;
+let request;
+let timer;
+function status(message) {
+  byId("status").hidden = message === "Finished";
+  if (byId("status").textContent !== message) byId("status").textContent = message;
+  byId("status").classList.toggle("live", message === "Live");
+}
+
+function lifeChange(e) {
+  return e.type === "value_delta" && e.kind === "life" && e.target?.player != null;
+}
+
+// Each horizontal segment lasts until the next accepted decision. Recover
+// starting totals from the first delta, including when opening a finished game.
+let lifeSeries;
+function plotLife() {
+  const totals = state.view.players.map(p => state.view.units.find(u => u.id === p.avatar_id)?.life);
+  totals.forEach((life, seat) => byId("life" + seat).textContent = life ?? "–");
+  if (lifeSeries?.match === state.match && lifeSeries.latest === state.latest) return;
+  const changes = historySteps.flatMap(step => step.events.filter(lifeChange));
+  const values = totals.map((total, seat) => {
+    const first = changes.find(e => e.target.player === seat);
+    return [first ? first.value - first.delta : total];
+  });
+  for (const step of historySteps) {
+    for (const row of values) row.push(row.at(-1));
+    for (const e of step.events) if (lifeChange(e)) values[e.target.player][step.revision] = e.value;
+  }
+  lifeSeries = { match: state.match, latest: state.latest, values };
+  const points = values.flat().filter(Number.isFinite);
+  const high = Math.max(1, ...points), low = Math.min(0, ...points);
+  const y = (seat, life) => 20 + seat * 24 - (life - low) * 16 / (high - low);
+  byId("baseline").setAttribute("d", [0,1].map(seat => "M0 " + y(seat,0) + "H1000").join(""));
+  values.forEach((row, seat) => {
+    let path = "";
+    if (row[0] != null) {
+      path = "M0 " + y(seat, row[0]);
+      row.forEach((value, i) => {
+        if (i && value !== row[i-1]) path += "H" + i * 1000 / state.latest + "V" + y(seat,value);
+      });
+      path += "H1000";
+    }
+    byId("trace" + seat).setAttribute("d", path);
+  });
+  byId("readout").hidden = true;
+}
+
+let displayedStep;
+function controls() {
+  const slider = byId("scrub");
+  slider.max = state.latest;
+  slider.value = state.revision;
+  plotLife();
+  slider.disabled = !state.latest;
+  byId("back").disabled = state.revision === 0;
+  byId("next").disabled = state.revision === state.latest;
+  byId("pause").disabled = false;
+  const finished = state.view.phase.variant === "Over" || state.view.winner != null;
+  const mode = finished ? "Replay" : cursor == null || playing ? "Pause" : "Play";
+  byId("pause").setAttribute("aria-label", mode);
+  byId("pause").title = mode + " (Space)";
+  byId("symbol").setAttribute("d", {
+    Replay: "M3 3v6h6L6.6 6.6A5 5 0 1 1 5 12H2.9A7 7 0 1 0 5.1 5.1Z",
+    Play: "M5 2l12 8L5 18z", Pause: "M5 3h4v14H5zm7 0h4v14h-4z"
+  }[mode]);
+  const step = historySteps[state.revision - 1];
+  const receipt = byId("receipt");
+  receipt.hidden = !step;
+  if (step !== displayedStep) {
+    displayedStep = step;
+    byId("payload").textContent = step ? JSON.stringify(step, null, 2) : "";
+  }
+  const now = byId("now");
+  now.textContent = step ? "P" + step.viewer + " · " + step.title : "Opening hands";
+  now.title = now.textContent;
+  slider.setAttribute("aria-valuetext", "Move " + state.revision + " of " + state.latest + ", " + now.textContent + ", P0 life " + byId("life0").textContent + ", P1 life " + byId("life1").textContent);
+  const turn = state.view.turn;
+  if (![...byId("jump").options].some(option => option.text === (turn ? "Turn " + turn : "Opening"))) {
+    byId("jump").add(new Option(turn ? "Turn " + turn : "Opening", state.revision));
+  }
+  const start = historySteps.findIndex(s => s.turn === turn);
+  byId("jump").value = String(start < 0 ? state.revision : start);
+  byId("live").hidden = cursor == null || finished;
+  byId("live").textContent = historySteps.at(-1)?.events.some(e => e.type === "outcome") ? "End" : "Live";
+  byId("meta").textContent = state.revision + " / " + state.latest;
+  status(finished ? "Finished" : playing ? "Replay" : cursor != null ? "Paused" : "Live");
+}
+
+function pause() {
+  playing = false;
+  cursor = state.revision;
+  inspecting = false;
+  request?.abort();
+  controls();
+  schedule();
+}
+function seek(revision, play = false) {
+  playing = play;
+  cursor = revision;
+  clearPreview();
+  load();
+}
+function schedule() {
+  clearTimeout(timer);
+  if (playing) {
+    timer = setTimeout(() => seek(state.revision + 1, true), 1150 / Number(byId("speed").value));
+  } else if (!gameId || !state) {
+    const live = cursor == null && state?.view.phase.variant !== "Over";
+    timer = setTimeout(() => load(true), live ? 450 : 1500);
+  }
+}
+
+async function load(poll = false) {
+  clearTimeout(timer);
+  request?.abort();
+  const controller = request = new AbortController();
+  const signal = controller.signal;
+  try {
+    catalog ??= await (await fetch("/catalog", { signal })).json();
+    if (!gameId && (poll || !state)) {
+      const response = await fetch("/activity", {signal, cache:"no-store"});
+      if (response.ok) {
+        const info = await response.json();
+        if (signal.aborted) return;
+        renderActivity(info);
+        if (state && info.match === state.match && info.latest === state.latest &&
+            (cursor ?? state.latest) === state.revision) {
+          if (byId("status").textContent === "Reconnecting") controls();
+          return;
+        }
+      }
+    }
+    const query = new URLSearchParams({ known: state?.match ?? "", since: historySteps.length });
+    if (cursor != null) {
+      query.set("revision", cursor);
+      query.set("match", state.match);
+    }
+    if (gameId) query.set("game", gameId);
+    const response = await fetch("/playback?" + query, { signal, cache: "no-store" });
+    if (response.status === 410) return seek(null);
+    if (response.status === 404 && gameId) return status("Game unavailable");
+    if (!response.ok) throw Error("Playback unavailable");
+    const next = await response.json();
+    if (signal.aborted) return;
+    if (!next.view) return status("Waiting for decks");
+    const changed = next.match !== state?.match;
+    if (changed) {
+      selected = null;
+      pilots = await (await fetch("/players" + (gameId ? "?game=" + encodeURIComponent(gameId) : ""), { signal })).json();
+      if (signal.aborted) return;
+      unitCards.clear();
+      for (const unit of next.view.units) if (unit.life != null) unitCards.set(unit.id, unit.card);
+      byId("jump").replaceChildren();
+      historySteps.length = 0;
+      byId("timeline").replaceChildren();
+      if (!next.latest) byId("timeline").append(element("p", "notice", "Waiting for the first choice…"));
+    }
+    const redraw = changed || next.revision !== state.revision;
+    if (changed || (redraw && next.view.phase.variant === "Over")) {
+      games = await (await fetch("/history", { signal })).json();
+      if (signal.aborted) return;
+    }
+    const justPlayed = !redraw && state.latest === next.revision && next.latest > next.revision;
+    state = { ...next, cardCatalog: catalog };
+    if (playing && next.revision === next.latest) {
+      playing = false;
+      cursor = null;
+    }
+    appendSteps(next.steps);
+    if (redraw || byId("preview").hidden) controls();
+    if (redraw) {
+      clearPreview();
+      renderScore(state.view);
+      renderBoard();
+    }
+    if (redraw || (justPlayed && byId("preview").hidden)) renderOptions();
+    if(changed && !gameId) byId("lab").href = "/lab?source="+state.match;
+    if (changed && next.view.phase.variant === "Over") {
+      document.querySelector('[aria-controls="timeline"]').click();
+    }
+    if (redraw && selected == null) focusStep();
+  } catch (error) {
+    if (!signal.aborted) {
+      console.error(error);
+      status("Reconnecting");
+    }
+  } finally {
+    if (controller === request && !inspecting) schedule();
+  }
+}
+
+byId("jump").onchange = e => seek(Number(e.target.value));
+byId("speed").onchange = () => { if (playing) schedule(); };
+document.addEventListener("keydown", event => {
+  if (event.altKey || event.metaKey || event.ctrlKey || event.target.closest("input,select,button,dialog")) return;
+  const control = { ArrowLeft: "back", ArrowRight: "next", " ": "pause" }[event.key];
+  if (control) {
+    event.preventDefault();
+    byId(control).click();
+  }
+});
+byId("scrub").onpointermove = event => {
+  if (!lifeSeries || event.pointerType !== "mouse") return;
+  const rect = event.target.getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  const ratio = Math.max(0, Math.min(1, (x - 2) / (rect.width - 4)));
+  const i = Math.round(ratio * lifeSeries.latest);
+  const tip = byId("readout");
+  const life = lifeSeries.values.map((row, seat) => "P" + seat + " " + (row[i] ?? "–"));
+  tip.textContent = (i ? "Move " + i : "Opening") + " · " + life.join(" · ");
+  tip.hidden = false;
+  const half = tip.offsetWidth / 2;
+  tip.style.left = Math.max(half, Math.min(rect.width - half, x)) + "px";
+};
+byId("scrub").onpointerleave = () => byId("readout").hidden = true;
+byId("scrub").oninput = e => seek(e.target.valueAsNumber);
+byId("back").onclick = () => seek(state.revision - 1);
+byId("next").onclick = () => seek(state.revision + 1);
+byId("live").onclick = () => seek(null);
+byId("pause").onclick = () => {
+  if (state.view.phase.variant === "Over") {
+    seek(0, true);
+  } else if (playing || cursor == null) pause();
+  else if (state.revision === state.latest) seek(null);
+  else seek(state.revision + 1, true);
+};
+const seats = [byId("p0"), byId("p1")];
+const stop = element("button", "", "Stop agents");
+stop.id = "stop";
+stop.onclick = async () => {
+  const response = await fetch("/stop", {method:"POST"});
+  if (response.ok) renderActivity(await response.json());
+};
+function renderActivity({busy,activity,usage}) {
+  const area = byId("activity");
+  let message = busy && !pilots.includes("Model player") && activity !== "Building decks" ? "" : activity;
+  if(usage?.requests) message += (message?" · ":"")+usage.requests+" API calls · "+(usage.input+usage.output).toLocaleString()+" tokens";
+  if (area.dataset.message === message) return;
+  area.dataset.message = message;
+  area.replaceChildren(message);
+  if (busy && message) area.append(stop);
+}
+byId("external").onclick = async () => {
+  const {prompt,endpoints} = await (await fetch("/connect")).json();
+  endpoints.forEach((url,i)=>byId("url"+i).value=url);
+  byId("prompt").value=prompt;
+  byId("copied").textContent="";
+  byId("setup").close();
+  byId("connect").showModal();
+};
+byId("done").onclick = () => byId("connect").close();
+for (const button of document.querySelectorAll("[data-copy]")) {
+  button.onclick = async event => {
+    event.preventDefault();
+    const field=byId(button.dataset.copy);
+    try {
+      await navigator.clipboard.writeText(field.value);
+      byId("copied").textContent=({url0:"P0 URL",url1:"P1 URL",prompt:"Prompt"})[field.id]+" copied";
+    } catch {
+      field.select();
+      byId("copied").textContent="Press ⌘C or Ctrl+C to copy";
+    }
+  };
+}
+function priceNote() {
+  byId("cost").textContent = seats.some(s => s.value === "modelPlayer")
+    ? "Model players use paid OpenAI API calls to design their decks and choose moves. Pausing playback does not stop the agents."
+    : "Scripted players run locally without API calls.";
+}
+byId("reset").onclick = async () => {
+  const info = await fetch("/activity");
+  if (!info.ok) return alert("A match is running with external players.");
+  const {api} = await info.json();
+  for (const select of seats) {
+    const model = new Option("Model player", "modelPlayer");
+    model.disabled = !api;
+    select.replaceChildren(model, new Option("Scripted", "scripted"));
+    select.value = api ? "modelPlayer" : "scripted";
+    select.onchange = priceNote;
+  }
+  priceNote();
+  byId("setup").showModal();
+};
+byId("cancel").onclick = () => byId("setup").close();
+byId("start").onsubmit = async event => {
+  event.preventDefault();
+  byId("setup").close();
+  const response = await fetch("/reset", {
+    method:"POST", headers:{"content-type":"application/json"},
+    body:JSON.stringify({kinds:seats.map(s=>s.value)}),
+  });
+  if (!response.ok) return status("Could not start match");
+  renderActivity(await response.json());
+  seek(null);
+};
+const gameId = new URLSearchParams(location.search).get("game");
+let games = [];
+
+function record(seat, player) {
+  const finished = games.filter(g => g.over && g.players[seat] === player);
+  const wins = finished.filter(g => g.winner === seat).length;
+  const draws = finished.filter(g => g.winner == null).length;
+  const losses = finished.length - wins - draws;
+  return {
+    wins, draws, losses, finished,
+    label: wins + "W " + losses + "L" + (draws ? " " + draws + "D" : ""),
+    rate: finished.length ? Math.round(wins * 100 / finished.length) + "%" : "—",
+  };
+}
+
+function renderHistory() {
+  const completed = games.filter(g => g.over);
+  const average = key => Math.round(completed.reduce((sum, g) => sum + g[key], 0) / completed.length);
+  byId("totals").textContent = completed.length
+    ? `${completed.length} completed · ${average("turn")} turns · ${average("moves")} moves per game on average`
+    : "No completed matches yet";
+  const rows = byId("records");
+  rows.replaceChildren();
+  for (const seat of [0, 1]) {
+    for (const player of new Set(games.map(g => g.players[seat]))) {
+      const stats = record(seat, player);
+      const tr = element("tr", "");
+      tr.dataset.seat = seat;
+      const form = element("td", "form");
+      for (const g of stats.finished.slice(0,10).reverse()) {
+        const result = g.winner == null ? "D" : g.winner === seat ? "W" : "L";
+        const mark = element("span", "result-" + result, result);
+        mark.title = g.avatars.join(" vs ") + " · Turn " + g.turn;
+        form.append(mark);
+      }
+      const who = element("td", "");
+      who.append(element("b", "agent", "P" + seat), " " + player);
+      tr.append(who, element("td","",stats.label), element("td","",stats.rate), form);
+      rows.append(tr);
+    }
+  }
+  const list = byId("matches");
+  list.replaceChildren();
+  for (const [index, g] of games.entries()) {
+    const row = element("a", "match");
+    row.href = index ? "?game=" + encodeURIComponent(g.id) : location.pathname;
+    if (g.id === state?.match) row.setAttribute("aria-current", "true");
+    const title = element("div", "");
+    title.append(element("b", "", g.avatars.join(" vs ")), element("small", "",
+      new Date(g.started).toLocaleDateString(undefined, {day:"numeric",month:"short"}) +
+      ` · ${g.turn} turns · ${g.moves} moves`));
+    const outcome = g.over ? g.winner == null ? "Draw" : "P" + g.winner + " won" :
+      index === 0 ? "Unfinished" : "Interrupted";
+    const result = element("div", "result");
+    if (g.winner != null) result.dataset.seat = g.winner;
+    result.append(element("b","",outcome),element("small","",g.life.join(" – ") + " life"));
+    row.append(element("span", "number", "#" + (games.length - index)), title, result, "›");
+    list.append(row);
+  }
+}
+
+byId("history").onclick = async () => {
+  games = await (await fetch("/history")).json();
+  renderHistory();
+  byId("archive").showModal();
+};
+byId("dismiss").onclick = () => byId("archive").close();
+if (gameId) {
+  const back = new URLSearchParams(location.search);
+  back.delete("game");
+  if (back.has("source")) byId("lab").href = "/lab?" + back;
+  byId("reset").textContent = "Latest match";
+  byId("reset").onclick = () => location.assign(location.pathname);
+}
+
+load();
+</script>
+</body>
+</html>
