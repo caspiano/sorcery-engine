@@ -1,12 +1,10 @@
-# Before public distribution
+# Before a release
 
 Review changes to the [catalogue](cards/catalogue.json) and the generated
 Rust tables before sharing a build. The engine contains the input data and
-[compiler](codegen/README.md) needed to reproduce those tables. The application
-maintains a separate card-text review ledger.
+[compiler](codegen/README.md) needed to reproduce those tables.
 
-No remote or publication workflow is required. The engine disables registry
-publication. The development application consumes this sibling checkout.
+Publication to the crates.io registry is disabled.
 
 Run `./verification/release.sh` from the Git checkout to check **HEAD**.
 Uncommitted changes are excluded. The script unpacks a Git archive in a

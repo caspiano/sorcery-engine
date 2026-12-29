@@ -1,13 +1,23 @@
 [package]
 name = "sorcery-engine"
-description = "Unofficial deterministic Sorcery rules engine"
+description = "Unofficial deterministic Rust rules engine for Sorcery: Contested Realm"
 version = "0.1.0"
 edition = "2024"
 license = "MPL-2.0"
+readme = "README.md"
+repository = "https://github.com/caspiano/sorcery-engine"
+keywords = ["sorcery", "tcg", "rules-engine", "game-engine", "wasm"]
+categories = ["games", "simulation"]
+exclude = [
+    "verification/",
+    "spec/audit/",
+    "codegen/",
+]
 publish = false
 
 [features]
 copy-profile = []
+catalogue = ["dep:serde", "dep:serde_json"]
 analysis = ["dep:serde", "dep:serde_json"]
 ecs-replay = ["dep:serde", "dep:serde_json", "smallvec/serde"]
 
@@ -32,6 +42,10 @@ debug = 1
 [[example]]
 name = "telemetry"
 required-features = ["ecs-replay"]
+
+[[example]]
+name = "catalogue"
+required-features = ["catalogue"]
 
 [[example]]
 name = "codegen"
