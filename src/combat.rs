@@ -4,6 +4,7 @@ pub(crate) mod site;
 pub(crate) mod site_attack;
 pub(crate) mod strike_modifiers;
 
+use crate::game::ActionError;
 use crate::cards::{CardId, Keywords};
 use crate::ecs::frame::{DecisionId, FrameId};
 use crate::ecs::geometry;
@@ -229,6 +230,9 @@ pub(crate) struct Battle {
     defenders: SmallVec<[u16; 12]>,
     target_stays: bool,
     assignments: SmallVec<[(u16, i16); 4]>,
+    /// The part of the attacker's strike assigned to a defending site.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "is_zero"))]
+    site_share: i16,
     first_strikers: SmallVec<[u16; 4]>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     strike_pass: Option<Box<StrikePass>>,
@@ -500,6 +504,7 @@ impl Battle {
             defenders: SmallVec::new(),
             target_stays: true,
             assignments: SmallVec::new(),
+            site_share: 0,
             first_strikers: SmallVec::new(),
             strike_pass: None,
             response,
@@ -704,7 +709,7 @@ pub(crate) fn in_range_of_motion(state: &GameState, unit: &Unit, at: Loc) -> boo
 fn defense_destinations(
     state: &GameState, unit: &Unit, destination: Loc, terrain: crate::grid::TerrainMasks,
 ) -> impl Iterator<Item = Loc> + use<> {
-    let masks = state.reachable_by(unit, terrain, state.movement_range(unit));
+    let masks = crate::movement::destinations(state, unit, terrain);
     let mut destinations = StackVec::<Loc, { NUM_SQUARES * 4 }>::new();
     if unit.footprint.is_none() {
         if masks[destination.region as usize] & bit(destination.sq) != 0 {
@@ -1000,7 +1005,7 @@ fn check_defense<const TRACE: bool, R: ScriptRegistry>(
             AttackTarget::Site | AttackTarget::SiteAt(_) => site_target_allowed(state, &attacker, battle.at),
         };
     }
-    let blocked = undefendable || crate::catalog::site_triggers::dread_thicket_blocks_defense(state, &attacker);
+    let blocked = undefendable || crate::catalog::site_triggers::first_attack_blocks_defense(state, &attacker);
     let options = if blocked {
         0
     } else {
@@ -1249,26 +1254,28 @@ pub(crate) fn response_actions(state: &GameState, player: PlayerId, out: &mut Ve
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
-) -> Result<(), &'static str> {
-    let battle = state.battle.as_ref().ok_or("no pending combat")?;
+) -> Result<(), ActionError> {
+    let battle = state.battle.as_ref().ok_or(ActionError::InvalidChoice("no pending combat"))?;
     if battle.player() != player {
-        return Err("another player must respond to combat");
+        return Err(ActionError::InvalidChoice("another player must respond to combat"));
     }
     match (battle.response, action) {
-        (Response::Defend { .. }, Action::DefendWithSite) => return site::defend(state),
+        (Response::Defend { .. }, Action::DefendWithSite) => return site::defend(state).map_err(ActionError::InvalidChoice),
         (Response::Allocate { remaining, .. }, Action::StrikeDefendingSite)
             if battle.combat_site.is_some() && battle.attacker.is_some() => {
-                let battle = take_response(state);
-                site::finish::<TRACE,R>(state, battle, remaining, registry, trace);
+                let Response::Allocate { first_strike, .. } = battle.response else { unreachable!() };
+                let mut battle = take_response(state);
+                battle.site_share = remaining;
+                resolve_pass::<TRACE, R>(state, battle, first_strike, registry, trace);
             }
         (Response::BeforeDefense { trigger, .. }, Action::PassAttackResponses) => {
             let battle = take_response(state);
             finish_attack_triggers::<TRACE, R>(state, battle, trigger, registry, trace);
         }
         (Response::BeforeDefense { trigger, .. }, Action::ChooseEntity { entity_id: Some(hero) }) => {
-            let unit = battle.attacked_ally(state).ok_or("no attacked ally")?;
+            let unit = battle.attacked_ally(state).ok_or(ActionError::InvalidChoice("no attacked ally"))?;
             if !crate::catalog::minion_drags::witherwing_heroes(state, &unit).any(|id| id == hero) {
-                return Err("Witherwing Hero cannot save that minion");
+                return Err(ActionError::InvalidChoice("Witherwing Hero cannot save that minion"));
             }
             let battle = take_response(state);
             crate::effects::bounce_minion(state, unit.id);
@@ -1276,12 +1283,12 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             finish_attack_triggers::<TRACE, R>(state, battle, trigger, registry, trace);
         }
         (Response::BeforeDefense { trigger, wisp }, Action::CastResponse { source, caster_id, target: ResponseTarget::AttackedAlly }) => {
-            battle.attacked_ally(state).ok_or("no attacked ally")?;
+            battle.attacked_ally(state).ok_or(ActionError::InvalidChoice("no attacked ally"))?;
             let cast = combat_magic::plan_response(state, player, source, caster_id, combat_magic::Window::AllyAttacked)?;
             let origin = cast.origin();
             let mut battle = take_response(state);
             let spell = cast.commit::<TRACE>(state, trace);
-            crate::catalog::equipment_rules::on_card_played_for_throne(state, player, spell.card);
+            crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, spell.card);
             battle.response = Response::DodgeRoll { trigger, wisp, spell };
             if let Some(reactions) = crate::casting::reactions::combat_sources(state, origin, None) {
                 reactions.dodge_roll::<TRACE, R>(state, battle, registry, trace);
@@ -1295,9 +1302,9 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (Response::DodgeRoll { trigger, wisp, spell }, Action::Evade { dest }) => {
             let unit = if let Some(dest) = dest {
-                let unit = battle.attacked_ally(state).ok_or("no attacked ally")?;
+                let unit = battle.attacked_ally(state).ok_or(ActionError::InvalidChoice("no attacked ally"))?;
                 if !evasion_destinations(state, &unit, false).any(|candidate| candidate == dest) {
-                    return Err("illegal Dodge Roll destination");
+                    return Err(ActionError::InvalidChoice("illegal Dodge Roll destination"));
                 }
                 Some((unit, dest))
             } else {
@@ -1326,11 +1333,11 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (Response::BeforeDefense { trigger, wisp: true }, Action::Evade { dest }) => {
             if let Some(dest) = dest {
-                let id = battle.target_unit().ok_or("no Wisp")?;
-                let index = state.unit_index(id).ok_or("no Wisp")?;
+                let id = battle.target_unit().ok_or(ActionError::InvalidChoice("no Wisp"))?;
+                let index = state.unit_index(id).ok_or(ActionError::InvalidChoice("no Wisp"))?;
                 let unit = state.units[index];
                 if !evasion_destinations(state, &unit, true).any(|candidate| candidate == dest) {
-                    return Err("illegal Wisp destination");
+                    return Err(ActionError::InvalidChoice("illegal Wisp destination"));
                 }
                 let battle = take_response(state);
                 crate::catalog::cage::teleport_unit(state, index, dest);
@@ -1379,14 +1386,14 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             take_response(state);
         }
         (Response::Intercept { options }, Action::Intercept { unit_id: Some(id) }) => {
-            let index = state.unit_index(id).ok_or("no such interceptor")?;
+            let index = state.unit_index(id).ok_or(ActionError::InvalidChoice("no such interceptor"))?;
             if options & (1 << index) == 0 {
-                return Err("illegal interception");
+                return Err(ActionError::InvalidChoice("illegal interception"));
             }
-            let mover_id = battle.attacker.ok_or("no mover")?;
-            let mover = state.units[state.unit_index(mover_id).ok_or("no mover")?];
+            let mover_id = battle.attacker.ok_or(ActionError::InvalidChoice("no mover"))?;
+            let mover = state.units[state.unit_index(mover_id).ok_or(ActionError::InvalidChoice("no mover"))?];
             let at = interception_location(state, &mover, &state.units[index])
-                .ok_or("no shared interception location")?;
+                .ok_or(ActionError::InvalidChoice("no shared interception location"))?;
             let mut fight = take_response(state);
             fight.at = at;
             fight.attacker = Some(id);
@@ -1398,12 +1405,12 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
 
         (Response::Defend { options, selected }, Action::ChooseDefender { unit_id }) => {
-            let bit = 1u64 << state.unit_index(unit_id).ok_or("no such defender")?;
+            let bit = 1u64 << state.unit_index(unit_id).ok_or(ActionError::InvalidChoice("no such defender"))?;
             if options & bit == 0
                 || selected & bit != 0
                 || !all_carriers_chosen(state, selected | bit)
             {
-                return Err("illegal defender");
+                return Err(ActionError::InvalidChoice("illegal defender"));
             }
             let mut battle = take_response(state);
             battle.response = Response::Defend {
@@ -1419,7 +1426,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 || (crate::catalog::minion_combat::enemies_cannot_defend_alone(state, player)
                     && units.count_ones() == 1)
             {
-                return Err("illegal defense group");
+                return Err(ActionError::InvalidChoice("illegal defense group"));
             }
             let battle = take_response(state);
             Defense::new(state, battle, units).resume::<TRACE, R>(state, registry, trace);
@@ -1429,12 +1436,12 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             finish_defense::<TRACE, R>(state, battle, registry, trace);
         }
         (Response::AfterDefense, Action::CastResponse { source, caster_id, target: ResponseTarget::Defender(defender_id) }) => {
-            battle.defender(state, defender_id).ok_or("choose an ally that defended")?;
+            battle.defender(state, defender_id).ok_or(ActionError::InvalidChoice("choose an ally that defended"))?;
             let cast = combat_magic::plan_response(state, player, source, caster_id, combat_magic::Window::AllyDefends)?;
             let origin = cast.origin();
             let mut battle = take_response(state);
             let spell = cast.commit::<TRACE>(state, trace);
-            crate::catalog::equipment_rules::on_card_played_for_throne(state, player, spell.card);
+            crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, spell.card);
             battle.response = Response::CastingValor { defender_id, spell };
             if let Some(reactions) = crate::casting::reactions::combat_sources(state, origin, Some(defender_id)) {
                 reactions.valor::<TRACE, R>(state, battle, registry, trace);
@@ -1455,12 +1462,12 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             Response::Britomart { cost, selected: None },
             Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner, index }) },
         ) => {
-            let attacker = battle.britomart_at(state).ok_or("no rescue at the attacked site")?;
+            let attacker = battle.britomart_at(state).ok_or(ActionError::InvalidChoice("no rescue at the attacked site"))?;
             let rescue = crate::catalog::britomart::choices(state, attacker)
                 .find(|choice| choice.owner == owner && choice.index == index)
-                .ok_or("choose a Mortal in Dame Britomart's cemetery")?;
+                .ok_or(ActionError::InvalidChoice("choose a Mortal in Dame Britomart's cemetery"))?;
             if state.available_mana(player) < u16::from(cost) {
-                return Err("not enough mana for cemetery access");
+                return Err(ActionError::InsufficientResources("not enough mana for cemetery access"));
             }
             let mut battle = take_response(state);
             if cost == 0 {
@@ -1474,12 +1481,12 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             Response::Britomart { cost, selected: Some(rescue) },
             Action::ChoosePayment { pay: true },
         ) => {
-            let attacker = battle.britomart_at(state).ok_or("no rescue at the attacked site")?;
+            let attacker = battle.britomart_at(state).ok_or(ActionError::InvalidChoice("no rescue at the attacked site"))?;
             if !crate::catalog::britomart::choices(state, attacker).any(|choice| choice == rescue) {
-                return Err("selected rescue is no longer available");
+                return Err(ActionError::InvalidChoice("selected rescue is no longer available"));
             }
             if state.available_mana(player) < u16::from(cost) {
-                return Err("not enough mana for cemetery access");
+                return Err(ActionError::InsufficientResources("not enough mana for cemetery access"));
             }
             let battle = take_response(state);
             state.record_mana_spent(player, u16::from(cost));
@@ -1503,7 +1510,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 || !fighters.contains(&target_id)
                 || battle.assignments.iter().any(|&(id, _)| id == target_id)
             {
-                return Err("illegal combat damage assignment");
+                return Err(ActionError::InvalidChoice("illegal combat damage assignment"));
             }
             let mut battle = take_response(state);
             battle.assignments.push((target_id, amount));
@@ -1513,7 +1520,8 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                     battle.response = Response::Allocate { first_strike, remaining };
                     publish(state, battle);
                 } else {
-                    site::finish::<TRACE,R>(state, battle, remaining, registry, trace);
+                    battle.site_share = remaining;
+                    resolve_pass::<TRACE, R>(state, battle, first_strike, registry, trace);
                 }
                 return Ok(());
             }
@@ -1536,7 +1544,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 }
             }
             if battle.attacker.is_none() {
-                site::finish::<TRACE,R>(state, battle, 0, registry, trace);
+                site::strike::<TRACE, R>(state, battle, registry, trace);
             } else {
                 resolve_pass::<TRACE, R>(state, battle, first_strike, registry, trace);
             }
@@ -1546,7 +1554,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             if !prevention_choices(&pass.hits, chooser)
                 .any(|choice| choice.unit_id == unit_id && choice.effects(state).any(|option| option == effect))
             {
-                return Err("illegal strike damage prevention");
+                return Err(ActionError::InvalidChoice("illegal strike damage prevention"));
             }
             let mut battle = take_response(state);
             let mut pass = battle.strike_pass.take().unwrap();
@@ -1555,14 +1563,14 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (Response::Interrogate { payer, life }, Action::ChoosePayment { pay }) => {
             if pay && !crate::catalog::collection_access::can_pay_interrogator(state, payer, life) {
-                return Err("not enough life to pay Interrogator");
+                return Err(ActionError::InvalidChoice("not enough life to pay Interrogator"));
             }
             let mut battle = take_response(state);
             let pass = battle.strike_pass.take().expect("pending strike pass");
             crate::catalog::collection_access::resolve_interrogation::<TRACE>(state, payer, life, pay, trace);
             interrogate_then_settle::<TRACE, R>(state, battle, *pass, registry, trace);
         }
-        _ => return Err("expected a combat response"),
+        _ => return Err(ActionError::InvalidChoice("expected a combat response")),
     }
     Ok(())
 }
@@ -1892,7 +1900,11 @@ fn start_pass<const TRACE: bool, R: ScriptRegistry>(
     };
     let attacker = state.units[index];
     let fighters = battle.fighters(state);
-    if fighters.is_empty() {
+    if site::participant(state, &battle).is_none() {
+        battle.combat_site = None;
+    }
+    let struck = fighters.len() + usize::from(battle.combat_site.is_some());
+    if struck == 0 {
         finish_fight::<TRACE, R>(state, &battle, registry, trace);
         return;
     }
@@ -1901,10 +1913,10 @@ fn start_pass<const TRACE: bool, R: ScriptRegistry>(
             crate::catalog::minion_restrictions::on_fight(state, id);
         }
     }
-    let lance_bonus = crate::catalog::lance::bonus(state, attacker.id);
+    let lance_bonus = attacker_lances(state, &attacker, &fighters);
     if strikes_in_pass(state, &battle, &attacker, first_strike, lance_bonus) {
         let power = state.unit_attack(&attacker).saturating_add(lance_bonus);
-        if power > 0 && fighters.len() > 1 {
+        if power > 0 && struck > 1 {
             battle.response = Response::Allocate {
                 first_strike,
                 remaining: power,
@@ -1913,7 +1925,10 @@ fn start_pass<const TRACE: bool, R: ScriptRegistry>(
             return;
         }
         if power > 0 {
-            battle.assignments.push((fighters[0], power));
+            match fighters.first() {
+                Some(&id) => battle.assignments.push((id, power)),
+                None => battle.site_share = power,
+            }
         }
     }
     resolve_pass::<TRACE, R>(state, battle, first_strike, registry, trace);
@@ -1958,6 +1973,11 @@ fn finish_fight<const TRACE: bool, R: ScriptRegistry>(
     }
 }
 
+/// A Lance only helps strikes against units, so it waits while a site fights alone.
+fn attacker_lances(state: &GameState, attacker: &Unit, fighters: &[u16]) -> i16 {
+    if fighters.is_empty() { 0 } else { crate::catalog::lance::bonus(state, attacker.id) }
+}
+
 fn strikes_in_pass(
     state: &GameState, battle: &Battle, unit: &Unit, first_strike: bool, lance_bonus: i16,
 ) -> bool {
@@ -1992,6 +2012,9 @@ struct StrikeOutcome {
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 struct StrikePass {
     first_strike: bool,
+    /// Damage struck to a site that is taking part in the fight.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "is_zero"))]
+    site_damage: i16,
     hits: StackVec<Option<Impact>, { crate::state::UNIT_CAPACITY }>,
     outcomes: StackVec<StrikeOutcome, { 2 * crate::state::UNIT_CAPACITY }>,
     spent_lances: StackVec<u16, { crate::state::UNIT_CAPACITY }>,
@@ -2005,6 +2028,28 @@ struct StrikePass {
     interrogations: smallvec::SmallVec<[(PlayerId,i16); 2]>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     credit: Option<crate::catalog::warp::StrikeCredit>,
+}
+
+impl StrikePass {
+    fn new(first_strike: bool) -> Self {
+        Self {
+            first_strike,
+            site_damage: 0,
+            hits: StackVec::new(),
+            outcomes: StackVec::new(),
+            spent_lances: StackVec::new(),
+            rack_triggers: Vec::new(),
+            healing: smallvec::SmallVec::new(),
+            splash: smallvec::SmallVec::new(),
+            interrogations: smallvec::SmallVec::new(),
+            credit: None,
+        }
+    }
+}
+
+#[cfg(feature = "ecs-replay")]
+fn is_zero(amount: &i16) -> bool {
+    *amount == 0
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -2028,12 +2073,15 @@ struct StrikeHealing {
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 struct IncomingStrike {
     recipient: u16,
-    source_id: u16,
+    /// The striking unit. A site strikes without being one.
+    source_id: Option<u16>,
     source_card: CardId,
     amount: i16,
     lethal: bool,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     healing_player: Option<PlayerId>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::engine::no_healing"))]
+    next_strike_healing: [u8; 2],
 }
 
 #[derive(Clone, Debug)]
@@ -2046,6 +2094,10 @@ pub(crate) struct PendingDamage {
 }
 
 impl PendingDamage {
+    pub(crate) fn striker(&self, strike: usize) -> Option<u16> {
+        self.strikes[strike].source_id
+    }
+
     pub(crate) fn after_redirect<const TRACE: bool, R: ScriptRegistry>(
         self, state: &mut GameState, hits: &[crate::damage::redirect::Hit],
         registry: &R, trace: &mut Vec<TraceHit>,
@@ -2060,23 +2112,28 @@ impl PendingDamage {
         let mut totals = [crate::damage::prevention::DamageAmount::default(); crate::state::UNIT_CAPACITY];
         let mut recipients = StackVec::<usize, { 2 * crate::state::UNIT_CAPACITY }>::new();
         let mut group = crate::damage::prevention::DamageGroup::default();
-        for (index, strike) in self.strikes.iter().enumerate() {
-            let hit = redirected.map_or_else(
+        for (index, strike) in self.strikes.iter_mut().enumerate() {
+            let mut hit = redirected.map_or_else(
                 || crate::damage::redirect::Hit::direct(strike.recipient, strike.amount),
                 |hits| hits[index],
             );
+            hit.settle(state, crate::damage::modify::Origin { unit: strike.source_id, strike: true });
+            // Splash repeats the full damage of the modified strike.
+            strike.amount = hit.amount;
             let slot = state.unit_index(hit.recipient).expect("strike recipient remained in the realm");
             let mut amount = crate::damage::prevention::prepare_strike_in_group(
                 state, slot, strike.source_card, hit.amount,
-                crate::damage::prevention::UnitSource::new(strike.source_id, false), &mut group,
+                strike.source_id.map(|id| crate::damage::prevention::UnitSource::new(id, false)), &mut group,
             );
-            self.pass.outcomes.push(StrikeOutcome {
-                source: strike.source_id,
-                target: strike.recipient,
-                credit_to: (amount.reduced > 0).then_some(hit.recipient),
-            });
+            if let Some(source) = strike.source_id {
+                self.pass.outcomes.push(StrikeOutcome {
+                    source,
+                    target: strike.recipient,
+                    credit_to: (amount.reduced > 0).then_some(hit.recipient),
+                });
+            }
             if amount.reduced > 0 {
-                if let Some(player) = strike.healing_player {
+                for player in strike_modifiers::healed_players(strike.healing_player, strike.next_strike_healing) {
                     self.pass.healing.push(StrikeHealing {
                         recipient: hit.recipient, player, amount: amount.reduced,
                     });
@@ -2098,9 +2155,10 @@ impl PendingDamage {
             }
         }
         for strike in &self.strikes {
-            crate::catalog::identity_control::note_strike(state, strike.source_id, strike.recipient);
+            let Some(source_id) = strike.source_id else { continue };
+            crate::catalog::identity_control::note_strike(state, source_id, strike.recipient);
             if let Some(drawer) =
-                crate::catalog::collection_access::interrogator_drawer(state, strike.source_id, strike.recipient)
+                crate::catalog::collection_access::interrogator_drawer(state, source_id, strike.recipient)
             {
                 self.pass.interrogations.push(drawer);
             }
@@ -2109,37 +2167,29 @@ impl PendingDamage {
         // carried by the striker splashes full strike damage to each other enemy
         // at the struck unit's location.
         for strike in &self.strikes {
-            let Some(struck_slot) = state.unit_index(strike.recipient) else { continue };
-            let struck = state.units[struck_slot];
-            let Some(source_slot) = state.unit_index(strike.source_id) else { continue };
-            let source_unit = state.units[source_slot];
-            if struck.controller == source_unit.controller {
-                continue;
-            }
-            if strike.amount <= 0 {
-                continue;
-            }
-            let sources = crate::catalog::artifacts_avatars::splash_sources(state, &source_unit);
-            if sources.is_empty() {
-                continue;
-            }
-            for other in &state.units {
-                if other.id != struck.id
-                    && other.controller != source_unit.controller
-                    && crate::ecs::geometry::units_share_location(state, other, &struck)
-                {
-                    for &sword_card in &sources {
-                        self.pass.splash.push(SplashDamage {
-                            source_id: strike.source_id,
-                            sword_card,
-                            recipient: other.id,
-                            amount: strike.amount,
-                        });
-                    }
-                }
+            let Some(source_id) = strike.source_id.filter(|_| strike.amount > 0) else { continue };
+            for (sword_card, recipient) in crate::catalog::artifacts_avatars::splashes(state, source_id, strike.recipient) {
+                self.pass.splash.push(SplashDamage { source_id, sword_card, recipient, amount: strike.amount });
             }
         }
         advance_pass::<TRACE, R>(state, self.battle, self.pass, registry, trace);
+    }
+
+    /// Order replacements if there are any, then deal the damage.
+    fn start<const TRACE: bool, R: ScriptRegistry>(
+        self, state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
+    ) {
+        if crate::damage::redirect::has_replacements(state) {
+            use crate::damage::redirect::{After, Redirect};
+            let incoming = self.strikes.clone();
+            Redirect::start::<TRACE, R>(
+                state,
+                incoming.iter().map(|strike| (strike.recipient, strike.amount)),
+                After::Combat(Box::new(self)), registry, trace,
+            );
+        } else {
+            self.finish::<TRACE, R>(state, None, registry, trace);
+        }
     }
 }
 
@@ -2155,21 +2205,15 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
         return;
     };
     let attacker = state.units[index];
-    let attacker_lances = crate::catalog::lance::bonus(state, attacker.id);
+    let fighters = battle.fighters(state);
+    let attacker_lances = attacker_lances(state, &attacker, &fighters);
     let attacker_strikes = strikes_in_pass(state, &battle, &attacker, first_strike, attacker_lances);
     let mut strikes = StackVec::new();
-    let mut pass = StrikePass {
-        first_strike,
-        hits: StackVec::new(),
-        outcomes: StackVec::new(),
-        spent_lances: StackVec::new(),
-        rack_triggers: Vec::new(),
-        healing: smallvec::SmallVec::new(),
-        splash: smallvec::SmallVec::new(),
-        interrogations: smallvec::SmallVec::new(),
-        credit: None,
-    };
-    let fighters = battle.fighters(state);
+    let mut pass = StrikePass::new(first_strike);
+    let site_share = std::mem::take(&mut battle.site_share);
+    // A doubling applies to every allied strike in this pass, then it is spent.
+    let factors = [0, 1].map(|player| state.immediate_magic.strike_factor(player));
+    let mut struck = [false; 2];
     for &id in &fighters {
         let defender = state.unit_index(id).unwrap();
         let unit = state.units[defender];
@@ -2181,24 +2225,22 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
             if first_strike {
                 battle.first_strikers.push(id);
             }
+            struck[usize::from(unit.controller)] = true;
+            let next_strike_healing = state.immediate_magic.take_strike_healing(id);
             if !crate::catalog::minion_combat::takes_no_damage_while_attacking(&attacker) {
                 let raw_power = state.unit_attack(&unit).saturating_add(lance_bonus)
-                    .saturating_add(crate::combat::strike_modifiers::bonus_against_unit(state, &unit, &attacker));
-                let power = if attacker.protected_from_card(unit.card) {
-                    0
-                } else {
-                    let power =
-                        crate::catalog::artifacts_avatars::adjust_strike_damage(state, &unit, &attacker, raw_power);
-                    crate::catalog::equipment_rules::adjust_strike_damage(state, &unit, &attacker, power)
-                };
+                    .saturating_add(crate::combat::strike_modifiers::bonus_against_unit(state, &unit, &attacker))
+                    .saturating_mul(factors[usize::from(unit.controller)]);
+                let power = if attacker.protected_from_card(unit.card) { 0 } else { raw_power };
                 strikes.push(IncomingStrike {
                     recipient: attacker.id,
-                    source_id: unit.id,
+                    source_id: Some(unit.id),
                     source_card: unit.card,
                     amount: power,
                     lethal: keywords.has(Keywords::LETHAL)
                         || crate::catalog::minion_combat::is_lethal_against(state, &unit, &attacker),
                     healing_player: crate::combat::strike_modifiers::healing_player(&unit),
+                    next_strike_healing,
                 });
             }
             crate::catalog::rack::capture(state, id, attacker.id, &mut pass.rack_triggers);
@@ -2208,13 +2250,28 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
             }
         }
     }
+    if !first_strike
+        && let Some(site) = site::participant(state, &battle)
+        && !crate::catalog::minion_combat::takes_no_damage_while_attacking(&attacker)
+    {
+        strikes.push(site::blow(state, &site, &attacker, site::power(&site)));
+    }
     let retaliation_count = strikes.len();
     if attacker_strikes && first_strike {
         battle.first_strikers.push(attacker.id);
     }
     if attacker_strikes {
+        // The site takes its share of the attacker's own power. A Lance adds nothing to it.
+        let share = site_share.min(state.unit_attack(&attacker));
+        pass.site_damage = crate::catalog::equipment_rules::cap_strike_amount(state, &attacker, share);
+        struck[usize::from(attacker.controller)] |= !fighters.is_empty();
         let base_lethal = state.unit_keywords(&attacker).has(Keywords::LETHAL);
         let healing_player = crate::combat::strike_modifiers::healing_player(&attacker);
+        let next_strike_healing = if fighters.is_empty() {
+            [0; 2]
+        } else {
+            state.immediate_magic.take_strike_healing(attacker.id)
+        };
         for &id in &fighters {
             let target = state.unit_index(id).expect("fighter in the realm");
             let lethal = base_lethal
@@ -2224,30 +2281,20 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
                 .unwrap_or(0);
             let raw_damage = amount.saturating_add(
                 crate::combat::strike_modifiers::bonus_against_unit(state, &attacker, &state.units[target]),
-            );
+            ).saturating_mul(factors[usize::from(attacker.controller)]);
             let damage = if state.units[target].protected_from_card(attacker.card) {
                 0
             } else {
-                let damage = crate::catalog::artifacts_avatars::adjust_strike_damage(
-                    state,
-                    &attacker,
-                    &state.units[target],
-                    raw_damage,
-                );
-                crate::catalog::equipment_rules::adjust_strike_damage(
-                    state,
-                    &attacker,
-                    &state.units[target],
-                    damage,
-                )
+                raw_damage
             };
             strikes.push(IncomingStrike {
                 recipient: id,
-                source_id: attacker.id,
+                source_id: Some(attacker.id),
                 source_card: attacker.card,
                 amount: damage,
                 lethal,
                 healing_player,
+                next_strike_healing,
             });
             crate::catalog::rack::capture(state, attacker.id, id, &mut pass.rack_triggers);
         }
@@ -2256,18 +2303,12 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
         }
         state.units[index].interact();
     }
-    let pending = PendingDamage { battle, pass, strikes, retaliation_count };
-    if crate::damage::redirect::has_replacements(state) {
-        use crate::damage::redirect::{After, Redirect};
-        let incoming = pending.strikes.clone();
-        Redirect::start::<TRACE, R>(
-            state,
-            incoming.iter().map(|strike| (strike.recipient, strike.amount)),
-            After::Combat(Box::new(pending)), registry, trace,
-        );
-    } else {
-        pending.finish::<TRACE, R>(state, None, registry, trace);
+    for player in [0, 1] {
+        if struck[usize::from(player)] {
+            state.immediate_magic.take_strike_factor(player);
+        }
     }
+    PendingDamage { battle, pass, strikes, retaliation_count }.start::<TRACE, R>(state, registry, trace);
 }
 
 fn advance_pass<const TRACE: bool, R: ScriptRegistry>(
@@ -2284,22 +2325,24 @@ fn advance_pass<const TRACE: bool, R: ScriptRegistry>(
         return;
     }
 
-    let attacker = battle.attacker.expect("unit strike pass");
+    crate::effects::damage_site(state, battle.at.sq, std::mem::take(&mut pass.site_damage));
+    let attacker = battle.attacker;
     let mut death_blows = 0;
-    let mut credit = (battle.after_intercept.is_none()
-        && (battle.raid_attack
-            || state.warps.iter().any(|effect| effect.unit_id == attacker)
-            || state.unit_index(attacker).is_some_and(|i| {
-                crate::catalog::artifacts_avatars::tracks_attack_kill(state, &state.units[i])
-                    || crate::catalog::minion_entry::tracks_attack_kill(&state.units[i])
-            })))
-        .then(|| crate::catalog::warp::StrikeCredit { attacker, ..Default::default() });
+    let mut credit = attacker
+        .filter(|&id| battle.after_intercept.is_none()
+            && (battle.raid_attack
+                || state.warps.iter().any(|effect| effect.unit_id == id)
+                || state.unit_index(id).is_some_and(|i| {
+                    crate::catalog::artifacts_avatars::tracks_attack_kill(state, &state.units[i])
+                        || crate::catalog::minion_entry::tracks_attack_kill(&state.units[i])
+                })))
+        .map(|attacker| crate::catalog::warp::StrikeCredit { attacker, ..Default::default() });
     for hit in pass.hits.iter().flatten().filter(|hit| hit.amount > 0) {
         let Some(target) = state.unit_index(hit.unit_id) else { continue };
         let prev_damage = state.units[target].damage;
         let defence = state.unit_defence(&state.units[target]);
         let excess = (prev_damage.saturating_add(hit.amount) - defence).max(0);
-        let dealer = if hit.unit_id == attacker { 1 - battle.attacker_player } else { battle.attacker_player };
+        let dealer = if Some(hit.unit_id) == attacker { 1 - battle.attacker_player } else { battle.attacker_player };
         death_blows |= crate::effects::apply_damage_by(state, target, hit.amount, hit.lethal, dealer);
         if hit.draw_on_death {
             state.kill_credit.record_redirect_death_draw(hit.unit_id);
@@ -2311,10 +2354,10 @@ fn advance_pass<const TRACE: bool, R: ScriptRegistry>(
                 continue;
             }
             state.kill_credit.record(crate::ecs::credit::Cause::Damage, Some(source), Some(recipient));
-            if source == attacker && excess > 0 {
+            if Some(source) == attacker && excess > 0 {
                 crate::catalog::minion_restrictions::on_attack_excess(state, source, excess);
             }
-            if source == attacker
+            if Some(source) == attacker
                 && let Some(credit) = &mut credit
                 && !credit.damaged.contains(&recipient)
             {
@@ -2337,7 +2380,7 @@ fn advance_pass<const TRACE: bool, R: ScriptRegistry>(
     crate::effects::finish_death_blows(state, death_blows);
     for splash in std::mem::take(&mut pass.splash) {
         crate::effects::deal_damage_from(state, splash.sword_card, [(splash.recipient, splash.amount)]);
-        if splash.source_id == attacker
+        if Some(splash.source_id) == attacker
             && let Some(credit) = &mut credit
             && !credit.damaged.contains(&splash.recipient)
         {

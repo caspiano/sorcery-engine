@@ -4,6 +4,7 @@ mod document;
 pub(crate) mod buried_magic;
 pub(crate) mod inheritance;
 use permission::Terms;
+use crate::game::ActionError;
 use crate::unit_magic::{MagicPayment, PreparedMagic};
 pub(crate) use permission::top_reader;
 pub use permission::offered_spell;
@@ -1057,11 +1058,11 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
     action: Action,
     registry: &R,
     trace: &mut Vec<TraceHit>,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     let declaration = Declaration::from_action(state, player, action);
     if let CastTarget::Spirit { dest, x } = declaration.target {
         if !matches!(declaration.source, CastSource::Hand(_)) {
-            return Err("Animist can only cast a Spirit from hand");
+            return Err(ActionError::RuleViolation("Animist can only cast a Spirit from hand"));
         }
         let (card, owner) = declaration.card(state, player)?;
         let (entry, cost) = crate::catalog::animist::quote(
@@ -1090,8 +1091,8 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
         declaration.remove_card(state, player);
         cast.cast::<TRACE, R>(state, owner, registry, trace);
         if matches!(declaration.source, CastSource::Hand(_) | CastSource::Stolen(_)) {
-            crate::catalog::equipment_rules::record_magic_cast_for_merlins_staff(state, declaration.caster_id);
-            crate::catalog::equipment_rules::on_card_played_for_throne(state, player, physical);
+            crate::catalog::equipment_rules::record_bearer_magic_cast(state, declaration.caster_id);
+            crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, physical);
         }
         return Ok(());
     }
@@ -1101,7 +1102,7 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
         || state.thresholds_of(player).meets(def.thresholds)
         || crate::catalog::artifacts_avatars::mix_ignores_threshold(state, declaration.caster_id, def);
     if !threshold_met && !minion_cast::can_waive_threshold(state, player, card) {
-        return Err("threshold not met");
+        return Err(ActionError::InsufficientResources("threshold not met"));
     }
     let placed = match declaration.target {
         CastTarget::AtMortal { at, .. } | CastTarget::Minion { dest: at, .. } | CastTarget::Artifact(at) => Some(at),
@@ -1121,7 +1122,7 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
     let access = terms.access.max(crate::casting::costs::declared_access(state, card));
     let price = CastPrice {
         available: crate::casting::costs::budget_after_access(state, player, access)
-            .ok_or("not enough mana for access")?,
+            .ok_or(ActionError::InsufficientResources("not enough mana for access"))?,
         base: terms.base(cost),
         threshold_met,
         caster: declaration.caster_id,
@@ -1137,8 +1138,8 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
     };
     let (mut paid, quote) = quote_permanent(state, player, card, owner, order, Some(price))?;
     if let CastSource::Document { .. } = declaration.source {
-        if cost_choice.alternate { return Err("cannot combine document permissions"); }
-        let Paid::Minion(ref mut entry, ..) = paid else {return Err("expected a minion")};
+        if cost_choice.alternate { return Err(ActionError::RuleViolation("cannot combine document permissions")); }
+        let Paid::Minion(ref mut entry, ..) = paid else {return Err(ActionError::RuleViolation("expected a minion"))};
         *entry = entry.with_cast_effect(state, crate::summon::CastEffect::Undead)?;
     }
     if let Paid::Minion(_, _, _, dest, ..) = paid {
@@ -1568,7 +1569,7 @@ impl Paid {
                     } else {
                         crate::summon::finish_cast_entry::<TRACE, R>(state, id, copy && !replace_avatar, registry, trace);
                     }
-                    crate::catalog::equipment_rules::on_card_played_for_throne(state, player, card);
+                    crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, card);
                 }
             }
             Self::Artifact(entry, _, sq, region) => {
@@ -1585,7 +1586,7 @@ impl Paid {
                 crate::casting::artifact::enter::<TRACE, R>(
                     state, entry, Loc { sq, region }, false, registry, trace,
                 );
-                crate::catalog::equipment_rules::on_card_played_for_throne(state, player, card);
+                crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, card);
             }
             Self::Aura(entry, card, anchor_sq, mask) => {
                 let entered_at = state.effect_timestamp();
@@ -1596,7 +1597,7 @@ impl Paid {
                     state, player, &reactions, 1, HookKind::SiteModified, trace,
                 );
                 finish_aura::<TRACE, R>(state, player, card, anchor_sq, mask, registry, trace);
-                crate::catalog::equipment_rules::on_card_played_for_throne(state, player, card);
+                crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, card);
             }
         }
     }

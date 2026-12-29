@@ -171,7 +171,7 @@ pub(crate) fn shrink_avatar(
     plan_unit_relocation(state, index, dest, Relocation::Forced)
         .expect("validated shrink relocation")
         .commit();
-    debug_assert!(validate_world(View::new(state)).is_ok());
+    debug_assert_eq!(validate_world(View::new(state)), Ok(()));
     overlay.commit();
     world.refresh_ongoing_effects();
 }
@@ -273,7 +273,7 @@ impl MovePlan<'_> {
                     changed &= !bit;
                     let row = &mut world.units[index];
                     if detached & bit != 0 {
-                        row.carried_by = None;
+                        row.put_down();
                     }
                     if moving & bit != 0 {
                         super::geometry::retain_location(row, Loc { sq: destination.square.into(), region: destination.region });
@@ -302,7 +302,7 @@ impl MovePlan<'_> {
         }
         if changed {
             world.refresh_ongoing_effects();
-            debug_assert!(validate_world(View::new(world)).is_ok());
+            debug_assert_eq!(validate_world(View::new(world)), Ok(()));
         }
         for (uid, from, _) in departures {
             crate::catalog::minion_conditions::on_unit_moved(world, uid, from);
@@ -330,7 +330,7 @@ pub(crate) fn plan_unit_relocation(
     }
     let id = row.id;
     if row.carried_by.is_some() || world.has_cargo(id) {
-        debug_assert!(validate_world(View::new(world)).is_ok());
+        debug_assert_eq!(validate_world(View::new(world)), Ok(()));
         return plan_validated_move(world, index, destination, kind);
     }
     super::geometry::retain_location(&mut row, Loc { sq: square, region });
@@ -379,9 +379,9 @@ fn plan_validated_move(
     }
 
     let cargo_needs_checks = world.units.iter().any(|rider| {
-        rider.carried_by.is_some()
+        rider.bearer().is_some()
             && (rider.footprint.is_some()
-                || (rider.carried_by == Some(mover.id) && (mover.footprint.is_some() || mover.region != region))
+                || (rider.bearer() == Some(mover.id) && (mover.footprint.is_some() || mover.region != region))
                 || (rider.is_avatar && region != crate::grid::Region::Surface))
     });
     if !cargo_needs_checks && (mover.sq == square
@@ -493,7 +493,7 @@ fn relocate_with_entry_checks(
             if may_enter {
                 movers.push((rider_index, dest));
             } else if !geometry::units_share_location(world, &rider, &carrier) {
-                world.units[rider_index].carried_by = None;
+                world.units[rider_index].put_down();
             }
         }
     }
@@ -515,7 +515,7 @@ impl DisplacementPlan<'_> {
             while detached != 0 {
                 let index = detached.trailing_zeros() as usize;
                 detached &= detached - 1;
-                self.world.units[index].carried_by = None;
+                self.world.units[index].put_down();
             }
 
             let mut moving = self.moving;
@@ -541,7 +541,7 @@ impl DisplacementPlan<'_> {
             }
             super::forms::sync_auras(self.world);
             settle_departures(self.world, &self.moved);
-            debug_assert!(validate_world(View::new(self.world)).is_ok());
+            debug_assert_eq!(validate_world(View::new(self.world)), Ok(()));
         }
         for (unit, _) in &self.moved {
             if unit.is_avatar {
@@ -553,7 +553,10 @@ impl DisplacementPlan<'_> {
 }
 
 fn relocate_artifact(world: &mut GameState, index: usize, origin: u8, carrier: &Unit) {
-    let square = super::geometry::translated_square(origin, carrier.sq, world.artifacts[index].sq);
+    let held = world.artifacts[index].sq;
+    // A growing unit only takes along what the extended pseudopod held.
+    if super::geometry::expands(carrier) && held != origin { return; }
+    let square = super::geometry::translated_square(origin, carrier.sq, held);
     let region = super::geometry::cargo_region(world, carrier, square);
     world.artifacts[index].sq = square;
     world.artifacts[index].region = region;
@@ -643,7 +646,7 @@ fn follow_teleports(
             if unit_dests[slot].is_some() {
                 continue;
             }
-            let placement = if let Some(cage) = unit.cage() {
+            let placement = if let Some(cage) = unit.cage().filter(|&id| world.unit_index(id).is_none()) {
                 world
                     .artifacts
                     .iter()
@@ -662,7 +665,7 @@ fn follow_teleports(
                     })
                     .map(|to| (to, None))
             } else {
-                unit.carried_by
+                unit.bearer()
                     .and_then(|id| world.unit_index(id))
                     .and_then(|carrier| {
                         let original = &world.units[carrier];
@@ -696,13 +699,13 @@ fn follow_teleports(
     }
 }
 
-fn detach_separated_units(state: &mut GameState) {
+pub(crate) fn detach_separated_units(state: &mut GameState) {
     for index in 0..state.units.len() {
         let unit = state.units[index];
-        if let Some(parent) = unit.carried_by.and_then(|id| state.unit_index(id))
+        if let Some(parent) = unit.bearer().and_then(|id| state.unit_index(id))
             && !super::geometry::units_share_location(state, &unit, &state.units[parent])
         {
-            state.units[index].carried_by = None;
+            state.units[index].put_down();
         }
     }
 }
@@ -858,7 +861,7 @@ pub(crate) fn teleport_artifact(
     let mut prisoners = ForcedMoves::new();
     relocate_cage_prisoners(world, &before, dest, &mut prisoners);
     world.refresh_ongoing_effects();
-    debug_assert!(validate_world(View::new(world)).is_ok());
+    debug_assert_eq!(validate_world(View::new(world)), Ok(()));
     Some((before, prisoners))
 }
 
@@ -941,11 +944,12 @@ fn plan_displacement_with(
     if unknown != 0 {
         return Err(MoveFault::InvalidSelection(unknown));
     }
-    let eligible = world.units.iter().enumerate().fold(eligible, |mask, (index, unit)| {
+    // Prisoners leave with their Cage, never on their own.
+    let selected = world.units.iter().enumerate().fold(selected & eligible, |mask, (index, unit)| {
         if unit.cage_prison.is_some() { mask & !(1 << index) } else { mask }
     });
     let mut moved = ForcedMoves::new();
-    if selected & eligible == 0 {
+    if selected == 0 {
         return Ok(DisplacementPlan {
             world,
             moving: 0,
@@ -955,7 +959,6 @@ fn plan_displacement_with(
     }
 
     validate_world(View::new(world)).map_err(MoveFault::InvalidWorld)?;
-    let selected = selected & eligible;
     let mut moving = world.realm.with_riders(selected, eligible);
     let terrain = world.terrain_masks();
     let mut actual = [None; UNIT_CAPACITY];
@@ -976,7 +979,7 @@ fn plan_displacement_with(
                 if moving & !transported & (1 << index) == 0 {
                     continue;
                 }
-                if let Some(parent) = unit.carried_by.and_then(|id| world.unit_index(id))
+                if let Some(parent) = unit.bearer().and_then(|id| world.unit_index(id))
                     && let Some(to) = actual[parent]
                 {
                     let dest = super::geometry::rider_destination(unit, &world.units[parent], to, terrain);
@@ -994,7 +997,7 @@ fn plan_displacement_with(
     }
     let mut detached = 0;
     for (index, &original) in world.units.iter().enumerate() {
-        let parent = original.carried_by.and_then(|id| world.unit_index(id));
+        let parent = original.bearer().and_then(|id| world.unit_index(id));
         if let Some(parent) = parent {
             let place = |slot: usize| actual[slot].map_or(world.units[slot], |to| {
                 super::geometry::at_anchor(&world.units[slot], to)

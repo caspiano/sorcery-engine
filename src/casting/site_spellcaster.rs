@@ -1,4 +1,5 @@
 use crate::cards::{CardId, CardType};
+use crate::game::ActionError;
 use crate::effects::{EffectCtx, ScriptRegistry, TraceHit};
 use crate::engine::{Action, CastSource, CastTarget};
 use crate::grid::{Loc, NUM_SQUARES, Region, bit};
@@ -339,17 +340,17 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
     target_sq: Option<u8>,
     registry: &R,
     trace: &mut Vec<TraceHit>,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     let physical = match source {
         CastSource::Hand(index) => state.players[usize::from(player)]
             .hand
             .get(index)
             .copied()
-            .ok_or("invalid hand idx")?,
+            .ok_or(ActionError::InvalidChoice("invalid hand idx"))?,
         CastSource::Plundered(index) => state
             .plundered_spell_at(player, index)
             .ok_or("invalid plundered spell")?,
-        _ => return Err("invalid site Magic source"),
+        _ => return Err(ActionError::RuleViolation("invalid site Magic source")),
     };
     let card = if matches!(source, CastSource::Hand(_)) {
         crate::catalog::equipment_rules::hand_spell(state, player, physical)
@@ -359,11 +360,11 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
     let caster = validate(state, player, card, at.sq, at.region, registry)
         .ok_or("illegal site spellcaster")?;
     if !target_allowed(state, card, at, target_sq) {
-        return Err("illegal spell target");
+        return Err(ActionError::InvalidTarget("illegal spell target"));
     }
     let cost = crate::courts::site_cast_cost(state, player, card.def(), at.sq);
     if state.available_mana(player) < cost {
-        return Err("not enough mana");
+        return Err(ActionError::InsufficientResources("not enough mana"));
     }
     let ctx = EffectCtx {
         source_card: card,
@@ -383,7 +384,7 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
         prepared.cast::<TRACE, R>(state, owner, registry, trace);
     } else if let CastSource::Hand(index) = source {
         if !state.thresholds_of(player).meets(card.def().thresholds) {
-            return Err("threshold not met");
+            return Err(ActionError::InsufficientResources("threshold not met"));
         }
         prepared.reserve_cemetery(state, player, registry)?;
         consume_discount(state, at.sq);

@@ -22,17 +22,24 @@ use crate::state::{Artifact, GameState, PlayerId, Unit};
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct Effects {
-    pub avatar_of_fire_turn: [u16; 2],
+    #[cfg_attr(feature = "ecs-replay", serde(rename = "avatar_of_fire_turn"))]
+    pub fire_site_spell_turn: [u16; 2],
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
-    pub frost_mage_encased: Vec<(u16, PlayerId)>,
+    #[cfg_attr(feature = "ecs-replay", serde(rename = "frost_mage_encased"))]
+    pub encased_units: Vec<(u16, PlayerId)>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
-    pub hemogoblet_contents: Vec<(u16, i16)>,
+    #[cfg_attr(feature = "ecs-replay", serde(rename = "hemogoblet_contents"))]
+    pub stored_sacrifice_power: Vec<(u16, i16)>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
-    pub merlins_staff_casts: Vec<(u16, u16)>,
+    #[cfg_attr(feature = "ecs-replay", serde(rename = "merlins_staff_casts"))]
+    pub bearer_magic_casts: Vec<(u16, u16)>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
-    pub love_potion_controls: Vec<(u16, u16, PlayerId)>,
+    #[cfg_attr(feature = "ecs-replay", serde(rename = "love_potion_controls"))]
+    /// Controlled unit, bearer, new controller and the latest entity before the effect.
+    pub control_until_bearer_leaves: Vec<(u16, u16, PlayerId, u16)>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
-    pub immortal_throne_levels: Vec<(u16, u16)>,
+    #[cfg_attr(feature = "ecs-replay", serde(rename = "immortal_throne_levels"))]
+    pub artifact_levels: Vec<(u16, u16)>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     pub flame_last_site: Vec<(u16, u8)>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
@@ -42,26 +49,26 @@ pub(crate) struct Effects {
 impl Effects {
     #[allow(dead_code)]
     pub(crate) fn is_empty(&self) -> bool {
-        self.avatar_of_fire_turn == [0, 0]
-            && self.frost_mage_encased.is_empty()
-            && self.hemogoblet_contents.is_empty()
-            && self.merlins_staff_casts.is_empty()
-            && self.love_potion_controls.is_empty()
-            && self.immortal_throne_levels.is_empty()
+        self.fire_site_spell_turn == [0, 0]
+            && self.encased_units.is_empty()
+            && self.stored_sacrifice_power.is_empty()
+            && self.bearer_magic_casts.is_empty()
+            && self.control_until_bearer_leaves.is_empty()
+            && self.artifact_levels.is_empty()
             && self.flame_last_site.is_empty()
             && self.bladedancer_first_attack_turn.is_empty()
     }
 
     pub(crate) fn expire_end(&mut self) {
-        self.merlins_staff_casts.clear();
+        self.bearer_magic_casts.clear();
         self.bladedancer_first_attack_turn.clear();
     }
 
     pub(crate) fn expire_start(&mut self, units: &mut [Unit], player: PlayerId, permafrost: u32) {
         let mut i = 0;
-        while i < self.frost_mage_encased.len() {
-            if self.frost_mage_encased[i].1 == player {
-                let (uid, _) = self.frost_mage_encased.swap_remove(i);
+        while i < self.encased_units.len() {
+            if self.encased_units[i].1 == player {
+                let (uid, _) = self.encased_units.swap_remove(i);
                 if let Some(u) = units.iter_mut().find(|u| u.id == uid)
                     && !crate::catalog::site_triggers::holds_disable_in(permafrost, u)
                 {
@@ -121,10 +128,10 @@ pub(crate) fn artifact_blocks_drop(state: &GameState, artifact: &Artifact) -> bo
         && !state.artifact_silenced_by_acid_rain(artifact)
 }
 
-pub(crate) fn is_frost_mage_encased(state: &GameState, unit_id: u16) -> bool {
+pub(crate) fn is_encased_in_ice(state: &GameState, unit_id: u16) -> bool {
     state
         .equipment_rules
-        .frost_mage_encased
+        .encased_units
         .iter()
         .any(|&(id, _)| id == unit_id)
 }
@@ -167,13 +174,13 @@ pub(crate) fn bearer_power_bonus(state: &GameState, unit: &Unit) -> i16 {
     };
     state
         .equipment_rules
-        .merlins_staff_casts
+        .bearer_magic_casts
         .iter()
         .find_map(|&(uid, count)| (uid == unit.id).then_some((count as i16).saturating_mul(power)))
         .unwrap_or(0)
 }
 
-pub(crate) fn record_magic_cast_for_merlins_staff(state: &mut GameState, caster_id: u16) {
+pub(crate) fn record_bearer_magic_cast(state: &mut GameState, caster_id: u16) {
     let Some(unit) = state.unit_index(caster_id).map(|i| state.units[i]) else {
         return;
     };
@@ -182,7 +189,7 @@ pub(crate) fn record_magic_cast_for_merlins_staff(state: &mut GameState, caster_
     }
     if let Some(entry) = state
         .equipment_rules
-        .merlins_staff_casts
+        .bearer_magic_casts
         .iter_mut()
         .find(|(id, _)| *id == caster_id)
     {
@@ -190,55 +197,49 @@ pub(crate) fn record_magic_cast_for_merlins_staff(state: &mut GameState, caster_
     } else {
         state
             .equipment_rules
-            .merlins_staff_casts
+            .bearer_magic_casts
             .push((caster_id, 1));
     }
 }
 
-pub(crate) fn adjust_strike_damage(
-    state: &GameState,
-    source: &Unit,
-    target: &Unit,
-    mut amount: i16,
-) -> i16 {
+/// A strike happens at the location of the struck unit, wherever the striker is.
+pub(crate) fn strike_factors<'a>(
+    state: &'a GameState,
+    target: &'a Unit,
+) -> impl Iterator<Item = (&'a Artifact, i16)> {
     let wrap = state.edges_connected();
-    for (mask, factor) in contributions(state, |rule| match rule {
+    contributions(state, |rule| match rule {
         Rule::NearbyStrikes { factor, .. } => Some(factor),
         _ => None,
-    }) {
-        let loc = Loc {
-            sq: mask.sq,
-            region: mask.region,
-        };
-        let mask_area = nearby_mask(mask.sq, wrap);
-        if geometry::overlaps_area(state, source, loc, mask_area)
-            || geometry::overlaps_area(state, target, loc, mask_area)
-        {
-            amount = amount.saturating_mul(factor);
-        }
-    }
-    cap_strike_amount(state, source, amount)
+    })
+    .filter(move |(mask, _)| {
+        let at = Loc { sq: mask.sq, region: mask.region };
+        geometry::overlaps_area(state, target, at, nearby_mask(mask.sq, wrap))
+    })
 }
 
-/// Unit damage and life loss from an undefended site strike use the same source range.
-pub(crate) fn cap_strike_amount(state: &GameState, source: &Unit, mut amount: i16) -> i16 {
+pub(crate) fn strike_caps<'a>(state: &'a GameState, source: &'a Unit) -> impl Iterator<Item = (&'a Artifact, i16)> {
     let wrap = state.edges_connected();
-    for (artifact, cap) in contributions(state, |rule| match rule {
+    contributions(state, |rule| match rule {
         Rule::CapNearbyStrikes { amount, .. } => Some(amount),
         _ => None,
-    }) {
-        let loc = Loc {
-            sq: artifact.sq,
-            region: artifact.region,
-        };
-        if geometry::overlaps_area(state, source, loc, nearby_mask(artifact.sq, wrap)) {
-            amount = amount.min(cap);
-        }
-    }
-    amount
+    })
+    .filter(move |(harp, _)| {
+        let at = Loc { sq: harp.sq, region: harp.region };
+        geometry::overlaps_area(state, source, at, nearby_mask(harp.sq, wrap))
+    })
 }
 
-pub(crate) fn unit_must_attack_mask_of_mayhem(state: &GameState, unit: &Unit) -> bool {
+/// Life loss from an undefended site strike uses the same source range as unit damage.
+pub(crate) fn cap_strike_amount(state: &GameState, source: &Unit, amount: i16) -> i16 {
+    strike_caps(state, source).fold(amount, |amount, (_, cap)| amount.min(cap))
+}
+
+pub(crate) fn modifies_strikes(card: CardId) -> bool {
+    matches!(card.equipment_rule(), Some(Rule::NearbyStrikes { .. } | Rule::CapNearbyStrikes { .. }))
+}
+
+pub(crate) fn equipment_requires_attack(state: &GameState, unit: &Unit) -> bool {
     if unit.is_avatar {
         return false;
     }
@@ -282,7 +283,7 @@ pub(crate) fn has_mandatory_attack_blocking_end_turn(
         };
         state
             .unit_index(attacker_id)
-            .is_some_and(|i| unit_must_attack_mask_of_mayhem(state, &state.units[i]))
+            .is_some_and(|i| equipment_requires_attack(state, &state.units[i]))
     })
 }
 
@@ -356,7 +357,7 @@ pub(crate) fn on_unit_summoned(state: &mut GameState, unit_id: u16) {
     }
 }
 
-pub(crate) fn on_card_played_for_throne(state: &mut GameState, player: PlayerId, card: CardId) {
+pub(crate) fn level_artifacts_matching_cost(state: &mut GameState, player: PlayerId, card: CardId) {
     let Some(cost) = card.def().cost else {
         return;
     };
@@ -371,14 +372,14 @@ pub(crate) fn on_card_played_for_throne(state: &mut GameState, player: PlayerId,
 }
 
 fn artifact_level(state: &GameState, source: u16) -> u16 {
-    state.equipment_rules.immortal_throne_levels.iter()
+    state.equipment_rules.artifact_levels.iter()
         .find_map(|&(id, level)| (id == source).then_some(level))
         .unwrap_or(0)
 }
 
 pub(crate) fn add_artifact_level(state: &mut GameState, source: u16) {
     if !state.artifacts.iter().any(|a| a.id == source) { return; }
-    let levels = &mut state.equipment_rules.immortal_throne_levels;
+    let levels = &mut state.equipment_rules.artifact_levels;
     if let Some((_, level)) = levels.iter_mut().find(|(id, _)| *id == source) {
         *level = level.saturating_add(1);
     } else {
@@ -386,7 +387,7 @@ pub(crate) fn add_artifact_level(state: &mut GameState, source: u16) {
     }
 }
 
-pub(crate) fn check_immortal_throne_winner(state: &GameState) -> Option<PlayerId> {
+pub(crate) fn artifact_level_winner(state: &GameState) -> Option<PlayerId> {
     for (throne, win_at) in contributions(state, |rule| match rule {
         Rule::LevelOnMatchingCost { win_at, .. } => Some(win_at),
         _ => None,
@@ -411,21 +412,10 @@ pub(crate) fn check_immortal_throne_winner(state: &GameState) -> Option<PlayerId
     None
 }
 
+/// The caller refreshes ongoing effects once the unit has left.
 pub(crate) fn on_equipped_unit_departure(state: &mut GameState, unit_id: u16) {
-    let mut i = 0;
-    while i < state.equipment_rules.love_potion_controls.len() {
-        let (stolen_id, source_id, orig_ctrl) = state.equipment_rules.love_potion_controls[i];
-        if source_id == unit_id || stolen_id == unit_id {
-            state.equipment_rules.love_potion_controls.swap_remove(i);
-            if source_id == unit_id
-                && let Some(si) = state.unit_index(stolen_id)
-            {
-                state.units[si].controller = orig_ctrl;
-            }
-        } else {
-            i += 1;
-        }
-    }
+    let grants = &mut state.equipment_rules.control_until_bearer_leaves;
+    grants.retain(|&(controlled, bearer, ..)| controlled != unit_id && bearer != unit_id);
 }
 
 pub(crate) fn on_artifacts_picked_up(state: &mut GameState, player: PlayerId, picked_mask: u16) {
@@ -454,8 +444,8 @@ pub(crate) fn teleport_artifact(state: &mut GameState, id: u16) {
     item.region = region;
 }
 
-pub(crate) fn sync_tombstone_wardens(state: &mut GameState, active_player: PlayerId) {
-    // 1. Revert Tombstone Wardens units whose controller is now the active player back to Artifacts.
+pub(crate) fn sync_opponent_turn_artifacts(state: &mut GameState, active_player: PlayerId) {
+    // Revert before animating to free slots for the other side.
     let to_revert: Vec<u16> = state
         .units
         .iter()
@@ -491,12 +481,13 @@ pub(crate) fn sync_tombstone_wardens(state: &mut GameState, active_player: Playe
                 } else {
                     entry
                 };
+                let id = state.next_id;
                 plan.commit(state);
+                state.artifact_originals.extend(unit.copied_from.map(|card| (id, card)));
             }
         }
     }
-    // 2. Animate active Tombstone Wardens artifacts controlled by the non-active player (1 - active_player).
-    let to_animate: Vec<u16> = state
+    let mut to_animate: Vec<u16> = state
         .artifacts
         .iter()
         .filter(|a| {
@@ -508,6 +499,7 @@ pub(crate) fn sync_tombstone_wardens(state: &mut GameState, active_player: Playe
         })
         .map(|a| a.id)
         .collect();
+    to_animate.sort_unstable();
     for aid in to_animate {
         if let Some(slot) = state.artifacts.iter().position(|a| a.id == aid) {
             let artifact = state.artifacts[slot];
@@ -522,6 +514,7 @@ pub(crate) fn sync_tombstone_wardens(state: &mut GameState, active_player: Playe
                     region: artifact.region,
                 },
             );
+            unit.copied_from = state.artifact_original(aid);
             unit.entered_turn = state.turn.saturating_sub(1);
             unit.tapped = artifact.tapped;
             if let Ok(plan) = SpawnPlan::prepare(state, NewEntity::Unit(unit))
@@ -613,11 +606,11 @@ pub(crate) fn equipment_allows_bearer(
 
 /// The spell a hand card can supply. Site play still uses the underlying card.
 pub(crate) fn hand_spell(state: &GameState, player: PlayerId, physical: CardId) -> CardId {
-    physical.fire_site_spell().filter(|_| avatar_of_fire_active(state, player)).unwrap_or(physical)
+    physical.fire_site_spell().filter(|_| fire_site_spell_active(state, player)).unwrap_or(physical)
 }
 
-fn avatar_of_fire_active(state: &GameState, player: PlayerId) -> bool {
-    state.equipment_rules.avatar_of_fire_turn[usize::from(player)] == state.turn
+fn fire_site_spell_active(state: &GameState, player: PlayerId) -> bool {
+    state.equipment_rules.fire_site_spell_turn[usize::from(player)] == state.turn
         && state
             .avatar_of(player)
             .is_some_and(|a| !a.silenced && !a.is_disabled())
@@ -691,7 +684,7 @@ pub(crate) fn offer_artifact_abilities(
             {
                 let stored = state
                     .equipment_rules
-                    .hemogoblet_contents
+                    .stored_sacrifice_power
                     .iter()
                     .find_map(|&(id, pwr)| (id == artifact.id).then_some(pwr));
                 if stored.is_some() {
@@ -817,7 +810,7 @@ pub(crate) fn activate_artifact_ability(
             );
         }
         (Equipment::StoreSacrifice, Activation::SpendPower(gain)) => {
-            let contents = &mut state.equipment_rules.hemogoblet_contents;
+            let contents = &mut state.equipment_rules.stored_sacrifice_power;
             let pos = contents.iter().position(|&(id, _)| id == artifact.id).ok_or("no stored power")?;
             let (_, power) = contents.swap_remove(pos);
             state.artifact_used_turn.push((artifact.id, state.turn));
@@ -832,15 +825,13 @@ pub(crate) fn activate_artifact_ability(
             let power = state.unit_power(&state.units[ui]);
             state.artifact_used_turn.push((artifact.id, state.turn));
             state.units[ui].request_sacrifice();
-            state.equipment_rules.hemogoblet_contents.push((artifact.id, power));
+            state.equipment_rules.stored_sacrifice_power.push((artifact.id, power));
         }
         (Equipment::Purify, Activation::Aim(dir)) => {
             let bearer_id = artifact.carried_by.ok_or("missing bearer")?;
             let bi = state.unit_index(bearer_id).ok_or("missing bearer")?;
             state.units[bi].tapped = true;
             state.units[bi].interact();
-            let start_sq = state.units[bi].sq;
-            let region = state.units[bi].region;
             remove_artifact_at(
                 state,
                 slot,
@@ -848,35 +839,8 @@ pub(crate) fn activate_artifact_ability(
                 ArtifactOrder::KeepOrder,
             )
             .map_err(|_| "failed to sacrifice Holy Water")?;
-            let mut cur = start_sq;
-            let wrap = state.edges_connected();
-            for _ in 0..5 {
-                let Some(next_sq) = dir.adjacent(cur, wrap) else {
-                    break;
-                };
-                if !wrap && next_sq == cur {
-                    break;
-                }
-                cur = next_sq;
-                if let Some(hit_id) = state
-                    .units
-                    .iter()
-                    .find(|u| !u.is_avatar && u.sq == cur && u.region == region)
-                    .map(|u| u.id)
-                {
-                    let is_evil = state
-                        .unit_index(hit_id)
-                        .is_some_and(|i| state.treats_as_evil(&state.units[i], player));
-                    if is_evil {
-                        if let Ok(uid) = hit_id.try_into() {
-                            let _ = crate::ecs::lifecycle::banish_unit(state, uid, true);
-                        }
-                    } else if let Some(hi) = state.unit_index(hit_id) {
-                        state.grant_ward_at(hi);
-                    }
-                    break;
-                }
-            }
+            let bearer = state.units[bi];
+            crate::combat::projectile::queue_purifying_shot(state, player, &bearer, artifact.card, dir);
         }
         (Equipment::PiercingThrow { damage, .. }, Activation::Aim(dir)) => {
             let bearer_id = artifact.carried_by.ok_or("missing bearer")?;
@@ -955,12 +919,9 @@ pub(crate) fn activate_artifact_ability(
                 if crate::effects::unit_ward_blocks(&mut state.units[ti], player) {
                     return Ok(());
                 }
-                let orig = state.units[ti].controller;
-                state.units[ti].controller = player;
-                state
-                    .equipment_rules
-                    .love_potion_controls
-                    .push((target_id, bearer_id, orig));
+                let after = state.control_timestamp();
+                state.equipment_rules.control_until_bearer_leaves.push((target_id, bearer_id, player, after));
+                state.refresh_ongoing_effects();
             }
         }
         (Equipment::LaunchDeadMinion | Equipment::LaunchDiscard,

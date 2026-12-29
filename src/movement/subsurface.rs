@@ -606,12 +606,20 @@ fn units_below(
     spared: u64,
     moves: &mut ForcedMoves,
 ) {
-    for index in 0..state.units.len() {
-        if sites & geometry::occupied_squares(&state.units[index]) != 0
-            && spared & (1u64 << index) == 0
+    // Everyone goes at once. Tide Naiads keep their site flooded until all are under.
+    let mut destinations = [None; crate::state::UNIT_CAPACITY];
+    for (index, unit) in state.units.iter().enumerate() {
+        if sites & geometry::occupied_squares(unit) != 0 && spared & (1u64 << index) == 0
+            && can_move_below(state, actor, unit, region)
         {
-            move_below(state, actor, index, region, moves);
+            destinations[index] = Some(Loc { sq: unit.sq, region });
         }
+    }
+    let everyone = (1u64 << state.units.len()) - 1;
+    let plan = crate::ecs::relocate::plan_unit_displacements(state, &destinations, everyone)
+        .expect("validated depth relocation");
+    for &movement in &plan.commit() {
+        moves.push(movement);
     }
 }
 

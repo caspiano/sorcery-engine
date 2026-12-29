@@ -69,6 +69,7 @@ fn animate(state: &mut GameState, slot: usize, control: Option<(u16, PlayerId)>,
         },
     );
     unit.id = artifact.id;
+    unit.copied_from = state.artifact_original(artifact.id);
     unit.entered_turn = state
         .artifact_entry_turns
         .iter()
@@ -94,6 +95,7 @@ pub(crate) fn sync(state: &mut GameState) {
         let Some(slot) = state.unit_index(id) else {
             state.animated_artifacts.swap_remove(i);
             state.artifact_copies.retain(|&a| a != id);
+            state.artifact_originals.retain(|&(a, _)| a != id);
             state.artifact_entry_turns.retain(|&(a, _)| a != id);
             state.artifact_counters.retain(|&(a, _)| a != id);
             continue;

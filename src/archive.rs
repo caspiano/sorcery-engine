@@ -17,6 +17,7 @@ pub(crate) struct Archive {
     tokens: Vec<u16>,
     copies: Vec<u16>,
     artifact_copies: Vec<u16>,
+    artifact_originals: Vec<(u16, CardId)>,
     grants: crate::abilities_layer::Effects,
     uses: Vec<(u16, u16)>,
     entries: Vec<(u16, u16)>,
@@ -47,8 +48,9 @@ pub(crate) fn capture(s: &mut GameState) {
     for u in &mut s.units {
         tag(u.copied_from.as_mut().unwrap_or(&mut u.card))
     }
-    for a in &mut s.artifacts {
-        tag(&mut a.card)
+    for a in &mut s.realm.artifacts {
+        let original = s.realm.artifact_originals.iter_mut().find(|(id, _)| *id == a.id);
+        tag(original.map_or(&mut a.card, |(_, card)| card))
     }
     for a in &mut s.realm.auras {
         let c = a.copied_from.as_mut().unwrap_or(&mut a.card);
@@ -62,7 +64,8 @@ pub(crate) fn capture(s: &mut GameState) {
     }
     for f in &mut s.realm.animated_artifacts {
         if let Some(u) = s.realm.units.iter().find(|u| u.id == f.artifact.id) {
-            f.artifact.card = u.physical_card()
+            let original = s.realm.artifact_originals.iter_mut().find(|(id, _)| *id == u.id);
+            *original.map_or(&mut f.artifact.card, |(_, card)| card) = u.physical_card()
         }
     }
     let tokens = s
@@ -89,6 +92,7 @@ pub(crate) fn capture(s: &mut GameState) {
         tokens,
         copies: s.copied_tokens.clone(),
         artifact_copies: s.artifact_copies.clone(),
+        artifact_originals: s.artifact_originals.clone(),
         grants: s.abilities_layer.clone(),
         uses: s.artifact_used_turn.clone(),
         entries: s.artifact_entry_turns.clone(),
@@ -162,8 +166,8 @@ fn restore_sites(s: &mut GameState, a: &Archive) {
         if site.combat_turn == Some(a.turn) {
             site.combat_turn = Some(s.turn)
         }
-        if site.cloud_city_flew_turn == Some(a.turn) {
-            site.cloud_city_flew_turn = Some(s.turn)
+        if site.flight_turn == Some(a.turn) {
+            site.flight_turn = Some(s.turn)
         }
         returning.push(site);
     }
@@ -210,7 +214,7 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
             s.remove_unit_components(prior);
             s.units[i] = u;
         } else if !s.units.is_full() && s.unit_index(u.id).is_none() {
-            if let Some(i) = s.artifacts.iter().position(|x| x.card.1 == c.1) {
+            if let Some(i) = s.artifacts.iter().position(|x| s.artifact_physical_card(x).1 == c.1) {
                 s.artifacts.remove(i);
             } else {
                 let animated = a.forms.iter().any(|f| f.artifact.id == u.id);
@@ -230,10 +234,11 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
         ids.push(u.id);
     }
     for &item in &a.artifacts {
-        if let Some(i) = s.artifacts.iter().position(|x| x.card.1 == item.card.1) {
+        let c = a.artifact_originals.iter().find_map(|&(id, card)| (id == item.id).then_some(card)).unwrap_or(item.card);
+        if let Some(i) = s.artifacts.iter().position(|x| s.artifact_physical_card(x).1 == c.1) {
             s.artifacts[i] = item
         } else {
-            let unit = s.units.iter().position(|x| x.physical_card().1 == item.card.1);
+            let unit = s.units.iter().position(|x| x.physical_card().1 == c.1);
             let reserved = unit.is_some_and(|i| crate::ecs::animation::form(s, s.units[i].id).is_some());
             if !reserved && artifact_slots == 0 {
                 continue;
@@ -244,7 +249,7 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
                 if reserved {
                     s.animated_artifacts.retain(|f| f.artifact.id != prior.id);
                 }
-            } else if !a.tokens.contains(&item.id) && !retrieve(s, item.card) {
+            } else if !a.tokens.contains(&item.id) && !retrieve(s, c) {
                 continue;
             }
             artifact_slots -= usize::from(!reserved);
@@ -302,6 +307,13 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
         now.extend(saved.iter().copied().filter(|id| ids.contains(id)));
     }
     s.abilities_layer.restore(&a.grants, &ids, a.turn, s.turn);
+    let realm = &mut s.realm;
+    realm.artifact_originals.retain(|(id, _)| {
+        !ids.contains(id)
+            && (realm.artifacts.iter().any(|artifact| artifact.id == *id)
+                || realm.animated_artifacts.iter().any(|form| form.artifact.id == *id))
+    });
+    realm.artifact_originals.extend(a.artifact_originals.iter().filter(|(id, _)| ids.contains(id)));
     merge(&mut s.artifact_used_turn, &a.uses, &ids);
     for (id, t) in &mut s.artifact_used_turn {
         if ids.contains(id) && *t == a.turn {

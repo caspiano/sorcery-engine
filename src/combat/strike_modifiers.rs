@@ -10,6 +10,13 @@ pub(crate) fn healing_player(unit: &Unit) -> Option<PlayerId> {
         .then_some(unit.controller)
 }
 
+/// Everyone a strike heals, once for each effect that says so.
+pub(crate) fn healed_players(printed: Option<PlayerId>, next_strike: [u8; 2]) -> impl Iterator<Item = PlayerId> {
+    printed.into_iter().chain([0, 1].into_iter().flat_map(move |player: PlayerId| {
+        std::iter::repeat_n(player, usize::from(next_strike[usize::from(player)]))
+    }))
+}
+
 pub(crate) fn bonus_against_unit(state: &GameState, source: &Unit, target: &Unit) -> i16 {
     state
         .active_equipment(source.id)

@@ -135,7 +135,9 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     if !prompt.frame.choices(player).contains(&action) {
         return Err("illegal Genesis Stealth choice");
     }
-    if catalog && !matches!(ctx.source_card.entry_choice(),Some(crate::generated_rule_permissions::EntryChoice::ProhibitSpellUntilNextTurn{..}))
+    // A minion that died where it entered still finishes the Genesis it began.
+    let source_left = ctx.source_unit.is_some_and(|id| state.unit_index(id).is_none());
+    if catalog && !source_left && !matches!(ctx.source_card.entry_choice(),Some(crate::generated_rule_permissions::EntryChoice::ProhibitSpellUntilNextTurn{..}))
         && !crate::catalog::minion_genesis::genesis_choices(state, &ctx)
             .is_some_and(|choices| choices.contains(&action))
     {

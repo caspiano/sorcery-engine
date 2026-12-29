@@ -73,7 +73,8 @@ struct Puppet {
     master: u16,
     victim: u16,
     gained: PlayerId,
-    prev: PlayerId,
+    /// The latest entity before the effect.
+    after: u16,
 }
 
 /// `restricted`'s units cannot attack what `protected` controls during `restricted`'s next turn.
@@ -495,54 +496,32 @@ pub(crate) fn activate_ability<const TRACE: bool>(
 
 /// Gain control of every tapped minion where the master is, until it leaves the realm.
 fn puppeteer(state: &mut GameState, master: u16, controller: PlayerId, here: Loc,tapped_only:bool) {
-    let victims: Vec<(u16, PlayerId)> = state
+    let victims: Vec<u16> = state
         .units
         .iter()
         .filter(|u| {
             !u.is_avatar && (!tapped_only || u.tapped) && u.id != master && u.is_alive() && u.controller != controller
                 && crate::ecs::geometry::occupies(state, u, here)
         })
-        .map(|u| (u.id, u.controller))
+        .map(|u| u.id)
         .collect();
-    for (victim, prev) in victims {
-        state.identity_control.puppets.push(Puppet { master, victim, gained: controller, prev });
+    let after = state.control_timestamp();
+    for victim in victims {
+        state.identity_control.puppets.push(Puppet { master, victim, gained: controller, after });
     }
     state.refresh_ongoing_effects();
 }
 
-/// Called while ongoing effects refresh: puppets stay controlled, and are released once their
-/// master has left the realm.
-pub(crate) fn refresh_control(state: &mut GameState) {
-    let mut idx = 0;
-    while idx < state.identity_control.puppets.len() {
-        let puppet = state.identity_control.puppets[idx];
-        let master_here = state.unit_index(puppet.master).is_some();
-        match state.unit_index(puppet.victim) {
-            Some(slot) if master_here => state.units[slot].controller = puppet.gained,
-            Some(slot) => {
-                // A newer grant inherited this master's controller. When
-                // removing a covered grant, pass its predecessor to the next
-                // grant on this victim so later expiry cannot resurrect it.
-                if let Some(next) = state.identity_control.puppets[idx + 1..]
-                    .iter_mut()
-                    .find(|later| later.victim == puppet.victim)
-                {
-                    if next.prev == puppet.gained {
-                        next.prev = puppet.prev;
-                    }
-                } else if state.units[slot].controller == puppet.gained {
-                    state.units[slot].controller = puppet.prev;
-                }
-                state.identity_control.puppets.remove(idx);
-                continue;
-            }
-            None => {
-                state.identity_control.puppets.remove(idx);
-                continue;
-            }
-        }
-        idx += 1;
-    }
+/// Release puppets whose master has left the realm.
+pub(crate) fn release_puppets(state: &mut GameState) {
+    let mut puppets = std::mem::take(&mut state.identity_control.puppets);
+    puppets.retain(|puppet| [puppet.master, puppet.victim].iter().all(|&id| state.unit_index(id).is_some()));
+    state.identity_control.puppets = puppets;
+}
+
+/// Each puppet with its new controller and the latest entity before the effect.
+pub(crate) fn puppet_control(state: &GameState) -> impl Iterator<Item = (u16, PlayerId, u16)> + '_ {
+    state.identity_control.puppets.iter().map(|puppet| (puppet.victim, puppet.gained, puppet.after))
 }
 
 // --- Peace Offering ---

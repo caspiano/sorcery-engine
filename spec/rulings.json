@@ -2044,5 +2044,229 @@
         "catalog_site_modifiers::wildfire_conjures_to_a_single_site_near_its_chosen_caster"
       ]
     ]
+  },
+  "damage_modifier_order": {
+    "source": "https://sorcerytcg.com/codex/d54c08da-2107-484a-9f68-123bb62581b5",
+    "section": "Damage, Modifying Damage, numbered steps.",
+    "reviewed": "2026-12-28",
+    "decision": "Before prevention, the active player applies all of their damage modifiers in an order they choose, including those of sources they own that nobody controls. The other player then does the same. Increases, doubling, set amounts and redirections are all modifiers. Each source applies at most once to an instance of damage.",
+    "examples": [
+      [
+        "Doomsday Prophet",
+        "Static",
+        0,
+        "damage_modification::the_active_players_modifiers_apply_before_the_opponents"
+      ],
+      [
+        "Doomsday Prophet",
+        "Static",
+        0,
+        "damage_modification::a_player_orders_their_own_modifiers"
+      ],
+      [
+        "Doomsday Prophet",
+        "Static",
+        0,
+        "damage_modification::separate_copies_each_apply_once_without_asking"
+      ],
+      [
+        "Doomsday Prophet",
+        "Static",
+        0,
+        "damage_modification::a_player_chooses_whether_to_double_damage_before_redirecting_it"
+      ],
+      [
+        "Smoldering Hollow",
+        "Genesis",
+        0,
+        "damage_modification::the_active_players_modifiers_apply_before_the_opponents"
+      ],
+      [
+        "Smoldering Hollow",
+        "Genesis",
+        0,
+        "damage_modification::a_player_orders_their_own_modifiers"
+      ],
+      [
+        "Smoldering Hollow",
+        "Genesis",
+        0,
+        "damage_modification::strikes_outside_a_fight_and_area_effects_use_the_same_modifiers"
+      ],
+      [
+        "Golden Harp",
+        "Static",
+        0,
+        "damage_modification::fights_apply_uncontrolled_artifacts_in_player_order"
+      ],
+      [
+        "Golden Harp",
+        "Static",
+        0,
+        "damage_modification::the_owner_orders_uncontrolled_artifacts_for_each_strike"
+      ],
+      [
+        "Golden Harp",
+        "Static",
+        0,
+        "damage_modification::a_ranged_strike_resumes_after_its_modifiers_are_ordered"
+      ],
+      [
+        "Mask of Mayhem",
+        "Static",
+        1,
+        "damage_modification::fights_apply_uncontrolled_artifacts_in_player_order"
+      ],
+      [
+        "Mask of Mayhem",
+        "Static",
+        1,
+        "damage_modification::the_owner_orders_uncontrolled_artifacts_for_each_strike"
+      ],
+      [
+        "Mask of Mayhem",
+        "Static",
+        1,
+        "damage_modification::a_ranged_strike_resumes_after_its_modifiers_are_ordered"
+      ],
+      [
+        "Bruin",
+        "Static",
+        0,
+        "damage_modification::a_player_chooses_whether_to_double_damage_before_redirecting_it"
+      ],
+      [
+        "Bruin",
+        "Static",
+        0,
+        "damage_redirection::the_active_player_modifies_program_damage_before_the_opponent_redirects_it"
+      ]
+    ]
+  },
+  "split_strike_modifiers": {
+    "source": "https://sorcerytcg.com/codex/d54c08da-2107-484a-9f68-123bb62581b5",
+    "section": "Strike, Strikes vs. Multiple Units and Multiple Simultaneous Strikes. Critical Strike FAQ.",
+    "reviewed": "2026-12-28",
+    "decision": "An attacker facing several units makes one strike and divides its power between them. Critical Strike then doubles each share. Two copies multiply damage by four. Strikes made at the same time share the effect, and strikes against sites do not use it.",
+    "examples": [
+      [
+        "Critical Strike",
+        "Cast",
+        0,
+        "damage_modification::critical_strike_doubles_the_next_attack_only"
+      ],
+      [
+        "Critical Strike",
+        "Cast",
+        0,
+        "damage_modification::critical_strike_waits_for_an_allied_strike"
+      ],
+      [
+        "Critical Strike",
+        "Cast",
+        0,
+        "damage_modification::critical_strike_doubles_each_share_of_a_split_strike"
+      ],
+      [
+        "Critical Strike",
+        "Cast",
+        0,
+        "damage_modification::an_undefended_site_strike_does_not_spend_critical_strike"
+      ],
+      [
+        "Critical Strike",
+        "Cast",
+        0,
+        "damage_modification::critical_strike_applies_when_the_attacked_site_joins_the_fight"
+      ]
+    ]
+  },
+  "site_strikes_as_a_unit": {
+    "source": "https://sorcerytcg.com/cards/free_city",
+    "section": "Free City FAQ, how its attacks and strikes work and whether it can be struck.",
+    "reviewed": "2026-12-28",
+    "decision": "Free City attacks and defends normally as if it were a unit with 3 power. Strike damage to it is lost by its controller’s Avatar. It remains a site and does not die from damage.",
+    "examples": [
+      [
+        "Free City",
+        "Attack",
+        0,
+        "site_combat::striking_a_defender_heals_but_striking_the_defending_site_does_not"
+      ],
+      [
+        "Free City",
+        "Attack",
+        0,
+        "site_combat::gift_of_the_raven_heals_when_a_site_defends"
+      ],
+      [
+        "Free City",
+        "Attack",
+        0,
+        "site_combat::first_strikes_come_before_the_site_strikes"
+      ],
+      [
+        "Free City",
+        "Attack",
+        0,
+        "site_combat::lethal_kills_defenders_and_a_lance_waits_for_a_unit"
+      ],
+      [
+        "Free City",
+        "Attack",
+        0,
+        "site_combat::damage_modifiers_apply_to_a_sites_strike"
+      ]
+    ]
+  },
+  "control_before_power": {
+    "source": "https://sorcerytcg.com/codex/aa624e74-7c3e-4622-8471-03e05b576c52",
+    "section": "Layer Order, layers 4 to 6, with the Pied Piper examples and Timestamp Order.",
+    "reviewed": "2026-12-28",
+    "decision": "Control effects apply in timestamp order in layer 4, whether they come from a spell, an ability or a passive. Pied Piper applies after all of them. Abilities granted to allies in layer 5 use control from before Pied Piper.",
+    "examples": [
+      [
+        "Infiltrate",
+        "Cast",
+        0,
+        "layer_pairs::pied_piper_and_king_arthur_override_every_other_control_effect"
+      ],
+      [
+        "Puppet Master",
+        "Genesis",
+        0,
+        "layer_pairs::pied_piper_and_king_arthur_override_every_other_control_effect"
+      ],
+      [
+        "Betrayal",
+        "Cast",
+        0,
+        "layer_pairs::the_newer_of_a_king_and_a_direct_control_effect_wins"
+      ],
+      [
+        "Love Potion",
+        "Activated",
+        0,
+        "layer_pairs::the_newer_of_a_king_and_a_direct_control_effect_wins"
+      ],
+      [
+        "Dwarven Digging Team",
+        "Static",
+        1,
+        "layer_pairs::abilities_granted_to_allies_follow_the_controller_before_pied_piper"
+      ],
+      [
+        "Highgate Guide",
+        "Static",
+        0,
+        "layer_pairs::abilities_granted_to_allies_follow_the_controller_before_pied_piper"
+      ],
+      [
+        "Rebecks",
+        "Static",
+        0,
+        "layer_pairs::abilities_granted_to_allies_follow_the_controller_before_pied_piper"
+      ]
+    ]
   }
 }

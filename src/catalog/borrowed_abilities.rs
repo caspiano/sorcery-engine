@@ -3,6 +3,7 @@
 //! The Pallid Bust keeps the card its Genesis banished. A minion carrying it borrows that card's
 //! printed abilities and has its printed minion types.
 
+use crate::game::ActionError;
 use crate::engine::Activation;
 use crate::engine::CemeteryCard;
 use crate::abilities_layer::{CardList, GrantDuration, grant_abilities};
@@ -366,7 +367,7 @@ pub(crate) fn activate_ability<const TRACE: bool>(
     source_id: u16,
     ability: Activation,
     trace: &mut Vec<TraceHit>,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     let index = state.unit_index(source_id).ok_or("missing unit")?;
     let unit = state.units[index];
     match ability {
@@ -376,7 +377,7 @@ pub(crate) fn activate_ability<const TRACE: bool>(
         }
         Activation::DigestSite if digest_ready(state, player, &unit) => {
             let Some(DestroyStruckSite { digest, .. }) = unit.card.borrowing() else {
-                return Err("invalid digest source");
+                return Err(ActionError::RuleViolation("invalid digest source"));
             };
             state.units[index].tapped = true;
             state.borrowed_abilities.eaten.retain_mut(|(id, count)| {
@@ -390,7 +391,7 @@ pub(crate) fn activate_ability<const TRACE: bool>(
             let (mana, until) = mask_cost(state, player, &unit).ok_or("invalid mask source")?;
             let seat = usize::from(player);
             if !imposter_masks(&state.players[seat].collection).any(|slot| slot == index) {
-                return Err("invalid collection choice");
+                return Err(ActionError::RuleViolation("invalid collection choice"));
             }
             state.record_mana_spent(player, mana);
             let mask = state.players[seat].collection.remove(index);
@@ -400,14 +401,14 @@ pub(crate) fn activate_ability<const TRACE: bool>(
         Activation::BorrowSetAside => {
             let (card, mana, until) = dragonlord_dragon(state, player, &unit).ok_or("illegal ability")?;
             if !state.pay_mana(player, mana) {
-                return Err("insufficient mana");
+                return Err(ActionError::InsufficientResources("insufficient mana"));
             }
             let turn = state.turn;
             state.borrowed_abilities.dragonlord_used.retain(|&(_, t)| t == turn);
             state.borrowed_abilities.dragonlord_used.push((source_id, turn));
             grant_abilities(state, source_id, card, until.into());
         }
-        _ => return Err("illegal ability"),
+        _ => return Err(ActionError::RuleViolation("illegal ability")),
     }
     TraceHit::record::<TRACE>(trace, unit.card, player, HookKind::Activate);
     Ok(())
@@ -673,7 +674,10 @@ fn is_vivien(unit: &Unit) -> bool {
 fn vivien_cards(state: &GameState, vivien: &Unit) -> CardList {
     let mut out = CardList::new();
     let Some(PrintedInRealm { avatars, spellcasters }) = vivien.card.borrowing() else { return out };
-    for other in &state.units {
+    // Ability slots follow this list, so it must not depend on storage.
+    let mut others: smallvec::SmallVec<[&Unit; 16]> = state.units.iter().collect();
+    others.sort_unstable_by_key(|other| other.id);
+    for other in others {
         let card = other.card;
         let printed_spellcaster = card.def().keywords.has(crate::cards::Keywords::SPELLCASTER);
         if other.id != vivien.id && !is_vivien(other) && ((avatars && other.is_avatar) || (spellcasters && printed_spellcaster)) && !out.contains(&card) {

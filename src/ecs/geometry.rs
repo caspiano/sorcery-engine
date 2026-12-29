@@ -377,12 +377,10 @@ pub(crate) fn avatar_shrinks(state: &GameState, unit: &Unit) -> Vec<AvatarShrink
     choices
 }
 
+/// A unit holds an artifact at any location it occupies. A growing unit can
+/// be on the surface and below it at once.
 pub(crate) fn holds_artifact(state: &GameState, unit: &Unit, (sq, region): (u8, Region)) -> bool {
-    if unit.footprint.is_none() {
-        (unit.sq, unit.region) == (sq, region)
-    } else {
-        occupied_squares(unit) & bit(sq) != 0 && cargo_region(state, unit, sq) == region
-    }
+    occupies(state, unit, Loc { sq, region })
 }
 
 pub(crate) fn cargo_region(state: &GameState, carrier: &Unit, sq: u8) -> Region {
@@ -668,12 +666,29 @@ pub(crate) fn units_share_location(state: &GameState, first: &Unit, second: &Uni
     locations(state, first).any(|at| occupies(state, second, at))
 }
 
+/// The square a rider's anchor takes when its carrier's anchor goes to `to`. A
+/// growing rider extends from where it is held: it occupies every location it
+/// is carried through.
+pub(crate) fn rider_square(rider: &Unit, carrier: &Unit, to: u8) -> u8 {
+    if expands(carrier) && occupied_squares(rider) & bit(carrier.sq) == 0 {
+        // Another part of the growing carrier holds it, and that part stays.
+        return rider.sq;
+    }
+    let held = if expands(rider) {
+        let shared = occupied_squares(rider) & occupied_squares(carrier);
+        if shared & bit(rider.sq) != 0 { rider.sq } else { squares(shared).next().unwrap_or(rider.sq) }
+    } else {
+        rider.sq
+    };
+    translated_square(carrier.sq, to, held)
+}
+
 /// A carried unit's anchor translates with its carrier, including when only
 /// a different portion of the rider overlaps the carrier's anchor.
 pub(crate) fn rider_destination(
     rider: &Unit, carrier: &Unit, to: Loc, terrain: TerrainMasks,
 ) -> Loc {
-    let sq = translated_square(carrier.sq, to.sq, rider.sq);
+    let sq = rider_square(rider, carrier, to.sq);
     if rider.footprint.is_none() && carrier.footprint.is_none() {
         Loc { sq, region: to.region }
     } else {
@@ -782,14 +797,14 @@ pub(crate) fn settle_void_occupants(state: &mut GameState) {
             candidates.push(unit.id);
         }
     }
-    for &id in &candidates {
-        if let Some(index) = state.unit_index(id)
-            && !state
-                .unit_keywords(&state.units[index])
-                .has(Keywords::VOIDWALK)
-        {
-            crate::effects::banish_minion(state, id, true);
-        }
+    // Decide for everyone before banishing anyone: one may be what lets another
+    // stay, by granting Voidwalk or by silencing it.
+    let mut lost: smallvec::SmallVec<[u16; 8]> = candidates.iter().copied().filter(|&id| {
+        state.unit_index(id).is_some_and(|index| !state.unit_keywords(&state.units[index]).has(Keywords::VOIDWALK))
+    }).collect();
+    lost.sort_unstable();
+    for id in lost {
+        crate::effects::banish_minion(state, id, true);
     }
 }
 

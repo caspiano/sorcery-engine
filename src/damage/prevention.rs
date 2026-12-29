@@ -1,4 +1,6 @@
 use crate::cards::{CardId, CardType, Elements};
+use crate::damage::modify::Origin;
+use crate::damage::redirect::Hit;
 use crate::ecs::geometry;
 use crate::effects::{consume_ward, replace_fire_damage};
 use crate::generated_cards::{DEMON_MINION_TYPE, FAERIE_MINION_TYPE, MINION_TYPES, SPIRIT_MINION_TYPE, UNDEAD_MINION_TYPE};
@@ -25,6 +27,10 @@ pub(crate) struct UnitSource {
 }
 
 impl UnitSource {
+    pub(crate) fn id(self) -> u16 {
+        self.id
+    }
+
     pub(crate) fn new(id: u16, ranged: bool) -> Self {
         Self { id, ranged, element: None }
     }
@@ -117,6 +123,11 @@ pub(crate) struct DamageAmount {
 }
 
 impl DamageAmount {
+    /// The damage before prevention.
+    pub(crate) fn incoming(self) -> i16 {
+        self.incoming
+    }
+
     pub(crate) fn add(&mut self, other: Self) {
         self.incoming = self.incoming.saturating_add(other.incoming);
         self.after_active = self.after_active.saturating_add(other.after_active);
@@ -157,11 +168,12 @@ pub(crate) fn prepare_unit_contribution(
     state: &mut GameState,
     index: usize,
     source: CardId,
-    amount: i16,
+    mut hit: Hit,
     unit_source: UnitSource,
 ) -> DamageAmount {
     let mut group = DamageGroup::default();
-    let packet = prepare_strike_in_group(state, index, source, amount, unit_source, &mut group);
+    hit.settle(state, Origin { unit: Some(unit_source.id), strike: true });
+    let packet = prepare_strike_in_group(state, index, source, hit.amount, Some(unit_source), &mut group);
     group.finish(state);
     packet
 }
@@ -174,17 +186,19 @@ pub(crate) fn prepare_effect_contribution(
     unit_source: Option<UnitSource>,
 ) -> DamageAmount {
     let mut group = DamageGroup::default();
-    let packet = prepare_effect_in_group(state, index, source, amount, unit_source, &mut group);
+    let mut hit = Hit::direct(state.units[index].id, amount);
+    hit.settle(state, Origin { unit: unit_source.map(UnitSource::id), strike: false });
+    let packet = prepare_effect_in_group(state, index, source, hit.amount, unit_source, &mut group);
     group.finish(state);
     packet
 }
 
-/// Modify each non-strike packet at its final recipient before combining hits.
+/// Prevent one settled non-strike packet at its final recipient before combining hits.
 pub(crate) fn prepare_effect_in_group(
     state: &mut GameState,
     index: usize,
     source: Option<crate::cards::CardId>,
-    mut amount: i16,
+    amount: i16,
     unit_source: Option<UnitSource>,
     group: &mut DamageGroup,
 ) -> DamageAmount {
@@ -198,8 +212,6 @@ pub(crate) fn prepare_effect_in_group(
     {
         return DamageAmount::default();
     }
-    amount = amount.saturating_add(crate::catalog::site_modifiers::smoldering_hollow_bonus(state, unit.id));
-    amount = amount.saturating_mul(crate::catalog::minion_conditions::nonstrike_factor(state, unit));
     prepare_contribution_from(state, index, source, amount, unit_source, group)
 }
 
@@ -208,31 +220,24 @@ pub(crate) fn prepare_strike_in_group(
     index: usize,
     source: CardId,
     amount: i16,
-    unit_source: UnitSource,
+    unit_source: Option<UnitSource>,
     group: &mut DamageGroup,
 ) -> DamageAmount {
-    prepare_contribution_from(state, index, Some(source), amount, Some(unit_source), group)
+    prepare_contribution_from(state, index, Some(source), amount, unit_source, group)
 }
 
-/// Apply ongoing prevention after any non-strike modifiers. Keep this private
+/// Apply ongoing prevention after every modifier. Keep this private
 /// so callers must choose whether they are resolving a strike or an effect.
 fn prepare_contribution_from(
     state: &mut GameState,
     index: usize,
     source: Option<CardId>,
-    mut amount: i16,
+    amount: i16,
     unit_source: Option<UnitSource>,
     group: &mut DamageGroup,
 ) -> DamageAmount {
     if amount <= 0 {
         return DamageAmount::default();
-    }
-    if amount < 2
-        && let Some(us) = unit_source
-        && let Some(su) = state.unit_index(us.id).map(|i| state.units[i])
-        && crate::catalog::artifacts_avatars::panpipes_active_near(state, &su)
-    {
-        amount = 2;
     }
     let target = state.units[index];
     let source_type = source.map(|card| card.def().card_type);
@@ -242,7 +247,7 @@ fn prepare_contribution_from(
     if non_unit && state.unit_protected_from_non_unit(&target) {
         return DamageAmount::default();
     }
-    if crate::catalog::equipment_rules::is_frost_mage_encased(state, target.id) {
+    if crate::catalog::equipment_rules::is_encased_in_ice(state, target.id) {
         return DamageAmount::default();
     }
     if let Some((id, threshold)) = crate::catalog::equipment_rules::allied_damage_barrier(state, &target) {
@@ -713,7 +718,7 @@ impl<const N: usize> DamageBatch<N> {
     pub(crate) fn build(
         state: &mut GameState,
         source: CardId,
-        hits: impl IntoIterator<Item = crate::damage::redirect::Hit>,
+        hits: impl IntoIterator<Item = Hit>,
         strike: Option<PreparedStrike>,
     ) -> Self {
         Self::build_from(state, source, hits, strike, None)
@@ -722,7 +727,7 @@ impl<const N: usize> DamageBatch<N> {
     pub(crate) fn build_from(
         state: &mut GameState,
         source: CardId,
-        hits: impl IntoIterator<Item = crate::damage::redirect::Hit>,
+        hits: impl IntoIterator<Item = Hit>,
         strike: Option<PreparedStrike>,
         unit_source: Option<UnitSource>,
     ) -> Self {
@@ -735,7 +740,12 @@ impl<const N: usize> DamageBatch<N> {
         };
         let mut totals = crate::stackvec::StackVec::<(u16, DamageAmount), N>::new();
         let mut group = DamageGroup::default();
-        for hit in hits {
+        let origin = Origin { unit: unit_source.map(UnitSource::id), strike: strike.is_some() };
+        for mut hit in hits {
+            hit.settle(state, origin);
+            if let Some(strike) = strike {
+                strike.striking(hit.struck).plan_splash(state, hit.amount);
+            }
             let id = hit.recipient;
             let Some(index) = state.unit_index(id) else {
                 continue;
@@ -764,7 +774,7 @@ impl<const N: usize> DamageBatch<N> {
 
     pub(crate) fn for_strike(state: &mut GameState, strike: PreparedStrike) -> Self {
         let (id, amount) = strike.damage();
-        Self::build(state, strike.source(), [crate::damage::redirect::Hit::direct(id, amount)], Some(strike))
+        Self::build(state, strike.source(), [Hit::direct(id, amount)], Some(strike))
     }
 
     pub(crate) fn strike(&self) -> Option<PreparedStrike> {

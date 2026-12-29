@@ -1,5 +1,6 @@
 //! A site supplies the rule. The action supplies only the player's choice.
 use super::rules::SiteBoardRule;
+use crate::game::ActionError;
 use crate::ecs::geometry::squares;
 use crate::effects::{HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, SiteTarget, check_state_based_with};
@@ -20,7 +21,7 @@ fn targets(state: &GameState, player: PlayerId, site: &Site) -> Option<(Effect, 
     }
     let (effect, area) =
         if site.card.site_board_rule() == Some(SiteBoardRule::FloodAdjacentOncePerTurn) {
-            if site.floodplain_used {
+            if site.activated_this_turn {
                 return None;
             }
             (
@@ -52,8 +53,10 @@ fn targets(state: &GameState, player: PlayerId, site: &Site) -> Option<(Effect, 
     Some((effect, mask))
 }
 
-pub(crate) fn offer(state: &GameState, player: PlayerId, site: &Site, out: &mut Vec<Action>) {
-    if crate::catalog::sites_auras::site_active(state, site) {
+pub(crate) fn offer(
+    state: &GameState, player: PlayerId, site: &Site, silence: &mut Option<u32>, out: &mut Vec<Action>,
+) {
+    if crate::catalog::sites_auras::site_active_with_silence(state, site, silence) {
         let mut emit = |target| out.push(Action::ActivateSite { sq: site.sq, target });
         if let Some(act) = site.card.site_activation() {
             let _ = crate::catalog::site_modifiers::visit_targets(state, player, site, act, &mut emit);
@@ -78,7 +81,7 @@ pub(crate) fn apply<const TRACE: bool, R: ScriptRegistry>(
     target: SiteTarget,
     registry: &R,
     trace: &mut Vec<TraceHit>,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     let site = state.sites.get(usize::from(sq)).copied().flatten().ok_or("missing site")?;
     if crate::catalog::sites_auras::site_active(state, &site) {
         if let Some(act) = site.card.site_activation() {
@@ -97,14 +100,14 @@ pub(crate) fn apply<const TRACE: bool, R: ScriptRegistry>(
     match target {
         SiteTarget::Offering(id) => crate::collection::activate_site_sacrifice::<TRACE, R>(
             state, player, sq, id, registry, trace,
-        ),
+        ).map_err(ActionError::RuleViolation),
         SiteTarget::Destination(to) => {
-            crate::movement::site::fly_site::<TRACE, R>(state, player, sq, to, registry, trace)
+            crate::movement::site::fly_site::<TRACE, R>(state, player, sq, to, registry, trace).map_err(ActionError::InvalidTarget)
         }
         SiteTarget::Site(to) => {
             let (effect, mask) = targets(state, player, &site).ok_or("site ability unavailable")?;
             if usize::from(to) >= NUM_SQUARES || mask & bit(to) == 0 {
-                return Err("illegal site target");
+                return Err(ActionError::InvalidTarget("illegal site target"));
             }
             match effect {
                 Effect::Flood => flood::<TRACE, R>(state, player, site, to, registry, trace),
@@ -114,7 +117,7 @@ pub(crate) fn apply<const TRACE: bool, R: ScriptRegistry>(
             }
             Ok(())
         }
-        _ => Err("unavailable site activation"),
+        _ => Err(ActionError::RuleViolation("unavailable site activation")),
     }
 }
 
@@ -129,7 +132,7 @@ fn flood<const TRACE: bool, R: ScriptRegistry>(
     state.sites[usize::from(site.sq)]
         .as_mut()
         .expect("validated site")
-        .floodplain_used = true;
+        .activated_this_turn = true;
     if TRACE {
         trace.push(TraceHit {
             card: site.card,

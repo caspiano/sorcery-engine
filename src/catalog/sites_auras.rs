@@ -24,8 +24,15 @@ pub(crate) enum SiteAuraStaticRule {
 }
 
 pub(crate) fn site_active(state: &GameState, site: &Site) -> bool {
+    site_active_with_silence(state, site, &mut None)
+}
+
+/// Reuse the mask only while enumerating sites on one immutable position.
+pub(crate) fn site_active_with_silence(
+    state: &GameState, site: &Site, silence: &mut Option<u32>,
+) -> bool {
     !site.is_rubble
-        && !state.site_is_silenced(site.sq)
+        && *silence.get_or_insert_with(|| state.site_silence_mask()) & bit(site.sq) == 0
         && !crate::courts::site_is_disabled(state, site)
 }
 

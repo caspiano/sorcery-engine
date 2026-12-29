@@ -56,7 +56,10 @@ impl AccessPayload for Earthquake {
                 });
                 let destination = |sq| area.iter().position(|&at| at == sq)
                     .map_or(sq, |i| area[usize::from(order.as_slice()[i])]);
-                if can_rearrange && crate::movement::site::preserves_void(state, terrain, terrain.void, destination) {
+                let still = order.as_slice().iter().copied().enumerate().all(|(from, to)| from == usize::from(to));
+                // A rearrangement that would strand Edge of the World fails, but
+                // the burrowing still happens. Leaving the sites alone always works.
+                if can_rearrange && (still || crate::movement::site::preserves_void(state, terrain, terrain.void, destination)) {
                     offer(Action::ChooseSites { sites: SiteSelection::Permutation { anchor, order } });
                 }
             }
@@ -82,6 +85,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
     #[cfg(feature = "ecs-replay")]
     crate::ecs::snapshot::cast_route(card, "Native", "earthquake::respond");
     if state.sites.iter().any(Option::is_some) {
+        // The player may rearrange nothing, so there is always an answer.
         state.earthquake = Some(AccessPrompt::new(state, Earthquake { player, zone }));
     } else {
         check_state_based_with::<TRACE, R>(state, registry, trace);

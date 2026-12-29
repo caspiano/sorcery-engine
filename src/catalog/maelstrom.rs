@@ -262,6 +262,7 @@ pub(crate) fn start<const TRACE: bool>(
     if !move_possible {
         return;
     }
+    remaining.make_contiguous().sort_unstable();
     if TRACE {
         trace.push(TraceHit {
             card: site.card,

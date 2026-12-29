@@ -445,6 +445,13 @@ fn haast_eagle_carries_only_weaker_allied_minion() {
     let strong_slot = state.unit_index(strong).unwrap();
     assert!(acts.iter().any(|a| matches!(a, Action::PickUpCargo { unit_id, units, .. } if *unit_id == eagle && (*units & (1 << weak_slot)) != 0)));
     assert!(!acts.iter().any(|a| matches!(a, Action::PickUpCargo { unit_id, units, .. } if *unit_id == eagle && (*units & (1 << strong_slot)) != 0)));
+
+    // "Only check that the enemy is weaker at the time" of the pickup. The Codex
+    // says that every effect that carries units works the same way.
+    apply(&mut state, 0, Action::PickUpCargo { unit_id: eagle, artifacts: 0, units: 1 << weak_slot }).unwrap();
+    unit_mut(&mut state, weak).power_mod = 9;
+    check_state_based_with::<false, _>(&mut state, &sorcery_engine::StaticScriptRegistry::build(), &mut vec![]);
+    assert_eq!(unit(&state, weak).carried_by, Some(eagle));
 }
 
 #[test]
@@ -584,7 +591,8 @@ fn candlemas_monks_deathrite_proceeds_to_end_phase() {
     let monks = summon_token_at(&mut state, "Candlemas Monks", 0, 5, Region::Surface).unwrap();
     let turn_before = state.turn;
     unit_mut(&mut state, monks).damage = 5;
-    check_state_based_with::<false, _>(&mut state, &StaticScriptRegistry::build(), &mut Vec::new());
+    // The end phase begins once the action that killed them has finished.
+    apply(&mut state, 0, Action::AvatarDrawSite).unwrap();
     assert_eq!(state.turn, turn_before + 1);
     assert_eq!(state.active_player, 1);
 }

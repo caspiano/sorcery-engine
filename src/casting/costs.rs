@@ -11,6 +11,7 @@
 //! The offer identifies the operand's domain. Unit IDs, artifact IDs and site
 //! squares can coincide numerically and must remain distinct during validation.
 
+use crate::game::ActionError;
 use crate::engine::CastDeclaration;
 use crate::cards::CardId;
 use crate::effects::{NoopRegistry, ScriptRegistry, TraceHit};
@@ -340,7 +341,16 @@ pub(crate) fn declared_access(state: &GameState, card: CardId) -> u16 {
     }
 }
 
-/// The mana price of `card` once the declared offerings and extra targets are counted.
+/// The mana the declared extra targets of `card` add. Count it before any reduction.
+pub(crate) fn declared_extra(state: &GameState, card: CardId) -> u16 {
+    active(state, card).map_or(0, |(rule, declared)| {
+        rule.extra_targets.as_ref().map_or(0, |extra| {
+            extra.mana_each.saturating_mul(declared.targets().count() as u16)
+        })
+    })
+}
+
+/// The mana price of `card` once the declared offerings reduce it.
 pub(crate) fn declared_price(state: &GameState, card: CardId, price: u16) -> u16 {
     let Some((rule, declared)) = active(state, card) else { return price };
     let reduction: u16 = declared
@@ -348,10 +358,7 @@ pub(crate) fn declared_price(state: &GameState, card: CardId, price: u16) -> u16
         .iter()
         .filter_map(|item| rule.optional.get(usize::from(item.group)).map(|offering| offering.reduces))
         .sum();
-    let extra = rule.extra_targets.as_ref().map_or(0, |extra| {
-        extra.mana_each.saturating_mul(declared.targets().count() as u16)
-    });
-    price.saturating_sub(reduction).saturating_add(extra)
+    price.saturating_sub(reduction)
 }
 
 /// The mana price of `card` for the cast being quoted. A declared alternative cost replaces the
@@ -378,7 +385,7 @@ pub(crate) fn alternative_price(
     }
 }
 
-/// The price of a cast after its declared offerings and extra targets, or the best case for an offer.
+/// The price of a permanent after its declared offerings, or the best case for an offer.
 pub(crate) fn priced(
     state: &GameState,
     player: PlayerId,
@@ -452,7 +459,10 @@ pub(crate) fn max_reduction(
 }
 
 /// Whether some declaration of the required cost exists, so the spell can be offered at all.
-pub(crate) fn declarable(state: &GameState, player: PlayerId, card: CardId, hand_slot: usize) -> bool {
+/// A known caster cannot be part of its own cost.
+pub(crate) fn declarable(
+    state: &GameState, player: PlayerId, card: CardId, hand_slot: usize, caster: Option<u16>,
+) -> bool {
     let Some(rule) = rule_of(card) else { return true };
     // A primary target can determine the extra choices. Its offer must check
     // those choices with the actual binding, which is unavailable here.
@@ -477,7 +487,7 @@ pub(crate) fn declarable(state: &GameState, player: PlayerId, card: CardId, hand
     if rule.required.is_empty() {
         return true;
     }
-    let facts = Facts { card, caster: None, dest: None, target_unit: None };
+    let facts = Facts { card, caster, dest: None, target_unit: None };
     let declared = Declared::new(card, Some(hand_slot));
     rule.required.iter().any(|pay| match pay {
         Pay::Life(amount) => life_payable(state, player, *amount),
@@ -613,26 +623,26 @@ pub(crate) fn validate(
     caster: u16,
     dest: Option<Loc>,
     target_unit: Option<u16>,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     let Some((rule, declared)) = active(state, card) else { return Ok(()) };
     let facts = Facts { card, caster: Some(caster), dest, target_unit };
     let mut replay = Declared::new(card, declared.hand_slot);
     for &item in &declared.items {
         if !offered(state, player, &facts, rule, &replay, item) {
-            return Err("illegal cost declaration");
+            return Err(ActionError::InvalidChoice("illegal cost declaration"));
         }
         replay.items.push(item);
     }
     if !rule.required.is_empty() && !declared.items.iter().any(|item| item.group >= REQUIRED) {
-        return Err("declare the additional cost");
+        return Err(ActionError::RuleViolation("declare the additional cost"));
     }
     if rule.extra_targets.as_ref().is_some_and(|extra| declared.targets().count() < usize::from(extra.min)) {
-        return Err("declare every target");
+        return Err(ActionError::InvalidTarget("declare every target"));
     }
     if declared.alternative
         && (!rule.discard_random_for_mana || payment_cards(state, player, declared.hand_slot).next().is_none())
     {
-        return Err("no card to discard for the alternative cost");
+        return Err(ActionError::RuleViolation("no card to discard for the alternative cost"));
     }
     Ok(())
 }
@@ -952,7 +962,7 @@ pub(crate) fn cancel(state: &mut GameState) {
 pub(crate) fn declare_copy<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState, player: PlayerId, action: Action, card: CardId, caster: u16,
     registry: &R, trace: &mut Vec<TraceHit>,
-) -> Option<Result<(), &'static str>> {
+) -> Option<Result<(), ActionError>> {
     if state.cast_costs.declared.is_some() || extra(card).is_none() {
         return None;
     }
@@ -973,7 +983,7 @@ pub(crate) fn begin<const TRACE: bool, R: ScriptRegistry>(
     action: Action,
     registry: &R,
     trace: &mut Vec<TraceHit>,
-) -> Option<Result<(), &'static str>> {
+) -> Option<Result<(), ActionError>> {
     if state.cast_costs.declared.is_some() || state.cast_costs.pending.is_some() {
         return None;
     }
@@ -988,8 +998,10 @@ pub(crate) fn begin<const TRACE: bool, R: ScriptRegistry>(
     {
         return None;
     }
-    if !crate::actions::expand_actions_with(state, player, registry).contains(&action) {
-        return Some(Err("illegal cast"));
+    // During a controlled turn the offers belong to the player who decides.
+    let decider = if state.turn_controlled { state.action_player() } else { player };
+    if !state.policy_actions_with(decider, registry).contains(&action) {
+        return Some(Err(ActionError::RuleViolation("illegal cast")));
     }
     let pending = Pending { player, action, facts, declared: Declared::new(facts.card, source.hand_slot()) };
     Some(advance::<TRACE, R>(state, pending, registry, trace))
@@ -1001,11 +1013,11 @@ fn advance<const TRACE: bool, R: ScriptRegistry>(
     mut pending: Pending,
     registry: &R,
     trace: &mut Vec<TraceHit>,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     loop {
         let options = choices(state, &pending);
         match options.as_slice() {
-            [] => return Err("the cast cannot be completed"),
+            [] => return Err(ActionError::RuleViolation("the cast cannot be completed")),
             [Choice { change: Change::Done, .. }] =>
                 return finish::<TRACE, R>(state, pending, registry, trace),
             [Choice { change: Change::Add(item), .. }] if item.group >= REQUIRED => {
@@ -1025,7 +1037,7 @@ fn finish<const TRACE: bool, R: ScriptRegistry>(
     pending: Pending,
     registry: &R,
     trace: &mut Vec<TraceHit>,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     state.cast_costs.declared = Some(pending.declared);
     let result = crate::engine::apply_action_inner::<TRACE, R>(state, pending.player, pending.action, registry, trace);
     state.cast_costs.declared = None;
@@ -1036,15 +1048,15 @@ fn finish<const TRACE: bool, R: ScriptRegistry>(
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
-) -> Result<(), &'static str> {
-    let prompt = state.cast_costs.pending.as_mut().ok_or("no cost declaration pending")?;
+) -> Result<(), ActionError> {
+    let prompt = state.cast_costs.pending.as_mut().ok_or(ActionError::InvalidChoice("no cost declaration pending"))?;
     if prompt.chooser() != player {
-        return Err("waiting for the caster");
+        return Err(ActionError::InvalidChoice("waiting for the caster"));
     }
     let chosen = prompt.choices(player).iter()
         .find(|choice| choice.action == action)
         .copied()
-        .ok_or("illegal cost declaration")?;
+        .ok_or(ActionError::InvalidChoice("illegal cost declaration"))?;
     prompt.accept(player, &chosen).map_err(|_| "illegal cost declaration")?;
     let mut pending = state.cast_costs.pending.take().expect("accepted cost declaration").finish();
     match chosen.change {

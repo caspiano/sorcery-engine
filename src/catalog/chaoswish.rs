@@ -1,4 +1,5 @@
 //! Cast a sampled spell through the ordinary storyline, then pass the copy offer.
+use crate::game::ActionError;
 use crate::engine::CastDeclaration;
 use crate::engine::OptionalEffect;
 use std::sync::OnceLock;
@@ -207,11 +208,11 @@ pub(crate) fn resume(state: &mut GameState) {
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     let pending = state.chaoswish.as_ref().expect("pending Chaoswish");
     let prompt = pending.prompt.as_ref().expect("Chaoswish choice");
     if !prompt.choices(player).contains(&action) {
-        return Err("illegal Chaoswish choice");
+        return Err(ActionError::InvalidChoice("illegal Chaoswish choice"));
     }
     let wish = pending.wish();
     match (prompt.continuation(), action) {
@@ -231,7 +232,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             Action::ChooseCast { declaration: CastDeclaration::New { origin, target } },
         ) if card.def().card_type == CardType::Magic => {
             let mut request =
-                MagicRequest::from_cast_target(caster, target).ok_or("invalid copied Magic")?;
+                MagicRequest::from_cast_target(caster, target).ok_or(ActionError::InvalidChoice("invalid copied Magic"))?;
             request.origin = origin;
             if let Some(result) = crate::casting::costs::declare_copy::<TRACE, R>(
                 state, player, action, card, caster, registry, trace,
@@ -258,18 +259,18 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         ) => {
             let at = origin
                 .filter(|at| at.sq == sq)
-                .ok_or("choose a site caster region")?;
+                .ok_or(ActionError::InvalidChoice("choose a site caster region"))?;
             let CastTarget::Magic {
                 target_sq,
                 target_unit: None,
             } = target
             else {
-                return Err("invalid copied site spell");
+                return Err(ActionError::InvalidChoice("invalid copied site spell"));
             };
             let site = crate::casting::site_spellcaster::validate(state, player, card, sq, at.region, registry)
-                .ok_or("illegal site spellcaster")?;
+                .ok_or(ActionError::InvalidChoice("illegal site spellcaster"))?;
             if !crate::casting::site_spellcaster::target_allowed(state, card, at, target_sq) {
-                return Err("illegal spell target");
+                return Err(ActionError::InvalidTarget("illegal spell target"));
             }
             let ctx = EffectCtx {
                 source_card: card,

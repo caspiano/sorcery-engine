@@ -49,11 +49,13 @@ fn a_blind_reveal_is_bound_to_the_committed_source() {
     assert_eq!(before.special_choices(), &[SpecialChoice::CommitAtlas { source }]);
     assert!(!before.observation().visible_choices.contains(&reveal));
     assert_eq!(game.unrepresented_actions(&before), Ok(vec![]));
+    assert_eq!(game.check_projection(&before), Ok(()));
     game.submit(player, &before, Choice::Special(0)).unwrap();
 
     let after = game.decision(player).unwrap();
     assert_eq!(after.observation().visible_choices, [reveal]);
     assert_eq!(game.unrepresented_actions(&after), Ok(vec![]));
+    assert_eq!(game.check_projection(&after), Ok(()));
     game.submit(player, &after, Choice::Visible(0)).unwrap();
     assert_eq!(game.state.players[0].revealed_atlas_top(), Some(card("Valley")));
 }
@@ -84,6 +86,7 @@ fn cargo_round_trips_by_live_id() {
         .collect::<Vec<_>>();
     for pickup in [true, false] {
         let d = game.decision(p).unwrap();
+        assert_eq!(game.check_projection(&d), Ok(()));
         assert_eq!(game.unrepresented_actions(&d), Ok(vec![]));
         let i=d.special_choices().iter().position(|choice|matches!(choice,SpecialChoice::Cargo{pickup:take,artifacts,..} if *take==pickup && *artifacts==ids)).unwrap();
         game.submit(p, &d, Choice::Special(i)).unwrap();
@@ -251,6 +254,15 @@ fn audit_detects_partial_requests_and_rejects_foreign_decisions() {
     let mut request = game.decision(viewer).unwrap();
     assert_eq!(game.unrepresented_actions(&request), Ok(vec![]));
     assert_eq!(game.check_projection(&request), Ok(()));
+    request.view.visible_choices.reverse();
+    let duplicate = request.view.visible_choices[0];
+    request.view.visible_choices.push(duplicate);
+    assert_eq!(game.check_projection(&request), Ok(()));
+    request.view.visible_choices.pop();
+    request.view.visible_choices.push(Action::KeepHand);
+    assert_eq!(game.check_projection(&request), Err(ProjectionError::IllegalVisible));
+    request.view.visible_choices.pop();
+    request.view.visible_choices.reverse();
     let omitted = request.view.visible_choices.pop().unwrap();
     assert!(request.has_choices());
     assert_eq!(game.check_projection(&request), Err(ProjectionError::Incomplete { missing: 1 }));
@@ -408,4 +420,243 @@ fn a_controlled_turn_projects_the_same_activation_once_before_a_private_look() {
     game.submit(controller, &follow, Choice::Visible(1)).unwrap();
     assert_eq!(game.state.players[0].spellbook.first().copied(), Some(card("Firebolts")));
     assert_eq!(game.state.players[1].banished.as_slice(), [card("Foot Soldier")]);
+}
+
+#[test]
+fn events_redact_hidden_draws_by_viewer() {
+    let p0: Player = 0.try_into().unwrap();
+    let p1: Player = 1.try_into().unwrap();
+    let site = card("Steppe");
+    let minion = card("Sand Worm");
+    let deck = DeckSpec {
+        avatar: card("Ironclad"),
+        atlas: vec![site; 30],
+        spellbook: vec![minion; 60],
+        collection: vec![],
+    };
+    let mut game = Session::for_study(GameConfig {
+        references: [None; 2],
+        decks: [deck.clone(), deck],
+        first_player: 0,
+        seed: 7,
+        format: GameFormat::Constructed,
+    })
+    .unwrap();
+    // Both seats keep.
+    for seat in [p0, p1] {
+        let d = game.decision(seat).unwrap();
+        let keep = d
+            .observation()
+            .visible_choices
+            .iter()
+            .position(|a| *a == Action::KeepHand)
+            .unwrap();
+        game.submit(seat, &d, Choice::Visible(keep)).unwrap();
+    }
+    // Seat 0 plays a site on its home square, then ends turn so seat 1 draws on turn 1.
+    let d = game.decision(p0).unwrap();
+    let play_site = d
+        .observation()
+        .visible_choices
+        .iter()
+        .position(|a| matches!(a, Action::AvatarPlaySite { .. }))
+        .unwrap();
+    game.submit(p0, &d, Choice::Visible(play_site)).unwrap();
+
+    // Check site play emitted public ZoneMove + Mana + Threshold deltas.
+    let site_events = game.last_events(Viewer::spectator());
+    assert!(site_events.iter().any(|e| matches!(
+        e.kind,
+        EventKind::ZoneMove {
+            owner,
+            card: Some(c),
+            entity: Some(EntityRef::Site(_)),
+            from: Zone::Hand,
+            to: Zone::Realm(Placement::Square(_)),
+        } if owner == p0 && c == site
+    )));
+    assert!(site_events.iter().any(|e| matches!(
+        e.kind,
+        EventKind::ValueDelta {
+            target: ValueTarget::Player(p),
+            kind: ValueKind::Mana,
+            delta: 1,
+            value: 1,
+        } if p == p0
+    )));
+
+    // End seat 0's turn, then seat 1 draws from Spellbook.
+    let d = game.decision(p0).unwrap();
+    let end = d
+        .observation()
+        .visible_choices
+        .iter()
+        .position(|a| *a == Action::EndTurn)
+        .unwrap();
+    game.submit(p0, &d, Choice::Visible(end)).unwrap();
+
+    let d = game.decision(p1).unwrap();
+    let draw = d
+        .observation()
+        .visible_choices
+        .iter()
+        .position(|a| matches!(a, Action::DrawChoice { deck: DeckChoice::Spellbook }))
+        .unwrap();
+    game.submit(p1, &d, Choice::Visible(draw)).unwrap();
+
+    // Seat 1 sees its own drawn card; seat 0 and public spectator see card: None.
+    let own = game.last_events(p1);
+    let opp = game.last_events(p0);
+    let spec = game.last_events(Viewer::spectator());
+    let spec_p1 = game.last_events(Viewer::spectator_with_hands([false, true]));
+
+    assert!(own.iter().any(|e| matches!(
+        e.kind,
+        EventKind::ZoneMove { owner, card: Some(c), from: Zone::Spellbook, to: Zone::Hand, .. }
+            if owner == p1 && c == minion
+    )));
+    assert!(opp.iter().any(|e| matches!(
+        e.kind,
+        EventKind::ZoneMove { owner, card: None, from: Zone::Spellbook, to: Zone::Hand, .. }
+            if owner == p1
+    )));
+    assert!(spec.iter().any(|e| matches!(
+        e.kind,
+        EventKind::ZoneMove { owner, card: None, from: Zone::Spellbook, to: Zone::Hand, .. }
+            if owner == p1
+    )));
+    assert!(spec_p1.iter().any(|e| matches!(
+        e.kind,
+        EventKind::ZoneMove { owner, card: Some(c), from: Zone::Spellbook, to: Zone::Hand, .. }
+            if owner == p1 && c == minion
+    )));
+
+    // Cursor semantics: since_revision == current returns empty; 0 returns all.
+    assert!(game.events_since(p0, game.revision()).is_empty());
+    assert!(!game.events_since(p0, 0).is_empty());
+}
+
+#[cfg(feature = "ecs-replay")]
+#[test]
+fn events_serialize_as_flat_discriminated_json() {
+    let p0: Player = 0.try_into().unwrap();
+    let event = Event {
+        revision: 3,
+        kind: EventKind::ZoneMove {
+            owner: p0,
+            card: None,
+            entity: None,
+            from: Zone::Spellbook,
+            to: Zone::Hand,
+        },
+    };
+    let json = serde_json::to_value(&event).unwrap();
+    assert_eq!(json["revision"], 3);
+    assert_eq!(json["type"], "zone_move");
+    assert_eq!(json["from"], "spellbook");
+    assert_eq!(json["to"], "hand");
+    assert!(json["card"].is_null());
+}
+
+#[test]
+fn decision_choice_source_groups_prompt_hand_and_deck_offers() {
+    let p0: Player = 0.try_into().unwrap();
+    let p1: Player = 1.try_into().unwrap();
+    let deck = DeckSpec {
+        avatar: card("Ironclad"),
+        atlas: vec![card("Steppe"); 30],
+        spellbook: vec![card("Sand Worm"); 60],
+        collection: vec![],
+    };
+    let mut game = Session::for_study(GameConfig {
+        references: [None; 2],
+        decks: [deck.clone(), deck],
+        first_player: 0,
+        seed: 7,
+        format: GameFormat::Constructed,
+    })
+    .unwrap();
+
+    // Opening: KeepHand is a Prompt source; out-of-bounds returns None.
+    let d0 = game.decision(p0).unwrap();
+    let prompt_choices = d0.choices_from(ChoiceSource::Prompt);
+    assert!(!prompt_choices.is_empty());
+    assert_eq!(d0.choice_source(Choice::Visible(usize::MAX)), None);
+
+    for seat in [p0, p1] {
+        let d = game.decision(seat).unwrap();
+        let keep = d
+            .observation()
+            .visible_choices
+            .iter()
+            .position(|a| *a == Action::KeepHand)
+            .unwrap();
+        assert_eq!(d.choice_source(Choice::Visible(keep)), Some(ChoiceSource::Prompt));
+        game.submit(seat, &d, Choice::Visible(keep)).unwrap();
+    }
+
+    // Turn 1 Main: playing a Site from Hand maps to ChoiceSource::Hand.
+    let d = game.decision(p0).unwrap();
+    let site_idx = d
+        .observation()
+        .visible_choices
+        .iter()
+        .position(|a| matches!(a, Action::AvatarPlaySite { .. }))
+        .unwrap();
+    let src = d.choice_source(Choice::Visible(site_idx)).unwrap();
+    assert!(matches!(src, ChoiceSource::Hand { .. }));
+    assert!(d.choices_from(src).contains(&Choice::Visible(site_idx)));
+    game.submit(p0, &d, Choice::Visible(site_idx)).unwrap();
+
+    // End turn -> seat 1 Start: DrawChoice maps to ChoiceSource::Deck.
+    let d = game.decision(p0).unwrap();
+    let end = d
+        .observation()
+        .visible_choices
+        .iter()
+        .position(|a| *a == Action::EndTurn)
+        .unwrap();
+    game.submit(p0, &d, Choice::Visible(end)).unwrap();
+
+    let d = game.decision(p1).unwrap();
+    let spell_draws = d.choices_from(ChoiceSource::Deck {
+        deck: DeckChoice::Spellbook,
+    });
+    assert_eq!(spell_draws.len(), 1);
+}
+
+#[test]
+fn concede_ends_match_emits_outcome_and_rejects_second_concede() {
+    let p0: Player = 0.try_into().unwrap();
+    let p1: Player = 1.try_into().unwrap();
+    let deck = DeckSpec {
+        avatar: card("Magician"),
+        atlas: vec![],
+        spellbook: vec![card("Grey Wolves"); 60],
+        collection: vec![],
+    };
+    let mut game = Session::new(GameConfig {
+        references: [None; 2],
+        decks: [deck.clone(), deck],
+        first_player: 0,
+        seed: 11,
+        format: GameFormat::Constructed,
+    })
+    .unwrap();
+
+    game.concede(p0).unwrap();
+    assert_eq!(game.revision(), 1);
+    assert_eq!(game.pending_players().count(), 0);
+    assert_eq!(game.state().winner, Some(1));
+    assert_eq!(
+        game.last_events(Viewer::spectator()),
+        vec![Event {
+            revision: 1,
+            kind: EventKind::Outcome {
+                winner: Some(p1),
+                reason: EndReason::Concede,
+            },
+        }]
+    );
+    assert_eq!(game.concede(p1), Err(SubmitError::InvalidChoice));
 }

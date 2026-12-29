@@ -940,6 +940,43 @@ fn iseult_cannot_save_a_sacrificed_ally() {
     assert!(!hand_has(&state, 0, "Apprentice Wizard"));
 }
 
+/// Codex, Die: minions killed by one event are "marked for death simultaneously",
+/// and a saved minion "was never marked for death at all". Young Master Damion
+/// likewise protects his Ghouls while dying with them (FAQ).
+#[test]
+fn a_dying_iseult_still_saves_the_others_in_her_wave() {
+    const LADY: &str = "Lady Iseult";
+    const WIZARD: &str = "Apprentice Wizard";
+    const WITCH: &str = "Wicked Witch";
+    // Name, square and whether it is dying, in entry order.
+    let boards: [(&[(&str, u8, bool)], &[&str], &[&str]); 5] = [
+        (&[(LADY, 6, true), (LADY, 7, true)], &[LADY, LADY], &[]),
+        // Only the dying Iseult is near the Wizard.
+        (&[(LADY, 5, false), (LADY, 6, true), (WIZARD, 7, true)], &[LADY, WIZARD], &[]),
+        (&[(LADY, 5, false), (WIZARD, 7, true), (LADY, 6, true)], &[WIZARD, LADY], &[]),
+        // Saving the Witch does not first restore the power she takes away.
+        (&[(LADY, 7, false), (WITCH, 8, true), (WIZARD, 8, true)], &[WITCH, WIZARD], &[]),
+        (&[(LADY, 7, true), (WIZARD, 8, true)], &[WIZARD], &[LADY]),
+    ];
+    for (units, hand, cemetery) in boards {
+        let mut state = realm();
+        let ids: Vec<_> = units.iter().map(|&(name, sq, _)| put(&mut state, name, 0, sq, Region::Surface)).collect();
+        for (&id, &(_, _, dying)) in ids.iter().zip(units) {
+            unit_mut(&mut state, id).damage = if dying { 9 } else { 0 };
+        }
+        for reverse in [false, true] {
+            let mut state = state.clone();
+            if reverse {
+                state.units.as_mut_slice().reverse();
+            }
+            sorcery_engine::engine::check_state_based(&mut state);
+            let names = |cards: &[CardId]| cards.iter().map(|card| card.def().name).collect::<Vec<_>>();
+            assert_eq!(names(&state.players[0].hand), hand);
+            assert_eq!(names(&state.players[0].cemetery), cemetery);
+        }
+    }
+}
+
 // --- Asmodeus ---
 
 fn ability(state: &GameState, id: u16) -> Vec<Action> {

@@ -1,5 +1,6 @@
 //! Decisions involving revealed physical cards. Only resolution may create a
 //! visibility trigger. Enumerating actions or reading a policy view never does.
+use crate::game::ActionError;
 use crate::cards::{CardId, CardType, Keywords};
 use crate::effects::{EffectCtx, ScriptRegistry};
 use crate::engine::{Action, PromptReply};
@@ -309,11 +310,11 @@ pub(crate) fn offer<R: ScriptRegistry>(s: &GameState, r: &R, out: &mut Vec<Actio
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     s: &mut GameState,
     PromptReply { player: p, action: a, registry: r, trace: tr }: PromptReply<'_, TRACE, R>,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     let mut legal = vec![];
     offer(s, r, &mut legal);
     if player(s) != Some(p) || !legal.contains(&a) {
-        return Err("invalid revealed card choice");
+        return Err(ActionError::InvalidChoice("invalid revealed card choice"));
     }
     if let Action::CastFree {
         card,
@@ -340,7 +341,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         };
         if physical.def().card_type == CardType::Magic {
             let mut req =
-                MagicRequest::from_cast_target(caster_id, target).ok_or("invalid spell target")?;
+                MagicRequest::from_cast_target(caster_id, target).ok_or(ActionError::InvalidChoice("invalid spell target"))?;
             req.origin = origin;
             let cast = PreparedMagic::prepare(s, p, physical, req, MagicPayment::FreeCard)?;
             cast.reserve_cemetery(s, p, r)?;

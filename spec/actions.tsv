@@ -25,6 +25,7 @@ OrderWallCrossing	movement	{ aura_id: u16 }
 OrderAttackedSite	site_attack	{ sq: u8 }
 OrderAttackedSiteAura	site_attack	{ aura_id: u16 }
 ChooseDamageRedirect	damage_redirect	{ from: u16, choice: Option<DamageRedirect> }
+ChooseDamageModifier	damage_redirect	{ unit_id: u16, modifier: DamageModifier }
 DeclareDrawSplit	declared_draw	{ sites: u8 }
 OrderStartTrigger	turn_start	{ unit_id: u16 }
 OrderStartSiteTrigger	turn_start	{ sq: u8 }

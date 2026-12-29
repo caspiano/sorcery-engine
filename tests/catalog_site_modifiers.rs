@@ -335,6 +335,38 @@ fn genesis_auras_brook_hills_leadworks_quagmire_smoldering_spore_orpheus() {
 }
 
 #[test]
+fn dark_alley_only_grants_stealth_to_its_first_entrant_even_after_an_exchange() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.gain_mana(0, 20);
+    state.sites[6] = Some(Site::played(card("Dark Alley"), 0, 6));
+    state.sites[6].as_mut().unwrap().entered_at = 42;
+    state.players[0].hand = vec![
+        card("Brown Bears"), card("Atlas Wanderers"), card("Brown Bears"), card("Brown Bears"),
+    ];
+    let cast = |sq| Action::CastMinion { hand_idx: 0, sq, region: Region::Surface };
+    act(&mut state, &registry, 0, cast(6));
+    act(&mut state, &registry, 0, cast(7));
+    act(&mut state, &registry, 0, Action::ChooseSiteGenesisTarget {
+        source_sq: 7, target_sq: 6,
+    });
+    let moved = state.sites[7].unwrap();
+    assert_eq!(moved.card, card("Dark Alley"));
+    assert_eq!(moved.entered_at, 42);
+    act(&mut state, &registry, 0, cast(7));
+    let bears = |sq| {
+        state.units.iter().filter(|u| u.card == card("Brown Bears") && u.sq == sq)
+            .map(|u| u.stealth).collect::<Vec<_>>()
+    };
+    assert_eq!(bears(7), [true, false]);
+
+    // A fresh printing on the original square has its own first entry.
+    play_site(&mut state, &registry, 0, "Dark Alley", 6);
+    act(&mut state, &registry, 0, cast(6));
+    assert!(state.units.iter().any(|u| u.card == card("Brown Bears") && u.sq == 6 && u.stealth));
+}
+
+#[test]
 fn roots_of_yggdrasil_dark_alley_and_old_mortimers_den() {
     let registry = StaticScriptRegistry::build();
     let mut state = realm();

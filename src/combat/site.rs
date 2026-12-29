@@ -96,7 +96,7 @@ pub(super) fn defend(s: &mut GameState) -> Result<(), &'static str> {
     publish(s, b);
     Ok(())
 }
-fn participant(s: &GameState, b: &Battle) -> Option<Site> {
+pub(super) fn participant(s: &GameState, b: &Battle) -> Option<Site> {
     s.sites[b.at.sq as usize].filter(|site| {
         matches!(site.card.site_engagement(),Some(crate::generated_rule_permissions::SiteEngagement::FightHere { .. }))
             && !site.is_rubble
@@ -104,6 +104,22 @@ fn participant(s: &GameState, b: &Battle) -> Option<Site> {
             && site.combat_turn == Some(s.turn)
             && !s.site_is_silenced(site.sq)
     })
+}
+pub(super) fn power(site: &Site) -> i16 {
+    site.card.def().attack.unwrap_or_default() as i16
+}
+/// The site strikes as if it were a unit, but it is still a site to anything protected from sites.
+pub(super) fn blow(s: &GameState, site: &Site, target: &Unit, amount: i16) -> IncomingStrike {
+    let protected = target.protected_from_card(site.card) || s.unit_ignores_site_abilities(target);
+    IncomingStrike {
+        recipient: target.id,
+        source_id: None,
+        source_card: site.card,
+        amount: if protected { 0 } else { amount },
+        lethal: false,
+        healing_player: None,
+        next_strike_healing: [0; 2],
+    }
 }
 pub(super) fn begin<const TRACE: bool, R: ScriptRegistry>(
     s: &mut GameState,
@@ -118,18 +134,17 @@ pub(super) fn begin<const TRACE: bool, R: ScriptRegistry>(
         }
         return;
     };
-    let fighters = b.fighters(s);
-    let power = if let Some(id) = b.attacker {
+    if let Some(id) = b.attacker {
         let Some(i) = s.unit_index(id) else { return };
         let u = &s.units[i];
-        if !geometry::occupies(s, u, b.at) || u.is_disabled() {
-            return;
+        if geometry::occupies(s, u, b.at) && !u.is_disabled() {
+            start_pass::<TRACE, R>(s, b, true, r, tr);
         }
-        s.unit_attack(u)
-    } else {
-        site.card.def().attack.unwrap_or_default() as i16
-    };
-    if power > 0 && fighters.len() + usize::from(b.attacker.is_some()) > 1 {
+        return;
+    }
+    let fighters = b.fighters(s);
+    let power = power(&site);
+    if power > 0 && fighters.len() > 1 {
         b.response = Response::Allocate {
             first_strike: false,
             remaining: power,
@@ -140,48 +155,32 @@ pub(super) fn begin<const TRACE: bool, R: ScriptRegistry>(
     if let Some(&id) = fighters.first() {
         b.assignments.push((id, power));
     }
-    finish::<TRACE, R>(s, b, power, r, tr);
+    strike::<TRACE, R>(s, b, r, tr);
 }
-pub(super) fn finish<const TRACE: bool, R: ScriptRegistry>(
+/// A site's own attack. Damage cannot kill the site, so nobody gains by striking first.
+pub(super) fn strike<const TRACE: bool, R: ScriptRegistry>(
     s: &mut GameState,
     b: Battle,
-    remaining: i16,
     r: &R,
     tr: &mut Vec<TraceHit>,
 ) {
     let Some(site) = participant(s, &b) else {
         return;
     };
-    if let Some(id) = b.attacker {
-        let Some(i) = s.unit_index(id) else { return };
-        let source = s.units[i].card;
-        let retaliation = b
-            .fighters(s)
-            .iter()
-            .filter_map(|&id| s.unit_index(id))
-            .map(|i| &s.units[i])
-            .filter(|u| !u.is_disabled())
-            .map(|u| s.unit_attack(u))
-            .sum::<i16>();
-        damage_site(s, b.at.sq, remaining);
-        crate::effects::deal_damage_from(s, source, b.assignments.iter().copied());
-        crate::effects::deal_damage_from(
-            s,
-            site.card,
-            [(
-                id,
-                site.card.def().attack.unwrap_or_default() as i16 + retaliation,
-            )],
-        );
-    } else {
-        for &id in &b.fighters(s) {
-            let u = &s.units[s.unit_index(id).unwrap()];
-            if !u.is_disabled() && !crate::catalog::minion_combat::doesnt_strike_back_while_defending(u)
-            {
-                damage_site(s, site.sq, s.unit_attack(u))
-            }
+    let mut pass = StrikePass::new(false);
+    let mut strikes = StackVec::new();
+    for &id in &b.fighters(s) {
+        crate::catalog::minion_restrictions::on_fight(s, id);
+        let i = s.unit_index(id).expect("fighter in the realm");
+        let u = s.units[i];
+        if let Some(&(_, amount)) = b.assignments.iter().find(|&&(target, _)| target == id) {
+            strikes.push(blow(s, &site, &u, amount));
         }
-        crate::effects::deal_damage_from(s, site.card, b.assignments.iter().copied());
+        if !u.is_disabled() && !crate::catalog::minion_combat::doesnt_strike_back_while_defending(&u) {
+            let amount = crate::catalog::equipment_rules::cap_strike_amount(s, &u, s.unit_attack(&u));
+            pass.site_damage = pass.site_damage.saturating_add(amount);
+            s.units[i].interact();
+        }
     }
-    check_state_based_with::<TRACE, R>(s, r, tr);
+    PendingDamage { battle: b, pass, strikes, retaliation_count: 0 }.start::<TRACE, R>(s, r, tr);
 }

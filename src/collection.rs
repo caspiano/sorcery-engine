@@ -1,4 +1,5 @@
 use crate::generated_rule_permissions::CollectionAccessRule::*;
+use crate::game::ActionError;
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::lifecycle::{
     ArtifactDestination, ArtifactOrder, UnitDestination, extract_unit_at, remove_artifact_at,
@@ -289,18 +290,18 @@ fn open(state: &mut GameState, prompt: CollectionPrompt) {
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     let pending = state.collection_prompt.as_ref().expect("pending collection choice");
     let prompt = pending.payload();
     if player != pending.player() {
-        return Err("not the responding player");
+        return Err(ActionError::WrongPlayer("not the responding player"));
     }
     match (prompt, action) {
         (CollectionPrompt::TransformSite { sq, entered_at, form, .. }, Action::ChooseCard { card }) => {
             let cost = if let Some(selected) = card {
                 let (_, cost) = available_site_form(state, player, sq, form)
                     .filter(|(stamp, _)| *stamp == entered_at && selected == form)
-                    .ok_or("site transformation unavailable")?;
+                    .ok_or(ActionError::InvalidChoice("site transformation unavailable"))?;
                 Some(cost)
             } else {
                 None
@@ -322,7 +323,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                     .artifacts
                     .iter()
                     .position(|a| a.id == artifact)
-                    .ok_or("missing artifact")?;
+                    .ok_or(ActionError::InvalidChoice("missing artifact"))?;
                 AccessPrompt::complete(&mut state.collection_prompt, player, action, "resolve the collection ability first")?;
                 prepare_rip::<TRACE>(state, state.active_player, slot, trace);
             }
@@ -334,7 +335,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                         .artifacts
                         .iter()
                         .position(|a| a.id == artifact)
-                        .ok_or("missing artifact")?;
+                        .ok_or(ActionError::InvalidChoice("missing artifact"))?;
                     pay_access(state, player, action, cost, pay)?;
                     rip::<TRACE>(state, player, slot, pay, trace);
                 }
@@ -348,7 +349,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (CollectionPrompt::CastMinion { offering, .. }, Action::DeclineCollectionCast) => {
             if offering.is_some() && access_cost(state) == 0 {
-                return Err("Elder Ruins requires the cast");
+                return Err(ActionError::InvalidChoice("Elder Ruins requires the cast"));
             }
             AccessPrompt::complete(&mut state.collection_prompt, player, action, "resolve the collection ability first")?;
             bury_offering(state, offering);
@@ -366,18 +367,18 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 target: CastTarget::Minion { dest, cost: MinionCost { alternate: false, use_mark } },
             },
         ) if dest == destination => {
-            let caster = state.unit_index(caster_id).ok_or("no spellcaster")?;
+            let caster = state.unit_index(caster_id).ok_or(ActionError::InvalidChoice("no spellcaster"))?;
             if !collection_minions(source).any(|choice| choice == card) {
-                return Err("card is not offered by this site");
+                return Err(ActionError::InvalidChoice("card is not offered by this site"));
             }
             if !state.can_cast_spells(player, &state.units[caster]) || !state.permits_cast(&state.units[caster], card) {
-                return Err("illegal spellcaster");
+                return Err(ActionError::InvalidChoice("illegal spellcaster"));
             }
             if !can_supply_minion(state, player, card) {
-                return Err("collection cast unavailable");
+                return Err(ActionError::InvalidChoice("collection cast unavailable"));
             }
             let quote = collection_cast_cost(state, player, source, destination, card, &state.units[caster], use_mark)
-                .ok_or("collection cast unavailable")?;
+                .ok_or(ActionError::InvalidChoice("collection cast unavailable"))?;
             let entry = MinionEntry::prepare(state, card, player, player, destination)
                 .map_err(|_| "invalid collection minion entry")?;
             AccessPrompt::complete(&mut state.collection_prompt, player, action, "collection cast unavailable")?;
@@ -398,13 +399,13 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 .collection
                 .iter()
                 .position(|&candidate| candidate == card)
-                .ok_or("card not in collection")?;
+                .ok_or(ActionError::InvalidChoice("card not in collection"))?;
             AccessPrompt::complete(&mut state.collection_prompt, player, action, "card not in collection")?;
             let p = &mut state.players[player as usize];
             let card = p.collection.remove(slot);
             p.reveal_back_into_hand(card);
         }
-        _ => return Err("resolve the collection ability first"),
+        _ => return Err(ActionError::InvalidChoice("resolve the collection ability first")),
     }
     Ok(())
 }
@@ -415,9 +416,9 @@ fn pay_access(
     action: Action,
     cost: u8,
     pay: bool,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     if pay && state.available_mana(player) < u16::from(cost) {
-        return Err("not enough mana to access collection");
+        return Err(ActionError::InsufficientResources("not enough mana to access collection"));
     }
     AccessPrompt::complete(&mut state.collection_prompt, player, action, "resolve the collection ability first")?;
     if pay {

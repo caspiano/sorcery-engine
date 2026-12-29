@@ -1595,3 +1595,15 @@ fn legacy_recycles_from_the_controlled_cemetery_into_the_owners_decks() {
     choose(&mut state, 0, Action::DrawChoice { deck: sorcery_engine::engine::DeckChoice::Spellbook });
     assert_eq!(state.players[0].hand.len(), 1);
 }
+
+#[test]
+fn wrong_chooser_and_invalid_reply_have_distinct_errors() {
+    use sorcery_engine::game::ActionError;
+    let mut state = realm("Riptide");
+    let id = state.players[0].avatar_unit_id;
+    cast_at(&mut state, 1).unwrap();
+    assert!(matches!(state.apply(1, pull(id)), Err(ActionError::WrongPlayer(_))));
+    assert!(matches!(state.apply(0, Action::KeepHand), Err(ActionError::InvalidChoice(_))));
+    state.apply(0, pull(id)).unwrap();
+    assert!(state.actions(0).contains(&draw_spellbook()));
+}

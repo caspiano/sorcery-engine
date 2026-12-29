@@ -1,4 +1,5 @@
 //! A Genesis cast consumes a physical spell from either cemetery.
+use crate::game::ActionError;
 use crate::engine::PromptReply;
 use super::{MagicPayment, PrivateSpell, magic_declarations};
 use crate::{
@@ -127,10 +128,10 @@ fn enumerate(state:&GameState,player:PlayerId,caster:u16,either_cemetery:bool,re
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
-) -> Result<(), &'static str> {
-    let (chooser, caster) = choice(state).ok_or("no cemetery cast pending")?;
+) -> Result<(), ActionError> {
+    let (chooser, caster) = choice(state).ok_or(ActionError::InvalidChoice("no cemetery cast pending"))?;
     if chooser != player {
-        return Err("wrong cemetery caster");
+        return Err(ActionError::InvalidChoice("wrong cemetery caster"));
     }
     if action == Action::DeclineBuriedMagic {
         state.buried_magic.last_mut().unwrap().choice = None;
@@ -144,15 +145,15 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         target,
     } = action
     else {
-        return Err("choose a cemetery spell or decline");
+        return Err(ActionError::InvalidChoice("choose a cemetery spell or decline"));
     };
     let mut choices = Vec::new();
     offer(state, player, caster, registry, &mut choices);
     if !choices.contains(&action) {
-        return Err("illegal cemetery cast");
+        return Err(ActionError::InvalidChoice("illegal cemetery cast"));
     }
     let mut request =
-        MagicRequest::from_cast_target(caster, target).ok_or("invalid magic target")?;
+        MagicRequest::from_cast_target(caster, target).ok_or(ActionError::InvalidChoice("invalid magic target"))?;
     request.origin = origin;
     let cast = PreparedMagic::prepare(state, player, card, request, MagicPayment::Cemetery)?;
     cast.reserve_cemetery(state, owner, registry)?;

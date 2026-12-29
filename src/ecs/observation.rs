@@ -1,7 +1,6 @@
 //! Player-visible facts, detached from the privileged simulation state.
 
 use crate::engine::HandChoice;
-use crate::actions::expand_actions_with;
 use crate::cards::{CardId, Element};
 use crate::ecs::world::Player;
 use crate::effects::ScriptRegistry;
@@ -348,7 +347,7 @@ fn no_squares(mask: &u32) -> bool { *mask == 0 }
 /// A caller interpreting actions outside these decision families still
 /// needs the private game resolver.
 pub fn observe(state: &GameState, viewer: Player, registry: &impl ScriptRegistry) -> Observation {
-    let offers = expand_actions_with(state, viewer.into(), registry);
+    let offers = state.policy_actions_with(viewer.into(), registry);
     from_offers(state, viewer, &offers)
 }
 
@@ -359,7 +358,7 @@ pub fn observe_for_policy(
     viewer: Player,
     registry: &impl ScriptRegistry,
 ) -> Observation {
-    let offers = expand_actions_with(state, viewer.into(), registry);
+    let offers = state.policy_actions_with(viewer.into(), registry);
     policy_from_offers(state, viewer, registry, offers, None)
 }
 
@@ -474,7 +473,7 @@ fn policy_for_seat(
                         return false;
                     }
                     PreparedMagic::new(state, player, card, request)
-                        .and_then(|cast| cast.check_dispel(state, player, registry))
+                        .and_then(|cast| cast.check_dispel(state, player, registry).map_err(Into::into))
                         .is_ok()
                 })
             }
@@ -505,7 +504,8 @@ fn policy_for_seat(
             | Action::ChooseDamage { .. }
             | Action::BoostSiteDamage { .. }
             | Action::ChooseDamagePrevention { .. }
-            | Action::ChooseDamageRedirect { .. } => true,
+            | Action::ChooseDamageRedirect { .. }
+            | Action::ChooseDamageModifier { .. } => true,
             Action::SearchSpellbook
             | Action::ChooseFoundCard { .. }
             | Action::ChooseCard { .. }
@@ -854,7 +854,7 @@ pub fn resolve_stolen_cast(
 ) -> Option<Action> {
     let player = PlayerId::from(viewer);
     let seat = if state.turn_controlled { state.action_seat() } else { player };
-    expand_actions_with(state, player, registry)
+    state.policy_actions_with(player, registry)
         .into_iter()
         .find(|&action| project_stolen_cast(state, seat, action, registry) == Some(choice))
 }
@@ -891,7 +891,7 @@ fn project_stolen_cast(
             return None;
         }
         PreparedMagic::new(state, player, spell.card, request)
-            .and_then(|cast| cast.check_dispel(state, spell.owner, registry))
+            .and_then(|cast| cast.check_dispel(state, spell.owner, registry).map_err(Into::into))
             .ok()?;
     }
     let occurrence = state.pith_spells[..slot]
@@ -1492,7 +1492,7 @@ mod tests {
 
         for (index, state) in [0, 257].into_iter().zip([&first, &second]) {
             assert!(
-                expand_actions_with(state, 0, &NoopRegistry)
+                state.actions_with(0, &NoopRegistry)
                     .iter()
                     .any(|action| {
                         matches!(action, Action::CastSpell { source: CastSource::Stolen(hand_idx), caster_id, .. }

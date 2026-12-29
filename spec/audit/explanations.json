@@ -157,7 +157,8 @@
             "Keyword",
             "Targetable",
             "Mana",
-            "Threshold"
+            "Threshold",
+            "CastThreshold"
           ],
           "reveal": false,
           "writes": [
@@ -345,7 +346,7 @@
             "keys": [
               "Cast/0"
             ],
-            "operand": "PullAdjacent(Pull(Adjacent { destination: Target(WaterSite), subject: AbovegroundUnit }))"
+            "operand": "PullAdjacent(AdjacentPull { destination: Water, subject: AbovegroundUnit })"
           },
           {
             "index": 1,
@@ -384,6 +385,7 @@
             "Region",
             "Mana",
             "Threshold",
+            "CastThreshold",
             "Water"
           ],
           "reveal": false,
@@ -400,7 +402,7 @@
             "paths": [
               {
                 "outcome": "Cancel",
-                "when": "Target site is absent, rubble or no longer water at resolution"
+                "when": "Target site is absent, rubble or no longer matches the required terrain at resolution"
               },
               {
                 "outcome": {
@@ -417,7 +419,7 @@
             ],
             "target": "WaterSite"
           },
-          "operand": "ThenDraw(PullIntoWater)",
+          "operand": "Sequence { first: PullAdjacent(AdjacentPull { destination: Water, subject: AbovegroundUnit }), then: Some(Draw) }",
           "projector": "specialist"
         },
         "program": "zone_plan/Cast",
@@ -448,7 +450,8 @@
             "Atlas",
             "Spellbook",
             "Mana",
-            "Threshold"
+            "Threshold",
+            "CastThreshold"
           ],
           "reveal": false,
           "writes": [
@@ -471,7 +474,7 @@
             ],
             "private_to": "Controller"
           },
-          "operand": "ThenDraw(PullIntoWater)",
+          "operand": "Sequence { first: PullAdjacent(AdjacentPull { destination: Water, subject: AbovegroundUnit }), then: Some(Draw) }",
           "projector": "specialist"
         },
         "program": "zone_plan/Cast",

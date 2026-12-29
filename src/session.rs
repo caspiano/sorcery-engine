@@ -164,9 +164,14 @@ impl GameConfig {
 
 use crate::ecs::observation::observe_for_policy;
 use std::sync::Arc;
+mod events;
 mod offers;
+pub use events::{
+    EndReason, EntityChange, EntityRef, Event, EventKind, Placement, ValueKind, ValueTarget,
+    Viewer, Zone,
+};
 use offers::Reply;
-pub use offers::{ProjectionError, SpecialChoice};
+pub use offers::{CargoMenu, ChoiceSource, ProjectionError, SpecialChoice};
 
 /// One writer per match. Keep this object on the trusted host.
 pub struct Session {
@@ -174,6 +179,7 @@ pub struct Session {
     log: Option<Replay>,
     state: GameState,
     atlas: Option<u16>,
+    events: Vec<events::RawEvent>,
     identity: Arc<()>,
     revision: u64,
 }
@@ -187,6 +193,8 @@ pub struct Decision {
     revision: u64,
     view: Observation,
     special: Vec<SpecialChoice>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    cargo: Vec<CargoMenu>,
     #[cfg_attr(feature = "ecs-replay", serde(skip))]
     replies: Vec<Reply>,
     #[cfg_attr(feature = "ecs-replay", serde(skip))]
@@ -211,9 +219,14 @@ impl Decision {
     pub fn special_choices(&self) -> &[SpecialChoice] {
         &self.special
     }
+    /// Selectable loads when the exhaustive cargo list would exceed 65,535 entries.
+    pub fn cargo_groups(&self) -> &[CargoMenu] {
+        &self.cargo
+    }
+
     /// True when at least one response is available. This does not certify completeness.
     pub fn has_choices(&self) -> bool {
-        !self.special.is_empty()
+        !self.cargo.is_empty() || !self.special.is_empty()
             || !self.view.visible_choices.is_empty()
             || !self.view.stolen_choices.is_empty()
     }
@@ -229,6 +242,14 @@ pub enum Choice {
     Stolen(usize),
     /// Index into [Decision::special_choices].
     Special(usize),
+    /// Subset of a compact cargo menu. Prefer [Decision::cargo_choice].
+    /// Bits index public artifact IDs followed by public passenger IDs.
+    Cargo {
+        /// Index into [Decision::cargo_groups].
+        group: usize,
+        /// Bitset over the concatenated public lists.
+        selected: u64,
+    },
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -285,6 +306,7 @@ impl Session {
         Self {
             state,
             atlas: None,
+            events: Vec::new(),
             #[cfg(feature = "ecs-replay")]
             log: None,
             identity: Arc::new(()),
@@ -300,6 +322,27 @@ impl Session {
         self.revision
     }
 
+    /// Events emitted after `since_revision`, redacted for `viewer`.
+    /// Passing `0` returns all events from revision `1` onward.
+    pub fn events_since(&self, viewer: impl Into<Viewer>, since_revision: u64) -> Vec<Event> {
+        let viewer = viewer.into();
+        let start = self
+            .events
+            .partition_point(|event| event.revision <= since_revision);
+        self.events[start..]
+            .iter()
+            .map(|event| event.project(viewer))
+            .collect()
+    }
+
+    /// Events emitted by the most recent accepted revision, redacted for `viewer`.
+    pub fn last_events(&self, viewer: impl Into<Viewer>) -> Vec<Event> {
+        if self.revision == 0 {
+            return Vec::new();
+        }
+        self.events_since(viewer, self.revision - 1)
+    }
+
     /// Eligible viewers in seat order. Two may decide during opening and none after game over.
     pub fn pending_players(&self) -> impl Iterator<Item = Player> + '_ {
         self.state.pending_decisions().map(|d| Player::try_from(d.player()).unwrap())
@@ -310,6 +353,33 @@ impl Session {
         self.decision(viewer)
             .map(|d| d.view)
             .unwrap_or_else(|| observe_for_policy(&self.state, viewer, &*crate::RULES))
+    }
+
+    /// Read public-only board facts for a spectator, with all private hands,
+    /// peeks and choices redacted.
+    pub fn observe_spectator(&self) -> Observation {
+        let mut view = observe_for_policy(&self.state, Player::try_from(0).unwrap(), &*crate::RULES);
+        let public = crate::ecs::observation::public_hands(&self.state);
+        for (seat, (faces, _)) in view.players.iter_mut().zip(public) {
+            seat.revealed_hand = faces.to_vec();
+        }
+        view.controlled = None;
+        view.hand.clear();
+        view.collection.clear();
+        view.stolen_spells.clear();
+        view.private_spells.clear();
+        view.visible_choices.clear();
+        view.choice_purpose = None;
+        view.magic_copies = None;
+        view.stolen_choices.clear();
+        view.projectile = None;
+        view.damage_redirect = None;
+        view.random = None;
+        view.known_atlas = None;
+        view.known_spellbook = None;
+        view.looked_deck = None;
+        view.choosing_sleeper = false;
+        view
     }
 
     /// Issue a request for an eligible viewer, or return None for a waiting seat.
@@ -345,6 +415,9 @@ impl Session {
                 .map(Reply::Apply),
             Choice::Stolen(i) => decision.stolen.get(i).copied().map(Reply::Apply),
             Choice::Special(i) => decision.replies.get(i).copied(),
+            Choice::Cargo { group, selected } => decision.cargo.get(group)
+                .and_then(|menu| menu.resolve(&self.state, viewer, selected))
+                .map(Reply::Apply),
         }
         .ok_or(SubmitError::InvalidChoice)?;
         match reply {
@@ -360,6 +433,7 @@ impl Session {
                 let mut next = self.state.clone();
                 next.apply(viewer.into(), action)
                     .map_err(SubmitError::Rejected)?;
+                events::diff_states(revision, &self.state, &next, Some(action), &mut self.events);
                 self.state = next;
                 self.atlas = None;
             }
@@ -372,6 +446,32 @@ impl Session {
                 choice,
             });
         }
+        self.revision = revision;
+        Ok(())
+    }
+
+    /// Concede the match for `seat`, awarding victory to the opponent and
+    /// emitting an [EventKind::Outcome] with [EndReason::Concede].
+    pub fn concede(&mut self, seat: Player) -> Result<(), SubmitError> {
+        if self.state.winner.is_some() || self.state.phase == Phase::Over {
+            return Err(SubmitError::InvalidChoice);
+        }
+        let revision = self
+            .revision
+            .checked_add(1)
+            .ok_or(SubmitError::RevisionExhausted)?;
+        let winner_id = 1 - u8::from(seat);
+        let winner = Player::try_from(winner_id).expect("valid seat");
+        self.state.winner = Some(winner_id);
+        self.state.phase = Phase::Over;
+        self.atlas = None;
+        self.events.push(events::RawEvent {
+            revision,
+            kind: EventKind::Outcome {
+                winner: Some(winner),
+                reason: EndReason::Concede,
+            },
+        });
         self.revision = revision;
         Ok(())
     }

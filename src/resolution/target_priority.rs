@@ -79,6 +79,11 @@ pub(crate) fn applies(s: &GameState, a: Action) -> bool {
     sources(s).next().is_some() && binding(a).is_some()
 }
 pub(crate) fn filter(s: &GameState, actions: &mut Vec<Action>) {
+    filter_as(s, actions, None);
+}
+
+/// `borrowed` names a unit that uses these abilities of another card.
+pub(crate) fn filter_as(s: &GameState, actions: &mut Vec<Action>, borrowed: Option<(u16, crate::cards::CardId)>) {
     let live: SmallVec<[_; 2]> = sources(s).collect();
     if live.is_empty() {
         return;
@@ -86,9 +91,10 @@ pub(crate) fn filter(s: &GameState, actions: &mut Vec<Action>) {
     let rank = |a: Action| {
         let (key, sq, id) = binding(a)?;
         if let Action::ActivateAbility { source_id, .. } = key {
-            let card = s
-                .unit_index(source_id)
-                .map(|i| s.units[i].card)
+            let card = borrowed
+                .filter(|&(unit, _)| unit == source_id)
+                .map(|(_, card)| card)
+                .or_else(|| s.unit_index(source_id).map(|i| s.units[i].card))
                 .or_else(|| {
                     s.artifacts
                         .iter()

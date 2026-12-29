@@ -151,7 +151,8 @@ pub(crate) fn capture<R: ScriptRegistry>(
                 Some(crate::sites::rules::SiteTrigger::FirstLoneEnemyDiscardOrStrike { .. })
             )
                 && site.controller != unit.controller
-                && (grouped | state.site_triggers.troll_bridge_triggered_turn) & crate::grid::bit(at.sq) == 0;
+                && !site.triggered_this_turn
+                && grouped & crate::grid::bit(at.sq) == 0;
             if damage || immediate || lone {
                 order.push(Trigger::Site { unit_id, source, region: at.region, granted: None });
                 count += 1;
@@ -205,11 +206,16 @@ mod tests {
     use crate::effects::{NoopRegistry, summon_token_at};
     use crate::engine::{Action, DeckSpec, HandChoice, apply_action_without_hooks, create_game_with_first};
     use crate::grid::Region;
-    use crate::state::{Phase, Site};
+    use crate::state::{GameState, Phase, Site};
     use crate::summon::EntryBatch;
 
     #[derive(Clone, Copy, Debug)]
     enum Path { Summon, Teleport, Displace }
+
+    fn spent_sites(state: &GameState) -> u32 {
+        state.sites.iter().flatten().filter(|s| s.triggered_this_turn)
+            .fold(0, |mask, site| mask | crate::grid::bit(site.sq))
+    }
 
     #[test]
     fn native_genesis_competes_with_the_site_without_a_summary() {
@@ -324,7 +330,7 @@ mod tests {
                         }
                         assert!(!branch.has_pending_response(), "{path:?} {line}");
                         let spent = u32::from(victim2 < 3) << 2 | u32::from(victim3 < 3) << 3;
-                        assert_eq!(branch.site_triggers.troll_bridge_triggered_turn, spent, "{path:?} {line}");
+                        assert_eq!(spent_sites(&branch), spent, "{path:?} {line}");
                         let mut hand = [2usize; 2];
                         for (slot, id) in ids.into_iter().enumerate() {
                             let seat = [x, y, z][slot] % 2;
@@ -372,12 +378,12 @@ mod tests {
         let moves = crate::ecs::relocate::plan_unit_displacements(&mut pair, &dest, (1 << slot) | (1 << other_slot)).unwrap().commit();
         crate::catalog::cage::Arrivals::new(moves).resume::<false, _>(&mut pair, &NoopRegistry, &mut Vec::new());
         assert!(!pair.has_pending_response(), "two enemy units entered square 3");
-        assert_eq!(pair.site_triggers.troll_bridge_triggered_turn, 0);
+        assert_eq!(spent_sites(&pair), 0);
 
         state.relocate_unit(slot, 2, Region::Surface, true);
         let mut hooks = RelocationHooks::for_step(&mut state, wide, at(7), at(2), true).unwrap();
         hooks.advance::<false, _>(&mut state, &NoopRegistry, &mut Vec::new());
-        assert_eq!(state.site_triggers.troll_bridge_triggered_turn, 1 << 3);
+        assert_eq!(spent_sites(&state), 1 << 3);
         apply_action_without_hooks(&mut state, 0, Action::ChooseHandCard { choice: HandChoice::DeclineDiscard }).unwrap();
         assert!(state.unit_index(wide).is_none());
     }
@@ -405,6 +411,6 @@ mod tests {
         assert!(state.unit_index(lone).is_none());
         assert!(state.unit_index(a).is_some() && state.unit_index(b).is_some());
         assert!(!state.has_pending_response());
-        assert_eq!(state.site_triggers.troll_bridge_triggered_turn, 1 << 3);
+        assert_eq!(spent_sites(&state), 1 << 3);
     }
 }

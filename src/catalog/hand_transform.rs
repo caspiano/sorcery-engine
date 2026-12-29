@@ -3,6 +3,7 @@
 
 use super::minion_entry::MinionEntryRule;
 use super::minion_triggers::MinionTriggerRule;
+use crate::game::ActionError;
 use crate::cards::{CardId, Keywords};
 use crate::effects::{HookKind, TraceHit};
 use crate::engine::{Action, Activation};
@@ -99,7 +100,7 @@ pub(crate) fn activate<const TRACE: bool>(
     source_id: u16,
     hand_idx: usize,
     trace: &mut Vec<TraceHit>,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     let form =
         Transform::available(state, player, hand_idx).ok_or("invalid transformation card")?;
     let unit = &state.units[state.unit_index(source_id).ok_or("no ally")?];
@@ -107,7 +108,7 @@ pub(crate) fn activate<const TRACE: bool>(
         .price(state, player, unit)
         .ok_or("illegal transformation target")?;
     if !state.pay_mana(player, mana) {
-        return Err("insufficient mana");
+        return Err(ActionError::InsufficientResources("insufficient mana"));
     }
     let card = state.players[usize::from(player)].remove_hand_card(hand_idx);
     if TRACE {

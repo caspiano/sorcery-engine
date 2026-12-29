@@ -1,7 +1,7 @@
 use crate::cards::{CardId, Keywords};
 use crate::effects::{HookKind, ScriptRegistry, TraceHit, lose_avatar_life};
 use crate::ecs::death_frames::{DeathFrames, WaveStep};
-use crate::ecs::lifecycle::{UnitDestination, extract_unit_at, settle_marked_deaths, settle_marked_deaths_except};
+use crate::ecs::lifecycle::{UnitDestination, extract_units_together, settle_marked_deaths, settle_marked_deaths_except};
 use crate::engine::{Action, PromptReply, fire_deathrite};
 use crate::generated_effects::CARD_IR;
 use crate::grid::{Loc, Region, TerrainMasks, bit, nearby_mask};
@@ -9,6 +9,7 @@ use crate::stackvec::StackVec;
 use crate::state::{GameState, Phase, PlayerId, Unit};
 use crate::turn::order::TriggerOrder;
 use crate::ecs::interrupt::Window;
+use smallvec::SmallVec;
 
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize), serde(untagged))]
@@ -957,6 +958,92 @@ fn banish_copies(state: &mut GameState, card: CardId, owner: PlayerId, searcher:
     if search_owner {crate::search::banish_named(state, searcher, owner, card, true);}
 }
 
+/// What the current board does to one unit.
+struct Fate {
+    unit: Unit,
+    spends_ward: bool,
+    /// Gilded Aegises used up, oldest first.
+    aegises: SmallVec<[u16; 1]>,
+    outcome: Outcome,
+}
+
+enum Outcome {
+    Stays,
+    /// It cannot exist in the void.
+    Lost,
+    /// Returned to hand instead of dying.
+    Rescued,
+    SpendsLife { retry: bool },
+    Dies,
+}
+
+/// Decide a unit's fate without changing the board.
+fn judge(state: &GameState, index: usize, terrain: TerrainMasks) -> Option<Fate> {
+    let unit = state.units[index];
+    if unit.is_avatar || unit.marked_for_death {
+        return None;
+    }
+    let mut fate = Fate { unit, spends_ward: false, aegises: SmallVec::new(), outcome: Outcome::Stays };
+    let bad_region = cannot_survive(state, &unit, terrain)
+        || crate::catalog::sites_auras::sea_of_ash_kills(state, &unit)
+        || crate::catalog::minion_conditions::castle_haunt_left_site(state, &unit);
+    if unit.region == Region::Void && bad_region {
+        fate.outcome = Outcome::Lost;
+        return Some(fate);
+    }
+    if unit.defer_death_retry {
+        return None;
+    }
+    let sacrificed = unit.death_request == Some(crate::state::DeathRequest::Sacrifice);
+    let mut destroyed = sacrificed
+        || unit.death_request.is_some() && !crate::catalog::minion_restrictions::cannot_be_destroyed(&unit);
+    if !sacrificed
+        && (crate::catalog::minion_entry::cannot_die(state, &unit) || crate::catalog::special_actions::cannot_die(state, &unit))
+    {
+        return Some(fate);
+    }
+    if destroyed && !sacrificed && unit.ward && !unit.is_disabled() {
+        fate.spends_ward = true;
+        destroyed = false;
+    }
+    let defence = state.unit_defence(&unit);
+    if !destroyed && !bad_region && (unit.damage <= 0 || unit.damage < defence) {
+        return Some(fate);
+    }
+    if sacrificed {
+        fate.outcome = Outcome::Dies;
+        return Some(fate);
+    }
+    // An Aegis replaces one death. Nothing it does helps a minion that cannot
+    // live here or has no power, so that one goes on to die again.
+    let doomed = bad_region || defence == 0;
+    let mut aegises: SmallVec<[u16; 1]> = state
+        .artifacts
+        .iter()
+        .filter(|artifact| {
+            artifact.carried_by == Some(unit.id)
+                && matches!(artifact.card.mortality(), Some(crate::generated_rule_permissions::Mortality::HealBearerAndBanishSelf { .. }))
+                && !state.artifact_silenced_by_acid_rain(artifact)
+        })
+        .map(|artifact| artifact.id)
+        .collect();
+    aegises.sort_unstable();
+    if !doomed {
+        aegises.truncate(1);
+    }
+    fate.aegises = aegises;
+    fate.outcome = if !doomed && !fate.aegises.is_empty() {
+        Outcome::Stays
+    } else if crate::catalog::minion_flights::iseult_saves(state, &unit) {
+        Outcome::Rescued
+    } else if unit.lives_spent() < unit.card.death_preventions() && !unit.silenced && !unit.is_disabled() {
+        Outcome::SpendsLife { retry: doomed }
+    } else {
+        Outcome::Dies
+    };
+    Some(fate)
+}
+
 fn mark_wave<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     registry: &R,
@@ -983,121 +1070,94 @@ fn mark_wave<const TRACE: bool, R: ScriptRegistry>(
         state.refresh_ongoing_effects();
     }
 
-    let mut newly_marked = StackVec::<Unit, 40>::new();
-    let mut index = 0;
-    while index < state.units.len() {
-        let mut unit = state.units[index];
-        if let Some(id) = unit.carried_by {
-            let retains_transport = state.unit_index(id).is_some_and(|slot| {
-                let carrier = &state.units[slot];
-                crate::ecs::attachment::UnitTransport::of(carrier)
-                    .is_some_and(|rule| rule.allows_in_state(state, carrier, &unit))
-                    && crate::ecs::geometry::units_share_location(state, &unit, carrier)
-            });
-            if !retains_transport {
-                unit.carried_by = None;
-                state.units[index].carried_by = None;
-            }
+    let mut dropped = false;
+    for index in 0..state.units.len() {
+        let unit = state.units[index];
+        let Some(id) = unit.carried_by else { continue };
+        let retains_transport = state.unit_index(id).is_some_and(|slot| {
+            let carrier = &state.units[slot];
+            crate::ecs::attachment::UnitTransport::of(carrier)
+                // Being weaker only matters at the pickup (FAQ, Bodach Bogeyman).
+                .is_some_and(|rule| rule.allows(carrier, &unit))
+                && !crate::catalog::minion_drags::monument_form(state, &unit)
+                && crate::ecs::geometry::units_share_location(state, &unit, carrier)
+        });
+        if !retains_transport {
+            state.units[index].carried_by = None;
+            dropped = true;
         }
-        if unit.is_avatar || unit.marked_for_death {
-            index += 1;
-            continue;
-        }
-        let bad_region = cannot_survive(state, &unit, terrain)
-            || crate::catalog::sites_auras::sea_of_ash_kills(state, &unit)
-            || crate::catalog::minion_conditions::castle_haunt_left_site(state, &unit);
-        if unit.region == Region::Void && bad_region {
-            extract_unit_at(state, index, UnitDestination::Banished)
-                .expect("void banishment must preserve world invariants");
-            changed = true;
-            index = 0;
-            continue;
-        }
-        if unit.defer_death_retry {
-            index += 1;
-            continue;
-        }
+    }
+    if dropped {
+        // Some units are only disabled while they are carried.
+        state.refresh_ongoing_effects();
+    }
 
-        let request = state.units[index].death_request.take();
-        let mut destroyed = request.is_some();
-        let sacrificed = request == Some(crate::state::DeathRequest::Sacrifice);
-        if destroyed && !sacrificed && crate::catalog::minion_restrictions::cannot_be_destroyed(&unit) {
-            destroyed = false;
+    // Everyone is judged on the board as it stands. Only then does anyone leave,
+    // so a dying minion can still save another in the same wave.
+    let mut order: SmallVec<[usize; 16]> = (0..state.units.len()).collect();
+    order.sort_unstable_by_key(|&index| state.units[index].id);
+    let fates: SmallVec<[Fate; 8]> = order.into_iter().filter_map(|index| judge(state, index, terrain)).collect();
+
+    let mut newly_marked = StackVec::<Unit, 40>::new();
+    let mut lost = SmallVec::<[u16; 4]>::new();
+    let mut rescued = SmallVec::<[u16; 4]>::new();
+    for fate in &fates {
+        let index = state.unit_index(fate.unit.id).expect("judged unit");
+        state.units[index].death_request = None;
+        state.units[index].ward &= !fate.spends_ward;
+        changed |= !fate.aegises.is_empty() || !matches!(fate.outcome, Outcome::Stays);
+        for &id in &fate.aegises {
+            let slot = state.artifacts.iter().position(|artifact| artifact.id == id).expect("judged Aegis");
+            let aegis = state.artifacts[slot];
+            state.units[index].damage = 0;
+            if TRACE {
+                trace.push(TraceHit {
+                    card: aegis.card,
+                    controller: state.artifact_controller(&aegis).unwrap_or(fate.unit.controller),
+                    hook_kind: HookKind::DeathPrevented,
+                });
+            }
+            crate::ecs::lifecycle::remove_artifact_at(
+                state,
+                slot,
+                crate::ecs::lifecycle::ArtifactDestination::Banished,
+                crate::ecs::lifecycle::ArtifactOrder::KeepOrder,
+            )
+            .expect("banishing Gilded Aegis preserves artifact custody");
         }
-        if !sacrificed
-            && (crate::catalog::minion_entry::cannot_die(state, &unit) || crate::catalog::special_actions::cannot_die(state, &unit))
-        {
-            index += 1;
-            continue;
-        }
-        if destroyed && !sacrificed && unit.ward && !unit.is_disabled() {
-            state.units[index].ward = false;
-            destroyed = false;
-        }
-        if !destroyed && !bad_region && unit.damage <= 0 {
-            index += 1;
-            continue;
-        }
-        let defence = state.unit_defence(&unit);
-        if destroyed || bad_region || (unit.damage > 0 && unit.damage >= defence) {
-            changed = true;
-            if !sacrificed
-                && let Some(aegis_idx) = state.artifacts.iter().position(|artifact| {
-                    artifact.carried_by == Some(unit.id)
-                        && matches!(artifact.card.mortality(),Some(crate::generated_rule_permissions::Mortality::HealBearerAndBanishSelf{minions_only}) if !minions_only || !unit.is_avatar)
-                        && !state.artifact_silenced_by_acid_rain(artifact)
-                })
-            {
-                let aegis = state.artifacts[aegis_idx];
-                state.units[index].damage = 0;
-                if TRACE {
-                    trace.push(TraceHit {
-                        card: aegis.card,
-                        controller: state.artifact_controller(&aegis).unwrap_or(unit.controller),
-                        hook_kind: HookKind::DeathPrevented,
-                    });
-                }
-                crate::ecs::lifecycle::remove_artifact_at(
-                    state,
-                    aegis_idx,
-                    crate::ecs::lifecycle::ArtifactDestination::Banished,
-                    crate::ecs::lifecycle::ArtifactOrder::KeepOrder,
-                )
-                .expect("banishing Gilded Aegis preserves artifact custody");
-                if bad_region || defence == 0 {
-                    continue;
-                }
-            } else if !sacrificed
-                && crate::catalog::minion_flights::iseult_saves(state, &unit)
-                && extract_unit_at(state, index, UnitDestination::Hand).is_ok()
-            {
-                changed = true;
-                index = 0;
-                continue;
-            } else if !sacrificed
-                && unit.lives_spent() < unit.card.death_preventions()
-                && !unit.silenced
-                && !unit.is_disabled()
-            {
+        match fate.outcome {
+            Outcome::Stays => {}
+            Outcome::Lost => lost.push(fate.unit.id),
+            Outcome::Rescued => rescued.push(fate.unit.id),
+            Outcome::SpendsLife { retry } => {
                 let survivor = &mut state.units[index];
                 survivor.lives_spent += 1;
                 survivor.damage = 0;
                 // Kurio settles the other Deathrites and cemetery moves before
                 // attempting another death from the same inhospitable location.
-                survivor.defer_death_retry = bad_region || defence == 0;
+                survivor.defer_death_retry = retry;
                 if TRACE {
                     trace.push(TraceHit {
-                        card: unit.card,
-                        controller: unit.controller,
+                        card: fate.unit.card,
+                        controller: fate.unit.controller,
                         hook_kind: HookKind::DeathPrevented,
                     });
                 }
-            } else {
+            }
+            Outcome::Dies => {
                 state.units[index].marked_for_death = true;
-                newly_marked.push(unit);
+                newly_marked.push(fate.unit);
             }
         }
-        index += 1;
+    }
+    extract_units_together(state, &lost, UnitDestination::Banished)
+        .expect("void banishment must preserve world invariants");
+    if extract_units_together(state, &rescued, UnitDestination::Hand).is_err() {
+        for id in rescued {
+            let index = state.unit_index(id).expect("unit that could not be returned");
+            state.units[index].marked_for_death = true;
+            newly_marked.push(state.units[index]);
+        }
     }
 
     // Capture replacements before removing anyone. A simultaneous victim may

@@ -150,6 +150,8 @@ pub struct Realm {
     pub artifacts: StackVec<Artifact, ARTIFACT_CAPACITY>,
     pub(crate) artifact_counters: Vec<(u16, u8)>,
     pub(crate) artifact_copies: Vec<u16>,
+    /// The printed cards of artifacts that entered as copies.
+    pub(crate) artifact_originals: Vec<(u16, CardId)>,
     pub(crate) animated_artifacts: Vec<crate::ecs::animation::Form>,
     pub(crate) artifact_entry_turns: Vec<(u16, u16)>,
     pub(crate) copied_tokens: Vec<u16>,
@@ -163,7 +165,7 @@ impl serde::Serialize for Realm {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
         let Self {
-            next_id, sites, units: _, stitches: _, redirects: _, prevention: _, artifacts, artifact_counters, artifact_copies,
+            next_id, sites, units: _, stitches: _, redirects: _, prevention: _, artifacts, artifact_counters, artifact_copies, artifact_originals,
             animated_artifacts, artifact_entry_turns, copied_tokens, auras, aura_turn_counters,
         } = self;
         let mut map = serializer.serialize_map(None)?;
@@ -176,6 +178,9 @@ impl serde::Serialize for Realm {
         }
         if !artifact_copies.is_empty() {
             map.serialize_entry("artifact_copies", artifact_copies)?;
+        }
+        if !artifact_originals.is_empty() {
+            map.serialize_entry("artifact_originals", artifact_originals)?;
         }
         if !animated_artifacts.is_empty() {
             map.serialize_entry("animated_artifacts", animated_artifacts)?;
@@ -207,6 +212,7 @@ impl Default for Realm {
             auras: StackVec::new(),
             artifact_counters: Vec::new(),
             artifact_copies: Vec::new(),
+            artifact_originals: Vec::new(),
             animated_artifacts: Vec::new(),
             artifact_entry_turns: Vec::new(),
             copied_tokens: Vec::new(),
@@ -233,6 +239,7 @@ impl Clone for Realm {
         self.artifacts.clone_from(&source.artifacts);
         self.artifact_counters.clone_from(&source.artifact_counters);
         self.artifact_copies.clone_from(&source.artifact_copies);
+        self.artifact_originals.clone_from(&source.artifact_originals);
         self.animated_artifacts
             .clone_from(&source.animated_artifacts);
         self.artifact_entry_turns
@@ -241,6 +248,17 @@ impl Clone for Realm {
         self.auras.clone_from(&source.auras);
         self.aura_turn_counters
             .clone_from(&source.aura_turn_counters);
+    }
+}
+
+impl Realm {
+    pub(crate) fn artifact_original(&self, id: u16) -> Option<CardId> {
+        self.artifact_originals.iter().find_map(|&(copy, card)| (copy == id).then_some(card))
+    }
+
+    /// The card that changes zones when this artifact leaves the realm.
+    pub(crate) fn artifact_physical_card(&self, artifact: &Artifact) -> CardId {
+        self.artifact_original(artifact.id).unwrap_or(artifact.card)
     }
 }
 
@@ -496,7 +514,7 @@ impl Realm {
         loop {
             let mut carried = 0;
             for (index, unit) in self.units.iter().enumerate() {
-                if let Some(carrier) = unit.carried_by.and_then(|id| self.unit_index(id))
+                if let Some(carrier) = unit.bearer().and_then(|id| self.unit_index(id))
                     && moving & (1u64 << carrier) != 0
                 {
                     carried |= 1u64 << index;
@@ -511,7 +529,7 @@ impl Realm {
     }
 
     pub(crate) fn rider_slots(&self, id: u16) -> impl Iterator<Item = (usize, &Unit)> {
-        self.units.iter().enumerate().filter(move |(_, u)| u.carried_by == Some(id))
+        self.units.iter().enumerate().filter(move |(_, u)| u.bearer() == Some(id))
     }
 
     pub(crate) fn riders_of(&self, id: u16) -> impl Iterator<Item = &Unit> {

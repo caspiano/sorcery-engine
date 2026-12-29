@@ -132,7 +132,7 @@ fn placements(
     selection: Selection,
     dest: Loc,
     terrain: TerrainMasks,
-) -> StackVec<SwapTarget, 7> {
+) -> StackVec<SwapTarget, { NUM_SQUARES + 4 }> {
     let mut targets = StackVec::new();
     if let SwapTarget::Minion { unit_id, at, .. } = selection.target
         && let SwapMember::Unit(slot) = selection.member

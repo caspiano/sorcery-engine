@@ -1,5 +1,6 @@
 //! Unit-cast magic validation and resolution, independent of the card's zone.
 
+use crate::game::ActionError;
 use crate::catalog::book_of_blessings::Deferred;
 use crate::cards::{CardId, CardType};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
@@ -589,7 +590,7 @@ impl PreparedMagic {
         player: PlayerId,
         card: CardId,
         request: MagicRequest,
-    ) -> Result<Self, &'static str> {
+    ) -> Result<Self, ActionError> {
         Self::prepare(state, player, card, request, MagicPayment::Physical)
     }
 
@@ -598,12 +599,12 @@ impl PreparedMagic {
         player: PlayerId,
         cemetery_idx: usize,
         caster_id: u16,
-    ) -> Result<Self, &'static str> {
+    ) -> Result<Self, ActionError> {
         let &card = state.controlled_cemetery(player)
             .get(cemetery_idx)
             .ok_or("invalid cemetery idx")?;
         if !casts_from_cemetery(card) {
-            return Err("spell cannot be cast from the cemetery");
+            return Err(ActionError::RuleViolation("spell cannot be cast from the cemetery"));
         }
         let request = MagicRequest::untargeted(caster_id);
         Self::prepare(state, player, card, request, MagicPayment::Cemetery)
@@ -615,7 +616,7 @@ impl PreparedMagic {
         card: CardId,
         request: MagicRequest,
         payment: MagicPayment,
-    ) -> Result<Self, &'static str> {
+    ) -> Result<Self, ActionError> {
         let access = if matches!(payment, MagicPayment::Cemetery | MagicPayment::Document) {
             u16::from(crate::collection::access_cost(state))
         } else {
@@ -633,27 +634,27 @@ impl PreparedMagic {
         } = request;
         let def = card.def();
         if def.card_type != CardType::Magic {
-            return Err("not a magic spell");
+            return Err(ActionError::RuleViolation("not a magic spell"));
         }
         if crate::generated_effects::is_combat_spell(card) {
-            return Err("spell requires an attack response");
+            return Err(ActionError::RuleViolation("spell requires an attack response"));
         }
         let index = state.unit_index(caster_id);
         let artifact;
         let caster = if let Some(index) = index {
             let unit = &state.units[index];
             if unit.controller != player || unit.is_disabled() || unit.silenced || unit.marked_for_death {
-                return Err("illegal caster");
+                return Err(ActionError::RuleViolation("illegal caster"));
             }
             unit
         } else if let Some(source) = crate::casting::permanent::artifact_caster(state, player, caster_id, card) {
             artifact = crate::casting::permanent::caster_at_artifact(state, player, source);
             &artifact
         } else {
-            return Err("no caster");
+            return Err(ActionError::RuleViolation("no caster"));
         };
         if origin.is_some() && crate::combat::projectile::is_projectile_spell(card) {
-            return Err("the projectile chooses its origin during resolution");
+            return Err(ActionError::RuleViolation("the projectile chooses its origin during resolution"));
         }
         let location = crate::casting::permanent::cast_location(state, caster, origin)
             .ok_or("the caster does not occupy the declared origin")?;
@@ -669,79 +670,81 @@ impl PreparedMagic {
         if crate::catalog::area_effects::has_ordered_sites(card)
             && (target_sq.is_some() || target_unit.is_some())
         {
-            return Err("spell has no targets");
+            return Err(ActionError::RuleViolation("spell has no targets"));
         }
         let variable_cost = declares_x(card);
         let cost = if payment.is_free() {
             match (variable_cost, x) {
                 (true, Some(0)) | (false, None) => 0,
-                (true, _) => return Err("a free X-cost spell requires X to be zero"),
-                (false, Some(_)) => return Err("spell has no supported variable cost"),
+                (true, _) => return Err(ActionError::RuleViolation("a free X-cost spell requires X to be zero")),
+                (false, Some(_)) => return Err(ActionError::RuleViolation("spell has no supported variable cost")),
             }
         } else {
             let price = crate::courts::cast_price(state, player, def, location, index.map(|_| caster));
             let cost = if life_difference {
                 if x.is_some() {
-                    return Err("spell has no supported variable cost");
+                    return Err(ActionError::RuleViolation("spell has no supported variable cost"));
                 }
                 let x_diff = state
                     .avatar_of(0)
                     .zip(state.avatar_of(1))
                     .map_or(0, |(a, b)| a.life.abs_diff(b.life));
-                price.with_variable(x_diff).ok_or("not enough mana")?
+                price.with_variable(x_diff).ok_or(ActionError::InsufficientResources("not enough mana"))?
             } else {
                 match (variable_cost, x) {
-                    (true, Some(x)) => price.with_variable(x).ok_or("not enough mana")?,
-                    (true, None) => return Err("declare X for variable-cost spell"),
-                    (false, Some(_)) => return Err("spell has no supported variable cost"),
-                    (false, None) => price.fixed(),
+                    (true, Some(x)) => price.with_variable(x).ok_or(ActionError::InsufficientResources("not enough mana"))?,
+                    (true, None) => return Err(ActionError::RuleViolation("declare X for variable-cost spell")),
+                    (false, Some(_)) => return Err(ActionError::RuleViolation("spell has no supported variable cost")),
+                    (false, None) => price
+                        .with_variable(crate::casting::costs::declared_extra(state, card))
+                        .ok_or(ActionError::InsufficientResources("not enough mana"))?,
                 }
             };
             let cost = crate::casting::costs::declared_price(state, card, cost);
             if !crate::casting::costs::budget_after_access(state, player, access)
                 .is_some_and(|available| available >= cost)
             {
-                return Err(if payment == MagicPayment::Cemetery
+                return Err(ActionError::InsufficientResources(if payment == MagicPayment::Cemetery
                     && crate::casting::costs::budget(state, player) >= cost
                 {
                     "not enough mana for cemetery access"
                 } else {
                     "not enough mana"
-                });
+                }));
             }
             if payment != MagicPayment::Plundered
                 && !state.thresholds_of(player).meets(def.thresholds)
                 && !crate::catalog::artifacts_avatars::mix_ignores_threshold(state, caster_id, def)
             {
-                return Err("threshold not met");
+                return Err(ActionError::InsufficientResources("threshold not met"));
             }
             cost
         };
         let targeting = crate::catalog::magic::target_spec(card);
         if targeting == TargetSpec::Smite && index.is_none() {
-            return Err("Smite requires a unit caster");
+            return Err(ActionError::RuleViolation("Smite requires a unit caster"));
         }
         if index.is_some() && payment != MagicPayment::Document && !has_cast_permission(state, caster, card, targeting) {
-            return Err("unit cannot cast spells");
+            return Err(ActionError::RuleViolation("unit cannot cast spells"));
         }
         let declared = Resolution::declared_spell(card, x.unwrap_or(0));
         if state.next_id == 0 && matches!(declared, Resolution::WarpSpasm) {
-            return Err("entity IDs exhausted");
+            return Err(ActionError::RuleViolation("entity IDs exhausted"));
         }
         if (targeting == TargetSpec::None || crate::combat::projectile::is_projectile_spell(card))
             && (target_sq.is_some() || target_unit.is_some())
         {
-            return Err("spell has no targets");
+            return Err(ActionError::RuleViolation("spell has no targets"));
         }
         if let Some(displacement) = &movement {
             if !displacement.valid(state, player, targeting) {
-                return Err("illegal choice for movement spell");
+                return Err(ActionError::RuleViolation("illegal choice for movement spell"));
             }
         } else if matches!(
             targeting,
             TargetSpec::WaterLine | TargetSpec::CardinalDirection | TargetSpec::SquareRotation
         ) {
-            return Err("spell requires a movement choice");
+            return Err(ActionError::RuleViolation("spell requires a movement choice"));
         }
         let mut target_unit = target_unit;
         if movement.is_none() && targeting != TargetSpec::None
@@ -770,11 +773,11 @@ impl PreparedMagic {
                 valid = true;
             }
             if !valid {
-                return Err(if origin.is_some() {
+                return Err(ActionError::InvalidTarget(if origin.is_some() {
                     "illegal spell target for the declared origin"
                 } else {
                     "illegal spell target"
-                });
+                }));
             }
         }
         if targeting == TargetSpec::Opponent {
@@ -782,18 +785,18 @@ impl PreparedMagic {
         }
         let resolution = if let Some((first, second)) = swap {
             if targeting != TargetSpec::Swap || !crate::catalog::swap::valid(card,state, caster_id, player, location, first, second) {
-                return Err("illegal Swap targets or placements");
+                return Err(ActionError::RuleViolation("illegal Swap targets or placements"));
             }
             Resolution::Swap { caster_id, first, second }
         } else if targeting == TargetSpec::Swap {
-            return Err("Swap requires two targets");
+            return Err(ActionError::RuleViolation("Swap requires two targets"));
         } else if let Some(target) = displace {
             if targeting != TargetSpec::Displace || !target.valid(card,state, caster_id, player, location) {
-                return Err("illegal Displace target");
+                return Err(ActionError::RuleViolation("illegal Displace target"));
             }
             Resolution::Displace { caster_id, target }
         } else if targeting == TargetSpec::Displace {
-            return Err("Displace requires a target");
+            return Err(ActionError::RuleViolation("Displace requires a target"));
         } else if let Some(displacement) = movement {
             Resolution::Displacement(displacement)
         } else {

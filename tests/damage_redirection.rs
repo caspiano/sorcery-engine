@@ -355,9 +355,10 @@ fn chosen_damage_applies_the_non_strike_multiplier_once() {
 }
 
 #[test]
-fn redirected_program_damage_checks_proximity_at_the_final_recipient() {
+fn the_active_player_modifies_program_damage_before_the_opponent_redirects_it() {
     let registry = StaticScriptRegistry::build();
-    for (sq, expected) in [(9, 2), (6, 1)] {
+    // The active player's Prophet is near the Bruin only, then near the Avatar only.
+    for (sq, expected) in [(9, 1), (6, 2)] {
         let mut state = realm();
         let avatar = state.players[1].avatar_unit_id;
         let bruin = summon(&mut state, "Bruin", 1, 8);

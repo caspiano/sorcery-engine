@@ -1,4 +1,5 @@
 use crate::engine::Placement;
+use crate::game::ActionError;
 use crate::cards::{CardId, CardType};
 use crate::generated_rule_permissions::Resurrection::*;
 use crate::collection::access_cost;
@@ -462,19 +463,19 @@ fn open(state: &mut GameState, prompt: CemeteryPrompt) {
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     let pending = state
         .cemetery_prompt
         .as_ref()
         .expect("pending cemetery choice");
     let prompt = pending.payload();
     if player != pending.player() {
-        return Err("waiting for the other player");
+        return Err(ActionError::InvalidChoice("waiting for the other player"));
     }
     match (prompt, action) {
         (CemeteryPrompt::Access { ctx, cost }, Action::ChoosePayment { pay }) => {
             if pay && state.available_mana(player) < u16::from(cost) {
-                return Err("not enough mana for cemetery access");
+                return Err(ActionError::InsufficientResources("not enough mana for cemetery access"));
             }
             AccessPrompt::complete(
                 &mut state.cemetery_prompt,
@@ -491,14 +492,14 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             let card = *state.players[owner as usize]
                 .cemetery
                 .get(index)
-                .ok_or("illegal destination for Raise Dead")?;
+                .ok_or(ActionError::InvalidChoice("illegal destination for Raise Dead"))?;
             if dest.sq as usize >= state.sites.len()
                 || effect_locations(state, player, card, &state.terrain_masks())
                     [dest.region as usize]
                     & bit(dest.sq)
                     == 0
             {
-                return Err("illegal destination for Raise Dead");
+                return Err(ActionError::InvalidChoice("illegal destination for Raise Dead"));
             }
             AccessPrompt::complete(
                 &mut state.cemetery_prompt,
@@ -517,7 +518,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                     valid |= (index, region) == choice
                 });
                 if !valid {
-                    return Err("illegal Boneyard choice");
+                    return Err(ActionError::InvalidChoice("illegal Boneyard choice"));
                 }
             }
             AccessPrompt::complete(
@@ -561,12 +562,12 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             let selected = match cemetery_choice(placement)? {
                 Some((index, region)) => {
                     if region != Region::Surface || state.remaining_unit_slots() == 0 {
-                        return Err("illegal Bone Rabble choice");
+                        return Err(ActionError::InvalidChoice("illegal Bone Rabble choice"));
                     }
                     let card = *state.controlled_cemetery(player)
                         .get(index)
                         .filter(|&&c| returns_here(state,c,sq))
-                        .ok_or("illegal Bone Rabble choice")?;
+                        .ok_or(ActionError::InvalidChoice("illegal Bone Rabble choice"))?;
                     Some((index, region, card))
                 }
                 None => None,
@@ -612,7 +613,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 .resume(state);
             }
         }
-        _ => return Err("expected a cemetery choice"),
+        _ => return Err(ActionError::InvalidChoice("expected a cemetery choice")),
     }
     Ok(())
 }

@@ -207,6 +207,14 @@ pub(crate) fn projectiles_fly_over(state: &GameState, unit: &Unit) -> bool {
 
 pub(crate) fn on_unit_damaged(state: &mut GameState, unit: &Unit) {
     if let Some(CombatRule::HealControllerOnDamage { amount }) = active_combat_rule(unit) {
-        gain_avatar_life(state, unit.controller, amount);
+        state.minion_conditions.healing_after_damage.push((unit.controller, amount));
+    }
+}
+
+/// Heal once all damage dealt at the same moment has landed. An Avatar hit
+/// together with the minion has already lost its life.
+pub(crate) fn after_damage(state: &mut GameState) {
+    for (player, amount) in std::mem::take(&mut state.minion_conditions.healing_after_damage) {
+        gain_avatar_life(state, player, amount);
     }
 }

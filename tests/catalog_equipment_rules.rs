@@ -341,6 +341,19 @@ fn mask_of_mayhem_doubles_nearby_strike_damage_and_forces_attacks() {
 }
 
 #[test]
+fn mask_of_mayhem_measures_range_to_the_struck_unit() {
+    // The striker is at square 0 and its target at square 3, three squares apart.
+    for (mask, expected) in [(0, 1), (1, 1), (2, 2), (3, 2)] {
+        let mut state = realm();
+        let striker = put(&mut state, "Foot Soldier", 0, 0, Region::Surface);
+        let target = put(&mut state, "Bosk Troll", 1, 3, Region::Surface);
+        put_artifact(&mut state, "Mask of Mayhem", 0, mask, None);
+        sorcery_engine::engine::strike_unit(&mut state, striker, target);
+        assert_eq!(unit(&state, target).damage, expected, "mask at square {mask}");
+    }
+}
+
+#[test]
 fn hemogolem_heals_on_strike_and_deals_taken_damage_to_controller() {
     let mut state = realm();
     let av0 = state.unit_index(state.players[0].avatar_unit_id).unwrap();

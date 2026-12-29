@@ -184,7 +184,7 @@ pub struct Decision<'a, R> {
 impl<R: ScriptRegistry> Decision<'_, R> {
     /// Replace the offer buffer with legal actions under this simulation's registry.
     pub fn legal_actions(&mut self) -> &[Action] {
-        self.state.actions_into_with(self.player, self.registry, self.offers);
+        self.state.policy_actions_into_with(self.player, self.registry, self.offers);
         self.offers
     }
 }

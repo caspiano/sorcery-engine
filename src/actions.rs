@@ -1,5 +1,7 @@
 //! Fast, zero-string-lookup legal action enumeration for sorcery-engine.
 
+mod cargo;
+pub use cargo::{CargoGroup, GroupedActions};
 mod order;
 pub(crate) mod registered;
 pub(crate) mod types;
@@ -12,7 +14,7 @@ use crate::effects::{NoopRegistry, ScriptRegistry, TargetSpec, TrapAbility};
 use crate::grid::{Loc, NUM_SQUARES, Region, adjacent_mask, bit, nearby_mask};
 use crate::movement::offer_paths;
 use crate::sites::play::{self as site_play, SiteFollowUp};
-use crate::stackvec::StackVec;
+use smallvec::SmallVec;
 use crate::state::{GameState, Phase, PlayerId, Unit};
 
 pub(crate) fn magic_locations_at_origin(
@@ -467,18 +469,46 @@ pub fn expand_actions_into_with<R: ScriptRegistry>(
     registry: &R,
     out: &mut Vec<Action>,
 ) {
+    expand(state, player, registry, out, Scope::All);
+}
+
+enum Scope<'a, 'b> {
+    All,
+    DirectCombat,
+    Adaptive(&'b mut Vec<CargoGroup<'a>>),
+    Grouped(&'b mut Vec<CargoGroup<'a>>),
+}
+
+pub(crate) fn grouped<'a>(
+    state: &'a GameState, player: PlayerId, registry: &impl ScriptRegistry,
+) -> GroupedActions<'a> {
+    let mut result = GroupedActions::default();
+    expand(state, player, registry, &mut result.actions, Scope::Grouped(&mut result.cargo));
+    result
+}
+
+// Keep existing offer order for ordinary positions. Bound only cargo subsets,
+// independently of pointer width. Larger loads remain selectable by live ID.
+const MAX_FLAT_CARGO: u64 = 65_535;
+
+pub(crate) fn adaptive<'a>(
+    state: &'a GameState, player: PlayerId, registry: &impl ScriptRegistry, out: &mut Vec<Action>,
+) -> Vec<CargoGroup<'a>> {
+    let mut groups = Vec::new();
+    expand(state, player, registry, out, Scope::Adaptive(&mut groups));
+    groups
+}
+
+fn expand<'a>(
+    state: &'a GameState, player: PlayerId, registry: &impl ScriptRegistry,
+    out: &mut Vec<Action>, scope: Scope<'a, '_>,
+) {
     if player >= 2 || (state.turn_controlled && player != state.action_player()) {
         out.clear();
         return;
     }
-    let seat = if state.turn_controlled { state.action_seat() } else { player };
-    expand_for_seat(state, seat, registry, out);
-}
-
-pub(crate) fn expand_for_seat<R: ScriptRegistry>(
-    state: &GameState, player: PlayerId, registry: &R, out: &mut Vec<Action>,
-) {
-    expand_without_priority(state, player, registry, out, false);
+    let player = if state.turn_controlled { state.action_seat() } else { player };
+    expand_without_priority(state, player, registry, out, scope);
     if !state.prohibited_spells.is_empty() {
         out.retain(|&a| !crate::engine::offered_spell(state, player, a).is_some_and(|id| state.spell_prohibited(id)));
     }
@@ -498,9 +528,9 @@ pub fn direct_combat_actions<R: ScriptRegistry>(
     if state.turn_controlled || crate::abilities_layer::any_active(state)
         || crate::catalog::minion_triggers::has_attack_obligations(state)
     {
-        expand_actions_into_with(state, player, registry, &mut out);
+        adaptive(state, player, registry, &mut out);
     } else {
-        expand_without_priority(state, player, registry, &mut out, true);
+        expand_without_priority(state, player, registry, &mut out, Scope::DirectCombat);
     }
     out.retain(|a| matches!(a, Action::AttackUnit { .. } | Action::AttackUnitAt { .. }
         | Action::AttackSite { .. } | Action::MoveUnit { .. } | Action::MoveAndAttack { .. }));
@@ -509,7 +539,7 @@ pub fn direct_combat_actions<R: ScriptRegistry>(
 
 fn offer_hand_sites(state: &GameState, player: PlayerId, av: &crate::state::Unit, out: &mut Vec<Action>) {
     let legal_sites = state.legal_site_mask(player);
-    let mut seen_site = StackVec::<CardId, 16>::new();
+    let mut seen_site = SmallVec::<[CardId; 16]>::new();
     for (idx, &card) in state.players[player as usize].hand.iter().enumerate() {
         if card.def().card_type != CardType::Site || seen_site.contains(&card) {
             continue;
@@ -571,7 +601,7 @@ fn offer_movement<R: ScriptRegistry>(
             });
         }
         let range = state.movement_range(unit);
-        let masks = state.reachable_by(unit, terrain, range);
+        let masks = crate::movement::destinations(state, unit, terrain);
         let may_trigger_submerge = unit.card.movement_rules().contains(&crate::movement::MovementRule::DragOnSubmerge)
             && !unit.silenced
             && masks[Region::Underwater as usize] != 0
@@ -640,8 +670,8 @@ pub(crate) fn offer_unit<R: ScriptRegistry>(state: &GameState, unit: &Unit, regi
     crate::catalog::minion_conditions::skeleton_sacrifice_choices(state, unit, out);
 }
 
-fn expand_without_priority<R: ScriptRegistry>(
-    state: &GameState, player: PlayerId, registry: &R, out: &mut Vec<Action>, direct_only: bool,
+fn expand_without_priority<'a, R: ScriptRegistry>(
+    state: &'a GameState, player: PlayerId, registry: &R, out: &mut Vec<Action>, mut scope: Scope<'a, '_>,
 ) {
     out.clear();
     if state.phase == Phase::Over {
@@ -792,7 +822,7 @@ fn expand_without_priority<R: ScriptRegistry>(
         return;
     }
 
-    if direct_only {
+    if matches!(scope, Scope::DirectCombat) {
         offer_movement(state, player, registry, state.terrain_masks(), true, out);
         return;
     }
@@ -808,7 +838,7 @@ fn expand_without_priority<R: ScriptRegistry>(
     }
 
     // 2. Cast cards from hand (deduped by CardId)
-    let mut seen_hand = StackVec::<CardId, 16>::new();
+    let mut seen_hand = SmallVec::<[CardId; 16]>::new();
     let mut minion_casts = None;
     let alternate_cost_bearers = crate::casting::permanent::alternate_cost_bearers(state, player);
     for (idx, &physical) in p.hand.iter().enumerate() {
@@ -849,7 +879,7 @@ fn expand_without_priority<R: ScriptRegistry>(
                 crate::casting::permanent::offer_hand(state, player, card, idx, out);
             }
             CardType::Magic => {
-                if !crate::casting::costs::declarable(state, player, card, idx) {
+                if !crate::casting::costs::declarable(state, player, card, idx, None) {
                     continue;
                 }
                 crate::casting::permanent::offer_artifact_casters(state, player, card, idx, registry, out);
@@ -862,6 +892,7 @@ fn expand_without_priority<R: ScriptRegistry>(
                     if caster.controller != player || caster.is_disabled() || caster.silenced
                         || (!threshold_met && !crate::catalog::artifacts_avatars::mix_ignores_threshold(state, caster.id, def))
                         || !crate::unit_magic::has_cast_permission(state, caster, card, spec)
+                        || !crate::casting::costs::declarable(state, player, card, idx, Some(caster.id))
                     {
                         continue;
                     }
@@ -933,37 +964,23 @@ fn expand_without_priority<R: ScriptRegistry>(
     offer_movement(state, player, registry, terrain, false, out);
 
     for unit in state.units.iter().filter(|unit| unit.controller == player) {
-        let (take_units, drop_units) = unit_cargo_choices(state, unit);
-        if take_units | drop_units == 0 {
-            continue;
-        }
-        let (take_artifacts, drop_artifacts) = artifact_choices(state, unit);
-        let unit_id = unit.id;
-        for (unit_choices, artifact_choices, picking_up) in [
-            (take_units, take_artifacts, true),
-            (drop_units, drop_artifacts, false),
-        ] {
-            // The candidate mask contains individually legal riders. Combine
-            // their bits only if the same capacity check used at commit permits it.
-            let single = picking_up && crate::ecs::attachment::UnitTransport::of(unit)
-                .is_some_and(|rule| !rule.has_room(state, unit, 2));
-            let mut units = unit_choices;
-            while units != 0 {
-                let selected = if single { 1 << units.trailing_zeros() } else { units };
-                let mut artifacts = artifact_choices;
-                loop {
-                    out.push(if picking_up {
-                        Action::PickUpCargo { unit_id, artifacts, units: selected }
-                    } else {
-                        Action::DropCargo { unit_id, artifacts, units: selected }
-                    });
-                    if artifacts == 0 {
-                        break;
-                    }
-                    artifacts = (artifacts - 1) & artifact_choices;
-                }
-                units = if single { units & (units - 1) } else { (units - 1) & unit_choices };
+        if let Scope::Grouped(groups) | Scope::Adaptive(groups) = &mut scope {
+            groups.extend(cargo::groups(state, unit, true));
+        } else {
+            for group in cargo::groups(state, unit, false) {
+                group.expand_passengers(out);
             }
+        }
+    }
+
+    if let Scope::Adaptive(groups) = scope {
+        if groups.iter().map(CargoGroup::combination_count).sum::<u64>() <= MAX_FLAT_CARGO {
+            for group in groups.drain(..) {
+                group.expand_passengers(out);
+            }
+            scope = Scope::All;
+        } else {
+            scope = Scope::Grouped(groups);
         }
     }
 
@@ -976,8 +993,9 @@ fn expand_without_priority<R: ScriptRegistry>(
     }
     crate::catalog::rolling_boulder::offer_pushes(state, player, out);
 
+    let mut silence = None;
     for site in state.sites.iter().flatten() {
-        crate::sites::activation::offer(state, player, site, out);
+        crate::sites::activation::offer(state, player, site, &mut silence, out);
         if let Some(ability) = available_trap(state, player, site, registry) {
             crate::sites::play::trap_choices(state, site, ability, &mut |action| out.push(action));
         }
@@ -1014,23 +1032,15 @@ fn expand_without_priority<R: ScriptRegistry>(
                 ability.offer(state, player, artifact, |action| out.push(action));
             }
         }
-        for unit in state.units.iter().filter(|unit| unit.controller == player) {
-            let (pickup, drop) = artifact_choices(state, unit);
-            let unit_id = unit.id;
-            for (choices, picking_up) in [(pickup, true), (drop, false)] {
-                let mut slots = choices;
-                while slots != 0 {
-                    let action = if slots.is_power_of_two() {
-                        let artifact_id = state.artifacts[slots.trailing_zeros() as usize].id;
-                        if picking_up { Action::PickUp { unit_id, artifact_id } }
-                        else { Action::Drop { unit_id, artifact_id } }
-                    } else if picking_up {
-                        Action::PickUpArtifacts { unit_id, slots }
-                    } else {
-                        Action::DropArtifacts { unit_id, slots }
-                    };
-                    out.push(action);
-                    slots = (slots - 1) & choices;
+        if !matches!(scope, Scope::Grouped(_)) {
+            for unit in state.units.iter().filter(|unit| unit.controller == player) {
+                let (pickup, drop) = artifact_choices(state, unit);
+                for (choices, picking_up) in [(pickup, true), (drop, false)] {
+                    let mut slots = choices;
+                    while slots != 0 {
+                        out.push(cargo::artifact_action(state, unit.id, slots, picking_up));
+                        slots = (slots - 1) & choices;
+                    }
                 }
             }
         }
@@ -1046,5 +1056,37 @@ fn expand_without_priority<R: ScriptRegistry>(
     let forced_attack = crate::catalog::minion_triggers::enforce_attacks(state, out);
     if !forced_attack && !crate::catalog::equipment_rules::has_mandatory_attack_blocking_end_turn(state, out) {
         out.push(Action::EndTurn);
+    }
+}
+
+#[cfg(test)]
+mod hand_tests {
+    use super::*;
+    use crate::cards::card_by_name;
+    use crate::engine::{DeckSpec, create_game_with_first};
+
+    #[test]
+    fn large_hands_still_offer_each_site_once_per_destination() {
+        let deck = DeckSpec {
+            avatar: card_by_name("Sorcerer").unwrap(),
+            atlas: vec![],
+            spellbook: vec![],
+            collection: vec![],
+        };
+        let mut state = create_game_with_first([deck.clone(), deck], 42, 0);
+        let valley = card_by_name("Valley").unwrap();
+        let hand = &mut state.players[0].hand;
+        hand.clear();
+        hand.extend(crate::generated_cards::CARDS.iter()
+            .filter(|def| def.card_type == CardType::Site)
+            .map(|def| CardId(def.id))
+            .filter(|&card| card != valley)
+            .take(16));
+        hand.extend([valley, valley]);
+
+        let mut offers = Vec::new();
+        offer_hand_sites(&state, 0, state.avatar_of(0).unwrap(), &mut offers);
+        assert!(offers.iter().any(|a| matches!(a, Action::AvatarPlaySite { hand_idx: 16, .. })));
+        assert!(!offers.iter().any(|a| matches!(a, Action::AvatarPlaySite { hand_idx: 17, .. })));
     }
 }

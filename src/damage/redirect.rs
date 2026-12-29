@@ -1,6 +1,10 @@
-//! Recipient replacements, before per-source damage prevention.
+//! Damage replacement, before per-source damage prevention.
+//!
+//! For each hit, the active player applies all of their redirections and amount
+//! modifiers in an order they choose, then the other player does the same.
 
 use crate::cards::CardId;
+use crate::damage::modify::{self, DamageModifier, Modifiers, Origin};
 use crate::effects::{ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, PreparedStrike};
 use crate::state::{GameState, PlayerId, Unit};
@@ -26,7 +30,11 @@ impl DamageRedirect {
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct Hit {
     pub(crate) recipient: u16,
+    /// The unit originally hit, before any redirection.
+    pub(crate) struck: u16,
     pub(crate) amount: i16,
+    /// Every amount modifier has been applied.
+    pub(crate) settled: bool,
     pub(crate) redirected: bool,
     #[cfg_attr(
         feature = "ecs-replay",
@@ -39,7 +47,9 @@ impl Hit {
     pub(crate) fn direct(recipient: u16, amount: i16) -> Self {
         Self {
             recipient,
+            struck: recipient,
             amount,
+            settled: false,
             redirected: false,
             draw_on_death: false,
         }
@@ -107,8 +117,9 @@ fn faith_applies(state: &GameState, source: &Unit, victim: &Unit) -> bool {
         && crate::ecs::geometry::in_proximity(state, source, victim, true)
 }
 
+/// Whether a hit could need a player's decision before prevention.
 pub(crate) fn has_replacements(state: &GameState) -> bool {
-    state.units.iter().any(|unit| {
+    modify::may_need_order(state) || state.units.iter().any(|unit| {
         rule(unit).is_some()
             || (state.redirect_counts(unit.id).is_some() && !unit.is_disabled() && !unit.marked_for_death)
     })
@@ -129,6 +140,22 @@ pub(crate) enum After {
     },
 }
 
+impl After {
+    fn origin(&self, state: &GameState, hit: usize) -> Origin {
+        use crate::damage::prevention::UnitSource;
+
+        let strike = |strike: &PreparedStrike| Origin { unit: Some(strike.unit_source().id()), strike: true };
+        let effect = |source: Option<UnitSource>| Origin { unit: source.map(UnitSource::id), strike: false };
+        match self {
+            Self::Program(frame) => effect(frame.damage_unit_source(state)),
+            Self::Projectile { strike: Some(prepared), .. } => strike(prepared),
+            Self::Projectile { strike: None, .. } => effect(crate::combat::projectile::ability_source(state)),
+            Self::Combat(combat) => Origin { unit: combat.striker(hit), strike: true },
+            Self::Scripted { source, .. } => source.strike().map_or_else(|| effect(source.unit_source()), strike),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct Redirect {
@@ -137,6 +164,16 @@ pub(crate) struct Redirect {
     cursor: usize,
     chooser: PlayerId,
     used: smallvec::SmallVec<[DamageRedirect; 4]>,
+    applied: smallvec::SmallVec<[DamageModifier; 4]>,
+    /// The chooser declined every remaining redirection of this hit.
+    declined: bool,
+}
+
+/// What the chooser does next for the current hit.
+enum Step {
+    Ask,
+    Redirect(Candidate),
+    Settle(i16),
 }
 
 #[derive(Clone, Copy)]
@@ -171,8 +208,46 @@ impl Redirect {
             cursor: 0,
             chooser: state.active_player,
             used: smallvec::SmallVec::new(),
+            applied: smallvec::SmallVec::new(),
+            declined: false,
         }
         .advance::<TRACE, R>(state, registry, trace);
+    }
+
+    /// Redirect and modify hits for a caller that cannot wait for a choice. What
+    /// must happen does. Optional redirections are declined, and where several
+    /// could apply the first in entry order does.
+    pub(crate) fn immediately(
+        state: &GameState, source: crate::damage::scripted::Source, hits: Vec<Hit>,
+    ) -> Vec<Hit> {
+        let mut pending = Self {
+            after: After::Scripted { source, after: crate::damage::scripted::Return::Caller },
+            hits,
+            cursor: 0,
+            chooser: state.active_player,
+            used: smallvec::SmallVec::new(),
+            applied: smallvec::SmallVec::new(),
+            declined: false,
+        };
+        while !pending.run(state) {
+            let forced = pending.candidates(state)
+                .filter(|candidate| !candidate.optional)
+                .min_by_key(|candidate| candidate.choice.unit_id());
+            if let Some(candidate) = forced {
+                pending.select(candidate);
+            } else if pending.candidates(state).next().is_some() {
+                pending.declined = true;
+            } else {
+                // Only the order of the amount modifiers is open.
+                let hit = &pending.hits[pending.cursor];
+                let (low, high) = modify::bounds(hit.amount, &pending.modifiers(state));
+                let own = state.unit_index(hit.recipient)
+                    .is_some_and(|index| state.units[index].controller == pending.chooser);
+                pending.hits[pending.cursor].amount = if own { low } else { high };
+                pending.next_hit();
+            }
+        }
+        pending.hits
     }
 
     pub(crate) fn player(&self) -> PlayerId {
@@ -196,6 +271,7 @@ impl Redirect {
         state.units.iter().flat_map(move |unit| {
             let Some(victim) = victim.filter(|victim| {
                 hit.amount > 0
+                    && !self.declined
                     && unit.id != victim.id
                     && unit.controller == self.chooser
                     && !unit.is_disabled()
@@ -239,6 +315,51 @@ impl Redirect {
         })
     }
 
+    /// Unused amount modifiers the chooser controls, if the hit went to `recipient`.
+    fn modifiers_at(&self, state: &GameState, recipient: u16) -> Modifiers {
+        let hit = Hit { recipient, ..self.hits[self.cursor] };
+        let mut found = modify::collect(state, &hit, self.after.origin(state, self.cursor), self.chooser);
+        for source in &self.applied {
+            if let Some(index) = found.iter().position(|modifier| modifier.source == *source) {
+                found.remove(index);
+            }
+        }
+        found
+    }
+
+    fn modifiers(&self, state: &GameState) -> Modifiers {
+        self.modifiers_at(state, self.hits[self.cursor].recipient)
+    }
+
+    /// Modifiers whose order matters. A redirection makes it matter when the
+    /// new recipient would not take exactly the same modifiers.
+    fn ordered_modifiers(&self, state: &GameState) -> Modifiers {
+        let modifiers = self.modifiers(state);
+        let mut candidates = self.candidates(state).peekable();
+        let matters = if candidates.peek().is_none() {
+            let (low, high) = modify::bounds(self.hits[self.cursor].amount, &modifiers);
+            low != high
+        } else {
+            !modifiers.is_empty()
+                && candidates.any(|candidate| self.modifiers_at(state, candidate.choice.unit_id()) != modifiers)
+        };
+        if matters { modifiers } else { Modifiers::new() }
+    }
+
+    fn step(&self, state: &GameState) -> Step {
+        if !self.ordered_modifiers(state).is_empty() {
+            return Step::Ask;
+        }
+        let mut candidates = self.candidates(state);
+        match (candidates.next(), candidates.next()) {
+            (None, _) => Step::Settle(
+                modify::bounds(self.hits[self.cursor].amount, &self.modifiers(state)).0,
+            ),
+            (Some(candidate), None) if !candidate.optional => Step::Redirect(candidate),
+            _ => Step::Ask,
+        }
+    }
+
     pub(crate) fn incoming(&self) -> (u16, i16) {
         let hit = self.hits[self.cursor];
         (hit.recipient, hit.amount)
@@ -249,13 +370,17 @@ impl Redirect {
             return;
         }
         let (from, _) = self.incoming();
-        let mut mandatory = false;
+        let modifiers = self.ordered_modifiers(state);
+        let mut mandatory = !modifiers.is_empty();
         for candidate in self.candidates(state) {
             mandatory |= !candidate.optional;
             out.push(Action::ChooseDamageRedirect {
                 from,
                 choice: Some(candidate.choice),
             });
+        }
+        for modifier in modifiers {
+            out.push(Action::ChooseDamageModifier { unit_id: from, modifier: modifier.source });
         }
         if !mandatory {
             out.push(Action::ChooseDamageRedirect { from, choice: None });
@@ -272,15 +397,13 @@ impl Redirect {
 
     fn next_hit(&mut self) {
         self.used.clear();
+        self.applied.clear();
+        self.declined = false;
         self.cursor += 1;
     }
 
-    fn advance<const TRACE: bool, R: ScriptRegistry>(
-        mut self,
-        state: &mut GameState,
-        registry: &R,
-        trace: &mut Vec<TraceHit>,
-    ) {
+    /// Apply everything that needs no choice. False means a player must choose.
+    fn run(&mut self, state: &GameState) -> bool {
         loop {
             if self.cursor == self.hits.len() {
                 if self.chooser != state.active_player {
@@ -292,19 +415,30 @@ impl Redirect {
             if self.hits.is_empty() {
                 break;
             }
-            let (first, ambiguous) = {
-                let mut candidates = self.candidates(state);
-                (candidates.next(), candidates.next().is_some())
-            };
-            if ambiguous || first.is_some_and(|candidate| candidate.optional) {
-                state.damage_redirect = Some(Box::new(self));
-                return;
+            match self.step(state) {
+                Step::Ask => return false,
+                Step::Redirect(candidate) => self.select(candidate),
+                Step::Settle(amount) => {
+                    self.hits[self.cursor].amount = amount;
+                    self.next_hit();
+                }
             }
-            if let Some(candidate) = first {
-                self.select(candidate);
-            } else {
-                self.next_hit();
-            }
+        }
+        for hit in &mut self.hits {
+            hit.settled = true;
+        }
+        true
+    }
+
+    fn advance<const TRACE: bool, R: ScriptRegistry>(
+        mut self,
+        state: &mut GameState,
+        registry: &R,
+        trace: &mut Vec<TraceHit>,
+    ) {
+        if !self.run(state) {
+            state.damage_redirect = Some(Box::new(self));
+            return;
         }
         match self.after {
             After::Program(frame) => {
@@ -331,6 +465,12 @@ impl Redirect {
     }
 }
 
+enum Choice {
+    Modify(modify::Modifier),
+    Redirect(Candidate),
+    Decline,
+}
+
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
@@ -339,34 +479,43 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         .damage_redirect
         .as_ref()
         .expect("pending damage redirect");
-    let Action::ChooseDamageRedirect { from, choice } = action else {
-        return Err("choose a damage redirection effect");
+    let (Action::ChooseDamageRedirect { from, .. } | Action::ChooseDamageModifier { unit_id: from, .. }) = action
+    else {
+        return Err("choose a damage modification effect");
     };
     if pending.chooser != player || pending.hits[pending.cursor].recipient != from {
         return Err("illegal damage redirect");
     }
-    let selected = if let Some(choice) = choice {
-        Some(
+    let modifiers = pending.ordered_modifiers(state);
+    let choice = match action {
+        Action::ChooseDamageModifier { modifier: source, .. } => Choice::Modify(
+            modifiers
+                .into_iter()
+                .find(|modifier| modifier.source == source)
+                .ok_or("illegal damage modifier")?,
+        ),
+        Action::ChooseDamageRedirect { choice: Some(choice), .. } => Choice::Redirect(
             pending
                 .candidates(state)
                 .find(|candidate| candidate.choice == choice)
                 .ok_or("illegal damage redirect")?,
-        )
-    } else {
-        if pending
-            .candidates(state)
-            .any(|candidate| !candidate.optional)
-        {
+        ),
+        _ if !modifiers.is_empty() => return Err("mandatory damage modifier"),
+        _ if pending.candidates(state).any(|candidate| !candidate.optional) => {
             return Err("mandatory damage redirect");
         }
-        None
+        _ => Choice::Decline,
     };
     let mut pending = state.damage_redirect.take().unwrap();
     let projectile = matches!(pending.after, After::Projectile { .. });
-    if let Some(candidate) = selected {
-        pending.select(candidate);
-    } else {
-        pending.next_hit();
+    match choice {
+        Choice::Modify(modifier) => {
+            pending.applied.push(modifier.source);
+            let hit = &mut pending.hits[pending.cursor];
+            hit.amount = modifier.apply(hit.amount);
+        }
+        Choice::Redirect(candidate) => pending.select(candidate),
+        Choice::Decline => pending.declined = true,
     }
     pending.advance::<TRACE, R>(state, registry, trace);
     if projectile && state.damage_redirect.is_none() && state.death_flow.is_none() {

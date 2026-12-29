@@ -32,8 +32,8 @@ pub(crate) struct ImmediateMagic {
     pub(crate) strike_doublings: [u8; 2],
     /// Strike source and player receiving life for damage dealt.
     pub(crate) heal_on_strike: Vec<(u16, PlayerId)>,
-    /// Stealthed unit, new controller and original controller.
-    pub(crate) control_while_stealthed: Vec<(u16, PlayerId, PlayerId)>,
+    /// Stealthed unit, new controller and the latest entity before the effect.
+    pub(crate) control_while_stealthed: Vec<(u16, PlayerId, u16)>,
     /// Allied power bonus with Charge and suppression of adverse effects this turn.
     pub(crate) empowerment: [u8; 2],
     /// Damage prevented per other nearby ally until the controller's next turn.
@@ -43,6 +43,28 @@ pub(crate) struct ImmediateMagic {
 }
 
 impl ImmediateMagic {
+    /// How much the next strike by one of this player's allies is multiplied.
+    pub(crate) fn strike_factor(&self, player: PlayerId) -> i16 {
+        1 << self.strike_doublings[usize::from(player)].min(10)
+    }
+
+    /// Spend the doublings on a strike event. Strikes made together share them.
+    pub(crate) fn take_strike_factor(&mut self, player: PlayerId) -> i16 {
+        let factor = self.strike_factor(player);
+        self.strike_doublings[usize::from(player)] = 0;
+        factor
+    }
+
+    /// Spend the healing waiting for this unit's next strike: how many times each player heals.
+    pub(crate) fn take_strike_healing(&mut self, striker: u16) -> [u8; 2] {
+        let mut healing = [0; 2];
+        self.heal_on_strike.retain(|&(id, player)| {
+            healing[usize::from(player)] += u8::from(id == striker);
+            id != striker
+        });
+        healing
+    }
+
     #[cfg(feature = "ecs-replay")]
     pub(crate) fn is_empty(&self) -> bool {
         self.strike_doublings == [0, 0]
@@ -443,16 +465,12 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
         }
         ImmediateMagicRule::StealMinionWhileStealthed => {
             if let Some((id, idx)) = unblocked_target(state, &ctx) {
-                let prev = state.units[idx].controller;
                 state.units[idx].tapped = true;
                 if !state.unit_cannot_be_modified(&state.units[idx]) {
                     state.units[idx].stealth = true;
-                    state.units[idx].controller = ctx.controller;
                     state.immediate_magic.control_while_stealthed.retain(|(uid, _, _)| *uid != id);
-                    state
-                        .immediate_magic
-                        .control_while_stealthed
-                        .push((id, ctx.controller, prev));
+                    let after = state.control_timestamp();
+                    state.immediate_magic.control_while_stealthed.push((id, ctx.controller, after));
                 }
                 state.refresh_ongoing_effects();
             }

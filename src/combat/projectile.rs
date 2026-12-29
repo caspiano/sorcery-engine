@@ -39,6 +39,8 @@ enum ShotPattern {
         sacrifice: Option<u16>,
     },
     Drag(Drag),
+    /// Holy Water: banish an Evil minion, or Ward any other.
+    Purify,
     /// Ball Lightning: damage 4, 2, 1 with a new direction after each impact. `first` is where the
     /// ball began; allies and the caster are safe there until it has left (`left`). `bounced` is
     /// the unit just hit, which the next leg does not hit at once.
@@ -208,6 +210,33 @@ pub(crate) fn queue_unit_shot(
                 sacrifice: shot.sacrifice.then_some(origin.id),
             },
             direction: shot.direction,
+            remaining: 1,
+            piercing: None,
+            kite_step: false,
+            prevention: None,
+        },
+    );
+}
+
+/// Declare a shot of Holy Water. The driver resumes it like any other.
+pub(crate) fn queue_purifying_shot(
+    state: &mut GameState,
+    player: PlayerId,
+    bearer: &Unit,
+    card: CardId,
+    direction: CardinalDirection,
+) {
+    install(
+        state,
+        ProjectileFlow {
+            player,
+            physical: None,
+            card,
+            caster: Some(bearer.id),
+            origin: Loc { sq: bearer.sq, region: bearer.region },
+            choose_origin: bearer.footprint.is_some(),
+            pattern: ShotPattern::Purify,
+            direction: Some(direction),
             remaining: 1,
             piercing: None,
             kite_step: false,
@@ -985,6 +1014,14 @@ fn hit<const TRACE: bool, R: ScriptRegistry>(
     } else if let ShotPattern::Drag(drag) = pattern {
         drag_hit::<TRACE, R>(state, spell, id, drag, registry, trace);
         return;
+    } else if pattern == ShotPattern::Purify {
+        if let Some(index) = state.unit_index(id).filter(|&index| !state.units[index].is_avatar) {
+            if state.treats_as_evil(&state.units[index], spell.player) {
+                crate::effects::banish_minion(state, id, true);
+            } else {
+                state.grant_ward_at(index);
+            }
+        }
     } else if let ShotPattern::Ability { damage, spell: from_spell, .. } = pattern {
         let cause = if from_spell {
             crate::ecs::credit::Cause::Magic
@@ -1114,7 +1151,7 @@ pub(crate) fn start_drag_shot(
 
 /// Keep the shooter and the element through target selection and redirection.
 /// Sacrificing a unit to a spell still deals damage from that spell.
-fn ability_source(state: &GameState) -> Option<crate::damage::prevention::UnitSource> {
+pub(crate) fn ability_source(state: &GameState) -> Option<crate::damage::prevention::UnitSource> {
     let flow = state.projectile.as_ref()?.payload();
     let ShotPattern::Ability { spell: false, element, .. } = flow.pattern else { return None };
     Some(crate::damage::prevention::UnitSource::ability(flow.caster?, element))

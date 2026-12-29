@@ -689,4 +689,4 @@ zone_plan	ZonePlan	ZonePlan::MatchSacrificesByType	1	Symmetric Suffering
 zone_plan	ZonePlan	ZonePlan::MayTransformFromTop	1	Shapeshift
 zone_plan	ZonePlan	ZonePlan::MortalToEvilFromHand	1	Sinister Pond
 zone_plan	ZonePlan	ZonePlan::RevealAndBanish	1	Accusation
-zone_plan	ZonePlan	ZonePlan::ThenDraw	2	Pendragon Legacy;Riptide
+zone_plan	ZonePlan	ZonePlan::Sequence	2	Pendragon Legacy;Riptide

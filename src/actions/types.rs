@@ -10,11 +10,12 @@ pub use super::order::SlotOrder;
 pub use crate::catalog::rift::RiftDirection;
 pub use crate::combat::AttackTarget;
 pub use crate::damage::prevention::{DamagePrevention, PreventionKind};
+pub use crate::damage::modify::DamageModifier;
 pub use crate::damage::redirect::DamageRedirect;
 pub use crate::grid::CardinalDirection;
 pub use crate::traps::flight::FlightPath;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
 pub enum DeckChoice {
@@ -525,6 +526,8 @@ pub enum Action {
     OrderAttackedSite { sq: u8 },
     OrderAttackedSiteAura { aura_id: u16 },
     ChooseDamageRedirect { from: u16, choice: Option<DamageRedirect> },
+    /// Apply this damage modifier to the unit's hit before the chooser's others.
+    ChooseDamageModifier { unit_id: u16, modifier: DamageModifier },
     DeclareDrawSplit { sites: u8 },
     OrderStartTrigger { unit_id: u16 },
     OrderStartSiteTrigger { sq: u8 },

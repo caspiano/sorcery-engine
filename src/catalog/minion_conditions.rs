@@ -1,5 +1,6 @@
 //! Catalog implementations for Minions.
 
+use crate::game::ActionError;
 use crate::engine::SummonSource;
 use crate::engine::Activation;
 use crate::generated_rule_permissions::MinionRule;
@@ -32,6 +33,15 @@ pub(crate) struct Effects {
     pub blunderbore_banish: Vec<u16>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub proceed_to_end_phase: bool,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    pub in_end_phase: bool,
+    /// Healing owed for the damage being dealt now.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    pub healing_after_damage: Vec<(PlayerId, i16)>,
+    /// Weapon, unit and amount to splash once the strike being resolved is over.
+    /// The first two fields name the strike.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    pub splash_after_strike: Vec<(u16, u16, CardId, u16, i16)>,
 }
 
 #[cfg(feature = "ecs-replay")]
@@ -288,16 +298,23 @@ impl Unit {
 
 pub(crate) fn allies_protect_from_sites(state: &GameState, unit: &Unit) -> bool {
     state.units.iter().any(|guide| {
-        guide.controller == unit.controller
+        guide.before_conditional_control() == unit.before_conditional_control()
             && matches!(guide.active_minion_rule(), Some(MinionRule::ProtectAlliesFromSites { nearby }) if geometry::in_proximity(state, guide, unit, nearby))
     })
 }
 
-pub(crate) fn nonstrike_factor(state: &GameState, target: &Unit) -> i16 {
-    state.units.iter().filter_map(|source| {
-        let MinionRule::NearbyNonStrikeDamage { factor } = source.active_minion_rule()? else { return None };
-        geometry::in_proximity(state, source, target, true).then_some(factor)
-    }).max().unwrap_or(1)
+pub(crate) fn nonstrike_factor(source: &Unit) -> Option<i16> {
+    match source.active_minion_rule()? {
+        MinionRule::NearbyNonStrikeDamage { factor } => Some(factor),
+        _ => None,
+    }
+}
+
+pub(crate) fn nonstrike_factors<'a>(state: &'a GameState, target: &'a Unit) -> impl Iterator<Item = (&'a Unit, i16)> {
+    state.units.iter().filter_map(move |source| {
+        let factor = nonstrike_factor(source)?;
+        geometry::in_proximity(state, source, target, true).then_some((source, factor))
+    })
 }
 
 pub(crate) fn on_strike_finish(state: &mut GameState, source_id: u16, target_id: u16) {
@@ -425,6 +442,8 @@ pub(crate) fn on_turn_end(state: &mut GameState, ending_player: PlayerId) {
     state.minion_conditions.life_lost_this_turn = [false; 2];
     state.minion_conditions.mortal_died_this_turn = [false; 2];
     state.minion_conditions.gnarled_untapped_this_turn.clear();
+    state.minion_conditions.proceed_to_end_phase = false;
+    state.minion_conditions.in_end_phase = false;
 }
 
 // --- Skeleton Sacrifice Cemetery Summons (Barrow Wight, Bone Jumble, Fowl Bones) ---
@@ -469,13 +488,13 @@ pub(crate) fn resolve_skeleton_sacrifice_summon(
     player: PlayerId,
     skeleton_id: u16,
     idx: usize,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     let Some(si) = state.unit_index(skeleton_id) else {
-        return Err("missing Skeleton");
+        return Err(ActionError::RuleViolation("missing Skeleton"));
     };
     let skeleton = state.units[si];
     if skeleton.controller != player || !can_sacrifice(state, &skeleton) {
-        return Err("must sacrifice a Skeleton token you control");
+        return Err(ActionError::RuleViolation("must sacrifice a Skeleton token you control"));
     }
     let owner = state.effective_cemetery_owner(player);
     let card = *state.players[usize::from(owner)].cemetery
@@ -493,10 +512,10 @@ pub(crate) fn resolve_skeleton_sacrifice_summon(
                 Region::Surface
             },
         ),
-        _ => return Err("unsupported cemetery minion"),
+        _ => return Err(ActionError::RuleViolation("unsupported cemetery minion")),
     };
     if !state.pay_mana(player, cost) {
-        return Err("insufficient mana");
+        return Err(ActionError::InsufficientResources("insufficient mana"));
     }
     crate::effects::sacrifice_minion(state, skeleton.id);
     let summoned = state.players[usize::from(owner)].remove_cemetery_card(idx);
@@ -526,12 +545,13 @@ pub fn add_silencing_snow(state: &mut GameState, sq: u8, until_controller: Playe
 }
 
 pub fn set_proceed_to_end_phase(state: &mut GameState) {
-    state.minion_conditions.proceed_to_end_phase = true;
+    state.minion_conditions.proceed_to_end_phase = !state.minion_conditions.in_end_phase;
 }
 
+/// Give a unit to a player for good, until a newer control effect.
 pub fn set_unit_controller(state: &mut GameState, unit_id: u16, new_controller: PlayerId) {
     if let Some(idx) = state.unit_index(unit_id) {
-        state.units[idx].controller = new_controller;
+        state.units[idx].mesmerism = Some((new_controller, state.control_timestamp()));
     }
     state.refresh_ongoing_effects();
 }

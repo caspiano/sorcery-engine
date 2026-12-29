@@ -1,9 +1,9 @@
-use crate::cards::{CardId, Keywords};
+use crate::cards::{CardId, CardType, Keywords};
 use crate::ecs::lifecycle::{NewEntity, SpawnPlan, Spawned};
 use crate::effects::{EffectCtx, ScriptRegistry, TraceHit};
 use crate::engine::{CastTarget, check_state_based_with, fire_genesis};
 use crate::grid::{CardinalDirection, Loc, NUM_SQUARES, Region, bit};
-use crate::state::{GameState, PlayerId, Unit};
+use crate::state::{Artifact, GameState, PlayerId, Unit};
 
 #[derive(Clone, Copy)]
 pub(super) struct Conjurer {
@@ -204,10 +204,49 @@ pub(crate) fn enter<const TRACE: bool, R: ScriptRegistry>(
         target_unit: None,
         target_sq: None,
     };
-    crate::catalog::permanent_actions::treasure_entered(state, id.into());
+    finish_entry::<TRACE, R>(state, id.into(), &ctx, registry, trace);
+}
+
+fn finish_entry<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, id: u16, ctx: &EffectCtx, registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    crate::catalog::permanent_actions::treasure_entered(state, id);
     state.refresh_ongoing_effects();
-    if !crate::catalog::cage::genesis::<TRACE, R>(state, id.into(), registry, trace) {
-        fire_genesis::<TRACE, R>(state, &ctx, registry, trace);
+    if !crate::catalog::cage::genesis::<TRACE, R>(state, id, registry, trace) {
+        fire_genesis::<TRACE, R>(state, ctx, registry, trace);
         check_state_based_with::<TRACE, R>(state, registry, trace);
     }
+}
+
+/// Whether a minion entering as a copy of `form` becomes an artifact. An
+/// animated aura is copied as an aura, so an animated artifact is too.
+pub(crate) fn copied_as_artifact(form: CardId) -> bool {
+    form.def().card_type == CardType::Artifact && form.def().cast_type() != CardType::Minion
+}
+
+/// Put a card into the realm as a copy of the artifact `form`. Its own entry
+/// effects wait for `finish_copy`.
+pub(crate) fn place_copy(
+    state: &mut GameState, form: CardId, card: CardId, owner: PlayerId, controller: PlayerId, at: Loc, token: bool,
+) -> Option<u16> {
+    let row = Artifact {
+        id: 0, card: form, owner, controller, sq: at.sq, region: at.region,
+        carried_by: None, tapped: false, facing: 0,
+    };
+    let plan = SpawnPlan::prepare(state, NewEntity::Artifact(row)).ok()?;
+    let Spawned::Artifact(id) = (if token { plan.as_copied_token() } else { plan }).commit(state) else {
+        unreachable!("prepared artifact entry")
+    };
+    state.artifact_originals.push((id.into(), card));
+    Some(id.into())
+}
+
+pub(crate) fn finish_copy<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, artifact: Artifact, registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    let ctx = EffectCtx {
+        source_card: artifact.card, source_unit: None, controller: artifact.controller,
+        sq: artifact.sq, region: artifact.region, target_unit: None, target_sq: None,
+    };
+    finish_entry::<TRACE, R>(state, artifact.id, &ctx, registry, trace);
 }

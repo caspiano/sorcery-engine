@@ -100,8 +100,8 @@ pub(crate) fn granted_burrowing(
         return true;
     }
     state.sites[unit.sq as usize].is_some() && match grants {
-        Some((_, areas)) => areas[usize::from(unit.controller)] & bit(unit.sq) != 0,
-        None => state.units.iter().any(|source| source.controller == unit.controller
+        Some((_, areas)) => areas[usize::from(unit.before_conditional_control())] & bit(unit.sq) != 0,
+        None => state.units.iter().any(|source| source.before_conditional_control() == unit.before_conditional_control()
             && digging_area(state, source) & bit(unit.sq) != 0),
     }
 }
@@ -138,7 +138,6 @@ pub(crate) fn locations(
         legal[Region::Void as usize] &= crate::catalog::special_actions::dreamer_voids(state, player);
     }
     if let Some(override_sites) = crate::catalog::minion_modifiers::cast_site_override(state, player, card, own_sites, terrain)
-        .or_else(|| crate::catalog::minion_restrictions::cast_site_override(state, player, card, own_sites, terrain))
         .or_else(|| crate::catalog::minion_genesis::cast_site_override(card, terrain))
     {
         return [legal[Region::Surface as usize] & override_sites, 0, 0, 0];

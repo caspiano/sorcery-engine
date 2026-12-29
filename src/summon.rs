@@ -249,6 +249,18 @@ impl EffectEntries {
                 }
                 continue;
             }
+            if let Some(form) = form.filter(|&form| crate::casting::artifact::copied_as_artifact(form)) {
+                if let Some(id) = crate::casting::artifact::place_copy(
+                    state, form, entry.card, entry.owner, entry.controller, entry.dest, false,
+                ) {
+                    entry.remove_from_cemetery(state);
+                    ids.push(id);
+                    entry.trace_placement::<TRACE>(self.source, trace);
+                } else if entry.detached() {
+                    state.players[usize::from(entry.owner)].banished.push(entry.card);
+                }
+                continue;
+            }
             let Ok(plan) = MinionEntry::prepare_copy(state, entry.card, entry.owner, entry.controller, entry.dest, form, original) else {
                 if entry.detached() {
                     state.players[usize::from(entry.owner)].banished.push(entry.card);
@@ -432,6 +444,11 @@ pub(crate) fn banish_pending_entry_copy(state: &mut GameState, id: u16) -> bool 
         && state.aura_is_token(&state.auras[index])
     {
         crate::ecs::lifecycle::banish_aura(state, index);
+        return true;
+    }
+    if let Some(index) = state.artifacts.iter().position(|artifact| artifact.id == id) {
+        use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_at};
+        let _ = remove_artifact_at(state, index, ArtifactDestination::Banished, ArtifactOrder::KeepOrder);
         return true;
     }
     false
@@ -981,6 +998,8 @@ impl EntryBatch {
                 let id = self.pending.remove(0);
                 if let Some(aura) = state.auras.iter().find(|aura| aura.id == id).copied() {
                     crate::ecs::forms::finish_effect_aura::<TRACE, R>(state, aura, registry, trace);
+                } else if let Some(artifact) = state.artifacts.iter().find(|artifact| artifact.id == id).copied() {
+                    crate::casting::artifact::finish_copy::<TRACE, R>(state, artifact, registry, trace);
                 } else if let Some(arrival) = begin_minion_entry::<TRACE, R>(state, id, registry, trace) {
                     if let Some(crate::damage::scripted::Return::Sacrifice { entry, .. }) =
                         crate::damage::scripted::pending_return(state)

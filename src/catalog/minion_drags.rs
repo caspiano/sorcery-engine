@@ -1467,10 +1467,12 @@ fn resolve_turn<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         TurnAction::MayPushEachEnemyHere { allow_void } => {
-            let victims: Vec<u16> = state.units.iter().filter(|other| {
+            let mut victims: Vec<u16> = state.units.iter().filter(|other| {
                 !other.is_avatar && other.controller != unit.controller && other.is_alive()
                     && geometry::units_share_location(state, &unit, other)
-            }).map(|other| other.id).rev().collect();
+            }).map(|other| other.id).collect();
+            // The last one is pushed first.
+            victims.sort_unstable_by(|a, b| b.cmp(a));
             if !victims.is_empty() {
                 TraceHit::record::<TRACE>(trace, ctx.source_card, player, hook);
                 state.minion_drags.pushes = victims;
@@ -1534,11 +1536,12 @@ fn summon_with_death_token<const TRACE: bool, R: ScriptRegistry>(
 /// Nearby sites and voids where `card` may be summoned.
 fn horror_destinations(state: &GameState, sq: u8, card: CardId) -> SmallVec<[Loc; 18]> {
     let mut found: SmallVec<[Loc; 18]> = SmallVec::new();
-    let near = nearby_mask(sq, state.terrain_masks().wrap);
+    let terrain = state.terrain_masks();
+    let near = nearby_mask(sq, terrain.wrap);
     for square in geometry::squares(near) {
         for region in [Region::Surface, Region::Void] {
             let at = Loc { sq: square, region };
-            if geometry::can_summon_at(state, card, at) {
+            if terrain.locations(region) & bit(square) != 0 && geometry::can_summon_at(state, card, at) {
                 found.push(at);
             }
         }

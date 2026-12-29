@@ -1,6 +1,8 @@
 //! Static card definitions, typed CardId(u16), Elements, Thresholds, and Keyword bitflags.
 
 pub use crate::catalog::marked_document::{CardMark, MarkError};
+#[cfg(feature = "catalogue")]
+pub use crate::catalogue::{Card, Catalogue, Printing, Ruling, RulingExample, catalogue};
 use crate::generated_cards::CARDS;
 /// Catalogue-resolved identities for explicit targets of other cards.
 pub use crate::generated_rule_permissions::named;
@@ -111,6 +113,7 @@ impl CardId {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "catalogue", derive(serde::Serialize))]
 pub enum CardType {
     Avatar,
     Site,
@@ -121,6 +124,7 @@ pub enum CardType {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "catalogue", derive(serde::Serialize))]
 pub enum Rarity {
     Ordinary,
     Exceptional,
@@ -171,7 +175,10 @@ impl Element {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(
+    any(feature = "ecs-replay", feature = "catalogue"),
+    derive(serde::Serialize)
+)]
 pub struct Thresholds {
     pub air: u8,
     pub earth: u8,

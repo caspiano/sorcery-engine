@@ -1,4 +1,5 @@
 //! Implementations for Sites and Auras.
+use crate::game::ActionError;
 use crate::engine::Activation;
 use crate::engine::SiteTarget;
 use crate::cards::{CardId, CardType, Element, Keywords, Thresholds};
@@ -25,9 +26,6 @@ pub(crate) struct SiteModifiers {
     areas: Vec<AreaGrant>,
     temporary_deaths_door: [bool; 2],
     max_cast_power: [Option<u8>; 2],
-    pub dread_thicket_used: u32,
-    pub dark_alley_used: u32,
-    pub site_ability_used_turn: u32,
     pub spells_drawn_this_turn: [u16; 2],
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     pub aura_visited: Vec<(u16, u32)>,
@@ -75,22 +73,11 @@ impl SiteModifiers {
             .fold(0, |mask, g| mask | g.squares)
     }
 
-    fn damage_bonus(&self, occupied: u32) -> u8 {
-        self.areas.iter().filter_map(|g| match g.effect {
-            AreaEffect::DamageThisTurn(bonus) if g.squares & occupied != 0 => Some(bonus),
-            _ => None,
-        }).max().unwrap_or(0)
-    }
-
-
     #[allow(dead_code)]
     pub(crate) fn is_empty(&self) -> bool {
         self.areas.is_empty()
             && self.temporary_deaths_door == [false, false]
             && self.max_cast_power == [None; 2]
-            && self.dread_thicket_used == 0
-            && self.dark_alley_used == 0
-            && self.site_ability_used_turn == 0
             && self.spells_drawn_this_turn == [0, 0]
             && self.aura_visited.is_empty()
     }
@@ -98,8 +85,6 @@ impl SiteModifiers {
     pub(crate) fn expire_end(&mut self) {
         self.areas.retain(|g| matches!(g.effect, AreaEffect::Nearby(_) | AreaEffect::AtopUntilNextTurn(..)));
         self.max_cast_power = [None; 2];
-        self.dread_thicket_used = 0;
-        self.site_ability_used_turn = 0;
         self.spells_drawn_this_turn = [0, 0];
     }
 
@@ -413,15 +398,32 @@ pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
 // Damage, Site Damage, and Destruction
 // ---------------------------------------------------------------------------
 
-pub(crate) fn smoldering_hollow_bonus(state: &GameState, unit_id: u16) -> i16 {
-    if state.site_modifiers.areas.is_empty() {
-        return 0;
-    }
-    let Some(unit) = state.unit_index(unit_id).map(|i| &state.units[i]) else {
-        return 0;
-    };
-    let bonus = state.site_modifiers.damage_bonus(geometry::occupied_squares(unit));
-    if bonus != 0 && state.unit_ignores_site_abilities(unit) { 0 } else { i16::from(bonus) }
+pub(crate) struct DamageIncrease {
+    pub(crate) card: CardId,
+    pub(crate) entered_at: u32,
+    pub(crate) controller: PlayerId,
+    pub(crate) amount: i16,
+}
+
+/// Each site's effect increases damage to the unit on its own.
+pub(crate) fn damage_increases(state: &GameState, unit: &Unit) -> impl Iterator<Item = DamageIncrease> {
+    let occupied = geometry::occupied_squares(unit);
+    let ignored = !state.site_modifiers.areas.is_empty() && state.unit_ignores_site_abilities(unit);
+    state.site_modifiers.areas.iter().filter_map(move |grant| match grant.effect {
+        AreaEffect::DamageThisTurn(amount) if !ignored && grant.squares & occupied != 0 => Some(DamageIncrease {
+            card: grant.source,
+            entered_at: grant.entered_at,
+            controller: grant.controller,
+            amount: i16::from(amount),
+        }),
+        _ => None,
+    })
+}
+
+pub(crate) fn damage_increase_count(state: &GameState) -> usize {
+    state.site_modifiers.areas.iter()
+        .filter(|grant| matches!(grant.effect, AreaEffect::DamageThisTurn(_)))
+        .count()
 }
 
 /// Returns `true` if `Mortal Soil` prevented the site damage.
@@ -572,9 +574,9 @@ pub(crate) fn on_minion_entered_site(
     {
         match site.card.site_modifier() {
             Some(crate::sites::rules::SiteModifier::FirstEntryStealth)
-                if state.site_modifiers.dark_alley_used & square == 0 =>
+                if !site.first_entry_spent =>
             {
-                state.site_modifiers.dark_alley_used |= square;
+                state.sites[usize::from(sq)].as_mut().unwrap().first_entry_spent = true;
                 state.units[u_idx].stealth = true;
                 changed = true;
             }
@@ -915,19 +917,19 @@ fn check_site_activation(
     player: PlayerId,
     site: &Site,
     act: crate::sites::rules::SiteActivation,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     if act.requires_control && site.controller != player {
-        return Err("site activation requires control");
+        return Err(ActionError::RuleViolation("site activation requires control"));
     }
-    if act.once_per_turn && state.site_modifiers.site_ability_used_turn & bit(site.sq) != 0 {
-        return Err("site activation already used this turn");
+    if act.once_per_turn && state.sites[usize::from(site.sq)].is_some_and(|s| s.activated_this_turn) {
+        return Err(ActionError::RuleViolation("site activation already used this turn"));
     }
     let th = state.thresholds_of(player);
     if th.fire < act.fire_threshold || th.air < act.air_threshold {
-        return Err("site activation threshold not met");
+        return Err(ActionError::InsufficientResources("site activation threshold not met"));
     }
     if state.available_mana(player) < u16::from(act.mana_cost) {
-        return Err("not enough mana for site activation");
+        return Err(ActionError::InsufficientResources("not enough mana for site activation"));
     }
     Ok(())
 }
@@ -943,7 +945,7 @@ fn commit_site_activation(
         debug_assert!(paid, "validated mana cost");
     }
     if act.once_per_turn {
-        state.site_modifiers.site_ability_used_turn |= bit(sq);
+        state.sites[usize::from(sq)].as_mut().expect("validated site").activated_this_turn = true;
     }
 }
 
@@ -967,11 +969,11 @@ pub(crate) fn tap_for_income(
     state: &mut GameState,
     player: PlayerId,
     source_id: u16,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     let idx = state.unit_index(source_id).ok_or("missing unit")?;
     let u = &state.units[idx];
     if u.is_avatar || u.controller != player || u.tapped || u.is_disabled() {
-        return Err("cannot tap for mana");
+        return Err(ActionError::RuleViolation("cannot tap for mana"));
     }
     let amount = tap_income(state, u).ok_or("no mana ability")?;
     state.units[idx].tapped = true;
@@ -982,7 +984,7 @@ pub(crate) fn tap_for_income(
 pub(crate) fn visit_targets(
     state: &GameState, player: PlayerId, site: &Site, act: crate::sites::rules::SiteActivation,
     mut emit: impl FnMut(SiteTarget),
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     check_site_activation(state, player, site, act)?;
     let sq = site.sq;
     match act.effect {
@@ -1048,11 +1050,11 @@ pub(crate) fn resolve_site_activation_with<const TRACE: bool>(
     target: SiteTarget,
     registry: &impl ScriptRegistry,
     trace: &mut Vec<TraceHit>,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     use crate::sites::rules::SiteActivationEffect::*;
     let mut legal = false;
     visit_targets(state, player, &site, act, |choice| legal |= choice == target)?;
-    if !legal { return Err("illegal site target"); }
+    if !legal { return Err(ActionError::RuleViolation("illegal site target")); }
     let sq = site.sq;
     match (act.effect, target) {
         (AddTemporaryAffinity, SiteTarget::Element(element)) => {
@@ -1152,6 +1154,81 @@ mod tests {
     }
 
     #[test]
+    fn first_attack_and_lone_entry_follow_the_site_then_reset() {
+        use crate::catalog::site_triggers::{first_attack_blocks_defense, on_minion_entered_site};
+        use crate::effects::summon_token_at;
+
+        for name in ["Dread Thicket", "Troll Bridge"] {
+            let mut state = test_state();
+            let original = Site::played(card_by_name(name).unwrap(), 1, 6);
+            state.sites[6] = Some(original);
+            let id = summon_token_at(&mut state, "Bosk Troll", 0, 6, Region::Surface).unwrap();
+            let trigger = |state: &mut GameState, sq| {
+                if name == "Dread Thicket" {
+                    state.site_triggers.one_step_origin = Some((id, sq));
+                    let attacker = state.units[state.unit_index(id).unwrap()];
+                    first_attack_blocks_defense(state, &attacker)
+                } else {
+                    let fired = on_minion_entered_site(state, id, sq, false, Some(id));
+                    state.site_triggers.prompt = None;
+                    fired
+                }
+            };
+            assert!(trigger(&mut state, 6), "{name}");
+            let neighbor = state.sites[7].unwrap();
+            crate::movement::site::swap_sites::<false>(
+                &mut state, original, neighbor, 0, &mut Vec::new(),
+            );
+            assert!(!trigger(&mut state, 7), "{name}");
+            state.expire_end_effects();
+            assert!(trigger(&mut state, 7), "{name}");
+            state.sites[7] = Some(Site::played(original.card, 1, 7));
+            assert!(trigger(&mut state, 7), "{name}");
+        }
+    }
+
+    #[test]
+    fn archived_sites_recover_usage_and_only_turn_scoped_flags_expire() {
+        let mut state = test_state();
+        let site = |name, sq| Site::played(card_by_name(name).unwrap(), 0, sq);
+        state.sites[6] = Some(site("Dark Alley", 6));
+        state.sites[7] = Some(site("Cloud City", 7));
+        state.sites[8] = Some(site("Troll Bridge", 8));
+        state.sites[9] = Some(site("Dread Thicket", 9));
+        state.sites[6].as_mut().unwrap().first_entry_spent = true;
+        let turn = state.turn;
+        state.sites[7].as_mut().unwrap().flight_turn = Some(turn);
+        for sq in [8, 9] {
+            state.sites[sq].as_mut().unwrap().triggered_this_turn = true;
+        }
+        crate::archive::capture(&mut state);
+        state.sites[6].as_mut().unwrap().first_entry_spent = false;
+        state.expire_end_effects();
+        state.turn += 1;
+        crate::archive::restore(&mut state, 0, false);
+        assert_eq!(state.sites[7].unwrap().flight_turn, Some(state.turn));
+        for sq in [8, 9] {
+            assert!(state.sites[sq].unwrap().triggered_this_turn);
+        }
+        state.expire_end_effects();
+        assert!(state.sites[6].unwrap().first_entry_spent);
+        for sq in [8, 9] {
+            assert!(!state.sites[sq].unwrap().triggered_this_turn);
+        }
+    }
+
+    #[cfg(feature = "ecs-replay")]
+    #[test]
+    fn flight_turn_keeps_the_replay_field_name() {
+        let mut site = Site::played(card_by_name("Cloud City").unwrap(), 0, 6);
+        site.flight_turn = Some(13);
+        let frame = serde_json::to_value(site).unwrap();
+        assert_eq!(frame["cloud_city_flew_turn"], 13);
+        assert!(frame.get("flight_turn").is_none());
+        assert!(frame.get("first_entry_spent").is_none());
+    }
+
+    #[test]
     fn simultaneous_hits_reserve_one_card_each_and_refresh_payment_indices() {
         use crate::catalog::site_triggers::prevent_with_dead_minion;
         use crate::engine::{Action, CemeteryCard};
@@ -1197,7 +1274,7 @@ mod tests {
             .is_err()
         );
         assert_eq!(state.available_mana(0), 6);
-        assert_eq!(state.site_modifiers.site_ability_used_turn & bit(7), 0);
+        assert!(!state.sites[7].unwrap().activated_this_turn);
         // Valid activation pays mana AND records usage even for AddTemporaryAffinity.
         assert!(
             resolve_site_activation_with::<false>(
@@ -1206,7 +1283,7 @@ mod tests {
             .is_ok()
         );
         assert_eq!(state.available_mana(0), 4);
-        assert_ne!(state.site_modifiers.site_ability_used_turn & bit(7), 0);
+        assert!(state.sites[7].unwrap().activated_this_turn);
         assert_eq!(state.sites[7].unwrap().temporary_affinity.air, 1);
         // Second activation rejected because once_per_turn is honoured.
         assert!(
@@ -1272,7 +1349,7 @@ mod tests {
         assert_eq!(state.available_mana(0), 2);
         assert_eq!(state.avatar_of(0).unwrap().life, life_before + 6);
         assert_eq!(state.units[state.unit_index(enemy_id).unwrap()].damage, 4);
-        assert_eq!(state.site_modifiers.site_ability_used_turn & bit(7), 0);
+        assert!(!state.sites[7].unwrap().activated_this_turn);
         // Second call succeeds because once_per_turn is false.
         assert!(
             resolve_site_activation_with::<false>(
@@ -1316,7 +1393,7 @@ mod tests {
             .is_err()
         );
         assert!(state.sites[7].is_some());
-        assert_eq!(state.site_modifiers.site_ability_used_turn & bit(7), 0);
+        assert!(!state.sites[7].unwrap().activated_this_turn);
     }
 
     #[test]
@@ -1356,10 +1433,15 @@ mod tests {
         let site = Site::played(card_by_name("Valley").unwrap(), 0, 7);
         state.site_modifiers.grant(site, 0, bit(7), AreaEffect::DamageThisTurn(3));
         state.site_modifiers.grant(site, 1, bit(8), AreaEffect::DamageThisTurn(5));
-        assert_eq!(state.site_modifiers.damage_bonus(bit(7) | bit(8)), 5);
-        assert_eq!(smoldering_hollow_bonus(&state, unit_id), 3);
+        let increases = |state: &GameState| -> Vec<(PlayerId, i16)> {
+            let unit = &state.units[state.unit_index(unit_id).unwrap()];
+            damage_increases(state, unit).map(|increase| (increase.controller, increase.amount)).collect()
+        };
+        assert_eq!(increases(&state), [(0, 3)]);
+        state.site_modifiers.grant(site, 1, bit(7), AreaEffect::DamageThisTurn(5));
+        assert_eq!(increases(&state), [(0, 3), (1, 5)], "each effect applies on its own");
         state.site_modifiers.expire_end();
-        assert_eq!(smoldering_hollow_bonus(&state, unit_id), 0);
+        assert!(increases(&state).is_empty());
         // Verify AllowLowPowerCastAnySiteThisTurn uses exposed max_power (not hardcoded 2).
         state.sites[8] = Some(Site::played(card_by_name("Valley").unwrap(), 1, 8));
         state.site_modifiers.max_cast_power[0] = Some(1);
@@ -1382,7 +1464,7 @@ mod tests {
         grants.grant(site, 1, bit(8), AreaEffect::Nearby(effect));
         grants.grant(site, 0, bit(7), AreaEffect::DamageThisTurn(2));
         grants.expire_end();
-        assert_eq!(grants.damage_bonus(bit(7)), 0);
+        assert!(!grants.areas.iter().any(|grant| matches!(grant.effect, AreaEffect::DamageThisTurn(_))));
         assert_eq!(grants.area_mask(effect), bit(7) | bit(8));
         grants.expire_start(0);
         assert_eq!(grants.area_mask(effect), bit(8));

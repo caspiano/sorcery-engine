@@ -866,20 +866,62 @@ pub enum ZonePlan {
     RevealAndBanish { caster_chooses_if_evil: bool },
     BanishNamedSpellFromOpponentZones,
     DestroyChosenAlliedSitesAndContents,
-    ThenDraw(ZoneAction),
+    Sequence { first: ZoneAction, then: Option<ZoneContinuation> },
     LinkTwoSites,
     MayTransformFromTop { look: u8 },
     DisableThenMayTransformAtStart { form: OutputCard },
     MatchSacrificesByType,
 }
 
-/// The first action resolves completely before the caster chooses a draw pile.
+/// A pull chooses a single-square surface unit after the site is targeted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PullSite {
+    Water,
+    Land,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PullSubject {
+    AbovegroundUnit,
+    SurfaceMinion,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AdjacentPull {
+    pub destination: PullSite,
+    pub subject: PullSubject,
+}
+
+/// The cast target can be lost before resolution. A valid target with no
+/// eligible candidate skips only this action. A choice suspends the sequence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SelectionDecision {
+    Cancel,
+    Skip,
+    Choose,
+}
+
+impl SelectionDecision {
+    pub const fn classify(valid_target: bool, has_candidates: bool) -> Self {
+        match (valid_target, has_candidates) {
+            (false, _) => Self::Cancel,
+            (true, false) => Self::Skip,
+            (true, true) => Self::Choose,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ZoneAction {
-    PullIntoWater,
+    PullAdjacent(AdjacentPull),
     RecycleUniques,
 }
-use self::ZoneAction::{PullIntoWater, RecycleUniques};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ZoneContinuation {
+    Draw,
+}
+use self::{PullSite::*, PullSubject::*, ZoneAction::*, ZoneContinuation::*};
 impl crate::cards::CardId { pub(crate) fn zone_plan(self)->Option<ZonePlan> { match self.0 {
     9 => Some(ZonePlan::RevealAndBanish { caster_chooses_if_evil: true }), // Accusation
     92 => Some(ZonePlan::BindUntilSpellcaster { on_entry: false }), // Bind Evil
@@ -889,8 +931,8 @@ impl crate::cards::CardId { pub(crate) fn zone_plan(self)->Option<ZonePlan> { ma
     580 => Some(ZonePlan::LinkContiguousSites { water: true }), // Marine Voyage
     603 => Some(ZonePlan::LinkContiguousSites { water: false }), // Minecart Madness
     617 => Some(ZonePlan::DisableThenMayTransformAtStart { form: HorribleHybrids }), // Monstermorphosis
-    691 => Some(ZonePlan::ThenDraw(RecycleUniques)), // Pendragon Legacy
-    779 => Some(ZonePlan::ThenDraw(PullIntoWater)), // Riptide
+    691 => Some(ZonePlan::Sequence { first: RecycleUniques, then: Some(Draw) }), // Pendragon Legacy
+    779 => Some(ZonePlan::Sequence { first: PullAdjacent(AdjacentPull { destination: Water, subject: AbovegroundUnit }), then: Some(Draw) }), // Riptide
     812 => Some(ZonePlan::DestroyChosenAlliedSitesAndContents), // Scorched Earth
     836 => Some(ZonePlan::BindUntilSpellcaster { on_entry: true }), // Shackled Demon
     839 => Some(ZonePlan::MayTransformFromTop { look: 5 }), // Shapeshift

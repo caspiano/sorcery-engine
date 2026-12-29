@@ -572,6 +572,40 @@ fn leviathan_keeps_the_same_card_and_water_affinity_after_becoming_a_minion() {
 }
 
 #[test]
+fn simulacrum_copying_an_animated_artifact_enters_as_the_artifact() {
+    let mut state = realm();
+    let (aegis, simulacrum) = (card("Gilded Aegis"), card("Selfsame Simulacrum"));
+    state.sites[1] = Some(Site::played(card("Infusion Factory"), 0, 1));
+    let source = state.next_id;
+    state.next_id += 1;
+    state.artifacts.push(Artifact {
+        id: source, card: aegis, owner: 1, controller: 1, sq: 2, region: Region::Surface,
+        carried_by: None, tapped: false, facing: 0,
+    });
+    check_state_based(&mut state);
+    assert_eq!(unit(&state, source).card, aegis);
+
+    state.players[0].hand.push(simulacrum);
+    // Beside the animated Aegis, and out of the Factory's reach.
+    let cast = Action::CastMinion { hand_idx: 0, sq: 3, region: Region::Surface };
+    apply_action_without_hooks(&mut state, 0, cast).unwrap();
+    apply_action_without_hooks(&mut state, 0, Action::ChooseEntity { entity_id: Some(source) }).unwrap();
+    let copy = state.artifacts[0];
+    assert_eq!((copy.card, copy.owner, copy.sq, copy.carried_by), (aegis, 0, 3, None));
+
+    // The Factory animates the copy. It is still the Simulacrum when it dies.
+    state.artifacts[0].sq = 2;
+    check_state_based(&mut state);
+    let animated = *unit(&state, copy.id);
+    assert_eq!((animated.card, animated.physical_card()), (aegis, simulacrum));
+    let index = state.unit_index(copy.id).unwrap();
+    state.units[index].damage = 100;
+    check_state_based(&mut state);
+    assert!(state.unit_index(copy.id).is_none() && state.artifacts.is_empty());
+    assert_eq!(state.players[0].cemetery.as_slice(), [simulacrum]);
+}
+
+#[test]
 fn simulacrum_can_copy_the_permanently_transformed_leviathan() {
     let mut state = realm();
     let leviathan = card("Island Leviathan");

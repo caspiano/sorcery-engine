@@ -341,24 +341,21 @@ impl Flight {
 }
 
 fn detach_riders(state: &mut GameState, mover: Unit, to: Loc, terrain: TerrainMasks) {
-    let mut carriers = StackVec::<u16, UNIT_CAPACITY>::new();
-    carriers.push(mover.id);
-    while let Some(id) = carriers.pop() {
+    let mut carriers = StackVec::<(Unit, u8), UNIT_CAPACITY>::new();
+    carriers.push((mover, to.sq));
+    while let Some((carrier, sq)) = carriers.pop() {
         for slot in 0..state.units.len() {
             let rider = state.units[slot];
-            if rider.carried_by != Some(id) {
+            if rider.bearer() != Some(carrier.id) {
                 continue;
             }
-            let dest = anchor(
-                geometry::translated_square(mover.sq, to.sq, rider.sq),
-                terrain,
-            );
+            let dest = anchor(geometry::rider_square(&rider, &carrier, sq), terrain);
             if (dest.region == Region::Void && !state.unit_keywords(&rider).has(Keywords::VOIDWALK))
                 || !geometry::may_fly_to(state, &rider, dest, terrain)
             {
-                state.units[slot].carried_by = None;
+                state.units[slot].put_down();
             } else {
-                carriers.push(rider.id);
+                carriers.push((rider, dest.sq));
             }
         }
     }

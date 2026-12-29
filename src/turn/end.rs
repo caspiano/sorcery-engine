@@ -170,6 +170,8 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
+    state.minion_conditions.proceed_to_end_phase = false;
+    state.minion_conditions.in_end_phase = true;
     let mut triggers = EndPayload {
         orders: std::array::from_fn(|_| TriggerOrder::default()),
         aura: None,

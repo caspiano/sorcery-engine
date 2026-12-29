@@ -12,7 +12,7 @@
 
 use crate::cards::CardId;
 use crate::effects::{ScriptRegistry, TraceHit};
-use crate::engine::{Action, apply_action_with};
+use crate::engine::{Action, resolve_action};
 use crate::state::{GameState, PlayerId, Unit};
 use smallvec::SmallVec;
 
@@ -188,6 +188,7 @@ fn borrowed_actions<R: ScriptRegistry>(
         for card in definitions {
             let host = Unit { card, copied_from: Some(unit.physical_card()), ..*unit };
             offers(state, player, &host, registry, &mut choices);
+            crate::resolution::target_priority::filter_as(state, &mut choices, Some((unit.id, card)));
             for &action in &choices {
                 if !own.contains(&action) && !out.iter().any(|(a, ..)| *a == action) {
                     out.push((action, unit.id, card));
@@ -213,7 +214,7 @@ pub(crate) fn offer_borrowed<R: ScriptRegistry>(
 /// action is not borrowed.
 pub(crate) fn apply_borrowed<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState, player: PlayerId, action: Action, registry: &R, trace: &mut Vec<TraceHit>,
-) -> Option<Result<(), &'static str>> {
+) -> Option<Result<(), crate::game::ActionError>> {
     if !any_active(state) {
         return None;
     }
@@ -224,7 +225,7 @@ pub(crate) fn apply_borrowed<const TRACE: bool, R: ScriptRegistry>(
     state.units[index].card = card;
     state.abilities_layer.suspended = true;
     let chooser = if state.turn_controlled { state.action_player() } else { player };
-    let result = apply_action_with::<TRACE, R>(state, chooser, action, registry, trace);
+    let result = resolve_action::<TRACE, R>(state, chooser, action, registry, trace);
     state.abilities_layer.suspended = false;
     if let Some(index) = state.unit_index(unit_id)
         && state.units[index].card == card

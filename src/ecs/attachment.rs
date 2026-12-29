@@ -131,11 +131,7 @@ impl SwapCarrier {
                 }
             }
             Self::Cage(id) => {
-                if state.artifacts.iter().any(|artifact| {
-                    artifact.id == id
-                        && matches!(artifact.card.entry_choice(),Some(crate::generated_rule_permissions::EntryChoice::CageMinions{..}))
-                        && super::geometry::holds_artifact(state, &unit, (artifact.sq, artifact.region))
-                }) {
+                if crate::catalog::cage::shares_location(state, id, &unit) {
                     state.units[index].cage_prison = std::num::NonZeroU16::new(id);
                     state.units[index].tapped = true;
                 }
@@ -267,7 +263,7 @@ impl CargoPlan<'_> {
             self.picking_up,
         );
         self.world.refresh_ongoing_effects();
-        debug_assert!(validate_world(View::new(self.world)).is_ok());
+        debug_assert_eq!(validate_world(View::new(self.world)), Ok(()));
     }
 }
 

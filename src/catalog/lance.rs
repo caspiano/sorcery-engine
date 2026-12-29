@@ -55,8 +55,8 @@ pub(crate) fn bonus(state: &GameState, bearer: u16) -> i16 {
 pub(crate) fn break_after_strike(state: &mut GameState, bearer: u16) {
     for index in (0..state.artifacts.len()).rev() {
         if active(state, &state.artifacts[index], bearer) {
-            remove_artifact_at(state, index, ArtifactDestination::Gone, ArtifactOrder::KeepOrder)
-                .expect("breaking a lance has no destination pile");
+            remove_artifact_at(state, index, ArtifactDestination::Cemetery, ArtifactOrder::KeepOrder)
+                .expect("a broken lance fits in its owner's cemetery");
         }
     }
 }

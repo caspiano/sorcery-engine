@@ -1953,7 +1953,7 @@ fn elder_ruins_requotes_the_cast_after_nested_deathrite_ordering() {
         let opening = access_boundary(&state);
         assert_eq!(
             expand_actions_with(&state, 0, &registry),
-            [order(return_pond), order(take_pond)]
+            [order(take_pond), order(return_pond)]
         );
         assert_eq!(state.pending_collection_cast_site(), None);
         assert!(state.players[1].cemetery.is_empty());
@@ -4558,15 +4558,15 @@ fn border_militia_allows_the_caster_to_choose_which_summons_mock_court_is_paid_f
 
         let registry = StaticScriptRegistry::build();
         let original = format!("{state:?}");
-        for (player, invalid) in [
-            (1, site_choice(1 << 2)),
-            (0, site_choice(1 << 31)),
-            (0, site_choice(0)),
-            (0, site_choice((1 << 2) | (1 << 6))),
+        for (player, invalid, error) in [
+            (1, site_choice(1 << 2), "not the responding player"),
+            (0, site_choice(1 << 31), "illegal summon site choice"),
+            (0, site_choice(0), "illegal summon site choice"),
+            (0, site_choice((1 << 2) | (1 << 6)), "illegal summon site choice"),
         ] {
             assert_eq!(
                 apply_action_with::<true, _>(&mut state, player, invalid, &registry, &mut Vec::new()),
-                Err("illegal summon site choice"),
+                Err(error),
             );
             assert_eq!(format!("{state:?}"), original);
         }

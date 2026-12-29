@@ -7,6 +7,7 @@ use crate::ecs::world::{ArtifactId, AuraId, CatalogId, Mask, Player, Square, Uni
 use crate::grid::{Loc, bit};
 use crate::stackvec::StackVec;
 use crate::state::{Artifact, Aura, GameState, Phase, UNIT_CAPACITY, Unit};
+use smallvec::SmallVec;
 
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
@@ -307,7 +308,7 @@ pub fn spawn_batch(world: &mut GameState, batch: &[NewEntity]) -> Result<Vec<Spa
     }
     world.next_id = end as u16;
     world.refresh_ongoing_effects();
-    debug_assert!(validate_world(View::new(world)).is_ok());
+    debug_assert_eq!(validate_world(View::new(world)), Ok(()));
     Ok(spawned)
 }
 
@@ -471,6 +472,8 @@ fn commit_artifact_removal(
         ArtifactOrder::Swap => world.artifacts.swap_remove(index),
     };
     let destination = destination.for_artifact(world, &artifact);
+    let card = world.artifact_physical_card(&artifact);
+    world.artifact_originals.retain(|&(id, _)| id != artifact.id);
     world.artifact_counters.retain(|&(id, _)| id != artifact.id);
     world.artifact_copies.retain(|&id| id != artifact.id);
     world.artifact_entry_turns.retain(|&(id, _)| id != artifact.id);
@@ -481,9 +484,9 @@ fn commit_artifact_removal(
     crate::catalog::permanent_actions::artifact_left(world, &artifact);
     let owner = usize::from(artifact.owner);
     match destination {
-        ArtifactDestination::Cemetery => world.put_in_cemetery(artifact.owner, artifact.card),
-        ArtifactDestination::Banished => world.players[owner].banished.push(artifact.card),
-        ArtifactDestination::Hand => world.players[owner].hand.push(artifact.card),
+        ArtifactDestination::Cemetery => world.put_in_cemetery(artifact.owner, card),
+        ArtifactDestination::Banished => world.players[owner].banished.push(card),
+        ArtifactDestination::Hand => world.players[owner].hand.push(card),
         ArtifactDestination::Gone => {}
     }
     artifact
@@ -656,9 +659,9 @@ pub fn remove_unit(world: &mut GameState, id: UnitId) -> Result<Unit, RemoveFaul
 }
 
 pub(crate) fn remove_unit_at(world: &mut GameState, index: usize) -> Result<Unit, RemoveFault> {
-    debug_assert!(validate_world(View::new(world)).is_ok());
+    debug_assert_eq!(validate_world(View::new(world)), Ok(()));
     let row = extract_unit_at(world, index, UnitDestination::Escrow)?;
-    debug_assert!(validate_world(View::new(world)).is_ok());
+    debug_assert_eq!(validate_world(View::new(world)), Ok(()));
     Ok(row)
 }
 
@@ -735,7 +738,57 @@ pub(crate) fn discard_private_spells(world: &mut GameState, caster: u16) {
     }
 }
 
+/// Remove units that leave at the same moment. Ongoing effects see all of them
+/// go at once. Nothing changes if any of them cannot leave.
+pub(crate) fn extract_units_together(
+    world: &mut GameState,
+    ids: &[u16],
+    destination: UnitDestination,
+) -> Result<(), RemoveFault> {
+    let mut hand_additions = [0; 2];
+    let mut leaving = SmallVec::<[(u16, UnitDestination); 4]>::new();
+    for &id in ids {
+        let Some(index) = world.unit_index(id) else { continue };
+        let unit = world.units[index];
+        validate_removable(world.phase, unit)?;
+        CatalogId::try_from(unit.physical_card()).map_err(|error| RemoveFault::InvalidWorld(error.into()))?;
+        let owner = usize::from(unit.owner);
+        let destination = if world.unit_is_token(&unit) { UnitDestination::Escrow } else { destination };
+        match destination {
+            UnitDestination::Escrow => {}
+            UnitDestination::Hand => hand_additions[owner] += 1,
+            UnitDestination::Banished => {
+                world.players[owner].banished.try_reserve(ids.len()).map_err(|_| RemoveFault::Capacity)?;
+            }
+        }
+        leaving.push((id, destination));
+    }
+    reserve_stolen_returns(world, ids, hand_additions)?;
+    for &(id, destination) in &leaving {
+        let index = world.unit_index(id).expect("unit still leaving");
+        let unit = detach_unit(world, index);
+        let seat = &mut world.players[usize::from(unit.owner)];
+        match destination {
+            UnitDestination::Escrow => {}
+            UnitDestination::Hand => seat.hand.push(unit.physical_card()),
+            UnitDestination::Banished => seat.banished.push(unit.physical_card()),
+        }
+    }
+    if !leaving.is_empty() {
+        world.refresh_ongoing_effects();
+    }
+    Ok(())
+}
+
 pub(crate) fn commit_unit_removal(world: &mut GameState, index: usize) -> Unit {
+    let unit = detach_unit(world, index);
+    world.refresh_ongoing_effects();
+    unit
+}
+
+/// Remove a row and everything that belongs to it. The caller must refresh
+/// ongoing effects once every unit leaving at the same moment is gone.
+fn detach_unit(world: &mut GameState, index: usize) -> Unit {
     let unit = world.units.swap_remove(index);
     world.remove_unit_components(unit.id);
     crate::catalog::stitch::cancel_for(world, unit.id);
@@ -750,7 +803,7 @@ pub(crate) fn commit_unit_removal(world: &mut GameState, index: usize) -> Unit {
         world.players[usize::from(spell.owner)].hand.push(spell.card);
     }
     world.realm.release_cargo(unit.id, |_, _| false);
-    world.refresh_ongoing_effects();
+    crate::catalog::cage::release(world, unit.id);
     unit
 }
 
@@ -827,38 +880,39 @@ pub(crate) fn settle_marked_deaths_except(
         reserve_stolen_returns(world, &removed, [0; 2])?;
     }
 
-    let mut index = 0;
-    while index < world.units.len() {
-        if retained.contains(&world.units[index].id) {
-            index += 1;
-        } else if world.units[index].marked_for_death {
-            let is_token = world.unit_is_token(&world.units[index]);
-            let unit = commit_unit_removal(world, index);
-            let card = unit.physical_card();
-            if !is_token {
-                if unit.cast_effect == Some(crate::summon::CastEffect::Undead) {
-                    world.players[usize::from(unit.owner)].banished.push(card);
-                } else if let Some(pos) = world.minion_conditions.blunderbore_banish.iter().position(|&id| id == unit.id) {
-                    world.minion_conditions.blunderbore_banish.swap_remove(pos);
-                    world.players[usize::from(unit.owner)]
-                        .banished
-                        .push(card);
-                } else if !crate::catalog::permanent_actions::escapes_to_spellbook(world, &unit, card) {
-                    let dest = world.cemetery_destination();
-                    let seat = &mut world.players[usize::from(unit.owner)];
-                    if let Some(slot) = dest.place(seat, card)
-                        && card.def().card_type == crate::cards::CardType::Minion
-                    {
-                        seat.died_this_turn.push(slot);
-                    }
-                }
+    for unit in world.units.iter_mut().filter(|unit| !unit.marked_for_death && !retained.contains(&unit.id)) {
+        unit.defer_death_retry = false;
+    }
+    // Every marked card leaves at once, so a site or minion in this wave still
+    // counts for all of them. Entry order keeps the result independent of storage.
+    removed.sort_unstable();
+    let dest = world.cemetery_destination();
+    for &id in &removed {
+        let index = world.unit_index(id).expect("marked unit");
+        let is_token = world.unit_is_token(&world.units[index]);
+        let unit = detach_unit(world, index);
+        let card = unit.physical_card();
+        if is_token {
+            continue;
+        }
+        if unit.cast_effect == Some(crate::summon::CastEffect::Undead) {
+            world.players[usize::from(unit.owner)].banished.push(card);
+        } else if let Some(pos) = world.minion_conditions.blunderbore_banish.iter().position(|&id| id == unit.id) {
+            world.minion_conditions.blunderbore_banish.swap_remove(pos);
+            world.players[usize::from(unit.owner)].banished.push(card);
+        } else if !crate::catalog::permanent_actions::escapes_to_spellbook(world, &unit, card) {
+            let seat = &mut world.players[usize::from(unit.owner)];
+            if let Some(slot) = dest.place(seat, card)
+                && card.def().card_type == crate::cards::CardType::Minion
+            {
+                seat.died_this_turn.push(slot);
             }
-        } else {
-            world.units[index].defer_death_retry = false;
-            index += 1;
         }
     }
-    debug_assert!(validate_world(View::new(world)).is_ok());
+    if !removed.is_empty() {
+        world.refresh_ongoing_effects();
+    }
+    debug_assert_eq!(validate_world(View::new(world)), Ok(()));
     Ok(())
 }
 
@@ -914,7 +968,7 @@ pub fn banish_unit(world: &mut GameState, id: UnitId, with_cargo: bool) -> Resul
                 .push(card);
         }
     }
-    debug_assert!(validate_world(View::new(world)).is_ok());
+    debug_assert_eq!(validate_world(View::new(world)), Ok(()));
     Ok(())
 }
 

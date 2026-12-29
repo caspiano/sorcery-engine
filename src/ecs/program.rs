@@ -358,7 +358,7 @@ impl ProgramFrame {
                 Some(hits)
             }
             Operation::Native(_) | Operation::DamageGroup { .. } => {
-                let incoming = match op {
+                let mut incoming = match op {
                     Operation::Native(native) => native_damage_hits(state, &self.source, native),
                     Operation::DamageGroup { amount, target } => {
                         let mut hits = AreaHits::new();
@@ -369,6 +369,7 @@ impl ProgramFrame {
                     }
                     _ => unreachable!(),
                 };
+                incoming.as_mut_slice().sort_by_key(|&(id, _)| id);
                 if crate::damage::redirect::has_replacements(state) {
                     use crate::damage::redirect::{After, Redirect};
                     Redirect::start::<TRACE, R>(
@@ -381,7 +382,7 @@ impl ProgramFrame {
                     state,
                     Some(self.source.source_card),
                     unit_source,
-                    incoming.iter().copied(),
+                    incoming.iter().map(|&(id, amount)| crate::damage::redirect::Hit::direct(id, amount)),
                 );
                 let mut hits = DamageHits::new();
                 for (unit, amount) in state.units.iter().zip(totals) {
@@ -439,6 +440,10 @@ impl ProgramFrame {
 
     pub(crate) fn damage_source(&self) -> CardId {
         self.source.source_card
+    }
+
+    pub(crate) fn damage_unit_source(&self, state: &GameState) -> Option<crate::damage::prevention::UnitSource> {
+        self.source.damage_unit_source(state)
     }
 
     pub(crate) fn after_redirect<const TRACE: bool, R: ScriptRegistry>(
@@ -856,10 +861,8 @@ fn apply_operation<const TRACE: bool>(
                     return;
                 }
                 if matches!(op, Operation::ControlChosen) {
-                    // All active realm IDs precede the next entry. Successive
-                    // unconditional grants on this target supersede each other.
-                    state.units[index].mesmerism =
-                        Some((ctx.controller, state.next_id.wrapping_sub(1)));
+                    // Successive unconditional grants on this target supersede each other.
+                    state.units[index].mesmerism = Some((ctx.controller, state.control_timestamp()));
                 } else {
                     *state.units[index].shrink_until.get_or_insert(0) |= 1 << ctx.controller;
                 }

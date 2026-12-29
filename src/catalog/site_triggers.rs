@@ -359,16 +359,12 @@ impl AccessPayload for SitePrompt {
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct Effects {
-    pub site_ability_used_turn: u32,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
-    pub ignis_rex_used_turn: Vec<u16>,
-    pub troll_bridge_triggered_turn: u32,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     pub permafrost_disabled: Vec<u16>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     pub road_to_perdition_mods: Vec<(u16, i16)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
-    pub dread_thicket_from_sq: Option<(u16, u8)>,
+    #[cfg_attr(feature = "ecs-replay", serde(rename = "dread_thicket_from_sq", skip_serializing_if = "Option::is_none"))]
+    pub one_step_origin: Option<(u16, u8)>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     pub prompt: Option<AccessPrompt<SitePrompt>>,
     // Later hits in a batch must generate choices after earlier payments have compacted the pile.
@@ -379,22 +375,16 @@ pub(crate) struct Effects {
 impl Effects {
     #[allow(dead_code)]
     pub(crate) fn is_empty(&self) -> bool {
-        self.site_ability_used_turn == 0
-            && self.ignis_rex_used_turn.is_empty()
-            && self.troll_bridge_triggered_turn == 0
-            && self.permafrost_disabled.is_empty()
+        self.permafrost_disabled.is_empty()
             && self.road_to_perdition_mods.is_empty()
-            && self.dread_thicket_from_sq.is_none()
+            && self.one_step_origin.is_none()
             && self.prompt.is_none()
             && self.deferred.is_empty()
     }
 
     pub(crate) fn expire_end(&mut self) {
-        self.site_ability_used_turn = 0;
-        self.ignis_rex_used_turn.clear();
-        self.troll_bridge_triggered_turn = 0;
         self.road_to_perdition_mods.clear();
-        self.dread_thicket_from_sq = None;
+        self.one_step_origin = None;
     }
 }
 
@@ -493,8 +483,8 @@ pub(crate) fn holds_disable_in(permafrost: u32, unit: &Unit) -> bool {
     unit.region != Region::Void && crate::ecs::geometry::occupied_squares(unit) & permafrost != 0
 }
 
-pub(crate) fn dread_thicket_blocks_defense(state: &mut GameState, attacker: &Unit) -> bool {
-    let Some((uid, from_sq)) = state.site_triggers.dread_thicket_from_sq.take() else {
+pub(crate) fn first_attack_blocks_defense(state: &mut GameState, attacker: &Unit) -> bool {
+    let Some((uid, from_sq)) = state.site_triggers.one_step_origin.take() else {
         return false;
     };
     if uid != attacker.id {
@@ -508,11 +498,8 @@ pub(crate) fn dread_thicket_blocks_defense(state: &mut GameState, attacker: &Uni
     {
         return false;
     }
-    if state.site_modifiers.dread_thicket_used & bit(from_sq) != 0 {
-        return false;
-    }
-    state.site_modifiers.dread_thicket_used |= bit(from_sq);
-    true
+    let site = state.sites[usize::from(from_sq)].as_mut().unwrap();
+    !std::mem::replace(&mut site.triggered_this_turn, true)
 }
 
 fn occupied_entry_blocked(state: &GameState, unit: &Unit, to_sq: u8) -> bool {
@@ -579,13 +566,12 @@ pub(crate) fn endless_fence_blocks_void_entry(
 }
 
 pub(crate) fn astral_alcazar_void_squares(state: &GameState, from: Loc) -> u32 {
-    let terrain = state.terrain_masks();
     if from.region != Region::Void {
         if state.sites[usize::from(from.sq)].is_some_and(|s| {
             s.card.site_trigger() == Some(crate::sites::rules::SiteTrigger::ConnectVoidAdjacency)
                 && site_active(state, &s)
         }) {
-            return terrain.void;
+            return state.terrain_masks().void;
         }
         return 0;
     }
@@ -742,20 +728,40 @@ fn connected_river_mask(state: &GameState, start_sq: u8) -> u32 {
 // Activated Abilities (Ignis Rex, Ferryman's Coin, Innsmouth Dock, River Rapids, Wuthering Heights, Fae City)
 // ---------------------------------------------------------------------------
 
-pub(crate) fn offer_discard_blast(state: &GameState, player: PlayerId, u: &crate::state::Unit, out: &mut Vec<Action>) {
-    if !matches!(u.card.minion_passive(), Some(crate::sites::rules::MinionPassive::ActivateDiscardFireBlast { .. }))
-        || state.active_player != player || u.controller != player || u.is_disabled() || u.silenced
-        || u.region == Region::Void || state.site_triggers.ignis_rex_used_turn.contains(&u.id)
-    { return; }
-    let mut adj = adjacent_area(u.sq, state.edges_connected());
-    while adj != 0 {
-        let target_sq = adj.trailing_zeros() as u8;
-        adj &= adj - 1;
-        for (idx, card) in state.players[usize::from(player)].hand.iter().enumerate() {
-            if card.def().elements.0 & Elements::FIRE != 0 {
+fn discard_blast(
+    state: &GameState,
+    player: PlayerId,
+    unit: &Unit,
+) -> Result<(u32, i16), &'static str> {
+    let Some(crate::sites::rules::MinionPassive::ActivateDiscardFireBlast { damage }) =
+        unit.card.minion_passive()
+    else {
+        return Err("discard ability unavailable");
+    };
+    if state.active_player != player || unit.controller != player {
+        return Err("not discard blast controller's turn");
+    }
+    if unit.turn_actions & Unit::DISCARD_BLAST != 0 {
+        return Err("discard blast already used this turn");
+    }
+    if unit.is_disabled() || unit.silenced || unit.region == Region::Void {
+        return Err("invalid discard blast target");
+    }
+    Ok((adjacent_area(unit.sq, state.edges_connected()), damage))
+}
+
+fn blast_payment(card: &CardId) -> bool {
+    card.def().elements.0 & Elements::FIRE != 0
+}
+
+pub(crate) fn offer_discard_blast(state: &GameState, player: PlayerId, u: &Unit, out: &mut Vec<Action>) {
+    let Ok((targets, _)) = discard_blast(state, player, u) else { return };
+    for sq in geometry::squares(targets) {
+        for (hand_idx, card) in state.players[usize::from(player)].hand.iter().enumerate() {
+            if blast_payment(card) {
                 out.push(Action::ActivateAbility {
                     source_id: u.id,
-                    ability: Activation::DiscardAt { hand_idx: idx, sq: target_sq },
+                    ability: Activation::DiscardAt { hand_idx, sq },
                 });
             }
         }
@@ -775,7 +781,7 @@ pub(crate) fn visit_site_targets(
 ) {
     let sq = site.sq;
     let wrap = state.edges_connected();
-    let used = state.site_triggers.site_ability_used_turn & bit(sq) != 0;
+    let used = site.activated_this_turn;
     match site.card.site_trigger() {
         Some(crate::sites::rules::SiteTrigger::ActivateLureAdjacentMinion)
             if state.active_player == player && site.controller == player && !used =>
@@ -845,53 +851,36 @@ pub(crate) fn activate_ability<const TRACE: bool>(
     sq: u8,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
-    if let Some(idx) = state.unit_index(source_id)
-        && let Some(crate::sites::rules::MinionPassive::ActivateDiscardFireBlast { damage }) =
-            state.units[idx].card.minion_passive()
-    {
-        if state.active_player != player || state.units[idx].controller != player {
-            return Err("not Ignis Rex controller's turn");
-        }
-        if state.site_triggers.ignis_rex_used_turn.contains(&source_id) {
-            return Err("Ignis Rex already used this turn");
-        }
-        let source = &state.units[idx];
-        if source.is_disabled() || source.silenced || source.region == Region::Void
-            || usize::from(sq) >= NUM_SQUARES
-            || adjacent_area(source.sq, state.edges_connected()) & bit(sq) == 0
-        {
-            return Err("invalid discard blast target");
-        }
-        let card = state.players[usize::from(player)]
-            .hand
-            .get(hand_idx)
-            .copied()
-            .filter(|c| c.def().elements.0 & Elements::FIRE != 0)
-            .ok_or("missing fire card to discard")?;
-        let region = state.units[idx].region;
-        let rex_card = state.units[idx].card;
-        state.players[usize::from(player)].remove_hand_card(hand_idx);
-        state.put_in_cemetery(player, card);
-        state.site_triggers.ignis_rex_used_turn.push(source_id);
-        let victims: Vec<(u16, i16)> = state
-            .units
-            .iter()
-            .filter(|u| {
-                u.region == region && geometry::occupied_squares(u) & bit(sq) != 0
-            })
-            .map(|u| (u.id, damage))
-            .collect();
-        deal_damage_from(state, rex_card, victims);
-        if TRACE {
-            trace.push(TraceHit {
-                card: rex_card,
-                controller: player,
-                hook_kind: HookKind::Activate,
-            });
-        }
-        return Ok(());
+    let idx = state.unit_index(source_id).ok_or("discard ability unavailable")?;
+    let source = &state.units[idx];
+    let (targets, damage) = discard_blast(state, player, source)?;
+    if usize::from(sq) >= NUM_SQUARES || targets & bit(sq) == 0 {
+        return Err("invalid discard blast target");
     }
-    Err("discard ability unavailable")
+    let card = state.players[usize::from(player)]
+        .hand
+        .get(hand_idx)
+        .copied()
+        .filter(blast_payment)
+        .ok_or("missing fire card to discard")?;
+    let region = source.region;
+    let source_card = source.card;
+    state.units[idx].turn_actions |= Unit::DISCARD_BLAST;
+    state.players[usize::from(player)].remove_hand_card(hand_idx);
+    state.put_in_cemetery(player, card);
+    let victims: Vec<_> = state.units.iter()
+        .filter(|u| u.region == region && geometry::occupied_squares(u) & bit(sq) != 0)
+        .map(|u| (u.id, damage))
+        .collect();
+    deal_damage_from(state, source_card, victims);
+    if TRACE {
+        trace.push(TraceHit {
+            card: source_card,
+            controller: player,
+            hook_kind: HookKind::Activate,
+        });
+    }
+    Ok(())
 }
 
 pub(crate) fn activate_site<const TRACE: bool, R: ScriptRegistry>(
@@ -906,7 +895,7 @@ pub(crate) fn activate_site<const TRACE: bool, R: ScriptRegistry>(
 
     let sq = site.sq;
     if !matches!(rule, ActivateTapFaerieShoot { .. }) {
-        state.site_triggers.site_ability_used_turn |= bit(sq);
+        state.sites[usize::from(sq)].as_mut().expect("validated site").activated_this_turn = true;
     }
     if TRACE {
         trace.push(TraceHit { card: site.card, controller: player, hook_kind: HookKind::Activate });
@@ -1552,11 +1541,11 @@ pub(crate) fn on_minion_entered_site(
         };
         if entrant.controller == site.controller
             || state.unit_ignores_site_abilities(&entrant)
-            || state.site_triggers.troll_bridge_triggered_turn & bit(sq) != 0
+            || site.triggered_this_turn
         {
             return false;
         }
-        state.site_triggers.troll_bridge_triggered_turn |= bit(sq);
+        state.sites[usize::from(sq)].as_mut().unwrap().triggered_this_turn = true;
         open_prompt(
             state,
             SitePrompt::TrollBridge {

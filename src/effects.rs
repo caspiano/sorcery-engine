@@ -827,9 +827,25 @@ pub fn draw_bottom_spellbook(state: &mut GameState, player: PlayerId) {
     crate::engine::draw_spellbook(state, player, 1);
 }
 
+/// Plan and commit a forced relocation. A planning failure leaves the world unchanged.
+/// This checks world invariants and the unit's footprint. The caller decides whether
+/// the effect may move the unit. A caged unit stays in place.
+pub fn try_move_unit_to(
+    state: &mut GameState,
+    unit: crate::ecs::world::UnitId,
+    destination: crate::ecs::world::Location,
+) -> Result<(), crate::ecs::relocate::MoveFault> {
+    use crate::ecs::relocate::{Relocation, plan_move};
+    plan_move(state, unit, destination, Relocation::Forced)?.commit();
+    Ok(())
+}
+
+/// Move a previously selected unit within a valid world. Missing units and out-of-board
+/// destinations are ignored. Use [try_move_unit_to] for checked placement and diagnostics.
 pub fn move_unit_to(state: &mut GameState, unit_id: u16, sq: u8, region: Region) {
+    let Ok(to) = crate::ecs::world::Location::try_from(Loc { sq, region }) else { return };
     if let Some(index) = state.unit_index(unit_id) {
-        state.relocate_unit(index, sq, region, false);
+        state.relocate_unit_at(index, to, false);
     }
 }
 
@@ -882,7 +898,7 @@ pub fn kill_minion(state: &mut GameState, unit_id: u16) {
     kill_unit_id(state, unit_id);
 }
 
-pub(crate) fn sacrifice_minion(state: &mut GameState, unit_id: u16) {
+pub fn sacrifice_minion(state: &mut GameState, unit_id: u16) {
     if let Some(idx) = state.unit_index(unit_id)
         && !state.units[idx].is_avatar
         && !state.units[idx].marked_for_death
@@ -917,6 +933,7 @@ pub fn burrow_minion(state: &mut GameState, actor: PlayerId, unit_id: u16) -> bo
 }
 
 pub fn step_toward_sq(state: &mut GameState, actor: PlayerId, unit_id: u16, dest_sq: u8) -> bool {
+    if usize::from(dest_sq) >= crate::grid::NUM_SQUARES { return false; }
     let Some(idx) = state.unit_index(unit_id) else { return false };
     let unit = state.units[idx];
     if unit.sq == dest_sq || crate::movement::protected_from_forced_move(state, actor, &unit) {
@@ -934,17 +951,7 @@ pub fn step_toward_sq(state: &mut GameState, actor: PlayerId, unit_id: u16, dest
 }
 
 pub fn deal_damage_to_unit_id(state: &mut GameState, unit_id: u16, amount: i16) {
-    if amount <= 0 || state.phase == Phase::Over {
-        return;
-    }
-    let Some(idx) = state.unit_index(unit_id) else {
-        return;
-    };
-    let amount = crate::damage::prevention::prepare_effect_contribution(
-        state, idx, None, amount, None,
-    ).reduced;
-    let death_blow = apply_unit_damage(state, idx, amount, false);
-    finish_death_blows(state, death_blow);
+    deal_damage_batch(state, None, None, [(unit_id, amount)]);
 }
 
 /// Resolve one damage event affecting multiple units, deciding the outcome after every hit.
@@ -1046,14 +1053,19 @@ pub(crate) fn prepare_damage_totals(
     state: &mut GameState,
     source: Option<CardId>,
     unit_source: Option<crate::damage::prevention::UnitSource>,
-    hits: impl IntoIterator<Item = (u16, i16)>,
+    hits: impl IntoIterator<Item = crate::damage::redirect::Hit>,
 ) -> [crate::damage::prevention::DamageAmount; crate::state::UNIT_CAPACITY] {
     let mut totals = [crate::damage::prevention::DamageAmount::default(); crate::state::UNIT_CAPACITY];
     let mut group = crate::damage::prevention::DamageGroup::default();
-    for (id, amount) in hits {
-        if let Some(index) = state.unit_index(id) {
+    let origin = crate::damage::modify::Origin {
+        unit: unit_source.map(crate::damage::prevention::UnitSource::id),
+        strike: false,
+    };
+    for mut hit in hits {
+        if let Some(index) = state.unit_index(hit.recipient) {
+            hit.settle(state, origin);
             let damage = crate::damage::prevention::prepare_effect_in_group(
-                state, index, source, amount, unit_source, &mut group,
+                state, index, source, hit.amount, unit_source, &mut group,
             );
             totals[index].add(damage);
         }
@@ -1071,7 +1083,18 @@ fn deal_damage_batch(
     if state.phase == Phase::Over {
         return;
     }
-    let totals = prepare_damage_totals(state, source, unit_source, hits);
+    use crate::damage::redirect::{Hit, Redirect, has_replacements};
+    let mut hits: Vec<Hit> = hits.into_iter().map(|(id, amount)| Hit::direct(id, amount)).collect();
+    if has_replacements(state) {
+        let from = crate::damage::scripted::Source::immediate(source.unwrap_or(CardId(0)), None, unit_source);
+        hits = Redirect::immediately(state, from, hits);
+    }
+    let totals = prepare_damage_totals(state, source, unit_source, hits.iter().copied());
+    for hit in hits.iter().filter(|hit| hit.draw_on_death) {
+        if state.unit_index(hit.recipient).is_some_and(|index| totals[index].reduced > 0) {
+            state.kill_credit.record_redirect_death_draw(hit.recipient);
+        }
+    }
     let mut death_blows = 0;
     let lethal = source.is_some_and(|card| {
             card.def().card_type == CardType::Magic && card.def().keywords.has(Keywords::LETHAL)
@@ -1173,6 +1196,7 @@ fn apply_damage(state: &mut GameState, index: usize, amount: i16, dealer: Player
 }
 
 pub(crate) fn finish_death_blows(state: &mut GameState, death_blows: u8) {
+    crate::catalog::minion_combat::after_damage(state);
     let death_blows = crate::catalog::special_actions::defer_death_blows(state, death_blows);
     let death_blows = crate::catalog::permanent_actions::intercept_death_blows(state, death_blows);
     if death_blows != 0 {
@@ -1723,5 +1747,38 @@ fn random_outcome(op: EffectOp) -> Option<EffectOutcome> {
         | EffectOp::MoveTo { dest: at, .. }
         | EffectOp::ConjureTreasure { at, .. } if at == OpLoc::RandomEnemySite => Some(EffectOutcome::Site),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod relocation_tests {
+    use super::*;
+    use crate::cards::card_by_name;
+    use crate::ecs::relocate::MoveFault;
+    use crate::ecs::world::{Location, UnitId};
+    use crate::engine::{DeckSpec, create_game_with_first};
+
+    #[test]
+    fn forced_relocation_checks_bounds_and_identity_before_committing() {
+        let deck = DeckSpec {
+            avatar: card_by_name("Sorcerer").unwrap(),
+            atlas: vec![],
+            spellbook: vec![],
+            collection: vec![],
+        };
+        let mut state = create_game_with_first([deck.clone(), deck], 42, 0);
+        let avatar = *state.avatar_of(0).unwrap();
+        let invalid = Loc { sq: u8::MAX, region: Region::Surface };
+        assert!(Location::try_from(invalid).is_err());
+        move_unit_to(&mut state, avatar.id, invalid.sq, invalid.region);
+        assert!(!step_toward_sq(&mut state, 0, avatar.id, invalid.sq));
+
+        let destination = Location::try_from(Loc { sq: 7, region: Region::Surface }).unwrap();
+        let missing = UnitId::try_from(u16::MAX).unwrap();
+        assert_eq!(try_move_unit_to(&mut state, missing, destination), Err(MoveFault::MissingUnit(missing)));
+        assert_eq!(state.avatar_of(0).unwrap().sq, avatar.sq);
+
+        try_move_unit_to(&mut state, UnitId::try_from(avatar.id).unwrap(), destination).unwrap();
+        assert_eq!(state.avatar_of(0).unwrap().sq, 7);
     }
 }

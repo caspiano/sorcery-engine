@@ -1,10 +1,10 @@
-use sorcery_engine::engine::CostChoice;
-use sorcery_engine::actions::expand_actions_without_hooks;
+use sorcery_engine::engine::{Activation, CostChoice};
+use sorcery_engine::actions::{expand_actions_with, expand_actions_without_hooks};
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_in_format, CemeteryCard};
 use sorcery_engine::grid::Region;
-use sorcery_engine::state::{GameFormat, GameState, Phase, Site};
+use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site};
 use sorcery_engine::StaticScriptRegistry;
 
 const DONE: Action = Action::ChooseCost { choice: CostChoice::Finish };
@@ -481,6 +481,47 @@ fn chain_lightning_without_mana_for_an_extra_target_casts_without_a_declaration(
     apply(&mut state, 0, action).unwrap();
     assert!(!state.has_pending_response());
     assert_eq!(damage(&state, only), 2);
+}
+
+#[test]
+fn chain_lightning_extra_targets_cost_mana_before_reductions_apply() {
+    let (mut base, [first, second, third]) = chain_row();
+    let caster = base.players[0].avatar_unit_id;
+    let source_id = base.alloc_id();
+    base.artifacts.push(Artifact {
+        id: source_id,
+        card: card("Mix Aer"),
+        owner: 0,
+        controller: 0,
+        sq: 0,
+        region: Region::Surface,
+        carried_by: Some(caster),
+        tapped: false,
+        facing: 0,
+    });
+    let ability = Activation::Printed { slot: 0, target_sq: None, target_unit: None };
+    let action = Action::ActivateAbility { source_id, ability };
+    let offered = expand_actions_with(&base, 0, &StaticScriptRegistry::build());
+    assert!(offered.contains(&action));
+    apply(&mut base, 0, action).unwrap();
+    // Mix Aer takes three off the whole price: 2, then 2 + 2, then 2 + 2 + 2.
+    for (mana, hits) in [(0, 1), (1, 2), (2, 2), (3, 3)] {
+        let mut state = base.clone();
+        set_mana(&mut state, mana);
+        let action = bolt(&state, first);
+        apply(&mut state, 0, action).unwrap();
+        for &unit_id in &[second, third][..hits - 1] {
+            choose(&mut state, 0, Action::ChooseUnit { unit_id });
+        }
+        if state.has_pending_response() {
+            assert!(!unit_replies(&state).contains(&third), "{mana} mana paid for a third target");
+            choose(&mut state, 0, DONE);
+        }
+        let damaged = [first, second, third].iter().filter(|&&id| damage(&state, id) == 2).count();
+        assert_eq!(damaged, hits, "with {mana} mana");
+        let price = [0, 1, 3][hits - 1];
+        assert_eq!(state.available_mana(0), u16::from(mana) - price, "with {mana} mana");
+    }
 }
 
 #[test]

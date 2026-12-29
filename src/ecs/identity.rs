@@ -2,11 +2,11 @@
 
 use crate::cards::{CardId, CardType, Keywords, Thresholds};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
-use crate::ecs::geometry::{Footprint, locations, regions_at};
+use crate::ecs::geometry::{Footprint, fits, holds_artifact, locations, occupied_squares, portion_location, regions_at, square_mask};
 use crate::ecs::lifecycle::{ArtifactTransform, NewEntity, SpawnPlan};
 use crate::effects::{ScriptRegistry, TraceHit};
 use crate::engine::{Action, check_state_based_with};
-use crate::grid::{Loc, Region, bit, nearby_mask};
+use crate::grid::{Loc, NUM_SQUARES, Region, bit, nearby_mask};
 use crate::state::{GameState, Phase, PlayerId, Site};
 use crate::summon::{EffectCopy, EffectEntries, EffectEntry, EntryBatch, MinionEntry, entry_unit};
 
@@ -36,7 +36,8 @@ fn begin_transform(state: &mut GameState, transform: TransformLocation) {
         return;
     }
 
-    if old.footprint.is_some() && Footprint::for_entry(form).is_none() {
+    let anchors = transform_anchors(state, &old, form);
+    if anchors.len() > 1 {
         state.transform_location = Some(TransformDecision {
             choice: AccessPrompt::new(state, transform),
             program: None,
@@ -47,11 +48,29 @@ fn begin_transform(state: &mut GameState, transform: TransformLocation) {
         state,
         index,
         transform,
-        Loc {
-            sq: old.sq,
-            region: old.region,
-        },
+        anchors[0],
     );
+}
+
+/// Where the new form's anchor can go so that it keeps one of the old form's
+/// locations. The controller of the transformation chooses among them.
+fn transform_anchors(state: &GameState, old: &crate::state::Unit, form: CardId) -> Vec<Loc> {
+    let at = Loc { sq: old.sq, region: old.region };
+    let shape = Footprint::for_entry(form);
+    let anchor = |sq| portion_location(sq, at, state.terrain_masks());
+    match shape {
+        None => locations(state, old).collect(),
+        Some(Footprint::OuterRing | Footprint::EveryLocation) => vec![anchor(0)],
+        Some(Footprint::TwoByTwo) if old.footprint != shape => {
+            let wrap = state.edges_connected();
+            let held = occupied_squares(old);
+            (0..NUM_SQUARES as u8)
+                .filter(|&sq| fits(sq, shape, wrap) && square_mask(shape, sq) & held != 0)
+                .map(anchor)
+                .collect()
+        }
+        Some(_) => vec![at],
+    }
 }
 
 fn commit_transform(state: &mut GameState, index: usize, transform: TransformLocation, dest: Loc) {
@@ -76,15 +95,20 @@ fn commit_transform(state: &mut GameState, index: usize, transform: TransformLoc
     unit.inherited = None;
     unit.cast_effect = None;
     unit.footprint = Footprint::for_entry(form);
-    if (old.sq, old.region) != (dest.sq, dest.region) {
-        unit.sq = dest.sq;
-        unit.region = dest.region;
-        unit.carried_by = None;
-    }
-    if old.footprint.is_some() && unit.footprint.is_none() {
-        // Selecting a surviving portion of an oversized unit is not movement.
-        // Anything it was carrying outside that portion stays where it was.
-        state.realm.release_cargo(old.id, |sq, region| (sq, region) == (dest.sq, dest.region));
+    unit.sq = dest.sq;
+    unit.region = dest.region;
+    if (old.sq, old.region) != (dest.sq, dest.region) || old.footprint != unit.footprint {
+        // A change of shape is not movement. Whatever no longer shares a
+        // location with the new form stays where it was.
+        let after = *unit;
+        crate::ecs::relocate::detach_separated_units(state);
+        crate::catalog::cage::release_separated(state, None);
+        for slot in 0..state.artifacts.len() {
+            let item = state.artifacts[slot];
+            if item.carried_by == Some(old.id) && !holds_artifact(state, &after, (item.sq, item.region)) {
+                state.artifacts[slot].carried_by = None;
+            }
+        }
     }
     state.refresh_ongoing_effects();
 }
@@ -108,7 +132,7 @@ impl AccessPayload for TransformLocation {
         if player == self.player
             && let Some(index) = state.unit_index(self.id)
         {
-            for dest in locations(state, &state.units[index]) {
+            for dest in transform_anchors(state, &state.units[index], self.form) {
                 offer(Action::ChooseDestination { dest });
             }
         }
@@ -140,7 +164,7 @@ pub(crate) fn respond_transform<const TRACE: bool, R: ScriptRegistry>(
     let index = state
         .unit_index(transform.id)
         .ok_or("missing transformation target")?;
-    if !locations(state, &state.units[index]).any(|location| location == dest) {
+    if !transform_anchors(state, &state.units[index], transform.form).contains(&dest) {
         return Err("invalid transformation location");
     }
     let pending = state
@@ -248,6 +272,8 @@ impl EntryCopy {
                 && (unit.card.def().card_type != CardType::Aura
                     || (self.effect.is_none_or(|effect| effect.aura_slots_reserved() < state.auras.remaining_capacity())
                         && crate::ecs::forms::can_copy(state,unit.id,self.dest)))
+                && (!crate::casting::artifact::copied_as_artifact(unit.card)
+                    || (state.remaining_artifact_slots() > 0 && state.next_id != 0))
                 && crate::ecs::geometry::can_summon_at(state, unit.card, self.dest)
                 && if self.card.copies_enemy_on_entry() {
                     unit.controller != self.player
@@ -420,6 +446,20 @@ pub(crate) fn respond_entry_copy<const TRACE: bool, R: ScriptRegistry>(
             state.put_in_cemetery(owner, card);
         }
         check_state_based_with::<TRACE, R>(state, registry, trace);
+        return Ok(());
+    }
+    if let Some(form) = form.filter(|&form| crate::casting::artifact::copied_as_artifact(form)) {
+        AccessPrompt::complete(&mut state.entry_copy, player, action, "invalid copy choice")?;
+        let id = crate::casting::artifact::place_copy(
+            state, form, card, copy.owner, copy.player, copy.dest, copy.copied_token,
+        ).expect("offered artifact copy");
+        let mut batch = EntryBatch::default();
+        batch.push(id);
+        if copy.banish_after_entry {
+            state.pending_entry_copy = Some(id);
+            batch.banish_after_entry(id);
+        }
+        batch.resume::<TRACE, R>(state, registry, trace);
         return Ok(());
     }
     let entry = MinionEntry::prepare_copy(state, card, copy.owner, copy.player, copy.dest, form, source)

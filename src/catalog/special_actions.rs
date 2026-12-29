@@ -1,5 +1,6 @@
 //! Cards that each need a mechanic of their own.
 
+use crate::game::ActionError;
 use crate::generated_rule_permissions::SpecialAction as Special;
 use crate::cards::{CardId, Keywords};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
@@ -440,16 +441,16 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
     index: usize,
     registry: &R,
     trace: &mut Vec<TraceHit>,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     let avatar = *state.avatar_of(player).filter(|unit| unit.id == source_id).ok_or("no avatar")?;
     if state.active_player != player || state.phase != Phase::Main {
-        return Err("invalid cemetery activation");
+        return Err(ActionError::RuleViolation("invalid cemetery activation"));
     }
     let owner = state.effective_cemetery_owner(player);
     let mana = cemetery_cost(&state.players[usize::from(owner)].cemetery, index)
         .ok_or("invalid cemetery activation")?;
     if !state.pay_mana(player, mana) {
-        return Err("insufficient mana");
+        return Err(ActionError::InsufficientResources("insufficient mana"));
     }
     let seat = &mut state.players[usize::from(owner)];
     let fox = seat.remove_cemetery_card(index);
@@ -713,6 +714,9 @@ pub(crate) fn pick_up_enemies<const TRACE: bool, R: ScriptRegistry>(
         return Err("cannot move the selected artifacts");
     }
     let here = Loc { sq: carrier.sq, region: carrier.region };
+    // The Bogeyman is not at rest until everything is picked up. A Hillock
+    // Basilisk arrives disabled, before it could disable him.
+    crate::resting::mark(state, unit_id);
     let mut moves = crate::movement::ForcedMoves::new();
     let mut pending = units;
     while pending != 0 {

@@ -1,5 +1,6 @@
 //! A cemetery cast at an ally's location. The offering stays through entry.
 use super::{CastPrice, Paid, cast_origins, caster_cost, commit_permanent};
+use crate::game::ActionError;
 use crate::{
     ecs::geometry,
     effects::{ScriptRegistry, TraceHit},
@@ -14,7 +15,7 @@ fn prepare(
     s: &GameState,
     p: PlayerId,
     a: Action,
-) -> Result<(Paid, LocationQuote), &'static str> {
+) -> Result<(Paid, LocationQuote), ActionError> {
     let Action::CastByBanishment {
         cemetery_idx,
         caster_id,
@@ -23,14 +24,14 @@ fn prepare(
         dest,
     } = a
     else {
-        return Err("expected cemetery cast");
+        return Err(ActionError::RuleViolation("expected cemetery cast"));
     };
     let card = *s.controlled_cemetery(p)
         .get(cemetery_idx)
         .ok_or("invalid cemetery index")?;
     let crate::generated_rule_permissions::Inheritance::BanishAllyToCastHereWithPowerAndAbilities {evil_only}=card.inheritance().ok_or("illegal cemetery spell")?;
     if s.spell_prohibited(card) {
-        return Err("illegal cemetery spell");
+        return Err(ActionError::RuleViolation("illegal cemetery spell"));
     }
     let u = &s.units[s.unit_index(ally).ok_or("missing ally")?];
     if u.controller != p
@@ -40,19 +41,19 @@ fn prepare(
         || (evil_only && !s.treats_as_evil(u, p))
         || !geometry::occupies(s, u, dest)
     {
-        return Err("requires an Evil ally here");
+        return Err(ActionError::RuleViolation("requires an Evil ally here"));
     }
     let terrain = s.terrain_masks();
     if minion_cast::effect_locations(s, p, card, &terrain)[dest.region as usize] & bit(dest.sq) == 0
     {
-        return Err("illegal location");
+        return Err(ActionError::RuleViolation("illegal location"));
     }
     let (Some(slot), base) = caster_cost(s, p, card, caster_id, origin, Some(CastSource::Cemetery(cemetery_idx))).ok_or("invalid caster")?
     else {
-        return Err("requires unit caster");
+        return Err(ActionError::RuleViolation("requires unit caster"));
     };
     if !cast_origins(s, &s.units[slot], card).any(|at| at == origin) {
-        return Err("invalid origin");
+        return Err(ActionError::RuleViolation("invalid origin"));
     }
     crate::casting::costs::validate(
         s,
@@ -66,7 +67,7 @@ fn prepare(
         || crate::catalog::artifacts_avatars::mix_ignores_threshold(s, caster_id, card.def());
     let price = CastPrice {
         available: crate::casting::costs::budget_after_access(s, p, crate::collection::access_cost(s).into())
-            .ok_or("not enough mana for cemetery access")?,
+            .ok_or(ActionError::InsufficientResources("not enough mana for cemetery access"))?,
         base,
         threshold_met,
         caster: caster_id,
@@ -121,7 +122,7 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
     a: Action,
     r: &R,
     trace: &mut Vec<TraceHit>,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     let (paid, quote) = prepare(s, p, a)?;
     let Action::CastByBanishment {
         cemetery_idx,

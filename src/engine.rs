@@ -3,6 +3,7 @@
 
 pub use crate::actions::types::*;
 pub use crate::casting::permanent::offered_spell;
+use crate::game::ActionError;
 use crate::generated_rule_permissions::{OpeningRule, EntryCommand, AvatarActivation};
 use crate::cards::{CardId, CardType, Keywords};
 use crate::combat::{begin_attack, can_move_or_attack, respond, target_allowed};
@@ -301,16 +302,10 @@ pub(crate) fn resolve_action<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), crate::game::ActionError> {
-    use crate::game::ActionError;
 
-    if player >= 2 {
-        return Err(ActionError::InvalidPlayer(player));
-    }
-    if state.turn_controlled && player != state.action_player() {
-        return Err(ActionError::WrongPlayer("controlled seat cannot submit decisions"));
-    }
+    state.validate_chooser(player)?;
     if crate::resolution::target_priority::applies(state,action)
-        && !crate::actions::expand_actions_with(state,player,registry).contains(&action) {
+        && !state.policy_actions_with(player,registry).contains(&action) {
         return Err(ActionError::InvalidTarget("target precedence or illegal declaration"));
     }
     let player = if state.turn_controlled { state.action_seat() } else { player };
@@ -319,17 +314,40 @@ pub(crate) fn resolve_action<const TRACE: bool, R: ScriptRegistry>(
         return Err(ActionError::RuleViolation("spell name prohibited"));
     }
     if let Some(result) = crate::abilities_layer::apply_borrowed::<TRACE, R>(state, player, action, registry, trace) {
-        return result.map_err(ActionError::classify);
+        if result.is_ok() {
+            finish_action::<TRACE, R>(state, registry, trace);
+        }
+        return result;
     }
     let flames = crate::catalog::collection_access::flame_squares(state);
-    dispatch_reply::<TRACE, R>(state, player, action, registry, trace).map_err(ActionError::classify)?;
+    dispatch_reply::<TRACE, R>(state, player, action, registry, trace)?;
     resume_effects::<TRACE, R>(state, action, registry, trace, &flames);
     if state.phase == Phase::Over {
         finish_terminal::<TRACE, R>(state, registry, trace);
     }
     crate::combat::close_missing_mover(state);
     crate::resting::settle(state);
+    finish_action::<TRACE, R>(state, registry, trace);
     Ok(())
+}
+
+/// Units have come to rest and trailing effects have landed. Leave a settled board.
+fn finish_action<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) {
+    if state.phase == Phase::Over || state.has_pending_response() {
+        return;
+    }
+    check_state_based_with::<TRACE, R>(state, registry, trace);
+    // Nothing else may still be resolving when an effect begins the end phase.
+    if state.minion_conditions.proceed_to_end_phase && !state.has_pending_response() && state.phase == Phase::Main {
+        crate::turn::end::start::<TRACE, R>(state, registry, trace);
+    }
+    if state.phase == Phase::Over {
+        finish_terminal::<TRACE, R>(state, registry, trace);
+    }
 }
 
 // A suspended death wave owns the reply before its enclosing turn.
@@ -339,7 +357,7 @@ fn dispatch_reply<const TRACE: bool, R: ScriptRegistry>(
     action: Action,
     registry: &R,
     trace: &mut Vec<TraceHit>,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     if state.death_flow.as_ref().is_some_and(|flow| flow.response_window().is_some()) {
         // The wave is suspended. A child must not install its continuation
         // on the outer caller or consume its cursor on a refused input.
@@ -375,7 +393,7 @@ fn dispatch_reply<const TRACE: bool, R: ScriptRegistry>(
                     .as_ref()
                     .is_some_and(|t| !t.validate_reply(window, player, action)))
         {
-            return Err("invalid turn interrupt response");
+            return Err(ActionError::InvalidChoice("invalid turn interrupt response"));
         }
         apply_action_inner::<TRACE, R>(state, player, action, registry, trace)?;
         crate::catalog::rack::resume::<TRACE, R>(state, registry, trace);
@@ -535,20 +553,20 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
     action: Action,
     registry: &R,
     trace: &mut Vec<TraceHit>,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     if state.phase == Phase::Over {
-        return Err("game over");
+        return Err(ActionError::InvalidPhase("game over"));
     }
     if let Some((interrupt, _)) = state.interrupt() {
         use crate::ecs::interrupt::Interrupt::*;
         let reply = PromptReply::<TRACE, R> { player, action, registry, trace };
         return match interrupt {
-            Revelation => crate::revelation::respond(state, reply),
+            Revelation => return crate::revelation::respond(state, reply),
             Stitch => crate::catalog::stitch::respond(state, reply),
             Pursuit => crate::movement::pursuit::respond(state, reply),
-            CastDeclaration => crate::casting::costs::respond(state, reply),
+            CastDeclaration => return crate::casting::costs::respond(state, reply),
             Shot => crate::movement::shot::respond(state, reply),
-        };
+        }.map_err(ActionError::InvalidChoice);
     }
     if let Some(declared) = crate::casting::costs::begin::<TRACE, R>(state, player, action, registry, trace) {
         return declared;
@@ -560,12 +578,12 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         use crate::ecs::interrupt::EffectChoice::*;
         let finish_site = matches!(choice, Random(_));
         match choice {
-            Draw(_) => crate::resolution::draw::respond(state, reply)?,
-            Search(_) => crate::search::respond(state, reply)?,
-            Script(_) => crate::damage::scripted::respond(state, reply)?,
-            Redirect(_) => crate::damage::redirect::respond(state, reply)?,
-            Damage(_) => return crate::ecs::program::respond_damage(state, reply),
-            Random(_) => crate::random::respond(state, reply)?,
+            Draw(_) => crate::resolution::draw::respond(state, reply).map_err(ActionError::InvalidChoice)?,
+            Search(_) => crate::search::respond(state, reply).map_err(ActionError::InvalidChoice)?,
+            Script(_) => crate::damage::scripted::respond(state, reply).map_err(ActionError::InvalidChoice)?,
+            Redirect(_) => crate::damage::redirect::respond(state, reply).map_err(ActionError::InvalidChoice)?,
+            Damage(_) => return crate::ecs::program::respond_damage(state, reply).map_err(ActionError::InvalidChoice),
+            Random(_) => crate::random::respond(state, reply).map_err(ActionError::InvalidChoice)?,
         }
         crate::resolution::death::resume_after_interrupt::<TRACE, R>(state, registry, trace);
         if finish_site {
@@ -589,15 +607,15 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                 check_state_based_with::<TRACE, R>(state, registry, trace);
             }
             Site(_) => crate::ecs::site_genesis::SiteGenesis::respond(state, player, action)?,
-            River(_) => return crate::sites::river_genesis::respond(state, reply),
-            Trap(_) => return crate::traps::reactivation::respond(state, reply),
-            Terraform(_) => return crate::catalog::terraform::respond(state, reply),
+            River(_) => return crate::sites::river_genesis::respond(state, reply).map_err(ActionError::InvalidChoice),
+            Trap(_) => return crate::traps::reactivation::respond(state, reply).map_err(ActionError::InvalidChoice),
+            Terraform(_) => return crate::catalog::terraform::respond(state, reply).map_err(ActionError::InvalidChoice),
             BuriedMagic(_) => return crate::casting::permanent::buried_magic::respond(state, reply),
             Archimago(_) => return crate::catalog::archimago::respond(state, reply),
-            Overflow(_) => return site_play::OverflowChoice::respond(state, reply),
-            Minion(_) => crate::catalog::minion_entry::respond(state, reply)?,
-            Stealth(_) => crate::summon::stealth_genesis::respond(state, reply)?,
-            SummonSites(_) => crate::summon::SummonSitesChoice::respond(state, reply)?,
+            Overflow(_) => return site_play::OverflowChoice::respond(state, reply).map_err(ActionError::InvalidChoice),
+            Minion(_) => crate::catalog::minion_entry::respond(state, reply).map_err(ActionError::InvalidChoice)?,
+            Stealth(_) => crate::summon::stealth_genesis::respond(state, reply).map_err(ActionError::InvalidChoice)?,
+            SummonSites(_) => crate::summon::SummonSitesChoice::respond(state, reply).map_err(ActionError::InvalidChoice)?,
         }
         if finish_site {
             site_play::finish_site_play::<TRACE, R>(state, registry, trace);
@@ -618,21 +636,21 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                     return result;
                 }
             }
-            DamageAllocation => crate::catalog::damage_allocation::respond(state, reply)?,
-            ZoneChoices => crate::catalog::zone_choices::respond(state, reply)?,
-            ForcedTravel => crate::catalog::forced_travel::respond(state, reply)?,
-            SpecialAction => crate::catalog::special_actions::respond(state, reply)?,
-            SiteTrigger => crate::catalog::site_triggers::respond(state, reply)?,
-            MinionTurnChoices => crate::catalog::minion_turn_choices::respond(state, reply)?,
-            GenesisZones => crate::catalog::genesis_zones::respond(state, reply)?,
-            MinionTriggers => crate::catalog::minion_triggers::respond(state, reply)?,
-            PermanentActions => crate::catalog::permanent_actions::respond(state, reply)?,
-            IdentityControl => crate::catalog::identity_control::respond(state, reply)?,
-            MinionDrags => crate::catalog::minion_drags::respond(state, reply)?,
-            BorrowedAbilities => crate::catalog::borrowed_abilities::respond(state, reply)?,
-            AreaEffects => crate::catalog::area_effects::respond(state, reply)?,
-            MinionFlights => crate::catalog::minion_flights::respond(state, reply)?,
-            SpellSequences => crate::catalog::spell_sequences::respond(state, reply)?,
+            DamageAllocation => crate::catalog::damage_allocation::respond(state, reply).map_err(ActionError::InvalidChoice)?,
+            ZoneChoices => crate::catalog::zone_choices::respond(state, reply).map_err(ActionError::InvalidChoice)?,
+            ForcedTravel => crate::catalog::forced_travel::respond(state, reply).map_err(ActionError::InvalidChoice)?,
+            SpecialAction => crate::catalog::special_actions::respond(state, reply).map_err(ActionError::InvalidChoice)?,
+            SiteTrigger => crate::catalog::site_triggers::respond(state, reply).map_err(ActionError::InvalidChoice)?,
+            MinionTurnChoices => crate::catalog::minion_turn_choices::respond(state, reply).map_err(ActionError::InvalidChoice)?,
+            GenesisZones => crate::catalog::genesis_zones::respond(state, reply).map_err(ActionError::InvalidChoice)?,
+            MinionTriggers => crate::catalog::minion_triggers::respond(state, reply).map_err(ActionError::InvalidChoice)?,
+            PermanentActions => crate::catalog::permanent_actions::respond(state, reply).map_err(ActionError::InvalidChoice)?,
+            IdentityControl => crate::catalog::identity_control::respond(state, reply).map_err(ActionError::InvalidChoice)?,
+            MinionDrags => crate::catalog::minion_drags::respond(state, reply).map_err(ActionError::InvalidChoice)?,
+            BorrowedAbilities => crate::catalog::borrowed_abilities::respond(state, reply).map_err(ActionError::InvalidChoice)?,
+            AreaEffects => crate::catalog::area_effects::respond(state, reply).map_err(ActionError::InvalidChoice)?,
+            MinionFlights => crate::catalog::minion_flights::respond(state, reply).map_err(ActionError::InvalidChoice)?,
+            SpellSequences => crate::catalog::spell_sequences::respond(state, reply).map_err(ActionError::InvalidChoice)?,
         }
         if matches!(route, CollectionAccess | SiteTrigger) {
             check_state_based_with::<TRACE, R>(state, registry, trace);
@@ -644,35 +662,35 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         return Ok(());
     }
     if matches!(action, Action::OrderDrawTrigger { .. }) {
-        return Err("no draw trigger pending");
+        return Err(ActionError::InvalidChoice("no draw trigger pending"));
     }
-    if matches!(action, Action::ChooseDamageRedirect { .. }) {
-        return Err("no damage redirection pending");
+    if matches!(action, Action::ChooseDamageRedirect { .. } | Action::ChooseDamageModifier { .. }) {
+        return Err(ActionError::InvalidChoice("no damage modification pending"));
     }
     if matches!(action, Action::ChooseRandomOutcome { .. } | Action::ChooseRandomDiscardKind { .. }) {
-        return Err("no random outcome pending");
+        return Err(ActionError::InvalidChoice("no random outcome pending"));
     }
     if matches!(action, Action::ChooseSiteAffinity { .. }) {
-        return Err("no site affinity choice pending");
+        return Err(ActionError::InvalidChoice("no site affinity choice pending"));
     }
     if matches!(action, Action::ChooseDeckOrder { .. } | Action::ChooseLookedDeckCard { .. }) {
-        return Err("no deck look pending");
+        return Err(ActionError::InvalidChoice("no deck look pending"));
     }
     if action == Action::DeclineTrapReactivation {
-        return Err("no Trap reactivation pending");
+        return Err(ActionError::InvalidChoice("no Trap reactivation pending"));
     }
     if matches!(action, Action::ChooseGenesisTarget { .. }) && state.depth_response.is_none() {
-        return Err("no Genesis target choice pending");
+        return Err(ActionError::InvalidChoice("no Genesis target choice pending"));
     }
     if matches!(action, Action::OrderSiteGenesis { .. } | Action::ChooseSiteGenesisTarget { .. }
         | Action::ChooseSiteGenesisToken { .. })
     {
-        return Err("no site Genesis choice pending");
+        return Err(ActionError::InvalidChoice("no site Genesis choice pending"));
     }
     if let Some(decision) = state.entry_decision() {
         use crate::ecs::access::EntryRoute;
         match decision.route {
-            EntryRoute::AuraExpiry => return crate::aura_expiry::respond(state, reply),
+            EntryRoute::AuraExpiry => return crate::aura_expiry::respond(state, reply).map_err(ActionError::InvalidChoice),
             EntryRoute::Copy => crate::ecs::identity::respond_entry_copy::<TRACE, R>(state, player, action, registry, trace)?,
             EntryRoute::Collection => {
                 crate::collection::respond(state, reply)?;
@@ -684,7 +702,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         return Ok(());
     }
     if matches!(action, Action::ChooseCard { .. }) && state.stealth_genesis.is_none() {
-        return Err("no card choice pending");
+        return Err(ActionError::InvalidChoice("no card choice pending"));
     }
     if state.vault_order.is_some() {
         crate::catalog::vaults::respond(state, player, action)?;
@@ -692,15 +710,15 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         return Ok(());
     }
     if state.declared_draw.is_some() {
-        crate::resolution::declared_draw::respond(state, reply)?;
+        crate::resolution::declared_draw::respond(state, reply).map_err(ActionError::InvalidChoice)?;
         crate::resolution::death::resume_after_interrupt::<TRACE, R>(state, registry, trace);
         return Ok(());
     }
     if state.pact.is_some() {
-        return crate::catalog::pact::respond(state, reply);
+        return crate::catalog::pact::respond(state, reply).map_err(ActionError::InvalidChoice);
     }
     if state.death_flow.is_some() {
-        return crate::resolution::death::respond(state, reply);
+        return crate::resolution::death::respond(state, reply).map_err(ActionError::InvalidChoice);
     }
     if let Some(decision) = state.board_decision() {
         use crate::ecs::access::BoardRoute;
@@ -713,109 +731,109 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             BoardRoute::SummonOrder => crate::summon::EntryBatch::respond_site_order::<TRACE, R>(state, player, action, registry, trace),
             BoardRoute::EntryOrder => crate::resolution::entry_order::Order::respond(state, reply),
             BoardRoute::Warp => crate::catalog::warp::respond(state, reply),
-        };
+        }.map_err(ActionError::InvalidChoice);
     }
     if matches!(action, Action::ChooseTrapProjectile { .. }) {
-        return Err("no Trap projectile pending");
+        return Err(ActionError::InvalidChoice("no Trap projectile pending"));
     }
-    if matches!(action, Action::PlaceAuraCopy { .. } | Action::PlaceOversized { .. } | Action::ShrinkAvatar { .. } | Action::ChooseProjectileOrigin { .. }) { return Err("no form or origin choice pending"); }
+    if matches!(action, Action::PlaceAuraCopy { .. } | Action::PlaceOversized { .. } | Action::ShrinkAvatar { .. } | Action::ChooseProjectileOrigin { .. }) { return Err(ActionError::InvalidChoice("no form or origin choice pending")); }
     if matches!(action, Action::OrderWallCrossing { .. }) {
-        return Err("no wall crossing order pending");
+        return Err(ActionError::InvalidChoice("no wall crossing order pending"));
     }
     if matches!(action, Action::OrderAttackedSite { .. } | Action::OrderAttackedSiteAura { .. })
     {
-        return Err("no successful site attack choice pending");
+        return Err(ActionError::InvalidChoice("no successful site attack choice pending"));
     }
     if matches!(action, Action::OrderPassiveEntry { .. } | Action::OrderGenesis { .. } | Action::OrderSummonSite { .. }) {
-        return Err("no simultaneous entry pending");
+        return Err(ActionError::InvalidChoice("no simultaneous entry pending"));
     }
     use crate::ecs::interrupt::Window;
     let route = state.resolution_decision().map(|choice| choice.route);
     match (route, action) {
         (Some(Window::ArtifactAllocation), _) =>
-            return crate::catalog::artifact_allocation::Allocation::respond(state, reply),
+            return crate::catalog::artifact_allocation::Allocation::respond(state, reply).map_err(ActionError::InvalidChoice),
         (Some(Window::Overpower), _) =>
-            return crate::unit_magic::Overpower::respond(state, reply),
+            return crate::unit_magic::Overpower::respond(state, reply).map_err(ActionError::InvalidChoice),
         (Some(Window::EnduringFaith), _) =>
-            return crate::catalog::enduring_faith::EnduringFaith::respond::<TRACE>(state, player, action, trace),
+            return crate::catalog::enduring_faith::EnduringFaith::respond::<TRACE>(state, player, action, trace).map_err(ActionError::InvalidChoice),
         (Some(Window::Replication), _) =>
-            return crate::replication::respond(state, reply),
+            return crate::replication::respond(state, reply).map_err(ActionError::InvalidChoice),
         (Some(Window::Detonation), _) =>
-            return crate::catalog::detonate::respond(state, reply),
+            return crate::catalog::detonate::respond(state, reply).map_err(ActionError::InvalidChoice),
         (Some(Window::Displace), _) =>
-            return crate::catalog::displace::respond(state, reply),
+            return crate::catalog::displace::respond(state, reply).map_err(ActionError::InvalidChoice),
         (Some(Window::CagePlacement), _) =>
-            return crate::catalog::cage::respond(state, reply),
+            return crate::catalog::cage::respond(state, reply).map_err(ActionError::InvalidChoice),
         (Some(Window::DepthResponse), _) =>
-            return crate::movement::subsurface::respond(state, reply),
+            return crate::movement::subsurface::respond(state, reply).map_err(ActionError::InvalidChoice),
         (_, Action::ChooseDrag { .. }) =>
-            return Err("no depth response pending"),
+            return Err(ActionError::InvalidChoice("no depth response pending")),
         (Some(Window::Maelstrom), _) =>
-            return crate::catalog::maelstrom::respond(state, reply),
+            return crate::catalog::maelstrom::respond(state, reply).map_err(ActionError::InvalidChoice),
         (Some(Window::Earthquake), _) =>
-            return crate::catalog::earthquake::respond(state, reply),
+            return crate::catalog::earthquake::respond(state, reply).map_err(ActionError::InvalidChoice),
         (_, Action::ChooseSites { .. }) =>
-            return Err("no site selection pending"),
+            return Err(ActionError::InvalidChoice("no site selection pending")),
         (Some(Window::Rack), _) =>
-            return crate::catalog::rack::respond(state, reply),
+            return crate::catalog::rack::respond(state, reply).map_err(ActionError::InvalidChoice),
         (_, Action::ChooseEntityAt { .. }) =>
-            return Err("no entity location choice pending"),
+            return Err(ActionError::InvalidChoice("no entity location choice pending")),
         (Some(Window::SwapFacing), _) =>
-            return crate::catalog::swap::respond(state, reply),
+            return crate::catalog::swap::respond(state, reply).map_err(ActionError::InvalidChoice),
         (Some(Window::Transform), _) =>
-            return crate::ecs::identity::respond_transform::<TRACE, R>(state, player, action, registry, trace),
+            return crate::ecs::identity::respond_transform::<TRACE, R>(state, player, action, registry, trace).map_err(ActionError::InvalidChoice),
         _ => {}
     }
     if state.battle.is_none() && matches!(action, Action::ChooseEntity { .. } | Action::ChooseArtifact { .. }) {
-        return Err("no entity choice pending");
+        return Err(ActionError::InvalidChoice("no entity choice pending"));
     }
     let reaction = state.reaction().map(|(choice, _)| choice.window());
     if reaction == Some(Window::SecondWind) {
-        return crate::unit_magic::SecondWind::respond::<TRACE>(state, player, action, trace);
+        return crate::unit_magic::SecondWind::respond::<TRACE>(state, player, action, trace).map_err(ActionError::InvalidChoice);
     }
     if reaction == Some(Window::CastReaction) {
-        return crate::casting::reactions::respond(state, reply);
+        return crate::casting::reactions::respond(state, reply).map_err(ActionError::InvalidChoice);
     }
     if matches!(action, Action::AnimateAura { .. }) {
-        return Err("no form or origin choice pending");
+        return Err(ActionError::InvalidChoice("no form or origin choice pending"));
     }
     if matches!(action, Action::OrderCastReaction { .. } | Action::OrderCastSiteReaction { .. } | Action::ChooseTarget { .. }) {
-        return Err("no cast reaction decision pending");
+        return Err(ActionError::InvalidChoice("no cast reaction decision pending"));
     }
     if matches!(action, Action::ChooseUnitStep { .. }) {
-        return Err("no unit step pending");
+        return Err(ActionError::InvalidChoice("no unit step pending"));
     }
     if matches!(action, Action::OrderDeathrite { .. } | Action::ChooseKillDraw { .. } | Action::OrderKillTrigger { .. } | Action::OrderArtifactDeathTrigger { .. } | Action::OrderSiteDeathTrigger { .. }) {
-        return Err("no Deathrite order pending");
+        return Err(ActionError::InvalidChoice("no Deathrite order pending"));
     }
     if matches!(action, Action::ChooseSacrifice { .. } | Action::DeclareDrawSplit { .. }) {
-        return Err("no sacrifice or draw split pending");
+        return Err(ActionError::InvalidChoice("no sacrifice or draw split pending"));
     }
     if reaction == Some(Window::Chaoswish) {
         return crate::catalog::chaoswish::respond(state, reply);
     }
     if matches!(action, Action::ChooseCaster { .. } | Action::ChooseCast { .. } | Action::ChooseOptional { .. }) {
-        return Err("no caster, cast or optional effect pending");
+        return Err(ActionError::InvalidChoice("no caster, cast or optional effect pending"));
     }
     if reaction == Some(Window::Combat) {
         return respond(state, reply);
     }
     if matches!(action, Action::ChooseDamagePrevention { .. }) {
-        return Err("no damage prevention pending");
+        return Err(ActionError::InvalidChoice("no damage prevention pending"));
     }
     if matches!(action, Action::CastResponse { .. } | Action::Evade { .. } | Action::PassDefenseResponses) {
-        return Err("no attack response pending");
+        return Err(ActionError::InvalidChoice("no attack response pending"));
     }
     if state.end_triggers.is_some() {
-        return crate::turn::end::respond(state, reply);
+        return crate::turn::end::respond(state, reply).map_err(ActionError::InvalidChoice);
     }
     if matches!(action, Action::OrderEndTrigger { .. } | Action::ChooseBearer { .. } | Action::ChooseStep { .. }
         | Action::ChoosePlacement { .. })
     {
-        return Err("no matching choice pending");
+        return Err(ActionError::InvalidChoice("no matching choice pending"));
     }
     if state.start_triggers.is_some() {
-        return crate::turn::start::respond(state, reply);
+        return crate::turn::start::respond(state, reply).map_err(ActionError::InvalidChoice);
     }
     if matches!(action, Action::OrderStartTrigger { .. } | Action::OrderStartSiteTrigger { .. }
         | Action::ChooseArtifactPayment { .. }
@@ -823,7 +841,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         | Action::OrderStartTargetedTrigger { .. }
         | Action::ChooseHandCard { .. }
         | Action::ChooseDeck { .. } | Action::ChooseBottom { .. }) {
-        return Err("no start-of-turn choice pending");
+        return Err(ActionError::InvalidChoice("no start-of-turn choice pending"));
     }
     if matches!(state.site_follow_up, Some(SiteFollowUp::ChooseRubble { .. })) {
         site_play::choose_rubble(state, player, action)?;
@@ -831,13 +849,13 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         return Ok(());
     }
     if matches!(action, Action::ChooseSquare { .. }) {
-        return Err("no square choice pending");
+        return Err(ActionError::InvalidChoice("no square choice pending"));
     }
     if matches!(action, Action::CastBuriedMagic { .. } | Action::DeclineBuriedMagic) {
-        return Err("no cemetery cast pending");
+        return Err(ActionError::InvalidChoice("no cemetery cast pending"));
     }
     if matches!(action, Action::ChooseCemeteryCard { .. } | Action::CastCopiedMagic { .. }) {
-        return Err("no cemetery selection or copied cast pending");
+        return Err(ActionError::InvalidChoice("no cemetery selection or copied cast pending"));
     }
     let action = match action {
         Action::ActivateAbility {
@@ -852,12 +870,12 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         action => action,
     };
     if matches!(action, Action::RespondToRip { .. } | Action::DrawFromCollection { .. } | Action::CastSpell { source: CastSource::Collection(_), .. } | Action::DeclineCollectionCast) {
-        return Err("no collection choice pending");
+        return Err(ActionError::InvalidChoice("no collection choice pending"));
     }
 
     if state.phase == Phase::Mulligan {
         if state.players[player as usize].kept_hand {
-            return Err("already kept");
+            return Err(ActionError::InvalidChoice("already kept"));
         }
         match action {
             Action::KeepHand => {
@@ -865,19 +883,19 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             }
             Action::Mulligan { count, indices } => {
                 if count > 3 {
-                    return Err("max 3 mulligan cards");
+                    return Err(ActionError::InvalidChoice("max 3 mulligan cards"));
                 }
                 let (selected, padding) = indices.split_at(usize::from(count));
                 if selected.is_empty() || padding.iter().any(|&index| index != 0) {
-                    return Err("choose KeepHand or one to three cards with zero padding");
+                    return Err(ActionError::InvalidChoice("choose KeepHand or one to three cards with zero padding"));
                 }
                 let no_atlas = state.has_no_atlas(player);
                 let p = &mut state.players[player as usize];
                 let mut ordered = StackVec::<CardId, 3>::new();
                 for (position, &index) in selected.iter().enumerate() {
-                    let c = *p.hand.get(index as usize).ok_or("invalid hand idx")?;
+                    let c = *p.hand.get(index as usize).ok_or(ActionError::InvalidChoice("invalid hand idx"))?;
                     if selected[..position].contains(&index) {
-                        return Err("cannot mulligan a card twice");
+                        return Err(ActionError::InvalidChoice("cannot mulligan a card twice"));
                     }
                     ordered.push(c);
                 }
@@ -907,7 +925,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                 }
                 state.players[player as usize].kept_hand = true;
             }
-            _ => return Err("must mulligan or keep"),
+            _ => return Err(ActionError::InvalidPhase("must mulligan or keep")),
         }
         if state.phase != Phase::Over && state.players[0].kept_hand && state.players[1].kept_hand {
             state.turn = 1;
@@ -918,7 +936,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
     }
 
     if player != state.active_player {
-        return Err("not active player");
+        return Err(ActionError::WrongPlayer("not active player"));
     }
 
     if matches!(action, Action::AvatarDrawSite | Action::AvatarPlaySite { .. } | Action::PlayCollectionSite { .. }
@@ -926,22 +944,22 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         | Action::PlaySiteCopy { .. })
         && state.avatar_of(player).is_some_and(|avatar| avatar.card.replaces_avatar_on_cast())
     {
-        return Err("this Avatar has no site ability");
+        return Err(ActionError::RuleViolation("this Avatar has no site ability"));
     }
     if state.phase == Phase::Start {
         if state.turn == 1 {
             let mut opening = Vec::new();
             crate::actions::offer_home_sites(state, player, &mut opening);
             if !opening.contains(&action) {
-                return Err("resolve the opening site first");
+                return Err(ActionError::InvalidPhase("resolve the opening site first"));
             }
             state.phase = Phase::Main;
         } else {
             let Action::DrawChoice { deck } = action else {
-                return Err("resolve the start-of-turn draw first");
+                return Err(ActionError::InvalidPhase("resolve the start-of-turn draw first"));
             };
             if deck == DeckChoice::Atlas && state.has_no_atlas(player) {
-                return Err("Magician has no atlas");
+                return Err(ActionError::RuleViolation("Magician has no atlas"));
             }
             crate::resolution::draw::cards::<TRACE>(state, player, deck, 1, trace);
             if state.phase != Phase::Over {
@@ -959,14 +977,14 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
 
     match action {
         Action::RaiseMinion { .. } => {
-            return Err("no cemetery choice pending");
+            return Err(ActionError::InvalidChoice("no cemetery choice pending"));
         }
-        Action::DrawChoice { .. } => return Err("already in main phase"),
+        Action::DrawChoice { .. } => return Err(ActionError::InvalidPhase("already in main phase")),
         Action::AvatarDrawSite => {
             let av_id = state.players[player as usize].avatar_unit_id;
             let idx = state.unit_index(av_id).ok_or("no avatar")?;
             if !site_play::can_draw_site(state, player, &state.units[idx]) {
-                return Err("avatar cannot use the standard site action");
+                return Err(ActionError::RuleViolation("avatar cannot use the standard site action"));
             }
             let avatar = state.units[idx];
             state.units[idx].tapped = true;
@@ -1038,15 +1056,15 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         Action::CastMagic { hand_idx, caster_id, .. }
         | Action::CastMagicWithX { hand_idx, caster_id, .. } => {
             let idx = usize::from(hand_idx);
-            let physical = *state.players[player as usize].hand.get(idx).ok_or("invalid hand idx")?;
+            let physical = *state.players[player as usize].hand.get(idx).ok_or(ActionError::InvalidChoice("invalid hand idx"))?;
             let card = crate::catalog::equipment_rules::hand_spell(state, player, physical);
             let request = crate::unit_magic::MagicRequest::from_action(caster_id, action);
             let cast = crate::unit_magic::PreparedMagic::new(state, player, card, request)?.paid_with(physical);
             cast.reserve_cemetery(state, player, registry)?;
             let played_card = state.players[player as usize].remove_hand_card(idx);
             cast.cast::<TRACE, R>(state, player, registry, trace);
-            crate::catalog::equipment_rules::record_magic_cast_for_merlins_staff(state, caster_id);
-            crate::catalog::equipment_rules::on_card_played_for_throne(state, player, played_card);
+            crate::catalog::equipment_rules::record_bearer_magic_cast(state, caster_id);
+            crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, played_card);
         }
         Action::CastSiteMagic { hand_idx, sq, region, target_sq } => {
             crate::casting::site_spellcaster::cast::<TRACE, R>(
@@ -1090,11 +1108,11 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         }
         Action::ActivateAbility { ability: Activation::UnitAt { .. } | Activation::WithUnit { .. } | Activation::LaunchAt { .. }
             | Activation::StorePower { .. } | Activation::SpendPower(_), .. } => {
-            return Err("ability requires an artifact");
+            return Err(ActionError::RuleViolation("ability requires an artifact"));
         }
         Action::ActivateAbility { source_id, ability: Activation::BanishFromCemetery { owner, index } } => {
             if state.effective_cemetery_owner(player) != owner {
-                return Err("choose a card in the cemetery you control");
+                return Err(ActionError::RuleViolation("choose a card in the cemetery you control"));
             }
             crate::catalog::special_actions::activate_ability::<TRACE, R>(state, player, source_id, index, registry, trace)?;
             if state.special_actions.prompt.is_none() {
@@ -1102,7 +1120,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         Action::ActivateAbility { ability: Activation::BanishAt { .. } | Activation::Discard { .. }, .. } => {
-            return Err("invalid registered payment");
+            return Err(ActionError::RuleViolation("invalid registered payment"));
         }
         Action::ActivateAbility { source_id, ability: Activation::TapForMana } => {
             crate::catalog::site_modifiers::tap_for_income(state, player, source_id)?;
@@ -1190,7 +1208,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             } else if let Some(ui) = state.unit_index(source_id) {
                 let u = state.units[ui];
                 if u.controller != player || u.is_disabled() || u.silenced {
-                    return Err("unit cannot activate");
+                    return Err(ActionError::RuleViolation("unit cannot activate"));
                 }
                 let ctx = EffectCtx {
                     source_card: u.card,
@@ -1203,7 +1221,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                 };
                 if crate::catalog::water_avatar::is_water_avatar(&u) {
                     if ability_idx != 0 || target_unit.is_some() {
-                        return Err("illegal flood ability");
+                        return Err(ActionError::RuleViolation("illegal flood ability"));
                     }
                     let sq = target_sq.ok_or("choose a site to flood")?;
                     crate::catalog::water_avatar::activate::<TRACE, R>(state, u, sq, false, registry, trace)?;
@@ -1216,7 +1234,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                         });
                     }
                     if !valid {
-                        return Err("illegal Persecutor ability");
+                        return Err(ActionError::RuleViolation("illegal Persecutor ability"));
                     }
                     state.persecutor_used = true;
                     state.units[ui].interact();
@@ -1246,7 +1264,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                     }
                     hook(state, &ctx);
                 } else {
-                    return Err("unit has no such ability");
+                    return Err(ActionError::RuleViolation("unit has no such ability"));
                 }
                 if crate::resolution::draw::pending(state).is_none() {
                     check_state_based_with::<TRACE, R>(state, registry, trace);
@@ -1255,7 +1273,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                 let a = state.artifacts[ai];
                 if matches!(a.card.collection_access(),Some(crate::generated_rule_permissions::CollectionAccessRule::RipToDraw {..})) {
                     if ability_idx != 0 || target_sq.is_some() || target_unit.is_some() {
-                        return Err("illegal artifact ability choice");
+                        return Err(ActionError::RuleViolation("illegal artifact ability choice"));
                     }
                     crate::collection::activate_rip::<TRACE>(state, player, ai, trace)?;
                     check_state_based_with::<TRACE, R>(state, registry, trace);
@@ -1267,10 +1285,10 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                     return Ok(());
                 }
                 if state.artifact_controller(&a) != Some(player) {
-                    return Err("artifact not controlled");
+                    return Err(ActionError::RuleViolation("artifact not controlled"));
                 }
                 if state.acid_rain_at(a.sq) {
-                    return Err("artifact is silenced");
+                    return Err(ActionError::RuleViolation("artifact is silenced"));
                 }
                 let ctx = EffectCtx {
                     source_card: a.card,
@@ -1294,7 +1312,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                 }
                 check_state_based_with::<TRACE, R>(state, registry, trace);
             } else {
-                return Err("unknown source");
+                return Err(ActionError::RuleViolation("unknown source"));
             }
         }
         Action::PickUp { unit_id, artifact_id } | Action::Drop { unit_id, artifact_id } => {
@@ -1305,14 +1323,14 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         }
         Action::PickUpArtifacts { unit_id, slots } | Action::DropArtifacts { unit_id, slots } => {
             if slots.count_ones() < 2 {
-                return Err("choose at least two artifacts");
+                return Err(ActionError::RuleViolation("choose at least two artifacts"));
             }
             change_cargo(state, player, unit_id, slots, 0, matches!(action, Action::PickUpArtifacts { .. }))?;
             check_state_based_with::<TRACE, R>(state, registry, trace);
         }
         Action::PickUpCargo { unit_id, artifacts, units } | Action::DropCargo { unit_id, artifacts, units } => {
             if units == 0 {
-                return Err("choose at least one passenger");
+                return Err(ActionError::RuleViolation("choose at least one passenger"));
             }
             let pulled = matches!(action, Action::PickUpCargo { .. })
                 && crate::catalog::special_actions::pick_up_enemies::<TRACE, R>(
@@ -1326,7 +1344,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         Action::MoveUnit { unit_id, dest } | Action::MoveAndAttack { attacker_id: unit_id, dest, .. } => {
             let mover = state.units[state.unit_index(unit_id).ok_or("no unit")?];
             if !can_move_or_attack(state, player, &mover) {
-                return Err("unit cannot move");
+                return Err(ActionError::RuleViolation("unit cannot move"));
             }
             let path = shortest_path(state, &mover, dest).ok_or("destination not reachable")?;
             let attack = match action {
@@ -1338,7 +1356,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         Action::MoveByPath { unit_id, path, attack } => {
             let mover = state.units[state.unit_index(unit_id).ok_or("no unit")?];
             if !can_move_or_attack(state, player, &mover) || !valid_path(state, &mover, path) {
-                return Err("illegal movement path");
+                return Err(ActionError::RuleViolation("illegal movement path"));
             }
             move_and_attack::<TRACE, R>(state, mover, path, attack, registry, trace)?;
         }
@@ -1356,13 +1374,13 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             if !can_move_or_attack(state, player, &attacker)
                 || !target_allowed(state, &attacker, here, target)
             {
-                return Err("illegal attack");
+                return Err(ActionError::InvalidTarget("illegal attack"));
             }
             state.units[index].tapped = true;
             begin_attack::<TRACE, R>(state, index, target, registry, trace);
         }
-        Action::Pursue { .. } => return Err("no pursuit pending"),
-        Action::PathShot { .. } => return Err("no movement shot pending"),
+        Action::Pursue { .. } => return Err(ActionError::InvalidChoice("no pursuit pending")),
+        Action::PathShot { .. } => return Err(ActionError::InvalidChoice("no movement shot pending")),
         Action::ShootRanged { unit_id, direction } => {
             crate::combat::projectile::shoot_ranged::<TRACE, R>(state, player, unit_id, direction, registry, trace)?;
         }
@@ -1380,7 +1398,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         Action::CastBuriedMagic { .. } | Action::DeclineBuriedMagic => unreachable!("handled cemetery choice"),
         Action::ChooseCemeteryCard { .. } | Action::CastCopiedMagic { .. } => unreachable!("handled cemetery and copy replies"),
         Action::EndTurn => crate::turn::end::start::<TRACE, R>(state, registry, trace),
-        _ => return Err("invalid action in main phase"),
+        _ => return Err(ActionError::InvalidPhase("invalid action in main phase")),
     }
 
     Ok(())
@@ -1465,7 +1483,7 @@ fn move_and_attack<const TRACE: bool, R: ScriptRegistry>(
         return Err("illegal attack");
     }
     let index = state.unit_index(mover.id).expect("validated mover");
-    state.site_triggers.dread_thicket_from_sq = if path.steps().count() == 1 {
+    state.site_triggers.one_step_origin = if path.steps().count() == 1 {
         Some((mover.id, mover.sq))
     } else {
         None
@@ -1577,17 +1595,37 @@ impl MoveAttack {
 fn strike_from_card(
     state: &mut GameState, strike: PreparedStrike, target: usize,
 ) -> u8 {
+    use crate::damage::redirect::{Hit, Redirect, has_replacements};
     if state.phase == Phase::Over {
         return 0;
     }
-    let damage = crate::damage::prevention::prepare_unit_contribution(
-        state, target, strike.source, strike.damage, strike.unit_source(),
-    ).reduced;
+    let mut hit = Hit::direct(strike.target_id, strike.damage);
+    if has_replacements(state) {
+        let source = crate::damage::scripted::Source::immediate(strike.source, Some(strike), None);
+        hit = Redirect::immediately(state, source, vec![hit])[0];
+    }
+    let target = if hit.redirected {
+        let Some(target) = state.unit_index(hit.recipient) else { return 0 };
+        target
+    } else {
+        target
+    };
+    let prepared = crate::damage::prevention::prepare_unit_contribution(
+        state, target, strike.source, hit, strike.unit_source(),
+    );
+    strike.plan_splash(state, prepared.incoming());
+    let damage = prepared.reduced;
     if damage <= 0 || crate::damage::prevention::prevents_strike(state, target) {
         return 0;
     }
     let dealer = state.unit_index(strike.source_id).map_or(state.active_player, |i| state.units[i].controller);
     let death_blows = crate::effects::apply_damage_by(state, target, damage, strike.lethal, dealer);
+    if hit.redirected {
+        strike.credit_recipient(state, hit.recipient);
+        if hit.draw_on_death {
+            state.kill_credit.record_redirect_death_draw(hit.recipient);
+        }
+    }
     strike.heal(state, damage);
     death_blows
 }
@@ -1607,6 +1645,14 @@ pub(crate) struct PreparedStrike {
     ranged: bool,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     healing_player: Option<PlayerId>,
+    /// How many effects on this strike heal each player.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "no_healing"))]
+    next_strike_healing: [u8; 2],
+}
+
+#[cfg(feature = "ecs-replay")]
+pub(crate) fn no_healing(healing: &[u8; 2]) -> bool {
+    *healing == [0; 2]
 }
 
 impl PreparedStrike {
@@ -1617,13 +1663,14 @@ impl PreparedStrike {
         let source = state.unit_index(source_id).expect("prepared strike source");
         let controller = state.units[source].controller;
         state.units[source].interact();
-        let stacks = std::mem::take(
-            &mut state.immediate_magic.strike_doublings[usize::from(controller)],
-        );
-        if stacks > 0 {
-            strike.damage = strike.damage.saturating_mul(1i16 << stacks.min(10));
-        }
+        strike.damage = strike.damage.saturating_mul(state.immediate_magic.take_strike_factor(controller));
+        strike.take_healing(state);
         Some(strike)
+    }
+
+    /// Spend the effects waiting for this unit's next strike, even if no damage gets through.
+    pub(crate) fn take_healing(&mut self, state: &mut GameState) {
+        self.next_strike_healing = state.immediate_magic.take_strike_healing(self.source_id);
     }
 
     pub(crate) fn prepare(state: &GameState, source_id: u16, target_id: u16) -> Option<Self> {
@@ -1647,6 +1694,7 @@ impl PreparedStrike {
             spends_lance: lance_bonus > 0,
             ranged: false,
             healing_player: crate::combat::strike_modifiers::healing_player(&unit),
+            next_strike_healing: [0; 2],
         })
     }
 
@@ -1672,19 +1720,11 @@ impl PreparedStrike {
     }
 
     pub(crate) fn heal(self, state: &mut GameState, amount: i16) {
-        if let Some(player) = self.healing_player.filter(|_| amount > 0) {
-            crate::effects::gain_avatar_life(state, player, amount);
+        if amount <= 0 {
+            return;
         }
-        let mut idx = 0;
-        while idx < state.immediate_magic.heal_on_strike.len() {
-            if state.immediate_magic.heal_on_strike[idx].0 == self.source_id {
-                let (_, player) = state.immediate_magic.heal_on_strike.remove(idx);
-                if amount > 0 {
-                    crate::effects::gain_avatar_life(state, player, amount);
-                }
-            } else {
-                idx += 1;
-            }
+        for player in crate::combat::strike_modifiers::healed_players(self.healing_player, self.next_strike_healing) {
+            crate::effects::gain_avatar_life(state, player, amount);
         }
     }
 
@@ -1698,6 +1738,21 @@ impl PreparedStrike {
         state.kill_credit.record(crate::ecs::credit::Cause::Damage, Some(self.source_id), Some(recipient));
     }
 
+    /// The same strike on another unit struck at the same moment.
+    pub(crate) fn striking(self, target_id: u16) -> Self {
+        Self { target_id, ..self }
+    }
+
+    /// Remember what this strike splashes. `amount` includes every modifier but no prevention.
+    pub(crate) fn plan_splash(self, state: &mut GameState, amount: i16) {
+        if amount <= 0 {
+            return;
+        }
+        for (weapon, enemy) in crate::catalog::artifacts_avatars::splashes(state, self.source_id, self.target_id) {
+            state.minion_conditions.splash_after_strike.push((self.source_id, self.target_id, weapon, enemy, amount));
+        }
+    }
+
     pub(crate) fn finish(self, state: &mut GameState, death_blows: u8) {
         if state.unit_index(self.target_id)
             .is_some_and(|index| state.units[index].damage > self.previous_damage)
@@ -1709,6 +1764,13 @@ impl PreparedStrike {
         }
         crate::combat::strike_modifiers::finish(state, self.source_id, self.target_id);
         crate::effects::finish_death_blows(state, death_blows);
+        let (mine, others) = std::mem::take(&mut state.minion_conditions.splash_after_strike).into_iter()
+            .partition::<Vec<_>, _>(|&(striker, struck, ..)| (striker, struck) == (self.source_id, self.target_id));
+        state.minion_conditions.splash_after_strike = others;
+        for (.., weapon, enemy, amount) in mine {
+            // The sword deals this damage, not a strike.
+            crate::effects::deal_damage_from(state, weapon, [(enemy, amount)]);
+        }
     }
 }
 
@@ -1738,8 +1800,30 @@ pub(crate) fn apply_strike(
     Some(strike)
 }
 
+/// Strike several units at the same moment, inside a callback that cannot wait
+/// for a choice. Protection that covers one event covers all of them.
+pub(crate) fn strike_each(state: &mut GameState, source_id: u16, targets: &[u16]) {
+    use crate::damage::{prevention::DamageBatch, redirect::{Hit, Redirect, has_replacements}, scripted::Source};
+    let strikes = strike_units_together(state, source_id, targets);
+    let Some(&first) = strikes.first() else { return };
+    let mut hits: Vec<Hit> = strikes.iter().map(|strike| Hit::direct(strike.target_id, strike.damage)).collect();
+    if has_replacements(state) {
+        hits = Redirect::immediately(state, Source::immediate(first.source, Some(first), None), hits);
+    }
+    let mut batch = DamageBatch::<{ crate::state::UNIT_CAPACITY }>::build_from(state, first.source, hits, Some(first), None);
+    // Use protection as soon as it is there, as a single strike does.
+    while let Some(mut waiting) = batch.advance_group(state, first.source, None, &strikes, |_, _, _| {}) {
+        let Some(choice) = waiting.choices().next() else { return };
+        let Some(effect) = choice.effects(state).next() else { return };
+        waiting.prevent(state, choice.unit_id, effect);
+        batch = waiting;
+    }
+}
+
 /// Resolve several strikes by one unit as a single event: each counts as its "next strike".
 pub(crate) fn strike_units_together(state: &mut GameState, source_id: u16, targets: &[u16]) -> Vec<PreparedStrike> {
+    let mut targets: smallvec::SmallVec<[u16; 8]> = targets.into();
+    targets.sort_unstable();
     let mut strikes: Vec<PreparedStrike> =
         targets.iter().filter_map(|&target| PreparedStrike::prepare(state, source_id, target)).collect();
     let Some(source) = state.unit_index(source_id).filter(|_| !strikes.is_empty()) else { return strikes };
@@ -1749,12 +1833,12 @@ pub(crate) fn strike_units_together(state: &mut GameState, source_id: u16, targe
     }
     let controller = state.units[source].controller;
     state.units[source].interact();
-    let stacks = std::mem::take(&mut state.immediate_magic.strike_doublings[usize::from(controller)]);
-    if stacks > 0 {
-        for strike in &mut strikes {
-            strike.damage = strike.damage.saturating_mul(1i16 << stacks.min(10));
-        }
+    let factor = state.immediate_magic.take_strike_factor(controller);
+    for strike in &mut strikes {
+        strike.damage = strike.damage.saturating_mul(factor);
     }
+    // The whole group is one event, and the first strike heals for all of its damage.
+    strikes[0].take_healing(state);
     // The bonus was sampled for every target, but only one strike breaks the Lance.
     for strike in strikes.iter_mut().skip(1) {
         strike.spends_lance = false;
@@ -1809,7 +1893,7 @@ fn begin_turn<const TRACE: bool, R: ScriptRegistry>(
     crate::catalog::minion_entry::on_turn_start(state, player);
     crate::catalog::identity_control::on_turn_start(state, player);
     crate::catalog::minion_drags::on_turn_start(state);
-    crate::catalog::equipment_rules::sync_tombstone_wardens(state, player);
+    crate::catalog::equipment_rules::sync_opponent_turn_artifacts(state, player);
     let untap_blocks = state.minion_untap_blocks();
     for index in 0..state.units.len() {
         let unit = &mut state.units[index];
@@ -2146,17 +2230,13 @@ pub(crate) fn settle_with_credit<const TRACE: bool, R: ScriptRegistry>(
     crate::resolution::death::settle::<TRACE, R>(state, registry, trace, credit);
     crate::catalog::genesis_zones::reap_angels(state);
     if state.phase != Phase::Over && state.winner.is_none()
-        && let Some(winner) = crate::catalog::equipment_rules::check_immortal_throne_winner(state)
+        && let Some(winner) = crate::catalog::equipment_rules::artifact_level_winner(state)
     {
         state.phase = Phase::Over;
         state.winner = Some(winner);
     }
     #[cfg(feature = "ecs-replay")]
     crate::ecs::snapshot::settlement("after_death_scan", state, trace.len());
-    if state.minion_conditions.proceed_to_end_phase && !state.has_pending_response() && state.phase == Phase::Main {
-        state.minion_conditions.proceed_to_end_phase = false;
-        crate::turn::end::start::<TRACE, R>(state, registry, trace);
-    }
 }
 
 pub(crate) fn fire_deathrite<const TRACE: bool, R: ScriptRegistry>(

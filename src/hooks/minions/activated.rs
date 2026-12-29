@@ -9,7 +9,7 @@ use crate::effects::{
     EffectCtx, burrow_minion, conjure_artifact, deal_damage_from_effect,
     move_unit_to, step_toward_sq, tap_unit_id, unit_ward_blocks, untap_unit,
 };
-use crate::engine::{Activation, draw_spellbook, strike_unit};
+use crate::engine::{Activation, draw_spellbook};
 use crate::ecs::geometry;
 use crate::grid::{
     CardinalDirection, GRID_H, GRID_W, Region, adjacent_area, adjacent_mask, bit, nearby_mask, sq_of, xy_of,
@@ -334,7 +334,7 @@ fn resolve_for(state: &mut GameState, ctx: &EffectCtx, input: Activation, effect
         UnitActivated::LureAdjacentEnemy { damage,heal } => special::lure_enemy(state,ctx,damage,heal),
         UnitActivated::FireSitesAreFireballsThisTurn => {
             if tap_source(state, ctx) {
-                state.activate_avatar_of_fire(ctx.controller);
+                state.enable_fire_site_spells(ctx.controller);
             }
         }
         UnitActivated::EncaseNearbyMinionInIce { mana_cost, .. } => {
@@ -422,12 +422,7 @@ fn resolve_for(state: &mut GameState, ctx: &EffectCtx, input: Activation, effect
                     .filter(|u| u.id != uid && u.sq == sq && u.region == ctx.region && !u.tapped)
                     .map(|u| u.id)
                     .collect();
-                for tid in untapped {
-                    if state.unit_index(uid).is_none() {
-                        break;
-                    }
-                    strike_unit(state, uid, tid);
-                }
+                crate::engine::strike_each(state, uid, &untapped);
             }
         }
         UnitActivated::PayManaDrawSpell { mana_cost, count } => {

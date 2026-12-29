@@ -5,7 +5,6 @@ use crate::effects::{
     draw_bottom_spellbook, kill_minion, lose_life_from_effect, mill_spellbook,
     summon_token, teleport_all_dragons,
 };
-use crate::engine::strike_unit;
 use crate::grid::{Loc, Region, adjacent_mask, bit, nearby_mask};
 use crate::state::GameState;
 
@@ -117,12 +116,7 @@ pub(crate) fn apply_rule(state: &mut GameState, ctx: &EffectCtx, rule: UnitGenes
                 })
                 .map(|u| u.id)
                 .collect();
-            for enemy_id in enemies {
-                if state.unit_index(source_id).is_none() {
-                    break;
-                }
-                strike_unit(state, source_id, enemy_id);
-            }
+            crate::engine::strike_each(state, source_id, &enemies);
         }
         UnitGenesis::KillOtherMinions => {
             let targets: Vec<u16> = state

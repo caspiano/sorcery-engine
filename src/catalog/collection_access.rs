@@ -192,6 +192,9 @@ fn flames_stopped<const TRACE: bool>(state: &mut GameState, flames: &[u16], trac
         let controller = state.artifact_controller(flame).unwrap_or(flame.controller);
         triggered.push((flame.id, controller, flame.card));
     }
+    // The non-active player's triggers resolve first.
+    let active = state.active_player;
+    triggered.sort_unstable_by_key(|&(id, controller, _)| (controller == active, id));
     for (flame_id, controller, card) in triggered {
         let Some(flame) = state.artifacts.iter().find(|a| a.id == flame_id).copied() else { continue };
         let Some(site) = state.sites[usize::from(flame.sq)] else { continue };

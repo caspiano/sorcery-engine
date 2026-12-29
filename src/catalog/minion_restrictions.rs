@@ -1,7 +1,7 @@
 //! Catalog implementations for Minions (M–Z).
 
 use crate::generated_rule_permissions::MinionRule;
-use crate::cards::{CardId, Keywords};
+use crate::cards::Keywords;
 use crate::ecs::geometry;
 use crate::effects::{deal_damage_from_effect, kill_unit_id, EffectCtx};
 use crate::grid::{
@@ -16,14 +16,6 @@ pub(crate) fn conditional_keywords(_state: &GameState, unit: &Unit, kw: &mut Key
     if unit.card.minion_passive() == Some(crate::sites::rules::MinionPassive::AirborneWhileWarded) && unit.ward {
         kw.0 |= Keywords::AIRBORNE;
     }
-}
-
-pub(crate) fn unit_silenced_by_minion(state: &GameState, target: &Unit) -> bool {
-    !target.is_avatar
-        && state.units.iter().any(|source| {
-            source.id != target.id
-                && matches!(source.active_minion_rule(), Some(MinionRule::SilenceOtherMinions { nearby }) if geometry::in_proximity(state, source, target, nearby))
-        })
 }
 
 pub(crate) fn minion_disables_unit(state: &GameState, target: &Unit) -> bool {
@@ -80,21 +72,6 @@ pub(crate) fn blocked_cast_sites(state: &GameState, player: PlayerId) -> u32 {
         }
     }
     mask
-}
-
-pub(crate) fn cast_site_override(
-    _state: &GameState,
-    _player: PlayerId,
-    card: CardId,
-    _own_sites: u32,
-    terrain: &TerrainMasks,
-) -> Option<u32> {
-    match card.minion_passive() {
-        Some(crate::sites::rules::MinionPassive::SummonToAnySite) => {
-            Some(terrain.land | terrain.water)
-        }
-        _ => None,
-    }
 }
 
 pub(crate) fn unit_wraps_vertical(state: &GameState, unit: &Unit) -> bool {

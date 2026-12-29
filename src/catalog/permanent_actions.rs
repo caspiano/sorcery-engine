@@ -481,7 +481,10 @@ fn is_false_idol(card: CardId) -> bool {
 /// minion's tapped state with the last look, so a minion that enters tapped (FAQ) is not a tap.
 pub(crate) fn after_action<const TRACE: bool>(state: &mut GameState, trace: &mut Vec<TraceHit>) {
     goblin_continues(state);
-    surfaced_treasures::<TRACE>(state, trace);
+    // Its draws must not cut in while another choice is waiting.
+    if !state.has_pending_response() {
+        surfaced_treasures::<TRACE>(state, trace);
+    }
     if !state
         .artifacts
         .iter()
@@ -919,15 +922,17 @@ pub(crate) fn surfaced_treasures<const TRACE: bool>(
     if state.phase == crate::state::Phase::Over || state.death_flow.is_some() {
         return;
     }
-    let surfaced: SmallVec<[u16; 4]> = state
+    let mut surfaced: SmallVec<[(bool, u16); 4]> = state
         .artifacts
         .iter()
         .filter(|a| {
             is_treasure_card(a.card) && a.carried_by.is_some() && a.region == Region::Surface
         })
-        .map(|a| a.id)
+        .map(|a| (state.artifact_controller(a) == Some(state.active_player), a.id))
         .collect();
-    for id in surfaced {
+    // The non-active player's triggers resolve first.
+    surfaced.sort_unstable();
+    for (_, id) in surfaced {
         let Some(slot) = state.artifacts.iter().position(|a| a.id == id) else {
             continue;
         };

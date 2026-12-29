@@ -1,4 +1,5 @@
 //! Select physical cemetery cards to banish, then cast one legal Magic copy.
+use crate::game::ActionError;
 use crate::engine::CemeteryCard;
 use smallvec::SmallVec;
 use crate::generated_rule_permissions::{AvatarCastMode,COPY_OFFERINGS};
@@ -146,10 +147,10 @@ fn choose_copy<const TRACE: bool, R: ScriptRegistry>(
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
-) -> Result<(), &'static str> {
+) -> Result<(), ActionError> {
     let pending = state.archimago.as_ref().expect("pending Archimago ability");
     if !pending.prompt.choices(player).contains(&action) {
-        return Err("illegal Archimago choice");
+        return Err(ActionError::InvalidChoice("illegal Archimago choice"));
     }
     match action {
         Action::ChooseCemeteryCard { card } => {
@@ -159,7 +160,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             let mut selection = pending.selection.clone();
             if let Some(CemeteryCard { owner, index }) = card {
                 if owner != state.effective_cemetery_owner(player) {
-                    return Err("cemetery control changed");
+                    return Err(ActionError::InvalidChoice("cemetery control changed"));
                 }
                 selection.push(index);
                 if selection.len() == COPY_OFFERINGS {
@@ -167,7 +168,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                         crate::abilities_layer::has_source(state, unit, definition)
                             && available_to(state, player, unit, definition)
                     }) {
-                        return Err("Archimago ability is no longer available");
+                        return Err(ActionError::InvalidChoice("Archimago ability is no longer available"));
                     }
                     let seat = &mut state.players[usize::from(owner)];
                     if selection.iter().any(|&index| {
@@ -176,7 +177,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                             .get(index)
                             .is_some_and(|card| card.def().card_type == CardType::Magic)
                     }) {
-                        return Err("one of the cemetery offerings is gone");
+                        return Err(ActionError::InvalidChoice("one of the cemetery offerings is gone"));
                     }
                     seat.banished
                         .try_reserve(COPY_OFFERINGS)
@@ -201,7 +202,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         } => {
             let card = pending.copies.expect("pending Magic copies")[usize::from(index)];
             let mut request = MagicRequest::from_cast_target(caster_id, target)
-                .ok_or("invalid copied Magic declaration")?;
+                .ok_or(ActionError::InvalidChoice("invalid copied Magic declaration"))?;
             request.origin = origin;
             if let Some(result) = crate::casting::costs::declare_copy::<TRACE, R>(
                 state, player, action, card, caster_id, registry, trace,

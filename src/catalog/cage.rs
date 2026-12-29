@@ -43,7 +43,9 @@ pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
         .units
         .iter()
         .filter(|unit| {
-            !unit.is_avatar
+            // An animated Cage is a minion too, but it cannot be locked in itself.
+            unit.id != cage.id
+                && !unit.is_avatar
                 && !unit.marked_for_death
                 && state.unit_power(unit) <= max_power
                 && !protected_from_forced_move(state, cage.controller, unit)
@@ -387,34 +389,35 @@ pub(crate) fn release(state: &mut GameState, cage: u16) {
     }
 }
 
+/// Whether this is a Cage in the realm at one of the unit's locations. An
+/// animated Cage is stored as a unit.
+pub(crate) fn shares_location(state: &GameState, cage: u16, unit: &crate::state::Unit) -> bool {
+    let locks = |card: crate::cards::CardId| {
+        matches!(card.entry_choice(), Some(crate::generated_rule_permissions::EntryChoice::CageMinions { .. }))
+    };
+    if let Some(index) = state.unit_index(cage) {
+        let cage = &state.units[index];
+        return locks(cage.card) && geometry::units_share_location(state, unit, cage);
+    }
+    state.artifacts.iter().any(|artifact| {
+        artifact.id == cage && locks(artifact.card)
+            && geometry::holds_artifact(state, unit, (artifact.sq, artifact.region))
+    })
+}
+
 pub(crate) fn release_separated(state: &mut GameState, moved_cage: Option<u16>) {
     for index in 0..state.units.len() {
         let unit = state.units[index];
         if let Some(cage) = unit.cage()
             && moved_cage.is_none_or(|id| cage == id)
-            && !state.artifacts.iter().any(|artifact| {
-                artifact.id == cage
-                    && crate::ecs::geometry::holds_artifact(
-                        state,
-                        &unit,
-                        (artifact.sq, artifact.region),
-                    )
-            })
+            && !shares_location(state, cage, &unit)
         {
-            state.units[index].cage_prison = None;
-            state.units[index].cage_disabled = false;
+            state.units[index].put_down();
         }
     }
 }
 
 pub(crate) fn refresh_disables(state: &mut GameState) {
-    if !state
-        .artifacts
-        .iter()
-        .any(|artifact| matches!(artifact.card.entry_choice(),Some(crate::generated_rule_permissions::EntryChoice::CageMinions{..})))
-    {
-        return;
-    }
     for index in 0..state.units.len() {
         let unit = state.units[index];
         if unit.cage_prison.is_some() {

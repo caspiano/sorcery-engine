@@ -14,7 +14,7 @@ use crate::cards::Keywords;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::ecs::relocate::plan_displacement;
 use crate::engine::{Action, check_state_based_with};
-use crate::grid::{Loc, NUM_SQUARES, Region, TerrainMasks};
+use crate::grid::{Loc, NUM_SQUARES, Region, TerrainMasks, bit};
 use crate::stackvec::StackVec;
 use crate::state::{Aura, GameState, Phase, Unit};
 
@@ -156,26 +156,48 @@ pub(crate) fn steps_from(state: &GameState, unit: &Unit, terrain: TerrainMasks) 
 }
 
 pub(crate) fn shortest_path(state: &GameState, unit: &Unit, dest: Loc) -> Option<MovePath> {
-    let start = at(unit);
-    if dest == start || usize::from(dest.sq) >= NUM_SQUARES {
+    if dest == at(unit) || usize::from(dest.sq) >= NUM_SQUARES {
         return None;
     }
-    let terrain = state.terrain_masks();
-    let range = usize::from(state.movement_range(unit));
-    let empty = MovePath::default();
+    let mut found = None;
+    explore(state, unit, state.terrain_masks(), |path, step| {
+        if step == dest { found = Some(path); }
+        found.is_none()
+    });
+    found
+}
 
-    if steps_from(state, unit, terrain).any(|step| step == dest) {
-        return empty.append(dest);
-    }
-    let mut queue = StackVec::<(Loc, MovePath, usize), { NUM_SQUARES * 4 }>::new();
+/// Every location the unit can move to, one legal step at a time.
+pub(crate) fn destinations(state: &GameState, unit: &Unit, terrain: TerrainMasks) -> [u32; 4] {
+    let mut masks = [0; 4];
+    explore(state, unit, terrain, |_, step| {
+        masks[step.region as usize] |= bit(step.sq);
+        true
+    });
+    masks[unit.region as usize] &= !bit(unit.sq);
+    masks
+}
+
+/// Visit locations in order of their distance, each with a shortest path to it.
+/// Offers and moves share this search, so a unit can always make a move it is offered.
+fn explore(state: &GameState, unit: &Unit, terrain: TerrainMasks, mut visit: impl FnMut(MovePath, Loc) -> bool) {
+    let start = at(unit);
+    let range = usize::from(state.movement_range(unit));
+    let free_steps = crate::catalog::artifacts_avatars::may_step_freely(state, unit);
+    // A free step can reach a location again with more movement left.
+    let mut queue = smallvec::SmallVec::<[(Loc, MovePath, usize); 24]>::new();
     let mut visited = [usize::MAX; NUM_SQUARES * 4];
-    queue.push((start, empty, 0));
+    queue.push((start, MovePath::default(), 0));
     visited[location_key(start)] = 0;
     let mut next = 0;
     while next < queue.len() {
         let (from, path, spent) = queue[next];
         next += 1;
         let unit_here = position(unit, from);
+        // Only a free step can follow once the movement is spent.
+        if spent >= range && !free_steps {
+            continue;
+        }
         for step in steps_from(state, &unit_here, terrain) {
             let cost = usize::from(!crate::catalog::artifacts_avatars::step_is_free(
                 state, &unit_here, from, step,
@@ -188,14 +210,13 @@ pub(crate) fn shortest_path(state: &GameState, unit: &Unit, dest: Loc) -> Option
             let Some(path) = path.append(step) else {
                 continue;
             };
-            if step == dest {
-                return Some(path);
+            if !visit(path, step) {
+                return;
             }
             visited[key] = next_spent;
             queue.push((step, path, next_spent));
         }
     }
-    None
 }
 
 pub(crate) fn valid_path(state: &GameState, unit: &Unit, path: MovePath) -> bool {
@@ -1022,7 +1043,7 @@ pub(crate) fn detach_riders_at_border(state: &mut GameState, mover: &Unit, to: L
     while let Some((carrier, destination)) = moving.pop() {
         for index in 0..state.units.len() {
             let rider = state.units[index];
-            if rider.carried_by != Some(carrier.id) {
+            if rider.bearer() != Some(carrier.id) {
                 continue;
             }
             let to = geometry::rider_destination(&rider, &carrier, destination, terrain);
@@ -1034,7 +1055,7 @@ pub(crate) fn detach_riders_at_border(state: &mut GameState, mover: &Unit, to: L
             if blocked {
                 let carrier = geometry::at_anchor(&carrier, destination);
                 if !geometry::units_share_location(state, &rider, &carrier) {
-                    state.units[index].carried_by = None;
+                    state.units[index].put_down();
                 }
             } else {
                 moving.push((rider, to));

@@ -24,6 +24,8 @@ pub mod cards;
 mod casting;
 /// Advanced native rule helpers. Ordinary play uses [game].
 pub mod catalog;
+#[cfg(feature = "catalogue")]
+mod catalogue;
 mod cemetery;
 mod collection;
 mod combat;

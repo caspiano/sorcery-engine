@@ -248,6 +248,60 @@ fn gift_of_the_raven_heals_on_strike_and_stacks_independently() {
 }
 
 #[test]
+fn gift_of_the_raven_heals_from_the_next_strike_in_a_fight() {
+    // Both sides strike once. Only the damage dealt by the chosen minion heals.
+    for (gifts, warded, life) in [(0, false, 5), (1, false, 8), (2, false, 11), (1, true, 5)] {
+        let mut state = realm("Gift of the Raven");
+        state.players[0].hand = vec![card_by_name("Gift of the Raven").unwrap(); gifts];
+        let avatar = state.unit_index(state.players[0].avatar_unit_id).unwrap();
+        state.units[avatar].life = 5;
+        let ally = spawn_minion(&mut state, "Foot Soldier", 0, 1, Region::Surface);
+        let enemies = [0, 1].map(|_| spawn_minion(&mut state, "Bosk Troll", 1, 1, Region::Surface));
+        for id in [ally, enemies[0], enemies[1]] {
+            let slot = state.unit_index(id).unwrap();
+            state.units[slot].entered_turn = 1;
+            state.units[slot].damage = -50; // survive the fight
+        }
+        let slot = state.unit_index(ally).unwrap();
+        state.units[slot].power_mod = 2;
+        let slot = state.unit_index(enemies[0]).unwrap();
+        state.units[slot].ward = warded;
+        for _ in 0..gifts {
+            cast(&mut state, None, Some(ally));
+        }
+        apply(&mut state, 0, Action::AttackUnit { attacker_id: ally, target_id: enemies[0] }).unwrap();
+        if state.has_pending_response() {
+            apply(&mut state, 1, Action::Defend { units: 0 }).unwrap();
+        }
+        assert!(!state.has_pending_response());
+        assert_eq!(state.avatar_of(0).unwrap().life, life, "{gifts} gifts, ward {warded}");
+        // A prevented strike still used the gifts, so a later strike heals nothing.
+        sorcery_engine::engine::strike_unit(&mut state, ally, enemies[1]);
+        assert_eq!(state.units[state.unit_index(enemies[1]).unwrap()].damage, 3 - 50);
+        assert_eq!(state.avatar_of(0).unwrap().life, life, "{gifts} gifts, ward {warded}");
+    }
+}
+
+#[test]
+fn gift_of_the_raven_heals_when_the_minion_strikes_back() {
+    let mut state = realm("Gift of the Raven");
+    let avatar = state.unit_index(state.players[0].avatar_unit_id).unwrap();
+    state.units[avatar].life = 5;
+    let ally = spawn_minion(&mut state, "Sedge Crabs", 0, 1, Region::Surface);
+    let enemy = spawn_minion(&mut state, "Ancient Dragon", 1, 1, Region::Surface);
+    let slot = state.unit_index(enemy).unwrap();
+    state.units[slot].entered_turn = 1;
+    cast(&mut state, None, Some(ally));
+    state.active_player = 1;
+    apply(&mut state, 1, Action::AttackUnit { attacker_id: enemy, target_id: ally }).unwrap();
+    if state.has_pending_response() {
+        apply(&mut state, 0, Action::Defend { units: 0 }).unwrap();
+    }
+    assert_eq!(state.avatar_of(0).unwrap().life, 8);
+    assert_eq!(state.avatar_of(1).unwrap().life, 20);
+}
+
+#[test]
 fn ground_slam_strikes_site_and_damages_nearby_units() {
     let mut state = realm("Ground Slam");
     state.sites[6] = Some(Site::played(card_by_name("Valley").unwrap(), 1, 6));

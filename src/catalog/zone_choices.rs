@@ -2,6 +2,7 @@
 //! effects, Scorched Earth, and the as-if-adjacent movement links.
 
 use super::selection::squares;
+use crate::game::ActionError;
 use crate::engine::HandChoice;
 use smallvec::SmallVec;
 
@@ -16,7 +17,9 @@ use crate::generated_cards::MORTAL_MINION_TYPE;
 use crate::grid::{TerrainMasks, Region, adjacent_mask, bit};
 use crate::state::{GameFormat, GameState, KnownDeckEnds, Phase, PlayerId, Unit};
 
-use crate::generated_rule_permissions::{ZoneAction, ZonePlan};
+use crate::generated_rule_permissions::{
+    AdjacentPull, PullSite, PullSubject, SelectionDecision, ZoneAction, ZoneContinuation, ZonePlan,
+};
 use crate::generated_rule_permissions::delayed::{SearchFilter, Sleeper};
 
 /// A movement link: units move between any two of its squares as if they were adjacent.
@@ -111,19 +114,19 @@ enum CemeteryEffect {
 }
 
 impl CemeteryEffect {
-    fn begin(self, state: &GameState, player: PlayerId) -> Step {
+    fn begin(self, state: &GameState, player: PlayerId, then: Option<ZoneContinuation>) -> Option<Step> {
         match state.cemetery_access(player) {
-            crate::cemetery::Access::Free => self.resume(true),
-            crate::cemetery::Access::Offer(cost) => Step::Access { effect: self, cost },
-            crate::cemetery::Access::Unavailable => self.resume(false),
+            crate::cemetery::Access::Free => self.resume(true, then),
+            crate::cemetery::Access::Offer(cost) => Some(Step::Access { effect: self, cost }),
+            crate::cemetery::Access::Unavailable => self.resume(false, then),
         }
     }
 
-    fn resume(self, cemetery: bool) -> Step {
+    fn resume(self, cemetery: bool, then: Option<ZoneContinuation>) -> Option<Step> {
         match self {
-            Self::Recycle if cemetery => Step::RecycleUnique,
-            Self::Recycle => Step::ChooseDraw,
-            Self::SearchOpponent => Step::NameSpell { cemetery },
+            Self::Recycle if cemetery => Some(Step::RecycleUnique),
+            Self::Recycle => then.map(Step::from),
+            Self::SearchOpponent => Some(Step::NameSpell { cemetery }),
         }
     }
 }
@@ -164,8 +167,13 @@ enum Step {
     PortalSecond { first: u8 },
     /// Marine Voyage (`water`) or Minecart Madness: choose a site in the body or span.
     Body { water: bool },
-    /// Choose the aboveground unit pulled into the target water site.
-    PullIntoWater { site: u8 },
+    /// Keep the historical replay shape. The subject comes from the immutable spell plan.
+    #[cfg_attr(feature = "ecs-replay", serde(rename = "PullIntoWater"))]
+    PullAdjacent {
+        site: u8,
+        #[cfg_attr(feature = "ecs-replay", serde(skip))]
+        subject: PullSubject,
+    },
     /// Shapeshift: choose the allied minion that tries to transform.
     ShapeUnit,
     /// Shapeshift: look at the top `n` spells and optionally pick a minion as the new form.
@@ -334,8 +342,8 @@ impl AccessPayload for Prompt {
                     offer(Action::ChooseSquare { sq: Some(sq) });
                 }
             }
-            Step::PullIntoWater { site } => {
-                for id in pullable(state, ctx.controller, site) {
+            Step::PullAdjacent { site, subject } => {
+                for id in pullable(state, ctx.controller, site, subject) {
                     offer(Action::ChooseGenesisTarget { id: Some(id), at: None });
                 }
             }
@@ -526,16 +534,16 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         }
 
         }
-        ZonePlan::ThenDraw(action) => match action {
-            ZoneAction::RecycleUniques => Some(CemeteryEffect::Recycle.begin(state, ctx.controller)),
-            ZoneAction::PullIntoWater => pull_into_water(state, ctx),
+        ZonePlan::Sequence { first, then } => match first {
+            ZoneAction::RecycleUniques => CemeteryEffect::Recycle.begin(state, ctx.controller, then),
+            ZoneAction::PullAdjacent(pull) => pull.begin(state, ctx, then),
         },
         ZonePlan::DestroyChosenAlliedSitesAndContents=>Some(Step::ScorchedSites),
         ZonePlan::RevealAndBanish {caster_chooses_if_evil}=>{
             state.players[usize::from(1-ctx.controller)].reveal_whole_hand();
             accusation(state,ctx,caster_chooses_if_evil)
         }
-        ZonePlan::BanishNamedSpellFromOpponentZones => Some(CemeteryEffect::SearchOpponent.begin(state, ctx.controller)),
+        ZonePlan::BanishNamedSpellFromOpponentZones => CemeteryEffect::SearchOpponent.begin(state, ctx.controller, None),
         ZonePlan::LinkTwoSites=>Some(Step::PortalFirst),
         ZonePlan::LinkContiguousSites {water}=>Some(Step::Body {water}),
         ZonePlan::BindUntilSpellcaster {on_entry:false}=>{bind_evil(state,ctx);None}
@@ -644,7 +652,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (Step::RecycleUnique, Action::ChooseCemeteryCard { card: None }) => {
             recycle_uniques(state, ctx);
-            Some(Step::ChooseDraw)
+            continuation(ctx).map(Step::from)
         }
         (Step::ChooseDraw, Action::DrawChoice { deck }) => {
             crate::resolution::draw::cards::<TRACE>(state, me, deck, 1, trace);
@@ -668,7 +676,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             if pay {
                 state.record_mana_spent(me, u16::from(cost));
             }
-            Some(effect.resume(pay))
+            effect.resume(pay, continuation(ctx))
         }
         (Step::NameSpell { cemetery }, Action::ChooseCard { card: Some(card) }) => {
             crate::search::banish_named(state, me, 1 - me, card, cemetery);
@@ -725,9 +733,9 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             None
         }
         (Step::Morph { .. }, Action::ChooseCard { card: None }) => None,
-        (Step::PullIntoWater { site }, Action::ChooseGenesisTarget { id: Some(id), .. }) => {
+        (Step::PullAdjacent { site, .. }, Action::ChooseGenesisTarget { id: Some(id), .. }) => {
             crate::effects::move_unit_to(state, id, site, Region::Surface);
-            Some(Step::ChooseDraw)
+            continuation(ctx).map(Step::from)
         }
         (Step::ShapeUnit, Action::ChooseGenesisTarget { id: Some(id), .. }) => {
             state.zone_choices.picks.push((id, 0));
@@ -919,39 +927,50 @@ fn scorch<const TRACE: bool>(state: &mut GameState, ctx: EffectCtx, trace: &mut 
 }
 
 // ---------------------------------------------------------------------------
-// Riptide, Shapeshift
+// Adjacent pulls and zone action continuations
 // ---------------------------------------------------------------------------
 
-/// Aboveground units next to the water site that can be pulled into it.
-fn pullable(state: &GameState, caster: PlayerId, site: u8) -> SmallVec<[u16; 8]> {
-    let near = adjacent_mask(site, state.edges_connected());
-    state
-        .units
-        .iter()
-        .filter(|unit| {
-            unit.region == Region::Surface
-                && unit.footprint.is_none()
-                && !unit.marked_for_death
-                && near & bit(unit.sq) != 0
-                && !crate::movement::protected_from_forced_move(state, caster, unit)
-        })
-        .map(|unit| unit.id)
-        .collect()
+impl From<ZoneContinuation> for Step {
+    fn from(then: ZoneContinuation) -> Self {
+        match then {
+            ZoneContinuation::Draw => Self::ChooseDraw,
+        }
+    }
 }
 
-/// Riptide: the chosen water site pulls a unit in, then the caster draws. A site that is no
-/// longer a water site fizzles the spell.
-fn pull_into_water(state: &GameState, ctx: EffectCtx) -> Option<Step> {
-    let site = ctx.target_sq?;
-    let water = state.terrain_masks().water & bit(site) != 0
-        && state.sites[usize::from(site)].is_some_and(|site| !site.is_rubble);
-    if !water {
-        return None;
+// Resuming a choice uses the same sequence as the cast, including for copied spells.
+fn continuation(ctx: EffectCtx) -> Option<ZoneContinuation> {
+    match ctx.source_card.zone_plan()? {
+        ZonePlan::Sequence { then, .. } => then,
+        _ => None,
     }
-    if pullable(state, ctx.controller, site).is_empty() {
-        Some(Step::ChooseDraw)
-    } else {
-        Some(Step::PullIntoWater { site })
+}
+
+fn pullable(state: &GameState, caster: PlayerId, site: u8, subject: PullSubject) -> impl Iterator<Item = u16> + '_ {
+    let near = adjacent_mask(site, state.edges_connected());
+    state.units.iter().filter(move |unit| {
+        unit.region == Region::Surface
+            && unit.footprint.is_none()
+            && !unit.marked_for_death
+            && near & bit(unit.sq) != 0
+            && (subject != PullSubject::SurfaceMinion || !unit.is_avatar)
+            && !crate::movement::protected_from_forced_move(state, caster, unit)
+    }).map(|unit| unit.id)
+}
+
+impl AdjacentPull {
+    fn begin(self, state: &GameState, ctx: EffectCtx, then: Option<ZoneContinuation>) -> Option<Step> {
+        let site = ctx.target_sq.filter(|&sq| usize::from(sq) < state.sites.len())?;
+        let terrain = state.terrain_masks();
+        let sites = if self.destination == PullSite::Land { terrain.land } else { terrain.water };
+        let valid_site = sites & bit(site) != 0
+            && state.sites[usize::from(site)].is_some_and(|s| !s.is_rubble);
+        let eligible = valid_site && pullable(state, ctx.controller, site, self.subject).next().is_some();
+        match SelectionDecision::classify(valid_site, eligible) {
+            SelectionDecision::Cancel => None,
+            SelectionDecision::Skip => then.map(Step::from),
+            SelectionDecision::Choose => Some(Step::PullAdjacent { site, subject: self.subject }),
+        }
     }
 }
 
@@ -1335,7 +1354,7 @@ pub(crate) fn visit_site_targets(
 pub(crate) fn activate_site<const TRACE: bool>(
     state: &mut GameState, player: PlayerId, site: crate::state::Site,
     target: SiteTarget, trace: &mut Vec<TraceHit>,
-) -> Result<bool, &'static str> {
+) -> Result<bool, ActionError> {
     let mut legal = false;
     visit_site_targets(state, player, &site, |choice| legal |= target == choice);
     if !legal { return Ok(false); }
@@ -1356,7 +1375,7 @@ pub(crate) fn activate_site<const TRACE: bool>(
         let mortal = state.units[state.unit_index(id).ok_or("no minion")?].card;
         let cost = pond_cost(state.players[usize::from(player)].hand[index], mortal);
         if !state.pay_mana(player, cost) {
-            return Err("not enough mana");
+            return Err(ActionError::InsufficientResources("not enough mana"));
         }
         state.players[usize::from(player)].remove_hand_card(index)
     };
@@ -1479,6 +1498,47 @@ mod tests {
     use crate::cards::card_by_name;
     use crate::engine::{DeckSpec, create_game};
     use crate::effects::NoopRegistry;
+
+    #[test]
+    fn adjacent_pull_uses_the_supplied_site_subject_and_continuation() {
+        let card = |name| card_by_name(name).unwrap();
+        let deck = || DeckSpec {
+            avatar: card("Sorcerer"), atlas: vec![], spellbook: vec![], collection: vec![],
+        };
+        let mut state = create_game([deck(), deck()], 1);
+        state.phase = Phase::Main;
+        for sq in 0..3 {
+            state.sites[sq] = Some(crate::state::Site::played(card("Valley"), 0, sq as u8));
+        }
+        let avatar = state.players[0].avatar_unit_id;
+        let index = state.unit_index(avatar).unwrap();
+        state.units[index].sq = 0;
+        let ctx = EffectCtx {
+            source_card: card("Zap!"), source_unit: Some(avatar), controller: 0, sq: 0,
+            region: Region::Surface, target_unit: None, target_sq: Some(1),
+        };
+        let draw = Some(ZoneContinuation::Draw);
+        let land = AdjacentPull { destination: PullSite::Land, subject: PullSubject::SurfaceMinion };
+        let water = AdjacentPull { destination: PullSite::Water, ..land };
+        for target_sq in [None, Some(u8::MAX)] {
+            assert_eq!(land.begin(&state, EffectCtx { target_sq, ..ctx }, draw), None);
+        }
+        assert_eq!(water.begin(&state, ctx, draw), None);
+        assert_eq!(land.begin(&state, ctx, draw), Some(Step::ChooseDraw));
+        assert_eq!(land.begin(&state, ctx, None), None);
+        let id = crate::effects::summon_token_at(&mut state, "Foot Soldier", 1, 2, Region::Surface).unwrap();
+        let step = land.begin(&state, ctx, None).unwrap();
+        let mut offers = vec![];
+        Prompt { ctx, step }.actions(&state, 0, |a| offers.push(a));
+        let action = Action::ChooseGenesisTarget { id: Some(id), at: None };
+        assert_eq!(offers, [action]);
+        assert!(open(&mut state, ctx, step));
+        respond::<false, _>(&mut state, PromptReply {
+            player: 0, action, registry: &NoopRegistry, trace: &mut vec![],
+        }).unwrap();
+        assert_eq!(state.units[state.unit_index(id).unwrap()].sq, 1);
+        assert!(state.zone_choices.prompt.is_none());
+    }
 
     #[test]
     fn wake_belongs_to_one_sleep_even_after_start_capture() {

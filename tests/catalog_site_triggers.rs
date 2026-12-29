@@ -576,6 +576,30 @@ fn shrike_orchard_checks_effective_beasts_and_target_protection() {
 }
 
 #[test]
+fn discard_blast_validates_before_payment_and_spends_only_the_source() {
+    let mut state = realm();
+    let [first, second] = [6, 8].map(|sq| {
+        summon_token_at(&mut state, "Ignis Rex", 0, sq, Region::Surface).unwrap()
+    });
+    state.players[0].hand = vec![card("Flame Strike"), card("Flame Strike"), card("Valley")];
+    let blast = |source_id, hand_idx, sq| Action::ActivateAbility {
+        source_id, ability: Activation::DiscardAt { hand_idx, sq },
+    };
+    for illegal in [blast(first, 2, 7), blast(first, 0, 19)] {
+        assert!(!state.actions(0).contains(&illegal));
+        assert!(state.apply(0, illegal).is_err());
+    }
+    assert_eq!(state.players[0].hand.len(), 3);
+    let action = blast(first, 0, 7);
+    assert!(state.actions(0).contains(&action));
+    state.apply(0, action).unwrap();
+    assert!(!state.actions(0).contains(&action));
+    assert!(state.apply(0, action).is_err());
+    assert_eq!(state.players[0].hand.len(), 2);
+    assert!(state.actions(0).contains(&blast(second, 0, 7)));
+}
+
+#[test]
 fn activated_and_triggered_sites_dock_rapids_heights_fae_shrike_soldout_troll() {
     let registry = StaticScriptRegistry::build();
 

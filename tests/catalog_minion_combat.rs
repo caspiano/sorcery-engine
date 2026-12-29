@@ -348,6 +348,25 @@ fn bull_demons_of_adum_moves_three_steps_and_strikes_untapped_units() {
 }
 
 #[test]
+fn bull_demons_of_adum_strike_everyone_at_a_location_together() {
+    let mut state = realm();
+    let demons = put(&mut state, "Bull Demons of Adum", 0, 5, Region::Surface);
+    let first = put(&mut state, "Foot Soldier", 1, 6, Region::Surface);
+    let second = put(&mut state, "Foot Soldier", 1, 6, Region::Surface);
+    let id = state.next_id;
+    state.next_id += 1;
+    state.artifacts.push(sorcery_engine::state::Artifact {
+        id, card: card("Makeshift Barricade"), owner: 1, controller: 1, sq: 6, region: Region::Surface,
+        carried_by: None, tapped: false, facing: 0,
+    });
+    let charge = Activation::Printed { slot: 0, target_sq: Some(8), target_unit: None };
+    act(&mut state, 0, Action::ActivateAbility { source_id: demons, ability: charge });
+    // The Barricade protects both before it breaks.
+    assert!(state.unit_index(first).is_some() && state.unit_index(second).is_some());
+    assert!(state.artifacts.is_empty());
+}
+
+#[test]
 fn albespine_pikemen_strikes_first_and_dust_devil_takes_no_damage_while_attacking() {
     let mut state = realm();
     let pikemen = put(&mut state, "Albespine Pikemen", 0, 3, Region::Surface);

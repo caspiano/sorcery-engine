@@ -307,9 +307,7 @@ fn strike_enemies_here(state: &mut GameState, source: u16) {
         })
         .map(|unit| unit.id)
         .collect();
-    for victim in victims {
-        strike(state, source, victim);
-    }
+    crate::engine::strike_each(state, source, &victims);
 }
 
 fn resolve_unit<const TRACE: bool>(

@@ -84,9 +84,16 @@ pub struct Site {
     pub flooded_at: Option<u32>,
     pub temporary_flood_at: Option<u32>,
     pub standing_wave_at: [Option<std::num::NonZeroU32>; 2],
-    pub floodplain_used: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
-    pub cloud_city_flew_turn: Option<u16>,
+    /// Usage follows the site through shifts, swaps and changes of control.
+    #[cfg_attr(feature = "ecs-replay", serde(rename = "floodplain_used"))]
+    pub activated_this_turn: bool,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    pub triggered_this_turn: bool,
+    /// The first qualifying entry is spent for this site's entire lifetime.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    pub first_entry_spent: bool,
+    #[cfg_attr(feature = "ecs-replay", serde(rename = "cloud_city_flew_turn", skip_serializing_if = "Option::is_none"))]
+    pub flight_turn: Option<u16>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     pub combat_turn: Option<u16>,
     pub tapped: bool,
@@ -144,8 +151,10 @@ impl Site {
             flooded_at: None,
             temporary_flood_at: None,
             standing_wave_at: [None; 2],
-            floodplain_used: false,
-            cloud_city_flew_turn: None,
+            activated_this_turn: false,
+            triggered_this_turn: false,
+            first_entry_spent: false,
+            flight_turn: None,
             combat_turn: None,
             tapped: false,
             silenced: false,
@@ -215,6 +224,11 @@ impl Unit {
 
     pub(crate) fn before_conditional_control(&self) -> PlayerId {
         self.control.at_power.unwrap_or(self.controller)
+    }
+
+    /// Pied Piper gave this unit to its current controller.
+    pub(crate) fn conditionally_controlled(&self) -> bool {
+        self.control.at_power.is_some()
     }
 
     pub(crate) fn reset_control(&mut self) {
@@ -346,7 +360,8 @@ pub struct Unit {
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "zero_i8"))]
     pub(crate) temp_movement: i8,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
-    pub(crate) temp_control: Option<(PlayerId, PlayerId)>,
+    /// New controller this turn, with the latest entity before the effect.
+    pub(crate) temp_control: Option<(PlayerId, u16)>,
 }
 
 #[cfg(feature = "ecs-replay")]
@@ -457,7 +472,9 @@ impl Unit {
         if let Some(rule) = self.card.site_transform() {
             return rule.tribe.0;
         }
-        if matches!(self.card.unit_trait(), Some(crate::generated_rule_permissions::UnitTrait::AllTypesAndElements { .. })) && !self.silenced && !self.is_disabled() {
+        if matches!(self.card.unit_trait(), Some(crate::generated_rule_permissions::UnitTrait::AllTypesAndElements { .. })) && !self.silenced && !self.independently_disabled() {
+            // Types come before the effects that disable a minion where it stands.
+            // Such an effect cannot undo itself by taking away the type it looked for.
             ALL_MINION_TYPES
         } else {
             MINION_TYPES[self.card.0 as usize]
@@ -522,6 +539,19 @@ impl Unit {
         self.cage_prison.map(std::num::NonZeroU16::get)
     }
 
+    /// Whatever carries this unit. An animated Cage of Sidrak is a unit, and
+    /// its prisoners go where it goes.
+    pub(crate) fn bearer(&self) -> Option<u16> {
+        self.carried_by.or(self.cage())
+    }
+
+    /// Stop being carried, whether by a unit or by a Cage.
+    pub(crate) fn put_down(&mut self) {
+        self.carried_by = None;
+        self.cage_prison = None;
+        self.cage_disabled = false;
+    }
+
     pub(crate) const PICKED_UP: u8 = 1;
     pub(crate) const DROPPED: u8 = 2;
     pub(crate) const INTERACTED: u8 = 4;
@@ -530,6 +560,7 @@ impl Unit {
     pub(crate) const FOUGHT: u8 = 32;
     /// A directional action has its own budget when a unit gains another ability.
     pub(crate) const AIMED: u8 = 64;
+    pub(crate) const DISCARD_BLAST: u8 = 128;
 
 
     pub(crate) fn interact(&mut self) {
@@ -1659,10 +1690,14 @@ impl GameState {
     }
 
     pub(crate) fn relocate_unit(&mut self, index: usize, sq: u8, region: Region, own_step: bool) {
-        use crate::ecs::relocate::{Relocation, plan_unit_relocation};
-        use crate::ecs::world::Location;
+        let to = crate::ecs::world::Location::try_from(Loc { sq, region })
+            .expect("checked relocation destination");
+        self.relocate_unit_at(index, to, own_step);
+    }
 
-        let to = Location::try_from(Loc { sq, region }).expect("checked relocation destination");
+    // Internal rules have already selected the moving row and checked its placement.
+    pub(crate) fn relocate_unit_at(&mut self, index: usize, to: crate::ecs::world::Location, own_step: bool) {
+        use crate::ecs::relocate::{Relocation, plan_unit_relocation};
         let kind = if own_step { Relocation::OwnStep } else { Relocation::Forced };
         plan_unit_relocation(self, index, to, kind)
             .expect("relocation must preserve world invariants")
@@ -1976,7 +2011,7 @@ impl GameState {
     }
 
     pub(crate) fn artifact_is_token(&self, artifact: &Artifact) -> bool {
-        artifact.card.def().is_token || self.artifact_copies.contains(&artifact.id)
+        self.artifact_physical_card(artifact).def().is_token || self.artifact_copies.contains(&artifact.id)
     }
 
     pub(crate) fn unit_is_token(&self, unit: &Unit) -> bool {
@@ -2255,12 +2290,18 @@ impl GameState {
         empty & bit(home)
     }
 
+    /// Compatibility entry point for callers of the original avatar ability.
     pub fn activate_avatar_of_fire(&mut self, player: PlayerId) {
-        self.equipment_rules.avatar_of_fire_turn[usize::from(player)] = self.turn;
+        self.enable_fire_site_spells(player);
+    }
+
+    /// Allow fire sites in hand to supply their alternate spell this turn.
+    pub fn enable_fire_site_spells(&mut self, player: PlayerId) {
+        self.equipment_rules.fire_site_spell_turn[usize::from(player)] = self.turn;
     }
 
     pub fn encase_in_ice(&mut self, unit_id: u16, caster: PlayerId) {
-        self.equipment_rules.frost_mage_encased.push((unit_id, caster));
+        self.equipment_rules.encased_units.push((unit_id, caster));
     }
 }
 

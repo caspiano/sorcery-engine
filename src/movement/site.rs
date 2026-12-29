@@ -45,7 +45,7 @@ fn flight_destinations(state: &GameState, player: PlayerId, site: &Site) -> u32 
         || state.thresholds_of(player).air < air
         || site.controller != player
         || site.is_rubble
-        || (once_per_turn && site.cloud_city_flew_turn == Some(state.turn))
+        || (once_per_turn && site.flight_turn == Some(state.turn))
         || state.site_is_silenced(site.sq)
         || state.acid_rain_at(site.sq)
         || crate::courts::site_is_disabled(state, site)
@@ -98,7 +98,7 @@ pub(crate) fn fly_site<const TRACE: bool, R: ScriptRegistry>(
         return Err("illegal flight destination");
     }
     let reactions = crate::sites::rules::vindictive_reactions(state, player, bit(source_sq));
-    site.cloud_city_flew_turn = Some(state.turn);
+    site.flight_turn = Some(state.turn);
     site.sq = dest_sq;
     state.sites[usize::from(source_sq)] = None;
     state.sites[usize::from(dest_sq)] = Some(site);
@@ -214,13 +214,9 @@ pub(crate) fn shift_occupants(
     filled: Option<u8>,
     vacated: Option<u8>,
 ) {
-    // Each activation belongs to the moving site, even when its old square
-    // immediately receives another site during an exchange.
     let shifted = |mask| crate::ecs::geometry::squares(mask).fold(0, |out, sq| {
         out | bit(destinations[usize::from(sq)].unwrap_or(sq))
     });
-    state.site_modifiers.site_ability_used_turn = shifted(state.site_modifiers.site_ability_used_turn);
-    state.site_triggers.site_ability_used_turn = shifted(state.site_triggers.site_ability_used_turn);
     let oversized = state
         .units
         .iter()

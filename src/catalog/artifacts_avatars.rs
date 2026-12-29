@@ -128,7 +128,8 @@ pub(crate) fn artifact_summon_bans(state: &GameState, card: CardId, region: Regi
 
 pub(crate) fn filter_reachability(state: &GameState, unit: &Unit, keywords: Keywords, masks: &mut [u32; 4]) {
     if state.artifacts.is_empty() { return; }
-    let controller = unit.before_conditional_control();
+    // This limits a move made now, so it uses the player who controls the unit now.
+    let controller = unit.controller;
 
     // Bailey: Enemies can't move to here on the ground.
     if unit.region == Region::Surface && !keywords.has(Keywords::AIRBORNE) {
@@ -164,6 +165,14 @@ pub(crate) fn undead_in_arcade_row(state: &GameState, unit: &Unit) -> bool {
     }) && state.belongs_to(unit, UNDEAD_MINION_TYPE)
 }
 
+/// Whether some step of this unit could be free.
+pub(crate) fn may_step_freely(state: &GameState, unit: &Unit) -> bool {
+    state.artifacts.iter().any(|a| {
+        a.card.permanent_static_rule() == Some(PermanentStaticRule::UndeadRowPrivileges)
+            && !state.artifact_silenced_by_acid_rain(a)
+    }) && state.belongs_to(unit, UNDEAD_MINION_TYPE)
+}
+
 pub(crate) fn step_is_free(state: &GameState, unit: &Unit, from: Loc, to: Loc) -> bool {
     let row = from.sq / GRID_W as u8;
     row == to.sq / GRID_W as u8
@@ -194,42 +203,31 @@ pub(crate) fn templar_discount(state: &GameState, player: PlayerId, card: &CardD
     })
 }
 
-pub(crate) fn panpipes_minimum_damage(state: &GameState, unit: &Unit) -> Option<i16> {
+/// Panpipes near the unit that causes the damage, strikes included.
+pub(crate) fn damage_minimums<'a>(state: &'a GameState, dealer: &'a Unit) -> impl Iterator<Item = (&'a Artifact, i16)> {
     let wrap = state.edges_connected();
-    state
-        .artifacts
-        .iter()
-        .filter(|pipes| !state.artifact_silenced_by_acid_rain(pipes))
-        .filter_map(|pipes| match pipes.card.permanent_static_rule() {
-            Some(PermanentStaticRule::RaiseNearbyDamageTo { minimum })
-                if geometry::overlaps_area(
-                    state,
-                    unit,
-                    Loc {
-                        sq: pipes.sq,
-                        region: pipes.region,
-                    },
-                    nearby_mask(pipes.sq, wrap),
-                ) =>
-            {
-                Some(minimum)
-            }
-            _ => None,
-        })
-        .max()
+    state.artifacts.iter().filter_map(move |pipes| {
+        let Some(PermanentStaticRule::RaiseNearbyDamageTo { minimum }) = pipes.card.permanent_static_rule() else {
+            return None;
+        };
+        let at = Loc { sq: pipes.sq, region: pipes.region };
+        (!state.artifact_silenced_by_acid_rain(pipes)
+            && geometry::overlaps_area(state, dealer, at, nearby_mask(pipes.sq, wrap)))
+        .then_some((pipes, minimum))
+    })
 }
 
-pub(crate) fn panpipes_active_near(state: &GameState, unit: &Unit) -> bool {
-    panpipes_minimum_damage(state, unit).is_some()
+fn doubles_strikes(card: CardId) -> bool {
+    card.artifact_ability() == Some(crate::sites::rules::ArtifactAbility::DoubleUnitStrikeDamage)
 }
 
-pub(crate) fn grim_guisarme_count(state: &GameState, unit: &Unit) -> u32 {
-    state
-        .active_bearer_artifacts(unit)
-        .filter(|a| {
-            a.card.artifact_ability() == Some(crate::sites::rules::ArtifactAbility::DoubleUnitStrikeDamage)
-        })
-        .count() as u32
+pub(crate) fn strike_doublers<'a>(state: &'a GameState, bearer: &Unit) -> impl Iterator<Item = &'a Artifact> {
+    state.active_bearer_artifacts(bearer).filter(|artifact| doubles_strikes(artifact.card))
+}
+
+pub(crate) fn modifies_damage(card: CardId) -> bool {
+    doubles_strikes(card)
+        || matches!(card.permanent_static_rule(), Some(PermanentStaticRule::RaiseNearbyDamageTo { .. }))
 }
 
 pub(crate) fn splash_sources(state: &GameState, unit: &Unit) -> smallvec::SmallVec<[CardId; 2]> {
@@ -237,6 +235,26 @@ pub(crate) fn splash_sources(state: &GameState, unit: &Unit) -> smallvec::SmallV
         .filter(|a| a.card.artifact_ability() == Some(crate::sites::rules::ArtifactAbility::SplashPowerWeapon))
         .map(|a| a.card)
         .collect()
+}
+
+/// Units that a strike on `struck` also splashes, with the weapon that does it.
+/// The strike's own target must be an enemy (FAQ, Flaming Sword).
+pub(crate) fn splashes(state: &GameState, striker: u16, struck: u16) -> smallvec::SmallVec<[(CardId, u16); 4]> {
+    let unit = |id| state.unit_index(id).map(|slot| &state.units[slot]);
+    let (Some(striker), Some(struck)) = (unit(striker), unit(struck)) else { return smallvec::SmallVec::new() };
+    if striker.controller == struck.controller {
+        return smallvec::SmallVec::new();
+    }
+    let weapons = splash_sources(state, striker);
+    let mut enemies: smallvec::SmallVec<[u16; 4]> = state.units.iter()
+        .filter(|other| {
+            !weapons.is_empty() && other.id != struck.id && other.controller != striker.controller
+                && crate::ecs::geometry::units_share_location(state, other, struck)
+        })
+        .map(|other| other.id)
+        .collect();
+    enemies.sort_unstable();
+    enemies.into_iter().flat_map(|enemy| weapons.iter().map(move |&weapon| (weapon, enemy)).collect::<smallvec::SmallVec<[_; 2]>>()).collect()
 }
 
 pub(crate) fn attack_draw(state:&GameState,unit:&Unit)->Option<(CardId,usize,bool)>{
@@ -251,20 +269,6 @@ pub(crate) fn untap_on_kill(state:&GameState,unit:&Unit,enemy:bool)->bool{
 }
 pub(crate) fn tracks_attack_kill(state: &GameState, unit: &Unit) -> bool {
     attack_draw(state,unit).is_some() || untap_on_kill(state,unit,true)
-}
-
-pub(crate) fn adjust_strike_damage(state: &GameState, source: &Unit, target: &Unit, mut amount: i16) -> i16 {
-    if let Some(min) = panpipes_minimum_damage(state, source)
-        && amount < min
-    {
-        amount = min;
-    }
-    let guisarmes = grim_guisarme_count(state, source).saturating_add(grim_guisarme_count(state, target));
-    if guisarmes > 0 && amount > 0 {
-        let factor = 1i16.checked_shl(guisarmes).unwrap_or(i16::MAX);
-        amount = amount.saturating_mul(factor);
-    }
-    amount
 }
 
 pub(crate) fn mix_grants_spellcaster(state: &GameState, unit: &Unit) -> bool {

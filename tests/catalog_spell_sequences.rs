@@ -1301,6 +1301,49 @@ fn scatter_cannot_push_an_oversized_voidwalker_if_a_single_portion_would_change_
 }
 
 #[test]
+fn scatter_matches_frozen_selection_in_all_six_orders() {
+    use sorcery_engine::grid::Border;
+
+    let rows = include_str!("../verification/frozen-selection.txt");
+    let orders = ["012", "021", "102", "120", "201", "210"];
+    assert_eq!(rows.lines().count(), orders.len());
+    for (line, order) in rows.lines().zip(orders) {
+        let mut fields = line.split_whitespace();
+        assert_eq!(fields.next(), Some(order));
+        let mut state = realm();
+        state.players[0].hand.push(card("Wall of Ice"));
+        let border = Border { square: 7, direction: CardinalDirection::East };
+        act(&mut state, 0, Action::CastBorderAura { hand_idx: 0, border });
+        let army = put(&mut state, "Army of the Dead", 0, 7, Region::Surface);
+        let soldier = put(&mut state, "Foot Soldier", 0, 7, Region::Surface);
+        let frozen = [army, soldier, state.auras[0].id];
+        state.players[0].hand.push(card("Scatter"));
+        let cast = cast_action(&state, Some(7), None);
+        act(&mut state, 0, cast);
+
+        for digit in order.bytes() {
+            // Compare complete offer multisets, independent of menu order.
+            let mut pairs = Vec::new();
+            for action in actions(&state, 0) {
+                let Action::ChooseGenesisTarget { id: Some(id), at: Some(at) } = action else {
+                    panic!("unexpected Scatter choice {action:?}");
+                };
+                assert_eq!(at.region, Region::Surface);
+                let index = frozen.iter().position(|&item| item == id).expect("newcomer offered");
+                pairs.push((index, at.sq));
+            }
+            pairs.sort_unstable();
+            let offered = pairs.iter().map(|(i, sq)| format!("{i}:{sq}")).collect::<Vec<_>>().join(",");
+            assert_eq!(offered, fields.next().unwrap(), "push order {order}");
+            let i = usize::from(digit - b'0');
+            act(&mut state, 0, push(frozen[i], [6, 2, 12][i]));
+        }
+        assert!(fields.next().is_none() && !pending(&state));
+        assert!(state.units.iter().any(|u| u.card == card("Skeleton") && u.sq == 7));
+    }
+}
+
+#[test]
 fn scatter_recomputes_the_remaining_steps_after_the_border_moves() {
     use sorcery_engine::grid::Border;
     let mut state = realm();
@@ -1320,6 +1363,40 @@ fn scatter_recomputes_the_remaining_steps_after_the_border_moves() {
     assert!(actions(&state, 0).contains(&push(soldier, 8)));
     act(&mut state, 0, push(soldier, 8));
     assert_eq!(sq_of(&state, soldier), 8);
+    assert!(!pending(&state));
+}
+
+#[test]
+fn scatter_excludes_a_skeleton_created_by_an_earlier_push_until_the_next_cast() {
+    let mut state = realm();
+    let army = put(&mut state, "Army of the Dead", 0, 7, Region::Surface);
+    let soldier = put(&mut state, "Foot Soldier", 0, 7, Region::Surface);
+    state.players[0].hand.extend([card("Scatter"); 2]);
+    let cast = cast_action(&state, Some(7), None);
+    assert!(actions(&state, 0).contains(&cast));
+    act(&mut state, 0, cast);
+    assert!(actions(&state, 0).contains(&push(army, 8)));
+    act(&mut state, 0, push(army, 8));
+
+    let skeleton = state.units.iter()
+        .find(|u| u.card == card("Skeleton") && u.sq == 7 && u.region == Region::Surface)
+        .expect("the Army leaves a Skeleton at the target location")
+        .id;
+    let offered = actions(&state, 0);
+    assert!(offered.contains(&push(soldier, 6)));
+    assert!(!offered.contains(&push(skeleton, 6)));
+    assert!(apply(&mut state, 0, push(skeleton, 6)).is_err());
+    assert_eq!(actions(&state, 0), offered);
+    act(&mut state, 0, push(soldier, 6));
+    assert!(!pending(&state));
+    assert_eq!(sq_of(&state, skeleton), 7);
+
+    // The newcomer is a legal participant when the next cast takes its own snapshot.
+    assert!(actions(&state, 0).contains(&cast));
+    act(&mut state, 0, cast);
+    assert!(actions(&state, 0).contains(&push(skeleton, 6)));
+    act(&mut state, 0, push(skeleton, 6));
+    assert_eq!(sq_of(&state, skeleton), 6);
     assert!(!pending(&state));
 }
 

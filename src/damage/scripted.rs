@@ -194,6 +194,23 @@ pub(crate) struct Source {
     unit_source: Option<crate::damage::prevention::UnitSource>,
 }
 
+impl Source {
+    /// Damage dealt inside a callback that cannot wait for a choice.
+    pub(crate) fn immediate(
+        card: CardId, strike: Option<PreparedStrike>, unit_source: Option<crate::damage::prevention::UnitSource>,
+    ) -> Self {
+        Self { card, strike, lethal: false, credit: None, unit_source }
+    }
+
+    pub(crate) fn strike(&self) -> Option<&PreparedStrike> {
+        self.strike.as_ref()
+    }
+
+    pub(crate) fn unit_source(&self) -> Option<crate::damage::prevention::UnitSource> {
+        self.unit_source
+    }
+}
+
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct ScriptedDamage {
@@ -334,14 +351,16 @@ pub(crate) fn start_strikes<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    let strikes: smallvec::SmallVec<[PreparedStrike; 4]> = targets
+    let mut strikes: smallvec::SmallVec<[PreparedStrike; 4]> = targets
         .iter()
         .filter_map(|&target| PreparedStrike::prepare(state, striker, target))
         .collect();
-    let Some(&first) = strikes.first() else {
+    let Some(first) = strikes.first_mut() else {
         crate::turn::aura::remove(state, aura);
         return;
     };
+    first.take_healing(state);
+    let first = *first;
     let source = Source {
         card: first.source(),
         strike: Some(first),
@@ -368,6 +387,9 @@ fn start<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
+    // Players are asked about the units hit together in the order they entered.
+    let mut hits: smallvec::SmallVec<[(u16, i16); 8]> = hits.into_iter().collect();
+    hits.sort_by_key(|&(id, _)| id);
     if damage_redirect::has_replacements(state) {
         Redirect::start::<TRACE, R>(
             state,
