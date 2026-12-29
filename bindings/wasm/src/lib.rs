@@ -253,22 +253,45 @@ impl WasmSession {
         serde_json::to_string(&choices).map_err(|e| JsValue::from_str(&e.to_string()))
     }
 
+    /// Independent position for analysis. Issue fresh decisions on this session.
+    #[wasm_bindgen(js_name = forkForStudy)]
+    pub fn fork_for_study(&self) -> WasmSession {
+        WasmSession { inner: self.inner.fork_for_study(), decisions: [None, None] }
+    }
+
+    /// Trusted host only. Returns the accepted action and public effects as JSON.
+    #[wasm_bindgen(js_name = submitWithReceiptJson)]
+    pub fn submit_with_receipt_json(&mut self, seat: u8, choice_json: &str) -> Result<String, JsValue> {
+        let (player, choice) = self.parse_choice(seat, choice_json)?;
+        let receipt = self.inner
+            .submit_with_receipt(player, self.decisions[usize::from(seat)].as_ref().unwrap(), choice)
+            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        self.decisions = [None, None];
+        serde_json::to_string(&receipt).map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
     /// Submit a JSON `Choice` against the cached decision for `seat`.
     #[wasm_bindgen(js_name = submitJson)]
     pub fn submit_json(&mut self, seat: u8, choice_json: &str) -> Result<(), JsValue> {
-        let player = Player::try_from(seat).map_err(|e| JsValue::from_str(&e.to_string()))?;
-        let choice: Choice = serde_json::from_str(choice_json)
-            .map_err(|e| JsValue::from_str(&format!("invalid Choice JSON: {e}")))?;
-        let decision = self
-            .decisions
-            .get(usize::from(seat))
-            .and_then(|d| d.as_ref())
-            .ok_or_else(|| JsValue::from_str("no cached decision for seat; call decisionJson first"))?;
+        let (player, choice) = self.parse_choice(seat, choice_json)?;
+        let decision = self.decisions[usize::from(seat)].as_ref().unwrap();
         self.inner
             .submit(player, decision, choice)
             .map_err(|e| JsValue::from_str(&e.to_string()))?;
         self.decisions = [None, None];
         Ok(())
+    }
+
+    fn parse_choice(&self, seat: u8, choice_json: &str) -> Result<(Player, Choice), JsValue> {
+        let player = Player::try_from(seat).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let choice: Choice = serde_json::from_str(choice_json)
+            .map_err(|e| JsValue::from_str(&format!("invalid Choice JSON: {e}")))?;
+        self
+            .decisions
+            .get(usize::from(seat))
+            .and_then(|d| d.as_ref())
+            .ok_or_else(|| JsValue::from_str("no cached decision for seat; call decisionJson first"))?;
+        Ok((player, choice))
     }
 
     /// Return viewer-redacted events after `since_revision` as JSON.

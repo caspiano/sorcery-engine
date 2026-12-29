@@ -296,7 +296,11 @@
   </div>
 
   <script type="module">
-    import init, { WasmSession, cardByName } from "./pkg/sorcery_engine_wasm.js";
+    // Local builds overwrite both files. Fetch the glue and binary together
+    // so a previous string-based constructor cannot call the typed ABI.
+    const build = Date.now();
+    const { default: init, WasmSession, cardByName } =
+      await import(`./pkg/sorcery_engine_wasm.js?build=${build}`);
 
     const CARD_ART = {
       "Magician": "https://d27a44hjr9gen3.cloudfront.net/cards/006-magician-b-s.png",
@@ -310,7 +314,7 @@
       "Hunter's Lodge": "https://d27a44hjr9gen3.cloudfront.net/cards/004-hunters_lodge-b-s.png",
     };
 
-    await init();
+    await init({ module_or_path: new URL(`./pkg/sorcery_engine_wasm_bg.wasm?build=${build}`, import.meta.url) });
 
     const idToName = new Map();
     for (const name of Object.keys(CARD_ART)) {
@@ -343,13 +347,14 @@
           ...Array(36).fill(wolves),
         ];
         const deck = { avatar: magician, spellbook, atlas: [], collection: [] };
-        session = new WasmSession({
+        const next = new WasmSession({
           decks: [deck, deck],
-          references: [null, null],
           seed: Math.floor(Math.random() * 10000),
           first_player: 0,
           format: "Constructed",
         });
+        session?.free();
+        session = next;
         lastRev = 0;
         eventLog.length = 0;
         render();
@@ -360,6 +365,7 @@
     }
 
     function stepOnce() {
+      if (!session) return stopAuto();
       const pending = Array.from(session.pendingPlayers());
       if (!pending.length) {
         stopAuto();

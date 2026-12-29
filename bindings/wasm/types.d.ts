@@ -59,7 +59,7 @@ export type EntityChange =
 
 export type ValueTarget = { player: Player } | { entity: EntityRef };
 export type ValueKind = "life" | "mana" | "damage" | { threshold: Element };
-export type EndReason = "victory" | "deck_out" | "rules_draw";
+export type EndReason = "victory" | "deck_out" | "rules_draw" | "concede";
 
 export type Event =
   | { revision: number; type: "phase"; turn: number; active: Player; phase: unknown }
@@ -82,3 +82,13 @@ export type Event =
       value: number;
     }
   | { revision: number; type: "outcome"; winner: Player | null; reason: EndReason };
+
+/** Trusted host data. Only events are redacted for public spectators. */
+export interface Receipt {
+  revision: number;
+  viewer: Player;
+  seat: Player;
+  choice: Choice;
+  action: { variant: string; fields?: Record<string, unknown> } | null;
+  events: Event[];
+}

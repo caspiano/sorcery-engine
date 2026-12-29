@@ -40,18 +40,48 @@ wasm-pack build --target bundler --release -- --no-default-features --features d
 ## Example in TypeScript
 
 ```ts
-import { WasmSession, validateDeckJson } from "./pkg/sorcery_engine_wasm";
-import type { Event } from "./types";
+import { WasmSession, type JsGameConfig } from "./pkg/sorcery_engine_wasm";
+import type { Event, Receipt } from "./types";
 
-const errors: string[] = JSON.parse(
-  validateDeckJson("Constructed", JSON.stringify([
-    { zone: "Avatar", name: "Magician", quantity: 1 },
-    { zone: "Spellbook", name: "Grey Wolves", quantity: 60 },
-  ]))
-);
-
-const session = new WasmSession(configJson);
-const decisionJson = session.decisionJson(0);
-session.submitJson(0, JSON.stringify({ Visible: 0 }));
-const events: Event[] = JSON.parse(session.eventsSinceJson(255, 0));
+function start(config: JsGameConfig) {
+  const session = new WasmSession(config);
+  const seat = session.pendingPlayers()[0];
+  const decision = session.decisionJson(seat);
+  if (decision && JSON.parse(decision).view.visible_choices.length) {
+    const reply = JSON.stringify({ Visible: 0 });
+    const receipt: Receipt = JSON.parse(session.submitWithReceiptJson(seat, reply));
+    console.log(receipt.revision, receipt.events);
+  }
+  return session;
+}
 ```
+
+## Preview a choice and record its effects
+
+Use `forkForStudy()` on the host to preview one reply at the current revision.
+The fork retains commitments and requires its own decision. Its event history
+starts empty. Release it when the preview is complete.
+
+```ts
+function preview(session: WasmSession, seat: number, index: number): Event[] {
+  const fork = session.forkForStudy();
+  try {
+    if (!fork.decisionJson(seat)) throw new Error("No pending decision");
+    const reply = JSON.stringify({ Visible: index });
+    const result: Receipt = JSON.parse(fork.submitWithReceiptJson(seat, reply));
+    return result.events;
+  } finally {
+    fork.free();
+  }
+}
+```
+
+On the live session, call `submitWithReceiptJson` once against the issued
+decision to commit the reply. The receipt pairs the resulting revision with
+the chooser, acting seat, selected choice, resolved action and public events
+in engine order. A commitment can have a null action and no events. Keep the
+receipt private. A preview can reveal future outcomes even when its events
+use spectator redaction.
+
+The [game example](../examples/game/playback.ts) keeps periodic forks
+and replays the intervening replies to inspect earlier decisions.
