@@ -1,0 +1,44 @@
+# sorcery-engine
+
+> Unofficial, deterministic Rust rules engine for Sorcery: Contested Realm.
+> Rules engine only: bring your own UI, network transport, authentication,
+> matchmaking, card art and bot policies.
+
+## Quick start (Rust)
+
+Add the crate with `ecs-replay` for JSON serialization, event logs and recovery:
+
+```toml
+[dependencies]
+sorcery-engine = { git = "https://github.com/caspiano/sorcery-engine.git", features = ["ecs-replay"] }
+```
+
+## Core entrypoints
+
+- **Deck validation:** `sorcery_engine::deck::validate_entries(GameFormat, &[DeckEntry])` and `DeckSpec::registration_key()`.
+- **Card lookup:** `sorcery_engine::cards::card_by_name(&str)` (handles pre-game marks like `Treasure Map [X=A1]`).
+- **Hosted match:** `sorcery_engine::session::Session::new(GameConfig)`:
+  - `pending_players()` -> seats that can currently act (both seats during opening).
+  - `decision(player)` -> `Option<Decision>` (keep on host; send only projected fields).
+  - `decision.choices_from(ChoiceSource)` / `decision.choice_source(Choice)` -> card-centric grouping across `Visible`, `Stolen` and `Special`.
+  - `submit(player, &decision, choice)` -> advances `revision` and invalidates all outstanding decisions.
+  - `events_since(viewer, since_revision)` / `last_events(viewer)` -> viewer-redacted `Vec<Event>` (`Viewer::Seat(Player)` or `Viewer::spectator()`).
+- **Policy simulation:** `sorcery_engine::simulation::Simulation`.
+- **WebAssembly / TypeScript:** `bindings/wasm/` (`cardByName`, `validateDeckJson`, `WasmSession`, `types.d.ts`).
+
+## Critical invariants for integrators
+
+1. **Never send `GameState`, `Replay` or host `Decision` mappings to a client.** Send only the viewer's projected `Decision` fields and `events_since(viewer, rev)`.
+2. **Never alternate turns blindly.** Always query `session.pending_players()` after every accepted reply; interruptions and opening Mulligans change who acts next.
+3. **`CardId` is build-local.** Persist external card names (or `card.registered()`) in user decks and resolve with `card_by_name` on load.
+4. **Compact cargo menus:** When `decision.cargo_groups()` is non-empty (> 65,535 combinations), construct `Choice::Cargo` with `decision.cargo_choice(group, &artifacts, &passengers)`.
+5. **Do not auto-pass on empty choices.** If `decision.has_choices()` is false for a pending seat, pause for trusted review.
+
+## Documentation
+
+- [README.md](README.md): Overview, non-goals, core loop and architecture.
+- [docs/integration.md](docs/integration.md): Deck registration, hosted `Session` protocol, event log, simulation and replay.
+- [docs/actions.md](docs/actions.md): Card-specific `Action` variants and activation operands.
+- [docs/wasm.md](docs/wasm.md): Building and calling the WebAssembly + TypeScript bindings.
+- [spec/authorities.md](spec/authorities.md): Official rulebook (RB26.10), Codex and ruling precedence.
+- [examples/](examples/): Runnable Rust examples (`opening.rs`, `stale_decision.rs`, `telemetry.rs`).

@@ -1,6 +1,6 @@
 # Comparing every card with Kairos Archive and the publisher
 
-Checked 27 December 2026 against engine `07a7b0b` with the DSL candidate and companion app `2216d3d6`. The checked declarations, generated card table and published analysis remained unchanged by this comparison. The [full card index](audit/kairos-cards.tsv) includes every engine ID. The [field differences](audit/kairos-differences.tsv) show the raw catalogue, the compiled discovery view and both feeds. See the [printing index](audit/kairos-printings.tsv) for individual editions, finishes and currentness.
+Checked 27 December 2026. The checked declarations, generated card table and published analysis remained unchanged by this comparison. The [full card index](audit/kairos-cards.tsv) includes every engine ID. The [field differences](audit/kairos-differences.tsv) show the raw catalogue, the compiled discovery view and both feeds. See the [printing index](audit/kairos-printings.tsv) for individual editions, finishes and currentness.
 
 **Kairos fills gaps in the publisher feed.** Both APIs have the same 1,169 names and 3,208 printing slugs in this snapshot. They differ on 42 cards after normalization. The most useful additions are corrected faces, statistics, printing identity, historical rules and links to the printing. Neither feed alone specifies how abilities execute.
 

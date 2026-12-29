@@ -1,12 +1,17 @@
 # Integrating the Sorcery engine
 
-[Overview](../README.md) · [Deck registration](#deck-registration) · [Hosting](#hosting-a-match) · [Local play](#trusted-play) · [Simulation](#policy-simulations) · [Replay](#recovery-and-diagnostics) · [Card rules](#named-card-targets)
+[Overview](../README.md) · [Deck registration](#deck-registration) · [Hosting](#hosting-a-match) · [Event log](#event-log) · [Local play](#trusted-play) · [Simulation](#policy-simulations) · [Replay](#recovery-and-diagnostics) · [Action reference](actions.md)
 
 The central unit of interaction is a **decision**. A turn can contain many
-decisions, and the player responding to an effect may be different from the
-player whose turn it is. Let the engine tell you who can act after each reply.
-A UI that simply alternates seats will lose responses during opening and
-interruptions.
+decisions. The seat that responds to an effect can differ from the active
+seat. Let the engine tell you who can act after each reply. A UI that only
+alternates seats will miss responses during opening and interruptions.
+
+| If you are building | Read these sections |
+| --- | --- |
+| A deck builder or importer | [Deck registration](#deck-registration) · [Inspect a reveal rule](#inspect-a-reveal-rule) |
+| A game server or tabletop client | [Hosting a match](#hosting-a-match) · [Event log](#event-log) · [Action reference](actions.md) |
+| A bot, simulator or analytics tool | [Trusted play](#trusted-play) · [Policy simulations](#policy-simulations) · [Recovery and diagnostics](#recovery-and-diagnostics) |
 
 Use `sorcery_engine::session` for the common types and constructors. The
 [crate root](../src/lib.rs) lists the specialized modules. Build the full
@@ -145,20 +150,21 @@ Keep one [Session](../src/session.rs) per match. Your server owns the
 connection and maps each authenticated participant to a player. The session
 owns the game, current revision and any outstanding Atlas commitment.
 
-1. Ask `pending_players()` for the eligible viewers. Both may decide during
-   opening. The list is empty after game over.
+1. Call `pending_players()` to find the eligible viewers. Both seats can decide
+   during opening. The list is empty after the match ends.
 2. Keep the original `decision(viewer)` on the host. Send its projected fields
    to that viewer with a request ID bound to match, viewer and revision.
-   The resource seat from `Decision::seat` can differ from the viewer.
-3. Resolve the request ID to the original decision. Submit a zero-based index
-   from one of the lists below. Refresh all requests after success, including
-   the other player's opening request. A refusal preserves the revision.
+   `Decision::seat()` can differ from the viewer.
+3. Resolve the request ID to the original decision. Submit a listed reply or
+   a subset from an offered cargo group. Refresh all requests after success,
+   including the other seat's opening request. A refusal preserves the revision.
 
 | Reply | List on the decision | Meaning |
 |---|---|---|
 | `Choice::Visible(i)` | `observation().visible_choices` | Seat-visible action, including activated abilities |
 | `Choice::Stolen(i)` | `observation().stolen_choices` | Spell held by a Pith Imp, identified without hidden slots |
 | `Choice::Special(i)` | `special_choices()` | Cargo IDs or an atlas commitment |
+| `Choice::Cargo { .. }` | `cargo_groups()` | One simultaneous subset selected with `cargo_choice` |
 
 For example, to submit a keep from a trusted local test client, find its
 index in the current request. A remote host receives the tagged index from
@@ -229,73 +235,68 @@ consumes one revision. The next request restricts
 that viewer to placement or reveal for the chosen source. The underlying
 game advances when that follow-up succeeds. Persist both replies.
 
-The optional serialized decision contains `revision`, `seat`, `view` and
-`special`. Only the host retains the reply mapping. Never send the game,
+When more than 65,535 cargo combinations are available, use
+`decision.cargo_groups()`. Each menu lists a carrier, direction, sorted IDs
+and passenger limit. Send the selected IDs to the host, which calls
+`decision.cargo_choice(group, &artifacts, &passengers)` and submits the
+result against that decision. Never convert board slots into client IDs.
+
+The serialized decision contains `revision`, `seat`, `view`, `special` and
+an optional `cargo` array. Only the host retains the reply mapping. Never send the game,
 raw offers, internal errors or a replay to a client. If `has_choices()` is
 false, pause for trusted handling. A nonempty list alone cannot prove full
 coverage of a card. The standalone observation helpers have narrower contracts.
 They do not issue session requests.
 
-### Labelling shared choices
+### Event log
 
-Match each offered action to the input your player needs to supply.
-`Observation::choice_purpose` adds context for the current chooser. It is
-optional and can gain new variants. Keep a fallback for the underlying input.
+After an accepted submission, read viewer-safe events with
+`session.events_since(viewer, since_revision)` or `session.last_events(viewer)`.
+Pass a `Player` directly (through `From<Player> for Viewer`),
+`Viewer::spectator()` for a public-only feed, or
+`Viewer::spectator_with_hands([bool; 2])` for opt-in hand reveals. Hidden zone
+moves set `card` to `None` and keep the `Spellbook` or `Atlas` card back.
 
-| Input | Example |
-| --- | --- |
-| `ChooseEntityAt { entity_id, at }` | `ExtendFootprint` adds a location. `DestroyAt` chooses where an entity is destroyed. |
-| `ChoosePlacement { placement }` | The payload specifies a hand or cemetery occurrence, an artifact copy, a footprint or a moving unit. `ReturnFromCemetery { sq }` supplies the fixed square. |
-| `ChooseSites { sites }` | `Subset` uses board squares. `Permutation` supplies a destination for each source, ordered by anchor, east, north and northeast. |
-| `ChooseCost { choice }` | Match `CostChoice` for life, a hand offering, a random discard or completion of the declaration. |
-| `ChooseHandCard { choice }` | `HandChoice` identifies a discard, decline, banishment or form change. Equal cards have distinct hand indices. |
-| `ChooseRandomOutcome` and `ChooseRandomDiscardKind` | Render `Observation::random` for the chooser. Match each option by its action to the visible list. |
-| `ChooseCaster` and `ChooseCast` | The player can choose a caster before a random spell is revealed. Refresh `pending_random_spell` after the first reply. A copied spell may offer `CastDeclaration::KeepTargets`. |
+```rust
+use sorcery_engine::session::*;
 
-The player choosing a random outcome may differ from the effect’s controller.
-For example, Black Cat can choose a die face on another player’s turn.
-`RandomSelection::DieFace` includes the number of sides. Offer only the listed
-faces. `OwnSpell` identifies the chooser’s hand slot. `BlindSpell` identifies
-an ordinal among eligible spells in another hand. Never resolve a blind
-ordinal to a card name or physical hand slot for the chooser. Submit the
-matching visible choice index while the request is current.
+let deck = DeckSpec {
+    avatar: card_by_name("Magician").unwrap(),
+    spellbook: vec![card_by_name("Grey Wolves").unwrap(); 60],
+    atlas: vec![],
+    collection: vec![],
+};
+let mut session = Session::new(GameConfig {
+    references: [None; 2],
+    decks: [deck.clone(), deck],
+    first_player: 0,
+    seed: 17,
+    format: GameFormat::Constructed,
+}).unwrap();
+let p0 = Player::try_from(0).unwrap();
+let req = session.decision(p0).unwrap();
+let keep = req.observation().visible_choices.iter().position(|a| *a == Action::KeepHand).unwrap();
+session.submit(p0, &req, Choice::Visible(keep)).unwrap();
+assert!(session.events_since(Viewer::spectator(), session.revision()).is_empty());
+```
 
-During a controlled turn, read the resources of `Decision::seat()` through
-the authorized viewer's `controlled` observation. Authenticate that viewer
-on every submission. A private look can open after a payment. For example,
-Clairvoyant first banishes a cemetery occurrence, then shows the acting
-seat's top spell in `known_spellbook` before asking `ChooseBottom`.
+### Choice and operand details
 
-For trusted analysis, call `state.choice_purpose(action)` or
-`state.pending_choice_source(seat, action)` on the position **before**
-applying the action. Source attribution covers selected live prompts,
-including declared draws. An unattributed or suspended reply returns
-`None`. Use the issued decision to validate a delayed reply.
-
-### Migrating wake choices
-
-Replace reads of `unit.asleep` with `unit.is_asleep()`. Trusted state builders can call `unit.wake()` to clear sleep. Apply the sleep effect through the engine so each application has a fresh identity. The serialized field names remain `asleep` and `sleep_id`.
-
-Match `Action::ChooseWake { unit_id, wake }` in the visible list. The unit
-ID identifies the sleeper. Show the player both offered alternatives.
-Declining leaves it asleep. Accepting may open a separate spellbook search
-for that player. Refresh the decision before showing any search results.
-
-Older builds used deck slots 0 and 1 for this decision. Those replies are
-invalid here. Update exhaustive action matches and restore old replays
-with their original build. The private snapshot format for pending
-start effects also changed.
+See the [action and operand reference](actions.md) for labelling shared
+choices (`Observation::choice_purpose`), random outcomes, controlled turns,
+and wake choice migration.
 
 ### Handling incomplete choices
 
 Use `observe(viewer)` to refresh a waiting player's display. When a reply
 is due, use `decision(viewer)` so the client also receives special choices.
-A blank visible list can still mean a stolen cast or a special choice is
-available. If all three lists are empty for a pending player, preserve the
+A blank visible list can still have stolen casts, special choices or cargo
+groups. If `has_choices()` is false for a pending player, preserve the
 session and route the position to trusted review. Do not auto-pass.
 Test representative positions for every supported interaction. Call
 `session.check_projection(&decision)` before submitting to detect a stale
-request, no choices or incomplete coverage. The host can inspect missing
+request, no choices, incomplete coverage or an illegal visible action.
+The audit expands once to check coverage and visible legality. The host can inspect missing
 offers with `session.unrepresented_actions(&decision)`. A blind commitment
 covers its source's destinations. Keep diagnostics and counts private.
 Successful projection only establishes coverage of the current offers.
@@ -325,7 +326,7 @@ private action.
 
 ### Handling replies
 
-The [delayed reply example](../examples/delayed_reply.rs) demonstrates a
+The [stale decision example](../examples/stale_decision.rs) demonstrates a
 race that can happen even on a reliable connection. Both seats receive
 revision 0. Seat 0 keeps, advancing the session to revision 1. Seat 1's
 original keep is now stale even if the menu looks identical. Reissue it
@@ -345,100 +346,12 @@ owns transport, authentication, reconnects and the durability policy.
 
 ## Trusted play
 
-### Shared actions
-
 The [action vocabulary](../src/actions/types.rs) lives in
-`sorcery_engine::actions` alongside legal move generation. The existing
-`sorcery_engine::engine` imports remain available.
-
-Match the operation and its source. For example, `Action::PullApart` identifies
-a partial row or column by the square where the gap opens and the direction
-the occupied run moves. Import `PullApartSource` from `sorcery_engine::engine`.
-
-| Source | What happens at the gap |
-| --- | --- |
-| `PullApartSource::Avatar` | The acting avatar pays its printed cost. Lavamancer creates Rubble and damages nearby minions. |
-| `PullApartSource::Site { hand_idx, copy_from: None }` | The player places the site, for example Rift Valley. |
-| `PullApartSource::Site { hand_idx, copy_from: Some(sq) }` | The player places a copy, for example Mirror Realm copying Rift Valley. The source square refers to the board before the shift. |
-
-A missing hand index means the atlas top. Keep blind atlas choices inside
-the session. Use `Action::PlaySiteCopy` for copies that do not split a row
-or column. This replaces `LavamancerRift`, `PlayRiftValley` and
-`PlayMirrorRealm` in Rust and in serialized action records. Keep existing
-replays with the engine build that produced them.
-
-### Activations and payments
-
-`Action::ActivateAbility { source_id, ability }` binds the source to the
-typed input. A source can be a unit or an artifact. Use `Action::activate`
-when constructing an expected action for a trusted test.
-
-| Activation | What the operands mean |
-| --- | --- |
-| `Aim(direction)` | A direction for the activating unit or its equipment. The source determines range, damage and costs. |
-| `Discard { hand_idx }` | Discard the chosen occurrence from the acting seat’s hand. |
-| `BanishFromCemetery { owner, index }` | Banish a card from that physical cemetery. Available piles reflect control and protection. |
-| `BanishAt { owner, index, at }` | Pay from the indicated physical cemetery and resolve at the chosen square and region. Ward can block the effect after payment. |
-| `LaunchAt { helper_id, sq, cost, index }` | The allied helper to tap, the destination and the payment. `LaunchCost::Discard` indexes the acting seat's hand. `Banish { owner }` indexes that cemetery. |
-| `SacrificeToSummon { from, index }` | The acting seat’s hand or the pile returned by `effective_cemetery_owner(seat)`. The source unit pays the sacrifice. |
-| `FreeCaptive { unit_id, restraint }` | Release only the selected restraint on this captive. |
-| `Push { pusher_id, direction }` | The artifact supplies the movement rule and the pusher pays the tap cost. |
-| `WithUnit { unit_id, target_id }` | Choose the unit to tap and the entity it acts on. Siege Ballista and Battering Ram use this in place of a printed slot. |
-| `UnitAt { unit_id, at }` | Choose a specific occupied portion of a unit. Preserve the full location, including region. |
-| `Printed { slot, target_sq, target_unit }` | A source's printed ability and its optional square and entity targets. Keep the slot opaque. |
-
-If you implement `ScriptRegistry::unit_ability`, wrap existing target-based
-callbacks in `UnitAbility::Targeted`. Use `UnitAbility::Explicit` to enumerate
-typed activations and receive the selected input in the resolver. The
-engine checks the same offers before applying the input. Forward
-`UnitAbility::Catalog` unchanged when wrapping the built-in registry.
-Its rule carries both the offer and the resolution operands, including
-the continuation for a pending damage decision. The registry
-controls the once-per-turn limit. A delegating registry should also
-forward `native_deathrite` and `native_end_of_turn` so choices, movement
-and damage prevention resume with the active registry and trace. The
-corresponding synchronous hooks remain available to direct callers.
-Keep private details out of player-facing operands.
-
-When several abilities trigger at the end of a turn, submit an offered
-`OrderEndTrigger` and refresh the decision. An ability may ask for a
-`ChooseUnit`, a `ChooseEntity`, or a `ChooseStep`. A missing step destination
-declines the move. For `ChooseOptional` with `OptionalEffect::Trigger`,
-`source_id` identifies the unit and `accept` applies or declines the whole
-effect. A later trigger can disappear if its source leaves the realm.
-
-For explicit spells, `Action::cast` takes a `CastSource`, caster, optional
-origin and target. `BanishForCopy { owner, index }` banishes the physical
-card before casting a temporary copy. For placement at a granting
-artifact, use `SpellbookTop(TopCast::AtArtifact { artifact_id })`.
-`Action::discard(index)` constructs a hand discard in a pending prompt.
-
-For prevention, `PreventionKind::Printed` spends the unit's own pool.
-`PreventionKind::Bearer` spends the pool granted by carried equipment.
-`DamagePrevention::ReturnArtifact` identifies the specific equipment.
-`DamageRedirect::Granted` carries the recipient and the granting caster.
-Refresh the decision after each payment.
-
-For site abilities, match `Action::ActivateSite { sq, target }`. Look up
-the effective site at `sq`, including any copied form. A `SiteTarget::Site`
-names another site, `Destination` selects a flight destination and
-`Offering` identifies a minion to sacrifice. The source site determines
-the effect. Floodplain floods the target and Sinkhole sacrifices itself
-to destroy the target. Cloud City uses a destination and Elder Ruins uses
-an offering.
-
-Use `ChooseDirection` and `ChooseProjectileHit` for volleys,
-including Firebolts. Each projectile can ask for a fresh target. Read the
-next offer after every choice, including after prevention and deathrites.
-
-Combat spells use `CastResponse { source, caster_id, target }`. The
-`ResponseTarget` is either `AttackedAlly` before defence or
-`Defender(unit_id)` afterwards. For trusted analysis, call
-`engine::offered_spell(state, seat, action)` on a current offer to identify
-its spell, including a private, stolen or spellbook response. A stolen
-response stays in the viewer's stolen choices. Resolve movement with
-`Evade { dest }` and use `None` to decline. The current battle supplies the
-legal destinations and determines how the unit moves.
+`sorcery_engine::actions` alongside legal move generation (with
+`sorcery_engine::engine` re-exports preserved). See the
+[action and operand reference](actions.md) for card-specific operands
+(`PullApart`, `ActivateAbility`, `ActivateSite`, prevention, volleys, and
+`CastResponse`).
 
 ### Applying a decision
 
@@ -476,7 +389,45 @@ For an external catalogue index, use `CardId::try_from(index)` with a
 `CardMark::try_from(*b"A1")` for a printed coordinate and
 `card.with_mark(mark)` to check the card accepts that mark.
 
+### Selecting cargo by live ID
+
+For trusted play, `grouped_actions(player)` returns ordinary actions in
+engine order and a separate list of cargo groups. Each group describes one
+carrier and direction. Use `artifacts()` and `passengers()` to list eligible
+IDs and `passenger_limit()` to bound the selection. This avoids building
+every subset when a player already knows which items to move.
+
+```rust
+use sorcery_engine::prelude::*;
+
+fn pickup(game: &mut GameState, player: PlayerId, carrier: u16,
+          artifacts: &[u16], passengers: &[u16]) -> Result<(), ActionError> {
+    game.apply_cargo(player, carrier, true, artifacts, passengers)
+}
+```
+
+Use `false` to drop. Empty, duplicate, ineligible or oversized selections
+return `ActionError::InvalidChoice`. The IDs are resolved against the current
+position immediately before execution. With custom hooks, pair
+`grouped_actions_with` with `apply_cargo_with`. A raw action obtained from
+`CargoGroup::select` contains position-specific masks. Discard it after
+any mutation, including a reorder of the same units.
+
+### Checked world edits
+
+For study positions, `effects::try_move_unit_to` accepts a checked `UnitId`
+and `Location` and reports a `MoveFault`. For fixed-capacity component
+pools, `try_push`, `try_insert` and `try_extend_from_slice` reject invalid
+writes without changing the existing contents. Their infallible counterparts
+panic on overflow. Prefer `ecs::lifecycle::spawn_batch` for new entities.
+
 ## Policy simulations
+
+`policy_actions_with` and `policy_actions_into_with` preserve exhaustive order
+up to 65,535 cargo combinations. Above that limit, policy candidates include
+individual items and full loads. Simulations use this same policy subset.
+Use grouped actions to consider arbitrary loads on crowded boards.
+The exhaustive `actions` family can require exponential memory.
 
 The [match runner](../src/simulation.rs) takes a fresh deal. It returns
 `SimulationError` for an invalid opening, format or action budget.
@@ -674,13 +625,12 @@ Never use a printed capability alone to authorize access to a hand.
 Run the examples and tests from the engine checkout.
 
 ```sh
-cargo run --locked --example delayed_reply
+cargo run --locked --example stale_decision
 cargo run --locked --example opening
 cargo test --locked --features ecs-replay
-./verification/check.sh
 ```
 
-The last command requires Elan, Python 3 and a POSIX shell. See the
+The last command compares the engine with Lean models, so it requires Elan. See the
 [verification guide](../verification/README.md) for model boundaries and
 the [specification](../spec/README.md) for rules, rulings and regression evidence.
 

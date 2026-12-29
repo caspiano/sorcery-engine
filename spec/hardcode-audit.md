@@ -1,6 +1,6 @@
 # Where card identity affects the engine
 
-Reviewed 27 December 2026 against engine `07a7b0b`. See the [rules investigation](card-rule-decomposition.md) before combining two effects that happen to share a verb.
+Reviewed 27 December 2026. See the [rules investigation](card-rule-decomposition.md) before combining two effects that happen to share a verb.
 
 **Compiler decisions keyed by the source printing fell from 22 to six** in the [reviewed inventory](audit/identities.tsv). The six are four guarded permissions and two deck rules. Another eight entries describe membership in explicitly named groups, token roles and an earlier edition. Those stayed. This gives **30 to 14 assignments across 28 to 13 printings** in that inventory. The shipped gameplay tables are unchanged. Runtime specialization is still common.
 

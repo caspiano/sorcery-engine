@@ -20,7 +20,7 @@ fn advance(state: &mut GameState, input: Input, sink: &mut impl EventSink)
     -> Result<Boundary, Failure>
 ~~~
 
-The [delayed reply example](../examples/delayed_reply.rs) assigns a match-local
+The [stale decision example](../examples/stale_decision.rs) assigns a match-local
 revision to each boundary. Every accepted action invalidates outstanding
 replies from both seats. Refresh the other seat's offers after an independent
 opening choice. Use a fresh session identity when restoring or branching a

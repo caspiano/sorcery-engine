@@ -90,6 +90,10 @@ layers below come from the Codex. Regression names refer to
   Foot Soldier at power 3 with its original controller. Bannerman’s bonus
   has already been evaluated when Piper takes the opposing Skeleton, so
   it stays at power 1. See `piper_checks_power_once_after_equipment_and_bannerman`.
+  The [Lean model](../verification/Sorcery/PowerControl.lean) contrasts
+  this order with reading the final controller. The [compiled grant check](../codegen/analysis/interactions/power_control.rs)
+  and `power_control_matches_lean_before_and_after_bonus_removal` share the
+  [expected results](../verification/power-control.txt).
 - **Same section**, third example. Check Bound Spirit after layer 5 grants
   Spellcaster. Eerie Coral can enable the Spirit through an adjacent Bosk
   Troll or on the Spirit itself. See `coral_enables_bound_spirit_and_only_grants_water_casts`.
@@ -150,7 +154,10 @@ interpretation to the exact regression and affected clause.
   together. Resolve its consequences afterwards. [Scatter](https://sorcerytcg.com/cards/scatter)
   (Gothic) specifies individual pushes. Freeze the original participants,
   then compute legal steps after the preceding push and its children finish.
-  The frozen participant list is an engine interpretation.
+  The frozen participant list is an engine interpretation. The
+  [sequence regressions](../tests/catalog_spell_sequences.rs) distinguish
+  `scatter_excludes_a_skeleton_created_by_an_earlier_push_until_the_next_cast`
+  from `scatter_recomputes_the_remaining_steps_after_the_border_moves`.
 - [Forced Movement](https://sorcerytcg.com/codex/8ffdae56-1aef-44f7-b9af-cdcbc334a377),
   final paragraph, and Scatter FAQs on oversized units and changing regions.
   Apply the regional limit to each portion. A Giant's Voidwalk can permit

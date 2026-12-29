@@ -1,6 +1,6 @@
 # Which card rules can share existing operations?
 
-Reviewed 27 December 2026. [Hardcode inventory](hardcode-audit.md) · [Authoring walkthrough](card-dsl-dx.md) · [Authority policy](authorities.md)
+Reviewed 27 December 2026. [Hardcode inventory](hardcode-audit.md) · [Authority policy](authorities.md)
 
 **Six rules can lose their name checks now.** They use existing mill, site damage and area damage operations. The compiler now selects them by kind and printed instruction. **Gigantism is the strongest next candidate** for reusing a complete action. Its change affects when the player chooses, so it needs an intentional gameplay migration. Spin Attack and Riptide both have rules issues that a mechanical rewrite would miss.
 
