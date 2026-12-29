@@ -184,6 +184,25 @@ pub struct Session {
     revision: u64,
 }
 
+/// Trusted host record of one accepted reply. The choice and action can reveal
+/// private information. Only the events are projected for public spectators.
+#[derive(Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+pub struct Receipt {
+    /// Revision after applying the reply.
+    pub revision: u64,
+    /// Player who made the decision.
+    pub viewer: Player,
+    /// Player whose resources were used.
+    pub seat: Player,
+    /// Index or selection in the issued decision.
+    pub choice: Choice,
+    /// Resolved action, absent for a commitment.
+    pub action: Option<Action>,
+    /// Public effects in engine emission order, possibly empty.
+    pub events: Vec<Event>,
+}
+
 /// Retain on the server. Send the projected fields only to the authenticated viewer.
 /// Bind the client's response to this exact decision, even across reconnects.
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
@@ -396,6 +415,15 @@ impl Session {
         decision: &Decision,
         choice: Choice,
     ) -> Result<(), SubmitError> {
+        self.apply_choice(viewer, decision, choice).map(|_| ())
+    }
+
+    fn apply_choice(
+        &mut self,
+        viewer: Player,
+        decision: &Decision,
+        choice: Choice,
+    ) -> Result<Option<Action>, SubmitError> {
         if self.revision != decision.revision || !Arc::ptr_eq(&decision.identity, &self.identity) {
             return Err(SubmitError::Stale);
         }
@@ -420,13 +448,14 @@ impl Session {
                 .map(Reply::Apply),
         }
         .ok_or(SubmitError::InvalidChoice)?;
-        match reply {
+        let applied = match reply {
             Reply::Commit(source) => {
                 if offers::commit_reveals_atlas(&self.state, source) {
                     let seat = usize::from(u8::from(decision.seat));
                     self.state.players[seat].reveal_atlas_top();
                 }
                 self.atlas = Some(source);
+                None
             }
             Reply::Apply(action) => {
                 // A rejected action must preserve the commitment and the game.
@@ -436,8 +465,9 @@ impl Session {
                 events::diff_states(revision, &self.state, &next, Some(action), &mut self.events);
                 self.state = next;
                 self.atlas = None;
+                Some(action)
             }
-        }
+        };
         #[cfg(feature = "ecs-replay")]
         if let Some(log) = &mut self.log {
             log.steps.push(replay::Step {
@@ -447,7 +477,35 @@ impl Session {
             });
         }
         self.revision = revision;
-        Ok(())
+        Ok(applied)
+    }
+
+    /// Independent analysis position, retaining the revision and outstanding
+    /// commitment. Request fresh decisions on the fork. History is not copied.
+    pub fn fork_for_study(&self) -> Self {
+        let mut fork = Self::from_deal(self.state.clone());
+        fork.atlas = self.atlas;
+        fork.revision = self.revision;
+        fork
+    }
+
+    /// Apply a reply and collect its host-only receipt. To preview a choice
+    /// without committing it, use this on a [Self::fork_for_study] position.
+    pub fn submit_with_receipt(
+        &mut self,
+        viewer: Player,
+        decision: &Decision,
+        choice: Choice,
+    ) -> Result<Receipt, SubmitError> {
+        let action = self.apply_choice(viewer, decision, choice)?;
+        Ok(Receipt {
+            revision: self.revision,
+            viewer,
+            seat: decision.seat(),
+            choice,
+            action,
+            events: self.last_events(Viewer::spectator()),
+        })
     }
 
     /// Concede the match for `seat`, awarding victory to the opponent and

@@ -660,3 +660,24 @@ fn concede_ends_match_emits_outcome_and_rejects_second_concede() {
     );
     assert_eq!(game.concede(p1), Err(SubmitError::InvalidChoice));
 }
+
+#[test]
+fn study_receipts_match_committed_public_effects_without_consuming_the_decision() {
+    let mut game = realm();
+    let player = Player::try_from(0).unwrap();
+    let live = game.decision(player).unwrap();
+    let index = live.observation().visible_choices.iter().position(|a| *a == Action::EndTurn).unwrap();
+    let choice = Choice::Visible(index);
+    let mut fork = game.fork_for_study();
+    assert_eq!(fork.submit(player, &live, choice), Err(SubmitError::Stale));
+    let decision = fork.decision(player).unwrap();
+    let preview = fork.submit_with_receipt(player, &decision, choice).unwrap();
+    assert_eq!(game.revision(), 0);
+    assert_eq!(preview.action, Some(Action::EndTurn));
+    assert!(!preview.events.is_empty());
+    let applied = game.submit_with_receipt(player, &live, choice).unwrap();
+    assert_eq!(applied.revision, 1);
+    assert_eq!(applied.events, preview.events);
+    assert_eq!(applied.events, game.last_events(Viewer::spectator()));
+    assert!(matches!(game.submit_with_receipt(player, &live, choice), Err(SubmitError::Stale)));
+}
