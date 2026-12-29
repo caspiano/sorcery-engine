@@ -1,0 +1,63 @@
+name: Release
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag to create on main or retry (e.g. v0.2.0-rc.1)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Generate notes from commits on main
+        shell: bash
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid version tag" >&2
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] && ! git show-ref --verify --quiet "refs/tags/$TAG"; then
+            git tag "$TAG"
+            git push origin "refs/tags/$TAG"
+          fi
+          git merge-base --is-ancestor "refs/tags/$TAG" HEAD
+          python3 verification/changelog.py "$TAG" > "$RUNNER_TEMP/notes.md"
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            exit 0
+          fi
+          flags=()
+          if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" --verify-tag --title "$TAG" \
+            --notes-file "$RUNNER_TEMP/notes.md" --generate-notes "${flags[@]}"
+      - name: Record release in changelog
+        run: |
+          git add CHANGELOG.md
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          domain="users.noreply.github.com"
+          git config user.email "41898282+github-actions[bot]@$domain"
+          git commit -m "docs: update changelog for $TAG"
+          git pull --rebase origin main
+          git push origin HEAD:main

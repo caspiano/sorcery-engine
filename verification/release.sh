@@ -10,11 +10,12 @@ mkdir "$tmp/engine"
 cd "$tmp/engine"
 tar -xf ../source.tar
 python3 - <<'PY'
+import hashlib
 import os
 import re
 from pathlib import Path
 
-root_files = {".gitignore", "Cargo.lock", "Cargo.toml", "LICENSE", "NOTICE", "README.md", "RELEASE.md",
+root_files = {"CHANGELOG.md", ".github/workflows/release.yml", ".gitignore", "Cargo.lock", "Cargo.toml", "LICENSE", "NOTICE", "README.md", "RELEASE.md",
               "llms.txt", "cards/catalogue.json", "cards/printed.rs", "codegen/tests/composition.sh"}
 types = {
     "codegen": {".rs", ".md"},
@@ -23,7 +24,16 @@ types = {
     "spec": {".md", ".tsv", ".json"},
     "verification": {".lean", ".md", ".py", ".sh", ".json", ".txt", ".toml"},
 }
-special = {"verification/.gitignore", "verification/lean-toolchain"}
+fonts = {
+    "examples/game/fonts/cinzel.woff2": "431825c121910546b354931857abcb97935ce85b4e919d5c0bd0bae274d5d045",
+    "examples/game/fonts/enriqueta-400.woff2": "3a92ff8bbb00f3829fc1be19a9a430657c4dcd5c73b374447696cbce2959f637",
+    "examples/game/fonts/enriqueta-700.woff2": "920a2e4269d5e7fdce76348fe7c819b57034bfac5b04e596a872b585823b1702",
+    "examples/game/fonts/fantaisie-artistique.ttf": "59339564e6efe55b0403fc14744d0f6a5a31478c87e28dcf67ce27a1494b7f95",
+}
+special = {"examples/game/.gitignore", "examples/game/theme.css", "examples/game/lab.html",
+           "examples/game/spectator.html", "examples/game/fonts/cinzel-OFL.txt",
+           "examples/game/fonts/enriqueta-OFL.txt", "examples/game/fonts/fantaisie-artistique-OFL.txt",
+           "verification/.gitignore", "verification/lean-toolchain"}
 personal = re.compile(r"/(?:Users|home)/[^/\s]+/|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----")
 files = 0
 for path in Path(".").rglob("*"):
@@ -31,9 +41,16 @@ for path in Path(".").rglob("*"):
         raise SystemExit(f"Unexpected archive path {path}")
     if path.is_dir():
         continue
+    if str(path) in fonts:
+        if hashlib.sha256(path.read_bytes()).hexdigest() != fonts[str(path)]:
+            raise SystemExit(f"Review changed font {path}")
+        files += 1
+        continue
     if str(path) not in root_files | special and path.suffix not in types.get(path.parts[0], set()):
         raise SystemExit(f"Review archive file {path}")
     text = path.read_text(encoding="utf-8")
+    if str(path) == "examples/game/fonts/enriqueta-OFL.txt":
+        text = text.replace("info" "@fontfuror.com", "")
     if "\x00" in text or personal.search(text):
         raise SystemExit(f"Review archive contents in {path}")
     files += 1

@@ -1,4 +1,17 @@
-# Before a release
+# GitHub releases
+
+After the checks below, run **Actions → Release → Run workflow** on
+`main` and enter a version such as `v0.2.0` or `v0.2.0-rc.1`. The workflow
+creates the tag at the tip of `main`. Pushing a version tag yourself also
+triggers publication. Tags with a suffix become GitHub prereleases.
+
+The workflow groups commits since the previous version tag, appends GitHub's
+generated release notes, and commits the grouped changes to
+[CHANGELOG.md](CHANGELOG.md) on `main`. Allow the workflow to finish before
+starting another release. Retry with the same tag to fill in a missing
+release or changelog entry. Existing release notes are preserved.
+
+## Before a release
 
 Review changes to the [catalogue](cards/catalogue.json) and the generated
 Rust tables before sharing a build. The engine contains the input data and

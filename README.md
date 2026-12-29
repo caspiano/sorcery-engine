@@ -6,7 +6,7 @@ starting seat. The engine validates each deck, deals the opening hands and
 issues the decisions that drive the match. Players or bots submit replies.
 The engine resolves each effect and decides who acts next.
 
-[Integrator guide](docs/integration.md) · [Action reference](docs/actions.md) · [WASM & TypeScript](docs/wasm.md) · [Runnable examples](examples/) · [Rules and coverage](spec/README.md) · [Card DSL](codegen/README.md)
+[Integrator guide](docs/integration.md) · [Action reference](docs/actions.md) · [WASM & TypeScript](docs/wasm.md) · [Runnable examples](examples/) · [Rules and coverage](spec/README.md) · [Card DSL](codegen/README.md) · [Changelog](CHANGELOG.md)
 
 ## What you can build
 
