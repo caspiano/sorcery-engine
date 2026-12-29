@@ -232,6 +232,26 @@ fn black_mass_draws_three_different_evil_minions_from_the_top_seven_and_bottoms_
     assert_eq!(spellbook(&state, 0), ["Zap!", "Arc Lightning", "Blink", "Rescue", "Zap!", "Barrow Wight", "Zap!"]);
 }
 
+// "Search your top seven spells." The spells searched stay the same as the chosen ones leave.
+#[test]
+fn black_mass_takes_its_minions_from_a_spellbook_of_seven() {
+    let mut state = realm("Black Mass");
+    set_spellbook(&mut state, 0, &["Ghoul", "Zap!", "Barrow Wight", "Zap!", "Blink", "Bone Rabble", "Zap!"]);
+    cast(&mut state);
+    for name in ["Ghoul", "Barrow Wight", "Bone Rabble"] {
+        choose(&mut state, 0, pick(name));
+    }
+    while legal(&state, 0, slot(0)) {
+        choose(&mut state, 0, slot(0));
+    }
+    let mut hand = names(&state.players[0].hand);
+    hand.sort();
+    assert_eq!(hand, ["Barrow Wight", "Bone Rabble", "Ghoul"]);
+    let mut rest = spellbook(&state, 0);
+    rest.sort();
+    assert_eq!(rest, ["Blink", "Zap!", "Zap!", "Zap!"], "a drawn minion leaves the spellbook");
+}
+
 #[test]
 fn black_mass_may_take_fewer_than_three() {
     let mut state = realm("Black Mass");
@@ -617,6 +637,31 @@ fn waypoint_portal_links_two_chosen_sites_for_the_turn() {
     assert_eq!(state.units[state.unit_index(avatar).unwrap()].sq, 18);
     // The link works both ways.
     assert!(legal(&state, 0, move_to(avatar, 0)) || state.units[state.unit_index(avatar).unwrap()].tapped);
+}
+
+// Sphere of Animosity FAQ: avatars under it "can't enter locations not occupied by the Sphere".
+#[test]
+fn waypoint_portal_cannot_take_an_avatar_out_of_a_sphere_of_animosity() {
+    let mut state = realm("Waypoint Portal");
+    let avatar = state.players[0].avatar_unit_id;
+    cast(&mut state);
+    choose(&mut state, 0, site(0));
+    choose(&mut state, 0, site(18));
+    state.auras.push(Aura {
+        animation: None,
+        copied_from: None,
+        mesmerism: None,
+        owner: 1,
+        id: 900,
+        card: card("Sphere of Animosity"),
+        controller: 1,
+        sq_mask: 1 | 1 << 1 | 1 << 5 | 1 << 6,
+        entered_turn: 1,
+        entered_at: 1,
+        border: None,
+    });
+    assert!(legal(&state, 0, move_to(avatar, 1)));
+    assert!(!legal(&state, 0, move_to(avatar, 18)));
 }
 
 #[test]

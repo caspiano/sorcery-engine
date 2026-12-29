@@ -1893,11 +1893,6 @@ impl GameState {
                 rules,
             )
         };
-        if let Some(sphere) = crate::catalog::sites_auras::sphere_of_animosity_mask(self, unit) {
-            for mask in &mut masks {
-                *mask &= sphere;
-            }
-        }
         crate::catalog::minion_combat::apply_movement_rules(self, unit, terrain, &mut masks);
         crate::catalog::minion_conditions::apply_movement_rules(self, unit, terrain, keywords, &mut masks);
         crate::catalog::minion_restrictions::apply_movement_rules(self, unit, terrain, &mut masks);
@@ -1905,6 +1900,12 @@ impl GameState {
         crate::catalog::site_triggers::filter_reachability(self, unit, keywords, steps, &mut masks);
         crate::catalog::zone_choices::apply_movement_rules(self, unit, terrain, &mut masks, steps, links);
         crate::catalog::minion_drags::apply_movement_rules(self, unit, &mut masks);
+        // Last, because the rules above can add linked squares.
+        if let Some(sphere) = crate::catalog::sites_auras::sphere_of_animosity_mask(self, unit) {
+            for mask in &mut masks {
+                *mask &= sphere;
+            }
+        }
         masks
     }
 

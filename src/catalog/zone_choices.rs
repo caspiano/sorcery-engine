@@ -806,9 +806,10 @@ fn take_black_mass<const TRACE: bool>(
 ) -> Option<Step> {
     let seat = &mut state.players[usize::from(ctx.controller)];
     let chosen = state.zone_choices.picks.clone();
+    // The searched spells keep their lower end as the chosen ones leave.
+    let first = seat.spellbook.len().saturating_sub(n.into());
     for &(card, _) in &chosen {
-        let top = seat.spellbook.len();
-        let at = (top - usize::from(n)..top).rev().find(|&index| seat.spellbook[index].0 == card);
+        let at = (first..seat.spellbook.len()).rev().find(|&index| seat.spellbook[index].0 == card);
         if let Some(index) = at {
             seat.spellbook.remove(index);
         }
@@ -1446,6 +1447,8 @@ pub(crate) fn apply_movement_rules(
         links.insert(key, masks);
         masks
     };
+    // A route can't leave a Sphere of Animosity and come back.
+    let inside = crate::catalog::sites_auras::sphere_of_animosity_mask(state, unit).unwrap_or(u32::MAX);
     let mut extra = [0u32; 4];
     for taken in 0..steps {
         let mut at = if taken == 0 { [0; 4] } else { reachable(unit, taken) };
@@ -1465,7 +1468,7 @@ pub(crate) fn apply_movement_rules(
                     Region::Underwater if submerge => terrain.water,
                     _ => 0,
                 };
-                let dests = squares(present).fold(0, |mask, from| mask | (link.squares & !bit(from))) & allowed;
+                let dests = squares(present).fold(0, |mask, from| mask | (link.squares & !bit(from))) & allowed & inside;
                 if dests == 0 {
                     continue;
                 }
