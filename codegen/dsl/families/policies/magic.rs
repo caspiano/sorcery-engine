@@ -1,3 +1,4 @@
+use crate::catalog::OutputCard;
 use super::*;
 
 scoped! {

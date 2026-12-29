@@ -1,55 +1,28 @@
 use super::{Bound, Slots};
-use crate::dsl::movement::{Adjacent, Destination, Pull, Subject};
 use crate::{Card, declarations::Target};
 
-mod native {
-    include!("zone_action_ops.rs");
-}
-
 pub(super) mod ops {
-    use super::Pull;
     use crate::catalog::OutputCard;
+    include!("zone_action_ops.rs");
     include!("zone_plan_ops.rs");
-
-    #[derive(Clone, Copy, Eq, PartialEq)]
-    pub(crate) enum ZoneAction {
-        Pull(Pull),
-        RecycleUniques,
-    }
 }
-use ops::{ZoneAction, ZoneAction::RecycleUniques, ZonePlan, ZonePlan::*};
+use ops::{AdjacentPull, PullSite, PullSubject, ZoneAction, ZoneAction::RecycleUniques, ZoneContinuation, ZonePlan, ZonePlan::*};
 
-// The generated table and binding audit use the existing native operation
-// names. The compiler retains the actual selector until that boundary.
-impl std::fmt::Debug for ZoneAction {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.encode().fmt(f)
-    }
+struct TargetSite(PullSite);
+
+const fn target(site: PullSite) -> TargetSite {
+    TargetSite(site)
 }
 
-impl Pull {
-    const fn then_draw(self) -> ZonePlan {
-        ZoneAction::Pull(self).then_draw()
+impl TargetSite {
+    const fn pull_adjacent(self, subject: PullSubject) -> ZoneAction {
+        ZoneAction::PullAdjacent(AdjacentPull { destination: self.0, subject })
     }
 }
 
 impl ZoneAction {
-    const fn encode(self) -> native::ZoneAction {
-        match self {
-            Self::Pull(Pull(Adjacent {
-                destination: Destination::Target(Target::WaterSite),
-                subject: Subject::AbovegroundUnit,
-            })) => native::ZoneAction::PullIntoWater,
-            Self::Pull(_) => {
-                panic!("unsupported destination or unit for a pull followed by a draw")
-            }
-            Self::RecycleUniques => native::ZoneAction::RecycleUniques,
-        }
-    }
-
     const fn then_draw(self) -> ZonePlan {
-        self.encode();
-        ZonePlan::ThenDraw(self)
+        Sequence { first: self, then: Some(ZoneContinuation::Draw) }
     }
 }
 
@@ -65,7 +38,7 @@ pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[Slots]) {
     out.push_str(include_str!("zone_plan_ops.rs"));
     out.push('\n');
     out.push_str(include_str!("zone_action_ops.rs"));
-    out.push_str("use self::ZoneAction::{PullIntoWater, RecycleUniques};\n");
+    out.push_str("use self::{PullSite::*, PullSubject::*, ZoneAction::*, ZoneContinuation::*};\n");
     super::emit_bound_policy(
         out,
         cards,
@@ -96,13 +69,14 @@ impl ZonePlan {
         match self {
             CollectionForm { .. } | MortalToEvilFromHand => &["Activated/0"],
             BindUntilSpellcaster { on_entry: true } => &["Static/0"],
-            BindUntilSpellcaster { on_entry: false }
+            Sequence { then: None, .. }
+            | BindUntilSpellcaster { on_entry: false }
             | LinkContiguousSites { .. }
             | RevealAndBanish {
                 caster_chooses_if_evil: false,
             } => &["Cast/0"],
             DisableThenMayTransformAtStart { .. } => &["Cast/0", "StartOfTurn/1"],
-            ThenDraw(_)
+            Sequence { then: Some(_), .. }
             | LinkTwoSites
             | DestroyChosenAlliedSitesAndContents
             | MatchSacrificesByType
@@ -122,7 +96,7 @@ impl ZonePlan {
             | BindUntilSpellcaster { on_entry: true } => return None,
             BindUntilSpellcaster { on_entry: false } => Target::NearbyEvilMinion,
             DisableThenMayTransformAtStart { .. } => Target::NearbyMinion,
-            ThenDraw(action) => action.target(),
+            Sequence { first, .. } => first.target(),
             _ => Target::None,
         })
     }
@@ -150,13 +124,12 @@ fn both_draw_occurrences_and_the_runtime_use_the_same_bound_action() {
             ..Default::default()
         })
     };
-    let pull = ZoneAction::Pull(
-        Destination::Target(Target::WaterSite).pull_adjacent(Subject::AbovegroundUnit),
-    );
-    assert_eq!(bindings[0].zone_plan(), Some(ThenDraw(pull)));
+    let pull = target(PullSite::Water).pull_adjacent(PullSubject::AbovegroundUnit);
+    assert_eq!(bindings[0].zone_plan(), Some(pull.then_draw()));
+    let land = target(PullSite::Land).pull_adjacent(PullSubject::SurfaceMinion);
     // Change only the operand. Looking up the original text again would undo this change.
     let mut draw_terms = None;
-    for (action, target) in [(pull, Target::WaterSite), (RecycleUniques, Target::None)] {
+    for (action, target) in [(pull, Target::WaterSite), (land, Target::LandSite), (RecycleUniques, Target::None)] {
         let [(_, Bound::ZonePlan(plan))] = bindings[0].sources.as_mut_slice() else {
             panic!("expected one plan")
         };
@@ -164,7 +137,7 @@ fn both_draw_occurrences_and_the_runtime_use_the_same_bound_action() {
         assert_eq!(bindings[0].zone_plan().unwrap().target(), Some(target));
         let mut table = String::new();
         emit(&mut table, cards, &bindings);
-        assert!(table.contains(&format!("0 => Some(ZonePlan::ThenDraw({action:?}))")));
+        assert!(table.contains(&format!("0 => Some(ZonePlan::{:?})", action.then_draw())));
         let crate::catalog::Projection { rows: effects, .. } =
             super::project(cards, &bindings, rows(), &[], &[Default::default()]);
         let [initial, continuation] = &effects[..] else {
@@ -176,7 +149,7 @@ fn both_draw_occurrences_and_the_runtime_use_the_same_bound_action() {
         );
         assert_eq!(
             initial.terms.iter().any(|x| x.op == Op::ForceStep),
-            action == pull
+            action != RecycleUniques
         );
         assert_eq!(
             initial.terms.iter().any(|x| x.op == Op::Rng),

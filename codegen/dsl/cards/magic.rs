@@ -28,13 +28,7 @@ printings! { Magic;
     },
     /// Shoot X projectiles in the same direction, one at a time. Each deals 1 damage.
     ArcaneBarrage {
-        shot_rule => Volley {
-            count: None,
-            damage: 1,
-            range: None,
-            redirect: false,
-            banish_recast: false,
-        };
+        shot_rule => volley(1);
     },
     /// Destroy everything.
     Armageddon {
@@ -42,7 +36,7 @@ printings! { Magic;
     },
     /// Search your spellbook for different Beasts with a combined mana cost of X or less, reveal them, and put them in your hand. Shuffle your spellbook.
     AssortedAnimals {
-        search => SearchRuleSpec::DistinctBeastsUpToCostX;
+        search => DistinctBeastsUpToCostX;
     },
     /// Enemies drop their artifacts. Allied units strike first this turn.
     AttackByNight {
@@ -51,7 +45,7 @@ printings! { Magic;
     },
     /// Target minion moves to an adjacent location, if needed, to strike another target tapped minion there.
     Backstab {
-        sequence => steps!({
+        on_cast => steps!({
             let (mover, victim) = target_minion_and_tapped_minion();
             mover.approach(victim);
             mover.strike_if_together(victim);
@@ -93,7 +87,7 @@ printings! { Magic;
     },
     /// This turn, give an ally Movement +2, it can't be intercepted, and it leaves a trail of fire at departed locations. When it stops, each unit along the trail takes 2 damage.
     Blaze {
-        travel.clauses(&["Cast/0", "Cast/1", "Cast/3", "Cast/2"]) => Travel::TrailThisTurn {
+        travel => Travel::TrailThisTurn {
             movement: 2,
             prevent_interception: true,
             damage: 2,
@@ -101,10 +95,7 @@ printings! { Magic;
     },
     /// An ally fights each enemy near it, one at a time. It doesn't die until it's done.
     BlazeOfGlory {
-        special_action.clauses(&["Cast/0", "Cast/1"]) => SpecialAction::Fight {
-            each_nearby: true,
-            defer_death: true,
-        };
+        special_action => SpecialAction::fight_each_nearby().defer_death();
     },
     /// Ward a nearby minion or site.
     Bless {
@@ -113,14 +104,11 @@ printings! { Magic;
     },
     /// An ally teleports to a location it’s nearby. Draw a card.
     Blink {
-        relocation.clauses(&["Cast/0", "Cast/1"]) => RelocationSpell::TeleportAllyThenDraw {
-            diagonal: true,
-            draw: 1,
-        };
+        relocation => RelocationSpell::teleport_ally_then_draw(Nearby, 1);
     },
     /// The next spell you cast this turn costs life instead of mana.
     BloodMana {
-        payments.clauses(&["Cast/0"]) => NextSpellThisTurn { life_per_mana: 1 };
+        payments => NextSpellThisTurn { life_per_mana: 1 };
     },
     /// Destroy all minions occupying target water site up to two steps away.
     Boil {
@@ -128,11 +116,11 @@ printings! { Magic;
     },
     /// Sacrifice an Undead to shoot a projectile from its location that deals 3 damage.
     BoneSpear {
-        unit_projectile => UnitProjectileRuleSpec::SacrificeUndeadShoot { damage: 3 };
+        unit_projectile => SacrificeUndeadShoot { damage: 3 };
     },
     /// Summon a Foot Soldier token to each site you control that borders an enemy site.
     BorderMilitia {
-        entry_spell => EntrySpell::TokensAtBorders { token: crate::catalog::OutputCard::FootSoldier, diagonal: false };
+        entry_spell => EntrySpell::tokens_at_borders(OutputCard::FootSoldier, Adjacent);
     },
     /// Look at your next seven spells. Put one in your hand and the rest on the bottom of your spellbook in any order.
     Browse {
@@ -153,18 +141,15 @@ printings! { Magic;
     },
     /// Burrow target minion or artifact, if able.
     Bury {
-        depth_casts => (
-            Target::MinionOrArtifact,
-            &Operand::DepthTarget(Region::Underground),
-        );
+        depth_casts => burrow_target();
     },
     /// Minions adjacent to target Water site step towards it. Then submerge all minions there.
     CallOfTheSea {
-        relocation.clauses(&["Cast/0", "Cast/1"]) => RelocationSpell::StepToWaterThenSubmerge { diagonal: false };
+        relocation => RelocationSpell::step_to_water_then_submerge(Adjacent);
     },
     /// Search your spellbook for an Exceptional Mortal, reveal it, and put it into your hand. Shuffle your spellbook.
     CallToWar {
-        search => SearchRuleSpec::ExceptionalMortal;
+        search => ExceptionalMortal;
     },
     /// Summon an Undead from a cemetery to a nearby location.
     Carrionette {
@@ -176,11 +161,11 @@ printings! { Magic;
     },
     /// Burrow all minions and artifacts occupying target land site.
     CaveIn {
-        depth_casts => (Target::LandSite, &Operand::DepthSite(Region::Underground));
+        depth_casts => burrow_site();
     },
     /// Deal 2 damage to target unit nearby. Any number of times, you may spend ② to additionally target a new unit nearby the previous one.
     ChainLightning {
-        payments.clauses(&["Cast/0", "Cast/1"]) => NearbyChain {
+        payments => NearbyChain {
             damage: 2,
             mana_each: 2,
             max: u8::MAX,
@@ -222,11 +207,11 @@ printings! { Magic;
     },
     /// An ally Wards its site, then may transform it into a Consecrated Ground from your collection.
     Consecrate {
-        immediate_magic.target(Target::AllyUnit) => ImmediateMagicRuleSpec::WardAndTransformSite { form: book::ConsecratedGround::NAME };
+        immediate_magic.target(Target::AllyUnit) => WardAndTransformSite { form: book::ConsecratedGround::NAME };
     },
     /// Deal a dead minion to each site in a two-by-two area. Deal damage equal to each corpse's power to units there, then banish the corpses.
     CorpseExplosion {
-        sequence => steps!({
+        on_cast => steps!({
             let corpses = deal_dead_minions();
         } then {
             corpses.damage_each_site(PrintedPower, Everyone);
@@ -234,33 +219,24 @@ printings! { Magic;
     },
     /// As an additional cost to cast Craterize, discard a site. Destroy target site and deal damage to each unit above or below a site in the area of effect:
     Craterize {
-        burst.clauses(&["Cast/0", "Cast/1"]) => Burst::DiscardSiteForBlast {
-            grid: Grid {
-                rows: &[
-                    &[1, 2, 4, 2, 1],
-                    &[2, 4, 7, 4, 2],
-                    &[4, 7, 10, 7, 4],
-                    &[2, 4, 7, 4, 2],
-                    &[1, 2, 4, 2, 1],
-                ],
-                origin: (2, 2),
+        burst => Burst::DiscardSiteForBlast {
+            grid: grid! {
+                1  2   4  2  1;
+                2  4   7  4  2;
+                4  7 [10] 7  4;
+                2  4   7  4  2;
+                1  2   4  2  1;
             },
             destroy: true,
         };
     },
     /// The next time an ally strikes a unit this turn, it deals double damage.
     CriticalStrike {
-        immediate_magic.untargeted() => ImmediateMagicRuleSpec::NextStrikeDamageBonus { stacks: 1 };
+        immediate_magic.untargeted() => NextStrikeDamageBonus { stacks: 1 };
     },
     /// Place the cross anywhere in the realm. Banish Evil and damage units occupying affected squares.
     DayOfJudgment {
-        allocations: instruction => Grid {
-            aim: PlaceAndRotate,
-            cells: &CROSS,
-            banish_evil: true,
-            ward_centre: false,
-            minions_only: false,
-        };
+        allocations: instruction => area(PlaceAndRotate, &CROSS).banish_evil();
     },
     /// Halve each Avatar's maximum life.
     Deathwish {
@@ -279,7 +255,7 @@ printings! { Magic;
     /// Search your spellbook for any card, reveal it, put it into your hand, then shuffle afterward.
     /// You may only search for a spell that has rarity lower or equal to a Demon minion that you control. As an additional cost to cast Demonic Contract you must pay 4 life, or reach another accord with said demon by sacrificing a coin, egg, frog, gem, goat, rune, treasure, or Mortal soul.
     DemonicContract {
-        payments.clauses(&["Cast/0", "Cast/1", "Cast/2"]) => LifeOrSacrificeThenSearch {
+        payments => LifeOrSacrificeThenSearch {
             life: 4,
             zones: &[Realm, Artifacts],
             select: AccordOrMortal,
@@ -288,11 +264,11 @@ printings! { Magic;
     },
     /// An Evil ally strikes its site, then may transform it into a Desecrated Ground from your collection.
     Desecrate {
-        immediate_magic.target(Target::EvilAllyUnit) => ImmediateMagicRuleSpec::StrikeAndTransformSite { form: book::DesecratedGround::NAME };
+        immediate_magic.target(Target::EvilAllyUnit) => StrikeAndTransformSite { form: book::DesecratedGround::NAME };
     },
     /// Destroy a minion or artifact you own or control. It explodes, dealing 3 damage to each unit at its location.
     Detonate {
-        spell_plan.clauses(&["Cast/0", "Cast/1"]) => SpellPlan::DestroyOwnedOrControlledThenExplode { damage: 3 };
+        spell_plan => SpellPlan::DestroyOwnedOrControlledThenExplode { damage: 3 };
     },
     /// Tap any number of nearby allies. Reveal that many spells from the top of your spellbook and cast one for free. Put the rest at the bottom of your spellbook.
     DholChants {
@@ -365,25 +341,19 @@ printings! { Magic;
     },
     /// Submerge target minion or artifact, if able.
     Drown {
-        depth_casts => (
-            Target::MinionOrArtifact,
-            &Operand::DepthTarget(Region::Underwater),
-        );
+        depth_casts => submerge_target();
     },
     /// An ally fights target enemy adjacent to it.
     Duel {
-        special_action.clauses(&["Cast/0"]) => SpecialAction::Fight {
-            each_nearby: false,
-            defer_death: false,
-        };
+        special_action => SpecialAction::fight();
     },
     /// You may rearrange sites within a two-by-two area, carrying along everything of normal size. Then burrow all minions and artifacts on those sites.
     Earthquake {
-        spell_sequence.clauses(&["Cast/0", "Cast/1"]) => SpellSequence::RearrangeTwoByTwo { burrow: true };
+        spell_sequence => SpellSequence::RearrangeTwoByTwo { burrow: true };
     },
     /// Ward an allied minion. Until your next turn, it takes damage for its nearby allies instead.
     EnduringFaith {
-        spell_plan.clauses(&["Cast/1", "Cast/0"]) => SpellPlan::RedirectNearbyAlliesUntilNextTurn { ward: true };
+        spell_plan => SpellPlan::RedirectNearbyAlliesUntilNextTurn { ward: true };
     },
     /// Unburrow everything at target land site and summon two Skeleton tokens there.
     Exhume {
@@ -424,11 +394,11 @@ printings! { Magic;
     },
     /// Trigger an allied minion's Deathrite. It gains Stealth. Draw a spell.
     FeignDeath {
-        immediate_magic.target(Target::AllyMinion) => ImmediateMagicRuleSpec::TriggerDeathriteStealthAndDraw { draw: 1 };
+        immediate_magic.target(Target::AllyMinion) => TriggerDeathriteStealthAndDraw { draw: 1 };
     },
     /// Deal 1 damage to target minion above or below an adjacent Water site and pull it to the caster's location. Draw a card.
     FireHarpoons {
-        immediate_magic.target(Target::FireHarpoons) => ImmediateMagicRuleSpec::DamagePullAndDraw { damage: 1, draw: 1 };
+        immediate_magic.target(Target::FireHarpoons) => DamagePullAndDraw { damage: 1, draw: 1 };
     },
     /// Shoot a projectile. It explodes on impact, dealing damage to each unit at affected locations: 4 at the location it hits, and 2 at each location orthogonally adjacent to it (plus-shaped pattern).
     Fireball {
@@ -439,13 +409,7 @@ printings! { Magic;
     },
     /// Shoot three projectiles in the same direction, one at a time. Each deals 1 damage.
     Firebolts {
-        shot_rule => Volley {
-            count: Some(3),
-            damage: 1,
-            range: None,
-            redirect: false,
-            banish_recast: false,
-        };
+        shot_rule => volley(1).count(3);
     },
     /// May be cast by an allied Beast or Dragon. Choose a cardinal direction and deal damage to each unit at a location in the area of effect:
     Firebreathing {
@@ -461,7 +425,7 @@ printings! { Magic;
     },
     /// Teleport any number of allies at one location to another location a chess knight's move away. Draw a card.
     FlankingManeuver {
-        sequence => steps!({
+        on_cast => steps!({
             teleport_allies([1, 2]);
         } then {
             draw(1);
@@ -498,13 +462,7 @@ printings! { Magic;
     ///
     /// You may cast this spell from your cemetery, banishing it afterward.
     Ghostfire {
-        shot_rule => Volley {
-            count: Some(1),
-            damage: 1,
-            range: None,
-            redirect: false,
-            banish_recast: true,
-        };
+        shot_rule => volley(1).count(1).banish_recast();
     },
     /// Summon a Frog token to an allied minion. Draw a spell.
     GiftOfTheFrog {
@@ -518,7 +476,7 @@ printings! { Magic;
     },
     /// Choose an allied minion. The next time they strike a unit this turn, the damage heals you. Draw a spell.
     GiftOfTheRaven {
-        immediate_magic.target(Target::AllyMinion) => ImmediateMagicRuleSpec::NextStrikeHealsAndDraw { draw: 1 };
+        immediate_magic.target(Target::AllyMinion) => NextStrikeHealsAndDraw { draw: 1 };
     },
     /// Give an allied minion Lethal this turn. Draw a spell.
     GiftOfTheSerpent {
@@ -552,21 +510,21 @@ printings! { Magic;
     },
     /// Deal out your top spells, one to each site in your back row. Summon any that are minions and put the rest at the bottom of your spellbook. If you're on Death's Door, they gain Charge.
     GoldenDawn {
-        entry_spell.clauses(&["Cast/0", "Cast/1"]) => EntrySpell::DealMinionsToRow {
+        entry_spell => EntrySpell::DealMinionsToRow {
             back: true,
             charge_at_deaths_door: true,
         };
     },
     /// An ally shoots a projectile. If it hits a unit, the ally is dragged to that location, and may strike the hit unit when it arrives.
     GrappleShot {
-        travel.clauses(&["Cast/0", "Cast/1", "Cast/2"]) => Travel::AllyFires {
+        travel => Travel::AllyFires {
             move_shooter: true,
             arrival: OnArrival::Strike,
         };
     },
     /// Each burrowed ally may drag down a target minion or artifact above them.
     GraspingGround {
-        sequence => steps!({
+        on_cast => steps!({
             each_burrowed_ally_may_drag_target_above();
         });
     },
@@ -584,7 +542,7 @@ printings! { Magic;
     },
     /// An ally flies to target weaker minion and strikes it upon arrival.
     HarpyonUrge {
-        sequence => steps!({
+        on_cast => steps!({
             let (ally, victim) = target_pair(WeakerMinion);
             ally.fly_to(victim);
             ally.strike_if_together(victim);
@@ -620,7 +578,7 @@ printings! { Magic;
     },
     /// Deal out your top spells, one to each void in the outer columns. Draw any minions with Voidwalk or Monsters from among them and banish the rest.
     HowlFromBeyond {
-        immediate_magic.untargeted() => ImmediateMagicRuleSpec::DealOuterVoidSpellsKeepVoidwalkOrMonster;
+        immediate_magic.untargeted() => DealOuterVoidSpellsKeepVoidwalkOrMonster;
     },
     /// Shoot a piercing projectile. Deal 3, then 2, then 1 damage to up to one hit unit at each of the first three locations along its path.
     IceLance {
@@ -628,13 +586,7 @@ printings! { Magic;
     },
     /// Shoot three projectiles, one at a time. Each deals 1 damage but melts before the third step.
     IceShards {
-        shot_rule => Volley {
-            count: Some(3),
-            damage: 1,
-            range: Some(2),
-            redirect: true,
-            banish_recast: false,
-        };
+        shot_rule => volley(1).count(3).range(2).redirect();
     },
     /// Deal 7 damage to target minion nearby.
     Immolation {
@@ -650,11 +602,11 @@ printings! { Magic;
     },
     /// Target enemy minion gains Stealth and taps. You control it until it no longer has Stealth.
     Infiltrate {
-        immediate_magic.target(Target::EnemyMinion) => ImmediateMagicRuleSpec::StealMinionWhileStealthed;
+        immediate_magic.target(Target::EnemyMinion) => StealMinionWhileStealthed;
     },
     /// Submerge target minion, or pull it into a void it's adjacent to.
     IntoTheAbyss {
-        immediate_magic.target(Target::IntoTheAbyss) => ImmediateMagicRuleSpec::SubmergeOrPullToVoid;
+        immediate_magic.target(Target::IntoTheAbyss) => SubmergeOrPullToVoid;
     },
     /// An ally gains +3 power this turn and you heal 3.
     Invigorate {
@@ -668,7 +620,7 @@ printings! { Magic;
     },
     /// An ally targets an enemy they’re adjacent to, then they both take a step to swap places. If they pass each other, they fight.
     Joust {
-        sequence => steps!({
+        on_cast => steps!({
             let (ally, enemy) = target_pair(AdjacentDisjointEnemy);
             ally.swap_steps(enemy);
         } then {
@@ -688,11 +640,11 @@ printings! { Magic;
     },
     /// This turn, attacks against target Avatar can't be defended and you draw a card whenever they are attacked.
     KissOfJudas {
-        immediate_magic.target(Target::AnyAvatar) => ImmediateMagicRuleSpec::AvatarUndefendableAndDrawOnAttack;
+        immediate_magic.target(Target::AnyAvatar) => AvatarUndefendableAndDrawOnAttack;
     },
     /// If you control an Ordinary Mortal, you may summon a Knight, Sir, or Dame from your hand to their location.
     Knighthood {
-        sequence => steps!({
+        on_cast => steps!({
             let mortal = choose(OrdinaryMortal);
             may_summon_from_hand(KnightSirDame);
             mortal.summon_here();
@@ -700,10 +652,7 @@ printings! { Magic;
     },
     /// Draw a site. You may play a land site.
     Landmass {
-        atlas_spell => AtlasSpell::DrawThenMayPlay {
-            draw: 1,
-            water: false,
-        };
+        atlas_spell => AtlasSpell::draw_then_may_play(1, Land);
     },
     /// Deal 1 damage to target nearby minion and untap it.
     Lash {
@@ -719,7 +668,7 @@ printings! { Magic;
     },
     /// An ally may take a step, and then it strikes each enemy at its location.
     LeapAttack {
-        sequence => steps!({
+        on_cast => steps!({
             let ally = choose(AnyAlly);
             ally.may_step();
             ally.strike_each_here(Enemies);
@@ -727,7 +676,7 @@ printings! { Magic;
     },
     /// Choose any number of enemies at target location. They take a step together to another location they're adjacent to.
     LedAstray {
-        sequence => steps!({
+        on_cast => steps!({
             let enemies = choose_any_at_target(Enemies);
         } then {
             enemies.step_together();
@@ -739,11 +688,11 @@ printings! { Magic;
     },
     /// Deal 3 damage to a random unit at target location.
     LightningBolt {
-        random_event.clauses(&["Cast/0"]) => RandomEvent::DamageUnitAtLocation { amount: 3 };
+        random_event => RandomEvent::DamageUnitAtLocation { amount: 3 };
     },
     /// An ally tempts an enemy minion at a nearby site into taking a step closer.
     Lure {
-        sequence => steps!({
+        on_cast => steps!({
             let (ally, enemy) = choose_pair(NearbyEnemyAtSite);
             enemy.step_toward(ally);
         });
@@ -759,17 +708,11 @@ printings! { Magic;
     ///
     /// Deal damage to each unit at locations in the area of effect:
     MajorExplosion {
-        allocations: instruction => Grid {
-            aim: WithinTwo,
-            cells: &EXPLOSION,
-            banish_evil: false,
-            ward_centre: false,
-            minions_only: false,
-        };
+        allocations: instruction => area(WithinTwo, &EXPLOSION);
     },
     /// This turn, your units can move between any sites in a chosen body of water as if they were adjacent.
     MarineVoyage {
-        zone_plan => LinkContiguousSites { water: true };
+        zone_plan => link_contiguous(Water);
     },
     /// Gain control of target nearby minion.
     Mesmerism {
@@ -777,7 +720,7 @@ printings! { Magic;
     },
     /// Target three sites that share no borders. Deal damage to each unit atop sites in each area of effect:
     MeteorShower {
-        payments.clauses(&["Cast/2", "Cast/0", "Cast/1"]) => NonBorderingSites {
+        payments => NonBorderingSites {
             atop: &[
                 &[&[3, 5, 3], &[5, 7, 5], &[3, 5, 3]],
                 &[&[0, 2, 0], &[2, 4, 2], &[0, 2, 0]],
@@ -787,7 +730,7 @@ printings! { Magic;
     },
     /// This turn, your units can move between any sites in a chosen span of land as if they were adjacent.
     MinecartMadness {
-        zone_plan => LinkContiguousSites { water: false };
+        zone_plan => link_contiguous(Land);
     },
     /// Deal 3 damage to each unit at target location up to two steps away.
     MinorExplosion {
@@ -795,7 +738,7 @@ printings! { Magic;
     },
     /// Disable target nearby minion until your next turn. At the start of that turn, you may transform it into a Monster from your hand or a Horrible Hybrids from your collection.
     Monstermorphosis {
-        zone_plan => DisableThenMayTransformAtStart { form: crate::catalog::OutputCard::HorribleHybrids };
+        zone_plan => DisableThenMayTransformAtStart { form: OutputCard::HorribleHybrids };
     },
     /// Kill all Mortal minions at target location up to two steps away.
     Mortality {
@@ -807,14 +750,14 @@ printings! { Magic;
     },
     /// Deal 1 damage to all enemy minions on the surface. You may cast this spell from your cemetery, banishing it afterward.
     MurderOfCrows {
-        spell_plan.clauses(&["Cast/0", "Cast/1"]) => SpellPlan::EnemySurfaceMinions {
+        spell_plan => SpellPlan::EnemySurfaceMinions {
             damage: 1,
             cemetery_then_banish: true,
         };
     },
     /// Each differently named Undead and Instrument nearby joins the band to play. Draw a card for each.
     Necronomiconcert {
-        immediate_magic.untargeted() => ImmediateMagicRuleSpec::DrawPerDistinctNearbyUndeadOrInstrument;
+        immediate_magic.untargeted() => DrawPerDistinctNearbyUndeadOrInstrument;
     },
     /// Give a nearby allied Undead +3 power this turn.
     Necropotence {
@@ -832,14 +775,11 @@ printings! { Magic;
     },
     /// This turn, allies gain +1 power, Charge, and can't be immobilized, silenced, or disabled.
     Onslaught {
-        immediate_magic.untargeted() => ImmediateMagicRuleSpec::EmpowerAlliesThisTurn { power: 1 };
+        immediate_magic.untargeted() => EmpowerAlliesThisTurn { power: 1 };
     },
     /// Draw a site. You may play a water site.
     Overflow {
-        atlas_spell.clauses(&["Cast/0", "Cast/1"]) => AtlasSpell::DrawThenMayPlay {
-            draw: 1,
-            water: true,
-        };
+        atlas_spell => AtlasSpell::draw_then_may_play(1, Water);
     },
     /// Give an ally +2 power this turn.
     Overpower {
@@ -875,11 +815,11 @@ printings! { Magic;
     /// Deal 1 damage to each other nearby minion.
     PoisonNova {
         keywords [Lethal];
-        area_damage.clauses(&["Cast/0"]) => AreaDamage::OtherNearbyMinionsLethal { damage: 1 };
+        area_damage => AreaDamage::OtherNearbyMinionsLethal { damage: 1 };
     },
     /// Transform target nearby minion into a Frog token.
     Pollimorph {
-        casts => Cast::Transform(crate::dsl::book::FrogBlue::NAME);
+        casts => Cast::Transform(book::FrogBlue::NAME);
     },
     /// Give an allied minion Airborne until your next turn. Draw a spell.
     PowerOfFlight {
@@ -903,7 +843,7 @@ printings! { Magic;
     RainOfArrows = from_text,
     /// Summon a random dead minion.
     RaiseDead {
-        resurrection.clauses(&["Cast/0"]) => Resurrection::RandomDeadMinion {
+        resurrection => Resurrection::RandomDeadMinion {
             banish_if_no_location: true,
         };
     },
@@ -927,18 +867,15 @@ printings! { Magic;
     },
     /// Summon two Hellhounds from your collection to your Avatar's location. They gain Charge this turn.
     ReleaseTheHounds {
-        collection_access.clauses(&["Cast/0", "Cast/1"]) => CollectionAccessRule::SummonAtAvatar {
-            minion: crate::catalog::OutputCard::Hellhounds,
+        collection_access => SummonAtAvatar {
+            minion: OutputCard::Hellhounds,
             count: 2,
             charge: true,
         };
     },
     /// Conjure a copy of an artifact carried by the caster.
     Replication {
-        artifact_copy => ArtifactCopy::ConjureCarriedCopy {
-            allow_void: true,
-            enter_tapped: false,
-        };
+        artifact_copy => ArtifactCopy::conjure_carried_copy().allow_void();
     },
     /// Return a minion from your cemetery to your hand.
     Rescue {
@@ -960,7 +897,7 @@ printings! { Magic;
     },
     /// Push everything at target location one step, one at a time.
     Scatter {
-        sequence => steps!({
+        on_cast => steps!({
             push_each_at_target(Everyone);
         });
     },
@@ -970,13 +907,13 @@ printings! { Magic;
     },
     /// Target player draws and reveals two spells, then takes damage equal to the higher mana cost.
     SearingTruth {
-        immediate_magic.target(Target::PlayerAvatar) => ImmediateMagicRuleSpec::TargetDrawsAndTakesMaxCost { draw: 2 };
+        immediate_magic.target(Target::PlayerAvatar) => TargetDrawsAndTakesMaxCost { draw: 2 };
     },
     /// An allied minion takes a step.
     ///
     /// You may cast this spell from your cemetery, banishing it afterward.
     SecondWind {
-        spell_plan.clauses(&["Cast/0", "Cast/1"]) => SpellPlan::StepAlliedMinion {
+        spell_plan => SpellPlan::StepAlliedMinion {
             cemetery_then_banish: true,
         };
     },
@@ -986,7 +923,7 @@ printings! { Magic;
     },
     /// An ally targets an enemy adjacent to them, destroying an artifact they're carrying and then striking them.
     ShatterStrike {
-        sequence => steps!({
+        on_cast => steps!({
             let (ally, enemy) = target_pair(AdjacentEnemy);
             enemy.destroy_carried_artifact();
             ally.strike(enemy);
@@ -994,7 +931,7 @@ printings! { Magic;
     },
     /// Until your next turn, each ally takes 1 less damage for each other ally it's nearby.
     ShieldWall {
-        immediate_magic.untargeted() => ImmediateMagicRuleSpec::PreventPerNearbyAlly { reduction: 1 };
+        immediate_magic.untargeted() => PreventPerNearbyAlly { reduction: 1 };
     },
     /// Set the base power of target nearby unit to 0 until your next turn.
     Shrink {
@@ -1012,7 +949,7 @@ printings! { Magic;
     ///
     /// Strike target adjacent enemy. If it's Evil, banish it instead.
     Smite {
-        spell_plan.clauses(&["Cast/1", "Cast/2", "Cast/0"]) => SpellPlan::StrikeAdjacentEnemy {
+        spell_plan => SpellPlan::StrikeAdjacentEnemy {
             any_ally: true,
             banish_evil: true,
         };
@@ -1027,7 +964,7 @@ printings! { Magic;
     },
     /// An ally strikes each enemy at its location.
     SpinAttack {
-        immediate_magic.target(Target::AllyUnit) => ImmediateMagicRuleSpec::AllyStrikesEachEnemyHere;
+        immediate_magic.target(Target::AllyUnit) => AllyStrikesEachEnemyHere;
     },
     /// Fill up to thirteen voids with Rubble.
     StarSeedsOfUhr {
@@ -1043,7 +980,7 @@ printings! { Magic;
     },
     /// Submerge all minions and artifacts occupying target water site.
     StormySeas {
-        depth_casts => (Target::WaterSite, &Operand::DepthSite(Region::Underwater));
+        depth_casts => submerge_site();
     },
     /// Swap the location of target minion or artifact with another target minion or artifact.
     Swap {
@@ -1058,13 +995,13 @@ printings! { Magic;
     },
     /// One at a time, each ally takes up to two steps.
     TacticalMove {
-        sequence => steps!({
+        on_cast => steps!({
             each_ally_may_walk(2);
         });
     },
     /// Caster snatches and picks up target nearby artifact they can carry.
     Telekinesis {
-        immediate_magic.target(Target::Telekinesis) => ImmediateMagicRuleSpec::SnatchNearbyArtifact;
+        immediate_magic.target(Target::Telekinesis) => SnatchNearbyArtifact;
     },
     /// Teleport an ally to the surface of target site.
     Teleport {
@@ -1073,7 +1010,7 @@ printings! { Magic;
     },
     /// Permanently flood the entire realm, including voids. Submerge everything except one minion of each type.
     TheFlood {
-        spell_sequence.clauses(&["Cast/0", "Cast/1"]) => SpellSequence::FloodRealmAndSubmerge {
+        spell_sequence => SpellSequence::FloodRealmAndSubmerge {
             spare_one_per_type: true,
         };
     },
@@ -1085,18 +1022,18 @@ printings! { Magic;
     ///
     /// Deal 3 damage to target minion nearby.
     TrialByFire {
-        spell_plan.clauses(&["Cast/0"]) => SpellPlan::DamageNearbyMinion {
+        spell_plan => SpellPlan::DamageNearbyMinion {
             damage: 3,
             any_ally: true,
         };
     },
     /// An ally submerges target minion it's nearby.
     TrialByWater {
-        immediate_magic.target(Target::TrialByWater) => ImmediateMagicRuleSpec::SubmergeTargetMinion;
+        immediate_magic.target(Target::TrialByWater) => SubmergeTargetMinion;
     },
     /// Exchange life totals with target opponent. (X) is the difference between your life totals.
     TwistOfFate {
-        immediate_magic.target(Target::Opponent) => ImmediateMagicRuleSpec::ExchangeLifeTotals;
+        immediate_magic.target(Target::Opponent) => ExchangeLifeTotals;
     },
     /// Summon a Skeleton token to each other site adjacent to target enemy.
     UndeadAmbush {
@@ -1128,18 +1065,18 @@ printings! { Magic;
     },
     /// Give all allied minions Stealth. Draw a spell.
     Vanishment {
-        spell_plan.clauses(&["Cast/0", "Cast/1"]) => SpellPlan::StealthAlliedMinions { draw: 1 };
+        spell_plan => SpellPlan::StealthAlliedMinions { draw: 1 };
     },
     /// This turn, double an allied minion's power, and whenever it attacks and kills a unit, it untaps. At the end of the turn, it dies.
     WarpSpasm {
-        end_turn_policy: turn.occurrence("EndOfTurn/0") => EndTurnPolicySpec::DelayedDestroyTarget;
+        end_turn_policy: turn.occurrence("EndOfTurn/0") => DelayedDestroyTarget;
         kill_trigger_policy: first_sentence.and_clause()
-            => KillTriggerPolicySpec::UntapAttacker;
+            => UntapAttacker;
         layers => MultiplyThisTurn(2);
     },
     /// An allied water site overflows in a cardinal direction, flooding sites there this turn and carrying away enemies one step at a time.
     WaveOfEviction {
-        relocation => RelocationSpell::FloodLineFromAlliedWater { enemies_only: true };
+        relocation => RelocationSpell::flood_line_from_allied_water(EnemiesOnly);
     },
     /// Choose two different sites. This turn, units can move between them as if they were adjacent.
     WaypointPortal {
@@ -1147,13 +1084,13 @@ printings! { Magic;
     },
     /// An ally may take up to two steps, and then strikes each enemy along their entire path.
     WhirlingBlades {
-        sequence => steps!({
+        on_cast => steps!({
             ally_may_walk_then_strike_along_path(2, Enemies);
         });
     },
     /// Choose clockwise or counterclockwise. Each unit and artifact atop sites in a two-by-two area is pushed one step in that direction.
     Whirlwind {
-        relocation.clauses(&["Cast/0", "Cast/1"]) => RelocationSpell::RotateSurfaceSquare {
+        relocation => RelocationSpell::RotateSurfaceSquare {
             artifacts: true,
             auras: false,
         };
@@ -1175,13 +1112,7 @@ printings! { Magic;
     },
     /// Ward all minions at target location. Then deal damage to minions at affected locations:
     WreathedInRighteousness {
-        allocations: instruction => Grid {
-            aim: Location,
-            cells: &WREATHED,
-            banish_evil: false,
-            ward_centre: true,
-            minions_only: true,
-        };
+        allocations: instruction => area(Location, &WREATHED).ward_centre().minions_only();
     },
     /// Deal 1 damage to target unit.
     Zap {
@@ -1193,7 +1124,7 @@ printings! { Magic;
     },
     /// An ally strikes its site. Deal 2 damage to other units at nearby sites.
     GroundSlam {
-        immediate_magic.target(Target::AllyUnit) => ImmediateMagicRuleSpec::StrikeSiteAndDamageNearby { damage: 2 };
+        immediate_magic.target(Target::AllyUnit) => StrikeSiteAndDamageNearby { damage: 2 };
     },
     /// Destroy a nearby target artifact or disabled minion.
     Shatter {

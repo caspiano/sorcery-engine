@@ -14,6 +14,7 @@ macro_rules! has {
 mod audit;
 #[allow(dead_code)]
 mod domain;
+mod paths;
 mod dsl;
 mod catalog;
 mod declarations;
@@ -82,6 +83,9 @@ fn main() {
             "--out" => dest = path(),
             "--app" => app = Some(path()),
             "--analysis" => query = Some(analysis::Query::All),
+            "--layer-cycles" => query = Some(analysis::Query::LayerCycles),
+            "--layer-rules" => query = Some(analysis::Query::LayerRules),
+            "--board-rules" => query = Some(analysis::Query::BoardRules),
             "--explain" | "--impact" => {
                 let name = args.next().filter(|name| !name.is_empty() && !name.starts_with("--"))
                     .unwrap_or_else(|| query_error(format!("{arg} requires a printed name or Rust symbol, optionally followed by #Hook/ordinal")));
@@ -135,7 +139,7 @@ fn main() {
     let bindings = catalog::bind_cards(&cards);
     let (effects, owners, evidence) = effects::emit_with_evidence(&cards, &ids, &bindings);
     if let Some(q) = &query {
-        let expected = if matches!(q, analysis::Query::All | analysis::Query::Inventory | analysis::Query::Bindings | analysis::Query::AuditCustom) { 2 } else { 3 };
+        let expected = if matches!(q, analysis::Query::All | analysis::Query::LayerCycles | analysis::Query::LayerRules | analysis::Query::BoardRules | analysis::Query::Inventory | analysis::Query::Bindings | analysis::Query::AuditCustom) { 2 } else { 3 };
         if std::env::args().len() != expected {
             query_error("analysis queries must run separately");
         }
@@ -164,10 +168,6 @@ fn main() {
         let tokens: Vec<_> = cards.iter().filter(|card| declarations::token(card))
             .map(|card| &card.name).collect();
         for (name, content) in [
-            (
-                "crates/sorcery-discovery/src/generated_domain.rs",
-                format!("// @generated from engine codegen/domain.rs\n{}", include_str!("domain.rs")),
-            ),
             ("crates/sorcery-discovery/src/generated_profiles.rs", profiles::generate(&cards)),
             ("src/generated-tokens.json", serde_json::to_string_pretty(&tokens).unwrap() + "\n"),
             ("reports/ecs/authoring-pilot.tsv", pilot),

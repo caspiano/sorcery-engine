@@ -113,6 +113,23 @@ pub(super) fn emit(grant: Grant) -> String {
     out
 }
 
+/// The effect, its amount or limit, and who it applies to, for the Lean board model.
+pub(super) fn board_rule(grant: Grant) -> String {
+    let s = selector(grant);
+    let effect = match grant {
+        Grant::Power(_, n) => format!("power:{n}"),
+        Grant::Control(_, limit) => format!("control:{}", limit.map_or("-".into(), |n| n.to_string())),
+    };
+    let types = match s.subtype {
+        None => String::new(),
+        Some(Filter::Any(types)) => members(types).join("+"),
+        Some(filter) => panic!("add this filter to the Lean board model: {}", predicate(filter)),
+    };
+    let flags: Vec<_> = [(s.allied, "allied"), (s.other, "other"), (s.minions, "minions")]
+        .into_iter().filter(|flag| flag.0).map(|flag| flag.1).collect();
+    format!("{effect}:{:?}:{}:{types}", s.area, flags.join("+"))
+}
+
 pub(super) fn review(grant: Grant) -> String {
     let s = selector(grant);
     let (effect, limit) = match grant {

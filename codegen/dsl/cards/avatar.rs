@@ -5,22 +5,19 @@ printings! { Avatar;
     ///
     /// You may cast magics in your hand as Spirits with power equal to their cost.
     Animist {
-        avatar_cast_mode.clauses(&["Static/0"]) => AvatarCastMode::HandMagicAsSpirit { power_per_cost: 1 };
+        avatar_cast_mode => AvatarCastMode::HandMagicAsSpirit { power_per_cost: 1 };
     },
     /// Tap → Play or draw a site.
     ///
     /// Banish three magic spells in your cemetery → Cast a copy of one of them.
     Archimago {
-        avatar_cast_mode.clauses(&["Activated/1"]) => AvatarCastMode::BanishCemeteryMagicCopyOne { offerings: 3 };
+        avatar_cast_mode => AvatarCastMode::BanishCemeteryMagicCopyOne { offerings: 3 };
     },
     /// Tap → Play or draw a site.
     ///
     /// Once on your turn, if you occupy an Air site, you may fly a unit atop it to a nearby site.
     AvatarOfAir {
-        avatar_action.clauses(&["Activated/0"]) => AvatarAction::FlyFromAirSite {
-            once_per_turn: true,
-            diagonal: true,
-        };
+        avatar_action => AvatarAction::fly_from_air_site(Nearby).once_per_turn();
     },
     /// Tap → Play or draw a site.
     ///
@@ -32,7 +29,7 @@ printings! { Avatar;
     ///
     /// Tap → This turn, fire sites in your hand are also Fireballs.
     AvatarOfFire {
-        unit_activated: closing => UnitActivatedSpec { once_per_turn: false, effect: UnitActivatedEffectSpec::FireSitesAreFireballsThisTurn };
+        unit_activated: closing => FireSitesAreFireballsThisTurn.activated();
     },
     /// Tap → Play or draw a site.
     ///
@@ -44,7 +41,7 @@ printings! { Avatar;
     ///
     /// Whenever Battlemage attacks and kills an enemy, you may draw a spell.
     Battlemage {
-        attack_kill.clauses(&["Strike/0"]) => AttackKill::DrawSpells { count: 1, optional: true };
+        attack_kill => AttackKill::may_draw_spells(1);
     },
     /// Tap → Play or draw a site.
     ///
@@ -79,7 +76,7 @@ printings! { Avatar;
     ///
     /// Tap → Summon Bruin here. Flip this card.
     Druid {
-        companion_rule.clauses(&["Activated/1", "Static/0", "Activated/2", "Activated/0"]) => CompanionRule::SummonThenFlip {
+        companion_rule => SummonThenFlip {
             first_turn_site_action: Companion::Tawny,
             tap: Companion::Bruin,
             enemy_entry_damage: 1,
@@ -89,8 +86,8 @@ printings! { Avatar;
     ///
     /// Tap → Play or draw a site.
     Duplicator {
-        avatar: named => DeckRule::MatchingUniquePairs;
-        opening_hand.clauses(&["Setup/0"]) => OpeningRule::Hand {
+        avatar: named => MatchingUniquePairs;
+        opening_hand => Hand {
             sites: 2,
             spells: 2,
             sites_in_spellbook: false,
@@ -107,19 +104,19 @@ printings! { Avatar;
     ///
     /// Whenever you cast a spell, you may animate target aura until your next turn. It’s an aura minion with power equal to its cost.
     Enchantress {
-        animation_rule.clauses(&["SpellCast/0"]) => AnimationRule::OnCastMayAnimateAuraUntilNextStart { same_region: true };
+        animation_rule => OnCastMayAnimateAuraUntilNextStart { same_region: true };
     },
     /// Tap → Play or draw a site.
     ///
     /// Tap, Banish all your dead fire minions → Shoot a projectile. It deals damage equal to to the sum of their (F).
     Flamecaller {
-        unit_activated: closing => UnitActivatedSpec { once_per_turn: false, effect: UnitActivatedEffectSpec::TapBanishDeadFireMinionsShootProjectile };
+        unit_activated: closing => TapBanishDeadFireMinionsShootProjectile.activated();
     },
     /// Tap → Play or draw a site. If you played an earth site, fill a void adjacent to you with Rubble.
     ///
     /// Tap → Replace an adjacent Rubble with the topmost site of your atlas.
     Geomancer {
-        atlas_play.clauses(&["Activated/1", "Genesis/0"]) => AtlasPlay::ReplaceRubble {
+        atlas_play => AtlasPlay::ReplaceRubble {
             fill_void_after_earth: 1,
         };
     },
@@ -152,7 +149,7 @@ printings! { Avatar;
     ///
     /// Tap → Play a site.
     Magician {
-        opening_hand.clauses(&["Static/0"]) => OpeningRule::Hand {
+        opening_hand => Hand {
             sites: 0,
             spells: 7,
             sites_in_spellbook: true,
@@ -162,8 +159,8 @@ printings! { Avatar;
     ///
     /// Once on your turn, you may pay (1) to summon a Skeleton token here.
     Necromancer {
-        avatar_activation.clauses(&["Activated/0"]) => AvatarActivation::SummonHere {
-            token: crate::catalog::OutputCard::Skeleton,
+        avatar_activation => AvatarActivation::SummonHere {
+            token: OutputCard::Skeleton,
             mana: 1,
             once: true,
         };
@@ -172,19 +169,19 @@ printings! { Avatar;
     ///
     /// Tap → If able, play the topmost site of your atlas to an adjacent location and move there.
     Pathfinder {
-        avatar: named => DeckRule::UniqueAtlas;
-        opening_hand.clauses(&["Setup/0"]) => OpeningRule::Hand {
+        avatar: named => UniqueAtlas;
+        opening_hand => Hand {
             sites: 0,
             spells: 3,
             sites_in_spellbook: false,
         };
-        atlas_play.clauses(&["Activated/0"]) => AtlasPlay::TopAdjacentOnly { move_there: true };
+        atlas_play => AtlasPlay::TopAdjacentOnly { move_there: true };
     },
     /// Tap → Play or draw a site.
     ///
     /// Once on your turn, Persecutor may step toward the closest Evil, or brand an enemy so your cards treat them as Evil this turn.
     Persecutor {
-        avatar_activation.clauses(&["Activated/0"]) => AvatarActivation::StepTowardClosestEvil {
+        avatar_activation => AvatarActivation::StepTowardClosestEvil {
             may_brand_enemy: true,
         };
     },
@@ -201,34 +198,31 @@ printings! { Avatar;
     ///
     /// (1) → Ward a minion that was summoned this turn.
     Savior {
-        avatar_activation.clauses(&["Activated/0"]) => AvatarActivation::WardNewMinion { mana: 1 };
+        avatar_activation => AvatarActivation::WardNewMinion { mana: 1 };
     },
     /// Tap → Play or draw a site.
     ///
     /// At the start of your turn, look at your topmost site or spell. You may put it on the bottom of its deck.
     Seer {
-        start_turn_policy: turn(closing) => StartTurnPolicySpec::PeekTopSiteOrSpellMayBottom;
+        start_turn_policy: turn(closing) => PeekTopSiteOrSpellMayBottom;
     },
     /// Tap → Play or draw a site.
     ///
     /// Tap → Draw a spell.
     Sorcerer {
-        avatar_activation.clauses(&["Activated/0"]) => AvatarActivation::TapDraw { spells: 1 };
+        avatar_activation => AvatarActivation::TapDraw { spells: 1 };
     },
     /// Tap → Play or draw a site.
     ///
     /// Tap → Target nearby location. Deal damage to another random unit there equal to the sum of (A) on spells you've cast this turn.
     Sparkmage {
-        avatar_action.clauses(&["Activated/0"]) => AvatarAction::TapRandomDamageByAirCast {
-            exclude_self: true,
-            diagonal: true,
-        };
+        avatar_action => AvatarAction::tap_random_damage_by_air_cast(Nearby).exclude_self();
     },
     /// Start the game with 4 spells in hand.
     ///
     /// Tap → Play or draw a site.
     Spellslinger {
-        opening_hand.clauses(&["Setup/0"]) => OpeningRule::Hand {
+        opening_hand => Hand {
             sites: 3,
             spells: 4,
             sites_in_spellbook: false,
@@ -238,7 +232,7 @@ printings! { Avatar;
     ///
     /// The first Knight, Sir, or Dame you cast each turn costs (1) less.
     Templar {
-        permanent_static: closing => PermanentStaticRuleSpec::DiscountFirstKnight { discount: 1 };
+        permanent_static: closing => DiscountFirstKnight { discount: 1 };
     },
     /// Tap → Play or draw a site.
     ///
@@ -250,7 +244,7 @@ printings! { Avatar;
     ///
     /// Tap → Curse target Avatar, choose one: Their spells cost (1) more to cast on their next turn, they lose 2 life, or they have -3 power until your next turn.
     Witch {
-        relic_event.clauses(&["Activated/0"]) => RelicEvent::TapCurseAvatar {
+        relic_event => RelicEvent::TapCurseAvatar {
             tax: 1,
             loss: 2,
             penalty: 3,
@@ -260,13 +254,13 @@ printings! { Avatar;
     ///
     /// (A)(A)(W)(W), (2), Once on your turn → Encase target nearby minion in ice. It is disabled and takes no damage until your next turn.
     FrostMage {
-        unit_activated: closing => UnitActivatedSpec { once_per_turn: true, effect: UnitActivatedEffectSpec::EncaseNearbyMinionInIce { mana_cost: 2, air_threshold: 2, water_threshold: 2 } };
+        unit_activated: closing => EncaseNearbyMinionInIce { mana_cost: 2, air_threshold: 2, water_threshold: 2 }.once_per_turn();
     },
     /// Tap → Play or draw a site.
     ///
     /// (E)(E)(F)(F), (3) → Pull apart a partial row or column, filling the resulting void with Rubble that deals 1 damage to minions near it.
     Lavamancer {
-        rift_action.clauses(&["Activate/0"]) => RiftAction::SplitAndDamageNearRubble {
+        rift_action => RiftAction::SplitAndDamageNearRubble {
             earth: 2,
             fire: 2,
             mana: 3,
@@ -277,7 +271,7 @@ printings! { Avatar;
     ///
     /// Differently-marked Treasure Maps count as having different names when building your Spellbook, and each gives the bearer Movement +1.
     Seeker {
-        map_bonus.clauses(&["Static/0"]) => MapBonus::MarkedDocuments {
+        map_bonus => MapBonus::MarkedDocuments {
             distinct: true,
             movement: 1,
         };

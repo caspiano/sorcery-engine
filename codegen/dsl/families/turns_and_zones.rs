@@ -1,5 +1,13 @@
 use crate::dsl::cards;
 use super::*;
+use EndTurnPolicySpec::*;
+use GenesisZoneRuleSpec::*;
+use KillTriggerPolicySpec::*;
+use MinionTriggerRuleSpec::*;
+use SearchRuleSpec::*;
+use StartTurnPolicySpec::*;
+use TurnChoiceRuleSpec::*;
+use UnitProjectileRuleSpec::*;
 
 cards::register! {
     pub MINION_TRIGGER_RULES: (&str, &str, MinionTriggerRuleSpec) => minion_trigger;

@@ -8,7 +8,7 @@ pub enum ZonePlan {
     RevealAndBanish { caster_chooses_if_evil: bool },
     BanishNamedSpellFromOpponentZones,
     DestroyChosenAlliedSitesAndContents,
-    ThenDraw(ZoneAction),
+    Sequence { first: ZoneAction, then: Option<ZoneContinuation> },
     LinkTwoSites,
     MayTransformFromTop { look: u8 },
     DisableThenMayTransformAtStart { form: OutputCard },

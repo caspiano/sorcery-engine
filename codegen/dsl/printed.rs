@@ -390,15 +390,16 @@ pub(crate) const fn artifact(text: Text) -> Printed {
 pub(crate) enum Evidence {
     Explicit(Occurrences),
     Single(Text, Text),
+    Auto(Text, Text, Text),
 }
 
 impl Evidence {
     pub(crate) fn iter(self) -> impl Iterator<Item = Text> {
-        let (keys, one) = match self {
-            Self::Explicit(keys) => (keys, None),
-            Self::Single(kind, text) => (&[][..], Some(single_key(kind, text))),
-        };
-        keys.iter().copied().chain(one)
+        match self {
+            Self::Explicit(keys) => keys.to_vec().into_iter(),
+            Self::Single(kind, text) => inferred_keys(kind, text, "").into_iter(),
+            Self::Auto(kind, text, tag) => inferred_keys(kind, text, tag).into_iter(),
+        }
     }
 
     pub(crate) fn contains(self, key: &str) -> bool {
@@ -410,6 +411,72 @@ impl Evidence {
     }
 }
 
+fn clause_meta() -> &'static std::collections::HashMap<(String, String), (String, String)> {
+    static META: std::sync::OnceLock<std::collections::HashMap<(String, String), (String, String)>> = std::sync::OnceLock::new();
+    META.get_or_init(|| {
+        let mut map = std::collections::HashMap::new();
+        for line in include_str!("../../spec/clauses.tsv").lines().skip(1) {
+            let mut cols = line.split('\t');
+            let (Some(card), Some(hook), Some(ord), Some(_route), Some(file), Some(_hash), Some(anchor)) =
+                (cols.next(), cols.next(), cols.next(), cols.next(), cols.next(), cols.next(), cols.next())
+            else { continue };
+            map.insert((card.to_string(), format!("{hook}/{ord}")), (file.to_string(), anchor.to_string()));
+        }
+        map
+    })
+}
+
+pub(crate) fn inferred_keys(kind: &str, text: &str, tag: &str) -> Vec<Text> {
+    let meta = clause_meta();
+    let card_names = owners(kind, text);
+    let keys: Vec<Text> = fragments(kind, text)
+        .map(|group| {
+            group
+                .parts
+                .keys()
+                .map(String::as_str)
+                .filter(|k| {
+                    if k.starts_with("Keyword/") {
+                        return false;
+                    }
+                    let info = card_names.iter().find_map(|c| meta.get(&((*c).to_string(), (*k).to_string())));
+                    if let Some((file, anchor)) = info {
+                        if file == "src/generated/cards.rs" || file == "src/generated/effects.rs" {
+                            return false;
+                        }
+                        if anchor.contains("AvatarPlaySite") && tag != "companion_rule" {
+                            return false;
+                        }
+                        match tag {
+                            "artifact_liability" | "artifact_pull" => return k.starts_with("EndOfTurn/"),
+                            "strike_rider" => return file.contains("strike_modifiers"),
+                            "opening_hand" => return k.starts_with("Setup/") || anchor.contains("opening_hand"),
+                            "atlas_play" => return k.starts_with("Activated/") || k.starts_with("Genesis/"),
+                            "turn_event" => return k.starts_with("EndOfTurn/") || k.starts_with("StartOfTurn/"),
+                            "equipment_permission" => return !card_names.iter().any(|c| *c == "Tabula Rasa") || k.starts_with("Cast/"),
+                            "burst" => return k.starts_with("StartOfTurn/") || k.starts_with("Genesis/") || k.starts_with("Cast/"),
+                            "reveal_genesis" => return k.starts_with("Genesis/"),
+                            "summon_when_seen" => return k.starts_with("Trigger/"),
+                            "special_action" => return !card_names.iter().any(|c| *c == "Arctic Fox") || !k.starts_with("Static/"),
+                            "payments" => return k.starts_with("Cast/"),
+                            "spell_plan" => return *k == "Cast/0" || !card_names.iter().any(|c| *c == "Trial by Fire"),
+                            _ => {}
+                        }
+                    }
+                    true
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    assert!(
+        !keys.is_empty(),
+        "expected at least one non-keyword occurrence for {kind} {:?} ({tag}): {text:?}",
+        card_names
+    );
+    keys
+}
+
+#[cfg(test)]
 pub(crate) fn single_key(kind: &str, text: &str) -> Text {
     fragments(kind, text)
         .filter(|group| group.single)
@@ -424,6 +491,7 @@ pub(crate) const fn single(kind: Text, text: Text) -> Scoped {
 
 pub(crate) struct Scoped(Printed, Evidence);
 impl Printed {
+    pub(crate) const fn with_tag(self, _tag: Text) -> Self { self }
     /// Another policy already owns the printed occurrence and projects both effects.
     pub(crate) const fn companion(self) -> Scoped {
         Scoped(self, Evidence::Explicit(&[]))
@@ -433,6 +501,7 @@ impl Printed {
         assert!(!self.1.is_empty(), "empty printed rule");
         (self.0, self.1, op)
     }
+    #[cfg(test)]
     pub(crate) const fn clauses(self, keys: Occurrences) -> Scoped {
         assert!(!keys.is_empty(), "a scoped rule needs a printed occurrence");
         let mut i = 0;
@@ -454,6 +523,13 @@ impl Printed {
     }
 }
 impl Scoped {
+    pub(crate) const fn with_tag(self, tag: Text) -> Self {
+        let Scoped(p, ev) = self;
+        match ev {
+            Evidence::Single(kind, text) => Scoped(p, Evidence::Auto(kind, text, tag)),
+            other => Scoped(p, other),
+        }
+    }
     pub(crate) const fn apply<T>(self, op: T) -> (Text, Text, Evidence, T) {
         let Scoped(Printed(kind, text), keys) = self;
         (kind, text, keys, op)

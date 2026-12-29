@@ -1,8 +1,12 @@
 use crate::dsl::cards;
 use super::*;
 
+use CombatRuleSpec::*;
 use DeathTrigger::{Deathrite, GenesisAndDeathrite};
 use HookDeathriteSpec::*;
+use MinionEntryRuleSpec::*;
+use PermanentStaticRuleSpec::*;
+use SiteAuraStaticRuleSpec::*;
 
 cards::register! {
     pub HOOK_DEATHRITE_RULES: (&str, &str, DeathTrigger) => hook_deathrite;

@@ -59,21 +59,20 @@ impl Handler {
 
 // The registrations supply the expected owners independently of the report.
 // Missing all occurrences of a handler must fail as surely as losing one.
-pub(crate) fn exceptions() -> Vec<(&'static str, Handler, &'static [&'static str])> {
-    let mut expected: Vec<(_, _, &[_])> = crate::declarations::RULE_PERMISSIONS
+pub(crate) fn exceptions() -> Vec<(&'static str, Handler, Vec<&'static str>)> {
+    let mut expected: Vec<(_, _, Vec<_>)> = crate::declarations::RULE_PERMISSIONS
         .iter()
-        .map(|&(_, name, _, rule)| (name, Handler::Permission(rule), &[][..]))
+        .map(|&(_, name, _, rule)| (name, Handler::Permission(rule), Vec::new()))
         .collect();
     for &(kind, text, keys, _) in super::core_plans::COMPANION_RULE.rows {
-        let crate::dsl::printed::Evidence::Explicit(keys) = keys else {
-            panic!("companion rules need explicit occurrences for {kind} {text:?}");
-        };
+        let keys: Vec<&'static str> = keys.iter().collect();
+        assert!(!keys.is_empty(), "companion rules need occurrences for {kind} {text:?}");
         let owners = crate::dsl::printed::owners(kind, text);
         assert!(!owners.is_empty(), "missing owner of {kind} companion rule");
         expected.extend(
             owners
                 .into_iter()
-                .map(|name| (name, Handler::Companion, keys)),
+                .map(|name| (name, Handler::Companion, keys.clone())),
         );
     }
     expected

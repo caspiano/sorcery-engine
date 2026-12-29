@@ -2,6 +2,9 @@ use crate::dsl::book;
 use crate::dsl::cards;
 use super::*;
 use crate::dsl::printed::*;
+use DeckLookSpec::*;
+use ImmediateMagicRuleSpec::*;
+use UnitTransportSpec::*;
 
 cards::register! {
     pub IMMEDIATE_MAGIC_RULES: (&str, Target, ImmediateMagicRuleSpec) => immediate_magic;

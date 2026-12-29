@@ -128,13 +128,8 @@ pub(crate) fn check_bindings(
                 assert!(!active.is_empty(), "{} has a rule body without active bindings", row.name);
                 for tag in row.registrations {
                     if tag.selector == "single" {
-                        assert!(
-                            row.keywords.is_empty() && row.properties.is_empty()
-                                && row.registrations.iter().filter(|t| t.name != "printing").count() == 1,
-                            "{} {} needs explicit occurrences alongside other declarations", row.name, tag.name
-                        );
-                        let key = crate::dsl::printed::single_key(row.kind, row.printed);
-                        check_keys(row.name, tag.name, &[key], active);
+                        let keys = crate::dsl::printed::inferred_keys(row.kind, row.printed, tag.name);
+                        check_keys(row.name, tag.name, &keys, active);
                     } else if !tag.keys.is_empty() {
                         check_keys(row.name, tag.name, tag.keys, active);
                     }

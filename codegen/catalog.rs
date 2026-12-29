@@ -352,6 +352,18 @@ fn grant(card: &Card, line: &str) -> Option<Grant> {
     bound
 }
 
+/// A unit's typed ongoing effects, for the Lean board model.
+pub(super) fn board_rules(card: &Card, slot: &Slots) -> Vec<String> {
+    if card.kind != "Minion" { return vec![]; }
+    let grants = slot.sources.iter().filter_map(|(_, bound)| match bound {
+        Bound::Grant(grant) => Some(selectors::board_rule(*grant)),
+        _ => None,
+    });
+    let silences = slot.layers.iter().any(|(_, rule)| matches!(rule, layers::Rule::SilenceOthersByTimestamp))
+        || matches!(slot.minion_rule, Some((_, minion_rule::ops::MinionRule::SilenceOtherMinions { nearby: true })));
+    grants.chain(silences.then(|| "silence:-:Nearby:other+minions:".into())).collect()
+}
+
 pub(super) fn ongoing_grants(out: &mut String, cards: &[Card], slots: &[Slots]) {
     out.push_str("\npub fn minion_grants(card: CardId) -> &'static [crate::ongoing::Grant] {\n    use crate::ongoing::{nearby, minions, outer_row_sites};\n    match card.0 {\n");
     for (id, (c, slot)) in cards.iter().zip(slots).enumerate() {
@@ -659,8 +671,8 @@ pub(crate) fn instructions(card: &Card) -> Slots {
                     assert!(source.replace(Bound::Resolution(id)).is_none());
                 }
             }
-            for &(text, rules) in MINION_CAST {
-                if line == text { assert!(source.replace(Bound::Cast(rules)).is_none()); }
+            for (text, rules) in MINION_CAST {
+                if line == *text { assert!(source.replace(Bound::Cast(rules.as_slice())).is_none()); }
             }
             for &(text, rule) in ZERO_UNLESS_ADJACENT {
                 if line == text {
@@ -2988,8 +3000,8 @@ pub fn emit_permissions(cards: &[Card], slots: &[Slots]) -> String {
     }
     assert!(found, "review marked cast");
     out.push_str("            _ => None,\n        }\n    }\n");
-    for &(text, rules) in MINION_CAST {
-        assert!(slots.iter().any(|s| s.sources.iter().any(|(_, b)| *b == Bound::Cast(rules))),
+    for (text, rules) in MINION_CAST {
+        assert!(slots.iter().any(|s| s.sources.iter().any(|(_, b)| *b == Bound::Cast(rules.as_slice()))),
             "review missing cast instruction {text}");
     }
     emit_cast_rules(cards, slots, &mut out);

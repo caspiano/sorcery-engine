@@ -1,7 +1,9 @@
 use crate::dsl::book;
 use crate::dsl::cards;
+use crate::operand::{Draw, Subject};
 use super::*;
 use crate::dsl::printed::*;
+use DeckRule::*;
 
 cards::register! {
     pub MILL: GenesisMill => mill;

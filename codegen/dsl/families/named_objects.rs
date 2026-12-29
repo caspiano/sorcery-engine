@@ -3,6 +3,9 @@ use crate::dsl::book;
 use crate::dsl::cards;
 use super::*;
 use crate::dsl::printed::*;
+use ArtifactActivationSpec::*;
+use SitePlacementSpec::*;
+use WallRuleSpec::*;
 
 cards::register! {
     pub UNLIMITED_SPELLS: (&str, &str) => unlimited_spells;

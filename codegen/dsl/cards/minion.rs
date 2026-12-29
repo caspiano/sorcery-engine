@@ -10,7 +10,7 @@ printings! { Minion;
     },
     /// Once on your turn, may lure target adjacent enemy minion to take a step closer. When it arrives, it takes 2 damage and you heal 2.
     AbaddonSuccubus {
-        unit_activated => UnitActivatedSpec { once_per_turn: true, effect: UnitActivatedEffectSpec::LureAdjacentEnemy { damage: 2, heal: 2 } };
+        unit_activated => LureAdjacentEnemy { damage: 2, heal: 2 }.once_per_turn();
     },
     /// Airborne
     ///
@@ -33,14 +33,14 @@ printings! { Minion;
     /// Whenever Adtonitum stops, she may deal 3 damage to another random unit there.
     Adtonitum {
         keywords [Airborne, Movement(1)];
-        movement: paragraph => MovementRuleSpec::DamageOtherOnStop(3);
+        movement: paragraph => DamageOtherOnStop(3);
     },
     /// Voidwalk
     ///
     /// Moves by expanding from any part of itself. It occupies all locations it has ever occupied, and has +1 power for each one that is void.
     Aethermoeba {
         keywords [Voidwalk];
-        body_shape.clauses(&["Static/0"]) => BodyShape::Expand {
+        body_shape => BodyShape::Expand {
             void_only: true,
             power_per_location: 1,
         };
@@ -51,7 +51,7 @@ printings! { Minion;
     },
     /// Strikes first while attacking.
     AlbespinePikemen {
-        combat => CombatRuleSpec::StrikeFirstWhileAttacking;
+        combat => StrikeFirstWhileAttacking;
     },
     AmazonWarriors = vanilla,
     /// Airborne
@@ -59,7 +59,7 @@ printings! { Minion;
     /// Tap → Deal 4 damage to each other unit at target location nearby.
     AncientDragon {
         keywords [Airborne];
-        unit_rule_abilities: paragraph => UnitRuleAbilitySpec { once_per_turn: false, effect: UnitRuleAbilityEffectSpec::TapLocationDamage { range: TargetRangeSpec::Nearby, amount: 4, exclude_self: true, token_per_death: None } };
+        unit_rule_abilities: paragraph => UnitRuleAbilitySpec::tap_location_damage(TargetRangeSpec::Nearby, 4).exclude_self();
     },
     /// Has Airborne and +1 power while Warded.
     AngelAscendant {
@@ -67,12 +67,7 @@ printings! { Minion;
     },
     /// Genesis → Kill target adjacent Unique or Elite minion.
     AngryMob {
-        prompted_genesis => Select {
-            reach: Adjacent,
-            select: Target(Rare),
-            optional: false,
-            outcome: Kill,
-        };
+        prompted_genesis => select(Adjacent, Target(Rare), Kill);
     },
     /// Submerge
     ///
@@ -97,35 +92,35 @@ printings! { Minion;
     },
     /// You may discard a random card rather than pay this spell's mana cost.
     AramosMercenaries {
-        payments.clauses(&["Cast/0"]) => RandomDiscardInsteadOfMana;
+        payments => RandomDiscardInsteadOfMana;
     },
     /// Airborne, Ward
     ///
     /// Genesis -> Choose another allied minion. They draw a spell, which only they can cast.
     ArchangelGabriel {
         keywords [Airborne, Ward];
-        minion_trigger: paragraph => MinionTriggerRuleSpec::GenesisPrivateSpell;
+        minion_trigger: paragraph => GenesisPrivateSpell;
     },
     /// Airborne, Ward
     ///
     /// Genesis → Michael takes a step, then strikes all enemies at his location.
     ArchangelMichael {
         keywords [Airborne, Ward];
-        minion_trigger: paragraph => MinionTriggerRuleSpec::GenesisStepThenStrikeEnemies;
+        minion_trigger: paragraph => GenesisStepThenStrikeEnemies;
     },
     /// Airborne, Ward
     ///
     /// Genesis → Strike or Ward a nearby Avatar.
     ArchangelRaphael {
         keywords [Airborne, Ward];
-        minion_trigger: paragraph => MinionTriggerRuleSpec::GenesisStrikeOrWardNearbyAvatar;
+        minion_trigger: paragraph => GenesisStrikeOrWardNearbyAvatar;
     },
     /// Airborne, Ward
     ///
     /// Genesis → Players lose 1 life for each Evil minion they control or in their cemetery.
     ArchangelSamael {
         keywords [Airborne, Ward];
-        unit_genesis: paragraph => UnitGenesisSpec::LoseLifePerEvilMinion {
+        unit_genesis: paragraph => LoseLifePerEvilMinion {
             include_cemetery: true,
             per_minion: 1,
         };
@@ -135,12 +130,7 @@ printings! { Minion;
     /// Genesis → Banish target adjacent Demon, Spirit, or aura.
     ArjaroExorcist {
         keywords [Spellcaster];
-        encounter_genesis.clauses(&["Genesis/1"]) => EncounterGenesis::Banish {
-            demons: true,
-            spirits: true,
-            auras: true,
-            diagonal: false,
-        };
+        encounter_genesis => EncounterGenesis::banish(Adjacent).demons().spirits().auras();
     },
     /// Whenever this Army moves or takes damage, it leaves a Skeleton token behind.
     ArmyOfTheDead = from_text,
@@ -156,20 +146,20 @@ printings! { Minion;
     /// Break Stealth → Destroy everything else here, including this site.
     Asmodeus {
         keywords [Stealth];
-        unit_action.clauses(&["Activated/1"]) => UnitAction::BreakStealthDestroyOthers {
+        unit_action => UnitAction::BreakStealthDestroyOthers {
             site: true,
             artifacts: true,
         };
     },
     /// Once on your turn, you may banish a dead minion. Assimilator Snail becomes a copy of that minion until your next turn.
     AssimilatorSnail {
-        change_control.clauses(&["Activated/0"]) => ChangeControl::BanishDeadCopyUntilNextStart {
+        change_control => ChangeControl::BanishDeadCopyUntilNextStart {
             both_cemeteries: true,
         };
     },
     /// Genesis → This site and an adjacent site change places, carrying along everything of normal size.
     AtlasWanderers {
-        site_exchange => SiteExchange::OnEntry { diagonal: false };
+        site_exchange => SiteExchange::on_entry(Adjacent);
     },
     AutumnUnicorn = vanilla,
     /// Airborne
@@ -177,12 +167,12 @@ printings! { Minion;
     /// Has Charge and Lethal if an ally died on your opponent's last turn.
     AvengingAngel {
         keywords [Airborne];
-        minion_condition => MinionConditionSpec::ChargeAndLethalIfAllyDiedLastTurn;
+        minion_condition => ChargeAndLethalIfAllyDiedLastTurn;
     },
     /// Summon Awakened Mummies burrowed safely. When an enemy unit moves onto the ground above them, they unburrow and fight.
     AwakenedMummies {
         intrinsic [SummonUnderground];
-        summon_modifier.clauses(&["Trigger/0", "Summon/0"]) => SummonModifier::UndergroundAmbush {
+        summon_modifier => SummonModifier::UndergroundAmbush {
             safe: true,
             enemy_only: true,
         };
@@ -203,16 +193,11 @@ printings! { Minion;
     },
     /// Genesis → May kill target minion here.
     BaneWidow {
-        prompted_genesis => Select {
-            reach: Here,
-            select: Target(Minion),
-            optional: true,
-            outcome: Kill,
-        };
+        prompted_genesis => select(Here, Target(Minion), Kill).optional();
     },
     /// Genesis → Gain control of nearby Warded minions.
     BaneOfAventis {
-        unit_genesis => UnitGenesisSpec::GainControlNearbyWardedMinions;
+        unit_genesis => GainControlNearbyWardedMinions;
     },
     /// Movement +1, Voidwalk
     BargingBarghest {
@@ -223,7 +208,7 @@ printings! { Minion;
     /// (2), Sacrifice a Skeleton token → Summon this minion from your cemetery to that site.
     BarrowWight {
         keywords [Burrowing];
-        minion_condition => MinionConditionSpec::SacrificeSkeletonToSummonFromCemetery { mana_cost: 2, use_skeleton_region: false };
+        minion_condition => SacrificeSkeletonToSummonFromCemetery { mana_cost: 2, use_skeleton_region: false };
     },
     /// May carry any number of allied minions.
     BeastOfBurden = from_text,
@@ -235,12 +220,7 @@ printings! { Minion;
     ///
     /// Deathrite → Summon a Skeleton token here under your opponent's control.
     Bitten {
-        prompted_genesis: paragraph => Select {
-            reach: Nearby,
-            select: Target(Evil),
-            optional: false,
-            outcome: Strike,
-        };
+        prompted_genesis: paragraph => select(Nearby, Target(Evil), Strike);
         hook_deathrite: paragraph => Deathrite(SummonTokenHereForOpponent { count: 1 });
     },
     /// Genesis → If an ally died last turn, may teleport to the killer to strike it.
@@ -256,7 +236,7 @@ printings! { Minion;
     },
     /// Costs (2) less to cast if you have more life than each opponent.
     BlackKnight {
-        minion_passive => MinionPassiveSpec::LifeCompareCastDiscount { discount: 2, more_life: true };
+        minion_passive => LifeCompareCastDiscount { discount: 2, more_life: true };
     },
     /// Provides (F)
     BlacksmithFamily with frame(Fire) {
@@ -267,7 +247,7 @@ printings! { Minion;
     /// Deathrite → Players lose 1 life for each nearby site they control.
     Bladderblimp {
         keywords [Airborne];
-        mortality.clauses(&["Deathrite/0"]) => Mortality::LifeLossPerNearbySite { amount: 1 };
+        mortality => Mortality::LifeLossPerNearbySite { amount: 1 };
     },
     /// Airborne
     ///
@@ -293,7 +273,7 @@ printings! { Minion;
     },
     /// Can pick up adjacent weaker enemy minions. They're disables while carried.
     BodachBogeyman {
-        special_action.clauses(&["Activated/0", "Static/0"]) => SpecialAction::PickupAdjacentEnemies {
+        special_action => SpecialAction::PickupAdjacentEnemies {
             weaker_only: true,
             disable: true,
         };
@@ -303,20 +283,20 @@ printings! { Minion;
     /// (1), Sacrifice a Skeleton token → Summon Bone Jumble from your cemetery there.
     BoneJumble {
         keywords [Charge];
-        minion_condition => MinionConditionSpec::SacrificeSkeletonToSummonFromCemetery { mana_cost: 1, use_skeleton_region: false };
+        minion_condition => SacrificeSkeletonToSummonFromCemetery { mana_cost: 1, use_skeleton_region: false };
     },
     /// Whenever you play an earth site, you may summon Bone Rabble from your cemetery to that site.
     BoneRabble {
-        resurrection.clauses(&["Trigger/0"]) => Resurrection::MayReturnHereOnSitePlay { element: 2 };
+        resurrection => Resurrection::may_return_here_on_site_play(Element::Earth);
     },
     /// Once on your turn, Book Burners may banish a Document from the realm or a magic from a cemetery.
     BookBurners {
-        unit_activated => UnitActivatedSpec { once_per_turn: true, effect: UnitActivatedEffectSpec::BanishDocumentOrCemeteryMagic };
+        unit_activated => BanishDocumentOrCemeteryMagic.once_per_turn();
     },
     BoskTroll = vanilla,
     /// Other allies have +3 power while successfully attacking sites.
     Boudicca {
-        combat => CombatRuleSpec::OtherAlliesSiteAttackBonus { bonus: 3 };
+        combat => OtherAlliesSiteAttackBonus { bonus: 3 };
     },
     /// Disabled unless adjacent to an allied Spellcaster.
     BoundSpirit {
@@ -349,18 +329,18 @@ printings! { Minion;
     BrownBears = vanilla,
     /// While near your Avatar, Bruin takes damage for them.
     Bruin with token().frame(Earth) {
-        redirections => Redirect {protected:Protected::Avatar,reach:Reach::Nearby,optional:false};
+        redirections => Redirect::to(Protected::Avatar, Reach::Nearby);
     },
     /// Tap → Move three steps in a cardinal direction. When Bull Demons of Adum enter each location, they strike each untapped unit there.
     BullDemonsOfAdum {
-        unit_activated => UnitActivatedSpec { once_per_turn: false, effect: UnitActivatedEffectSpec::TapCardinalMoveAndStrikeUntapped { steps: 3 } };
+        unit_activated => TapCardinalMoveAndStrikeUntapped { steps: 3 }.activated();
     },
     /// Airborne, Voidwalk
     ///
     /// Tap → The next Dragon you cast to this location costs (0) this turn.
     Caelestis {
         keywords [Airborne, Voidwalk];
-        interaction.clauses(&["Activated/0"]) => Interaction::TapNextFreeCastHere { dragon_only: true };
+        interaction => Interaction::TapNextFreeCastHere { dragon_only: true };
     },
     /// Deathrite → Proceed to the end phase.
     CandlemasMonks {
@@ -368,20 +348,20 @@ printings! { Minion;
     },
     /// Whenever Captain Baldassare attacks a unit or site, the defending player discards their topmost three spells. You may cast each of those spells once this turn, ignoring threshold requirements.
     CaptainBaldassare {
-        plunder_rule.clauses(&["Attack/0", "Attack/1"]) => PlunderRule::OnAttack { spells: 3 };
+        plunder_rule => OnAttack { spells: 3 };
     },
     /// Burrowing
     ///
     /// Genesis → Banish three cards from one cemetery.
     CarrionBeetles {
         keywords [Burrowing];
-        minion_trigger: paragraph => MinionTriggerRuleSpec::GenesisBanishFromOneCemetery { count: 3 };
+        minion_trigger: paragraph => GenesisBanishFromOneCemetery { count: 3 };
     },
     /// May be cast to any Elite or Unique site.
     ///
     /// Dies if it leaves its summoning site.
     CastleHaunt {
-        minion_condition => MinionConditionSpec::CastEliteOrUniqueDiesIfLeaves;
+        minion_condition => CastEliteOrUniqueDiesIfLeaves;
     },
     /// Provides (A)
     CastleServants with frame(Air) {
@@ -392,7 +372,7 @@ printings! { Minion;
     /// Genesis → You may sacrifice another minion here to draw a spell.
     CauldronCrones {
         keywords [Spellcaster];
-        genesis_zone: paragraph => GenesisZoneRuleSpec::GenesisMaySacrificeOtherDraw { count: 1 };
+        genesis_zone: paragraph => GenesisMaySacrificeOtherDraw { count: 1 };
     },
     /// Burrowing
     CaveTrolls {
@@ -403,13 +383,13 @@ printings! { Minion;
     /// Genesis → Discard your top two spells.
     CemeteryRats {
         keywords [Burrowing];
-        unit_genesis: paragraph => UnitGenesisSpec::MillSpellbook { count: 2 };
+        unit_genesis: paragraph => MillSpellbook { count: 2 };
     },
     /// Must be summoned to your location.
     ///
     /// Cerberus in Chains automatically follows you and can't move itself away.
     CerberusInChains {
-        tether.clauses(&["Static/0"]) => Tether::FollowAvatar {
+        tether => Tether::FollowAvatar {
             summon_here: true,
             prevent_separation: true,
         };
@@ -426,7 +406,7 @@ printings! { Minion;
     /// Once on your turn, you may banish a dead minion to look at your top spell. You may put it at the bottom.
     Clairvoyant {
         keywords [Ward];
-        unit_activated: paragraph => UnitActivatedSpec { once_per_turn: true, effect: UnitActivatedEffectSpec::BanishDeadMinionPeekTopSpell };
+        unit_activated: paragraph => BanishDeadMinionPeekTopSpell.once_per_turn();
     },
     /// Airborne
     ///
@@ -445,7 +425,7 @@ printings! { Minion;
     },
     /// At the end of your turn, Colicky Dragonettes shoot a projectile. It deals 1 damage.
     ColickyDragonettes {
-        unit_projectile => UnitProjectileRuleSpec::EndTurnShoot { damage: 1 };
+        unit_projectile => EndTurnShoot { damage: 1 };
     },
     /// Provides (E)
     CommonCottagers with frame(Earth) {
@@ -453,7 +433,7 @@ printings! { Minion;
     },
     /// At the end of your turn, if no enemy units occupy this site, permanently gain control of it.
     ConquerorWorm {
-        end_turn_policy: turn => EndTurnPolicySpec::ClaimUnoccupiedSite;
+        end_turn_policy: turn => ClaimUnoccupiedSite;
     },
     /// Submerge
     CoralReefKelpie {
@@ -467,7 +447,7 @@ printings! { Minion;
     },
     /// At the end of your turn, each nearby Avatar discards a random card.
     CourtJester {
-        random_event.clauses(&["EndOfTurn/0"]) => RandomEvent::EndDiscardNearbyAvatars { include_self: true };
+        random_event => RandomEvent::EndDiscardNearbyAvatars { include_self: true };
     },
     /// Genesis → During their next turn, each player is controlled by the previous one.
     CourtesanThaïs {
@@ -478,21 +458,21 @@ printings! { Minion;
     /// Once on your turn, Coy Nixie may force target nearby enemy to take a step towards her. Tap that enemy if it is untapped.
     CoyNixie {
         keywords [Submerge];
-        unit_activated: paragraph => UnitActivatedSpec { once_per_turn: true, effect: UnitActivatedEffectSpec::PullNearbyEnemyAndTap };
+        unit_activated: paragraph => PullNearbyEnemyAndTap.once_per_turn();
     },
     /// Once on your turn, the Overseer may deal 1 damage to target adjacent Ordinary minion to untap it.
     CrankyOverseer {
-        unit_rule_abilities => UnitRuleAbilitySpec { once_per_turn: true, effect: UnitRuleAbilityEffectSpec::DamageAndUntapAdjacentOrdinary { amount: 1 } };
+        unit_rule_abilities => DamageAndUntapAdjacentOrdinary { amount: 1 }.once_per_turn();
     },
     /// Projectiles fly over Crawler.
     Crawler {
-        combat => CombatRuleSpec::ProjectilesFlyOver {
+        combat => ProjectilesFlyOver {
             adjacent_allies: false,
         };
     },
     /// Projectiles fly over this and other adjacent allies.
     CrawlingCongregation {
-        combat => CombatRuleSpec::ProjectilesFlyOver {
+        combat => ProjectilesFlyOver {
             adjacent_allies: true,
         };
     },
@@ -506,14 +486,14 @@ printings! { Minion;
     },
     /// Can only move themselves forward.
     DalceanPhalanx {
-        minion_passive => MinionPassiveSpec::RestrictSelf(Direction::Forward);
+        minion_passive => RestrictSelf(Direction::Forward);
     },
     /// Lance
     ///
     /// If Dame Britomart would successfully attack an enemy site, she may summon a Mortal from your cemetery to her location instead.
     DameBritomart {
         keywords [Lance(1)];
-        interaction.clauses(&["Replacement/0"]) => Interaction::ReplaceAttackWithRescue { mortals_only: true };
+        interaction => Interaction::ReplaceAttackWithRescue { mortals_only: true };
     },
     /// Airborne
     ///
@@ -528,7 +508,7 @@ printings! { Minion;
     },
     /// Genesis → Kill all other minions.
     DeathDealer {
-        unit_genesis => UnitGenesisSpec::KillOtherMinions;
+        unit_genesis => KillOtherMinions;
     },
     /// Other nearby Undead allies have +1 power.
     DeathKnight {
@@ -539,16 +519,11 @@ printings! { Minion;
     /// Genesis → Draw your bottommost spell.
     DeepSeaMermaids {
         keywords [Submerge];
-        unit_genesis: paragraph => UnitGenesisSpec::DrawBottomSpellbook;
+        unit_genesis: paragraph => DrawBottomSpellbook;
     },
     /// Genesis → Kill target adjacent Demon.
     DemonHunter {
-        prompted_genesis => Select {
-            reach: Adjacent,
-            select: Target(Demon),
-            optional: false,
-            outcome: Kill,
-        };
+        prompted_genesis => select(Adjacent, Target(Demon), Kill);
     },
     /// Airborne
     ///
@@ -564,7 +539,7 @@ printings! { Minion;
     /// Tap → Surface to strike each other unit nearby.
     DiluvianKraken {
         keywords [Submerge];
-        unit_rule_abilities: paragraph => UnitRuleAbilitySpec { once_per_turn: false, effect: UnitRuleAbilityEffectSpec::TapSurfaceAndStrikeNearby };
+        unit_rule_abilities: paragraph => TapSurfaceAndStrikeNearby.activated();
     },
     /// Burrowing, Submerge
     DiriumFomorians {
@@ -572,13 +547,13 @@ printings! { Minion;
     },
     /// Once on your turn, Demetrius may Ward another adjacent minion.
     DoctorDemetrius {
-        unit_rule_abilities => UnitRuleAbilitySpec { once_per_turn: true, effect: UnitRuleAbilityEffectSpec::WardAdjacentOtherMinion };
+        unit_rule_abilities => WardAdjacentOtherMinion.once_per_turn();
     },
     /// Players play with the top card of their spellbook revealed.
     ///
     /// Players may cast Evil from the top of their spellbook here.
     DoomsdayCult {
-        top_access.clauses(&["Static/0"]) => TopAccess::RevealMinionsHere { evil_only: true };
+        top_access => TopAccess::RevealMinionsHere { evil_only: true };
     },
     /// Nearby units take double damage, except from strikes.
     DoomsdayProphet {
@@ -589,28 +564,28 @@ printings! { Minion;
     /// Must be cast to a corner void, costing (2) less for each unit in an adjacent square.
     DormantMonstrosity {
         keywords [Voidwalk];
-        cast_rules: instruction(paragraph) => &[Corner, Void, Discount(HereOrAdjacent, 2)] as &[CastRule];
+        cast_rules: paragraph => corner().in_void().discount(HereOrAdjacent, 2);
     },
     /// Airborne, Stealth
     ///
     /// Tap → Teleport to target tapped minion to burrow it.
     DracoCorvus {
         keywords [Airborne, Stealth];
-        unit_activated: paragraph => UnitActivatedSpec { once_per_turn: false, effect: UnitActivatedEffectSpec::TapTeleportToBurrowTappedMinion };
+        unit_activated: paragraph => TapTeleportToBurrowTappedMinion.activated();
     },
     /// Airborne
     ///
     /// Tap → Deal 3 damage to each other unit at target nearby location. Summon a Skeleton token there for each unit that died.
     DraconianBonekite {
         keywords [Airborne];
-        unit_rule_abilities: paragraph => UnitRuleAbilitySpec { once_per_turn: false, effect: UnitRuleAbilityEffectSpec::TapLocationDamage { range: TargetRangeSpec::Nearby, amount: 3, exclude_self: true, token_per_death: Some(crate::catalog::OutputCard::Skeleton) } };
+        unit_rule_abilities: paragraph => UnitRuleAbilitySpec::tap_location_damage(TargetRangeSpec::Nearby, 3).exclude_self().token_per_death(OutputCard::Skeleton);
     },
     /// Airborne
     ///
     /// Genesis → Strikes your Avatar unless you discard a card.
     Dreadwing {
         keywords [Airborne];
-        minion_trigger: paragraph => MinionTriggerRuleSpec::GenesisStrikeAvatarUnlessDiscard;
+        minion_trigger: paragraph => GenesisStrikeAvatarUnlessDiscard;
     },
     /// Submerge
     /// Must be cast submerged.
@@ -623,7 +598,7 @@ printings! { Minion;
     /// Allied minions occupying nearby sites have Burrowing.
     DwarvenDiggingTeam {
         keywords [Burrowing];
-        digging_grant.clauses(&["Static/1"]) => DiggingGrant::AlliedOnSites { diagonal: true };
+        digging_grant => DiggingGrant::allied_on_sites(Nearby);
     },
     /// Non-Ordinary Spellcaster
     ///
@@ -637,12 +612,12 @@ printings! { Minion;
     /// Moves freely sideways.
     EastWestDragon {
         keywords [Airborne];
-        minion_passive => MinionPassiveSpec::FreeSidewaysMovement;
+        minion_passive => FreeSidewaysMovement;
     },
     ElthamTownsfolk = vanilla,
     /// Has +2 power if you've lost life this turn.
     EnragedFamiliar {
-        minion_condition => MinionConditionSpec::PowerIfLostLifeThisTurn { bonus: 2 };
+        minion_condition => PowerIfLostLifeThisTurn { bonus: 2 };
     },
     /// Burrowing
     ///
@@ -653,15 +628,15 @@ printings! { Minion;
     },
     /// Doesn’t strike back while defending.
     EscyllionCyclops {
-        combat => CombatRuleSpec::NoDefensiveStrike;
+        combat => NoDefensiveStrike;
     },
     /// Deathrite → You may summon a Horrible Hybrids from your collection to this location.
     EstrangedLoner {
-        minion_deathrite => MinionDeathriteSpec::DeathriteMaySummonFromCollection;
+        minion_deathrite => DeathriteMaySummonFromCollection;
     },
     /// Enters the realm as an Evil copy of an enemy minion, and strikes first if they fight.
     EvilTwin {
-        entry_copy => EntryCopySpec::EnemyMinion;
+        entry_copy => EnemyMinion;
     },
     /// Can't be targeted or damaged by magic.
     FailedMutation {
@@ -683,33 +658,28 @@ printings! { Minion;
     /// Tap → Far East Assassin throws an artifact he carries at target adjacent unit. It takes damage equal to the artifact's mana cost.
     FarEastAssassin {
         keywords [Stealth];
-        unit_action.clauses(&["Activated/1"]) => UnitAction::TapThrowForCost { diagonal: false };
+        unit_action => UnitAction::tap_throw_for_cost(Adjacent);
     },
     /// Can leap entirely over adjacent sites in one step.
     FelbogFrogMen {
-        minion_condition => MinionConditionSpec::LeapOverAdjacentSites;
+        minion_condition => LeapOverAdjacentSites;
     },
     /// Spellcaster
     ///
     /// Whenever Fenvale Muse casts a spell, you may trigger the Genesis of a nearby River.
     FenvaleMuse {
         keywords [Spellcaster];
-        cast_reaction.clauses(&["SpellCast/0"]) => CastReaction::MayRepeatRiverGenesis { diagonal: true };
+        cast_reaction => CastReaction::may_repeat_river_genesis(Nearby);
     },
     /// May be summoned to any site.
     ///
     /// Genesis → You may return a minion here to its owner’s hand.
     FeyChangeling {
-        prompted_genesis: closing => Select {
-            reach: Here,
-            select: Choose(Minion),
-            optional: true,
-            outcome: ReturnToHand,
-        };
+        prompted_genesis: closing => select(Here, Choose(Minion), ReturnToHand).optional();
     },
     /// Tap → Gain (2) this turn.
     FieldLaborers {
-        unit_rule_abilities => UnitRuleAbilitySpec { once_per_turn: false, effect: UnitRuleAbilityEffectSpec::TapGainMana { amount: 2 } };
+        unit_rule_abilities => TapGainMana { amount: 2 }.activated();
     },
     /// Charge, Movement +1
     ///
@@ -731,7 +701,7 @@ printings! { Minion;
     },
     /// Whenever Flagellant takes damage, you heal 1.
     Flagellant {
-        combat => CombatRuleSpec::HealControllerOnDamage { amount: 1 };
+        combat => HealControllerOnDamage { amount: 1 };
     },
     /// Airborne, Fire Spellcaster
     FlamingSkull {
@@ -739,7 +709,7 @@ printings! { Minion;
     },
     /// Genesis → Deal 1 damage to each other nearby unit.
     Flayer {
-        unit_genesis => UnitGenesisSpec::DamageOtherUnits {
+        unit_genesis => DamageOtherUnits {
             area: UnitAreaSpec::Nearby,
             amount: 1,
         };
@@ -755,18 +725,18 @@ printings! { Minion;
     /// Must be cast to an outer column.
     Forsaken {
         keywords [Voidwalk];
-        cast_rules: instruction(paragraph) => &[OuterColumn] as &[CastRule];
+        cast_rules: paragraph => outer_column();
     },
     /// Airborne
     ///
     /// (1), Sacrifice a Skeleton token → Summon Fowl Bones from your cemetery there.
     FowlBones {
         keywords [Airborne];
-        minion_condition => MinionConditionSpec::SacrificeSkeletonToSummonFromCemetery { mana_cost: 1, use_skeleton_region: false };
+        minion_condition => SacrificeSkeletonToSummonFromCemetery { mana_cost: 1, use_skeleton_region: false };
     },
     /// Genesis → Take target nearby artifact that can be carried and hide it beneath this site.
     FriskyRedSquirrel {
-        reveal_genesis => RevealGenesis::HideCarriableUnderSite { diagonal: true };
+        reveal_genesis => RevealGenesis::hide_carriable_under_site(Nearby);
     },
     /// Submerge
     Frog with frog().frame(Water).tribe("Beast") {
@@ -786,14 +756,14 @@ printings! { Minion;
     },
     /// Tap → Reveal and play your topmost site to an adjacent void or Rubble. Frontier Settlers move there and lose this ability.
     FrontierSettlers {
-        genesis_zone => GenesisZoneRuleSpec::TapPlayTopSiteMoveLoseAbility;
+        genesis_zone => TapPlayTopSiteMoveLoseAbility;
     },
     /// Stealth
     ///
     /// Break Stealth → Disable other nearby minions until your next turn.
     FrozenHorror {
         keywords [Stealth];
-        unit_activated: paragraph => UnitActivatedSpec { once_per_turn: false, effect: UnitActivatedEffectSpec::BreakStealthDisableNearby { other: true } };
+        unit_activated: paragraph => BreakStealthDisableNearby { other: true }.activated();
     },
     /// Genesis → Gargantula may drag an adjacent minion here, disabling it in a cocoon until a unit at its location taps to free it.
     Gargantula {
@@ -809,28 +779,21 @@ printings! { Minion;
     /// Whenever Ghost Ship enters a site from the void, you may summon a Spirit from any cemetery to its location.
     GhostShip {
         keywords [Voidwalk];
-        unit_response.clauses(&["Triggered/1"]) => UnitResponse::FromVoidMaySummonSpirit {
+        unit_response => UnitResponse::FromVoidMaySummonSpirit {
             either_cemetery: true,
         };
     },
     Ghoul = vanilla,
     /// Genesis → Kill target nearby Giant.
     GiantKiller {
-        prompted_genesis => Select {
-            reach: Nearby,
-            select: Target(Giant),
-            optional: false,
-            outcome: Kill,
-        };
+        prompted_genesis => select(Nearby, Target(Giant), Kill);
     },
     /// Submerge, Waterbound
     ///
     /// Whenever another unit enters or moves between sites in this body of water, Giant Shark moves to that unit to fight it.
     GiantShark {
         keywords [Submerge, Waterbound];
-        water_pursuit.clauses(&["SiteMovement/0"]) => WaterPursuit::FightOnArrival {
-            enemies_only: false,
-        };
+        water_pursuit => WaterPursuit::fight_on_arrival(AnyUnit);
     },
     /// Airborne, Voidwalk
     GibbousNightgaunts {
@@ -841,40 +804,33 @@ printings! { Minion;
     /// Tap → Drags in target adjacent unit and may strike it when it arrives.
     GloamToads {
         keywords [Immobile];
-        unit_activated: paragraph => UnitActivatedSpec { once_per_turn: false, effect: UnitActivatedEffectSpec::TapDragAdjacent { may_strike: true } };
+        unit_activated: paragraph => TapDragAdjacent { may_strike: true }.activated();
     },
     /// This costs (2) less to cast for each minion you sacrifice at its summoning location.
     GnarledWendigo {
-        payments.clauses(&["Cast/0"]) => Offer {
-            zones: &[Realm],
-            select: AtDestination,
-            fate: Sacrifice,
-            less: 2,
-            limit: 3,
-            copy: false,
-        };
+        payments => offer(&[Realm], AtDestination, Sacrifice).less(2).limit(3);
     },
     /// Burrowing
     ///
     /// At the end of your turn, Gneissgnath Gnomes may burrow.
     GneissgnathGnomes {
         keywords [Burrowing];
-        end_turn_policy: turn(paragraph) => EndTurnPolicySpec::MayBurrow;
+        end_turn_policy: turn(paragraph) => MayBurrow;
     },
     /// Takes damage for other allies.
     GoatForAzazel {
-        redirections => Redirect {protected:Protected::Ally,reach:Reach::Anywhere,optional:false};
+        redirections => Redirect::to(Protected::Ally, Reach::Anywhere);
     },
     /// Once on your turn, you may banish minions with 2 or less power at target adjacent location.
     Golgor {
-        unit_rule_abilities => UnitRuleAbilitySpec { once_per_turn: true, effect: UnitRuleAbilityEffectSpec::BanishWeakMinionsAtAdjacent { max_power: 2 } };
+        unit_rule_abilities => BanishWeakMinionsAtAdjacent { max_power: 2 }.once_per_turn();
     },
     /// Stealth
     ///
     /// Can't be immobilized or disabled.
     GossamerGhost {
         keywords [Stealth];
-        minion_passive => MinionPassiveSpec::ImmuneToImmobilizeAndDisable;
+        minion_passive => ImmuneToImmobilizeAndDisable;
     },
     /// Airborne
     ///
@@ -885,11 +841,11 @@ printings! { Minion;
     },
     /// This site doesn't provide threshold.
     GranaryRats {
-        combat => CombatRuleSpec::SuppressSiteThreshold;
+        combat => SuppressSiteThreshold;
     },
     /// Has Charge if there are dead Squeakers.
     GrandOldBoar {
-        minion_passive => MinionPassiveSpec::ChargeIfDeadSqueakers;
+        minion_passive => ChargeIfDeadSqueakers;
     },
     /// Spellcaster
     /// Genesis → Draw three spells.
@@ -899,12 +855,7 @@ printings! { Minion;
     },
     /// Genesis → Burrow target adjacent Undead.
     Gravedigger {
-        prompted_genesis => Select {
-            reach: Adjacent,
-            select: Target(Undead),
-            optional: false,
-            outcome: Burrow,
-        };
+        prompted_genesis => select(Adjacent, Target(Undead), Burrow);
     },
     /// Submerge
     ///
@@ -938,18 +889,18 @@ printings! { Minion;
     /// Banish an Evil ally → Cast Rasputin from your cemetery to there. He adds their power and abilities to his own until he dies again.
     GrigoriRasputin {
         keywords [Spellcaster];
-        inheritance.clauses(&["Activated/0"]) => Inheritance::BanishAllyToCastHereWithPowerAndAbilities { evil_only: true };
+        inheritance => Inheritance::BanishAllyToCastHereWithPowerAndAbilities { evil_only: true };
     },
     /// Lethal
     ///
     /// Whenever Grim Reaper kills a minion, banish that minion and all copies. Search its owner's cemetery, hand, and spellbook and banish any copies. They shuffle.
     GrimReaper {
         keywords [Lethal];
-        mortality.clauses(&["Kill/0"]) => Mortality::BanishKilledMinionAndCopies { search_owner: true };
+        mortality => Mortality::BanishKilledMinionAndCopies { search_owner: true };
     },
     /// Tap → Until Grosse Poltergeist leaves the realm, gain control of a nearby artifact and animate it. It's an Automaton with power equal to its cost, and has its own bearer abilities.
     GrössePoltergeist {
-        animation_rule.clauses(&["Activated/0"]) => AnimationRule::TapToControlAndAnimateAtCost { diagonal: true };
+        animation_rule => AnimationRule::tap_to_control_and_animate_at_cost(Nearby);
     },
     /// Airborne
     ///
@@ -968,7 +919,7 @@ printings! { Minion;
     /// At the start of your turn, force target nearby enemy minion to take a step toward Guile Sirens.
     GuileSirens {
         keywords [Submerge];
-        start_turn_policy: turn(paragraph).occurrence("StartOfTurn/0") => StartTurnPolicySpec::PullNearbyEnemyOneStep;
+        start_turn_policy: turn(paragraph).occurrence("StartOfTurn/0") => PullNearbyEnemyOneStep;
     },
     /// Airborne, Charge
     GyreHippogriffs {
@@ -979,7 +930,7 @@ printings! { Minion;
     /// May carry a weaker allied minion.
     HaastEagle {
         keywords [Airborne];
-        unit_transports => UnitTransportSpec::OneWeakerAlliedMinion;
+        unit_transports => OneWeakerAlliedMinion;
     },
     /// Units attacked by Harrassing Ruffians can't be defended.
     HarassingRuffians {
@@ -990,14 +941,14 @@ printings! { Minion;
     /// At the start of your turn, Hauntless Head teleports to the top of a random site or void.
     HauntlessHead {
         keywords [Spellcaster, Voidwalk];
-        random_event.clauses(&["StartTrigger/0"]) => RandomEvent::StartTeleport { include_void: true };
+        random_event => RandomEvent::StartTeleport { include_void: true };
     },
     /// Voidwalk
     ///
     /// At the start of your turn, Headless Haunt teleports to the top of a random site or void.
     HeadlessHaunt {
         keywords [Voidwalk];
-        random_event.clauses(&["StartTrigger/0"]) => RandomEvent::StartTeleport { include_void: true };
+        random_event => RandomEvent::StartTeleport { include_void: true };
     },
     /// Submerge
     ///
@@ -1005,7 +956,7 @@ printings! { Minion;
     HearkeningKraken {
         intrinsic [SummonUnderwater];
         keywords [Submerge];
-        cast_rules: instruction(paragraph) => &[Discount(EnemiesInWaterBody, 1)] as &[CastRule];
+        cast_rules: paragraph => discount(EnemiesInWaterBody, 1);
     },
     Hellhounds = vanilla,
     /// Airborne, can't attack or defend. At the start of your turn, each other unit at affected locations takes damage:
@@ -1013,10 +964,11 @@ printings! { Minion;
         intrinsic [CantAttackSites, CantDefendEver];
         keywords [Airborne];
         battle_rule => ForbidAttackAndDefense;
-        burst.clauses(&["StartOfTurn/2"]) => Burst::StartDamageOthers {
-            grid: Grid {
-                rows: &[&[3, 5, 3], &[5, 7, 5], &[3, 5, 3]],
-                origin: (1, 1),
+        burst => Burst::StartDamageOthers {
+            grid: grid! {
+                3  5  3;
+                5 [7] 5;
+                3  5  3;
             },
         };
     },
@@ -1044,18 +996,18 @@ printings! { Minion;
     },
     /// Genesis → Search your spellbook for an artifact that costs ① or less, reveal it, and put it into your hand. Shuffle.
     HighlandPrincess {
-        search => SearchRuleSpec::CheapArtifact;
+        search => CheapArtifact;
     },
     /// Other minions at rest here or one step in front of Hillock Basilisk are disabled.
     HillockBasilisk {
-        interaction.clauses(&["Static/0"]) => Interaction::RestingDisable {
+        interaction => Interaction::RestingDisable {
             here: true,
             forward: true,
         };
     },
     /// Disabled until a Mortal or Beast dies nearby.
     HollowOne {
-        minion_condition => MinionConditionSpec::DisabledUntilNearbyMortalOrBeastDies;
+        minion_condition => DisabledUntilNearbyMortalOrBeastDies;
     },
     /// Ward
     HolyWarrior {
@@ -1086,7 +1038,7 @@ printings! { Minion;
     },
     /// Can pick up a single minion, disabling them, but can't move while carrying them.
     Hyperparasite {
-        unit_transports => UnitTransportSpec::OneAnyMinion;
+        unit_transports => OneAnyMinion;
     },
     /// Genesis → Name a spell. Spells with that name can’t be cast until your next turn.
     HyterSprites {
@@ -1100,7 +1052,7 @@ printings! { Minion;
     IgnisRex {
         keywords [Airborne];
         prevent: opening.after_comma() => Unit(ImmuneToFireDamage);
-        minion_passive: closing => MinionPassiveSpec::ActivateDiscardFireBlast { damage: 3 };
+        minion_passive: closing => ActivateDiscardFireBlast { damage: 3 };
     },
     /// Charge
     ///
@@ -1113,22 +1065,22 @@ printings! { Minion;
     InfernalLegion {
         end_turn_area.scenario(
             "printed_damage::infernal_legion_waits_for_damage_choices_before_the_next_end_trigger"
-        ).to(crate::operand::Subject::OtherAdjacentUnits) => 3;
+        ).to(Subject::OtherAdjacentUnits) => 3;
     },
     /// Genesis → Make two enemy minions at target nearby location fight each other.
     InstigatorImp {
-        encounter_genesis => EncounterGenesis::FightTwoEnemyMinions { diagonal: true };
+        encounter_genesis => EncounterGenesis::fight_two_enemy_minions(Nearby);
     },
     /// Lethal to Evil.
     IntrepidHero {
-        combat => CombatRuleSpec::LethalToEvil;
+        combat => LethalToEvil;
     },
     /// Stealth
     ///
     /// May be cast to any Mortal, silencing then killing them, without breaking Stealth.
     JackTheRipper {
         keywords [Stealth];
-        ambush.clauses(&["Cast/0"]) => Ambush::KillMortal {
+        ambush => Ambush::KillMortal {
             silence_first: true,
         };
     },
@@ -1138,7 +1090,7 @@ printings! { Minion;
     },
     /// May be cast for (0) if an allied Mortal died this turn.
     KeeningBanshee {
-        minion_condition => MinionConditionSpec::FreeCastIfAlliedMortalDiedThisTurn;
+        minion_condition => FreeCastIfAlliedMortalDiedThisTurn;
     },
     /// Deathrite → Draw a site.
     KettletopLeprechaun = from_text,
@@ -1147,7 +1099,7 @@ printings! { Minion;
     /// Whenever this unburrows, you may trigger the Genesis of a nearby Desert.
     KhamaseenMummy {
         keywords [Burrowing];
-        on_unburrow.clauses(&["Trigger/0"]) => Unburrow::MayRepeatDesertGenesis { diagonal: true };
+        on_unburrow => Unburrow::may_repeat_desert_genesis(Nearby);
     },
     /// Players can't control cards owned by other players.
     KingArthur {
@@ -1194,7 +1146,7 @@ printings! { Minion;
     },
     /// If another nearby allied minion would die, return it to hand.
     LadyIseult {
-        mortality.clauses(&["Replacement/0"]) => Mortality::ReturnOtherAllyInstead { diagonal: true };
+        mortality => Mortality::return_other_ally_instead(Nearby);
     },
     /// Lethal, Submerge
     LakeAfanc {
@@ -1227,7 +1179,7 @@ printings! { Minion;
     /// At the end of your turn, if no new Locusts have been summoned this turn, summon a tapped copy of this nearby.
     LocustsOfIllyria {
         keywords [Airborne];
-        turn_choice: paragraph => TurnChoiceRuleSpec::EndTurnCopyNearby;
+        turn_choice: paragraph => EndTurnCopyNearby;
     },
     /// Destroys sites it strikes and other minions there.
     LordOfDestruction {
@@ -1237,14 +1189,14 @@ printings! { Minion;
     },
     /// Enemies can't defend alone.
     LordOfFear {
-        combat => CombatRuleSpec::EnemiesCannotDefendAlone;
+        combat => EnemiesCannotDefendAlone;
     },
     /// Can't drop artifacts.
     ///
     /// At the end of your turn, Lord of Greed snatches an artifact from elsewhere into his hands.
     LordOfGreed {
         intrinsic [UnitCantDrop];
-        end_movement.clauses(&["EndOfTurn/1"]) => EndMovement::TakeArtifact { loose_only: false };
+        end_movement => EndMovement::TakeArtifact { loose_only: false };
     },
     /// Once on your turn, you may have two other target units at a nearby location fight.
     LordOfLies {
@@ -1257,14 +1209,14 @@ printings! { Minion;
     /// Other allies occupying Lord of Unland's body of water have +1 power.
     LordOfUnland {
         keywords [Submerge];
-        combat: paragraph => CombatRuleSpec::OtherAlliesInWaterBodyBonus { bonus: 1 };
+        combat: paragraph => OtherAlliesInWaterBodyBonus { bonus: 1 };
     },
     /// Voidwalk
     ///
     /// At the end of your turn, Lord of the Void may banish an adjacent site, unless there's an Avatar there.
     LordOfTheVoid {
         keywords [Voidwalk];
-        end_site_removal.clauses(&["EndOfTurn/0"]) => EndSiteRemoval::MayBanishAdjacent {
+        end_site_removal => EndSiteRemoval::MayBanishAdjacent {
             except_avatar: true,
         };
     },
@@ -1273,13 +1225,13 @@ printings! { Minion;
     /// You may cast minions to this void, granting them Voidwalk until they're no longer in the void.
     LucidDreamers {
         keywords [Voidwalk];
-        special_action.clauses(&["Static/0"]) => SpecialAction::CastMinionsToThisVoid {
+        special_action => SpecialAction::CastMinionsToThisVoid {
             grant_voidwalk: true,
         };
     },
     /// Can and must be cast to any water site.
     LugbogCat {
-        cast_rules: instruction => &[WaterSite] as &[CastRule];
+        cast_rules => water_site();
     },
     /// Can't defend or intercept.
     LumberingGiant {
@@ -1296,7 +1248,7 @@ printings! { Minion;
     /// Deathrite → Opponent loses 3 life.
     MaidenMotherCrone {
         genesis: hook(paragraph).at(Genesis) => &[GainLife(3, Controller)];
-        unit_activated: paragraph => UnitActivatedSpec { once_per_turn: false, effect: UnitActivatedEffectSpec::PayManaDrawSpell { mana_cost: 3, count: 1 } };
+        unit_activated: paragraph => PayManaDrawSpell { mana_cost: 3, count: 1 }.activated();
         deathrite: hook(paragraph).at(Deathrite) => &[LoseLife(3, Opponent)];
     },
     /// Airborne, Ward
@@ -1315,7 +1267,7 @@ printings! { Minion;
     /// Genesis → Summon a Skeleton token to each other adjacent site.
     MasterNecromancer {
         keywords [Spellcaster];
-        unit_genesis: paragraph => UnitGenesisSpec::SummonTokenEachAdjacentSite {
+        unit_genesis: paragraph => SummonTokenEachAdjacentSite {
             token: GenesisTokenSpec::Skeleton,
         };
     },
@@ -1353,15 +1305,15 @@ printings! { Minion;
     ///
     /// Once on your turn, you may summon an Evil minion from your hand to an adjacent site.
     Mephistopheles {
-        cast_rules: instruction(paragraph) => &[ReplaceAvatar] as &[CastRule];
-        summon_rules: instruction(paragraph) => &[SummonEvil] as &[CastRule];
+        cast_rules: paragraph => replace_avatar();
+        summon_rules: paragraph => summon_evil();
     },
     /// Spellcaster
     ///
     /// Any time during your turn, Merlin may look at your next spell and may cast it if it's a magic spell.
     Merlin {
         keywords [Spellcaster];
-        top_access.clauses(&["Static/0"]) => TopAccess::ReadOwnMagic {
+        top_access => TopAccess::ReadOwnMagic {
             include_start: true,
         };
     },
@@ -1374,17 +1326,18 @@ printings! { Minion;
     /// Tap → Choose a direction from Mester Stoor Worm. Deal Lethal damage to each unit at a location in the area of effect:
     MesterStoorWorm {
         keywords [Submerge, Waterbound];
-        aim: paragraph => Tap.lethal_area(Grid {
-            rows: &[&[0, 1, 0], &[1, 1, 1], &[0, 0, 0]],
-            origin: (2, 1),
+        aim: paragraph => Tap.lethal_area(grid! {
+            . 1 .;
+            1 1 1;
+            . @ .;
         });
     },
     /// Tap → Target a location up to three steps away. Deal 4 damage to each unit there.
     ///
     /// Deathrite → Summon a Foot Soldier token to each adjacent location.
     MidlandArmy {
-        unit_rule_abilities: paragraph => UnitRuleAbilitySpec { once_per_turn: false, effect: UnitRuleAbilityEffectSpec::TapLocationDamage { range: TargetRangeSpec::Steps(3), amount: 4, exclude_self: false, token_per_death: None } };
-        unit_rule_deathrites: paragraph => UnitRuleDeathriteSpec::SummonTokenEachAdjacent {
+        unit_rule_abilities: paragraph => TapLocationDamage { range: Steps(3), amount: 4, exclude_self: false, token_per_death: None }.activated();
+        unit_rule_deathrites: paragraph => SummonTokenEachAdjacent {
             token: DeathriteTokenSpec::FootSoldier,
         };
     },
@@ -1394,11 +1347,11 @@ printings! { Minion;
     },
     /// As you summon this Mimic, you may transform a carriable artifact into it, under your control.
     Mimic {
-        entry_copy => EntryCopySpec::CarriableArtifact;
+        entry_copy => CarriableArtifact;
     },
     /// Genesis → You may return a minion that died this turn from your cemetery to your hand.
     MiracleWorkers {
-        minion_trigger => MinionTriggerRuleSpec::GenesisMayReturnMinionDiedThisTurn;
+        minion_trigger => GenesisMayReturnMinionDiedThisTurn;
     },
     /// At the start and end of your turn, choose whether Monastery Gargoyle has Airborne or is a Monument.
     MonasteryGargoyle {
@@ -1426,7 +1379,7 @@ printings! { Minion;
     /// Counts as a Grey Wolves and has +1 power for each other Grey Wolves nearby.
     MoonsongTalagelum {
         keywords [Airborne];
-        layers: paragraph => NearbyCopies(crate::dsl::book::GreyWolves::NAME, true);
+        layers: paragraph => NearbyCopies(book::GreyWolves::NAME, true);
     },
     /// Spellcaster
     ///
@@ -1440,14 +1393,14 @@ printings! { Minion;
     /// Genesis → Morgana draws her own hand of three spells, which only she can cast.
     MorganaLeFay {
         keywords [Spellcaster, Stealth];
-        entry_hand_or_control.clauses(&["Genesis/0"]) => EntryCommand::PrivateHand { spells: 3 };
+        entry_hand_or_control => EntryCommand::PrivateHand { spells: 3 };
     },
     /// Stealth
     ///
     /// Loses Stealth if it moves.
     MossTroll {
         keywords [Stealth];
-        minion_passive => MinionPassiveSpec::LoseStealthOnMove;
+        minion_passive => LoseStealthOnMove;
     },
     /// At the start of your turn, reveal your topmost spell. If it's a minion, you may summon it here.
     MotherNature = from_text,
@@ -1460,7 +1413,7 @@ printings! { Minion;
     /// Once on your turn, you may swap two nearby empty sites.
     MoverOfMountains {
         keywords [Spellcaster];
-        turn_choice: paragraph => TurnChoiceRuleSpec::SwapNearbyEmptySites;
+        turn_choice: paragraph => SwapNearbyEmptySites;
     },
     /// Burrowing, Submerge
     MuckLampreys {
@@ -1496,18 +1449,18 @@ printings! { Minion;
     },
     /// Genesis → Ward this site.
     Nightwatchmen {
-        unit_genesis => UnitGenesisSpec::WardHereSite;
+        unit_genesis => WardHereSite;
     },
     /// Airborne
     ///
     /// Discard a spell → Deal 3 damage to another random unit here.
     NimbusJinn {
         keywords [Airborne];
-        unit_activated: paragraph => UnitActivatedSpec { once_per_turn: false, effect: UnitActivatedEffectSpec::DiscardSpellDamageRandomOtherHere { damage: 3 } };
+        unit_activated: paragraph => DiscardSpellDamageRandomOtherHere { damage: 3 }.activated();
     },
     /// Deathrite → Summon a Skeleton token here.
     NoisomeTwosome {
-        unit_rule_deathrites => UnitRuleDeathriteSpec::SummonTokenHere {
+        unit_rule_deathrites => SummonTokenHere {
             token: DeathriteTokenSpec::Skeleton,
         };
     },
@@ -1527,7 +1480,7 @@ printings! { Minion;
     /// Genesis → Summon a Skeleton token here.
     NoviceNecromancer {
         keywords [Spellcaster];
-        unit_genesis: paragraph => UnitGenesisSpec::SummonTokenHere {
+        unit_genesis: paragraph => SummonTokenHere {
             token: GenesisTokenSpec::Skeleton,
             count: 1,
         };
@@ -1539,7 +1492,7 @@ printings! { Minion;
     OgreGoons = vanilla,
     /// Nearby allies can't be moved by enemy spells and abilities.
     OldSaltAnchorman {
-        movement => MovementRuleSpec::ProtectNearbyEnemyMove;
+        movement => ProtectNearbyEnemyMove;
     },
     /// Airborne
     ///
@@ -1565,14 +1518,14 @@ printings! { Minion;
     /// Your opponent can't destroy nearby sites.
     OrderOfTheSacredOak {
         keywords [Ward];
-        site_defence.clauses(&["Static/0"]) => SiteDefence::PreventEnemyDestruction { diagonal: true };
+        site_defence => SiteDefence::prevent_enemy_destruction(Nearby);
     },
     /// Ward
     ///
     /// If a minion would be summoned nearby and it wasn't cast from hand, banish it.
     OrderOfTheWhiteWing {
         keywords [Ward];
-        summon_modifier.clauses(&["Static/0"]) => SummonModifier::BanishUnlessHandCast { diagonal: true };
+        summon_modifier => SummonModifier::banish_unless_hand_cast(Nearby);
     },
     /// Burrowing, Submerge
     ///
@@ -1581,8 +1534,8 @@ printings! { Minion;
         keywords [Burrowing, Submerge];
         site_drain => &[
             Operand::DamageSite(1),
-            Operand::GainLife(1, crate::operand::Recipient::Controller),
-        ] as &[Operand];
+            Operand::GainLife(1, Recipient::Controller),
+        ];
     },
     /// Tap → Deal 1 damage to target minion above or below an adjacent water site and pull that minion to this location.
     OrmundHarpooneers {
@@ -1590,7 +1543,7 @@ printings! { Minion;
     },
     /// Moves freely between land sites not occupied by other units.
     OutbackStrider {
-        minion_passive => MinionPassiveSpec::FreeUnoccupiedLandMovement;
+        minion_passive => FreeUnoccupiedLandMovement;
     },
     /// Has +7 power while in your back row and no royalty is nearby.
     OverbearingBailiff {
@@ -1609,14 +1562,14 @@ printings! { Minion;
     /// At the end of your turn, if you cast a non-fire spell this turn, untap Panorama Manticore.
     PanoramaManticore {
         keywords [Airborne, Lethal];
-        end_turn_policy: turn(paragraph) => EndTurnPolicySpec::UntapIfCastNonFireSpell;
+        end_turn_policy: turn(paragraph) => UntapIfCastNonFireSpell;
     },
     /// Airborne
     ///
     /// Whenever this enters another player's site, you may give them the Peace Offering. If you do, their units can't attack you on their next turn.
     PeaceOffering {
         keywords [Airborne];
-        change_control.clauses(&["Trigger/0"]) => ChangeControl::MayGiveToHostForNextTurnTruce {
+        change_control => ChangeControl::MayGiveToHostForNextTurnTruce {
             other_controller: true,
         };
     },
@@ -1631,21 +1584,21 @@ printings! { Minion;
     },
     /// When Phantasmal Shade is struck, destroy it.
     PhantasmalShade {
-        minion_passive => MinionPassiveSpec::DestroyWhenStruck;
+        minion_passive => DestroyWhenStruck;
     },
     /// Movement +2, Voidwalk
     ///
     /// May carry an allied minion.
     PhantomSteed {
         keywords [Movement(2), Voidwalk];
-        unit_transports => UnitTransportSpec::OneAlliedMinion;
+        unit_transports => OneAlliedMinion;
     },
     /// Voidwalk
     ///
     /// Whenever Phase Assassin enters the void, he gains Stealth.
     PhaseAssassin {
         keywords [Voidwalk];
-        minion_passive => MinionPassiveSpec::GainStealthOnVoidEntry;
+        minion_passive => GainStealthOnVoidEntry;
     },
     /// You control all minions with 1 or less power.
     PiedPiperOfHameln {
@@ -1666,7 +1619,7 @@ printings! { Minion;
     /// Genesis → Steals a random spell from your opponent's hand until it leaves the realm.
     PithImp {
         keywords [Airborne];
-        entry_choice.clauses(&["Genesis/0"]) => EntryChoice::StealRandomSpellUntilDeparture { opponent: true };
+        entry_choice => EntryChoice::StealRandomSpellUntilDeparture { opponent: true };
     },
     /// Lethal
     PlagueRat {
@@ -1692,7 +1645,7 @@ printings! { Minion;
     },
     /// Deathrite → Each opponent discards a random card.
     Pookas {
-        random_event.clauses(&["Deathrite/0"]) => RandomEvent::DeathDiscard { opponent: true };
+        random_event => RandomEvent::DeathDiscard { opponent: true };
     },
     /// Lethal, Submerge
     PorcupinePufferfish {
@@ -1714,7 +1667,7 @@ printings! { Minion;
     /// Genesis → Gain control of all tapped minions here until Puppet Master leaves the realm.
     PuppetMaster {
         keywords [Airborne];
-        change_control.clauses(&["Genesis/0"]) => ChangeControl::ControlHereWhilePresent { tapped_only: true };
+        change_control => ChangeControl::ControlHereWhilePresent { tapped_only: true };
     },
     /// Lance
     PurpleKnight {
@@ -1733,7 +1686,7 @@ printings! { Minion;
     },
     /// Once on your turn, Queen Guinevere may untap target allied minion.
     QueenGuinevere {
-        unit_activated => UnitActivatedSpec { once_per_turn: true, effect: UnitActivatedEffectSpec::UntapAlliedMinion };
+        unit_activated => UntapAlliedMinion.once_per_turn();
     },
     /// After an opponent draws a card, if they have more cards than you, you may draw a card.
     QueenOfMidland {
@@ -1780,24 +1733,24 @@ printings! { Minion;
         keywords [Airborne];
         end_turn_area.scenario(
             "printed_damage::redbreast_robin_hits_other_units_at_its_location_through_shared_prevention"
-        ).to(crate::operand::Subject::OtherUnitsHere) => 1;
+        ).to(Subject::OtherUnitsHere) => 1;
     },
     /// Charge
     ///
     /// If Redcap Powries haven't attacked by the end of your turn, they die.
     RedcapPowries {
         keywords [Charge];
-        turn_event.clauses(&["EndOfTurn/0"]) => TurnEvent::EndDieUnlessAttacked {
+        turn_event => TurnEvent::EndDieUnlessAttacked {
             unless_fought: false,
         };
     },
     /// Genesis → Banish up to three cards from cemeteries. If any are Demons, this becomes one and gains +2 power permanently.
     RedmaneHyena {
-        minion_trigger => MinionTriggerRuleSpec::GenesisBanishBecomeDemon { count: 3, power_bonus: 2 };
+        minion_trigger => GenesisBanishBecomeDemon { count: 3, power_bonus: 2 };
     },
     /// At the end of your turn, Regurgitator must either fill its empty belly by banishing a dead minion, or empty its full belly by shooting a projectile that deals damage equal to the eaten minion's power.
     Regurgitator {
-        turn_choice => TurnChoiceRuleSpec::EndTurnEatOrShoot;
+        turn_choice => EndTurnEatOrShoot;
     },
     /// Your spellbook may include any number of Relentless Crowds.
     ///
@@ -1832,7 +1785,7 @@ printings! { Minion;
     },
     /// At the start of your turn, Boggart gains a random mutation until the end of turn: Airborne, Ranged, Lethal, or +3 power.
     RibbleBoggart {
-        random_event.clauses(&["StartTrigger/0"]) => RandomEvent::StartMutation {
+        random_event => RandomEvent::StartMutation {
             airborne: true,
             ranged: true,
             lethal: true,
@@ -1855,7 +1808,7 @@ printings! { Minion;
     },
     /// May be summoned to any site.
     RoamingMonster {
-        minion_passive => MinionPassiveSpec::SummonToAnySite;
+        minion_passive => SummonToAnySite;
     },
     /// Burrowing
     ///
@@ -1866,11 +1819,11 @@ printings! { Minion;
     },
     /// Untaps after striking Undead.
     RowdyBoys {
-        minion_passive => MinionPassiveSpec::UntapAfterStrikingUndead;
+        minion_passive => UntapAfterStrikingUndead;
     },
     /// If a nearby Avatar or royalty (King, Queen, Prince, or Princess) would take damage, Royal Bodyguard may take that damage instead.
     RoyalBodyguard {
-        redirections => Redirect {protected:Protected::AvatarOrRoyalty,reach:Reach::Nearby,optional:true};
+        redirections => Redirect::to(Protected::AvatarOrRoyalty, Reach::Nearby).optional();
     },
     /// Charge
     ///
@@ -1905,7 +1858,7 @@ printings! { Minion;
     /// Other units at this site have "Tap → Roll a d20. On a 14+, banish Salmon of Knowledge and draw three spells."
     SalmonOfKnowledge {
         keywords [Submerge, Waterbound];
-        random_event.clauses(&["Ability/0"]) => RandomEvent::TapOtherHereD20 {
+        random_event => RandomEvent::TapOtherHereD20 {
             minimum: 14,
             draw: 3,
         };
@@ -1919,15 +1872,15 @@ printings! { Minion;
     /// May be cast to any site without enemies.
     SaracenRaiders {
         keywords [Charge];
-        minion_passive => MinionPassiveSpec::CastAnySiteWithoutEnemies;
+        minion_passive => CastAnySiteWithoutEnemies;
     },
     /// May be cast to any site without enemies.
     SaracenScout {
-        minion_passive => MinionPassiveSpec::CastAnySiteWithoutEnemies;
+        minion_passive => CastAnySiteWithoutEnemies;
     },
     /// If a nearby allied minion survives damage, fully heal it.
     Sawbones {
-        minion_passive => MinionPassiveSpec::HealNearbyAlliesSurvivingDamage;
+        minion_passive => HealNearbyAlliesSurvivingDamage;
     },
     /// Genesis → Conjure a broken artifact to this location.
     ScavengingFiend {
@@ -1943,11 +1896,11 @@ printings! { Minion;
     },
     /// Genesis → Tap target adjacent enemy minion and make it take a step away.
     Screamer {
-        minion_entry => MinionEntryRuleSpec::GenesisTapAdjacentEnemyStepAway;
+        minion_entry => GenesisTapAdjacentEnemyStepAway;
     },
     /// Whenever Sea Raider attacks and kills an enemy, its controller discards their topmost spell. You may cast that spell once this turn, ignoring threshold.
     SeaRaider {
-        plunder_rule.clauses(&["Kill/0", "Kill/1"]) => PlunderRule::OnEnemyAttackKill { spells: 1 };
+        plunder_rule => OnEnemyAttackKill { spells: 1 };
     },
     /// Submerge, Waterbound
     SeaSerpent {
@@ -1963,23 +1916,23 @@ printings! { Minion;
     },
     /// Avatars nearby have "Discard a card → Gain control of Seasoned Sellsword."
     SeasonedSellsword {
-        change_control.clauses(&["Static/0"]) => ChangeControl::AvatarDiscardToControl { diagonal: true };
+        change_control => ChangeControl::avatar_discard_to_control(Nearby);
     },
     /// Can only move themselves sideways.
     SedgeCrabs {
-        minion_passive => MinionPassiveSpec::RestrictSelf(Direction::Horizontal);
+        minion_passive => RestrictSelf(Direction::Horizontal);
     },
     /// At the start of your turn, players draw a spell for each Faerie in the realm.
     SeelieCourt {
-        start_turn_policy: turn => StartTurnPolicySpec::EachPlayerDrawPerFaerie;
+        start_turn_policy: turn => EachPlayerDrawPerFaerie;
     },
     /// Immediately heals from damage that doesn't kill it.
     SeirawanHydra {
-        mortality.clauses(&["Static/0"]) => Mortality::HealSurvivingDamage { fully: true };
+        mortality => Mortality::HealSurvivingDamage { fully: true };
     },
     /// May be summoned as a basic copy of a nearby minion.
     SelfsameSimulacrum {
-        entry_copy => EntryCopySpec::NearbyMinion;
+        entry_copy => NearbyMinion;
     },
     /// Airborne, Ward
     ///
@@ -2000,7 +1953,7 @@ printings! { Minion;
     /// Burrowing, Submerge
     SewerRats {
         keywords [Burrowing, Submerge];
-        cast_rules: instruction(opening) => &[UnderAnySite] as &[CastRule];
+        cast_rules: opening => under_any_site();
     },
     /// Disabled until an adjacent Spellcaster taps to release him.
     ShackledDemon {
@@ -2011,7 +1964,7 @@ printings! { Minion;
     /// Genesis → Tap target nearby enemy. It drops everything it's carrying.
     ShamelessSquire {
         keywords [Lance(1)];
-        minion_entry: paragraph => MinionEntryRuleSpec::GenesisTapNearbyEnemyDropAll;
+        minion_entry: paragraph => GenesisTapNearbyEnemyDropAll;
     },
     /// Submerge
     ///
@@ -2045,7 +1998,7 @@ printings! { Minion;
     },
     /// Genesis -> Target adjacent site is silenced and provides no threshold while Sinterfee is in the realm.
     Sinterfee {
-        minion_entry => MinionEntryRuleSpec::GenesisSilenceAdjacentSite;
+        minion_entry => GenesisSilenceAdjacentSite;
     },
     /// Stealth, Movement +1
     /// Whenever another ally attacks an enemy adjacent to Sir Agravaine, he strikes that enemy afterwards without losing Stealth.
@@ -2062,7 +2015,7 @@ printings! { Minion;
     },
     /// If Sir Bedivere is carrying an artifact at the start of your turn, draw a card.
     SirBedivere {
-        turn_event.clauses(&["StartOfTurn/0"]) => TurnEvent::StartDrawIfEquipped { cards: 1 };
+        turn_event => TurnEvent::StartDrawIfEquipped { cards: 1 };
     },
     /// Ranged 2
     ///
@@ -2087,15 +2040,15 @@ printings! { Minion;
     },
     /// (A)(W) — Reveal from hand → Transform an allied Mortal into Sir Gareth.
     SirGareth {
-        minion_trigger => MinionTriggerRuleSpec::RevealTransformAlliedMortal;
+        minion_trigger => RevealTransformAlliedMortal;
     },
     /// Sir Gawain takes damage for other adjacent allies. If he dies from damage taken this way, draw a card.
     SirGawain {
-        redirections: first_sentence => Redirect {protected:Protected::Ally,reach:Reach::Adjacent,optional:false};
+        redirections: first_sentence => Redirect::to(Protected::Ally, Reach::Adjacent);
     },
     /// Has +3 power during enemy turns.
     SirIronside {
-        minion_passive => MinionPassiveSpec::OpponentTurnPowerBonus { bonus: 3 };
+        minion_passive => OpponentTurnPowerBonus { bonus: 3 };
     },
     /// Whenever Sir Kay targets a weaker minion, he untaps.
     SirKay {
@@ -2110,7 +2063,7 @@ printings! { Minion;
     /// The first time Sir Lancelot fights each turn, untap him.
     SirLancelot {
         keywords [Lance(1)];
-        minion_passive => MinionPassiveSpec::UntapOnFirstFightEachTurn;
+        minion_passive => UntapOnFirstFightEachTurn;
     },
     /// Genesis & Deathrite → Kill target adjacent enemy minion.
     SirMordred {
@@ -2120,18 +2073,18 @@ printings! { Minion;
     ///
     /// Enemy projectiles can't enter here.
     SirMorien {
-        unit_genesis: paragraph => UnitGenesisSpec::SummonTokenHere {
+        unit_genesis: paragraph => SummonTokenHere {
             token: GenesisTokenSpec::FootSoldier,
             count: 2,
         };
-        minion_passive => MinionPassiveSpec::GenesisSummonAndBlockProjectiles;
+        minion_passive => GenesisSummonAndBlockProjectiles;
     },
     /// Submerge
     ///
     /// Moves freely between water locations.
     SirPelleas {
         keywords [Submerge];
-        minion_passive => MinionPassiveSpec::FreeWaterMovement;
+        minion_passive => FreeWaterMovement;
     },
     /// Charge, Lance
     ///
@@ -2164,7 +2117,7 @@ printings! { Minion;
     },
     /// Once on your turn, Sir Tristan may tap target nearby enemy minion. That enemy doesn't untap the next time it would.
     SirTristan {
-        unit_activated => UnitActivatedSpec { once_per_turn: true, effect: UnitActivatedEffectSpec::TapNearbyEnemySkipUntap };
+        unit_activated => TapNearbyEnemySkipUntap.once_per_turn();
     },
     /// Lance. Genesis → Choose an allied Beast.
     ///
@@ -2193,7 +2146,7 @@ printings! { Minion;
     /// Genesis → Discard a spell. Draw a spell.
     SistersOfAvalon {
         keywords [Spellcaster];
-        minion_entry: paragraph => MinionEntryRuleSpec::GenesisDiscardSpellDrawSpell;
+        minion_entry: paragraph => GenesisDiscardSpellDrawSpell;
     },
     /// Other nearby minions are silenced.
     SistersOfSilence {
@@ -2208,7 +2161,7 @@ printings! { Minion;
     /// Genesis → May cast an Ordinary magic from a cemetery, banishing it afterward.
     SkeletonMage {
         keywords [Spellcaster];
-        entry_choice.clauses(&["Genesis/0"]) => EntryChoice::CastOrdinaryMagicAndBanish {
+        entry_choice => EntryChoice::CastOrdinaryMagicAndBanish {
             either_cemetery: true,
         };
     },
@@ -2217,7 +2170,7 @@ printings! { Minion;
     /// During basic movement, Skirmishers of Mu may perform a ranged strike from any location along their path.
     SkirmishersOfMu {
         keywords [Ranged(1)];
-        interaction.clauses(&["Static/0"]) => Interaction::RangedDuringBasicMove {
+        interaction => Interaction::RangedDuringBasicMove {
             include_origin: true,
         };
     },
@@ -2233,7 +2186,7 @@ printings! { Minion;
     /// (3) → Transform an ally with Submerge into Slimy Mutants from your hand.
     SlimyMutants {
         keywords [Submerge];
-        minion_entry: paragraph => MinionEntryRuleSpec::TransformAllyWithSubmerge { mana_cost: 3 };
+        minion_entry: paragraph => TransformAllyWithSubmerge { mana_cost: 3 };
     },
     /// Airborne, Ranged
     ///
@@ -2244,11 +2197,11 @@ printings! { Minion;
     },
     /// Genesis → Sacrifice a minion or Slobbermaw deals 4 damage to you.
     Slobbermaw {
-        minion_entry => MinionEntryRuleSpec::GenesisSacrificeMinionOrDamage { damage: 4 };
+        minion_entry => GenesisSacrificeMinionOrDamage { damage: 4 };
     },
     /// Genesis → Fall asleep. Slumbering Giantess is disabled until hurt.
     SlumberingGiantess {
-        unit_genesis => UnitGenesisSpec::FallAsleep;
+        unit_genesis => FallAsleep;
     },
     /// Gains Stealth at the end of your turn.
     SlyFox = from_text,
@@ -2266,7 +2219,7 @@ printings! { Minion;
     SnowLeopard = vanilla,
     /// Once on your turn, Spearmarshal may acquire a Lance token.
     Spearmarshal {
-        unit_activated => UnitActivatedSpec { once_per_turn: true, effect: UnitActivatedEffectSpec::AcquireLanceToken };
+        unit_activated => AcquireLanceToken.once_per_turn();
     },
     /// Voidwalk
     SpectralStalker {
@@ -2287,15 +2240,15 @@ printings! { Minion;
     /// May carry any number of minions.
     Stagecoach {
         keywords [Charge];
-        unit_transports => UnitTransportSpec::AnyMinions;
+        unit_transports => AnyMinions;
     },
     /// Genesis → Draw a spell for each minion in the void.
     Stargazer {
-        genesis_counted_draw => crate::operand::Draw::SpellPerVoidMinion;
+        genesis_counted_draw => Draw::SpellPerVoidMinion;
     },
     /// Genesis → Each other unit here takes 1 damage.
     StaticServant {
-        unit_genesis => UnitGenesisSpec::DamageOtherUnits {
+        unit_genesis => DamageOtherUnits {
             area: UnitAreaSpec::Here,
             amount: 1,
         };
@@ -2306,14 +2259,14 @@ printings! { Minion;
     },
     /// Other minions at rest at adjacent locations are disabled.
     StoneGazeGorgons {
-        minion_passive => MinionPassiveSpec::DisableAdjacentRestingMinions;
+        minion_passive => DisableAdjacentRestingMinions;
     },
     /// Airborne
     ///
     /// Whenever an enemy casts magic, Sturmgeist steps closer then strikes it if adjacent.
     Sturmgeist {
         keywords [Airborne];
-        cast_reaction.clauses(&["SpellCast/0"]) => CastReaction::EnemyMagicApproachStrike {
+        cast_reaction => CastReaction::EnemyMagicApproachStrike {
             diagonal_strike: false,
         };
     },
@@ -2322,7 +2275,7 @@ printings! { Minion;
     /// Whenever Stygian Archers kill an enemy, summon a Skeleton token where it died.
     StygianArchers {
         keywords [Ranged(1)];
-        minion_entry: paragraph => MinionEntryRuleSpec::SummonSkeletonOnKill;
+        minion_entry: paragraph => SummonSkeletonOnKill;
     },
     /// Airborne
     ///
@@ -2366,7 +2319,7 @@ printings! { Minion;
     },
     /// Genesis → On your opponent's next turn, their spells cost (1) more.
     TaxCollector {
-        minion_entry => MinionEntryRuleSpec::GenesisTaxOpponentSpells { amount: 1 };
+        minion_entry => GenesisTaxOpponentSpells { amount: 1 };
     },
     TenTonneSlug = vanilla,
     /// Lance, Lance, Lance, Immobile
@@ -2379,7 +2332,7 @@ printings! { Minion;
     TheDoomOfDilmun {
         keywords [Burrowing, Submerge, Voidwalk];
         layers => Unmodifiable;
-        minion_passive => MinionPassiveSpec::ImmuneToBanishDestroyModify;
+        minion_passive => ImmuneToBanishDestroyModify;
     },
     /// Airborne, Spellcaster
     ///
@@ -2392,8 +2345,8 @@ printings! { Minion;
     ///
     /// Deathrite → Strike target nearby enemy.
     TheGreenKnight {
-        minion_trigger: paragraph => MinionTriggerRuleSpec::CompelEnemyAttack;
-        minion_deathrite => MinionDeathriteSpec::DeathriteStrikeNearbyEnemy;
+        minion_trigger: paragraph => CompelEnemyAttack;
+        minion_deathrite => DeathriteStrikeNearbyEnemy;
     },
     /// Airborne, Burrowing
     ///
@@ -2406,8 +2359,8 @@ printings! { Minion;
     ///
     /// Genesis → Target opponent reveals their hand. You may banish a card from it.
     TheInquisition {
-        reveal_genesis.clauses(&["Genesis/0"]) => RevealGenesis::RevealOpponentHand { may_banish: true };
-        summon_when_seen.clauses(&["Trigger/0"]) => SightTrigger::OpponentSees {
+        reveal_genesis => RevealGenesis::RevealOpponentHand { may_banish: true };
+        summon_when_seen => SightTrigger::OpponentSees {
             hand: true,
             book: true,
         };
@@ -2424,7 +2377,7 @@ printings! { Minion;
     /// Deathrite → Return to hand.
     TheNinthLegion {
         keywords [Voidwalk];
-        cast_rules: instruction(opening) => &[Corner] as &[CastRule];
+        cast_rules: opening => corner();
     },
     /// Airborne
     ///
@@ -2439,7 +2392,7 @@ printings! { Minion;
     ThievingMagpie {
         intrinsic [StealsCarried];
         keywords [Airborne];
-        equipment_permission.clauses(&["Static/0"]) => EquipmentPermission::PickUpCarried { maximum_cost: 1 };
+        equipment_permission => EquipmentPermission::PickUpCarried { maximum_cost: 1 };
     },
     /// Genesis → Disabled for three of your turns. Can't be targeted or damaged by magic until the ice melts.
     ThingInTheIce {
@@ -2455,25 +2408,25 @@ printings! { Minion;
     /// Once on your turn, Thundering Giant may teleport to another nearby location. Tap all other units there on arrival.
     ThunderingGiant {
         keywords [Charge];
-        unit_activated: paragraph => UnitActivatedSpec { once_per_turn: true, effect: UnitActivatedEffectSpec::TeleportNearbyAndTapOthers };
+        unit_activated: paragraph => TeleportNearbyAndTapOthers.once_per_turn();
     },
     /// Submerge
     ///
     /// This site is flooded. It is a water site.
     TideNaiads {
         keywords [Submerge];
-        minion_passive => MinionPassiveSpec::FloodOccupiedSite;
+        minion_passive => FloodOccupiedSite;
     },
     /// Airborne
     ///
     /// At the start of your turn, tap target nearby enemy.
     ToothFaeries {
         keywords [Airborne];
-        start_turn_policy: turn(paragraph) => StartTurnPolicySpec::TapNearbyEnemy;
+        start_turn_policy: turn(paragraph) => TapNearbyEnemy;
     },
     /// Genesis → Return target adjacent Evil minion to its owner's hand.
     TownPriest {
-        minion_entry => MinionEntryRuleSpec::GenesisBounceAdjacentEvilMinion;
+        minion_entry => GenesisBounceAdjacentEvilMinion;
     },
     /// Units nearby take no damage from Magic spells.
     TragedyWorrywart {
@@ -2481,7 +2434,7 @@ printings! { Minion;
     },
     /// Tap → Tringh Constrictor may take a step, then it constricts target minion here and carries it disabled. The next time Tringh Constrictor would untap, it instead kills that minion if it's still constricted.
     TringhConstrictor {
-        interaction.clauses(&["Activated/0"]) => Interaction::ConstrictUntilUntapKill { may_step: true };
+        interaction => Interaction::ConstrictUntilUntapKill { may_step: true };
     },
     /// The first time Tuft Turtles would take damage each turn, prevent that damage.
     TuftedTurtles {
@@ -2491,8 +2444,8 @@ printings! { Minion;
     ///
     /// Untap Tvinnax Berserker whenever he attacks and kills an enemy minion.
     TvinnaxBerserker {
-        minion_trigger: paragraph => MinionTriggerRuleSpec::MustAttackUnit;
-        minion_entry: paragraph => MinionEntryRuleSpec::UntapOnAttackKill;
+        minion_trigger: paragraph => MustAttackUnit;
+        minion_entry: paragraph => UntapOnAttackKill;
     },
     /// Airborne, Voidwalk
     ///
@@ -2525,11 +2478,11 @@ printings! { Minion;
     /// Whenever Unland Eel submerges, it may drag another minion here down with it.
     UnlandEel {
         keywords [Submerge];
-        movement: paragraph => MovementRuleSpec::DragOnSubmerge;
+        movement: paragraph => DragOnSubmerge;
     },
     /// At the start of your turn, players discard a spell for each Faerie in the realm.
     UnseelieCourt {
-        start_turn_policy: turn => StartTurnPolicySpec::EachPlayerDiscardPerFaerie;
+        start_turn_policy: turn => EachPlayerDiscardPerFaerie;
     },
     /// Airborne
     ///
@@ -2551,7 +2504,7 @@ printings! { Minion;
     /// Whenever Varistus enters a void location, he kills all enemies there.
     VaristusTheEvictor {
         keywords [Voidwalk];
-        minion_passive => MinionPassiveSpec::KillEnemiesOnVoidEntry;
+        minion_passive => KillEnemiesOnVoidEntry;
     },
     /// Submerge
     ///
@@ -2562,14 +2515,7 @@ printings! { Minion;
     },
     /// As an additional cost to cast this, you may banish a dead Knight, Sir, or Dame. If you do, Vengeful Heir is summoned as a copy of that minion.
     VengefulHeir {
-        payments.clauses(&["Cast/1", "Cast/0"]) => Offer {
-            zones: &[EitherCemetery],
-            select: KnightSirOrDame,
-            fate: Banish,
-            less: 0,
-            limit: 1,
-            copy: true,
-        };
+        payments => offer(&[EitherCemetery], KnightSirOrDame, Banish).copy();
     },
     /// Lance
     VerdantKnight {
@@ -2580,24 +2526,19 @@ printings! { Minion;
     /// Once on your turn, may fly to a wounded minion.
     VesperSwarm {
         keywords [Airborne];
-        unit_activated: paragraph => UnitActivatedSpec { once_per_turn: true, effect: UnitActivatedEffectSpec::FlyToWoundedMinion };
+        unit_activated: paragraph => FlyToWoundedMinion.once_per_turn();
     },
     /// Tap → Deal 2 damage to each unit at target adjacent location.
     Vikings {
-        unit_rule_abilities => UnitRuleAbilitySpec { once_per_turn: false, effect: UnitRuleAbilityEffectSpec::TapLocationDamage { range: TargetRangeSpec::Adjacent, amount: 2, exclude_self: false, token_per_death: None } };
+        unit_rule_abilities => UnitRuleAbilitySpec::tap_location_damage(Adjacent, 2);
     },
     /// Genesis → May deal 2 damage to target adjacent unit.
     VileImp {
-        minion_trigger => MinionTriggerRuleSpec::GenesisMayDamageAdjacent { damage: 2 };
+        minion_trigger => GenesisMayDamageAdjacent { damage: 2 };
     },
     /// Genesis → Ward an allied minion.
     VirginInPrayer {
-        prompted_genesis => Select {
-            reach: Anywhere,
-            select: Choose(AlliedMinion),
-            optional: false,
-            outcome: Ward,
-        };
+        prompted_genesis => select(Anywhere, Choose(AlliedMinion), Ward);
     },
     /// Vivien has the other printed abilities of all Avatars and Spellcasters in the realm, wherever she is.
     VivienTheEnchantress {
@@ -2611,7 +2552,7 @@ printings! { Minion;
     /// ① → Gain +1 power this turn.
     VrilRevenant {
         keywords [Voidwalk];
-        unit_activated: paragraph => UnitActivatedSpec { once_per_turn: false, effect: UnitActivatedEffectSpec::PayManaGainTempPower { mana_cost: 1, bonus: 1 } };
+        unit_activated: paragraph => PayManaGainTempPower { mana_cost: 1, bonus: 1 }.activated();
     },
     /// Charge, May carry an ally.
     WarHorse {
@@ -2620,11 +2561,11 @@ printings! { Minion;
     },
     /// Whenever Wayfaring Pilgrim enters each corner of the realm for the first time, you may draw a card.
     WayfaringPilgrim {
-        minion_passive => MinionPassiveSpec::DrawOnFirstCornerEntry;
+        minion_passive => DrawOnFirstCornerEntry;
     },
     /// Must be cast to an allied site occupied by an enemy.
     WeatheredTrunks {
-        minion_passive => MinionPassiveSpec::CastAlliedSiteWithEnemy;
+        minion_passive => CastAlliedSiteWithEnemy;
     },
     /// Airborne, Lance
     WeightlessSquire {
@@ -2639,7 +2580,7 @@ printings! { Minion;
     },
     /// Costs (2) less to cast if you have less life than each opponent.
     WhiteKnight {
-        minion_passive => MinionPassiveSpec::LifeCompareCastDiscount { discount: 2, more_life: false };
+        minion_passive => LifeCompareCastDiscount { discount: 2, more_life: false };
     },
     /// Spellcaster
     ///
@@ -2655,7 +2596,7 @@ printings! { Minion;
     },
     /// Sacrifice → Untap an adjacent Evil ally.
     WillingTribute {
-        unit_activated => UnitActivatedSpec { once_per_turn: false, effect: UnitActivatedEffectSpec::SacrificeUntapAdjacentEvilAlly };
+        unit_activated => SacrificeUntapAdjacentEvilAlly.activated();
     },
     /// Voidwalk
     ///
@@ -2676,7 +2617,7 @@ printings! { Minion;
     /// Whenever a minion is summoned nearby, tap it.
     WinterNymph {
         keywords [Stealth];
-        minion_entry: paragraph => MinionEntryRuleSpec::TapNearbySummon;
+        minion_entry: paragraph => TapNearbySummon;
     },
     /// Airborne
     ///
@@ -2687,11 +2628,11 @@ printings! { Minion;
     },
     /// Has +1 power for each of your dead Beasts.
     Wolpertinger {
-        minion_passive => MinionPassiveSpec::PowerPerDeadBeast { per_beast: 1 };
+        minion_passive => PowerPerDeadBeast { per_beast: 1 };
     },
     /// Genesis → Strike each enemy here.
     WraetannisTitan {
-        unit_genesis => UnitGenesisSpec::StrikeEachEnemyHere;
+        unit_genesis => StrikeEachEnemyHere;
     },
     /// Airborne
     Wyvern {
@@ -2702,7 +2643,7 @@ printings! { Minion;
     /// At the end of your turn, you may choose three of your dead minions. Banish two to return the remaining one to hand.
     XeraphineKonrul {
         keywords [Airborne];
-        minion_trigger: paragraph => MinionTriggerRuleSpec::EndTurnBanishTwoReturnOneFromThree;
+        minion_trigger: paragraph => EndTurnBanishTwoReturnOneFromThree;
     },
     /// Lance
     YellowKnight {
@@ -2721,11 +2662,11 @@ printings! { Minion;
     },
     /// Discard a water site → Untap Yokai Kappas. Use only once per turn.
     YokaiKappas {
-        unit_activated => UnitActivatedSpec { once_per_turn: true, effect: UnitActivatedEffectSpec::DiscardWaterSiteUntapSelf };
+        unit_activated => DiscardWaterSiteUntapSelf.once_per_turn();
     },
     /// Genesis → Summon two Ghouls from your collection here. They can't die while nearby.
     YoungMasterDamion {
-        minion_entry => MinionEntryRuleSpec::GenesisSummonUndyingGhouls { count: 2 };
+        minion_entry => GenesisSummonUndyingGhouls { count: 2 };
     },
     /// Ranged
     ///
@@ -2739,16 +2680,16 @@ printings! { Minion;
     /// May carry any number of allied minions.
     ZephyranneAirship {
         keywords [Airborne, Movement(2)];
-        unit_transports => UnitTransportSpec::AlliedMinions;
+        unit_transports => AlliedMinions;
     },
     /// Ward, Airborne while Warded
     ZeppelinOfZealots {
         keywords [Ward];
-        minion_passive => MinionPassiveSpec::AirborneWhileWarded;
+        minion_passive => AirborneWhileWarded;
     },
     /// (4), Sacrifice a Skeleton token → Summon Zombie Bruiser from your cemetery there.
     ZombieBruiser {
-        minion_condition => MinionConditionSpec::SacrificeSkeletonToSummonFromCemetery { mana_cost: 4, use_skeleton_region: true };
+        minion_condition => SacrificeSkeletonToSummonFromCemetery { mana_cost: 4, use_skeleton_region: true };
     },
     /// Can't move to defend.
     ZombieHorde {
@@ -2770,7 +2711,7 @@ printings! { Minion;
     /// Break Stealth → Destroy all artifacts and disabled minions nearby.
     AriaWraith {
         keywords [Stealth];
-        unit_activated: paragraph => UnitActivatedSpec { once_per_turn: false, effect: UnitActivatedEffectSpec::BreakStealthDestroyNearby { artifacts: true, disabled_minions: true } };
+        unit_activated: paragraph => BreakStealthDestroyNearby { artifacts: true, disabled_minions: true }.activated();
     },
     /// Earth and Fire Spellcaster
     ///
@@ -2784,19 +2725,14 @@ printings! { Minion;
     /// Genesis → Disable target adjacent unit until your next turn.
     FrostElemental {
         keywords [ElementalSpellcaster(&[Air, Water])];
-        prompted_genesis: paragraph => Select {
-            reach: Adjacent,
-            select: Target(AnyUnit),
-            optional: false,
-            outcome: Disable,
-        };
+        prompted_genesis: paragraph => select(Adjacent, Target(AnyUnit), Disable);
     },
     /// Stealth
     ///
     /// Can and must be cast to any location without allies nearby.
     LoneWolf {
         keywords [Stealth];
-        cast_rules: instruction(paragraph) => &[WithoutNearbyAllies] as &[CastRule];
+        cast_rules: paragraph => any_site().without(Nearby, Ally);
     },
     /// Movement +3
     NamiraCheetah {
@@ -2804,22 +2740,19 @@ printings! { Minion;
     },
     /// Tap → Dyrodor swings its tail left to right, dealing damage to each unit at affected locations: 4 to the location on its left, 3 to the location above-left, 2 to the location above, and 1 to the location above-right (relative to Dyrodor's controller).
     SouthpawDyrodor {
-        unit_activated => UnitActivatedSpec {
-            once_per_turn: false,
-            effect: UnitActivatedEffectSpec::TapFacingGrid {
-                grid: Grid {
-                    rows: &[&[3, 2, 1], &[4, 0, 0]],
-                    origin: (1, 1),
-                },
+        unit_activated => TapFacingGrid {
+            grid: grid! {
+                3 2 1;
+                4 @ .;
             },
-        };
+        }.activated();
     },
     /// Burrowing
     ///
     /// Whenever an enemy enters the surface of a nearby allied site, if the Serpent is underground, it may unburrow there.
     PassPlugSerpent {
         keywords [Burrowing];
-        special_action.clauses(&["Trigger/0"]) => SpecialAction::MayUnburrowOnEnemyEntry { allied_site: true };
+        special_action => SpecialAction::MayUnburrowOnEnemyEntry { allied_site: true };
     },
     /// Charge, Stealth
     SnapjawRaptor {
@@ -2830,18 +2763,18 @@ printings! { Minion;
     /// Edges of the realm can't be connected, crossed, or shifted.
     FlatRealmSociety {
         keywords [Stealth];
-        edge_rule.clauses(&["Static/1"]) => EdgeRule::Forbid {
+        edge_rule => Forbid {
             crossing: true,
             shifting: true,
         };
     },
     /// Tap, Banish a dead minion → Target a location up to three steps away. Each unit there takes 2 damage.
     StiffPitchWitch {
-        unit_activated => UnitActivatedSpec { once_per_turn: false, effect: UnitActivatedEffectSpec::TapBanishDeadMinionDamageLocation { range: 3, damage: 2 } };
+        unit_activated => TapBanishDeadMinionDamageLocation { range: 3, damage: 2 }.activated();
     },
     /// Genesis → Play a site from the top of your atlas to an adjacent Rubble.
     EmberleafDryad {
-        genesis_zone => GenesisZoneRuleSpec::GenesisPlayTopSiteToAdjacentRubble;
+        genesis_zone => GenesisPlayTopSiteToAdjacentRubble;
     },
     /// Stealth, Can't be disabled
     ///
@@ -2849,7 +2782,7 @@ printings! { Minion;
     ArcticFox {
         keywords [Stealth];
         entry_constraint: opening => ImmuneToDisable;
-        special_action.clauses(&["Activated/0"]) => SpecialAction::BanishFromCemeteryForStealthAndDisableImmunity { mana: 1 };
+        special_action => SpecialAction::BanishFromCemeteryForStealthAndDisableImmunity { mana: 1 };
     },
     /// Stealth, Outerbound
     AYetiSoShy {
@@ -2858,7 +2791,7 @@ printings! { Minion;
     },
     /// (W)(W) — You may pay the difference in cost to transform a Mortal or Bear into Bearserker from hand, untapped.
     Bearserker {
-        special_action.clauses(&["Activated/0"]) => SpecialAction::TransformMortalOrBearFromHand {
+        special_action => SpecialAction::TransformMortalOrBearFromHand {
             water: 2,
             untap: true,
         };
@@ -2868,7 +2801,7 @@ printings! { Minion;
     /// Takes no damage while attacking.
     DustDevil {
         keywords [Movement(1)];
-        combat: paragraph => CombatRuleSpec::NoDamageWhileAttacking;
+        combat: paragraph => NoDamageWhileAttacking;
     },
     /// Once on your turn, may just for fun, shoot a projectile that deals damage 1.
     FlametongueNewt {
@@ -2879,7 +2812,7 @@ printings! { Minion;
     /// Genesis → Cover nearby sites with silencing snow until your next turn.
     FullTiltGoliaths {
         keywords [Charge];
-        unit_genesis: paragraph => UnitGenesisSpec::CoverNearbySitesWithSilencingSnow;
+        unit_genesis: paragraph => CoverNearbySitesWithSilencingSnow;
     },
     /// Untaps the first time they take damage each turn.
     GnarledLaborers {
@@ -2897,7 +2830,7 @@ printings! { Minion;
     },
     /// At the end of your turn, freeze this site and other minions here. They're disabled until the Legion leaves the realm.
     HibernalLegion {
-        turn_choice => TurnChoiceRuleSpec::EndTurnFreezeHere;
+        turn_choice => EndTurnFreezeHere;
     },
     /// Nearby allies are Protected from sites.
     HighgateGuide {
@@ -2920,10 +2853,11 @@ printings! { Minion;
     },
     /// Genesis → Sacrifice this site to deal damage to each other unit at affected sites:
     KingKrakalak {
-        burst.clauses(&["Genesis/0"]) => Burst::SacrificeSiteOnEntry {
-            grid: Grid {
-                rows: &[&[3, 3, 3], &[3, 5, 3], &[3, 3, 3]],
-                origin: (1, 1),
+        burst => Burst::SacrificeSiteOnEntry {
+            grid: grid! {
+                3  3  3;
+                3 [5] 3;
+                3  3  3;
             },
         };
     },
@@ -2940,14 +2874,14 @@ printings! { Minion;
     },
     /// Genesis → Play or draw a site.
     ReedCordMeasurer {
-        genesis_zone => GenesisZoneRuleSpec::GenesisPlayOrDrawSite;
+        genesis_zone => GenesisPlayOrDrawSite;
     },
     /// Spellcaster
     ///
     /// Genesis → Draws his own spell, which only he can cast.
     Runeling {
         keywords [Spellcaster];
-        turn_choice: paragraph => TurnChoiceRuleSpec::GenesisDrawPrivateSpell;
+        turn_choice: paragraph => GenesisDrawPrivateSpell;
     },
     /// Ranged
     ///
@@ -2962,7 +2896,7 @@ printings! { Minion;
     },
     /// While attacking, the Mammoth's excess damage is dealt to its site.
     StompingMammoth {
-        minion_passive => MinionPassiveSpec::AttackExcessDamageToSite;
+        minion_passive => AttackExcessDamageToSite;
     },
     /// Once per game → Throw a projectile that deals 1 damage.
     SunspearTribe {
@@ -2970,22 +2904,15 @@ printings! { Minion;
     },
     /// Once on your turn, may move to an adjacent water site.
     SwealandLongship {
-        unit_rule_abilities => UnitRuleAbilitySpec { once_per_turn: true, effect: UnitRuleAbilityEffectSpec::MoveToAdjacentWaterSite };
+        unit_rule_abilities => MoveToAdjacentWaterSite.once_per_turn();
     },
     /// At the end of your turn, strike target adjacent minion for D6 damage.
     TusslinTrolls {
-        minion_entry => MinionEntryRuleSpec::EndTurnStrikeAdjacent;
+        minion_entry => EndTurnStrikeAdjacent;
     },
     /// You may sacrifice treasures, to lighten their due. Save two mana for each, Why not give up a few?
     KrampusCrew {
-        payments.clauses(&["Cast/0", "Cast/1"]) => Offer {
-            zones: &[Artifacts],
-            select: CarriedTreasure,
-            fate: Sacrifice,
-            less: 2,
-            limit: 4,
-            copy: false,
-        };
+        payments => offer(&[Artifacts], CarriedTreasure, Sacrifice).less(2).limit(4);
     },
     /// Genesis → Takes five steps of your opponent's choice, leaving a trail of Treasure tokens behind.
     LootGoblin {

@@ -1,6 +1,6 @@
 # Card DSL
 
-Look up a printing by type and Rust symbol in [artifact](cards/artifact.rs), [aura](cards/aura.rs), [avatar](cards/avatar.rs), [magic](cards/magic.rs), [minion](cards/minion.rs) or [site](cards/site.rs). For example, search for `SwivenScout` in the minion file. Run `cargo run --locked --example codegen -- --explain SwivenScout` to see the corresponding selector, runtime consumer and predicted effects. See [the twelve-card walkthrough](../../spec/card-dsl-dx.md) for worked examples.
+Look up a printing by type and Rust symbol in [artifact](cards/artifact.rs), [aura](cards/aura.rs), [avatar](cards/avatar.rs), [magic](cards/magic.rs), [minion](cards/minion.rs) or [site](cards/site.rs). For example, search for `SwivenScout` in the minion file. Run `cargo run --locked --example codegen -- --explain SwivenScout` to see the corresponding selector, runtime consumer and predicted effects.
 
 The `///` header reproduces the catalogue text. Review it against the declaration beneath it. Canonical generation strips one space after each `///` and compares the remaining text line by line. An empty `///` preserves a blank line. Comments carry no dispatch information. Run `cargo run --locked --example codegen -- --refresh-printings` to explicitly refresh headers and the [snapshot](../../cards/printed.rs), then review the diff.
 
@@ -34,17 +34,16 @@ Use `genesis: hook.at(Genesis) => &[LoseLife(4, Controller)];` for a complete or
 
 | Declaration | What the family receives |
 | --- | --- |
-| `tag => operand;` | The printing kind and full text with the typed operand |
-| `tag.clauses(&["Trigger/0"]) => operand;` | The default selector with an explicit occurrence key |
+| `tag => operand;` | The printing kind and full text with the typed operand (auto-infers evidence for scoped policies) |
 | `tag: paragraph => operand;` | The corresponding nonempty line in declaration order, counting an initial keyword group |
 | `tag: opening => operand;` or `tag: closing => operand;` | One of two lines when a companion has no separate declaration |
 | `tag: turn(paragraph).occurrence("StartOfTurn/0") => operand;` | A turn trigger bound by its printed line with a separate ledger key for evidence |
 | `tag: named => operand;` | A reviewed source identity. The four permissions and two avatar deck rules require kind, name and text. Artifact activations use their printing for attribution and their line for execution. |
 | `tag: first_sentence => operand;` or `tag: second_sentence => operand;` | One of two sentences separated by a period and space |
 
-For a [scoped policy](families/policies.rs), `tag => operand;` infers evidence only when the printing has one complete `TEXT` occurrence. The inventory reports `single` as its selector, as for Acid Rain. Runtime lookup still uses the exact printing kind and text. A changed, split or ambiguous occurrence needs review. Keep keys explicit for multiple instructions, keyword companions, shared text, reordered clauses or hook-sensitive rules.
+For a [scoped policy](families/policies.rs), `tag => operand;` automatically infers its non-keyword occurrences from the card's declaration and binding. Runtime lookup uses the exact printing kind and text.
 
-Use explicit keys when a rule needs to claim specific [occurrences](../../spec/occurrences.tsv). Multiple occurrences can describe one execution. Keys may be reordered but must match the complete set owned by that binding on that printing. Repeated keys and incompatible turn hooks fail validation. Never repeat printed prose in the occurrence list. The prototype's `---` marker meant an evidence boundary. It is absent from the final grammar and never expressed a condition. Use explicit keys for attribution and a typed continuation for execution.
+For 2D area-of-effect damage grids, use `grid! { ... }` with `.` for `0`, `@` for a zero-damage origin, and `[N]` for an origin dealing `N` damage. The macro checks rectangularity and single-origin uniqueness at compile time and is preserved verbatim by `rustfmt`. For minion cast destinations, use composable `CastRules` such as `cast_rules: paragraph => any_site().without(Nearby, Ally);` or `corner().in_void().discount(HereOrAdjacent, 2)`.
 
 In a layer operand `this::NAME` refers to the declaring printing. For instance, Grey Wolves uses `NearbyCopies(this::NAME, false)`. Moonsong Talagelum explicitly refers to Grey Wolves because it counts under a different name. Name equivalence during play conveys no extra deck permission.
 
@@ -105,7 +104,7 @@ DeathKnight {
 ```rust
 /// An ally may take a step, and then it strikes each enemy at its location.
 LeapAttack {
-    sequence => steps!({
+    on_cast => steps!({
         let ally = choose(AnyAlly);
         ally.may_step();
         ally.strike_each_here(Enemies);

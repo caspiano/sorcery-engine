@@ -75,10 +75,68 @@ macro_rules! source {
 }
 pub(crate) use source;
 
+macro_rules! grid_cell {
+    (.) => { (0i16, false) };
+    (@) => { (0i16, true) };
+    ([$n:literal]) => { ($n, true) };
+    ($n:literal) => { ($n, false) };
+}
+pub(crate) use grid_cell;
+
+macro_rules! grid_rows {
+    // Split on `;` into bracketed rows
+    (@split [$($done:tt)*] [$($cur:tt)*] ; $($rest:tt)*) => {
+        $crate::dsl::cards::grid_rows!(@split [$($done)* [$($cur)*]] [] $($rest)*)
+    };
+    (@split [$($done:tt)*] [$($cur:tt)*] $tok:tt $($rest:tt)*) => {
+        $crate::dsl::cards::grid_rows!(@split [$($done)*] [$($cur)* $tok] $($rest)*)
+    };
+    (@split [$([$($cell:tt)+])+] []) => {{
+        const RAW: &[&[(i16, bool)]] = &[$(&[$($crate::dsl::cards::grid_cell!($cell)),+]),+];
+        const ROWS: &[&[i16]] = &[$(&[$($crate::dsl::cards::grid_cell!($cell).0),+]),+];
+        const ORIGIN: (usize, usize) = {
+            let width = RAW[0].len();
+            let mut found = None;
+            let mut r = 0;
+            while r < RAW.len() {
+                assert!(RAW[r].len() == width, "grid! rows must have equal length");
+                let mut c = 0;
+                while c < RAW[r].len() {
+                    if RAW[r][c].1 {
+                        assert!(found.is_none(), "grid! must have exactly one origin (@ or [N])");
+                        found = Some((r, c));
+                    }
+                    c += 1;
+                }
+                r += 1;
+            }
+            match found {
+                Some(pos) => pos,
+                None => panic!("grid! requires an origin marker (@ or [N])"),
+            }
+        };
+        $crate::catalog::core_plans::Grid { rows: ROWS, origin: ORIGIN }
+    }};
+}
+pub(crate) use grid_rows;
+
+macro_rules! grid {
+    ($($tokens:tt)+) => {
+        $crate::dsl::cards::grid_rows!(@split [] [] $($tokens)+)
+    };
+}
+pub(crate) use grid;
+
 // Preserve the existing compiler column types while moving registration out
 // of the cards. Each selector derives its own kind, name and instruction.
 macro_rules! operand {
     ($family:ident $symbol:ident sequence => $value:expr) => {
+        sequence!($family $symbol $value)
+    };
+    ($family:ident $symbol:ident on_cast => $value:expr) => {
+        sequence!($family $symbol $value)
+    };
+    ($family:ident $symbol:ident on_genesis => $value:expr) => {
         sequence!($family $symbol $value)
     };
     ($family:ident $symbol:ident $tag:ident : text => $value:expr) => {{
@@ -142,11 +200,20 @@ macro_rules! operand {
         instruction($crate::dsl::cards::source!($family $symbol conditional_keywords $($part)?))
             .when($condition).grant($value)
     };
+    ($family:ident $symbol:ident cast_rules $(: $part:ident)? => $value:expr) => {
+        instruction($crate::dsl::cards::source!($family $symbol cast_rules $($part)?)).apply($value)
+    };
+    ($family:ident $symbol:ident summon_rules $(: $part:ident)? => $value:expr) => {
+        instruction($crate::dsl::cards::source!($family $symbol summon_rules $($part)?)).apply($value)
+    };
+    ($family:ident $symbol:ident site_drain => $value:expr) => {
+        default_selector(stringify!($family), $crate::dsl::book::$symbol::TEXT).apply($value as &[Operand])
+    };
     ($family:ident $symbol:ident $tag:ident : instruction $(($part:ident))? $(.$method:ident $args:tt)* => $value:expr) => {
         instruction($crate::dsl::cards::source!($family $symbol $tag $($part)?)) $(.$method $args)* .apply($value)
     };
     ($family:ident $symbol:ident $tag:ident => $value:expr) => {
-        default_selector(stringify!($family), $crate::dsl::book::$symbol::TEXT).apply($value)
+        default_selector(stringify!($family), $crate::dsl::book::$symbol::TEXT).with_tag(stringify!($tag)).apply($value)
     };
     ($family:ident $symbol:ident $tag:ident $(: $part:ident)? $(.$method:ident $args:tt)* => $value:expr) => {
         $crate::dsl::printed::whole(stringify!($family), $crate::dsl::cards::source!($family $symbol $tag $($part)?))

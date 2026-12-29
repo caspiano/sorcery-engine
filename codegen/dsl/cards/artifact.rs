@@ -3,14 +3,11 @@ use super::*;
 printings! { Artifact;
     /// When picked up, bearer's controller draws a card. Teleport the Treasures to the top of a random site or void.
     _13TreasuresOfBritain {
-        artifact => ArtifactAbilitySpec::PickupDrawAndTeleport;
+        artifact => PickupDrawAndTeleport;
     },
     /// Whenever a minion dies nearby, you heal 1.
     AlabasterBox {
-        death_life => DeathLifeSpec {
-            heal_controller: true,
-            amount: 1,
-        };
+        death_life => DeathLifeSpec::heal_controller(1);
     },
     /// Earth and Water Spellcaster
     ///
@@ -45,15 +42,15 @@ printings! { Artifact;
     /// While in this row, Undead move freely and can't be targeted or damaged by magic.
     ArcadeOfBones {
         intrinsic [MagicProtected];
-        permanent_static => PermanentStaticRuleSpec::UndeadRowPrivileges;
+        permanent_static => UndeadRowPrivileges;
     },
     /// Enemies can't move to here on the ground.
     Bailey {
-        permanent_static => PermanentStaticRuleSpec::BlockEnemyGroundMovement;
+        permanent_static => BlockEnemyGroundMovement;
     },
     /// Units here have “Tap → Destroy target adjacent Wall or Monument.”
     BatteringRam {
-        artifact_activations: named => ArtifactActivationSpec::DestroyStructure;
+        artifact_activations: named => DestroyStructure;
     },
     /// At the end of your turn, untap all nearby allies.
     Belfry = from_text,
@@ -65,11 +62,11 @@ printings! { Artifact;
     BladeOfThorns {
         intrinsic [CantDrop];
         layers => Bearer(Fixed(3));
-        artifact_liability.clauses(&["EndOfTurn/0"]) => Liability::ControllerLoss { life: 2 };
+        artifact_liability => Liability::ControllerLoss { life: 2 };
     },
     /// If a spell or non-basic ability can target—in order of precedence—Blasted Oak, its site or location, or anything else at its site or location, it must.
     BlastedOak {
-        interaction.clauses(&["Static/0"]) => Interaction::TargetPriority {
+        interaction => Interaction::TargetPriority {
             source: 3,
             site: 2,
             occupant: 1,
@@ -77,18 +74,15 @@ printings! { Artifact;
     },
     /// Whenever a minion dies nearby, your opponent loses 1 life.
     BleedingSkull {
-        death_life => DeathLifeSpec {
-            heal_controller: false,
-            amount: 1,
-        };
+        death_life => DeathLifeSpec::opponent_loses(1);
     },
     /// This site is disabled.
     Blightstone {
-        court_rule.clauses(&["Static/0"]) => CourtRule::DisableHostSite { surface_only: true };
+        court_rule => DisableHostSite { surface_only: true };
     },
     /// Whenever bearer casts magic that chooses a single allied minion, Ward that ally.
     BookOfBlessings {
-        cast_response.clauses(&["CastReaction/0"]) => CastResponse::WardSingleChosenAlliedMinion { bearer_only: true };
+        cast_response => CastResponse::WardSingleChosenAlliedMinion { bearer_only: true };
     },
     /// Once on your turn, Spellcaster bearer may cast a dead minion. It becomes Undead instead and is banished if it dies.
     BookOfTheDead {
@@ -98,7 +92,7 @@ printings! { Artifact;
     },
     /// Once on your turn, bearer may deal 1 damage to target adjacent minion.
     BullWhip {
-        artifact_activations: named => ArtifactActivationSpec::Weapon(Weapon {
+        artifact_activations: named => Weapon(Weapon {
             cost: WeaponCost::OnceOnYourTurn,
             target: WeaponTarget::AdjacentMinion,
             damage: 1,
@@ -108,10 +102,7 @@ printings! { Artifact;
     ///
     /// When Buried Treasure is carried to the surface, its controller sacrifices it and draws two cards.
     BuriedTreasure {
-        permanent_rule => OpponentBuries {
-            water: false,
-            draw: 2,
-        };
+        permanent_rule => opponent_buries(Land, 2);
     },
     /// Genesis → Lock all minions with 2 or less power in this cage, tapped and disabled.
     CageOfSidrak {
@@ -136,11 +127,11 @@ printings! { Artifact;
     },
     /// Faeries here are disabled.
     ColdIronRod {
-        permanent_static => PermanentStaticRuleSpec::DisableFaeriesHere;
+        permanent_static => DisableFaeriesHere;
     },
     /// Tap bearer and another ally here, Banish a dead minion → Deal damage equal to the banished minion's power to each unit at target location up to three steps away.
     CorpseCatapult {
-        artifact_activations: named => ArtifactActivationSpec::LaunchDeadMinion;
+        artifact_activations: named => LaunchDeadMinion;
     },
     /// Any time during your turn, you may look at your next spell.
     ///
@@ -150,7 +141,7 @@ printings! { Artifact;
     },
     /// At the start of each player's turn, Crave Golem attacks a random minion within its range of motion, or takes a step toward the closest minion if it can't.
     CraveGolem {
-        start_turn_policy: turn => StartTurnPolicySpec::AttackOrStepTowardClosestMinion;
+        start_turn_policy: turn => AttackOrStepTowardClosestMinion;
     },
     /// Bearer has +3 power if they've ever killed a minion.
     CrownOfTheVictor {
@@ -160,10 +151,10 @@ printings! { Artifact;
     ///
     /// Evil minions can't enter this location.
     Crucifix {
-        unit_genesis: paragraph => UnitGenesisSpec::BounceMinionsHere {
+        unit_genesis: paragraph => BounceMinionsHere {
             filter: UnitFilterSpec::Evil,
         };
-        permanent_static: paragraph => PermanentStaticRuleSpec::BlockEntry {
+        permanent_static: paragraph => BlockEntry {
             filter: EntryBlockFilterSpec::Evil,
         };
     },
@@ -186,14 +177,14 @@ printings! { Artifact;
     ///
     /// Deals damage to each unit at affected locations:
     DoomsdayDevice {
-        relic_event.clauses(&["EndOfTurn/0", "EndOfTurn/1", "Enter/0"]) => RelicEvent::EndTurnCountdown {
+        relic_event => RelicEvent::EndTurnCountdown {
             counters: 6,
             quadrant: [[20, 8, 4], [8, 4, 2], [4, 2, 0]],
         };
     },
     /// Nearby allies can't be submerged.
     DriftwoodMarrows {
-        movement => MovementRuleSpec::ProtectNearbySubmerge;
+        movement => ProtectNearbySubmerge;
     },
     /// Damage dealt to minions nearby is lethal.
     DrumsOfDoom {
@@ -205,7 +196,7 @@ printings! { Artifact;
     },
     /// Rip Erik's Curiosa to pieces → Draw a card from your collection.
     EriksCuriosa {
-        collection_access.clauses(&["Activated/0"]) => CollectionAccessRule::RipToDraw {
+        collection_access => RipToDraw {
             require_control: true,
         };
     },
@@ -228,15 +219,15 @@ printings! { Artifact;
     },
     /// Banish this coin → Gain (1), or banish up to three cards from any cemetery.
     FerrymansCoin {
-        artifact_activations: named => ArtifactActivationSpec::ManaOrBanish;
+        artifact_activations: named => ManaOrBanish;
     },
     /// Whenever the flame stops at a new site, you heal 1 and your opponent loses 1 life.
     FlameOfTheFirstOnes {
-        collection_access.clauses(&["Triggered/0", "Triggered/1"]) => CollectionAccessRule::NewSiteDrain { heal: 1, loss: 1 };
+        collection_access => NewSiteDrain { heal: 1, loss: 1 };
     },
     /// Bearer has +1 power, and its strikes splash full damage to each other enemy at a struck unit's location.
     FlamingSword {
-        artifact => ArtifactAbilitySpec::SplashPowerWeapon;
+        artifact => SplashPowerWeapon;
         layers => Bearer(Fixed(1));
     },
     /// Sacrifice Four Waters → This turn, bearer's next elemental spell requires no threshold and costs (4) less to cast.
@@ -247,7 +238,7 @@ printings! { Artifact;
     },
     /// If bearer is a minion and would die, instead fully heal it and banish Gilded Aegis.
     GildedAegis {
-        mortality.clauses(&["DeathPrevented/0"]) => Mortality::HealBearerAndBanishSelf { minions_only: true };
+        mortality => Mortality::heal_bearer_and_banish_self().minions_only();
     },
     /// Strike damage and life loss caused by nearby units is reduced to 2.
     GoldenHarp {
@@ -259,7 +250,7 @@ printings! { Artifact;
     },
     /// Bearer takes and deals double strike damage against units.
     GrimGuisarme {
-        artifact => ArtifactAbilitySpec::DoubleUnitStrikeDamage;
+        artifact => DoubleUnitStrikeDamage;
     },
     /// Bearer has +1 power and is a Fire Spellcaster.
     HandOfGlory {
@@ -267,15 +258,15 @@ printings! { Artifact;
     },
     /// Once on your turn, you may fill the goblet by sacrificing a minion here, or empty it if it's full. When you empty the goblet, you gain mana or heal life equal to that minion's power.
     Hemogoblet {
-        artifact_activations: named => ArtifactActivationSpec::StoreSacrifice;
+        artifact_activations: named => StoreSacrifice;
     },
     /// Damage dealt to units by Hemogolem's strikes heals you, but damage it takes is dealt to you as well.
     Hemogolem {
-        artifact => ArtifactAbilitySpec::MirrorLifeLink;
+        artifact => MirrorLifeLink;
     },
     /// Bearer has "Tap, Sacrifice this Holy Water → Throw a projectile. If it hits a minion, banish it if Evil, Ward it if not."
     HolyWater {
-        artifact_activations: named => ArtifactActivationSpec::Purify;
+        artifact_activations: named => Purify;
     },
     /// Nearby minions have Charge.
     HornOfCaerleon {
@@ -284,14 +275,7 @@ printings! { Artifact;
     /// You may banish minions under your control, or from your hand or cemetery, to help cast the Colossus. It costs (1) less to cast for each.
     IAmColossus {
         printed => PrintedRule::AutomatonArtifactCost;
-        payments.clauses(&["Cast/0"]) => Offer {
-            zones: &[Realm, Hand, Cemetery],
-            select: Minion,
-            fate: Banish,
-            less: 1,
-            limit: 10,
-            copy: false,
-        };
+        payments => offer(&[Realm, Hand, Cemetery], Minion, Banish).less(1).limit(10);
     },
     /// Whenever a nearby Avatar draws a card, they lose life equal to the number of cards they've drawn this turn.
     IronMaiden {
@@ -300,7 +284,7 @@ printings! { Artifact;
     /// Can't be disabled or moved by force.
     IronManTalus {
         intrinsic [Immovable];
-        artifact => ArtifactAbilitySpec::ImmuneToDisableAndForcedMove;
+        artifact => ImmuneToDisableAndForcedMove;
     },
     /// May be conjured to target enemy minion.
     ///
@@ -312,12 +296,12 @@ printings! { Artifact;
     },
     /// May be cast into the hands of any unit already carrying an artifact to banish that artifact.
     JustARock {
-        artifact => ArtifactAbilitySpec::CastOntoCarriedArtifactToBanish;
+        artifact => CastOntoCarriedArtifactToBanish;
     },
     /// Genesis → Archive the state of the realm.
     /// Deathrite → Return all archived cards to their recorded state. Then banish Kairos.
     KairosTheArchivist {
-        archive_cycle.clauses(&["Deathrite/0", "Genesis/0"]) => ArchiveCycle::CaptureOnEntryRestoreOnDeath {
+        archive_cycle => ArchiveCycle::CaptureOnEntryRestoreOnDeath {
             banish_source: true,
         };
     },
@@ -338,7 +322,7 @@ printings! { Artifact;
     },
     /// Bearer's next strike against units deals +1 damage and strikes first, then Lance breaks.
     Lance with token() {
-        artifact => ArtifactAbilitySpec::BreakOnFirstStrike { damage: 1 };
+        artifact => BreakOnFirstStrike { damage: 1 };
     },
     /// Bearer has “You control this site.”
     LandDeed {
@@ -346,19 +330,19 @@ printings! { Artifact;
     },
     /// Bearer has "Sacrifice Love Potion → Gain control of target enemy minion here until this unit leaves the realm."
     LovePotion {
-        artifact_activations: named => ArtifactActivationSpec::ControlHere;
+        artifact_activations: named => ControlHere;
     },
     /// Bearer's controller has “Whenever you would determine an outcome at random, determine it an extra time and choose one.”
     LuckyCharm {
-        random_event.clauses(&["Static/0"]) => RandomEvent::BearerExtraRolls { extra: 1 };
+        random_event => RandomEvent::BearerExtraRolls { extra: 1 };
     },
     /// Spells cast by a nearby Spellcaster cost ② more to cast.
     MaddeningBells {
-        court_rule.clauses(&["Static/0"]) => CourtRule::CasterSurcharge { nearby: 2 };
+        court_rule => CasterSurcharge { nearby: 2 };
     },
     /// Opposite edges of the realm are connected.
     MagellanGlobe {
-        edge_rule => EdgeRule::ConnectOpposite;
+        edge_rule => ConnectOpposite;
     },
     /// Bearer is silenced and can't drop Magnetic Muzzle.
     ///
@@ -367,7 +351,7 @@ printings! { Artifact;
         intrinsic [CantDrop];
         equipment_rule => SilenceAndReattach;
         layers => SilenceBearer;
-        turn_event.clauses(&["EndOfTurn/0"]) => TurnEvent::EndAttachIfAbandoned { diagonal: true };
+        turn_event => TurnEvent::end_attach_if_abandoned(Nearby);
     },
     /// If one or more allies here would take damage, prevent it. If the damage was 3 or more, the barricade breaks.
     MakeshiftBarricade {
@@ -388,7 +372,7 @@ printings! { Artifact;
     },
     /// Bearer has "Tap → Shoot a projectile. If a unit is hit, drag it here, and bearer may fight it when it arrives."
     MeatHook {
-        travel.clauses(&["Activated/0", "Activated/1", "Activated/2", "Static/0"]) => Travel::TapBearerToFire {
+        travel => Travel::TapBearerToFire {
             move_shooter: false,
             arrival: OnArrival::Fight,
         };
@@ -416,32 +400,20 @@ printings! { Artifact;
     },
     /// The first time each turn a Magic spell is cast nearby, Orb of Ba'al Berith creates a copy. The spell's controller may choose new targets.
     OrbOfBaalBerith {
-        cast_response.clauses(&["Trigger/0"]) => CastResponse::CopyNearbyMagic {
-            once_per_turn: true,
-            diagonal: true,
-        };
+        cast_response => CastResponse::copy_magic(Nearby).once_per_turn();
     },
     /// Damage caused by nearby units is increased to 2.
     PanpipesOfPnom {
-        permanent_static => PermanentStaticRuleSpec::RaiseNearbyDamageTo { minimum: 2 };
+        permanent_static => RaiseNearbyDamageTo { minimum: 2 };
     },
     /// Tap bearer and another ally here, Discard a card → Deal damage equal to the discarded card's mana cost to each unit at target location up to three steps away.
     PayloadTrebuchet {
-        artifact_activations: named => ArtifactActivationSpec::LaunchDiscard;
+        artifact_activations: named => LaunchDiscard;
     },
     /// Bearer has Ranged and its strikes deal 1 more damage to units for each of the following they are: Evil, artifact bearers, spellcasters, voidwalkers, submergers, burrowers, and Frogs.
     PeacemakerArbalest {
         equipment_ranged_range => 1;
-        strike_rider.clauses(&["Static/1"]) => StrikeRider::BonusPerTrait {
-            amount: 1,
-            evil: true,
-            bearer: true,
-            caster: true,
-            voidwalk: true,
-            submerge: true,
-            burrowing: true,
-            frog: true,
-        };
+        strike_rider => bonus_per_trait(1, &[Evil, Bearer, Spellcaster, Voidwalk, Submerge, Burrowing, Frog]);
     },
     /// Nearby allies have +1 power while there are no enemies here.
     PendragonBanner {
@@ -453,11 +425,11 @@ printings! { Artifact;
     },
     /// The first spell of each element cast by the bearer each turn costs ① less.
     PhilosophersStone {
-        court_rule.clauses(&["Static/0"]) => CourtRule::FirstNewElementDiscount { amount: 1 };
+        court_rule => FirstNewElementDiscount { amount: 1 };
     },
     /// Once on your turn, you may banish a card from a cemetery to summon a Skeleton token here.
     PileOfSkulls {
-        artifact_activations: named => ArtifactActivationSpec::BanishForSkeleton;
+        artifact_activations: named => BanishForSkeleton;
     },
     /// Bearer is immobile if it has less than 3 power. If it has more than 3 power, prevent the first instance of damage it would take each turn.
     PlateOfTheWhale {
@@ -466,7 +438,7 @@ printings! { Artifact;
     },
     /// Bearer has “Tap → Reveal your topmost spell and draw it. Bearer takes damage equal to that card's cost.”
     PnakoticManuscript {
-        artifact_activations: named => ArtifactActivationSpec::DrawAndTakeDamage;
+        artifact_activations: named => DrawAndTakeDamage;
     },
     /// Bearer has Lethal.
     PoisonousDagger {
@@ -474,32 +446,29 @@ printings! { Artifact;
     },
     /// At the start of your turn, Purge Juggernaut taps and moves to an adjacent location. Kill all other minions there.
     PurgeJuggernaut {
-        turn_event.clauses(&["StartOfTurn/0"]) => TurnEvent::StartMoveKillOtherMinions {
-            tap: true,
-            diagonal: false,
-        };
+        turn_event => TurnEvent::start_move_kill_other_minions(Adjacent).tap();
     },
     /// Artifacts can't be carried here.
     ///
     /// At the end of each turn, pull each artifact one step towards this site, along with its bearer.
     RedRockOfRavannis {
         intrinsic [BlocksCarryingHere];
-        artifact_pull.clauses(&["EndOfTurn/0"]) => ArtifactPull::StepTowardSource {
+        artifact_pull => ArtifactPull::StepTowardSource {
             include_bearer: true,
             same_region: true,
         };
     },
     /// Bearer strikes first and has "Tap → Throw Rhongomyniad as a piercing projectile. Deal 3 damage to each hit unit."
     Rhongomyniad {
-        artifact_activations: named => ArtifactActivationSpec::PiercingThrow { damage: 3, strike_first: true };
+        artifact_activations: named => PiercingThrow { damage: 3, strike_first: true };
     },
     /// Bearer has "Whenever this unit casts a spell, they may deal 1 damage to target nearby unit to have you gain 1 life."
     RingOfMorrigan {
-        cast_reaction.clauses(&["SpellCast/0"]) => CastReaction::BearerMayDamageNearby { damage: 1, heal: 1 };
+        cast_reaction => CastReaction::BearerMayDamageNearby { damage: 1, heal: 1 };
     },
     /// Units here have “Tap → Give Rolling Boulder a push. It rolls as far as possible and deals 4 damage to each other unit along its path.”
     RollingBoulder {
-        relic_event.clauses(&["Activated/0"]) => RelicEvent::TapHereToRoll { damage: 4 };
+        relic_event => RelicEvent::TapHereToRoll { damage: 4 };
     },
     /// Provides (F) and ① to its controller.
     RubyCore {
@@ -510,10 +479,10 @@ printings! { Artifact;
     ///
     ///  Airborne minions can't enter this location.
     Scarecrow {
-        unit_genesis: paragraph => UnitGenesisSpec::BounceMinionsHere {
+        unit_genesis: paragraph => BounceMinionsHere {
             filter: UnitFilterSpec::Airborne,
         };
-        permanent_static: paragraph.trimmed() => PermanentStaticRuleSpec::BlockEntry {
+        permanent_static: paragraph.trimmed() => BlockEntry {
             filter: EntryBlockFilterSpec::Airborne,
         };
     },
@@ -538,12 +507,12 @@ printings! { Artifact;
     /// This site provides an additional (1) and (E)(F)(W)(A).
     ShrineOfTheDragonlord {
         intrinsic [Provides(&[Air, Earth, Fire, Water])];
-        unit_genesis: paragraph => UnitGenesisSpec::TeleportAllDragonsHere;
+        unit_genesis: paragraph => TeleportAllDragonsHere;
         mana => Income::Controller(1);
     },
     /// Tap bearer and another ally here → Deal 3 damage to target unit up to two steps away.
     SiegeBallista {
-        artifact_activations: named => ArtifactActivationSpec::Weapon(Weapon {
+        artifact_activations: named => Weapon(Weapon {
             cost: WeaponCost::TapBearerAndAlly,
             target: WeaponTarget::UnitWithinTwoSteps,
             damage: 3,
@@ -551,20 +520,17 @@ printings! { Artifact;
     },
     /// Bearer has "Tap, Sacrifice Silver Bullet -> This unit may cast an Exceptional spell from your collection."
     SilverBullet {
-        artifact_activations: named => ArtifactActivationSpec::Collection { exceptional: true };
+        artifact_activations: named => Collection { exceptional: true };
     },
     /// Bearer has “Tap → Throw Spear of Destiny at any minion anywhere. It teleports to that minion’s location and kills it.”
     SpearOfDestiny {
-        artifact_activations: named => ArtifactActivationSpec::TeleportAndKill;
+        artifact_activations: named => TeleportAndKill;
     },
     /// If cast, conjure this under an allied water site of an opponent's choice.
     ///
     /// When Sunken Treasure is carried to the surface, its controller sacrifices it and draws two cards.
     SunkenTreasure {
-        permanent_rule => OpponentBuries {
-            water: true,
-            draw: 2,
-        };
+        permanent_rule => opponent_buries(Water, 2);
     },
     /// Bearer has +2 power.
     SwordAndShield {
@@ -575,7 +541,7 @@ printings! { Artifact;
     /// Bearer is silenced, can't be modified otherwise, and can't drop Tabula Rasa.
     TabulaRasa {
         intrinsic [CantDrop];
-        equipment_permission.clauses(&["Cast/0"]) => EquipmentPermission::CastOnAnyUnit {
+        equipment_permission => EquipmentPermission::CastOnAnyUnit {
             include_avatar: false,
         };
         layers: paragraph => SilenceAndLockBearer;
@@ -601,7 +567,7 @@ printings! { Artifact;
     },
     /// Whenever the bearer strikes an Avatar, stretch them so that they also occupy another adjacent location. Then they lose 1 life for each location they occupy.
     TheRack {
-        relic_event.clauses(&["Strike/0", "Strike/1"]) => RelicEvent::StretchStruckAvatar {
+        relic_event => RelicEvent::StretchStruckAvatar {
             life_per_location: 1,
         };
     },
@@ -613,15 +579,15 @@ printings! { Artifact;
     },
     /// Whenever a nearby Avatar casts a spell, they lose life equal to the number of spells they've cast this turn.
     ThumbScrews {
-        cast_reaction.clauses(&["CastReaction/0"]) => CastReaction::NearbyAvatarLoss { per_spell: 1 };
+        cast_reaction => CastReaction::NearbyAvatarLoss { per_spell: 1 };
     },
     /// During your opponent's turn, this is a 5 power Angel Automaton with Airborne.
     TombstoneWardens {
-        artifact => ArtifactAbilitySpec::AnimateOnOpponentTurn;
+        artifact => AnimateOnOpponentTurn;
     },
     /// Sacrifice → Bearer may cast an Ordinary spell from your collection.
     Toolbox {
-        artifact_activations: named => ArtifactActivationSpec::Collection { exceptional: false };
+        artifact_activations: named => Collection { exceptional: false };
     },
     /// Ordinary bearer has "Nearby Ordinary allies have +1 power."
     TorchAndPitchfork {
@@ -636,7 +602,7 @@ printings! { Artifact;
     },
     /// Bearer has +1 power. After each turn, return this to its owner’s hand.
     TorshammarTrinket {
-        end_turn_policy: turn.occurrence("EndOfTurn/0") => EndTurnPolicySpec::ReturnToOwnerHand;
+        end_turn_policy: turn.occurrence("EndOfTurn/0") => ReturnToOwnerHand;
     },
     /// Bearer has Ranged and can see stealthed enemies.
     TruesightCrossbow {
@@ -649,11 +615,11 @@ printings! { Artifact;
     },
     /// Sacrifice → Draw a spell. This turn, bearer gains Spellcaster and their spells require no threshold.
     WiccanTools {
-        artifact_activations: named => ArtifactActivationSpec::GrantSpellcaster;
+        artifact_activations: named => GrantSpellcaster;
     },
     /// Non-fire Spellcaster
     WickerManikin {
-        artifact => ArtifactAbilitySpec::NonFireSpellcaster;
+        artifact => NonFireSpellcaster;
     },
     /// Bearer has Airborne and Movement +1, if it's a minion.
     WingsOfInvention {
@@ -664,13 +630,13 @@ printings! { Artifact;
     ///
     /// Banish at the spot marked X → Conjure five Treasure tokens here.
     TreasureMap {
-        marked_reward.clauses(&["Activated/0"]) => MarkedReward::BanishAtMarkForTreasure {
+        marked_reward => MarkedReward::BanishAtMarkForTreasure {
             count: 5,
             exclude_center: true,
         };
     },
     /// At the start of your turn, bearer may sacrifice this and another artifact they carry to draw a spell.
     Treasure {
-        start_turn_policy: turn => StartTurnPolicySpec::MaySacrificeSelfAndOtherArtifactDraw { count: 1 };
+        start_turn_policy: turn => MaySacrificeSelfAndOtherArtifactDraw { count: 1 };
     },
 }

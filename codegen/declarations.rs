@@ -380,6 +380,48 @@ pub struct SiteActivationSpec {
     pub effect: SiteActivationEffectSpec,
 }
 
+impl SiteActivationEffectSpec {
+    pub const fn activated(self) -> SiteActivationSpec {
+        SiteActivationSpec {
+            requires_control: true,
+            once_per_turn: false,
+            mana_cost: 0,
+            fire_threshold: 0,
+            air_threshold: 0,
+            effect: self,
+        }
+    }
+    pub const fn any_player(self) -> SiteActivationSpec {
+        SiteActivationSpec {
+            requires_control: false,
+            once_per_turn: false,
+            mana_cost: 0,
+            fire_threshold: 0,
+            air_threshold: 0,
+            effect: self,
+        }
+    }
+}
+
+impl SiteActivationSpec {
+    pub const fn once_per_turn(mut self) -> Self {
+        self.once_per_turn = true;
+        self
+    }
+    pub const fn mana(mut self, mana_cost: u8) -> Self {
+        self.mana_cost = mana_cost;
+        self
+    }
+    pub const fn fire(mut self, fire_threshold: u8) -> Self {
+        self.fire_threshold = fire_threshold;
+        self
+    }
+    pub const fn air(mut self, air_threshold: u8) -> Self {
+        self.air_threshold = air_threshold;
+        self
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SiteActivationEffectSpec {
     AddTemporaryAffinity,
@@ -647,6 +689,15 @@ pub enum Protected {Avatar,Ally,AvatarOrRoyalty}
 pub enum Reach {Nearby,Anywhere,Adjacent}
 #[derive(Clone,Copy,Debug)]
 pub struct Redirect {pub protected:Protected,pub reach:Reach,pub optional:bool}
+impl Redirect {
+    pub const fn to(protected: Protected, reach: Reach) -> Self {
+        Self { protected, reach, optional: false }
+    }
+    pub const fn optional(mut self) -> Self {
+        self.optional = true;
+        self
+    }
+}
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Adjacent { Evil, Ward }
@@ -848,6 +899,15 @@ pub struct UnitActivatedSpec {
     pub effect: UnitActivatedEffectSpec,
 }
 
+impl UnitActivatedEffectSpec {
+    pub const fn activated(self) -> UnitActivatedSpec {
+        UnitActivatedSpec { once_per_turn: false, effect: self }
+    }
+    pub const fn once_per_turn(self) -> UnitActivatedSpec {
+        UnitActivatedSpec { once_per_turn: true, effect: self }
+    }
+}
+
 impl UnitActivatedSpec {
     pub fn emit(self) -> String {
         let eff = match self.effect {
@@ -951,6 +1011,14 @@ pub struct DeathLifeSpec {
     pub heal_controller: bool,
     pub amount: i16,
 }
+impl DeathLifeSpec {
+    pub const fn heal_controller(amount: i16) -> Self {
+        Self { heal_controller: true, amount }
+    }
+    pub const fn opponent_loses(amount: i16) -> Self {
+        Self { heal_controller: false, amount }
+    }
+}
 impl std::fmt::Display for DeathLifeSpec {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "DeathLifeRule {{ heal_controller: {}, amount: {} }}", self.heal_controller, self.amount)
@@ -1030,6 +1098,54 @@ pub enum CastRule {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CastRules {
+    items: [CastRule; 4],
+    len: usize,
+}
+
+impl CastRules {
+    const fn single(rule: CastRule) -> Self {
+        Self { items: [rule; 4], len: 1 }
+    }
+    pub const fn as_slice(&self) -> &[CastRule] {
+        self.items.split_at(self.len).0
+    }
+    const fn push(mut self, rule: CastRule) -> Self {
+        assert!(self.len < self.items.len(), "too many cast rules");
+        self.items[self.len] = rule;
+        self.len += 1;
+        self
+    }
+    pub const fn in_void(self) -> Self { self.push(CastRule::Void) }
+    pub const fn discount(self, pop: Population, amount: u8) -> Self {
+        self.push(CastRule::Discount(pop, amount))
+    }
+    pub const fn without(self, scope: crate::domain::Scope, role: crate::domain::Role) -> Self {
+        match (scope, role) {
+            (crate::domain::Scope::Nearby, crate::domain::Role::Ally) => {
+                if self.len == 0 {
+                    Self::single(CastRule::WithoutNearbyAllies)
+                } else {
+                    self.push(CastRule::WithoutNearbyAllies)
+                }
+            }
+            _ => panic!("unsupported cast destination exclusion"),
+        }
+    }
+}
+
+pub const fn any_site() -> CastRules { CastRules { items: [CastRule::WaterSite; 4], len: 0 } }
+pub const fn corner() -> CastRules { CastRules::single(CastRule::Corner) }
+pub const fn outer_column() -> CastRules { CastRules::single(CastRule::OuterColumn) }
+pub const fn water_site() -> CastRules { CastRules::single(CastRule::WaterSite) }
+pub const fn under_any_site() -> CastRules { CastRules::single(CastRule::UnderAnySite) }
+pub const fn replace_avatar() -> CastRules { CastRules::single(CastRule::ReplaceAvatar) }
+pub const fn summon_evil() -> CastRules { CastRules::single(CastRule::SummonEvil) }
+pub const fn discount(pop: Population, amount: u8) -> CastRules {
+    CastRules::single(CastRule::Discount(pop, amount))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TargetRangeSpec {
     Adjacent,
     Nearby,
@@ -1085,7 +1201,39 @@ pub enum UnitRuleAbilityEffectSpec {
     MoveToAdjacentWaterSite,
 }
 
+impl UnitRuleAbilityEffectSpec {
+    pub const fn activated(self) -> UnitRuleAbilitySpec {
+        UnitRuleAbilitySpec { once_per_turn: false, effect: self }
+    }
+    pub const fn once_per_turn(self) -> UnitRuleAbilitySpec {
+        UnitRuleAbilitySpec { once_per_turn: true, effect: self }
+    }
+}
+
 impl UnitRuleAbilitySpec {
+    pub const fn tap_location_damage(range: TargetRangeSpec, amount: i16) -> Self {
+        Self {
+            once_per_turn: false,
+            effect: UnitRuleAbilityEffectSpec::TapLocationDamage {
+                range,
+                amount,
+                exclude_self: false,
+                token_per_death: None,
+            },
+        }
+    }
+    pub const fn exclude_self(mut self) -> Self {
+        if let UnitRuleAbilityEffectSpec::TapLocationDamage { exclude_self, .. } = &mut self.effect {
+            *exclude_self = true;
+        }
+        self
+    }
+    pub const fn token_per_death(mut self, token: crate::catalog::OutputCard) -> Self {
+        if let UnitRuleAbilityEffectSpec::TapLocationDamage { token_per_death, .. } = &mut self.effect {
+            *token_per_death = Some(token);
+        }
+        self
+    }
     pub fn emit(self) -> String {
         let eff = match self.effect {
             UnitRuleAbilityEffectSpec::TapLocationDamage { range, amount, exclude_self, token_per_death } => {

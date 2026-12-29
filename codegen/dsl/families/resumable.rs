@@ -3,7 +3,7 @@ use crate::dsl::cards;
 use crate::dsl::sequence::*;
 
 cards::register! {
-    pub(crate) SEQUENCES: Definition => sequence;
+    pub(crate) SEQUENCES: Definition => sequence | on_cast | on_genesis;
 }
 
 #[test]

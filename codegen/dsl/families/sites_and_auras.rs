@@ -1,6 +1,19 @@
-use crate::dsl::{cards, movement::{Destination::Here, Subject::Minion}};
+use crate::dsl::{cards, movement::{Here, Minion}};
 use super::*;
 use crate::dsl::printed::*;
+use AuraBehaviorSpec::*;
+use AuraFieldRule::*;
+use SingleSitePlacement::*;
+use SiteActivationEffectSpec::*;
+use SiteBoardRule::*;
+use SiteGenesisRule::*;
+use SiteModifierGenesisSpec::*;
+use SiteModifierSpec::*;
+use SiteStaticRule::*;
+use SiteTriggerGenesisSpec::*;
+use SiteTriggerSpec::*;
+use StartDestroyAura::*;
+use WaterAuraRule::*;
 
 cards::register! {
     // Aura behaviors match the entire printed effect, including expiry and follow-up.

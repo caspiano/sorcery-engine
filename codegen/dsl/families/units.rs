@@ -1,7 +1,13 @@
-use crate::catalog::core_plans::Grid;
-use crate::dsl::cards;
+use crate::dsl::cards::{self, grid};
 use super::*;
 use crate::dsl::printed::*;
+use EntryCopySpec::*;
+use MinionConditionSpec::*;
+use MinionDeathriteSpec::*;
+use MinionPassiveSpec::*;
+use MovementRuleSpec::*;
+use UnitActivatedEffectSpec::*;
+use UnitGenesisSpec::*;
 
 cards::register! {
     pub MINION_DEATHRITE_RULES: (&str, &str, MinionDeathriteSpec) => minion_deathrite;
