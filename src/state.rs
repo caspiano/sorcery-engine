@@ -491,6 +491,10 @@ impl Unit {
         self.death_request.get_or_insert(DeathRequest::Destroy);
     }
 
+    pub(crate) fn is_marked_for_destruction(&self) -> bool {
+        self.death_request == Some(DeathRequest::Destroy)
+    }
+
     pub(crate) fn request_sacrifice(&mut self) {
         self.death_request = Some(DeathRequest::Sacrifice);
     }
@@ -2160,9 +2164,12 @@ impl GameState {
         }
         for unit in &self.units {
             if unit.controller == player && !unit.is_disabled() && !unit.silenced
-                && let Some(bonus) = affinity_bonus(unit.card).or_else(|| unit.card.site_transform().map(|_| unit.card.def().thresholds))
             {
-                th.add(bonus);
+                for card in crate::abilities_layer::passives(self, unit) {
+                    if let Some(bonus) = affinity_bonus(card).or_else(|| card.site_transform().map(|_| card.def().thresholds)) {
+                        th.add(bonus);
+                    }
+                }
             }
         }
         for artifact in &self.artifacts {

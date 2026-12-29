@@ -661,6 +661,55 @@ fn teleport_moves_ally_to_surface_of_target_site() {
     assert_eq!((u.sq, u.region), (8, Region::Surface));
 }
 
+// Dark Alley: "The first minion that enters here gains Stealth." Cage of Sidrak FAQ: teleportation can move minions out.
+#[test]
+fn teleport_makes_the_ally_enter_the_site() {
+    let mut state = realm("Teleport");
+    state.sites[8] = Some(Site::played(card_by_name("Dark Alley").unwrap(), 0, 8));
+    let ally = summon_token_at(&mut state, "Foot Soldier", 0, 1, Region::Surface).unwrap();
+    cast(&mut state, Some(8), Some(ally));
+    let unit = &state.units[state.unit_index(ally).unwrap()];
+    assert_eq!((unit.sq, unit.stealth), (8, true));
+
+    let mut state = realm("Teleport");
+    let prisoner = summon_token_at(&mut state, "Foot Soldier", 0, 1, Region::Surface).unwrap();
+    state.players[0].hand.insert(0, card_by_name("Cage of Sidrak").unwrap());
+    let cage = expand_actions_without_hooks(&state, 0).into_iter()
+        .find(|action| matches!(action, Action::CastArtifact { hand_idx: 0, .. })).unwrap();
+    apply(&mut state, 0, cage).unwrap();
+    assert!(state.units[state.unit_index(prisoner).unwrap()].is_disabled());
+    cast(&mut state, Some(8), Some(prisoner));
+    let unit = &state.units[state.unit_index(prisoner).unwrap()];
+    assert_eq!((unit.sq, unit.is_disabled()), (8, false));
+}
+
+// Codex, Teleporting Oversized Units: it must fit, with the destination among the locations it ends up on.
+#[test]
+fn teleport_puts_an_oversized_ally_where_it_fits() {
+    // The Giant's anchor can't be on 19, the last corner, but another part can.
+    for (name, at, lands) in [("Mountain Giant", 10, 13), ("Jormungand", 0, 0)] {
+        let mut state = realm("Teleport");
+        let ally = summon_token_at(&mut state, name, 0, at, Region::Surface).unwrap();
+        let target = if name == "Jormungand" { 7 } else { 19 };
+        cast(&mut state, Some(target), Some(ally));
+        assert_eq!(state.units[state.unit_index(ally).unwrap()].sq, lands);
+    }
+}
+
+// Codex, Burrowing or Submerging Oversized Units: it fails "since not all parts of the Giant can be burrowed".
+#[test]
+fn buried_alive_fails_on_an_oversized_minion_partly_on_water() {
+    let mut state = realm("Buried Alive");
+    let giant = summon_token_at(&mut state, "Mountain Giant", 1, 5, Region::Surface).unwrap();
+    state.sites[11] = Some(Site::played(card_by_name("Pond").unwrap(), 0, 11));
+    let caster = state.unit_index(state.players[0].avatar_unit_id).unwrap();
+    state.units[caster].sq = 7;
+    let casts: Vec<_> = expand_actions_without_hooks(&state, 0).into_iter()
+        .filter(|action| matches!(action, Action::CastMagic { target_unit: Some(id), .. } if *id == giant)).collect();
+    apply(&mut state, 0, casts[0].clone()).unwrap();
+    assert_eq!(state.units[state.unit_index(giant).unwrap()].region, Region::Surface);
+}
+
 #[test]
 fn undead_ambush_summons_skeletons_at_adjacent_sites() {
     let mut state = realm("Undead Ambush");
@@ -799,4 +848,17 @@ fn recovery_uses_the_swapped_pile_and_returns_the_spell_to_its_owner() {
     assert_eq!(state.players[0].hand, [card("Foot Soldier")]);
     assert_eq!(state.players[0].cemetery.as_slice(), ["Bosk Troll", "Rescue"].map(card));
     assert_eq!(state.players[1].cemetery.as_slice(), [card("Blink")]);
+}
+
+// Gnome Hollows: "Units with 3 or more power can't enter this site." Headless Haunt FAQ: a teleport into it fails, "and it
+// remains where it was."
+#[test]
+fn teleport_cannot_put_a_strong_ally_on_gnome_hollows() {
+    for (name, lands) in [("Cave Trolls", 1), ("Foot Soldier", 8)] {
+        let mut state = realm("Teleport");
+        state.sites[8] = Some(Site::played(card_by_name("Gnome Hollows").unwrap(), 0, 8));
+        let ally = summon_token_at(&mut state, name, 0, 1, Region::Surface).unwrap();
+        cast(&mut state, Some(8), Some(ally));
+        assert_eq!(state.units[state.unit_index(ally).unwrap()].sq, lands, "{name}");
+    }
 }

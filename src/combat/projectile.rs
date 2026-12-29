@@ -74,7 +74,7 @@ pub(crate) fn ranged_range(state: &GameState, unit: &Unit) -> u8 {
     let mut range = if unit.silenced {
         0
     } else {
-        unit.card.def().ranged
+        crate::abilities_layer::passives(state, unit).iter().map(|card| card.def().ranged).max().unwrap_or(0)
     };
     // Equipment and other grants cannot add Ranged to an unmodifiable bearer.
     if state.unit_cannot_be_modified(unit) {
@@ -1192,7 +1192,9 @@ fn advance_damage<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     let strike = damage.strike();
-    if let Some(damage) = damage.advance(state, source, None, |_, _| {}) {
+    let credit = ability_source(state).filter(|_| strike.is_none())
+        .map(|unit| (crate::ecs::credit::Cause::Ability, unit.id()));
+    if let Some(damage) = damage.advance(state, source, credit, |_, _| {}) {
         state.projectile.as_mut().unwrap().payload_mut().prevention = Some(damage);
         return;
     }

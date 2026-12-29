@@ -7,7 +7,7 @@ use sorcery_engine::engine::{
     Action, DeckChoice, DeckSpec, apply_action_with, check_state_based, create_game_in_format,
 };
 use sorcery_engine::grid::Region;
-use sorcery_engine::state::{GameFormat, GameState, Phase, Site};
+use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site};
 use sorcery_engine::StaticScriptRegistry;
 
 fn card(name: &str) -> CardId {
@@ -135,10 +135,11 @@ fn thankless_squire_triple_lance_and_saint_of_redemption_enters_tapped() {
         .count();
     assert_eq!(lances, 3);
 
-    // Saint of Redemption causes subsequent minions to enter the realm tapped.
+    // Saint of Redemption causes minions to enter the realm tapped.
     let saint = summon_token_at(&mut state, "Saint of Redemption", 0, 3, Region::Surface).unwrap();
     let saint_unit = state.units[state.unit_index(saint).unwrap()];
-    assert!(!saint_unit.tapped);
+    // FAQ, Saint of Redemption (October 12, 2026): it enters tapped as well.
+    assert!(saint_unit.tapped);
 
     let bear = summon_token_at(&mut state, "Brown Bears", 1, 12, Region::Surface).unwrap();
     let bear_unit = state.units[state.unit_index(bear).unwrap()];
@@ -428,6 +429,36 @@ fn roots_of_yggdrasil_dark_alley_and_old_mortimers_den() {
     assert!(state.sites[2].unwrap().is_rubble);
 }
 
+// The Roots answer their own destruction, so a warded minion that was destroyed by the same spell
+// has already lost its Ward. A minion the spell passed over still has its Ward.
+#[test]
+fn roots_of_yggdrasil_follow_the_effect_that_destroyed_them() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[8] = Some(Site::played(card("Roots of Yggdrasil"), 0, 8));
+    let unique = summon_token_at(&mut state, "Archangel Michael", 1, 12, Region::Surface).unwrap();
+    let ordinary = summon_token_at(&mut state, "Order of the White Wing", 1, 13, Region::Surface).unwrap();
+    while state.has_pending_response() {
+        let chooser = state.action_player();
+        let next = expand_actions_with(&state, chooser, &registry)[0];
+        act(&mut state, &registry, chooser, next);
+    }
+    for id in [unique, ordinary] {
+        let slot = state.unit_index(id).unwrap();
+        state.units[slot].ward = true;
+    }
+    for (sq, name) in [(0, "Active Volcano"), (1, "Active Volcano"), (3, "Active Volcano")] {
+        state.sites[sq] = Some(Site::played(card(name), 0, sq as u8));
+    }
+    state.gain_mana(0, 10);
+    state.players[0].hand = vec![card("Peasant Revolt")];
+    let caster_id = state.players[0].avatar_unit_id;
+    act(&mut state, &registry, 0, Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None });
+    assert!(state.unit_index(unique).is_none());
+    let slot = state.unit_index(ordinary).expect("its Ward protected it");
+    assert!(!state.units[slot].ward);
+}
+
 #[test]
 fn garden_of_eden_and_iceberg() {
     let registry = StaticScriptRegistry::build();
@@ -452,6 +483,28 @@ fn garden_of_eden_and_iceberg() {
         },
     );
     assert_eq!(state.players[1].hand.len(), hand_after_one);
+}
+
+// FAQ, Garden of Eden: a spell drawn by an Omphalos counts toward the 1 spell a player may draw.
+#[test]
+fn garden_of_eden_counts_the_spells_an_omphalos_draws() {
+    let registry = StaticScriptRegistry::build();
+    for (garden, held) in [(true, 0), (false, 1)] {
+        let mut state = realm();
+        if garden {
+            state.sites[2] = Some(Site::played(card("Garden of Eden"), 0, 2));
+        }
+        let id = state.next_id;
+        state.next_id += 1;
+        state.artifacts.push(Artifact {
+            id, card: card("Char Omphalos"), owner: 1, controller: 1, sq: 10, region: Region::Surface,
+            carried_by: None, tapped: false, facing: 0,
+        });
+        pass_to_player_main(&mut state, &registry);
+        let spells = state.players[1].spellbook.len();
+        act(&mut state, &registry, 1, Action::EndTurn);
+        assert_eq!(spells - state.players[1].spellbook.len(), held, "Garden of Eden: {garden}");
+    }
 }
 
 #[test]
@@ -1141,4 +1194,26 @@ fn sun_wraps_westward_across_both_columns_while_magellan_globe_connects_edges() 
     pass_to_player_main(&mut state, &registry);
     assert_eq!(state.auras[0].sq_mask, (1 << 8) | (1 << 9) | (1 << 13) | (1 << 14));
     assert!(state.unit_index(far).is_none());
+}
+
+// Mariner's Curse: "Whenever a minion enters an affected water site, submerge it and return
+// Mariner's Curse to its owner's hand." A minion that swims in under water enters the site too.
+#[test]
+fn mariners_curse_returns_when_a_submerged_minion_enters() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    for sq in [6u8, 7] {
+        state.sites[usize::from(sq)] = Some(Site::played(card("Pond"), 0, sq));
+    }
+    let aura = place_aura(&mut state, &registry, "Mariner's Curse", 0, 7);
+    let unit_id = summon_token_at(&mut state, "Shellycoat", 0, 6, Region::Underwater).unwrap();
+    let slot = state.unit_index(unit_id).unwrap();
+    state.units[slot].entered_turn = 0;
+    assert!(state.auras.iter().any(|a| a.id == aura));
+    let dest = sorcery_engine::grid::Loc { sq: 7, region: Region::Underwater };
+    act(&mut state, &registry, 0, Action::MoveUnit { unit_id, dest });
+    let unit = &state.units[state.unit_index(unit_id).unwrap()];
+    assert_eq!((unit.sq, unit.region), (7, Region::Underwater));
+    assert!(!state.auras.iter().any(|a| a.id == aura));
+    assert!(state.players[0].hand.contains(&card("Mariner's Curse")));
 }

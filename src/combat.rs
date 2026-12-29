@@ -1637,8 +1637,12 @@ impl Defense {
                     Some(completed) => self.arrived = completed.then_some(walk.id),
                     None => self.walking = Some(walk),
                 }
+                // Stopping at a new depth can ask a question after the walk's
+                // ordinary arrival checks. Resolve it before counting defenders.
                 if self.walking.is_some()
-                    && (state.death_flow.is_some() || crate::resolution::death::executing_wave(state))
+                    && (state.death_flow.is_some()
+                        || crate::resolution::death::executing_wave(state)
+                        || (state.depth_response.is_some() && crate::resolution::death::wait_for_arrival(state)))
                 {
                     crate::resolution::death::suspend_combat(
                         state,

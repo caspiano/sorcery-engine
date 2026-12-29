@@ -377,6 +377,35 @@ fn wisp_teleport_deathrites() -> Vec<String> {
 }
 
 #[test]
+fn defending_unburrow_resolves_desert_before_allocating_damage() {
+    let mut state = realm();
+    let registry = sorcery_engine::StaticScriptRegistry::build();
+    state.sites[8] = Some(Site::played(card_by_name("Red Desert").unwrap(), 1, 8));
+    let attacker = minion(&mut state, "Felbog Frog Men", 0, 2);
+    let first = minion(&mut state, "Foot Soldier", 1, 2);
+    let second = minion(&mut state, "Foot Soldier", 1, 2);
+    let mummy = summon_token_at(&mut state, "Khamaseen Mummy", 1, 2, Region::Underground).unwrap();
+    let slot = state.unit_index(mummy).unwrap();
+    state.units[slot].entered_turn = 1;
+    let units = [first, second, mummy].into_iter().fold(0, |bits, id| {
+        bits | (1 << state.unit_index(id).unwrap())
+    });
+    act(&mut state, 0, Action::AttackSite { attacker_id: attacker, sq: 2 }, &registry);
+    for action in [
+        Action::Defend { units },
+        Action::ChooseGenesisTarget { id: None, at: Some(Loc { sq: 8, region: Region::Surface }) },
+        Action::ChooseSiteGenesisTarget { source_sq: 8, target_sq: 2 },
+    ] {
+        assert!(expand_actions_with(&state, 1, &registry).contains(&action), "{action:?}");
+        act(&mut state, 1, action, &registry);
+    }
+    // Scorch kills both soldiers. The surviving Mummy must finish its defense.
+    assert!(state.unit_index(first).is_none() && state.unit_index(second).is_none());
+    assert!(state.unit_index(attacker).is_none());
+    assert!(!state.has_pending_response());
+}
+
+#[test]
 fn framed_combat_keeps_legal_defense_groups_and_republishes_damage_choices() {
     use sorcery_engine::effects::NoopRegistry;
 

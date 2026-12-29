@@ -457,23 +457,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         Rule::BurrowTarget => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
             if let Some((_, idx)) = unblocked_target(state, &ctx) {
-                let sq = state.units[idx].sq;
-                let land = state.terrain_masks().land;
-                if land & bit(sq) != 0
-                    && state.units[idx].region == Region::Surface
-                    && let Ok(square) = Square::try_from(sq)
-                    && let Ok(plan) = plan_unit_relocation(
-                        state,
-                        idx,
-                        Location {
-                            square,
-                            region: Region::Underground,
-                        },
-                        Relocation::Forced,
-                    )
-                {
-                    plan.commit();
-                }
+                crate::movement::subsurface::burrow_unit(state, ctx.controller, idx);
             }
             finish_immediate::<TRACE, R>(state, registry, trace)
         }
@@ -777,18 +761,22 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
             if let (Some(sq), Some(id)) = (ctx.target_sq, ctx.target_unit)
                 && let Some(idx) = state.unit_index(id)
-                && let Ok(square) = Square::try_from(sq)
-                && let Ok(plan) = plan_unit_relocation(
-                    state,
-                    idx,
-                    Location {
-                        square,
-                        region: Region::Surface,
-                    },
-                    Relocation::Forced,
-                )
             {
-                plan.commit();
+                let unit = state.units[idx];
+                let at = Loc { sq, region: Region::Surface };
+                // An oversized unit goes wherever it fits with a part on the site. Its controller doesn't choose yet.
+                let terrain = state.terrain_masks();
+                let to = if unit.footprint.is_none() {
+                    geometry::legal_placement(state, &unit, at, terrain).then_some(at)
+                } else {
+                    geometry::locations(state, &unit)
+                        .find_map(|from| geometry::teleport_footprint_to(state, &unit, from, at, None, terrain))
+                };
+                if let Some(to) = to {
+                    let moves = crate::catalog::cage::teleport_unit_with_moves(state, idx, to);
+                    crate::catalog::cage::Arrivals::new(moves).resume::<TRACE, R>(state, registry, trace);
+                    return true;
+                }
             }
             finish_immediate::<TRACE, R>(state, registry, trace)
         }

@@ -112,6 +112,11 @@ impl AfterEntry {
             Self::Flip(id) => {
                 if let Some(i) = state.unit_index(id) {
                     state.units[i].flipped = true;
+                    let unit = state.units[i];
+                    // Only the Druid has a back. Any other Avatar that flips is no longer an Avatar.
+                    if unit.is_avatar && unit.physical_card().companion_rule().is_none() {
+                        crate::catalog::permanent_actions::lose(state, unit.controller);
+                    }
                 }
                 false
             }
@@ -685,7 +690,8 @@ pub(crate) fn entry_unit(state: &GameState, card: CardId, owner: PlayerId, contr
     let def = card.def();
     let marks = def.keywords.entry_marks();
     let mut unit = Unit {
-        tapped: state.saint_redeems_minions(),
+        // "All enter the realm tapped" includes the minion with the ability (FAQ, Saint of Redemption).
+        tapped: card.removes_evil() || state.saint_redeems_minions(),
         entered_turn: state.turn,
         stealth: marks.stealth,
         ward: marks.ward,

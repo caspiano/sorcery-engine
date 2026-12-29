@@ -480,6 +480,11 @@ pub(crate) fn on_site_destroyed<const TRACE: bool>(
     for index in 0..state.units.len() {
         let unit = &state.units[index];
         if !unit.is_avatar && !state.unit_ignores_site_abilities(unit) {
+            // This follows whatever destroyed the Roots. A minion that was destroyed along with them
+            // has already spent its Ward on that.
+            if unit.is_marked_for_destruction() {
+                crate::effects::consume_ward(&mut state.units[index]);
+            }
             state.units[index].request_destruction();
         }
     }
@@ -612,10 +617,10 @@ pub(crate) fn on_minion_entered_site(
     }
 
     // Mariner's Curse: Whenever a minion enters an affected water site, submerge it and return to hand.
+    // A minion already under water enters the site too, and the Curse still returns.
     if state.sites[usize::from(sq)].is_some()
         && state.terrain_masks().water & square != 0
-        && let Some(u_idx) = state.unit_index(unit_id)
-        && state.units[u_idx].region != Region::Underwater
+        && state.unit_index(unit_id).is_some()
         && let Some(aura_idx) = state.auras.iter().position(|aura| {
             aura.card.terrain_rule() == Some(TerrainRule::SubmergeOnWaterEntryAndReturn)
                 && aura.sq_mask & square != 0

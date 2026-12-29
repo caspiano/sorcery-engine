@@ -58,7 +58,7 @@ impl<'a> BoardEvaluation<'a> {
     }
 
     fn water_bonus(&self, unit: &Unit) -> i16 {
-        if self.water_grants.is_empty() || unit.is_avatar || unit.region == Region::Void {
+        if self.water_grants.is_empty() || unit.region == Region::Void {
             return 0;
         }
         let squares = geometry::occupied_squares(unit);
@@ -769,7 +769,7 @@ impl GameState {
         let printed = if unit.silenced {
             0
         } else {
-            unit.card.def().movement
+            crate::abilities_layer::passives(self, unit).iter().map(|card| card.def().movement).sum()
         };
         let base = 1u8.saturating_add(printed);
         if self.unit_cannot_be_modified(unit) {
@@ -1178,7 +1178,7 @@ impl GameState {
         if unit.silenced || unit.is_disabled() {
             return 0;
         }
-        let count = match named_power(unit.card) {
+        let count = crate::abilities_layer::passives(self, unit).into_iter().map(|card| match named_power(card) {
             Some(NamedPower::Nearby { name, .. }) => self
                 .units
                 .iter()
@@ -1202,19 +1202,18 @@ impl GameState {
                     .count()
             }
             None => 0,
-        };
+        }).sum::<usize>();
         i16::try_from(count).unwrap_or(i16::MAX)
     }
 
     fn position_power(&self, unit: &Unit) -> i16 {
-        let Some(rule) = crate::generated_cards::position_power_rule(unit.card) else {
-            return 0;
-        };
         if unit.silenced || unit.is_disabled() {
             return 0;
         }
         let controller = unit.before_conditional_control();
-        match rule {
+        let rules = crate::abilities_layer::passives(self, unit).into_iter()
+            .filter_map(crate::generated_cards::position_power_rule);
+        rules.map(|rule| match rule {
             PositionPower::AtopTower(amount) => amount * i16::from(self.occupies_tower_surface(unit)),
             PositionPower::BackRowWithoutRoyalty(amount) => {
                 let in_back_row = geometry::squares(geometry::occupied_squares(unit))
@@ -1233,19 +1232,18 @@ impl GameState {
                 });
                 amount * i16::from(alone)
             }
-        }
+        }).sum()
     }
 
     fn terrain_power(&self, unit: &Unit, board: Option<&BoardEvaluation<'_>>) -> i16 {
         use TerrainPower::*;
-        let Some(rule) = crate::generated_cards::terrain_power(unit.card) else {
-            return 0;
-        };
         if unit.is_disabled() || unit.silenced {
             return 0;
         }
         let occupied = geometry::occupied_squares(unit);
-        let count = match rule {
+        let rules = crate::abilities_layer::passives(self, unit).into_iter()
+            .filter_map(crate::generated_cards::terrain_power);
+        rules.map(|rule| (match rule {
             VoidInRow => {
                 let terrain = board.map_or_else(|| self.terrain_masks(), BoardEvaluation::terrain);
                 let rows = geometry::squares(occupied).fold(0, |rows, sq| {
@@ -1287,8 +1285,7 @@ impl GameState {
                     })
                     .count() as u32
             }
-        };
-        count as i16
+        }) as i16).sum()
     }
 
     fn static_power(&self, unit: &Unit) -> i16 {
