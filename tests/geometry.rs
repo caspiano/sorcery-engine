@@ -1588,6 +1588,17 @@ fn stitched_parts_lock_one_cemetery_and_die_independently() {
     assert_eq!(state.players[1].banished.len(),2);
     assert_eq!(state.unit_attack(unit(&state,unit_id)),11);
     assert_eq!(state.unit_defence(unit(&state,unit_id)),11);
+    // A strike outside the active player's turn still belongs to its dealer.
+    let mut branch = state.clone();
+    let striker = minion(&mut branch, "Foot Soldier", 1, surface(6));
+    sorcery_engine::engine::strike_unit(&mut branch, striker, unit_id);
+    assert_eq!(branch.response_player(), Some(1));
+    for slot in [0, 1] {
+        let mut choice = branch.clone();
+        choice.apply(1, Action::DamagePart { unit_id, slot, amount: 1 }).unwrap();
+        assert_eq!(unit(&choice, unit_id).damage, 1);
+        assert!(!choice.has_pending_response());
+    }
     deal_damage_to_unit_id(&mut state,unit_id,7);
     act(&mut state,&registry,Action::DamagePart{unit_id,slot:1,amount:2});
     act(&mut state,&registry,Action::DamagePart{unit_id,slot:0,amount:5});

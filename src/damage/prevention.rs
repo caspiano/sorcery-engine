@@ -177,19 +177,6 @@ impl DamageGroup {
     }
 }
 
-pub(crate) fn prepare_unit_contribution(
-    state: &mut GameState,
-    index: usize,
-    strike: PreparedStrike,
-    mut hit: Hit,
-) -> DamageAmount {
-    let mut group = DamageGroup::default();
-    hit.settle(state, strike.origin());
-    let packet = prepare_strike_in_group(state, index, strike.source(), hit.amount, Some(strike.unit_source()), &mut group);
-    group.finish(state);
-    packet
-}
-
 pub(crate) fn prepare_effect_contribution(
     state: &mut GameState,
     index: usize,
@@ -370,18 +357,6 @@ pub(crate) fn prevents_batch(state: &mut GameState, index: usize) -> bool {
         return consume_ward(&mut state.units[index]);
     }
     true
-}
-
-/// Resolve prevention for a synchronous strike with no decision continuation.
-pub(crate) fn prevents_strike(state: &mut GameState, index: usize) -> bool {
-    if prevents_batch(state, index) {
-        return true;
-    }
-    let helmet = returnable_artifacts(state, state.units[index].id).next();
-    if let Some(artifact_id) = helmet {
-        DamagePrevention::ReturnArtifact { artifact_id }.apply(state, index);
-    }
-    helmet.is_some()
 }
 
 /// Separate once-per-turn pools attached to the recipient. Spending a use
@@ -870,7 +845,9 @@ impl<const N: usize> DamageBatch<N> {
         let mut damage_dealt: i16 = 0;
         for hit in self.hits.into_iter().flatten().filter(|hit| hit.amount > 0) {
             if let Some(index) = state.unit_index(hit.unit_id) {
-                let dealer = credit.and_then(|(_, id)| state.unit_index(id))
+                let dealer = credit.map(|(_, id)| id)
+                    .or_else(|| self.strike.map(|strike| strike.unit_source().id()))
+                    .and_then(|id| state.unit_index(id))
                     .map_or(state.active_player, |i| state.units[i].controller);
                 death_blows |= crate::effects::apply_damage_by(state, index, hit.amount, lethal, dealer);
                 damage_dealt = damage_dealt.saturating_add(hit.amount);

@@ -343,17 +343,20 @@ pub(crate) fn resolve_action<const TRACE: bool, R: ScriptRegistry>(
         check_state_based_with::<TRACE, R>(state, registry, trace);
     }
     crate::combat::close_missing_mover(state);
-    crate::resting::settle(state);
     finish_action::<TRACE, R>(state, registry, trace);
     Ok(())
 }
 
-/// Units have come to rest and trailing effects have landed. Leave a settled board.
-fn finish_action<const TRACE: bool, R: ScriptRegistry>(
+/// Finish a standalone effect once all its instructions have run. Resolve
+/// state-based effects, delayed Stealth loss and any forced end of turn.
+/// A pending decision pauses completion. Answer it through [apply_action_with],
+/// which already calls this function after each action.
+pub fn finish_action<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
+    crate::resting::settle(state);
     if state.phase == Phase::Over || state.has_pending_response() {
         return;
     }
@@ -1663,54 +1666,6 @@ impl MoveAttack {
     }
 }
 
-fn strike_from_card(
-    state: &mut GameState, strike: PreparedStrike, target: usize,
-) -> u8 {
-    use crate::damage::redirect::{Hit, Redirect, has_replacements};
-    if state.phase == Phase::Over {
-        return 0;
-    }
-    let mut hit = Hit::direct(strike.target_id, strike.damage);
-    if strike.has_modifiers() || has_replacements(state) {
-        let source = crate::damage::scripted::Source::uncredited(strike.source, Some(strike), None);
-        hit = Redirect::immediately(state, source, vec![hit])[0];
-    }
-    let target = if hit.redirected {
-        let Some(target) = state.unit_index(hit.recipient) else { return 0 };
-        target
-    } else {
-        target
-    };
-    let prepared = crate::damage::prevention::prepare_unit_contribution(
-        state, target, strike, hit,
-    );
-    strike.plan_splash(state, prepared.incoming());
-    let damage = prepared.reduced;
-    if damage <= 0 || crate::damage::prevention::prevents_strike(state, target) {
-        return 0;
-    }
-    let dealer = state.unit_index(strike.source_id).map_or(state.active_player, |i| state.units[i].controller);
-    let death_blows = crate::effects::apply_damage_by(state, target, damage, strike.lethal, dealer);
-    if hit.redirected {
-        strike.credit_recipient(state, hit.recipient);
-        if hit.draw_on_death {
-            state.kill_credit.record_redirect_death_draw(hit.recipient);
-        }
-    }
-    strike.heal(state, damage);
-    death_blows
-}
-
-/// Deal a declared strike's damage at once, after any required redirect such as Bruin's.
-fn land_strike(state: &mut GameState, strike: PreparedStrike) {
-    let target = state.unit_index(strike.target_id).expect("declared strike recipient");
-    let death_blows = strike_from_card(state, strike, target);
-    strike.finish(state, death_blows);
-    for splash in std::mem::take(&mut state.minion_conditions.splash_after_strike) {
-        crate::effects::deal_splash(state, &splash);
-    }
-}
-
 /// The strike's declared damage and the state needed to finish it after prevention.
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
@@ -1881,11 +1836,19 @@ impl PreparedStrike {
     }
 }
 
-/// Resolve a strike without a fight. The caller continues with state-based effects.
+/// Start a strike outside a fight. Does nothing during a pending decision
+/// or after game over. Answer [pending decisions](GameState::response_player)
+/// through [apply_action_with]. For immediate resolution, call [finish_action]
+/// after the last instruction of the effect.
 pub fn strike_unit(state: &mut GameState, source_id: u16, target_id: u16) {
-    if let Some(strike) = PreparedStrike::begin(state, source_id, target_id) {
-        land_strike(state, strike);
+    use crate::damage::scripted::{self, Return};
+
+    if state.phase == Phase::Over || state.has_pending_response() {
+        return;
     }
+    scripted::start_strike::<false, _>(
+        state, source_id, target_id, Return::Caller, &*crate::RULES, &mut Vec::new(),
+    );
 }
 
 /// Resolve several strikes by one unit as a single event: each counts as its "next strike".

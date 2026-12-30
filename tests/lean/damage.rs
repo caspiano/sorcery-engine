@@ -43,6 +43,7 @@ fn act(state: &mut GameState, registry: &StaticScriptRegistry, player: u8, actio
     apply_action_with::<false, _>(state, player, action, registry, &mut vec![]).unwrap();
 }
 
+#[derive(Clone)]
 struct Board {
     state: GameState,
     active: u8,
@@ -81,7 +82,7 @@ impl Board {
     }
 }
 
-fn build(registry: &StaticScriptRegistry, active: u8, strike: bool, amount: i16, pieces: &[Piece]) -> Board {
+fn build(registry: &StaticScriptRegistry, active: u8, strike: bool, amount: i16, pieces: &[Piece]) -> [Board; 2] {
     let deck = || DeckSpec { avatar: card("Sorcerer"), atlas: vec![], spellbook: vec![], collection: vec![] };
     let mut state = create_game_in_format([deck(), deck()], 1, active, GameFormat::Constructed);
     state.phase = Phase::Main;
@@ -140,16 +141,21 @@ fn build(registry: &StaticScriptRegistry, active: u8, strike: bool, amount: i16,
             equip(&mut board.state, piece.card, seat(piece.owner), piece.sq, Some(bearer));
         }
     }
+    // Drive an identical event through the standalone helper and the
+    // declared action. Both must expose every legal outcome in the model.
+    let mut standalone = board.clone();
     if let Some(unit_id) = shooter {
+        sorcery_engine::engine::strike_unit(&mut standalone.state, unit_id, victim);
         act(&mut board.state, registry, active, Action::ShootRanged { unit_id, direction: CardinalDirection::North });
     } else {
         let spell = if amount == 1 { "Zap!" } else { "Arc Lightning" };
+        sorcery_engine::effects::deal_damage_from(&mut standalone.state, card(spell), [(victim, amount)]);
         board.state.gain_mana(active, 10);
         board.state.players[usize::from(active)].hand = vec![card(spell)];
         let cast = Action::CastMagic { hand_idx: 0, caster_id: own, target_sq: Some(AVATAR), target_unit: Some(victim) };
         act(&mut board.state, registry, active, cast);
     }
-    board
+    [board, standalone]
 }
 
 fn equip(state: &mut GameState, name: &str, owner: u8, sq: u8, carried_by: Option<u16>) {
@@ -239,14 +245,16 @@ pub fn run(input: &str) {
         let pieces: Vec<_> = names.split(", ").filter(|name| !name.is_empty()).map(parse).collect();
         let expected: BTreeSet<_> = expected.split("; ").map(str::to_owned).collect();
         for active in [0, 1] {
-            let board = build(&registry, active, kind == "strike", amount.parse().unwrap(), &pieces);
-            let mut results = BTreeSet::new();
-            replies += explore(&registry, board, &pieces, &mut results);
-            boards += 1;
-            if results != expected {
-                wrong += 1;
-                if wrong <= 20 {
-                    eprintln!("seat {active}: {kind} {amount} [{names}]\n  rules  {expected:?}\n  engine {results:?}");
+            let [declared, standalone] = build(&registry, active, kind == "strike", amount.parse().unwrap(), &pieces);
+            for (route, board) in [("declared", declared), ("standalone", standalone)] {
+                let mut results = BTreeSet::new();
+                replies += explore(&registry, board, &pieces, &mut results);
+                boards += 1;
+                if results != expected {
+                    wrong += 1;
+                    if wrong <= 20 {
+                        eprintln!("{route} seat {active}: {kind} {amount} [{names}]\n  rules  {expected:?}\n  engine {results:?}");
+                    }
                 }
             }
         }

@@ -13,6 +13,12 @@ of cards. The property suite also checks hand-picked boards in
 
 ## Player choices during damage
 
-The synchronous helpers `strike_unit` and `deal_damage_from` have no input
-for decisions. Use the action API when players need to choose how to
-redirect or prevent damage.
+`strike_unit` and `deal_damage_from` can pause for redirection, modifier
+order or prevention. Start a hit only when no decision is pending.
+Use `state.response_player()` to find the chooser and `state.actions(player)`
+to list the replies. Submit each reply with `state.apply(player, action)`.
+A second hit cannot replace an unanswered decision.
+
+When a standalone effect finishes immediately, call `engine::finish_action`
+after its last instruction to settle deaths and forced turn changes.
+The action API already does this after a reply.

@@ -1030,12 +1030,12 @@ pub fn deal_damage_to_unit_id(state: &mut GameState, unit_id: u16, amount: i16) 
     if amount <= 0 || state.phase == Phase::Over {
         return;
     }
-    deal_damage_batch(state, None, None, None, [(unit_id, amount)]);
+    deal_damage_batch(state, None, None, [(unit_id, amount)]);
 }
 
 /// Resolve one damage event affecting multiple units, deciding the outcome after every hit.
 pub fn deal_damage_simultaneously(state: &mut GameState, units: &[u16], amount: i16) {
-    deal_damage_batch(state, None, None, None, units.iter().map(|&id| (id, amount)));
+    deal_damage_batch(state, None, None, units.iter().map(|&id| (id, amount)));
 }
 
 pub fn teleport_all_dragons(state: &mut GameState, sq: u8, region: Region) {
@@ -1062,17 +1062,21 @@ pub fn bounce_unit(state: &mut GameState, unit_id: u16) -> bool {
     true
 }
 
-/// Resolve a card's simultaneous damage to units. Damage replacements run before Ward.
+/// Start one simultaneous card damage event. Does nothing during a pending
+/// decision or after game over. Answer [pending decisions](GameState::response_player)
+/// through [crate::engine::apply_action_with]. For immediate resolution, call
+/// [crate::engine::finish_action] after the last instruction of the effect.
 pub fn deal_damage_from(
     state: &mut GameState,
     source: CardId,
     hits: impl IntoIterator<Item = (u16, i16)>,
 ) {
-    deal_damage_batch(state, Some(source), None, None, hits);
-}
-
-pub(crate) fn deal_splash(state: &mut GameState, splash: &crate::damage::splash::Splash) {
-    deal_damage_batch(state, Some(splash.weapon), None, Some(splash.source), splash.hits());
+    if state.phase == Phase::Over || state.has_pending_response() {
+        return;
+    }
+    if crate::damage::scripted::card_damage(state, source, None, hits, |_| {}).is_none() {
+        resume_fleeing(state);
+    }
 }
 
 /// Resolve simultaneous damage while retaining the effect's actual unit source.
@@ -1082,7 +1086,7 @@ pub fn deal_damage_from_effect(
     hits: impl IntoIterator<Item = (u16, i16)>,
 ) {
     let source = ctx.damage_unit_source(state);
-    deal_damage_batch(state, Some(ctx.source_card), source, None, hits);
+    deal_damage_batch(state, Some(ctx.source_card), source, hits);
 }
 
 // A 3x3 damage grid can contribute up to nine hits to each unit.
@@ -1161,7 +1165,6 @@ fn deal_damage_batch(
     state: &mut GameState,
     source: Option<CardId>,
     unit_source: Option<crate::damage::prevention::UnitSource>,
-    bearer: Option<u16>,
     hits: impl IntoIterator<Item = (u16, i16)>,
 ) {
     if state.phase == Phase::Over {
@@ -1189,17 +1192,16 @@ fn deal_damage_batch(
         {
             continue;
         }
-        if let Some(id) = bearer {
-            state.kill_credit.record(crate::ecs::credit::Cause::Damage, Some(id), Some(state.units[index].id));
-        }
-        let dealer = bearer.and_then(|id| state.unit_index(id))
-            .map_or(state.active_player, |i| state.units[i].controller);
-        death_blows |= apply_damage_by(state, index, damage.reduced, lethal, dealer);
+        death_blows |= apply_damage_by(state, index, damage.reduced, lethal, state.active_player);
     }
     if let Some(unit) = unit_source && totals.iter().any(|amount| amount.incoming() > 0) {
         unit.finish_damage(state);
     }
     finish_death_blows(state, death_blows);
+    resume_fleeing(state);
+}
+
+fn resume_fleeing(state: &mut GameState) {
     if !state.site_triggers.fleeing.is_empty() {
         // This immediate damage API has no caller-supplied registry.
         crate::catalog::site_triggers::resume_fleeing::<false, _>(

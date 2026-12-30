@@ -351,14 +351,30 @@ fn the_turtles_prevent_the_whole_replaced_strike_and_both_modifiers_are_spent() 
                 cast_spell(&mut s, "Critical Strike");
             }
             strike_unit(&mut s, attacker, victim);
-            assert_eq!(unit(&s, victim).damage, 0);
-            assert!(s.artifacts.is_empty());
-            strike_unit(&mut s, attacker, victim);
-            assert_eq!(
-                unit(&s, victim).damage,
-                1,
-                "lance {lance}, critical {critical}"
-            );
+            let mut outcomes = vec![];
+            if lance && critical {
+                let modifiers = s.actions(0);
+                assert_eq!(modifiers.len(), 2);
+                for action in modifiers {
+                    assert!(matches!(action, Action::ChooseDamageModifier { .. }));
+                    let mut branch = s.clone();
+                    act(&mut branch, 0, action);
+                    outcomes.push(branch);
+                }
+            } else {
+                outcomes.push(s);
+            }
+            for mut outcome in outcomes {
+                assert!(!outcome.has_pending_response());
+                assert_eq!(unit(&outcome, victim).damage, 0);
+                assert!(outcome.artifacts.is_empty());
+                strike_unit(&mut outcome, attacker, victim);
+                assert_eq!(
+                    unit(&outcome, victim).damage,
+                    1,
+                    "lance {lance}, critical {critical}"
+                );
+            }
         }
     }
 }

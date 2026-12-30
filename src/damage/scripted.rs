@@ -292,11 +292,6 @@ pub(crate) fn start_site<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    // A detached callback without a retained death-wave owner cannot yield.
-    if state.settling_deaths && state.death_flow.is_none() && !crate::resolution::death::executing_wave(state) {
-        crate::effects::deal_damage_from(state, site.card, [(target, amount)]);
-        return;
-    }
     let ctx = EffectCtx {
         source_card: site.card,
         source_unit: None,
@@ -306,6 +301,11 @@ pub(crate) fn start_site<const TRACE: bool, R: ScriptRegistry>(
         target_unit: None,
         target_sq: None,
     };
+    // A detached callback without a retained death-wave owner cannot yield.
+    if state.settling_deaths && state.death_flow.is_none() && !crate::resolution::death::executing_wave(state) {
+        crate::effects::deal_damage_from_effect(state, &ctx, [(target, amount)]);
+        return;
+    }
     start_effect::<TRACE, R>(state, ctx, [(target, amount)], Return::Settlement, registry, trace);
 }
 

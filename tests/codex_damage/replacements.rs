@@ -434,3 +434,114 @@ fn a_lure_finishes_the_move_then_the_damage_then_the_heal() {
         assert!(!b.has_pending_response());
     }
 }
+
+// Codex, Modifying Damage. A standalone hit uses the same replies as a cast.
+#[test]
+fn low_level_damage_and_strikes_offer_both_bodyguard_replies() {
+    for seat in [0, 1] {
+        for strike in [false, true] {
+            let mut state = realm(seat);
+            let defender = 1 - seat;
+            let from = state.players[defender as usize].avatar_unit_id;
+            get_mut(&mut state, from).sq = 7;
+            let guard = minion(&mut state, "Royal Bodyguard", defender, 8);
+            get_mut(&mut state, guard).ward = true;
+            let attacker = minion(&mut state, "Bosk Troll", seat, 7);
+            if strike {
+                sorcery_engine::engine::strike_unit(&mut state, attacker, from);
+            } else {
+                sorcery_engine::effects::deal_damage_from(&mut state, card("Zap!"), [(from, 1)]);
+            }
+            assert_eq!(state.response_player(), Some(defender), "strike={strike}");
+            // A second event cannot overwrite an unanswered redirect.
+            sorcery_engine::engine::strike_unit(&mut state, attacker, guard);
+            sorcery_engine::effects::deal_damage_from(&mut state, card("Zap!"), [(guard, 1)]);
+            assert_eq!(get(&state, from).life, 20);
+            assert!(get(&state, guard).ward);
+            for accept in [false, true] {
+                let mut branch = state.clone();
+                let choice = accept.then_some(DamageRedirect::Printed { unit_id: guard });
+                act(
+                    &mut branch,
+                    defender,
+                    Action::ChooseDamageRedirect { from, choice },
+                );
+                assert_eq!(get(&branch, guard).ward, !accept);
+                let damage = if strike { 3 } else { 1 };
+                assert_eq!(
+                    get(&branch, from).life,
+                    if accept { 20 } else { 20 - damage }
+                );
+                assert!(!branch.has_pending_response());
+            }
+        }
+    }
+}
+
+// Codex, Preventing Damage. A choice holds back the whole simultaneous batch.
+#[test]
+fn low_level_prevention_waits_for_the_owner_before_any_hit_lands() {
+    for seat in [0, 1] {
+        for strike in [false, true] {
+            let mut state = realm(seat);
+            let victim = minion(&mut state, "Tufted Turtles", 1 - seat, 7);
+            get_mut(&mut state, victim).ward = true;
+            let other = minion(&mut state, "Bosk Troll", seat, 7);
+            if strike {
+                sorcery_engine::engine::strike_unit(&mut state, other, victim);
+            } else {
+                sorcery_engine::effects::deal_damage_from(
+                    &mut state,
+                    card("Minor Explosion"),
+                    [(other, 1), (victim, 1)],
+                );
+            }
+            assert_eq!(state.response_player(), Some(1 - seat), "strike={strike}");
+            assert!(get(&state, victim).ward);
+            assert_eq!(get(&state, other).damage, 0);
+            for effect in [
+                DamagePrevention::Ward,
+                DamagePrevention::Spend(PreventionKind::Printed),
+            ] {
+                let mut branch = state.clone();
+                act(&mut branch, 1 - seat, prevent(victim, effect));
+                assert_eq!(get(&branch, victim).ward, effect != DamagePrevention::Ward);
+                assert_eq!(get(&branch, victim).damage, 0);
+                assert_eq!(get(&branch, other).damage, i16::from(!strike));
+                assert!(!branch.has_pending_response());
+            }
+        }
+    }
+}
+
+#[test]
+fn low_level_damage_starts_sanctuary_flight_after_the_last_prevention() {
+    for delayed in [false, true] {
+        let mut state = realm(1);
+        state.sites[6] = Some(Site::played(card("Mount Ussar Sanctuary"), 0, 6));
+        let avatar = state.players[0].avatar_unit_id;
+        let turtles = minion(&mut state, "Tufted Turtles", 1, 7);
+        get_mut(&mut state, turtles).ward = delayed;
+        sorcery_engine::effects::deal_damage_from(
+            &mut state,
+            card("Minor Explosion"),
+            [(avatar, 20), (turtles, 1)],
+        );
+        if delayed {
+            assert_eq!(get(&state, avatar).life, 20);
+            act(&mut state, 1, prevent(turtles, DamagePrevention::Ward));
+        }
+        assert_eq!(get(&state, avatar).life, 0);
+        assert_eq!(state.response_player(), Some(0));
+        let routes = choices(&state, 0);
+        assert_eq!(routes.len(), 2);
+        for route in routes {
+            assert!(matches!(route, Action::MoveByPath { unit_id, .. } if unit_id == avatar));
+            let mut branch = state.clone();
+            act(&mut branch, 0, route);
+            assert_eq!(get(&branch, avatar).sq, 6);
+            assert!(get(&branch, avatar).ward);
+            assert!(!branch.has_pending_response());
+        }
+    }
+}

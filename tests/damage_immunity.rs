@@ -108,6 +108,10 @@ fn salamander_protects_from_fire_magic_while_ignis_also_protects_from_fire_strik
         summon_token_at(&mut state, "Blacksmith Family", 0, 7, Region::Surface).unwrap();
     strike_unit(&mut state, striker, salamander);
     strike_unit(&mut state, striker, ignis);
+    state.apply(1, Action::ChooseDamagePrevention {
+        unit_id: ignis,
+        effect: DamagePrevention::Immunity,
+    }).unwrap();
     assert!(!unit(&state, salamander).ward);
     assert!(unit(&state, ignis).ward);
     deal_damage_from(&mut state, card("Zap!"), [(ignis, 1)]);
@@ -150,6 +154,12 @@ fn excalibur_counts_each_bearer_element_and_protects_only_with_all_four() {
         );
         set_ward(&mut state, bearer);
         deal_damage_from(&mut state, card("Zap!"), [(bearer, 1)]);
+        if bonus == 4 {
+            apply(&mut state, &registry, Action::ChooseDamagePrevention {
+                unit_id: bearer,
+                effect: DamagePrevention::Immunity,
+            });
+        }
         assert_eq!(unit(&state, bearer).ward, bonus == 4);
         assert_eq!(unit(&state, bearer).damage, 0);
         if bonus == 4 {
