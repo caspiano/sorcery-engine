@@ -1320,6 +1320,31 @@ fn expansion_reaches_from_old_parts_and_counts_each_depth_once() {
     assert_eq!(geometry::locations(&state, &silent).count(), 5);
 }
 
+// Megamoeba "moves by extending a single pseudopod from any part of itself." FAQ: it can move an artifact it carries
+// by declaring a movement to a location it already occupies. The rest of its body stays, with what it carries.
+#[test]
+fn a_pseudopod_takes_an_artifact_only_from_the_part_it_starts_from() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let id = minion(&mut state, "Megamoeba", 0, surface(5));
+    act(&mut state, &registry, move_to(id, surface(10)));
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Bull Whip", 0, 5, Region::Surface, Some(id));
+    // Only the part on 10 is next to 15. Only the part on 5 is next to 0 and 6.
+    for (to, whip) in [(15, 5), (0, 0), (6, 0)] {
+        let slot = state.unit_index(id).unwrap();
+        state.units[slot].tapped = false;
+        act(&mut state, &registry, move_to(id, surface(to)));
+        assert_eq!((state.artifacts[0].sq, state.artifacts[0].carried_by), (whip, Some(id)), "to {to}");
+    }
+    // A part goes underground and the artifact stays on the surface.
+    sorcery_engine::effects::move_unit_to(&mut state, id, 6, Region::Underground);
+    validate_world(View::new(&state)).unwrap();
+    assert_eq!((state.artifacts[0].sq, state.artifacts[0].region, state.artifacts[0].carried_by), (0, Region::Surface, Some(id)));
+    // From there, the anchor is the part that takes another step.
+    sorcery_engine::effects::move_unit_to(&mut state, id, 7, Region::Underground);
+    assert_eq!((state.artifacts[0].sq, state.artifacts[0].region), (0, Region::Surface));
+}
+
 #[test]
 fn void_growth_tracks_the_current_terrain_under_prior_portions() {
     let mut state = realm();
@@ -1441,6 +1466,53 @@ fn site_combat_spends_one_use_and_keeps_the_site_after_retaliation() {
     assert!(expand_actions_with(&state,0,&registry).contains(&again));
     state.sites[6]=Some(Site::played(card("Stream"),0,6));
     assert!(!expand_actions_with(&state,0,&registry).contains(&again));
+}
+
+/// Smoldering Hollow raises Free City's strike and the strike on it, each once.
+#[test]
+fn smoldering_hollow_raises_free_citys_strike_once() {
+    let registry = StaticScriptRegistry::build();
+    let mut state=realm();
+    state.sites[6]=Some(Site::played(card("Free City"),1,6));
+    let attacker_id=minion(&mut state,"Escyllion Cyclops",0,surface(6));
+    let friend=minion(&mut state,"Bosk Troll",1,surface(6));
+    state.sites[7]=None;
+    state.players[0].hand.push(card("Smoldering Hollow"));
+    let hand_idx=state.players[0].hand.len() as u8-1;
+    act(&mut state,&registry,Action::AvatarPlaySite{hand_idx,sq:7});
+    act(&mut state,&registry,Action::AttackSite{attacker_id,sq:6});
+    for a in [Action::DefendWithSite,Action::Defend{units:0}] {
+        apply_action_with::<false,_>(&mut state,1,a,&registry,&mut vec![]).unwrap();
+    }
+    assert_eq!((unit(&state,attacker_id).damage,unit(&state,friend).damage),(4,0));
+}
+
+/// FAQ, Free City: it can be struck, and it strikes "as if it were a unit with 3 power".
+#[test]
+fn free_city_strikes_and_is_struck_with_items_nearby() {
+    let registry = StaticScriptRegistry::build();
+    // The Harp caps the minion's strike on the site. Nothing caps the site's own strike.
+    for (item, taken, lost) in [(None, 3, 4), (Some("Golden Harp"), 3, 2), (Some("Mask of Mayhem"), 6, 4), (Some("Panpipes of Pnom"), 3, 4)] {
+        let mut state=realm();
+        state.sites[6]=Some(Site::played(card("Free City"),1,6));
+        let attacker_id=minion(&mut state,"Foot Soldier",0,surface(6));
+        let index=state.unit_index(attacker_id).unwrap();
+        state.units[index].power_mod=3;
+        let defence=state.unit_index(attacker_id).unwrap();
+        state.units[defence].damage=-10;
+        if let Some(name)=item {
+            state.artifacts.push(sorcery_engine::state::Artifact{
+                id:900,card:card(name),owner:0,controller:0,sq:6,region:Region::Surface,carried_by:None,facing:0,tapped:false,
+            });
+        }
+        let life=state.avatar_of(1).unwrap().life;
+        act(&mut state,&registry,Action::AttackSite{attacker_id,sq:6});
+        for a in [Action::DefendWithSite,Action::Defend{units:0}] {
+            apply_action_with::<false,_>(&mut state,1,a,&registry,&mut vec![]).unwrap();
+        }
+        assert_eq!(unit(&state,attacker_id).damage+10,taken,"{item:?}");
+        assert_eq!(life-state.avatar_of(1).unwrap().life,lost,"{item:?}");
+    }
 }
 
 #[test]
@@ -1818,4 +1890,63 @@ fn planar_neighbourhoods_match_every_pair_of_squares() {
         }
     }
     assert_eq!(corners, [1, 5, 16, 20]);
+}
+
+// Codex, Mandatory Actions: "If your Avatar is in the void, you may and must use their ability to
+// play a site under them, ignoring normal site adjacency rules."
+#[test]
+fn an_avatar_in_the_void_must_play_a_site_under_itself() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    for slot in state.sites.iter_mut() {
+        *slot = None;
+    }
+    // The only allied site is far from the avatar, so normal adjacency doesn't reach it.
+    state.sites[0] = Some(Site::played(card("Valley"), 0, 0));
+    let id = state.players[0].avatar_unit_id;
+    let slot = state.unit_index(id).unwrap();
+    (state.units[slot].sq, state.units[slot].region, state.units[slot].tapped) = (12, Region::Void, false);
+
+    // With no site in hand, the main phase goes on as usual.
+    state.players[0].hand.clear();
+    assert!(expand_actions_with(&state, 0, &registry).contains(&Action::EndTurn));
+
+    state.players[0].hand = vec![card("Bosk Troll"), card("Windmill"), card("Valley")];
+    let under = |hand_idx| Action::AvatarPlaySite { hand_idx, sq: 12 };
+    assert_eq!(expand_actions_with(&state, 0, &registry), vec![under(1), under(2)]);
+
+    // A tapped avatar can't use the ability, so nothing is mandatory.
+    let mut tapped = state.clone();
+    tapped.units[slot].tapped = true;
+    assert!(expand_actions_with(&tapped, 0, &registry).contains(&Action::EndTurn));
+
+    act(&mut state, &registry, under(1));
+    assert_eq!(state.sites[12].unwrap().card, card("Windmill"));
+    assert_eq!(unit(&state, id).region, Region::Surface);
+    assert!(expand_actions_with(&state, 0, &registry).contains(&Action::EndTurn));
+}
+
+// The FAQ for Pathfinder: "You must play your first site turn 1 under the Pathfinder per the game rules."
+#[test]
+fn a_site_from_imperial_road_does_not_replace_the_first_site_under_the_avatar() {
+    let registry = StaticScriptRegistry::build();
+    for name in ["Sorcerer", "Pathfinder"] {
+        let deck = |avatar| DeckSpec {
+            avatar: card(avatar), atlas: vec![card("Valley"); 6], spellbook: vec![card("Bosk Troll"); 6], collection: vec![],
+        };
+        let mut state = create_game_in_format([deck("Sorcerer"), deck(name)], 1, 0, GameFormat::Constructed);
+        state.phase = Phase::Main;
+        (state.turn, state.active_player) = (2, 1);
+        state.sites[2] = Some(Site::played(card("Imperial Road"), 0, 2));
+        state.sites[1] = Some(Site::played(card("Valley"), 1, 1));
+        if name == "Sorcerer" {
+            state.players[1].hand = vec![card("Windmill"), card("Bosk Troll")];
+        }
+        let home = state.units[state.unit_index(state.players[1].avatar_unit_id).unwrap()].sq;
+        let first = if name == "Sorcerer" { Action::AvatarPlaySite { hand_idx: 0, sq: home } } else { Action::AvatarPlayAtlasSite { sq: home } };
+        assert_eq!(expand_actions_with(&state, 1, &registry), vec![first], "{name}");
+        sorcery_engine::engine::apply_action_with::<false, _>(&mut state, 1, first, &registry, &mut Vec::new()).unwrap();
+        assert!(state.sites[usize::from(home)].is_some());
+        assert!(expand_actions_with(&state, 1, &registry).contains(&Action::EndTurn));
+    }
 }

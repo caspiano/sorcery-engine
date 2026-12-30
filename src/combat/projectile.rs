@@ -38,6 +38,8 @@ enum ShotPattern {
         #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
         sacrifice: Option<u16>,
     },
+    /// An artifact its bearer throws as a piercing projectile. It lands where its flight ends.
+    Throw { damage: i16, artifact: u16 },
     Drag(Drag),
     /// Holy Water: banish an Evil minion, or Ward any other.
     Purify,
@@ -65,6 +67,10 @@ impl ShotPattern {
             _ => None,
         }
     }
+
+    fn pierces(self) -> bool {
+        matches!(self, Self::PierceAll | Self::PierceOptional | Self::Throw { .. })
+    }
 }
 
 pub(crate) fn ranged_range(state: &GameState, unit: &Unit) -> u8 {
@@ -83,7 +89,8 @@ pub(crate) fn ranged_range(state: &GameState, unit: &Unit) -> u8 {
     if state.has_tower_abilities(unit) || unit.mutation == Some(Mutation::Ranged) {
         range = range.max(1);
     }
-    for artifact in &state.artifacts {
+    let equipped = state.artifacts_modify(unit);
+    for artifact in state.artifacts.iter().filter(|_| equipped) {
         if artifact.carried_by != Some(unit.id) || state.artifact_silenced_by_acid_rain(artifact) {
             continue;
         }
@@ -218,7 +225,35 @@ pub(crate) fn queue_unit_shot(
     );
 }
 
-/// Declare a shot of Holy Water. The driver resumes it like any other.
+/// The caller resumes the flight with its registry.
+pub(crate) fn queue_throw(
+    state: &mut GameState,
+    player: PlayerId,
+    bearer: &Unit,
+    artifact: &crate::state::Artifact,
+    damage: i16,
+    direction: CardinalDirection,
+) {
+    install(
+        state,
+        ProjectileFlow {
+            player,
+            physical: None,
+            card: artifact.card,
+            caster: Some(bearer.id),
+            origin: Loc { sq: bearer.sq, region: bearer.region },
+            choose_origin: bearer.footprint.is_some(),
+            pattern: ShotPattern::Throw { damage, artifact: artifact.id },
+            direction: Some(direction),
+            remaining: 1,
+            piercing: None,
+            kite_step: false,
+            prevention: None,
+        },
+    );
+}
+
+/// The caller resumes the flight with its registry.
 pub(crate) fn queue_purifying_shot(
     state: &mut GameState,
     player: PlayerId,
@@ -658,14 +693,35 @@ impl ProjectileFlow {
         hits
     }
 
+    fn wraps_vertical(self, state: &GameState) -> bool {
+        self.caster
+            .and_then(|id| state.unit_index(id))
+            .is_some_and(|i| crate::catalog::minion_restrictions::projectile_wraps_vertical(&state.units[i]))
+    }
+
+    fn piercing_flight(self, state: &GameState, direction: CardinalDirection) -> PiercingFlight {
+        PiercingFlight {
+            path: flight_path(state, self.origin, direction, self.wraps_vertical(state)),
+            hits: [None; MAX_PATH],
+            next_location: 0,
+            next_damage: 0,
+        }
+    }
+
+    /// The last location the projectile reaches before a border or a blocker stops it.
+    fn landing(self, state: &GameState, direction: CardinalDirection) -> Loc {
+        flight_locations(state, self.origin, direction, self.wraps_vertical(state))
+            .take_while(|&(at, regions)| {
+                !crate::catalog::minion_modifiers::blocks_enemy_projectile(state, self.player, at, regions)
+            })
+            .last()
+            .map_or(self.origin, |(sq, _)| Loc { sq, ..self.origin })
+    }
+
     fn impact(self, state: &GameState) -> Option<(u8, u8, StackVec<u16, 40>)> {
         let direction = self.direction?;
         let truesight = self.has_truesight(state);
-        let vwrap = self
-            .caster
-            .and_then(|id| state.unit_index(id))
-            .is_some_and(|i| crate::catalog::minion_restrictions::projectile_wraps_vertical(&state.units[i]));
-        let locations = flight_locations(state, self.origin, direction, vwrap);
+        let locations = flight_locations(state, self.origin, direction, self.wraps_vertical(state));
         if let Some(flight) = self.piercing {
             for (at, regions) in locations {
                 if crate::catalog::minion_modifiers::blocks_enemy_projectile(state, self.player, at, regions) {
@@ -820,17 +876,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             current.choose_origin = false;
         }
         Action::ChooseDirection { direction } => {
-            let vwrap = spell
-                .caster
-                .and_then(|id| state.unit_index(id))
-                .is_some_and(|i| crate::catalog::minion_restrictions::projectile_wraps_vertical(&state.units[i]));
-            let piercing = matches!(spell.pattern, ShotPattern::PierceAll | ShotPattern::PierceOptional)
-                .then(|| PiercingFlight {
-                    path: flight_path(state, spell.origin, direction, vwrap),
-                    hits: [None; MAX_PATH],
-                    next_location: 0,
-                    next_damage: 0,
-                });
+            let piercing = spell.pattern.pierces().then(|| spell.piercing_flight(state, direction));
             let spell = state.projectile.as_mut().unwrap().payload_mut();
             spell.direction = Some(direction);
             spell.piercing = piercing;
@@ -1156,7 +1202,11 @@ pub(crate) fn start_drag_shot(
 /// Sacrificing a unit to a spell still deals damage from that spell.
 pub(crate) fn ability_source(state: &GameState) -> Option<crate::damage::prevention::UnitSource> {
     let flow = state.projectile.as_ref()?.payload();
-    let ShotPattern::Ability { spell: false, element, .. } = flow.pattern else { return None };
+    let element = match flow.pattern {
+        ShotPattern::Ability { spell: false, element, .. } => element,
+        ShotPattern::Throw { .. } | ShotPattern::Purify => None,
+        _ => return None,
+    };
     Some(crate::damage::prevention::UnitSource::ability(flow.caster?, element))
 }
 
@@ -1329,9 +1379,14 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
             }
             return;
         }
-        if spell.direction.is_none() {
+        let Some(direction) = spell.direction else {
             ask(state, spell);
             return;
+        };
+        if spell.pattern.pierces() && spell.piercing.is_none() {
+            state.projectile.as_mut().unwrap().payload_mut().piercing =
+                Some(spell.piercing_flight(state, direction));
+            continue;
         }
         if let Some(flight) = spell.piercing {
             if flight.next_square().is_some() {
@@ -1353,6 +1408,25 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
                 state
                     .kill_credit
                     .record(crate::ecs::credit::Cause::Magic, spell.caster, None);
+                resolve_damage::<TRACE, R>(
+                    state,
+                    spell.card,
+                    flight.hits.into_iter().flatten().map(|id| (id, damage)),
+                    registry,
+                    trace,
+                );
+                if state.death_flow.is_some() {
+                    return;
+                }
+            } else if let ShotPattern::Throw { damage, artifact } = spell.pattern {
+                state.projectile.as_mut().unwrap().payload_mut().finish_shot();
+                let landing = spell.landing(state, direction);
+                if let Some(thrown) = state.artifacts.iter_mut().find(|a| a.id == artifact) {
+                    thrown.carried_by = None;
+                    thrown.sq = landing.sq;
+                    thrown.region = landing.region;
+                }
+                state.kill_credit.record(crate::ecs::credit::Cause::Ability, spell.caster, None);
                 resolve_damage::<TRACE, R>(
                     state,
                     spell.card,

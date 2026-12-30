@@ -440,7 +440,11 @@ pub enum Activation {
     /// A slot on the source's registered ability list.
     Printed { slot: u8, target_sq: Option<u8>, target_unit: Option<u16> },
     Search,
+    /// Tap a minion to use a borrowed Avatar site ability.
+    PlayOrDrawSite,
     PlayAtlas { sq: u8, copy_from: Option<u8> },
+    /// Pull a row or column apart and play the atlas top in the seam.
+    PlayAtlasInRift { sq: u8, direction: CardinalDirection, copy_from: Option<u8> },
     /// Reveal the unplayable atlas top and leave it in place.
     RevealAtlas,
     /// An artifact supplies the movement rule. A unit pays the tap cost.

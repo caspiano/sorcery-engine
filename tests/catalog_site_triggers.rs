@@ -268,6 +268,13 @@ fn genesis_sites_bonfire_camlann_forgotten_tomb_pyre_chapel_lookout() {
     assert!(state.players[0].cemetery.contains(&card("Pudge Butcher")));
     assert_eq!(state.players[0].spellbook.len(), 5);
 
+    // Codex, Automaton: "Automatons are artifacts that are minions."
+    let mut state = realm();
+    state.players[0].spellbook = vec![card("Flame Strike"), card("Undertaker Engine")].into();
+    play_site(&mut state, &registry, 0, "Forgotten Tomb", 2);
+    act(&mut state, &registry, 0, minion_occurrence("Undertaker Engine", 0));
+    assert!(state.players[0].cemetery.contains(&card("Undertaker Engine")));
+
     // Funeral Pyre: banish up to 3 from one cemetery
     let mut state = realm();
     state.players[1].cemetery.push(card("Bosk Troll"));
@@ -296,6 +303,14 @@ fn genesis_sites_bonfire_camlann_forgotten_tomb_pyre_chapel_lookout() {
     let ai = state.unit_index(ally).unwrap();
     assert!(state.units[ai].tapped);
     assert!(state.units[ai].ward);
+
+    // Monks of Kobalsa: "Can't be modified, except by Wards."
+    let mut state = realm();
+    state.gain_mana(0, 2);
+    let monks = summon_token_at(&mut state, "Monks of Kobalsa", 0, 1, Region::Surface).unwrap();
+    play_site(&mut state, &registry, 0, "Hillside Chapel", 2);
+    act(&mut state, &registry, 0, Action::ChooseEntity { entity_id: Some(monks) });
+    assert!(state.units[state.unit_index(monks).unwrap()].ward);
 
     // The looking seat receives the observed hand privately.
     let mut state = realm();
@@ -692,6 +707,9 @@ fn activated_and_triggered_sites_dock_rapids_heights_fae_shrike_soldout_troll() 
             region: Region::Surface,
         },
     );
+    // The Wizard's Genesis triggers too, so their controller orders the 2 (Codex, Simultaneous Triggers).
+    let wizard = state.units.iter().find(|u| u.card == card("Apprentice Wizard")).unwrap().id;
+    act(&mut state, &registry, 0, Action::OrderSummonSite { unit_id: wizard, sq: 2, granted: false });
     act(&mut state, &registry, 0, Action::ChooseEntity { entity_id: Some(beast) });
     assert!(state.unit_index(beast).is_none());
 

@@ -1,4 +1,4 @@
-use crate::cards::{CardType, Elements, Keywords, Thresholds};
+use crate::cards::{CardType, Elements, Thresholds};
 use crate::catalog::area_effects::Grid;
 use crate::catalog::damage_allocation::{Reach, grid_hits};
 use crate::catalog::minion_conditions::{
@@ -6,14 +6,15 @@ use crate::catalog::minion_conditions::{
 };
 use crate::catalog::minion_genesis as special;
 use crate::effects::{
-    EffectCtx, burrow_minion, conjure_artifact, deal_damage_from_effect,
-    move_unit_to, tap_unit_id, unit_ward_blocks, untap_unit,
+    EffectCtx, conjure_artifact, deal_damage_from_effect,
+    tap_unit_id, unit_ward_blocks, untap_unit,
 };
 use crate::engine::{Activation, draw_spellbook};
 use crate::ecs::geometry;
 use crate::grid::{
-    CardinalDirection, GRID_H, GRID_W, Region, adjacent_area, adjacent_mask, bit, nearby_mask, sq_of, xy_of,
+    CardinalDirection, GRID_H, GRID_W, Loc, Region, adjacent_area, adjacent_mask, bit, nearby_mask, sq_of, xy_of,
 };
+use crate::catalog::cage::Landed;
 use crate::movement::forced::{ForcedMovement, Leg, Tail};
 use crate::state::{GameState, Unit};
 
@@ -76,7 +77,7 @@ fn others_here<'a>(state: &'a GameState, source: &'a Unit) -> impl Iterator<Item
 
 fn fire_minion(card: crate::cards::CardId) -> bool {
     let def = card.def();
-    def.card_type == CardType::Minion && (def.elements.0 & Elements::FIRE != 0 || def.thresholds.fire > 0)
+    def.cast_type() == CardType::Minion && (def.elements.0 & Elements::FIRE != 0 || def.thresholds.fire > 0)
 }
 
 use crate::hooks::{can_tap_for_ability, tap_source};
@@ -111,7 +112,7 @@ pub(crate) fn choices_for(
         UnitActivated::TapDragAdjacent { may_strike } => special::drag_choices(state,unit,may_strike,&mut add),
         UnitActivated::LureAdjacentEnemy { .. } => special::lure_choices(state,unit,&mut add),
         UnitActivated::FireSitesAreFireballsThisTurn => {
-            if !unit.tapped && !unit.is_disabled() {
+            if crate::hooks::can_tap_for_ability(state, unit) {
                 add(None, None);
             }
         }
@@ -227,7 +228,7 @@ pub(crate) fn choices_for(
                     && target.tapped
                     && target.region == unit.region
                     && (adj & bit(target.sq)) != 0
-                    && state.unit_keywords(target).has(Keywords::EVIL)
+                    && state.treats_as_evil(target, unit.controller)
                 {
                     add(None, Some(target.id));
                 }
@@ -252,7 +253,7 @@ pub(crate) fn choices_for(
                     continue;
                 }
                 for (index, card) in state.players[usize::from(owner)].cemetery.iter().enumerate() {
-                    if card.def().card_type == kind {
+                    if card.def().cast_type() == kind {
                         offer(Activation::BanishFromCemetery { owner, index });
                     }
                 }
@@ -391,8 +392,10 @@ fn resolve_for(state: &mut GameState, ctx: &EffectCtx, input: Activation, effect
                 return;
             }
             let target_sq = state.units[ti].sq;
-            move_unit_to(state, uid, target_sq, Region::Surface);
-            burrow_minion(state, ctx.controller, tid);
+            crate::catalog::forced_travel::queue_landing(
+                state, uid, Loc { sq: target_sq, region: Region::Surface },
+                Some(Landed::Burrow { player: ctx.controller, target: tid }),
+            );
         }
         UnitActivated::PullNearbyEnemyAndTap => {
             let Some(tid) = ctx.target_unit else { return };
@@ -421,27 +424,11 @@ fn resolve_for(state: &mut GameState, ctx: &EffectCtx, input: Activation, effect
             }
             let (sx, sy) = xy_of(ctx.sq);
             let (tx, ty) = xy_of(dest_sq);
-            let dx = (tx as i8 - sx as i8).signum();
-            let dy = (ty as i8 - sy as i8).signum();
-            let steps = (tx as i8 - sx as i8).abs().max((ty as i8 - sy as i8).abs());
-            let mut cx = sx as i8;
-            let mut cy = sy as i8;
-            for _ in 0..steps {
-                if state.unit_index(uid).is_none() {
-                    break;
-                }
-                cx += dx;
-                cy += dy;
-                let sq = sq_of(cx as usize, cy as usize);
-                move_unit_to(state, uid, sq, ctx.region);
-                let untapped: Vec<u16> = state
-                    .units
-                    .iter()
-                    .filter(|u| u.id != uid && u.sq == sq && u.region == ctx.region && !u.tapped)
-                    .map(|u| u.id)
-                    .collect();
-                crate::engine::strike_each(state, uid, &untapped);
-            }
+            crate::catalog::forced_travel::queue_charge(
+                state, ctx.controller, uid,
+                ((tx as i8 - sx as i8).signum(), (ty as i8 - sy as i8).signum()),
+                tx.abs_diff(sx).max(ty.abs_diff(sy)) as u8,
+            );
         }
         UnitActivated::PayManaDrawSpell { mana_cost, count } => {
             if state.pay_mana(ctx.controller, mana_cost) {
@@ -552,25 +539,16 @@ fn resolve_for(state: &mut GameState, ctx: &EffectCtx, input: Activation, effect
         UnitActivated::TeleportNearbyAndTapOthers => {
             let Some(uid) = ctx.source_unit else { return };
             let Some(dest_sq) = ctx.target_sq else { return };
-            move_unit_to(state, uid, dest_sq, ctx.region);
-            let to_tap: Vec<u16> = state
-                .units
-                .iter()
-                .filter(|u| u.id != uid && u.sq == dest_sq && u.region == ctx.region && !u.tapped)
-                .map(|u| u.id)
-                .collect();
-            for tid in to_tap {
-                tap_unit_id(state, tid);
-            }
+            let dest = Loc { sq: dest_sq, region: ctx.region };
+            crate::catalog::forced_travel::queue_landing(
+                state, uid, dest, Some(Landed::TapOthers { id: uid, at: dest }),
+            );
         }
         UnitActivated::FlyToWoundedMinion => {
             if let Some(uid) = ctx.source_unit
-                && let Some(tid) = ctx.target_unit
-                && let Some(ti) = state.unit_index(tid)
+                && let Some(target) = ctx.target_unit
             {
-                let dest_sq = state.units[ti].sq;
-                let dest_reg = state.units[ti].region;
-                move_unit_to(state, uid, dest_sq, dest_reg);
+                crate::catalog::minion_flights::fly_to(state, ctx.controller, uid, target);
             }
         }
     }

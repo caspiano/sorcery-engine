@@ -66,7 +66,8 @@ def source (board : List Piece) (struck : Bool) (id : Nat) (p : Piece) : Source 
   | "Royal Bodyguard" => make (.take p.at_ true) (within near false |>.filter (· == avatar))
   | "Sir Gawain" => make (.take p.at_ false) (within adjacent true)
   | "Goat for Azazel" => make (.take p.at_ false) (within (fun _ _ => true) true)
-  | "Smoldering Hollow" => make (.amount (.raise 1)) (within near false)
+  -- Smoldering Hollow FAQ measures proximity at the original hit, before redirection.
+  | "Smoldering Hollow" => make (.amount (.raise 1)) (if near p.at_ avatar then everyone else [])
   | "Doomsday Prophet" => make (.amount (.times 2)) (if struck then [] else within near false)
   | "Golden Harp" => make (.amount (.most 2)) (if near p.at_ dealer then everyone else [])
   | "Panpipes of Pnom" => make (.amount (.least 2)) (if near p.at_ dealer then everyone else [])

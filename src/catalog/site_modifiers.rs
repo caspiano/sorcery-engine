@@ -20,13 +20,26 @@ use crate::sites::rules::NearbySiteEffect;
 use crate::state::{Aura, GameState, PlayerId, Site, Unit};
 use crate::turn::end::AuraFollowUp;
 
+fn no_affinity(gained: &[Thresholds; 2]) -> bool {
+    *gained == [Thresholds::default(); 2]
+}
+
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct SiteModifiers {
     areas: Vec<AreaGrant>,
     temporary_deaths_door: [bool; 2],
     max_cast_power: [Option<u8>; 2],
+    /// The minions that entered each Dark Alley first, by square, until 1 of them gains its Stealth.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    pub dark_alley_first: Vec<(u8, u16)>,
+    /// The last minion that a site had cast there with Stealth.
+    #[cfg_attr(feature = "ecs-replay", serde(skip))]
+    pub stealthed_cast: Option<u16>,
     pub spells_drawn_this_turn: [u16; 2],
+    /// Affinity a player gained for the turn. It isn't on any site (FAQ, Annual Fair).
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "no_affinity"))]
+    pub gained_affinity: [Thresholds; 2],
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     pub aura_visited: Vec<(u16, u32)>,
 }
@@ -78,14 +91,18 @@ impl SiteModifiers {
         self.areas.is_empty()
             && self.temporary_deaths_door == [false, false]
             && self.max_cast_power == [None; 2]
+            && self.dark_alley_first.is_empty()
             && self.spells_drawn_this_turn == [0, 0]
+            && no_affinity(&self.gained_affinity)
             && self.aura_visited.is_empty()
     }
 
     pub(crate) fn expire_end(&mut self) {
         self.areas.retain(|g| matches!(g.effect, AreaEffect::Nearby(_) | AreaEffect::AtopUntilNextTurn(..)));
         self.max_cast_power = [None; 2];
+        self.dark_alley_first.clear();
         self.spells_drawn_this_turn = [0, 0];
+        self.gained_affinity = Default::default();
     }
 
     pub(crate) fn expire_start(&mut self, player: PlayerId) -> bool {
@@ -365,7 +382,15 @@ pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
         Some(crate::sites::rules::SiteModifierGenesis::MarkNearbyUntilNextTurn { effect }) => {
             record(trace);
             let near = nearby_mask(site.sq, wrap);
+            let reactions = if effect == NearbySiteEffect::SilenceSites {
+                crate::sites::rules::silence_reactions(state, controller, near)
+            } else {
+                Default::default()
+            };
             state.site_modifiers.grant(site, controller, near, AreaEffect::Nearby(effect));
+            crate::sites::rules::resolve_vindictive::<TRACE>(
+                state, controller, &reactions, 1, HookKind::SiteModified, trace,
+            );
             true
         }
         Some(crate::sites::rules::SiteModifierGenesis::MarkNearbyDamageBonusThisTurn { bonus }) => {
@@ -427,7 +452,7 @@ pub(crate) fn damage_increase_count(state: &GameState) -> usize {
 }
 
 /// Returns `true` if `Mortal Soil` prevented the site damage.
-pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8) -> bool {
+pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8, dealer: PlayerId) -> bool {
     let square = bit(sq);
     if let Some(aura_idx) = state.auras.iter().position(|aura| {
         aura.card.terrain_rule() == Some(TerrainRule::BanishDeadMinionToPreventSiteDamage)
@@ -446,14 +471,14 @@ pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8) -> bool {
         matches!(
             site.card.site_modifier(),
             Some(crate::sites::rules::SiteModifier::ThresholdBonusMana {
+                element,
                 drawback: crate::sites::rules::SiteDrawback::DestroyWhenDamaged,
                 ..
-            })
+            }) if state.thresholds_of(site.controller).requires(element)
         ) && site_active(state, &site)
     }) {
         let mut trace = Vec::new();
-        let owner = state.sites[usize::from(sq)].unwrap().controller;
-        destroy_site::<false>(state, sq, owner, &mut trace);
+        destroy_site::<false>(state, sq, dealer, &mut trace);
     }
     false
 }
@@ -469,7 +494,6 @@ pub(crate) fn on_site_destroyed<const TRACE: bool>(
     }
     for sq in 0..NUM_SQUARES {
         if let Some(site) = state.sites[sq]
-            && (!site.is_rubble_token() || site.ward)
             && !site.card.immutable_site()
             && let Some((card, owner)) =
                 take_site_as_rubble::<TRACE>(state, sq as u8, acting_player, false, trace)
@@ -520,7 +544,7 @@ pub(crate) fn grants_stealthed_cast(state: &GameState, site: &Site, player: Play
 }
 
 pub(crate) fn site_cast_locations(state: &GameState, player: PlayerId, card: CardId) -> u32 {
-    if card.def().card_type != CardType::Minion {
+    if card.def().cast_type() != CardType::Minion {
         return 0;
     }
     let mut mask = 0u32;
@@ -549,7 +573,7 @@ pub(crate) fn site_cast_locations(state: &GameState, player: PlayerId, card: Car
                 while m != 0 {
                     let sq = m.trailing_zeros() as usize;
                     m &= m - 1;
-                    if state.sites[sq].is_some_and(|s| !s.is_rubble) {
+                    if state.sites[sq].is_some() {
                         mask |= bit(sq as u8);
                     }
                 }
@@ -559,11 +583,80 @@ pub(crate) fn site_cast_locations(state: &GameState, player: PlayerId, card: Car
     mask
 }
 
+fn hides_first_entrant(state: &GameState, unit: &Unit, sq: u8) -> bool {
+    !unit.is_avatar
+        && !state.unit_ignores_site_abilities(unit)
+        && state.sites[usize::from(sq)].is_some_and(|site| {
+            !site.first_entry_spent
+                && site_active(state, &site)
+                && matches!(site.card.site_modifier(), Some(crate::sites::rules::SiteModifier::FirstEntryStealth))
+        })
+}
+
+/// Dark Alley and Old Mortimer's Den act on a minion that enters them.
+pub(crate) fn acts_on_entry(site: Site, unit: &Unit) -> bool {
+    use crate::sites::rules::SiteModifier::{FirstEntryStealth, KillEntryAndBounceAsRubble};
+    !unit.is_avatar && matches!(site.card.site_modifier(), Some(FirstEntryStealth | KillEntryAndBounceAsRubble))
+}
+
+/// Old Mortimer's Den goes back to hand, leaving Rubble behind.
+fn return_as_rubble(state: &mut GameState, site: Site) {
+    if let Some((card, owner)) = take_site_as_rubble::<false>(state, site.sq, site.controller, false, &mut Vec::new()) {
+        state.players[usize::from(owner)].hand.push(card);
+    }
+}
+
+/// Old Mortimer's Den still returns when its entrant died before it could act.
+pub(crate) fn act_without_entrant(state: &mut GameState, site: Site) {
+    if site_active(state, &site)
+        && matches!(site.card.site_modifier(), Some(crate::sites::rules::SiteModifier::KillEntryAndBounceAsRubble))
+    {
+        return_as_rubble(state, site);
+    }
+}
+
+/// Dark Alley: remember who came to these squares first, before an event on the way brings anyone else.
+pub(crate) fn note_first_entrants(state: &mut GameState, entrants: impl IntoIterator<Item = (u16, u32)>) {
+    let mut first = Vec::new();
+    for (id, squares) in entrants {
+        let Some(index) = state.unit_index(id) else { continue };
+        let unit = &state.units[index];
+        for sq in crate::ecs::geometry::squares(squares) {
+            if hides_first_entrant(state, unit, sq)
+                && !state.site_modifiers.dark_alley_first.iter().any(|&(at, _)| at == sq)
+            {
+                first.push((sq, id));
+            }
+        }
+    }
+    state.site_modifiers.dark_alley_first.extend(first);
+}
+
+/// Give a Dark Alley's Stealth to `unit_id`, unless another minion entered it first.
+pub(crate) fn hide_first_entrant(state: &mut GameState, unit_id: u16, sq: u8) -> bool {
+    let Some(index) = state.unit_index(unit_id) else { return false };
+    let first = &state.site_modifiers.dark_alley_first;
+    if !hides_first_entrant(state, &state.units[index], sq)
+        || (first.iter().any(|&(at, _)| at == sq) && !first.contains(&(sq, unit_id)))
+    {
+        return false;
+    }
+    state.sites[usize::from(sq)].as_mut().unwrap().first_entry_spent = true;
+    state.site_modifiers.dark_alley_first.retain(|&(at, _)| at != sq);
+    // Codex, Disabled: a disabled minion loses Stealth. It still was the first to enter.
+    if state.units[index].is_disabled() {
+        return false;
+    }
+    state.units[index].stealth = true;
+    true
+}
+
 pub(crate) fn on_minion_entered_site(
     state: &mut GameState,
     unit_id: u16,
     sq: u8,
     was_summoned: bool,
+    acting: crate::movement::Acting,
 ) -> bool {
     let Some(u_idx) = state.unit_index(unit_id) else {
         return false;
@@ -574,31 +667,26 @@ pub(crate) fn on_minion_entered_site(
     let square = bit(sq);
     let mut changed = false;
 
-    if let Some(site) = state.sites[usize::from(sq)].filter(|s| site_active(state, s))
+    if acting != crate::movement::Acting::Watchers
+        && let Some(site) = state.sites[usize::from(sq)].filter(|s| site_active(state, s))
         && !state.unit_ignores_site_abilities(&state.units[u_idx])
     {
         match site.card.site_modifier() {
-            Some(crate::sites::rules::SiteModifier::FirstEntryStealth)
-                if !site.first_entry_spent =>
-            {
-                state.sites[usize::from(sq)].as_mut().unwrap().first_entry_spent = true;
-                state.units[u_idx].stealth = true;
-                changed = true;
+            Some(crate::sites::rules::SiteModifier::FirstEntryStealth) => {
+                changed |= hide_first_entrant(state, unit_id, sq);
             }
             Some(crate::sites::rules::SiteModifier::KillEntryAndBounceAsRubble) => {
                 state.units[u_idx].request_destruction();
-                let mut trace = Vec::new();
-                if let Some((card, owner)) =
-                    take_site_as_rubble::<false>(state, sq, site.controller, false, &mut trace)
-                {
-                    state.players[usize::from(owner)].hand.push(card);
-                }
+                return_as_rubble(state, site);
                 return true;
             }
             _ => {}
         }
     }
 
+    if acting == crate::movement::Acting::Site {
+        return changed;
+    }
     // Evil Presence: When you summon a Spirit here, give it Charge and return Evil Presence to hand.
     if was_summoned
         && let Some(u_idx) = state.unit_index(unit_id)
@@ -638,7 +726,9 @@ pub(crate) fn on_minion_entered_site(
     changed
 }
 
-pub(crate) fn rest_in_peace_burrow(state: &mut GameState) {
+/// Whether it burrowed anything.
+pub(crate) fn rest_in_peace_burrow(state: &mut GameState) -> bool {
+    let mut burrowed = false;
     for index in 0..state.auras.len() {
         let aura = state.auras[index];
         if aura.card.terrain_rule() != Some(TerrainRule::BurrowSpiritOrUndeadOnLand)
@@ -655,9 +745,11 @@ pub(crate) fn rest_in_peace_burrow(state: &mut GameState) {
                 && state.belongs_to(unit, SPIRIT_MINION_TYPE | UNDEAD_MINION_TYPE)
             {
                 crate::movement::subsurface::burrow_unit(state, actor, index);
+                burrowed |= state.units[index].region == Region::Underground;
             }
         }
     }
+    burrowed
 }
 
 // ---------------------------------------------------------------------------
@@ -1066,11 +1158,7 @@ pub(crate) fn resolve_site_activation_with<const TRACE: bool>(
             commit_site_activation(state, player, sq, act);
             let mut gain = Thresholds::default();
             element.add_affinity(&mut gain);
-            state.sites[usize::from(sq)]
-                .as_mut()
-                .unwrap()
-                .temporary_affinity
-                .add(gain);
+            state.site_modifiers.gained_affinity[usize::from(player)].add(gain);
         }
         (DestroyAndDamageNearby { damage }, SiteTarget::None) => {
             commit_site_activation(state, player, sq, act);
@@ -1289,7 +1377,7 @@ mod tests {
         );
         assert_eq!(state.available_mana(0), 4);
         assert!(state.sites[7].unwrap().activated_this_turn);
-        assert_eq!(state.sites[7].unwrap().temporary_affinity.air, 1);
+        assert_eq!(state.site_modifiers.gained_affinity[0].air, 1);
         // Second activation rejected because once_per_turn is honoured.
         assert!(
             resolve_site_activation_with::<false>(

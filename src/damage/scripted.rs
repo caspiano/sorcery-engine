@@ -320,6 +320,18 @@ pub(crate) fn start_ability_strikes<const TRACE: bool, R: ScriptRegistry>(
     start_strike_batch::<TRACE, R>(state, strikes, None, true, registry, trace);
 }
 
+/// Sir Agravaine's follow-up: a full strike that doesn't cost the striker its Stealth.
+pub(crate) fn start_strike_keeping_stealth<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, striker: u16, target: u16, registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    let Some(stealth) = state.unit_index(striker).map(|slot| state.units[slot].stealth) else { return };
+    let strikes: Vec<_> = PreparedStrike::begin(state, striker, target).into_iter().collect();
+    if let Some(slot) = state.unit_index(striker) {
+        state.units[slot].stealth = stealth;
+    }
+    start_strike_batch::<TRACE, R>(state, strikes, None, true, registry, trace);
+}
+
 fn start_strike_batch<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState, strikes: Vec<PreparedStrike>, spell: Option<FinalZone>,
     standalone: bool, registry: &R, trace: &mut Vec<TraceHit>,
@@ -360,7 +372,12 @@ pub(crate) fn start_strikes<const TRACE: bool, R: ScriptRegistry>(
         return;
     };
     first.take_healing(state);
-    let first = *first;
+    let index = state.unit_index(striker).expect("prepared striker");
+    let factor = state.immediate_magic.take_strike_factor(state.units[index].controller);
+    for strike in &mut strikes {
+        strike.multiply_damage(factor);
+    }
+    let first = strikes[0];
     let source = Source {
         card: first.source(),
         strike: Some(first),
@@ -371,7 +388,6 @@ pub(crate) fn start_strikes<const TRACE: bool, R: ScriptRegistry>(
     for &target in &targets {
         crate::catalog::area_effects::note_strike(state, striker, target);
     }
-    let index = state.unit_index(striker).expect("prepared striker");
     state.units[index].interact();
     start::<TRACE, R>(
         state, source, strikes.into_iter().map(PreparedStrike::damage),

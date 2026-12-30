@@ -419,8 +419,15 @@ impl Redirect {
                 Step::Ask => return false,
                 Step::Redirect(candidate) => self.select(candidate),
                 Step::Settle(amount) => {
-                    self.hits[self.cursor].amount = amount;
-                    self.next_hit();
+                    if self.hits[self.cursor].amount == 0 && amount > 0 {
+                        // The new damage can now be redirected by this player.
+                        let applied = self.modifiers(state);
+                        self.applied.extend(applied.into_iter().map(|modifier| modifier.source));
+                        self.hits[self.cursor].amount = amount;
+                    } else {
+                        self.hits[self.cursor].amount = amount;
+                        self.next_hit();
+                    }
                 }
             }
         }

@@ -808,7 +808,7 @@ printings! { Minion;
     },
     /// This costs (2) less to cast for each minion you sacrifice at its summoning location.
     GnarledWendigo {
-        payments => offer(&[Realm], AtDestination, Sacrifice).less(2).limit(3);
+        payments => offer(&[Realm], AtDestination, Sacrifice).less(2).limit(u8::MAX);
     },
     /// Burrowing
     ///
@@ -1359,7 +1359,7 @@ printings! { Minion;
     },
     /// Can't be modified, except by Wards.
     MonksOfKobalsa {
-        layers => Unmodifiable;
+        layers => UnmodifiableExceptWards;
     },
     /// Genesis → Kill a nearby Monster.
     MonsterHunter {
@@ -2139,7 +2139,7 @@ printings! { Minion;
     /// Other nearby minions are silenced.
     SisterStefánia {
         keywords [Ward];
-        minion_rule => SilenceOtherMinions { nearby: true };
+        layers => SilenceOthersByTimestamp;
     },
     /// Spellcaster
     ///

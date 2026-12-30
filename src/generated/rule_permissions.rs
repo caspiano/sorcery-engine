@@ -670,7 +670,6 @@ pub enum MinionRule {
     CastMinionsHere,
     AttackSubsurfaceNearby,
     WrapVerticalShots,
-    SilenceOtherMinions { nearby: bool },
     BlockAlliedEntry,
     PreventNearbyAttacks { minions: bool, locations: bool },
     DamageOnDeparture { amount: i16 },
@@ -689,7 +688,6 @@ impl crate::cards::CardId { pub(crate) fn minion_rule(self)->Option<MinionRule> 
     720 => Some(MinionRule::WrapMovement { horizontal: false, allies_here: false }), // Polar Bears
     721 => Some(MinionRule::WrapMovement { horizontal: false, allies_here: true }), // Polar Explorers
     738 => Some(MinionRule::AttackSubsurfaceNearby), // Putrid Presence
-    883 => Some(MinionRule::SilenceOtherMinions { nearby: true }), // Sister Stefánia
     919 => Some(MinionRule::GainDeadMinionPower), // Squirming Mass
     1019 => Some(MinionRule::BlockAlliedEntry), // Undesirables
     1068 => Some(MinionRule::PreventNearbyAttacks { minions: true, locations: true }), // White Hart
@@ -2318,8 +2316,8 @@ impl crate::cards::CardId {
 38=> &CostRule{required:&[],optional:&[],discard_random_for_mana:true,extra_targets:None}, // Aramos Mercenaries
 172=> &CostRule{required:&[],optional:&[],discard_random_for_mana:false,extra_targets:Some(Extra{mana_each:2,min:0,max:255,domain:ExtraDomain::NearbyChain})}, // Chain Lightning
 243=> &CostRule{required:&[Pay::Life(4),Pay::Offer(Offering {zones:&[Realm, Artifacts], subject:CostSubject::AccordOrMortal, fate:Fate::Sacrifice, reduces:0, max:1})],optional:&[],discard_random_for_mana:false,extra_targets:None}, // Demonic Contract
-399=> &CostRule{required:&[],optional:&[Offering {zones:&[Realm], subject:CostSubject::AtDestination, fate:Fate::Sacrifice, reduces:2, max:3}],discard_random_for_mana:false,extra_targets:None}, // Gnarled Wendigo
-480=> &CostRule{required:&[],optional:&[Offering {zones:&[Realm, Hand, Cemetery], subject:CostSubject::Minion, fate:Fate::Banish, reduces:1, max:10}],discard_random_for_mana:false,extra_targets:None}, // I Am Colossus!
+399=> &CostRule{required:&[],optional:&[Offering {zones:&[Realm], subject:CostSubject::AtDestination, fate:Fate::Sacrifice, reduces:2, max:255}],discard_random_for_mana:false,extra_targets:None}, // Gnarled Wendigo
+480=> &CostRule{required:&[],optional:&[Offering {zones:&[Realm, Hand, Cemetery], subject:CostSubject::Minion, fate:Fate::Banish, reduces:1, max:255}],discard_random_for_mana:false,extra_targets:None}, // I Am Colossus!
 599=> &CostRule{required:&[],optional:&[],discard_random_for_mana:false,extra_targets:Some(Extra{mana_each:0,min:3,max:3,domain:ExtraDomain::OrderedSites})}, // Meteor Shower
 1040=> &CostRule{required:&[],optional:&[Offering {zones:&[EitherCemetery], subject:CostSubject::KnightSirOrDame, fate:Fate::Banish, reduces:0, max:1}],discard_random_for_mana:false,extra_targets:None}, // Vengeful Heir
 1177=> &CostRule{required:&[],optional:&[Offering {zones:&[Artifacts], subject:CostSubject::CarriedTreasure, fate:Fate::Sacrifice, reduces:2, max:4}],discard_random_for_mana:false,extra_targets:None}, // Krampus Crew
@@ -3519,7 +3517,6 @@ impl crate::cards::CardId {
     pub(crate) fn replaceable_as_rubble(self) -> bool { matches!(self.0, 790) }
     pub(crate) fn eligible_for_skeleton_sacrifice(self) -> bool { matches!(self.0, 887) }
     pub(crate) fn eligible_for_damion_protection(self) -> bool { matches!(self.0, 386) }
-    pub(crate) fn uses_artifact_cast_for_automaton(self) -> bool { matches!(self.0, 480) }
     pub(crate) fn erupts_at_turn_start(self) -> bool { matches!(self.0, 1137) }
     pub(crate) fn grants_evil_occupancy_life_loss(self) -> bool { matches!(self.0, 239) }
     pub(crate) fn submerges_minions_at_turn_end(self) -> bool { matches!(self.0, 984) }

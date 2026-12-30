@@ -180,7 +180,7 @@ fn choices(state: &GameState, ctx: &EffectCtx, step: Step) -> SmallVec<[Action; 
         Step::SilenceSite => {
             let area = adjacent_area(ctx.sq, state.edges_connected());
             for site in state.sites.iter().flatten() {
-                if !site.is_rubble && area & bit(site.sq) != 0 {
+                if area & bit(site.sq) != 0 {
                     out.push(Action::ChooseSquare { sq: Some(site.sq) });
                 }
             }
@@ -421,8 +421,12 @@ fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 && let Some(site) = state.sites[usize::from(sq)]
                 && !crate::catalog::targeted_magic::site_ward_blocks(state, ctx.controller, sq)
             {
+                let reactions = crate::sites::rules::silence_reactions(state, ctx.controller, bit(sq));
                 state.minion_entry.sinterfee.push(SiteBinding { source, site: site.into() });
                 state.refresh_ongoing_effects();
+                crate::sites::rules::resolve_vindictive::<TRACE>(
+                    state, ctx.controller, &reactions, 1, HookKind::SiteModified, trace,
+                );
             }
         }
         Step::ReturnEvilMinion => {
@@ -541,7 +545,7 @@ pub(crate) fn silenced_site_mask(state: &GameState) -> u32 {
     for binding in &state.minion_entry.sinterfee {
         if state.unit_index(binding.source).is_some_and(|index| {
             state.units[index].card.minion_entry_rule() == Some(MinionEntryRule::GenesisSilenceAdjacentSite)
-        }) && let Some(site) = binding.site.find(state).filter(|s| !s.is_rubble) {
+        }) && let Some(site) = binding.site.find(state) {
             mask |= bit(site.sq);
         }
     }

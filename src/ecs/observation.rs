@@ -581,7 +581,7 @@ fn policy_for_seat(
             // Every additional activation must declare its audience. The
             // resource seat owns the hand, cemetery and collection operands.
             Action::ActivateAbility { ability, .. } => match ability {
-                Activation::RevealAtlas | Activation::PlayAtlas { .. } => {
+                Activation::RevealAtlas | Activation::PlayAtlas { .. } | Activation::PlayAtlasInRift { .. } => {
                     (main || opening) && seat.revealed_atlas_top().is_some()
                 }
                 Activation::TransformFromHand { .. }
@@ -611,6 +611,7 @@ fn policy_for_seat(
                 | Activation::SwapSites { .. }
                 | Activation::Printed { .. }
                 | Activation::Search
+                | Activation::PlayOrDrawSite
                 | Activation::Push { .. }
                 | Activation::ApplyPenalty { .. }
                 | Activation::FreeCaptive { .. }

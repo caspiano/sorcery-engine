@@ -219,6 +219,50 @@ fn explore(state: &GameState, unit: &Unit, terrain: TerrainMasks, mut visit: imp
     }
 }
 
+/// The shortest route to every location in reach, counting only the steps that cost movement.
+/// Routes that never return to a location follow, shortest first and at most `extra` of them.
+pub(crate) fn offer_free_routes(
+    state: &GameState,
+    unit: &Unit,
+    terrain: TerrainMasks,
+    range: u8,
+    extra: usize,
+    offer: &mut impl FnMut(MovePath, Loc),
+) {
+    let start = at(unit);
+    let mut edges: [Option<smallvec::SmallVec<[(Loc, u8); 8]>>; NUM_SQUARES * 4] = [const { None }; NUM_SQUARES * 4];
+    let mut best = [u8::MAX; NUM_SQUARES * 4];
+    best[location_key(start)] = 0;
+    let mut queue = std::collections::VecDeque::from([(start, MovePath::default(), 0u8, true)]);
+    let mut spare = extra;
+    while let Some((from, path, spent, shortest)) = queue.pop_front() {
+        let steps = edges[location_key(from)].get_or_insert_with(|| {
+            let placed = position(unit, from);
+            steps_from(state, &placed, terrain)
+                .map(|step| (step, u8::from(!crate::catalog::artifacts_avatars::step_is_free(state, &placed, from, step))))
+                .collect()
+        });
+        for &(step, cost) in steps.iter() {
+            let spent = spent + cost;
+            if spent > range || step == start || path.steps().any(|been| been == step) {
+                continue;
+            }
+            let better = shortest && spent < best[location_key(step)];
+            if !better && spare == 0 {
+                continue;
+            }
+            let Some(next) = path.append(step) else { continue };
+            if better {
+                best[location_key(step)] = spent;
+            } else {
+                spare -= 1;
+            }
+            offer(next, step);
+            queue.push_back((step, next, spent, better));
+        }
+    }
+}
+
 pub(crate) fn valid_path(state: &GameState, unit: &Unit, path: MovePath) -> bool {
     if path.is_empty() {
         return false;
@@ -304,6 +348,18 @@ pub(crate) struct SiteVisit {
     to: Loc,
     final_step: bool,
     lone: Option<u16>,
+    acting: Acting,
+}
+
+/// Which cards act on a visit. The players' triggers can come at different points of the storyline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+pub(crate) enum Acting {
+    Everyone,
+    /// The site itself.
+    Site,
+    /// The other cards that watch for an entry, such as Giant Shark and the auras on the site.
+    Watchers,
 }
 
 impl SiteVisit {
@@ -314,7 +370,12 @@ impl SiteVisit {
             to,
             final_step: false,
             lone: lone.then_some(id),
+            acting: Acting::Everyone,
         }
+    }
+
+    pub(crate) fn only(self, acting: Acting) -> Self {
+        Self { acting, ..self }
     }
 }
 
@@ -327,11 +388,13 @@ pub(crate) fn fire_printed_site_movement<const TRACE: bool, R: ScriptRegistry>(
         to,
         final_step,
         lone,
+        acting,
     }: SiteVisit,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> PrintedSiteMovement {
-    if site.sq == to.sq && from.is_none_or(|f| f.sq != to.sq) {
+    let (site_acts, watchers_act) = (acting != Acting::Watchers, acting != Acting::Site);
+    if watchers_act && site.sq == to.sq && from.is_none_or(|f| f.sq != to.sq) {
         pursuit::enter(state, id, to);
     }
     if state.phase == Phase::Over
@@ -342,13 +405,13 @@ pub(crate) fn fire_printed_site_movement<const TRACE: bool, R: ScriptRegistry>(
     // Leaving a site is not entering it.
     let departing = from.is_some_and(|from| from.sq == site.sq) && to.sq != site.sq;
     let modifiers_changed = !departing
-        && crate::catalog::site_modifiers::on_minion_entered_site(state, id, site.sq, from.is_none());
-    let sites_changed = !departing
+        && crate::catalog::site_modifiers::on_minion_entered_site(state, id, site.sq, from.is_none(), acting);
+    let sites_changed = !departing && site_acts
         && crate::catalog::site_triggers::on_minion_entered_site(state, id, site.sq, from.is_none(), lone);
-    let identity_changed = !departing && crate::catalog::identity_control::on_minion_entered_site(state, id, site, from);
-    let flights_changed = !departing && crate::catalog::minion_flights::on_minion_entered_site(state, id, from, to);
+    let identity_changed = !departing && watchers_act && crate::catalog::identity_control::on_minion_entered_site(state, id, site, from);
+    let flights_changed = !departing && watchers_act && crate::catalog::minion_flights::on_minion_entered_site(state, id, from, to);
     let changed = modifiers_changed || sites_changed || identity_changed || flights_changed;
-    if state.phase == Phase::Over || state.unit_index(id).is_none() || state.site_is_silenced(site.sq) {
+    if state.phase == Phase::Over || !site_acts || state.unit_index(id).is_none() || state.site_is_silenced(site.sq) {
         return if changed { PrintedSiteMovement::Immediate } else { PrintedSiteMovement::None };
     }
     if let Some(hook) = registry.site_movement(site.card) {
@@ -627,7 +690,10 @@ impl Walk {
             });
             state.relocate_unit(slot, step.sq, step.region, !self.forced);
             if crate::catalog::forced_travel::burning(state, id) {
-                self.trail.push(from);
+                // A Megamoeba still occupies the location it steps from, so it hasn't departed.
+                let moved = state.units[slot];
+                self.trail.extend(crate::ecs::geometry::locations(state, &unit)
+                    .filter(|&left| !crate::ecs::geometry::occupies(state, &moved, left)));
             }
             if let Some(avatar) = riding_avatar
                 && let Some(to) = state.unit_index(avatar.id).map(|index| at(&state.units[index]))
@@ -935,7 +1001,10 @@ impl CrossingWalls {
         if self.walls.is_empty() {
             return CrossingDamage::default();
         }
-        let movers = state.realm.with_riders(1 << mover, (1 << state.units.len()) - 1);
+        let mut movers = state.realm.with_riders(1 << mover, (1 << state.units.len()) - 1);
+        for slot in crate::catalog::cage::prisoners_of_minion(state, state.units[mover].id) {
+            movers |= 1 << slot;
+        }
         let mut crossings = CrossingDamage::default();
         for &(wall, damage) in &self.walls {
             let mut hits = StackVec::<(u16, i16), 40>::new();
@@ -1167,6 +1236,7 @@ impl RelocationHooks {
         if at(&entrant) != to {
             return hooks;
         }
+        crate::catalog::site_modifiers::note_first_entrants(state, [(entrant.id, entered)]);
         crate::catalog::site_modifiers::retain_gate_voidwalk(state, &before, to);
         if geometry::banish_void_entry(state, entrant.id, entered) {
             return hooks;
@@ -1218,6 +1288,7 @@ impl RelocationHooks {
                         to,
                         final_step,
                         lone,
+                        acting: Acting::Everyone,
                     },
                     registry,
                     trace,

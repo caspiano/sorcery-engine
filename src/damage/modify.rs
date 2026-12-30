@@ -67,7 +67,8 @@ fn artifact_player(state: &GameState, artifact: &Artifact) -> PlayerId {
 /// The modifiers `player` applies to this hit at its current recipient.
 pub(crate) fn collect(state: &GameState, hit: &Hit, origin: Origin, player: PlayerId) -> Modifiers {
     let mut found = Modifiers::new();
-    if hit.amount <= 0 {
+    // A strike for zero is still a strike (Smoldering Hollow and Panpipes FAQs).
+    if hit.amount < 0 || (hit.amount == 0 && !origin.strike) {
         return found;
     }
     let unit = |id| state.unit_index(id).map(|index| &state.units[index]);
@@ -79,7 +80,9 @@ pub(crate) fn collect(state: &GameState, hit: &Hit, origin: Origin, player: Play
     };
     let artifact = |artifact: &Artifact| DamageModifier::Artifact { artifact_id: artifact.id };
 
-    for increase in site_modifiers::damage_increases(state, recipient) {
+    // The Hollow's FAQ measures the area before any redirection.
+    let struck = unit(hit.struck).unwrap_or(recipient);
+    for increase in site_modifiers::damage_increases(state, struck) {
         let source = DamageModifier::Area { card: increase.card, entered_at: increase.entered_at };
         add(increase.controller, source, Op::Increase(increase.amount));
     }
@@ -102,7 +105,6 @@ pub(crate) fn collect(state: &GameState, hit: &Hit, origin: Origin, player: Play
             }
         }
         // The strike happens where the struck unit is, even if another unit takes the damage.
-        let struck = unit(hit.struck).unwrap_or(recipient);
         for (mask, factor) in equipment_rules::strike_factors(state, struck) {
             add(artifact_player(state, mask), artifact(mask), Op::Multiply(factor));
         }

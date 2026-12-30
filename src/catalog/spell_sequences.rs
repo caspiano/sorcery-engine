@@ -221,13 +221,13 @@ fn minion_target(state: &GameState, caster: &Unit, unit: &Unit) -> bool {
         && !state.unit_protected_from_magic(unit)
 }
 
-/// A unit an ally can target: in the ally's region, visible to it and not protected from magic.
+/// A unit an ally can target: in the ally's region and visible to it.
+/// "An ally targets" isn't the spell targeting, so protection from magic doesn't matter.
 fn ally_target(state: &GameState, ally: &Unit, unit: &Unit) -> bool {
     unit.is_alive()
         && unit.id != ally.id
         && geometry::shares_region(state, at(ally), unit)
         && state.can_see_unit(ally, unit)
-        && !state.unit_protected_from_magic(unit)
 }
 
 fn share_location(state: &GameState, a: &Unit, b: &Unit) -> bool {
@@ -743,6 +743,7 @@ fn related(state: &GameState, controller: PlayerId, ally: &Unit, unit: &Unit, re
         Relation::WeakerMinion => {
             !unit.is_avatar
                 && ally_target(state, ally, unit)
+                && !state.unit_protected_from_magic(unit)
                 && state.unit_power(unit) < state.unit_power(ally)
                 && flight_distance(state, ally, at(ally), &locations(state, unit)).is_some()
         }
@@ -803,7 +804,7 @@ fn choose_hand(state: &GameState, run: &mut Run, filter: HandFilter) -> Flow {
             let mut cards: Vec<CardId> = Vec::new();
             for &card in &state.players[usize::from(controller)].hand {
                 if card.is_knight_sir_or_dame()
-                    && card.def().card_type == crate::cards::CardType::Minion
+                    && card.def().cast_type() == crate::cards::CardType::Minion
                     && !cards.contains(&card)
                     && crate::casting::minion::summon_allowed(state, controller, card, dest, &terrain)
                 {
@@ -1037,9 +1038,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
                 else {
                     return Flow::Done;
                 };
-                if state.live_unit(run.ally).is_none()
-                    || state.live_unit(run.target).is_none_or(|u| state.unit_protected_from_magic(&u))
-                {
+                if state.live_unit(run.ally).is_none() || state.live_unit(run.target).is_none() {
                     return Flow::Done;
                 }
                 use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_at};
@@ -1466,6 +1465,9 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             }
             let here = Loc { sq: run.ctx.sq, region: Region::Underwater };
             let Some(Action::ChooseCard { card: Some(card) }) = run.answer.take() else { return Flow::Done };
+            if card.def().cast_type() == crate::cards::CardType::Minion && run.cards.contains(&card) {
+                return Flow::Enter { card, dest: here };
+            }
             let seat = &mut state.players[usize::from(controller)];
             let Some(slot) = seat.hand.iter().position(|&held| held == card).filter(|_| run.cards.contains(&card))
             else {
@@ -1584,6 +1586,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             let site = crate::state::Site::played(card, player, at.sq);
             crate::sites::play::take_site_from_hand(seat, usize::from(index), &site);
             crate::sites::play::install_site::<TRACE, R>(state, site, false, registry, trace);
+            crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, card);
             Flow::Again
         }
     }

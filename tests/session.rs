@@ -43,7 +43,8 @@ fn sorcerer_projection_covers_opening_and_first_turns() {
     let rules = StaticScriptRegistry::build();
     let mut state = config().deal().unwrap();
     let mut taps = 0;
-    for step in 0..10 {
+    // Each player's first move has to be the first site, so the ability is offered from turn 3.
+    for step in 0..13 {
         let seat = if step < 2 {
             step
         } else {
@@ -379,6 +380,10 @@ fn kairos_replay_regenerates_serials_without_accepting_them_in_deck_lists() {
                     }
                 )
             });
+            if turn == 1 {
+                // A player with a site must establish the Avatar's first site.
+                play(&mut game, 1, |a| matches!(a, Action::AvatarPlaySite { .. }));
+            }
             play(&mut game, 1, |a| *a == Action::EndTurn);
             play(&mut game, 0, |a| {
                 matches!(

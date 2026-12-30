@@ -5,7 +5,7 @@ use crate::cards::Keywords;
 use crate::ecs::geometry;
 use crate::effects::{deal_damage_from_effect, kill_unit_id, EffectCtx};
 use crate::grid::{
-    adjacent_area, bit, nearby_mask, sq_of, xy_of, Loc, Region, TerrainMasks, GRID_W,
+    bit, nearby_mask, sq_of, xy_of, Loc, Region, GRID_W,
 };
 use crate::state::{GameState, PlayerId, Unit};
 
@@ -16,23 +16,6 @@ pub(crate) fn conditional_keywords(_state: &GameState, unit: &Unit, kw: &mut Key
     if unit.card.minion_passive() == Some(crate::sites::rules::MinionPassive::AirborneWhileWarded) && unit.ward {
         kw.0 |= Keywords::AIRBORNE;
     }
-}
-
-pub(crate) fn minion_disables_unit(state: &GameState, target: &Unit) -> bool {
-    if target.is_avatar || state.active_units.contains(&target.id) {
-        return false;
-    }
-    let wrap = state.edges_connected();
-    let target_squares = geometry::occupied_squares(target);
-    state.units.iter().any(|gorgon| {
-        gorgon.id != target.id
-            && gorgon.card.minion_passive()
-                == Some(crate::sites::rules::MinionPassive::DisableAdjacentRestingMinions)
-            && !gorgon.silenced
-            && !gorgon.independently_disabled()
-            && gorgon.region == target.region
-            && (adjacent_area(gorgon.sq, wrap) & target_squares) != 0
-    })
 }
 
 pub(crate) fn cannot_be_destroyed(unit: &Unit) -> bool {
@@ -53,7 +36,7 @@ pub(crate) fn extra_cast_sites(state: &GameState, player: PlayerId) -> u32 {
         if unit.controller == player
             && unit.active_minion_rule() == Some(MinionRule::CastMinionsHere)
             && unit.region != Region::Void
-            && state.sites[usize::from(unit.sq)].is_some_and(|s| !s.is_rubble)
+            && state.sites[usize::from(unit.sq)].is_some()
         {
             mask |= bit(unit.sq);
         }
@@ -103,7 +86,6 @@ pub(crate) fn projectile_wraps_vertical(unit: &Unit) -> bool {
 pub(crate) fn apply_movement_rules(
     state: &GameState,
     unit: &Unit,
-    terrain: TerrainMasks,
     masks: &mut [u32; 4],
 ) {
     // Undesirables: Allies can't enter this site.
@@ -135,24 +117,42 @@ pub(crate) fn apply_movement_rules(
                 *m &= row_mask;
             }
         }
-        Some(crate::sites::rules::MinionPassive::FreeWaterMovement) => {
-            if unit.region != Region::Void && (terrain.water & bit(unit.sq)) != 0 {
-                let dests = terrain.water & !bit(unit.sq);
-                masks[Region::Surface as usize] |= dests;
-                masks[Region::Underwater as usize] |= dests;
-            }
-        }
-        Some(crate::sites::rules::MinionPassive::FreeUnoccupiedLandMovement)
-            if unit.region == Region::Surface && (terrain.land & bit(unit.sq)) != 0 => {
-                let mut occupied = 0u32;
-                for other in &state.units {
-                    if other.id != unit.id && other.region != Region::Void {
-                        occupied |= geometry::occupied_squares(other);
-                    }
-                }
-                masks[Region::Surface as usize] |= terrain.land & !occupied & !bit(unit.sq);
-            }
         _ => {}
+    }
+}
+
+/// Whether the minion's own printed ability makes some of its steps free.
+pub(crate) fn has_free_steps(unit: &Unit) -> bool {
+    use crate::sites::rules::MinionPassive::{FreeSidewaysMovement, FreeUnoccupiedLandMovement, FreeWaterMovement};
+    !unit.silenced
+        && !unit.is_disabled()
+        && matches!(
+            unit.card.minion_passive(),
+            Some(FreeSidewaysMovement | FreeWaterMovement | FreeUnoccupiedLandMovement)
+        )
+}
+
+/// Moves Freely: a step costs nothing when both of its ends meet the printed condition.
+/// The minion still walks 1 step at a time, so it needs a route.
+pub(crate) fn own_step_is_free(state: &GameState, unit: &Unit, from: Loc, to: Loc) -> bool {
+    use crate::sites::rules::MinionPassive;
+    if !has_free_steps(unit) {
+        return false;
+    }
+    match unit.card.minion_passive() {
+        Some(MinionPassive::FreeSidewaysMovement) => from.sq != to.sq && xy_of(from.sq).1 == xy_of(to.sq).1,
+        Some(MinionPassive::FreeWaterMovement) => {
+            let water = state.terrain_masks().water;
+            [from, to].iter().all(|at| at.region != Region::Void && water & bit(at.sq) != 0)
+        }
+        Some(MinionPassive::FreeUnoccupiedLandMovement) => {
+            let land = state.terrain_masks().land;
+            let occupied = state.units.iter()
+                .filter(|other| other.id != unit.id && other.region != Region::Void)
+                .fold(0, |mask, other| mask | geometry::occupied_squares(other));
+            [from, to].iter().all(|at| at.region != Region::Void && land & !occupied & bit(at.sq) != 0)
+        }
+        _ => false,
     }
 }
 
@@ -318,6 +318,6 @@ pub(crate) fn on_attack_excess(state: &mut GameState, id: u16, excess: i16) {
     if !unit.silenced && !unit.is_disabled() && unit.region != Region::Void
         && unit.card.minion_passive() == Some(crate::sites::rules::MinionPassive::AttackExcessDamageToSite)
     {
-        crate::effects::damage_site(state, unit.sq, excess);
+        crate::effects::damage_site(state, unit.sq, excess, &crate::effects::EffectCtx::from_unit(&unit));
     }
 }

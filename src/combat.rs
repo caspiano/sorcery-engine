@@ -715,7 +715,8 @@ fn defense_destinations(
         // Free steps extend the walk beyond the unit's movement allowance.
         let surface = bit(unit.sq) | masks[Region::Surface as usize];
         if masks[destination.region as usize] & bit(destination.sq) != 0
-            || ((crate::catalog::site_triggers::updraft_ridge_in(state, unit, surface)
+            || ((crate::catalog::minion_restrictions::has_free_steps(unit)
+                || crate::catalog::site_triggers::updraft_ridge_in(state, unit, surface)
                 || crate::catalog::artifacts_avatars::undead_in_arcade_row(state, unit))
                 && shortest_path(state, unit, destination).is_some())
         {
@@ -1868,15 +1869,16 @@ fn strike_undefended_site<const TRACE: bool, R: ScriptRegistry>(
 ) {
     if battle.target_stays && let Some(index) = battle.attacker.and_then(|id| state.unit_index(id)) {
         let attacker = &state.units[index];
+        let source = crate::effects::EffectCtx::from_unit(attacker);
         let raw = state.unit_attack(attacker).saturating_add(
             crate::catalog::minion_combat::boudicca_site_attack_bonus(state, attacker),
         );
-        let power = crate::catalog::equipment_rules::cap_strike_amount(state, attacker, raw);
+        let power = crate::catalog::equipment_rules::site_strike_damage(state, attacker, raw);
         let victim = state.sites.get(usize::from(battle.at.sq)).and_then(|site| site.map(|site| site.controller));
         let life = |state: &GameState| victim.and_then(|player| state.avatar_of(player)).map(|avatar| avatar.life);
         let before = life(state);
         let ward = TRACE.then(|| state.sites[battle.at.sq as usize]).flatten().filter(|site| site.ward);
-        damage_site(state, battle.at.sq, power);
+        damage_site(state, battle.at.sq, power, &source);
         if let Some(site) = ward && power > 0
             && state.sites[battle.at.sq as usize].is_some_and(|s| !s.ward)
         {
@@ -2029,8 +2031,8 @@ struct StrikeOutcome {
 struct StrikePass {
     first_strike: bool,
     /// Damage struck to a site that is taking part in the fight.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "is_zero"))]
-    site_damage: i16,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    site_damage: Vec<(crate::effects::EffectCtx, i16)>,
     hits: StackVec<Option<Impact>, { crate::state::UNIT_CAPACITY }>,
     outcomes: StackVec<StrikeOutcome, { 2 * crate::state::UNIT_CAPACITY }>,
     spent_lances: StackVec<u16, { crate::state::UNIT_CAPACITY }>,
@@ -2050,7 +2052,7 @@ impl StrikePass {
     fn new(first_strike: bool) -> Self {
         Self {
             first_strike,
-            site_damage: 0,
+            site_damage: Vec::new(),
             hits: StackVec::new(),
             outcomes: StackVec::new(),
             spent_lances: StackVec::new(),
@@ -2279,7 +2281,10 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
     if attacker_strikes {
         // The site takes its share of the attacker's own power. A Lance adds nothing to it.
         let share = site_share.min(state.unit_attack(&attacker));
-        pass.site_damage = crate::catalog::equipment_rules::cap_strike_amount(state, &attacker, share);
+        if share > 0 {
+            let damage = crate::catalog::equipment_rules::site_strike_damage(state, &attacker, share);
+            pass.site_damage.push((crate::effects::EffectCtx::from_unit(&attacker), damage));
+        }
         struck[usize::from(attacker.controller)] |= !fighters.is_empty();
         let base_lethal = state.unit_keywords(&attacker).has(Keywords::LETHAL);
         let healing_player = crate::combat::strike_modifiers::healing_player(&attacker);
@@ -2341,7 +2346,9 @@ fn advance_pass<const TRACE: bool, R: ScriptRegistry>(
         return;
     }
 
-    crate::effects::damage_site(state, battle.at.sq, std::mem::take(&mut pass.site_damage));
+    for (source, amount) in pass.site_damage.drain(..) {
+        crate::effects::damage_site(state, battle.at.sq, amount, &source);
+    }
     let attacker = battle.attacker;
     let mut death_blows = 0;
     let mut credit = attacker

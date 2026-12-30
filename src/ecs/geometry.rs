@@ -393,6 +393,45 @@ pub(crate) fn cargo_region(state: &GameState, carrier: &Unit, sq: u8) -> Region 
     }
 }
 
+/// Region of an artifact that stays at its square with its carrier while the sites change. Megamoeba can hold it above
+/// or below ground there, so its own level decides.
+pub(crate) fn held_region(state: &GameState, carrier: &Unit, artifact: &crate::state::Artifact) -> Region {
+    if matches!(carrier.footprint, Some(Footprint::Expanding { .. })) {
+        part_region(state, artifact.region, artifact.sq)
+    } else {
+        cargo_region(state, carrier, artifact.sq)
+    }
+}
+
+/// Region of the part of `carrier` at `sq` on the same level as `level`.
+pub(crate) fn part_region(state: &GameState, level: Region, sq: u8) -> Region {
+    portion_region(level, state.sites[usize::from(sq)].is_none(), || state.terrain_masks().water & bit(sq) != 0)
+}
+
+/// The part of an expanding unit that a pseudopod to `to` started from. The anchor goes first when more than 1 part
+/// can reach. A part that can take the step comes before one that's only close, since a wall can be between them.
+pub(crate) fn pseudopod_start(state: &GameState, unit: &Unit, to: Loc) -> Loc {
+    let anchor = Loc { sq: unit.sq, region: unit.region };
+    if !expands(unit) {
+        return anchor;
+    }
+    let above = |region| matches!(region, Region::Surface | Region::Void);
+    let wrap = state.edges_connected();
+    let near = if state.unit_keywords(unit).has(Keywords::AIRBORNE) {
+        crate::grid::nearby_mask(to.sq, wrap)
+    } else {
+        crate::grid::adjacent_area(to.sq, wrap)
+    };
+    let reaches = |at: &Loc| if above(at.region) == above(to.region) { at.sq != to.sq && near & bit(at.sq) != 0 } else { at.sq == to.sq };
+    let terrain = state.terrain_masks();
+    let steps = |at: &Loc| {
+        let part = Unit { footprint: None, ..at_anchor(unit, *at) };
+        state.movement_masks(&part, terrain, 1)[to.region as usize] & bit(to.sq) != 0
+    };
+    let parts = || std::iter::once(anchor).chain(locations(state, unit));
+    parts().filter(reaches).find(steps).or_else(|| parts().find(reaches)).unwrap_or(anchor)
+}
+
 pub(crate) fn translated_square(from: u8, to: u8, item: u8) -> u8 {
     let (x, y) = xy_of(from);
     let (a, b) = xy_of(to);
@@ -604,6 +643,14 @@ pub(crate) fn at_anchor(unit: &Unit, anchor: Loc) -> Unit {
 
 pub(crate) fn expands(unit: &Unit) -> bool {
     matches!(unit.footprint, Some(Footprint::Expanding { .. })) && !unit.silenced && !unit.is_disabled()
+}
+
+/// Whether the unit moves as one of normal size when its site moves: Megamoeba, unless it can't extend and already
+/// occupies several locations.
+pub(crate) fn rides_site(unit: &Unit) -> bool {
+    let Some(Footprint::Expanding { above, below }) = unit.footprint else { return unit.footprint.is_none() };
+    let beyond = if matches!(unit.region, Region::Surface | Region::Void) { below } else { above };
+    expands(unit) || ((above | below) & !bit(unit.sq) == 0 && beyond & bit(unit.sq) == 0)
 }
 
 pub(crate) fn retain_location(unit: &mut Unit, dest: Loc) {
@@ -843,7 +890,7 @@ pub(crate) fn settle_void_occupants(state: &mut GameState) {
 
 pub(crate) fn can_summon_at(state: &GameState, card: CardId, at: Loc) -> bool {
     let Some(footprint) = Footprint::for_entry(card) else {
-        return crate::catalog::artifacts_avatars::artifact_summon_bans(state, card, at.region) & bit(at.sq) == 0;
+        return crate::catalog::artifacts_avatars::artifact_summon_bans(state, None, card, at.region) & bit(at.sq) == 0;
     };
     let terrain = state.terrain_masks();
     if !fits(at.sq, Some(footprint), terrain.wrap) {
@@ -866,7 +913,7 @@ pub(crate) fn can_summon_at(state: &GameState, card: CardId, at: Loc) -> bool {
         allowed &= !entry_bans;
     }
     occupied & (allowed & !summon_bans) == occupied
-        && crate::catalog::artifacts_avatars::artifact_summon_bans(state, card, at.region) & occupied == 0
+        && crate::catalog::artifacts_avatars::artifact_summon_bans(state, None, card, at.region) & occupied == 0
 }
 
 pub(crate) fn summon_anchors(

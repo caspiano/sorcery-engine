@@ -78,15 +78,14 @@ pub(crate) fn apply_rule(state: &mut GameState, ctx: &EffectCtx, rule: UnitGenes
                     .filter(|u| {
                         !u.is_avatar
                             && u.controller == player
-                            && state.unit_keywords(u).has(Keywords::EVIL)
+                            && state.treats_as_evil(u, ctx.controller)
                     })
                     .count();
                 let in_cemetery = if include_cemetery {
                     state.controlled_cemetery(player)
                         .iter()
                         .filter(|c| {
-                            c.def().card_type == CardType::Minion
-                                && c.def().keywords.has(Keywords::EVIL)
+                            c.def().cast_type() == CardType::Minion && state.evil_in_hand(player, **c)
                         })
                         .count()
                 } else {
@@ -112,7 +111,8 @@ pub(crate) fn apply_rule(state: &mut GameState, ctx: &EffectCtx, rule: UnitGenes
                 .units
                 .iter()
                 .filter(|u| {
-                    u.controller != ctx.controller && u.sq == ctx.sq && u.region == ctx.region
+                    u.controller != ctx.controller
+                        && crate::ecs::geometry::occupies(state, u, Loc { sq: ctx.sq, region: ctx.region })
                 })
                 .map(|u| u.id)
                 .collect();
@@ -162,9 +162,7 @@ pub(crate) fn apply_rule(state: &mut GameState, ctx: &EffectCtx, rule: UnitGenes
             }
         }
         UnitGenesis::WardHereSite => {
-            if let Some(Some(site)) = state.sites.get_mut(usize::from(ctx.sq))
-                && !site.is_rubble
-            {
+            if let Some(Some(site)) = state.sites.get_mut(usize::from(ctx.sq)) {
                 site.ward = true;
             }
         }
@@ -214,8 +212,7 @@ pub(crate) fn apply_rule(state: &mut GameState, ctx: &EffectCtx, rule: UnitGenes
                 .iter()
                 .filter(|u| {
                     !u.is_avatar
-                        && u.sq == here.sq
-                        && u.region == here.region
+                        && crate::ecs::geometry::occupies(state, u, here)
                         && match filter {
                             UnitFilter::Evil => state.treats_as_evil(u, ctx.controller),
                             UnitFilter::Airborne => state.unit_keywords(u).has(Keywords::AIRBORNE),
@@ -330,7 +327,7 @@ mod tests {
         let evil = (0..crate::generated_cards::CARD_COUNT as u16)
             .map(CardId)
             .find(|c| {
-                c.def().card_type == CardType::Minion && c.def().keywords.has(Keywords::EVIL)
+                c.def().cast_type() == CardType::Minion && c.def().keywords.has(Keywords::EVIL)
             })
             .unwrap();
         state.players[0].cemetery.push(evil);

@@ -302,10 +302,11 @@ pub(crate) fn caster_at_artifact(
 
 fn can_copy_cemetery_minion(state: &GameState, player: PlayerId) -> bool {
     state.cemetery_copy_used_turn[usize::from(player)] != Some(state.turn)
-        && state.avatar_of(player).is_some_and(|avatar| {
-            !avatar.is_disabled()
-                && !avatar.silenced
-                && crate::abilities_layer::has_rule(state, avatar, |card| card.recasts_banished_dead_minion())
+        && state.units.iter().any(|unit| {
+            unit.controller == player
+                && !unit.is_disabled()
+                && !unit.silenced
+                && crate::abilities_layer::has_rule(state, unit, |card| card.recasts_banished_dead_minion())
         })
 }
 
@@ -320,7 +321,7 @@ fn top_cast_artifacts(state: &GameState, player: PlayerId) -> impl Iterator<Item
 }
 
 pub(crate) fn revealed_spellbook_top(state:&GameState,player:PlayerId)->Option<CardId>{
-    permission::public_sources(state,None).next()?;
+    permission::public_sources(state,player,None).next()?;
     state.players[player as usize].spellbook.last().copied()
 }
 
@@ -337,9 +338,9 @@ pub(crate) fn artifact_top_look(state: &GameState, player: PlayerId) -> Option<C
     state.players[usize::from(player)].spellbook.last().copied()
 }
 
-fn source_allows_target(state: &GameState, source: CastSource, target: CastTarget) -> bool {
+fn source_allows_target(state: &GameState, player: PlayerId, source: CastSource, target: CastTarget) -> bool {
     match source {
-        CastSource::SpellbookTop(TopCast::Card(card)) => permission::top_minion_here(state,card,target),
+        CastSource::SpellbookTop(TopCast::Card(card)) => permission::top_minion_here(state,player,card,target),
         CastSource::SpellbookTop(TopCast::AtArtifact { artifact_id: id }) => artifact_location(state, id).is_some_and(|at| matches!(target, CastTarget::Minion { dest, .. } if dest == at)),
         _ => true,
     }
@@ -467,7 +468,7 @@ pub(crate) fn offer_alternatives<R: ScriptRegistry>(
     }
     let casters = minion_cast::hand_casters(state, player);
     if state.phase==crate::state::Phase::Main && let Some(card)=revealed_spellbook_top(state,player)
-        && permission::public_sources(state,Some(card)).next().is_some() {
+        && permission::public_sources(state,player,Some(card)).next().is_some() {
         for caster in casters.iter().map(|u|u.id).chain(state.artifacts.iter().filter(|a|artifact_caster(state,player,a.id,card).is_some()).map(|a|a.id)) {
             offer_permanent(state,player,card,CastSource::SpellbookTop(TopCast::Card(card)),caster,out);
         }
@@ -491,7 +492,7 @@ pub(crate) fn offer_alternatives<R: ScriptRegistry>(
             continue;
         }
         for (index, &card) in p.cemetery.iter().enumerate() {
-            if card.def().card_type != CardType::Minion || p.cemetery[..index].contains(&card) {
+            if card.def().cast_type() != CardType::Minion || p.cemetery[..index].contains(&card) {
                 continue;
             }
             for caster in &casters {
@@ -600,11 +601,11 @@ fn alternate_minion_cost(
 ) -> Option<(usize, u16)> {
     let index = state.unit_index(caster_id)?;
     let caster = &state.units[index];
-    if card.def().card_type != CardType::Minion
+    if card.def().cast_type() != CardType::Minion
         || caster.marked_for_death
         || !state.can_cast_spells(player, caster)
         || !state.permits_cast(caster, card)
-        || !state.bears_active(caster, crate::cards::CardId::alternate_minion_cost)
+        || !state.borne_artifacts(caster).any(|artifact| artifact.card.alternate_minion_cost())
         || !cast_origins(state, caster, card).any(|at| at == origin)
     {
         return None;
@@ -623,7 +624,7 @@ fn offer_alternate_from(
     origin: Option<Loc>,
     out: &mut Vec<Action>,
 ) {
-    if state.remaining_unit_slots() == 0 || card.def().card_type != CardType::Minion {
+    if state.remaining_unit_slots() == 0 || card.def().cast_type() != CardType::Minion {
         return;
     }
     let terms = Terms::for_cast(state, player, source);
@@ -649,7 +650,7 @@ fn offer_alternate_from(
             true,
             Some(price),
             |target| {
-                if source_allows_target(state, source, target) {
+                if source_allows_target(state, player, source, target) {
                     out.push(Action::cast(source, caster_id, origin, target));
                 }
             },
@@ -705,7 +706,7 @@ fn offer_permanent_from(
         offer: Some(source),
     };
     let mut push = |target| {
-        if !source_allows_target(state, source, target) {
+        if !source_allows_target(state, player, source, target) {
             return;
         }
         out.push(
@@ -928,6 +929,9 @@ pub(crate) fn offer_magic_copy<R: ScriptRegistry>(
     registry: &R,
     out: &mut Vec<Action>,
 ) {
+    if !crate::casting::costs::declarable(state, player, card, None, Some(caster)) {
+        return;
+    }
     let spell = PrivateSpell { caster, owner: player, card };
     magic_declarations(state, player, spell, MagicPayment::PaidCopy, registry, |origin, target| {
         out.push(Action::CastCopiedMagic { index, caster_id: caster, origin, target });
@@ -1116,7 +1120,7 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
             .ok_or("alternate minion cost unavailable")?;
         (Some(caster), cost)
     } else {
-        let error = if def.card_type == CardType::Minion { "illegal minion caster" } else { "illegal spellcaster" };
+        let error = if def.cast_type() == CardType::Minion { "illegal minion caster" } else { "illegal spellcaster" };
         let (caster, cost) =
             caster_cost(state, player, card, declaration.caster_id, declaration.origin, Some(declaration.source)).ok_or(error)?;
         (caster, cost)
@@ -1615,6 +1619,8 @@ pub(crate) fn aura_entry_reactions(
     if let Some(rule) = card.water_aura_rule() {
         let changed = crate::sites::rules::water_aura_sites_for_rule(state, mask, rule, entered_at);
         crate::sites::rules::vindictive_reactions(state, player, changed)
+    } else if matches!(card.area_silence(), Some(crate::generated_rule_permissions::AreaSilence::Affected { sites: true, .. })) {
+        crate::sites::rules::silence_reactions(state, player, mask)
     } else {
         StackVec::new()
     }
@@ -1644,13 +1650,7 @@ pub(crate) fn finish_aura<const TRACE: bool, R: ScriptRegistry>(
         return;
     }
     if card.terrain_rule() == Some(crate::generated_rule_permissions::TerrainRule::PlayAtlasTopAndDoubleIncome) {
-        if let Some(&top) = state.players[usize::from(player)].atlas.last()
-            && crate::sites::play::preserves_void(state, top, anchor_sq)
-            && let Some((site_card, _)) = state.players[usize::from(player)].take_atlas_top()
-        {
-            let site = crate::state::Site::played(site_card, player, anchor_sq);
-            crate::sites::play::install_site::<TRACE, R>(state, site, true, registry, trace);
-        }
+        crate::catalog::terraform::sow::<TRACE, R>(state, player, anchor_sq, registry, trace);
         return;
     }
     if card.water_aura_rule() == Some(crate::sites::rules::WaterAuraRule::AtlanteanFate) {

@@ -181,7 +181,7 @@ impl MobbedCourt {
         }
         #[cfg(feature = "ecs-replay")]
         crate::ecs::snapshot::cast_route(site.card, "Native", "MobbedCourt::resolve");
-        crate::effects::lose_avatar_life(state, player, i16::from(self.loss));
+        crate::effects::lose_life_to_site(state, player, i16::from(self.loss));
     }
 }
 
@@ -454,9 +454,11 @@ impl Sources {
                     .then_some(OpposingReaction::Entity(unit.id))
             });
         }
+        let granted = state.artifacts_modify(unit);
         let rings: SmallVec<_> = state
             .artifacts
             .iter()
+            .filter(|_| granted)
             .filter(|artifact| {
                 artifact.carried_by == Some(caster)
                     && matches!(artifact.card.cast_reaction(),Some(BearerMayDamageNearby {..}))
@@ -787,7 +789,7 @@ fn resolve_thumb_screws<const TRACE: bool>(
     }
     #[cfg(feature = "ecs-replay")]
     crate::ecs::snapshot::cast_route(card, "Native", "resolve_thumb_screws");
-    crate::effects::lose_avatar_life(state, victim, amount);
+    crate::effects::lose_life_to_artifact(state, victim, amount);
 }
 
 fn fenvale_sites<'a>(
@@ -822,16 +824,17 @@ fn ring_targets<'a>(state: &'a GameState, sources: &Sources) -> impl Iterator<It
 fn resolve_ring<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: crate::effects::EffectCtx,
+    ring: CardId,
     index: usize,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
     let player = ctx.controller;
     let target = state.units[index].id;
-    let Some(BearerMayDamageNearby {damage,heal})=ctx.source_card.cast_reaction() else {return};
+    let Some(BearerMayDamageNearby {damage,heal})=ring.cast_reaction() else {return};
     if TRACE {
         trace.push(TraceHit {
-            card: ctx.source_card,
+            card: ring,
             controller: player,
             hook_kind: crate::effects::HookKind::SpellCast,
         });
@@ -1194,14 +1197,14 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
                                 let Some(caster) = cast.sources.caster(state) else { continue };
                                 let Some(index) = state.unit_index(target) else { continue };
                                 if !ring_target(state, caster, &state.units[index]) { continue; }
+                                // "Whenever this unit casts a spell, they may deal 1 damage": the unit deals it.
                                 let ctx = crate::effects::EffectCtx {
-                                    source_card,
-                                    source_unit: Some(caster.id), controller: cast.player,
-                                    sq: caster.sq, region: caster.region,
-                                    target_unit: Some(target), target_sq: None,
+                                    controller: cast.player,
+                                    target_unit: Some(target),
+                                    ..crate::effects::EffectCtx::from_unit(caster)
                                 };
                                 during_effect(state, pending, |state| {
-                                    resolve_ring::<TRACE, R>(state, ctx, index, registry, trace)
+                                    resolve_ring::<TRACE, R>(state, ctx, source_card, index, registry, trace)
                                 });
                                 continue 'resume;
                             }

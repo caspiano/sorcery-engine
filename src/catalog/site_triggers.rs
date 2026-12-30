@@ -66,6 +66,9 @@ pub(crate) enum SitePrompt {
         chooser: PlayerId,
         site_controller: PlayerId,
         amount: i16,
+        /// The damage keeps its source and its Lethal when it's redirected.
+        source: EffectCtx,
+        lethal: bool,
     },
     /// Bonfire: controller may destroy all Weapons and Armor nearby `sq`.
     BonfireDestroy {
@@ -181,7 +184,8 @@ fn tap_ward_candidates(
 impl AccessPayload for SitePrompt {
     fn source(self, _state: &GameState) -> Option<CardId> {
         match self {
-            Self::Cemetery { source_card, .. }
+            Self::CityOfSoulsRedirect { card: source_card, .. }
+            | Self::Cemetery { source_card, .. }
             | Self::BanishDeadMinion { source_card, .. }
             | Self::TrollBridge { source_card, .. }
             | Self::ForgottenTomb { source_card, .. } => Some(source_card),
@@ -222,9 +226,7 @@ impl AccessPayload for SitePrompt {
             Self::Cemetery { selection, cost, .. } => selection.actions(state, player, cost, offer),
             Self::CityOfSoulsRedirect { .. } => {
                 for u in &state.units {
-                    if u.region != Region::Void {
-                        offer(Action::ChooseEntity { entity_id: Some(u.id) });
-                    }
+                    offer(Action::ChooseEntity { entity_id: Some(u.id) });
                 }
                 offer(Action::ChooseEntity { entity_id: None });
             }
@@ -245,7 +247,7 @@ impl AccessPayload for SitePrompt {
                 // Equivalent decks must issue the same list even if nonmatches
                 // or other eligible identities appear in different positions.
                 let mut matches: SmallVec<[u16; 8]> = deck[start..].iter()
-                    .filter(|card| card.def().card_type == CardType::Minion)
+                    .filter(|card| card.def().cast_type() == CardType::Minion)
                     .map(|card| card.0)
                     .collect();
                 matches.sort_unstable();
@@ -266,7 +268,7 @@ impl AccessPayload for SitePrompt {
             Self::Mudflow { sq, .. } => {
                 let near = nearby_mask(sq, state.edges_connected());
                 for site in state.sites.iter().flatten() {
-                    if !site.is_rubble && near & bit(site.sq) != 0 {
+                    if near & bit(site.sq) != 0 {
                         offer(Action::ChooseSquare { sq: Some(site.sq) });
                     }
                 }
@@ -964,7 +966,7 @@ pub(crate) fn start_ferryman_banish(state: &mut GameState, player: PlayerId, slo
 
 fn dead_indices(state: &GameState, owner: PlayerId) -> impl Iterator<Item = usize> + '_ {
     state.players[usize::from(owner)].cemetery.iter().enumerate()
-        .filter(|(_, card)| card.def().card_type == CardType::Minion)
+        .filter(|(_, card)| card.def().cast_type() == CardType::Minion)
         .map(|(index, _)| index)
 }
 
@@ -1058,16 +1060,17 @@ fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
         }
         (
             SitePrompt::CityOfSoulsRedirect {
-                card,
                 site_controller,
                 amount,
+                source,
+                lethal,
                 ..
             },
-            Action::ChooseEntity { entity_id: source },
+            Action::ChooseEntity { entity_id },
         ) => {
-            if let Some(unit_id) = source {
-                deal_damage_from(state, card, [(unit_id, amount)]);
-            } else {
+            if let Some(unit_id) = entity_id {
+                crate::effects::deal_redirected_site_damage(state, &source, lethal, unit_id, amount);
+            } else if !source.avatar_is_protected(state, site_controller) {
                 crate::effects::lose_avatar_life(state, site_controller, amount);
             }
         }
@@ -1486,22 +1489,21 @@ pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
     }
 }
 
-pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8, amount: i16) -> bool {
+pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8, amount: i16, source: &EffectCtx) -> bool {
     let Some(site) = state.sites[usize::from(sq)].filter(|s| site_active(state, s)) else {
         return false;
     };
     if !matches!(
         site.card.site_modifier(),
         Some(crate::sites::rules::SiteModifier::ThresholdBonusMana {
+            element,
             drawback: crate::sites::rules::SiteDrawback::RedirectDamageToUnit,
             ..
-        })
+        }) if state.thresholds_of(site.controller).requires(element)
     ) {
         return false;
     }
-    if !state.units.iter().any(|u| u.region != Region::Void) {
-        return false;
-    }
+    let lethal = source.damage_unit_source(state).is_some_and(|unit| unit.is_lethal(state));
     open_prompt(
         state,
         SitePrompt::CityOfSoulsRedirect {
@@ -1509,6 +1511,8 @@ pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8, amount: i16) -> boo
             chooser: 1 - site.controller,
             site_controller: site.controller,
             amount,
+            source: *source,
+            lethal,
         },
     );
     true
@@ -1597,6 +1601,24 @@ pub(crate) fn on_minion_entered_site(
         }
         _ => return false,
     };
+    ask_on_entry(state, prompt)
+}
+
+/// Shrike Orchard and Sold-out Cemetery still act when their entrant died before they could.
+pub(crate) fn act_without_entrant(state: &mut GameState, site: Site, entrant: u16) {
+    use crate::sites::rules::SiteTrigger;
+    let (player, sq) = (site.controller, site.sq);
+    let prompt = match site.card.site_trigger() {
+        Some(SiteTrigger::OnSummonKillNearbyEnemyBeast { .. }) => SitePrompt::ShrikeOrchard { player, sq },
+        Some(SiteTrigger::OnUndeadEntryPushAnotherOneStep) => SitePrompt::SoldOutPush { player, sq, entrant },
+        _ => return,
+    };
+    if site_active(state, &site) {
+        ask_on_entry(state, prompt);
+    }
+}
+
+fn ask_on_entry(state: &mut GameState, prompt: SitePrompt) -> bool {
     let Some(choice) = AccessPrompt::new_if(state, prompt, |actions| !actions.is_empty()) else {
         return false;
     };
@@ -1656,9 +1678,7 @@ pub(crate) fn on_minion_drowned(state: &mut GameState, drowned_controller: Playe
             .then_some((site.controller, token))
     }).collect();
     for (controller, token) in summons {
-        if let Some(id) = summon_token(state, token, controller, sq, Region::Surface) {
-            crate::movement::pursuit::enter(state, id, Loc { sq, region: Region::Surface });
-        }
+        summon_token(state, token, controller, sq, Region::Surface);
     }
 }
 

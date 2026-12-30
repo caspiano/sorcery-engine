@@ -104,6 +104,8 @@ fn overflow_sites(
     choices: &mut Vec<Action>,
 ) {
     let squares = state.legal_site_mask(player);
+    // The spell plays the site, so a tapped Avatar or a Pathfinder doesn't limit where it goes.
+    let avatar = crate::catalog::genesis_zones::quoting_avatar(state, player);
     let hand = &state.players[usize::from(player)].hand;
     for (hand_idx, card) in hand.iter().enumerate() {
         if card.def().card_type != crate::cards::CardType::Site
@@ -111,13 +113,11 @@ fn overflow_sites(
         {
             continue;
         }
-        let mut open = state.avatar_of(player).map_or_else(
+        let mut open = avatar.as_ref().map_or_else(
             || edge_safe_squares(state, *card, squares),
             |avatar| hand_site_squares(state, player, avatar, *card, squares),
         );
-        let special = state.avatar_of(player)
-            .zip(u8::try_from(hand_idx).ok())
-            .filter(|(avatar, _)| !avatar.card.plays_only_from_atlas());
+        let special = avatar.as_ref().zip(u8::try_from(hand_idx).ok());
         match (card.placement(), special) {
             (Some(SitePlacement::OpenRift), Some((avatar, slot))) => {
                 offer_rift_plays(state, player, avatar, Some(slot), choices);
@@ -194,6 +194,7 @@ impl OverflowChoice {
             finish_site_play::<TRACE, R>(state, registry, trace);
         } else {
             spell.complete(state);
+            crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);
         }
         Ok(())
     }
@@ -436,6 +437,7 @@ pub(crate) fn play_collection_site<const TRACE: bool, R: ScriptRegistry>(
     }
     druid_follow_up(state, &avatar, player);
     replace_site::<TRACE, R>(state, Site::played(card, player, sq), registry, trace);
+    crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, card);
     Ok(())
 }
 
@@ -456,6 +458,34 @@ pub(crate) fn can_draw_site(state: &GameState, player: PlayerId, avatar: &Unit) 
         && avatar.card.avatar_site_action().is_some_and(|a| a.draw_from_atlas)
 }
 
+/// The square of an avatar in the void. Codex, Mandatory Actions: its controller may and must use
+/// its ability to play a site there, ignoring normal site adjacency. An avatar that has yet to
+/// play its first site stands on the surface of a square with no site, which is also a void.
+pub(crate) fn void_under_avatar(state: &GameState, player: PlayerId) -> Option<u8> {
+    state.avatar_of(player)
+        .filter(|avatar| avatar.region == Region::Void
+            || (avatar.region == Region::Surface && state.sites[usize::from(avatar.sq)].is_none()))
+        .map(|avatar| avatar.sq)
+}
+
+/// Where the avatar's own ability can play a site with no placement rule of its own.
+pub(crate) fn avatar_site_mask(state: &GameState, player: PlayerId) -> u32 {
+    let under = void_under_avatar(state, player)
+        .filter(|&sq| !crate::catalog::site_modifiers::salt_the_earth_blocks_site_play(state, sq));
+    state.legal_site_mask(player) | under.map_or(0, bit)
+}
+
+/// Whether the action is the avatar's ability playing a site to this square.
+pub(crate) fn plays_site_at(action: &Action, square: u8) -> bool {
+    match *action {
+        Action::AvatarPlaySite { sq, .. }
+        | Action::AvatarPlayAtlasSite { sq }
+        | Action::PlaySiteCopy { sq, .. }
+        | Action::PullApart { source: PullApartSource::Site { .. }, sq, .. } => sq == square,
+        _ => false,
+    }
+}
+
 pub(crate) fn validate_hand_site(
     state: &GameState,
     player: PlayerId,
@@ -468,7 +498,7 @@ pub(crate) fn validate_hand_site(
     }
     let card = state.players[player as usize].hand.get(usize::from(hand_idx)).copied()
         .filter(|card| card.def().card_type == CardType::Site).ok_or("not a site in hand")?;
-    let ordinary = state.legal_site_mask(player);
+    let ordinary = avatar_site_mask(state, player);
     if usize::from(sq) >= state.sites.len()
         || hand_site_squares(state, player, avatar, card, ordinary) & bit(sq) == 0
         || (is_mirror(card) && mirror_sources(state, player, avatar, false, sq) != 0)
@@ -491,7 +521,7 @@ fn rift_range(state: &GameState, player: PlayerId, avatar: &Unit, from_atlas: bo
     }
     match (from_atlas, avatar.card.plays_only_from_atlas()) {
         (true, true) => pathfinder_range(state, player, avatar),
-        (true, _) | (false, true) => 0,
+        (true, false) => 0,
         (false, _) => first_site_at_home(state, player, avatar).map_or(ALL_SQUARES_MASK, bit),
     }
 }
@@ -505,7 +535,7 @@ pub(crate) fn offer_rift_plays(
 ) {
     let range = rift_range(state, player, avatar, hand_idx.is_none());
     out.extend(
-        legal_shifts(state, range).map(|(sq, direction)| Action::PullApart {
+        legal_shifts(state, range, hand_idx.is_none().then_some(*avatar)).map(|(sq, direction)| Action::PullApart {
             source: PullApartSource::Site { hand_idx, copy_from: None },
             sq,
             direction,
@@ -525,6 +555,7 @@ pub(crate) fn play_in_rift<const TRACE: bool, R: ScriptRegistry>(
     let avatar = *state.avatar_of(player).ok_or("no avatar")?;
     let from_atlas = hand_idx.is_none();
     if sq as usize >= state.sites.len()
+        || (!from_atlas && avatar.card.plays_only_from_atlas())
         || rift_range(state, player, &avatar, from_atlas) & bit(sq) == 0
     {
         return Err("illegal Rift Valley square");
@@ -532,7 +563,8 @@ pub(crate) fn play_in_rift<const TRACE: bool, R: ScriptRegistry>(
     let card = site_to_play(state, player, hand_idx)
         .filter(|card| card.placement() == Some(SitePlacement::OpenRift))
         .ok_or("Rift Valley unavailable")?;
-    let shift = RiftShift::plan(state, sq, direction).ok_or("illegal Rift Valley shift")?;
+    let shift = RiftShift::plan(state, sq, direction).filter(|shift| !from_atlas || shift.opens_beside(state, &avatar, sq))
+        .ok_or("illegal Rift Valley shift")?;
     commit_site_play::<TRACE, R>(
         state,
         &avatar,
@@ -582,7 +614,7 @@ pub(crate) fn mirror_sources(
     let ordinary = if from_atlas {
         0
     } else {
-        state.legal_site_mask(player)
+        avatar_site_mask(state, player)
     };
     filter_squares(nearby_mask(sq, state.edges_connected()) & !bit(sq), |source| {
         state.sites[source].is_some_and(|site| {
@@ -626,13 +658,21 @@ fn mirror_shifts<'a>(
     avatar: &Unit,
     from_atlas: bool,
 ) -> impl Iterator<Item = (u8, RiftDirection, u32)> + 'a {
-    let range = rift_range(state, player, avatar, from_atlas);
+    mirror_shifts_in(state, rift_range(state, player, avatar, from_atlas), from_atlas.then_some(*avatar))
+}
+
+/// Seams within `range` where a Mirror Realm can go as a copy of a nearby Rift Valley.
+pub(crate) fn mirror_shifts_in(
+    state: &GameState,
+    range: u32,
+    mover: Option<Unit>,
+) -> impl Iterator<Item = (u8, RiftDirection, u32)> + '_ {
     let has_rift = state
         .sites
         .iter()
         .flatten()
         .any(|site| site.card.placement() == Some(SitePlacement::OpenRift));
-    legal_shifts(state, if has_rift { range } else { 0 }).filter_map(move |(sq, direction)| {
+    legal_shifts(state, if has_rift { range } else { 0 }, mover).filter_map(move |(sq, direction)| {
         let shift = RiftShift::plan(state, sq, direction)?;
         let sources = mirror_rift_sources(state, sq, &shift);
         (sources != 0).then_some((sq, direction, sources))
@@ -725,7 +765,9 @@ pub(crate) fn play_mirror<const TRACE: bool, R: ScriptRegistry>(
         if rift_range(state, player, &avatar, from_atlas) & bit(sq) == 0 {
             return Err("illegal Mirror Realm seam");
         }
-        Some(RiftShift::plan(state, sq, direction).ok_or("illegal Mirror Realm shift")?)
+        Some(RiftShift::plan(state, sq, direction)
+            .filter(|shift| !from_atlas || shift.opens_beside(state, &avatar, sq))
+            .ok_or("illegal Mirror Realm shift")?)
     } else {
         None
     };
@@ -1053,7 +1095,7 @@ fn can_reveal_unplayable_top(
             .last()
             .is_some_and(|card| card.placement() == Some(SitePlacement::OpenRift))
             || !avatar.card.plays_only_from_atlas()
-            || legal_shifts(state, pathfinder_range(state, player, avatar))
+            || legal_shifts(state, pathfinder_range(state, player, avatar), Some(*avatar))
                 .next()
                 .is_none())
 }
@@ -1148,6 +1190,7 @@ fn place_site<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     install_site::<TRACE, R>(state, site, false, registry, trace);
+    crate::catalog::equipment_rules::level_artifacts_matching_cost(state, site.owner, site.physical_card());
 }
 
 pub(crate) fn replace_site<const TRACE: bool, R: ScriptRegistry>(
@@ -1208,6 +1251,7 @@ pub(crate) fn install_site<const TRACE: bool, R: ScriptRegistry>(
                 .push(existing.physical_card());
         }
     }
+    forget_uses(state, sq);
     state.sites[sq as usize] = Some(site);
     if was_void {
         fill_void(state, sq);
@@ -1277,6 +1321,11 @@ pub(crate) fn offer_rubble(state: &GameState, out: &mut Vec<Action>) {
     }
 }
 
+/// A new site hasn't used anything yet, whatever the last site here did.
+fn forget_uses(state: &mut GameState, sq: u8) {
+    state.site_modifiers.dark_alley_first.retain(|&(at, _)| at != sq);
+}
+
 /// A site now fills the void at `sq`, so what was in the void is atop it.
 fn fill_void(state: &mut GameState, sq: u8) {
     for unit in &mut state.units {
@@ -1292,6 +1341,7 @@ fn fill_void(state: &mut GameState, sq: u8) {
 }
 
 pub(crate) fn create_rubble(state: &mut GameState, player: PlayerId, sq: u8) {
+    forget_uses(state, sq);
     let was_void = state.sites[sq as usize].replace(Site::rubble(player, sq)).is_none();
     if was_void {
         fill_void(state, sq);
@@ -1414,11 +1464,16 @@ pub(crate) fn finish_site_play<const TRACE: bool, R: ScriptRegistry>(
                 let unit = &state.units[index];
                 Loc { sq: unit.sq, region: unit.region }
             });
-            if let Some(id) = crate::effects::summon_token(state, token, player, at.sq, at.region) {
+            if let Some(id) = crate::effects::place_token(state, token, player, at.sq, at.region) {
                 crate::engine::finish_minion_entry::<TRACE, R>(state, id, registry, trace);
             }
         }
-        Some(SiteFollowUp::OverflowAfterDraw(spell)) => spell.offer(state),
+        Some(SiteFollowUp::OverflowAfterDraw(spell)) => {
+            spell.offer(state);
+            if state.overflow_choice.is_none() {
+                crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);
+            }
+        }
         Some(SiteFollowUp::OverflowAfterSite(spell)) => spell.complete(state),
         Some(SiteFollowUp::TriggeredEntry) => {
             crate::catalog::genesis_zones::resume_parked::<TRACE, R>(state, registry, trace);

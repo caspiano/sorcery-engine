@@ -8,7 +8,7 @@ use crate::ecs::lifecycle::{
     ArtifactDestination, ArtifactOrder, NewEntity, SpawnPlan, remove_artifact_at,
 };
 use crate::effects::{
-    EffectCtx, deal_damage_from_effect, gain_avatar_life, kill_unit_id, lose_avatar_life,
+    EffectCtx, deal_damage_from_effect, kill_unit_id, lose_avatar_life,
     summon_token,
 };
 use crate::engine::{Action, Activation, LaunchCost, PowerGain};
@@ -239,7 +239,13 @@ pub(crate) fn modifies_strikes(card: CardId) -> bool {
     matches!(card.equipment_rule(), Some(Rule::NearbyStrikes { .. } | Rule::CapNearbyStrikes { .. }))
 }
 
-pub(crate) fn equipment_requires_attack(state: &GameState, unit: &Unit) -> bool {
+/// Panpipes of Pnom and Golden Harp name no target, so they cover damage to sites too.
+pub(crate) fn site_strike_damage(state: &GameState, source: &Unit, amount: i16) -> i16 {
+    let least = crate::catalog::artifacts_avatars::panpipes_minimum_damage(state, source).unwrap_or(0);
+    cap_strike_amount(state, source, amount.max(least))
+}
+
+pub(crate) fn unit_must_attack_mask_of_mayhem(state: &GameState, unit: &Unit) -> bool {
     if unit.is_avatar {
         return false;
     }
@@ -261,30 +267,13 @@ pub(crate) fn equipment_requires_attack(state: &GameState, unit: &Unit) -> bool 
     })
 }
 
-pub(crate) fn has_mandatory_attack_blocking_end_turn(
-    state: &GameState,
-    actions: &[Action],
-) -> bool {
-    if contributions(state, |rule| match rule {
+pub(crate) fn attacks_are_mandatory_somewhere(state: &GameState) -> bool {
+    contributions(state, |rule| match rule {
         Rule::NearbyStrikes { mandatory, .. } => mandatory.then_some(()),
         _ => None,
     })
     .next()
-    .is_none()
-    {
-        return false;
-    }
-    actions.iter().any(|action| {
-        let attacker_id = match action {
-            Action::AttackUnit { attacker_id, .. }
-            | Action::AttackUnitAt { attacker_id, .. }
-            | Action::AttackSite { attacker_id, .. } => *attacker_id,
-            _ => return false,
-        };
-        state
-            .unit_index(attacker_id)
-            .is_some_and(|i| equipment_requires_attack(state, &state.units[i]))
-    })
+    .is_some()
 }
 
 /// Check if Makeshift Barricade prevents damage to `target` (an ally at its location).
@@ -358,8 +347,13 @@ pub(crate) fn on_unit_summoned(state: &mut GameState, unit_id: u16) {
 }
 
 pub(crate) fn level_artifacts_matching_cost(state: &mut GameState, player: PlayerId, card: CardId) {
-    let Some(cost) = card.def().cost else {
-        return;
+    // Playing a site costs 0 (FAQ).
+    let cost = match card.def() {
+        def if def.card_type == CardType::Site => 0,
+        def => match def.cost {
+            Some(cost) => cost,
+            None => return,
+        },
     };
     for index in 0..state.artifacts.len() {
         let item = &state.artifacts[index];
@@ -718,6 +712,10 @@ pub(crate) fn offer_artifact_abilities(
     if bearer.controller != player || bearer.is_disabled() {
         return;
     }
+    // The bearer has these abilities. The launchers are the artifact's own.
+    if !matches!(rule, Equipment::LaunchDeadMinion | Equipment::LaunchDiscard) && !state.artifacts_modify(&bearer) {
+        return;
+    }
 
     match rule {
         Equipment::Purify | Equipment::PiercingThrow { .. } => {
@@ -772,7 +770,7 @@ pub(crate) fn offer_artifact_abilities(
             }).map(|ally| ally.id);
             if matches!(rule, Equipment::LaunchDeadMinion) {
                 let costs = cemetery_choices(state, player).filter_map(|(owner, index, card)| {
-                    (card.def().card_type == CardType::Minion)
+                    (card.def().cast_type() == CardType::Minion)
                         .then_some((LaunchCost::Banish { owner }, index))
                 });
                 launch_choices(artifact.id, helpers, costs, area, selected, emit);
@@ -818,7 +816,7 @@ pub(crate) fn activate_artifact_ability(
             let amount = power.max(0);
             match gain {
                 PowerGain::Mana => state.gain_mana(player, amount as u8),
-                PowerGain::Life => gain_avatar_life(state, player, amount),
+                PowerGain::Life => crate::effects::gain_life_from_artifact(state, player, amount),
             }
         }
         (Equipment::StoreSacrifice, Activation::StorePower { unit_id }) => {
@@ -833,6 +831,7 @@ pub(crate) fn activate_artifact_ability(
             let bi = state.unit_index(bearer_id).ok_or("missing bearer")?;
             state.units[bi].tapped = true;
             state.units[bi].interact();
+            let bearer = state.units[bi];
             remove_artifact_at(
                 state,
                 slot,
@@ -840,7 +839,6 @@ pub(crate) fn activate_artifact_ability(
                 ArtifactOrder::KeepOrder,
             )
             .map_err(|_| "failed to sacrifice Holy Water")?;
-            let bearer = state.units[bi];
             crate::combat::projectile::queue_purifying_shot(state, player, &bearer, artifact.card, dir);
         }
         (Equipment::PiercingThrow { damage, .. }, Activation::Aim(dir)) => {
@@ -848,45 +846,8 @@ pub(crate) fn activate_artifact_ability(
             let bi = state.unit_index(bearer_id).ok_or("missing bearer")?;
             state.units[bi].tapped = true;
             state.units[bi].interact();
-            let start_sq = state.units[bi].sq;
-            let region = state.units[bi].region;
-            let wrap = state.edges_connected();
-            let mut cur = start_sq;
-            let mut last_sq = start_sq;
-            let mut hits = Vec::new();
-            for _ in 0..5 {
-                let Some(next_sq) = dir.adjacent(cur, wrap) else {
-                    break;
-                };
-                if wrap && next_sq == start_sq {
-                    break;
-                }
-                cur = next_sq;
-                last_sq = cur;
-                for u in &state.units {
-                    if u.id != bearer_id && u.sq == cur && u.region == region {
-                        hits.push((u.id, damage));
-                    }
-                }
-            }
-            // Drop Rhongomyniad at the end of the ray
-            if let Some(aslot) = state.artifacts.iter().position(|a| a.id == artifact.id) {
-                state.artifacts[aslot].carried_by = None;
-                state.artifacts[aslot].sq = last_sq;
-                state.artifacts[aslot].region = region;
-            }
-            if !hits.is_empty() {
-                let ctx = EffectCtx {
-                    source_card: artifact.card,
-                    source_unit: Some(bearer_id),
-                    controller: player,
-                    sq: start_sq,
-                    region,
-                    target_unit: None,
-                    target_sq: None,
-                };
-                deal_damage_from_effect(state, &ctx, hits);
-            }
+            let bearer = state.units[bi];
+            crate::combat::projectile::queue_throw(state, player, &bearer, &artifact, damage, dir);
         }
         (Equipment::TeleportAndKill, Activation::Printed { target_unit: Some(target_id), .. }
             | Activation::UnitAt { unit_id: target_id, .. }) => {

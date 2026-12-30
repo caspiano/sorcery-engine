@@ -775,6 +775,54 @@ fn false_idol_draws_the_tapping_minions_opponent_a_spell() {
 }
 
 #[test]
+fn false_idol_looks_where_the_minion_was_when_it_tapped_to_move() {
+    let mut state = realm(0);
+    put_artifact(&mut state, "False Idol", 0, 7, Region::Surface);
+    let leaving = put(&mut state, "Foot Soldier", 0, 8, Region::Surface);
+    let arriving = put(&mut state, "Foot Soldier", 0, 14, Region::Surface);
+    act(&mut state, 0, Action::EndTurn);
+    draw_if_asked(&mut state);
+    act(&mut state, 1, Action::EndTurn);
+    draw_if_asked(&mut state);
+    let theirs = spells_in_hand(&state, 1);
+    step(&mut state, 0, arriving, 13);
+    assert_eq!(spells_in_hand(&state, 1), theirs, "it tapped 2 columns away, then moved nearby");
+    step(&mut state, 0, leaving, 9);
+    assert_eq!(spells_in_hand(&state, 1), theirs + 1, "it tapped nearby, then left");
+}
+
+#[test]
+fn false_idol_sees_the_tap_of_a_minion_that_dies_attacking() {
+    for defended in [false, true] {
+        let mut state = realm(0);
+        put_artifact(&mut state, "False Idol", 0, 7, Region::Surface);
+        let attacker = put(&mut state, "Foot Soldier", 0, 7, Region::Surface);
+        // It attacks the Giant, or a site the Giant defends.
+        let giant = put(&mut state, "Siege Giant", 1, if defended { 13 } else { 8 }, Region::Surface);
+        act(&mut state, 0, Action::EndTurn);
+        draw_if_asked(&mut state);
+        act(&mut state, 1, Action::EndTurn);
+        draw_if_asked(&mut state);
+        state.sites[8].as_mut().unwrap().controller = 1;
+        let (mine, theirs) = (spells_in_hand(&state, 0), spells_in_hand(&state, 1));
+        let target = if defended { sorcery_engine::engine::AttackTarget::Site } else { sorcery_engine::engine::AttackTarget::Unit(giant) };
+        act(&mut state, 0, Action::MoveUnit { unit_id: attacker, dest: Loc { sq: 8, region: Region::Surface } });
+        act(&mut state, 0, Action::ChooseMoveAttack { attacker_id: attacker, target: Some(target) });
+        let mut extra = 0;
+        while state.has_pending_response() {
+            let options = actions(&state, 1);
+            let defend = options.iter().copied().filter(|a| matches!(a, Action::Defend { units } if (*units != 0) == defended)).next();
+            act(&mut state, 1, defend.expect("only the defence is left to choose"));
+            extra += u8::from(defended);
+        }
+        assert_eq!(extra, u8::from(defended));
+        assert!(state.unit_index(attacker).is_none(), "the Giant kills it");
+        assert_eq!(spells_in_hand(&state, 1), theirs + 1, "the attacker tapped nearby");
+        assert_eq!(spells_in_hand(&state, 0), mine + usize::from(extra), "so did the defender");
+    }
+}
+
+#[test]
 fn false_idol_ignores_minions_that_enter_tapped_and_draws_for_either_side() {
     let mut state = realm(0);
     put_artifact(&mut state, "False Idol", 1, 7, Region::Surface);
@@ -861,6 +909,33 @@ fn undertaker_engine_acts_only_at_the_end_of_its_controllers_turn_and_never_on_w
     act(&mut state, 0, Action::EndTurn);
     assert_eq!(state.active_player, 1, "a water site has no underground, so nothing to offer");
     assert_eq!(unit(&state, swimmer).region, Region::Surface);
+}
+
+#[test]
+fn a_treasure_that_undertaker_engine_surfaces_draws_before_the_next_end_of_turn_choice() {
+    let mut state = realm(0);
+    let engine = put_engine(&mut state, 0, 7);
+    let miner = put(&mut state, "Cave Trolls", 0, 7, Region::Underground);
+    let treasure = put_artifact(&mut state, "Buried Treasure", 0, 7, Region::Underground);
+    state.artifacts.iter_mut().find(|a| a.id == treasure).unwrap().carried_by = Some(miner);
+    put_artifact(&mut state, "Red Rock of Ravannis", 0, 12, Region::Surface);
+    let whip = put_artifact(&mut state, "Bull Whip", 1, 18, Region::Surface);
+    let hand = state.players[0].hand.len();
+    act(&mut state, 0, Action::EndTurn);
+    act(&mut state, 0, Action::OrderEndTrigger { source_id: engine });
+    act(&mut state, 0, pick(Some(engine)));
+    act(&mut state, 0, pick(Some(miner)));
+    for _ in 0..10 {
+        if state.active_player == 1 {
+            break;
+        }
+        let player = if actions(&state, 0).is_empty() { 1 } else { 0 };
+        let choice = *actions(&state, player).first().expect("someone can act");
+        act(&mut state, player, choice);
+    }
+    assert_eq!(state.active_player, 1, "the turn ended");
+    assert_eq!(state.players[0].hand.len(), hand + 2);
+    assert!([13, 17].contains(&state.artifacts.iter().find(|a| a.id == whip).unwrap().sq), "the Rock pulled the Whip");
 }
 
 // --- Dwarven Forge ---

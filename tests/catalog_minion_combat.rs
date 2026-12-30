@@ -193,6 +193,23 @@ fn dwarven_digging_team_grants_burrowing_to_nearby_allies() {
     assert!(!state.unit_keywords(unit(&state, enemy_near)).has(Keywords::BURROWING));
 }
 
+/// Codex, Ordering Ongoing Effects: abilities are added in layer 5, before Pied Piper of Hameln
+/// checks power and takes a minion.
+#[test]
+fn dwarven_digging_team_grants_nothing_to_a_minion_pied_piper_takes() {
+    let mut state = realm();
+    let skeleton = put(&mut state, "Skeleton", 1, 7, Region::Surface);
+    put(&mut state, "Dwarven Digging Team", 0, 6, Region::Surface);
+    let theirs = put(&mut state, "Foot Soldier", 0, 7, Region::Surface);
+    put(&mut state, "Pied Piper of Hameln", 0, 4, Region::Surface);
+    sorcery_engine::engine::check_state_based(&mut state);
+    assert_eq!(unit(&state, skeleton).controller, 0);
+    assert!(!state.unit_keywords(unit(&state, skeleton)).has(Keywords::BURROWING));
+    let view = sorcery_engine::ecs::query::BoardEvaluation::new(&state);
+    assert!(!view.unit_keywords(unit(&state, skeleton)).has(Keywords::BURROWING));
+    assert!(view.unit_keywords(unit(&state, theirs)).has(Keywords::BURROWING));
+}
+
 fn cast_minion(state: &mut GameState, player: u8, name: &str, sq: u8, region: Region) -> u16 {
     let reg = StaticScriptRegistry::build();
     state.players[usize::from(player)].hand.push(card(name));
@@ -471,6 +488,24 @@ fn boudicca_helps_her_avatar_attack_a_site() {
     assert_eq!(before - unit(&two, enemy).life, 7, "each Boudicca adds 3");
 }
 
+/// Codex, Ordering Ongoing Effects: House Arn Bannerman adds nothing to a Skeleton that Pied Piper
+/// of Hameln takes, because the Skeleton changes sides after power is counted.
+#[test]
+fn boudicca_adds_nothing_to_a_minion_pied_piper_takes() {
+    for with_boudicca in [false, true] {
+        let mut state = realm();
+        let skeleton = put(&mut state, "Skeleton", 1, 12, Region::Surface);
+        put(&mut state, "Pied Piper of Hameln", 0, 0, Region::Surface);
+        if with_boudicca { put(&mut state, "Boudicca", 0, 1, Region::Surface); }
+        sorcery_engine::engine::check_state_based(&mut state);
+        assert_eq!(unit(&state, skeleton).controller, 0);
+        let enemy = state.players[1].avatar_unit_id;
+        let before = unit(&state, enemy).life;
+        act(&mut state, 0, Action::AttackSite { attacker_id: skeleton, sq: 12 });
+        assert_eq!(before - unit(&state, enemy).life, 1, "Boudicca {with_boudicca}");
+    }
+}
+
 #[test]
 fn crawler_and_crawling_congregation_let_projectiles_fly_over() {
     let mut state = realm();
@@ -704,6 +739,22 @@ fn lone_wolf_must_be_cast_without_nearby_allies_and_lord_of_unland_buffs_water_a
     let slot = state.unit_index(avatar).unwrap();
     state.units[slot].sq = 3;
     assert_eq!(state.unit_attack(unit(&state, avatar)), before + 1);
+}
+
+/// A minion Pied Piper of Hameln takes joins after power is counted, so its new side's bonus
+/// misses it (Codex, Ordering Ongoing Effects, the House Arn Bannerman example).
+#[test]
+fn a_minion_pied_piper_takes_gets_no_bonus_from_its_new_side() {
+    let mut state = realm();
+    let skeleton = put(&mut state, "Skeleton", 1, 7, Region::Surface);
+    for sq in [2, 7] { state.sites[usize::from(sq)] = Some(Site::played(card("Pond"), 0, sq)); }
+    put(&mut state, "Lord of Unland", 0, 2, Region::Surface);
+    put(&mut state, "Pied Piper of Hameln", 0, 4, Region::Surface);
+    sorcery_engine::engine::check_state_based(&mut state);
+    let seen = sorcery_engine::ecs::query::View::new(&state).effective_unit(skeleton.try_into().unwrap()).unwrap();
+    let skeleton = unit(&state, skeleton);
+    assert_eq!(skeleton.controller, 0);
+    assert_eq!((state.unit_attack(skeleton), seen.attack), (1, 1));
 }
 
 #[test]

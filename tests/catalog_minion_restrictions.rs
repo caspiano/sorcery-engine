@@ -222,6 +222,16 @@ fn the_doom_of_dilmun_cannot_be_banished_destroyed_or_modified() {
     settle(&mut state);
     assert!(state.unit_index(doom).is_some(), "cannot be destroyed");
 
+    // FAQ: only a sacrifice can kill it. The Codex uses "dies", "destroyed" and "killed" alike.
+    sorcery_engine::effects::deal_damage_to_unit_id(&mut state, doom, 9);
+    settle(&mut state);
+    assert!(state.unit_index(doom).is_some(), "damage can't kill it");
+    let mut ash = state.clone();
+    ash.sites[7] = Some(Site::played(card("Sea of Ash"), 0, 7));
+    unit_mut(&mut ash, doom).region = Region::Underground;
+    settle(&mut ash);
+    assert!(ash.unit_index(doom).is_some(), "Sea of Ash can't kill it");
+
     banish_minion(&mut state, doom, false);
     assert!(state.unit_index(doom).is_some(), "cannot be banished");
 }
@@ -276,21 +286,20 @@ fn sedge_crabs_sir_pelleas_and_outback_strider_movement() {
     let reach = state.reachable_by(&state.units[state.unit_index(crabs).unwrap()], terrain, 1);
     assert_eq!(reach[Region::Surface as usize], bit(5) | bit(7));
 
-    // Outback Strider moves freely between unoccupied land sites.
+    // Outback Strider's single step reaches adjacent sites. tests/moves_freely.rs covers its free steps.
     let strider = summon_token_at(&mut state, "Outback Strider", 0, 6, Region::Surface).unwrap();
     unit_mut(&mut state, strider).entered_turn = 1;
     let reach_s = state.reachable_by(&state.units[state.unit_index(strider).unwrap()], terrain, 1);
-    assert_ne!(reach_s[Region::Surface as usize] & bit(13), 0);
-    assert_eq!(reach_s[Region::Surface as usize] & bit(19), 0); // occupied by p1 avatar
+    assert_eq!(reach_s[Region::Surface as usize], bit(1) | bit(5) | bit(7) | bit(11));
 
-    // Sir Pelleas moves freely between water locations.
+    // Sir Pelleas can't jump between water locations.
     *state.sites[6].as_mut().unwrap() = Site::played(card("Floodplain"), 0, 6);
     *state.sites[18].as_mut().unwrap() = Site::played(card("Floodplain"), 1, 18);
     let pelleas = summon_token_at(&mut state, "Sir Pelleas", 0, 6, Region::Surface).unwrap();
     unit_mut(&mut state, pelleas).entered_turn = 1;
     let w_terrain = state.terrain_masks();
     let reach_p = state.reachable_by(&state.units[state.unit_index(pelleas).unwrap()], w_terrain, 1);
-    assert_ne!(reach_p[Region::Surface as usize] & bit(18), 0);
+    assert_eq!(reach_p[Region::Surface as usize] & bit(18), 0);
 }
 
 #[test]
@@ -534,6 +543,22 @@ fn end_of_turn_and_unit_abilities() {
     assert_eq!(state.units[state.unit_index(tg).unwrap()].sq, 11);
     assert!(state.units[state.unit_index(victim).unwrap()].tapped);
 
+    // It also taps an oversized unit that is only partly there.
+    let part = summon_token_at(&mut state, "Mountain Giant", 1, 6, Region::Surface).unwrap();
+    let ring = summon_token_at(&mut state, "Jormungand", 1, 0, Region::Surface).unwrap();
+    let second = summon_token_at(&mut state, "Thundering Giant", 0, 5, Region::Surface).unwrap();
+    apply(
+        &mut state,
+        0,
+        Action::ActivateAbility {
+            source_id: second,
+            ability: Activation::Printed { slot: 0, target_sq: Some(10), target_unit: None },
+        },
+    )
+    .unwrap();
+    assert!(state.units[state.unit_index(ring).unwrap()].tapped);
+    assert!(!state.units[state.unit_index(part).unwrap()].tapped, "square 10 is outside it");
+
     // End turn triggers Sugarplum Pixies.
     apply(&mut state, 0, Action::EndTurn).unwrap();
     assert!(!state.units[state.unit_index(ally).unwrap()].tapped);
@@ -573,6 +598,9 @@ fn southpaw_dyrodor_stiff_pitch_witch_nimbus_jinn_and_vesper_swarm() {
         },
     )
     .unwrap();
+    let route = expand_actions_with(&state, 0, &StaticScriptRegistry::build())[0];
+    assert!(matches!(route, Action::MoveByPath { unit_id, .. } if unit_id == vesper));
+    apply(&mut state, 0, route).unwrap();
     assert_eq!(state.units[state.unit_index(vesper).unwrap()].sq, 11);
 
     // Stiff-pitch Witch banishes dead minion to deal 2 damage up to 3 steps away.

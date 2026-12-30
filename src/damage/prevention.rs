@@ -68,7 +68,7 @@ impl UnitTraits {
         let power = (i16::from(def.attack.unwrap_or(0)) + i16::from(def.defence.unwrap_or(1))) / 2;
         Self {
             power,
-            minion_types: if def.card_type == CardType::Minion { MINION_TYPES[usize::from(card.0)] } else { 0 },
+            minion_types: if def.cast_type() == CardType::Minion { MINION_TYPES[usize::from(card.0)] } else { 0 },
             ranged,
         }
     }
@@ -247,6 +247,9 @@ fn prepare_contribution_from(
         return DamageAmount::default();
     }
     let target = state.units[index];
+    if source.is_some_and(|card| target.protected_from_card(card)) {
+        return DamageAmount::default();
+    }
     let source_type = source.map(|card| card.def().card_type);
     let magic = unit_source.is_none() && source_type == Some(CardType::Magic);
     let non_unit = unit_source.is_none()
@@ -272,7 +275,7 @@ fn prepare_contribution_from(
         return DamageAmount::default();
     }
     let unit_card = source.filter(|card| unit_source.is_some()
-        || matches!(card.def().card_type, CardType::Avatar | CardType::Minion));
+        || matches!(card.def().cast_type(), CardType::Avatar | CardType::Minion));
     let mut traits = None;
     let mut source_matches = |filter| unit_card.is_some_and(|card| {
         traits.get_or_insert_with(|| UnitTraits::find(state, card, unit_source)).matches(filter)
@@ -283,7 +286,7 @@ fn prepare_contribution_from(
             && state.unit_elements(&target).0.count_ones() == 4)
             || (!target.is_avatar && printed::bearer_immunity_threshold(artifact.card)
                 .is_some_and(|n| source_matches(UnitDamageFilter::PowerAtLeast(n))));
-        if immune && !state.unit_cannot_be_modified(&target) && !state.artifact_silenced_by_acid_rain(artifact) {
+        if immune && state.artifacts_modify(&target) && !state.artifact_silenced_by_acid_rain(artifact) {
             immunities |= 1 << state.artifact_controller(artifact).unwrap_or(artifact.owner);
         }
     }
@@ -507,7 +510,7 @@ fn ready_bearer(state: &GameState, unit: &Unit) -> Option<PlayerId> {
     if state.prevention_used(unit.id, PreventionKind::Bearer, state.turn) {
         return None;
     }
-    state.active_bearer_artifacts(unit).find_map(|artifact| {
+    state.borne_artifacts(unit).find_map(|artifact| {
         let threshold = printed::first_damage_above(artifact.card)?;
         (state.unit_power(unit) > threshold).then_some(unit.controller)
     })

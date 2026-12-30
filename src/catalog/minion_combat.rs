@@ -1,7 +1,7 @@
 //! Minion combat, movement and protection rules.
 
 use crate::effects::gain_avatar_life;
-use crate::grid::{GRID_H, GRID_W, Region, TerrainMasks, adjacent_area, adjacent_mask, bit, nearby_mask, sq_of, xy_of};
+use crate::grid::{GRID_H, Region, TerrainMasks, adjacent_area, adjacent_mask, bit, nearby_mask, sq_of, xy_of};
 use crate::state::{GameState, PlayerId, Unit};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,11 +45,12 @@ pub(crate) fn is_lethal_against(state: &GameState, attacker: &Unit, defender: &U
         && state.treats_as_evil(defender, attacker.controller)
 }
 
+/// Like other power bonuses, this counts sides before Pied Piper of Hameln takes a minion.
 pub(crate) fn boudicca_site_attack_bonus(state: &GameState, attacker: &Unit) -> i16 {
     state
         .units
         .iter()
-        .filter(|u| u.id != attacker.id && u.controller == attacker.controller)
+        .filter(|u| u.id != attacker.id && u.before_conditional_control() == attacker.before_conditional_control())
         .filter_map(|u| match active_combat_rule(u) {
             Some(CombatRule::OtherAlliesSiteAttackBonus { bonus }) => Some(bonus),
             _ => None,
@@ -76,9 +77,7 @@ pub(crate) fn squares_without_nearby_allies(state: &GameState, player: PlayerId,
 // --- Movement ---
 
 pub(crate) fn apply_movement_rules(
-    _state: &GameState,
     unit: &Unit,
-    terrain: TerrainMasks,
     masks: &mut [u32; 4],
 ) {
     if unit.silenced || unit.is_disabled() {
@@ -96,15 +95,6 @@ pub(crate) fn apply_movement_rules(
             for m in masks.iter_mut() {
                 *m &= allowed;
             }
-        }
-        Some(crate::sites::rules::MinionPassive::FreeSidewaysMovement) => {
-            let (_, y) = xy_of(unit.sq);
-            let mut row_mask = 0u32;
-            for col in 0..GRID_W {
-                row_mask |= bit(sq_of(col, y));
-            }
-            let _ = terrain;
-            masks[Region::Surface as usize] |= row_mask & !bit(unit.sq);
         }
         _ => {}
     }
@@ -168,7 +158,7 @@ pub(crate) fn lord_of_unland_bonus(state: &GameState, unit: &Unit) -> i16 {
     let mut water = None;
     let mut bonus = 0i16;
     for lord in &state.units {
-        if lord.id != unit.id && lord.controller == unit.controller
+        if lord.id != unit.id && lord.before_conditional_control() == unit.before_conditional_control()
             && let Some(delta) = water_bonus_source(lord)
         {
             let (terrain, unit_sqs) = *water.get_or_insert_with(|| {

@@ -2,7 +2,7 @@
 
 use super::selection::squares;
 use super::magic::{
-    begin_immediate, cast_preamble, finish_immediate, non_rubble_site_mask, offer_sites,
+    begin_immediate, cast_preamble, finish_immediate, site_mask, offer_sites,
     region_sites, resolve_group_damage, unblocked_target,
 };
 use crate::actions::locations_within_two_steps;
@@ -74,7 +74,8 @@ pub(crate) fn magic_choices(
                 if !unit.is_avatar
                     && geometry::in_proximity(state, caster, unit, true)
                     && state.can_see_unit(caster, unit)
-                    && !state.unit_protected_from_magic(unit)
+                    // Bless doesn't target.
+                    && !state.unit_protected_from_non_unit(unit)
                 {
                     add(None, Some(unit.id));
                 }
@@ -148,7 +149,7 @@ pub(crate) fn magic_choices(
                 .iter()
                 .enumerate()
             {
-                if card.def().card_type == CardType::Minion
+                if card.def().cast_type() == CardType::Minion
                     && let Ok(slot) = u16::try_from(idx)
                 {
                     add(None, Some(slot));
@@ -211,7 +212,7 @@ pub(crate) fn magic_choices(
             }
         }
         TargetSpec::Teleport => {
-            for sq in squares(non_rubble_site_mask(state)) {
+            for sq in squares(site_mask(state)) {
                 for unit in &state.units {
                     if unit.controller == caster.controller && state.can_see_unit(caster, unit) {
                         add(Some(sq), Some(unit.id));
@@ -234,16 +235,8 @@ pub(crate) fn damage_hits(state: &GameState, ctx: &EffectCtx, rule: Rule) -> Are
                 hits.push((id, amount));
             }
         }
-        Rule::DamageSurface { base, per_site } => {
+        Rule::DamageSurface { base: amount, .. } => {
             if let Some(sq) = ctx.target_sq {
-                let sites_in_hand = state.players[usize::from(ctx.controller)]
-                    .hand
-                    .iter()
-                    .filter(|c| c.def().card_type == CardType::Site)
-                    .count();
-                let amount = base.saturating_add(
-                    per_site.saturating_mul(sites_in_hand.min(i16::MAX as usize) as i16),
-                );
                 let loc = Loc {
                     sq,
                     region: Region::Surface,
@@ -258,6 +251,19 @@ pub(crate) fn damage_hits(state: &GameState, ctx: &EffectCtx, rule: Rule) -> Are
         _ => {}
     }
     hits
+}
+
+/// Stone Rain deals its damage once, then again for each site in hand.
+pub(crate) fn damage_repeats(state: &GameState, ctx: &EffectCtx) -> usize {
+    let Some((_, Rule::DamageSurface { per_site, .. })) = ctx.source_card.targeted() else {
+        return 0;
+    };
+    let sites_in_hand = state.players[usize::from(ctx.controller)]
+        .hand
+        .iter()
+        .filter(|c| c.def().card_type == CardType::Site)
+        .count();
+    sites_in_hand * usize::from(per_site.unsigned_abs())
 }
 
 fn finish_with_draw<const TRACE: bool, R: ScriptRegistry>(
@@ -308,6 +314,13 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 && (state.units[idx].controller == ctx.controller || !state.units[idx].ward)
             {
                 state.untap_at(idx);
+            }
+            let mut ctx = ctx;
+            if matches!(rule, Rule::DamageSurface { .. })
+                && ctx.target_sq.is_some_and(|sq| site_ward_blocks(state, ctx.controller, sq))
+            {
+                // Codex, Ward: a protected site is no target, so nothing atop it is hit.
+                ctx.target_sq = None;
             }
             resolve_group_damage::<TRACE, R>(state, ctx, owner, copied, registry, trace)
         }
@@ -444,9 +457,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         Rule::WardTarget => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
             if let Some(sq) = ctx.target_sq {
-                if let Some(site) = state.sites[usize::from(sq)].as_mut()
-                    && !site.is_rubble
-                {
+                if let Some(site) = state.sites[usize::from(sq)].as_mut() {
                     site.ward = true;
                 }
             } else if let Some(id) = ctx.target_unit {
@@ -660,7 +671,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 let idx = usize::from(slot);
                 let pile = state.effective_cemetery_owner(ctx.controller);
                 let p = &mut state.players[usize::from(pile)];
-                if p.cemetery.get(idx).is_some_and(|card| card.def().card_type == CardType::Minion) {
+                if p.cemetery.get(idx).is_some_and(|card| card.def().cast_type() == CardType::Minion) {
                     let recovered = p.remove_cemetery_card(idx);
                     state.players[usize::from(ctx.controller)].hand.push(recovered);
                 }
@@ -790,7 +801,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     occupied |= bit(loc.sq);
                     adj |= adjacent_mask(loc.sq, wrap);
                 }
-                for sq in squares(adj & !occupied & non_rubble_site_mask(state)) {
+                for sq in squares(adj & !occupied & site_mask(state)) {
                     summon_tokens_at(
                         state,
                         token,

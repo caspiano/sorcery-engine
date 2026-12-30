@@ -69,8 +69,7 @@ fn validate_kind(entry: NewEntity) -> Result<usize, SpawnFault> {
     let card = entry.card();
     CatalogId::try_from(card).map_err(|error| SpawnFault::InvalidWorld(error.into()))?;
     match entry {
-        NewEntity::Unit(row) if !row.is_avatar && (card.def().card_type == CardType::Minion
-            || card.def().cast_type() == CardType::Minion
+        NewEntity::Unit(row) if !row.is_avatar && (card.def().cast_type() == CardType::Minion
             || card.animates_as_flying_automaton()
             || (row.is_animist_spirit() && card.def().card_type == CardType::Magic)
             || card.site_transform().is_some()) => Ok(0),
@@ -789,7 +788,11 @@ pub(crate) fn commit_unit_removal(world: &mut GameState, index: usize) -> Unit {
 /// Remove a row and everything that belongs to it. The caller must refresh
 /// ongoing effects once every unit leaving at the same moment is gone.
 fn detach_unit(world: &mut GameState, index: usize) -> Unit {
+    crate::catalog::permanent_actions::note_tap_before_leaving(world, index);
     let unit = world.units.swap_remove(index);
+    if crate::ecs::animation::form(world, unit.id).is_some() {
+        crate::catalog::cage::release(world, unit.id);
+    }
     world.remove_unit_components(unit.id);
     crate::catalog::stitch::cancel_for(world, unit.id);
     crate::catalog::equipment_rules::on_equipped_unit_departure(world, unit.id);
@@ -903,7 +906,7 @@ pub(crate) fn settle_marked_deaths_except(
         } else if !crate::catalog::permanent_actions::escapes_to_spellbook(world, &unit, card) {
             let seat = &mut world.players[usize::from(unit.owner)];
             if let Some(slot) = dest.place(seat, card)
-                && card.def().card_type == crate::cards::CardType::Minion
+                && card.def().cast_type() == crate::cards::CardType::Minion
             {
                 seat.died_this_turn.push(slot);
             }
@@ -1126,7 +1129,7 @@ mod tests {
                 let entry = if token { entry.as_copied_token() } else { entry };
                 let Spawned::Aura(id) = entry.commit(&mut world) else { unreachable!() };
                 world.aura_turn_counters.push((id.into(), 1));
-                crate::catalog::site_modifiers::on_minion_entered_site(&mut world, unit, 3, true);
+                crate::catalog::site_modifiers::on_minion_entered_site(&mut world, unit, 3, true, crate::movement::Acting::Everyone);
                 assert!(world.auras.is_empty(), "{name}");
                 assert!(world.players[0].hand.is_empty());
                 let expected = (!token).then_some(original.unwrap_or(card));

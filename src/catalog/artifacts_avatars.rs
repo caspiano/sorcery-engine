@@ -119,9 +119,10 @@ fn entry_blockers(
     })
 }
 
-pub(crate) fn artifact_summon_bans(state: &GameState, card: CardId, region: Region) -> u32 {
+/// `summoner` matters because Corruptor adds types to its player's cards everywhere.
+pub(crate) fn artifact_summon_bans(state: &GameState, summoner: Option<PlayerId>, card: CardId, region: Region) -> u32 {
     let airborne = card.def().keywords.has(Keywords::AIRBORNE);
-    entry_blockers(state, airborne, || state.intrinsically_evil_card(card))
+    entry_blockers(state, airborne, || summoner.map_or_else(|| state.intrinsically_evil_card(card), |player| state.evil_in_hand(player, card)))
         .filter(|artifact| artifact.region == region)
         .fold(0, |mask, artifact| mask | bit(artifact.sq))
 }
@@ -167,14 +168,16 @@ pub(crate) fn undead_in_arcade_row(state: &GameState, unit: &Unit) -> bool {
 
 /// Whether some step of this unit could be free.
 pub(crate) fn may_step_freely(state: &GameState, unit: &Unit) -> bool {
-    state.artifacts.iter().any(|a| {
+    crate::catalog::minion_restrictions::has_free_steps(unit) || state.artifacts.iter().any(|a| {
         a.card.permanent_static_rule() == Some(PermanentStaticRule::UndeadRowPrivileges)
             && !state.artifact_silenced_by_acid_rain(a)
     }) && state.belongs_to(unit, UNDEAD_MINION_TYPE)
 }
 
 pub(crate) fn step_is_free(state: &GameState, unit: &Unit, from: Loc, to: Loc) -> bool {
-    if crate::catalog::site_triggers::updraft_ridge_step_is_free(state, unit, from, to) {
+    if crate::catalog::site_triggers::updraft_ridge_step_is_free(state, unit, from, to)
+        || crate::catalog::minion_restrictions::own_step_is_free(state, unit, from, to)
+    {
         return true;
     }
     let row = from.sq / GRID_W as u8;
@@ -218,6 +221,10 @@ pub(crate) fn damage_minimums<'a>(state: &'a GameState, dealer: &'a Unit) -> imp
             && geometry::overlaps_area(state, dealer, at, nearby_mask(pipes.sq, wrap)))
         .then_some((pipes, minimum))
     })
+}
+
+pub(crate) fn panpipes_minimum_damage(state: &GameState, dealer: &Unit) -> Option<i16> {
+    damage_minimums(state, dealer).map(|(_, minimum)| minimum).max()
 }
 
 fn doubles_strikes(card: CardId) -> bool {

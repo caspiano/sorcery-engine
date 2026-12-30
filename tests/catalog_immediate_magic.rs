@@ -154,6 +154,35 @@ fn critical_strike_doubles_and_stacks_multiplicatively() {
 }
 
 #[test]
+fn critical_strike_doubles_a_strike_in_a_fight() {
+    let mut state = realm("Critical Strike");
+    let ally = summon_token_at(&mut state, "Foot Soldier", 0, 1, Region::Surface).unwrap();
+    let index = state.unit_index(ally).unwrap();
+    state.units[index].entered_turn = 0;
+    let enemy = spawn_minion(&mut state, "Sedge Crabs", 1, 1, Region::Surface);
+    cast(&mut state, None, None);
+    apply(&mut state, 0, Action::AttackUnit { attacker_id: ally, target_id: enemy }).unwrap();
+    assert_eq!(state.units[state.unit_index(enemy).unwrap()].damage, 2);
+}
+
+#[test]
+fn gift_of_the_raven_heals_from_a_strike_in_a_fight_once() {
+    let mut state = realm("Gift of the Raven");
+    let ally = spawn_minion(&mut state, "Bosk Troll", 0, 1, Region::Surface);
+    let index = state.unit_index(ally).unwrap();
+    state.units[index].entered_turn = 0;
+    let enemy = spawn_minion(&mut state, "Sedge Crabs", 1, 1, Region::Surface);
+    let avatar = state.unit_index(state.players[0].avatar_unit_id).unwrap();
+    state.units[avatar].life = 10;
+    cast(&mut state, None, Some(ally));
+    apply(&mut state, 0, Action::AttackUnit { attacker_id: ally, target_id: enemy }).unwrap();
+    assert_eq!(state.avatar_of(0).unwrap().life, 13);
+    let other = spawn_minion(&mut state, "Sedge Crabs", 1, 1, Region::Surface);
+    sorcery_engine::engine::strike_unit(&mut state, ally, other);
+    assert_eq!(state.avatar_of(0).unwrap().life, 13);
+}
+
+#[test]
 fn desecrate_strikes_site_and_transforms_into_desecrated_ground() {
     let mut state = realm("Desecrate");
     state.players[0]
@@ -322,6 +351,30 @@ fn ground_slam_strikes_site_and_damages_nearby_units() {
 }
 
 #[test]
+fn ground_slam_reaches_units_on_rubble() {
+    let mut state = realm("Ground Slam");
+    for sq in [6, 7] {
+        state.sites[sq] = Some(Site { is_rubble: true, ..Site::played(card_by_name("Rubble").unwrap(), 1, sq as u8) });
+    }
+    let ally = spawn_minion(&mut state, "Sedge Crabs", 0, 6, Region::Surface);
+    let enemy = spawn_minion(&mut state, "Sedge Crabs", 1, 7, Region::Surface);
+    let life = state.avatar_of(1).unwrap().life;
+    cast_unit(&mut state, ally);
+    assert_eq!(state.units[state.unit_index(enemy).unwrap()].damage, 2);
+    assert_eq!(state.avatar_of(1).unwrap().life, life, "nobody controls it");
+}
+
+#[test]
+fn ground_slam_is_fire_damage_from_a_magic() {
+    let mut state = realm("Ground Slam");
+    let ally = spawn_minion(&mut state, "Sedge Crabs", 0, 6, Region::Surface);
+    let phoenix = spawn_minion(&mut state, "Askelon Phoenix", 1, 7, Region::Surface);
+    cast_unit(&mut state, ally);
+    let phoenix = state.units[state.unit_index(phoenix).unwrap()];
+    assert_eq!((phoenix.damage, state.unit_attack(&phoenix)), (0, 5), "it gains 1 power instead");
+}
+
+#[test]
 fn howl_from_beyond_deals_to_outer_voids_draws_voidwalk_or_monster_and_banishes_rest() {
     let mut state = realm("Howl from Beyond");
     for sq in [5, 9, 10] {
@@ -372,6 +425,56 @@ fn infiltrate_takes_control_and_reverts_when_stealth_is_lost() {
     let idx = state.unit_index(enemy).unwrap();
     assert!(!state.units[idx].stealth);
     assert_eq!(state.units[idx].controller, 1);
+}
+
+fn controller(state: &GameState, id: u16) -> u8 {
+    state.units[state.unit_index(id).unwrap()].controller
+}
+
+fn leave(state: &mut GameState, id: u16) {
+    state.remove_unit(state.unit_index(id).unwrap());
+    sorcery_engine::engine::check_state_based_with::<false, _>(state, &StaticScriptRegistry::build(), &mut Vec::new());
+}
+
+/// Codex, Ordering Ongoing Effects: control that reads power applies after power, so after all other control.
+#[test]
+fn an_enemy_pied_piper_keeps_a_minion_that_infiltrate_or_betrayal_takes() {
+    for spell in ["Infiltrate", "Betrayal"] {
+        for owner in [0, 1] {
+            let mut state = realm(spell);
+            let soldier = summon_token_at(&mut state, "Foot Soldier", owner, 1, Region::Surface).unwrap();
+            let piper = summon_token_at(&mut state, "Pied Piper of Hameln", 1, 12, Region::Surface).unwrap();
+            assert_eq!(controller(&state, soldier), 1);
+            cast(&mut state, None, Some(soldier));
+            assert_eq!(controller(&state, soldier), 1, "{spell}, owner {owner}");
+
+            let mut gone = state.clone();
+            leave(&mut gone, piper);
+            assert_eq!(controller(&gone, soldier), 0, "{spell}, owner {owner}");
+
+            // The spell's control ends while the Piper still has the minion.
+            if spell == "Betrayal" {
+                end_turn(&mut state);
+            } else {
+                let index = state.unit_index(soldier).unwrap();
+                state.units[index].stealth = false;
+            }
+            leave(&mut state, piper);
+            assert_eq!(controller(&state, soldier), owner, "{spell}, owner {owner}");
+        }
+    }
+}
+
+/// King Arthur: "Players can't control cards owned by other players."
+#[test]
+fn infiltrate_takes_no_minion_from_its_owner_while_king_arthur_is_here() {
+    let mut state = realm("Infiltrate");
+    let soldier = summon_token_at(&mut state, "Foot Soldier", 1, 1, Region::Surface).unwrap();
+    let arthur = summon_token_at(&mut state, "King Arthur", 0, 12, Region::Surface).unwrap();
+    cast(&mut state, None, Some(soldier));
+    assert_eq!(controller(&state, soldier), 1);
+    leave(&mut state, arthur);
+    assert_eq!(controller(&state, soldier), 0);
 }
 
 #[test]
@@ -597,6 +700,19 @@ fn onslaught_buffs_power_grants_charge_and_suppresses_disables_and_silence() {
     let idx = state.unit_index(ally).unwrap();
     assert!(state.units[idx].is_disabled());
     assert_eq!(state.unit_attack(&state.units[idx]), 1);
+}
+
+/// The same order as for House Arn Bannerman (Codex, Ordering Ongoing Effects).
+#[test]
+fn onslaught_adds_nothing_to_a_minion_pied_piper_takes() {
+    let mut state = realm("Onslaught");
+    let skeleton = summon_token_at(&mut state, "Skeleton", 1, 1, Region::Surface).unwrap();
+    summon_token_at(&mut state, "Pied Piper of Hameln", 0, 0, Region::Surface).unwrap();
+    cast(&mut state, None, None);
+    let skeleton = &state.units[state.unit_index(skeleton).unwrap()];
+    assert_eq!(skeleton.controller, 0);
+    assert_eq!(state.unit_attack(skeleton), 1);
+    assert!(!state.unit_keywords(skeleton).has(Keywords::CHARGE));
 }
 
 #[test]

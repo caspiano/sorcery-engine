@@ -13,7 +13,7 @@
 
 use crate::cards::CardId;
 use crate::effects::{ScriptRegistry, TraceHit};
-use crate::engine::{Action, resolve_action};
+use crate::engine::{Action, Activation, resolve_action};
 use crate::state::{GameState, PlayerId, Unit};
 use smallvec::SmallVec;
 
@@ -184,6 +184,10 @@ fn offers<R: ScriptRegistry>(state: &GameState, player: PlayerId, host: &Unit, r
     out.clear();
     if host.is_avatar {
         crate::actions::offer_avatar(state, player, host, out);
+    } else if state.unit_index(host.id).is_some_and(|slot| state.units[slot].card != host.card)
+        && crate::catalog::genesis_zones::can_use_borrowed_site_ability(state, player, host)
+    {
+        out.push(Action::activate(host.id, Activation::PlayOrDrawSite));
     }
     crate::actions::offer_unit(state, host, registry, out);
     crate::catalog::archimago::offer(state, player, host, out);
@@ -238,6 +242,10 @@ pub(crate) fn apply_borrowed<const TRACE: bool, R: ScriptRegistry>(
         return None;
     }
     let (_, unit_id, card) = borrowed_actions(state, player, registry).into_iter().find(|(a, ..)| *a == action)?;
+    if action == Action::activate(unit_id, Activation::PlayOrDrawSite) {
+        crate::catalog::genesis_zones::borrowed_site_ability::<TRACE>(state, player, unit_id, card, trace);
+        return Some(Ok(()));
+    }
     let index = state.unit_index(unit_id)?;
     let (own, prev_copy) = (state.units[index].card, state.units[index].copied_from);
     state.units[index].copied_from = Some(state.units[index].physical_card());

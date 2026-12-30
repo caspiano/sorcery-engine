@@ -177,8 +177,8 @@ pub(super) fn strike<const TRACE: bool, R: ScriptRegistry>(
             strikes.push(blow(s, &site, &u, amount));
         }
         if !u.is_disabled() && !crate::catalog::minion_combat::doesnt_strike_back_while_defending(&u) {
-            let amount = crate::catalog::equipment_rules::cap_strike_amount(s, &u, s.unit_attack(&u));
-            pass.site_damage = pass.site_damage.saturating_add(amount);
+            let amount = crate::catalog::equipment_rules::site_strike_damage(s, &u, s.unit_attack(&u));
+            pass.site_damage.push((crate::effects::EffectCtx::from_unit(&u), amount));
             s.units[i].interact();
         }
     }

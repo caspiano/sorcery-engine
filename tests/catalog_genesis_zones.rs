@@ -317,6 +317,59 @@ fn settlers_play_the_top_site_to_an_adjacent_void_and_move_there() {
     assert!(settlers.tapped);
 }
 
+// Rift Valley and a Mirror Realm that copies it bring their own placement, as they do for Pathfinder.
+#[test]
+fn settlers_pull_a_row_apart_for_rift_valley() {
+    for (top, copied) in [("Rift Valley", false), ("Mirror Realm", true)] {
+        let mut state = realm();
+        for sq in 0..20 {
+            state.sites[sq] = Some(Site::played(card("Ghost Town"), 0, sq as u8));
+        }
+        void(&mut state, 9);
+        if copied {
+            state.sites[7] = Some(Site::played(card("Rift Valley"), 0, 7));
+        }
+        atlas_top(&mut state, 0, top);
+        let id = settlers_at(&mut state, 6);
+        let rifts: Vec<_> = actions(&state, 0).into_iter().filter(|action| matches!(action,
+            Action::ActivateAbility { source_id, ability: Activation::PlayAtlasInRift { .. } } if *source_id == id)).collect();
+        assert!(!rifts.is_empty(), "no rift for {top}");
+        let play = rifts[0];
+        let Action::ActivateAbility { ability: Activation::PlayAtlasInRift { sq, copy_from, .. }, .. } = play else { unreachable!() };
+        assert_eq!(copy_from.is_some(), copied);
+        assert!([1, 5, 6, 7, 11].contains(&sq), "next to the Settlers");
+        act(&mut state, 0, play);
+        assert_eq!(state.sites[usize::from(sq)].unwrap().card, card("Rift Valley"));
+        assert_eq!(unit(&state, id).sq, sq);
+        assert_eq!(state.sites.iter().flatten().count(), 20);
+    }
+}
+
+// Owner ruling, December 29, 2026: the gap must be adjacent, and the unit moves there. Its own site
+// may slide with it, but not to 2 squares from the gap.
+#[test]
+fn a_rift_that_slides_the_settlers_2_squares_from_the_gap_is_not_offered() {
+    use sorcery_engine::engine::RiftDirection::{East, West};
+    let mut state = realm();
+    for sq in 5..10 {
+        state.sites[sq] = Some(Site::played(card("Ghost Town"), 0, sq as u8));
+    }
+    void(&mut state, 9);
+    atlas_top(&mut state, 0, "Rift Valley");
+    let id = settlers_at(&mut state, 7);
+    let offered = actions(&state, 0);
+    let play = |sq, direction| Action::ActivateAbility {
+        source_id: id,
+        ability: Activation::PlayAtlasInRift { sq, direction, copy_from: None },
+    };
+    assert!(offered.contains(&play(7, East)), "their own site slides and the gap is beside them");
+    assert!(offered.contains(&play(8, East)), "their site stays");
+    assert!(!offered.contains(&play(6, East)), "they would slide to 8, 2 squares from the gap");
+    assert!(!offered.contains(&play(6, West)), "no void on that side");
+    act(&mut state, 0, play(7, East));
+    assert_eq!(unit(&state, id).sq, 7);
+}
+
 #[test]
 fn settlers_lose_the_ability_after_using_it() {
     let mut state = realm();

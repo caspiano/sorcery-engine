@@ -11,7 +11,7 @@ use crate::effects::{
     damage_site, unit_ward_blocks,
 };
 use crate::engine::{DeckChoice, check_state_based_with, strike_units_together};
-use crate::generated_cards::{MINION_TYPES, MONSTER_MINION_TYPE, UNDEAD_MINION_TYPE};
+use crate::generated_cards::{MONSTER_MINION_TYPE, UNDEAD_MINION_TYPE};
 use crate::grid::{GRID_H, GRID_W, Loc, Region, adjacent_area, adjacent_mask, bit, nearby_mask};
 use crate::state::{GameState, PlayerId, Unit};
 
@@ -73,6 +73,12 @@ impl ImmediateMagic {
             && self.empowerment == [0, 0]
             && self.prevention_per_ally == [0, 0]
             && self.draw_on_attack.is_empty()
+    }
+
+    /// A minion under Infiltrate has lost its Stealth, but its control hasn't changed back yet.
+    pub(crate) fn infiltrator_seen(&self, units: &[crate::state::Unit]) -> bool {
+        self.control_while_stealthed.iter()
+            .any(|&(id, ..)| units.iter().any(|unit| unit.id == id && !unit.stealth))
     }
 
     pub(crate) fn expire_end(&mut self) {
@@ -280,7 +286,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
             cast_preamble::<TRACE>(state, &ctx, owner, copied, trace);
             if let Some((id, _)) = unblocked_target(state, &ctx) {
                 record_magic_credit(state, &ctx);
-                crate::effects::deal_damage_to_unit_id(state, id, damage);
+                crate::effects::deal_damage_from_effect(state, &ctx, [(id, damage)]);
                 if let Some(idx) = state.unit_index(id)
                     && let Ok(square) = Square::try_from(ctx.sq)
                     && let Ok(plan) = plan_unit_relocation(
@@ -367,9 +373,9 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                     && !unit.is_disabled()
                     && state.sites[usize::from(sq)].is_some_and(|s| !s.is_rubble)
                 {
-                    let power = state.unit_attack(&unit);
+                    let power = crate::catalog::equipment_rules::site_strike_damage(state, &unit, state.unit_attack(&unit));
                     if power > 0 {
-                        damage_site(state, sq, power);
+                        damage_site(state, sq, power, &EffectCtx::from_unit(&unit));
                     }
                     crate::collection::offer_site_form(state, ctx.controller, card, sq, form);
                 }
@@ -407,13 +413,10 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                 && let Some(idx) = state.unit_index(id)
             {
                 let unit = state.units[idx];
-                if !unit.is_disabled()
-                    && unit.region != Region::Void
-                    && state.sites[usize::from(unit.sq)].is_some_and(|s| !s.is_rubble)
-                {
-                    let power = state.unit_attack(&unit);
+                if !unit.is_disabled() && unit.region != Region::Void {
+                    let power = crate::catalog::equipment_rules::site_strike_damage(state, &unit, state.unit_attack(&unit));
                     if power > 0 {
-                        damage_site(state, unit.sq, power);
+                        damage_site(state, unit.sq, power, &EffectCtx::from_unit(&unit));
                     }
                     let wrap = state.edges_connected();
                     let nearby_sites = nearby_mask(unit.sq, wrap);
@@ -422,17 +425,12 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                         .iter()
                         .filter(|other| {
                             other.id != id
-                                && other.region != Region::Void
-                                && geometry::locations(state, other).any(|loc| {
-                                    loc.region != Region::Void
-                                        && nearby_sites & bit(loc.sq) != 0
-                                        && state.sites[usize::from(loc.sq)]
-                                            .is_some_and(|s| !s.is_rubble)
-                                })
+                                && geometry::locations(state, other)
+                                    .any(|loc| loc.region != Region::Void && nearby_sites & bit(loc.sq) != 0)
                         })
                         .map(|u| u.id)
                         .collect();
-                    crate::effects::deal_damage_simultaneously(state, &targets, damage);
+                    crate::effects::deal_damage_from_effect(state, &ctx, targets.into_iter().map(|id| (id, damage)));
                 }
             }
         }
@@ -446,19 +444,19 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                     }
                 }
             }
-            let seat = &mut state.players[usize::from(ctx.controller)];
-            let deal_count = voids.min(seat.spellbook.len());
+            let player = usize::from(ctx.controller);
+            let deal_count = voids.min(state.players[player].spellbook.len());
             let mut keep = smallvec::SmallVec::<[CardId; 8]>::new();
             for _ in 0..deal_count {
-                let c = seat.take_spellbook_top().expect("deal limited to available spells");
+                let c = state.players[player].take_spellbook_top().expect("deal limited to available spells");
                 let def = c.def();
-                if def.card_type == CardType::Minion
+                if def.cast_type() == CardType::Minion
                     && (def.keywords.has(Keywords::VOIDWALK)
-                        || MINION_TYPES[c.0 as usize] & MONSTER_MINION_TYPE != 0)
+                        || state.types_off_realm(ctx.controller, c) & MONSTER_MINION_TYPE != 0)
                 {
                     keep.push(c);
                 } else {
-                    seat.banished.push(c);
+                    state.players[player].banished.push(c);
                 }
             }
             crate::resolution::draw::draw_dealt::<TRACE>(state, ctx.controller, keep, trace);
@@ -509,7 +507,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
         ImmediateMagicRule::TargetDrawsAndTakesMaxCost { draw } => {
             if let Some((id, idx)) = unblocked_target(state, &ctx) {
                 crate::resolution::draw::reveal_for_damage::<TRACE>(
-                    state, state.units[idx].controller, id, draw, trace,
+                    state, card, state.units[idx].controller, id, draw, trace,
                 );
             }
         }

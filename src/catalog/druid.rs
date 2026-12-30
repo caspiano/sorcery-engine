@@ -1,6 +1,6 @@
 //! The Druid's front-face Bruin ability and back-face site ability.
 
-use crate::effects::{HookKind, ScriptRegistry, TraceHit, summon_token};
+use crate::effects::{HookKind, ScriptRegistry, TraceHit, place_token};
 use crate::engine::{Action, Activation};
 use crate::grid::{Loc, bit, nearby_mask};
 use crate::state::{GameState, Phase, Site, Unit};
@@ -44,7 +44,7 @@ pub(crate) fn activate<const TRACE: bool, R: ScriptRegistry>(
         });
     }
     let mut batch = crate::summon::EntryBatch::default();
-    if let Some(id) = summon_token(state, tap, druid.controller, druid.sq, druid.region) {
+    if let Some(id) = place_token(state, tap, druid.controller, druid.sq, druid.region) {
         batch.push(id);
     }
     batch.flip_after_entry(druid.id);
@@ -87,6 +87,22 @@ fn trace_site_entry<const TRACE: bool>(site: Site, trace: &mut Vec<TraceHit>) {
             hook_kind: HookKind::SiteEntry,
         });
     }
+}
+
+/// The sites whose granted ability would damage `unit` as it enters, so its route matters.
+pub(crate) fn damaging_sites(state: &GameState, unit: &Unit) -> u32 {
+    if !state.units.iter().any(|other| is_druid(other) && other.flipped && other.controller != unit.controller) {
+        return 0;
+    }
+    state
+        .sites
+        .iter()
+        .flatten()
+        .filter(|site| {
+            let at = Loc { sq: site.sq, region: unit.region };
+            site_entry_damage(state, **site, unit.id, None, at).is_some()
+        })
+        .fold(0, |mask, site| mask | bit(site.sq))
 }
 
 pub(crate) fn site_entry_damage(

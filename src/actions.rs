@@ -12,7 +12,7 @@ use crate::cards::{CardId, CardType, Keywords};
 use crate::combat::{can_move_or_attack, attack_targets};
 use crate::effects::{NoopRegistry, ScriptRegistry, TargetSpec, TrapAbility};
 use crate::grid::{Loc, NUM_SQUARES, Region, adjacent_mask, bit, nearby_mask};
-use crate::movement::offer_paths;
+use crate::movement::{offer_free_routes, offer_paths};
 use crate::sites::play::{self as site_play, SiteFollowUp};
 use smallvec::SmallVec;
 use crate::state::{GameState, Phase, PlayerId, Unit};
@@ -71,8 +71,10 @@ pub(crate) fn magic_targets_at_origin(
                 if (spec == TargetSpec::AllyUnit && !allied)
                     || (spec == TargetSpec::EnemyUnit && allied)
                     || !state.can_see_unit(caster, unit)
-                    || state.unit_protected_from_magic(unit)
-                    || (spec != TargetSpec::AllyUnit && unit.protected_from_card(spell))
+                    // "An ally" isn't a target, so "can't be targeted by magic" doesn't stop the choice.
+                    || (spec == TargetSpec::AllyUnit && state.unit_protected_from_non_unit(unit))
+                    || (spec != TargetSpec::AllyUnit
+                        && (state.unit_protected_from_magic(unit) || unit.protected_from_card(spell)))
                 {
                     continue;
                 }
@@ -131,8 +133,6 @@ impl TargetSpec {
             Self::UnitInRegion | Self::NearbyUnit | Self::NearbyMinion | Self::Smite => {
                 let smite = self == Self::Smite;
                 for unit in &state.units {
-                    let unit_strikes = smite
-                        && (unit.is_avatar || !state.treats_as_evil(unit, caster.controller));
                     if (!smite || unit.controller != caster.controller)
                         && (self != Self::NearbyMinion || !unit.is_avatar)
                         && (if self == Self::UnitInRegion {
@@ -141,7 +141,7 @@ impl TargetSpec {
                             crate::ecs::geometry::in_proximity(state, caster, unit, !smite)
                         })
                         && state.can_see_unit(caster, unit)
-                        && (unit_strikes || !state.unit_protected_from_magic(unit))
+                        && !state.unit_protected_from_magic(unit)
                         && !unit.protected_from_card(spell)
                     {
                         add(self.unit_square_is_optional().then_some(unit.sq), Some(unit.id));
@@ -527,6 +527,7 @@ pub fn direct_combat_actions<R: ScriptRegistry>(
     let mut out = Vec::new();
     if state.turn_controlled || crate::abilities_layer::any_active(state)
         || crate::catalog::minion_triggers::has_attack_obligations(state)
+        || site_play::void_under_avatar(state, player).is_some()
     {
         adaptive(state, player, registry, &mut out);
     } else {
@@ -538,7 +539,7 @@ pub fn direct_combat_actions<R: ScriptRegistry>(
 }
 
 fn offer_hand_sites(state: &GameState, player: PlayerId, av: &crate::state::Unit, out: &mut Vec<Action>) {
-    let legal_sites = state.legal_site_mask(player);
+    let legal_sites = site_play::avatar_site_mask(state, player);
     let mut seen_site = SmallVec::<[CardId; 16]>::new();
     for (idx, &card) in state.players[player as usize].hand.iter().enumerate() {
         if card.def().card_type != CardType::Site || seen_site.contains(&card) {
@@ -571,6 +572,9 @@ pub(crate) fn offer_home_sites(state: &GameState, player: PlayerId, out: &mut Ve
     }
 }
 
+/// Routes listed for a minion that Moves Freely or is under Blaze, besides the shortest one to each location.
+const FREE_ROUTES: usize = 200;
+
 fn offer_movement<R: ScriptRegistry>(
     state: &GameState, player: PlayerId, registry: &R, terrain: crate::grid::TerrainMasks,
     direct_only: bool, out: &mut Vec<Action>,
@@ -602,19 +606,28 @@ fn offer_movement<R: ScriptRegistry>(
         }
         let range = state.movement_range(unit);
         let masks = crate::movement::destinations(state, unit, terrain);
+        let free_steps = range > 0 && crate::catalog::minion_restrictions::has_free_steps(unit);
         let may_trigger_submerge = unit.card.movement_rules().contains(&crate::movement::MovementRule::DragOnSubmerge)
             && !unit.silenced
             && masks[Region::Underwater as usize] != 0
             && (start.region == Region::Surface || masks[Region::Surface as usize] != 0);
-        let path_matters = (range > 1
+        let burning = range > 1 && crate::catalog::forced_travel::burning(state, unit.id);
+        let path_matters = burning || ((range > 1 || free_steps)
             && (may_trigger_submerge
-                || movement_hooks & masks.iter().fold(bit(start.sq), |all, squares| all | squares) != 0))
+                || (movement_hooks | crate::catalog::druid::damaging_sites(state, unit)) & masks.iter().fold(bit(start.sq), |all, squares| all | squares) != 0))
             || crate::catalog::artifacts_avatars::undead_in_arcade_row(state, unit)
             || crate::catalog::site_triggers::updraft_ridge_in(
                 state, unit, bit(start.sq) | masks[Region::Surface as usize],
             );
         if path_matters {
             if direct_only { continue; }
+            // Every route of a blazing flier would be hundreds of thousands of offers.
+            if free_steps || burning {
+                offer_free_routes(state, unit, terrain, range, FREE_ROUTES, &mut |path, _| {
+                    out.push(Action::MoveByPath { unit_id: unit.id, path, attack: None });
+                });
+                continue;
+            }
             offer_paths(state, unit, terrain, range, &mut |path, _| {
                 out.push(Action::MoveByPath { unit_id: unit.id, path, attack: None });
             });
@@ -848,7 +861,7 @@ fn expand_without_priority<'a, R: ScriptRegistry>(
         // Distinct cards can provide the same spell. Keep their costs and destinations distinct.
         let card = crate::catalog::equipment_rules::hand_spell(state, player, physical);
         let def = card.def();
-        if !alternate_cost_bearers.is_empty() && def.card_type == CardType::Minion && !p.hand[..idx].contains(&card) {
+        if !alternate_cost_bearers.is_empty() && def.cast_type() == CardType::Minion && !p.hand[..idx].contains(&card) {
             crate::casting::permanent::offer_alternate_hand(
                 state, player, crate::engine::CastSource::Hand(idx), card, &alternate_cost_bearers, out,
             );
@@ -882,7 +895,7 @@ fn expand_without_priority<'a, R: ScriptRegistry>(
                 crate::casting::permanent::offer_hand(state, player, card, idx, out);
             }
             CardType::Magic => {
-                if !crate::casting::costs::declarable(state, player, card, idx, None) {
+                if !crate::casting::costs::declarable(state, player, card, Some(idx), None) {
                     continue;
                 }
                 crate::casting::permanent::offer_artifact_casters(state, player, card, idx, registry, out);
@@ -895,7 +908,7 @@ fn expand_without_priority<'a, R: ScriptRegistry>(
                     if caster.controller != player || caster.is_disabled() || caster.silenced
                         || (!threshold_met && !crate::catalog::artifacts_avatars::mix_ignores_threshold(state, caster.id, def))
                         || !crate::unit_magic::has_cast_permission(state, caster, card, spec)
-                        || !crate::casting::costs::declarable(state, player, card, idx, Some(caster.id))
+                        || !crate::casting::costs::declarable(state, player, card, Some(idx), Some(caster.id))
                     {
                         continue;
                     }
@@ -1056,8 +1069,7 @@ fn expand_without_priority<'a, R: ScriptRegistry>(
     }
     crate::catalog::mephistopheles::offer(state, player, out);
     // 5. End turn
-    let forced_attack = crate::catalog::minion_triggers::enforce_attacks(state, out);
-    if !forced_attack && !crate::catalog::equipment_rules::has_mandatory_attack_blocking_end_turn(state, out) {
+    if !crate::catalog::minion_triggers::enforce_mandatory(state, player, out) {
         out.push(Action::EndTurn);
     }
 }

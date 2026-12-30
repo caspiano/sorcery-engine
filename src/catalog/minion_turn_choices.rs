@@ -7,6 +7,7 @@ use crate::ecs::geometry;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, DeckChoice, check_state_based_with, CemeteryCard, Activation, SearchPick};
 use crate::grid::{Loc, Region, nearby_mask};
+use crate::movement::forced::{ForcedMovement, Leg, Tail};
 use crate::state::{GameState, PlayerId, Site, Unit};
 use crate::summon::{Arrival, EntryBatch};
 use crate::generated_cards::{BEAST_MINION_TYPE, MONSTER_MINION_TYPE};
@@ -163,7 +164,7 @@ impl BanishWindow {
         };
         cards.iter().enumerate().skip(self.first).filter_map(move |(index, &physical)| {
             let card = CardId(physical.0);
-            if self.rule.eligible == PickFilter::Beasts && (card.def().card_type != CardType::Minion
+            if self.rule.eligible == PickFilter::Beasts && (card.def().cast_type() != CardType::Minion
                 || crate::generated_cards::MINION_TYPES[usize::from(card.0)] & BEAST_MINION_TYPE == 0)
             {
                 return None;
@@ -324,7 +325,7 @@ fn warded_sites(state: &GameState, source: u16) -> SmallVec<[u8; 9]> {
         return SmallVec::new();
     };
     geometry::squares(nearby_mask(source.sq, state.edges_connected()))
-        .filter(|&sq| state.sites[usize::from(sq)].is_some_and(|site| site.ward && !site.is_rubble))
+        .filter(|&sq| state.sites[usize::from(sq)].is_some_and(|site| site.ward))
         .collect()
 }
 
@@ -347,7 +348,12 @@ fn resolve_unit(state: &mut GameState, rule: &'static Choice, player: PlayerId, 
             if let Some(demon) = state.live_unit(source)
                 && !geometry::units_share_location(state, &demon, &target_unit)
             {
-                crate::effects::step_toward_sq(state, player, target, demon.sq);
+                let step = Loc { sq: demon.sq, region: demon.region };
+                if let Some(leg) = Leg::along(state, target, &[step]) {
+                    crate::catalog::forced_travel::queue(
+                        state, ForcedMovement::new(player, [leg.lure()], Tail::None),
+                    );
+                }
             }
         }
         Outcome::Kill => crate::effects::kill_unit_id(state, target),
@@ -410,7 +416,7 @@ fn choose_unit(state: &mut GameState, rule: &'static Choice, player: PlayerId, s
 pub(crate) fn resolve_genesis<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: &EffectCtx,
-    _registry: &R,
+    registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
     let player = ctx.controller;
@@ -420,6 +426,7 @@ pub(crate) fn resolve_genesis<const TRACE: bool, R: ScriptRegistry>(
             state.kill_credit.record(crate::ecs::credit::Cause::Ability, ctx.source_unit, None);
             if let Some(source) = ctx.source_unit {
                 choose_unit(state, rule, player, source);
+                crate::catalog::forced_travel::run_queued::<TRACE, R>(state, registry, trace);
             }
         }
         Some(Program::Banish(rule)) => open(state, Prompt::ChoosePile { rule, player }),
@@ -539,6 +546,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         (Prompt::Unit { rule, player, source }, Action::ChooseEntity { entity_id: Some(target) }) => {
             if unit_candidates(state, rule, player, source).contains(&target) {
                 resolve_unit(state, rule, player, source, target);
+                crate::catalog::forced_travel::run_queued::<TRACE, R>(state, registry, trace);
             }
         }
         (Prompt::Unit { player, rule, .. }, Action::ChooseEntity { entity_id: None }) => {

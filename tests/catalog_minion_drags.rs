@@ -410,6 +410,26 @@ fn scavenging_fiend_conjures_a_chosen_broken_artifact_from_either_cemetery_here(
     assert!(state.players[1].cemetery.is_empty(), "the physical card left the opponent's cemetery");
 }
 
+/// Codex, Automaton: "Automatons are artifacts that are minions."
+#[test]
+fn an_automaton_returns_from_a_cemetery_as_a_minion() {
+    let mut state = realm();
+    state.players[0].cemetery.push(card("Undertaker Engine"));
+    cast_minion(&mut state, "Scavenging Fiend", 7);
+    choose(&mut state, cemetery_choice(0, 0));
+    let engine = state.units.iter().find(|u| u.card == card("Undertaker Engine")).expect("a minion");
+    assert_eq!((engine.sq, engine.controller), (7, 0));
+    assert!(state.artifacts.is_empty());
+
+    let mut state = realm();
+    set_site(&mut state, 7, "Stream");
+    state.players[0].cemetery.push(card("Undertaker Engine"));
+    cast_minion(&mut state, "The Lady of the Lake", 7);
+    choose(&mut state, cemetery_choice(0, 0));
+    assert!(state.units.iter().any(|u| u.card == card("Undertaker Engine") && u.sq == 7));
+    assert!(state.artifacts.is_empty());
+}
+
 #[test]
 fn scavenging_fiend_with_no_broken_artifact_does_nothing() {
     let mut state = realm();
@@ -1198,6 +1218,20 @@ fn seraphim_transfers_a_nearby_ward_onto_a_nearby_minion_at_the_end_of_the_turn(
     choose(&mut state, to_target);
     assert!(!unit(&state, holder).ward);
     assert!(unit(&state, target).ward);
+}
+
+#[test]
+fn seraphim_can_move_a_ward_onto_monks_of_kobalsa() {
+    // "Can't be modified, except by Wards."
+    let mut state = realm();
+    put(&mut state, "Seraphim", 0, 7, Region::Surface);
+    let holder = put(&mut state, "Foot Soldier", 0, 8, Region::Surface);
+    let monks = put(&mut state, "Monks of Kobalsa", 0, 6, Region::Surface);
+    unit_mut(&mut state, holder).ward = true;
+    act(&mut state, 0, Action::EndTurn);
+    choose(&mut state, Action::ChooseWard { bearer: Some(WardBearer::Unit(holder)) });
+    choose(&mut state, Action::ChooseWard { bearer: Some(WardBearer::Unit(monks)) });
+    assert!(unit(&state, monks).ward && !unit(&state, holder).ward);
 }
 
 #[test]
@@ -2007,6 +2041,21 @@ fn sir_agravaine_ignores_attacks_away_from_him_and_his_own() {
     act(&mut state, 0, Action::AttackUnit { attacker_id: knight, target_id: enemy });
     fight_out(&mut state, 1);
     assert_eq!(unit(&state, enemy).damage, power, "only his own strike");
+}
+
+#[test]
+fn sir_agravaines_second_strike_uses_his_strike_bonuses() {
+    let (mut state, knight, attacker, _) = agravaine_realm();
+    let enemy = put(&mut state, "Balor of the Evil Eye", 1, 7, Region::Surface);
+    let id = 500;
+    state.artifacts.push(sorcery_engine::state::Artifact {
+        id, card: card("Peacemaker Arbalest"), owner: 0, controller: 0, sq: 6, region: Region::Surface,
+        carried_by: Some(knight), tapped: false, facing: 0,
+    });
+    act(&mut state, 0, Action::AttackUnit { attacker_id: attacker, target_id: enemy });
+    fight_out(&mut state, 1);
+    let power = state.unit_attack(&unit(&state, knight));
+    assert_eq!(unit(&state, enemy).damage, 1 + power + 1, "the Arbalest adds 1 against Evil");
 }
 
 #[test]

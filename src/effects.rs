@@ -259,18 +259,24 @@ impl EffectCtx {
 
     pub(crate) fn damage_unit_source(&self, state: &GameState) -> Option<crate::damage::prevention::UnitSource> {
         self.source_unit.filter(|_| {
-            matches!(self.source_card.def().card_type, CardType::Avatar | CardType::Minion)
+            matches!(self.source_card.def().cast_type(), CardType::Avatar | CardType::Minion)
                 || self.is_animated_unit_source(state)
         }).map(|id| crate::damage::prevention::UnitSource::new(id, false))
     }
 
     fn is_non_unit_source(&self, state: &GameState) -> bool {
-        !matches!(self.source_card.def().card_type, CardType::Avatar | CardType::Minion)
+        !matches!(self.source_card.def().cast_type(), CardType::Avatar | CardType::Minion)
             && !self.is_animated_unit_source(state)
     }
 
     pub(crate) fn avatar_is_protected(&self, state: &GameState, player: PlayerId) -> bool {
-        state.avatar_protected_from_non_unit(player) && self.is_non_unit_source(state)
+        if self.is_non_unit_source(state) {
+            state.avatar_protected_from_non_unit(player)
+                || (self.source_card.def().card_type == CardType::Site
+                    && state.avatar_protected_from_site(player))
+        } else {
+            false
+        }
     }
 }
 
@@ -742,11 +748,29 @@ pub(crate) fn lose_avatar_life(state: &mut GameState, player: PlayerId, amount: 
     }
 }
 
-pub(crate) fn damage_site(state: &mut GameState, sq: u8, amount: i16) {
-    damage_site_from(state, sq, amount, None);
+/// Life loss from a site's ability. A protected Avatar ignores it.
+pub(crate) fn lose_life_to_site(state: &mut GameState, player: PlayerId, amount: i16) {
+    if !state.avatar_protected_from_site(player) {
+        lose_avatar_life(state, player, amount);
+    }
 }
 
-fn damage_site_from(state: &mut GameState, sq: u8, amount: i16, source: Option<&EffectCtx>) {
+/// Life loss from an artifact's ability. A protected Avatar ignores it.
+pub(crate) fn lose_life_to_artifact(state: &mut GameState, player: PlayerId, amount: i16) {
+    if !state.avatar_protected_from_non_unit(player) {
+        lose_avatar_life(state, player, amount);
+    }
+}
+
+/// Life gained from an artifact's ability. A protected Avatar ignores it.
+pub(crate) fn gain_life_from_artifact(state: &mut GameState, player: PlayerId, amount: i16) {
+    if !state.avatar_protected_from_non_unit(player) {
+        gain_avatar_life(state, player, amount);
+    }
+}
+
+/// The controller of `source` answers for a site it destroys.
+pub(crate) fn damage_site(state: &mut GameState, sq: u8, amount: i16, source: &EffectCtx) {
     if amount <= 0 || state.phase == Phase::Over {
         return;
     }
@@ -756,15 +780,15 @@ fn damage_site_from(state: &mut GameState, sq: u8, amount: i16, source: Option<&
     };
     if site.ward {
         site.ward = false;
-    } else if crate::catalog::site_modifiers::on_site_damaged(state, sq)
-        || crate::catalog::site_triggers::on_site_damaged(state, sq, amount)
+    } else if crate::catalog::site_modifiers::on_site_damaged(state, sq, source.controller)
+        || crate::catalog::site_triggers::on_site_damaged(state, sq, amount, source)
     {
     } else {
         let Some(site) = state.sites.get(sq as usize).and_then(Option::as_ref) else {
             return;
         };
         let player = site.controller;
-        if !source.is_some_and(|ctx| ctx.avatar_is_protected(state, player)) {
+        if !source.avatar_is_protected(state, player) {
             lose_avatar_life(state, player, amount);
         }
     }
@@ -949,12 +973,15 @@ pub fn step_toward_sq(state: &mut GameState, actor: PlayerId, unit_id: u16, dest
 }
 
 pub fn deal_damage_to_unit_id(state: &mut GameState, unit_id: u16, amount: i16) {
-    deal_damage_batch(state, None, None, [(unit_id, amount)]);
+    if amount <= 0 || state.phase == Phase::Over {
+        return;
+    }
+    deal_damage_batch(state, None, None, [(unit_id, amount)], false);
 }
 
 /// Resolve one damage event affecting multiple units, deciding the outcome after every hit.
 pub fn deal_damage_simultaneously(state: &mut GameState, units: &[u16], amount: i16) {
-    deal_damage_batch(state, None, None, units.iter().map(|&id| (id, amount)));
+    deal_damage_batch(state, None, None, units.iter().map(|&id| (id, amount)), false);
 }
 
 pub fn teleport_all_dragons(state: &mut GameState, sq: u8, region: Region) {
@@ -987,7 +1014,7 @@ pub fn deal_damage_from(
     source: CardId,
     hits: impl IntoIterator<Item = (u16, i16)>,
 ) {
-    deal_damage_batch(state, Some(source), None, hits);
+    deal_damage_batch(state, Some(source), None, hits, false);
 }
 
 /// Resolve simultaneous damage while retaining the effect's actual unit source.
@@ -997,7 +1024,15 @@ pub fn deal_damage_from_effect(
     hits: impl IntoIterator<Item = (u16, i16)>,
 ) {
     let source = ctx.damage_unit_source(state);
-    deal_damage_batch(state, Some(ctx.source_card), source, hits);
+    deal_damage_batch(state, Some(ctx.source_card), source, hits, false);
+}
+
+/// Damage to a site that now goes to a unit. It keeps its source, and Lethal
+/// if the source had it when it dealt the damage.
+pub(crate) fn deal_redirected_site_damage(state: &mut GameState, ctx: &EffectCtx, lethal: bool, unit_id: u16, amount: i16) {
+    state.kill_credit.record(crate::ecs::credit::Cause::Damage, ctx.source_unit, Some(unit_id));
+    let source = ctx.damage_unit_source(state);
+    deal_damage_batch(state, Some(ctx.source_card), source, [(unit_id, amount)], lethal);
 }
 
 // A 3x3 damage grid can contribute up to nine hits to each unit.
@@ -1077,6 +1112,7 @@ fn deal_damage_batch(
     source: Option<CardId>,
     unit_source: Option<crate::damage::prevention::UnitSource>,
     hits: impl IntoIterator<Item = (u16, i16)>,
+    lethal: bool,
 ) {
     if state.phase == Phase::Over {
         return;
@@ -1094,7 +1130,7 @@ fn deal_damage_batch(
         }
     }
     let mut death_blows = 0;
-    let lethal = source.is_some_and(|card| {
+    let lethal = lethal || source.is_some_and(|card| {
             card.def().card_type == CardType::Magic && card.def().keywords.has(Keywords::LETHAL)
         }) || unit_source.is_some_and(|unit| unit.is_lethal(state));
     for (index, &damage) in totals[..state.units.len()].iter().enumerate() {
@@ -1223,10 +1259,24 @@ pub fn summon_token_at(
     sq: u8,
     region: Region,
 ) -> Option<u16> {
-    summon_token(state, crate::cards::card_by_name(token_name)?, controller, sq, region)
+    place_token(state, crate::cards::card_by_name(token_name)?, controller, sq, region)
 }
 
+/// Summon a token during an effect. What its entry triggers follows once the effect settles.
 pub fn summon_token(
+    state: &mut GameState,
+    card: CardId,
+    controller: PlayerId,
+    sq: u8,
+    region: Region,
+) -> Option<u16> {
+    let id = place_token(state, card, controller, sq, region)?;
+    crate::catalog::forced_travel::queue_entry(state, id);
+    Some(id)
+}
+
+/// Put a token in the realm. The caller resolves its entry.
+pub(crate) fn place_token(
     state: &mut GameState,
     card: CardId,
     controller: PlayerId,
@@ -1309,21 +1359,15 @@ pub(crate) fn take_site_as_rubble<const TRACE: bool>(
             return None;
         }
     }
-    if site.is_rubble_token() {
-        // Destroyed Rubble turns into more Rubble, with no card to transfer. Control of it stays.
-        // Control of Rubble that's sacrificed ends, and the new Rubble has no controller.
-        if site.is_rubble || sacrifice {
-            crate::sites::play::create_rubble(state, site.owner, sq);
-        }
-        return sacrifice.then_some((site.card, site.owner));
-    }
+    // Destroyed Rubble is replaced by new Rubble, so a flood on it and control of it are lost.
     let reactions = crate::sites::rules::vindictive_reactions(state, acting_player, bit(sq));
     if let Some((card,owner)) = site.foundation.and_then(|base|base.physical) { state.put_in_cemetery(owner, card); }
     crate::sites::play::create_rubble(state, site.owner, sq);
     crate::sites::rules::resolve_vindictive::<TRACE>(
         state, acting_player, &reactions, 7, HookKind::SiteDestroyed, trace,
     );
-    Some((site.physical_card(), site.owner))
+    // Destroyed Rubble has no card to move.
+    (sacrifice || !site.is_rubble_token()).then_some((site.physical_card(), site.owner))
 }
 
 pub(crate) fn destroy_site<const TRACE: bool>(
@@ -1419,8 +1463,10 @@ pub(crate) fn apply_hook_instruction<const TRACE: bool>(
         }
         EffectOp::DamageSite { amount, at } => {
             let sq = resolve_loc(state, ctx, at, selected);
-            damage_site_from(state, sq, amount, Some(ctx));
-            if amount > 0 && ctx.source_card.def().card_type == CardType::Minion
+            let least = ctx.source_unit.and_then(|id| state.unit_index(id))
+                .and_then(|index| crate::catalog::artifacts_avatars::panpipes_minimum_damage(state, &state.units[index]));
+            damage_site(state, sq, if amount > 0 { amount.max(least.unwrap_or(0)) } else { amount }, ctx);
+            if amount > 0 && ctx.source_card.def().cast_type() == CardType::Minion
                 && state.sites.get(usize::from(sq)).is_some_and(|site| {
                     site.is_some_and(|site| !site.is_rubble)
                 })
@@ -1518,7 +1564,7 @@ pub(crate) fn apply_hook_instruction<const TRACE: bool>(
                     let unit = &state.units[idx];
                     if kw & Keywords::STEALTH != 0 && !unit.is_avatar && !unit.is_disabled()
                         && (ctx.source_card.def().card_type != CardType::Magic
-                            || !state.unit_protected_from_magic(unit))
+                            || !state.unit_protected_from_non_unit(unit))
                     {
                         state.units[idx].stealth = true;
                     }

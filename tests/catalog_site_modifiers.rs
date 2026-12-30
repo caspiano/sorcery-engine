@@ -368,6 +368,72 @@ fn dark_alley_only_grants_stealth_to_its_first_entrant_even_after_an_exchange() 
 }
 
 #[test]
+fn smoldering_hollow_raises_strikes_and_redirected_damage() {
+    let registry = StaticScriptRegistry::build();
+    let damage = |state: &GameState, id| state.units[state.unit_index(id).unwrap()].damage;
+    let fight = |hollows: usize, name: &str| {
+        let mut state = realm();
+        let mine = summon_token_at(&mut state, name, 0, 7, Region::Surface).unwrap();
+        let enemy = summon_token_at(&mut state, "Escyllion Cyclops", 1, 7, Region::Surface).unwrap();
+        let index = state.unit_index(mine).unwrap();
+        state.units[index].entered_turn = 1;
+        for sq in [6, 8].into_iter().take(hollows) {
+            play_site(&mut state, &registry, 0, "Smoldering Hollow", sq);
+        }
+        act(&mut state, &registry, 0, Action::AttackUnit { attacker_id: mine, target_id: enemy });
+        damage(&state, enemy)
+    };
+    // "Damage dealt to nearby units is increased by 1 this turn." A strike deals damage.
+    assert_eq!([0, 1, 2].map(|hollows| fight(hollows, "Foot Soldier")), [1, 2, 3]);
+    // FAQ: an attack with a 0-power Frog deals 1 damage.
+    assert_eq!([0, 1].map(|hollows| fight(hollows, "Frog")), [0, 1]);
+
+    // FAQ: damage is raised before it's redirected, so only the first unit's place matters.
+    for (victim_sq, gawain_sq, expected) in [(7, 8, 2), (8, 7, 1)] {
+        let mut state = realm();
+        let victim = summon_token_at(&mut state, "Bosk Troll", 0, victim_sq, Region::Surface).unwrap();
+        let gawain = summon_token_at(&mut state, "Sir Gawain", 0, gawain_sq, Region::Surface).unwrap();
+        play_site(&mut state, &registry, 0, "Smoldering Hollow", 6);
+        let before = state.clone();
+        deal_damage_to_unit_id(&mut state, victim, 1);
+        assert_eq!((damage(&state, victim), damage(&state, gawain)), (0, expected), "victim at {victim_sq}");
+        // A strike outside a fight, for 1 and for 0.
+        for (name, expected) in [("Foot Soldier", expected), ("Frog", expected - 1)] {
+            let mut struck = before.clone();
+            let striker = summon_token_at(&mut struck, name, 0, victim_sq, Region::Surface).unwrap();
+            sorcery_engine::engine::strike_unit(&mut struck, striker, victim);
+            assert_eq!((damage(&struck, victim), damage(&struck, gawain)), (0, expected), "{name} at {victim_sq}");
+        }
+    }
+}
+
+/// Codex, Modifying Damage: the active player's changes come first. The Hollow lasts only for
+/// its player's turn, so an opponent's artifact changes the raised strike.
+#[test]
+fn smoldering_hollow_raises_a_strike_before_an_opponents_artifact() {
+    let registry = StaticScriptRegistry::build();
+    for (striker, artifact, sq, carried, expected) in [
+        ("Bosk Troll", "Golden Harp", 7, false, 2),
+        ("Foot Soldier", "Mask of Mayhem", 7, false, 4),
+        ("Foot Soldier", "Grim Guisarme", 7, true, 4),
+        ("Frog", "Panpipes of Pnom", 7, false, 2),
+    ] {
+        let mut state = realm();
+        let mine = summon_token_at(&mut state, striker, 0, 7, Region::Surface).unwrap();
+        let enemy = summon_token_at(&mut state, "Escyllion Cyclops", 1, 7, Region::Surface).unwrap();
+        play_site(&mut state, &registry, 0, "Smoldering Hollow", 6);
+        let id = state.next_id;
+        state.next_id += 1;
+        state.artifacts.push(sorcery_engine::state::Artifact {
+            id, card: card(artifact), owner: 1, controller: 1, sq, region: Region::Surface,
+            carried_by: carried.then_some(enemy), tapped: false, facing: 0,
+        });
+        sorcery_engine::engine::strike_unit(&mut state, mine, enemy);
+        assert_eq!(state.units[state.unit_index(enemy).unwrap()].damage, expected, "{artifact}");
+    }
+}
+
+#[test]
 fn roots_of_yggdrasil_dark_alley_and_old_mortimers_den() {
     let registry = StaticScriptRegistry::build();
     let mut state = realm();
@@ -521,6 +587,12 @@ fn activated_sites_annual_fair_vesuvius_moloch_manor_baba_yaga_and_homecoming() 
         Action::ActivateSite { sq: 2, target: SiteTarget::Element(sorcery_engine::cards::Element::Air) },
     );
     assert!(state.thresholds_of(0).air >= 1);
+    // FAQ, Annual Fair: the player gains water affinity, but this isn't a water site.
+    let water = state.thresholds_of(0).water;
+    let gain = Action::ActivateSite { sq: 2, target: SiteTarget::Element(sorcery_engine::cards::Element::Water) };
+    act(&mut state, &registry, 0, gain);
+    assert_eq!(state.thresholds_of(0).water, water + 1);
+    assert_eq!(state.terrain_masks().water & (1 << 2), 0);
 
     // Temple of Moloch: sacrifice minion here to gain (2)
     state.sites[3] = Some(Site::played(card("Temple of Moloch"), 0, 3));
@@ -1216,4 +1288,215 @@ fn mariners_curse_returns_when_a_submerged_minion_enters() {
     assert_eq!((unit.sq, unit.region), (7, Region::Underwater));
     assert!(!state.auras.iter().any(|a| a.id == aura));
     assert!(state.players[0].hand.contains(&card("Mariner's Curse")));
+}
+
+// "You may pay (1) to summon a Foot Soldier token here." The site Sow the Earth plays has its
+// Genesis like any other, so its choice comes up and the game goes on afterwards.
+#[test]
+fn a_site_played_by_sow_the_earth_finishes_its_genesis() {
+    let registry = StaticScriptRegistry::build();
+    for pay in [true, false] {
+        let mut state = realm();
+        state.sites[7] = None;
+        for sq in [1, 2] {
+            state.sites[sq] = Some(Site::played(card("Stream"), 0, sq as u8));
+        }
+        state.players[0].atlas.push(card("Common Village"));
+        state.gain_mana(0, 5);
+        state.players[0].hand = vec![card("Sow the Earth")];
+        act(&mut state, &registry, 0, Action::CastAura { hand_idx: 0, anchor_sq: 7 });
+        let mana = state.available_mana(0);
+        let region = pay.then_some(Region::Surface);
+        act(&mut state, &registry, 0, Action::ChooseSiteGenesisToken { source_sq: 7, region });
+        assert!(!state.has_pending_response());
+        assert_eq!(state.available_mana(0), mana - u16::from(pay));
+        let soldiers = state.units.iter().filter(|u| u.card == card("Foot Soldier") && u.sq == 7);
+        assert_eq!(soldiers.count(), usize::from(pay));
+    }
+}
+
+// Mirror Realm "enters the realm as a copy of another nearby site", also when Sow the Earth plays it.
+#[test]
+fn a_mirror_realm_played_by_sow_the_earth_copies_a_nearby_site() {
+    let registry = StaticScriptRegistry::build();
+    for sources in [vec![], vec![2], vec![2, 6]] {
+        let mut state = realm();
+        for sq in 0..20 {
+            // Only the squares near 7 are void, so nothing else can be copied.
+            let near = [1, 2, 3, 6, 7, 8, 11, 12, 13].contains(&sq);
+            state.sites[sq] = (!near).then(|| Site::played(card("Valley"), 0, sq as u8));
+        }
+        for &sq in &sources {
+            let name = if sq == 2 { "Common Village" } else { "Red Desert" };
+            state.sites[sq as usize] = Some(Site::played(card(name), 1, sq));
+        }
+        state.players[0].atlas.push(card("Mirror Realm"));
+        state.gain_mana(0, 9);
+        state.players[0].hand = vec![card("Sow the Earth")];
+        act(&mut state, &registry, 0, Action::CastAura { hand_idx: 0, anchor_sq: 7 });
+        if sources.len() > 1 {
+            let offered = sorcery_engine::actions::expand_actions_with(&state, 0, &registry);
+            assert_eq!(offered, [6, 2].map(|sq| Action::ChooseSquare { sq: Some(sq) }).into_iter().rev().collect::<Vec<_>>());
+            act(&mut state, &registry, 0, Action::ChooseSquare { sq: Some(2) });
+        }
+        if !sources.is_empty() {
+            // The copy's Genesis happens too.
+            act(&mut state, &registry, 0, Action::ChooseSiteGenesisToken { source_sq: 7, region: Some(Region::Surface) });
+            assert!(state.units.iter().any(|u| u.card == card("Foot Soldier") && u.sq == 7));
+        }
+        assert!(!state.has_pending_response());
+        let played = state.sites[7].expect("the site is played");
+        let expected = if sources.is_empty() { "Mirror Realm" } else { "Common Village" };
+        assert_eq!((played.card, played.controller), (card(expected), 0));
+        assert!(!state.players[0].atlas.contains(&card("Mirror Realm")));
+    }
+}
+
+// "Genesis → Gain (1)" and other Genesis abilities without a choice leave nothing pending either.
+#[test]
+fn sow_the_earth_leaves_nothing_pending_after_any_site() {
+    let registry = StaticScriptRegistry::build();
+    let mut stuck = vec![];
+    for id in 0..sorcery_engine::generated_cards::CARD_COUNT as u16 {
+        let def = CardId(id).def();
+        if def.card_type != sorcery_engine::cards::CardType::Site {
+            continue;
+        }
+        let mut state = realm();
+        state.sites[7] = None;
+        for sq in [1, 2] {
+            state.sites[sq] = Some(Site::played(card("Stream"), 0, sq as u8));
+        }
+        state.players[0].atlas = vec![card("Stream"); 4].into();
+        state.players[0].atlas.push(card(def.name));
+        state.gain_mana(0, 5);
+        state.players[0].hand = vec![card("Sow the Earth")];
+        let cast = Action::CastAura { hand_idx: 0, anchor_sq: 7 };
+        if !sorcery_engine::actions::expand_actions_with(&state, 0, &registry).contains(&cast) {
+            continue;
+        }
+        act(&mut state, &registry, 0, cast);
+        for _ in 0..12 {
+            if !state.has_pending_response() {
+                break;
+            }
+            let player = state.action_player();
+            let offers = sorcery_engine::actions::expand_actions_with(&state, player, &registry);
+            if offers.is_empty() || offers.contains(&Action::EndTurn) {
+                break;
+            }
+            act(&mut state, &registry, player, *offers.last().unwrap());
+        }
+        if state.has_pending_response() {
+            stuck.push(def.name);
+        }
+    }
+    assert!(stuck.is_empty(), "{} stuck: {stuck:?}", stuck.len());
+}
+
+/// Player 1's Brown Bears strike `city`, which player 0 controls beside only `sites`.
+fn struck_city(city: &str, sites: &str) -> GameState {
+    struck_city_after(city, sites, |_| {})
+}
+
+fn struck_city_after(city: &str, sites: &str, prepare: impl Fn(&mut GameState)) -> GameState {
+    struck_city_by("Brown Bears", city, sites, prepare)
+}
+
+fn struck_city_by(striker: &str, city: &str, sites: &str, prepare: impl Fn(&mut GameState)) -> GameState {
+    let mut state = realm();
+    let registry = StaticScriptRegistry::build();
+    for sq in 0..10u8 {
+        state.sites[sq as usize] = Some(Site::played(card(sites), 0, sq));
+    }
+    state.sites[3] = Some(Site::played(card(city), 0, 3));
+    state.active_player = 1;
+    let attacker = summon_token_at(&mut state, striker, 1, 3, Region::Surface).unwrap();
+    let index = state.unit_index(attacker).unwrap();
+    state.units[index].entered_turn = 1;
+    state.units[index].tapped = false;
+    prepare(&mut state);
+    act(&mut state, &registry, 1, Action::AttackSite { attacker_id: attacker, sq: 3 });
+    state
+}
+
+#[test]
+fn city_of_glass_needs_air_to_be_destroyed_when_damaged() {
+    assert!(struck_city("City of Glass", "Spire").sites[3].unwrap().is_rubble);
+    let state = struck_city("City of Glass", "Valley");
+    assert!(!state.sites[3].unwrap().is_rubble);
+    assert!(state.avatar_of(0).unwrap().life < 20);
+}
+
+#[test]
+fn city_of_souls_needs_earth_to_redirect_its_damage() {
+    assert_eq!(struck_city("City of Souls", "Valley").avatar_of(0).unwrap().life, 20);
+    assert!(struck_city("City of Souls", "Spire").avatar_of(0).unwrap().life < 20);
+}
+
+#[test]
+fn whoever_damages_city_of_glass_is_responsible_for_its_destruction() {
+    let oak = |player| {
+        struck_city_after("City of Glass", "Spire", |state| {
+            let id = summon_token_at(state, "Order of the Sacred Oak", player, 8, Region::Surface).unwrap();
+            let index = state.unit_index(id).unwrap();
+            state.units[index].tapped = true;
+        })
+    };
+    // "Your opponent can't destroy nearby sites" stops the enemy's strike only.
+    assert!(!oak(0).sites[3].unwrap().is_rubble);
+    assert!(oak(1).sites[3].unwrap().is_rubble);
+
+    let state = struck_city_after("City of Glass", "Spire", |state| {
+        state.sites[2] = Some(Site::played(card("Vindictive Nation"), 0, 2));
+    });
+    assert!(state.sites[3].unwrap().is_rubble);
+    assert_eq!(state.avatar_of(1).unwrap().life, 13);
+}
+
+#[test]
+fn city_of_souls_can_redirect_to_a_unit_in_the_void() {
+    let mut state = struck_city_after("City of Souls", "Valley", |state| {
+        state.sites[12] = None;
+        summon_token_at(state, "Hounds of Ondaros", 0, 12, Region::Void).unwrap();
+    });
+    let hounds = state.units.iter().find(|u| u.region == Region::Void).unwrap().id;
+    act(&mut state, &StaticScriptRegistry::build(), 1, Action::ChooseEntity { entity_id: Some(hounds) });
+    assert!(state.unit_index(hounds).is_none_or(|i| state.units[i].damage > 0));
+    assert_eq!(state.avatar_of(0).unwrap().life, 20);
+}
+
+// Codex, Kill Credit: a unit whose damage kills a minion killed it.
+#[test]
+fn a_kill_with_damage_redirected_by_city_of_souls_is_the_strikers() {
+    let kill = |striker: &str| {
+        let mut state = struck_city_by(striker, "City of Souls", "Valley", |state| {
+            summon_token_at(state, "Raal Dromedary", 0, 8, Region::Surface).unwrap();
+        });
+        let id = state.units.iter().find(|u| u.card == card("Raal Dromedary")).unwrap().id;
+        act(&mut state, &StaticScriptRegistry::build(), 1, Action::ChooseEntity { entity_id: Some(id) });
+        assert!(state.unit_index(id).is_none(), "{striker}");
+        state
+    };
+    let state = kill("Blunderbore");
+    assert_eq!(state.unit_power(state.units.iter().find(|u| u.card == card("Blunderbore")).unwrap()), 6);
+    let state = kill("Stygian Archers");
+    assert!(state.units.iter().any(|u| u.card == card("Skeleton") && (u.controller, u.sq) == (1, 8)));
+}
+
+#[test]
+fn damage_redirected_by_city_of_souls_keeps_its_source() {
+    let redirect = |striker: &str, victim: &str| {
+        let mut state = struck_city_by(striker, "City of Souls", "Valley", |state| {
+            summon_token_at(state, victim, 0, 8, Region::Surface).unwrap();
+        });
+        let id = state.units.iter().find(|u| u.card == card(victim)).unwrap().id;
+        act(&mut state, &StaticScriptRegistry::build(), 1, Action::ChooseEntity { entity_id: Some(id) });
+        state.unit_index(id).map(|i| state.units[i].damage)
+    };
+    // Lethal: 1 damage kills a minion with 5 defence.
+    assert_eq!(redirect("Pit Vipers", "Amazon Warriors"), None);
+    assert_eq!(redirect("Vile Imp", "Amazon Warriors"), Some(2));
+    // "Can't be targeted or damaged by the Ordinary."
+    assert_eq!(redirect("Pit Vipers", "Earl of the Ivory Towers"), Some(0));
 }

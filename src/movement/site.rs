@@ -217,18 +217,21 @@ pub(crate) fn shift_occupants(
     let shifted = |mask| crate::ecs::geometry::squares(mask).fold(0, |out, sq| {
         out | bit(destinations[usize::from(sq)].unwrap_or(sq))
     });
+    for (sq, _) in &mut state.site_modifiers.dark_alley_first {
+        *sq = destinations[usize::from(*sq)].unwrap_or(*sq);
+    }
     let oversized = state
         .units
         .iter()
         .enumerate()
         .fold(0, |mask, (index, unit)| {
-            mask | (u64::from(unit.footprint.is_some() && !crate::ecs::geometry::expands(unit)) << index)
+            mask | (u64::from(!crate::ecs::geometry::rides_site(unit)) << index)
         });
     // Oversized units keep their footprint, including anything they carry.
     let live = (1u64 << state.units.len()) - 1;
     let anchored = state.realm.with_riders(oversized, live);
     for (index, unit) in state.units.iter_mut().enumerate() {
-        if crate::ecs::geometry::expands(unit)
+        if crate::ecs::geometry::rides_site(unit)
             && let Some(crate::ecs::geometry::Footprint::Expanding { above, below }) = &mut unit.footprint
         {
             *above = shifted(*above);
@@ -269,15 +272,19 @@ pub(crate) fn shift_occupants(
         let artifact = state.artifacts[index];
         if let Some(parent) = artifact.carried_by.and_then(|id| state.unit_index(id)) {
             let carrier = &state.realm.units[parent];
-            if carrier.footprint.is_none() || crate::ecs::geometry::expands(carrier) {
+            if carrier.footprint.is_none() {
                 state.realm.artifacts[index].sq = carrier.sq;
                 state.artifacts[index].region = carrier.region;
+            } else if crate::ecs::geometry::rides_site(carrier) {
+                let sq = destinations[usize::from(artifact.sq)].filter(|_| artifact.region != Region::Void).unwrap_or(artifact.sq);
+                state.realm.artifacts[index].sq = sq;
+                state.artifacts[index].region = crate::ecs::geometry::part_region(state, artifact.region, sq);
             } else if Some(artifact.sq) == vacated
                 || state.sites[usize::from(artifact.sq)].is_some()
             {
                 // The Rift Valley placement fills its temporary seam after the shift.
                 state.artifacts[index].region =
-                    crate::ecs::geometry::cargo_region(state, carrier, artifact.sq);
+                    crate::ecs::geometry::held_region(state, carrier, &artifact);
             }
         } else if Some(artifact.sq) == filled && artifact.region == Region::Void {
             state.artifacts[index].region = Region::Surface;
@@ -287,6 +294,7 @@ pub(crate) fn shift_occupants(
             state.artifacts[index].sq = to;
         }
     }
+    crate::catalog::collection_access::on_sites_moved(state, destinations);
     if oversized != 0 {
         crate::catalog::cage::release_separated(state, None);
     }

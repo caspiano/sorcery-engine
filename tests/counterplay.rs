@@ -350,7 +350,7 @@ fn smite_uses_the_striking_units_element() {
 }
 
 #[test]
-fn amulet_blocks_disintegrate_but_allows_a_smite_strike() {
+fn amulet_blocks_disintegrate_and_smite() {
     let mut state = realm("Disintegrate");
     let caster = state.players[0].avatar_unit_id;
     let target = minion(&mut state, "Bosk Troll", 1, 3);
@@ -364,7 +364,11 @@ fn amulet_blocks_disintegrate_but_allows_a_smite_strike() {
     };
     assert!(!cast_actions(&state).contains(&cast));
     assert!(apply(&mut state, cast).is_err());
+    // Smite says "target", so the spell does the targeting, not the ally that strikes.
     state.players[0].hand[0] = card_by_name("Smite").unwrap();
+    assert!(!cast_actions(&state).contains(&cast));
+    assert!(apply(&mut state, cast).is_err());
+    state.artifacts.clear();
     assert!(cast_actions(&state).contains(&cast));
     apply(&mut state, cast).unwrap();
     assert_eq!(state.units[state.unit_index(target).unwrap()].damage, 1);
@@ -1538,6 +1542,14 @@ fn elder_ruins_offers_the_sacrifice_as_a_site_ability() {
 }
 
 #[test]
+fn elder_ruins_accepts_an_oversized_minion_that_is_partly_there() {
+    let mut state = elder_ruins_realm();
+    let giant = minion(&mut state, "Mountain Giant", 0, 2);
+    let activate = Action::ActivateSite { sq: 3, target: SiteTarget::Offering(giant) };
+    assert!(expand_actions_without_hooks(&state, 0).contains(&activate));
+}
+
+#[test]
 fn elder_ruins_sacrifices_through_ward_and_delays_the_offerings_cemetery_move() {
     let mut state = elder_ruins_realm();
     let pigs = card_by_name("Muddy Pigs").unwrap();
@@ -2524,6 +2536,34 @@ fn pathfinder_can_copy_rift_valley_via_a_shift_and_follows_after_the_copy_enters
     assert_eq!(state.sites[3].unwrap().physical_card(), mirror);
     assert_eq!(state.sites[4].unwrap().physical_card(), rift);
     assert_eq!(state.avatar_of(0).unwrap().sq, 3);
+}
+
+// Owner ruling, December 29, 2026: the gap must be adjacent to Pathfinder after his own site slides.
+#[test]
+fn pathfinder_cannot_open_a_rift_that_slides_him_2_squares_away() {
+    use sorcery_engine::engine::RiftDirection;
+
+    let mut state = realm("Begone!");
+    let rift = card_by_name("Rift Valley").unwrap();
+    let avatar = state.unit_index(state.avatar_of(0).unwrap().id).unwrap();
+    state.units[avatar].card = card_by_name("Pathfinder").unwrap();
+    let home = state.units[avatar].sq;
+    for sq in 0..5 {
+        state.sites[sq] = Some(Site::played(card_by_name("Valley").unwrap(), 0, sq as u8));
+    }
+    state.sites[4] = None;
+    state.players[0].atlas.push(rift);
+    let play = |sq| Action::PullApart {
+        source: PullApartSource::Site { hand_idx: None, copy_from: None },
+        sq, direction: RiftDirection::East,
+    };
+    assert_eq!(home, 2);
+    let offered = expand_actions_without_hooks(&state, 0);
+    assert!(offered.contains(&play(2)) && offered.contains(&play(3)));
+    assert!(!offered.contains(&play(1)));
+    assert!(apply(&mut state, play(1)).is_err());
+    apply(&mut state, play(2)).unwrap();
+    assert_eq!(state.avatar_of(0).unwrap().sq, 2);
 }
 
 #[test]

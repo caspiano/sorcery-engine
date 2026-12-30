@@ -254,7 +254,7 @@ impl AccessPayload for Prompt {
                 }
             }
             Self::Perceval { .. } => {
-                for site in state.sites.iter().flatten().filter(|site| !site.is_rubble) {
+                for site in state.sites.iter().flatten() {
                     offer(Action::ChooseSquare { sq: Some(site.sq) });
                 }
             }
@@ -395,7 +395,7 @@ fn push_one<const TRACE: bool, R: ScriptRegistry>(
     if to.region == Region::Void {
         // The void is not a step the unit can take: it is placed there and banished unless it has Voidwalk.
         if state.live_unit(victim).is_some_and(|unit| !crate::movement::protected_from_forced_move(state, actor, &unit)) {
-            crate::effects::move_unit_to(state, victim, to.sq, to.region);
+            crate::catalog::cage::land::<TRACE, R>(state, victim, to, None, registry, trace);
         }
         return;
     }
@@ -503,7 +503,7 @@ fn ward_options(
     for unit in &state.units {
         if unit.id != source && unit.ward == taking && unit.is_alive() && !unit.is_avatar
             && unit.region == actor.region && geometry::occupied_squares(unit) & near != 0
-            && (taking || !state.unit_cannot_be_modified(unit))
+            && (taking || !state.unit_cannot_be_modified(unit) || unit.card.accepts_wards_only())
             && from != Some(WardAt::Unit(unit.id))
         {
             out.push(WardAt::Unit(unit.id));
@@ -511,7 +511,7 @@ fn ward_options(
     }
     if sites {
         for site in state.sites.iter().flatten() {
-            if !site.is_rubble && site.ward == taking && near & bit(site.sq) != 0 && from != Some(WardAt::Site((*site).into())) {
+            if site.ward == taking && near & bit(site.sq) != 0 && from != Some(WardAt::Site((*site).into())) {
                 out.push(WardAt::Site((*site).into()));
             }
         }
@@ -616,6 +616,10 @@ fn lady_choices(state: &GameState, player: PlayerId, source: u16) -> SmallVec<[u
         .filter(|&(index, &card)| {
             !cemetery[..index].contains(&card)
                 && match card.def().card_type {
+                    // An Automaton is a minion, so it's summoned like one.
+                    CardType::Artifact if card.def().cast_type() == CardType::Minion => {
+                        state.remaining_unit_slots() > 0 && geometry::can_summon_at(state, card, at)
+                    }
                     CardType::Artifact => state.remaining_artifact_slots() != 0,
                     CardType::Minion => {
                         MINION_TYPES[usize::from(card.0)] & MORTAL_MINION_TYPE != 0
@@ -648,7 +652,7 @@ fn lady_returns<const TRACE: bool, R: ScriptRegistry>(
     let owner = state.effective_cemetery_owner(player);
     let card = state.players[usize::from(owner)].cemetery[index];
     let finish = AfterEntry::ShuffleIntoSpellbook(source);
-    if card.def().card_type == CardType::Artifact {
+    if card.def().cast_type() == CardType::Artifact {
         if crate::catalog::site_triggers::conjure_broken_artifact(state, player, owner, index, at) {
             finish.apply(state);
         }
@@ -663,12 +667,18 @@ fn lady_returns<const TRACE: bool, R: ScriptRegistry>(
 // --- Megalurker ---
 
 /// A unit died. Megalurker reads this for "an ally died last turn" and "the killer".
-pub(crate) fn on_unit_died(state: &mut GameState, dead: &Unit, killer: Option<u16>) {
+pub(crate) fn on_unit_died(state: &mut GameState, dead: &Unit, killers: &[u16]) {
     let turn = state.turn;
     state.minion_drags.deaths.retain(|death| death.turn + 1 >= turn);
-    state.minion_drags.deaths.push(Death { turn, controller: dead.controller, killer });
+    let death = |killer| Death { turn, controller: dead.controller, killer };
+    if killers.is_empty() {
+        state.minion_drags.deaths.push(death(None));
+    }
+    state.minion_drags.deaths.extend(killers.iter().map(|&killer| death(Some(killer))));
     scourge_trigger(state, dead);
-    pellinore_trigger(state, dead, killer);
+    for &killer in killers {
+        pellinore_trigger(state, dead, killer);
+    }
 }
 
 // --- Draws with a choice of deck ---
@@ -737,8 +747,8 @@ pub(crate) fn after_draw(state: &mut GameState, drawer: PlayerId) {
 }
 
 /// Sir Pellinore killed `dead`; draw if it was the strongest enemy minion.
-fn pellinore_trigger(state: &mut GameState, dead: &Unit, killer: Option<u16>) {
-    let Some(knight) = killer.and_then(|id| state.live_unit(id)) else { return };
+fn pellinore_trigger(state: &mut GameState, dead: &Unit, killer: u16) {
+    let Some(knight) = state.live_unit(killer) else { return };
     if !matches!(active(&knight),Some(Rule::DrawOnStrongestKill))
         || dead.is_avatar
         || dead.controller == knight.controller
@@ -768,7 +778,7 @@ pub(crate) fn on_unit_moved(state: &mut GameState, id: u16, from: Loc) {
     if unit.sq != from.sq
         && state.minion_drags.quests.iter().any(|&(knight, sq, entered)| {
             knight == id && state.sites[usize::from(unit.sq)].is_some_and(|site|
-                !site.is_rubble && site.entered_at == entered && (entered != 0 || sq == unit.sq))
+                site.entered_at == entered && (entered != 0 || sq == unit.sq))
         })
         && matches!(active(&unit),Some(Rule::QuestSite{..}))
     {
@@ -1129,10 +1139,7 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
             let turn = state.turn;
             state.minion_drags.throws.retain(|&(_, when)| when == turn);
             state.minion_drags.throws.push((source_id, turn));
-            if let Some(slot) = state.unit_index(ally) {
-                let moves = crate::catalog::cage::teleport_unit_with_moves(state, slot, Loc { sq, region });
-                crate::catalog::cage::Arrivals::new(moves).resume::<TRACE, R>(state, registry, trace);
-            }
+            crate::catalog::cage::land::<TRACE, R>(state, ally, Loc { sq, region }, None, registry, trace);
         }
         Activation::PullUnit { unit_id: victim } => {
             state.units[index].tapped = true;
@@ -1148,7 +1155,7 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
             if let Some(victim) = pulled {
                 let at = here(&unit);
                 if state.terrain_masks().locations(at.region) & bit(at.sq) != 0 || state.unit_keywords(&victim).has(Keywords::VOIDWALK) {
-                    crate::effects::move_unit_to(state, victim.id, at.sq, at.region);
+                    crate::catalog::cage::land::<TRACE, R>(state, victim.id, at, None, registry, trace);
                 }
             }
         }
@@ -1234,7 +1241,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (Prompt::Perceval { source, .. }, Action::ChooseSquare { sq: Some(sq) }) => {
             state.minion_drags.quests.retain(|&(knight, ..)| knight != source);
-            if let Some(site)=state.sites[usize::from(sq)].filter(|s| !s.is_rubble) {
+            if let Some(site)=state.sites[usize::from(sq)] {
                 state.minion_drags.quests.push((source,sq,site.entered_at));
             }
         }
@@ -1288,7 +1295,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (Prompt::Lady { .. }, Action::ChooseCemeteryCard { card: None }) => {}
         (Prompt::Lurker { source, .. }, Action::ChooseEntity { entity_id: Some(killer) }) => {
-            drag_killer(state, source, killer);
+            drag_killer::<TRACE, R>(state, source, killer, registry, trace);
         }
         (Prompt::Lurker { .. }, Action::ChooseEntity { entity_id: None }) => {}
         _ => unreachable!("validated minion choice"),
@@ -1301,15 +1308,25 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     }
     if state.minion_drags.prompt.is_none() {
         if !state.minion_drags.entry.is_empty() {
-            while let Some((batch,arrival))=state.minion_drags.entry.pop() {
-                batch.after_genesis::<TRACE,R>(arrival,state,registry,trace);
-                if state.phase==Phase::Over || state.death_flow.is_some() || crate::ecs::interrupt::Window::pending(state).is_some(){break}
-            }
+            resume_entries::<TRACE, R>(state, registry, trace);
         } else if state.death_flow.is_none() && state.phase != Phase::Over && state.projectile.is_none() {
             check_state_based_with::<TRACE, R>(state, registry, trace);
         }
     }
     Ok(())
+}
+
+/// A Genesis may open another choice, including aiming a projectile and
+/// selecting what it hits. Keep the site's arrival pending until it finishes.
+fn resume_entries<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    while state.phase != Phase::Over && state.death_flow.is_none()
+        && state.projectile.is_none() && crate::ecs::interrupt::Window::pending(state).is_none()
+    {
+        let Some((batch, arrival)) = state.minion_drags.entry.pop() else { break };
+        batch.after_genesis::<TRACE, R>(arrival, state, registry, trace);
+    }
 }
 
 fn here(unit: &Unit) -> Loc {
@@ -1318,7 +1335,9 @@ fn here(unit: &Unit) -> Loc {
 
 /// Megalurker drags the killer here. An Avatar cannot leave the surface, so it stops at the
 /// surface of this square.
-fn drag_killer(state: &mut GameState, source: u16, killer: u16) {
+fn drag_killer<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, source: u16, killer: u16, registry: &R, trace: &mut Vec<TraceHit>,
+) {
     let (Some(lurker), Some(victim)) = (state.live_unit(source), state.live_unit(killer)) else { return };
     if !lurker_targets(state, source).contains(&killer) {
         return;
@@ -1332,7 +1351,7 @@ fn drag_killer(state: &mut GameState, source: u16, killer: u16) {
     {
         return;
     }
-    crate::effects::move_unit_to(state, killer, dest.sq, dest.region);
+    crate::catalog::cage::land::<TRACE, R>(state, killer, dest, None, registry, trace);
 }
 
 pub(crate) fn offer_revealed(state: &mut GameState, source: &Unit, revealed: Revealed) {
@@ -1569,7 +1588,7 @@ fn ultimate_horror_search<const TRACE: bool, R: ScriptRegistry>(
         }
         for &card in &state.players[usize::from(owner)].cemetery {
             let def = card.def();
-            if def.card_type == CardType::Minion && Keywords(def.keywords.0).has(Keywords::VOIDWALK) {
+            if def.cast_type() == CardType::Minion && Keywords(def.keywords.0).has(Keywords::VOIDWALK) {
                 queue.push((owner, card));
             }
         }
@@ -1687,6 +1706,9 @@ pub(crate) fn after_action<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
+    if !state.minion_drags.entry.is_empty() {
+        resume_entries::<TRACE, R>(state, registry, trace);
+    }
     if !state.minion_drags.horror.is_empty() && state.phase!=Phase::Over
         && state.death_flow.is_none() && crate::ecs::interrupt::Window::pending(state).is_none() {
         advance_horror::<TRACE,R>(state,registry,trace);
@@ -1702,12 +1724,7 @@ pub(crate) fn after_action<const TRACE: bool, R: ScriptRegistry>(
         if knight.silenced || knight.is_disabled() || enemy.marked_for_death || !agravaine_adjacent(state, &knight, &enemy) {
             continue;
         }
-        let power = state.unit_attack(&knight);
-        if power > 0 {
-            let ctx = EffectCtx::from_unit(&knight);
-            crate::effects::deal_damage_from_effect(state, &ctx, [(enemy.id, power)]);
-            check_state_based_with::<TRACE, R>(state, registry, trace);
-        }
+        crate::damage::scripted::start_strike_keeping_stealth::<TRACE, R>(state, knight.id, enemy.id, registry, trace);
     }
 }
 

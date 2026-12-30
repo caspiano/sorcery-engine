@@ -1,5 +1,6 @@
 //! Minions: Genesis, Deathrite and ability choices.
 
+use crate::catalog::equipment_rules::unit_must_attack_mask_of_mayhem;
 use super::minion_genesis::genesis_source;
 use crate::engine::HandChoice;
 use crate::cards::{CardId, CardType};
@@ -179,7 +180,7 @@ impl AccessPayload for Prompt {
                 let own = &state.players[usize::from(owner)].cemetery;
                 for (index, card) in own.iter().enumerate() {
                     let taken = picked[..usize::from(count)].contains(&index);
-                    if choosing != taken && (card.def().card_type == CardType::Minion || !choosing) {
+                    if choosing != taken && (card.def().cast_type() == CardType::Minion || !choosing) {
                         offer(Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner, index }) });
                     }
                 }
@@ -307,12 +308,13 @@ fn strike_enemies_here(state: &mut GameState, source: u16) {
     crate::engine::strike_each(state, source, &victims);
 }
 
-fn resolve_unit<const TRACE: bool>(
+fn resolve_unit<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     rule: UnitRule,
     player: PlayerId,
     source: u16,
     target: u16,
+    registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
     if !unit_candidates(state, rule, source).contains(&target) {
@@ -328,23 +330,27 @@ fn resolve_unit<const TRACE: bool>(
             }
         }
         UnitRule::Gabriel => crate::resolution::draw::private::<TRACE>(state, player, target, 1, trace),
-        UnitRule::GreenKnight => strike(state, source, target),
+        UnitRule::GreenKnight => {
+            let strikes = crate::engine::strike_units_together(state, source, &[target]);
+            crate::damage::scripted::start_group::<TRACE, R>(state, strikes, None, registry, trace);
+        }
     }
 }
 
 /// Resolve or open the unit choice for a Genesis or Deathrite. One candidate needs no choice
 /// unless the effect is a "may".
-fn choose_unit<const TRACE: bool>(
+fn choose_unit<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     rule: UnitRule,
     player: PlayerId,
     source: u16,
+    registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
     let candidates = unit_candidates(state, rule, source);
     match candidates.as_slice() {
         [] => {}
-        [only] if !matches!(rule, UnitRule::MayDamageAdjacent { .. }) => resolve_unit::<TRACE>(state, rule, player, source, *only, trace),
+        [only] if !matches!(rule, UnitRule::MayDamageAdjacent { .. }) => resolve_unit::<TRACE, R>(state, rule, player, source, *only, registry, trace),
         _ => open(state, Prompt::Unit { rule, player, source }),
     }
 }
@@ -452,7 +458,7 @@ fn advance_beetles(state: &mut GameState, player: PlayerId, owner: PlayerId, lef
 
 /// Dead minions in `player`'s own cemetery.
 fn dead_own(state: &GameState, player: PlayerId) -> usize {
-    state.controlled_cemetery(player).iter().filter(|card| card.def().card_type == CardType::Minion).count()
+    state.controlled_cemetery(player).iter().filter(|card| card.def().cast_type() == CardType::Minion).count()
 }
 
 fn finish_xeraphine(state: &mut GameState, player: PlayerId, picked: [usize; 3], returning: usize) {
@@ -499,8 +505,8 @@ pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
     let Some(source) = genesis_source::<TRACE>(state, ctx, trace) else { return true };
     let player = ctx.controller;
     match rule {
-        GenesisMayDamageAdjacent { damage } => choose_unit::<TRACE>(state, UnitRule::MayDamageAdjacent { damage }, player, source, trace),
-        GenesisPrivateSpell => choose_unit::<TRACE>(state, UnitRule::Gabriel, player, source, trace),
+        GenesisMayDamageAdjacent { damage } => choose_unit::<TRACE, R>(state, UnitRule::MayDamageAdjacent { damage }, player, source, registry, trace),
+        GenesisPrivateSpell => choose_unit::<TRACE, R>(state, UnitRule::Gabriel, player, source, registry, trace),
         GenesisStrikeAvatarUnlessDiscard => start_dreadwing::<TRACE>(state, player, source),
         GenesisStepThenStrikeEnemies => start_michael::<TRACE, R>(state, player, source, registry, trace),
         GenesisStrikeOrWardNearbyAvatar => start_raphael(state, player, source),
@@ -576,7 +582,7 @@ pub(crate) fn deathrite<const TRACE: bool, R: ScriptRegistry>(
     let Some(source) = ctx.source_unit else { return true };
     match ctx.source_card.minion_deathrite() {
         Some(crate::sites::rules::MinionDeathrite::DeathriteStrikeNearbyEnemy) => {
-            choose_unit::<TRACE>(state, UnitRule::GreenKnight, ctx.controller, source, trace)
+            choose_unit::<TRACE, R>(state, UnitRule::GreenKnight, ctx.controller, source, registry, trace)
         }
         Some(crate::sites::rules::MinionDeathrite::MaySummonFromCollection(_)) => {
             if collection_target(state, &ctx).is_some() {
@@ -656,7 +662,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     )?;
     match (payload, action) {
         (Prompt::Unit { rule, player, source }, Action::ChooseEntity { entity_id: Some(target) }) => {
-            resolve_unit::<TRACE>(state, rule, player, source, target, trace);
+            resolve_unit::<TRACE, R>(state, rule, player, source, target, registry, trace);
         }
         (Prompt::Unit { .. }, Action::ChooseEntity { entity_id: None }) => {}
         (Prompt::Dreadwing { player, .. }, Action::ChooseHandCard { choice: HandChoice::Discard { hand_idx } }) => {
@@ -711,7 +717,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             let seat = &mut state.players[usize::from(owner)];
             let card = seat.remove_cemetery_card(index);
             seat.banished.push(card);
-            let demon = demon || crate::generated_cards::MINION_TYPES[card.0 as usize]
+            let demon = demon || state.types_off_realm(owner, card)
                 & crate::generated_cards::DEMON_MINION_TYPE != 0;
             if left > 1 && !beetle_piles(state, player).is_empty() {
                 open(state, Prompt::Hyena { player, source, left: left - 1, power_bonus, demon });
@@ -761,9 +767,10 @@ pub(crate) fn cancel(state: &mut GameState) {
 
 // --- Forced attacks ---
 
-/// The attacks `unit` is obliged to make from `anchor`: any target for Tvinnax Berserker, and an
-/// enemy Green Knight in preference to anything else for the enemy's minions.
-fn obliged_targets(state: &GameState, unit: &Unit, anchor: Loc) -> SmallVec<[AttackTarget; 4]> {
+/// The attacks `unit` is obliged to make from `anchor`: any unit for Tvinnax Berserker, any target
+/// for a minion bound by Mask of Mayhem (`masked`), and an enemy Green Knight in preference to
+/// anything else for the enemy's minions.
+fn obliged_targets(state: &GameState, unit: &Unit, anchor: Loc, masked: bool) -> SmallVec<[AttackTarget; 4]> {
     let mut out = SmallVec::new();
     let berserk = !unit.silenced && !unit.is_disabled()
         && unit.card.minion_trigger_rule() == Some(MinionTriggerRule::MustAttackUnit);
@@ -774,7 +781,7 @@ fn obliged_targets(state: &GameState, unit: &Unit, anchor: Loc) -> SmallVec<[Att
                 && other.is_alive()
                 && other.controller != unit.controller
         });
-    if !berserk && !knights {
+    if !berserk && !knights && !masked {
         return out;
     }
     let targets: SmallVec<[AttackTarget; 8]> = crate::combat::attack_targets(state, unit, anchor).collect();
@@ -789,8 +796,12 @@ fn obliged_targets(state: &GameState, unit: &Unit, anchor: Loc) -> SmallVec<[Att
     };
     if knights && targets.iter().any(is_knight) {
         out.extend(targets.iter().copied().filter(is_knight));
-    } else if berserk {
+    } else if masked {
         out.extend(targets);
+    } else if berserk {
+        out.extend(targets.into_iter().filter(|target| {
+            matches!(target, AttackTarget::Unit(_) | AttackTarget::UnitAt { .. })
+        }));
     }
     out
 }
@@ -809,14 +820,24 @@ fn move_attack(action: &Action) -> Option<(u16, Option<Loc>, Option<AttackTarget
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Compliance {
+    Meets,
+    /// A move out of Mask of Mayhem's reach. The minion doesn't have to attack afterwards (FAQ,
+    /// Mask of Mayhem).
+    Escapes,
+    Breaks,
+}
+
 /// Whether `action` meets the unit's obligation: it attacks an obliged target, or moves to a
 /// location where one can be attacked.
-fn complies(state: &GameState, action: &Action) -> Option<(u16, bool)> {
+fn complies(state: &GameState, action: &Action) -> Option<(u16, Compliance)> {
     let (attacker, dest, target) = move_attack(action)?;
     let unit = &state.units[state.unit_index(attacker)?];
     let here = Loc { sq: unit.sq, region: unit.region };
     let anchor = dest.unwrap_or(here);
-    let obliged = obliged_targets(state, unit, anchor);
+    let masked = unit_must_attack_mask_of_mayhem(state, unit);
+    let obliged = obliged_targets(state, unit, anchor, masked);
     let target = target.map(|target| match (target, dest) {
         (AttackTarget::SiteAt(sq), None) if sq == here.sq => AttackTarget::Site,
         (AttackTarget::SiteAt(sq), Some(dest)) if sq == dest.sq => AttackTarget::Site,
@@ -826,7 +847,17 @@ fn complies(state: &GameState, action: &Action) -> Option<(u16, bool)> {
         Some(target) => obliged.contains(&target),
         None => !obliged.is_empty(),
     };
-    Some((attacker, compliant))
+    let escapes = || {
+        masked && target.is_none()
+            && !unit_must_attack_mask_of_mayhem(state, &crate::ecs::geometry::at_anchor(unit, anchor))
+    };
+    Some((attacker, if compliant {
+        Compliance::Meets
+    } else if escapes() {
+        Compliance::Escapes
+    } else {
+        Compliance::Breaks
+    }))
 }
 
 pub(crate) fn has_attack_obligations(state: &GameState) -> bool {
@@ -837,28 +868,32 @@ pub(crate) fn has_attack_obligations(state: &GameState) -> bool {
                 unit.card.minion_trigger_rule(),
                 Some(MinionTriggerRule::MustAttackUnit | MinionTriggerRule::CompelEnemyAttack)
             )
-    })
+    }) || crate::catalog::equipment_rules::attacks_are_mandatory_somewhere(state)
 }
 
-/// Tvinnax Berserker must attack when he can, and enemy minions that can attack The Green Knight
-/// must attack him. Drops the non-compliant attacks and moves of every obliged unit, and returns
-/// whether such an obligation remains, which blocks ending the turn.
-pub(crate) fn enforce_attacks(state: &GameState, out: &mut Vec<Action>) -> bool {
-    if !has_attack_obligations(state) {
+/// Tvinnax Berserker, a minion near Mask of Mayhem and an enemy that can attack The Green Knight
+/// must attack, and an avatar in the void must play a site under itself. Codex, Mandatory Actions:
+/// they're resolved during the main phase before doing anything else, 1 at a time in any order. So
+/// while such an action is possible, nothing else is offered. Returns whether one is.
+pub(crate) fn enforce_mandatory(state: &GameState, player: PlayerId, out: &mut Vec<Action>) -> bool {
+    let foundation = crate::sites::play::void_under_avatar(state, player);
+    let founds = |action: &Action| foundation.is_some_and(|sq| crate::sites::play::plays_site_at(action, sq));
+    let obliged: SmallVec<[u16; 4]> = if has_attack_obligations(state) {
+        out.iter()
+            .filter_map(|action| complies(state, action))
+            .filter(|&(_, compliance)| compliance == Compliance::Meets)
+            .map(|(attacker, _)| attacker)
+            .collect()
+    } else {
+        SmallVec::new()
+    };
+    if obliged.is_empty() && !out.iter().any(founds) {
         return false;
     }
-    let obliged: SmallVec<[u16; 4]> = out
-        .iter()
-        .filter_map(|action| complies(state, action))
-        .filter(|&(_, compliant)| compliant)
-        .map(|(attacker, _)| attacker)
-        .collect();
-    if obliged.is_empty() {
-        return false;
-    }
-    out.retain(|action| match complies(state, action) {
-        Some((attacker, compliant)) => compliant || !obliged.contains(&attacker),
-        None => true,
+    out.retain(|action| {
+        founds(action)
+            || complies(state, action)
+                .is_some_and(|(attacker, compliance)| compliance != Compliance::Breaks && obliged.contains(&attacker))
     });
     true
 }
@@ -867,7 +902,8 @@ pub(crate) fn enforce_attacks(state: &GameState, out: &mut Vec<Action>) -> bool 
 pub(crate) fn restrict_move_attack(state: &GameState, attacker_id: u16, out: &mut Vec<Action>) {
     let Some(slot) = state.unit_index(attacker_id) else { return };
     let unit = &state.units[slot];
-    let obliged = obliged_targets(state, unit, Loc { sq: unit.sq, region: unit.region });
+    let masked = unit_must_attack_mask_of_mayhem(state, unit);
+    let obliged = obliged_targets(state, unit, Loc { sq: unit.sq, region: unit.region }, masked);
     if obliged.is_empty() {
         return;
     }

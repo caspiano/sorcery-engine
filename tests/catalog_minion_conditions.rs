@@ -429,7 +429,7 @@ fn felbog_frog_men_and_outback_strider_movement() {
     assert_ne!(frog_m[Region::Surface as usize] & bit(2), 0); // leap 0 -> 2 over 1
 
     let strider_m = state.reachable_by(unit(&state, strider), terrain, 1);
-    assert_ne!(strider_m[Region::Surface as usize] & bit(18), 0); // unoccupied land
+    assert_eq!(strider_m[Region::Surface as usize] & bit(18), 0); // free steps still need a route
     assert_eq!(strider_m[Region::Surface as usize] & bit(19), 0); // occupied by P1 avatar
 }
 
@@ -452,6 +452,21 @@ fn haast_eagle_carries_only_weaker_allied_minion() {
     unit_mut(&mut state, weak).power_mod = 9;
     check_state_based_with::<false, _>(&mut state, &sorcery_engine::StaticScriptRegistry::build(), &mut vec![]);
     assert_eq!(unit(&state, weak).carried_by, Some(eagle));
+}
+
+#[test]
+fn castle_haunt_may_also_be_cast_to_its_players_ordinary_sites() {
+    let mut state = realm();
+    state.sites[10] = Some(Site::played(card("Observatory"), 1, 10));
+    state.sites[11] = Some(Site::played(card("Valley"), 1, 11));
+    state.sites[5] = Some(Site::played(card("Valley"), 0, 5));
+    state.players[0].hand.push(card("Castle Haunt"));
+    let hand_idx = (state.players[0].hand.len() - 1) as u8;
+    let offered = actions_for(&state, 0);
+    let to = |sq| offered.contains(&Action::CastMinion { hand_idx, sq, region: Region::Surface });
+    assert!(to(5), "its player's site, as for any minion");
+    assert!(to(10), "an enemy Elite site");
+    assert!(!to(11), "an enemy Ordinary site");
 }
 
 #[test]

@@ -14,7 +14,8 @@ use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, dispel_aura, rem
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, DeckChoice, check_state_based_with, CemeteryCard, SiteTarget, SacrificeKind, ChoicePurpose};
 use crate::generated_cards::MORTAL_MINION_TYPE;
-use crate::grid::{TerrainMasks, Region, adjacent_mask, bit};
+use crate::grid::{Loc, TerrainMasks, Region, adjacent_mask, bit};
+use crate::movement::forced::{ForcedMovement, Leg, Tail};
 use crate::state::{GameFormat, GameState, KnownDeckEnds, Phase, PlayerId, Unit};
 
 use crate::generated_rule_permissions::{
@@ -55,6 +56,9 @@ pub(crate) struct Effects {
     /// The open prompt belongs to a start-of-turn trigger, whose caller settles afterwards.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
     turn_start: bool,
+    /// Riptide's draw, held until the pulled unit has been hunted.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    draw_after_pursuit: Option<EffectCtx>,
 }
 
 /// An effect that acts on a minion at the start of its caster's next turn.
@@ -263,7 +267,7 @@ impl AccessPayload for Prompt {
             Step::BlackMassPick { n,up_to } => {
                 let chosen = &state.zone_choices.picks;
                 let eligible = |card: CardId| {
-                    card.def().card_type == CardType::Minion
+                    card.def().cast_type() == CardType::Minion
                         && state.evil_in_hand(ctx.controller, card)
                         && !chosen.iter().any(|&(picked, _)| picked == card.0)
                 };
@@ -326,19 +330,19 @@ impl AccessPayload for Prompt {
             }
             Step::NameSpell { .. } => crate::search::spell_names().for_each(offer),
             Step::PortalFirst => {
-                for sq in squares(real_sites(state)) {
+                for sq in squares(site_mask(state)) {
                     offer(Action::ChooseSquare { sq: Some(sq) });
                 }
             }
             Step::PortalSecond { first } => {
-                for sq in squares(real_sites(state) & !bit(first)) {
+                for sq in squares(site_mask(state) & !bit(first)) {
                     offer(Action::ChooseSquare { sq: Some(sq) });
                 }
             }
             Step::Body { water } => {
                 let terrain = state.terrain_masks();
                 let kind = if water { terrain.water } else { terrain.land };
-                for sq in squares(kind & real_sites(state)) {
+                for sq in squares(kind & site_mask(state)) {
                     offer(Action::ChooseSquare { sq: Some(sq) });
                 }
             }
@@ -356,7 +360,7 @@ impl AccessPayload for Prompt {
             }
             Step::ShapeLook { n } => {
                 let eligible = shape_target(state).is_some();
-                let minions = |card: CardId| eligible && card.def().card_type == CardType::Minion;
+                let minions = |card: CardId| eligible && card.def().cast_type() == CardType::Minion;
                 for slot in distinct_top(seat.spellbook.as_slice(), usize::from(n), minions) {
                     let card = seat.spellbook[seat.spellbook.len() - 1 - usize::from(slot)];
                     offer(Action::ChooseCard { card: Some(card) });
@@ -403,7 +407,7 @@ impl AccessPayload for Prompt {
                 for (_, card) in Pool::Search(book).distinct() {
                     let eligible = match search.filter {
                         SearchFilter::AnySpell => true,
-                        SearchFilter::MinionOnly => card.def().card_type == CardType::Minion,
+                        SearchFilter::MinionOnly => card.def().cast_type() == CardType::Minion,
                     };
                     if eligible {
                         offer(Action::ChooseCard { card: Some(card) });
@@ -414,7 +418,7 @@ impl AccessPayload for Prompt {
                 if morph_target(state, unit) {
                     let hand = seat.hand.as_slice();
                     for (index, &card) in hand.iter().enumerate() {
-                        if is_monster(card) && !hand[..index].contains(&card) {
+                        if is_monster(state, ctx.controller, card) && !hand[..index].contains(&card) {
                             offer(Action::ChooseHandCard {
                                 choice: HandChoice::Transform { unit_id: unit, hand_idx: index },
                             });
@@ -469,8 +473,8 @@ fn take_spell(state: &mut GameState, player: PlayerId, index: usize) {
     seat.hand.push(card);
 }
 
-fn real_sites(state: &GameState) -> u32 {
-    state.sites.iter().flatten().filter(|site| !site.is_rubble).fold(0, |mask, site| mask | bit(site.sq))
+fn site_mask(state: &GameState) -> u32 {
+    state.sites.iter().flatten().fold(0, |mask, site| mask | bit(site.sq))
 }
 
 /// Shared preamble and tail for the spells in this module; `start` picks the first choice.
@@ -524,7 +528,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         let any = !distinct_top(
             state.players[usize::from(ctx.controller)].spellbook.as_slice(),
             usize::from(looked),
-            |card| card.def().card_type == CardType::Minion && state.evil_in_hand(ctx.controller, card),
+            |card| card.def().cast_type() == CardType::Minion && state.evil_in_hand(ctx.controller, card),
         )
         .is_empty();
         if any {
@@ -592,8 +596,38 @@ fn finish<const TRACE: bool, R: ScriptRegistry>(state: &mut GameState, registry:
 pub(crate) fn cancel(state: &mut GameState) {
     state.zone_choices.turn_start = false;
     state.zone_choices.starts.clear();
+    state.zone_choices.draw_after_pursuit = None;
     state.zone_choices.prompt = None;
     release_paid(state);
+}
+
+/// Riptide: draw once the pulled unit has finished entering the site.
+pub(crate) fn draw_after_pull<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    ctx: EffectCtx,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) {
+    if crate::movement::pursuit::waiting(state) {
+        // Whatever hunts the pulled unit interrupts the rest of the spell.
+        state.zone_choices.draw_after_pursuit = Some(ctx);
+    } else if !continuation(ctx).is_some_and(|then| open(state, ctx, then.into())) {
+        finish::<TRACE, R>(state, registry, trace);
+    }
+}
+
+/// Riptide: go on to the draw once every pursuit has ended.
+pub(crate) fn resume_pull<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) {
+    if state.phase == Phase::Over || state.pursuit.is_some() || state.death_flow.is_some() || state.has_pending_response() {
+        return;
+    }
+    if let Some(ctx) = state.zone_choices.draw_after_pursuit.take() {
+        draw_after_pull::<TRACE, R>(state, ctx, registry, trace);
+    }
 }
 
 /// Apply a reply to the open prompt.
@@ -637,7 +671,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                     state.players[usize::from(me)].spellbook.as_slice(),
                     usize::from(n),
                     |card| {
-                        card.def().card_type == CardType::Minion
+                        card.def().cast_type() == CardType::Minion
                             && state.evil_in_hand(me, card)
                             && !state.zone_choices.picks.iter().any(|&(picked, _)| picked == card.0)
                     },
@@ -734,8 +768,9 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (Step::Morph { .. }, Action::ChooseCard { card: None }) => None,
         (Step::PullAdjacent { site, .. }, Action::ChooseGenesisTarget { id: Some(id), .. }) => {
-            crate::effects::move_unit_to(state, id, site, Region::Surface);
-            continuation(ctx).map(Step::from)
+            let leg = Leg::along(state, id, &[Loc { sq: site, region: Region::Surface }]);
+            ForcedMovement::new(me, leg, Tail::DrawAfterPull(ctx)).run::<TRACE, R>(state, registry, trace);
+            return Ok(());
         }
         (Step::ShapeUnit, Action::ChooseGenesisTarget { id: Some(id), .. }) => {
             state.zone_choices.picks.push((id, 0));
@@ -1179,9 +1214,9 @@ fn is_spellcaster(state: &GameState, unit: &Unit) -> bool {
     unit.is_avatar || state.unit_keywords(unit).has(Keywords::SPELLCASTER)
 }
 
-fn is_monster(card: CardId) -> bool {
-    card.def().card_type == CardType::Minion
-        && crate::generated_cards::MINION_TYPES[card.0 as usize] & crate::generated_cards::MONSTER_MINION_TYPE != 0
+fn is_monster(state: &GameState, owner: PlayerId, card: CardId) -> bool {
+    card.def().cast_type() == CardType::Minion
+        && state.types_off_realm(owner, card) & crate::generated_cards::MONSTER_MINION_TYPE != 0
 }
 
 /// A ward absorbs the first spell aimed at an enemy minion; `true` when it did.
@@ -1208,7 +1243,9 @@ fn bind_evil(state: &mut GameState, ctx: EffectCtx) {
 pub(crate) fn bind_until_released(state: &mut GameState, id: u16) {
     if let Some(index) = state.unit_index(id) {
         state.units[index].disabled = true;
-        state.zone_choices.bound.push(id);
+        if !state.zone_choices.bound.contains(&id) {
+            state.zone_choices.bound.push(id);
+        }
         state.refresh_ongoing_effects();
     }
 }
@@ -1340,7 +1377,7 @@ pub(crate) fn visit_site_targets(
                 continue;
             }
             for (index, &card) in hand.iter().enumerate() {
-                if card.def().card_type == CardType::Minion
+                if card.def().cast_type() == CardType::Minion
                     && !hand[..index].contains(&card)
                     && state.evil_in_hand(player, card)
                     && u16::from(pond_cost(card, unit.card)) <= mana

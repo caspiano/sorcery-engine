@@ -1693,7 +1693,7 @@ impl GameState {
         self.battle.as_ref().and_then(Battle::intercept_mover)
     }
     pub(crate) fn intrinsically_evil_card(&self, card: CardId) -> bool {
-        card.def().card_type == CardType::Minion
+        card.def().cast_type() == CardType::Minion
             && crate::ecs::layers::minion_types_are_evil(
                 crate::generated_cards::MINION_TYPES[usize::from(card.0)],
             )
@@ -1712,7 +1712,8 @@ impl GameState {
     }
 
     pub(crate) fn can_gain_ward(&self, unit: &Unit) -> bool {
-        !unit.ward && self.can_bear_ward(unit) && !self.unit_cannot_be_modified(unit)
+        !unit.ward && self.can_bear_ward(unit)
+            && (!self.unit_cannot_be_modified(unit) || unit.card.accepts_wards_only())
     }
 
     pub(crate) fn grant_ward_at(&mut self, index: usize) -> bool {
@@ -1933,9 +1934,9 @@ impl GameState {
                 rules,
             )
         };
-        crate::catalog::minion_combat::apply_movement_rules(self, unit, terrain, &mut masks);
-        crate::catalog::minion_conditions::apply_movement_rules(self, unit, terrain, keywords, &mut masks);
-        crate::catalog::minion_restrictions::apply_movement_rules(self, unit, terrain, &mut masks);
+        crate::catalog::minion_combat::apply_movement_rules(unit, &mut masks);
+        crate::catalog::minion_conditions::apply_movement_rules(unit, terrain, keywords, &mut masks);
+        crate::catalog::minion_restrictions::apply_movement_rules(self, unit, &mut masks);
         crate::catalog::artifacts_avatars::filter_reachability(self, unit, keywords, &mut masks);
         crate::catalog::site_triggers::filter_reachability(self, unit, keywords, steps, &mut masks);
         crate::catalog::zone_choices::apply_movement_rules(self, unit, terrain, &mut masks, steps, links);
@@ -2181,7 +2182,7 @@ impl GameState {
     pub fn thresholds_of(&self, player: PlayerId) -> Thresholds {
         let disabled = crate::courts::disabled_sites(self)
             | crate::catalog::minion_combat::suppressed_threshold_sites(self);
-        let mut th = Thresholds::default();
+        let mut th = self.site_modifiers.gained_affinity[usize::from(player)];
         let mut silence = None;
         let auras = crate::sites::rules::water_auras(self);
         for slot in &self.sites {
@@ -2259,8 +2260,8 @@ impl GameState {
     }
 
     pub(crate) fn has_truesight(&self, bearer: u16) -> bool {
-        self.active_equipment(bearer)
-            .any(|artifact| artifact.card.def().keywords.has(Keywords::BEARER_TRUESIGHT))
+        self.unit_index(bearer).is_some_and(|slot| self.artifacts_modify(&self.units[slot]))
+            && self.active_equipment(bearer).any(|artifact| artifact.card.def().keywords.has(Keywords::BEARER_TRUESIGHT))
     }
 
     pub fn can_see_unit(&self, observer: &Unit, target: &Unit) -> bool {

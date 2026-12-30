@@ -704,6 +704,31 @@ fn boulevard_of_bones_answers_only_orthogonally_adjacent_site_plays_for_its_cont
     assert_eq!(skeletons(&state), [(7, 0), (13, 0)]);
 }
 
+// Dark Alley hides the first minion that enters it, a summoned Skeleton included.
+#[test]
+fn dark_alley_gives_stealth_to_the_skeleton_a_boulevard_of_bones_summons_there() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[12] = Some(Site::played(card("Boulevard of Bones"), 0, 12));
+    play_site_as(&mut state, &registry, 0, "Dark Alley", 7);
+    assert_eq!(skeletons(&state), [(7, 0)]);
+    assert!(state.units.iter().any(|unit| unit.card == card("Skeleton") && unit.stealth));
+}
+
+// "The first minion that enters here" counts for each Dark Alley, not for the square it's on.
+#[test]
+fn a_second_dark_alley_on_the_same_square_hides_its_own_first_minion() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[12] = Some(Site::played(card("Boulevard of Bones"), 0, 12));
+    play_site_as(&mut state, &registry, 0, "Dark Alley", 7);
+    state.sites[7] = None;
+    pass_turn(&mut state, &registry);
+    pass_turn(&mut state, &registry);
+    play_site_as(&mut state, &registry, 0, "Dark Alley", 7);
+    assert!(state.units.iter().any(|unit| unit.card == card("Skeleton") && unit.stealth), "the new Alley's first minion");
+}
+
 #[test]
 fn boulevard_of_bones_triggers_for_another_boulevard_and_for_each_adjacent_boulevard() {
     let registry = StaticScriptRegistry::build();
@@ -852,6 +877,28 @@ fn landmass_may_be_declined_and_skips_the_choice_without_a_land_site_to_play() {
     assert!(state.players[0].cemetery.contains(&card("Landmass")));
 }
 
+// Enchantress can animate an aura over a void before the spell resolves. A minion that can't be in the void is banished,
+// also when no site is played.
+#[test]
+fn landmass_banishes_a_minion_left_in_the_void_when_no_site_is_played() {
+    let registry = StaticScriptRegistry::build();
+    for land_site in [true, false] {
+        let mut state = landmass_realm();
+        if !land_site {
+            state.players[0].atlas.clear();
+            state.players[0].atlas.push(card("Pond"));
+            state.players[0].hand = vec![card("Landmass"), card("Pond")];
+        }
+        let troll = summon_token_at(&mut state, "Bosk Troll", 0, 3, Region::Void).unwrap();
+        cast_landmass(&mut state, &registry);
+        if land_site {
+            act(&mut state, &registry, 0, Action::ChoosePlacement { placement: None });
+        }
+        assert!(state.unit_index(troll).is_none(), "{land_site}");
+        assert!(state.players[0].cemetery.contains(&card("Landmass")));
+    }
+}
+
 // The spell plays the site, so a site with its own way to be placed keeps it.
 #[test]
 fn landmass_plays_rift_valley_in_a_rift_and_mirror_realm_as_a_copy() {
@@ -880,6 +927,28 @@ fn landmass_plays_rift_valley_in_a_rift_and_mirror_realm_as_a_copy() {
         assert!(!state.avatar_of(0).unwrap().tapped, "the spell plays the site, not the Avatar");
         assert!(state.players[0].cemetery.contains(&card("Landmass")));
         assert_eq!(state.players[0].hand.len(), 1);
+    }
+}
+
+// The Avatar has usually tapped for a site before the spell is cast. Pathfinder plays from the atlas only with its own ability.
+#[test]
+fn landmass_offers_a_rift_whatever_the_avatar_is_doing() {
+    use sorcery_engine::engine::PullApartSource;
+    let registry = StaticScriptRegistry::build();
+    for (avatar, tapped) in [("Battlemage", false), ("Battlemage", true), ("Pathfinder", true)] {
+        let mut state = landmass_realm();
+        state.players[0].atlas.push(card("Rift Valley"));
+        let at = state.unit_index(state.players[0].avatar_unit_id).unwrap();
+        state.units[at].card = card(avatar);
+        state.units[at].tapped = tapped;
+        cast_landmass(&mut state, &registry);
+        let rift = expand_actions_with(&state, 0, &registry).into_iter().find(|offer| matches!(
+            offer, Action::PullApart { source: PullApartSource::Site { copy_from: None, .. }, .. }
+        )).unwrap_or_else(|| panic!("no rift with {avatar}, tapped {tapped}"));
+        let Action::PullApart { sq, .. } = rift else { unreachable!() };
+        act(&mut state, &registry, 0, rift);
+        assert_eq!(state.sites[usize::from(sq)].unwrap().card, card("Rift Valley"));
+        assert_eq!(state.avatar_of(0).unwrap().tapped, tapped);
     }
 }
 

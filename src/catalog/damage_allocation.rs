@@ -19,7 +19,7 @@ use crate::ecs::geometry;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TargetSpec, TraceHit, consume_ward};
 use crate::engine::{Action, PromptReply, DeckChoice, WardBearer, check_state_based_with, CemeteryCard};
 use crate::movement::forced::{ForcedMovement, Leg, Tail};
-use crate::generated_cards::{MINION_TYPES, MONSTER_MINION_TYPE, UNDEAD_MINION_TYPE};
+use crate::generated_cards::{MONSTER_MINION_TYPE, UNDEAD_MINION_TYPE};
 use crate::grid::{
     CardinalDirection, GRID_H, GRID_W, Loc, NUM_SQUARES, Region, bit, nearby_mask, sq_of, xy_of,
 };
@@ -251,7 +251,8 @@ pub(crate) fn magic_choices(
             if (allied || unit.is_disabled())
                 && geometry::shares_region(state, origin, unit)
                 && state.can_see_unit(caster, unit)
-                && !state.unit_protected_from_magic(unit)
+                // Slide doesn't target.
+                && !state.unit_protected_from_non_unit(unit)
             {
                 add(None, Some(unit.id));
             }
@@ -779,7 +780,7 @@ fn dead_undead(state: &GameState, ctx: EffectCtx) -> impl Iterator<Item = Cemete
         _ => 0,
     };
     crate::cemetery::dead_minions(state, ctx.controller).filter_map(move |(source, card)| {
-        (MINION_TYPES[card.0 as usize] & mask != 0).then_some(source)
+        (state.types_off_realm(source.owner, card) & mask != 0).then_some(source)
     })
 }
 
@@ -787,7 +788,7 @@ fn undead_destinations(state: &GameState, ctx: EffectCtx, owner: PlayerId, index
     let Some(&card) = state.players[usize::from(owner)].cemetery.get(index) else {
         return Vec::new();
     };
-    if card.def().card_type != CardType::Minion || state.remaining_unit_slots() == 0 {
+    if card.def().cast_type() != CardType::Minion || state.remaining_unit_slots() == 0 {
         return Vec::new();
     }
     let near = nearby_mask(ctx.sq, state.edges_connected());
@@ -968,7 +969,7 @@ fn shift_realm<const TRACE: bool>(
         if (artifact.region == Region::Void && filled & bit(artifact.sq) != 0) || (artifact.region != Region::Void && !sited) {
             let carrier = artifact.carried_by.and_then(|id| state.live_unit(id));
             state.artifacts[index].region = match carrier {
-                Some(carrier) if !geometry::expands(&carrier) => geometry::cargo_region(state, &carrier, artifact.sq),
+                Some(carrier) => geometry::held_region(state, &carrier, &artifact),
                 _ if sited => Region::Surface,
                 _ => Region::Void,
             };

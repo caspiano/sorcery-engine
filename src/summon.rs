@@ -1,5 +1,6 @@
 use crate::engine::SiteSelection;
 pub(crate) mod reveal;
+mod entry_marks;
 pub(crate) mod stealth_genesis;
 pub(crate) mod unit_genesis;
 
@@ -657,6 +658,7 @@ impl MinionEntry {
         let Spawned::Unit(id) = plan.commit(state) else { unreachable!("prepared minion entry") };
         if stealth {
             state.units.last_mut().expect("new minion").stealth = true;
+            state.site_modifiers.stealthed_cast = Some(id.into());
         }
         if replace_avatar {
             crate::ecs::lifecycle::replace_avatar(state, unit.controller, id.into());
@@ -673,6 +675,13 @@ impl MinionEntry {
             entering.stealth = false;
             entering.ward = false;
             state.refresh_ongoing_effects();
+        }
+        let entering = state.units.last().expect("new minion");
+        // A Shackled Demon is disabled as it enters, not by a Genesis.
+        if !entering.silenced
+            && matches!(entering.card.zone_plan(), Some(crate::generated_rule_permissions::ZonePlan::BindUntilSpellcaster { on_entry: true }))
+        {
+            crate::catalog::zone_choices::bind_until_released(state, id.into());
         }
         let unit = *state.units.last().expect("new minion");
         crate::catalog::special_actions::on_cast_entry(state, id.into(), card, unit.controller, dest);
@@ -713,6 +722,9 @@ pub(crate) struct EntryBatch {
     site_order: Option<Box<crate::resolution::arrival_order::Orders>>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
     sites_captured: bool,
+    /// The entrants' own Stealth, Ward and Lance, while the other player's triggers resolve.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
+    held_marks: smallvec::SmallVec<[entry_marks::HeldMarks; 1]>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     grouped: Option<std::num::NonZeroU32>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
@@ -741,6 +753,8 @@ pub(crate) struct Arrival {
     pub(crate) loc: Loc,
 }
 
+pub(crate) use entry_marks::has as gained_marks;
+
 impl Arrival {
     fn finish<const TRACE: bool, R: ScriptRegistry>(
         self,
@@ -756,11 +770,16 @@ impl Arrival {
         let Some(index) = state.unit_index(self.id) else { return false };
         let unit = state.units[index];
         if (unit.sq, unit.region) != (self.loc.sq, self.loc.region) {
+            // Its own Genesis moved it on. It was still the first to enter a Dark Alley.
+            if state.site_modifiers.dark_alley_first.contains(&(self.loc.sq, self.id)) {
+                crate::catalog::site_modifiers::hide_first_entrant(state, self.id, self.loc.sq);
+            }
             return false;
         }
         let Some(site) = state.sites[usize::from(self.loc.sq)].filter(|site| !site.is_rubble) else {
             return false;
         };
+        // The cards that watch for an entry always have a window, which sees the realm as the minion entered it.
         match crate::movement::fire_printed_site_movement::<TRACE, R>(
             state,
             site,
@@ -768,7 +787,8 @@ impl Arrival {
                 self.id,
                 self.loc,
                 grouped & crate::grid::bit(site.sq) == 0,
-            ),
+            )
+            .only(crate::movement::Acting::Site),
             registry,
             trace,
         ) {
@@ -893,9 +913,16 @@ impl EntryBatch {
     ) {
         if !self.sites_captured {
             self.sites_captured = true;
+            let entrants: smallvec::SmallVec<[(u16, u32); 8]> = self.pending.iter()
+                .filter_map(|&id| Some((id, crate::ecs::geometry::occupied_squares(&state.units[state.unit_index(id)?]))))
+                .collect();
+            crate::catalog::site_modifiers::note_first_entrants(state, entrants);
             let (orders, grouped) = crate::resolution::arrival_order::capture(state, &self.pending, registry);
             self.grouped = std::num::NonZeroU32::new(grouped);
             if let Some(orders) = orders {
+                if !orders[usize::from(1 - state.active_player)].remaining().is_empty() {
+                    self.held_marks = self.pending.iter().filter_map(|&id| entry_marks::hold(state, id)).collect();
+                }
                 self.site_order = Some(Box::new(orders));
                 let entrants = std::mem::take(&mut self.pending);
                 for id in entrants.iter().copied().filter(|&id| state.unit_index(id).is_none()) {
@@ -928,6 +955,10 @@ impl EntryBatch {
                 prompt.defer_entries(self);
                 return;
             }
+            if crate::movement::pursuit::interrupts_entry(state) {
+                crate::movement::pursuit::hold_entries(state, self);
+                return;
+            }
             if let Some(orders) = self.site_order.as_mut() {
                 let active = state.active_player;
                 if let Some(player) = crate::resolution::arrival_order::chooser(orders, active) {
@@ -938,8 +969,14 @@ impl EntryBatch {
                     )));
                     return;
                 }
-                let trigger = orders[usize::from(1 - active)].next_declared()
-                    .or_else(|| orders[usize::from(active)].next_declared());
+                let mut trigger = orders[usize::from(1 - active)].next_declared();
+                if trigger.is_none() {
+                    // Of their own triggers, a player gives the marks first.
+                    for held in std::mem::take(&mut self.held_marks) {
+                        held.grant(state);
+                    }
+                    trigger = orders[usize::from(active)].next_declared();
+                }
                 if let Some(trigger) = trigger {
                     if trigger.run::<TRACE, R>(state, registry, trace)
                         && self.wait_for_site_damage(state)

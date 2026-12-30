@@ -274,8 +274,7 @@ printings! { Artifact;
     },
     /// You may banish minions under your control, or from your hand or cemetery, to help cast the Colossus. It costs (1) less to cast for each.
     IAmColossus {
-        printed => PrintedRule::AutomatonArtifactCost;
-        payments => offer(&[Realm, Hand, Cemetery], Minion, Banish).less(1).limit(10);
+        payments => offer(&[Realm, Hand, Cemetery], Minion, Banish).less(1).limit(u8::MAX);
     },
     /// Whenever a nearby Avatar draws a card, they lose life equal to the number of cards they've drawn this turn.
     IronMaiden {

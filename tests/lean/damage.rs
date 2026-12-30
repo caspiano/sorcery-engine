@@ -51,10 +51,9 @@ struct Board {
 
 impl Board {
     fn unit(&mut self, name: &str, controller: u8, sq: u8) -> u16 {
-        let id = summon_token_at(&mut self.state, name, controller, sq, Region::Surface).unwrap();
-        let slot = self.state.unit_index(id).unwrap();
-        self.state.units[slot].entered_turn = 1;
-        id
+        // A freshly summoned Bodyguard may redirect damage without being obliged to
+        // attack by a Mask of Mayhem before the shot.
+        summon_token_at(&mut self.state, name, controller, sq, Region::Surface).unwrap()
     }
 
     fn at(&self, sq: u8) -> u16 {
@@ -102,6 +101,7 @@ fn build(registry: &StaticScriptRegistry, active: u8, strike: bool, amount: i16,
     let shooter = strike.then(|| {
         let id = board.unit("Belmotte Longbowmen", active, DEALER);
         let slot = board.state.unit_index(id).unwrap();
+        board.state.units[slot].entered_turn = 1;
         board.state.units[slot].power_mod = (amount - 3) as i8;
         id
     });

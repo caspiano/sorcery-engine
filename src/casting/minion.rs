@@ -25,10 +25,14 @@ pub(crate) fn effect_locations(
 ) -> [u32; 4] {
     let restrictions = summon_permissions(state, player, card, terrain);
     REGIONS.map(|region| {
-        let allowed = terrain.locations(region)
+        let footprint = crate::ecs::geometry::Footprint::for_entry(card);
+        // A body that covers its area safely may be anchored on a void square.
+        let safely = region == Region::Surface
+            && matches!(footprint, Some(crate::ecs::geometry::Footprint::OuterRing | crate::ecs::geometry::Footprint::EveryLocation));
+        let allowed = (terrain.locations(region) | if safely { terrain.void } else { 0 })
             & restrictions[region as usize]
-            & !crate::catalog::artifacts_avatars::artifact_summon_bans(state, card, region);
-        if crate::ecs::geometry::Footprint::for_entry(card).is_none() {
+            & !crate::catalog::artifacts_avatars::artifact_summon_bans(state, Some(player), card, region);
+        if footprint.is_none() {
             return allowed;
         }
         crate::ecs::geometry::squares(allowed)
@@ -96,7 +100,9 @@ pub(crate) fn granted_burrowing(
     grants: Option<(bool, [u32; 2])>,
 ) -> bool {
     if unit.is_avatar { return false; }
-    if grants.map_or_else(|| all_minions_burrow(state), |(global, _)| global) {
+    if grants.map_or_else(|| all_minions_burrow(state), |(global, _)| global)
+        && !state.unit_ignores_site_abilities(unit)
+    {
         return true;
     }
     state.sites[unit.sq as usize].is_some() && match grants {
@@ -137,12 +143,9 @@ pub(crate) fn locations(
     if !def.keywords.has(Keywords::VOIDWALK) {
         legal[Region::Void as usize] &= crate::catalog::special_actions::dreamer_voids(state, player);
     }
-    if let Some(override_sites) = crate::catalog::minion_modifiers::cast_site_override(state, player, card, own_sites, terrain)
+    if let Some(override_sites) = crate::catalog::minion_modifiers::cast_site_override(state, player, card, own_sites)
         .or_else(|| crate::catalog::minion_genesis::cast_site_override(card, terrain))
     {
-        return [legal[Region::Surface as usize] & override_sites, 0, 0, 0];
-    }
-    if let Some(override_sites) = crate::catalog::minion_conditions::cast_site_override(state, card, terrain) {
         return [legal[Region::Surface as usize] & override_sites, 0, 0, 0];
     }
     let edge_row = |y| bit(sq_of(0, y)) | bit(sq_of(GRID_W - 1, y));
@@ -168,7 +171,9 @@ pub(crate) fn locations(
     let extra_sites = crate::catalog::sites_auras::aura_summon_sites(state, player, card)
         | crate::catalog::sites_auras::site_cast_locations(state, card)
         | crate::catalog::site_modifiers::site_cast_locations(state, player, card)
-        | crate::catalog::minion_restrictions::extra_cast_sites(state, player);
+        | crate::catalog::minion_restrictions::extra_cast_sites(state, player)
+        | crate::catalog::minion_modifiers::enemy_free_cast_sites(state, player, card)
+        | crate::catalog::minion_conditions::elite_or_unique_cast_sites(state, card);
     let blocked_sites = crate::catalog::minion_restrictions::blocked_cast_sites(state, player);
     let areas = REGIONS.map(|region| {
         if let Some(anchors) = crate::ecs::geometry::summon_anchors(state, card, player, region) {
@@ -213,7 +218,7 @@ impl DestinationPrice {
 }
 
 pub(crate) fn is_dragon(card: CardId) -> bool {
-    card.def().card_type == CardType::Minion
+    card.def().cast_type() == CardType::Minion
         && MINION_TYPES[usize::from(card.0)] & DRAGON_MINION_TYPE != 0
 }
 

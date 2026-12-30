@@ -3,7 +3,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{Action, CastSource, DeckChoice, DeckSpec, Penalty, apply_action_with, create_game_in_format, ResponseTarget, Activation};
-use sorcery_engine::grid::{CardinalDirection, Region};
+use sorcery_engine::grid::{CardinalDirection, Loc, Region};
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site, Unit};
 use sorcery_engine::StaticScriptRegistry;
 
@@ -314,6 +314,42 @@ fn golden_harp_reduces_nearby_strike_damage_to_two() {
     assert_eq!(unit(&state, defender).damage, 2);
 }
 
+/// FAQ, Mask of Mayhem: "The strike occurs at the location of the unit being struck."
+#[test]
+fn mask_of_mayhem_doubles_a_ranged_strike_only_where_it_lands() {
+    for (mask, factor) in [(1, 1), (4, 2)] {
+        let mut state = realm();
+        // An Avatar at 2 shoots a defender at 3. The Mask is near only 1 of them.
+        let avatar = state.players[0].avatar_unit_id;
+        let index = state.unit_index(avatar).unwrap();
+        state.units[index].sq = 2;
+        put_artifact(&mut state, "Truesight Crossbow", 0, 2, Some(avatar));
+        let power = state.unit_attack(&state.units[index]);
+        let defender = put(&mut state, "Amazon Warriors", 1, 3, Region::Surface);
+        put_artifact(&mut state, "Mask of Mayhem", 0, mask, None);
+        act(&mut state, 0, Action::ShootRanged { unit_id: avatar, direction: CardinalDirection::East });
+        assert_eq!(unit(&state, defender).damage, power * factor, "mask at {mask}");
+    }
+}
+
+/// Every strike counts, not only one in a fight.
+#[test]
+fn grim_guisarme_and_golden_harp_change_a_ranged_strike() {
+    for (name, holder, damage) in [("Grim Guisarme", Some(true), 2), ("Grim Guisarme", Some(false), 2), ("Golden Harp", None, 2)] {
+        let mut state = realm();
+        let shooter = put(&mut state, "Sling Pixies", 0, 2, Region::Surface);
+        let defender = put(&mut state, "Amazon Warriors", 1, 3, Region::Surface);
+        if holder.is_none() {
+            let index = state.unit_index(shooter).unwrap();
+            state.units[index].power_mod = 3;
+        }
+        let bearer = holder.map(|shoots| if shoots { shooter } else { defender });
+        put_artifact(&mut state, name, 0, if holder == Some(false) { 3 } else { 2 }, bearer);
+        act(&mut state, 0, Action::ShootRanged { unit_id: shooter, direction: CardinalDirection::East });
+        assert_eq!(unit(&state, defender).damage, damage, "{name} {holder:?}");
+    }
+}
+
 #[test]
 fn mask_of_mayhem_doubles_nearby_strike_damage_and_forces_attacks() {
     let mut state = realm();
@@ -338,6 +374,22 @@ fn mask_of_mayhem_doubles_nearby_strike_damage_and_forces_attacks() {
     // 1 power * 2 = 2 damage
     assert_eq!(unit(&state, defender).damage, 2);
     assert!(expand_actions_with(&state, 0, &reg).contains(&Action::EndTurn));
+}
+
+// Codex, Mandatory Actions: whether a unit can attack depends on its range of motion, and the attack
+// comes before anything else. FAQ, Mask of Mayhem: a minion that moves away from the Mask during
+// that action doesn't have to attack.
+#[test]
+fn mask_of_mayhem_forces_an_attack_the_minion_can_walk_to() {
+    let mut state = realm();
+    let soldier = put(&mut state, "Foot Soldier", 0, 7, Region::Surface);
+    put(&mut state, "Foot Soldier", 1, 8, Region::Surface);
+    put_artifact(&mut state, "Mask of Mayhem", 0, 6, None);
+    let offers = state.actions(0);
+    let walk = |sq| Action::MoveUnit { unit_id: soldier, dest: Loc { sq, region: Region::Surface } };
+    assert!(offers.contains(&walk(8)), "it can attack there");
+    assert!(!offers.contains(&walk(6)), "still near the Mask with nothing to attack");
+    assert!(offers.iter().all(|a| matches!(a, Action::MoveUnit { unit_id, .. } if *unit_id == soldier)), "{offers:?}");
 }
 
 #[test]
@@ -468,6 +520,33 @@ fn rhongomyniad_grants_first_strike_and_throws_piercing_projectile() {
     assert!(state.artifacts[0].carried_by.is_none());
 }
 
+// Codex, Piercing Projectile: it hits 1 unit at each location, may hit an enemy where it starts, and
+// stops at a region border. FAQ, Rhongomyniad: it's left in the final location along its path.
+#[test]
+fn rhongomyniad_hits_one_unit_a_location_and_lands_at_the_border() {
+    let mut state = realm();
+    state.sites[3] = None;
+    let foot = put(&mut state, "Foot Soldier", 0, 0, Region::Surface);
+    let spear = put_artifact(&mut state, "Rhongomyniad", 0, 0, Some(foot));
+    let near = put(&mut state, "Foot Soldier", 1, 0, Region::Surface);
+    let first = put(&mut state, "Foot Soldier", 1, 1, Region::Surface);
+    let second = put(&mut state, "Foot Soldier", 1, 1, Region::Surface);
+    let beyond = put(&mut state, "Foot Soldier", 1, 4, Region::Surface);
+    act(&mut state, 0, Action::ActivateAbility {
+        source_id: spear,
+        ability: Activation::Aim(CardinalDirection::East),
+    });
+    act(&mut state, 0, Action::ChooseProjectileHit { unit_id: second });
+
+    assert!(state.unit_index(near).is_none());
+    assert!(state.unit_index(first).is_some());
+    assert!(state.unit_index(second).is_none());
+    assert!(state.unit_index(beyond).is_some());
+    let thrown = state.artifacts.iter().find(|a| a.id == spear).unwrap();
+    assert_eq!((thrown.sq, thrown.region, thrown.carried_by), (2, Region::Surface, None));
+    assert!(unit(&state, foot).tapped);
+}
+
 #[test]
 fn pile_of_skulls_banishes_cemetery_card_to_summon_skeleton_once_per_turn() {
     let mut state = realm();
@@ -559,6 +638,68 @@ fn holy_water_banishes_an_evil_bearer_and_leaves_its_lance() {
     assert_eq!(state.players[1].banished.as_slice(), [card("Lesser Blood Demon")]);
     let dropped = state.artifacts.iter().find(|item| item.id == lance).unwrap();
     assert_eq!((dropped.sq, dropped.carried_by), (3, None));
+}
+
+#[test]
+fn holy_water_hits_the_first_unit_and_the_thrower_picks_among_several() {
+    let throw = |state: &mut GameState, water: u16| {
+        act(state, 0, Action::ActivateAbility { source_id: water, ability: Activation::Aim(CardinalDirection::East) });
+    };
+    let mut state = realm();
+    let foot = put(&mut state, "Foot Soldier", 0, 5, Region::Surface);
+    let water = put_artifact(&mut state, "Holy Water", 0, 5, Some(foot));
+    let ally = put(&mut state, "Foot Soldier", 0, 7, Region::Surface);
+    let demon = put(&mut state, "Lesser Blood Demon", 1, 7, Region::Surface);
+    let sword = put_artifact(&mut state, "Lance", 1, 7, Some(demon));
+
+    // An Avatar stops the projectile, and Holy Water does nothing to it.
+    let mut blocked = state.clone();
+    let slot = blocked.unit_index(blocked.players[1].avatar_unit_id).unwrap();
+    blocked.units[slot].sq = 6;
+    throw(&mut blocked, water);
+    assert!(!unit(&blocked, ally).ward && blocked.unit_index(demon).is_some());
+    assert!(!blocked.units[blocked.unit_index(blocked.players[1].avatar_unit_id).unwrap()].ward);
+
+    throw(&mut state, water);
+    let mut warded = state.clone();
+    act(&mut warded, 0, Action::ChooseProjectileHit { unit_id: ally });
+    assert!(unit(&warded, ally).ward && warded.unit_index(demon).is_some());
+    act(&mut state, 0, Action::ChooseProjectileHit { unit_id: demon });
+    assert!(!unit(&state, ally).ward && state.unit_index(demon).is_none());
+    assert_eq!(state.players[1].banished.as_slice(), [card("Lesser Blood Demon")]);
+    let sword = state.artifacts.iter().find(|item| item.id == sword).expect("it drops");
+    assert_eq!((sword.sq, sword.carried_by), (7, None));
+}
+
+fn check(state: &mut GameState) {
+    sorcery_engine::engine::check_state_based_with::<false, _>(state, &StaticScriptRegistry::build(), &mut Vec::new());
+}
+
+#[test]
+fn an_avatar_bearing_tabula_rasa_or_a_muzzle_is_not_silenced() {
+    for name in ["Tabula Rasa", "Magnetic Muzzle"] {
+        let mut state = realm();
+        state.players[0].hand.push(card("Valley"));
+        state.sites[1] = None;
+        let avatar = state.players[0].avatar_unit_id;
+        put_artifact(&mut state, name, 0, 0, Some(avatar));
+        check(&mut state);
+        assert!(!unit(&state, avatar).silenced, "{name}");
+        assert!(
+            state.actions(0).iter().any(|action| matches!(action, Action::AvatarPlaySite { .. })),
+            "{name} leaves an Avatar its abilities"
+        );
+        state.players[0].hand.push(card("Bosk Troll"));
+        state.gain_mana(0, 10);
+        assert!(
+            state.actions(0).iter().any(|action| matches!(action, Action::CastMinion { .. })),
+            "{name} leaves an Avatar its spells"
+        );
+        let foot = put(&mut state, "Foot Soldier", 0, 5, Region::Surface);
+        put_artifact(&mut state, name, 0, 5, Some(foot));
+        check(&mut state);
+        assert!(unit(&state, foot).silenced, "{name}");
+    }
 }
 
 #[test]
@@ -742,6 +883,30 @@ fn red_rock_pulls_equipment_once_and_respects_forced_movement_immunity() {
     }
 }
 
+// Codex, Move: "If there are multiple equally short paths, the controller chooses."
+#[test]
+fn red_rocks_controller_picks_between_equally_near_steps() {
+    let step = |sq| Action::ChooseStep { dest: Some(Loc { sq, region: Region::Surface }) };
+    for (carrier_to, loose_to) in [(1, 13), (5, 9), (5, 13)] {
+        let mut state = realm();
+        put_artifact(&mut state, "Red Rock of Ravannis", 1, 7, None);
+        let carrier = put(&mut state, "Bosk Troll", 0, 0, Region::Surface);
+        let sword = put_artifact(&mut state, "Sword and Shield", 0, 0, Some(carrier));
+        let whip = put_artifact(&mut state, "Bull Whip", 0, 0, Some(carrier));
+        let loose = put_artifact(&mut state, "Flaming Sword", 0, 14, None);
+        act(&mut state, 0, Action::EndTurn);
+        let reg = StaticScriptRegistry::build();
+        assert_eq!(expand_actions_with(&state, 1, &reg), vec![step(1), step(5)], "the Rock's controller picks for the bearer once");
+        act(&mut state, 1, step(carrier_to));
+        assert_eq!(expand_actions_with(&state, 1, &reg), vec![step(9), step(13)]);
+        act(&mut state, 1, step(loose_to));
+        let at = |id| state.artifacts.iter().find(|a| a.id == id).map(|a| (a.sq, a.carried_by)).unwrap();
+        assert_eq!(unit(&state, carrier).sq, carrier_to);
+        assert_eq!((at(sword), at(whip)), ((carrier_to, Some(carrier)), (carrier_to, Some(carrier))));
+        assert_eq!(at(loose), (loose_to, None));
+    }
+}
+
 #[test]
 fn red_rock_resolves_site_entry_and_cannot_pull_through_the_void() {
     let mut state = realm();
@@ -831,6 +996,87 @@ fn red_rock_allows_carrying_minions_at_its_location() {
     let units = 1 << state.unit_index(victim).unwrap();
     act(&mut state, 0, Action::PickUpCargo { unit_id: carrier, artifacts: 0, units });
     assert_eq!(unit(&state, victim).carried_by, Some(carrier));
+}
+
+#[test]
+fn the_immortal_throne_counts_a_site_as_a_card_that_costs_0() {
+    let mut state = realm();
+    put_artifact(&mut state, "The Immortal Throne", 0, 0, None);
+    for sq in [11, 12, 13] {
+        state.sites[sq] = None;
+    }
+    state.players[0].hand = vec![card("Pond"), card("Pond")];
+    state.players[0].spellbook = vec![card("Firebolts"); 3].into();
+    for draws in [true, false] {
+        state.units.iter_mut().for_each(|unit| unit.tapped = false);
+        let play = state.actions(0).into_iter()
+            .find(|action| matches!(action, Action::AvatarPlaySite { .. })).expect("a site to play");
+        act(&mut state, 0, play);
+        assert_eq!(state.actions(0).contains(&Action::DeclareDrawSplit { sites: 0 }), draws, "level 0, then level 1");
+        if draws {
+            act(&mut state, 0, Action::DeclareDrawSplit { sites: 0 });
+            act(&mut state, 0, Action::DrawChoice { deck: DeckChoice::Spellbook });
+        }
+    }
+}
+
+// The Throne's draw waits for the player. The site play has to go on after it.
+#[test]
+fn a_site_play_finishes_after_the_immortal_throne_draws() {
+    let draw = |state: &mut GameState| {
+        act(state, 0, Action::DeclareDrawSplit { sites: 0 });
+        act(state, 0, Action::DrawChoice { deck: DeckChoice::Spellbook });
+        assert!(!state.has_pending_response());
+    };
+    let ready = |avatar| {
+        let mut state = realm();
+        put_artifact(&mut state, "The Immortal Throne", 0, 0, None);
+        let at = state.unit_index(state.players[0].avatar_unit_id).unwrap();
+        state.units[at].card = card(avatar);
+        state.players[0].spellbook = vec![card("Firebolts"); 5].into();
+        for sq in [1, 11, 12, 13] {
+            state.sites[sq] = None;
+        }
+        (state, at)
+    };
+
+    let (mut state, at) = ready("Pathfinder");
+    state.players[0].atlas.push(card("Pond"));
+    let play = state.actions(0).into_iter()
+        .find(|action| matches!(action, Action::AvatarPlayAtlasSite { .. })).expect("a site to play");
+    let Action::AvatarPlayAtlasSite { sq } = play else { unreachable!() };
+    assert_ne!(state.units[at].sq, sq);
+    act(&mut state, 0, play);
+    draw(&mut state);
+    assert_eq!(state.units[at].sq, sq, "Pathfinder moves to the site he played");
+
+    let (mut state, _) = ready("Battlemage");
+    state.players[0].hand = vec![card("Reed Cord Measurer"), card("Pond"), card("Reed Cord Measurer"), card("Pond")];
+    state.gain_mana(0, 20);
+    let sq = state.sites.iter().flatten().find(|site| site.controller == 0).unwrap().sq;
+    for _ in 0..2 {
+        state.artifacts.clear();
+        put_artifact(&mut state, "The Immortal Throne", 0, 0, None);
+        act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq, region: Region::Surface });
+        let play = state.actions(0).into_iter()
+            .find(|action| matches!(action, Action::AvatarPlaySite { .. })).expect("a site to play");
+        act(&mut state, 0, play);
+        draw(&mut state);
+    }
+}
+
+#[test]
+fn the_immortal_throne_counts_the_site_that_sow_the_earth_plays() {
+    let mut state = realm();
+    put_artifact(&mut state, "The Immortal Throne", 0, 0, None);
+    state.sites[7] = None;
+    state.players[0].atlas.push(card("Pond"));
+    state.players[0].spellbook = vec![card("Firebolts"); 3].into();
+    state.players[0].hand = vec![card("Sow the Earth")];
+    state.gain_mana(0, 9);
+    act(&mut state, 0, Action::CastAura { hand_idx: 0, anchor_sq: 7 });
+    assert_eq!(state.sites[7].unwrap().card, card("Pond"));
+    assert!(state.actions(0).contains(&Action::DeclareDrawSplit { sites: 0 }));
 }
 
 #[test]
@@ -1048,6 +1294,7 @@ fn waveshaper_floods_site_near_water_body_and_taps_non_submerged() {
     state.sites[0] = Some(Site::played(card("Stream"), 0, 0));
     let p0_avatar = state.players[0].avatar_unit_id;
     let enemy = put(&mut state, "Foot Soldier", 1, 1, Region::Surface);
+    let oversized = put(&mut state, "Mountain Giant", 1, 0, Region::Surface);
 
     act(
         &mut state,
@@ -1058,6 +1305,7 @@ fn waveshaper_floods_site_near_water_body_and_taps_non_submerged() {
         },
     );
     assert!(unit(&state, enemy).tapped);
+    assert!(unit(&state, oversized).tapped, "part of it is there");
 }
 
 #[test]
@@ -1551,30 +1799,5 @@ fn strikes_on_sites_limit_life_loss_from_nearby_attackers() {
             s.apply(1, Action::Defend { units: 0 }).unwrap();
         }
         assert_eq!(s.avatar_of(1).unwrap().life, before - if near { 2 } else { 5 });
-    }
-}
-
-fn check(state: &mut GameState) {
-    sorcery_engine::engine::check_state_based_with::<false, _>(state, &StaticScriptRegistry::build(), &mut Vec::new());
-}
-
-#[test]
-fn an_avatar_bearing_tabula_rasa_or_a_muzzle_is_not_silenced() {
-    for name in ["Tabula Rasa", "Magnetic Muzzle"] {
-        let mut state = realm();
-        state.players[0].hand.push(card("Valley"));
-        state.sites[1] = None;
-        let avatar = state.players[0].avatar_unit_id;
-        put_artifact(&mut state, name, 0, 0, Some(avatar));
-        check(&mut state);
-        assert!(!unit(&state, avatar).silenced, "{name}");
-        assert!(
-            state.actions(0).iter().any(|action| matches!(action, Action::AvatarPlaySite { .. })),
-            "{name} leaves an Avatar its abilities"
-        );
-        let foot = put(&mut state, "Foot Soldier", 0, 5, Region::Surface);
-        put_artifact(&mut state, name, 0, 5, Some(foot));
-        check(&mut state);
-        assert!(unit(&state, foot).silenced, "{name}");
     }
 }

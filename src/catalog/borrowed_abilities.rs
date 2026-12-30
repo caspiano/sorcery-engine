@@ -266,7 +266,7 @@ fn bust_cards(state: &GameState, unit: &Unit, types_only: bool) -> CardList {
     for artifact in state.active_bearer_artifacts(unit) {
         if (!types_only || matches!(artifact.card.borrowing(), Some(BanishDeadMinion { grant_types: true })))
             && let Some(&(_, card)) = state.borrowed_abilities.busts.iter().find(|b| b.0 == artifact.id)
-            && card.def().card_type == CardType::Minion
+            && card.def().cast_type() == CardType::Minion
         {
             out.push(card);
         }
@@ -287,6 +287,13 @@ pub(crate) fn derived_grants(state: &GameState, unit: &Unit, out: &mut CardList)
     if is_vivien(unit) {
         out.extend(vivien_cards(state, unit));
     }
+}
+
+/// Cards whose Genesis `unit` has as it enters, besides its own. Avatars print none.
+pub(crate) fn entry_grants(state: &GameState, unit: &Unit) -> CardList {
+    let mut out = if is_vivien(unit) { crate::abilities_layer::granted(state, unit) } else { CardList::new() };
+    out.retain(|card| card.def().card_type == CardType::Minion && unit.inherited.is_none_or(|(_, own)| own != *card));
+    out
 }
 
 /// True when any derived rule could be in play.
@@ -597,7 +604,7 @@ fn open_blade_prompt(state: &mut GameState) {
 /// A minion's Genesis is firing. At a Saintweald its Deathrite fires as well.
 pub(crate) fn note_genesis(state: &mut GameState, ctx: &EffectCtx) {
     let Some(id) = ctx.source_unit else { return };
-    if ctx.source_card.def().card_type != CardType::Minion {
+    if ctx.source_card.def().cast_type() != CardType::Minion {
         return;
     }
     let Some(unit) = state.unit_index(id).map(|i| state.units[i]) else { return };

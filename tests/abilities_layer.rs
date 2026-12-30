@@ -915,6 +915,107 @@ fn vivien_ignores_other_vivien_and_non_spellcasters_and_silence_turns_it_off() {
     assert!(!state.unit_keywords(&unit(&state, vivien)).has(Keywords::SPELLCASTER));
 }
 
+#[test]
+fn vivien_has_each_casters_genesis_as_she_enters() {
+    // (casters in the realm, spells drawn)
+    for (casters, drawn) in [
+        (&[][..], 0),
+        (&["Apprentice Wizard"][..], 1),
+        (&["Grandmaster Wizard"][..], 3),
+        (&["Grandmaster Wizard", "Apprentice Wizard"][..], 4),
+        (&["Mage Slayer"][..], 0),
+    ] {
+        let mut state = realm();
+        for (at, name) in casters.iter().enumerate() {
+            put(&mut state, name, at as u8, 11 + at as u8, Region::Surface);
+        }
+        state.players[0].spellbook.clear();
+        for _ in 0..6 {
+            state.players[0].spellbook.push(card("Zap!"));
+        }
+        state.players[0].hand.clear();
+        cast_minion(&mut state, 0, "Vivien the Enchantress", 7);
+        assert_eq!(state.players[0].hand.len(), drawn, "{casters:?}");
+        assert!(!state.has_pending_response(), "{casters:?}");
+    }
+}
+
+// FAQ: a printed Spellcaster on another minion gives it to her.
+#[test]
+fn vivien_casts_the_cards_that_morgana_and_runeling_give_her() {
+    for (caster, drawn) in [("Morgana le Fay", 3), ("Runeling", 1)] {
+        let mut state = realm();
+        state.gain_mana(0, 9);
+        let source = put(&mut state, caster, 0, 12, Region::Surface);
+        state.players[0].spellbook.clear();
+        state.players[0].spellbook.extend([card("Toolbox"); 5]);
+        let vivien = cast_minion(&mut state, 0, "Vivien the Enchantress", 7);
+        assert_eq!(state.players[0].spellbook.len(), 5 - drawn, "{caster}");
+        let hers = |state: &GameState| actions(state, 0).into_iter().find(|action| matches!(action,
+            Action::CastSpell { source: sorcery_engine::engine::CastSource::Private(_), caster_id, .. } if *caster_id == vivien));
+        let cast = hers(&state).expect("she can cast her own card");
+        // Without another Spellcaster she isn't one.
+        let mut alone = state.clone();
+        sorcery_engine::effects::banish_minion(&mut alone, source, false);
+        assert!(hers(&alone).is_none(), "{caster}");
+        act(&mut state, 0, cast);
+        assert_eq!(state.artifacts.iter().filter(|a| a.card == card("Toolbox")).count(), 1);
+    }
+}
+
+#[test]
+fn vivien_taps_to_play_or_draw_a_site_like_an_avatar() {
+    let mut state = realm();
+    let vivien = put(&mut state, "Vivien the Enchantress", 0, 1, Region::Surface);
+    state.players[0].atlas.push(card("Valley"));
+    state.players[0].hand.push(card("Spire"));
+    state.sites[7] = None;
+    let hand_idx = (state.players[0].hand.len() - 1) as u8;
+    let own_site = |action: &Action| matches!(action,
+        Action::ActivateAbility { source_id, ability: Activation::PlayOrDrawSite } if *source_id == vivien);
+    let ability = actions(&state, 0).into_iter().find(own_site).expect("she has the Avatars' site ability");
+
+    let mut draws = state.clone();
+    act(&mut draws, 0, ability);
+    assert!(unit(&draws, vivien).tapped);
+    act(&mut draws, 0, Action::AvatarDrawSite);
+    assert_eq!(draws.players[0].hand.last(), Some(&card("Valley")));
+    assert!(actions(&draws, 0).contains(&Action::AvatarDrawSite), "the Avatar can still use its own");
+    assert!(!actions(&draws, 0).iter().any(own_site), "she is tapped");
+
+    act(&mut state, 0, ability);
+    let play = actions(&state, 0).into_iter()
+        .find(|a| matches!(a, Action::AvatarPlaySite { hand_idx: at, .. } if *at == hand_idx)).unwrap();
+    let Action::AvatarPlaySite { sq, .. } = play else { unreachable!() };
+    act(&mut state, 0, play);
+    assert_eq!(state.sites[usize::from(sq)].unwrap().card, card("Spire"));
+    assert!(!avatar_unit_tapped(&state), "only Vivien tapped");
+
+    let mut fresh = realm();
+    fresh.players[0].atlas.push(card("Valley"));
+    let vivien = put(&mut fresh, "Vivien the Enchantress", 0, 1, Region::Surface);
+    unit_mut(&mut fresh, vivien).entered_turn = fresh.turn;
+    assert!(!actions(&fresh, 0).iter().any(|action| matches!(action,
+        Action::ActivateAbility { source_id, .. } if *source_id == vivien)), "summoning sickness stops tap abilities");
+    for name in ["Sparkmage", "Avatar of Fire"] {
+        for (entered, offered) in [(true, false), (false, true)] {
+            let mut state = realm();
+            let av = avatar(&state, 0);
+            unit_mut(&mut state, av).card = card(name);
+            unit_mut(&mut state, av).tapped = true;
+            let vivien = put(&mut state, "Vivien the Enchantress", 0, 1, Region::Surface);
+            unit_mut(&mut state, vivien).entered_turn = if entered { state.turn } else { 0 };
+            let found = actions(&state, 0).iter().any(|action| matches!(action,
+                Action::ActivateAbility { source_id, ability: Activation::Printed { slot: 0, .. } } if *source_id == vivien));
+            assert_eq!(found, offered, "{name}, entered this turn: {entered}");
+        }
+    }
+}
+
+fn avatar_unit_tapped(state: &GameState) -> bool {
+    state.avatar_of(0).unwrap().tapped
+}
+
 // --- Passive Avatar rules routed through the layer ---
 
 #[test]
@@ -985,6 +1086,31 @@ fn cemetery_inheritance_requires_an_evil_ally_and_keeps_the_grant_on_the_new_ins
     assert_eq!(state.unit_power(row),2+i16::from(card("Vile Imp").def().attack.unwrap()));
     let other = put(&mut state,"Grigori Rasputin",0,7,Region::Surface);
     assert!(!cards(&state,&unit(&state,other)).contains(&card("Vile Imp")));
+}
+
+#[test]
+fn a_silenced_or_disabled_rasputin_keeps_the_power_he_added() {
+    for (foe, sq) in [("Sister Stefánia", 14), ("Hillock Basilisk", 19)] {
+        let mut state = realm();
+        state.players[0].cemetery.push(card("Grigori Rasputin"));
+        let ally = put(&mut state, "Vile Imp", 0, 19, Region::Surface);
+        set_mana(&mut state, 0, 2);
+        let cast = Action::CastByBanishment {
+            cemetery_idx: 0, caster_id: avatar(&state, 0), origin: None, ally,
+            dest: Loc { sq: 19, region: Region::Surface },
+        };
+        act(&mut state, 0, cast);
+        if state.has_pending_response() {
+            let choice = actions(&state, 0).into_iter().next().unwrap();
+            act(&mut state, 0, choice);
+        }
+        let row = *state.units.iter().find(|u| u.card == card("Grigori Rasputin")).unwrap();
+        let before = state.unit_power(&row);
+        sorcery_engine::effects::summon_token_at(&mut state, foe, 1, sq, Region::Surface).unwrap();
+        let row = unit(&state, row.id);
+        assert!(row.silenced || row.is_disabled(), "{foe}");
+        assert_eq!(state.unit_power(&row), before, "{foe}");
+    }
 }
 
 #[test]

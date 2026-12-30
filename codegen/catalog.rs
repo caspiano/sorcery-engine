@@ -359,8 +359,7 @@ pub(super) fn board_rules(card: &Card, slot: &Slots) -> Vec<String> {
         Bound::Grant(grant) => Some(selectors::board_rule(*grant)),
         _ => None,
     });
-    let silences = slot.layers.iter().any(|(_, rule)| matches!(rule, layers::Rule::SilenceOthersByTimestamp))
-        || matches!(slot.minion_rule, Some((_, minion_rule::ops::MinionRule::SilenceOtherMinions { nearby: true })));
+    let silences = slot.layers.iter().any(|(_, rule)| matches!(rule, layers::Rule::SilenceOthersByTimestamp));
     grants.chain(silences.then(|| "silence:-:Nearby:other+minions:".into())).collect()
 }
 
@@ -1166,7 +1165,7 @@ impl PrintedRules {
         let policy = match self.permission?.op {
             EvilOccupancyLifeLoss => SiteEndOfTurn::OccupiedLifeLoss(1),
             SubmergeAtTurnEnd => SiteEndOfTurn::SubmergeByTotalPower(5),
-            EruptAtTurnStart | AutomatonArtifactCost => return None,
+            EruptAtTurnStart => return None,
         };
         matches_clause(card, &Explicit(&["EndOfTurn/0"]), key, clause).then_some(policy)
     }

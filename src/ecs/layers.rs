@@ -63,7 +63,9 @@ impl<'a> BoardEvaluation<'a> {
         }
         let squares = geometry::occupied_squares(unit);
         self.water_grants.iter().filter_map(|&(source, body, delta)| {
-            (source.controller == unit.controller && source.id != unit.id && body & squares != 0)
+            // A unit taken by Pied Piper of Hameln changes sides after power is counted.
+            (source.before_conditional_control() == unit.before_conditional_control()
+                && source.id != unit.id && body & squares != 0)
                 .then_some(delta)
         }).sum()
     }
@@ -98,12 +100,6 @@ pub(crate) enum NamedPower {
 enum SilenceSource {
     Sisters(usize),
     Aura(usize),
-}
-
-/// "Other nearby minions are silenced." The oldest of these applies first.
-fn silences_others(unit: &Unit) -> bool {
-    unit.card.silences_by_timestamp()
-        || matches!(unit.card.minion_rule(), Some(crate::generated_rule_permissions::MinionRule::SilenceOtherMinions { nearby: true }))
 }
 
 fn ward_benefit(unit: &Unit) -> Option<WardBenefit> {
@@ -158,7 +154,7 @@ fn bound_disabled(unit: &Unit, terrain: TerrainMasks) -> bool {
 }
 
 impl Unit {
-    fn passive_order(&self) -> u16 {
+    pub(crate) fn passive_order(&self) -> u16 {
         self.passive_timestamp.unwrap_or(self.id)
     }
 }
@@ -231,9 +227,13 @@ impl GameState {
         }
     }
 
+    /// The types of a card outside the realm. Corruptor adds types to its player's cards everywhere (FAQ).
+    pub(crate) fn types_off_realm(&self, owner: PlayerId, card: CardId) -> u32 {
+        self.corrupt_types(owner, crate::generated_cards::MINION_TYPES[card.0 as usize])
+    }
+
     pub(crate) fn evil_in_hand(&self, player: PlayerId, card: CardId) -> bool {
-        let types = crate::generated_cards::MINION_TYPES[card.0 as usize];
-        minion_types_are_evil(self.corrupt_types(player, types)) && !self.saint_redeems_minions()
+        minion_types_are_evil(self.types_off_realm(player, card)) && !self.saint_redeems_minions()
     }
 
     pub(crate) fn belongs_to(&self, unit: &Unit, tribe: u32) -> bool {
@@ -427,7 +427,7 @@ impl GameState {
             if unit.card.requires_adjacent_spellcaster() {
                 bound.push(index);
             }
-            removal |= silences_others(unit);
+            removal |= unit.card.silences_by_timestamp();
         }
         if removal
             || self.auras.iter().any(|aura| aura.card.silences_area())
@@ -483,7 +483,7 @@ impl GameState {
         // intact so sleep, timed and continuous effects expire independently.
         if self.immediate_magic.empowerment != [0, 0] {
             for unit in &mut self.realm.units {
-                unit.suppress_disables = self.immediate_magic.empowerment[usize::from(unit.controller)] > 0;
+                unit.suppress_disables = self.immediate_magic.empowerment[usize::from(unit.before_conditional_control())] > 0;
                 if unit.suppress_disables {
                     unit.silenced = false;
                 }
@@ -511,7 +511,7 @@ impl GameState {
                     unit.ward = false;
                     unit.stealth = false;
                 }
-            } else if silences_others(u) && !u.independently_disabled() {
+            } else if u.card.silences_by_timestamp() && !u.independently_disabled() {
                 sources.push((u.passive_order(), SilenceSource::Sisters(index)));
             }
         }
@@ -521,11 +521,17 @@ impl GameState {
             }
         }
         sources.sort_unstable_by_key(|&(timestamp, _)| timestamp);
+        // Nothing a minion or aura does can stop a site's silence, so it lands
+        // before any silencer it reaches applies (Codex: Ongoing Effects).
+        self.silence_units(crate::catalog::site_modifiers::unit_silenced_by_site);
         for (_, source) in sources {
             match source {
                 SilenceSource::Sisters(index) => {
                     let source = self.units[index];
-                    if !source.silenced && !self.root_spider_disables(&source, None) {
+                    if !source.silenced
+                        && !self.root_spider_disables(&source, None)
+                        && !self.disabled_before(&source)
+                    {
                         self.silence_units(|state, target| {
                             source.id != target.id && geometry::in_proximity(state, &source, target, true)
                         });
@@ -540,6 +546,7 @@ impl GameState {
                             unit.silenced
                                 || unit.independently_disabled()
                                 || self.root_spider_disables(unit, Some(aura.id))
+                                || self.disabled_before(unit)
                         }
                     {
                         continue;
@@ -556,7 +563,39 @@ impl GameState {
                 }
             }
         }
-        self.silence_units(crate::catalog::site_modifiers::unit_silenced_by_site);
+    }
+
+    /// Whether something already disables this silencer when its own effect
+    /// would apply: anything no silencer can stop, or an older minion that
+    /// disables minions at rest. Reads the board, never the previous pass.
+    fn disabled_before(&self, silencer: &Unit) -> bool {
+        if silencer.suppress_disables {
+            return false;
+        }
+        let outside = self.units.iter().enumerate().fold(0u64, |mask, (slot, unit)| {
+            let stopped = self.disabled_from_outside(unit) || self.root_spider_disables(unit, None);
+            mask | u64::from(stopped) << slot
+        });
+        let disabled = outside | crate::resting::disabled_slots(self, outside, Some(silencer.passive_order()));
+        self.unit_index(silencer.id).is_some_and(|slot| disabled & (1 << slot) != 0)
+    }
+
+    /// Disables that don't come from a rest watcher, a Root Spider or the
+    /// unit's own keywords.
+    fn disabled_from_outside(&self, unit: &Unit) -> bool {
+        !unit.is_avatar
+            && (crate::catalog::sites_auras::aura_disables_unit(self, unit)
+                || (crate::catalog::site_modifiers::unit_disabled_by_site(self, unit)
+                    && !self.unit_ignores_site_abilities(unit))
+                || crate::catalog::artifacts_avatars::artifact_disables_unit(self, unit)
+                || crate::catalog::equipment_rules::artifact_disables_unit(self, unit)
+                || crate::catalog::minion_conditions::hollow_one_disabled(self, unit)
+                || crate::catalog::minion_genesis::minion_disables_unit(self, unit)
+                || crate::catalog::minion_turn_choices::minion_disables_unit(self, unit)
+                || crate::catalog::special_actions::carried_enemy_disabled(self, unit)
+                || crate::catalog::minion_flights::carried_disabled(self, unit))
+            && !self.unit_cannot_be_modified(unit)
+            && !crate::catalog::artifacts_avatars::cannot_be_disabled(unit)
     }
 
     fn root_spider_disables(&self, source: &Unit, before: Option<u16>) -> bool {
@@ -700,7 +739,7 @@ impl GameState {
                 continue;
             };
             let bearer = &self.units[slot];
-            if !bearer.is_disabled() && !self.unit_cannot_be_modified(bearer) {
+            if !bearer.is_disabled() && self.artifacts_modify(bearer) {
                 deeds.push((artifact.id, artifact.sq, bearer.controller));
             }
         }
@@ -746,6 +785,12 @@ impl GameState {
         affinity
     }
 
+    /// Whether artifacts can change this unit's power or abilities. A unit Protected from them can't
+    /// be modified by them, its own equipment included (Codex, Protected from X).
+    pub(crate) fn artifacts_modify(&self, unit: &Unit) -> bool {
+        !self.unit_protected_from_non_unit(unit) && !self.unit_cannot_be_modified(unit)
+    }
+
     /// Functional equipment physically attached to a bearer. Animated forms
     /// can grant bearer abilities but cannot be dropped or returned as gear.
     pub(crate) fn active_equipment(&self, id: u16) -> impl Iterator<Item = &Artifact> {
@@ -753,12 +798,20 @@ impl GameState {
             .filter(|artifact| !self.artifact_silenced_by_acid_rain(artifact))
     }
 
-    pub(crate) fn active_bearer_artifacts<'a>(&'a self, unit: &Unit) -> impl Iterator<Item = &'a Artifact> {
+    /// Functional artifacts this unit bears, its own animated form included.
+    pub(crate) fn borne_artifacts<'a>(&'a self, unit: &Unit) -> impl Iterator<Item = &'a Artifact> {
         let id = unit.id;
         let own = super::animation::form(self, id)
             .filter(|f| !unit.silenced && !self.artifact_silenced_by_acid_rain(&f.artifact))
             .map(|f| &f.artifact);
         self.active_equipment(id).chain(own)
+    }
+
+    /// The borne artifacts that can change this unit. Its own form is a unit, so protection from
+    /// artifacts doesn't stop it.
+    pub(crate) fn active_bearer_artifacts<'a>(&'a self, unit: &Unit) -> impl Iterator<Item = &'a Artifact> {
+        let (id, protected) = (unit.id, self.unit_protected_from_non_unit(unit));
+        self.borne_artifacts(unit).filter(move |artifact| !protected || artifact.carried_by != Some(id))
     }
 
     pub(crate) fn bears_active(&self, unit: &Unit, grants: impl Fn(CardId) -> bool) -> bool {
@@ -769,7 +822,8 @@ impl GameState {
     /// Protection applies to effects on this unit. Sites still count it and affect its player.
     pub(crate) fn unit_ignores_site_abilities(&self, unit: &Unit) -> bool {
         use crate::generated_rule_permissions::EquipmentRule;
-        crate::catalog::permanent_actions::ignores_sites(unit)
+        self.unit_protected_from_non_unit(unit)
+            || crate::catalog::permanent_actions::ignores_sites(unit)
             || self.bears_active(unit, |c| c.equipment_rule() == Some(EquipmentRule::BearerIgnoresSites))
             || crate::catalog::minion_conditions::allies_protect_from_sites(self, unit)
     }
@@ -924,7 +978,8 @@ impl GameState {
 
     pub(crate) fn permits_cast(&self, unit: &Unit, spell: CardId) -> bool {
         if self.spell_prohibited(spell) { return false; }
-        if self.bears_active(unit, crate::cards::CardId::locks_bearer_modifiers) {
+        // Tabula Rasa silences a minion that bears it. An Avatar can't be silenced and still casts.
+        if !unit.is_avatar && self.bears_active(unit, crate::cards::CardId::locks_bearer_modifiers) {
             return false;
         }
         if crate::catalog::collection_access::collection_grant(self, unit.id, Some(spell)) {
@@ -938,7 +993,13 @@ impl GameState {
                 && (crate::catalog::sites_auras::site_grants_spellcaster(self, unit)
                     || crate::catalog::artifacts_avatars::mix_grants_spellcaster(self, unit)
                     || crate::catalog::equipment_rules::bearer_grants_spellcaster(self, unit)));
+        // Vivien the Enchantress has a printed "Spellcaster" from another minion (her FAQ).
+        let borrowed = crate::abilities_layer::may_borrow(self, unit)
+            && crate::abilities_layer::granted(self, unit).into_iter().any(|card| {
+                card.def().keywords.has(Keywords::SPELLCASTER) && card.permits_spell(spell)
+            });
         (native && unit.card.permits_spell(spell))
+            || borrowed
             || (!self.unit_cannot_be_modified(unit)
                 && self.active_bearer_artifacts(unit).any(|artifact| {
                     artifact.card
@@ -971,7 +1032,6 @@ impl GameState {
             .iter()
             .any(has_bound_keywords)
             .then(|| self.terrain_masks());
-        let resting_field = crate::resting::field(self);
         let spider_squares = self
             .units
             .iter()
@@ -990,28 +1050,16 @@ impl GameState {
                 let in_disabled_location = !unit.is_avatar
                     && (terrain.is_some_and(|terrain| bound_disabled(unit, terrain))
                         || (unit.region == Region::Surface
-                            && spider_squares & geometry::occupied_squares(unit) != 0)
-                        || crate::catalog::sites_auras::aura_disables_unit(self, unit)
-                        || (crate::catalog::site_modifiers::unit_disabled_by_site(self, unit)
-                            && !self.unit_ignores_site_abilities(unit))
-                        || crate::catalog::artifacts_avatars::artifact_disables_unit(self, unit)
-                        || crate::catalog::equipment_rules::artifact_disables_unit(self, unit)
-                        || resting_field.disables(self,unit)
-                        || crate::catalog::minion_conditions::hollow_one_disabled(self, unit)
-                        || crate::catalog::minion_restrictions::minion_disables_unit(self, unit)
-                        || crate::catalog::minion_genesis::minion_disables_unit(self, unit)
-                        || crate::catalog::minion_turn_choices::minion_disables_unit(self, unit)
-                        || crate::catalog::special_actions::carried_enemy_disabled(self, unit)
-                        || crate::catalog::minion_flights::carried_disabled(self, unit));
-                if in_disabled_location
+                            && spider_squares & geometry::occupied_squares(unit) != 0))
                     && !self.unit_cannot_be_modified(unit)
-                    && !crate::catalog::artifacts_avatars::cannot_be_disabled(unit)
-                {
+                    && !crate::catalog::artifacts_avatars::cannot_be_disabled(unit);
+                if in_disabled_location || self.disabled_from_outside(unit) {
                     mask | (1 << index)
                 } else {
                     mask
                 }
             });
+        disabled |= crate::resting::disabled_slots(self, disabled, None);
         // Ignore the previous derived flag, but respect independent disables.
         for &index in bound {
             let spirit = &self.units[index];
@@ -1121,7 +1169,7 @@ impl GameState {
         if crate::catalog::minion_combat::gossamer_ghost_active(u) {
             kw.0 &= !Keywords::IMMOBILE;
         }
-        if self.immediate_magic.empowerment[usize::from(u.controller)] > 0 {
+        if self.immediate_magic.empowerment[usize::from(u.before_conditional_control())] > 0 {
             kw.0 |= Keywords::CHARGE;
             kw.0 &= !Keywords::IMMOBILE;
         }
@@ -1143,7 +1191,7 @@ impl GameState {
 
     pub(crate) fn avatar_protected_from_site(&self, player: PlayerId) -> bool {
         self.avatar_of(player).is_some_and(|avatar| {
-            self.unit_protected_from_non_unit(avatar) || self.unit_ignores_site_abilities(avatar)
+            self.unit_ignores_site_abilities(avatar)
         })
     }
 
@@ -1328,7 +1376,7 @@ impl GameState {
                         && bearer.is_some_and(|bearer| {
                             bearer.card.def().rarity == Rarity::Ordinary
                                 && !bearer.is_disabled()
-                                && !self.unit_cannot_be_modified(bearer)
+                                && self.artifacts_modify(bearer)
                                 && bearer.before_conditional_control() == controller
                                 && geometry::in_proximity(self, bearer, unit, true)
                         })
@@ -1390,13 +1438,14 @@ impl GameState {
         if self.unit_cannot_be_modified(unit) {
             return printed;
         }
-        let base = if unit.shrink_until.is_some() {
+        let base = if unit.shrink_until.is_some() || crate::catalog::minion_modifiers::zero_power(self, unit) {
             (0, 0)
         } else {
             printed
         };
         let mut delta = i16::from(unit.power_mod)
-            + unit.inherited.filter(|_| !unit.silenced && !unit.is_disabled()).map_or(0, |(_, card)| {
+            + unit.inherited.map_or(0, |(_, card)| {
+                // Added power isn't a printed ability, so Silence and Disable leave it.
                 let d = card.def();
                 (i16::from(d.attack.unwrap_or(0)) + i16::from(d.defence.unwrap_or(0))) / 2
             })
@@ -1440,7 +1489,7 @@ impl GameState {
             .saturating_add(crate::catalog::equipment_rules::bearer_power_bonus(self, unit))
             .saturating_add(crate::catalog::site_triggers::road_to_perdition_power_bonus(self, unit.id))
             .saturating_add(i16::from(
-                self.immediate_magic.empowerment[usize::from(unit.controller)],
+                self.immediate_magic.empowerment[usize::from(unit.before_conditional_control())],
             ));
         let penalty = self.witch_curses.power_penalty(unit);
         let apply = |value: i16| value.saturating_add(delta).saturating_sub(penalty).max(0);
@@ -1451,7 +1500,6 @@ impl GameState {
             stats.1 = stats.1.saturating_mul(multiplier);
         }
         if crate::catalog::sites_auras::site_sets_zero_power(self, unit)
-            || crate::catalog::minion_modifiers::zero_power(self, unit)
         {
             return (0, 0);
         }
@@ -1486,6 +1534,7 @@ impl GameState {
             site.activated_this_turn = false;
             site.triggered_this_turn = false;
         }
+        let mut returned = false;
         for unit in &mut self.units {
             if !unit.is_avatar {
                 unit.damage = 0;
@@ -1496,10 +1545,13 @@ impl GameState {
             if std::mem::take(&mut unit.temp_silence) {
                 unit.silenced = false;
             }
-            unit.temp_control = None;
+            returned |= unit.temp_control.take().is_some();
             unit.mutation = None;
             unit.suppress_disables = false;
             unit.turn_actions = 0;
+        }
+        if returned {
+            self.refresh_ongoing_effects();
         }
     }
 

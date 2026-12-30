@@ -322,8 +322,18 @@ pub(crate) fn resolve_action<const TRACE: bool, R: ScriptRegistry>(
     let flames = crate::catalog::collection_access::flame_squares(state);
     dispatch_reply::<TRACE, R>(state, player, action, registry, trace)?;
     resume_effects::<TRACE, R>(state, action, registry, trace, &flames);
+    // A token summoned while a movement was still open enters once that movement is done.
+    crate::catalog::forced_travel::enter_queued::<TRACE, R>(state, registry, trace);
     if state.phase == Phase::Over {
         finish_terminal::<TRACE, R>(state, registry, trace);
+    }
+    // Land can appear under a minion that Rest in Peace affects. Minions that entered were asked first.
+    if !state.has_pending_response() && state.phase != Phase::Over && crate::catalog::site_modifiers::rest_in_peace_burrow(state) {
+        check_state_based_with::<TRACE, R>(state, registry, trace);
+    }
+    // An infiltrated minion's own ability can break its Stealth and end with nothing else to settle.
+    if !state.has_pending_response() && state.phase != Phase::Over && state.immediate_magic.infiltrator_seen(&state.units) {
+        check_state_based_with::<TRACE, R>(state, registry, trace);
     }
     crate::combat::close_missing_mover(state);
     crate::resting::settle(state);
@@ -425,6 +435,11 @@ fn resume_effects<const TRACE: bool, R: ScriptRegistry>(
     if let Action::ActivateAbility { source_id, .. } = action {
         crate::resting::mark(state, source_id);
     }
+    if crate::movement::pursuit::holds_entries(state) {
+        // A unit that tapped for this action may die in the hunt, so see its tap first.
+        crate::catalog::permanent_actions::after_action::<TRACE>(state, trace);
+        crate::movement::pursuit::resume_entries::<TRACE, R>(state, registry, trace);
+    }
     if state.second_wind.is_some() {
         crate::unit_magic::SecondWind::resume::<TRACE, R>(state, registry, trace);
     }
@@ -442,6 +457,7 @@ fn resume_effects<const TRACE: bool, R: ScriptRegistry>(
     crate::casting::permanent::buried_magic::resume::<TRACE, R>(state, registry, trace);
     crate::movement::shot::resume::<TRACE, R>(state, registry, trace);
     crate::movement::pursuit::resume::<TRACE, R>(state, registry, trace);
+    crate::catalog::zone_choices::resume_pull::<TRACE, R>(state, registry, trace);
     crate::summon::resolve_cast_effects::<TRACE,R>(state,registry,trace);
     crate::revelation::observe(state);
 }
@@ -1137,7 +1153,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         Action::ActivateAbility { source_id, ability: Activation::Aim(direction) } => {
             crate::catalog::unit_projectiles::activate_ability::<TRACE, R>(state, player, source_id, direction, registry, trace)?;
         }
-        Action::ActivateAbility { source_id, ability: ability @ (Activation::Search | Activation::PlayAtlas { .. }) } => {
+        Action::ActivateAbility { source_id, ability: ability @ (Activation::Search | Activation::PlayAtlas { .. } | Activation::PlayAtlasInRift { .. }) } => {
             crate::catalog::genesis_zones::activate_ability::<TRACE, R>(state, player, source_id, ability, registry, trace)?;
             if crate::resolution::draw::pending(state).is_none() {
                 check_state_based_with::<TRACE, R>(state, registry, trace);
@@ -1628,6 +1644,13 @@ fn strike_from_card(
     death_blows
 }
 
+/// Deal a declared strike's damage at once, after any required redirect such as Bruin's.
+fn land_strike(state: &mut GameState, strike: PreparedStrike) {
+    let target = state.unit_index(strike.target_id).expect("declared strike recipient");
+    let death_blows = strike_from_card(state, strike, target);
+    strike.finish(state, death_blows);
+}
+
 /// The strike's declared damage and the state needed to finish it after prevention.
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
@@ -1655,13 +1678,17 @@ pub(crate) fn no_healing(healing: &[u8; 2]) -> bool {
 
 impl PreparedStrike {
     pub(crate) fn begin(state: &mut GameState, source_id: u16, target_id: u16) -> Option<Self> {
-        let mut strike = Self::prepare(state, source_id, target_id)?;
+        Self::begin_for(state, source_id, target_id, None)
+    }
+
+    /// `amount` replaces the unit's power, as in "strike for D6 damage".
+    fn begin_for(state: &mut GameState, source_id: u16, target_id: u16, amount: Option<i16>) -> Option<Self> {
+        let mut strike = Self::prepare_for(state, source_id, target_id, amount)?;
         crate::catalog::identity_control::note_strike(state, source_id, target_id);
         crate::catalog::area_effects::note_strike(state, source_id, target_id);
         let source = state.unit_index(source_id).expect("prepared strike source");
-        let controller = state.units[source].controller;
         state.units[source].interact();
-        strike.damage = strike.damage.saturating_mul(state.immediate_magic.take_strike_factor(controller));
+        strike.damage = strike.damage.saturating_mul(state.immediate_magic.take_strike_factor(state.units[source].controller));
         strike.take_healing(state);
         Some(strike)
     }
@@ -1672,6 +1699,14 @@ impl PreparedStrike {
     }
 
     pub(crate) fn prepare(state: &GameState, source_id: u16, target_id: u16) -> Option<Self> {
+        Self::prepare_for(state, source_id, target_id, None)
+    }
+
+    pub(crate) fn multiply_damage(&mut self, factor: i16) {
+        self.damage = self.damage.saturating_mul(factor);
+    }
+
+    fn prepare_for(state: &GameState, source_id: u16, target_id: u16, amount: Option<i16>) -> Option<Self> {
         let source = state.unit_index(source_id)?;
         let target = state.unit_index(target_id)?;
         let unit = state.units[source];
@@ -1679,7 +1714,8 @@ impl PreparedStrike {
             return None;
         }
         let lance_bonus = crate::catalog::lance::bonus(state, source_id);
-        let damage = state.unit_attack(&unit) + lance_bonus
+        // A set amount replaces only the unit's power. A Lance still adds to it.
+        let damage = amount.unwrap_or_else(|| state.unit_attack(&unit)) + lance_bonus
             + crate::combat::strike_modifiers::bonus_against_unit(state, &unit, &state.units[target]);
         let lethal = state.unit_keywords(&unit).has(Keywords::LETHAL);
         Some(Self {
@@ -1779,11 +1815,8 @@ pub fn strike_unit(state: &mut GameState, source_id: u16, target_id: u16) {
 
 /// Resolve a strike that deals a fixed amount instead of the striker's power.
 pub(crate) fn strike_unit_for(state: &mut GameState, source_id: u16, target_id: u16, amount: i16) {
-    let Some(mut strike) = PreparedStrike::begin(state, source_id, target_id) else { return };
-    strike.damage = amount;
-    let target = state.unit_index(target_id).expect("declared strike recipient");
-    let death_blows = strike_from_card(state, strike, target);
-    strike.finish(state, death_blows);
+    let Some(strike) = PreparedStrike::begin_for(state, source_id, target_id, Some(amount)) else { return };
+    land_strike(state, strike);
 }
 
 pub(crate) fn apply_strike(
@@ -1792,9 +1825,7 @@ pub(crate) fn apply_strike(
     target_id: u16,
 ) -> Option<PreparedStrike> {
     let strike = PreparedStrike::begin(state, source_id, target_id)?;
-    let target = state.unit_index(target_id).expect("declared strike recipient");
-    let death_blows = strike_from_card(state, strike, target);
-    strike.finish(state, death_blows);
+    land_strike(state, strike);
     Some(strike)
 }
 
@@ -1829,9 +1860,8 @@ pub(crate) fn strike_units_together(state: &mut GameState, source_id: u16, targe
         crate::catalog::identity_control::note_strike(state, source_id, strike.target_id);
         crate::catalog::area_effects::note_strike(state, source_id, strike.target_id);
     }
-    let controller = state.units[source].controller;
     state.units[source].interact();
-    let factor = state.immediate_magic.take_strike_factor(controller);
+    let factor = state.immediate_magic.take_strike_factor(state.units[source].controller);
     for strike in &mut strikes {
         strike.damage = strike.damage.saturating_mul(factor);
     }
@@ -2099,6 +2129,14 @@ pub(crate) fn minion_genesis<const TRACE: bool, R: ScriptRegistry>(
         if let Some((_, source_card)) = unit.inherited {
             fire_genesis::<TRACE, R>(state, &EffectCtx { source_card, ..ctx }, registry, trace);
         }
+        // Vivien has each other caster's Genesis as she enters. One that waits for a
+        // choice ends the list, because only 1 can be pending.
+        for source_card in crate::catalog::borrowed_abilities::entry_grants(state, &unit) {
+            if state.has_pending_response() || state.unit_index(unit.id).is_none() {
+                break;
+            }
+            fire_genesis::<TRACE, R>(state, &EffectCtx { source_card, ..ctx }, registry, trace);
+        }
     }
 }
 
@@ -2234,6 +2272,7 @@ pub(crate) fn settle_with_credit<const TRACE: bool, R: ScriptRegistry>(
     }
     #[cfg(feature = "ecs-replay")]
     crate::ecs::snapshot::settlement("after_death_scan", state, trace.len());
+    crate::catalog::forced_travel::enter_queued::<TRACE, R>(state, registry, trace);
 }
 
 pub(crate) fn fire_deathrite<const TRACE: bool, R: ScriptRegistry>(

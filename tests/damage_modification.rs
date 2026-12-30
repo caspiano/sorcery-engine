@@ -287,7 +287,8 @@ fn a_ranged_strike_resumes_after_its_modifiers_are_ordered() {
     state.units[slot].power_mod = 9;
     let target = target(&mut state);
     let harp = artifact(&mut state, "Golden Harp", 0, 7, None);
-    let mask = artifact(&mut state, "Mask of Mayhem", 0, 7, None);
+    // The strike is near the Mask. The shooter must be outside its mandatory attack radius.
+    let mask = artifact(&mut state, "Mask of Mayhem", 0, 9, None);
     let shoot = Action::ShootRanged { unit_id: shooter, direction: CardinalDirection::East };
     act(&mut state, 0, shoot);
     let artifact = |artifact_id| DamageModifier::Artifact { artifact_id };

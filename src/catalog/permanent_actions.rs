@@ -33,9 +33,12 @@ pub(crate) struct Effects {
     /// Koschei's Eggs holding a soul.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     souls: Vec<Soul>,
-    /// Minions and whether they were tapped when False Idol last looked.
+    /// Minions, whether they were tapped, and the False Idols near them, at the last look.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
-    tapped: Vec<(u16, bool)>,
+    tapped: Vec<(u16, bool, SmallVec<[u16; 2]>)>,
+    /// False Idol draws of minions that tapped and left before the next look.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "SmallVec::is_empty"))]
+    owed: SmallVec<[(PlayerId, usize); 2]>,
     /// Entities the Undertaker Engine has already moved in this resolution.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     toggled: Vec<u16>,
@@ -68,6 +71,7 @@ impl Effects {
             && !self.applying_blows
             && self.souls.is_empty()
             && self.tapped.is_empty()
+            && self.owed.is_empty()
             && self.toggled.is_empty()
             && self.summoned.is_empty()
             && self.escaping.is_empty()
@@ -82,6 +86,7 @@ impl Effects {
             && !self.applying_blows
             && self.souls.is_empty()
             && self.tapped.is_empty()
+            && self.owed.is_empty()
             && self.toggled.is_empty()
             && self.summoned.is_empty()
             && self.escaping.is_empty()
@@ -474,6 +479,29 @@ fn is_false_idol(card: CardId) -> bool {
     )
 }
 
+/// A minion can tap to attack or defend and die before the next look, so see its tap as it leaves.
+pub(crate) fn note_tap_before_leaving(state: &mut GameState, index: usize) {
+    let unit = state.units[index];
+    if !unit.tapped {
+        return;
+    }
+    let looked = state.permanent_actions.tapped.iter_mut().find(|(id, was_tapped, _)| *id == unit.id && !was_tapped);
+    let Some((_, was_tapped, idols)) = looked else {
+        return;
+    };
+    *was_tapped = true;
+    let idols = std::mem::take(idols);
+    let rules: SmallVec<[_; 2]> = state.artifacts.iter()
+        .filter(|artifact| idols.contains(&artifact.id))
+        .filter_map(|idol| idol.card.permanent_rule())
+        .collect();
+    for rule in rules {
+        if let Rule::OpponentDrawsOnNearbyTap { spells } = rule {
+            state.permanent_actions.owed.push((1 - unit.controller, spells));
+        }
+    }
+}
+
 /// "Whenever a nearby minion taps, its opponent draws a spell." Taps are found by comparing each
 /// minion's tapped state with the last look, so a minion that enters tapped (FAQ) is not a tap.
 pub(crate) fn after_action<const TRACE: bool>(state: &mut GameState, trace: &mut Vec<TraceHit>) {
@@ -482,10 +510,11 @@ pub(crate) fn after_action<const TRACE: bool>(state: &mut GameState, trace: &mut
     if !state.has_pending_response() {
         surfaced_treasures::<TRACE>(state, trace);
     }
-    if !state
-        .artifacts
-        .iter()
-        .any(|artifact| is_false_idol(artifact.card))
+    if state.permanent_actions.owed.is_empty()
+        && !state
+            .artifacts
+            .iter()
+            .any(|artifact| is_false_idol(artifact.card))
     {
         state.permanent_actions.tapped.clear();
         return;
@@ -497,33 +526,39 @@ pub(crate) fn after_action<const TRACE: bool>(state: &mut GameState, trace: &mut
         return;
     }
     let before = std::mem::take(&mut state.permanent_actions.tapped);
-    let now: Vec<(u16, bool)> = state
+    let wrap = state.edges_connected();
+    let now: Vec<(u16, bool, SmallVec<[u16; 2]>)> = state
         .units
         .iter()
         .filter(|unit| !unit.is_avatar)
-        .map(|unit| (unit.id, unit.tapped))
+        .map(|unit| {
+            let squares = geometry::occupied_squares(unit);
+            let idols = state
+                .artifacts
+                .iter()
+                .filter(|idol| {
+                    is_false_idol(idol.card)
+                        && idol.region == unit.region
+                        && nearby_mask(idol.sq, wrap) & squares != 0
+                })
+                .map(|idol| idol.id)
+                .collect();
+            (unit.id, unit.tapped, idols)
+        })
         .collect();
-    let wrap = state.edges_connected();
-    let mut draws: SmallVec<[(PlayerId, usize); 4]> = SmallVec::new();
-    for &(id, tapped) in &now {
-        if !tapped || !before.contains(&(id, false)) {
-            continue;
-        }
-        let Some(unit) = state.unit_index(id).map(|slot| state.units[slot]) else {
+    let mut draws: SmallVec<[(PlayerId, usize); 4]> = std::mem::take(&mut state.permanent_actions.owed).into_iter().collect();
+    for (id, tapped, _) in &now {
+        // A minion taps to pay for its move, so what counts is where it was before the action.
+        let Some((.., idols)) = before.iter().find(|(old, was_tapped, _)| *tapped && old == id && !was_tapped) else {
             continue;
         };
-        let squares = geometry::occupied_squares(&unit);
-        for idol in state
-            .artifacts
-            .iter()
-            .filter(|artifact| is_false_idol(artifact.card))
-        {
-            if nearby_mask(idol.sq, wrap) & squares != 0 {
-                TraceHit::record::<TRACE>(trace, idol.card, idol.controller, HookKind::Activate);
-                if let Some(Rule::OpponentDrawsOnNearbyTap { spells }) = idol.card.permanent_rule()
-                {
-                    draws.push((1 - unit.controller, spells));
-                }
+        let Some(unit) = state.unit_index(*id).map(|slot| state.units[slot]) else {
+            continue;
+        };
+        for idol in state.artifacts.iter().filter(|artifact| idols.contains(&artifact.id)) {
+            TraceHit::record::<TRACE>(trace, idol.card, idol.controller, HookKind::Activate);
+            if let Some(Rule::OpponentDrawsOnNearbyTap { spells }) = idol.card.permanent_rule() {
+                draws.push((1 - unit.controller, spells));
             }
         }
     }
