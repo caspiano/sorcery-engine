@@ -22,7 +22,8 @@ Publication to the crates.io registry is disabled.
 Run `./verification/release.sh` from the Git checkout to check **HEAD**.
 Uncommitted changes are excluded. The script unpacks a Git archive in a
 temporary directory, checks file types and common personal data markers,
-then runs the [compiler checks](codegen/README.md), synthetic composition tests,
+then runs the [compiler checks](codegen/README.md), including rejection of invalid declarations,
+synthetic composition tests,
 README examples, replay tests and Lean comparisons with a fresh Cargo target
 directory. The evidence checker runs the replay-enabled
 suite and requires a passing result for each registered engine scenario.

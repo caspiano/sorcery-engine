@@ -237,7 +237,7 @@ fn lean_trace(bonus: i32, limit: i32) -> String {
             "lean",
             "-DwarningAsError=true",
             "--run",
-            "PowerControlTrace.lean",
+            "traces/PowerControlTrace.lean",
             "--",
         ])
         .arg(bonus.to_string())
@@ -259,7 +259,7 @@ fn compiled_power_control_trace() {
     let (bonuses, limit) = operands(&report);
     // The gameplay fixture exercises one nearby bonus. Other eligible
     // amounts can coexist without changing those 54 scenarios.
-    let fixture = include_str!("../../../verification/power-control.txt");
+    let fixture = include_str!("../../../verification/fixtures/power-control.txt");
     assert!(
         bonuses.into_iter().any(|n| lean_trace(n, limit) == fixture),
         "no compiled nearby power grant matches the gameplay trace"

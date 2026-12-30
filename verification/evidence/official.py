@@ -2,8 +2,9 @@
 import json
 import re
 from datetime import date
-from pathlib import Path
 from urllib.parse import urlsplit
+
+from . import ROOT
 
 
 def unique(pairs):
@@ -16,7 +17,7 @@ def unique(pairs):
 
 
 def load_rulings(clauses):
-    rules = json.loads((Path(__file__).resolve().parents[1] / "spec/rulings.json").read_text(), object_pairs_hook=unique)
+    rules = json.loads((ROOT / "spec/rulings.json").read_text(), object_pairs_hook=unique)
     check_rulings(rules, clauses)
     return rules
 

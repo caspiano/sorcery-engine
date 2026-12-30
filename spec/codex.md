@@ -16,7 +16,6 @@ tests that need review. Neither count is a percentage of engine correctness.
 
 ## Review on 30 December 2026
 
-The original 184 linked scenarios reached 117 blocks in 69 sections.
 [The block review](codex-review.tsv) classifies every block in all 286 sections
 and describes the specific behavior under test. A row can cover several blocks
 that express the same rule. Of the 1,274 blocks, 128 provide context and
@@ -34,16 +33,14 @@ old condition. King Arthur's FAQ governs one block on artifact control.
 Each decision has executable examples. The audit counts a block once even
 when its examples exercise several cards, both seats or every square.
 
-The first combined run against `273c8e4` found 64 failing tests across
-the four Codex suites and the generated game properties. It started with
-1,025 rule blocks marked `tested`, 88 marked `red` and eight marked `partial`.
-A single failing property can apply to several blocks. Further tests compare
-different ways to activate, grant or interrupt the same effect. These checks
-have exposed failures even in areas where every block already had evidence.
-For example, swapping the seats and rotating a Giant revealed that Maze
-Minotaur checked just one corner. The [regressions](../tests/codex_foundations/travel.rs)
-now check each portion during movement and attack, as well as a push and
-a teleport that may leave the Maze.
+A passing scenario covers only the conditions it exercises. The
+[Maze Minotaur tests](../tests/codex_foundations/travel.rs), for example,
+check each portion of a Giant during a move, attack, push or teleport.
+[Generated games](../tests/properties/rules.rs) also compare the two
+seats with the board rotated. See [verification limits](../verification/limits.md)
+for what these checks leave open.
+
+## Review statuses
 
 Use `tested` when the listed checks pass, `red` for a reproduced failure,
 `partial` when the evidence leaves an obligation open and `gap` for an
@@ -74,7 +71,7 @@ check every diagram individually. Use `--codex-gaps` to list all unlinked blocks
 context and external rules. The stricter `--require-codex` fails on any
 missing link. The `--run-codex` option runs linked scenarios and examples
 of linked decisions. Use `--run` for every registered scenario and the full
-Rust suite. To reproduce the original property run, use the following seed.
+Rust suite. The following command runs the Codex and property suites with a fixed seed.
 
 ```sh
 PROPTEST_RNG_SEED=20261230 cargo test --locked --features ecs-replay --no-fail-fast \
@@ -119,7 +116,7 @@ Update the checked-in inventory and snapshot tests together after review.
 | Rule | Resolution path and regression boundary |
 | --- | --- |
 | Geometry | All 400 ordered pairs of squares on the standard board check adjacency, borders, nearby squares and corners. |
-| Carrying | Ordinary banishment releases riders and equipment. The Void, oversized occupants, Holy Water, Golgor and Yog-Sothoth now use that path. Disintegrate explicitly includes cargo. |
+| Carrying | Ordinary banishment releases riders and equipment. The Void, oversized occupants, Holy Water, Golgor and Yog-Sothoth use that path. Disintegrate explicitly includes cargo. |
 | Untap | Turn, trigger, spell and ability paths converge on `GameState::untap_at`. Rhitta Gawr prevents an attempt before a pending skip can be spent. |
 | Stealth | `finish_action` settles control after a completed action. Infiltrate tests exercise attacks, projectile hit and miss, and paying Break Stealth with Asmodeus, Frozen Horror and Aria Wraith. A catalogue sweep checks control after special activations by infiltrated minions. |
 | Ward | Ongoing effects clear a disabled site’s Ward, including Blightstone. Separate tests exercise disabled minions, hostile targeting and friendly targeting. |

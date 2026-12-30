@@ -1351,7 +1351,7 @@ fn scatter_cannot_push_an_oversized_voidwalker_if_a_single_portion_would_change_
 fn scatter_matches_frozen_selection_in_all_six_orders() {
     use sorcery_engine::grid::Border;
 
-    let rows = include_str!("../verification/frozen-selection.txt");
+    let rows = include_str!("../verification/fixtures/frozen-selection.txt");
     let orders = ["012", "021", "102", "120", "201", "210"];
     assert_eq!(rows.lines().count(), orders.len());
     for (line, order) in rows.lines().zip(orders) {

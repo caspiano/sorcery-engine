@@ -6,7 +6,7 @@
 This is a comparison of behavior in the combined engine. Some fixes were
 already present and several commit IDs changed during integration.
 
-[The item register](audit/issue-1.tsv) maps each change to the current
+[The item register](issue-1.tsv) maps each change to the current
 fully qualified regression names. Each row identifies a source commit.
 For the ten reported gaps the commit identifies the change that addressed
 the gap. Run the following from the repository root.
@@ -27,7 +27,7 @@ The register includes all 272 test names added between the fork base and
 tip. It also includes changed assertions, replacement tests and regressions
 written during integration. Shared examples run once. The command checks
 that each registered name appears as a passing result. The [Codex
-review](codex.md) tracks wider properties separately. A green issue suite
+review](../codex.md) tracks wider properties separately. A green issue suite
 alone cannot establish coverage of every interaction.
 
 ## Readings for review

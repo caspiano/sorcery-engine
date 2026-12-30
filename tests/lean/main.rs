@@ -71,9 +71,9 @@ fn lean(arguments: &[&str], input: &str) -> String {
     succeed(lake, input)
 }
 
-/// What a trace program in `verification/` prints for this input.
+/// What a trace program in `verification/traces/` prints for this input.
 fn trace(file: &str, input: &str) -> String {
-    lean(&["--run", file], input)
+    lean(&["--run", &format!("traces/{file}")], input)
 }
 
 /// What the card compiler reports.
@@ -92,10 +92,14 @@ fn same(lean: &str, engine: &str) {
     assert!(!lean.is_empty(), "no cases");
 }
 
+fn fixture_text(name: &str) -> String {
+    std::fs::read_to_string(models().join("fixtures").join(name)).unwrap()
+}
+
 /// Lean still prints the rows that a Rust gameplay test reads.
 #[track_caller]
 fn fixture(file: &str, rows: &str) {
-    let saved = std::fs::read_to_string(models().join(rows)).unwrap();
+    let saved = fixture_text(rows);
     same(&trace(file, ""), &saved);
 }
 
@@ -213,13 +217,13 @@ fn ongoing_effects_on_whole_boards() {
 #[test]
 fn order_of_ongoing_effects() {
     let found = trace("LayerOrderTrace.lean", &codegen("--layer-rules"));
-    same(&found, &std::fs::read_to_string(models().join("layer-order.txt")).unwrap());
+    same(&found, &fixture_text("layer-order.txt"));
     let pair = |line: &str, columns: [usize; 4]| {
         let fields: Vec<_> = line.split('\t').collect();
         columns.map(|column| fields[column].to_owned())
     };
     let candidates: Vec<_> = found.lines().filter(|line| line.starts_with("review\t")).map(|line| pair(line, [1, 2, 4, 5])).collect();
-    let reviewed = std::fs::read_to_string(models().join("layer-review.txt")).unwrap();
+    let reviewed = fixture_text("layer-review.txt");
     let reviewed: Vec<_> = reviewed.lines().map(|line| pair(line, [0, 1, 2, 3])).collect();
     assert_eq!(candidates, reviewed, "layer-review.txt needs a verdict for each pair");
 }

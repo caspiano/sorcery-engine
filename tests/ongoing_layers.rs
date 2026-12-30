@@ -1112,7 +1112,7 @@ fn ward_benefits_follow_live_marks_on_units_and_sites_across_the_realm() {
 
 #[test]
 fn power_control_matches_lean_before_and_after_bonus_removal() {
-    let cases = include_str!("../verification/power-control.txt");
+    let cases = include_str!("../verification/fixtures/power-control.txt");
     assert_eq!(cases.lines().count(), 54);
     for line in cases.lines() {
         let mut fields = line.split_whitespace().map(|x| x.parse::<u8>().unwrap());
@@ -1234,7 +1234,7 @@ fn power_control_matches_lean_for_every_source_removal_order() {
         visits
     }
 
-    let cases = include_str!("../verification/power-removal.txt");
+    let cases = include_str!("../verification/fixtures/power-removal.txt");
     assert_eq!(cases.lines().count(), 16);
     for (index, line) in cases.lines().enumerate() {
         let row: Vec<u8> = line.split_whitespace().map(|x| x.parse().unwrap()).collect();

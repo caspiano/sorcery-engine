@@ -1,5 +1,16 @@
 # Official rules and engine interpretations
 
+Use the [rulebook references](#rulebook-references) for the scope of each
+publisher rule. When two publisher sources differ, consult the
+[recorded exceptions](#differences-between-publisher-sources).
+
+The engine also needs decisions for cases the sources leave implicit.
+For example, the [King](#king-of-the-realm-and-changes-of-control) and
+[Bodach](#bodach-bogeyman-and-changes-of-control) sections describe the
+behaviour we enforce in tests. [Cases requiring separate review](#interpretations-requiring-separate-review)
+identify where a more specific ruling or interface decision could affect
+the implementation.
+
 ## How we review a ruling
 
 Start with the publisher’s [rulebook](https://sorcerytcg.com/get-started/player),
@@ -109,6 +120,10 @@ and recovery during the private choice. Standard games use neither option.
 
 ## Interpretations requiring separate review
 
+Each case below gives the engine's current answer and the supporting
+evidence. The cited sources leave part of the interaction or the choice
+of prompts open.
+
 - **Life at a reduced maximum.** [Deathwish](https://sorcerytcg.com/cards/deathwish)
   rounds down and immediately caps the current total. A maximum of one
   can therefore become zero. [Divine Intervention](https://sorcerytcg.com/cards/divine_intervention)
@@ -186,7 +201,7 @@ layers below come from the Codex. Regression names refer to
   The [Lean model](../verification/Sorcery/PowerControl.lean) contrasts
   this order with reading the final controller. The [compiled grant check](../codegen/analysis/interactions/power_control.rs)
   and `power_control_matches_lean_before_and_after_bonus_removal` share the
-  [expected results](../verification/power-control.txt).
+  [expected results](../verification/fixtures/power-control.txt).
 - **Same section**, third example. Check Bound Spirit after layer 5 grants
   Spellcaster. Eerie Coral can enable the Spirit through an adjacent Bosk
   Troll or on the Spirit itself. See `coral_enables_bound_spirit_and_only_grants_water_casts`.

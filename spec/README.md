@@ -1,29 +1,47 @@
 # Engine specification
 
-The contracts describe required behaviour. Internal interface sketches are design
-targets. Consult the [public action API](../src/actions/types.rs)
-and tests for the implementation in this snapshot.
+Use the contracts to determine required behaviour. Internal interface
+sketches describe design targets. See the [public action API](../src/actions/types.rs)
+and [integration guide](../docs/integration.md) for how to use the engine.
+
+## Contracts
 
 | Contract | Scope |
 | --- | --- |
-| [Official authorities](authorities.md) | Edition, pinpoint citations and open interpretations |
+| [Official authorities](authorities.md) | Source precedence, publisher rulings and engine interpretations |
 | [World](world.md) | Identity, storage, placement and transactions |
 | [Resolution](resolution.md) | Decisions, interruptions, death and disclosure |
 | [Ordering](ordering.md) | Trigger precedence, control and continuous modifiers |
 | [Combat](combat.md) | Movement, damage and projectiles |
 | [Effects](effects.md) | Dispatch, primitive operations and domain ownership |
 | [Card DSL](../codegen/dsl/README.md) | How each printing declares its rules |
-| [Catalogue comparison](kairos-comparison.md) | All engine cards, Kairos and publisher records, printing differences and gameplay probes |
-| [Hardcode audit](hardcode-audit.md) | Where printing identity still selects a rule and how to repeat the checks |
-| [Rule decomposition](card-rule-decomposition.md) | Tested substitutions, publisher rulings and counterexamples |
-| [Action inventory](actions.tsv) | Rust variants, owners and payloads |
-| [Codex coverage](codex.md) | Publisher inventory, block reviews, evidence links and official overrides |
+| [Telemetry](telemetry.md) | Tracing, replay and visibility |
+
+## Evidence
+
+To trace a rule to a test, start with [Codex coverage](codex.md). To trace
+a printed ability, match the card, hook and ordinal across the occurrence
+and clause tables.
+
+| Register | What to look up |
+| --- | --- |
+| [Block review](codex-review.tsv) | Scope and verdict for each block in the [publisher inventory](codex.tsv) |
+| [Evidence links](codex-links.tsv) | Scenarios and rulings for a specific Codex block |
 | [Ruling register](rulings.json) | Official decisions with clause and regression identifiers |
 | [Occurrence selectors](occurrences.tsv) | Printed clauses and checkpoints for [semantic analysis](../codegen/analysis.md) |
 | [Clause evidence](clauses.tsv) | Reviewed source hashes, routes and test references |
 | [Scenario inventory](cases.tsv) | Engine test modules and cases |
-| [Telemetry](telemetry.md) | Tracing, replay and visibility |
-| [Formal models](../verification/README.md) | Proved properties and differential tests |
+| [Action inventory](actions.tsv) | Rust variants, owners and payloads |
+| [Verification](../verification/README.md) | Proofs, differential tests and [coverage limits](../verification/limits.md) |
+
+## Audits and investigations
+
+These reports describe the snapshots and experiments reviewed at the time.
+
+- [Catalogue comparison](audit/kairos-comparison.md) compares engine, publisher and Kairos records.
+- [Hardcode audit](audit/hardcode-audit.md) tracks where printing identity selects a rule.
+- [Rule decomposition](card-rule-decomposition.md) documents tested substitutions and counterexamples.
+- [Issue 1](audit/issue-1.md) maps reported fixes and follow-up work to regressions.
 
 ## Decision boundary
 

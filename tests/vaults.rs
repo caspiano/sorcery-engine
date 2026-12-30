@@ -684,7 +684,7 @@ fn check_draw_traces(initial: GameState, chains: Option<[[u16; 7]; 2]>) {
 
     let registry = StaticScriptRegistry::build();
     let mut cases = 0;
-    for line in include_str!("../verification/declared-draw.txt").lines() {
+    for line in include_str!("../verification/fixtures/declared-draw.txt").lines() {
         let mut fields = line.split_whitespace();
         let cards = fields.next().unwrap().as_bytes();
         for (stop, expected) in fields.enumerate() {

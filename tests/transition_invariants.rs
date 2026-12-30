@@ -188,7 +188,7 @@ fn ordinary_start_matches_lean_in_both_seats() {
                 apply(&mut game, seat, Action::EndTurn).unwrap();
             }
         }
-        assert_eq!(output, include_str!("../verification/start.txt"));
+        assert_eq!(output, include_str!("../verification/fixtures/start.txt"));
     }
 }
 
@@ -265,7 +265,7 @@ fn reveal_turns_match_lean_for_both_seats() {
             })
             .collect::<Vec<_>>()
     };
-    let fixture = include_str!("../verification/reveal.txt");
+    let fixture = include_str!("../verification/fixtures/reveal.txt");
     let mut cases = HashSet::new();
     for row in fixture.lines() {
         let [ability, seat, book, reply, reveal, remaining, placement] = row

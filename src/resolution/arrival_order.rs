@@ -453,7 +453,7 @@ mod tests {
         for sq in [7, 8] {
             base.sites[sq] = Some(Site::played(card("Valley"), 0, sq as u8));
         }
-        let cases = include_str!("../../verification/arrivals.txt");
+        let cases = include_str!("../../verification/fixtures/arrivals.txt");
         assert_eq!(cases.lines().count(), 4 * 6usize.pow(3));
         for (index, line) in cases.lines().enumerate() {
             let (input, expected) = line.split_once(' ').unwrap();

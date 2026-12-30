@@ -1,8 +1,9 @@
 import json
 import unittest
 
-from codex import BASE, check_codex, check_review, inventory, review_rows
-from evidence import check_codex_suites, codex_cases, codex_targets, scenario_results, table
+from .codex import BASE, check_codex, check_review, inventory, review_rows
+from . import table
+from .check import check_codex_suites, codex_cases, codex_targets, scenario_results
 
 
 class CodexEvidence(unittest.TestCase):
@@ -101,7 +102,7 @@ test timing::declare ... ok"""
         diagrams = {(r["section"], key) for r in rows if r["diagrams"] for key in r["diagrams"].split(",")}
         self.assertEqual(len(diagrams), 36)
         self.assertFalse(diagrams - linked)
-        from official import load_rulings
+        from .official import load_rulings
         rules = load_rulings(table("clauses.tsv"))
         check_review(rows, links, table("codex-review.tsv"), rules=rules)
         cases = {f"{r['suite']}::{r['test']}" for r in table("cases.tsv")}

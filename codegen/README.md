@@ -18,11 +18,11 @@ Start with `cargo run --locked --example codegen -- --explain DreamQuest` to see
 ```sh
 cargo run --locked --example codegen -- --check
 cargo test --locked --example codegen
-python3 -B verification/compile_fail.py
+python3 -B codegen/tests/compile_fail.py
 sh codegen/tests/composition.sh
 ```
 
-The first command fails on stale output without writing files. The [negative fixtures](../verification/compile_fail.py) require expected diagnostics for invalid instructions. The composition suite compiles synthetic cards into a temporary engine and runs gameplay tests offline. Fetch dependencies first with `cargo fetch --locked` on a fresh machine.
+The first command fails on stale output without writing files. The [negative fixtures](tests/compile_fail.py) require expected diagnostics for invalid instructions. The composition suite compiles synthetic cards into a temporary engine and runs gameplay tests offline. Fetch dependencies first with `cargo fetch --locked` on a fresh machine.
 
 To inspect a different catalogue, pass `--input FILE --out DIRECTORY` after Cargo's `--`. The output goes under `DIRECTORY/src/generated/`. Use `--effects` for the effects table alone or `--cards` for the other tables.
 

@@ -1,12 +1,12 @@
 # Which card rules can share existing operations?
 
-Reviewed 27 December 2026. [Hardcode inventory](hardcode-audit.md) · [Authority policy](authorities.md)
+Reviewed 27 December 2026. [Hardcode inventory](audit/hardcode-audit.md) · [Authority policy](authorities.md)
 
 **Six rules can lose their name checks now.** They use existing mill, site damage and area damage operations. The compiler now selects them by kind and printed instruction. **Gigantism is the strongest next candidate** for reusing a complete action. Its change affects when the player chooses, so it needs an intentional gameplay migration. Spin Attack and Riptide both have rules issues that a mechanical rewrite would miss.
 
 ## How to read the evidence
 
-The [full comparison](kairos-comparison.md) extends the initial publisher sample to every card and printing. It checks the three diagrams and distinguishes current wording from earlier printings.
+The [full comparison](audit/kairos-comparison.md) extends the initial publisher sample to every card and printing. It checks the three diagrams and distinguishes current wording from earlier printings.
 
 - **Authority.** Compare the [publisher's card data](https://api.sorcerytcg.com/api/cards) with `cards/catalogue.json` by name, then check the relevant [Codex](https://sorcerytcg.com/codex), [card FAQs](https://sorcerytcg.com/faqs) and [rulebook edition](authorities.md#rulebook-references). The [comparison list](audit/rule-text.tsv) identifies 126 selected cards whose rules strings matched after Unicode NFC and whitespace normalization. This is a text check. It cannot establish diagram geometry, printing faces or legal outcomes.
 - **Scope.** All 1,169 publisher names were present locally. Seventeen local records have no exact publisher name. Nine other rules strings differed. Two used different dash glyphs, three need their damage diagrams checked, Druid needs a face check, and Sir Lancelot, Lord of Lies and Mirage need wording review. Hold those nine out of automatic migration. In particular, check exclusion of the source on Lord of Lies and ownership, control and timing on Mirage.

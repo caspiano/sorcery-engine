@@ -16,7 +16,8 @@ import re
 from pathlib import Path
 
 root_files = {"CHANGELOG.md", ".github/workflows/release.yml", ".gitignore", "Cargo.lock", "Cargo.toml", "LICENSE", "NOTICE", "README.md", "RELEASE.md",
-              "llms.txt", "cards/catalogue.json", "cards/printed.rs", "codegen/tests/composition.sh"}
+              "llms.txt", "cards/catalogue.json", "cards/printed.rs", "codegen/tests/composition.sh",
+              "codegen/tests/compile_fail.py", "scripts/changelog.py"}
 types = {
     "codegen": {".rs", ".md"},
     "bindings": {".rs", ".toml", ".lock", ".html", ".ts"}, "docs": {".md"},
@@ -64,6 +65,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps --all-features
 cargo test --locked --doc
 cargo run --locked --example codegen -- --check
 cargo test --locked --example codegen
+python3 -B codegen/tests/compile_fail.py
 sh codegen/tests/composition.sh
 cargo build --locked --features ecs-replay
 rustdoc --edition=2024 --test docs/integration.md \

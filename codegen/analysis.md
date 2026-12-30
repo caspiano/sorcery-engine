@@ -26,7 +26,7 @@ Use the printed name or its Rust symbol for `--explain` and `--impact`. Append `
 - `executions` groups known shared dispatches. Its absence does not imply an inert ability. A scoped explanation keeps the whole relevant group. Both of Apprentice Wizard's Genesis keys lead to the same draw. Blaze's key list records evidence order. In play the trail is recorded before the fire resolves.
 - `--inventory` returns a JSON object keyed by printing. `declarations` describes the registrations and their types. `instructions` describes occurrences. A declaration may cover several occurrences. A vanilla printing has no instructions. Its characteristic record remains available to `--impact`.
 - `--audit-bindings` gives the projector, route, clause count and number of distinct consumers for each binding group as TSV.
-- `--audit-custom` checks ownership, reasons, consumers, coverage and scenarios for explicit custom handlers. It currently covers four guarded permissions and Druid's companion rules. See the [hardcode audit](../spec/hardcode-audit.md) for single-use operations and other identity dependencies outside that set.
+- `--audit-custom` checks ownership, reasons, consumers, coverage and scenarios for explicit custom handlers. It currently covers four guarded permissions and Druid's companion rules. See the [hardcode audit](../spec/audit/hardcode-audit.md) for single-use operations and other identity dependencies outside that set.
 
 The version 1 `--analysis` report uses stable identifiers in `occurrences[id].paths`. The review view in `--explain` uses the corresponding [labels](paths.rs). The [Rust reader](../src/analysis.rs) accepts older reports without paths or read timing. Missing fields make no claim about branching or timing. Use `--analysis-diff` to review changes to either field. See [review snapshots](../spec/audit/explanations.json) for Bedrock, Dream-Quest and Riptide.
 
@@ -59,21 +59,21 @@ even when [the rules](../spec/authorities.md#layers) give a unique order.
 
 `--layer-rules` prints one tab-separated row per layered write: occurrence, card
 type, layer, duration, role, change, resource and inputs. Each input gives its
-role, resource, need and read timing. The [ordering check](../verification/README.md#order-of-ongoing-effects)
+role, resource, need and read timing. The [ordering check](../verification/models.md#order-of-ongoing-effects)
 reads these rows and applies the published layers. An ongoing change to a unit
 that declares no layer gets the usual one for its value.
 
 `--board-rules` prints one row per unit whose ongoing effects on types, abilities,
 control and power are all typed rules: name, type, attack, defence, whether its
-types are printed or an ability, types and rules. The [board model](../verification/README.md#whole-boards)
+types are printed or an ability, types and rules. The [board model](../verification/models.md#whole-boards)
 reads it. A unit with any other effect on those is left out.
 
 Run `cargo test --example codegen` to compare the [compiled grants](analysis/interactions/power_control.rs)
-with the terms and pass the bonus and threshold to the [Lean evaluator](../verification/PowerControlTrace.lean).
+with the terms and pass the bonus and threshold to the [Lean evaluator](../verification/traces/PowerControlTrace.lean).
 The [proof](../verification/Sorcery/PowerControl.lean) explains why using
 the final controller can produce zero or two answers. The ordered reading
 has one. [Rust scenarios](../tests/ongoing_layers.rs) use the same 54 expected
-results in both entry orders. The [model boundary](../verification/README.md#power-and-conditional-control)
+results in both entry orders. The [model boundary](../verification/models.md#power-and-conditional-control)
 assumes eligible sources are already known. Additional printings that use
 these operations need no separate Lean definition.
 

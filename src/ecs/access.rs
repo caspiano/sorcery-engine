@@ -696,7 +696,7 @@ mod tests {
             avatar: card_by_name("Deathspeaker").unwrap(),
             spellbook: vec![], atlas: vec![], collection: vec![],
         };
-        let cases = include_str!("../../verification/priority.txt");
+        let cases = include_str!("../../verification/fixtures/priority.txt");
         assert_eq!(cases.lines().count(), 729);
         for line in cases.lines() {
             let mut fields = line.split_ascii_whitespace();

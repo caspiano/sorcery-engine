@@ -73,7 +73,7 @@ fn board(cards: &[(&str, u8)], active: u8) -> Scenario {
 
 #[test]
 fn every_layer_dependency_runs_through_the_game_properties() {
-    let report = include_str!("../../verification/layer-order.txt");
+    let report = include_str!("../../verification/fixtures/layer-order.txt");
     assert!(!report.is_empty());
     std::thread::scope(|scope| {
         for row in report.lines() {

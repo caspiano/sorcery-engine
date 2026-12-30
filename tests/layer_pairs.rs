@@ -1,4 +1,4 @@
-//! Pairs of ongoing effects that `verification/layer-order.txt` marks for
+//! Pairs of ongoing effects that `verification/fixtures/layer-order.txt` marks for
 //! review: the later effect changes something the earlier one has read. The
 //! rules are in the Codex entry "Ordering Ongoing Effects - The Layer System".
 use sorcery_engine::StaticScriptRegistry;

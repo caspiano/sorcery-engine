@@ -47,7 +47,7 @@ For 2D area-of-effect damage grids, use `grid! { ... }` with `.` for `0`, `@` fo
 
 In a layer operand `this::NAME` refers to the declaring printing. For instance, Grey Wolves uses `NearbyCopies(this::NAME, false)`. Moonsong Talagelum explicitly refers to Grey Wolves because it counts under a different name. Name equivalence during play conveys no extra deck permission.
 
-Run `python3 verification/compile_fail.py` to check diagnostics for invalid private zone access, unbound actors, incompatible selectors, duplicate tags and missing sentence boundaries. The script builds temporary copies offline.
+Run `python3 codegen/tests/compile_fail.py` to check diagnostics for invalid private zone access, unbound actors, incompatible selectors, duplicate tags and missing sentence boundaries. The script builds temporary copies offline.
 
 Use `with` after the printing symbol for a physical correction to the catalogue feed. For example, `FootSoldiers with token() = vanilla` marks a token with no ability text. `Skeleton with token().frame(Air).tribe("Undead")` also supplies its frame and subtype. `AzuridgeCaravan with no_printed_tribes()` clears the catalogue tribe list. These nineteen corrections follow name and kind across text changes. They do not consume a paragraph or select an ability.
 

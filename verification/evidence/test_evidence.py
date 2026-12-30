@@ -4,8 +4,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from decisions import check_bindings, check_names
-from evidence import ROOT, check_program, check_sources, issue_cases, passing, table
+from .decisions import check_bindings, check_names
+from . import ROOT, table
+from .check import check_program, check_sources, issue_cases, passing
 
 
 class IssueEvidence(unittest.TestCase):
