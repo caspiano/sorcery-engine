@@ -1039,7 +1039,9 @@ impl EntryBatch {
         {
             // Finish the current choice before resolving the next arrival.
             if state.death_flow.is_some()
-                || ((state.site_triggers.prompt.is_some() || crate::revelation::player(state).is_some())
+                || ((state.site_triggers.prompt.is_some()
+                    || state.permanent_actions.prompt.is_some()
+                    || crate::revelation::player(state).is_some())
                     && crate::resolution::death::wait_for_arrival(state))
             {
                 self.frame.get_or_insert_with(|| {

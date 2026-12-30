@@ -787,6 +787,9 @@ pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
         Rule::OpponentStepsLeavingTreasure { steps } => {
             if let Some(id) = ctx.source_unit {
                 state.permanent_actions.goblin = Some((id, steps));
+                // Entry can resolve during settlement, outside an action.
+                // Open the first decision before advancing the entry batch.
+                goblin_continues(state);
             }
         }
         Rule::TreasureOnResummon { count, .. } => {
@@ -892,6 +895,9 @@ fn goblin_step<const TRACE: bool, R: ScriptRegistry>(
     };
     crate::movement::walk::<TRACE, R>(state, id, path, registry, trace);
     crate::effects::conjure_treasure_at(state, unit.controller, unit.sq, unit.region);
+    // A pending arrival interrupts the next step. Otherwise keep this
+    // Genesis in control until its final decision has been answered.
+    goblin_continues(state);
 }
 
 // --- Buried Treasure and Sunken Treasure ---
