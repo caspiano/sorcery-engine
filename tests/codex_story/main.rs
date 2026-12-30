@@ -7,6 +7,7 @@ use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{GameState, Phase, Site, Unit};
 
 mod activated;
+mod competing;
 mod depth;
 mod setup;
 mod sites;

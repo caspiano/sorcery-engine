@@ -338,6 +338,42 @@ fn grant_with_bust(state: &mut GameState, unit_id: u16, source: &str) {
     );
 }
 
+// Codex, Silenced. A printed Sawbones loses its healing ability under
+// Sister Stefánia. The same ability from a carried Bust stays active.
+#[test]
+fn a_granted_sawbones_heals_nearby_survivors_even_when_the_bearer_is_silenced() {
+    for granted in [false, true] {
+        for silenced in [true, false] {
+            let mut state = realm();
+            let name = if granted { "Bosk Troll" } else { "Sawbones" };
+            let host = veteran(&mut state, name, 0, 7);
+            if granted {
+                grant_with_bust(&mut state, host, "Sawbones");
+            }
+            if silenced {
+                veteran(&mut state, "Sister Stefánia", 1, 6);
+            }
+            let ally = veteran(&mut state, "Amazon Warriors", 0, 8);
+            let enemy = veteran(&mut state, "Amazon Warriors", 1, 8);
+            let distant = veteran(&mut state, "Amazon Warriors", 0, 9);
+            check_state_based(&mut state);
+            assert_eq!(unit(&state, host).silenced, silenced);
+            for target in [enemy, distant, ally] {
+                deal_damage_to_unit_id(&mut state, target, 1);
+                let healed = target == ally && (granted || !silenced);
+                assert_eq!(
+                    unit(&state, target).damage,
+                    i16::from(!healed),
+                    "granted {granted}, silenced {silenced}, target {target}"
+                );
+            }
+            deal_damage_to_unit_id(&mut state, ally, 5);
+            check_state_based(&mut state);
+            assert!(state.unit_index(ally).is_none());
+        }
+    }
+}
+
 // Codex, Split Power. The Pallid Bust lends a Monster's type to a Knight,
 // making both unequal-power orders legal for Abyssal Assault.
 #[test]
