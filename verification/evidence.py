@@ -147,6 +147,21 @@ def codex_cases(links, rules):
     return cases
 
 
+def issue_cases(rows, registered):
+    """Keep the review of the fork reproducible even when tests move or change names."""
+    selected = set()
+    seen = set()
+    for row in rows:
+        item = row["item"]
+        tests = row["scenarios"].split()
+        require(item and item not in seen and row["scope"].strip() and tests
+                and re.fullmatch("[a-f0-9]{7,40}", row["commit"]), f"Invalid issue 1 item {row}")
+        require(set(tests) <= registered, f"Unregistered issue 1 scenario for {item}: {set(tests) - registered}")
+        seen.add(item)
+        selected.update(tests)
+    return selected
+
+
 def codex_targets(cases):
     # Cargo accepts multiple target selectors. Libtest filters by substring,
     # so reconcile the fully qualified names in the output for every case.
@@ -166,6 +181,7 @@ def main():
     run = parser.add_mutually_exclusive_group()
     run.add_argument("--run", action="store_true", help="run and reconcile all Rust tests")
     run.add_argument("--run-codex", action="store_true", help="run scenarios linked to Codex blocks")
+    run.add_argument("--run-issue-1", action="store_true", help="run the issue 1 and fork regression scenarios")
     parser.add_argument("--codex-gaps", action="store_true", help="list unlinked publisher blocks")
     parser.add_argument("--require-codex", action="store_true", help="fail on any unlinked block")
     parser.add_argument("--engine-gaps", action="store_true", help="list open rule blocks and the remaining work")
@@ -180,6 +196,7 @@ def main():
     registered = table("cases.tsv")
     cases = {f"{r['suite']}::{r['test']}" for r in registered}
     require(len(cases) == len(registered), "Duplicate scenario")
+    issue = issue_cases(table("audit/issue-1.tsv"), cases)
     clauses = table("clauses.tsv")
     check(cards, clauses, cases)
     rules = load_rulings(clauses)
@@ -192,8 +209,10 @@ def main():
         require(not missing_blocks, f"{missing_blocks} Codex blocks have no evidence link")
     if args.require_engine:
         require(not open_blocks, f"{open_blocks} engine rule blocks still need coverage")
-    if args.run or args.run_codex:
-        if args.run_codex:
+    if args.run or args.run_codex or args.run_issue_1:
+        if args.run_issue_1:
+            selected, label = issue, "issue 1"
+        elif args.run_codex:
             selected, label = codex_cases(links, rules), "Codex"
         else:
             selected, label = cases, "registered"

@@ -5,7 +5,26 @@ from pathlib import Path
 from unittest.mock import patch
 
 from decisions import check_bindings, check_names
-from evidence import ROOT, check_program, check_sources, passing
+from evidence import ROOT, check_program, check_sources, issue_cases, passing, table
+
+
+class IssueEvidence(unittest.TestCase):
+    def test_issue_one_keeps_each_item_and_the_whole_fork(self):
+        rows = table("audit/issue-1.tsv")
+        items = {r["item"] for r in rows}
+        self.assertEqual(items, {f"{label}-{n:02}" for label, count in
+                                [("fix", 42), ("follow-up", 41), ("later", 76), ("gap", 10)]
+                                for n in range(1, count + 1)} | {f"ruling-{n}" for n in range(1, 7)})
+        commits = {r["commit"] for r in rows if not r["item"].startswith("gap-")}
+        self.assertEqual(len(commits), 165)
+        registered = {r["suite"] + "::" + r["test"] for r in table("cases.tsv")}
+        self.assertGreaterEqual(len(issue_cases(rows, registered)), 322)
+
+    def test_issue_items_cannot_be_empty_duplicated_or_unregistered(self):
+        row = dict(item="fix-01", commit="1234abc", scope="Entry", scenarios="travel::step")
+        for rows in [[row, row], [dict(row, scenarios="")], [dict(row, scenarios="travel::missing")]]:
+            with self.subTest(rows=rows), self.assertRaises(SystemExit):
+                issue_cases(rows, {"travel::step"})
 
 
 class DecisionEvidence(unittest.TestCase):
