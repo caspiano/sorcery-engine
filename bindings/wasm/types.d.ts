@@ -50,8 +50,22 @@ export type ChoiceSource =
   | { type: "stolen"; index: number }
   | { type: "prompt" };
 
-/** Opaque route. */
+/** Opaque route. Read the destinations from `routeExtensionsJson`. */
 export type MovePath = string;
+
+export interface RouteExtension {
+  path: MovePath;
+  destination: Loc;
+}
+
+/** One entry of a decision's `cargo` array. */
+export interface CargoMenu {
+  carrier: number;
+  pickup: boolean;
+  artifacts: number[];
+  passengers: number[];
+  passenger_limit: number;
+}
 
 export type Choice =
   | { Visible: number }
