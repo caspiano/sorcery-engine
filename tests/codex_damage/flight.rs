@@ -245,3 +245,55 @@ fn every_tied_shortest_shark_route_is_a_choice_for_the_sharks_controller() {
         }
     }
 }
+
+// §§107.4 and 115.3. The shooter may be immobile. Every leg of the drag
+// is forced and arrives before the optional strike.
+#[test]
+fn grapple_shot_drags_an_immobile_shooter_without_own_steps() {
+    use sorcery_engine::effects::HookKind;
+    for (start, end, direction) in [
+        (5, 9, CardinalDirection::East),
+        (14, 10, CardinalDirection::West),
+    ] {
+        let mut s = realm(0);
+        s.sites[0] = Some(Site::played(card("Spire"), 0, 0));
+        let shooter = minion(&mut s, "Pudge Butcher", 0, start);
+        let victim = minion(&mut s, "Foot Soldier", 1, end);
+        assert!(s.unit_keywords(get(&s, shooter)).has(Keywords::IMMOBILE));
+        cast_unbound(&mut s, "Grapple Shot");
+        act(&mut s, 0, Action::ChooseUnit { unit_id: shooter });
+        let mut trace = vec![];
+        apply_action_with::<true, _>(
+            &mut s,
+            0,
+            Action::ChooseDirection { direction },
+            &*CARDS,
+            &mut trace,
+        )
+        .unwrap();
+        assert_eq!(get(&s, shooter).sq, end);
+        assert_eq!(
+            trace
+                .iter()
+                .filter(
+                    |hit| matches!(hit.hook_kind, HookKind::ForcedStep { mover, .. } if mover == shooter)
+                )
+                .count(),
+            4
+        );
+        assert!(!trace.iter().any(
+            |hit| matches!(hit.hook_kind, HookKind::MovementStep { mover, .. } if mover == shooter)
+        ));
+        for strike in [false, true] {
+            let mut branch = s.clone();
+            act(
+                &mut branch,
+                0,
+                Action::ChooseTarget {
+                    target_id: strike.then_some(victim),
+                },
+            );
+            assert_eq!(branch.unit_index(victim).is_none(), strike);
+        }
+    }
+}

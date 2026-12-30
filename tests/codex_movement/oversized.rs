@@ -940,3 +940,52 @@ fn a_silenced_megamoeba_checks_walls_against_its_original_portions() {
     assert_eq!(occupied_squares(unit(&s, id)), mask(&[6, 7]));
     assert_eq!(unit(&s, id).damage, 3);
 }
+
+// Codex Near, Nearby, Oversized
+// Units. A separate caster keeps the spell origin distinct from the Avatar.
+#[test]
+fn guards_summons_to_every_site_near_any_portion_of_the_avatar() {
+    for (mut state, parts) in [
+        (realm(), vec![2u8]),
+        (stretched_avatar(6, [7, 11]).0, vec![6, 7, 11]),
+    ] {
+        let caster_id = put(&mut state, "Apprentice Wizard", 0, surface(19));
+        state.players[0].hand = vec![card("Guards!")];
+        for sq in [3, 17] {
+            site(&mut state, sq, 1, "Valley");
+        }
+        state.sites[1] = None;
+        let expected: BTreeSet<u8> = (0u8..20)
+            .filter(|&sq| {
+                sq != 1
+                    && parts.iter().any(|&from| {
+                        (from % 5).abs_diff(sq % 5) <= 1 && (from / 5).abs_diff(sq / 5) <= 1
+                    })
+            })
+            .collect();
+        act(
+            &mut state,
+            0,
+            Action::CastMagic {
+                hand_idx: 0,
+                caster_id,
+                target_sq: None,
+                target_unit: None,
+            },
+        );
+        let actual = state
+            .units
+            .iter()
+            .filter(|u| u.card == card("Foot Soldier"));
+        assert_eq!(
+            actual.clone().map(|u| u.sq).collect::<BTreeSet<_>>(),
+            expected
+        );
+        assert_eq!(actual.clone().count(), expected.len());
+        assert!(
+            actual
+                .into_iter()
+                .all(|u| u.controller == 0 && u.region == Surface)
+        );
+    }
+}

@@ -261,3 +261,29 @@ fn lance_bonuses_are_shared_across_the_single_split_strike() {
         }
     }
 }
+
+// §137.1. A continuous loss prevents a later grant and removes the mark
+// permanently. Once the remover leaves, a new spell can grant a new mark.
+#[test]
+fn stealth_loss_denies_new_grants_until_the_source_leaves() {
+    for name in ["Scent Hounds", "Hounds of Ondaros", "Master Tracker"] {
+        let mut s = realm(0);
+        for sq in [0, 1] {
+            s.sites[sq] = Some(Site::played(card("Spire"), 0, sq as u8));
+        }
+        let victim = minion(&mut s, "Bosk Troll", 0, 7);
+        let other = minion(&mut s, "Bosk Troll", 0, 15);
+        get_mut(&mut s, victim).stealth = true;
+        let suppressor = minion(&mut s, name, 1, 6);
+        settle(&mut s);
+        assert!(!get(&s, victim).stealth, "{name}");
+        cast_unbound(&mut s, "Vanishment");
+        assert!(!get(&s, victim).stealth, "{name}");
+        assert_eq!(get(&s, other).stealth, name != "Master Tracker", "{name}");
+        sorcery_engine::effects::kill_unit_id(&mut s, suppressor);
+        settle(&mut s);
+        assert!(!get(&s, victim).stealth);
+        cast_unbound(&mut s, "Vanishment");
+        assert!(get(&s, victim).stealth);
+    }
+}

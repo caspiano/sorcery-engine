@@ -1075,3 +1075,38 @@ fn a_new_mandatory_target_is_checked_again_after_arrival() {
         assert_eq!(get(&state, spare).damage, 0);
     }
 }
+
+// §§76.5, 81.1. The unit has paid to defend and reached the attack.
+// Losing its abilities at the destination stops its strike, not its arrival.
+#[test]
+fn a_defender_disabled_on_arrival_still_joins_the_fight() {
+    for (active, sq) in [(0, 12), (1, 7)] {
+        let enemy = 1 - active;
+        for spider in [false, true] {
+            let mut state = realm(active);
+            let attacker_id = state.players[active as usize].avatar_unit_id;
+            get_mut(&mut state, attacker_id).sq = sq;
+            if spider {
+                summon_token_at(&mut state, "Root Spider", active, sq, Region::Underground)
+                    .unwrap();
+            }
+            let guard = minion(&mut state, "Bosk Troll", enemy, sq - 1);
+            settle(&mut state);
+            assert!(!get(&state, guard).is_disabled());
+            act(&mut state, active, Action::AttackSite { attacker_id, sq });
+            let join = defend(&state, guard);
+            act(&mut state, enemy, join);
+            assert!(!state.has_pending_response());
+            assert_eq!(get(&state, guard).sq, sq);
+            assert!(get(&state, guard).tapped);
+            assert_eq!(get(&state, guard).is_disabled(), spider);
+            assert_eq!(
+                state.avatar_of(enemy).unwrap().life,
+                20,
+                "disabled {spider}"
+            );
+            assert_eq!(get(&state, guard).damage, 1);
+            assert_eq!(get(&state, attacker_id).life, if spider { 20 } else { 17 });
+        }
+    }
+}

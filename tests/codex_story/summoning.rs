@@ -326,3 +326,44 @@ fn silencing_vindictive_nation_with_fields_still_triggers_the_life_loss() {
         assert_eq!(state.avatar_of(seat).unwrap().life, 19);
     }
 }
+
+// Codex, Summoning Sickness and Tap. Fae City uses a Faerie as a cost
+// even though the site owns the ability.
+#[test]
+fn a_faerie_cannot_pay_fae_citys_cost_on_its_first_turn_without_charge() {
+    use sorcery_engine::engine::{CardinalDirection, SiteTarget};
+    for charged in [true, false] {
+        let mut state = realm();
+        site(&mut state, "Fae City", 0, 6);
+        let victim = veteran(&mut state, "Brown Bears", 1, 7);
+        state.players[0].hand.push(card("Tooth Faeries"));
+        play(
+            &mut state,
+            Action::CastMinion {
+                hand_idx: 0,
+                sq: 6,
+                region: Region::Surface,
+            },
+        );
+        let unit_id = state
+            .units
+            .iter()
+            .find(|u| u.card == card("Tooth Faeries"))
+            .unwrap()
+            .id;
+        if charged {
+            cast(&mut state, "Charge", Some(6), Some(unit_id));
+        }
+        let shot = Action::ActivateSite {
+            sq: 6,
+            target: SiteTarget::Aim {
+                unit_id,
+                direction: CardinalDirection::East,
+            },
+        };
+        assert_eq!(state.actions(0).contains(&shot), charged);
+        assert_eq!(state.apply(0, shot).is_ok(), charged);
+        assert_eq!(unit(&state, unit_id).tapped, charged);
+        assert_eq!(unit(&state, victim).damage, i16::from(charged));
+    }
+}

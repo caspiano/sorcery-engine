@@ -1007,3 +1007,184 @@ fn a_ground_slam_site_strike_keeps_its_strike_prevention_without_counting_as_an_
         assert!(get(&state, attacker_id).tapped);
     }
 }
+
+// §§68.2, 95.2–5. The last point is dealt by an end trigger. Healing before
+// that hit saves a doomed unit, while losing the buff before healing kills a survivor.
+#[test]
+fn end_trigger_hits_precede_healing_and_healing_precedes_expiry() {
+    for active in 0..=1 {
+        for owner in 0..=1 {
+            for wounds in 0..=4 {
+                let mut s = realm(active);
+                minion(&mut s, "Redbreast Robin", active, 7);
+                let target = minion(&mut s, "Bosk Troll", owner, 7);
+                get_mut(&mut s, target).temp_power = 2;
+                get_mut(&mut s, target).damage = wounds;
+                let avatar = s.players[(1 - active) as usize].avatar_unit_id;
+                get_mut(&mut s, avatar).sq = 7;
+                assert_eq!(s.unit_defence(get(&s, target)), 5);
+                act(&mut s, active, Action::EndTurn);
+                assert_eq!(s.active_player, 1 - active);
+                assert_eq!(get(&s, avatar).life, 19);
+                assert_eq!(s.unit_index(target).is_none(), wounds == 4);
+                if wounds < 4 {
+                    assert_eq!(get(&s, target).damage, 0);
+                    assert_eq!(s.unit_defence(get(&s, target)), 3);
+                }
+            }
+        }
+    }
+}
+
+// §133.1. Triggered damage from the unit uses Lethal, while a fully
+// prevented hit cannot kill the target.
+#[test]
+fn lethal_applies_to_a_triggered_hit_only_when_damage_gets_through() {
+    use sorcery_engine::cards::Keywords;
+    for active in 0..=1 {
+        for lethal in [false, true] {
+            for ward in [false, true] {
+                let mut s = realm(active);
+                let source = minion(&mut s, "Redbreast Robin", active, 7);
+                if lethal {
+                    get_mut(&mut s, source).extra_keywords.0 |= Keywords::LETHAL;
+                }
+                let victim = minion(&mut s, "Amazon Warriors", 1 - active, 7);
+                get_mut(&mut s, victim).ward = ward;
+                act(&mut s, active, Action::EndTurn);
+                assert_eq!(s.active_player, 1 - active);
+                assert_eq!(
+                    s.unit_index(victim).is_none(),
+                    lethal && !ward,
+                    "lethal {lethal}, Ward {ward}"
+                );
+                if !lethal || ward {
+                    assert!(!get(&s, victim).ward);
+                    assert_eq!(get(&s, victim).damage, 0);
+                }
+            }
+        }
+    }
+}
+
+// Exhaust every legal split and modifier order. Track wounds on one
+// defender and either wounds on a second unit or life lost via Free City.
+fn split_outcomes(
+    start: GameState,
+    first: u16,
+    second: Option<u16>,
+) -> std::collections::BTreeSet<[i16; 2]> {
+    let mut outcomes = std::collections::BTreeSet::new();
+    let mut branches = vec![start];
+    while let Some(state) = branches.pop() {
+        if !state.has_pending_response() {
+            assert!(state.artifacts.is_empty());
+            let other = match second {
+                Some(id) => get(&state, id).damage,
+                None => 20 - state.avatar_of(1).unwrap().life,
+            };
+            outcomes.insert([get(&state, first).damage, other]);
+            continue;
+        }
+        let offers = choices(&state, 0);
+        assert!(!offers.is_empty());
+        for action in offers {
+            assert!(
+                matches!(
+                    action,
+                    Action::AllocateDamage { .. }
+                        | Action::StrikeDefendingSite
+                        | Action::ChooseDamageModifier { .. }
+                ),
+                "{action:?}"
+            );
+            let mut branch = state.clone();
+            act(&mut branch, 0, action);
+            branches.push(branch);
+        }
+    }
+    outcomes
+}
+
+// §§69, 128, 240. Dividing a strike never duplicates a Lance. Even when
+// one recipient is assigned zero, the player can still order +1 before or
+// after their own doubling on the other recipient.
+#[test]
+fn split_strikes_keep_each_lance_orderable_once_across_all_recipients() {
+    for lances in 1..=2 {
+        for doubles in 0..=1 {
+            let mut start = critical_realm(doubles);
+            let attacker_id = minion(&mut start, "Bosk Troll", 0, 7);
+            let targets = [0, 1].map(|_| minion(&mut start, "Ten-tonne Slug", 1, 7));
+            for target in targets {
+                get_mut(&mut start, target).power_mod = 15;
+            }
+            for _ in 0..lances {
+                sorcery_engine::effects::conjure_artifact_for(
+                    &mut start,
+                    "Lance",
+                    0,
+                    7,
+                    Region::Surface,
+                    Some(attacker_id),
+                );
+            }
+            let [target_id, guard] = targets;
+            act(
+                &mut start,
+                0,
+                Action::AttackUnit {
+                    attacker_id,
+                    target_id,
+                },
+            );
+            let units = 1 << start.unit_index(guard).unwrap();
+            act(&mut start, 1, Action::Defend { units });
+            act(&mut start, 1, Action::StayInFight { stay: true });
+            let outcomes = split_outcomes(start, target_id, Some(guard));
+            let doubled = 1 << doubles;
+            let min = 3 * doubled + lances;
+            let max = (3 + lances) * doubled;
+            for &[a, b] in &outcomes {
+                assert!((min..=max).contains(&(a + b)), "outcome {a}, {b}");
+            }
+            for total in min..=max {
+                for expected in [[total, 0], [0, total]] {
+                    assert!(
+                        outcomes.contains(&expected),
+                        "missing {expected:?} from {outcomes:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+// §§128.8–10, 240. Free City is a site even when it defends beside a
+// unit. All Lance bonuses must go to units, and none may be discarded.
+#[test]
+fn split_strikes_cannot_assign_a_lance_to_a_defending_site() {
+    for lances in 0..=2 {
+        let mut start = realm(0);
+        start.sites[7] = Some(Site::played(card("Free City"), 1, 7));
+        let attacker_id = minion(&mut start, "Bosk Troll", 0, 7);
+        let guard = minion(&mut start, "Ten-tonne Slug", 1, 7);
+        for _ in 0..lances {
+            sorcery_engine::effects::conjure_artifact_for(
+                &mut start,
+                "Lance",
+                0,
+                7,
+                Region::Surface,
+                Some(attacker_id),
+            );
+        }
+        act(&mut start, 0, Action::AttackSite { attacker_id, sq: 7 });
+        act(&mut start, 1, Action::DefendWithSite);
+        let units = 1 << start.unit_index(guard).unwrap();
+        act(&mut start, 1, Action::Defend { units });
+        let outcomes = split_outcomes(start, guard, None);
+        let expected = (0..=3).map(|site| [3 + lances - site, site]).collect();
+        assert_eq!(outcomes, expected, "{lances} lances");
+    }
+}

@@ -306,11 +306,194 @@ fn wounds_use_current_maximum_life_only_for_avatars() {
                         let u = unit_mut(&mut state, id);
                         u.life = life;
                         u.damage = damage;
-                        let wounded = if id == avatar { life < maximum } else { damage > 0 };
+                        let wounded = if id == avatar {
+                            life < maximum
+                        } else {
+                            damage > 0
+                        };
                         assert_eq!(u.is_wounded(), wounded);
                     }
                 }
             }
         }
+    }
+}
+
+fn grant_with_bust(state: &mut GameState, unit_id: u16, source: &str) {
+    use sorcery_engine::engine::CemeteryCard;
+    state.players[0].cemetery.push(card(source));
+    state.players[0].hand.push(card("The Pallid Bust"));
+    play(
+        state,
+        Action::CastCarriedArtifact {
+            hand_idx: 0,
+            unit_id,
+        },
+    );
+    play(
+        state,
+        Action::ChooseCemeteryCard {
+            card: Some(CemeteryCard { owner: 0, index: 0 }),
+        },
+    );
+}
+
+// Codex, Split Power. The Pallid Bust lends a Monster's type to a Knight,
+// making both unequal-power orders legal for Abyssal Assault.
+#[test]
+fn a_monster_with_split_power_allocates_the_rounded_average_for_abyssal_assault() {
+    for (knight, expected) in [
+        ("Brother Knight", 2),
+        ("White Knight", 4),
+        ("Black Knight", 4),
+    ] {
+        let mut state = realm();
+        let unit_id = veteran(&mut state, knight, 0, 6);
+        let victim = veteran(&mut state, "Ten-tonne Slug", 1, 7);
+        grant_with_bust(&mut state, unit_id, "Horrible Hybrids");
+        cast(&mut state, "Abyssal Assault", None, None);
+        play(&mut state, Action::ChooseUnit { unit_id });
+        let point = Action::ChooseTarget {
+            target_id: Some(victim),
+        };
+        for n in 0..=expected {
+            let available = state.actions(0).contains(&point);
+            assert_eq!(available, n < expected, "{knight} after {n} points");
+            if !available {
+                break;
+            }
+            play(&mut state, point);
+        }
+        assert_eq!(unit(&state, victim).damage, expected);
+        assert!(!state.has_pending_response());
+    }
+}
+
+// Codex, Square. A "square near it" is measured on the grid, including
+// the subsurface and void. The source is on the surface in all cases.
+#[test]
+fn a_nearby_square_reaches_every_region_but_still_excludes_the_next_ring() {
+    for (region, name) in [
+        (Region::Surface, "Brown Bears"),
+        (Region::Underground, "Cave Trolls"),
+        (Region::Underwater, "Sea Witch"),
+        (Region::Void, "Barging Barghest"),
+    ] {
+        let mut state = realm();
+        let unit_id = veteran(&mut state, "Horrible Hybrids", 0, 6);
+        let [near, far] = [7, 8].map(|sq| {
+            match region {
+                Region::Underwater => site(&mut state, "Stream", 1, sq),
+                Region::Void => state.sites[sq as usize] = None,
+                _ => site(&mut state, "Valley", 1, sq),
+            }
+            summon_token_at(&mut state, name, 1, sq, region).unwrap()
+        });
+        cast(&mut state, "Abyssal Assault", None, None);
+        play(&mut state, Action::ChooseUnit { unit_id });
+        let point = |id| Action::ChooseTarget {
+            target_id: Some(id),
+        };
+        assert!(!state.actions(0).contains(&point(far)), "{region:?}");
+        assert!(state.apply(0, point(far)).is_err());
+        play(&mut state, point(near));
+        play(&mut state, Action::ChooseTarget { target_id: None });
+        assert_eq!(
+            (unit(&state, near).damage, unit(&state, far).damage),
+            (1, 0)
+        );
+    }
+}
+
+// Codex, Silenced, Special Ability and Stronger. The Pallid Bust gives
+// Sir Kay's attack trigger to a bearer with its own unequal printed stats.
+// The recipient still has that ability if its printed abilities are silenced.
+#[test]
+fn sir_kays_granted_trigger_compares_both_units_by_their_rounded_average() {
+    for attacker in ["Sir Kay", "White Knight", "Black Knight"] {
+        for (victim, weaker) in [
+            ("Bosk Troll", true),
+            ("Brother Knight", true),
+            ("White Knight", false),
+            ("Black Knight", false),
+        ] {
+            let mut state = realm();
+            let attacker_id = veteran(&mut state, attacker, 0, 6);
+            let target_id = veteran(&mut state, victim, 1, 6);
+            veteran(&mut state, "Field Laborers", 1, 7);
+            if attacker != "Sir Kay" {
+                grant_with_bust(&mut state, attacker_id, "Sir Kay");
+            }
+            for silenced in [false, true] {
+                let mut branch = state.clone();
+                if silenced {
+                    veteran(&mut branch, "Sisters of Silence", 0, 5);
+                    check_state_based(&mut branch);
+                    assert!(unit(&branch, attacker_id).silenced);
+                }
+                play(
+                    &mut branch,
+                    Action::AttackUnit {
+                        attacker_id,
+                        target_id,
+                    },
+                );
+                assert!(branch.actions(1).contains(&Action::Defend { units: 0 }));
+                let should_untap = weaker && (!silenced || attacker != "Sir Kay");
+                assert_eq!(
+                    !unit(&branch, attacker_id).tapped,
+                    should_untap,
+                    "{attacker} vs {victim} silenced={silenced}"
+                );
+            }
+        }
+    }
+}
+
+// Codex, Strongest. The active player decides which of two tied minions
+// is strongest, even if the opposing Knight earns the draw on defense.
+#[test]
+fn pellinore_cannot_assume_the_victim_was_the_strongest_when_tied() {
+    use sorcery_engine::engine::DeckChoice;
+    for controller in [0, 1] {
+        let mut state = realm();
+        let knight = veteran(&mut state, "Sir Pellinore", controller, 7);
+        let victim = veteran(&mut state, "Foot Soldier", 1 - controller, 7);
+        veteran(&mut state, "Foot Soldier", 1 - controller, 15);
+        let (attacker_id, target_id) = if controller == 0 {
+            (knight, victim)
+        } else {
+            (victim, knight)
+        };
+        play(
+            &mut state,
+            Action::AttackUnit {
+                attacker_id,
+                target_id,
+            },
+        );
+        if state.actions(1).contains(&Action::Defend { units: 0 }) {
+            play(&mut state, Action::Defend { units: 0 });
+        }
+        assert!(state.unit_index(victim).is_none());
+        let draw = Action::ChooseDeck {
+            deck: Some(DeckChoice::Spellbook),
+        };
+        assert!(state.has_pending_response());
+        assert_eq!(state.action_player(), 0);
+        let choices = state.actions(0);
+        assert!(
+            !choices.contains(&draw),
+            "choose which tied minion is strongest before drawing"
+        );
+        let mut can_draw = false;
+        let mut can_finish = false;
+        for action in choices {
+            let mut branch = state.clone();
+            play(&mut branch, action);
+            can_draw |= branch.actions(controller).contains(&draw);
+            can_finish |= !branch.has_pending_response();
+        }
+        assert!(can_draw && can_finish);
     }
 }

@@ -455,3 +455,29 @@ fn only_disability_removes_both_external_floods_and_printed_water_affinity() {
         }
     }
 }
+
+// §130 quantifies over all occupied locations. A granted instance is
+// tested to exercise a multi-square unit alongside a printed Sand Worm.
+#[test]
+fn landbound_uses_the_last_occupied_land_and_persists_through_disable() {
+    for mask in 0..=15 {
+        let mut s = realm(0);
+        let giant = minion(&mut s, "Mountain Giant", 0, 6);
+        let worm = minion(&mut s, "Sand Worm", 1, 6);
+        get_mut(&mut s, giant).extra_keywords.0 |= Keywords::LANDBOUND;
+        for (index, sq) in [6, 7, 11, 12].into_iter().enumerate() {
+            if mask & (1 << index) == 0 {
+                s.flood_site(sq, 0);
+            }
+        }
+        for _ in 0..3 {
+            settle(&mut s);
+            assert_eq!(get(&s, giant).is_disabled(), mask == 0, "mask {mask}");
+            assert_eq!(get(&s, worm).is_disabled(), mask & 1 == 0, "mask {mask}");
+        }
+        s.sites[6].as_mut().unwrap().flooded_at = None;
+        settle(&mut s);
+        assert!(!get(&s, giant).is_disabled());
+        assert!(!get(&s, worm).is_disabled());
+    }
+}

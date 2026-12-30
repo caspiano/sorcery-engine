@@ -228,3 +228,41 @@ fn bone_rabble_triggers_on_an_earth_site_played_by_either_the_avatar_or_frontier
         );
     }
 }
+
+// Codex, Start phase. If Disable ended after untapping, Rhitta could not
+// stop the untap. The two Ifrits expose the next boundary before any draw.
+#[test]
+fn until_next_turn_expires_before_untap_then_start_triggers_finish_before_drawing() {
+    for (name, blocked) in [("Rhitta Gawr of Snowdonia", true), ("Brown Bears", false)] {
+        let mut state = realm();
+        let enemy = veteran(&mut state, name, 1, 7);
+        let first = veteran(&mut state, "Màzuj Ifrit", 0, 6);
+        let second = veteran(&mut state, "Màzuj Ifrit", 0, 8);
+        unit_mut(&mut state, first).tapped = true;
+        let draw = Action::DrawChoice {
+            deck: DeckChoice::Spellbook,
+        };
+        cast(&mut state, "Freeze", None, Some(enemy));
+        play(&mut state, Action::EndTurn);
+        assert!(unit(&state, enemy).is_disabled());
+        play(&mut state, draw);
+        let before = state.avatar_of(0).unwrap().life;
+        play(&mut state, Action::EndTurn);
+        assert_eq!((state.active_player, state.phase), (0, Phase::Start));
+        assert!(!unit(&state, enemy).is_disabled());
+        assert_eq!(unit(&state, first).tapped, blocked);
+        assert_eq!(state.avatar_of(0).unwrap().life, before);
+        assert!(
+            state
+                .actions(0)
+                .contains(&Action::OrderStartTrigger { unit_id: second })
+        );
+        assert!(!state.actions(0).contains(&draw));
+        assert!(state.apply(0, draw).is_err());
+        play(&mut state, Action::OrderStartTrigger { unit_id: first });
+        assert_eq!(state.avatar_of(0).unwrap().life, before - 4);
+        assert_eq!(state.phase, Phase::Start);
+        play(&mut state, draw);
+        assert_eq!(state.phase, Phase::Main);
+    }
+}

@@ -914,3 +914,73 @@ fn movement_replay_preserves_legacy_codes_and_validates_every_word() {
         assert!(serde_json::from_value::<MovePath>(serde_json::json!(bad)).is_err());
     }
 }
+
+// Codex Range of Motion,
+// explanation after Example 6. Mandatory attacks use the same lookahead
+// as defenders even when a trigger will kill the moving unit.
+#[test]
+fn mandatory_attacks_ignore_a_shark_or_curse_on_the_only_route_but_respect_bog() {
+    for mask in [false, true] {
+        for hazard in ["Giant Shark", "Mariner's Curse", "Bog"] {
+            let mut s = realm();
+            for sq in [5, 7] {
+                site(&mut s, sq, 0, "Valley");
+            }
+            site(&mut s, 6, 0, "Pond");
+            let other = s.players[1].avatar_unit_id;
+            unit_mut(&mut s, other).sq = 19;
+            match hazard {
+                "Giant Shark" => {
+                    let shark = put(&mut s, hazard, 0, surface(6));
+                    unit_mut(&mut s, shark).tapped = true;
+                }
+                "Mariner's Curse" => cast_aura(&mut s, hazard, 6),
+                _ => {
+                    s.sites[6] = None;
+                    s.players[0].hand.push(card(hazard));
+                    act(&mut s, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 6 });
+                    act(
+                        &mut s,
+                        0,
+                        Action::ChooseSiteGenesisTarget {
+                            source_sq: 6,
+                            target_sq: 6,
+                        },
+                    );
+                }
+            }
+            let id = put(&mut s, "Rimland Nomads", 0, surface(7));
+            let victim = put(
+                &mut s,
+                if mask {
+                    "Bosk Troll"
+                } else {
+                    "The Green Knight"
+                },
+                1,
+                surface(5),
+            );
+            if mask {
+                artifact(&mut s, "Mask of Mayhem", 1, surface(6), None);
+            }
+            settle(&mut s);
+            let forced = hazard != "Bog";
+            assert_eq!(moves(&s, id).contains(&surface(5)), forced);
+            assert_eq!(s.actions(0).contains(&Action::EndTurn), !forced);
+            assert_eq!(s.clone().apply(0, Action::EndTurn).is_err(), forced);
+            if forced {
+                act(
+                    &mut s,
+                    0,
+                    Action::MoveUnit {
+                        unit_id: id,
+                        dest: surface(5),
+                    },
+                );
+                assert!(s.unit_index(id).is_none(), "{hazard}, mask {mask}");
+                assert_eq!(unit(&s, victim).damage, 0);
+                assert!(s.actions(0).contains(&Action::EndTurn));
+            }
+        }
+    }
+}

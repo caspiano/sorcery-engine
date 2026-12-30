@@ -160,3 +160,25 @@ fn triggered_area_damage_interacts_if_and_only_if_something_is_hit() {
         }
     }
 }
+
+// §116.7–8. A triggered site hit counts even if the site spends Ward.
+#[test]
+fn an_end_trigger_hitting_a_warded_site_still_interacts() {
+    for active in 0..=1 {
+        for ward in [false, true] {
+            let mut s = realm(active);
+            s.sites[7] = Some(Site::played(card("Valley"), 1 - active, 7));
+            s.sites[7].as_mut().unwrap().ward = ward;
+            let source = minion(&mut s, "Orm Infestor", active, 7);
+            get_mut(&mut s, source).stealth = true;
+            act(&mut s, active, Action::EndTurn);
+            assert_eq!(s.active_player, 1 - active);
+            assert_eq!(
+                s.avatar_of(1 - active).unwrap().life,
+                if ward { 20 } else { 19 }
+            );
+            assert!(!s.sites[7].unwrap().ward);
+            assert!(!get(&s, source).stealth, "seat {active}, Ward {ward}");
+        }
+    }
+}

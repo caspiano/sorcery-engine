@@ -95,3 +95,22 @@ fn act(state: &mut GameState, player: u8, action: Action) {
 fn settle(state: &mut GameState) {
     check_state_based_with::<false, _>(state, &*CARDS, &mut vec![]);
 }
+
+#[track_caller]
+fn cast_unbound(s: &mut GameState, name: &str) {
+    let player = s.active_player;
+    let seat = &mut s.players[player as usize];
+    let caster_id = seat.avatar_unit_id;
+    seat.hand = vec![card(name)];
+    s.gain_mana(player, 5);
+    act(
+        s,
+        player,
+        Action::CastMagic {
+            hand_idx: 0,
+            caster_id,
+            target_sq: None,
+            target_unit: None,
+        },
+    );
+}

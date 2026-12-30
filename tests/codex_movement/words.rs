@@ -426,3 +426,32 @@ fn king_arthur_returns_control_of_the_ring_but_leaves_the_bearer_ability() {
     assert_eq!(s.realm.controller(item), None);
     assert_eq!(held_by, Some(1), "King Arthur returns control to the owner");
 }
+
+// Codex Pick Up, Basic Ability.
+// A tapped, summoning-sick minion still has the action under Silence.
+#[test]
+fn pickup_is_a_basic_action_available_through_silence_but_lost_to_disable() {
+    for holder in [0, 1] {
+        let mut s = realm();
+        let id = put(&mut s, "Bosk Troll", holder, surface(7));
+        let item = artifact(&mut s, "Mix Aqua", 1 - holder, surface(7), None);
+        cast_aura(&mut s, "Silence", 7);
+        s.active_player = holder;
+        unit_mut(&mut s, id).entered_turn = s.turn;
+        unit_mut(&mut s, id).tapped = true;
+        for disabled in [true, false] {
+            let mut sample = s.clone();
+            unit_mut(&mut sample, id).disabled = disabled;
+            settle(&mut sample);
+            assert!(unit(&sample, id).silenced);
+            let pickup = Action::PickUp {
+                unit_id: id,
+                artifact_id: item,
+            };
+            assert_eq!(sample.actions(holder).contains(&pickup), !disabled);
+            assert_eq!(sample.apply(holder, pickup).is_ok(), !disabled);
+            assert!(unit(&sample, id).tapped);
+            assert_eq!(sample.artifacts[0].carried_by, (!disabled).then_some(id));
+        }
+    }
+}

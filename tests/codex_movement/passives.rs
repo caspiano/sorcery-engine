@@ -556,3 +556,54 @@ fn the_doom_of_dilmun_grants_immunity_to_modification_banishment_and_ordinary_de
         }
     }
 }
+
+// Codex Pick Up, Passive Ability,
+// and Printed Ability. The special permission modifies the basic action.
+// An external source remains active if the bearer is silenced.
+#[test]
+fn an_active_magpie_grant_permits_low_cost_held_items_during_basic_pickup() {
+    for borrowed in [false, true] {
+        let mut s = realm();
+        let magpie = "Thieving Magpie";
+        let id = put(
+            &mut s,
+            if borrowed { "Bosk Troll" } else { magpie },
+            0,
+            surface(7),
+        );
+        if borrowed {
+            bust(&mut s, id, magpie);
+        }
+        let holder = put(&mut s, "Bosk Troll", 1, surface(7));
+        for (name, held) in [
+            ("Mix Aqua", true),
+            ("Holy Water", true),
+            ("Holy Water", false),
+        ] {
+            let mut board = s.clone();
+            let item = artifact(&mut board, name, 1, surface(7), held.then_some(holder));
+            for silenced in [false, true] {
+                let mut sample = board.clone();
+                if silenced {
+                    cast_aura(&mut sample, "Silence", 7);
+                }
+                let expected = !held || (name == "Mix Aqua" && (!silenced || borrowed));
+                let pickup = Action::PickUp {
+                    unit_id: id,
+                    artifact_id: item,
+                };
+                assert_eq!(
+                    sample.actions(0).contains(&pickup),
+                    expected,
+                    "{name}, borrowed {borrowed}, silenced {silenced}"
+                );
+                assert_eq!(sample.apply(0, pickup).is_ok(), expected);
+                let cargo = sample.artifacts.iter().find(|a| a.id == item).unwrap();
+                assert_eq!(
+                    cargo.carried_by,
+                    if expected { Some(id) } else { Some(holder) }
+                );
+            }
+        }
+    }
+}
