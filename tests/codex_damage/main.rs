@@ -22,6 +22,7 @@ mod free;
 mod interaction;
 mod interruptions;
 mod keywords;
+mod order;
 mod replacements;
 mod targeting;
 mod terrain;
