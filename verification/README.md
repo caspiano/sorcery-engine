@@ -206,7 +206,7 @@ entries named in each model.
 The theorems hold for any board the model can describe. The comparison covers
 the listed boards only.
 
-[Findings](findings.md) lists every bug this work found and how.
+See [open rules questions and verification limits](findings.md).
 
 [The property tests](../tests/properties/main.rs) run without Lean. A normal
 `cargo test --test properties` generates 8,000 cases for each of 16 properties,
