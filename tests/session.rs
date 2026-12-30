@@ -899,6 +899,10 @@ fn local_decisions_follow_the_opening_and_clear_stale_offers() {
     assert!(pending(&state).is_empty());
 }
 
+fn wolves() -> DeckSpec {
+    DeckSpec::new("Magician").unwrap().spellbook(60, "Grey Wolves").unwrap()
+}
+
 #[test]
 fn player_constants_match_their_seat_index() {
     for (player, index) in [(Player::P0, 0u8), (Player::P1, 1)] {
@@ -906,6 +910,43 @@ fn player_constants_match_their_seat_index() {
         assert_eq!(u8::from(player.opponent()), 1 - index);
         assert_eq!(player.opponent().opponent(), player);
     }
+}
+
+#[test]
+fn deck_builder_appends_named_copies_in_order_and_names_unknown_cards() {
+    let deck = DeckSpec::new("seeker").unwrap()
+        .spellbook(2, "Grey Wolves").unwrap()
+        .spellbook(1, "Treasure Map [X=A1]").unwrap()
+        .spellbook(1, "Grey Wolves").unwrap()
+        .atlas(1, "Valley").unwrap()
+        .atlas(1, "Spire").unwrap()
+        .collection(1, "Wyvern").unwrap();
+    let names = |pile: &[CardId]| pile.iter().map(ToString::to_string).collect::<Vec<_>>();
+    assert_eq!(deck.avatar.name(), "Seeker");
+    assert_eq!(names(&deck.spellbook), ["Grey Wolves", "Grey Wolves", "Treasure Map [X=A1]", "Grey Wolves"]);
+    assert_eq!(names(&deck.atlas), ["Valley", "Spire"]);
+    assert_eq!(names(&deck.collection), ["Wyvern"]);
+
+    let unknown = |name: &str| UnknownCardName(name.to_owned());
+    assert_eq!(DeckSpec::new("Magican").unwrap_err(), unknown("Magican"));
+    // X cannot be in the middle column.
+    for name in ["Gray Wolves", "Treasure Map [X=C1]"] {
+        assert_eq!(wolves().spellbook(1, name).unwrap_err(), unknown(name));
+        assert_eq!(wolves().atlas(1, name).unwrap_err(), unknown(name));
+        assert_eq!(wolves().collection(1, name).unwrap_err(), unknown(name));
+    }
+    assert_eq!(unknown("Gray Wolves").to_string(), r#"No card matches "Gray Wolves""#);
+}
+
+#[test]
+fn config_defaults_and_setters_fill_every_field() {
+    let plain = GameConfig::new([wolves(), wolves()]);
+    assert_eq!((plain.seed, plain.first_player, plain.format), (0, 0, GameFormat::Constructed));
+    assert_eq!(plain.references, [None; 2]);
+    let dragon = card_by_name("Ignis Rex");
+    let set = plain.seed(17).first_player(Player::P1).format(GameFormat::Casual).references([None, dragon]);
+    assert_eq!((set.seed, set.first_player, set.format), (17, 1, GameFormat::Casual));
+    assert_eq!(set.references, [None, dragon]);
 }
 
 #[test]

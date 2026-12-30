@@ -176,6 +176,7 @@ use crate::ecs::observation::observe_for_policy;
 use std::sync::Arc;
 mod events;
 mod offers;
+mod setup;
 pub use events::{
     EndReason, EntityChange, EntityRef, Event, EventKind, Placement, ValueKind, ValueTarget,
     Viewer, Zone,
