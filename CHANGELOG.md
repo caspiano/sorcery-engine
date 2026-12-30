@@ -1,5 +1,88 @@
 # Changelog
 
+## [v0.1.0-rc.3](https://github.com/caspiano/sorcery-engine/releases/tag/v0.1.0-rc.3) — 2026-12-30
+
+### Features
+
+- feat(engine): support the Codex tournament opening and death-blow variants ([f8f36a6](https://github.com/caspiano/sorcery-engine/commit/f8f36a6))
+
+### Fixes
+
+- fix(resolution): resume nested effects before their waiting summon batches ([db20fa4](https://github.com/caspiano/sorcery-engine/commit/db20fa4))
+- fix(movement): carry Planar Gate grants through route previews until exit ([e4049f5](https://github.com/caspiano/sorcery-engine/commit/e4049f5))
+- fix(movement): resolve crossing deaths before continuing a nested walk ([e3c0831](https://github.com/caspiano/sorcery-engine/commit/e3c0831))
+- fix(movement): declare granted routes and settle each arrival before resuming ([e324246](https://github.com/caspiano/sorcery-engine/commit/e324246))
+- fix(genesis): finish permanent choices before the next entry or end phase ([61103ae](https://github.com/caspiano/sorcery-engine/commit/61103ae))
+- fix(engine): preserve spell choices and ordered arrivals across movement and summons ([914b78d](https://github.com/caspiano/sorcery-engine/commit/914b78d))
+- fix(movement): apply source protection to each push choice and passenger ([e1130d9](https://github.com/caspiano/sorcery-engine/commit/e1130d9))
+- fix(summon): share entry choices when Mephistopheles summons from hand ([2c56c46](https://github.com/caspiano/sorcery-engine/commit/2c56c46))
+- fix(layers): check ally conditions across occupied locations in the same region ([6e8f55a](https://github.com/caspiano/sorcery-engine/commit/6e8f55a))
+- fix(summon): evaluate active replacements at entry across the entire footprint ([52008e3](https://github.com/caspiano/sorcery-engine/commit/52008e3))
+- fix(life): honor each seat’s maximum during exchanges, recovery and Avatar replacement ([d669aff](https://github.com/caspiano/sorcery-engine/commit/d669aff))
+- fix(damage): credit sword kills to the bearer after prevention and redirection ([19ec0fb](https://github.com/caspiano/sorcery-engine/commit/19ec0fb))
+- fix(properties): keep generated riders in contact with their carriers ([301e92a](https://github.com/caspiano/sorcery-engine/commit/301e92a))
+- fix(engine): honor damage choices, competing entries and granted rules across occupied locations ([6e59aab](https://github.com/caspiano/sorcery-engine/commit/6e59aab))
+- fix(engine): preserve grants, timing and individual choices across Codex paths ([ad59873](https://github.com/caspiano/sorcery-engine/commit/ad59873))
+- fix(engine): enforce Codex rules across declarations, resolution and control ([664c1dc](https://github.com/caspiano/sorcery-engine/commit/664c1dc))
+- fix(issue-1): integrate msull00's follow-ups through 5a899d7 ([ccb789d](https://github.com/caspiano/sorcery-engine/commit/ccb789d))
+- fix(engine): keep simultaneous Genesis choices independent of passive order ([ff06159](https://github.com/caspiano/sorcery-engine/commit/ff06159))
+- fix(engine): repair independent property and entry-order failures ([273c8e4](https://github.com/caspiano/sorcery-engine/commit/273c8e4))
+- fix(issue-1): address the reported gaps and bound route offers ([6abcbdd](https://github.com/caspiano/sorcery-engine/commit/6abcbdd))
+- fix(rules): integrate msull00’s remaining issue 1 changes through 4f2d513 ([6380bb4](https://github.com/caspiano/sorcery-engine/commit/6380bb4))
+- fix(rules): release banished cargo, enforce untap restrictions and clear disabled site Ward ([cbe8517](https://github.com/caspiano/sorcery-engine/commit/cbe8517))
+- fix(rules): port Displace vs Ward and Begone! vs untargetable Evil fixes ([24354a5](https://github.com/caspiano/sorcery-engine/commit/24354a5))
+- fix(rules): protect Avatars from silence and disable and clear disabled minion marks ([6189f10](https://github.com/caspiano/sorcery-engine/commit/6189f10))
+
+### Other changes
+
+- test(lean): set the damage boards’ maximum life to match their starting life ([36be5dd](https://github.com/caspiano/sorcery-engine/commit/36be5dd))
+- test(codex): register the nested settlement counterexample and both replies ([32e24fc](https://github.com/caspiano/sorcery-engine/commit/32e24fc))
+- test(codex): exercise both bridge choices during a waiting summon ([b777374](https://github.com/caspiano/sorcery-engine/commit/b777374))
+- test(properties): pin a nested summon and movement callback panic ([eeeedb7](https://github.com/caspiano/sorcery-engine/commit/eeeedb7))
+- docs(codex): record boundary checks and document standalone evidence review ([32ebc70](https://github.com/caspiano/sorcery-engine/commit/32ebc70))
+- test(codex): exercise Planar Gate across declarations, paid moves and defense ([660e9c2](https://github.com/caspiano/sorcery-engine/commit/660e9c2))
+- test(codex): require wall hits to resolve before a nested landing ([cb6cae8](https://github.com/caspiano/sorcery-engine/commit/cb6cae8))
+- docs(codex): link complete route declarations and nested arrival decisions ([57b08aa](https://github.com/caspiano/sorcery-engine/commit/57b08aa))
+- test(codex): enumerate granted paths and keep redirect choices at the last step ([c4e1f0e](https://github.com/caspiano/sorcery-engine/commit/c4e1f0e))
+- test(codex): cover dead ends and both replies to a bridge during Genesis ([3a364d3](https://github.com/caspiano/sorcery-engine/commit/3a364d3))
+- test(codex): require a full declaration before resolving Loot Goblin steps ([cce2590](https://github.com/caspiano/sorcery-engine/commit/cce2590))
+- test(codex): link 120 more scenarios to rules, card clauses and publisher decisions ([23ebdb6](https://github.com/caspiano/sorcery-engine/commit/23ebdb6))
+- test(codex): distinguish terrain changes, protected occupants and ordered landings ([38ebf81](https://github.com/caspiano/sorcery-engine/commit/38ebf81))
+- test(codex): reproduce premature End Turn and lost simultaneous Goblin steps ([6887cda](https://github.com/caspiano/sorcery-engine/commit/6887cda))
+- test(codex): cover connected paths, legal summons and interrupted water movement ([cfda3f5](https://github.com/caspiano/sorcery-engine/commit/cfda3f5))
+- test(codex): exercise Mimic replacement during a direct Evil summon ([c9575f1](https://github.com/caspiano/sorcery-engine/commit/c9575f1))
+- test(codex): check push protection for both seats, mounts and oversized bodies ([f4e636c](https://github.com/caspiano/sorcery-engine/commit/f4e636c))
+- test(codex): exercise competing entries, protection and interrupted shark hunts ([cd63e0a](https://github.com/caspiano/sorcery-engine/commit/cd63e0a))
+- test(codex): reproduce spell timing and mirrored Maze and Trial of Water decisions ([b289cb2](https://github.com/caspiano/sorcery-engine/commit/b289cb2))
+- test(codex): follow changed life totals through healing, replacement and recovery ([032ee9f](https://github.com/caspiano/sorcery-engine/commit/032ee9f))
+- test(codex): check sword kill credit, redirects and two independent weapons ([e3caf5b](https://github.com/caspiano/sorcery-engine/commit/e3caf5b))
+- test(codex): distinguish free casts from hand, reveals and copies of giants ([5b7b619](https://github.com/caspiano/sorcery-engine/commit/5b7b619))
+- test(codex): expose replacement timing, banishment and adjacency at every corner ([a4ae5c0](https://github.com/caspiano/sorcery-engine/commit/a4ae5c0))
+- test(properties): exercise both seats with oversized minions and generated riders ([f24d98e](https://github.com/caspiano/sorcery-engine/commit/f24d98e))
+- test(properties): expose mismatched footprints and random marks in the seat swap ([8c8f207](https://github.com/caspiano/sorcery-engine/commit/8c8f207))
+- test(codex): check placement restrictions, connections and nearby effects across regions ([c6a5c0b](https://github.com/caspiano/sorcery-engine/commit/c6a5c0b))
+- test(codex): check independent curses, pursuits and printed entry examples ([1b0d0dc](https://github.com/caspiano/sorcery-engine/commit/1b0d0dc))
+- test(codex): exercise live spell choices, sacrifice and granted attack triggers ([120813c](https://github.com/caspiano/sorcery-engine/commit/120813c))
+- test(codex): register 75 cross-rule scenarios and distinguish the Druid erratum ([d7ca251](https://github.com/caspiano/sorcery-engine/commit/d7ca251))
+- test(codex): order projectile splashes and damage from revealed cards ([26bdbe1](https://github.com/caspiano/sorcery-engine/commit/26bdbe1))
+- test(codex): expose skipped damage choices inside spells, site replies and splash damage ([ccdc77d](https://github.com/caspiano/sorcery-engine/commit/ccdc77d))
+- test(codex): make charges and healing wait for strike decisions ([cf81768](https://github.com/caspiano/sorcery-engine/commit/cf81768))
+- test(codex): require player decisions before triggered damage and strikes resolve ([df9655b](https://github.com/caspiano/sorcery-engine/commit/df9655b))
+- test(codex): cover movement grants, leading edges and multi-level shots ([dfeb5a5](https://github.com/caspiano/sorcery-engine/commit/dfeb5a5))
+- test(codex): compare borrowed rules and defer non-targeted choices ([26c6024](https://github.com/caspiano/sorcery-engine/commit/26c6024))
+- test(codex): exercise competing arrivals, declared targets and granted healing ([8b7ddfb](https://github.com/caspiano/sorcery-engine/commit/8b7ddfb))
+- test(codex): track each diagram and require evidence for every Codex scenario ([5014c9f](https://github.com/caspiano/sorcery-engine/commit/5014c9f))
+- test(codex): specify both optional tournament rules and their replay settings ([42e0161](https://github.com/caspiano/sorcery-engine/commit/42e0161))
+- test(codex): check grants across footprints and spells across hand positions ([586078c](https://github.com/caspiano/sorcery-engine/commit/586078c))
+- test(codex): expose split-strike, reach, grant and timing failures ([ebae47f](https://github.com/caspiano/sorcery-engine/commit/ebae47f))
+- test(codex): verify publisher overrides and require engine evidence for releases ([bdf15a4](https://github.com/caspiano/sorcery-engine/commit/bdf15a4))
+- test(issue-1): cover blocked Slide and uncontrolled Rubble in older scenarios ([17f800b](https://github.com/caspiano/sorcery-engine/commit/17f800b))
+- test(issue-1): track the reported cases and all follow-up commits ([36f17f9](https://github.com/caspiano/sorcery-engine/commit/36f17f9))
+- test(codex): map every rule and preserve failing properties before repairs ([c6def44](https://github.com/caspiano/sorcery-engine/commit/c6def44))
+- test(rules): reconcile hook and lure scenarios with their current outcomes ([2709c9a](https://github.com/caspiano/sorcery-engine/commit/2709c9a))
+- test(codex): flag changed sections before carrying evidence into a review ([416b868](https://github.com/caspiano/sorcery-engine/commit/416b868))
+- test(rules): track Codex blocks, run linked scenarios and report gaps ([2729060](https://github.com/caspiano/sorcery-engine/commit/2729060))
+
 ## [v0.1.0-rc.2](https://github.com/caspiano/sorcery-engine/releases/tag/v0.1.0-rc.2) — 2026-12-30
 
 ### Features
