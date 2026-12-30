@@ -308,3 +308,148 @@ fn flaming_sword_damage_in_a_fight_has_its_own_prevention_step() {
 fn flaming_sword_damage_after_an_ability_has_its_own_prevention_step() {
     sword(false);
 }
+
+// Codex, Projectiles and Preventing Damage. A projectile hits only the
+// chosen enemy. Each bystander waits for its own prevention decision.
+#[test]
+fn a_ranged_sword_waits_for_all_bystanders_before_the_archers_step() {
+    use sorcery_engine::grid::CardinalDirection;
+    for seat in [0, 1] {
+        let mut s = realm(seat);
+        let archer = minion(&mut s, "Kite Archer", seat, 6);
+        conjure_artifact_for(
+            &mut s,
+            "Flaming Sword",
+            seat,
+            6,
+            Region::Surface,
+            Some(archer),
+        );
+        let target = minion(&mut s, "Ten-tonne Slug", 1 - seat, 7);
+        let bystanders = [(); 2].map(|_| turtles(&mut s, 1 - seat, 7));
+        let witness = minion(&mut s, "Ten-tonne Slug", 1 - seat, 7);
+        act(
+            &mut s,
+            seat,
+            Action::ShootRanged {
+                unit_id: archer,
+                direction: CardinalDirection::East,
+            },
+        );
+        act(
+            &mut s,
+            seat,
+            Action::ChooseProjectileHit { unit_id: target },
+        );
+        let damage = get(&s, target).damage;
+        assert!(damage > 0);
+        for [first, last] in [bystanders, [bystanders[1], bystanders[0]]] {
+            let mut b = s.clone();
+            assert!(choices(&b, seat).is_empty());
+            act(&mut b, 1 - seat, prevent(first, SHELL));
+            assert_eq!(get(&b, witness).damage, 0);
+            act(&mut b, 1 - seat, prevent(last, DamagePrevention::Ward));
+            assert_eq!(get(&b, witness).damage, damage);
+            assert!(get(&b, first).ward);
+            assert!(!get(&b, last).ward);
+            act(&mut b, seat, Action::ChooseStep { dest: None });
+            assert!(!b.has_pending_response());
+        }
+    }
+}
+
+// Codex, Draw and Modifying Damage. The revealed card belongs to the
+// bearer before the choice, and preventing its damage cannot repeat the draw.
+#[test]
+fn an_artifact_reveal_gives_the_bearer_both_prevention_options() {
+    for seat in [0, 1] {
+        let mut s = realm(seat);
+        let bearer = turtles(&mut s, seat, 6);
+        conjure_artifact_for(
+            &mut s,
+            "Pnakotic Manuscript",
+            seat,
+            6,
+            Region::Surface,
+            Some(bearer),
+        );
+        let source_id = s.artifacts[0].id;
+        let revealed = card("Firebolts");
+        s.players[seat as usize].spellbook.push(revealed);
+        act(
+            &mut s,
+            seat,
+            Action::ActivateAbility {
+                source_id,
+                ability: Activation::Printed {
+                    slot: 0,
+                    target_sq: None,
+                    target_unit: None,
+                },
+            },
+        );
+        assert!(get(&s, bearer).tapped);
+        assert_eq!(s.players[seat as usize].hand, [revealed]);
+        for method in [SHELL, DamagePrevention::Ward] {
+            let mut b = s.clone();
+            act(&mut b, seat, prevent(bearer, method));
+            assert_eq!(get(&b, bearer).ward, method == SHELL);
+            assert_eq!(get(&b, bearer).damage, 0);
+            assert_eq!(b.players[seat as usize].hand, [revealed]);
+            assert!(!b.has_pending_response());
+        }
+    }
+}
+
+// Codex, New Events Interrupt the Storyline. A draw trigger and a damage
+// choice interrupt the same spell. The physical card finishes exactly once.
+#[test]
+fn the_reveal_spell_survives_a_draw_trigger_and_a_redirect_in_order() {
+    for seat in [0, 1] {
+        let mut s = realm(seat);
+        let enemy = 1 - seat;
+        let from = s.players[enemy as usize].avatar_unit_id;
+        get_mut(&mut s, from).sq = 7;
+        let guard = minion(&mut s, "Royal Bodyguard", enemy, 8);
+        let first = minion(&mut s, "Brown Bears", enemy, 9);
+        let second = minion(&mut s, "Brown Bears", enemy, 10);
+        get_mut(&mut s, guard).tapped = true;
+        conjure_artifact_for(
+            &mut s,
+            "Chains of Prometheus",
+            seat,
+            6,
+            Region::Surface,
+            None,
+        );
+        s.players[enemy as usize]
+            .spellbook
+            .extend([card("Sleep"); 2]);
+        let count = |b: &GameState| {
+            b.players[seat as usize]
+                .cemetery
+                .iter()
+                .filter(|&&id| id == card("Searing Truth"))
+                .count()
+        };
+        cast(&mut s, "Searing Truth", from);
+        assert_eq!(s.players[enemy as usize].hand.len(), 1);
+        assert_eq!(count(&s), 0);
+        act(&mut s, seat, Action::ChooseUnit { unit_id: first });
+        assert!(get(&s, first).tapped && get(&s, second).tapped);
+        assert_eq!(s.players[enemy as usize].hand.len(), 2);
+        assert_eq!(count(&s), 0);
+        act(
+            &mut s,
+            enemy,
+            Action::ChooseDamageRedirect {
+                from,
+                choice: Some(DamageRedirect::Printed { unit_id: guard }),
+            },
+        );
+        assert_eq!(get(&s, from).life, 20);
+        assert_eq!(get(&s, guard).damage, 2);
+        assert_eq!(count(&s), 1);
+        assert!(!s.has_pending_response());
+    }
+}
