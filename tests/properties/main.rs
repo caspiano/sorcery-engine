@@ -31,6 +31,7 @@ rules! {
     objects_have_their_own_ids_and_stay_with_their_carrier, except &[];
     avatars_never_enter_void_and_void_has_no_site, except &[];
     avatars_keep_their_identity_and_immunities, except &[];
+    avatar_life_stays_within_the_current_maximum, except &[];
     basic_actions_respect_control_disability_and_tap_costs, except &[];
     disabled_minions_and_avatars_cannot_keep_forbidden_marks, except &[];
     submerged_units_stay_on_water_sites, except &[];

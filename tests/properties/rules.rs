@@ -114,6 +114,20 @@ pub fn avatars_keep_their_identity_and_immunities(game: &Scenario) -> Verdict {
     })
 }
 
+/// Codex, Life and Death's Door. Orpheus' Crossing can put a living
+/// Avatar at the door, so only the implication from zero life is universal.
+pub fn avatar_life_stays_within_the_current_maximum(game: &Scenario) -> Verdict {
+    game.play(|state| {
+        for avatar in state.units.iter().filter(|u| u.is_avatar) {
+            if !(0..=avatar.max_life()).contains(&avatar.life) || (avatar.life == 0 && !avatar.deaths_door) {
+                return Err(format!("{} has {}/{} life, Death's Door = {}",
+                    avatar.card.def().name, avatar.life, avatar.max_life(), avatar.deaths_door));
+            }
+        }
+        Ok(())
+    })
+}
+
 /// Codex, Basic Ability, Disabled, Charge and Summoning Sickness.
 /// Check the actor of each offered main action independently of its card handler.
 pub fn basic_actions_respect_control_disability_and_tap_costs(game: &Scenario) -> Verdict {

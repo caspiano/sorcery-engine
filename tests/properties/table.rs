@@ -491,7 +491,9 @@ impl Property {
     #[track_caller]
     pub fn holds(self, rule: impl Fn(&Scenario) -> Verdict + Sync) {
         let survey = std::env::var("SURVEY").ok().map(|text| Duration::from_secs(text.parse().expect("SURVEY is a number of seconds")));
-        let end = Instant::now() + survey.unwrap_or(Duration::from_secs(3600));
+        // Only an explicit survey is time-limited. A slow machine still
+        // runs the entire declared sample in a normal verification run.
+        let end = survey.map(|duration| Instant::now() + duration);
         let found = Mutex::new(BTreeMap::<Vec<&str>, String>::new());
         let stop = AtomicBool::new(false);
         let workers = std::thread::available_parallelism().map_or(1, usize::from) as u32;
@@ -512,7 +514,7 @@ impl Property {
                 let except = if with.is_empty() { self.except } else { &[] };
                 scope.spawn(move || {
                     for round in (u64::from(worker)..).step_by(workers as usize) {
-                        if stop.load(Relaxed) || Instant::now() > end { return; }
+                        if stop.load(Relaxed) || end.is_some_and(|deadline| Instant::now() > deadline) { return; }
                         let cases = if survey.is_some() {
                             batch
                         } else {
@@ -527,7 +529,7 @@ impl Property {
                         };
                         let result = TestRunner::new(config).run(&deal().prop_map(|scenario| scenario.with(with)), |scenario| {
                             let cards = scenario.cards();
-                            if stop.load(Relaxed) || Instant::now() > end
+                            if stop.load(Relaxed) || end.is_some_and(|deadline| Instant::now() > deadline)
                                 || except.iter().copied().flatten().any(|open| contains(&cards, open))
                                 || survey.is_some() && found.lock().unwrap().keys().any(|known| contains(&cards, known))
                             {
