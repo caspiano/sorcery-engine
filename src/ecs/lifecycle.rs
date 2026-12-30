@@ -737,9 +737,7 @@ pub(crate) fn replace_avatar(world: &mut GameState, player: crate::state::Player
     let old = world.avatar_of(player).copied().expect("current Avatar");
     let index = world.unit_index(id).expect("replacement Avatar");
     world.units[index].is_avatar = true;
-    world.units[index].life = old.life;
-    world.units[index].deaths_door = old.deaths_door;
-    world.units[index].door_turn = old.door_turn;
+    world.units[index].retain_player_life(&old);
     world.players[seat].avatar_unit_id = id;
     let index = world.unit_index(old.id).expect("previous Avatar");
     let is_token = world.unit_is_token(&old);

@@ -533,6 +533,15 @@ impl Unit {
             .unwrap_or_else(|| i16::from(self.card.def().life.unwrap_or(20)))
     }
 
+    /// Player life survives both Avatar replacement and restoration of
+    /// an archived board. Neither is a new arrival at Death's Door.
+    pub(crate) fn retain_player_life(&mut self, live: &Self) {
+        self.life = live.life;
+        self.max_life = live.max_life;
+        self.deaths_door = live.deaths_door;
+        self.door_turn = live.door_turn;
+    }
+
     /// Codex, Wounded. Avatars track lost life. Minions track damage
     /// marks, which are cleared at the end of the turn.
     pub fn is_wounded(&self) -> bool {

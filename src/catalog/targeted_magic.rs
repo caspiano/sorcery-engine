@@ -441,12 +441,9 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         Rule::DivideMaxLife { divisor } => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
             for p in 0..2 {
-                if let Some(avatar) = state.avatar_of_mut(p) {
-                    let half = (avatar.max_life() / divisor).max(1);
-                    avatar.max_life = Some(half);
-                    if avatar.life > half {
-                        avatar.life = half;
-                    }
+                if let Some(avatar) = state.avatar_of(p) {
+                    let half = avatar.max_life() / divisor;
+                    crate::catalog::minion_conditions::set_avatar_max_life(state, p, half);
                 }
             }
             finish_immediate::<TRACE, R>(state, registry, trace)

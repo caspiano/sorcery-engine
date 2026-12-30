@@ -600,7 +600,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
             if let Some(avatar) = state.avatar_of_mut(ctx.controller) {
                 avatar.deaths_door = false;
                 avatar.door_turn = 0;
-                avatar.life = life;
+                crate::effects::set_avatar_life(state, ctx.controller, life);
             }
         }
         MagicRule::GainManaPerAlliedSpellcasterHere { mana_per_caster } => {

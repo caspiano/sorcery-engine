@@ -518,9 +518,11 @@ pub(crate) fn resolve_skeleton_sacrifice_summon(
 // --- Script Hook Helpers ---
 
 pub fn set_avatar_max_life(state: &mut GameState, player: PlayerId, max_life: i16) {
-    let av_id = state.players[usize::from(player)].avatar_unit_id;
-    if let Some(idx) = state.unit_index(av_id) {
-        state.units[idx].max_life = Some(max_life);
+    let Some(avatar) = state.avatar_of_mut(player) else { return };
+    let cap = max_life.max(0);
+    avatar.max_life = Some(cap);
+    if avatar.life > cap {
+        crate::effects::set_avatar_life(state, player, cap);
     }
 }
 

@@ -220,10 +220,7 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
         let c = u.physical_card();
         if let Some(i) = s.units.iter().position(|x| x.physical_card().1 == c.1) {
             if u.is_avatar {
-                let live = s.units[i];
-                u.life = live.life;
-                u.deaths_door = live.deaths_door;
-                u.door_turn = live.door_turn;
+                u.retain_player_life(&s.units[i]);
             }
             let prior = s.units[i].id;
             s.remove_unit_components(prior);

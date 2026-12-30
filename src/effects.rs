@@ -742,18 +742,29 @@ pub(crate) fn enter_deaths_door(state: &mut GameState, player: PlayerId) {
     }
 }
 
+/// Setting life ignores healing modifiers. The recipient's current
+/// maximum and the prohibition on gaining life at Death's Door still apply.
+pub(crate) fn set_avatar_life(state: &mut GameState, player: PlayerId, life: i16) {
+    let Some(avatar) = state.avatar_of_mut(player) else { return };
+    let life = life.clamp(0, avatar.max_life());
+    if avatar.deaths_door && life > avatar.life {
+        return;
+    }
+    avatar.life = life;
+    if life == 0 {
+        enter_deaths_door(state, player);
+    }
+}
+
 /// Apply life loss without damage prevention or a death blow.
 pub(crate) fn lose_avatar_life(state: &mut GameState, player: PlayerId, amount: i16) {
     if amount <= 0 || state.phase == Phase::Over {
         return;
     }
-    if let Some(avatar) = state.avatar_of_mut(player)
+    if let Some(avatar) = state.avatar_of(player)
         && avatar.life > 0
     {
-        avatar.life = (avatar.life - amount).max(0);
-        if avatar.life == 0 {
-            enter_deaths_door(state, player);
-        }
+        set_avatar_life(state, player, avatar.life - amount);
         crate::catalog::minion_conditions::on_avatar_life_lost(state, player);
     }
 }
