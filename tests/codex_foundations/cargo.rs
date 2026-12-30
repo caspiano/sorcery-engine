@@ -220,6 +220,41 @@ fn a_mount_must_leave_a_barred_passenger_behind() {
     }
 }
 
+// Carrying Units, Forced Movement. The rider is already attached before it
+// gains the prohibition, so the move itself must recheck that permission.
+#[test]
+fn a_rider_that_gains_immunity_to_forced_movement_stays_behind() {
+    for immune in [false, true] {
+        let mut state = realm(0);
+        let horse = put(&mut state, "War Horse", 0, 6);
+        let rider = put(&mut state, "Bosk Troll", 0, 6);
+        pickup(&mut state, horse, rider);
+        if immune {
+            super::abilities::equip_bust(&mut state, 0, rider, "Talamh Dreig");
+        }
+        assert_eq!(unit(&state, rider).carried_by, Some(horse));
+        assert_eq!(
+            state
+                .unit_keywords(unit(&state, rider))
+                .has(Keywords::IMMUNE_TO_FORCED_MOVEMENT),
+            immune
+        );
+        play(
+            &mut state,
+            Action::MoveUnit {
+                unit_id: horse,
+                dest: surface(7),
+            },
+        );
+        assert_eq!(unit(&state, horse).sq, 7);
+        let rider = unit(&state, rider);
+        assert_eq!(
+            (rider.sq, rider.carried_by),
+            if immune { (6, None) } else { (7, Some(horse)) }
+        );
+    }
+}
+
 #[test]
 fn a_rider_can_use_granted_voidwalk_to_leave_its_mount() {
     let mut state = realm(0);
@@ -349,6 +384,70 @@ fn a_forced_drop_keeps_only_protected_equipment_until_the_bearer_leaves() {
             .artifacts
             .iter()
             .all(|a| a.carried_by.is_none() && a.sq == 6)
+    );
+}
+
+// Can't Drop names both effects. The prohibition can come from the bearer
+// or the artifact. Acid Rain only silences the latter.
+#[test]
+fn the_squire_and_attack_by_night_apply_the_same_active_drop_prohibitions() {
+    let mut missed = Vec::new();
+    for effect in ["Shameless Squire", "Attack by Night"] {
+        for (bearer, item, acid, retained) in [
+            ("Foot Soldier", "Sword and Shield", false, false),
+            ("Foot Soldier", "Blade of Thorns", false, true),
+            ("Lord of Greed", "Sword and Shield", false, true),
+            ("Lord of Greed", "Sword and Shield", true, true),
+            ("Foot Soldier", "Blade of Thorns", true, false),
+            ("Foot Soldier", "Magnetic Muzzle", true, false),
+            ("Foot Soldier", "Tabula Rasa", true, false),
+        ] {
+            let mut state = realm(0);
+            let id = put(&mut state, bearer, 1, 6);
+            conjure_artifact_for(&mut state, item, 1, 6, Region::Surface, Some(id));
+            if acid {
+                state.players[0].hand.push(card("Acid Rain"));
+                play(
+                    &mut state,
+                    Action::CastAura {
+                        hand_idx: 0,
+                        anchor_sq: 6,
+                    },
+                );
+            }
+            check_state_based(&mut state);
+            assert_eq!(state.artifacts[0].carried_by, Some(id));
+            state.players[0].hand.push(card(effect));
+            if effect == "Shameless Squire" {
+                play(
+                    &mut state,
+                    Action::CastMinion {
+                        hand_idx: 0,
+                        sq: 7,
+                        region: Region::Surface,
+                    },
+                );
+                assert!(unit(&state, id).tapped);
+            } else {
+                let caster_id = state.players[0].avatar_unit_id;
+                play(
+                    &mut state,
+                    Action::CastMagic {
+                        hand_idx: 0,
+                        caster_id,
+                        target_unit: None,
+                        target_sq: None,
+                    },
+                );
+            }
+            if state.artifacts[0].carried_by != retained.then_some(id) {
+                missed.push((effect, bearer, item, acid));
+            }
+        }
+    }
+    assert!(
+        missed.is_empty(),
+        "effect, bearer, item, acid rain {missed:?}"
     );
 }
 

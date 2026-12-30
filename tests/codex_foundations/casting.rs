@@ -135,6 +135,102 @@ fn magic_declaration_requires_only_targets_named_by_the_spell() {
     }
 }
 
+fn untargeted(caster_id: u16) -> Action {
+    Action::CastMagic {
+        hand_idx: 0,
+        caster_id,
+        target_sq: None,
+        target_unit: None,
+    }
+}
+
+// Casting Magics and Target. Only a spell that says "target" can bind its
+// recipient at declaration. A cast trigger can change the available choices.
+#[test]
+fn the_ring_resolves_before_an_untargeted_power_spells_recipient_is_chosen() {
+    use sorcery_engine::effects::conjure_artifact_for;
+    for (name, bonus) in [
+        ("Overpower", 2),
+        ("Gigantism", 6),
+        ("Invigorate", 3),
+        ("Gift of the Wolf", 2),
+    ] {
+        let mut state = realm(0);
+        let caster_id = state.players[0].avatar_unit_id;
+        conjure_artifact_for(
+            &mut state,
+            "Ring of Morrigan",
+            0,
+            2,
+            Region::Surface,
+            Some(caster_id),
+        );
+        let doomed = put(&mut state, "Foot Soldier", 0, 6);
+        let survivor = put(&mut state, "Bosk Troll", 0, 7);
+        hand(&mut state, 0, name);
+        let casts: Vec<_> = offers(&state, 0)
+            .into_iter()
+            .filter(|a| matches!(a, Action::CastMagic { .. }))
+            .collect();
+        assert_eq!(casts, [untargeted(caster_id)], "{name}");
+        let before = state.unit_attack(unit(&state, survivor));
+        play(&mut state, untargeted(caster_id));
+        play(
+            &mut state,
+            Action::ChooseTarget {
+                target_id: Some(doomed),
+            },
+        );
+        assert!(state.unit_index(doomed).is_none());
+        assert!(!offers(&state, 0).contains(&Action::ChooseUnit { unit_id: doomed }));
+        assert!(!state.players[0].cemetery.contains(&card(name)));
+        play(&mut state, Action::ChooseUnit { unit_id: survivor });
+        assert_eq!(state.unit_attack(unit(&state, survivor)), before + bonus);
+        assert!(state.players[0].cemetery.contains(&card(name)));
+    }
+}
+
+// A spell with no targets may be cast without any allied minions. The
+// independent "Draw a spell" instruction still has a spell to draw.
+#[test]
+fn an_allied_minion_choice_is_not_required_to_cast_a_cantrip() {
+    for name in ["Gift of the Wolf", "Gift of the Serpent", "Power of Flight"] {
+        let mut state = realm(0);
+        let caster_id = state.players[0].avatar_unit_id;
+        hand(&mut state, 0, name);
+        state.players[0].spellbook.push(card("Zap!"));
+        play(&mut state, untargeted(caster_id));
+        assert_eq!(state.players[0].hand, [card("Zap!")], "{name}");
+        assert_eq!(state.players[0].cemetery.as_slice(), [card(name)]);
+    }
+}
+
+// Mad Dash explicitly draws a card first. Knowing which card was drawn can
+// change which ally the player wants to move.
+#[test]
+fn mad_dash_chooses_the_ally_after_the_draw() {
+    use sorcery_engine::engine::DeckChoice;
+    let mut state = realm(0);
+    let id = put(&mut state, "Foot Soldier", 0, 6);
+    let caster_id = state.players[0].avatar_unit_id;
+    hand(&mut state, 0, "Mad Dash");
+    let range = state.movement_range(unit(&state, id));
+    play(&mut state, untargeted(caster_id));
+    play(&mut state, Action::DeclareDrawSplit { sites: 0 });
+    play(
+        &mut state,
+        Action::DrawChoice {
+            deck: DeckChoice::Spellbook,
+        },
+    );
+    assert_eq!(state.players[0].hand.len(), 1);
+    assert!(state.players[0].cemetery.is_empty());
+    assert_eq!(state.movement_range(unit(&state, id)), range);
+    play(&mut state, Action::ChooseUnit { unit_id: id });
+    assert_eq!(state.movement_range(unit(&state, id)), range + 1);
+    assert_eq!(state.players[0].cemetery.as_slice(), [card("Mad Dash")]);
+}
+
 #[test]
 fn spellcaster_timing_mana_and_threshold_are_checked_before_payment() {
     for seat in [0, 1] {

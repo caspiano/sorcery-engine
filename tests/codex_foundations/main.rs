@@ -11,6 +11,7 @@ use std::sync::LazyLock;
 
 mod abilities;
 mod attack;
+mod borrowed;
 mod cargo;
 mod casting;
 mod characteristics;

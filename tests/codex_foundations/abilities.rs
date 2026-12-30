@@ -372,7 +372,7 @@ fn a_borrowed_nearby_summon_uses_the_receivers_region() {
     }
 }
 
-fn equip_bust(state: &mut GameState, player: u8, bearer: u16, source: &str) {
+pub(super) fn equip_bust(state: &mut GameState, player: u8, bearer: u16, source: &str) {
     let seat = &mut state.players[usize::from(player)];
     seat.cemetery.push(card(source));
     seat.hand.push(card("The Pallid Bust"));
