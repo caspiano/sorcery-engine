@@ -235,3 +235,42 @@ fn the_drag_follows_the_shot_even_when_the_other_way_around_is_shorter() {
         }
     }
 }
+
+// Codex Projectile, Nearby,
+// and Oversized Units. A borrowed Congregation is adjacent through its
+// north-east portion. Its ally is the projectile's first ordinary impact.
+#[test]
+fn projectiles_skip_granted_crawlers_and_the_congregations_adjacent_allies() {
+    use sorcery_engine::abilities_layer::{GrantDuration, grant_abilities};
+    for name in ["Crawler", "Crawling Congregation"] {
+        for borrowed in [false, true] {
+            let mut s = realm();
+            site(&mut s, 8, 0, "Vantage Hills");
+            let archer = put(&mut s, "Hailstriker", 0, surface(8));
+            let back = put(&mut s, "Wraetannis Titan", 1, surface(18));
+            let (host, front) = if name == "Crawler" {
+                let front = put(
+                    &mut s,
+                    if borrowed { "Bosk Troll" } else { name },
+                    1,
+                    surface(13),
+                );
+                (front, front)
+            } else {
+                let host = if borrowed {
+                    put(&mut s, "Mountain Giant", 1, surface(6))
+                } else {
+                    put(&mut s, name, 1, surface(12))
+                };
+                (host, put(&mut s, "Bosk Troll", 1, surface(13)))
+            };
+            if borrowed {
+                grant_abilities(&mut s, host, card(name), GrantDuration::Mask);
+            }
+            settle(&mut s);
+            act(&mut s, 0, shoot(archer, North));
+            assert_eq!(unit(&s, back).damage, 3, "{name}, borrowed {borrowed}");
+            assert_eq!(unit(&s, front).damage, 0);
+        }
+    }
+}

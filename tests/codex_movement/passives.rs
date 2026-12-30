@@ -607,3 +607,120 @@ fn an_active_magpie_grant_permits_low_cost_held_items_during_basic_pickup() {
         }
     }
 }
+
+// The same water body sets
+// personal power for Anui Undine and grants power to Lord of Unland's allies.
+#[test]
+fn water_power_follows_every_occupied_portion_and_stops_when_the_grant_ends() {
+    for name in ["Anui Undine", "Lord of Unland"] {
+        for (wet, far) in [(6, 1), (7, 8), (11, 16), (12, 13)] {
+            let mut s = realm();
+            for sq in 0..20 {
+                site(&mut s, sq, 0, "Valley");
+            }
+            for sq in [wet, far, 19] {
+                site(&mut s, sq, 1, "Pond");
+            }
+            let giant = put(&mut s, "Mountain Giant", 0, surface(6));
+            let ally = put(&mut s, "Foot Soldier", 0, surface(far));
+            let enemy = put(&mut s, "Foot Soldier", 1, surface(far));
+            let other = put(&mut s, "Foot Soldier", 0, surface(19));
+            grant_abilities(&mut s, giant, card(name), GrantDuration::Mask);
+            settle(&mut s);
+            let power = |s: &GameState, id| s.unit_power(unit(s, id));
+            assert_eq!(power(&s, giant), if name == "Anui Undine" { 10 } else { 8 });
+            assert_eq!(
+                power(&s, ally),
+                if name == "Lord of Unland" { 2 } else { 1 },
+                "{name} at {wet}"
+            );
+            assert_eq!((power(&s, enemy), power(&s, other)), (1, 1));
+            remove_mask(&mut s, giant);
+            settle(&mut s);
+            assert_eq!((power(&s, giant), power(&s, ally)), (8, 1));
+        }
+    }
+}
+
+#[test]
+fn a_borrowed_boar_gains_charge_exactly_while_either_cemetery_has_squeakers() {
+    for borrowed in [false, true] {
+        for pile in 0..2 {
+            let mut s = realm();
+            let id = source(&mut s, "Grand Old Boar", 0, 7, borrowed);
+            unit_mut(&mut s, id).entered_turn = s.turn;
+            for dead in [false, true, false] {
+                s.players[pile].cemetery.clear();
+                if dead {
+                    s.players[pile].cemetery.push(card("Squeakers"));
+                }
+                settle(&mut s);
+                assert_eq!(s.unit_keywords(unit(&s, id)).has(Keywords::CHARGE), dead);
+                assert_eq!(reaches(&s, id, 8), dead);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_granted_gossamer_ghost_ignores_disable_and_immobile_together() {
+    for borrowed in [false, true] {
+        let mut s = realm();
+        let id = source(&mut s, "Gossamer Ghost", 0, 7, borrowed);
+        unit_mut(&mut s, id).temp_keywords.0 |= Keywords::IMMOBILE;
+        unit_mut(&mut s, id).disabled = true;
+        settle(&mut s);
+        assert!(!unit(&s, id).is_disabled());
+        assert!(!s.unit_keywords(unit(&s, id)).has(Keywords::IMMOBILE));
+        assert!(reaches(&s, id, 8));
+    }
+}
+
+#[test]
+fn attack_obligations_apply_to_an_active_grant_and_end_with_it() {
+    for name in ["The Green Knight", "Tvinnax Berserker"] {
+        for borrowed in [false, true] {
+            let mut s = realm();
+            let knight = name == "The Green Knight";
+            let grant = source(
+                &mut s,
+                name,
+                u8::from(knight),
+                if knight { 8 } else { 7 },
+                borrowed,
+            );
+            let other = put(
+                &mut s,
+                "Bosk Troll",
+                u8::from(!knight),
+                surface(if knight { 7 } else { 8 }),
+            );
+            let attacker = if knight { other } else { grant };
+            let step = Action::MoveUnit {
+                unit_id: attacker,
+                dest: surface(8),
+            };
+            assert!(s.actions(0).contains(&step));
+            assert!(
+                !s.actions(0).contains(&Action::EndTurn),
+                "{name}, borrowed {borrowed}"
+            );
+            assert!(s.clone().apply(0, Action::EndTurn).is_err());
+            let mut walked = s.clone();
+            act(&mut walked, 0, step);
+            let decline = Action::ChooseMoveAttack {
+                attacker_id: attacker,
+                target: None,
+            };
+            assert!(!walked.actions(0).contains(&decline));
+            assert!(walked.apply(0, decline).is_err());
+            if borrowed {
+                remove_mask(&mut s, grant);
+            } else {
+                unit_mut(&mut s, grant).disabled = true;
+            }
+            settle(&mut s);
+            assert!(s.actions(0).contains(&Action::EndTurn));
+        }
+    }
+}

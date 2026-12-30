@@ -989,3 +989,99 @@ fn guards_summons_to_every_site_near_any_portion_of_the_avatar() {
         );
     }
 }
+
+// Codex Nearby and Oversized Units.
+// Only one of the Avatar's portions occupies a Pond. The only other water
+// belongs to the opponent and extends the same body in a straight line.
+#[test]
+fn each_stretched_portion_can_supply_the_avatars_body_of_water() {
+    use sorcery_engine::engine::Activation;
+    for name in ["Avatar of Water", "Waveshaper"] {
+        for (start, extension, last) in [(6, 1, 0), (7, 8, 9), (11, 16, 15)] {
+            let (mut s, id) = stretched_avatar(6, [7, 11]);
+            unit_mut(&mut s, id).card = card(name);
+            for sq in 0..20 {
+                site(&mut s, sq, 0, "Valley");
+            }
+            site(&mut s, start, 0, "Pond");
+            site(&mut s, extension, 1, "Pond");
+            settle(&mut s);
+            let wave = |sq| {
+                Action::activate(
+                    id,
+                    Activation::Printed {
+                        slot: 0,
+                        target_sq: Some(sq),
+                        target_unit: None,
+                    },
+                )
+            };
+            let offers = s.actions(0);
+            for sq in 0u8..20 {
+                let nearby = [start, extension].into_iter().any(|wet| {
+                    let dx = (wet % 5).abs_diff(sq % 5);
+                    let dy = (wet / 5).abs_diff(sq / 5);
+                    if name == "Waveshaper" {
+                        dx <= 1 && dy <= 1
+                    } else {
+                        dx + dy <= 1
+                    }
+                });
+                assert_eq!(
+                    offers.contains(&wave(sq)),
+                    nearby,
+                    "{name} body {start},{extension} destination {sq}"
+                );
+            }
+            act(&mut s, 0, wave(last));
+            assert_ne!(s.terrain_masks().water & (1 << last), 0);
+        }
+    }
+}
+
+// A restriction on "Avatars here" applies to the whole unit when any
+// portion is in the affected area. The clipped east arm is at square 7.
+#[test]
+fn the_sphere_blocks_healing_and_departure_when_it_covers_one_arm() {
+    use sorcery_engine::engine::{CastSource, CastTarget};
+    for (anchor_sq, covered) in [(6, true), (7, true), (11, true), (13, false)] {
+        let (mut s, id) = stretched_avatar(6, [7, 11]);
+        let caster_id = put(&mut s, "Apprentice Wizard", 0, surface(19));
+        s.players[0].hand = vec![card("Sphere of Animosity"), card("Lifewish")];
+        act(
+            &mut s,
+            0,
+            Action::CastSpell {
+                source: CastSource::Hand(0),
+                caster_id,
+                target: CastTarget::Aura { anchor_sq },
+            },
+        );
+        let before = unit(&s, id).life;
+        act(
+            &mut s,
+            0,
+            Action::CastMagic {
+                hand_idx: 0,
+                caster_id,
+                target_sq: None,
+                target_unit: None,
+            },
+        );
+        assert_eq!(
+            unit(&s, id).life,
+            if covered {
+                before
+            } else {
+                unit(&s, id).max_life()
+            },
+            "Sphere at {anchor_sq}"
+        );
+        let away = Action::MoveUnit {
+            unit_id: id,
+            dest: surface(5),
+        };
+        assert_eq!(s.actions(0).contains(&away), !covered);
+        assert_eq!(s.apply(0, away).is_ok(), !covered);
+    }
+}

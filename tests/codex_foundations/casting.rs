@@ -301,3 +301,100 @@ fn a_spell_at_any_hand_offset_can_be_cast_without_substituting_another_card() {
     }
     assert!(missing.is_empty(), "{missing:?}");
 }
+
+// Casting Spells and Hand. The same card and caster require the same choices
+// wherever the spell sits in the hand. Exercise both public encodings, including
+// X, targeting, orientation, optional costs and alternate placements.
+#[test]
+fn moving_a_spell_in_hand_preserves_every_declaration_detail() {
+    use sorcery_engine::cards::CardType;
+    use sorcery_engine::engine::{CastSource, CastTarget, offered_spell};
+
+    let mut state = realm(0);
+    put(&mut state, "Foot Soldier", 1, 3);
+    let avatar = state.players[0].avatar_unit_id;
+    unit_mut(&mut state, avatar).tapped = true;
+    state.players[0].hand = vec![card("Valley"); 257];
+    let mut declarations = |spell, slot: usize| {
+        state.players[0].hand[slot] = spell;
+        let mut choices = Vec::new();
+        for action in offers(&state, 0) {
+            if offered_spell(&state, 0, action) != Some(spell) {
+                continue;
+            }
+            use Action::*;
+            let choice = match action {
+                CastMinion { sq, region, .. } => (avatar, CastTarget::minion(Loc { sq, region })),
+                CastMinionWithCaster {
+                    caster_id,
+                    sq,
+                    region,
+                    ..
+                } => (caster_id, CastTarget::minion(Loc { sq, region })),
+                CastArtifact { sq, region, .. } => {
+                    (avatar, CastTarget::Artifact(Loc { sq, region }))
+                }
+                CastCarriedArtifact { unit_id, .. } => {
+                    (avatar, CastTarget::CarriedArtifact { unit_id })
+                }
+                CastFacingArtifact { sq, direction, .. } => {
+                    (avatar, CastTarget::FacingArtifact { sq, direction })
+                }
+                CastAura { anchor_sq, .. } => (avatar, CastTarget::Aura { anchor_sq }),
+                CastBorderAura { border, .. } => (avatar, CastTarget::BorderAura(border)),
+                CastMagic {
+                    caster_id,
+                    target_sq,
+                    target_unit,
+                    ..
+                } => (
+                    caster_id,
+                    CastTarget::Magic {
+                        target_sq,
+                        target_unit,
+                    },
+                ),
+                CastMagicWithX { caster_id, x, .. } => (caster_id, CastTarget::MagicWithX { x }),
+                CastSpell {
+                    source: CastSource::Hand(index),
+                    caster_id,
+                    target,
+                } => {
+                    assert_eq!(index, slot);
+                    (caster_id, target)
+                }
+                _ => panic!("unexpected source for {}: {action:?}", spell.def().name),
+            };
+            choices.push(choice);
+        }
+        state.players[0].hand[slot] = card("Valley");
+        choices
+    };
+
+    let mut differences = Vec::new();
+    let mut exercised = Vec::new();
+    for def in sorcery_engine::generated_cards::CARDS {
+        if def.is_token || matches!(def.card_type, CardType::Site | CardType::Avatar) {
+            continue;
+        }
+        let spell = CardId(def.id);
+        let compact = declarations(spell, 255);
+        let mut wide = declarations(spell, 256);
+        if !compact.is_empty() && !exercised.contains(&def.card_type) {
+            exercised.push(def.card_type);
+        }
+        for choice in compact {
+            if let Some(i) = wide.iter().position(|&other| other == choice) {
+                wide.swap_remove(i);
+            } else {
+                differences.push((def.name, "lost", choice));
+                break;
+            }
+        }
+        if let Some(&extra) = wide.first() {
+            differences.push((def.name, "gained", extra));
+        }
+    }
+    assert_eq!(exercised.len(), 4);
+    assert!(differences.is_empty(), "{differences:?}");
+}
