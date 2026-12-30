@@ -3,6 +3,7 @@
 use sorcery_engine::StaticScriptRegistry;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
+use sorcery_engine::catalog::minion_conditions::set_avatar_max_life;
 use sorcery_engine::effects::{deal_damage_to_unit_id, summon_token_at};
 use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_in_format};
 use sorcery_engine::grid::{CardinalDirection, Region};
@@ -91,7 +92,9 @@ fn build(registry: &StaticScriptRegistry, active: u8, strike: bool, amount: i16,
     let victim = state.players[usize::from(1 - active)].avatar_unit_id;
     let own = state.players[usize::from(active)].avatar_unit_id;
     // Arc Lightning needs a nearby target. The caster stays off the board for strikes.
-    for (id, sq) in [(victim, AVATAR), (own, if strike { 19 } else { DEALER })] {
+    for (player, sq) in [(1 - active, AVATAR), (active, if strike { 19 } else { DEALER })] {
+        set_avatar_max_life(&mut state, player, LIFE);
+        let id = state.players[usize::from(player)].avatar_unit_id;
         let slot = state.unit_index(id).unwrap();
         state.units[slot].sq = sq;
         state.units[slot].life = LIFE;
