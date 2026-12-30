@@ -2,9 +2,6 @@
 
 ## Questions without a published answer
 
-- **Bodach Bogeyman** drops a carried enemy when it changes sides because
-  he can only carry enemies. The unresolved question is whether it should
-  stay aboard and remain disabled.
 - **Pied Piper** takes control of King of the Realm. The engine transfers
   the King's subjects as well. Whether they should follow him is unresolved.
 

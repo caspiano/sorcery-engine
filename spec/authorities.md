@@ -205,6 +205,13 @@ sequential entry, `power_control_matches_lean_for_every_source_removal_order`.
 These tests do not establish ordering for mutually dependent grants or the
 choice among several simultaneous entries by one seat.
 
+## Bodach Bogeyman and changes of control
+
+The engine treats enemy status as a condition for continued carrying.
+When a captive becomes an ally, Bodach Bogeyman drops it immediately
+and his disabling effect ends. The [control regression](../tests/layer_pairs.rs)
+checks King of the Realm, Pied Piper, Mesmerism and Betrayal.
+
 ## Entry interrupts a summoning ability
 
 [The Lady of the Lake](https://sorcerytcg.com/cards/the_lady_of_the_lake)
