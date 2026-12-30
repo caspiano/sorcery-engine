@@ -151,7 +151,7 @@ fn frost_breath_is_cast_by_an_allied_beast_and_disables_until_the_casters_next_t
     cast_by(&mut state, bears, None, None);
     choose(&mut state, direction(CardinalDirection::North));
     assert_eq!(life(&state, 1), 19);
-    assert!(state.avatar_of(1).unwrap().is_disabled(), "each unit, avatars included");
+    assert!(!state.avatar_of(1).unwrap().is_disabled(), "an Avatar can't be disabled");
     assert_eq!(damage(&state, front), 2);
     assert_eq!(damage(&state, flank), 1);
     assert_eq!(damage(&state, far), 1);
@@ -635,6 +635,19 @@ fn when_the_peaks_fell_rolls_snow_forward_from_chosen_sites() {
 }
 
 #[test]
+fn when_the_peaks_fell_carries_and_damages_an_avatar_without_disabling_it() {
+    let mut state = realm("When the Peaks Fell");
+    place_avatar(&mut state, 1, 11);
+    let life = state.avatar_of(1).unwrap().life;
+    cast(&mut state, None, None);
+    choose(&mut state, Action::ChooseSquare { sq: Some(6) });
+    choose(&mut state, Action::ChooseSquare { sq: None });
+    let avatar = state.avatar_of(1).unwrap();
+    assert_eq!((avatar.sq, life - avatar.life), (16, 3));
+    assert!(!avatar.is_disabled(), "an Avatar can't be disabled");
+}
+
+#[test]
 fn divine_lance_breaks_chosen_allied_wards_to_raise_one_damage_instance() {
     let mut state = realm("Divine Lance");
     let broken = spawn(&mut state, "Brown Bears", 0, 3);
@@ -909,4 +922,17 @@ fn a_void_filled_with_rubble_brings_its_occupants_to_the_surface() {
         assert_eq!(state.units[slot].region, Region::Surface);
     }
     sorcery_engine::ecs::query::validate_world(sorcery_engine::ecs::query::View::new(&state)).unwrap();
+}
+
+// Codex, Disabled: a disabled minion loses Stealth marks.
+#[test]
+fn a_minion_disabled_by_frost_breath_loses_its_stealth() {
+    let mut state = realm("Frost Breath");
+    let frog = spawn(&mut state, "Frog", 0, 7);
+    let target = spawn(&mut state, "Brown Bears", 1, 12);
+    let slot = state.unit_index(target).unwrap();
+    state.units[slot].stealth = true;
+    cast_by(&mut state, frog, None, None);
+    choose(&mut state, direction(CardinalDirection::North));
+    assert!(state.units[slot].is_disabled() && !state.units[slot].stealth);
 }

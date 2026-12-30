@@ -460,6 +460,13 @@ impl GameState {
         }
         self.refresh_deeds();
         crate::catalog::minion_conditions::apply_king_arthur_control(self);
+        for unit in &mut self.realm.units {
+            if (unit.ward || unit.stealth) && !unit.is_avatar && unit.is_disabled() {
+                // Codex, Disabled: a disabled minion loses Stealth and Ward marks.
+                unit.ward = false;
+                unit.stealth = false;
+            }
+        }
         self.refresh_enemy_stealth();
         let mut infiltrators = std::mem::take(&mut self.immediate_magic.control_while_stealthed);
         let before = infiltrators.len();
@@ -492,8 +499,11 @@ impl GameState {
                 && !u.suppress_disables
             {
                 let unit = &mut self.units[index];
-                unit.ongoing_silence = !unit.silenced;
-                unit.silenced = true;
+                // An Avatar can't be silenced by an effect that doesn't name Avatars.
+                if !unit.is_avatar {
+                    unit.ongoing_silence = !unit.silenced;
+                    unit.silenced = true;
+                }
                 // Existing marks survive silence. A bearer that can't be modified can't have them.
                 if locked {
                     unit.ward = false;
