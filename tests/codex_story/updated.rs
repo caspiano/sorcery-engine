@@ -1,4 +1,5 @@
 //! Publisher errata in the Updated Cards entry.
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::effects::conjure_artifact_for;
 use sorcery_engine::engine::{Activation, CardinalDirection, DamageOrigin};
@@ -141,11 +142,11 @@ fn pudge_can_only_fight_a_unit_that_shares_its_location_after_the_drag() {
         };
         assert_eq!(unit(&state, target_id).sq, if blocked { sq } else { 5 });
         assert_eq!(
-            state.actions(0).contains(&fight),
+            state.actions(Player::P0).contains(&fight),
             !blocked,
             "{sq} {blocked}"
         );
-        assert_eq!(state.apply(0, fight).is_ok(), !blocked);
+        assert_eq!(state.apply(Player::P0, fight).is_ok(), !blocked);
     }
 }
 

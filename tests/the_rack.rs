@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::PreventionKind;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
@@ -118,9 +119,9 @@ fn rack_grows_a_live_asymmetric_avatar_and_movement_translates_every_portion() {
     let observed = observe_for_policy(&state, 0u8.try_into().unwrap(), &registry);
     assert_eq!(observed.visible_choices, choices);
     assert_eq!(observed.choice_purpose, Some(sorcery_engine::engine::ChoicePurpose::ExtendFootprint));
-    assert_eq!(state.pending_choice_source(0, grow(5)), Some(card("The Rack")));
-    assert_eq!(state.pending_choice_source(1, grow(5)), None);
-    assert_eq!(state.pending_choice_source(0, grow(6)), None);
+    assert_eq!(state.pending_choice_source(Player::P0, grow(5)), Some(card("The Rack")));
+    assert_eq!(state.pending_choice_source(Player::P1, grow(5)), None);
+    assert_eq!(state.pending_choice_source(Player::P0, grow(6)), None);
     assert_eq!(observe_for_policy(&state, 1u8.try_into().unwrap(), &registry).choice_purpose, None);
     let recorded = sorcery_engine::ecs::observation::observe(&state, 0u8.try_into().unwrap(), &registry);
     assert!(recorded.visible_choices.is_empty());

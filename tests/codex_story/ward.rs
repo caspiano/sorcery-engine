@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::cards::Keywords;
 use sorcery_engine::effects::{conjure_artifact_for, deal_damage_to_unit_id};
@@ -268,7 +269,7 @@ fn only_an_unprotected_location_offers_choices_for_moving_its_occupants() {
             } else {
                 Action::ChooseUnit { unit_id: id }
             };
-            assert_eq!(state.actions(0).contains(&action), seat == 0, "{name}");
+            assert_eq!(state.actions(Player::P0).contains(&action), seat == 0, "{name}");
         }
     }
 }

@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::{CastSource, CastTarget, MovementTarget};
 use sorcery_engine::cards::card_by_name;
 use sorcery_engine::effects::summon_token_at;
@@ -532,10 +533,10 @@ fn ice_lance_counts_empty_locations_and_does_not_damage_after_the_third() {
 
     act(&mut state, Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None });
     act(&mut state, Action::ChooseDirection { direction: East });
-    let offers = state.actions(0);
+    let offers = state.actions(Player::P0);
     let forged = Action::ChooseDamage { origin: DamageOrigin::Unit(caster_id), deal: true };
-    assert!(state.apply(0, forged).is_err());
-    assert_eq!(state.actions(0), offers);
+    assert!(state.apply(Player::P0, forged).is_err());
+    assert_eq!(state.actions(Player::P0), offers);
     let mut skip = state.clone();
     act(&mut skip, Action::ChooseDamage { origin: DamageOrigin::Projectile, deal: false });
     act(&mut skip, Action::ChooseDamage { origin: DamageOrigin::Projectile, deal: true });

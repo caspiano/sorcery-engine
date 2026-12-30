@@ -60,7 +60,7 @@ impl GameConfig {
             decks,
             references: [None; 2],
             seed: 0,
-            first_player: Player::P0.into(),
+            first_player: Player::P0,
             format: GameFormat::Constructed,
         }
     }
@@ -75,7 +75,7 @@ impl GameConfig {
     /// Set the starting player.
     #[must_use]
     pub fn first_player(mut self, player: Player) -> Self {
-        self.first_player = player.into();
+        self.first_player = player;
         self
     }
 

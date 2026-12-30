@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::Placement;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
@@ -184,11 +185,11 @@ fn falling_star_oversized_summon_selects_one_site_and_waits_for_the_death_wave()
     let neighbor = spawn(&mut state, "Muddy Pigs", 1, 11, Region::Surface);
     let outside = spawn(&mut state, "Muddy Pigs", 1, 5, Region::Surface);
     act(&mut state, &registry, Action::EndTurn);
-    assert_eq!(state.pending_choice_source(0, DECLINE), Some(card("Falling Star")));
+    assert_eq!(state.pending_choice_source(Player::P0, DECLINE), Some(card("Falling Star")));
     // Anchor 5 is outside the aura but the Giant covers affected sites 6 and 11.
     act(&mut state, &registry, summon_at(5));
     let strike = Action::ChooseSquare { sq: Some(6) };
-    assert_eq!(state.pending_choice_source(0, strike), Some(card("Falling Star")));
+    assert_eq!(state.pending_choice_source(Player::P0, strike), Some(card("Falling Star")));
     assert_eq!(expand_actions_with(&state, 0, &registry), [strike, Action::ChooseSquare { sq: Some(11) }]);
     #[cfg(feature = "serde")]
     {

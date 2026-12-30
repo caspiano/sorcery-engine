@@ -26,7 +26,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         references: [None; 2],
         decks: [deck.clone(), deck],
         seed: 17,
-        first_player: 0,
+        first_player: Player::P0,
         format: GameFormat::Constructed,
     })?;
     let players = session.pending_players().collect::<Vec<_>>();

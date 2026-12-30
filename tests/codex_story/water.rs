@@ -1,4 +1,5 @@
 //! Call of the Sea takes a group of steps before it submerges the occupants.
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::effects::conjure_artifact_for;
 use sorcery_engine::engine::DamageOrigin;
@@ -169,7 +170,7 @@ fn a_shark_orders_both_arrivals_while_call_is_still_on_the_storyline() {
     let shark = veteran(&mut state, "Giant Shark", 1, 6);
     call(&mut state, 0);
     assert_eq!(state.action_player(), 1);
-    assert_eq!(state.actions(1).len(), 2);
+    assert_eq!(state.actions(Player::P1).len(), 2);
     for id in [mount, rider] {
         let unit = unit(&state, id);
         assert_eq!((unit.sq, unit.region, unit.damage), (6, Region::Surface, 0));
@@ -179,13 +180,13 @@ fn a_shark_orders_both_arrivals_while_call_is_still_on_the_storyline() {
     for (first, second) in [(mount, rider), (rider, mount)] {
         let mut branch = state.clone();
         let order = Action::ChooseUnit { unit_id: first };
-        assert!(branch.apply(0, order).is_err());
+        assert!(branch.apply(Player::P0, order).is_err());
         assert!(
             branch
-                .apply(1, Action::ChooseUnit { unit_id: shark })
+                .apply(Player::P1, Action::ChooseUnit { unit_id: shark })
                 .is_err()
         );
-        assert_eq!(branch.actions(1), state.actions(1));
+        assert_eq!(branch.actions(Player::P1), state.actions(Player::P1));
         play(&mut branch, order);
         assert!(branch.unit_index(shark).is_none());
         assert!(branch.unit_index(rider).is_none());
@@ -226,7 +227,7 @@ fn adtonitum_stops_underwater_before_call_finishes() {
         origin: DamageOrigin::Unit(angel),
         deal,
     });
-    assert_eq!(state.actions(1), choices);
+    assert_eq!(state.actions(Player::P1), choices);
     assert!(state.players[0].cemetery.is_empty());
     for (deal, choice) in [false, true].into_iter().zip(choices) {
         let mut branch = state.clone();

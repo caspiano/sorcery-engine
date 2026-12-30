@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::Activation;
 use sorcery_engine::engine::SiteTarget;
 use sorcery_engine::actions::expand_actions_with;
@@ -777,14 +778,14 @@ fn end_of_turn_auras_black_plague_great_famine_sun_and_wildfire() {
     });
     assert_eq!(expand_actions_with(&coast, 1, &registry), expected);
 
-    assert_eq!(coast.pending_choice_source(1, expected[0]), Some(card("Wildfire")));
-    assert_eq!(coast.pending_choice_source(1, Action::ChooseStep { dest: None }), None);
-    assert_eq!(coast.pending_choice_source(0, expected[0]), None);
+    assert_eq!(coast.pending_choice_source(Player::P1, expected[0]), Some(card("Wildfire")));
+    assert_eq!(coast.pending_choice_source(Player::P1, Action::ChooseStep { dest: None }), None);
+    assert_eq!(coast.pending_choice_source(Player::P0, expected[0]), None);
     let mut expired = coast.clone();
     expired.auras.clear();
-    assert_eq!(expired.pending_choice_source(1, expected[0]), None);
+    assert_eq!(expired.pending_choice_source(Player::P1, expected[0]), None);
     coast.phase = Phase::Over;
-    assert_eq!(coast.pending_choice_source(1, expected[0]), None);
+    assert_eq!(coast.pending_choice_source(Player::P1, expected[0]), None);
 
     let mut visited = 0;
     for _ in 0..20 {
@@ -821,7 +822,7 @@ fn end_of_turn_auras_black_plague_great_famine_sun_and_wildfire() {
                 sq: 12, region: Region::Surface,
             }) }),
         ] {
-            assert!(state3.apply(who, action).is_err());
+            assert!(state3.apply(Player::try_from(who).unwrap(), action).is_err());
             assert_eq!(format!("{state3:?}"), before);
         }
         let chosen = *offers.last().unwrap();
@@ -921,7 +922,7 @@ fn site_damage_demands_a_dead_minion_from_the_auras_controlled_cemetery() {
         let life = state.avatar_of(1).unwrap().life;
         attack(&mut state);
         let pick = |owner, index| Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner, index }) };
-        let offers = state.actions(1);
+        let offers = state.actions(Player::P1);
         assert!(offers.contains(&pick(owner, 0)) && offers.contains(&pick(owner, 2)), "{offers:?}");
         assert!(!offers.contains(&pick(owner, 1)) && !offers.contains(&pick(1 - owner, 0)));
         assert!(!offers.contains(&Action::ChooseCemeteryCard { card: None }));
@@ -965,7 +966,7 @@ fn a_hostile_cast_destination_grants_stealth_only_to_cast_minions() {
         s.players[0].hand = vec![card("Bosk Troll")];
         s.gain_mana(0, 5);
         let token = summon_token_at(&mut s, "Foot Soldier", 0, 7, Region::Surface).unwrap();
-        s.apply(0, Action::CastMinion { hand_idx: 0, sq: 7, region: Region::Surface }).unwrap();
+        s.apply(Player::P0, Action::CastMinion { hand_idx: 0, sq: 7, region: Region::Surface }).unwrap();
         assert!(!s.units[s.unit_index(token).unwrap()].stealth);
         assert_eq!(s.units.iter().find(|u| u.card == card("Bosk Troll")).unwrap().stealth, controller == 1);
     }
@@ -979,11 +980,11 @@ fn nearby_evil_can_be_cast_burrowed_but_ordinary_minions_cannot() {
     s.players[0].hand = vec![card("Ghoul"), card("Bosk Troll")];
     s.gain_mana(0, 5);
     let summon = |hand_idx, sq| Action::CastMinion { hand_idx, sq, region: Region::Underground };
-    let offers = s.actions(0);
+    let offers = s.actions(Player::P0);
     assert!(offers.contains(&summon(0, 6)));
     assert!(!offers.contains(&summon(1, 6)));
     assert!(!offers.contains(&summon(0, 5)));
-    s.apply(0, summon(0, 6)).unwrap();
+    s.apply(Player::P0, summon(0, 6)).unwrap();
     let u = s.units.iter().find(|u| u.card == card("Ghoul")).unwrap();
     assert_eq!(u.region, Region::Underground);
     assert!(s.unit_keywords(u).has(Keywords::BURROWING));
@@ -1002,13 +1003,13 @@ fn blocked_water_transitions_still_allow_horizontal_steps_and_diving_further_awa
         let index = s.unit_index(id).unwrap();
         s.units[index].entered_turn = 0;
         let move_to = |sq, region| Action::MoveUnit { unit_id: id, dest: Loc { sq, region } };
-        let offers = s.actions(0);
+        let offers = s.actions(Player::P0);
         assert!(offers.contains(&move_to(5, depth)));
         assert!(!offers.contains(&move_to(6, other)));
         let two = s.reachable_by(&s.units[index], s.terrain_masks(), 2);
         assert_eq!(two[other as usize] & (1 << 11), 0);
         assert_ne!(two[other as usize] & (1 << 5), 0);
-        assert!(s.apply(0, move_to(6, other)).is_err());
+        assert!(s.apply(Player::P0, move_to(6, other)).is_err());
     }
 }
 
@@ -1140,9 +1141,9 @@ fn plague_and_famine_let_the_controller_choose_only_minions_tied_at_the_extreme(
         assert_eq!(state.action_player(), 0);
         assert_eq!(expand_actions_with(&state, 0, &registry), [choose(first), choose(second)]);
         assert!(expand_actions_with(&state, 1, &registry).is_empty());
-        assert_eq!(state.pending_choice_source(0, choose(second)), Some(card(name)));
-        assert_eq!(state.pending_choice_source(1, choose(second)), None);
-        assert_eq!(state.pending_choice_source(0, choose(third)), None);
+        assert_eq!(state.pending_choice_source(Player::P0, choose(second)), Some(card(name)));
+        assert_eq!(state.pending_choice_source(Player::P1, choose(second)), None);
+        assert_eq!(state.pending_choice_source(Player::P0, choose(third)), None);
         assert!(apply_action_with::<true, _>(&mut state, 0, choose(outside), &registry, &mut Vec::new()).is_err());
         for selected in [second, first] {
             let mut branch = state.clone();
@@ -1152,7 +1153,7 @@ fn plague_and_famine_let_the_controller_choose_only_minions_tied_at_the_extreme(
                 assert_eq!(branch.unit_index(id).is_none(), id == selected);
             }
             assert_eq!(branch.auras[0].id, aura);
-            assert_eq!(branch.pending_choice_source(0, choose(selected)), None);
+            assert_eq!(branch.pending_choice_source(Player::P0, choose(selected)), None);
         }
     }
 }

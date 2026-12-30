@@ -1,5 +1,6 @@
 //! Codex, Ownership and Control. King Arthur's FAQ explicitly distinguishes
 //! a relic's controller from its bearer, both during an override and after it.
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::StaticScriptRegistry;
 use sorcery_engine::abilities_layer::{GrantDuration, grant_abilities, remove_mask};
@@ -128,12 +129,12 @@ fn sole_payment(spell: &str) {
                     );
                     let payable = controlled_by == Some(player);
                     assert_eq!(
-                        sample.actions(player).contains(&cast),
+                        sample.actions(Player::try_from(player).unwrap()).contains(&cast),
                         payable,
                         "{spell} holder {holder} player {player} controller {controlled_by:?}"
                     );
                     if !payable {
-                        assert!(sample.apply(player, cast).is_err());
+                        assert!(sample.apply(Player::try_from(player).unwrap(), cast).is_err());
                         continue;
                     }
                     act(&mut sample, player, cast);
@@ -187,13 +188,14 @@ fn check_auras_and_monuments(s: &mut GameState, holder: u8, king: u16, aura: u16
         }
         for viewer in [0u8, 1] {
             let board = observe(s, viewer.try_into().unwrap(), &registry);
+            let seats = [controller, 1 - holder].map(|seat| Player::try_from(seat).unwrap()).into();
             let row = board.auras.iter().find(|a| a.id == aura).unwrap();
             assert_eq!(
                 (row.controller, row.owner.unwrap_or(row.controller)),
-                (controller, 1 - holder)
+                seats
             );
             let item = board.artifacts.iter().find(|a| a.id == monument).unwrap();
-            assert_eq!((item.controller, item.owner), (controller, 1 - holder));
+            assert_eq!((item.controller, item.owner), seats);
         }
     }
 }
@@ -364,11 +366,11 @@ fn rejected(s: &GameState, player: u8, action: Action) {
     let mut s = s.clone();
     s.active_player = player;
     assert!(
-        !s.actions(player).contains(&action),
+        !s.actions(Player::try_from(player).unwrap()).contains(&action),
         "player {player} could use {action:?}"
     );
     let before = format!("{s:?}");
-    assert!(s.apply(player, action).is_err());
+    assert!(s.apply(Player::try_from(player).unwrap(), action).is_err());
     assert_eq!(format!("{s:?}"), before);
 }
 
@@ -613,10 +615,10 @@ fn sacrificing_toolbox_never_lets_a_player_cast_with_an_uncontrolled_bearer() {
             &[card("Toolbox")]
         );
         assert!(
-            !s.actions(owner)
+            !s.actions(Player::try_from(owner).unwrap())
                 .contains(&Action::DrawFromCollection { card: spell })
         );
-        assert!(s.actions(owner).contains(&Action::EndTurn));
+        assert!(s.actions(Player::try_from(owner).unwrap()).contains(&Action::EndTurn));
         for seat in &s.players {
             assert_eq!(seat.collection.as_slice(), &[spell]);
         }
@@ -671,7 +673,7 @@ fn a_collection_sacrifice_follows_the_nested_draw_and_survives_a_terminal_draw()
     act(&mut s, 0, printed(item, None));
     act(&mut s, 0, Action::DrawFromCollection { card: spell });
     let cast = s
-        .actions(0)
+        .actions(Player::P0)
         .into_iter()
         .find(|action| {
             matches!(
@@ -715,7 +717,7 @@ fn a_razed_crematory_cannot_banish_the_silver_bullet_once_its_effect_finishes() 
     );
 
     let cast = s
-        .actions(0)
+        .actions(Player::P0)
         .into_iter()
         .find(|action| {
             matches!(

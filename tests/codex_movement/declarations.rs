@@ -1,5 +1,6 @@
 //! Codex, Path. A player can declare later steps which require an arrival
 //! trigger. A range-of-motion menu cannot assume that trigger will resolve.
+use sorcery_engine::session::Player;
 use super::paths::{pelleas_board, pond_detour, submerged};
 use super::*;
 use proptest::prelude::*;
@@ -30,12 +31,12 @@ fn early_curse() -> Vec<Loc> {
 }
 
 fn playable(state: &GameState, player: u8) {
-    let offers = state.actions(player);
+    let offers = state.actions(Player::try_from(player).unwrap());
     assert!(!offers.is_empty());
     for action in offers {
         let mut branch = state.clone();
         branch
-            .apply(player, action)
+            .apply(Player::try_from(player).unwrap(), action)
             .unwrap_or_else(|err| panic!("{action:?} failed: {err:?}"));
     }
 }
@@ -56,7 +57,7 @@ fn an_explicit_curse_route_is_declared_in_full_before_any_arrival() {
                 .any(|p| p.destination() == Some(steps[1]))
         );
         let head = declared(id, &steps[..MovePath::CAPACITY]);
-        s.apply(0, head).unwrap();
+        s.apply(Player::P0, head).unwrap();
         assert!(!unit(&s, id).tapped);
         assert_eq!(unit(&s, id).sq, 0);
         assert!(s.players[0].hand.is_empty());
@@ -113,9 +114,9 @@ fn an_explicit_later_chunk_checks_its_owner_and_edges_before_appending() {
         .chain([6, 11, 16, 17, 12, 13].map(surface))
         .chain([14, 19, 18].map(submerged))
         .collect();
-    s.apply(0, declared(id, &steps[..MovePath::CAPACITY]))
+    s.apply(Player::P0, declared(id, &steps[..MovePath::CAPACITY]))
         .unwrap();
-    let offered = s.actions(0);
+    let offered = s.actions(Player::P0);
     assert!(offered.contains(&Action::FinishSelection));
     playable(&s, 0);
     let tail = declared(id, &steps[MovePath::CAPACITY..]);
@@ -143,11 +144,11 @@ fn an_explicit_later_chunk_checks_its_owner_and_edges_before_appending() {
         ),
         (0, declared(id, &[surface(10), surface(11)])),
     ] {
-        assert!(s.apply(player, action).is_err());
-        assert_eq!(s.actions(0), offered);
+        assert!(s.apply(Player::try_from(player).unwrap(), action).is_err());
+        assert_eq!(s.actions(Player::P0), offered);
         assert!(!unit(&s, id).tapped);
     }
-    s.apply(0, tail).unwrap();
+    s.apply(Player::P0, tail).unwrap();
     assert_eq!(unit(&s, id).sq, 0);
     assert!(s.players[0].hand.is_empty());
     playable(&s, 0);

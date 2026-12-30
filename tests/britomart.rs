@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::CemeteryCard;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
@@ -295,7 +296,7 @@ fn rescue_replaces_the_attack_with_a_mortal_from_the_swapped_pile() {
     let before = state.avatar_of(1).unwrap().life;
     act(&mut state, 0, Action::AttackSite { attacker_id: attacker, sq: 7 }, &registry);
     let selected = Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner: 1, index: 0 }) };
-    assert_eq!(state.actions(0), [selected, rescue(None)]);
+    assert_eq!(state.actions(Player::P0), [selected, rescue(None)]);
     act(&mut state, 0, selected, &registry);
     let rescued = state.units.iter().find(|u| u.card == card("Foot Soldier")).unwrap();
     assert_eq!((rescued.controller, rescued.owner, rescued.sq), (0, 1, 7));

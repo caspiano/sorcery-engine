@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::StaticScriptRegistry;
 use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::card_by_name;
@@ -373,7 +374,7 @@ fn harbinger_collection_cast_can_save_the_discount() {
             target: CastTarget::Minion { dest, cost },
         };
         assert!(!choices.contains(&forged));
-        assert!(state.apply(0, forged).is_err());
+        assert!(state.apply(Player::P0, forged).is_err());
         assert_eq!(state.available_mana(0), prior.available_mana(0));
         assert_eq!(state.players[0].collection, prior.players[0].collection);
         assert_eq!(expand_actions_without_hooks(&state, 0), choices);
@@ -438,7 +439,7 @@ fn a_marked_hand_cast_does_not_alias_a_lower_slot() {
     };
     assert!(empowered_actions(&state).contains(&cast));
     let mana = state.available_mana(0);
-    state.apply(0, cast).unwrap();
+    state.apply(Player::P0, cast).unwrap();
     assert_eq!(state.available_mana(0), mana - 2);
     assert_eq!(
         state.players[0].hand,

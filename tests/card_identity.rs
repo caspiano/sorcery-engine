@@ -1,5 +1,6 @@
 //! Codex: transform, frog-token, copy and Island Leviathan.
 
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::CastSource;
 use sorcery_engine::engine::ResponseTarget;
 use sorcery_engine::actions::expand_actions_with;
@@ -116,7 +117,7 @@ fn animated_wall_control() {
     act(&mut state, 0, Action::AnimateAura { aura_id: None });
     assert_eq!(unit(&state, id).controller, 0);
     let observed = |state: &GameState| observe(state, 0u8.try_into().unwrap(), &registry).auras[0];
-    assert_eq!((observed(&state).controller, observed(&state).owner), (0, Some(1)));
+    assert_eq!((observed(&state).controller, observed(&state).owner), (Player::P0, Some(Player::P1)));
     act(&mut state, 0, step);
     assert_eq!(unit(&state, troll).damage, 0);
 
@@ -135,7 +136,7 @@ fn animated_wall_control() {
     act(&mut state, 1, Action::EndTurn);
     assert!(state.unit_index(id).is_none());
     assert_eq!(state.auras[0].id, id);
-    assert_eq!((observed(&state).controller, observed(&state).owner), (0, Some(1)));
+    assert_eq!((observed(&state).controller, observed(&state).owner), (Player::P0, Some(Player::P1)));
     state.players[0].hand.push(card("Shrink"));
     act(&mut state, 0, Action::DrawChoice { deck: DeckChoice::Atlas });
     act(&mut state, 0, cast(enemy));

@@ -20,7 +20,7 @@ fn main() {
         let mut session = Session::for_study(GameConfig {
             references: [None; 2],
             decks: [rich_deck(seed as usize), rich_deck(seed as usize + 1)],
-            first_player: (seed & 1) as u8,
+            first_player: Player::try_from((seed & 1) as u8).unwrap(),
             seed,
             format: GameFormat::Constructed,
         })

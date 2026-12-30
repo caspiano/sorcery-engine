@@ -1,4 +1,5 @@
 //! Codex examples and independent properties for movement, ongoing effects and combat.
+use sorcery_engine::session::Player;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{Action, DeckSpec, create_game_in_format};
@@ -91,11 +92,11 @@ fn artifact(state: &mut GameState, name: &str, player: u8, at: Loc, bearer: Opti
 #[track_caller]
 fn act(state: &mut GameState, player: u8, action: Action) {
     assert!(
-        state.actions(player).contains(&action),
+        state.actions(Player::try_from(player).unwrap()).contains(&action),
         "missing {action:?}, offered {:?}",
-        state.actions(player)
+        state.actions(Player::try_from(player).unwrap())
     );
-    state.apply(player, action).unwrap();
+    state.apply(Player::try_from(player).unwrap(), action).unwrap();
 }
 
 fn cast_aura(state: &mut GameState, name: &str, anchor_sq: u8) {
@@ -113,7 +114,7 @@ fn cast_aura(state: &mut GameState, name: &str, anchor_sq: u8) {
 fn cast_on(state: &mut GameState, name: &str, target_unit: u16) {
     state.players[0].hand = vec![card(name)];
     let caster_id = state.players[0].avatar_unit_id;
-    let action = state.actions(0).into_iter().find(|action| matches!(
+    let action = state.actions(Player::P0).into_iter().find(|action| matches!(
         action, Action::CastMagic { hand_idx: 0, caster_id: id, target_unit: Some(target), .. }
             if *id == caster_id && *target == target_unit
     )).unwrap_or_else(|| panic!("cannot cast {name} on unit {target_unit}"));

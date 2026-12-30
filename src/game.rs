@@ -7,8 +7,10 @@ pub use crate::actions::{CargoGroup, GroupedActions};
 pub use crate::effects::{ScriptRegistry, TraceHit};
 pub use crate::engine::{DeckSpec, offered_spell};
 pub use crate::session::{GameConfig, SetupError};
-pub use crate::state::{GameFormat, GameState, Phase, PlayerId, TournamentRules};
+pub use crate::ecs::world::Player;
+pub use crate::state::{GameFormat, GameState, Phase, TournamentRules};
 
+use crate::state::PlayerId;
 use crate::{RULES, actions, engine};
 
 /// A refusal from the trusted API. Diagnostics may reveal private information.
@@ -16,8 +18,6 @@ use crate::{RULES, actions, engine};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ActionError {
-    /// Seat outside the two-player game.
-    InvalidPlayer(PlayerId),
     /// The submitter does not own this decision.
     WrongPlayer(&'static str),
     /// The game is over or the current phase requires a different action.
@@ -36,7 +36,6 @@ impl ActionError {
     /// Original rule diagnostic for logs and low-level integrations.
     pub fn reason(self) -> &'static str {
         match self {
-            Self::InvalidPlayer(_) => "invalid player",
             Self::WrongPlayer(s)
             | Self::InvalidPhase(s)
             | Self::InvalidTarget(s)
@@ -56,10 +55,7 @@ impl From<&'static str> for ActionError {
 
 impl std::fmt::Display for ActionError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::InvalidPlayer(id) => write!(f, "invalid player {id}"),
-            _ => f.write_str(self.reason()),
-        }
+        f.write_str(self.reason())
     }
 }
 
@@ -69,17 +65,17 @@ impl std::error::Error for ActionError {}
 #[derive(Clone, Copy)]
 pub struct LocalDecision<'a> {
     state: &'a GameState,
-    player: PlayerId,
-    seat: PlayerId,
+    player: Player,
+    seat: Player,
 }
 
 impl LocalDecision<'_> {
     /// Submit this ID to [GameState::apply], including during controlled turns.
-    pub fn player(&self) -> PlayerId {
+    pub fn player(&self) -> Player {
         self.player
     }
     /// Whose cards, resources and choices are being used.
-    pub fn seat(&self) -> PlayerId {
+    pub fn seat(&self) -> Player {
         self.seat
     }
     /// Legal actions with built-in hooks.
@@ -94,7 +90,6 @@ impl LocalDecision<'_> {
 
 impl GameState {
     pub(crate) fn validate_chooser(&self, player: PlayerId) -> Result<(), ActionError> {
-        if player >= 2 { return Err(ActionError::InvalidPlayer(player)); }
         match self.phase {
             Phase::Over => Err(ActionError::InvalidPhase("game over")),
             Phase::Mulligan if self.players[usize::from(player)].kept_hand =>
@@ -113,12 +108,13 @@ impl GameState {
     /// Both players may answer the opening in either order. After opening there
     /// is one chooser until the game ends. Re-query after each successful action.
     pub fn pending_decisions(&self) -> impl Iterator<Item = LocalDecision<'_>> {
-        (0..2).filter_map(move |player| {
+        [Player::P0, Player::P1].into_iter().filter_map(move |player| {
             let seat = match self.phase {
                 Phase::Over => return None,
                 Phase::Mulligan if !self.players[usize::from(player)].kept_hand => player,
                 Phase::Mulligan => return None,
-                _ if self.action_player() == player => self.action_seat(),
+                _ if self.action_player() == u8::from(player) =>
+                    Player::seated(self.action_seat()),
                 _ => return None,
             };
             Some(LocalDecision {
@@ -129,39 +125,39 @@ impl GameState {
         })
     }
 
-    /// Legal actions with built-in hooks. A waiting or invalid player has no offers.
+    /// Legal actions with built-in hooks. A waiting player has no offers.
     /// Long moves list representatives for every reachable destination. Use
     /// [Self::route_extensions] to select another path to an offered destination.
-    pub fn actions(&self, player: PlayerId) -> Vec<Action> {
+    pub fn actions(&self, player: Player) -> Vec<Action> {
         self.actions_with(player, &*RULES)
     }
 
     /// Enumerate ordinary actions and compact cargo groups without materialising
     /// their subsets. Use [Self::actions] for the ordinary replay or policy indices.
-    pub fn grouped_actions(&self, player: PlayerId) -> GroupedActions<'_> {
+    pub fn grouped_actions(&self, player: Player) -> GroupedActions<'_> {
         self.grouped_actions_with(player, &*RULES)
     }
 
     /// Compact offers with an explicit registry. Apply with that same registry.
     pub fn grouped_actions_with(
         &self,
-        player: PlayerId,
+        player: Player,
         registry: &impl ScriptRegistry,
     ) -> GroupedActions<'_> {
-        actions::grouped(self, player, registry)
+        actions::grouped(self, player.into(), registry)
     }
 
     /// Select by live ID and apply under the same borrow. No stored slot mask
     /// crosses a mutation. The current position determines eligibility.
-    pub fn apply_cargo(&mut self, player: PlayerId, carrier: u16, pickup: bool,
+    pub fn apply_cargo(&mut self, player: Player, carrier: u16, pickup: bool,
         artifacts: &[u16], passengers: &[u16]) -> Result<(), ActionError> {
         self.apply_cargo_with(player, carrier, pickup, artifacts, passengers, &*RULES)
     }
 
     /// As [Self::apply_cargo], using the same registry for selection and execution.
-    pub fn apply_cargo_with(&mut self, player: PlayerId, carrier: u16, pickup: bool,
+    pub fn apply_cargo_with(&mut self, player: Player, carrier: u16, pickup: bool,
         artifacts: &[u16], passengers: &[u16], registry: &impl ScriptRegistry) -> Result<(), ActionError> {
-        self.validate_chooser(player)?;
+        self.validate_chooser(player.into())?;
         let action = self.grouped_actions_with(player, registry).cargo.iter()
             .find(|g| g.carrier() == carrier && g.is_pickup() == pickup)
             .and_then(|g| g.select(artifacts, passengers))
@@ -172,65 +168,74 @@ impl GameState {
     /// Policy candidates in normal action order through 65,535 cargo choices.
     /// Beyond that, consider singletons and full loads. For all possible loads
     /// use [Self::grouped_actions_with].
-    pub fn policy_actions_with(&self, player: PlayerId, registry: &impl ScriptRegistry) -> Vec<Action> {
-        let mut out = Vec::new();
-        self.policy_actions_into_with(player, registry, &mut out);
-        out
+    pub fn policy_actions_with(&self, player: Player, registry: &impl ScriptRegistry) -> Vec<Action> {
+        self.policy_offers(player.into(), registry)
     }
 
     /// Reuse the destination buffer for [Self::policy_actions_with].
-    pub fn policy_actions_into_with(&self, player: PlayerId, registry: &impl ScriptRegistry, out: &mut Vec<Action>) {
+    pub fn policy_actions_into_with(&self, player: Player, registry: &impl ScriptRegistry, out: &mut Vec<Action>) {
+        self.policy_offers_into(player.into(), registry, out);
+    }
+
+    /// Policy candidates for rules that address players by raw index.
+    pub(crate) fn policy_offers(&self, player: PlayerId, registry: &impl ScriptRegistry) -> Vec<Action> {
+        let mut out = Vec::new();
+        self.policy_offers_into(player, registry, &mut out);
+        out
+    }
+
+    fn policy_offers_into(&self, player: PlayerId, registry: &impl ScriptRegistry, out: &mut Vec<Action>) {
         for group in actions::adaptive(self, player, registry, out) {
             group.policy_candidates(out);
         }
     }
 
     /// Replace the contents of a reusable action buffer using built-in hooks.
-    pub fn actions_into(&self, player: PlayerId, out: &mut Vec<Action>) {
+    pub fn actions_into(&self, player: Player, out: &mut Vec<Action>) {
         self.actions_into_with(player, &*RULES, out)
     }
 
     /// Enumerate with a specific registry. Use the same registry for application.
-    pub fn actions_with(&self, player: PlayerId, registry: &impl ScriptRegistry) -> Vec<Action> {
-        actions::expand_actions_with(self, player, registry)
+    pub fn actions_with(&self, player: Player, registry: &impl ScriptRegistry) -> Vec<Action> {
+        actions::expand_actions_with(self, player.into(), registry)
     }
 
     /// Replace a reusable action buffer with offers from a specific registry.
     pub fn actions_into_with(
         &self,
-        player: PlayerId,
+        player: Player,
         registry: &impl ScriptRegistry,
         out: &mut Vec<Action>,
     ) {
-        actions::expand_actions_into_with(self, player, registry, out)
+        actions::expand_actions_into_with(self, player.into(), registry, out)
     }
 
     /// Apply an offered action using built-in hooks. Trusted callers own rollback
     /// on error for all local apply methods. [crate::session::Session] handles it for hosts.
-    pub fn apply(&mut self, player: PlayerId, action: Action) -> Result<(), ActionError> {
+    pub fn apply(&mut self, player: Player, action: Action) -> Result<(), ActionError> {
         self.apply_with(player, action, &*RULES)
     }
 
     /// Apply without collecting hook hits.
     pub fn apply_with(
         &mut self,
-        player: PlayerId,
+        player: Player,
         action: Action,
         registry: &impl ScriptRegistry,
     ) -> Result<(), ActionError> {
-        self.resolve::<false>(player, action, registry, &mut Vec::new())
+        self.resolve::<false>(player.into(), action, registry, &mut Vec::new())
     }
 
     /// Append hook hits to the supplied trace. Clear the buffer between actions
     /// when each action needs an independent trace.
     pub fn apply_traced(
         &mut self,
-        player: PlayerId,
+        player: Player,
         action: Action,
         registry: &impl ScriptRegistry,
         trace: &mut Vec<TraceHit>,
     ) -> Result<(), ActionError> {
-        self.resolve::<true>(player, action, registry, trace)
+        self.resolve::<true>(player.into(), action, registry, trace)
     }
 
     pub(crate) fn resolve<const TRACE: bool>(

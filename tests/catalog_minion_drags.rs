@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::Activation;
 use sorcery_engine::engine::WardBearer;
 use sorcery_engine::engine::CemeteryCard;
@@ -2425,11 +2426,11 @@ fn recurring_minion_cast_follows_swapped_cemetery_and_keeps_ownership() {
     s.players[0].cemetery.push(other);
     s.players[1].cemetery.push(specter);
     let action = Action::CastCemeteryMinion { cemetery_idx: 0, sq: 0, region: Region::Surface };
-    assert!(!s.actions(0).contains(&action));
+    assert!(!s.actions(Player::P0).contains(&action));
     s.sites[18] = Some(sorcery_engine::state::Site::played(card("Mismanaged Mortuary"), 1, 18));
-    assert!(s.actions(0).contains(&action));
+    assert!(s.actions(Player::P0).contains(&action));
     assert_eq!(sorcery_engine::engine::offered_spell(&s, 0, action), Some(specter));
-    s.apply(0, action).unwrap();
+    s.apply(Player::P0, action).unwrap();
     let u = s.units.iter().find(|u| u.card == specter).unwrap();
     assert_eq!((u.owner, u.controller), (1, 0));
     assert!(s.players[1].cemetery.is_empty());

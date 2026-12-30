@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::Activation;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Elements, Keywords, Thresholds, card_by_name};
@@ -826,13 +827,13 @@ fn targeted_activations_require_visible_units_in_reach() {
         let action = Action::activate(source, Activation::Printed {
             slot: 0, target_sq: None, target_unit: Some(target),
         });
-        assert!(state.actions(0).contains(&action), "{name}");
+        assert!(state.actions(Player::P0).contains(&action), "{name}");
         state.units[at].stealth = true;
-        assert!(!state.actions(0).contains(&action), "{name} sees through Stealth");
-        assert!(state.apply(0, action).is_err());
+        assert!(!state.actions(Player::P0).contains(&action), "{name} sees through Stealth");
+        assert!(state.apply(Player::P0, action).is_err());
         state.units[at].stealth = false;
         state.units[at].region = Region::Underground;
-        assert!(!state.actions(0).contains(&action), "{name} targets underground");
+        assert!(!state.actions(Player::P0).contains(&action), "{name} targets underground");
     }
 }
 
@@ -849,7 +850,7 @@ fn hostile_abilities_consume_ward_after_paying_the_cost() {
         let action = Action::activate(source, Activation::Printed {
             slot: 0, target_sq: None, target_unit: Some(target),
         });
-        assert!(state.actions(0).contains(&action), "{name}");
+        assert!(state.actions(Player::P0).contains(&action), "{name}");
         act(&mut state, 0, action);
         assert!(state.unit_index(target).is_some(), "{name} removed the warded target");
         let enemy = unit(&state, target);
@@ -858,7 +859,7 @@ fn hostile_abilities_consume_ward_after_paying_the_cost() {
         assert!(!enemy.skip_untap);
         assert_eq!(unit(&state, source).sq, 6);
         assert_eq!(unit(&state, source).tapped, taps);
-        assert!(!state.actions(0).contains(&action));
+        assert!(!state.actions(Player::P0).contains(&action));
     }
 }
 
@@ -869,9 +870,9 @@ fn facing_grid_respects_the_tap_cost_on_the_turn_of_entry() {
     let action = Action::activate(source, Activation::Printed {
         slot: 0, target_sq: None, target_unit: None,
     });
-    assert!(!state.actions(0).contains(&action));
-    assert!(state.apply(0, action).is_err());
+    assert!(!state.actions(Player::P0).contains(&action));
+    assert!(state.apply(Player::P0, action).is_err());
     let at = state.unit_index(source).unwrap();
     state.units[at].entered_turn = 1;
-    assert!(state.actions(0).contains(&action));
+    assert!(state.actions(Player::P0).contains(&action));
 }

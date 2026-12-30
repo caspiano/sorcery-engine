@@ -13,8 +13,8 @@ use sorcery_engine::session::{
 };
 #[cfg(feature = "session")]
 use sorcery_engine::session::{
-    Choice, ChoiceSource, Decision, DeckChoice, EntityRef, GameConfig, MovePath, Player, Replay,
-    ReplayError, Session, Viewer,
+    Choice, ChoiceSource, Decision, DeckChoice, EntityRef, GameConfig, MovePath, OutOfBounds, Player,
+    Replay, ReplayError, Session, Viewer,
 };
 
 #[cfg(feature = "deck")]
@@ -108,15 +108,17 @@ pub struct JsGameConfig {
 }
 
 #[cfg(feature = "session")]
-impl From<JsGameConfig> for GameConfig {
-    fn from(config: JsGameConfig) -> Self {
-        GameConfig {
+impl TryFrom<JsGameConfig> for GameConfig {
+    type Error = OutOfBounds;
+
+    fn try_from(config: JsGameConfig) -> Result<Self, OutOfBounds> {
+        Ok(GameConfig {
             decks: config.decks.map(Into::into),
             references: config.references.map(|card| card.map(card_id)),
             seed: config.seed,
-            first_player: config.first_player,
+            first_player: config.first_player.try_into()?,
             format: config.format.into(),
-        }
+        })
     }
 }
 
@@ -222,7 +224,7 @@ impl WasmSession {
     /// Create a validated match session from a typed `JsGameConfig`.
     #[wasm_bindgen(constructor)]
     pub fn new(config: JsGameConfig) -> Result<WasmSession, JsValue> {
-        let inner = Session::new(config.into()).map_err(js_error)?;
+        let inner = Session::new(config.try_into().map_err(js_error)?).map_err(js_error)?;
         Ok(Self::from_session(inner))
     }
 
@@ -233,7 +235,8 @@ impl WasmSession {
     /// Like the constructor, but keep a recovery log for `replayJson`.
     /// `build` names the engine revision that `restoreJson` must match.
     pub fn recording(config: JsGameConfig, build: &str) -> Result<WasmSession, JsValue> {
-        let inner = Session::recording(config.into(), build).map_err(|e| match e {
+        let config = config.try_into().map_err(js_error)?;
+        let inner = Session::recording(config, build).map_err(|e| match e {
             ReplayError::Setup(deal) => js_error(deal),
             other => js_error(other),
         })?;

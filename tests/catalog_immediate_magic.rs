@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::{Keywords, card_by_name};
 use sorcery_engine::effects::summon_token_at;
@@ -113,8 +114,8 @@ fn consecrate_wards_site_and_transforms_into_consecrated_ground() {
     let form = card_by_name("Consecrated Ground").unwrap();
     let choose = Action::ChooseCard { card: Some(form) };
     let decline = Action::ChooseCard { card: None };
-    assert_eq!(state.pending_choice_source(0, choose), card_by_name("Consecrate"));
-    assert_eq!(state.pending_choice_source(1, choose), None);
+    assert_eq!(state.pending_choice_source(Player::P0, choose), card_by_name("Consecrate"));
+    assert_eq!(state.pending_choice_source(Player::P1, choose), None);
     assert_eq!(state.sites[6].unwrap().card, card_by_name("Valley").unwrap());
     let mut skipped = state.clone();
     apply(&mut skipped, 0, decline).unwrap();
@@ -195,8 +196,8 @@ fn desecrate_strikes_site_and_transforms_into_desecrated_ground() {
     let form = card_by_name("Desecrated Ground").unwrap();
     let choose = Action::ChooseCard { card: Some(form) };
     let decline = Action::ChooseCard { card: None };
-    assert_eq!(state.pending_choice_source(0, choose), card_by_name("Desecrate"));
-    assert_eq!(state.pending_choice_source(1, choose), None);
+    assert_eq!(state.pending_choice_source(Player::P0, choose), card_by_name("Desecrate"));
+    assert_eq!(state.pending_choice_source(Player::P1, choose), None);
     assert_eq!(state.sites[6].unwrap().card, card_by_name("Valley").unwrap());
     let mut skipped = state.clone();
     apply(&mut skipped, 0, decline).unwrap();

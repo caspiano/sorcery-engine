@@ -16,22 +16,20 @@ fn config() -> GameConfig {
         references: [None; 2],
         decks: [deck.clone(), deck],
         seed: 17,
-        first_player: 0,
+        first_player: Player::P0,
         format: GameFormat::Constructed,
     }
 }
 
 #[test]
 fn reject_malformed_deals_before_spawn() {
-    let mut bad = config();
-    bad.first_player = 2;
-    assert!(matches!(bad.deal(), Err(SetupError::InvalidSeat(2))));
+    assert!(Player::try_from(2).is_err());
     for avatar in [CardId(u16::MAX), card_by_name("Valley").unwrap()] {
         let mut bad = config();
         bad.decks[1].avatar = avatar;
         assert!(matches!(
             bad.deal(),
-            Err(SetupError::IllegalDeck { seat: 1, .. })
+            Err(SetupError::IllegalDeck { seat: Player::P1, .. })
         ));
     }
     assert!(config().deal().is_ok());
@@ -51,17 +49,17 @@ fn sorcerer_projection_covers_opening_and_first_turns() {
             state.action_player()
         };
         let view = observe_for_policy(&state, seat.try_into().unwrap(), &rules);
-        let actions = state.actions(seat);
+        let actions = state.actions(Player::try_from(seat).unwrap());
         assert_eq!(view.visible_choices, actions);
         for &action in &actions {
             if matches!(action, Action::ActivateAbility { .. }) {
-                state.clone().apply(seat, action).unwrap();
+                state.clone().apply(Player::try_from(seat).unwrap(), action).unwrap();
                 taps += 1;
             }
         }
         state
             .apply(
-                seat,
+                Player::try_from(seat).unwrap(),
                 if step < 2 {
                     Action::KeepHand
                 } else {
@@ -329,7 +327,7 @@ fn public_references_are_checked_outside_the_deck_and_shown_to_both_seats() {
         for reference in [None, card_by_name("Wyvern"), card_by_name("Valley"), Some(CardId(u16::MAX))] {
             let mut bad = setup.clone();
             bad.references[seat] = reference;
-            assert!(matches!(bad.validate(), Err(SetupError::InvalidDeck { seat: failed, .. }) if failed == seat as u8));
+            assert!(matches!(bad.validate(), Err(SetupError::InvalidDeck { seat: failed, .. }) if failed == Player::try_from(seat as u8).unwrap()));
             assert!(Session::new(bad.clone()).is_err());
             assert!(Session::for_study(bad).is_err());
         }
@@ -384,7 +382,7 @@ fn public_reference_data_must_be_plain_card_definitions() {
         bad.references[1] = reference;
         assert!(matches!(
             bad.validate(),
-            Err(SetupError::InvalidDeck { seat: 1, .. })
+            Err(SetupError::InvalidDeck { seat: Player::P1, .. })
         ));
         assert!(Session::for_study(bad).is_err());
         let mut encoded = json!(recording.replay().unwrap());
@@ -392,7 +390,7 @@ fn public_reference_data_must_be_plain_card_definitions() {
         let log: Replay = from_value(encoded).unwrap();
         assert!(matches!(
             log.restore("reference"),
-            Err(ReplayError::Setup(SetupError::InvalidDeck { seat: 1, .. }))
+            Err(ReplayError::Setup(SetupError::InvalidDeck { seat: Player::P1, .. }))
         ));
     }
 }
@@ -496,7 +494,7 @@ fn kairos_replay_regenerates_serials_without_accepting_them_in_deck_lists() {
     assert_eq!(
         setup.validate(),
         Err(SetupError::IllegalDeck {
-            seat: 0,
+            seat: Player::P0,
             violations: vec![DeckViolation::RuntimeSerial(DeckZone::Spellbook, decoded)],
         })
     );
@@ -811,7 +809,7 @@ fn blind_atlas_commit_and_reveal_round_trip_through_replay() {
         references: [None; 2],
         decks: [pf_deck.clone(), pf_deck],
         seed: 19,
-        first_player: 0,
+        first_player: Player::P0,
         format: GameFormat::Constructed,
     };
     let mut game = Session::recording(setup, "atlas-commit-replay").unwrap();
@@ -858,9 +856,9 @@ fn blind_atlas_commit_and_reveal_round_trip_through_replay() {
 
 #[test]
 fn local_decisions_follow_the_opening_and_clear_stale_offers() {
-    use sorcery_engine::game::ActionError;
+    use sorcery_engine::{engine::apply_action_with, game::ActionError};
     let mut setup = config();
-    setup.first_player = 1;
+    setup.first_player = Player::P1;
     let mut state = setup.deal().unwrap();
     let rules = sorcery_engine::StaticScriptRegistry::build();
     let pending = |s: &GameState| {
@@ -868,33 +866,34 @@ fn local_decisions_follow_the_opening_and_clear_stale_offers() {
             .map(|d| (d.player(), d.seat()))
             .collect::<Vec<_>>()
     };
-    assert_eq!(pending(&state), [(0, 0), (1, 1)]);
-    let mut offers = state.actions(0);
+    assert_eq!(pending(&state), [(Player::P0, Player::P0), (Player::P1, Player::P1)]);
+    let mut offers = state.actions(Player::P0);
     assert!(offers.contains(&Action::KeepHand));
-    assert_eq!(offers, state.actions_with(0, &rules));
-    state.actions_into(2, &mut offers);
+    assert_eq!(offers, state.actions_with(Player::P0, &rules));
+    // Raw indices reach the engine only through its low-level functions.
+    sorcery_engine::actions::expand_actions_into_with(&state, 2, &rules, &mut offers);
     assert!(offers.is_empty());
     assert_eq!(
-        state.apply(2, Action::KeepHand),
-        Err(ActionError::InvalidPlayer(2))
+        apply_action_with::<false, _>(&mut state, 2, Action::KeepHand, &rules, &mut Vec::new()),
+        Err("invalid player")
     );
-    let err = state.clone().apply(0, Action::EndTurn).unwrap_err();
+    let err = state.clone().apply(Player::P0, Action::EndTurn).unwrap_err();
     assert!(matches!(err, ActionError::InvalidPhase(_)));
     assert_eq!(err.to_string(), "must mulligan or keep");
-    state.apply_with(1, Action::KeepHand, &rules).unwrap();
-    assert_eq!(pending(&state), [(0, 0)]);
+    state.apply_with(Player::P1, Action::KeepHand, &rules).unwrap();
+    assert_eq!(pending(&state), [(Player::P0, Player::P0)]);
     offers.push(Action::KeepHand);
-    state.actions_into_with(1, &rules, &mut offers);
+    state.actions_into_with(Player::P1, &rules, &mut offers);
     assert!(offers.is_empty());
     assert!(matches!(
-        state.clone().apply(1, Action::KeepHand),
+        state.clone().apply(Player::P1, Action::KeepHand),
         Err(ActionError::InvalidChoice(_))
     ));
     let mut direct = state.clone();
-    direct.apply(0, Action::KeepHand).unwrap();
-    state.apply_traced(0, Action::KeepHand, &rules, &mut Vec::new()).unwrap();
-    assert_eq!(pending(&state), [(1, 1)]);
-    assert_eq!(state.actions(1), direct.actions(1));
+    direct.apply(Player::P0, Action::KeepHand).unwrap();
+    state.apply_traced(Player::P0, Action::KeepHand, &rules, &mut Vec::new()).unwrap();
+    assert_eq!(pending(&state), [(Player::P1, Player::P1)]);
+    assert_eq!(state.actions(Player::P1), direct.actions(Player::P1));
     state.phase = Phase::Over;
     assert!(pending(&state).is_empty());
 }
@@ -909,7 +908,20 @@ fn player_constants_match_their_seat_index() {
         assert_eq!(u8::from(player), index);
         assert_eq!(u8::from(player.opponent()), 1 - index);
         assert_eq!(player.opponent().opponent(), player);
+        assert_eq!(player.to_string(), index.to_string());
     }
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn a_config_writes_its_first_player_as_a_seat_number_and_rejects_others() {
+    let mut json = serde_json::to_value(GameConfig::new([wolves(), wolves()]).first_player(Player::P1)).unwrap();
+    assert_eq!(json["first_player"], 1);
+    let read = |json: &serde_json::Value| serde_json::from_value::<GameConfig>(json.clone());
+    assert_eq!(read(&json).unwrap().first_player, Player::P1);
+    json["first_player"] = 2.into();
+    let error = read(&json).unwrap_err().to_string();
+    assert!(error.contains("2 is outside the range for Player"), "{error}");
 }
 
 #[test]
@@ -941,11 +953,11 @@ fn deck_builder_appends_named_copies_in_order_and_names_unknown_cards() {
 #[test]
 fn config_defaults_and_setters_fill_every_field() {
     let plain = GameConfig::new([wolves(), wolves()]);
-    assert_eq!((plain.seed, plain.first_player, plain.format), (0, 0, GameFormat::Constructed));
+    assert_eq!((plain.seed, plain.first_player, plain.format), (0, Player::P0, GameFormat::Constructed));
     assert_eq!(plain.references, [None; 2]);
     let dragon = card_by_name("Ignis Rex");
     let set = plain.seed(17).first_player(Player::P1).format(GameFormat::Casual).references([None, dragon]);
-    assert_eq!((set.seed, set.first_player, set.format), (17, 1, GameFormat::Casual));
+    assert_eq!((set.seed, set.first_player, set.format), (17, Player::P1, GameFormat::Casual));
     assert_eq!(set.references, [None, dragon]);
 }
 
@@ -994,7 +1006,7 @@ fn refusals_read_as_sentences() {
 fn session_and_decision_debug_output_omits_private_information() {
     let illegal = DeckSpec::new("Magician").unwrap();
     let error = Session::new(GameConfig::new([illegal.clone(), illegal])).unwrap_err();
-    assert!(matches!(error, SetupError::IllegalDeck { seat: 0, .. }));
+    assert!(matches!(error, SetupError::IllegalDeck { seat: Player::P0, .. }));
 
     // Exact text, so a new field has to be reviewed here before it can be printed.
     let mut game = Session::new(GameConfig::new([wolves(), wolves()]).seed(17)).unwrap();

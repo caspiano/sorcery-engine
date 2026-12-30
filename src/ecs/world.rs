@@ -59,11 +59,38 @@ macro_rules! checked {
 
 checked!(Player, u8, |value| value < 2);
 
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for Player {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let index = <u8 as serde::Deserialize>::deserialize(deserializer)?;
+        Self::try_from(index).map_err(serde::de::Error::custom)
+    }
+}
+
+/// Shows the seat index, `0` or `1`.
+impl std::fmt::Display for Player {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+/// Position in every per-seat array, such as [crate::state::GameState]'s `players`.
+impl From<Player> for usize {
+    fn from(player: Player) -> Self {
+        player.0.into()
+    }
+}
+
 impl Player {
     /// The player in seat zero, index 0 in every per-seat array.
     pub const P0: Self = Self(0);
     /// The player in seat one, index 1 in every per-seat array.
     pub const P1: Self = Self(1);
+
+    /// Name a seat that the engine already checked.
+    pub(crate) fn seated(index: PlayerId) -> Self {
+        Self::try_from(index).expect("checked seat")
+    }
 
     /// The other player.
     pub const fn opponent(self) -> Self {

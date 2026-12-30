@@ -1,5 +1,6 @@
 //! Codex, Storyline and Target. Compare different entry orders, both
 //! controllers, and the decisions available before an interrupt resolves.
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::effects::conjure_artifact_for;
 use sorcery_engine::engine::check_state_based;
@@ -96,15 +97,15 @@ fn the_hunters_controller_can_choose_either_shark_to_fight_first() {
         for owner in [0, 1] {
             let (state, ids) = hunters(0, [owner, owner], casting);
             assert_eq!(state.action_player(), owner);
-            assert!(state.actions(1 - owner).is_empty());
-            assert_eq!(state.actions(owner).len(), 2);
+            assert!(state.actions(Player::try_from(1 - owner).unwrap()).is_empty());
+            assert_eq!(state.actions(Player::try_from(owner).unwrap()).len(), 2);
             let prey = state
                 .units
                 .iter()
                 .find(|u| u.card == card("Amazon Warriors"))
                 .unwrap();
             assert_eq!(
-                state.choice_purpose(state.actions(owner)[0]),
+                state.choice_purpose(state.actions(Player::try_from(owner).unwrap())[0]),
                 Some(sorcery_engine::engine::ChoicePurpose::OrderHunters { target_id: prey.id })
             );
             for first in [0, 1] {
@@ -112,10 +113,10 @@ fn the_hunters_controller_can_choose_either_shark_to_fight_first() {
                 let action = Action::ChooseUnit {
                     unit_id: ids[first],
                 };
-                assert!(branch.apply(1 - owner, action).is_err());
+                assert!(branch.apply(Player::try_from(1 - owner).unwrap(), action).is_err());
                 assert!(
                     branch
-                        .apply(owner, Action::ChooseUnit { unit_id: 0 })
+                        .apply(Player::try_from(owner).unwrap(), Action::ChooseUnit { unit_id: 0 })
                         .is_err()
                 );
                 play(&mut branch, action);
@@ -180,7 +181,7 @@ fn grasping_ground_can_drag_a_giant_by_any_portion_above_the_ally() {
         cast(&mut state, "Grasping Ground", None, None);
         assert!(
             !state
-                .actions(0)
+                .actions(Player::P0)
                 .contains(&Action::ChooseUnit { unit_id: bystander })
         );
         play(&mut state, Action::ChooseUnit { unit_id: giant });
@@ -216,7 +217,7 @@ fn grasping_ground_binds_each_target_before_the_ring_can_remove_one() {
             target_id: Some(pairs[lost].0),
         };
         for (victim, _) in pairs {
-            assert!(!state.actions(0).contains(&reaction));
+            assert!(!state.actions(Player::P0).contains(&reaction));
             play(&mut state, Action::ChooseUnit { unit_id: victim });
             assert_eq!(unit(&state, victim).region, Region::Surface);
         }
@@ -283,7 +284,7 @@ fn grasping_ground_cannot_drag_units_already_below_ground() {
     );
     for unit_id in [above, other, caster_id] {
         assert!(
-            !state.actions(0).contains(&Action::ChooseUnit { unit_id }),
+            !state.actions(Player::P0).contains(&Action::ChooseUnit { unit_id }),
             "{unit_id}"
         );
     }
@@ -315,7 +316,7 @@ fn two_hunters_can_interleave_their_pursuits_of_a_mount_and_rider() {
         source_id,
         target_id,
     };
-    assert!(state.apply(1, choose(mount, a)).is_err());
+    assert!(state.apply(Player::P1, choose(mount, a)).is_err());
     for (first, last) in [(a, b), (b, a)] {
         let mut host = Session::from_study_state(state.clone());
         let owner = 1.try_into().unwrap();
@@ -373,7 +374,7 @@ fn declining_one_drag_leaves_the_other_bound_to_its_own_ally() {
         cast(&mut state, "Grasping Ground", None, None);
         for (i, unit_id) in victims.into_iter().enumerate() {
             let selection = Action::ChooseUnit { unit_id };
-            assert!(state.actions(0).contains(&selection));
+            assert!(state.actions(Player::P0).contains(&selection));
             play(
                 &mut state,
                 if take == i {
@@ -422,8 +423,8 @@ fn an_orb_can_retarget_the_chosen_drag_without_reviving_a_declined_drag() {
             },
         },
     };
-    assert!(!state.actions(0).contains(&retarget(ignored)));
-    assert!(state.actions(0).contains(&Action::ChooseCast {
+    assert!(!state.actions(Player::P0).contains(&retarget(ignored)));
+    assert!(state.actions(Player::P0).contains(&Action::ChooseCast {
         declaration: CastDeclaration::KeepTargets
     }));
     play(&mut state, retarget(second));
@@ -479,7 +480,7 @@ fn an_oversized_burrowed_ally_declares_exactly_one_target_via_the_session() {
     cast(&mut state, "Grasping Ground", None, None);
     assert!(
         state
-            .apply(0, Action::ChooseUnit { unit_id: outsider })
+            .apply(Player::P0, Action::ChooseUnit { unit_id: outsider })
             .is_err()
     );
     for id in victims {

@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::abilities_layer::{GrantDuration, cards, grant_abilities, has_source, minion_types};
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
@@ -1223,11 +1224,11 @@ fn inheritance_cast_follows_swapped_pile_without_changing_the_owner() {
         cemetery_idx: 0, caster_id: avatar(&s, 0), origin: None, ally,
         dest: Loc { sq: 19, region: Region::Surface },
     };
-    assert!(!s.actions(0).contains(&a));
+    assert!(!s.actions(Player::P0).contains(&a));
     s.sites[18] = Some(Site::played(card("Mismanaged Mortuary"), 1, 18));
-    assert!(s.actions(0).contains(&a));
+    assert!(s.actions(Player::P0).contains(&a));
     assert_eq!(sorcery_engine::engine::offered_spell(&s, 0, a), Some(rasputin));
-    s.apply(0, a).unwrap();
+    s.apply(Player::P0, a).unwrap();
     let u = s.units.iter().find(|u| u.card == rasputin).unwrap();
     assert_eq!((u.owner, u.controller), (1, 0));
     assert!(s.players[1].cemetery.is_empty());

@@ -1,5 +1,6 @@
 //! §§0, 1.3, 163.12 and 191. Equipping The Pallid Bust grants the dead
 //! minion's printed abilities. The named subject of each is now its bearer.
+use sorcery_engine::session::Player;
 use super::passives::{bust, reaches};
 use super::*;
 use sorcery_engine::engine::{CardinalDirection, DamageOrigin, SiteTarget};
@@ -103,7 +104,7 @@ fn each_kite_archer_ability_allows_a_step_after_a_ranged_strike_only() {
             assert_eq!(unit(&s, target).damage > 0, hit);
             let steps = if hit { usize::from(printed) + usize::from(granted) } else { 0 };
             for sq in [11, 16].into_iter().take(steps) {
-                assert!(s.actions(0).contains(&Action::ChooseStep { dest: None }),
+                assert!(s.actions(Player::P0).contains(&Action::ChooseStep { dest: None }),
                     "printed {printed}, granted {granted}, step to {sq}");
                 act(&mut s, 0, Action::ChooseStep { dest: Some(surface(sq)) });
                 assert_eq!(unit(&s, id).sq, sq);
@@ -128,7 +129,7 @@ fn a_granted_ranged_strike_can_fire_before_or_after_the_step() {
                 surface(if before { 11 } else { 12 }),
             );
             let direction = CardinalDirection::North;
-            assert!(s.actions(0).contains(&Action::ShootRanged {
+            assert!(s.actions(Player::P0).contains(&Action::ShootRanged {
                 unit_id: id,
                 direction
             }));
@@ -143,14 +144,14 @@ fn a_granted_ranged_strike_can_fire_before_or_after_the_step() {
             let shoot = Action::PathShot {
                 direction: Some(direction),
             };
-            assert!(s.actions(0).contains(&shoot), "granted {granted}");
+            assert!(s.actions(Player::P0).contains(&shoot), "granted {granted}");
             if !before {
                 act(&mut s, 0, Action::PathShot { direction: None });
             }
             act(&mut s, 0, shoot);
             assert_eq!(unit(&s, id).sq, 7);
             assert!(s.unit_index(target).is_none());
-            assert!(!s.actions(0).contains(&shoot));
+            assert!(!s.actions(Player::P0).contains(&shoot));
         }
     }
 }
@@ -217,7 +218,7 @@ fn an_unburrowing_bearer_can_repeat_a_nearby_deserts_genesis() {
             },
         );
         assert!(
-            s.actions(0).contains(&Action::ChooseGenesisTarget {
+            s.actions(Player::P0).contains(&Action::ChooseGenesisTarget {
                 id: None,
                 at: Some(surface(7))
             }),
@@ -305,9 +306,9 @@ fn a_bluecap_bust_keeps_its_bearers_cloud_city_from_flying() {
         };
         let mut no_guard = s.clone();
         sorcery_engine::effects::move_unit_to(&mut no_guard, id, 7, Surface);
-        assert!(no_guard.actions(0).contains(&action));
-        assert!(!s.actions(0).contains(&action), "granted {granted}");
-        assert!(s.apply(0, action).is_err());
+        assert!(no_guard.actions(Player::P0).contains(&action));
+        assert!(!s.actions(Player::P0).contains(&action), "granted {granted}");
+        assert!(s.apply(Player::P0, action).is_err());
     }
 }
 
@@ -337,7 +338,7 @@ fn the_bust_can_forbid_defending_or_only_moving_to_defend() {
                 },
             );
             assert_eq!(
-                s.actions(0).contains(&Action::Defend { units }),
+                s.actions(Player::P0).contains(&Action::Defend { units }),
                 legal,
                 "{name}, from {from}, granted {granted}"
             );
@@ -372,8 +373,8 @@ fn a_monstrous_lion_bust_forbids_a_site_attack() {
         let attacker_id = bearer(&mut s, "Monstrous Lion", 7, granted);
         site(&mut s, 7, 1, "Valley");
         let attack = Action::AttackSite { attacker_id, sq: 7 };
-        assert!(!s.actions(0).contains(&attack), "granted {granted}");
-        assert!(s.apply(0, attack).is_err());
+        assert!(!s.actions(Player::P0).contains(&attack), "granted {granted}");
+        assert!(s.apply(Player::P0, attack).is_err());
     }
 }
 
@@ -401,7 +402,7 @@ fn a_lumbering_giant_bust_forbids_interception() {
             },
         );
         assert!(
-            !s.actions(0)
+            !s.actions(Player::P0)
                 .contains(&Action::Intercept { unit_id: Some(id) }),
             "granted {granted}"
         );

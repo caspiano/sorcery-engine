@@ -1,4 +1,5 @@
 //! Codex, Replace, Replacement Effect, Rubble and Sacrifice.
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::cards::{CardType, Rarity};
 use sorcery_engine::effects::{deal_damage_to_unit_id, grant_ward, kill_minion, sacrifice_minion};
@@ -91,7 +92,7 @@ fn moon_clan_werewolf_sacrifices_the_wizard_despite_iseult_and_ward() {
         }
         s.players[0].hand.push(card("Moon Clan Werewolf"));
         let sacrifice = s
-            .actions(0)
+            .actions(Player::P0)
             .into_iter()
             .find(|a| {
                 matches!(a,
@@ -172,8 +173,8 @@ fn ordinary_placement_treats_rubble_like_void_with_or_without_adjacency() {
             empty.sites[sq] = None;
         }
         for sq in [6, 7] {
-            assert_eq!(empty.actions(0).contains(&place(sq)), adjacent);
-            assert_eq!(s.actions(0).contains(&place(sq)), adjacent);
+            assert_eq!(empty.actions(Player::P0).contains(&place(sq)), adjacent);
+            assert_eq!(s.actions(Player::P0).contains(&place(sq)), adjacent);
             if adjacent {
                 let mut branch = s.clone();
                 act(&mut branch, 0, place(sq));
@@ -222,7 +223,7 @@ fn consecrate_and_desecrate_preserve_the_absence_of_a_rubble_controller() {
                     .map(|p| unit(&s, p.avatar_unit_id).life)
             );
             s.players[0].hand = vec![card("Valley")];
-            assert!(!s.actions(0).contains(&place(sq)));
+            assert!(!s.actions(Player::P0).contains(&place(sq)));
         }
     }
 }

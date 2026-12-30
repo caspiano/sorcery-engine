@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::Activation;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Thresholds, card_by_name};
@@ -294,8 +295,8 @@ fn gneissgnath_gnomes_choose_whether_to_burrow_at_the_end_of_their_turn() {
     assert_eq!(expand_actions_with(&state, 0, &registry), [burrow(8), pass]);
     assert!(expand_actions_with(&state, 1, &registry).is_empty());
     for action in [pass, burrow(8)] {
-        assert_eq!(state.pending_choice_source(0, action), Some(card("Gneissgnath Gnomes")));
-        assert_eq!(state.pending_choice_source(1, action), None);
+        assert_eq!(state.pending_choice_source(Player::P0, action), Some(card("Gneissgnath Gnomes")));
+        assert_eq!(state.pending_choice_source(Player::P1, action), None);
     }
     for (seat, invalid) in [(1, pass), (0, burrow(9))] {
         assert!(apply_action_with::<false, _>(&mut state, seat, invalid, &registry, &mut vec![]).is_err());

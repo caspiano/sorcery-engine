@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::cards::Keywords;
 use sorcery_engine::effects::deal_damage_to_unit_id;
@@ -16,8 +17,8 @@ fn strike_lethal_total_and_entry_restriction_read_the_correct_side_of_split_powe
         let power = (attack + defence) / 2;
         assert_eq!(state.unit_power(knight), power);
         site(&mut state, "Gnome Hollows", 0, 8);
-        assert_eq!(state.actions(0).contains(&step(id, 8)), power < 3);
-        assert_eq!(state.clone().apply(0, step(id, 8)).is_ok(), power < 3);
+        assert_eq!(state.actions(Player::P0).contains(&step(id, 8)), power < 3);
+        assert_eq!(state.clone().apply(Player::P0, step(id, 8)).is_ok(), power < 3);
         let victim = veteran(&mut state, "Brown Bears", 1, 7);
         strike_unit(&mut state, id, victim);
         assert_eq!(unit(&state, victim).damage, attack);
@@ -52,7 +53,7 @@ fn silence_preserves_existing_marks_and_granted_abilities_but_removes_spellcasti
                 sq: 7,
                 region: Region::Surface,
             };
-            assert!(state.actions(0).contains(&summon));
+            assert!(state.actions(Player::P0).contains(&summon));
             veteran(&mut state, "Sisters of Silence", 1, 6);
             check_state_based(&mut state);
             let wizard = unit(&state, id);
@@ -66,10 +67,10 @@ fn silence_preserves_existing_marks_and_granted_abilities_but_removes_spellcasti
                 (state.unit_attack(wizard), state.unit_defence(wizard)),
                 (1, 1)
             );
-            let offers = state.actions(0);
+            let offers = state.actions(Player::P0);
             assert!(offers.contains(&step(id, 13)));
             assert!(!offers.contains(&summon));
-            assert!(state.apply(0, summon).is_err());
+            assert!(state.apply(Player::P0, summon).is_err());
         }
     }
 }
@@ -128,11 +129,11 @@ fn granted_spellcasting_is_independent_of_a_restricted_printed_spellcaster() {
                     let mana = state.available_mana(0);
                     let label = format!("{caster}, {grant:?}, {spell}, silenced={silence}");
                     assert_eq!(
-                        state.actions(0).contains(&cast),
+                        state.actions(Player::P0).contains(&cast),
                         permitted,
                         "offer, {label}"
                     );
-                    assert_eq!(state.apply(0, cast).is_ok(), permitted, "apply, {label}");
+                    assert_eq!(state.apply(Player::P0, cast).is_ok(), permitted, "apply, {label}");
                     assert_eq!(state.players[0].hand.is_empty(), permitted);
                     assert_eq!(state.available_mana(0) < mana, permitted);
                 }
@@ -156,7 +157,7 @@ fn silence_removes_pudges_printed_immobility_but_keeps_entangle_terrain() {
                 },
             );
         }
-        assert!(!state.actions(0).contains(&step(id, 8)));
+        assert!(!state.actions(Player::P0).contains(&step(id, 8)));
         veteran(&mut state, "Sisters of Silence", 1, 6);
         check_state_based(&mut state);
         assert!(unit(&state, id).silenced);
@@ -166,8 +167,8 @@ fn silence_removes_pudges_printed_immobility_but_keeps_entangle_terrain() {
                 .has(Keywords::IMMOBILE),
             entangled
         );
-        assert_eq!(state.actions(0).contains(&step(id, 8)), !entangled);
-        assert_eq!(state.apply(0, step(id, 8)).is_ok(), !entangled);
+        assert_eq!(state.actions(Player::P0).contains(&step(id, 8)), !entangled);
+        assert_eq!(state.apply(Player::P0, step(id, 8)).is_ok(), !entangled);
     }
 }
 
@@ -200,7 +201,7 @@ fn a_single_strike_can_split_every_way_and_one_ward_prevents_both_return_strikes
             id
         });
         two_defenders(&mut state, attacker, target, guard);
-        let offers = state.actions(0);
+        let offers = state.actions(Player::P0);
         for amount in -1..=power + 1 {
             let mut branch = state.clone();
             // Giving the entire strike to the guard is how zero is assigned.
@@ -217,7 +218,7 @@ fn a_single_strike_can_split_every_way_and_one_ward_prevents_both_return_strikes
             };
             let legal = (0..=power).contains(&amount);
             assert_eq!(offers.contains(&split), legal, "{amount} of {power}");
-            assert_eq!(branch.apply(0, split).is_ok(), legal);
+            assert_eq!(branch.apply(Player::P0, split).is_ok(), legal);
             if legal {
                 let damage = [target, guard].map(|id| unit(&branch, id).damage);
                 assert_eq!(damage, [amount, power - amount]);
@@ -259,8 +260,8 @@ fn only_strictly_weaker_allies_can_be_carried_using_average_split_power() {
             artifacts: 0,
         };
         let weaker = (3 + 2) / 2 + delta < 3;
-        assert_eq!(state.actions(0).contains(&action), weaker);
-        assert_eq!(state.apply(0, action).is_ok(), weaker);
+        assert_eq!(state.actions(Player::P0).contains(&action), weaker);
+        assert_eq!(state.apply(Player::P0, action).is_ok(), weaker);
     }
 }
 
@@ -393,7 +394,7 @@ fn a_monster_with_split_power_allocates_the_rounded_average_for_abyssal_assault(
             target_id: Some(victim),
         };
         for n in 0..=expected {
-            let available = state.actions(0).contains(&point);
+            let available = state.actions(Player::P0).contains(&point);
             assert_eq!(available, n < expected, "{knight} after {n} points");
             if !available {
                 break;
@@ -430,8 +431,8 @@ fn a_nearby_square_reaches_every_region_but_still_excludes_the_next_ring() {
         let point = |id| Action::ChooseTarget {
             target_id: Some(id),
         };
-        assert!(!state.actions(0).contains(&point(far)), "{region:?}");
-        assert!(state.apply(0, point(far)).is_err());
+        assert!(!state.actions(Player::P0).contains(&point(far)), "{region:?}");
+        assert!(state.apply(Player::P0, point(far)).is_err());
         play(&mut state, point(near));
         play(&mut state, Action::ChooseTarget { target_id: None });
         assert_eq!(
@@ -474,7 +475,7 @@ fn sir_kays_granted_trigger_compares_both_units_by_their_rounded_average() {
                         target_id,
                     },
                 );
-                assert!(branch.actions(1).contains(&Action::Defend { units: 0 }));
+                assert!(branch.actions(Player::P1).contains(&Action::Defend { units: 0 }));
                 let should_untap = weaker && (!silenced || attacker != "Sir Kay");
                 assert_eq!(
                     !unit(&branch, attacker_id).tapped,
@@ -508,7 +509,7 @@ fn pellinore_cannot_assume_the_victim_was_the_strongest_when_tied() {
                 target_id,
             },
         );
-        if state.actions(1).contains(&Action::Defend { units: 0 }) {
+        if state.actions(Player::P1).contains(&Action::Defend { units: 0 }) {
             play(&mut state, Action::Defend { units: 0 });
         }
         assert!(state.unit_index(victim).is_none());
@@ -517,7 +518,7 @@ fn pellinore_cannot_assume_the_victim_was_the_strongest_when_tied() {
         };
         assert!(state.has_pending_response());
         assert_eq!(state.action_player(), 0);
-        let choices = state.actions(0);
+        let choices = state.actions(Player::P0);
         assert!(
             !choices.contains(&draw),
             "choose which tied minion is strongest before drawing"
@@ -527,7 +528,7 @@ fn pellinore_cannot_assume_the_victim_was_the_strongest_when_tied() {
         for action in choices {
             let mut branch = state.clone();
             play(&mut branch, action);
-            can_draw |= branch.actions(controller).contains(&draw);
+            can_draw |= branch.actions(Player::try_from(controller).unwrap()).contains(&draw);
             can_finish |= !branch.has_pending_response();
         }
         assert!(can_draw && can_finish);
@@ -556,7 +557,7 @@ fn a_granted_attack_trigger_does_not_replace_the_original_one() {
         );
         assert!(!unit(&state, attacker_id).tapped, "{bearer}");
         assert_eq!(state.players[1].cemetery.len(), 3, "{bearer}");
-        assert!(state.actions(1).contains(&Action::Defend { units: 0 }));
+        assert!(state.actions(Player::P1).contains(&Action::Defend { units: 0 }));
     }
 }
 
@@ -719,7 +720,7 @@ fn a_zero_mana_dodge_roll_triggers_the_ring_before_the_held_attack_resumes() {
     let evade = Action::Evade {
         dest: Some(surface(12)),
     };
-    assert!(!state.actions(1).contains(&evade));
+    assert!(!state.actions(Player::P1).contains(&evade));
     play(
         &mut state,
         Action::ChooseTarget {

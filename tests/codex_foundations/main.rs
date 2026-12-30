@@ -1,5 +1,6 @@
 //! Properties for Codex entries from Abilities through Cost. Expected results
 //! use the printed rules and small board models independent of legal actions.
+use sorcery_engine::session::Player;
 use sorcery_engine::StaticScriptRegistry;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
@@ -84,7 +85,7 @@ fn play(state: &mut GameState, action: Action) {
         actions.contains(&action),
         "player {player} missing {action:?} in {actions:?}"
     );
-    state.apply(player, action).unwrap();
+    state.apply(Player::try_from(player).unwrap(), action).unwrap();
 }
 
 #[track_caller]
@@ -95,7 +96,7 @@ fn refused(state: &GameState, player: u8, action: Action) {
     );
     let mut branch = state.clone();
     assert!(
-        branch.apply(player, action).is_err(),
+        branch.apply(Player::try_from(player).unwrap(), action).is_err(),
         "player {player} played {action:?}"
     );
     assert_eq!(

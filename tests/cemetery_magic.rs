@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::PreventionKind;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
@@ -486,11 +487,11 @@ fn cemetery_cast_follows_swapped_pile_and_banishes_for_the_physical_owner() {
     s.players[0].cemetery.push(other);
     s.players[1].cemetery.push(crows);
     let action = from_cemetery(&s, 0);
-    assert!(!s.actions(0).contains(&action));
+    assert!(!s.actions(Player::P0).contains(&action));
     s.sites[18] = Some(Site::played(card("Mismanaged Mortuary"), 1, 18));
-    assert!(s.actions(0).contains(&action));
+    assert!(s.actions(Player::P0).contains(&action));
     assert_eq!(sorcery_engine::engine::offered_spell(&s, 0, action), Some(crows));
-    s.apply(0, action).unwrap();
+    s.apply(Player::P0, action).unwrap();
     assert_eq!(s.players[0].cemetery.as_slice(), [other]);
     assert!(s.players[1].cemetery.is_empty());
     assert_eq!(s.players[1].banished, [crows]);

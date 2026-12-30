@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::Placement;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
@@ -406,7 +407,7 @@ fn spellcasters_offer_and_resolve_only_permitted_minion_elements() {
             assert!(offers.contains(&cast(wizard, 1)), "control for {spell}");
             assert_eq!(offers.contains(&action), legal, "{name} casting {spell}");
             let before = state.available_mana(0);
-            let result = state.apply(0, action);
+            let result = state.apply(Player::P0, action);
             if legal {
                 result.unwrap();
                 assert!(state.players[0].hand.is_empty());

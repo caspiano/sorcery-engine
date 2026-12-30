@@ -389,6 +389,11 @@ The opening can have two pending decisions. During a controlled turn,
 `player()` identifies the chooser and `seat()` identifies whose resources
 they use. Query again after every move.
 
+These methods take and return `Player`, as sessions, observations and
+simulations do. The fields of `GameState` and the operands of `Action` hold
+raw seat indices, 0 or 1. Convert with `Player::try_from(index)`, and index
+per-seat arrays with `usize::from(player)`.
+
 ```rust
 use sorcery_engine::prelude::*;
 
@@ -428,7 +433,7 @@ every subset when a player already knows which items to move.
 ```rust
 use sorcery_engine::prelude::*;
 
-fn pickup(game: &mut GameState, player: PlayerId, carrier: u16,
+fn pickup(game: &mut GameState, player: Player, carrier: u16,
           artifacts: &[u16], passengers: &[u16]) -> Result<(), ActionError> {
     game.apply_cargo(player, carrier, true, artifacts, passengers)
 }
@@ -445,8 +450,8 @@ any mutation, including a reorder of the same units.
 
 `engine::strike_unit` and `effects::deal_damage_from` can pause for redirection,
 modifier order, or prevention. Start a hit only with no decision pending,
-resolve replies via `state.response_player()` / `state.actions(player)` /
-`state.apply(player, action)`, then call `engine::check_state_based_with` and
+resolve replies through `state.pending_decisions()` and
+`state.apply(player, action)` while `state.has_pending_response()`, then call `engine::check_state_based_with` and
 `engine::finish_action` once settled.
 
 For checked study-state edits, use `effects::try_move_unit_to`,

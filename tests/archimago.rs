@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::CemeteryCard;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
@@ -466,7 +467,7 @@ fn copying_from_a_swapped_cemetery_keeps_physical_selection_and_banishment() {
     let source_id = state.players[0].avatar_unit_id;
     apply_action_without_hooks(&mut state, 0, Action::CopyFromCemetery { source_id }).unwrap();
     for index in [2, 0, 1] {
-        assert!(!state.actions(0).contains(&offering(index)));
+        assert!(!state.actions(Player::P0).contains(&offering(index)));
         apply_action_without_hooks(&mut state, 0, Action::ChooseCemeteryCard {
             card: Some(CemeteryCard { owner: 1, index }),
         }).unwrap();

@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::effects::conjure_artifact_for;
 use sorcery_engine::engine::{Activation, DeckChoice};
@@ -14,7 +15,7 @@ fn mother_nature_offers_a_bear(on: &str) -> GameState {
     assert_eq!(state.available_mana(1), 0);
     assert_eq!(state.thresholds_of(1).earth, 0);
     let summon = state
-        .actions(1)
+        .actions(Player::P1)
         .into_iter()
         .find(|a| matches!(a, Action::ChooseEntity { entity_id: Some(_) }))
         .expect("summon choice");
@@ -57,7 +58,7 @@ fn raise_dead_can_choose_every_existing_location_and_no_missing_layer() {
     site(&mut state, "Valley", 1, 7);
     state.players[1].cemetery.push(card("Bosk Troll"));
     cast(&mut state, "Raise Dead", None, None);
-    let offers = state.actions(0);
+    let offers = state.actions(Player::P0);
     let mana = state.available_mana(0);
     for sq in 0..20u8 {
         for region in [
@@ -83,7 +84,7 @@ fn raise_dead_can_choose_every_existing_location_and_no_missing_layer() {
             };
             assert_eq!(offers.contains(&action), exists, "{sq} {region:?}");
             let mut branch = state.clone();
-            assert_eq!(branch.apply(0, action).is_ok(), exists);
+            assert_eq!(branch.apply(Player::P0, action).is_ok(), exists);
             if exists {
                 assert_eq!(branch.available_mana(0), mana);
                 let raised = branch.units.iter().find(|u| u.card == card("Bosk Troll"));
@@ -137,8 +138,8 @@ fn the_bearer_and_helper_must_both_be_untapped_and_free_of_summoning_sickness() 
             source_id: state.artifacts[0].id,
             ability,
         };
-        assert_eq!(state.actions(0).contains(&shot), mask == 0, "{mask:04b}");
-        assert_eq!(state.apply(0, shot).is_ok(), mask == 0);
+        assert_eq!(state.actions(Player::P0).contains(&shot), mask == 0, "{mask:04b}");
+        assert_eq!(state.apply(Player::P0, shot).is_ok(), mask == 0);
         assert_eq!(
             unit(&state, target_id).damage,
             if mask == 0 { 3 } else { 0 }
@@ -177,7 +178,7 @@ fn both_cast_and_direct_summons_enter_untapped_and_can_defend_on_the_next_turn()
             .unwrap();
         let id = new.id;
         assert!(!new.tapped);
-        assert!(!state.actions(0).contains(&step(id, 7)));
+        assert!(!state.actions(Player::P0).contains(&step(id, 7)));
         play(&mut state, Action::EndTurn);
         play(
             &mut state,
@@ -229,11 +230,11 @@ fn added_cast_permissions_yield_to_specific_entry_prohibitions() {
                 };
                 let legal = (controller == 0 || permission) && !(restricted && power >= 3);
                 assert_eq!(
-                    state.actions(0).contains(&action),
+                    state.actions(Player::P0).contains(&action),
                     legal,
                     "{name}, {controller}, {restricted}"
                 );
-                assert_eq!(state.apply(0, action).is_ok(), legal);
+                assert_eq!(state.apply(Player::P0, action).is_ok(), legal);
             }
         }
     }
@@ -292,11 +293,11 @@ fn disabling_a_trap_removes_the_activation_without_spending_its_cost_or_revealin
         target_sq: None,
         target_unit: Some(id),
     };
-    assert!(state.actions(0).contains(&spring));
+    assert!(state.actions(Player::P0).contains(&spring));
     conjure_artifact_for(&mut state, "Blightstone", 0, 6, Region::Surface, None);
     let mana = state.available_mana(0);
-    assert!(!state.actions(0).contains(&spring));
-    assert!(state.apply(0, spring).is_err());
+    assert!(!state.actions(Player::P0).contains(&spring));
+    assert!(state.apply(Player::P0, spring).is_err());
     assert_eq!(state.sites[6].unwrap().face_down, Some(card("Spike Trap")));
     assert_eq!(state.available_mana(0), mana);
     assert_eq!(unit(&state, id).damage, 0);
@@ -361,8 +362,8 @@ fn a_faerie_cannot_pay_fae_citys_cost_on_its_first_turn_without_charge() {
                 direction: CardinalDirection::East,
             },
         };
-        assert_eq!(state.actions(0).contains(&shot), charged);
-        assert_eq!(state.apply(0, shot).is_ok(), charged);
+        assert_eq!(state.actions(Player::P0).contains(&shot), charged);
+        assert_eq!(state.apply(Player::P0, shot).is_ok(), charged);
         assert_eq!(unit(&state, unit_id).tapped, charged);
         assert_eq!(unit(&state, victim).damage, i16::from(charged));
     }
@@ -409,8 +410,8 @@ fn freeing_a_cocoon_needs_an_eligible_tap_and_exposes_the_rescuer() {
             cast(&mut branch, "Charge", Some(6), Some(source_id));
         }
         unit_mut(&mut branch, source_id).stealth = true;
-        assert_eq!(branch.actions(0).contains(&rescue), charged);
-        assert_eq!(branch.apply(0, rescue).is_ok(), charged);
+        assert_eq!(branch.actions(Player::P0).contains(&rescue), charged);
+        assert_eq!(branch.apply(Player::P0, rescue).is_ok(), charged);
         assert_eq!(unit(&branch, source_id).tapped, charged);
         assert_eq!(unit(&branch, source_id).stealth, !charged);
         assert_eq!(unit(&branch, unit_id).is_disabled(), !charged);
@@ -457,8 +458,8 @@ fn printed_and_aura_granted_tap_costs_require_charge_on_the_turn_of_entry() {
                 cast(&mut branch, "Charge", Some(6), Some(source_id));
             }
             let before = branch.available_mana(0);
-            assert_eq!(branch.actions(0).contains(&action), charged, "{ability:?}");
-            assert_eq!(branch.apply(0, action).is_ok(), charged);
+            assert_eq!(branch.actions(Player::P0).contains(&action), charged, "{ability:?}");
+            assert_eq!(branch.apply(Player::P0, action).is_ok(), charged);
             assert_eq!(unit(&branch, source_id).tapped, charged);
             assert_eq!(
                 unit(&branch, target_id).damage,
@@ -484,7 +485,7 @@ fn dhol_chants_can_tap_a_fresh_ally_once_at_any_nearby_corner() {
         let enemy = veteran(&mut state, "Foot Soldier", 1, sq);
         cast(&mut state, "Dhol Chants", None, None);
         let action = Action::TapForReveal { unit_id };
-        let offers = state.actions(0);
+        let offers = state.actions(Player::P0);
         let in_range = [6u8, 7, 11, 12]
             .into_iter()
             .any(|corner| (corner % 5).abs_diff(sq % 5) <= 1 && (corner / 5).abs_diff(sq / 5) <= 1);
@@ -496,10 +497,10 @@ fn dhol_chants_can_tap_a_fresh_ally_once_at_any_nearby_corner() {
             usize::from(in_range),
             "caster at {sq}"
         );
-        assert_eq!(state.apply(0, action).is_ok(), in_range);
+        assert_eq!(state.apply(Player::P0, action).is_ok(), in_range);
         assert_eq!(unit(&state, unit_id).tapped, in_range);
-        assert!(!state.actions(0).contains(&action));
-        assert!(state.apply(0, action).is_err());
+        assert!(!state.actions(Player::P0).contains(&action));
+        assert!(state.apply(Player::P0, action).is_err());
     }
 }
 
@@ -553,7 +554,7 @@ fn screamer_finishes_the_bridge_step_during_sacred_stag_settlement() {
         assert_eq!(s.action_player(), enemy);
         assert_eq!(unit(&s, lord).sq, bridge);
         assert_eq!(unit(&s, lord).damage, 0);
-        assert!(s.actions(player).is_empty());
+        assert!(s.actions(Player::try_from(player).unwrap()).is_empty());
         for (choice, damage) in [
             (HandChoice::DeclineDiscard, 3),
             (HandChoice::Discard { hand_idx: 0 }, 0),
@@ -567,7 +568,7 @@ fn screamer_finishes_the_bridge_step_during_sacred_stag_settlement() {
             assert!(end.unit_index(stag).is_none());
             assert!(!end.has_pending_response());
             assert_eq!(end.action_player(), player);
-            assert!(end.actions(player).contains(&Action::EndTurn));
+            assert!(end.actions(Player::try_from(player).unwrap()).contains(&Action::EndTurn));
         }
     }
 }

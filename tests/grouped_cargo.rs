@@ -56,8 +56,8 @@ fn cargo(action: &Action) -> bool {
 }
 
 fn compare(s: &GameState) {
-    let exhaustive = s.actions(0);
-    let grouped = s.grouped_actions(0);
+    let exhaustive = s.actions(Player::P0);
+    let grouped = s.grouped_actions(Player::P0);
     let mut expected = exhaustive.iter().copied().filter(cargo).collect::<Vec<_>>();
     assert_eq!(
         grouped.actions,
@@ -94,10 +94,10 @@ fn compare(s: &GameState) {
 fn mixed_groups_cover_exhaustive_actions_and_commit_together() {
     let (mut s, carrier, riders, mut artifacts) = board("Beast of Burden", 3);
     compare(&s);
-    assert!(s.grouped_actions(1).cargo.is_empty());
-    assert!(s.grouped_actions(2).cargo.is_empty());
+    assert!(s.grouped_actions(Player::P1).cargo.is_empty());
+    assert!(sorcery_engine::actions::expand_actions_without_hooks(&s, 2).is_empty());
     let action = {
-        let offers = s.grouped_actions(0);
+        let offers = s.grouped_actions(Player::P0);
         let group = offers
             .cargo
             .iter()
@@ -110,10 +110,10 @@ fn mixed_groups_cover_exhaustive_actions_and_commit_together() {
         artifacts.reverse();
         group.select(&artifacts, &riders).unwrap()
     };
-    s.apply(0, action).unwrap();
+    s.apply(Player::P0, action).unwrap();
     compare(&s);
     let drop = {
-        let offers = s.grouped_actions(0);
+        let offers = s.grouped_actions(Player::P0);
         let group = offers
             .cargo
             .iter()
@@ -121,7 +121,7 @@ fn mixed_groups_cover_exhaustive_actions_and_commit_together() {
             .unwrap();
         group.select(&artifacts, &riders).unwrap()
     };
-    s.apply(0, drop).unwrap();
+    s.apply(Player::P0, drop).unwrap();
     assert!(s.units.iter().all(|u| u.carried_by.is_none()));
     assert!(s.artifacts.iter().all(|a| a.carried_by.is_none()));
 }
@@ -131,7 +131,7 @@ fn single_passenger_and_phase_restrictions_are_preserved() {
     let (mut s, carrier, riders, _) = board("Phantom Steed", 2);
     compare(&s);
     {
-        let offers = s.grouped_actions(0);
+        let offers = s.grouped_actions(Player::P0);
         let group = offers
             .cargo
             .iter()
@@ -142,14 +142,14 @@ fn single_passenger_and_phase_restrictions_are_preserved() {
     }
     for phase in [Phase::Start, Phase::Over, Phase::Mulligan] {
         s.phase = phase;
-        assert!(s.grouped_actions(0).cargo.is_empty());
+        assert!(s.grouped_actions(Player::P0).cargo.is_empty());
     }
 }
 
 #[test]
 fn large_pickups_do_not_require_a_subset_list() {
     let (s, carrier, riders, artifacts) = board("Beast of Burden", 28);
-    let offers = s.grouped_actions(0);
+    let offers = s.grouped_actions(Player::P0);
     let group = offers
         .cargo
         .iter()
@@ -169,10 +169,10 @@ fn apply_by_id_follows_reordered_passengers() {
     s.units.swap(a, b);
     s.artifacts.swap(0, 1);
     assert!(matches!(
-        s.apply_cargo(0, carrier, true, &[], &[u16::MAX]),
+        s.apply_cargo(Player::P0, carrier, true, &[], &[u16::MAX]),
         Err(ActionError::InvalidChoice(_))
     ));
-    s.apply_cargo(0, carrier, true, &artifacts[..1], &riders[..1])
+    s.apply_cargo(Player::P0, carrier, true, &artifacts[..1], &riders[..1])
         .unwrap();
     assert_eq!(s.units[b].carried_by, Some(carrier));
     assert_eq!(s.units[a].carried_by, None);
@@ -184,7 +184,7 @@ fn apply_by_id_follows_reordered_passengers() {
 fn hosted_large_cargo_remains_selectable_and_validated() {
     use sorcery_engine::session::{Choice, Session, SubmitError};
     let (s, carrier, riders, artifacts) = board("Beast of Burden", 28);
-    let candidates = s.policy_actions_with(0, &StaticScriptRegistry::build());
+    let candidates = s.policy_actions_with(Player::P0, &StaticScriptRegistry::build());
     assert!(candidates.len() < 1000);
     assert!(candidates.iter().any(|a| matches!(a, Action::PickUpCargo {units,artifacts,..} if units.count_ones()==28 && artifacts.count_ones()==2)));
     let mut game = Session::from_study_state(s);
@@ -238,7 +238,7 @@ fn policy_keeps_full_order_through_the_flat_cargo_limit() {
     let (mut s, carrier, _, _) = board("Beast of Burden", 16);
     s.artifacts.clear();
     assert_eq!(
-        s.grouped_actions(0)
+        s.grouped_actions(Player::P0)
             .cargo
             .iter()
             .find(|g| g.carrier() == carrier)
@@ -247,8 +247,8 @@ fn policy_keeps_full_order_through_the_flat_cargo_limit() {
         65535
     );
     assert_eq!(
-        s.actions(0),
-        s.policy_actions_with(0, &StaticScriptRegistry::build())
+        s.actions(Player::P0),
+        s.policy_actions_with(Player::P0, &StaticScriptRegistry::build())
     );
 }
 

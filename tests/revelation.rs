@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 
@@ -528,12 +529,12 @@ fn book_cannot_raise_a_card_from_a_protected_cemetery() {
         s.sites[sq] = Some(Site::played(card("Valley"), 1, sq as u8));
     }
     s.sites[19] = Some(Site::played(card("Wormelow Tump"), 1, 19));
-    assert!(!s.actions(0).contains(&cast));
-    assert!(s.apply(0, cast).is_err());
+    assert!(!s.actions(Player::P0).contains(&cast));
+    assert!(s.apply(Player::P0, cast).is_err());
     assert_eq!(s.players[1].cemetery.as_slice(), [c]);
     s.sites[15] = Some(Site::played(card("Mismanaged Mortuary"), 1, 15));
-    assert!(s.actions(0).contains(&cast));
-    s.apply(0, cast).unwrap();
+    assert!(s.actions(Player::P0).contains(&cast));
+    s.apply(Player::P0, cast).unwrap();
     assert!(s.players[1].cemetery.is_empty());
 }
 

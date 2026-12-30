@@ -1305,6 +1305,7 @@ pub(crate) fn resolve_site_activation_with<const TRACE: bool>(
 
 #[cfg(test)]
 mod tests {
+    use crate::ecs::world::Player;
     use super::*;
     use crate::cards::card_by_name;
     use crate::engine::{DeckSpec, create_game_with_first};
@@ -1417,12 +1418,12 @@ mod tests {
             assert!(prevent_with_dead_minion(&mut state, source, 0));
         }
         assert!(!prevent_with_dead_minion(&mut state, source, 0));
-        assert_eq!(state.actions(0), [pick(0), pick(2), pick(3)]);
-        assert_eq!(state.pending_choice_source(0, pick(2)), Some(source));
-        state.apply(0, pick(0)).unwrap();
-        assert_eq!(state.actions(0), [pick(1), pick(2)]);
-        assert!(state.apply(0, pick(3)).is_err());
-        state.apply(0, pick(2)).unwrap();
+        assert_eq!(state.actions(Player::P0), [pick(0), pick(2), pick(3)]);
+        assert_eq!(state.pending_choice_source(Player::P0, pick(2)), Some(source));
+        state.apply(Player::P0, pick(0)).unwrap();
+        assert_eq!(state.actions(Player::P0), [pick(1), pick(2)]);
+        assert!(state.apply(Player::P0, pick(3)).is_err());
+        state.apply(Player::P0, pick(2)).unwrap();
         assert_eq!(state.players[0].cemetery.as_slice(), [card("Zap!")]);
         assert_eq!(state.players[0].banished, ["Bosk Troll", "Vile Imp", "Foot Soldier"].map(card));
         assert!(!state.has_pending_response());

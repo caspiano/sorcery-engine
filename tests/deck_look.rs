@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::ecs::{observation::observe_for_policy};
@@ -73,10 +74,10 @@ fn observatory_privately_reorders_the_next_three_spells() {
     );
 
     let before = format!("{state:?}");
-    assert_eq!(state.pending_choice_source(0, reorder([0, 1, 2])), Some(card("Observatory")));
+    assert_eq!(state.pending_choice_source(Player::P0, reorder([0, 1, 2])), Some(card("Observatory")));
     assert!(SlotOrder::new(&[0, 0, 2]).is_none());
     for (player, action) in [(1, reorder([0, 1, 2])), (0, reorder([0, 1]))] {
-        assert_eq!(state.pending_choice_source(player, action), None);
+        assert_eq!(state.pending_choice_source(Player::try_from(player).unwrap(), action), None);
         assert!(
             apply_action_with::<false, _>(
                 &mut state,

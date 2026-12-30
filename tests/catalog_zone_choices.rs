@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::HandChoice;
 use sorcery_engine::engine::{ChoicePurpose, SacrificeKind};
 use sorcery_engine::engine::Restraint;
@@ -1274,8 +1275,8 @@ fn symmetric_suffering_lets_the_caster_pick_which_type_of_an_automaton_is_matche
     assert!(legal(&state, 0, requested));
     assert!(!legal(&state, 0, slot(1)));
     assert!(!legal(&state, 0, match_as(golem, SacrificeKind::Aura)));
-    assert_eq!(state.pending_choice_source(0, requested), Some(card("Symmetric Suffering")));
-    assert_eq!(state.pending_choice_source(1, requested), None);
+    assert_eq!(state.pending_choice_source(Player::P0, requested), Some(card("Symmetric Suffering")));
+    assert_eq!(state.pending_choice_source(Player::P1, requested), None);
     choose(&mut state, 0, requested);
     assert_eq!(
         state.choice_purpose(sacrifice(their_lance)),
@@ -1317,8 +1318,8 @@ fn symmetric_suffering_lets_the_caster_pick_which_type_of_an_animated_aura_is_ma
     assert!(legal(&state, 0, requested));
     assert!(!legal(&state, 0, slot(1)));
     assert!(!legal(&state, 0, match_as(animated, SacrificeKind::Artifact)));
-    assert_eq!(state.pending_choice_source(0, requested), Some(card("Symmetric Suffering")));
-    assert_eq!(state.pending_choice_source(1, requested), None);
+    assert_eq!(state.pending_choice_source(Player::P0, requested), Some(card("Symmetric Suffering")));
+    assert_eq!(state.pending_choice_source(Player::P1, requested), None);
     choose(&mut state, 0, requested);
     assert!(legal(&state, 1, sacrifice(their_aura)));
     assert!(!legal(&state, 1, sacrifice(theirs)), "an aura was asked for, not a minion");
@@ -1747,8 +1748,8 @@ fn wrong_chooser_and_invalid_reply_have_distinct_errors() {
     let mut state = realm("Riptide");
     let id = state.players[0].avatar_unit_id;
     cast_at(&mut state, 1).unwrap();
-    assert!(matches!(state.apply(1, pull(id)), Err(ActionError::WrongPlayer(_))));
-    assert!(matches!(state.apply(0, Action::KeepHand), Err(ActionError::InvalidChoice(_))));
-    state.apply(0, pull(id)).unwrap();
-    assert!(state.actions(0).contains(&draw_spellbook()));
+    assert!(matches!(state.apply(Player::P1, pull(id)), Err(ActionError::WrongPlayer(_))));
+    assert!(matches!(state.apply(Player::P0, Action::KeepHand), Err(ActionError::InvalidChoice(_))));
+    state.apply(Player::P0, pull(id)).unwrap();
+    assert!(state.actions(Player::P0).contains(&draw_spellbook()));
 }

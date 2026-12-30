@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::{CastSource, CastTarget, MovementTarget};
 use sorcery_engine::engine::SiteTarget;
 use sorcery_engine::actions::expand_actions_with;
@@ -52,7 +53,7 @@ fn a_submerged_source_keeps_new_rubble_flooded_through_site_destruction() {
     state.sites[3] = Some(Site::played(card_by_name("Stream").unwrap(), 1, 3));
     let naiads = summon_token_at(&mut state, "Tide Naiads", 1, 3, Region::Underwater).unwrap();
     let kelpie = summon_token_at(&mut state, "Coral-Reef Kelpie", 1, 3, Region::Underwater).unwrap();
-    state.apply(0, Action::ActivateSite { sq: 2, target: SiteTarget::Site(3) }).unwrap();
+    state.apply(Player::P0, Action::ActivateSite { sq: 2, target: SiteTarget::Site(3) }).unwrap();
     assert!(state.sites[3].unwrap().is_rubble);
     assert_ne!(state.terrain_masks().water & (1 << 3), 0);
     for id in [naiads, kelpie] {

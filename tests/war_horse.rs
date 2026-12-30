@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::HandChoice;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
@@ -493,7 +494,7 @@ fn a_shark_fights_both_the_mount_and_its_passenger_on_entry() {
     assert_eq!(unit(&state, soldier).sq, 7);
     assert_eq!(unit(&state, shark).sq, 8);
     assert_eq!(state.action_player(), 1);
-    assert_eq!(state.actions(1).len(), 2);
+    assert_eq!(state.actions(Player::P1).len(), 2);
     for unit_id in [horse, soldier] {
         let mut branch = state.clone();
         act_as(&mut branch, 1, Action::ChooseUnit { unit_id });

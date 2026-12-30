@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::summon_token_at;
@@ -1057,7 +1058,7 @@ fn invalid_seats_have_no_offers_and_cannot_submit_opening_decisions() {
 fn opening_submission_matches_exact_offers_for_both_seats() {
     let state = game();
     for seat in [0, 1] {
-        let offers = state.actions(seat);
+        let offers = state.actions(Player::try_from(seat).unwrap());
         for count in [0, 1, 2, 3, 4, u8::MAX] {
             for packed in 0..512 {
                 // All six opening slots, one past the end, and a malformed index.
@@ -1067,12 +1068,12 @@ fn opening_submission_matches_exact_offers_for_both_seats() {
                 });
                 let action = Action::Mulligan { count, indices };
                 let mut branch = state.clone();
-                let accepted = branch.apply(seat, action).is_ok();
+                let accepted = branch.apply(Player::try_from(seat).unwrap(), action).is_ok();
                 assert_eq!(accepted, offers.contains(&action), "{seat} {action:?}");
                 if accepted {
-                    assert!(branch.apply(seat, action).is_err());
-                    assert!(branch.apply(seat, Action::KeepHand).is_err());
-                    assert_eq!(branch.actions(1 - seat), state.actions(1 - seat));
+                    assert!(branch.apply(Player::try_from(seat).unwrap(), action).is_err());
+                    assert!(branch.apply(Player::try_from(seat).unwrap(), Action::KeepHand).is_err());
+                    assert_eq!(branch.actions(Player::try_from(1 - seat).unwrap()), state.actions(Player::try_from(1 - seat).unwrap()));
                 } else {
                     assert!(!branch.players[seat as usize].kept_hand);
                     assert_eq!(branch.players[seat as usize].hand, state.players[seat as usize].hand);

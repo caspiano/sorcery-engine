@@ -1,4 +1,5 @@
 //! Movement privileges granted by sites and temporary adjacency.
+use sorcery_engine::session::Player;
 use super::passives::{bust, reaches};
 use super::*;
 use sorcery_engine::engine::{CardinalDirection, SiteTarget};
@@ -21,7 +22,7 @@ fn innsmouth_dock_lures_the_adjacent_portion_of_a_giant_from_either_side() {
         act(&mut s, player, lure);
         assert_eq!(unit(&s, id).sq, end, "Dock at {dock}");
         assert!(!unit(&s, id).tapped);
-        assert!(!s.actions(player).contains(&lure));
+        assert!(!s.actions(Player::try_from(player).unwrap()).contains(&lure));
     }
 }
 
@@ -44,8 +45,8 @@ fn innsmouth_dock_needs_a_legal_step_and_can_lure_talamh_dreig() {
             sq: 7,
             target: SiteTarget::Unit(id),
         };
-        let offered = s.actions(0).contains(&lure);
-        let accepted = s.apply(0, lure).is_ok();
+        let offered = s.actions(Player::P0).contains(&lure);
+        let accepted = s.apply(Player::P0, lure).is_ok();
         let arrived = unit(&s, id).sq == 7;
         if [offered, accepted, arrived] != [allowed; 3] {
             misses.push((name, disabled, offered, accepted, arrived));
@@ -64,8 +65,8 @@ fn below(sq: u8) -> Loc {
 fn step(s: &GameState, unit_id: u16, dest: Loc) -> [bool; 3] {
     let action = Action::MoveUnit { unit_id, dest };
     let mut after = s.clone();
-    let offered = s.actions(0).contains(&action);
-    let accepted = after.apply(0, action).is_ok();
+    let offered = s.actions(Player::P0).contains(&action);
+    let accepted = after.apply(Player::P0, action).is_ok();
     let arrived = after.unit_index(unit_id).is_some_and(|i| {
         let mover = &after.units[i];
         (mover.sq, mover.region) == (dest.sq, dest.region)
@@ -99,8 +100,8 @@ fn the_apprentice_wizard_can_defend_across_a_waypoint_portal() {
             );
             let units = 1 << s.unit_index(wizard).unwrap();
             let defend = Action::Defend { units };
-            assert_eq!(s.actions(1).contains(&defend), portal);
-            assert_eq!(s.apply(1, defend).is_ok(), portal);
+            assert_eq!(s.actions(Player::P1).contains(&defend), portal);
+            assert_eq!(s.apply(Player::P1, defend).is_ok(), portal);
             assert_eq!(unit(&s, wizard).sq, if portal { end } else { start });
             assert_eq!(unit(&s, wizard).tapped, portal);
         }
@@ -304,7 +305,7 @@ fn a_flying_giant_gets_a_free_step_off_either_departing_updraft_ridge() {
         let allowed = sq != 19;
         // A declared second step only spends movement if the unit still
         // has enough when it gets there (§182.2).
-        s.apply(0, movement).unwrap();
+        s.apply(Player::P0, movement).unwrap();
         assert!(unit(&s, unit_id).tapped);
         assert!([6, 7].contains(&unit(&s, unit_id).sq));
         let arrived = unit(&s, unit_id).sq == 7;
@@ -354,7 +355,7 @@ fn wuthering_heights_flies_a_giant_from_every_portion_in_the_same_directions() {
             s.active_player = player;
             site(&mut s, sq, player, "Wuthering Heights");
             let unit_id = put(&mut s, "Mountain Giant", 1 - player, surface(start));
-            let actions = s.actions(player);
+            let actions = s.actions(Player::try_from(player).unwrap());
             for dest in 0..20 {
                 let flight = Action::ActivateSite {
                     sq,
@@ -363,7 +364,7 @@ fn wuthering_heights_flies_a_giant_from_every_portion_in_the_same_directions() {
                 let mut state = s.clone();
                 let legal = ends.contains(&dest);
                 let offered = actions.contains(&flight);
-                let accepted = state.apply(player, flight).is_ok();
+                let accepted = state.apply(Player::try_from(player).unwrap(), flight).is_ok();
                 if (offered, accepted) != (legal, legal) {
                     misses.push((start, sq, dest, offered, accepted));
                 } else {
@@ -417,15 +418,15 @@ fn dock_choices_keep_the_selected_anchor_and_depth_in_play_and_replay() {
         }
         let lure = |target| Action::ActivateSite { sq: dock, target };
         let step = |dest| lure(SiteTarget::Step { unit_id, dest });
-        let actions = s.actions(0);
+        let actions = s.actions(Player::P0);
         for invalid in [
             lure(SiteTarget::Unit(unit_id)),
             lure(SiteTarget::Move { unit_id, dest: 7 }),
             step(surface(8)),
         ] {
             assert!(!actions.contains(&invalid));
-            assert!(s.apply(0, invalid).is_err());
-            assert_eq!(s.actions(0), actions);
+            assert!(s.apply(Player::P0, invalid).is_err());
+            assert_eq!(s.actions(Player::P0), actions);
         }
         for dest in ends {
             let mut host = Session::from_study_state(s.clone());
@@ -585,16 +586,16 @@ fn the_caster_selects_the_portion_before_call_of_the_sea_moves_the_group() {
         from: surface(from),
         dest: surface(11),
     };
-    let choices = s.actions(1);
+    let choices = s.actions(Player::P1);
     assert_eq!(choices.len(), 2, "{choices:?}");
-    assert!(s.actions(0).is_empty());
+    assert!(s.actions(Player::P0).is_empty());
     assert!(s.players[1].hand.is_empty());
     assert!(!s.players[1].cemetery.contains(&spell));
     #[cfg(feature = "serde")]
     let pending = sorcery_engine::ecs::snapshot::capture(&s);
-    assert!(s.apply(1, choose(7)).is_err());
-    assert!(s.apply(0, choose(6)).is_err());
-    assert_eq!(s.actions(1), choices);
+    assert!(s.apply(Player::P1, choose(7)).is_err());
+    assert!(s.apply(Player::P0, choose(6)).is_err());
+    assert_eq!(s.actions(Player::P1), choices);
     assert!(!s.players[1].cemetery.contains(&spell));
     #[cfg(feature = "serde")]
     assert_eq!(sorcery_engine::ecs::snapshot::capture(&s), pending);
@@ -604,7 +605,7 @@ fn the_caster_selects_the_portion_before_call_of_the_sea_moves_the_group() {
     for (from, expected) in [(6, [11, 12, 17]), (12, [5, 6, 11])] {
         let choice = choose(from);
         assert!(choices.contains(&choice));
-        assert_eq!(s.pending_choice_source(1, choice), Some(spell));
+        assert_eq!(s.pending_choice_source(Player::P1, choice), Some(spell));
         let mut host = Session::from_study_state(s.clone());
         let player = 1.try_into().unwrap();
         let request = host.decision(player).unwrap();

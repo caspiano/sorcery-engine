@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::cards::{CardType, Rarity};
 use sorcery_engine::deck::{Copies, DeckRules};
@@ -154,7 +155,7 @@ fn an_avatar_does_not_count_as_unique_for_kings_council() {
         put(&mut s, "Caelestis", 0, surface(6));
         cast_spell(&mut s, "King's Council");
         let choices: Vec<_> = s
-            .actions(0)
+            .actions(Player::P0)
             .iter()
             .filter_map(|action| match action {
                 Action::DeclareDrawSplit { sites } => Some(*sites),

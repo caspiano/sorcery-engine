@@ -82,16 +82,16 @@ fn composed_card_rest_excludes_declined_minions() {
     let before = state.players[1].spellbook.clone();
     end_turn(&mut state, 0);
     let decline = Action::ChooseEntity { entity_id: None };
-    let choices = state.actions(0);
+    let choices = state.actions(sorcery_engine::session::Player::P0);
     assert!(choices.contains(&decline));
     let accept = choices.into_iter().find(|a| {
         matches!(a, Action::ChooseEntity { entity_id: Some(_) })
     }).unwrap();
     let mut accepted = state.clone();
-    accepted.apply(0, accept).unwrap();
+    accepted.apply(sorcery_engine::session::Player::P0, accept).unwrap();
     let wizard = accepted.units.iter().find(|u| u.card == card("Apprentice Wizard")).unwrap();
     assert_eq!((wizard.owner, wizard.controller, wizard.sq), (1, 0, 7));
-    state.apply(0, decline).unwrap();
+    state.apply(sorcery_engine::session::Player::P0, decline).unwrap();
     assert_eq!(state.players[1].spellbook, before);
     assert!(state.units.iter().all(|u| u.card != card("Apprentice Wizard")));
 }

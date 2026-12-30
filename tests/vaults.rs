@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::{CastSource, CastTarget, MovementTarget};
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::card_by_name;
@@ -68,20 +69,20 @@ fn declared_draw_keeps_two_chains_choices_on_one_child() {
     let source = card_by_name("Vaults of Zul");
     let split = Action::DeclareDrawSplit { sites: 0 };
     let draw = Action::DrawChoice { deck: DeckChoice::Spellbook };
-    assert_eq!(state.pending_choice_source(0, split), source);
-    assert_eq!(state.pending_choice_source(1, split), None);
-    assert_eq!(state.pending_choice_source(0, Action::DeclareDrawSplit { sites: 4 }), None);
-    assert_eq!(state.pending_choice_source(0, draw), None);
+    assert_eq!(state.pending_choice_source(Player::P0, split), source);
+    assert_eq!(state.pending_choice_source(Player::P1, split), None);
+    assert_eq!(state.pending_choice_source(Player::P0, Action::DeclareDrawSplit { sites: 4 }), None);
+    assert_eq!(state.pending_choice_source(Player::P0, draw), None);
     act(&mut state, 0, split).unwrap();
-    assert_eq!(state.pending_choice_source(0, split), None);
-    assert_eq!(state.pending_choice_source(0, draw), source);
-    assert_eq!(state.pending_choice_source(1, draw), None);
-    assert_eq!(state.pending_choice_source(0, Action::DrawChoice { deck: DeckChoice::Atlas }), None);
+    assert_eq!(state.pending_choice_source(Player::P0, split), None);
+    assert_eq!(state.pending_choice_source(Player::P0, draw), source);
+    assert_eq!(state.pending_choice_source(Player::P1, draw), None);
+    assert_eq!(state.pending_choice_source(Player::P0, Action::DrawChoice { deck: DeckChoice::Atlas }), None);
     let tap = |unit_id| Action::ChooseUnit { unit_id };
     act(&mut state, 0, draw).unwrap();
     assert_eq!(state.pending_declared_draw_source(), source);
-    assert_eq!(state.pending_choice_source(0, draw), None);
-    assert_ne!(state.pending_choice_source(0, tap(minions[0])), source);
+    assert_eq!(state.pending_choice_source(Player::P0, draw), None);
+    assert_ne!(state.pending_choice_source(Player::P0, tap(minions[0])), source);
     #[cfg(feature = "serde")]
     let before = sorcery_engine::ecs::snapshot::capture(&state);
     act(&mut state, 0, tap(minions[0])).unwrap();
@@ -111,14 +112,14 @@ fn declared_draw_keeps_two_chains_choices_on_one_child() {
     assert_eq!(state.players[0].hand.len(), 1);
 
     act(&mut state, 0, tap(minions[1])).unwrap();
-    assert_eq!(state.pending_choice_source(0, draw), source);
+    assert_eq!(state.pending_choice_source(Player::P0, draw), source);
     act(&mut state, 0, draw).unwrap();
     act(&mut state, 0, tap(minions[2])).unwrap();
     act(&mut state, 0, draw).unwrap();
     assert!(minions.into_iter().all(|id| state.units[state.unit_index(id).unwrap()].tapped));
     assert_eq!(state.players[0].hand.len(), 3);
     assert!(!state.has_pending_response());
-    assert_eq!(state.pending_choice_source(0, draw), None);
+    assert_eq!(state.pending_choice_source(Player::P0, draw), None);
 }
 
 fn finish_draw(state: &mut GameState, player: u8) {
@@ -426,9 +427,9 @@ fn vaults_draw_queue() {
     let order = expand_actions_with(&state, 0, &StaticScriptRegistry::build());
     assert_eq!(order, [Action::ChoosePlayer { player: 0 }, Action::ChoosePlayer { player: 1 }]);
     assert_eq!(state.choice_purpose(order[0]), Some(sorcery_engine::engine::ChoicePurpose::FirstDraw));
-    assert_eq!(state.pending_choice_source(0, order[0]), sorcery_engine::cards::card_by_name("Vaults of Zul"));
-    assert_eq!(state.pending_choice_source(1, order[0]), None);
-    assert_eq!(state.pending_choice_source(0, Action::ChoosePlayer { player: 2 }), None);
+    assert_eq!(state.pending_choice_source(Player::P0, order[0]), sorcery_engine::cards::card_by_name("Vaults of Zul"));
+    assert_eq!(state.pending_choice_source(Player::P1, order[0]), None);
+    assert_eq!(state.pending_choice_source(Player::P0, Action::ChoosePlayer { player: 2 }), None);
     assert!(expand_actions_with(&state, 1, &StaticScriptRegistry::build()).is_empty());
     let waiting = format!("{state:?}");
     assert!(act(&mut state, 1, Action::ChoosePlayer { player: 1 }).is_err());

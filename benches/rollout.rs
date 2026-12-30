@@ -31,7 +31,7 @@ fn main() {
                 break;
             };
             let seat = pending.player();
-            expand_actions_into_with(&st, seat, &registry, &mut buf);
+            expand_actions_into_with(&st, seat.into(), &registry, &mut buf);
             total_expansions += 1;
             if buf.is_empty() {
                 break;
@@ -53,7 +53,7 @@ fn main() {
                     rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
                     (rng as usize) % buf.len()
                 });
-            if apply_action_with::<false, _>(&mut st, seat, buf[pick], &registry, &mut trace).is_err() {
+            if apply_action_with::<false, _>(&mut st, seat.into(), buf[pick], &registry, &mut trace).is_err() {
                 break;
             }
             total_steps += 1;

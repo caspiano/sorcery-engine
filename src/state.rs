@@ -30,7 +30,9 @@ impl SleepId {
     fn initial(&self) -> bool { self.0 == 0 }
 }
 
-pub type PlayerId = u8; // 0 or 1
+/// Raw seat index, 0 or 1, used by engine state and action operands.
+/// Hosts name players with [crate::ecs::world::Player].
+pub type PlayerId = u8;
 pub(crate) const UNIT_CAPACITY: usize = 40;
 pub(crate) const AURA_CAPACITY: usize = 8;
 pub(crate) const ARTIFACT_CAPACITY: usize = 16;
@@ -1941,6 +1943,7 @@ impl GameState {
 
     /// Who submits the decision. In two-player games the previous player
     /// makes both their own replies and those of the controlled seat.
+    /// For a checked [crate::ecs::world::Player], use [Self::pending_decisions].
     pub fn action_player(&self) -> PlayerId {
         if self.turn_controlled { 1 - self.active_player } else { self.action_seat() }
     }

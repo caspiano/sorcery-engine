@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::{
     actions::expand_actions_without_hooks,
     cards::{CardId, card_by_name},
@@ -46,7 +47,7 @@ fn names_are_public_and_each_ban_expires_on_its_controllers_next_turn() {
         assert!(apply_action_without_hooks(&mut s, 1 - p, name(wizard)).is_err());
         apply_action_without_hooks(&mut s, p, name(wizard)).unwrap();
         let view = observe_for_policy(&s, (1 - p).try_into().unwrap(), &NoopRegistry);
-        assert!(view.prohibited_spells.contains(&(p, wizard)));
+        assert!(view.prohibited_spells.contains(&(Player::try_from(p).unwrap(), wizard)));
         assert!(!expand_actions_without_hooks(&s, p).contains(&cast(sq)));
         assert!(apply_action_without_hooks(&mut s, p, cast(sq)).is_err());
         apply_action_without_hooks(&mut s, p, Action::EndTurn).unwrap();

@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::engine::AttackTarget;
 
@@ -822,16 +823,16 @@ fn grouped_cargo_cannot_bypass_an_immediately_required_attack() {
         let bearer = (!pickup).then_some(carrier);
         conjure_artifact_for(&mut state, "Bull Whip", 0, 6, Region::Surface, bearer);
         let whip = state.artifacts[0].id;
-        assert!(!state.grouped_actions(0).cargo.is_empty());
+        assert!(!state.grouped_actions(Player::P0).cargo.is_empty());
         let mut unbound = state.clone();
         unbound
-            .apply_cargo(0, carrier, pickup, &[whip], &[])
+            .apply_cargo(Player::P0, carrier, pickup, &[whip], &[])
             .unwrap();
         assert_eq!(unbound.artifacts[0].carried_by, pickup.then_some(carrier));
         minion(&mut state, "The Green Knight", 1, 7);
         assert_eq!(choices(&state, 0), [move_to(carrier, 7)]);
-        assert!(state.grouped_actions(0).cargo.is_empty());
-        assert!(state.apply_cargo(0, carrier, pickup, &[whip], &[]).is_err());
+        assert!(state.grouped_actions(Player::P0).cargo.is_empty());
+        assert!(state.apply_cargo(Player::P0, carrier, pickup, &[whip], &[]).is_err());
         assert_eq!(state.artifacts[0].carried_by, bearer);
     }
 }

@@ -4,6 +4,7 @@ use crate::cards::CardId;
 use crate::ecs::interrupt::{CatalogRoute, Window};
 use crate::ecs::prompt::PromptFrame;
 use crate::engine::{Action, ChoicePurpose};
+use crate::ecs::world::Player;
 use crate::state::{GameState, PlayerId};
 use smallvec::SmallVec;
 
@@ -203,7 +204,8 @@ impl GameState {
     /// Source of a shared reply in the current frame, for post-game analysis.
     /// Use the pre-action state and the seat whose resources are in use.
     /// Unattributed choices, suspended frames and stale replies return None.
-    pub fn pending_choice_source(&self, seat: PlayerId, reply: Action) -> Option<CardId> {
+    pub fn pending_choice_source(&self, seat: Player, reply: Action) -> Option<CardId> {
+        let seat = u8::from(seat);
         if self.phase == crate::state::Phase::Over {
             return None;
         }

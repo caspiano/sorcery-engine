@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::ecs::{observation::observe_for_policy};
@@ -245,8 +246,8 @@ fn detonate_owns_a_single_oversized_location_and_returns_the_destroyed_artifact_
     assert_eq!(observed.visible_choices, choices);
     assert!(choices.contains(&detonation(giant, 7)));
     assert_eq!(observed.choice_purpose, Some(sorcery_engine::engine::ChoicePurpose::DestroyAt));
-    assert_eq!(state.pending_choice_source(0, detonation(armor, 7)), Some(card("Detonate")));
-    assert_eq!(state.pending_choice_source(0, detonation(armor, 6)), None);
+    assert_eq!(state.pending_choice_source(Player::P0, detonation(armor, 7)), Some(card("Detonate")));
+    assert_eq!(state.pending_choice_source(Player::P0, detonation(armor, 6)), None);
     let recorded = sorcery_engine::ecs::observation::observe(
         &state, 0.try_into().unwrap(), &StaticScriptRegistry::build()
     );

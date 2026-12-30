@@ -82,7 +82,7 @@ pub fn advance_to_midgame(
             break;
         };
         let seat = pending.player();
-        expand_actions_into_with(&state, seat, registry, &mut actions);
+        expand_actions_into_with(&state, seat.into(), registry, &mut actions);
         if actions.is_empty() {
             break;
         }
@@ -105,7 +105,7 @@ pub fn advance_to_midgame(
                 (rng as usize) % actions.len()
             });
         let action = actions[pick];
-        if apply_action_with::<false, _>(&mut state, seat, action, registry, &mut Vec::new()).is_err() {
+        if apply_action_with::<false, _>(&mut state, seat.into(), action, registry, &mut Vec::new()).is_err() {
             break;
         }
     }

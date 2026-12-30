@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::Activation;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
@@ -252,10 +253,10 @@ fn ironclad_prevents_a_death_blow_before_consuming_ward() {
     let prevent = |effect| Action::ChooseDamagePrevention { unit_id: target, effect };
     use sorcery_engine::engine::DamagePrevention;
     let mut spend = state.clone();
-    spend.apply(1, prevent(DamagePrevention::Ward)).unwrap();
+    spend.apply(Player::P1, prevent(DamagePrevention::Ward)).unwrap();
     assert!(!spend.avatar_of(1).unwrap().ward);
     assert_eq!(spend.phase, Phase::Main);
-    state.apply(1, prevent(DamagePrevention::Reduction)).unwrap();
+    state.apply(Player::P1, prevent(DamagePrevention::Reduction)).unwrap();
     assert!(state.avatar_of(1).unwrap().ward);
     assert_eq!(state.phase, Phase::Main);
     sorcery_engine::effects::deal_damage_from(&mut state, source, [(target, 3)]);

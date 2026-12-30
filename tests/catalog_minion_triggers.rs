@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::HandChoice;
 use sorcery_engine::engine::{Activation, UnitEffect};
 use sorcery_engine::engine::CemeteryCard;
@@ -192,7 +193,7 @@ fn dreadwing_strikes_its_controllers_avatar_unless_a_card_is_discarded() {
     assert!(offers.contains(&decline));
     assert!(!offers.contains(&choose(None)));
     assert!(apply(&mut state, 0, Action::discard(usize::MAX)).is_err());
-    assert_eq!(state.pending_choice_source(0, decline), Some(card("Dreadwing")));
+    assert_eq!(state.pending_choice_source(Player::P0, decline), Some(card("Dreadwing")));
     let mut discard = state.clone();
     act(&mut discard, 0, Action::discard(1));
     assert_eq!(hurt(&discard, discard.players[0].avatar_unit_id), 0);
@@ -299,10 +300,10 @@ fn archangel_raphael_strikes_or_wards_a_nearby_avatar() {
     let offers = actions(&state, 0);
     for avatar in [own, enemy_avatar] {
         assert!(offers.contains(&strike(avatar)) && offers.contains(&grant(avatar)));
-        assert_eq!(state.pending_choice_source(0, grant(avatar)), Some(card("Archangel Raphael")));
-        assert_eq!(state.pending_choice_source(1, strike(avatar)), None);
+        assert_eq!(state.pending_choice_source(Player::P0, grant(avatar)), Some(card("Archangel Raphael")));
+        assert_eq!(state.pending_choice_source(Player::P1, strike(avatar)), None);
     }
-    assert_eq!(state.pending_choice_source(0, strike(raphael)), None);
+    assert_eq!(state.pending_choice_source(Player::P0, strike(raphael)), None);
     let invalid = Action::activate(enemy_avatar, Activation::Printed { slot: 0, target_sq: None, target_unit: None });
     assert!(apply(&mut state, 0, invalid).is_err());
     assert_eq!(actions(&state, 0), offers);
@@ -317,7 +318,7 @@ fn archangel_raphael_strikes_or_wards_a_nearby_avatar() {
     assert!(unit(&ward, own).ward);
     assert_eq!(hurt(&ward, own), 0);
     act(&mut state, 0, strike(enemy_avatar));
-    assert_eq!(state.pending_choice_source(0, strike(enemy_avatar)), None);
+    assert_eq!(state.pending_choice_source(Player::P0, strike(enemy_avatar)), None);
     assert_eq!(hurt(&state, enemy_avatar), 4);
     assert!(alive(&state, raphael));
 }

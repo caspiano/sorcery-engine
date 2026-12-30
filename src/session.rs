@@ -52,8 +52,8 @@ pub struct GameConfig {
     pub references: [Option<CardId>; 2],
     /// Initial random stream seed, including zero.
     pub seed: u32,
-    /// Starting seat, either 0 or 1.
-    pub first_player: u8,
+    /// Player who takes the first turn.
+    pub first_player: Player,
     /// Rules format retained by the game and checked by the simulator.
     pub format: GameFormat,
 }
@@ -61,19 +61,17 @@ pub struct GameConfig {
 #[derive(Debug, PartialEq, Eq)]
 /// A deal rejected before the opening state was created.
 pub enum SetupError {
-    /// The supplied first player was outside 0..=1.
-    InvalidSeat(u8),
     /// Registration failed before any game state was created.
     IllegalDeck {
-        /// Zero-based owner of the rejected list.
-        seat: u8,
+        /// Owner of the rejected list.
+        seat: Player,
         /// All registration errors for this seat.
         violations: Vec<DeckViolation>,
     },
     /// A public reference or study deck failed structural validation.
     InvalidDeck {
-        /// Zero-based owner of the rejected deck.
-        seat: u8,
+        /// Owner of the rejected deck.
+        seat: Player,
         /// The first failed structural check.
         reason: &'static str,
     },
@@ -82,7 +80,6 @@ pub enum SetupError {
 impl std::fmt::Display for SetupError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::InvalidSeat(id) => write!(f, "invalid first seat {id}"),
             Self::IllegalDeck { seat, violations } => {
                 write!(f, "seat {seat} has an illegal deck")?;
                 for issue in violations {
@@ -104,21 +101,21 @@ fn no_references(cards: &[Option<CardId>; 2]) -> bool {
 }
 
 impl GameConfig {
-    fn validate_reference(&self, seat: usize) -> Result<(), SetupError> {
-        crate::deck::DeckRules::validate_reference(self.decks[seat].avatar, self.references[seat])
-            .map_err(|reason| SetupError::InvalidDeck { seat: seat as u8, reason })
+    fn seats(&self) -> impl Iterator<Item = (Player, &DeckSpec)> {
+        [Player::P0, Player::P1].into_iter().zip(&self.decks)
     }
 
-    /// Check the seat and both registrations without shuffling or consuming the configuration.
+    fn validate_reference(&self, seat: Player) -> Result<(), SetupError> {
+        let index = usize::from(seat);
+        crate::deck::DeckRules::validate_reference(self.decks[index].avatar, self.references[index])
+            .map_err(|reason| SetupError::InvalidDeck { seat, reason })
+    }
+
+    /// Check both registrations without shuffling or consuming the configuration.
     pub fn validate(&self) -> Result<(), SetupError> {
-        Player::try_from(self.first_player)
-            .map_err(|_| SetupError::InvalidSeat(self.first_player))?;
-        for (seat, deck) in self.decks.iter().enumerate() {
+        for (seat, deck) in self.seats() {
             deck.validate(self.format)
-                .map_err(|violations| SetupError::IllegalDeck {
-                    seat: seat as u8,
-                    violations,
-                })?;
+                .map_err(|violations| SetupError::IllegalDeck { seat, violations })?;
             self.validate_reference(seat)?;
         }
         Ok(())
@@ -138,15 +135,10 @@ impl GameConfig {
     }
 
     /// Allow partial piles and excess copies in trusted fixtures. Still checks
-    /// catalogue IDs, tokens, avatar type, pre-game marks and the starting seat.
+    /// catalogue IDs, tokens, avatar type and pre-game marks.
     pub fn deal_for_study(self) -> Result<GameState, SetupError> {
-        Player::try_from(self.first_player)
-            .map_err(|_| SetupError::InvalidSeat(self.first_player))?;
-        for (seat, deck) in self.decks.iter().enumerate() {
-            let invalid = |reason| SetupError::InvalidDeck {
-                seat: seat as u8,
-                reason,
-            };
+        for (seat, deck) in self.seats() {
+            let invalid = |reason| SetupError::InvalidDeck { seat, reason };
             deck.validate_setup().map_err(invalid)?;
             if deck.avatar.def().card_type != crate::cards::CardType::Avatar {
                 return Err(invalid("expected an avatar"));
@@ -158,7 +150,7 @@ impl GameConfig {
 
     fn spawn(self) -> GameState {
         let mut state = crate::engine::create_game_in_format(
-            self.decks, self.seed, self.first_player, self.format,
+            self.decks, self.seed, self.first_player.into(), self.format,
         );
         if self.references.iter().any(Option::is_some) {
             state.borrowed_abilities.set_aside = self.references;
@@ -364,7 +356,7 @@ pub enum PlayError {
 impl std::fmt::Display for PlayError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::NotDeciding(player) => write!(f, "player {} has no decision to make", u8::from(*player)),
+            Self::NotDeciding(player) => write!(f, "player {player} has no decision to make"),
             Self::NotOffered(action) => write!(f, "{action:?} is not among the visible choices"),
             Self::Refused(error) => error.fmt(f),
         }
@@ -447,7 +439,7 @@ impl Session {
 
     /// Eligible viewers in seat order. Two may decide during opening and none after game over.
     pub fn pending_players(&self) -> impl Iterator<Item = Player> + '_ {
-        self.state.pending_decisions().map(|d| Player::try_from(d.player()).unwrap())
+        self.state.pending_decisions().map(|d| d.player())
     }
 
     /// Read seat-visible facts. Use [Self::decision] for all response lists.
@@ -460,7 +452,7 @@ impl Session {
     /// Read public-only board facts for a spectator, with all private hands,
     /// peeks and choices redacted.
     pub fn observe_spectator(&self) -> Observation {
-        let mut view = observe_for_policy(&self.state, Player::try_from(0).unwrap(), &*crate::RULES);
+        let mut view = observe_for_policy(&self.state, Player::P0, &*crate::RULES);
         let public = crate::ecs::observation::public_hands(&self.state);
         for (seat, (faces, _)) in view.players.iter_mut().zip(public) {
             seat.revealed_hand = faces.to_vec();
@@ -486,8 +478,8 @@ impl Session {
 
     /// Issue a request for an eligible viewer, or return None for a waiting seat.
     pub fn decision(&self, viewer: Player) -> Option<Decision> {
-        let decision = self.state.pending_decisions().find(|d| d.player() == u8::from(viewer))?;
-        Some(self.project_decision(viewer, decision.seat().try_into().unwrap()))
+        let decision = self.state.pending_decisions().find(|d| d.player() == viewer)?;
+        Some(self.project_decision(viewer, decision.seat()))
     }
 
     /// The host authenticates the viewer. A successful reply expires all decisions
@@ -605,7 +597,7 @@ impl Session {
                     }
                     None => Box::new(self.state.clone()),
                 };
-                if let Err(err) = next.apply(viewer.into(), action) {
+                if let Err(err) = next.apply(viewer, action) {
                     self.scratch = Some(next);
                     return Err(SubmitError::Rejected(err));
                 }
@@ -715,21 +707,21 @@ fn controlled_and_terminal_decisions_follow_the_chooser() {
         references: [None; 2],
         decks: [deck.clone(), deck],
         seed: 17,
-        first_player: 0,
+        first_player: Player::P0,
         format: GameFormat::Constructed,
     })
     .unwrap();
     for p in 0..2 {
-        game.state.apply(p, Action::KeepHand).unwrap();
+        game.state.apply(Player::try_from(p).unwrap(), Action::KeepHand).unwrap();
     }
-    let first = game.state.actions(0)[0];
-    game.state.apply(0, first).unwrap();
+    let first = game.state.actions(Player::P0)[0];
+    game.state.apply(Player::P0, first).unwrap();
     game.state.turn_controlled = true;
     let actor = Player::try_from(0).unwrap();
     let controller = Player::try_from(1).unwrap();
     let local = game.state.pending_decisions().next().unwrap();
-    assert_eq!((local.player(), local.seat()), (1, 0));
-    assert_eq!(local.actions(), game.state.actions(1));
+    assert_eq!((local.player(), local.seat()), (Player::P1, Player::P0));
+    assert_eq!(local.actions(), game.state.actions(Player::P1));
     assert!(game.decision(actor).is_none());
     let decision = game.decision(controller).unwrap();
     assert_eq!(decision.seat(), actor);

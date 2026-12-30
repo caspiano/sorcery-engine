@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::Placement;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
@@ -191,10 +192,10 @@ fn forgotten_tomb_accepts_its_offers_after_bone_rabble() {
         state.players[0].hand = vec![card("Forgotten Tomb")];
         state.players[0].cemetery = vec![card("Bone Rabble"); copies].into();
         state.players[0].spellbook = vec![card("Zap!"), card("Polar Bears")].into();
-        state.apply(0, Action::AvatarPlaySite { hand_idx: 0, sq: 1 }).unwrap();
+        state.apply(Player::P0, Action::AvatarPlaySite { hand_idx: 0, sq: 1 }).unwrap();
         let summon = Action::ChoosePlacement { placement: Some(Placement::Cemetery { index: 0, region: Region::Surface }) };
-        state.apply(0, summon).unwrap();
-        let choices = state.actions(0);
+        state.apply(Player::P0, summon).unwrap();
+        let choices = state.actions(Player::P0);
         assert_eq!(choices, [
             Action::ChooseFoundCard {
                 card: Some(sorcery_engine::engine::SearchPick::SpellbookOccurrence {
@@ -203,22 +204,22 @@ fn forgotten_tomb_accepts_its_offers_after_bone_rabble() {
             },
             Action::ChooseFoundCard { card: None },
         ]);
-        assert!(state.apply(0, summon).is_err());
-        assert_eq!(state.actions(0), choices);
+        assert!(state.apply(Player::P0, summon).is_err());
+        assert_eq!(state.actions(Player::P0), choices);
         for choice in choices {
             let mut branch = state.clone();
-            branch.apply(0, choice).unwrap();
+            branch.apply(Player::P0, choice).unwrap();
             if choice == (Action::ChooseFoundCard { card: None }) {
                 let bottom = |name| Action::ChooseCard { card: Some(card(name)) };
-                let orders = branch.actions(0);
+                let orders = branch.actions(Player::P0);
                 assert_eq!(orders.len(), 2);
                 assert!(orders.contains(&bottom("Zap!")) && orders.contains(&bottom("Polar Bears")));
-                branch.apply(0, bottom("Zap!")).unwrap();
+                branch.apply(Player::P0, bottom("Zap!")).unwrap();
                 assert_eq!(branch.players[0].spellbook.as_slice(), [card("Polar Bears"), card("Zap!")]);
             }
             if copies == 2 {
-                assert!(branch.actions(0).contains(&summon));
-                branch.apply(0, summon).unwrap();
+                assert!(branch.actions(Player::P0).contains(&summon));
+                branch.apply(Player::P0, summon).unwrap();
             }
             assert!(!branch.has_pending_response());
             assert_eq!(branch.units.iter().filter(|u| u.card == card("Bone Rabble")).count(), copies);
@@ -234,13 +235,13 @@ fn earth_site_reoffers_each_copy_from_the_controlled_cemetery() {
     s.players[0].hand.push(card("Valley"));
     s.players[0].cemetery.push(card("Foot Soldier"));
     s.players[1].cemetery.extend([rabble; 2]);
-    s.apply(0, Action::AvatarPlaySite { hand_idx: 0, sq: 1 }).unwrap();
+    s.apply(Player::P0, Action::AvatarPlaySite { hand_idx: 0, sq: 1 }).unwrap();
     let take = Action::ChoosePlacement {
         placement: Some(Placement::Cemetery { index: 0, region: Region::Surface }),
     };
     for remaining in [1, 0] {
-        assert!(s.actions(0).contains(&take));
-        s.apply(0, take).unwrap();
+        assert!(s.actions(Player::P0).contains(&take));
+        s.apply(Player::P0, take).unwrap();
         assert_eq!(s.players[1].cemetery.len(), remaining);
     }
     assert_eq!(s.players[0].cemetery.as_slice(), [card("Foot Soldier")]);
@@ -256,9 +257,9 @@ fn boneyard_consumes_the_same_swapped_cards_each_player_chose() {
     for (seat, c) in s.players.iter_mut().zip(cards) {
         seat.cemetery.push(c);
     }
-    s.apply(0, Action::AvatarPlaySite { hand_idx: 0, sq: 1 }).unwrap();
+    s.apply(Player::P0, Action::AvatarPlaySite { hand_idx: 0, sq: 1 }).unwrap();
     for player in [1, 0] {
-        s.apply(player, Action::ChoosePlacement {
+        s.apply(Player::try_from(player).unwrap(), Action::ChoosePlacement {
             placement: Some(Placement::Cemetery { index: 0, region: Region::Surface }),
         }).unwrap();
     }

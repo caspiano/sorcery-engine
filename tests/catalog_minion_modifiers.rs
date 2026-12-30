@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::Activation;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
@@ -487,11 +488,11 @@ fn white_knight_costs_2_less_when_behind_in_life() {
             unit_mut(&mut state, other).life = 19;
             state.players[0].hand = vec![card(name)];
             set_mana(&mut state, 0, cost - 1);
-            assert!(!state.actions(0).contains(&cast), "{name} at {life} offered too cheaply");
+            assert!(!state.actions(Player::P0).contains(&cast), "{name} at {life} offered too cheaply");
             assert!(apply(&mut state, 0, cast).is_err());
             assert_eq!(state.available_mana(0), cost - 1);
             state.gain_mana(0, 1);
-            assert!(state.actions(0).contains(&cast));
+            assert!(state.actions(Player::P0).contains(&cast));
             apply(&mut state, 0, cast).unwrap();
             assert_eq!(state.available_mana(0), 0, "{name} at {life}");
         }

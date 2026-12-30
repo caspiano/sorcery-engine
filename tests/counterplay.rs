@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::Placement;
 use sorcery_engine::engine::SiteSelection;
 use sorcery_engine::engine::Activation;
@@ -4100,7 +4101,7 @@ fn the_random_chooser_sees_the_casters_eligible_cemetery_indices() {
     let options = view.random.unwrap().options;
     assert_eq!(
         options.iter().map(|o| o.selection).collect::<Vec<_>>(),
-        [0, 2].map(|index| RandomSelection::Cemetery { owner: 0, index, card: chosen })
+        [0, 2].map(|index| RandomSelection::Cemetery { owner: Player::P0, index, card: chosen })
     );
     let mut trace = Vec::new();
     apply_action_with::<false, _>(&mut state, 1, options[1].action, &registry, &mut trace).unwrap();
@@ -4590,9 +4591,9 @@ fn border_militia_allows_the_caster_to_choose_which_summons_mock_court_is_paid_f
         assert!(!state.players[0].cemetery.contains(&militia));
         let site_choice = |sites| Action::ChooseSites { sites: SiteSelection::Subset(sites) };
         let squares = [12, 8, 6, 2];
-        assert_eq!(state.pending_choice_source(0, site_choice(1 << 12)), Some(militia));
-        assert_eq!(state.pending_choice_source(0, site_choice(0)), None);
-        assert_eq!(state.pending_choice_source(1, site_choice(1 << 12)), None);
+        assert_eq!(state.pending_choice_source(Player::P0, site_choice(1 << 12)), Some(militia));
+        assert_eq!(state.pending_choice_source(Player::P0, site_choice(0)), None);
+        assert_eq!(state.pending_choice_source(Player::P1, site_choice(1 << 12)), None);
         assert_eq!(expand_actions_without_hooks(&state, 0), squares.map(|sq| site_choice(1 << sq)));
         assert!(expand_actions_without_hooks(&state, 1).is_empty());
         let token = card_by_name("Foot Soldier").unwrap();

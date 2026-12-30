@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::abilities_layer::{GrantDuration, grant_abilities};
 use sorcery_engine::engine::{CemeteryCard, SearchPick};
@@ -696,7 +697,7 @@ fn infiltrated_minions_relinquish_control_after_their_special_abilities_resolve(
         if !offers(&s, 0).contains(&cast) {
             continue;
         }
-        s.apply(0, cast).unwrap();
+        s.apply(Player::P0, cast).unwrap();
         let Some(slot) = s.unit_index(id) else {
             continue;
         };
@@ -725,7 +726,7 @@ fn infiltrated_minions_relinquish_control_after_their_special_abilities_resolve(
                 }
             );
             let mut branch = s.clone();
-            if let Err(err) = branch.apply(0, activation) {
+            if let Err(err) = branch.apply(Player::P0, activation) {
                 panic!(
                     "{} {activation:?} was offered and then refused: {err}",
                     def.name
@@ -738,7 +739,7 @@ fn infiltrated_minions_relinquish_control_after_their_special_abilities_resolve(
                 let p = branch.action_player();
                 let actions = offers(&branch, p);
                 let next = actions.first().copied().expect(def.name);
-                branch.apply(p, next).unwrap_or_else(|err| {
+                branch.apply(Player::try_from(p).unwrap(), next).unwrap_or_else(|err| {
                     panic!("{} {activation:?}, then {next:?} failed: {err}", def.name)
                 });
             }

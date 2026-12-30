@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::SlotOrder;
 use sorcery_engine::engine::SiteSelection;
 use sorcery_engine::actions::expand_actions_with;
@@ -117,8 +118,8 @@ fn earthquake_rotates_sites_simultaneously_then_buries_only_legal_occupants() {
     let choice = move_square([1, 2, 0, 3]);
     let choices = expand_actions_with(&state, 0, &registry);
     assert!(choices.contains(&choice));
-    assert_eq!(state.pending_choice_source(0, choice), Some(card("Earthquake")));
-    assert_eq!(state.pending_choice_source(1, choice), None);
+    assert_eq!(state.pending_choice_source(Player::P0, choice), Some(card("Earthquake")));
+    assert_eq!(state.pending_choice_source(Player::P1, choice), None);
     assert_eq!(
         observe_for_policy(&state, 0u8.try_into().unwrap(), &registry).visible_choices,
         choices

@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 
 // Codex, Span of Land and Body of Water. Every possible pattern in an
@@ -62,7 +63,7 @@ fn linked_row(water: bool) -> (GameState, u16) {
         None,
     );
     play(&mut state, Action::ChooseSquare { sq: Some(2) });
-    assert!(state.actions(0).contains(&step(mover, 4)));
+    assert!(state.actions(Player::P0).contains(&step(mover, 4)));
     (state, mover)
 }
 
@@ -81,7 +82,7 @@ fn check_links(water: bool) {
         }
         for start in 0..5u8 {
             unit_mut(&mut branch, mover).sq = start;
-            let offers = branch.actions(0);
+            let offers = branch.actions(Player::P0);
             for end in 0..5u8 {
                 if start.abs_diff(end) <= 1 {
                     continue;
@@ -92,7 +93,7 @@ fn check_links(water: bool) {
                 let case = format!("removed {absent:05b}, {start} to {end}, chosen 2");
                 assert_eq!(offers.contains(&action), connected, "offer, {case}");
                 assert_eq!(
-                    branch.clone().apply(0, action).is_ok(),
+                    branch.clone().apply(Player::P0, action).is_ok(),
                     connected,
                     "apply, {case}"
                 );
@@ -148,7 +149,7 @@ fn without_sites_an_avatar_on_an_enemy_site_can_play_to_any_closest_square() {
             state.players[usize::from(player)].hand.push(card("Valley"));
             state.sites.fill(None);
             site(&mut state, "Spire", 1 - player, source);
-            let offers = state.actions(player);
+            let offers = state.actions(Player::try_from(player).unwrap());
             for sq in 0..20u8 {
                 let distance = (source / 5).abs_diff(sq / 5) + (source % 5).abs_diff(sq % 5);
                 let play = Action::AvatarPlaySite { hand_idx: 0, sq };
@@ -157,7 +158,7 @@ fn without_sites_an_avatar_on_an_enemy_site_can_play_to_any_closest_square() {
                     distance == 1,
                     "seat {player}, {source} to {sq}"
                 );
-                assert_eq!(state.clone().apply(player, play).is_ok(), distance == 1);
+                assert_eq!(state.clone().apply(Player::try_from(player).unwrap(), play).is_ok(), distance == 1);
             }
         }
     }
@@ -335,14 +336,14 @@ fn leap_attack_offers_only_one_step_even_to_a_free_mover() {
         let dragon = veteran(&mut state, "East-West Dragon", 0, origin);
         cast(&mut state, "Leap Attack", None, None);
         play(&mut state, Action::ChooseUnit { unit_id: dragon });
-        let offered = state.actions(0);
+        let offered = state.actions(Player::P0);
         for sq in 0..20u8 {
             let offset = (sq % 5)
                 .abs_diff(origin % 5)
                 .max((sq / 5).abs_diff(origin / 5));
             let action = Action::ChooseDestination { dest: surface(sq) };
             assert_eq!(offered.contains(&action), offset == 1, "{origin} to {sq}");
-            assert_eq!(state.clone().apply(0, action).is_ok(), offset == 1);
+            assert_eq!(state.clone().apply(Player::P0, action).is_ok(), offset == 1);
         }
     }
 }
@@ -474,7 +475,7 @@ fn the_shark_chooses_either_shortest_route_or_stays_put_if_iceberg_blocks_both()
             assert_eq!(unit(&state, prey).damage, 0);
         } else {
             assert_eq!(state.action_player(), 1);
-            assert_eq!(state.actions(1).len(), 2);
+            assert_eq!(state.actions(Player::P1).len(), 2);
             for via in [
                 surface(6),
                 Loc {
@@ -524,7 +525,7 @@ fn the_kelpie_can_be_summoned_onto_or_under_water_and_spends_one_step_changing_d
                 },
             };
             let change = Action::MoveUnit { unit_id: id, dest };
-            assert!(!state.actions(0).contains(&change), "summoning sickness");
+            assert!(!state.actions(Player::P0).contains(&change), "summoning sickness");
             unit_mut(&mut state, id).entered_turn = 1;
             play(&mut state, change);
             assert_eq!(unit(&state, id).region, dest.region);
@@ -564,12 +565,12 @@ fn sewer_rats_can_cross_a_subsurface_boundary_but_never_enter_a_missing_layer() 
                     dest: Loc { sq: 7, region },
                 };
                 assert_eq!(
-                    state.actions(0).contains(&action),
+                    state.actions(Player::P0).contains(&action),
                     Some(region) == layer,
                     "{from} to {to} {region:?}"
                 );
                 assert_eq!(
-                    state.clone().apply(0, action).is_ok(),
+                    state.clone().apply(Player::P0, action).is_ok(),
                     Some(region) == layer
                 );
             }
@@ -705,14 +706,14 @@ fn the_avatar_cannot_follow_an_ally_into_the_void_or_subsurface() {
         );
         assert!(
             state
-                .actions(0)
+                .actions(Player::P0)
                 .contains(&Action::ChooseUnit { unit_id: id })
         );
         let avatar = Action::ChooseUnit {
             unit_id: state.players[0].avatar_unit_id,
         };
-        let offered = state.actions(0).contains(&avatar);
-        let accepted = state.apply(0, avatar).is_ok();
+        let offered = state.actions(Player::P0).contains(&avatar);
+        let accepted = state.apply(Player::P0, avatar).is_ok();
         if offered || accepted {
             if accepted {
                 play(&mut state, Action::ChooseUnit { unit_id: id });
@@ -801,7 +802,7 @@ fn moves_freely_lets_the_dragon_defend_across_its_row() {
         let join = Action::Defend {
             units: 1 << state.unit_index(unit_id).unwrap(),
         };
-        let offers = state.actions(1);
+        let offers = state.actions(Player::P1);
         assert_eq!(
             offers.contains(&defend) || offers.contains(&join),
             !silenced,
@@ -826,7 +827,7 @@ fn here_on_a_trap_and_there_on_a_site_spell_reach_the_same_minions() {
             candidates.push((id, sq == 6));
         }
     }
-    let offers = state.actions(0);
+    let offers = state.actions(Player::P0);
     cast(&mut state, "Upwelling", Some(6), None);
     for (unit_id, inside) in candidates {
         let here = offers.contains(&Action::SpringTrap {

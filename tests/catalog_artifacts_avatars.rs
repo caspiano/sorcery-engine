@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Thresholds, card_by_name};
 use sorcery_engine::effects::summon_token_at;
@@ -682,12 +683,12 @@ fn helper_weapons_keep_ordered_pairs_and_validate_both_participants() {
                 expected.push(pair(ram, helper, target));
             }
         }
-        let offered: Vec<_> = s.actions(player).into_iter().filter(|a| {
+        let offered: Vec<_> = s.actions(Player::try_from(player).unwrap()).into_iter().filter(|a| {
             matches!(a, Action::ActivateAbility { source_id, .. } if [ram, ballista].contains(source_id))
         }).collect();
         assert_eq!(offered, expected);
         for action in offered {
-            s.clone().apply(player, action).unwrap();
+            s.clone().apply(Player::try_from(player).unwrap(), action).unwrap();
         }
         let before = format!("{s:?}");
         for illegal in [
@@ -700,7 +701,7 @@ fn helper_weapons_keep_ordered_pairs_and_validate_both_participants() {
             pair(ballista, tired, rival),
             Action::activate(ballista, Activation::StorePower { unit_id: last }),
         ] {
-            assert!(s.apply(player, illegal).is_err());
+            assert!(s.apply(Player::try_from(player).unwrap(), illegal).is_err());
             assert_eq!(format!("{s:?}"), before);
         }
     }
@@ -967,9 +968,9 @@ fn adjacent_structures_at_one_location_remain_distinct_targets() {
     let two = put_artifact(&mut s, "Pile of Skulls", 1, 7, None);
     let far = put_artifact(&mut s, "Arcade of Bones", 1, 8, None);
     let use_on = |target_id| Action::activate(ram, Activation::WithUnit { unit_id: user, target_id });
-    let offers = s.actions(0);
+    let offers = s.actions(Player::P0);
     assert!(!offers.contains(&use_on(far)));
-    assert!(s.apply(0, use_on(far)).is_err());
+    assert!(s.apply(Player::P0, use_on(far)).is_err());
     assert!(!unit(&s, user).tapped);
     for (victim, kept) in [(one, two), (two, one)] {
         let mut branch = s.clone();
@@ -990,7 +991,7 @@ fn assisted_shots_pay_with_the_chosen_ally_only() {
     let two = put(&mut s, "Foot Soldier", 0, 6, Region::Surface);
     let target_id = put(&mut s, "Amazon Warriors", 1, 8, Region::Surface);
     let shot = |unit_id| Action::activate(ballista, Activation::WithUnit { unit_id, target_id });
-    assert!(s.apply(0, shot(bearer)).is_err());
+    assert!(s.apply(Player::P0, shot(bearer)).is_err());
     for (chosen, other) in [(one, two), (two, one)] {
         let mut branch = s.clone();
         act(&mut branch, 0, shot(chosen));
@@ -1024,6 +1025,6 @@ fn hostile_targeted_equipment_breaks_ward_before_prevention_and_still_pays() {
         assert_eq!(unit(&state, target).damage, 0);
         assert_eq!(unit(&state, bearer).tapped, assisted);
         assert_eq!(unit(&state, helper).tapped, assisted);
-        assert!(!state.actions(0).contains(&hit));
+        assert!(!state.actions(Player::P0).contains(&hit));
     }
 }

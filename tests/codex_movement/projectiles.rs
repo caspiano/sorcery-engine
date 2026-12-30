@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 use proptest::prelude::*;
 use sorcery_engine::effects::HookKind;
@@ -197,7 +198,7 @@ fn the_drag_follows_the_shot_even_when_the_other_way_around_is_shorter() {
             let victim = put(&mut s, "Ten-tonne Slug", 1, surface(to));
             if pulls_target {
                 let hook = s
-                    .actions(0)
+                    .actions(Player::P0)
                     .into_iter()
                     .find(|action| {
                         matches!(action,

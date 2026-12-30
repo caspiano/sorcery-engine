@@ -20,7 +20,7 @@ pub struct Observation {
     pub controlled: Option<Box<Observation>>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     /// Resource owner while control is transferred. Opening decisions use the decision seat.
-    pub acting_seat: Option<PlayerId>,
+    pub acting_seat: Option<Player>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "is_zero"))]
     /// Bit mask of seats whose next turn is controlled by their opponent.
     pub pending_control: u8,
@@ -31,12 +31,12 @@ pub struct Observation {
     /// Current phase. An outstanding response can suspend a turn.
     pub phase: Phase,
     /// Owner of the current turn. Query the session for eligible viewers.
-    pub active_player: PlayerId,
+    pub active_player: Player,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     /// Public casting restrictions paired with affected seats.
-    pub prohibited_spells: Vec<(PlayerId, CardId)>,
+    pub prohibited_spells: Vec<(Player, CardId)>,
     /// Winning seat when declared. Check the phase to distinguish a draw from ongoing play.
-    pub winner: Option<PlayerId>,
+    pub winner: Option<Player>,
     /// Seat summaries indexed by player number.
     pub players: [Seat; 2],
     /// Site information indexed by square with hidden trap identities redacted.
@@ -73,7 +73,7 @@ pub struct Observation {
     /// Declared spells awaiting cast reactions on the shared Storyline.
     /// Pairs are (controller, spell), ordered from outermost to innermost.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    pub pending_casts: Vec<(PlayerId, CardId)>,
+    pub pending_casts: Vec<(Player, CardId)>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     /// Projected Pith casts. Preserve order for [crate::session::Choice::Stolen].
     pub stolen_choices: Vec<StolenCastChoice>,
@@ -113,7 +113,7 @@ pub struct LookedDeck {
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct RandomDecision {
     pub source: CardId,
-    pub controller: PlayerId,
+    pub controller: Player,
     pub options: Vec<RandomOption>,
 }
 
@@ -158,7 +158,7 @@ pub enum RandomSelection {
         mutation: Mutation,
     },
     Cemetery {
-        owner: PlayerId,
+        owner: Player,
         index: usize,
         card: CardId,
     },
@@ -195,7 +195,7 @@ pub struct ProjectileChoice {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct DamageRedirectChoice {
-    pub chooser: PlayerId,
+    pub chooser: Player,
     pub recipient: u16,
     pub amount: i16,
 }
@@ -243,8 +243,8 @@ pub struct Site {
     pub face_down: bool,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub known_trap: Option<CardId>,
-    pub owner: PlayerId,
-    pub controller: PlayerId,
+    pub owner: Player,
+    pub controller: Player,
     pub is_rubble: bool,
     pub has_flood_marker: bool,
     pub tapped: bool,
@@ -261,8 +261,8 @@ pub struct Site {
 pub struct Unit {
     pub id: u16,
     pub card: CardId,
-    pub owner: PlayerId,
-    pub controller: PlayerId,
+    pub owner: Player,
+    pub controller: Player,
     pub location: Loc,
     /// The footprint of a unit whose actions use an anchor.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
@@ -300,8 +300,8 @@ pub struct Unit {
 pub struct Artifact {
     pub id: u16,
     pub card: CardId,
-    pub owner: PlayerId,
-    pub controller: PlayerId,
+    pub owner: Player,
+    pub controller: Player,
     pub location: Loc,
     pub carried_by: Option<u16>,
     pub tapped: bool,
@@ -326,8 +326,8 @@ pub struct Aura {
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub copied_token: bool,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    pub owner: Option<PlayerId>,
-    pub controller: PlayerId,
+    pub owner: Option<Player>,
+    pub controller: Player,
     pub squares: u32,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub turn_counters: Option<u8>,
@@ -359,7 +359,7 @@ fn no_squares(mask: &u32) -> bool { *mask == 0 }
 /// A caller interpreting actions outside these decision families still
 /// needs the private game resolver.
 pub fn observe(state: &GameState, viewer: Player, registry: &impl ScriptRegistry) -> Observation {
-    let offers = state.policy_actions_with(viewer.into(), registry);
+    let offers = state.policy_actions_with(viewer, registry);
     from_offers(state, viewer, &offers)
 }
 
@@ -370,7 +370,7 @@ pub fn observe_for_policy(
     viewer: Player,
     registry: &impl ScriptRegistry,
 ) -> Observation {
-    let offers = state.policy_actions_with(viewer.into(), registry);
+    let offers = state.policy_actions_with(viewer, registry);
     policy_from_offers(state, viewer, registry, offers, None)
 }
 
@@ -852,7 +852,7 @@ fn project_random_decision(
                 }
                 Continuation::Raise(_) => {
                     let &(source, card) = candidates.get(usize::from(outcome))?;
-                    RandomSelection::Cemetery { owner: source.owner, index: source.index, card }
+                    RandomSelection::Cemetery { owner: Player::seated(source.owner), index: source.index, card }
                 }
             },
         };
@@ -860,7 +860,7 @@ fn project_random_decision(
     }).collect::<Option<_>>()?;
     (!options.is_empty()).then(|| RandomDecision {
         source: pending.source(),
-        controller: continuation.ctx().controller,
+        controller: Player::seated(continuation.ctx().controller),
         options,
     })
 }
@@ -875,7 +875,7 @@ pub fn resolve_stolen_cast(
 ) -> Option<Action> {
     let player = PlayerId::from(viewer);
     let seat = if state.turn_controlled { state.action_seat() } else { player };
-    state.policy_actions_with(player, registry)
+    state.policy_offers(player, registry)
         .into_iter()
         .find(|&action| project_stolen_cast(state, seat, action, registry) == Some(choice))
 }
@@ -1079,8 +1079,8 @@ fn project(state: &GameState, viewer: Player, visible_choices: Vec<Action>) -> O
             known_trap: site.face_down.filter(|_| {
                 site.trap_revealed || site.owner == player || site.controller == player
             }),
-            owner: site.owner,
-            controller: site.controller,
+            owner: Player::seated(site.owner),
+            controller: Player::seated(site.controller),
             is_rubble: site.is_rubble,
             has_flood_marker: site.latest_flood().is_some(),
             tapped: site.tapped,
@@ -1096,8 +1096,8 @@ fn project(state: &GameState, viewer: Player, visible_choices: Vec<Action>) -> O
         .map(|unit| Unit {
             id: unit.id,
             card: unit.card,
-            owner: unit.owner,
-            controller: unit.controller,
+            owner: Player::seated(unit.owner),
+            controller: Player::seated(unit.controller),
             location: Loc {
                 sq: unit.sq,
                 region: unit.region,
@@ -1128,8 +1128,8 @@ fn project(state: &GameState, viewer: Player, visible_choices: Vec<Action>) -> O
         .map(|artifact| Artifact {
             id: artifact.id,
             card: artifact.card,
-            owner: artifact.owner,
-            controller: state.artifact_controller(artifact).unwrap_or(artifact.controller),
+            owner: Player::seated(artifact.owner),
+            controller: Player::seated(state.artifact_controller(artifact).unwrap_or(artifact.controller)),
             location: Loc {
                 sq: artifact.sq,
                 region: artifact.region,
@@ -1154,8 +1154,8 @@ fn project(state: &GameState, viewer: Player, visible_choices: Vec<Action>) -> O
                 id: aura.id,
                 card: aura.card,
                 copied_token: state.copied_tokens.contains(&aura.id),
-                owner: (aura.owner != controller).then_some(aura.owner),
-                controller,
+                owner: (aura.owner != controller).then(|| Player::seated(aura.owner)),
+                controller: Player::seated(controller),
                 squares: aura.sq_mask,
                 turn_counters: state.aura_turn_counters.iter().find_map(|&(id, count)| {
                     (id == aura.id).then_some(count)
@@ -1185,14 +1185,15 @@ fn project(state: &GameState, viewer: Player, visible_choices: Vec<Action>) -> O
     Observation {
         viewer,
         controlled: None,
-        acting_seat: state.turn_controlled.then(|| state.action_seat()),
+        acting_seat: state.turn_controlled.then(|| Player::seated(state.action_seat())),
         pending_control: state.pending_control,
         format: state.format,
         turn: state.turn,
         phase: state.phase,
-        active_player: state.active_player,
-        prohibited_spells: state.prohibited_spells.clone(),
-        winner: state.winner,
+        active_player: Player::seated(state.active_player),
+        prohibited_spells: state.prohibited_spells.iter()
+            .map(|&(player, card)| (Player::seated(player), card)).collect(),
+        winner: state.winner.map(Player::seated),
         players,
         sites,
         units,
@@ -1207,12 +1208,13 @@ fn project(state: &GameState, viewer: Player, visible_choices: Vec<Action>) -> O
         magic_copies: state.magic_copies(player),
         pending_random_spell: state.pending_random_spell(),
         revealed_spells: crate::revelation::public_cards(state),
-        pending_casts: crate::casting::reactions::pending_casts(state).collect(),
+        pending_casts: crate::casting::reactions::pending_casts(state)
+            .map(|(player, card)| (Player::seated(player), card)).collect(),
         stolen_choices: Vec::new(),
         projectile: None,
         damage_redirect: state.damage_redirect.as_ref().map(|redirect| {
             let (recipient, amount) = redirect.incoming();
-            DamageRedirectChoice { chooser: redirect.player(), recipient, amount }
+            DamageRedirectChoice { chooser: Player::seated(redirect.player()), recipient, amount }
         }),
         random: None,
         known_atlas: seat.known_deck_ends(DeckChoice::Atlas),
@@ -1538,7 +1540,7 @@ mod tests {
 
         for (index, state) in [0, 257].into_iter().zip([&first, &second]) {
             assert!(
-                state.actions_with(0, &NoopRegistry)
+                state.actions_with(Player::P0, &NoopRegistry)
                     .iter()
                     .any(|action| {
                         matches!(action, Action::CastSpell { source: CastSource::Stolen(hand_idx), caster_id, .. }

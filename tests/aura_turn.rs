@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::Placement;
 use sorcery_engine::engine::PreventionKind;
 use sorcery_engine::actions::expand_actions_with;
@@ -224,7 +225,7 @@ fn thunderstorm_waits_for_random_prevention_and_death_before_its_step() {
     assert!(expand_actions_with(&state, 1, &registry).is_empty());
     assert_eq!(state.seed, seed);
     let decline = Action::ChooseStep { dest: None };
-    assert_eq!(state.pending_choice_source(0, decline), None, "random selection still pending");
+    assert_eq!(state.pending_choice_source(Player::P0, decline), None, "random selection still pending");
     let mut surviving = state.clone();
     let slot = surviving.unit_index(pigs).unwrap();
     surviving.units[slot].power_mod = 8;
@@ -233,10 +234,10 @@ fn thunderstorm_waits_for_random_prevention_and_death_before_its_step() {
     assert!(expand_actions_with(&surviving, 0, &registry)
         .contains(&Action::ChooseStep { dest: None }));
 
-    assert_eq!(surviving.pending_choice_source(0, decline), Some(card("Thunderstorm")));
-    assert_eq!(surviving.pending_choice_source(1, decline), None);
+    assert_eq!(surviving.pending_choice_source(Player::P0, decline), Some(card("Thunderstorm")));
+    assert_eq!(surviving.pending_choice_source(Player::P1, decline), None);
     act(&mut surviving, &registry, decline);
-    assert_eq!(surviving.pending_choice_source(0, decline), None, "already answered");
+    assert_eq!(surviving.pending_choice_source(Player::P0, decline), None, "already answered");
 
     let mut death = state.clone();
     let trace = act(&mut death, &registry, choose(pigs));

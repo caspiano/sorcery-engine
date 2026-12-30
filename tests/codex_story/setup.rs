@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::cards::{CardType, Elements, Keywords, Rarity};
 use sorcery_engine::deck::{DeckRules, DeckViolation, DeckZone};
@@ -194,10 +195,10 @@ fn bottom_orders(name: &str) {
         }
         assert!(depth < 4);
         assert_eq!(state.action_player(), 0);
-        assert!(state.actions(1).is_empty());
-        for action in state.actions(0) {
+        assert!(state.actions(Player::P1).is_empty());
+        for action in state.actions(Player::P0) {
             let mut next = state.clone();
-            next.apply(0, action).unwrap();
+            next.apply(Player::P0, action).unwrap();
             collect(&next, depth + 1, orders);
         }
     }

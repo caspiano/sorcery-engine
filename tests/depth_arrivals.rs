@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::PreventionKind;
 use sorcery_engine::engine::DamageOrigin;
 use sorcery_engine::actions::expand_actions_with;
@@ -315,7 +316,7 @@ fn adtonitum_stops_underwater_and_keeps_drown_pending_through_the_random_choice(
     assert_eq!(expand_actions_with(&state, 1, &registry), choices);
 
     for origin in [DamageOrigin::Projectile, DamageOrigin::Unit(adtonitum + 1)] {
-        assert!(state.apply(1, Action::ChooseDamage { origin, deal: true }).is_err());
+        assert!(state.apply(Player::P1, Action::ChooseDamage { origin, deal: true }).is_err());
         assert_eq!(expand_actions_with(&state, 1, &registry), choices);
     }
     let mut declined = state.clone();

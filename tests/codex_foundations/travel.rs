@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::effects::{burrow_minion, conjure_artifact_for};
 use sorcery_engine::engine::check_state_based;
@@ -123,7 +124,7 @@ fn an_as_if_adjacent_step_can_be_declared_forward_or_sideways() {
             .iter()
             .any(|p| p.destination() == Some(surface(13)))
     );
-    state.apply(0, route(dragon, &[18, 13])).unwrap();
+    state.apply(Player::P0, route(dragon, &[18, 13])).unwrap();
     assert_eq!(unit(&state, dragon).sq, 13);
 }
 
@@ -252,7 +253,7 @@ fn an_airborne_undead_can_mix_free_row_steps_with_all_eight_paid_steps() {
     }
     state
         .apply(
-            0,
+            Player::P0,
             Action::MoveByPath {
                 unit_id: id,
                 path,
@@ -494,7 +495,7 @@ fn the_maze_confines_each_moving_portion_of_a_giant() {
                 );
                 let mut branch = state.clone();
                 assert_eq!(
-                    branch.apply(seat, step).is_ok(),
+                    branch.apply(Player::try_from(seat).unwrap(), step).is_ok(),
                     valid,
                     "{anchor} to {dest}, maze {maze}"
                 );
@@ -517,7 +518,7 @@ fn a_giant_cannot_leave_the_maze_by_declaring_an_attack_with_the_step() {
             attack: Some(AttackTarget::Site),
         };
         assert_eq!(
-            state.apply(0, action).is_ok(),
+            state.apply(Player::P0, action).is_ok(),
             allowed,
             "step to {dest}, maze {maze}"
         );

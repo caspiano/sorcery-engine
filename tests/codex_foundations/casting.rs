@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::engine::SearchPick;
 
@@ -43,7 +44,7 @@ fn minion_placements_match_the_controlled_surface_and_permitted_depths() {
                     assert_eq!(actions.contains(&cast), legal, "{name} at {sq} {region:?}");
                     let mut branch = state.clone();
                     assert_eq!(
-                        branch.apply(seat, cast).is_ok(),
+                        branch.apply(Player::try_from(seat).unwrap(), cast).is_ok(),
                         legal,
                         "{name} at {sq} {region:?}"
                     );
@@ -86,7 +87,7 @@ fn ordinary_auras_cover_each_complete_two_by_two_area_including_voids() {
             let fits = anchor_sq % 5 != 4 && anchor_sq / 5 != 3;
             assert_eq!(actions.contains(&cast), fits, "{anchor_sq}");
             let mut branch = state.clone();
-            assert_eq!(branch.apply(seat, cast).is_ok(), fits);
+            assert_eq!(branch.apply(Player::try_from(seat).unwrap(), cast).is_ok(), fits);
             if fits {
                 let mask = [0, 1, 5, 6]
                     .iter()
@@ -596,7 +597,7 @@ fn a_spell_at_any_hand_offset_can_be_cast_without_substituting_another_card() {
             state.players[0].hand[slot] = card(spell);
             let playable = offers(&state, 0).into_iter().any(|action| {
                 let mut branch = state.clone();
-                branch.apply(0, action).is_ok()
+                branch.apply(Player::P0, action).is_ok()
                     && branch.players[0].hand.len() == 257
                     && branch.players[0].hand.iter().all(|&c| c == card("Valley"))
             });
@@ -672,7 +673,7 @@ fn moving_a_spell_in_hand_preserves_every_declaration_detail() {
                 }
                 _ => panic!("unexpected source for {}: {action:?}", spell.def().name),
             };
-            if let Err(error) = state.clone().apply(0, action) {
+            if let Err(error) = state.clone().apply(Player::P0, action) {
                 rejected
                     .entry((spell.def().name, slot))
                     .or_insert((action, error));

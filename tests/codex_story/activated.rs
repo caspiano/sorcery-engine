@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::effects::conjure_artifact_for;
 use sorcery_engine::engine::{Activation, DamagePrevention};
@@ -152,7 +153,7 @@ fn manuscript_damage_waits_until_the_revealed_draw_trigger_has_resolved() {
         if chains {
             assert_eq!(unit(&state, bearer).damage, 0);
             assert!(unit(&state, bearer).stealth);
-            let choices = state.actions(0);
+            let choices = state.actions(Player::P0);
             assert!(choices.contains(&Action::ChooseUnit { unit_id: tied }));
             assert!(!choices.contains(&Action::ChooseUnit { unit_id: bearer }));
             play(&mut state, Action::ChooseUnit { unit_id: ally });
@@ -193,8 +194,8 @@ fn sparkmage_targets_a_location_and_can_roll_a_stealthed_occupant() {
     let (mut state, zap) = charged_sparkmage();
     let mut gap = state.clone();
     gap.sites[7] = None;
-    assert!(!gap.actions(0).contains(&zap));
-    assert!(gap.apply(0, zap).is_err());
+    assert!(!gap.actions(Player::P0).contains(&zap));
+    assert!(gap.apply(Player::P0, zap).is_err());
     site(&mut state, "Valley", 1, 7);
     let hidden = veteran(&mut state, "Amazon Warriors", 1, 7);
     unit_mut(&mut state, hidden).stealth = true;

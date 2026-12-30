@@ -1,5 +1,6 @@
 //! Properties of Search through Zone from the publisher's Codex.
 //! Use the same action, observation and settlement paths as an ordinary game.
+use sorcery_engine::session::Player;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{Action, DeckSpec, create_game_with_first};
@@ -96,12 +97,12 @@ fn step(unit_id: u16, sq: u8) -> Action {
 #[track_caller]
 fn play(state: &mut GameState, action: Action) {
     let player = state.action_player();
-    let offers = state.actions(player);
+    let offers = state.actions(Player::try_from(player).unwrap());
     assert!(
         offers.contains(&action),
         "missing {action:?} for seat {player}"
     );
-    state.apply(player, action).unwrap();
+    state.apply(Player::try_from(player).unwrap(), action).unwrap();
 }
 
 fn cast(state: &mut GameState, name: &str, target_sq: Option<u8>, target_unit: Option<u16>) {

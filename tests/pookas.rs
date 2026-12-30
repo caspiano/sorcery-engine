@@ -1,5 +1,6 @@
 #![cfg(feature = "serde")]
 
+use sorcery_engine::session::Player;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::ecs::observation::{RandomSelection, observe, observe_for_policy};
@@ -142,7 +143,7 @@ fn pookas_tapes_lucky_charm_before_settling_the_death_wave() {
         assert_eq!(view.visible_choices, choices);
         let decision = view.random.unwrap();
         assert_eq!(decision.source, card("Pookas"));
-        assert_eq!(decision.controller, 0);
+        assert_eq!(decision.controller, Player::P0);
         assert_eq!(
             decision
                 .options

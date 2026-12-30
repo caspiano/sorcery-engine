@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::{
     actions::expand_actions_without_hooks,
     cards::{CardId, card_by_name},
@@ -177,7 +178,7 @@ fn a_protected_spell_is_unavailable_even_to_a_mage_with_either_cemetery_permissi
     let spell = blink(&swapped, 1);
     summon(&mut s);
     assert!(!s.has_pending_response());
-    assert!(s.apply(0, spell).is_err());
+    assert!(s.apply(Player::P0, spell).is_err());
     assert_eq!(s.players[1].cemetery.as_slice(), [card("Blink")]);
     apply_action_without_hooks(&mut swapped, 0, spell).unwrap();
     finish(&mut swapped);

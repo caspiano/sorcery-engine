@@ -1,4 +1,5 @@
 // Optional event rules from Death Blow, Setup and Tournament Rules.
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::effects::{deal_damage_simultaneously, deal_damage_to_unit_id};
 use sorcery_engine::session::{
@@ -15,7 +16,7 @@ fn setup(first_player: u8) -> GameConfig {
         references: [None; 2],
         decks: [pack.clone(), pack],
         seed: 771,
-        first_player,
+        first_player: Player::try_from(first_player).unwrap(),
         format: GameFormat::Limited,
     }
 }
@@ -60,16 +61,16 @@ fn only_the_second_player_can_inspect_one_pile_after_both_mulligans() {
                 let mut game = Session::new_with_rules(setup(first), look()).unwrap();
                 reply(&mut game, first, Action::KeepHand);
                 let choose = Action::ChooseDeck { deck };
-                assert!(!game.state().actions(second).contains(&choose));
+                assert!(!game.state().actions(Player::try_from(second).unwrap()).contains(&choose));
                 reply(&mut game, second, redraw);
                 assert_eq!(game.state().turn, 0);
                 assert_eq!(game.state().action_player(), second);
                 assert!(game.decision(opponent).is_none());
                 let mut state = game.state().clone();
-                assert!(state.apply(first, choose).is_err());
+                assert!(state.apply(Player::try_from(first).unwrap(), choose).is_err());
                 assert!(
                     state
-                        .apply(second, Action::ChooseBottom { bottom })
+                        .apply(Player::try_from(second).unwrap(), Action::ChooseBottom { bottom })
                         .is_err()
                 );
                 let own = &regular.state().players[usize::from(second)];
@@ -96,8 +97,8 @@ fn only_the_second_player_can_inspect_one_pile_after_both_mulligans() {
                             &mut spells
                         }
                     };
-                    assert!(!game.state().actions(second).contains(&choose));
-                    assert!(game.state().clone().apply(second, choose).is_err());
+                    assert!(!game.state().actions(Player::try_from(second).unwrap()).contains(&choose));
+                    assert!(game.state().clone().apply(Player::try_from(second).unwrap(), choose).is_err());
                     reply(&mut game, second, Action::ChooseBottom { bottom });
                     if bottom {
                         pile.rotate_right(1);
@@ -109,7 +110,7 @@ fn only_the_second_player_can_inspect_one_pile_after_both_mulligans() {
                 assert_eq!(after.spellbook, spells);
                 assert_eq!(game.state().turn, 1);
                 assert_eq!(game.state().action_player(), first);
-                assert_eq!(game.state().actions(first), regular.state().actions(first));
+                assert_eq!(game.state().actions(Player::try_from(first).unwrap()), regular.state().actions(Player::try_from(first).unwrap()));
             }
         }
     }
@@ -148,7 +149,7 @@ fn a_post_mulligan_look_precedes_the_first_players_start_triggers() {
         assert!(
             !game
                 .state()
-                .actions(first)
+                .actions(Player::try_from(first).unwrap())
                 .iter()
                 .any(|action| matches!(action, Action::ChooseDeck { .. }))
         );
@@ -159,10 +160,10 @@ fn a_post_mulligan_look_precedes_the_first_players_start_triggers() {
 fn a_post_mulligan_look_cannot_open_an_empty_pile() {
     for count in [0, 1, 2] {
         let mut state = setup(0).deal_with_rules(look()).unwrap();
-        state.apply(0, Action::KeepHand).unwrap();
+        state.apply(Player::P0, Action::KeepHand).unwrap();
         state.players[1].atlas.clear();
         state.players[1].spellbook.truncate(count);
-        state.apply(1, Action::KeepHand).unwrap();
+        state.apply(Player::P1, Action::KeepHand).unwrap();
         if count == 0 {
             assert_eq!(state.turn, 1);
             continue;
@@ -170,20 +171,20 @@ fn a_post_mulligan_look_cannot_open_an_empty_pile() {
         let empty = Action::ChooseDeck {
             deck: Some(DeckChoice::Atlas),
         };
-        assert!(!state.actions(1).contains(&empty));
-        assert!(state.apply(1, empty).is_err());
+        assert!(!state.actions(Player::P1).contains(&empty));
+        assert!(state.apply(Player::P1, empty).is_err());
         let mut expected = state.players[1].spellbook.clone();
         expected.rotate_right(1);
         state
             .apply(
-                1,
+                Player::P1,
                 Action::ChooseDeck {
                     deck: Some(DeckChoice::Spellbook),
                 },
             )
             .unwrap();
         state
-            .apply(1, Action::ChooseBottom { bottom: true })
+            .apply(Player::P1, Action::ChooseBottom { bottom: true })
             .unwrap();
         assert_eq!(state.players[1].spellbook, expected);
         assert_eq!(state.turn, 1);
@@ -200,8 +201,8 @@ fn ignoring_simultaneous_death_blows_still_awards_the_next_single_blow() {
                     ..Default::default()
                 };
                 let mut state = setup(first).deal_with_rules(rules).unwrap();
-                state.apply(first, Action::KeepHand).unwrap();
-                state.apply(1 - first, Action::KeepHand).unwrap();
+                state.apply(Player::try_from(first).unwrap(), Action::KeepHand).unwrap();
+                state.apply(Player::try_from(1 - first).unwrap(), Action::KeepHand).unwrap();
                 assert_eq!(state.turn, 1);
                 state.turn = 3;
                 state.phase = Phase::Main;

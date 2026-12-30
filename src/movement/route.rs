@@ -122,9 +122,7 @@ fn compulsory_ends(state: &GameState, id: u16, registry: &impl ScriptRegistry) -
         return None;
     }
     let mut ends = [0; 4];
-    for action in state
-        .grouped_actions_with(state.action_player(), registry)
-        .actions
+    for action in crate::actions::grouped(state, state.action_player(), registry).actions
     {
         let dest = match action {
             Action::MoveUnit { unit_id, dest } if unit_id == id => dest,

@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::effects::conjure_artifact_for;
 use sorcery_engine::engine::{
@@ -68,7 +69,7 @@ fn a_special_ability_waits_for_the_last_search_decision_before_breaking_stealth(
             ability: Activation::Search,
         },
     );
-    assert!(state.actions(0).contains(&Action::SearchSpellbook));
+    assert!(state.actions(Player::P0).contains(&Action::SearchSpellbook));
     assert!(unit(&state, id).stealth, "the search has not begun yet");
     play(&mut state, Action::SearchSpellbook);
     assert!(unit(&state, id).stealth, "the search has not finished yet");
@@ -124,7 +125,7 @@ fn casting_waits_for_the_spells_deathrite_before_breaking_stealth() {
     let ward = Action::ChooseWard {
         bearer: Some(WardBearer::Unit(ally)),
     };
-    assert!(state.actions(0).contains(&ward));
+    assert!(state.actions(Player::P0).contains(&ward));
     assert!(
         unit(&state, id).stealth,
         "the Deathrite is still on the Storyline"
@@ -179,7 +180,7 @@ fn a_damaging_ability_breaks_stealth_before_its_victims_deathrite() {
     let ward = Action::ChooseWard {
         bearer: Some(WardBearer::Unit(ally)),
     };
-    assert!(state.actions(1).contains(&ward));
+    assert!(state.actions(Player::P1).contains(&ward));
     assert!(!unit(&state, id).stealth);
     play(&mut state, ward);
     assert!(unit(&state, ally).ward);
@@ -297,7 +298,7 @@ fn strike_healing_and_stealth_loss_precede_the_victims_deathrite() {
     let ward = Action::ChooseWard {
         bearer: Some(WardBearer::Unit(ally)),
     };
-    assert!(state.actions(1).contains(&ward));
+    assert!(state.actions(Player::P1).contains(&ward));
     assert_eq!(state.avatar_of(0).unwrap().life, 14);
     assert!(!unit(&state, attacker_id).stealth);
     play(&mut state, ward);

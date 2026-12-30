@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::effects::conjure_artifact_for;
 use sorcery_engine::engine::{DeckChoice, check_state_based};
@@ -9,12 +10,12 @@ fn only_the_first_turn_skips_the_start_draw() {
     for first in 0..2 {
         let mut state = create_game_with_first([deck("Sorcerer"), deck("Sorcerer")], 5, first);
         for player in [first, 1 - first] {
-            state.apply(player, Action::KeepHand).unwrap();
+            state.apply(Player::try_from(player).unwrap(), Action::KeepHand).unwrap();
         }
         assert_eq!(state.active_player, first);
         assert!(
             state
-                .actions(first)
+                .actions(Player::try_from(first).unwrap())
                 .iter()
                 .all(|a| !matches!(a, Action::DrawChoice { .. }))
         );
@@ -32,7 +33,7 @@ fn only_the_first_turn_skips_the_start_draw() {
             );
             play(&mut state, Action::EndTurn);
             let next = 1 - seat;
-            let offers = state.actions(next);
+            let offers = state.actions(Player::try_from(next).unwrap());
             for deck in [DeckChoice::Atlas, DeckChoice::Spellbook] {
                 assert!(offers.contains(&Action::DrawChoice { deck }));
             }
@@ -104,7 +105,7 @@ fn the_turn_player_untaps_their_units_and_sites_before_drawing() {
     });
     play(&mut state, Action::EndTurn);
     assert_eq!(state.action_player(), 1);
-    assert!(state.actions(1).contains(&Action::DrawChoice {
+    assert!(state.actions(Player::P1).contains(&Action::DrawChoice {
         deck: DeckChoice::Spellbook
     }));
     for seat in 0..2 {
@@ -254,11 +255,11 @@ fn until_next_turn_expires_before_untap_then_start_triggers_finish_before_drawin
         assert_eq!(state.avatar_of(0).unwrap().life, before);
         assert!(
             state
-                .actions(0)
+                .actions(Player::P0)
                 .contains(&Action::OrderStartTrigger { unit_id: second })
         );
-        assert!(!state.actions(0).contains(&draw));
-        assert!(state.apply(0, draw).is_err());
+        assert!(!state.actions(Player::P0).contains(&draw));
+        assert!(state.apply(Player::P0, draw).is_err());
         play(&mut state, Action::OrderStartTrigger { unit_id: first });
         assert_eq!(state.avatar_of(0).unwrap().life, before - 4);
         assert_eq!(state.phase, Phase::Start);

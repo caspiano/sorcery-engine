@@ -295,6 +295,7 @@ pub(crate) fn cancel(state: &mut GameState) {
 
 #[cfg(test)]
 mod tests {
+    use crate::ecs::world::Player;
     use super::*;
     use crate::cards::card_by_name;
     use crate::engine::{DeckSpec, create_game_with_first};
@@ -338,13 +339,13 @@ mod tests {
         start(&mut state, aura, 0, &PROGRAM);
         let summon = Action::ChoosePlacement { placement: Some(Placement::Hand { hand_idx: 1, sq: 2 }) };
         assert_eq!(
-            state.actions(0),
+            state.actions(Player::P0),
             [
                 summon,
                 Action::ChoosePlacement { placement: None }
             ]
         );
-        state.apply(0, summon).unwrap();
+        state.apply(Player::P0, summon).unwrap();
         assert_eq!(state.players[0].hand, [card("Apprentice Wizard")]);
         assert!(
             state

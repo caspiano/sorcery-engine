@@ -294,6 +294,9 @@ pub fn apply_action_with<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
+    if player >= 2 {
+        return Err("invalid player");
+    }
     resolve_action::<TRACE, R>(state, player, action, registry, trace)
         .map_err(crate::game::ActionError::reason)
 }
@@ -313,7 +316,7 @@ pub(crate) fn resolve_action<const TRACE: bool, R: ScriptRegistry>(
         return Err(ActionError::RuleViolation("resolve a mandatory action first"));
     }
     if crate::resolution::target_priority::applies(state,action)
-        && !state.policy_actions_with(player,registry).contains(&action) {
+        && !state.policy_offers(player,registry).contains(&action) {
         return Err(ActionError::InvalidTarget("target precedence or illegal declaration"));
     }
     let player = if state.turn_controlled { state.action_seat() } else { player };

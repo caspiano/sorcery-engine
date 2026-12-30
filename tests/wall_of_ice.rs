@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::{CastSource, CastTarget, MovementTarget};
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
@@ -268,7 +269,7 @@ fn windblast_declares_pseudopods_before_pushing_the_group_together() {
     }, &registry);
     let surface = |sq| Loc { sq, region: Region::Surface };
     let choice = |unit_id, sq| Action::ChooseStepOrigin { unit_id, from: surface(sq), dest: surface(sq + 1) };
-    assert_eq!(state.pending_choice_source(0, choice(a, 6)), Some(card("Windblast")));
+    assert_eq!(state.pending_choice_source(Player::P0, choice(a, 6)), Some(card("Windblast")));
     commit(&mut state, choice(a, 6), &registry);
     let squares = |s: &GameState, id| sorcery_engine::ecs::geometry::occupied_squares(&s.units[s.unit_index(id).unwrap()]);
     assert_eq!(squares(&state, a), bit(6) | bit(8));

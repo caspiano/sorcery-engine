@@ -1113,7 +1113,7 @@ pub(crate) fn begin<const TRACE: bool, R: ScriptRegistry>(
     }
     // During a controlled turn the offers belong to the player who decides.
     let decider = if state.turn_controlled { state.action_player() } else { player };
-    if !state.policy_actions_with(decider, registry).contains(&action) {
+    if !state.policy_offers(decider, registry).contains(&action) {
         return Some(Err(ActionError::RuleViolation("illegal cast")));
     }
     let pending = Pending { player, action, facts, declared: Declared::new(facts.card, source.hand_slot()) };

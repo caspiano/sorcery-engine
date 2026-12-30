@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 use proptest::prelude::*;
 use sorcery_engine::cards::Keywords;
@@ -15,7 +16,7 @@ pub(super) fn submerged(sq: u8) -> Loc {
 
 fn moves(state: &GameState, mover: u16) -> HashSet<Loc> {
     state
-        .actions(state.active_player)
+        .actions(Player::try_from(state.active_player).unwrap())
         .into_iter()
         .filter_map(|action| match action {
             Action::MoveUnit { unit_id, dest } if unit_id == mover => Some(dest),
@@ -27,7 +28,7 @@ fn moves(state: &GameState, mover: u16) -> HashSet<Loc> {
 
 fn can_defend(state: &GameState, defender: u16) -> bool {
     let bit = 1 << state.unit_index(defender).unwrap();
-    state.actions(1).contains(&Action::Defend { units: bit })
+    state.actions(Player::P1).contains(&Action::Defend { units: bit })
 }
 
 // Codex, Moves Freely. Search pairs of (location, paid steps left) on a
@@ -152,7 +153,7 @@ fn walk(state: &mut GameState, id: u16, steps: &[Loc]) {
     let path = MovePath::from_steps(steps).unwrap();
     state
         .apply(
-            0,
+            Player::P0,
             Action::MoveByPath {
                 unit_id: id,
                 path,
@@ -490,7 +491,7 @@ fn reversals_are_legal_but_repeated_directed_steps_are_not() {
                 state
                     .clone()
                     .apply(
-                        0,
+                        Player::P0,
                         Action::MoveByPath {
                             unit_id: id,
                             path: repeat,
@@ -527,7 +528,7 @@ fn a_lure_allows_one_step_even_when_all_the_water_edges_are_free() {
         },
     );
     let choose = |sq| Action::ChooseDestination { dest: surface(sq) };
-    let choices = state.actions(0);
+    let choices = state.actions(Player::P0);
     assert!(choices.contains(&choose(8)) && choices.contains(&choose(12)));
     assert!(!choices.contains(&choose(7)));
     act(&mut state, 0, choose(12));
@@ -567,8 +568,8 @@ fn drowned_needs_control_and_depth_only_when_cast() {
                     region,
                 };
                 let legal = terrain == "Pond" && controller == 0 && region == Underwater;
-                assert_eq!(state.actions(0).contains(&cast), legal);
-                assert_eq!(state.clone().apply(0, cast).is_ok(), legal);
+                assert_eq!(state.actions(Player::P0).contains(&cast), legal);
+                assert_eq!(state.clone().apply(Player::P0, cast).is_ok(), legal);
             }
             let id = put(&mut state, "Drowned", 0, surface(6));
             assert_eq!(unit(&state, id).region, Surface);
@@ -691,11 +692,11 @@ fn free_movement_can_stop_or_continue_across_multiple_declared_chunks() {
     let steps = pond_detour();
     assert_eq!(steps.len(), 57);
     walk(&mut s, id, &steps[..MovePath::CAPACITY]);
-    let choices = s.actions(0);
-    assert!(s.apply(1, extend(steps[MovePath::CAPACITY])).is_err());
-    assert!(s.apply(0, Action::EndTurn).is_err());
-    assert!(s.apply(0, extend(surface(19))).is_err());
-    assert_eq!(s.actions(0), choices);
+    let choices = s.actions(Player::P0);
+    assert!(s.apply(Player::P1, extend(steps[MovePath::CAPACITY])).is_err());
+    assert!(s.apply(Player::P0, Action::EndTurn).is_err());
+    assert!(s.apply(Player::P0, extend(surface(19))).is_err());
+    assert_eq!(s.actions(Player::P0), choices);
     for (i, &step) in steps.iter().enumerate().skip(MovePath::CAPACITY) {
         let mover = unit(&s, id);
         assert_eq!((mover.sq, mover.region, mover.tapped), (0, Surface, false));
@@ -710,10 +711,10 @@ fn free_movement_can_stop_or_continue_across_multiple_declared_chunks() {
             );
         }
         if i == 40 {
-            let choices = s.actions(0);
+            let choices = s.actions(Player::P0);
             assert!(!choices.contains(&extend(surface(1))));
-            assert!(s.apply(0, extend(surface(1))).is_err());
-            assert_eq!(s.actions(0), choices);
+            assert!(s.apply(Player::P0, extend(surface(1))).is_err());
+            assert_eq!(s.actions(Player::P0), choices);
         }
         act(&mut s, 0, extend(step));
     }
@@ -825,15 +826,15 @@ fn a_route_prefix_cannot_bypass_a_required_attack() {
     );
     walk(&mut s, id, &steps[..MovePath::CAPACITY]);
     for &next in &steps[MovePath::CAPACITY..41] {
-        assert!(s.apply(0, Action::FinishSelection).is_err());
+        assert!(s.apply(Player::P0, Action::FinishSelection).is_err());
         act(&mut s, 0, extend(next));
     }
     act(&mut s, 0, Action::FinishSelection);
     assert_eq!(unit(&s, id).sq, 5);
     assert!(unit(&s, id).tapped);
-    assert!(s.actions(0).iter().any(|a| matches!(a, Action::ChooseMoveAttack { attacker_id, target: Some(_) } if *attacker_id == id)));
+    assert!(s.actions(Player::P0).iter().any(|a| matches!(a, Action::ChooseMoveAttack { attacker_id, target: Some(_) } if *attacker_id == id)));
     assert!(
-        !s.actions(0)
+        !s.actions(Player::P0)
             .iter()
             .any(|a| matches!(a, Action::ChooseMoveAttack { target: None, .. }))
     );
@@ -861,7 +862,7 @@ fn a_hosted_defender_must_extend_a_long_prefix_to_the_actual_attack() {
     let mut restart = s.clone();
     restart
         .apply(
-            1,
+            Player::P1,
             Action::MoveByPath {
                 unit_id: id,
                 path,
@@ -869,9 +870,9 @@ fn a_hosted_defender_must_extend_a_long_prefix_to_the_actual_attack() {
             },
         )
         .unwrap();
-    assert!(restart.apply(1, Action::FinishSelection).is_err());
+    assert!(restart.apply(Player::P1, Action::FinishSelection).is_err());
     act(&mut restart, 1, Action::ChooseStep { dest: None });
-    assert_eq!(restart.actions(1), s.actions(1));
+    assert_eq!(restart.actions(Player::P1), s.actions(Player::P1));
     assert!(!unit(&restart, id).tapped);
     let mut host = Session::from_study_state(s);
     let player = 1.try_into().unwrap();
@@ -1046,8 +1047,8 @@ fn mandatory_attacks_ignore_a_shark_or_curse_on_the_only_route_but_respect_bog()
             settle(&mut s);
             let forced = hazard != "Bog";
             assert_eq!(moves(&s, id).contains(&surface(5)), forced);
-            assert_eq!(s.actions(0).contains(&Action::EndTurn), !forced);
-            assert_eq!(s.clone().apply(0, Action::EndTurn).is_err(), forced);
+            assert_eq!(s.actions(Player::P0).contains(&Action::EndTurn), !forced);
+            assert_eq!(s.clone().apply(Player::P0, Action::EndTurn).is_err(), forced);
             if forced {
                 act(
                     &mut s,
@@ -1059,7 +1060,7 @@ fn mandatory_attacks_ignore_a_shark_or_curse_on_the_only_route_but_respect_bog()
                 );
                 assert!(s.unit_index(id).is_none(), "{hazard}, mask {mask}");
                 assert_eq!(unit(&s, victim).damage, 0);
-                assert!(s.actions(0).contains(&Action::EndTurn));
+                assert!(s.actions(Player::P0).contains(&Action::EndTurn));
             }
         }
     }
@@ -1111,15 +1112,15 @@ fn a_shark_can_fight_the_steed_or_its_passenger_first_after_defense_is_declared(
     assert_eq!(unit(&disabled, shark).damage, 0);
     act(&mut s, 1, Action::Defend { units });
     let choose = |unit_id| Action::ChooseUnit { unit_id };
-    let choices = s.actions(0);
+    let choices = s.actions(Player::P0);
     assert_eq!(choices.len(), 2);
     assert!(choices.contains(&choose(steed)));
     assert!(choices.contains(&choose(warriors)));
     assert_eq!(unit(&s, steed).sq, 6);
     assert_eq!(unit(&s, warriors).sq, 6);
-    assert!(s.apply(0, choose(attacker_id)).is_err());
-    assert!(s.apply(1, choose(steed)).is_err());
-    assert_eq!(s.actions(0), choices);
+    assert!(s.apply(Player::P0, choose(attacker_id)).is_err());
+    assert!(s.apply(Player::P1, choose(steed)).is_err());
+    assert_eq!(s.actions(Player::P0), choices);
     use sorcery_engine::engine::ChoicePurpose;
     use sorcery_engine::session::{Choice, Session};
     for first in [steed, warriors] {
@@ -1182,7 +1183,7 @@ fn a_shark_orders_all_simultaneous_riders_before_the_first_fight() {
         },
     );
     let choose = |unit_id| Action::ChooseUnit { unit_id };
-    let choices = s.actions(1);
+    let choices = s.actions(Player::P1);
     assert_eq!(choices.len(), 3);
     for id in [strong, weak, mount] {
         assert!(choices.contains(&choose(id)));
@@ -1190,8 +1191,8 @@ fn a_shark_orders_all_simultaneous_riders_before_the_first_fight() {
     act(&mut s, 1, choose(weak));
     assert_eq!(unit(&s, shark).damage, 0);
     assert_eq!(unit(&s, weak).carried_by, Some(mount));
-    assert_eq!(s.actions(1).len(), 2);
-    assert!(s.apply(1, choose(weak)).is_err());
+    assert_eq!(s.actions(Player::P1).len(), 2);
+    assert!(s.apply(Player::P1, choose(weak)).is_err());
     act(&mut s, 1, choose(strong));
     assert!(s.unit_index(shark).is_none());
     assert!(s.unit_index(weak).is_none());

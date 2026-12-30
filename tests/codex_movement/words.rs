@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 
 // Codex, Ownership and Control. The owner stays the same across pickup,
@@ -57,7 +58,7 @@ fn pickup_is_unavailable_while_the_storyline_is_resolving() {
         unit_id: mover,
         artifact_id: item,
     };
-    assert!(!s.actions(0).contains(&pickup));
+    assert!(!s.actions(Player::P0).contains(&pickup));
     act(
         &mut s,
         0,
@@ -67,8 +68,8 @@ fn pickup_is_unavailable_while_the_storyline_is_resolving() {
         },
     );
     assert!(s.has_pending_response());
-    assert!(!s.actions(0).contains(&pickup));
-    assert!(s.apply(0, pickup).is_err());
+    assert!(!s.actions(Player::P0).contains(&pickup));
+    assert!(s.apply(Player::P0, pickup).is_err());
     act(
         &mut s,
         0,
@@ -77,7 +78,7 @@ fn pickup_is_unavailable_while_the_storyline_is_resolving() {
             target: None,
         },
     );
-    assert!(!s.actions(1).contains(&pickup));
+    assert!(!s.actions(Player::P1).contains(&pickup));
     act(&mut s, 1, Action::Intercept { unit_id: None });
     act(&mut s, 0, pickup);
     assert_eq!(s.artifacts[0].carried_by, Some(mover));
@@ -116,13 +117,13 @@ fn pudge_can_fight_hippogriffs_even_though_he_cannot_attack_them() {
     let mut s = realm();
     let pudge = put(&mut s, "Pudge Butcher", 0, surface(6));
     let victim = put(&mut s, "Gyre Hippogriffs", 1, surface(6));
-    assert!(!s.actions(0).contains(&Action::AttackUnit {
+    assert!(!s.actions(Player::P0).contains(&Action::AttackUnit {
         attacker_id: pudge,
         target_id: victim
     }));
     unit_mut(&mut s, victim).sq = 8;
     let hook = s
-        .actions(0)
+        .actions(Player::P0)
         .into_iter()
         .find(|action| {
             matches!(action,
@@ -216,7 +217,7 @@ fn crave_golem_skips_stealth_and_airborne_and_the_victim_strikes_back() {
         // The ineligible minion cannot volunteer to defend the attack.
         unit_mut(&mut s, hidden).tapped = true;
         act(&mut s, 0, Action::EndTurn);
-        if s.actions(1).contains(&Action::Defend { units: 0 }) {
+        if s.actions(Player::P1).contains(&Action::Defend { units: 0 }) {
             act(&mut s, 1, Action::Defend { units: 0 });
         }
         assert_eq!(unit(&s, golem).sq, 7, "ineligible {ignored}");
@@ -281,7 +282,7 @@ fn playing_a_site_bypasses_the_spell_reaction_window() {
     cast_spell(&mut casting, "Browse");
     assert_eq!(
         casting
-            .actions(1)
+            .actions(Player::P1)
             .iter()
             .filter(|action| matches!(action, Action::OrderCastReaction { .. }))
             .count(),
@@ -353,7 +354,7 @@ fn the_turtles_prevent_the_whole_replaced_strike_and_both_modifiers_are_spent() 
             strike_unit(&mut s, attacker, victim);
             let mut outcomes = vec![];
             if lance && critical {
-                let modifiers = s.actions(0);
+                let modifiers = s.actions(Player::P0);
                 assert_eq!(modifiers.len(), 2);
                 for action in modifiers {
                     assert!(matches!(action, Action::ChooseDamageModifier { .. }));
@@ -464,8 +465,8 @@ fn pickup_is_a_basic_action_available_through_silence_but_lost_to_disable() {
                 unit_id: id,
                 artifact_id: item,
             };
-            assert_eq!(sample.actions(holder).contains(&pickup), !disabled);
-            assert_eq!(sample.apply(holder, pickup).is_ok(), !disabled);
+            assert_eq!(sample.actions(Player::try_from(holder).unwrap()).contains(&pickup), !disabled);
+            assert_eq!(sample.apply(Player::try_from(holder).unwrap(), pickup).is_ok(), !disabled);
             assert!(unit(&sample, id).tapped);
             assert_eq!(sample.artifacts[0].carried_by, (!disabled).then_some(id));
         }

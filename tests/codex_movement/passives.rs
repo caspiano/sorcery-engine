@@ -1,5 +1,6 @@
 //! Codex, Passive Ability and Printed Ability. A grant supplies a card's
 //! printed rules without changing the identity or base power of its host.
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::abilities_layer::{GrantDuration, grant_abilities, remove_mask};
 use sorcery_engine::cards::Keywords;
@@ -23,7 +24,7 @@ fn source(state: &mut GameState, name: &str, seat: u8, sq: u8, borrowed: bool) -
 
 pub(super) fn reaches(state: &GameState, id: u16, sq: u8) -> bool {
     state
-        .actions(state.active_player)
+        .actions(Player::try_from(state.active_player).unwrap())
         .iter()
         .any(|action| match action {
             Action::MoveUnit { unit_id, dest } => *unit_id == id && *dest == surface(sq),
@@ -128,11 +129,11 @@ fn a_granted_condition_controls_allies_and_enemies_only_while_the_source_is_acti
                 let actual = match name {
                     "Finwife" => s.source_mana(0) == mana + 2,
                     "Sky Baron" => !s.unit_keywords(unit(&s, enemy)).has(Keywords::AIRBORNE),
-                    "White Hart" => !s.actions(0).contains(&Action::AttackSite {
+                    "White Hart" => !s.actions(Player::P0).contains(&Action::AttackSite {
                         attacker_id: ally,
                         sq: 7,
                     }),
-                    "Putrid Presence" => s.actions(0).contains(&Action::AttackSite {
+                    "Putrid Presence" => s.actions(Player::P0).contains(&Action::AttackSite {
                         attacker_id: worm,
                         sq: 7,
                     }),
@@ -169,7 +170,7 @@ fn check_protection(name: &str) {
         } else {
             s.players[0].hand.push(card("Zap!"));
             assert!(
-                !s.actions(0).iter().any(|a| matches!(a,
+                !s.actions(Player::P0).iter().any(|a| matches!(a,
                     Action::CastMagic { target_unit: Some(target), .. } if *target == id
                 )),
                 "borrowed {borrowed}"
@@ -191,7 +192,7 @@ fn check_protection(name: &str) {
             remove_mask(&mut s, id);
             settle(&mut s);
             if name == "Earl of the Ivory Towers" {
-                assert!(s.actions(0).iter().any(|a| matches!(a,
+                assert!(s.actions(Player::P0).iter().any(|a| matches!(a,
                     Action::CastMagic { target_unit: Some(target), .. } if *target == id
                 )));
             }
@@ -222,11 +223,11 @@ fn a_surface_maze_confines_the_surface_and_allows_movement_underneath() {
             unit_id: burrower,
             dest: under(8),
         };
-        assert!(s.actions(0).contains(&descend));
-        assert!(s.actions(0).contains(&leave));
+        assert!(s.actions(Player::P0).contains(&descend));
+        assert!(s.actions(Player::P0).contains(&leave));
         source(&mut s, "Maze Minotaur", 1, 6, borrowed);
-        assert!(!s.actions(0).contains(&descend));
-        assert!(s.apply(0, descend).is_err());
+        assert!(!s.actions(Player::P0).contains(&descend));
+        assert!(s.apply(Player::P0, descend).is_err());
         act(&mut s, 0, leave);
         assert_eq!(unit(&s, burrower).sq, 8);
     }
@@ -252,11 +253,11 @@ fn white_hart_protects_a_nearby_location_only_in_its_own_region() {
         put(&mut s, "Putrid Presence", 1, surface(8));
         let attack = |attacker_id| Action::AttackSite { attacker_id, sq: 7 };
         for id in [worm, walker] {
-            assert!(s.actions(0).contains(&attack(id)));
+            assert!(s.actions(Player::P0).contains(&attack(id)));
         }
         source(&mut s, "White Hart", 1, 6, borrowed);
-        assert!(!s.actions(0).contains(&attack(walker)));
-        assert!(s.actions(0).contains(&attack(worm)));
+        assert!(!s.actions(Player::P0).contains(&attack(walker)));
+        assert!(s.actions(Player::P0).contains(&attack(worm)));
     }
 }
 
@@ -355,12 +356,12 @@ fn a_granted_owl_opens_an_enemy_site_to_casting_unless_allied_entry_is_blocked()
         sq: 8,
         region: Surface,
     };
-    assert!(!s.actions(0).contains(&cast));
+    assert!(!s.actions(Player::P0).contains(&cast));
     source(&mut s, "Ominous Owl", 0, 8, true);
     act(&mut s.clone(), 0, cast);
     let blocker = source(&mut s, "Undesirables", 0, 8, true);
-    assert!(!s.actions(0).contains(&cast));
-    assert!(s.apply(0, cast).is_err());
+    assert!(!s.actions(Player::P0).contains(&cast));
+    assert!(s.apply(Player::P0, cast).is_err());
     remove_mask(&mut s, blocker);
     settle(&mut s);
     act(&mut s, 0, cast);
@@ -602,11 +603,11 @@ fn an_active_magpie_grant_permits_low_cost_held_items_during_basic_pickup() {
                     artifact_id: item,
                 };
                 assert_eq!(
-                    sample.actions(0).contains(&pickup),
+                    sample.actions(Player::P0).contains(&pickup),
                     expected,
                     "{name}, borrowed {borrowed}, silenced {silenced}"
                 );
-                assert_eq!(sample.apply(0, pickup).is_ok(), expected);
+                assert_eq!(sample.apply(Player::P0, pickup).is_ok(), expected);
                 let cargo = sample.artifacts.iter().find(|a| a.id == item).unwrap();
                 assert_eq!(
                     cargo.carried_by,
@@ -709,27 +710,27 @@ fn attack_obligations_apply_to_an_active_grant_and_end_with_it() {
                 unit_id: attacker,
                 dest: surface(8),
             };
-            assert!(s.actions(0).contains(&step));
+            assert!(s.actions(Player::P0).contains(&step));
             assert!(
-                !s.actions(0).contains(&Action::EndTurn),
+                !s.actions(Player::P0).contains(&Action::EndTurn),
                 "{name}, borrowed {borrowed}"
             );
-            assert!(s.clone().apply(0, Action::EndTurn).is_err());
+            assert!(s.clone().apply(Player::P0, Action::EndTurn).is_err());
             let mut walked = s.clone();
             act(&mut walked, 0, step);
             let decline = Action::ChooseMoveAttack {
                 attacker_id: attacker,
                 target: None,
             };
-            assert!(!walked.actions(0).contains(&decline));
-            assert!(walked.apply(0, decline).is_err());
+            assert!(!walked.actions(Player::P0).contains(&decline));
+            assert!(walked.apply(Player::P0, decline).is_err());
             if borrowed {
                 remove_mask(&mut s, grant);
             } else {
                 unit_mut(&mut s, grant).disabled = true;
             }
             settle(&mut s);
-            assert!(s.actions(0).contains(&Action::EndTurn));
+            assert!(s.actions(Player::P0).contains(&Action::EndTurn));
         }
     }
 }
@@ -927,7 +928,7 @@ fn the_bust_supplies_movement_and_ranged_even_when_the_bearer_is_silenced() {
                 }
                 let has_ability = match name {
                     "Dust Devil" => s.movement_range(unit(&s, host)) == 2 && reaches(&s, host, 9),
-                    _ => s.actions(0).contains(&Action::ShootRanged {
+                    _ => s.actions(Player::P0).contains(&Action::ShootRanged {
                         unit_id: host,
                         direction: CardinalDirection::East,
                     }),

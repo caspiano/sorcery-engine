@@ -936,7 +936,7 @@ pub(crate) fn permits_main_action(
     {
         return true;
     }
-    let offers = state.grouped_actions_with(player, registry).actions;
+    let offers = crate::actions::grouped(state, player, registry).actions;
     if offers.contains(&Action::EndTurn) || offers.contains(&action) {
         return true;
     }

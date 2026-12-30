@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::cards::Keywords;
 use sorcery_engine::effects::conjure_artifact_for;
@@ -94,13 +95,13 @@ fn three_step_attacks_cannot_measure_across_a_gap_or_land_in_void() {
                 unit_mut(&mut state, id).extra_keywords.0 |=
                     Keywords::AIRBORNE | Keywords::VOIDWALK;
                 assert_eq!(
-                    state.actions(0).contains(&action),
+                    state.actions(Player::P0).contains(&action),
                     allowed,
                     "{source} {bridge:?} {sq}"
                 );
                 let before = state.players[0].clone();
                 assert_eq!(
-                    state.apply(0, action).is_ok(),
+                    state.apply(Player::P0, action).is_ok(),
                     allowed,
                     "{source} {bridge:?} {sq}"
                 );
@@ -133,8 +134,8 @@ fn sleep_counts_cardinal_steps_even_for_a_flying_voidwalker() {
                 target_sq: None,
                 target_unit: Some(victim),
             };
-            assert_eq!(state.actions(0).contains(&action), allowed);
-            assert_eq!(state.apply(0, action).is_ok(), allowed);
+            assert_eq!(state.actions(Player::P0).contains(&action), allowed);
+            assert_eq!(state.apply(Player::P0, action).is_ok(), allowed);
             assert_eq!(unit(&state, victim).is_disabled(), allowed);
         }
     }
@@ -149,8 +150,8 @@ fn nearby_and_adjacent_target_locations_must_exist_in_the_sources_region() {
                 state.sites[7] = None;
             }
             let (_, action) = location_ability(&mut state, source, 7);
-            assert_eq!(state.actions(0).contains(&action), !void, "{source} {void}");
-            assert_eq!(state.apply(0, action).is_ok(), !void, "{source} {void}");
+            assert_eq!(state.actions(Player::P0).contains(&action), !void, "{source} {void}");
+            assert_eq!(state.apply(Player::P0, action).is_ok(), !void, "{source} {void}");
         }
     }
 }
@@ -275,10 +276,10 @@ fn a_launcher_uses_the_artifacts_corner_for_helpers_and_distance() {
                 },
             )
         };
-        let offers = state.actions(0);
+        let offers = state.actions(Player::P0);
         for invalid in [fire(distant, 12), fire(helper_id, 0)] {
             assert!(!offers.contains(&invalid));
-            assert!(state.clone().apply(0, invalid).is_err());
+            assert!(state.clone().apply(Player::P0, invalid).is_err());
         }
         play(&mut state, fire(helper_id, 19));
         assert!(state.unit_index(victim).is_none());
@@ -301,8 +302,8 @@ fn teleport_shares_the_casters_region_with_the_target_site_only() {
             target_unit: None,
         };
         let mana = state.available_mana(0);
-        assert_eq!(state.actions(0).contains(&action), allowed, "site {sq}");
-        assert_eq!(state.apply(0, action).is_ok(), allowed, "site {sq}");
+        assert_eq!(state.actions(Player::P0).contains(&action), allowed, "site {sq}");
+        assert_eq!(state.apply(Player::P0, action).is_ok(), allowed, "site {sq}");
         if allowed {
             play(
                 &mut state,
@@ -340,8 +341,8 @@ fn teleport_chooses_an_ally_after_the_ring_while_the_site_is_already_fixed() {
         target_sq: Some(8),
         target_unit,
     };
-    assert!(!state.actions(0).contains(&declare(Some(victim))));
-    assert!(state.apply(0, declare(Some(unit_id))).is_err());
+    assert!(!state.actions(Player::P0).contains(&declare(Some(victim))));
+    assert!(state.apply(Player::P0, declare(Some(unit_id))).is_err());
     play(&mut state, declare(None));
     play(
         &mut state,
@@ -350,11 +351,11 @@ fn teleport_chooses_an_ally_after_the_ring_while_the_site_is_already_fixed() {
         },
     );
     assert!(state.unit_index(victim).is_none());
-    assert!(!state.actions(0).contains(&Action::Teleport {
+    assert!(!state.actions(Player::P0).contains(&Action::Teleport {
         unit_id: victim,
         dest: surface(8)
     }));
-    assert!(!state.actions(0).contains(&Action::Teleport {
+    assert!(!state.actions(Player::P0).contains(&Action::Teleport {
         unit_id,
         dest: surface(9)
     }));
@@ -372,12 +373,12 @@ fn teleport_chooses_an_ally_after_the_ring_while_the_site_is_already_fixed() {
         );
         assert_eq!(policy.visible_choices.contains(&choice), seat == 0);
         assert_eq!(
-            state.pending_choice_source(seat, choice),
+            state.pending_choice_source(Player::try_from(seat).unwrap(), choice),
             (seat == 0).then(|| card("Teleport"))
         );
     }
     play(&mut state, choice);
-    assert_eq!(state.pending_choice_source(0, choice), None);
+    assert_eq!(state.pending_choice_source(Player::P0, choice), None);
     let moved = unit(&state, unit_id);
     assert_eq!((moved.sq, moved.ward), (8, true));
     assert_eq!(state.players[0].cemetery.as_slice(), [card("Teleport")]);
@@ -402,7 +403,7 @@ fn teleport_offers_every_orientation_that_places_the_chosen_corner_on_the_target
     );
     cast(&mut state, "Teleport", Some(13), None);
     let dest = surface(13);
-    let offers = state.actions(0);
+    let offers = state.actions(Player::P0);
     let mut anchors: Vec<_> = offers
         .iter()
         .filter_map(|a| match a {

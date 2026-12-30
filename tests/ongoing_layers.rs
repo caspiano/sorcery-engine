@@ -1,5 +1,6 @@
 //! Codex: ordering-ongoing-effects-the-layer-system, cant-be-modified,
 //! apply-all-ongoing-effects-before-checking-for-minions-dying, silenced.
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::Placement;
 use sorcery_engine::engine::Activation;
 use sorcery_engine::actions::expand_actions_with;
@@ -450,10 +451,11 @@ fn piper_control_is_public_and_reverts_when_power_changes() {
         for seat in [0u8, 1] {
             let view = observe(&s, seat.try_into().unwrap(), &NoopRegistry);
             let bearer = view.units.iter().find(|u| u.id == soldier).unwrap();
-            assert_eq!((bearer.owner, bearer.controller), (1, expected));
+            let expected = (Player::P1, Player::try_from(expected).unwrap());
+            assert_eq!((bearer.owner, bearer.controller), expected);
             assert_eq!(
                 (view.artifacts[0].owner, view.artifacts[0].controller),
-                (1, expected)
+                expected
             );
         }
         if expected == 0 {
@@ -1328,22 +1330,22 @@ fn printed_movement_extends_legal_paths_until_silenced() {
             },
         ];
         assert_eq!(state.movement_range(unit(&state, id)), range, "{name}");
-        let offers = state.actions(0);
+        let offers = state.actions(Player::P0);
         let action = moves.into_iter().find(|a| offers.contains(a)).expect(name);
         let mut moved = state.clone();
-        moved.apply(0, action).unwrap();
+        moved.apply(Player::P0, action).unwrap();
         assert_eq!(unit(&moved, id).sq, 5 + range, "{name}");
 
         state.units[slot].silenced = true;
         assert_eq!(state.movement_range(unit(&state, id)), 1, "{name}");
-        let offers = state.actions(0);
+        let offers = state.actions(Player::P0);
         for action in moves {
             assert!(!offers.contains(&action), "{name}");
         }
         // Codex, Path. A destination request must be reachable. In an
         // explicit declaration the first step succeeds before the second
         // encounters the missing Movement bonus.
-        assert!(state.apply(0, moves[0]).is_err(), "{name}");
+        assert!(state.apply(Player::P0, moves[0]).is_err(), "{name}");
         assert_eq!(unit(&state, id).sq, 5, "{name}");
         assert!(!unit(&state, id).tapped, "{name}");
         let first = MovePath::from_steps(&steps[..1]).unwrap();
@@ -1351,7 +1353,7 @@ fn printed_movement_extends_legal_paths_until_silenced() {
         let host = sorcery_engine::session::Session::from_study_state(state.clone());
         let request = host.decision(0.try_into().unwrap()).unwrap();
         assert!(request.route_choice(id, MovePath::from_steps(path).unwrap()).is_none(), "{name}");
-        state.apply(0, moves[1]).unwrap();
+        state.apply(Player::P0, moves[1]).unwrap();
         assert_eq!(unit(&state, id).sq, 6, "{name}");
         assert!(unit(&state, id).tapped, "{name}");
     }
@@ -1426,13 +1428,13 @@ fn protected_units_cross_site_restrictions_and_cannot_be_targeted_by_rivers() {
             }
         }
         s.turn = 5;
-        let actions = s.actions(0);
+        let actions = s.actions(Player::P0);
         let enter = Action::MoveUnit { unit_id: id, dest: Loc { sq: 6, region: Region::Surface } };
         let push = Action::ActivateSite { sq: 8, target: SiteTarget::Move { unit_id: id, dest: 2 } };
         assert_eq!(actions.contains(&enter), grant.is_some(), "{grant:?}");
         assert_eq!(actions.contains(&push), grant.is_none(), "{grant:?}");
         if grant.is_some() {
-            s.apply(0, enter).unwrap();
+            s.apply(Player::P0, enter).unwrap();
             assert_eq!(unit(&s, id).sq, 6);
         }
     }
@@ -1449,7 +1451,7 @@ fn site_protection_does_not_prevent_an_aura_from_disabling_a_mortal() {
     equip(&mut s, mortal, "Key to the City");
     s.gain_mana(0, 5);
     s.players[0].hand.push(card("A Midsummer Night's Dream"));
-    s.apply(0, Action::CastAura { hand_idx: 0, anchor_sq: 7 }).unwrap();
+    s.apply(Player::P0, Action::CastAura { hand_idx: 0, anchor_sq: 7 }).unwrap();
     assert!(unit(&s, mortal).is_disabled());
 }
 
@@ -1462,7 +1464,7 @@ fn protected_minions_count_toward_thin_ice_and_keep_their_equipment() {
     let other = minion(&mut s, "Bosk Troll", 0, 6);
     equip(&mut s, bearer, "Key to the City");
     assert!(s.unit_power(unit(&s, other)) < 5);
-    s.apply(0, Action::EndTurn).unwrap();
+    s.apply(Player::P0, Action::EndTurn).unwrap();
     assert!(s.unit_index(other).is_none());
     assert_eq!(unit(&s, bearer).region, Region::Surface);
     assert_eq!(s.artifacts[0].carried_by, Some(bearer));
@@ -1477,7 +1479,7 @@ fn site_protection_prevents_both_parts_of_a_continuous_type_change() {
     let bearer = minion(&mut s, "Foot Soldier", 0, 6);
     let other = minion(&mut s, "Foot Soldier", 0, 6);
     equip(&mut s, bearer, "Key to the City");
-    s.apply(0, Action::EndTurn).unwrap();
+    s.apply(Player::P0, Action::EndTurn).unwrap();
     assert!(unit(&s, other).silenced);
     assert!(!unit(&s, bearer).silenced);
     let view = sorcery_engine::ecs::query::View::new(&s);
@@ -1506,16 +1508,16 @@ fn site_targeting_checks_protection_and_breaks_ward_before_the_heal() {
         let avatar = s.unit_index(s.players[0].avatar_unit_id).unwrap();
         s.units[avatar].life = 10;
         let action = Action::ActivateSite { sq: 6, target: SiteTarget::Unit(id) };
-        assert_eq!(s.actions(0).contains(&action), !protected);
+        assert_eq!(s.actions(Player::P0).contains(&action), !protected);
         if protected {
-            assert!(s.apply(0, action).is_err());
+            assert!(s.apply(Player::P0, action).is_err());
         } else {
-            s.apply(0, action).unwrap();
+            s.apply(Player::P0, action).unwrap();
         }
         assert_eq!(unit(&s, id).ward, protected);
         assert_eq!(unit(&s, id).damage, 0);
         assert_eq!(s.avatar_of(0).unwrap().life, 10);
-        assert!(!s.actions(0).contains(&action));
+        assert!(!s.actions(Player::P0).contains(&action));
     }
 }
 
@@ -1539,11 +1541,11 @@ fn damage_to_heal_requires_the_full_hit_on_the_original_target() {
         let avatar = s.unit_index(s.players[0].avatar_unit_id).unwrap();
         s.units[avatar].life = 10;
         let action = Action::ActivateSite { sq: 6, target: SiteTarget::Unit(id) };
-        s.apply(0, action).unwrap();
+        s.apply(Player::P0, action).unwrap();
         if target == "Queen Guinevere" {
             assert_eq!(s.action_player(), 1);
             assert_eq!(s.avatar_of(0).unwrap().life, 10);
-            s.apply(1, Action::ChooseDamageRedirect {
+            s.apply(Player::P1, Action::ChooseDamageRedirect {
                 from: id,
                 choice: redirect.then_some(DamageRedirect::Printed { unit_id: guard }),
             }).unwrap();
@@ -1552,6 +1554,6 @@ fn damage_to_heal_requires_the_full_hit_on_the_original_target() {
         let expected = if redirect { 0 } else if target == "Shellycoat" { 2 } else { 3 };
         assert_eq!(unit(&s, id).damage, expected);
         assert_eq!(s.avatar_of(0).unwrap().life, 10 + healed);
-        assert!(!s.actions(0).contains(&action));
+        assert!(!s.actions(Player::P0).contains(&action));
     }
 }

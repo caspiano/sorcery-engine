@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::PreventionKind;
 use sorcery_engine::engine::CemeteryCard;
 use sorcery_engine::actions::expand_actions_without_hooks;
@@ -401,13 +402,13 @@ fn carrionette_summons_an_undead_from_any_cemetery_nearby() {
     );
     for owner in [0, 2] {
         let wrong = Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner, index: 0 }) };
-        assert!(state.apply(0, wrong).is_err());
+        assert!(state.apply(Player::P0, wrong).is_err());
         assert_eq!(expand_actions_without_hooks(&state, 0), offered);
     }
     choose(&mut state, Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner: 1, index: 0 }) });
     assert!(!legal(&state, 0, Action::ChooseStep { dest: Some(Loc { sq: 12, region: Region::Surface }) }));
     let destination = Action::ChooseStep { dest: Some(Loc { sq: 6, region: Region::Surface }) };
-    assert_eq!(state.pending_choice_source(0, destination), card_by_name("Carrionette"));
+    assert_eq!(state.pending_choice_source(Player::P0, destination), card_by_name("Carrionette"));
     choose(&mut state, destination);
     let ghoul = state.units.iter().find(|u| u.card == card_by_name("Ghoul").unwrap()).unwrap();
     assert_eq!((ghoul.sq, ghoul.controller, ghoul.owner), (6, 0, 1));
@@ -647,7 +648,7 @@ fn when_the_peaks_fell_rolls_snow_forward_from_chosen_sites() {
     state.sites[3].as_mut().unwrap().controller = 1;
     cast(&mut state, None, None);
     assert!(!legal(&state, 0, Action::ChooseSquare { sq: Some(3) }), "only allied sites");
-    assert_eq!(state.pending_choice_source(0, Action::ChooseSquare { sq: Some(6) }),
+    assert_eq!(state.pending_choice_source(Player::P0, Action::ChooseSquare { sq: Some(6) }),
         card_by_name("When the Peaks Fell"));
     // The second path overlaps the first. Each passenger still takes damage once.
     for sq in [6, 11, 18, 2] {
@@ -703,7 +704,7 @@ fn divine_lance_breaks_chosen_allied_wards_to_raise_one_damage_instance() {
     cast(&mut state, Some(12), None);
     let spend = |damage, id| Action::BoostSiteDamage { site: 12, damage, ward: Some(WardBearer::Unit(id)) };
     assert!(!legal(&state, 0, spend(1, enemy_ward)));
-    assert_eq!(state.pending_choice_source(0, spend(1, broken)), card_by_name("Divine Lance"));
+    assert_eq!(state.pending_choice_source(Player::P0, spend(1, broken)), card_by_name("Divine Lance"));
     choose(&mut state, spend(1, broken));
     assert!(!legal(&state, 0, spend(2, broken)));
     choose(&mut state, Action::BoostSiteDamage { site: 12, damage: 2, ward: None });

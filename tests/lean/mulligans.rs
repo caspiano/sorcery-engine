@@ -74,7 +74,7 @@ pub fn run(input: &str) -> String {
                 indices,
             }
         };
-        assert!(game.actions(seat as u8).contains(&action));
+        assert!(game.actions(Player::try_from(seat as u8).unwrap()).contains(&action));
         // Rotate hidden identities within each card back, keeping public counts fixed.
         let mut alternate = game.clone();
         let other = &mut alternate.players[seat];
@@ -86,7 +86,7 @@ pub fn run(input: &str) -> String {
         let owner = (seat as u8).try_into().unwrap();
         let compare = |left: &GameState, right: &GameState| {
             assert_ne!(left.players[seat].hand, right.players[seat].hand);
-            assert_eq!(left.actions(1 - seat as u8), right.actions(1 - seat as u8));
+            assert_eq!(left.actions(Player::try_from(1 - seat as u8).unwrap()), right.actions(Player::try_from(1 - seat as u8).unwrap()));
             let projections: [Projection; 2] = [observe, observe_for_policy];
             for project in projections {
                 assert_eq!(
@@ -103,8 +103,8 @@ pub fn run(input: &str) -> String {
         };
         compare(&game, &alternate);
         for state in [&mut game, &mut alternate] {
-            state.apply(seat as u8, action).unwrap();
-            assert!(state.actions(seat as u8).is_empty());
+            state.apply(Player::try_from(seat as u8).unwrap(), action).unwrap();
+            assert!(state.actions(Player::try_from(seat as u8).unwrap()).is_empty());
         }
         compare(&game, &alternate);
         let p = &game.players[seat];
@@ -119,7 +119,7 @@ pub fn run(input: &str) -> String {
         .unwrap();
 
         for state in [&mut game, &mut alternate] {
-            state.apply(1 - seat as u8, Action::KeepHand).unwrap();
+            state.apply(Player::try_from(1 - seat as u8).unwrap(), Action::KeepHand).unwrap();
             assert_eq!(state.turn, 1);
         }
         compare(&game, &alternate);

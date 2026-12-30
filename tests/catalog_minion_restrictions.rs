@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::Activation;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
@@ -451,7 +452,7 @@ fn pirates_slumbering_giantess_and_virgin_in_prayer_genesis() {
     let enemy = summon_token_at(&mut state, "Field Laborers", 1, 6, Region::Surface).unwrap();
     let vip = cast_minion(&mut state, 0, "Virgin in Prayer", 6);
     let choose = |id| Action::ChooseGenesisTarget { id: Some(id), at: None };
-    let offers = state.actions(0);
+    let offers = state.actions(Player::P0);
     for id in [p, fs, vip] {
         assert!(offers.contains(&choose(id)));
     }
@@ -672,15 +673,15 @@ fn choose_discard_by_hand_occurrence_and_reject_ineligible_payments() {
         unit_mut(&mut state, source).tapped = target_damage == 0;
         state.players[0].hand = hand.map(card).into();
         let discard = |hand_idx| Action::activate(source, Activation::Discard { hand_idx });
-        assert!(state.actions(0).contains(&discard(0)));
+        assert!(state.actions(Player::P0).contains(&discard(0)));
         for invalid in [discard(1), discard(3), Action::activate(source, Activation::Printed {
             slot: 0, target_sq: None, target_unit: None,
         })] {
             let before = format!("{state:?}");
-            assert!(state.apply(0, invalid).is_err());
+            assert!(state.apply(Player::P0, invalid).is_err());
             assert_eq!(format!("{state:?}"), before);
         }
-        state.apply(0, discard(2)).unwrap();
+        state.apply(Player::P0, discard(2)).unwrap();
         assert_eq!(state.players[0].hand, [card(hand[0]), card(hand[1])]);
         assert_eq!(state.players[0].cemetery.last(), Some(&card(hand[2])));
         assert_eq!(unit_mut(&mut state, target).damage, target_damage);
@@ -706,9 +707,9 @@ fn cemetery_payment_selects_the_exact_minion_before_target_ward() {
             owner, index, at: Loc { sq, region },
         });
         let shot = use_at(0, 2, 11, Region::Surface);
-        assert!(!state.actions(0).contains(&shot));
+        assert!(!state.actions(Player::P0).contains(&shot));
         unit_mut(&mut state, source).entered_turn = 1;
-        assert!(state.actions(0).contains(&shot));
+        assert!(state.actions(Player::P0).contains(&shot));
         for invalid in [
             use_at(1, 0, 11, Region::Surface),
             use_at(0, 1, 11, Region::Surface),
@@ -716,11 +717,11 @@ fn cemetery_payment_selects_the_exact_minion_before_target_ward() {
             use_at(0, 2, 11, Region::Underground),
         ] {
             let before = format!("{state:?}");
-            assert!(!state.actions(0).contains(&invalid));
-            assert!(state.apply(0, invalid).is_err());
+            assert!(!state.actions(Player::P0).contains(&invalid));
+            assert!(state.apply(Player::P0, invalid).is_err());
             assert_eq!(format!("{state:?}"), before);
         }
-        state.apply(0, shot).unwrap();
+        state.apply(Player::P0, shot).unwrap();
         assert_eq!(state.players[0].cemetery.as_slice(), ["Foot Soldier", "Zap!"].map(card));
         assert_eq!(state.players[0].banished, [card("Bosk Troll")]);
         assert_eq!(state.players[1].cemetery.as_slice(), [card("Vile Imp")]);
@@ -743,7 +744,7 @@ fn first_corner_arrival_offers_both_decks_or_decline_once_per_corner() {
             apply(&mut state, 0, Action::MoveUnit { unit_id: id, dest: Loc { sq, region: Region::Surface } }).unwrap();
             if first {
                 assert_eq!(state.players[0].hand, before.hand);
-                let offers = state.actions(0);
+                let offers = state.actions(Player::P0);
                 for choice in [None, Some(Atlas), Some(Spellbook)] {
                     assert!(offers.contains(&Action::ChooseDeck { deck: choice }));
                 }
@@ -907,7 +908,7 @@ fn cargo_offers_match_capacity_when_several_passengers_are_eligible() {
                 let id = summon_token_at(&mut state, passenger, seat, 6, Region::Surface).unwrap();
                 1u64 << state.unit_index(id).unwrap()
             });
-            let offers = state.actions(seat);
+            let offers = state.actions(Player::try_from(seat).unwrap());
             for (units, allowed) in [(first, true), (second, true), (first | second, multiple)] {
                 let pickup = Action::PickUpCargo {
                     unit_id: carrier,
@@ -986,7 +987,7 @@ fn end_choice_pixies_select_another_nearby_ally_including_the_avatar() {
     }
     apply(&mut state, 0, Action::EndTurn).unwrap();
     let choose = |unit_id| Action::ChooseUnit { unit_id };
-    assert_eq!(state.actions(0), [choose(avatar), choose(second)]);
+    assert_eq!(state.actions(Player::P0), [choose(avatar), choose(second)]);
     assert!(apply(&mut state, 0, choose(pixies)).is_err());
     assert!(apply(&mut state, 1, choose(second)).is_err());
     apply(&mut state, 0, choose(second)).unwrap();
@@ -1012,7 +1013,7 @@ fn end_choice_beast_may_step_without_interacting_or_decline_while_tapped() {
                 region: Region::Surface,
             }),
         };
-        let actions = state.actions(0);
+        let actions = state.actions(Player::P0);
         for yes in [None, Some(2), Some(8), Some(12)] {
             assert!(actions.contains(&step(yes)), "{actions:?}");
         }
@@ -1037,7 +1038,7 @@ fn end_choice_draconis_submerges_everyone_here_including_itself_or_nobody() {
         let neighbor = at_end(&mut state, "Foot Soldier", 1, 8);
         unit_mut(&mut state, other).ward = true;
         apply(&mut state, 0, Action::EndTurn).unwrap();
-        let actions = state.actions(0);
+        let actions = state.actions(Player::P0);
         assert_eq!(actions.len(), 2, "{actions:?}");
         let action = actions
             .into_iter()
@@ -1073,7 +1074,7 @@ fn end_choice_kobolds_offer_self_and_visible_adjacent_units_and_respect_ward() {
         let choose = |id| Action::ChooseEntity {
             entity_id: Some(id),
         };
-        let actions = state.actions(0);
+        let actions = state.actions(Player::P0);
         assert_eq!(actions.len(), 3, "{actions:?}");
         for id in [kobolds, enemy, ally] {
             assert!(actions.contains(&choose(id)));
@@ -1172,7 +1173,7 @@ fn end_choice_strike_waits_for_prevention_then_resumes_the_next_ability_once() {
         };
         let printed = pick(DamagePrevention::Spend(PreventionKind::Printed));
         let use_ward = pick(DamagePrevention::Ward);
-        assert_eq!(state.actions(0), [printed, use_ward]);
+        assert_eq!(state.actions(Player::P0), [printed, use_ward]);
         assert!(apply(&mut state, 1, use_ward).is_err());
         apply(&mut state, 0, if ward { use_ward } else { printed }).unwrap();
         assert_eq!(unit_mut(&mut state, turtle).ward, !ward);
@@ -1202,14 +1203,14 @@ fn flat_realm_society_blocks_individual_and_granted_crossings() {
             summon_token_at(&mut state, source, 0, sq, Region::Surface).unwrap();
         }
         let step = |sq| Action::MoveUnit { unit_id: mover, dest: Loc { sq, region: Region::Surface } };
-        assert!(state.actions(0).contains(&step(edge)), "{name} {grant:?}");
+        assert!(state.actions(Player::P0).contains(&step(edge)), "{name} {grant:?}");
         let society = summon_token_at(&mut state, "Flat Realm Society", 1, 12, Region::Surface).unwrap();
-        assert!(state.actions(0).contains(&step(ordinary)));
-        assert!(!state.actions(0).contains(&step(edge)), "{name} {grant:?}");
+        assert!(state.actions(Player::P0).contains(&step(ordinary)));
+        assert!(!state.actions(Player::P0).contains(&step(edge)), "{name} {grant:?}");
         assert!(apply(&mut state, 0, step(edge)).is_err());
         assert_eq!(unit_mut(&mut state, mover).sq, start);
         unit_mut(&mut state, society).silenced = true;
-        assert!(state.actions(0).contains(&step(edge)), "{name} {grant:?}");
+        assert!(state.actions(Player::P0).contains(&step(edge)), "{name} {grant:?}");
     }
 }
 

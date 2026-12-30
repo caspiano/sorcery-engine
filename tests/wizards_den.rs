@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::ecs::observation::observe_for_policy;
@@ -192,9 +193,9 @@ fn the_first_attack_orders_the_den_with_splendor_and_returns_after_the_discard_c
 
     let discard = Action::discard(2);
     let site = state.sites[usize::from(DEN)].unwrap().card;
-    assert_eq!(state.pending_choice_source(0, discard), Some(site));
-    assert_eq!(state.pending_choice_source(1, discard), None);
-    assert_eq!(state.pending_choice_source(0, Action::discard(0)), None);
+    assert_eq!(state.pending_choice_source(Player::P0, discard), Some(site));
+    assert_eq!(state.pending_choice_source(Player::P1, discard), None);
+    assert_eq!(state.pending_choice_source(Player::P0, Action::discard(0)), None);
     let offers = [Action::discard(1), discard];
     assert_eq!(expand_actions_with(&state, 0, &registry), offers);
     assert_eq!(expand_actions_with(&branch, 0, &registry), offers);

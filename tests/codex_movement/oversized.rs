@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::cards::Keywords;
 use sorcery_engine::ecs::geometry::{locations, occupied_squares, overlaps_area};
@@ -96,7 +97,7 @@ fn summoning_a_giant_needs_one_controlled_site_and_four_legal_locations() {
             region: Surface,
         };
         assert_eq!(
-            s.actions(0).contains(&cast),
+            s.actions(Player::P0).contains(&cast),
             controlled != 0,
             "controlled {controlled:04b}"
         );
@@ -106,7 +107,7 @@ fn summoning_a_giant_needs_one_controlled_site_and_four_legal_locations() {
                 restricted.sites[usize::from(blocked)] =
                     terrain.map(|name| Site::played(card(name), 0, blocked));
                 assert!(
-                    !restricted.actions(0).contains(&cast),
+                    !restricted.actions(Player::P0).contains(&cast),
                     "illegal square {blocked} with {terrain:?}"
                 );
             }
@@ -165,7 +166,7 @@ fn changing_depth_voluntarily_requires_a_keyword_for_each_terrain() {
             };
             let permitted = keywords & needed == needed;
             assert_eq!(
-                s.actions(0).contains(&movement),
+                s.actions(Player::P0).contains(&movement),
                 permitted,
                 "water {water:04b}, keywords {keywords}"
             );
@@ -243,9 +244,9 @@ fn a_giant_can_leave_a_straddled_bridge_but_cannot_return_across_it() {
         act(&mut s, 0, step(11));
         assert_eq!(occupied_squares(unit(&s, giant)), mask(&giant_at(11)));
         unit_mut(&mut s, giant).tapped = false;
-        assert!(s.actions(0).contains(&step(12)), "still free to walk east");
-        assert!(!s.actions(0).contains(&step(6)));
-        assert!(s.apply(0, step(6)).is_err());
+        assert!(s.actions(Player::P0).contains(&step(12)), "still free to walk east");
+        assert!(!s.actions(Player::P0).contains(&step(6)));
+        assert!(s.apply(Player::P0, step(6)).is_err());
     }
 }
 
@@ -299,7 +300,7 @@ fn grapple_shot_from_the_giants_right_portion_passes_the_imp_on_its_left() {
     let troll = put(&mut s, "Bosk Troll", 1, surface(17));
     grapple(&mut s, giant);
     let origin = |sq| Action::ChooseProjectileOrigin { sq };
-    assert_eq!(s.actions(0), giant_at(1).map(origin));
+    assert_eq!(s.actions(Player::P0), giant_at(1).map(origin));
     act(&mut s, 0, origin(7));
     act(
         &mut s,
@@ -341,7 +342,7 @@ fn stretched_avatar(anchor: u8, arms: [u8; 2]) -> (GameState, u16) {
             },
         );
         let decline = Action::Defend { units: 0 };
-        if s.actions(0).contains(&decline) {
+        if s.actions(Player::P0).contains(&decline) {
             act(&mut s, 0, decline);
         }
         act(
@@ -387,13 +388,13 @@ fn blink_outcomes(s: &GameState, id: u16, pivot: u8, landing: u8) -> BTreeSet<u3
         dest: surface(landing),
         rotation,
     });
-    let options = s.actions(0);
+    let options = s.actions(Player::P0);
     std::iter::once(straight)
         .chain(rotated)
         .filter(|action| options.contains(action))
         .map(|action| {
             let mut after = s.clone();
-            after.apply(0, action).unwrap();
+            after.apply(Player::P0, action).unwrap();
             occupied_squares(unit(&after, id))
         })
         .collect()
@@ -481,12 +482,12 @@ fn defenders_must_reach_the_attacked_portion_of_a_giant() {
             attacker_id: giant,
             sq,
         };
-        let options = s.actions(0);
+        let options = s.actions(Player::P0);
         for sq in 0..20 {
             assert_eq!(options.contains(&attack(sq)), giant_at(6).contains(&sq));
         }
         act(&mut s, 0, attack(attacked));
-        let options = s.actions(1);
+        let options = s.actions(Player::P1);
         for (id, reachable) in [(at_left, 6), (at_right, 12)] {
             let units = 1 << s.unit_index(id).unwrap();
             assert_eq!(
@@ -521,7 +522,7 @@ fn displace_can_target_only_the_portions_in_the_casters_region() {
         ]
     );
     s.players[0].hand.push(card("Displace"));
-    let options = s.actions(0);
+    let options = s.actions(Player::P0);
     for at in parts {
         let cast = Action::CastSpell {
             source: CastSource::Hand(0),
@@ -661,7 +662,7 @@ fn a_giant_can_pick_up_any_nonempty_subset_from_all_four_locations() {
     let guard = put(&mut s, "Foot Soldier", 1, surface(7));
     artifact(&mut s, "Bull Whip", 1, surface(7), Some(guard));
     let pickup = |s: &GameState| {
-        s.actions(0)
+        s.actions(Player::P0)
             .into_iter()
             .filter_map(|action| match action {
                 Action::PickUp {
@@ -689,7 +690,7 @@ fn a_giant_can_pick_up_any_nonempty_subset_from_all_four_locations() {
     );
     for (selection, action) in offers {
         let mut after = s.clone();
-        after.apply(0, action).unwrap();
+        after.apply(Player::P0, action).unwrap();
         for (slot, item) in after.artifacts.iter().enumerate() {
             assert_eq!(item.carried_by == Some(giant), selection & (1 << slot) != 0);
             assert_eq!(item.sq, s.artifacts[slot].sq);
@@ -740,7 +741,7 @@ fn blink_must_keep_each_part_of_a_voidwalker_in_its_region() {
             dest: surface(7),
         };
         assert!(
-            s.actions(0).contains(&step),
+            s.actions(Player::P0).contains(&step),
             "a voluntary step may enter the void"
         );
         cast_spell(&mut s, "Blink");
@@ -748,12 +749,12 @@ fn blink_must_keep_each_part_of_a_voidwalker_in_its_region() {
             unit_id: giant,
             dest: surface(sq),
         };
-        assert!(s.actions(0).contains(&blink(5)));
+        assert!(s.actions(Player::P0).contains(&blink(5)));
         assert!(
-            !s.actions(0).contains(&blink(7)),
+            !s.actions(Player::P0).contains(&blink(7)),
             "would send a surface portion into void {blocked}"
         );
-        assert!(s.apply(0, blink(7)).is_err());
+        assert!(s.apply(Player::P0, blink(7)).is_err());
     }
 }
 
@@ -770,7 +771,7 @@ fn polar_explorers_let_a_giant_cross_then_choose_the_nearest_side() {
             unit_id: giant,
             dest: surface(16),
         };
-        assert!(!s.actions(0).contains(&across));
+        assert!(!s.actions(Player::P0).contains(&across));
         put(&mut s, "Polar Explorers", 0, surface(start));
         act(&mut s, 0, across);
         for anchor_sq in [1, 11] {
@@ -795,7 +796,7 @@ fn recall_chooses_the_portion_that_lands_here_before_moving_any_ally() {
     let choose = |target_id| Action::ChooseTarget { target_id };
     act(&mut s, 0, choose(Some(foot)));
     act(&mut s, 0, choose(Some(giant)));
-    assert_eq!(s.actions(0).len(), 4);
+    assert_eq!(s.actions(Player::P0).len(), 4);
     for (from, anchor) in [(10, 7), (11, 6), (15, 2), (16, 1)] {
         let mut branch = s.clone();
         act(
@@ -857,7 +858,7 @@ fn pudge_drags_the_portion_the_projectile_hit_to_the_butcher() {
     let pudge = put(&mut s, "Pudge Butcher", 0, surface(17));
     let giant = put(&mut s, "Mountain Giant", 1, surface(6));
     let hook = s
-        .actions(0)
+        .actions(Player::P0)
         .into_iter()
         .find(|a| {
             matches!(a,
@@ -1016,7 +1017,7 @@ fn each_stretched_portion_can_supply_the_avatars_body_of_water() {
                     },
                 )
             };
-            let offers = s.actions(0);
+            let offers = s.actions(Player::P0);
             for sq in 0u8..20 {
                 let nearby = [start, extension].into_iter().any(|wet| {
                     let dx = (wet % 5).abs_diff(sq % 5);
@@ -1081,8 +1082,8 @@ fn the_sphere_blocks_healing_and_departure_when_it_covers_one_arm() {
             unit_id: id,
             dest: surface(5),
         };
-        assert_eq!(s.actions(0).contains(&away), !covered);
-        assert_eq!(s.apply(0, away).is_ok(), !covered);
+        assert_eq!(s.actions(Player::P0).contains(&away), !covered);
+        assert_eq!(s.apply(Player::P0, away).is_ok(), !covered);
     }
 }
 
@@ -1107,13 +1108,13 @@ fn a_stretched_avatar_chooses_its_orientation_when_teleporting_to_a_flooded_site
         assert_ne!(branch.terrain_masks().water & (1 << landing), 0);
         assert!(unit(&branch, id).tapped);
         assert_eq!(occupied_squares(unit(&branch, id)), mask(&[10, 11, 16]));
-        let offers = branch.actions(0);
+        let offers = branch.actions(Player::P0);
         assert!(offers.iter().all(|offer| matches!(offer,
             Action::Teleport{unit_id,..}|Action::TeleportFootprint{unit_id,..} if *unit_id==id)));
         assert!(
             branch
                 .apply(
-                    0,
+                    Player::P0,
                     Action::Teleport {
                         unit_id: ally,
                         dest: surface(landing)
@@ -1121,7 +1122,7 @@ fn a_stretched_avatar_chooses_its_orientation_when_teleporting_to_a_flooded_site
                 )
                 .is_err()
         );
-        assert_eq!(branch.actions(0), offers);
+        assert_eq!(branch.actions(Player::P0), offers);
         let elbow = [
             [landing - 1, landing, landing + 5],
             [landing, landing + 1, landing + 5],
@@ -1137,7 +1138,7 @@ fn a_stretched_avatar_chooses_its_orientation_when_teleporting_to_a_flooded_site
             act(&mut after, 0, action);
             assert_ne!(occupied_squares(unit(&after, id)) & (1 << landing), 0);
             assert_eq!(after.players[0].cemetery, s.players[0].cemetery);
-            assert!(after.actions(0).contains(&Action::EndTurn));
+            assert!(after.actions(Player::P0).contains(&Action::EndTurn));
         }
     }
 }

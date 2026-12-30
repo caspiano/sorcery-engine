@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::PreventionKind;
 use sorcery_engine::engine::CastSource;
 use sorcery_engine::engine::ResponseTarget;
@@ -667,8 +668,8 @@ fn ring_binds_a_nearby_target_before_the_spell_and_heals_only_when_damage_lands(
         act(&mut state, 0, cast, &NoopRegistry);
         let offers = expand_actions_with(&state, 0, &NoopRegistry);
         let refuse = Action::ChooseTarget { target_id: None };
-        assert_eq!(state.pending_choice_source(0, refuse), Some(card("Ring of Morrigan")));
-        assert_eq!(state.pending_choice_source(0, ring_target(far)), None);
+        assert_eq!(state.pending_choice_source(Player::P0, refuse), Some(card("Ring of Morrigan")));
+        assert_eq!(state.pending_choice_source(Player::P0, ring_target(far)), None);
         assert!(offers.contains(&ring_target(victim)));
         assert!(offers.contains(&refuse));
         assert!(!offers.contains(&ring_target(far)));

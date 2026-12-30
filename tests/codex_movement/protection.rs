@@ -1,5 +1,6 @@
 //! Codex, Protected from X. Exercise both unit effects and the named effects
 //! that still apply to players, spellbooks, other cards and the game itself.
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::engine::{Activation, CardinalDirection};
 
@@ -46,7 +47,7 @@ fn magic_protection_blocks_targeting_and_area_damage() {
     let other = put(&mut s, "Ghoul", 1, surface(7));
     artifact(&mut s, "Amulet of Niniane", 1, surface(7), Some(bearer));
     s.players[0].hand.push(card("Zap!"));
-    let offers = s.actions(0);
+    let offers = s.actions(Player::P0);
     for id in [bearer, other] {
         let offered = offers.iter().any(|a| {
             matches!(a,
@@ -212,7 +213,7 @@ fn the_empyrean_still_provides_threshold_to_a_key_bearers_player() {
     );
     s.players[0].hand.push(card("Zap!"));
     assert!(
-        s.actions(0)
+        s.actions(Player::P0)
             .iter()
             .any(|a| matches!(a, Action::CastMagic { .. }))
     );

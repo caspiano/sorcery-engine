@@ -3,7 +3,8 @@
 #![deny(missing_docs)]
 use crate::effects::{ScriptRegistry, TraceHit};
 use crate::game::{Action, ActionError};
-use crate::state::{GameFormat, GameState, Phase, PlayerId};
+use crate::ecs::world::Player;
+use crate::state::{GameFormat, GameState, Phase};
 use std::fmt;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -21,7 +22,7 @@ pub enum SimulationError {
     /// A seat already kept or exchanged its hand.
     OpeningCommitted {
         /// Seat whose opening decision has already been applied.
-        player: PlayerId,
+        player: Player,
     },
     /// The run budget belongs to another format.
     FormatMismatch {
@@ -140,7 +141,7 @@ impl GameEnd {
 /// Privileged final counters and result of one run.
 pub struct GameOutcome {
     /// Winning seat when the rules named one.
-    pub winner: Option<PlayerId>,
+    pub winner: Option<Player>,
     /// Stop reason, including resource limits and rejected replies.
     pub end: GameEnd,
     /// Turn number at termination.
@@ -160,7 +161,7 @@ pub struct Opening<'a> {
     /// Full deal, including any earlier opening commitment.
     pub state: &'a GameState,
     /// Seat making the decision.
-    pub player: PlayerId,
+    pub player: Player,
 }
 
 /// Policy input for one post-opening action. Mutable buffers are reused between decisions.
@@ -170,7 +171,7 @@ pub struct Decision<'a, R> {
     /// Full state, including hidden cards.
     pub state: &'a GameState,
     /// Seat making the decision.
-    pub player: PlayerId,
+    pub player: Player,
     /// Same scripts used to resolve the selected action.
     pub registry: &'a R,
     /// Initially empty. Contents at return are passed to the observer.
@@ -194,7 +195,7 @@ pub struct Transition<'a> {
     /// State immediately before the commit.
     pub before: &'a GameState,
     /// Seat that took the action.
-    pub player: PlayerId,
+    pub player: Player,
     /// Accepted action.
     pub action: Action,
     /// State immediately after the commit.
@@ -331,7 +332,7 @@ where
         if state.phase != Phase::Mulligan {
             return Err(SimulationError::WrongPhase { phase: state.phase });
         }
-        for player in 0..2u8 {
+        for player in [Player::P0, Player::P1] {
             if state.players[usize::from(player)].kept_hand {
                 return Err(SimulationError::OpeningCommitted { player });
             }
@@ -352,7 +353,7 @@ where
 
         let mut commit = |state: &mut GameState,
                           scratch: &mut GameState,
-                          player,
+                          player: Player,
                           action,
                           trace: &mut Vec<TraceHit>,
                           legal: &[Action]| {
@@ -360,7 +361,7 @@ where
                 scratch.clone_from(state);
                 trace.clear();
             }
-            let result = state.resolve::<TRACK>(player, action, registry, trace);
+            let result = state.resolve::<TRACK>(player.into(), action, registry, trace);
             if TRACK && result.is_ok() {
                 observer(Transition {
                     before: scratch,
@@ -374,19 +375,19 @@ where
             result
         };
 
-        for pid in 0..2u8 {
+        for player in [Player::P0, Player::P1] {
             let action = opening(Opening {
                 state: &state,
-                player: pid,
+                player,
             });
-            if let Err(reason) = commit(&mut state, &mut scratch, pid, action, &mut trace, &legal) {
+            if let Err(reason) = commit(&mut state, &mut scratch, player, action, &mut trace, &legal) {
                 blocked = Some((action, reason));
                 break;
             }
         }
 
         while blocked.is_none() && state.phase != Phase::Over && actions < cap {
-            let player = state.action_player();
+            let player = Player::seated(state.action_player());
             legal.clear();
             trace.clear();
             let action = policy(Decision {
@@ -439,7 +440,7 @@ where
             GameEnd::ActionCap
         };
         Ok(GameOutcome {
-            winner: state.winner,
+            winner: state.winner.map(Player::seated),
             end,
             turns: state.turn,
             actions,
@@ -628,7 +629,7 @@ mod tests {
                 limits: GameFormat::Limited,
             })
         );
-        for player in [0, 1] {
+        for player in [Player::P0, Player::P1] {
             let mut partial = deal();
             partial.apply(player, Action::KeepHand).unwrap();
             assert_eq!(
@@ -637,8 +638,8 @@ mod tests {
             );
         }
         let mut begun = deal();
-        begun.apply(0, Action::KeepHand).unwrap();
-        begun.apply(1, Action::KeepHand).unwrap();
+        begun.apply(Player::P0, Action::KeepHand).unwrap();
+        begun.apply(Player::P1, Action::KeepHand).unwrap();
         let phase = begun.phase;
         assert_eq!(
             run(begun, 0usize.into()),
@@ -662,7 +663,7 @@ mod tests {
             })
             .run(deal())
             .unwrap();
-        assert_eq!(seats, [0, 1]);
+        assert_eq!(seats, [Player::P0, Player::P1]);
         assert_eq!(outcome.actions, 0);
         assert_eq!(outcome.end, GameEnd::ActionCap);
     }
@@ -689,11 +690,11 @@ mod tests {
             .registry(&NoopRegistry)
             .opening(|seat| {
                 assert_eq!(seat.state.phase, Phase::Mulligan);
-                assert_eq!(seat.state.players[0].kept_hand, seat.player == 1);
+                assert_eq!(seat.state.players[0].kept_hand, seat.player == Player::P1);
                 Action::KeepHand
             })
             .policy(|mut turn| {
-                assert_eq!(turn.state.action_player(), turn.player);
+                assert_eq!(turn.state.action_player(), u8::from(turn.player));
                 assert!(turn.offers.is_empty());
                 assert!(turn.trace.is_empty());
                 if turn.index == 0 {
@@ -712,10 +713,10 @@ mod tests {
             .unwrap();
         assert_eq!(
             &committed[..2],
-            &[(0, Action::KeepHand), (1, Action::KeepHand)]
+            &[(Player::P0, Action::KeepHand), (Player::P1, Action::KeepHand)]
         );
         assert_eq!(committed.len(), 3);
-        assert_eq!(committed[2].0, 1);
+        assert_eq!(committed[2].0, Player::P1);
         assert_eq!(outcome.end, GameEnd::Blocked);
         assert_eq!(outcome.actions, 1);
         assert!(matches!(outcome.blocked, Some((Action::KeepHand, _))));

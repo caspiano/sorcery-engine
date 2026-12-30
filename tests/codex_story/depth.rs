@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::cards::Keywords;
 use sorcery_engine::effects::conjure_artifact_for;
@@ -197,8 +198,8 @@ fn a_forced_unburrow_interrupts_the_spell_site_or_engine_with_the_mummys_choice(
             id: None,
             at: Some(surface(8)),
         };
-        assert!(state.actions(1).contains(&order), "{source}");
-        assert!(state.actions(0).is_empty());
+        assert!(state.actions(Player::P1).contains(&order), "{source}");
+        assert!(state.actions(Player::P0).is_empty());
         assert!(state.players[0].cemetery.is_empty());
         play(
             &mut state,

@@ -33,13 +33,13 @@ fn registration_is_checked_before_deal_and_partial_lists_are_explicit() {
         references: [None; 2],
         decks: [legal, short],
         format: Constructed,
-        first_player: 0,
+        first_player: Player::P0,
         seed: 42,
     };
     assert_eq!(
         config.validate(),
         Err(SetupError::IllegalDeck {
-            seat: 1,
+            seat: Player::P1,
             violations: vec![TooFew(Spellbook, 59, 60)]
         })
     );
@@ -209,13 +209,13 @@ fn study_and_limited_share_mark_validation_without_constructed_caps() {
     let config = GameConfig {
         references: [None; 2],
         decks: [pack(), deck],
-        first_player: 0,
+        first_player: Player::P0,
         seed: 1,
         format: Limited,
     };
     assert!(matches!(
         config.deal_for_study(),
-        Err(SetupError::InvalidDeck { seat: 1, .. })
+        Err(SetupError::InvalidDeck { seat: Player::P1, .. })
     ));
 }
 

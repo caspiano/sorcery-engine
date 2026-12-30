@@ -1,4 +1,5 @@
 //! Entry restrictions on summons, teleports and layered movement grants.
+use sorcery_engine::session::Player;
 use super::passives::bust;
 use super::*;
 use sorcery_engine::cards::Keywords;
@@ -48,8 +49,8 @@ fn harbinger_can_mark_any_portion_of_a_giant_without_ignoring_entry_bans() {
                     };
                     let allowed = marked != 13 && !blocked;
                     let mana = s.available_mana(player);
-                    let offered = s.actions(player).contains(&cast);
-                    let accepted = s.apply(player, cast).is_ok();
+                    let offered = s.actions(Player::try_from(player).unwrap()).contains(&cast);
+                    let accepted = s.apply(Player::try_from(player).unwrap(), cast).is_ok();
                     if (offered, accepted) != (allowed, allowed) {
                         misses.push((player, owns_part, marked, blocked, offered, accepted));
                     } else {
@@ -197,7 +198,7 @@ fn carrionette_uses_the_neighborhood_and_region_of_the_chosen_casting_location()
                 card: Some(CemeteryCard { owner: 1, index: 0 }),
             },
         );
-        let offers = s.actions(0);
+        let offers = s.actions(Player::P0);
         for sq in 0u8..20 {
             for region in [Surface, Underground, Underwater, Void] {
                 let allowed = region == origin.region
@@ -210,7 +211,7 @@ fn carrionette_uses_the_neighborhood_and_region_of_the_chosen_casting_location()
                 };
                 let offered = offers.contains(&action);
                 let mut state = s.clone();
-                let accepted = state.apply(0, action).is_ok();
+                let accepted = state.apply(Player::P0, action).is_ok();
                 if (offered, accepted) != (allowed, allowed) {
                     misses.push((origin, sq, region, offered, accepted));
                 } else if allowed {
@@ -302,8 +303,8 @@ fn a_giant_cast_checks_all_four_sites_for_allied_entry_bans() {
                 region: Surface,
             };
             let allowed = owner == 1 || sq == 13;
-            let offered = s.actions(0).contains(&cast);
-            let accepted = s.apply(0, cast).is_ok();
+            let offered = s.actions(Player::P0).contains(&cast);
+            let accepted = s.apply(Player::P0, cast).is_ok();
             if (offered, accepted) != (allowed, allowed) {
                 misses.push((owner, sq, offered, accepted));
             } else if allowed {
@@ -336,8 +337,8 @@ fn raise_dead_checks_entry_for_the_new_controller_at_every_portion() {
                 let raise = Action::RaiseMinion { dest: surface(6) };
                 let enters = sq == 6 || (name == "Mountain Giant" && [7, 11, 12].contains(&sq));
                 let allowed = owner == 1 || !enters;
-                let offered = s.actions(0).contains(&raise);
-                let accepted = s.apply(0, raise).is_ok();
+                let offered = s.actions(Player::P0).contains(&raise);
+                let accepted = s.apply(Player::P0, raise).is_ok();
                 if (offered, accepted) != (allowed, allowed) {
                     misses.push((name, owner, sq, offered, accepted));
                 } else if allowed {
@@ -382,8 +383,8 @@ fn teleportation_respects_entry_bans_but_bypasses_ground_restrictions() {
             unit_id: id,
             dest: surface(7),
         };
-        assert!(!s.actions(0).contains(&walk), "{obstacle}");
-        assert!(s.clone().apply(0, walk).is_err());
+        assert!(!s.actions(Player::P0).contains(&walk), "{obstacle}");
+        assert!(s.clone().apply(Player::P0, walk).is_err());
         for spell in ["Blink", "Teleport"] {
             let mut state = s.clone();
             if spell == "Blink" {
@@ -395,8 +396,8 @@ fn teleportation_respects_entry_bans_but_bypasses_ground_restrictions() {
                 unit_id: id,
                 dest: surface(7),
             };
-            let offered = state.actions(0).contains(&landing);
-            let accepted = state.apply(0, landing).is_ok();
+            let offered = state.actions(Player::P0).contains(&landing);
+            let accepted = state.apply(Player::P0, landing).is_ok();
             if (offered, accepted) != (ground_only, ground_only) {
                 misses.push((spell, obstacle, offered, accepted));
             } else {
@@ -431,8 +432,8 @@ fn a_blinking_giant_enters_only_new_sites_even_when_rotating() {
         ] {
             let mut state = s.clone();
             let allowed = [7, 12].contains(&sq);
-            let offered = state.actions(0).contains(&action);
-            let accepted = state.apply(0, action).is_ok();
+            let offered = state.actions(Player::P0).contains(&action);
+            let accepted = state.apply(Player::P0, action).is_ok();
             if (offered, accepted) != (allowed, allowed) {
                 misses.push((sq, action, offered, accepted));
             } else {
@@ -478,8 +479,8 @@ fn a_mixed_giant_can_change_region_only_with_the_teleported_portion() {
                 rotation,
             };
             let mut state = s.clone();
-            let offered = state.actions(0).contains(&action);
-            let accepted = state.apply(0, action).is_ok();
+            let offered = state.actions(Player::P0).contains(&action);
+            let accepted = state.apply(Player::P0, action).is_ok();
             let allowed = from == void;
             assert_eq!((offered, accepted), (allowed, allowed), "{action:?}");
             if allowed {
@@ -527,8 +528,8 @@ fn the_digging_team_grants_burrowing_from_and_to_any_nearby_portion() {
                 region: Underground,
             },
         };
-        let offered = s.actions(0).contains(&burrow);
-        let accepted = s.apply(0, burrow).is_ok();
+        let offered = s.actions(Player::P0).contains(&burrow);
+        let accepted = s.apply(Player::P0, burrow).is_ok();
         let result = [direct, cached, offered, accepted];
         if result != [expected; 4] {
             misses.push((source, target, start, end, result));
@@ -564,11 +565,11 @@ fn endless_fence_blocks_teleporting_a_minion_from_void_onto_the_land_span() {
             };
             let eligible = !from_void || water;
             assert_eq!(
-                s.actions(0).contains(&teleport),
+                s.actions(Player::P0).contains(&teleport),
                 eligible,
                 "from {origin:?} water {water}"
             );
-            assert_eq!(s.apply(0, teleport).is_ok(), eligible);
+            assert_eq!(s.apply(Player::P0, teleport).is_ok(), eligible);
             assert_eq!(unit(&s, unit_id).sq, if eligible { 7 } else { 6 });
         }
     }
@@ -586,7 +587,7 @@ fn border_militia_pays_for_a_legal_site_when_the_mock_court_limits_summons() {
         site(&mut s, 4, 0, "Mock Court");
         assert!(s.pay_mana(0, (s.available_mana(0) - 4) as u8));
         cast_spell(&mut s, "Border Militia");
-        let choices = s.actions(0);
+        let choices = s.actions(Player::P0);
         for sq in [2, 6, 8, 12] {
             let mut branch = s.clone();
             let choice = Action::ChooseSites {
@@ -594,7 +595,7 @@ fn border_militia_pays_for_a_legal_site_when_the_mock_court_limits_summons() {
             };
             let legal = owner == 1 || sq != 6;
             assert_eq!(choices.contains(&choice), legal, "owner {owner}, site {sq}");
-            assert_eq!(branch.apply(0, choice).is_ok(), legal);
+            assert_eq!(branch.apply(Player::P0, choice).is_ok(), legal);
             assert_eq!(branch.available_mana(0), if legal { 0 } else { 1 });
             assert_eq!(
                 branch
@@ -675,11 +676,11 @@ fn the_wisp_cannot_evade_into_its_own_undesirables() {
         let evade = Action::Evade {
             dest: Some(surface(7)),
         };
-        assert!(s.actions(0).contains(&Action::Evade {
+        assert!(s.actions(Player::P0).contains(&Action::Evade {
             dest: Some(surface(11))
         }));
-        assert_eq!(s.actions(0).contains(&evade), owner == 1);
-        assert_eq!(s.apply(0, evade).is_ok(), owner == 1);
+        assert_eq!(s.actions(Player::P0).contains(&evade), owner == 1);
+        assert_eq!(s.apply(Player::P0, evade).is_ok(), owner == 1);
         assert_eq!(unit(&s, target_id).sq, if owner == 1 { 7 } else { 6 });
     }
 }

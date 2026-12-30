@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::StaticScriptRegistry;
 use sorcery_engine::effects::{HookKind, TraceHit, conjure_artifact_for};
@@ -5,7 +6,7 @@ use sorcery_engine::engine::{CardinalDirection, apply_action_with};
 
 fn traced(state: &mut GameState, action: Action) -> Vec<TraceHit> {
     let player = state.action_player();
-    assert!(state.actions(player).contains(&action), "{action:?}");
+    assert!(state.actions(Player::try_from(player).unwrap()).contains(&action), "{action:?}");
     let mut trace = vec![];
     apply_action_with::<true, _>(
         state,
@@ -45,7 +46,7 @@ fn backstab_declares_both_targets_before_the_ring_can_kill_one() {
         unit_mut(&mut state, id).tapped = true;
     }
     cast(&mut state, "Backstab", None, Some(mover));
-    assert!(!state.actions(0).contains(&Action::ChooseTarget {
+    assert!(!state.actions(Player::P0).contains(&Action::ChooseTarget {
         target_id: Some(doomed)
     }));
     play(&mut state, Action::ChooseUnit { unit_id: doomed });
@@ -178,7 +179,7 @@ fn orchard_can_target_only_its_own_subsurface_region() {
         let kill = Action::ChooseEntity {
             entity_id: Some(target),
         };
-        assert_eq!(state.actions(0), [kill]);
+        assert_eq!(state.actions(Player::P0), [kill]);
         play(&mut state, kill);
         assert!(state.unit_index(target).is_none());
         assert!(state.unit_index(other).is_some());
@@ -206,7 +207,7 @@ fn orchard_checks_beast_power_after_type_and_stat_changes() {
     let kill = Action::ChooseEntity {
         entity_id: Some(small),
     };
-    assert_eq!(state.actions(0), [kill]);
+    assert_eq!(state.actions(Player::P0), [kill]);
     play(&mut state, kill);
     assert!(state.unit_index(small).is_none());
     assert!(state.unit_index(large).is_some());
@@ -298,8 +299,8 @@ fn squirrel_cannot_target_gear_on_an_enemy_with_stealth() {
             play(&mut state, Action::OrderGenesis { unit_id });
         }
         let [ally, enemy] = items.map(|artifact_id| Action::HideArtifact { artifact_id });
-        assert_eq!(state.actions(0), [ally]);
-        assert!(state.apply(0, enemy).is_err());
+        assert_eq!(state.actions(Player::P0), [ally]);
+        assert!(state.apply(Player::P0, enemy).is_err());
         play(&mut state, ally);
         if let Some(id) = beast {
             play(
@@ -365,7 +366,7 @@ fn a_cast_trigger_sees_the_spell_out_of_hand_before_any_destination_receives_it(
         // sees the responses. Neither can play a second main-phase action.
         for seat in [0, 1] {
             let view = super::zones::see(&state, seat);
-            assert_eq!(view.pending_casts, [(0, card(name))]);
+            assert_eq!(view.pending_casts, [(Player::P0, card(name))]);
             let policy = sorcery_engine::ecs::observation::observe_for_policy(
                 &state,
                 seat.try_into().unwrap(),
@@ -485,7 +486,7 @@ fn blink_keeps_its_original_caster_through_an_interrupted_draw() {
             unit_id,
             dest: surface(9),
         };
-        assert!(!state.actions(0).contains(&push));
+        assert!(!state.actions(Player::P0).contains(&push));
         play(
             &mut state,
             Action::DrawChoice {
@@ -493,7 +494,7 @@ fn blink_keeps_its_original_caster_through_an_interrupted_draw() {
             },
         );
         if chains {
-            assert!(!state.actions(0).contains(&push));
+            assert!(!state.actions(Player::P0).contains(&push));
             assert!(state.players[0].cemetery.is_empty());
             play(&mut state, Action::ChooseUnit { unit_id });
             assert!(unit(&state, unit_id).tapped);
@@ -522,7 +523,7 @@ fn grapple_shot_chooses_the_ally_only_after_cast_triggers() {
     ring(&mut state);
     let caster_id = state.players[0].avatar_unit_id;
     let offered: Vec<_> = state
-        .actions(0)
+        .actions(Player::P0)
         .into_iter()
         .filter(|a| matches!(a, Action::CastMagic { .. }))
         .collect();
@@ -536,7 +537,7 @@ fn grapple_shot_chooses_the_ally_only_after_cast_triggers() {
     play(&mut state, spell);
     play(&mut state, Action::ChooseTarget { target_id: None });
     play(&mut state, Action::ChooseUnit { unit_id: caravan });
-    assert!(state.actions(0).contains(&Action::ChooseDirection {
+    assert!(state.actions(Player::P0).contains(&Action::ChooseDirection {
         direction: CardinalDirection::North
     }));
 }
@@ -564,7 +565,7 @@ fn grapple_shot_finishes_the_original_casters_spell_after_a_hit_or_miss() {
         let mut branch = state.clone();
         play(&mut branch, Action::ChooseDirection { direction });
         if direction == CardinalDirection::North {
-            assert!(!branch.actions(0).contains(&push));
+            assert!(!branch.actions(Player::P0).contains(&push));
             play(
                 &mut branch,
                 Action::ChooseTarget {
@@ -694,7 +695,7 @@ fn the_caravan_crosses_summer_river_unless_a_surface_unit_intercepts_the_shot() 
             iseult
         };
         let victims: Vec<_> = state
-            .actions(0)
+            .actions(Player::P0)
             .into_iter()
             .filter_map(|a| match a {
                 Action::ChooseTarget { target_id } => target_id,
@@ -710,7 +711,7 @@ fn grapple_steps((mut state, caravan, iseult): (GameState, u16, u16)) -> (GameSt
     let visited = fire_grapple_north(&mut state, caravan);
     assert_eq!(visited, [surface(11), surface(16)]);
     assert_eq!(unit(&state, caravan).sq, 16);
-    assert!(state.actions(0).contains(&Action::ChooseTarget {
+    assert!(state.actions(Player::P0).contains(&Action::ChooseTarget {
         target_id: Some(iseult)
     }));
     (state, caravan, iseult)
@@ -857,7 +858,7 @@ fn the_opponents_curse_preempts_both_orders_of_the_pit_and_the_wizards_genesis()
 fn red_desert_damage_resolves_before_the_druid_summons_tawny() {
     let mut state = create_game_with_first([deck("Druid"), deck("Druid")], 17, 0);
     for seat in [0, 1] {
-        state.apply(seat, Action::KeepHand).unwrap();
+        state.apply(Player::try_from(seat).unwrap(), Action::KeepHand).unwrap();
     }
     state.players[0].hand[0] = card("Red Desert");
     play(&mut state, Action::AvatarPlaySite { hand_idx: 0, sq: 2 });
@@ -922,7 +923,7 @@ fn the_brothers_search_finishes_shuffling_before_the_second_entry_window() {
     assert!(state.unit_index(first).is_some());
     assert!(
         state
-            .actions(0)
+            .actions(Player::P0)
             .contains(&Action::OrderGenesis { unit_id: second })
     );
     let deck = state.players[0].spellbook.clone();
@@ -984,7 +985,7 @@ fn peasant_revolt_allows_both_deathrites_to_be_ordered_together() {
         for unit_id in ids {
             assert!(
                 state
-                    .actions(0)
+                    .actions(Player::P0)
                     .contains(&Action::OrderDeathrite { unit_id })
             );
         }
@@ -1027,7 +1028,7 @@ fn replacement_prevention_and_ongoing_power_apply_within_the_resolving_effect() 
         cast(&mut state, "Minor Explosion", Some(7), None);
         assert_eq!(
             super::zones::see(&state, 1).pending_casts,
-            [(0, card("Minor Explosion"))]
+            [(Player::P0, card("Minor Explosion"))]
         );
         assert_eq!(state.unit_attack(unit(&state, phoenix)), 4 + bonus);
         assert_eq!(state.unit_attack(unit(&state, troll)), 3 + bonus);
@@ -1086,11 +1087,11 @@ fn the_nonactive_seat_declares_and_resolves_first_for_either_starting_player() {
             let life = state.avatar_of(active).unwrap().life;
             draw_spellbook(&mut state, active, 1);
             assert_eq!(state.action_player(), other);
-            assert!(state.actions(active).is_empty());
+            assert!(state.actions(Player::try_from(active).unwrap()).is_empty());
             assert!(traced(&mut state, other_pair[0]).is_empty());
             assert_eq!(state.avatar_of(active).unwrap().life, life);
             assert_eq!(state.action_player(), active);
-            assert!(state.actions(other).is_empty());
+            assert!(state.actions(Player::try_from(other).unwrap()).is_empty());
             let hits = traced(&mut state, active_pair[1]);
             let order = hits
                 .iter()
@@ -1137,13 +1138,13 @@ fn a_goblins_steps_are_resolved_before_the_turn_can_end() {
             &StaticScriptRegistry::build(),
             &mut vec![],
         );
-        assert!(!s.actions(player).contains(&Action::EndTurn));
-        assert!(s.apply(player, Action::EndTurn).is_err());
+        assert!(!s.actions(Player::try_from(player).unwrap()).contains(&Action::EndTurn));
+        assert!(s.apply(Player::try_from(player).unwrap(), Action::EndTurn).is_err());
         for sq in [7, 8, 13, 14, 19] {
             assert_eq!(s.action_player(), 1 - player);
-            for choice in s.actions(1 - player) {
+            for choice in s.actions(Player::try_from(1 - player).unwrap()) {
                 assert!(matches!(choice, Action::ChooseSquare { sq: Some(_) }));
-                s.clone().apply(1 - player, choice).unwrap();
+                s.clone().apply(Player::try_from(1 - player).unwrap(), choice).unwrap();
             }
             play(&mut s, Action::ChooseSquare { sq: Some(sq) });
         }
@@ -1156,11 +1157,11 @@ fn a_goblins_steps_are_resolved_before_the_turn_can_end() {
             5
         );
         play(&mut s, Action::EndTurn);
-        let choices = s.actions(player);
+        let choices = s.actions(Player::try_from(player).unwrap());
         assert_eq!(choices.len(), 2, "{choices:?}");
         for choice in choices {
             assert!(matches!(choice, Action::OrderEndTrigger { .. }));
-            s.clone().apply(player, choice).unwrap();
+            s.clone().apply(Player::try_from(player).unwrap(), choice).unwrap();
         }
     }
 }
@@ -1242,10 +1243,10 @@ fn the_goblin_cannot_repeat_a_directed_step_in_one_declaration() {
     for sq in [7, 12] {
         play(&mut s, choose(sq));
     }
-    let offers = s.actions(1);
+    let offers = s.actions(Player::P1);
     assert!(!offers.contains(&choose(7)));
-    assert!(s.apply(1, choose(7)).is_err());
-    assert_eq!(s.actions(1), offers);
+    assert!(s.apply(Player::P1, choose(7)).is_err());
+    assert_eq!(s.actions(Player::P1), offers);
     for sq in [13, 8] {
         play(&mut s, choose(sq));
     }
@@ -1291,7 +1292,7 @@ fn a_goblin_at_a_dead_end_leaves_treasure_only_for_steps_taken() {
     let id = begin_goblin(&mut s);
     for sq in [13, 12] {
         let choice = Action::ChooseSquare { sq: Some(sq) };
-        assert_eq!(s.actions(1), [choice]);
+        assert_eq!(s.actions(Player::P1), [choice]);
         assert_eq!(unit(&s, id).sq, 12);
         assert!(treasure_trail(&s).is_empty());
         play(&mut s, choice);
@@ -1392,13 +1393,13 @@ fn every_five_step_goblin_path_has_exactly_the_unused_cardinal_edges() {
         }
         assert_eq!(unit(s, id).sq, 12);
         assert!(treasure_trail(s).is_empty());
-        let offers = s.actions(1);
+        let offers = s.actions(Player::P1);
         assert_eq!(offers.len(), expected.len(), "{route:?}");
         for sq in expected {
             let action = Action::ChooseSquare { sq: Some(sq) };
             assert!(offers.contains(&action), "{route:?} -> {sq}");
             let mut b = s.clone();
-            b.apply(1, action).unwrap();
+            b.apply(Player::P1, action).unwrap();
             route.push(sq);
             check(&b, id, route);
             route.pop();

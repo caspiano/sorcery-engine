@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::SummonSource;
 use sorcery_engine::engine::HandChoice;
 use sorcery_engine::engine::Activation;
@@ -873,7 +874,7 @@ fn die_choices_show_every_face_only_to_the_random_controller() {
     assert!(waiting.visible_choices.is_empty() && waiting.random.is_none());
     let chooser = observe_for_policy(&state, 1u8.try_into().unwrap(), &registry);
     let decision = chooser.random.unwrap();
-    assert_eq!(decision.controller, 0);
+    assert_eq!(decision.controller, Player::P0);
     assert_eq!(decision.options.len(), 6);
     assert_eq!(chooser.visible_choices, actions(&state, 1));
     for (face, option) in (1..=6).zip(decision.options) {

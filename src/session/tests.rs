@@ -19,7 +19,7 @@ fn realm() -> Session {
         references: [None; 2],
         decks: [deck.clone(), deck],
         seed: 17,
-        first_player: 0,
+        first_player: Player::P0,
         format: GameFormat::Constructed,
     })
     .unwrap();
@@ -198,7 +198,7 @@ fn reed_cord_can_draw_while_the_parent_cast_is_suspended() {
     s.players[0].hand = vec![card("Ghost Town"), card("Reed Cord Measurer")];
     let before = s.players[0].atlas.len();
     s.apply(
-        0,
+        Player::P0,
         Action::CastMinion {
             hand_idx: 1,
             sq: 6,
@@ -233,7 +233,7 @@ fn rubble_follow_up_preserves_offer_order_and_expires_on_commit() {
     state.sites.fill(None);
     let avatar = state.players[0].avatar_unit_id;
     state.site_follow_up = Some(crate::sites::play::SiteFollowUp::ChooseRubble { avatar });
-    let offers = state.actions(0);
+    let offers = state.actions(Player::P0);
     assert!(offers.len() > 1);
     let request = game.decision(viewer).unwrap();
     assert_eq!(game.unrepresented_actions(&request), Ok(vec![]));
@@ -315,7 +315,7 @@ fn discard_cost_tracks_a_revealed_card_beyond_the_first_256_hand_slots() {
     let opponent = 1u8.try_into().unwrap();
     let blast = |hand_idx| Action::ActivateAbility { source_id, ability: Activation::DiscardAt { hand_idx, sq: 7 } };
     for index in [0, usize::MAX] {
-        assert!(game.state.apply(0, blast(index)).is_err());
+        assert!(game.state.apply(Player::P0, blast(index)).is_err());
     }
     assert_eq!(game.observe(opponent).players[0].revealed_hand, [fire]);
     let decision = game.decision(owner).unwrap();
@@ -389,7 +389,7 @@ fn a_controlled_turn_projects_the_same_activation_once_before_a_private_look() {
     state.players[0].spellbook.push(card("Firebolts"));
     let banish = Action::activate(source, Activation::BanishFromCemetery { owner: 1, index: 0 });
     let wrong = Action::activate(state.players[0].avatar_unit_id, Activation::BanishFromCemetery { owner: 1, index: 0 });
-    assert!(state.apply(0, wrong).is_err());
+    assert!(state.apply(Player::P0, wrong).is_err());
     state.turn_controlled = true;
 
     assert!(game.decision(owner).is_none());
@@ -437,7 +437,7 @@ fn events_redact_hidden_draws_by_viewer() {
     let mut game = Session::for_study(GameConfig {
         references: [None; 2],
         decks: [deck.clone(), deck],
-        first_player: 0,
+        first_player: Player::P0,
         seed: 7,
         format: GameFormat::Constructed,
     })
@@ -571,7 +571,7 @@ fn decision_choice_source_groups_prompt_hand_and_deck_offers() {
     let mut game = Session::for_study(GameConfig {
         references: [None; 2],
         decks: [deck.clone(), deck],
-        first_player: 0,
+        first_player: Player::P0,
         seed: 7,
         format: GameFormat::Constructed,
     })
@@ -638,7 +638,7 @@ fn concede_ends_match_emits_outcome_and_rejects_second_concede() {
     let mut game = Session::new(GameConfig {
         references: [None; 2],
         decks: [deck.clone(), deck],
-        first_player: 0,
+        first_player: Player::P0,
         seed: 11,
         format: GameFormat::Constructed,
     })

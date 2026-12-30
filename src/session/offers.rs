@@ -63,7 +63,7 @@ impl CargoMenu {
         if !self.valid(selected) { return None; }
         let pick = |ids: &[u16], bits: u64| ids.iter().enumerate()
             .filter_map(|(i, &id)| (bits & (1 << i) != 0).then_some(id)).collect::<Vec<_>>();
-        state.grouped_actions(viewer.into()).cargo.iter()
+        state.grouped_actions(viewer).cargo.iter()
             .find(|g| g.carrier() == self.carrier && g.is_pickup() == self.pickup)?
             .select(&pick(&self.artifacts, selected),
                     &pick(&self.passengers, selected >> self.artifacts.len()))

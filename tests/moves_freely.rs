@@ -1,5 +1,6 @@
 //! Moves Freely costs no movement, but the minion still needs a route (Codex: Moves Freely).
 
+use sorcery_engine::session::Player;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{Action, AttackTarget, DeckSpec, create_game_in_format};
@@ -39,7 +40,7 @@ fn put(state: &mut GameState, name: &str, sq: u8, region: Region) -> u16 {
 /// Every place the minion is offered a move to.
 fn offered(state: &GameState, id: u16) -> Vec<(u8, Region)> {
     let mut to: Vec<_> = state
-        .actions(0)
+        .actions(Player::P0)
         .into_iter()
         .filter_map(|action| match action {
             Action::MoveUnit { unit_id, dest } if unit_id == id => Some((dest.sq, dest.region)),
@@ -101,9 +102,9 @@ fn outback_strider_attacks_after_free_steps() {
     let mut state = realm(&[(0, "Valley"), (1, "Valley"), (2, "Valley")]);
     let strider = put(&mut state, "Outback Strider", 0, Surface);
     let enemy = summon_token_at(&mut state, "Foot Soldier", 1, 2, Surface).unwrap();
-    state.apply(0, Action::MoveUnit { unit_id: strider, dest: Loc { sq: 2, region: Surface } }).unwrap();
+    state.apply(Player::P0, Action::MoveUnit { unit_id: strider, dest: Loc { sq: 2, region: Surface } }).unwrap();
     state
-        .apply(0, Action::ChooseMoveAttack { attacker_id: strider, target: Some(AttackTarget::Unit(enemy)) })
+        .apply(Player::P0, Action::ChooseMoveAttack { attacker_id: strider, target: Some(AttackTarget::Unit(enemy)) })
         .unwrap();
 }
 
@@ -135,7 +136,7 @@ fn a_large_lake_does_not_flood_the_action_list() {
     let sites: Vec<_> = (0..15).map(|sq| (sq, "Floodplain")).collect();
     let mut state = realm(&sites);
     let pelleas = put(&mut state, "Sir Pelleas", 0, Surface);
-    let moves = state.actions(0).len();
+    let moves = state.actions(Player::P0).len();
     assert!(moves < 400, "{moves} actions");
     assert!(offered(&state, pelleas).contains(&(14, Underwater)));
 }

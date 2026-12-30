@@ -1,5 +1,6 @@
 //! Codex, Ability and Attacking. A granted trigger watches its new bearer,
 //! including the location where the bearer actually struck.
+use sorcery_engine::session::Player;
 use super::borrowed::bearer;
 use super::*;
 use sorcery_engine::engine::{DeckChoice, check_state_based};
@@ -125,7 +126,7 @@ fn an_arriving_basilisk_disables_stationary_but_not_entering_defenders() {
         let path = MovePath::from_steps(&[surface(7)]).unwrap();
         state
             .apply(
-                seat,
+                Player::try_from(seat).unwrap(),
                 Action::MoveByPath {
                     unit_id: attacker,
                     path,

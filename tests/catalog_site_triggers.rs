@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::SearchPick;
 use sorcery_engine::engine::HandChoice;
 use sorcery_engine::engine::Placement;
@@ -622,17 +623,17 @@ fn discard_blast_validates_before_payment_and_spends_only_the_source() {
         source_id, ability: Activation::DiscardAt { hand_idx, sq },
     };
     for illegal in [blast(first, 2, 7), blast(first, 0, 19)] {
-        assert!(!state.actions(0).contains(&illegal));
-        assert!(state.apply(0, illegal).is_err());
+        assert!(!state.actions(Player::P0).contains(&illegal));
+        assert!(state.apply(Player::P0, illegal).is_err());
     }
     assert_eq!(state.players[0].hand.len(), 3);
     let action = blast(first, 0, 7);
-    assert!(state.actions(0).contains(&action));
-    state.apply(0, action).unwrap();
-    assert!(!state.actions(0).contains(&action));
-    assert!(state.apply(0, action).is_err());
+    assert!(state.actions(Player::P0).contains(&action));
+    state.apply(Player::P0, action).unwrap();
+    assert!(!state.actions(Player::P0).contains(&action));
+    assert!(state.apply(Player::P0, action).is_err());
     assert_eq!(state.players[0].hand.len(), 2);
-    assert!(state.actions(0).contains(&blast(second, 0, 7)));
+    assert!(state.actions(Player::P0).contains(&blast(second, 0, 7)));
 }
 
 #[test]
@@ -848,8 +849,8 @@ fn static_and_replacement_sites_copse_crematory_sanctuary_permafrost_shrine_grav
     // A disabled minion can still leave by teleportation.
     state.sites[3] = Some(Site::played(card("Innsmouth Dock"), 0, 3));
     let lure = Action::ActivateSite { sq: 3, target: SiteTarget::Unit(u) };
-    assert!(!state.actions(0).contains(&lure));
-    assert!(state.apply(0, lure).is_err());
+    assert!(!state.actions(Player::P0).contains(&lure));
+    assert!(state.apply(Player::P0, lure).is_err());
     assert!(state.units[state.unit_index(u).unwrap()].is_disabled());
     state.sites[4] = Some(Site::played(card("Spire"), 0, 4));
     state.gain_mana(0, 2);
@@ -1006,16 +1007,16 @@ fn top_search_hides_positions_and_preserves_each_choice_of_copy() {
     let skip = Action::ChooseFoundCard { card: None };
     for choice in [first, second, minion_occurrence("Bosk Troll", 0), skip] {
         assert!(offers.contains(&choice));
-        assert_eq!(state.pending_choice_source(0, choice), Some(card("Forgotten Tomb")));
-        assert_eq!(state.pending_choice_source(1, choice), None);
+        assert_eq!(state.pending_choice_source(Player::P0, choice), Some(card("Forgotten Tomb")));
+        assert_eq!(state.pending_choice_source(Player::P1, choice), None);
     }
     for invalid in [
         minion_occurrence("Pudge Butcher", 2),
         minion_occurrence("Polar Bears", 0),
         Action::ChooseLookedDeckCard { slot: 1 },
     ] {
-        assert_eq!(state.pending_choice_source(0, invalid), None);
-        assert!(state.apply(0, invalid).is_err());
+        assert_eq!(state.pending_choice_source(Player::P0, invalid), None);
+        assert!(state.apply(Player::P0, invalid).is_err());
         assert_eq!(view(&state, 0).visible_choices, offers);
     }
     let mut other_copy = state.clone();

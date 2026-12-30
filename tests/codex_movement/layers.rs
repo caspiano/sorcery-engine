@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::abilities_layer::{has_source, minion_types};
 use sorcery_engine::cards::Keywords;
@@ -73,8 +74,8 @@ fn gabriels_recipient_alone_can_cast_its_private_card() {
     assert_eq!(state.private_spell_at(chosen, 0, 0), Some(card("Toolbox")));
     assert_eq!(state.private_spell_at(chosen, 0, 1), None);
     for caster in [state.players[0].avatar_unit_id, other] {
-        assert!(!state.actions(0).contains(&private(caster)));
-        assert!(state.clone().apply(0, private(caster)).is_err());
+        assert!(!state.actions(Player::P0).contains(&private(caster)));
+        assert!(state.clone().apply(Player::P0, private(caster)).is_err());
     }
     act(&mut state, 0, private(chosen));
     assert_eq!(state.private_spell_at(chosen, 0, 0), None);
@@ -128,16 +129,16 @@ fn private_casts_preserve_the_same_named_hand_card_and_normal_restrictions() {
         for disabled in [false, true] {
             let mut sample = state.clone();
             unit_mut(&mut sample, caster_id).disabled = disabled;
-            let offers = sample.actions(0);
+            let offers = sample.actions(Player::P0);
             assert_eq!(offers.contains(&private), !disabled, "{name}");
             assert!(!offers.contains(&hand));
-            assert!(sample.clone().apply(0, hand).is_err());
-            assert_eq!(sample.apply(0, private).is_ok(), !disabled);
+            assert!(sample.clone().apply(Player::P0, hand).is_err());
+            assert_eq!(sample.apply(Player::P0, private).is_ok(), !disabled);
             assert_eq!(sample.private_spell_at(caster_id, 0, 0), disabled.then(|| card(name)));
             assert_eq!(sample.players[0].hand, [card(name)]);
             assert!(!sample.unit_keywords(unit(&sample, caster_id)).has(Keywords::SPELLCASTER));
-            assert!(!sample.actions(0).contains(&hand));
-            assert!(sample.apply(0, hand).is_err());
+            assert!(!sample.actions(Player::P0).contains(&hand));
+            assert!(sample.apply(Player::P0, hand).is_err());
         }
     }
 }
@@ -242,7 +243,7 @@ fn a_second_mesmerism_reclaims_the_target_for_its_owner() {
             state.active_player = p as u8;
             state.players[p].hand = vec![card("Mesmerism")];
             let action = state
-                .actions(p as u8)
+                .actions(Player::try_from(p as u8).unwrap())
                 .into_iter()
                 .find(|action| {
                     matches!(
@@ -359,8 +360,8 @@ fn an_omphalos_must_cast_a_private_minion_here_and_still_control_the_site() {
         site(&mut state, 7, owner, "Pond");
         for sq in [6, 7, 8] {
             let legal = owner == 0 && sq == 7;
-            assert_eq!(state.actions(0).contains(&spell(sq)), legal);
-            assert_eq!(state.clone().apply(0, spell(sq)).is_ok(), legal);
+            assert_eq!(state.actions(Player::P0).contains(&spell(sq)), legal);
+            assert_eq!(state.clone().apply(Player::P0, spell(sq)).is_ok(), legal);
         }
     }
 }
@@ -396,12 +397,12 @@ fn taking_morgana_moves_private_permissions_but_still_requires_threshold() {
         a, Action::CastSpell { source: CastSource::Private(0), caster_id, .. } if *caster_id == morgana
     ))
     };
-    assert!(find_zap(&state, 0).is_some());
+    assert!(find_zap(&state, Player::P0).is_some());
     unit_mut(&mut state, morgana).stealth = false;
     state.active_player = 1;
     state.players[1].hand.push(card("Mesmerism"));
     let mesmerize = state
-        .actions(1)
+        .actions(Player::P1)
         .into_iter()
         .find(|a| {
             matches!(
@@ -412,9 +413,9 @@ fn taking_morgana_moves_private_permissions_but_still_requires_threshold() {
     act(&mut state, 1, mesmerize);
     assert_eq!(state.private_spell_at(morgana, 0, 0), None);
     assert_eq!(state.private_spell_at(morgana, 0, 1), Some(zap));
-    assert_eq!(find_zap(&state, 1), None);
+    assert_eq!(find_zap(&state, Player::P1), None);
     site(&mut state, 14, 1, "Spire");
-    let cast = find_zap(&state, 1).expect("the new controller meets the threshold");
+    let cast = find_zap(&state, Player::P1).expect("the new controller meets the threshold");
     act(&mut state, 1, cast);
     assert!(state.players[0].cemetery.contains(&zap));
 }

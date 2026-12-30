@@ -15,14 +15,14 @@ fn main() {
     let rich_state = advance_to_midgame([rich_deck(0), rich_deck(1)], 42, 65, &registry);
 
     let mut buf = Vec::with_capacity(256);
-    let v_seat = vanilla_state.pending_decisions().next().map_or(0, |d| d.player());
+    let v_seat = vanilla_state.pending_decisions().next().map_or(0, |d| d.player().into());
     let (p50, p95) = median_ns(31, 500, || {
         expand_actions_into_with(black_box(&vanilla_state), v_seat, &registry, &mut buf);
         black_box(buf.len());
     });
     println!("expand_actions (vanilla, {:>2} acts): p50={p50:>8.1} ns  p95={p95:>8.1} ns", buf.len());
 
-    let r_seat = rich_state.pending_decisions().next().map_or(0, |d| d.player());
+    let r_seat = rich_state.pending_decisions().next().map_or(0, |d| d.player().into());
     let (p50, p95) = median_ns(31, 500, || {
         expand_actions_into_with(black_box(&rich_state), r_seat, &registry, &mut buf);
         black_box(buf.len());

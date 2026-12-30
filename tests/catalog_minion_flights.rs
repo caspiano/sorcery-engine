@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::Restraint;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
@@ -1109,7 +1110,7 @@ fn assassin_throws_a_carried_artifact_at_an_adjacent_unit_for_its_cost() {
     let offers = ability(&state, assassin);
     let unrelated = put_artifact(&mut state, "Aquamarine Core", 0, 6, None);
     state.artifacts.swap(0, 1);
-    assert!(state.apply(0, throw(assassin, unrelated, target)).is_err());
+    assert!(state.apply(Player::P0, throw(assassin, unrelated, target)).is_err());
     assert!(!unit(&state, assassin).tapped);
     assert_eq!(unit(&state, target).damage, 0);
     assert!(offers.contains(&throw(assassin, artifact, target)), "{offers:?}");

@@ -1,5 +1,6 @@
 //! Codex: oversized-units, enter, damage-grid and The Void FAQ.
 
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::MovementTarget;
 use sorcery_engine::engine::SiteTarget;
 use sorcery_engine::engine::PullApartSource;
@@ -1595,7 +1596,7 @@ fn stitched_parts_lock_one_cemetery_and_die_independently() {
     assert_eq!(branch.response_player(), Some(1));
     for slot in [0, 1] {
         let mut choice = branch.clone();
-        choice.apply(1, Action::DamagePart { unit_id, slot, amount: 1 }).unwrap();
+        choice.apply(Player::P1, Action::DamagePart { unit_id, slot, amount: 1 }).unwrap();
         assert_eq!(unit(&choice, unit_id).damage, 1);
         assert!(!choice.has_pending_response());
     }

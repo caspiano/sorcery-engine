@@ -1,4 +1,5 @@
 //! Named examples from Storyline and Ward with the interrupt removed for comparison.
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::effects::conjure_artifact_for;
 
@@ -9,7 +10,7 @@ use sorcery_engine::effects::conjure_artifact_for;
 fn red_desert_scorches_an_existing_minion_before_tawny_appears_at_the_druid() {
     let mut state = create_game_with_first([deck("Druid"), deck("Druid")], 17, 0);
     for seat in [0, 1] {
-        state.apply(seat, Action::KeepHand).unwrap();
+        state.apply(Player::try_from(seat).unwrap(), Action::KeepHand).unwrap();
     }
     let desert = state.avatar_of(0).unwrap().sq;
     let neighboring = desert + 1;
@@ -134,7 +135,7 @@ fn the_opposing_curse_drowns_the_apprentice_before_either_order_of_the_pit_and_g
     for cursed in [false, true] {
         let (state, unit_id) = apprentice_at_flooded_pit(cursed.then_some(1));
         let genesis = Action::OrderGenesis { unit_id };
-        assert_eq!(state.actions(0).len(), 2);
+        assert_eq!(state.actions(Player::P0).len(), 2);
         for first in [genesis, pit(unit_id)] {
             let mut branch = state.clone();
             play(&mut branch, first);
@@ -166,11 +167,11 @@ fn one_player_can_order_the_curse_pit_and_genesis_independently() {
         aura_id: state.auras[0].id,
     };
     let choices = [genesis, pit(unit_id), curse];
-    assert_eq!(state.actions(0).len(), 3);
+    assert_eq!(state.actions(Player::P0).len(), 3);
     for first in choices {
         let mut ordered = state.clone();
         play(&mut ordered, first);
-        assert_eq!(ordered.actions(0).len(), 2);
+        assert_eq!(ordered.actions(Player::P0).len(), 2);
         assert!(ordered.players[0].hand.is_empty());
         assert_eq!(unit(&ordered, unit_id).region, Region::Surface);
         for second in choices.into_iter().filter(|&action| action != first) {
@@ -421,7 +422,7 @@ fn a_single_controller_can_order_the_shark_and_curse_on_a_step() {
     let unit_id = veteran(&mut state, "Bosk Troll", 0, 5);
     play(&mut state, step(unit_id, 6));
     assert_eq!(state.action_player(), 1);
-    assert_eq!(state.actions(1).len(), 2);
+    assert_eq!(state.actions(Player::P1).len(), 2);
     let hunt = Action::OrderPursuit {
         source_id: shark,
         target_id: unit_id,
@@ -450,7 +451,7 @@ fn a_single_controller_can_order_the_pit_and_curse_on_a_step() {
         Some(unit_id),
     );
     play(&mut state, step(unit_id, 6));
-    assert_eq!(state.actions(0).len(), 2);
+    assert_eq!(state.actions(Player::P0).len(), 2);
     let curse = Action::OrderSummonAura { unit_id, aura_id };
     for first in [pit(unit_id), curse] {
         let mut branch = state.clone();
@@ -523,15 +524,15 @@ fn the_curse_controller_can_choose_the_moving_mount_or_its_rider() {
     );
     play(&mut state, step(mount, 6));
     assert_eq!(state.action_player(), 1);
-    assert_eq!(state.actions(1).len(), 2);
+    assert_eq!(state.actions(Player::P1).len(), 2);
     for unit_id in [rider, mount] {
         let mut branch = state.clone();
         let choice = Action::OrderSummonAura { unit_id, aura_id };
-        assert!(branch.apply(0, choice).is_err());
+        assert!(branch.apply(Player::P0, choice).is_err());
         assert!(
             branch
                 .apply(
-                    1,
+                    Player::P1,
                     Action::OrderSummonAura {
                         unit_id,
                         aura_id: 0
@@ -539,7 +540,7 @@ fn the_curse_controller_can_choose_the_moving_mount_or_its_rider() {
                 )
                 .is_err()
         );
-        assert_eq!(branch.actions(1), state.actions(1));
+        assert_eq!(branch.actions(Player::P1), state.actions(Player::P1));
         play(&mut branch, choice);
         assert!(branch.auras.is_empty());
         assert_eq!(branch.players[1].hand, [card("Mariner's Curse")]);
@@ -584,7 +585,7 @@ fn a_giant_on_any_corner_of_a_shrike_orchard_triggers_its_own_controllers_site()
                         entity_id: Some(beast),
                     };
                     assert_eq!(state.action_player(), host);
-                    assert_eq!(state.actions(host), [choice]);
+                    assert_eq!(state.actions(Player::try_from(host).unwrap()), [choice]);
                     play(&mut state, choice);
                 }
                 assert_eq!(state.unit_index(beast).is_none(), allied);
@@ -620,7 +621,7 @@ fn dark_alley_on_either_corner_competes_with_hotwheels_genesis() {
                     &sorcery_engine::StaticScriptRegistry::build(),
                     &mut vec![],
                 );
-                assert_eq!(state.actions(player).len(), 2, "alley at {sq}");
+                assert_eq!(state.actions(Player::try_from(player).unwrap()).len(), 2, "alley at {sq}");
                 for choice in [
                     Action::OrderGenesis { unit_id: wheel },
                     Action::OrderSummonSite {
@@ -676,7 +677,7 @@ fn a_giants_step_orders_the_curse_and_alley_at_opposite_ends_of_its_leading_edge
         let aura_id = state.auras[0].id;
         let unit_id = veteran(&mut state, "Mountain Giant", 0, 5);
         play(&mut state, step(unit_id, 6));
-        assert_eq!(state.actions(0).len(), 2);
+        assert_eq!(state.actions(Player::P0).len(), 2);
         let curse = Action::OrderSummonAura { unit_id, aura_id };
         let hide = Action::OrderSummonSite {
             unit_id,
@@ -726,7 +727,7 @@ fn a_step_can_trigger_both_the_printed_thorns_and_druids_granted_damage() {
 
     play(&mut state, step(unit_id, 6));
     assert_eq!(state.action_player(), 0);
-    assert_eq!(state.actions(0).len(), 2);
+    assert_eq!(state.actions(Player::P0).len(), 2);
     assert_eq!(unit(&state, unit_id).damage, 0);
     for granted in [false, true] {
         let mut branch = state.clone();
@@ -761,7 +762,7 @@ fn a_city_of_traitors_can_receive_a_cast_giant_at_any_corner() {
                 sq: 6,
                 region: Region::Surface,
             };
-            assert_eq!(state.actions(0).contains(&cast), host == 0);
+            assert_eq!(state.actions(Player::P0).contains(&cast), host == 0);
             site(&mut state, "City of Traitors", host, city);
             play(&mut state, cast);
             let giant = state

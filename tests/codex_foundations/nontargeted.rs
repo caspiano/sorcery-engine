@@ -1,5 +1,6 @@
 //! Codex, Casting Magics and Target. The Ring of Morrigan's cast trigger
 //! changes the game before a non-targeted spell can pick a recipient.
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::effects::conjure_artifact_for;
 use sorcery_engine::engine::{CardinalDirection, CastSource, CemeteryCard, DeckChoice, WardBearer};
@@ -54,7 +55,7 @@ fn cast_through_ring(state: &mut GameState, name: &str, doomed: u16) {
         sorcery_engine::ecs::observation::observe(state, 0u8.try_into().unwrap(), &*REGISTRY);
     assert_eq!(recorded.visible_choices, choices, "{name}");
     for offered in choices {
-        assert_eq!(state.pending_choice_source(0, offered), Some(card(name)));
+        assert_eq!(state.pending_choice_source(Player::P0, offered), Some(card(name)));
         assert_eq!(
             state.choice_purpose(offered),
             Some(sorcery_engine::engine::ChoicePurpose::ResolveSpell)
@@ -445,7 +446,7 @@ fn windblast_stays_on_the_storyline_while_each_pseudopod_is_chosen() {
             from: surface(sq),
             dest: surface(sq + 1),
         };
-        assert_eq!(state.pending_choice_source(0, choice), Some(spell));
+        assert_eq!(state.pending_choice_source(Player::P0, choice), Some(spell));
         assert!(state.players[0].hand.is_empty());
         assert!(!state.players[0].cemetery.contains(&spell));
         play(&mut state, choice);

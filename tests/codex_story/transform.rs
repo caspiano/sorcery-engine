@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::cards::Keywords;
 use sorcery_engine::effects::conjure_artifact_for;
@@ -54,7 +55,7 @@ fn shapeshift_replaces_printed_flight_but_keeps_grants_and_the_turn_of_entry() {
             assert_eq!(keywords.has(Keywords::AIRBORNE), granted);
             assert_eq!(state.terrain_masks().water, water);
             assert!(state.players[0].banished.contains(&card(old)));
-            assert_eq!(state.actions(0).contains(&step(id, 8)), !fresh);
+            assert_eq!(state.actions(Player::P0).contains(&step(id, 8)), !fresh);
         }
     }
 }
@@ -146,7 +147,7 @@ fn the_magicians_site_exception_follows_the_physical_owner_after_transformation(
             .id;
         assert_eq!(unit(&state, id).card, card("Island Leviathan"));
         assert_eq!(unit(&state, id).entered_turn, state.turn);
-        assert!(!state.actions(0).contains(&step(id, 2)));
+        assert!(!state.actions(Player::P0).contains(&step(id, 2)));
         // Blink places the fresh minion on allied ground without a tap.
         cast(&mut state, "Blink", None, None);
         play(

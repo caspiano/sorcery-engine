@@ -34,7 +34,7 @@ fn mirrored(selection: RandomSelection, mine: &GameState, theirs: &GameState) ->
         Site { sq } => Site { sq: turn(sq) },
         Square { sq } => Square { sq: turn(sq) },
         Cemetery { owner, index, card } => Cemetery {
-            owner: 1 - owner,
+            owner: owner.opponent(),
             index,
             card,
         },

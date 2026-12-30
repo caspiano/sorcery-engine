@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #![cfg(feature = "serde")]
 
+use sorcery_engine::session::Player;
 use sorcery_engine::{
     StaticScriptRegistry,
     actions::expand_actions_with,
@@ -61,7 +62,7 @@ fn seeded_legal_walks_preserve_identity_and_replay_across_reused_branches() {
             let before = snapshot::capture(&game);
             assert_eq!(snapshot::capture(&scratch), before);
             let offers = expand_actions_with(&game, seat, &registry);
-            assert_eq!(scratch.actions(seat), offers);
+            assert_eq!(scratch.actions(Player::try_from(seat).unwrap()), offers);
             assert!(!offers.is_empty(), "seed {seed}, step {step}");
             let choice = if step < 2 {
                 Action::KeepHand
@@ -98,7 +99,7 @@ fn seeded_legal_walks_preserve_identity_and_replay_across_reused_branches() {
                 snapshot::first_difference(&record, &repeated).is_none(),
                 "seed {seed}, step {step}"
             );
-            scratch.apply(seat, choice).unwrap();
+            scratch.apply(Player::try_from(seat).unwrap(), choice).unwrap();
             assert_eq!(snapshot::capture(&game), snapshot::capture(&scratch));
             // RB26.10 p. 7. Only the realm may contain tokens.
             saw_token |= game.units.iter().any(|unit| unit.card.def().is_token);

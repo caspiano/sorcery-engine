@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::{LaunchCost, PowerGain};
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
@@ -185,8 +186,8 @@ fn the_round_table_casts_only_to_back_row_and_draws_on_knight_summon() {
         },
     );
     assert!(state.players[0].hand.is_empty());
-    assert!(state.actions(0).contains(&Action::DeclareDrawSplit { sites: 0 }));
-    assert!(state.actions(0).contains(&Action::DeclareDrawSplit { sites: 1 }));
+    assert!(state.actions(Player::P0).contains(&Action::DeclareDrawSplit { sites: 0 }));
+    assert!(state.actions(Player::P0).contains(&Action::DeclareDrawSplit { sites: 1 }));
     act(&mut state, 0, Action::DeclareDrawSplit { sites: 1 });
     act(&mut state, 0, Action::DrawChoice { deck: DeckChoice::Atlas });
     assert_eq!(state.players[0].hand, vec![card("Pond")]);
@@ -385,7 +386,7 @@ fn mask_of_mayhem_forces_an_attack_the_minion_can_walk_to() {
     let soldier = put(&mut state, "Foot Soldier", 0, 7, Region::Surface);
     put(&mut state, "Foot Soldier", 1, 8, Region::Surface);
     put_artifact(&mut state, "Mask of Mayhem", 0, 6, None);
-    let offers = state.actions(0);
+    let offers = state.actions(Player::P0);
     let walk = |sq| Action::MoveUnit { unit_id: soldier, dest: Loc { sq, region: Region::Surface } };
     assert!(offers.contains(&walk(8)), "it can attack there");
     assert!(!offers.contains(&walk(6)), "still near the Mask with nothing to attack");
@@ -554,7 +555,7 @@ fn pile_of_skulls_banishes_cemetery_card_to_summon_skeleton_once_per_turn() {
     state.players[0].cemetery.push(card("Foot Soldier"));
     state.players[0].cemetery.push(card("Zap!"));
     state.players[1].cemetery.push(card("Foot Soldier"));
-    let choices = state.actions(0);
+    let choices = state.actions(Player::P0);
     for (owner, index) in [(0, 0), (0, 1), (1, 0)] {
         assert!(choices.contains(&Action::activate(pile, Activation::BanishFromCemetery { owner, index })));
     }
@@ -569,7 +570,7 @@ fn pile_of_skulls_banishes_cemetery_card_to_summon_skeleton_once_per_turn() {
     );
     assert_eq!(state.players[0].cemetery.as_slice(), [card("Zap!")]);
     assert!(state.players[0].banished.contains(&card("Foot Soldier")));
-    assert!(!state.actions(0).contains(&Action::activate(
+    assert!(!state.actions(Player::P0).contains(&Action::activate(
         pile, Activation::BanishFromCemetery { owner: 1, index: 0 },
     )));
     assert!(state.units.iter().any(|u| u.card.def().name == "Skeleton" && u.sq == 2));
@@ -695,13 +696,13 @@ fn an_avatar_bearing_tabula_rasa_or_a_muzzle_is_not_silenced() {
         check(&mut state);
         assert!(!unit(&state, avatar).silenced, "{name}");
         assert!(
-            state.actions(0).iter().any(|action| matches!(action, Action::AvatarPlaySite { .. })),
+            state.actions(Player::P0).iter().any(|action| matches!(action, Action::AvatarPlaySite { .. })),
             "{name} leaves an Avatar its abilities"
         );
         state.players[0].hand.push(card("Bosk Troll"));
         state.gain_mana(0, 10);
         assert!(
-            state.actions(0).iter().any(|action| matches!(action, Action::CastMinion { .. })),
+            state.actions(Player::P0).iter().any(|action| matches!(action, Action::CastMinion { .. })),
             "{name} leaves an Avatar its spells"
         );
         let foot = put(&mut state, "Foot Soldier", 0, 5, Region::Surface);
@@ -779,8 +780,8 @@ fn thirteen_treasures_of_britain_draws_and_teleports_when_picked_up() {
     );
     assert_eq!(state.artifacts[0].carried_by, Some(foot));
     assert!(state.players[0].hand.is_empty());
-    assert!(state.actions(0).contains(&Action::DeclareDrawSplit { sites: 0 }));
-    assert!(state.actions(0).contains(&Action::DeclareDrawSplit { sites: 1 }));
+    assert!(state.actions(Player::P0).contains(&Action::DeclareDrawSplit { sites: 0 }));
+    assert!(state.actions(Player::P0).contains(&Action::DeclareDrawSplit { sites: 1 }));
     act(&mut state, 0, Action::DeclareDrawSplit { sites: 1 });
     act(&mut state, 0, Action::DrawChoice { deck: DeckChoice::Atlas });
     assert_eq!(state.players[0].hand, vec![card("Pond")]);
@@ -1036,10 +1037,10 @@ fn the_immortal_throne_counts_a_site_as_a_card_that_costs_0() {
     state.players[0].spellbook = vec![card("Firebolts"); 3].into();
     for draws in [true, false] {
         state.units.iter_mut().for_each(|unit| unit.tapped = false);
-        let play = state.actions(0).into_iter()
+        let play = state.actions(Player::P0).into_iter()
             .find(|action| matches!(action, Action::AvatarPlaySite { .. })).expect("a site to play");
         act(&mut state, 0, play);
-        assert_eq!(state.actions(0).contains(&Action::DeclareDrawSplit { sites: 0 }), draws, "level 0, then level 1");
+        assert_eq!(state.actions(Player::P0).contains(&Action::DeclareDrawSplit { sites: 0 }), draws, "level 0, then level 1");
         if draws {
             act(&mut state, 0, Action::DeclareDrawSplit { sites: 0 });
             act(&mut state, 0, Action::DrawChoice { deck: DeckChoice::Spellbook });
@@ -1069,7 +1070,7 @@ fn a_site_play_finishes_after_the_immortal_throne_draws() {
 
     let (mut state, at) = ready("Pathfinder");
     state.players[0].atlas.push(card("Pond"));
-    let play = state.actions(0).into_iter()
+    let play = state.actions(Player::P0).into_iter()
         .find(|action| matches!(action, Action::AvatarPlayAtlasSite { .. })).expect("a site to play");
     let Action::AvatarPlayAtlasSite { sq } = play else { unreachable!() };
     assert_ne!(state.units[at].sq, sq);
@@ -1085,7 +1086,7 @@ fn a_site_play_finishes_after_the_immortal_throne_draws() {
         state.artifacts.clear();
         put_artifact(&mut state, "The Immortal Throne", 0, 0, None);
         act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq, region: Region::Surface });
-        let play = state.actions(0).into_iter()
+        let play = state.actions(Player::P0).into_iter()
             .find(|action| matches!(action, Action::AvatarPlaySite { .. })).expect("a site to play");
         act(&mut state, 0, play);
         draw(&mut state);
@@ -1103,7 +1104,7 @@ fn the_immortal_throne_counts_the_site_that_sow_the_earth_plays() {
     state.gain_mana(0, 9);
     act(&mut state, 0, Action::CastAura { hand_idx: 0, anchor_sq: 7 });
     assert_eq!(state.sites[7].unwrap().card, card("Pond"));
-    assert!(state.actions(0).contains(&Action::DeclareDrawSplit { sites: 0 }));
+    assert!(state.actions(Player::P0).contains(&Action::DeclareDrawSplit { sites: 0 }));
 }
 
 #[test]
@@ -1149,8 +1150,8 @@ fn the_immortal_throne_levels_up_on_matching_cost_and_wins_at_eight() {
         Action::CastResponse { source: CastSource::Hand(0), caster_id: p1_avatar, target: ResponseTarget::Defender(defender) },
     );
     assert!(state.players[1].hand.is_empty());
-    assert!(state.actions(1).contains(&Action::DeclareDrawSplit { sites: 0 }));
-    assert!(state.actions(1).contains(&Action::DeclareDrawSplit { sites: 1 }));
+    assert!(state.actions(Player::P1).contains(&Action::DeclareDrawSplit { sites: 0 }));
+    assert!(state.actions(Player::P1).contains(&Action::DeclareDrawSplit { sites: 1 }));
     act(&mut state, 1, Action::DeclareDrawSplit { sites: 0 });
     act(&mut state, 1, Action::DrawChoice { deck: DeckChoice::Spellbook });
     assert_eq!(state.players[1].hand, vec![card("Firebolts")]);
@@ -1165,7 +1166,7 @@ fn the_immortal_throne_levels_up_on_matching_cost_and_wins_at_eight() {
     assert_eq!(state.winner, Some(0));
     assert_eq!(state.phase, Phase::Over);
     for player in 0..=1 {
-        assert!(state.actions(player).is_empty());
+        assert!(state.actions(Player::try_from(player).unwrap()).is_empty());
     }
 }
 
@@ -1181,7 +1182,7 @@ fn avatar_of_fire_casts_fire_sites_in_hand_as_fireballs() {
     let cast = Action::CastMagic {
         hand_idx: 0, caster_id: p0_avatar, target_sq: None, target_unit: None,
     };
-    assert!(!state.actions(0).contains(&cast));
+    assert!(!state.actions(Player::P0).contains(&cast));
     assert_eq!(sorcery_engine::cards::named::Fireball, card("Fireball"));
     act(
         &mut state,
@@ -1191,7 +1192,7 @@ fn avatar_of_fire_casts_fire_sites_in_hand_as_fireballs() {
             ability: Activation::Printed { slot: 0, target_sq: None, target_unit: None },
         },
     );
-    assert!(state.actions(0).contains(&cast));
+    assert!(state.actions(Player::P0).contains(&cast));
     act(&mut state, 0, cast);
     act(
         &mut state,
@@ -1270,9 +1271,9 @@ fn sorcerer_taps_to_draw_spell() {
         ability: Activation::Printed { slot: 0, target_sq: None, target_unit: None },
     };
     let mut direct = state.clone();
-    assert!(direct.actions(0).contains(&draw));
-    direct.apply(0, draw).unwrap();
-    assert!(!direct.actions(0).contains(&draw));
+    assert!(direct.actions(Player::P0).contains(&draw));
+    direct.apply(Player::P0, draw).unwrap();
+    assert!(!direct.actions(Player::P0).contains(&draw));
     act(&mut state, 0, draw);
     assert_eq!(format!("{direct:?}"), format!("{state:?}"));
     assert!(unit(&state, p0_avatar).tapped);
@@ -1418,12 +1419,12 @@ fn launch_choices_preserve_helper_payment_and_square_order_in_both_seats() {
                     }
                 }
             }
-            let offered: Vec<_> = state.actions(player).into_iter().filter(|a| {
+            let offered: Vec<_> = state.actions(Player::try_from(player).unwrap()).into_iter().filter(|a| {
                 matches!(a, Action::ActivateAbility { source_id, .. } if *source_id == source)
             }).collect();
             assert_eq!(offered, expected);
             for action in offered {
-                state.clone().apply(player, action).unwrap();
+                state.clone().apply(Player::try_from(player).unwrap(), action).unwrap();
             }
 
             let before = format!("{state:?}");
@@ -1445,7 +1446,7 @@ fn launch_choices_preserve_helper_payment_and_square_order_in_both_seats() {
                     },
                 ),
             ] {
-                assert!(state.apply(player, illegal).is_err());
+                assert!(state.apply(Player::try_from(player).unwrap(), illegal).is_err());
                 assert_eq!(format!("{state:?}"), before);
             }
         }
@@ -1465,7 +1466,7 @@ fn launch_preserves_helper_and_cost_independently_of_the_destination() {
     let launch = |helper_id, owner, index| Action::activate(source, Activation::LaunchAt {
         helper_id, sq: 5, cost: LaunchCost::Banish { owner }, index,
     });
-    let choices = state.actions(0);
+    let choices = state.actions(Player::P0);
     for ally in [other, helper] {
         for (owner, index) in [(0, 0), (1, 0), (1, 2)] {
             assert!(choices.contains(&launch(ally, owner, index)));
@@ -1479,8 +1480,8 @@ fn launch_preserves_helper_and_cost_independently_of_the_destination() {
             helper_id: helper, sq: 5, cost: LaunchCost::Discard, index: 0,
         }),
     ] {
-        assert!(state.apply(0, invalid).is_err());
-        assert_eq!(state.actions(0), choices);
+        assert!(state.apply(Player::P0, invalid).is_err());
+        assert_eq!(state.actions(Player::P0), choices);
     }
     act(&mut state, 0, launch(helper, 1, 0));
     assert!(unit(&state, bearer).tapped && unit(&state, helper).tapped);
@@ -1503,7 +1504,7 @@ fn elemental_projectile_uses_swapped_payment_and_fire_prevention_at_impact() {
         let source = state.players[0].avatar_unit_id;
         let shot = Action::activate(source, Activation::Aim(CardinalDirection::East));
         state.players[0].cemetery.push(card("Vile Imp"));
-        assert!(!state.actions(0).contains(&shot));
+        assert!(!state.actions(Player::P0).contains(&shot));
         let enemy = put(&mut state, victim, 1, 2, Region::Surface);
         let slot = state.unit_index(enemy).unwrap();
         state.units[slot].power_mod = 5;
@@ -1551,7 +1552,7 @@ fn frost_mage_pays_before_ward_and_can_freeze_a_warded_ally() {
         let mana = state.available_mana(0);
         act(&mut state, 0, action);
         assert_eq!(state.available_mana(0), mana - 2);
-        assert!(!state.actions(0).contains(&action));
+        assert!(!state.actions(Player::P0).contains(&action));
         assert_eq!(state.units[index].is_disabled(), controller == 0);
         if controller == 1 {
             assert!(!state.units[index].ward);
@@ -1566,11 +1567,11 @@ fn offered_fire_site() -> (GameState, Action) {
     state.gain_mana(0, 10);
     let caster_id = state.players[0].avatar_unit_id;
     let action = Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None };
-    assert!(!state.actions(0).contains(&action));
+    assert!(!state.actions(Player::P0).contains(&action));
     act(&mut state, 0, Action::activate(caster_id, Activation::Printed {
         slot: 0, target_sq: None, target_unit: None,
     }));
-    assert!(state.actions(0).contains(&action));
+    assert!(state.actions(Player::P0).contains(&action));
     (state, action)
 }
 
@@ -1611,7 +1612,7 @@ fn alternate_spell_offers_deduplicate_by_payment_card_and_return_it_on_a_miss() 
         target_sq: None,
         target_unit: None,
     };
-    let offers = state.actions(0);
+    let offers = state.actions(Player::P0);
     for idx in 0..5 {
         assert_eq!(offers.contains(&cast(idx)), matches!(idx, 0 | 1 | 3));
     }
@@ -1632,7 +1633,7 @@ fn site_spellcaster_can_launch_the_site_in_hand_as_a_spell() {
     let cast = Action::CastSiteMagic {
         hand_idx: 0, sq: 7, region: Region::Underground, target_sq: None,
     };
-    assert!(state.actions(0).contains(&cast));
+    assert!(state.actions(Player::P0).contains(&cast));
     assert_eq!(sorcery_engine::engine::offered_spell(&state, 0, cast), Some(card("Fireball")));
     act(&mut state, 0, cast);
     act(&mut state, 0, Action::ChooseDirection { direction: CardinalDirection::East });
@@ -1649,7 +1650,7 @@ fn thrown_artifact_lands_at_the_chosen_portion_of_an_oversized_minion() {
         unit_id: giant,
         at: sorcery_engine::grid::Loc { sq, region },
     });
-    let offers = state.actions(0);
+    let offers = state.actions(Player::P0);
     for sq in [6, 7, 11, 12] {
         assert!(offers.contains(&throw(sq, Region::Surface)));
         let mut branch = state.clone();
@@ -1668,7 +1669,7 @@ fn thrown_artifact_lands_at_the_chosen_portion_of_an_oversized_minion() {
         }),
     ] {
         assert!(!offers.contains(&illegal));
-        assert!(state.apply(0, illegal).is_err());
+        assert!(state.apply(Player::P0, illegal).is_err());
     }
     assert!(!unit(&state, foot).tapped);
     assert_eq!(state.artifacts[0].carried_by, Some(foot));
@@ -1739,8 +1740,8 @@ fn hostile_equipment_breaks_ward_and_lands_unattached_at_its_target() {
     s.gain_mana(0, 10);
     let before = s.available_mana(0);
     let action = Action::CastCarriedArtifact { hand_idx: 0, unit_id: id };
-    assert!(s.actions(0).contains(&action));
-    s.apply(0, action).unwrap();
+    assert!(s.actions(Player::P0).contains(&action));
+    s.apply(Player::P0, action).unwrap();
     assert_eq!(s.available_mana(0), before - 3);
     assert!(!unit(&s, id).ward);
     assert!(!unit(&s, id).is_disabled());
@@ -1757,8 +1758,8 @@ fn targeted_conjuring_needs_a_spellcaster_in_the_bearers_region() {
     s.players[0].hand.push(card("Iron Shackles"));
     s.gain_mana(0, 10);
     let action = Action::CastCarriedArtifact { hand_idx: 0, unit_id: id };
-    assert!(!s.actions(0).contains(&action));
-    assert!(s.apply(0, action).is_err());
+    assert!(!s.actions(Player::P0).contains(&action));
+    assert!(s.apply(Player::P0, action).is_err());
     let caster = put(&mut s, "Apprentice Wizard", 0, 8, Region::Underground);
     let slot = s.unit_index(caster).unwrap();
     s.units[slot].extra_keywords.0 |= sorcery_engine::cards::Keywords::BURROWING;
@@ -1767,9 +1768,9 @@ fn targeted_conjuring_needs_a_spellcaster_in_the_bearers_region() {
         source: CastSource::Hand(0),
         target: sorcery_engine::engine::CastTarget::CarriedArtifact { unit_id: id },
     };
-    assert!(!s.actions(0).contains(&action));
-    assert!(s.actions(0).contains(&from_below));
-    s.apply(0, from_below).unwrap();
+    assert!(!s.actions(Player::P0).contains(&action));
+    assert!(s.actions(Player::P0).contains(&from_below));
+    s.apply(Player::P0, from_below).unwrap();
     assert_eq!(s.artifacts[0].region, Region::Underground);
 }
 
@@ -1821,9 +1822,9 @@ fn strikes_on_sites_limit_life_loss_from_nearby_attackers() {
         s.units[slot].power_mod = 4;
         put_artifact(&mut s, "Golden Harp", 1, if near { 6 } else { 9 }, None);
         let before = s.avatar_of(1).unwrap().life;
-        s.apply(0, Action::AttackSite { attacker_id: id, sq: 7 }).unwrap();
-        if s.actions(1).contains(&Action::Defend { units: 0 }) {
-            s.apply(1, Action::Defend { units: 0 }).unwrap();
+        s.apply(Player::P0, Action::AttackSite { attacker_id: id, sq: 7 }).unwrap();
+        if s.actions(Player::P1).contains(&Action::Defend { units: 0 }) {
+            s.apply(Player::P1, Action::Defend { units: 0 }).unwrap();
         }
         assert_eq!(s.avatar_of(1).unwrap().life, before - if near { 2 } else { 5 });
     }

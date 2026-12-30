@@ -1,5 +1,6 @@
 //! §§195.1–2. Protection follows the source of an instruction.
 //! Altering the terrain and directly moving a unit are separate instructions.
+use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::engine::{SiteSelection, SlotOrder};
 use sorcery_engine::grid::Region::{Underground, Underwater};
@@ -183,7 +184,7 @@ fn a_unit_can_submerge_allies_inside_hummocks_protection() {
     let ally = put(&mut s, "Coral-Reef Kelpie", 0, surface(6));
     act(&mut s, 0, Action::EndTurn);
     let accept = s
-        .actions(0)
+        .actions(Player::P0)
         .into_iter()
         .find(|a| matches!(a, Action::ChooseOptional { accept: true, .. }))
         .unwrap();

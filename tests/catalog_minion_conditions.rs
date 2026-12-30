@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::SummonSource;
 use sorcery_engine::engine::Activation;
 use sorcery_engine::actions::expand_actions_with;
@@ -563,7 +564,7 @@ fn skeleton_sacrifice_summons_barrow_wight_bone_jumble_and_fowl_bones() {
     let s2 = summon_token_at(&mut state, "Skeleton", 0, 6, Region::Surface).unwrap();
     let s3 = summon_token_at(&mut state, "Skeleton", 0, 7, Region::Surface).unwrap();
 
-    let choices = state.actions(0);
+    let choices = state.actions(Player::P0);
     for index in 0..3 {
         assert!(choices.contains(&Action::activate(s1, Activation::SacrificeToSummon {
             from: SummonSource::Cemetery, index,
@@ -575,7 +576,7 @@ fn skeleton_sacrifice_summons_barrow_wight_bone_jumble_and_fowl_bones() {
         Activation::Printed { slot: 0, target_sq: Some(5), target_unit: Some(0) },
     ] {
         assert!(apply(&mut state, 0, Action::activate(s1, wrong)).is_err());
-        assert_eq!(state.actions(0), choices);
+        assert_eq!(state.actions(Player::P0), choices);
     }
     apply(&mut state, 0, Action::ActivateAbility {
         source_id: s1,
@@ -679,8 +680,8 @@ fn book_burners_and_clairvoyant_abilities() {
     assert_eq!(view(0).known_spellbook.unwrap().top, Some(card("Firebolts")));
     assert!(view(1).visible_choices.is_empty());
     assert!(view(1).known_spellbook.is_none_or(|deck| deck.top != Some(card("Firebolts"))));
-    assert_eq!(state.pending_choice_source(0, top), Some(card("Clairvoyant")));
-    assert_eq!(state.pending_choice_source(1, top), None);
+    assert_eq!(state.pending_choice_source(Player::P0, top), Some(card("Clairvoyant")));
+    assert_eq!(state.pending_choice_source(Player::P1, top), None);
     assert!(apply(&mut state, 1, bottom).is_err());
     let mut kept = state.clone();
     apply(&mut kept, 0, top).unwrap();
@@ -743,11 +744,11 @@ fn skeleton_payment_keeps_the_physical_owner_of_the_summoned_minion() {
         let summon = |index| Action::activate(id, Activation::SacrificeToSummon {
             from: SummonSource::Cemetery, index,
         });
-        assert!(!s.actions(0).contains(&summon(0)));
-        assert!(s.apply(0, summon(0)).is_err());
+        assert!(!s.actions(Player::P0).contains(&summon(0)));
+        assert!(s.apply(Player::P0, summon(0)).is_err());
         assert_eq!(s.available_mana(0), mana);
         assert!(s.unit_index(id).is_some());
-        s.apply(0, summon(1)).unwrap();
+        s.apply(Player::P0, summon(1)).unwrap();
         let minion = s.units.iter().find(|u| u.card == card(name)).unwrap();
         assert_eq!((minion.owner, minion.controller, minion.sq), (1, 0, 7));
         assert_eq!(s.players[0].cemetery.as_slice(), [card(name)]);

@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::{Activation, CostChoice};
 use sorcery_engine::actions::{expand_actions_with, expand_actions_without_hooks};
 use sorcery_engine::cards::{CardId, card_by_name};
@@ -171,8 +172,8 @@ fn aramos_can_still_be_cast_for_mana_with_the_hand_untouched() {
     let opponent = sorcery_engine::ecs::observation::observe_for_policy(&state, 1u8.try_into().unwrap(), &registry);
     assert!(opponent.visible_choices.is_empty());
     assert_eq!(opponent.choice_purpose, None);
-    assert_eq!(state.pending_choice_source(0, ALTERNATIVE), Some(card("Aramos Mercenaries")));
-    assert_eq!(state.pending_choice_source(1, ALTERNATIVE), None);
+    assert_eq!(state.pending_choice_source(Player::P0, ALTERNATIVE), Some(card("Aramos Mercenaries")));
+    assert_eq!(state.pending_choice_source(Player::P1, ALTERNATIVE), None);
     let frozen = format!("{state:?}");
     for invalid in [
         Action::ChooseCost { choice: CostChoice::PayLife { amount: 4 } },
@@ -715,11 +716,11 @@ fn demonic_contract_can_sacrifice_a_frog_a_treasure_or_a_mortal_but_not_a_map() 
     assert!(options.contains(&frog) && options.contains(&mortal));
     assert!(!options.contains(&other), "a demon is not a soul");
     assert_eq!(options.len(), 2);
-    let legal = state.actions(0);
+    let legal = state.actions(Player::P0);
     assert_eq!(legal.iter().filter(|a| matches!(a, Action::ChooseArtifact { .. })).count(), 1);
     assert!(legal.contains(&Action::ChooseArtifact { artifact_id: Some(treasure) }));
     assert!(apply(&mut state, 0, Action::ChooseUnit { unit_id: treasure }).is_err());
-    assert_eq!(state.actions(0), legal);
+    assert_eq!(state.actions(Player::P0), legal);
     choose(&mut state, 0, Action::ChooseUnit { unit_id: frog });
     assert_eq!(avatar_life(&state, 0), 3, "a sacrifice costs no life");
     choose(&mut state, 0, Action::ChooseCard { card: None });
@@ -869,11 +870,11 @@ fn heir_banishment_accepts_either_dead_knight_and_keeps_the_selected_owner() {
     }
     s.sites[18] = Some(Site::played(card("Mismanaged Mortuary"), 1, 18));
     let cast = summon_at(&s, 0).unwrap();
-    s.apply(0, cast).unwrap();
+    s.apply(Player::P0, cast).unwrap();
     let pay = |owner| Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner, index: 0 }) };
-    assert!(s.actions(0).contains(&pay(0)));
-    assert!(s.actions(0).contains(&pay(1)));
-    s.apply(0, pay(1)).unwrap();
+    assert!(s.actions(Player::P0).contains(&pay(0)));
+    assert!(s.actions(Player::P0).contains(&pay(1)));
+    s.apply(Player::P0, pay(1)).unwrap();
     assert!(minion_on(&s, "Blue Knight").is_some());
     assert!(s.players[1].cemetery.is_empty());
     assert_eq!(s.players[1].banished, [knight]);
@@ -891,12 +892,12 @@ fn heir_cannot_banish_a_protected_knight() {
         seat.cemetery.push(card("Blue Knight"));
     }
     let cast = summon_at(&s, 0).unwrap();
-    s.apply(0, cast).unwrap();
+    s.apply(Player::P0, cast).unwrap();
     let pay = |owner| Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner, index: 0 }) };
-    assert!(s.actions(0).contains(&pay(0)));
-    assert!(!s.actions(0).contains(&pay(1)));
-    assert!(s.apply(0, pay(1)).is_err());
-    s.apply(0, pay(0)).unwrap();
+    assert!(s.actions(Player::P0).contains(&pay(0)));
+    assert!(!s.actions(Player::P0).contains(&pay(1)));
+    assert!(s.apply(Player::P0, pay(1)).is_err());
+    s.apply(Player::P0, pay(0)).unwrap();
     assert_eq!(s.players[1].cemetery.as_slice(), [card("Blue Knight")]);
 }
 
@@ -910,12 +911,12 @@ fn colossus_cemetery_payment_rejects_the_pile_given_to_the_opponent() {
     assert!(colossus_at(&s, 0).is_none());
     s.players[1].cemetery.push(minion);
     let cast = colossus_at(&s, 0).unwrap();
-    s.apply(0, cast).unwrap();
+    s.apply(Player::P0, cast).unwrap();
     let pay = |owner| Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner, index: 0 }) };
-    assert!(!s.actions(0).contains(&pay(0)));
-    assert!(s.apply(0, pay(0)).is_err());
-    assert!(s.actions(0).contains(&pay(1)));
-    s.apply(0, pay(1)).unwrap();
+    assert!(!s.actions(Player::P0).contains(&pay(0)));
+    assert!(s.apply(Player::P0, pay(0)).is_err());
+    assert!(s.actions(Player::P0).contains(&pay(1)));
+    s.apply(Player::P0, pay(1)).unwrap();
     assert!(colossus_in_realm(&s));
     assert_eq!(s.players[1].banished, [minion]);
     assert_eq!(s.players[0].cemetery.as_slice(), [minion]);
@@ -929,15 +930,15 @@ fn bureau_charges_once_for_an_optional_cemetery_payment_and_never_for_declining(
         set_mana(&mut s, available);
         s.players[1].cemetery.push(card("Blue Knight"));
         let cast = summon_at(&s, 0).unwrap();
-        s.apply(0, cast).unwrap();
+        s.apply(Player::P0, cast).unwrap();
         let pay = Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner: 1, index: 0 }) };
-        assert_eq!(s.actions(0).contains(&pay), available == 5);
+        assert_eq!(s.actions(Player::P0).contains(&pay), available == 5);
         if available == 5 {
             let mut decline = s.clone();
-            decline.apply(0, DONE).unwrap();
+            decline.apply(Player::P0, DONE).unwrap();
             assert_eq!(decline.available_mana(0), 2);
             assert!(minion_on(&decline, "Vengeful Heir").is_some());
-            s.apply(0, pay).unwrap();
+            s.apply(Player::P0, pay).unwrap();
             assert!(minion_on(&s, "Blue Knight").is_some());
         } else {
             assert!(minion_on(&s, "Vengeful Heir").is_some());
@@ -957,12 +958,12 @@ fn bureau_quotes_only_reachable_discounts_and_charges_once_per_declaration() {
     assert!(colossus_at(&s, 0).is_none());
     s.players[0].cemetery.push(card("Blue Knight"));
     let cast = colossus_at(&s, 0).unwrap();
-    s.apply(0, cast).unwrap();
+    s.apply(Player::P0, cast).unwrap();
     let pay = |index| Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner: 0, index }) };
-    assert!(!s.actions(0).contains(&pay(2)), "skipping earlier cards leaves no affordable completion");
+    assert!(!s.actions(Player::P0).contains(&pay(2)), "skipping earlier cards leaves no affordable completion");
     for index in [0, 0, 2] {
-        assert!(!s.actions(0).contains(&DONE));
-        s.apply(0, pay(index)).unwrap();
+        assert!(!s.actions(Player::P0).contains(&DONE));
+        s.apply(Player::P0, pay(index)).unwrap();
     }
     assert!(colossus_in_realm(&s));
     assert_eq!(s.available_mana(0), 0);
@@ -975,7 +976,7 @@ fn blood_mana_covers_only_the_spell_and_cannot_replace_access_mana() {
         let mut s = realm(&["Blood Mana"]);
         s.sites[18] = Some(Site::played(card("Bureau of Occult Control"), 1, 18));
         let caster_id = s.players[0].avatar_unit_id;
-        s.apply(0, Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None }).unwrap();
+        s.apply(Player::P0, Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None }).unwrap();
         let cemetery_idx = s.players[0].cemetery.len();
         s.players[0].cemetery.push(card(name));
         let action = if magic {
@@ -985,12 +986,12 @@ fn blood_mana_covers_only_the_spell_and_cannot_replace_access_mana() {
         };
         set_mana(&mut s, 1);
         let before = avatar_life(&s, 0);
-        assert!(!s.actions(0).contains(&action));
-        assert!(s.apply(0, action).is_err());
+        assert!(!s.actions(Player::P0).contains(&action));
+        assert!(s.apply(Player::P0, action).is_err());
         assert_eq!(avatar_life(&s, 0), before);
         set_mana(&mut s, 2);
-        assert!(s.actions(0).contains(&action), "{name}");
-        s.apply(0, action).unwrap();
+        assert!(s.actions(Player::P0).contains(&action), "{name}");
+        s.apply(Player::P0, action).unwrap();
         assert_eq!(s.available_mana(0), 0);
         assert_eq!(avatar_life(&s, 0), before - cost);
         assert_eq!(s.players[0].cemetery.as_slice(), [card("Blood Mana")]);

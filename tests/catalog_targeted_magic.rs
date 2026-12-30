@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::{Keywords, card_by_name};
 use sorcery_engine::effects::summon_token_at;
@@ -886,7 +887,7 @@ fn recovery_uses_the_swapped_pile_and_returns_the_spell_to_its_owner() {
     let own = Action::CastMagic {
         hand_idx: 0, caster_id, target_sq: None, target_unit: Some(0),
     };
-    assert!(!state.actions(0).contains(&own));
+    assert!(!state.actions(Player::P0).contains(&own));
     cast(&mut state, None, Some(1));
     assert_eq!(state.players[0].hand, [card("Foot Soldier")]);
     assert_eq!(state.players[0].cemetery.as_slice(), ["Bosk Troll", "Rescue"].map(card));

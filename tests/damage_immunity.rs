@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::{deal_damage_from, summon_token_at};
@@ -108,7 +109,7 @@ fn salamander_protects_from_fire_magic_while_ignis_also_protects_from_fire_strik
         summon_token_at(&mut state, "Blacksmith Family", 0, 7, Region::Surface).unwrap();
     strike_unit(&mut state, striker, salamander);
     strike_unit(&mut state, striker, ignis);
-    state.apply(1, Action::ChooseDamagePrevention {
+    state.apply(Player::P1, Action::ChooseDamagePrevention {
         unit_id: ignis,
         effect: DamagePrevention::Immunity,
     }).unwrap();

@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::cards::card_by_name;
 use sorcery_engine::engine::{DeckSpec, create_game_in_format};
 use sorcery_engine::state::{GameFormat, Phase, Site};
@@ -277,17 +278,17 @@ fn standard_site_action_plays_or_draws_and_taps_for_each_avatar() {
             state.players[player].hand = vec![stream, stream];
             state.players[player].atlas = vec![stream, pond].into();
             let play = Action::AvatarPlaySite { hand_idx: 0, sq };
-            let actions = state.actions(seat);
+            let actions = state.actions(Player::try_from(seat).unwrap());
             let mut empty = state.clone();
             empty.players[player].atlas.clear();
-            assert!(!empty.actions(seat).contains(&Action::AvatarDrawSite));
-            assert!(empty.apply(seat, Action::AvatarDrawSite).is_err(), "{name} seat {seat}");
+            assert!(!empty.actions(Player::try_from(seat).unwrap()).contains(&Action::AvatarDrawSite));
+            assert!(empty.apply(Player::try_from(seat).unwrap(), Action::AvatarDrawSite).is_err(), "{name} seat {seat}");
             assert!(!empty.avatar_of(seat).unwrap().tapped);
             assert_eq!(empty.players[player].hand, [stream, stream]);
             for action in [play, Action::AvatarDrawSite] {
                 assert!(actions.contains(&action), "{name} seat {seat} {action:?}");
                 let mut next = state.clone();
-                next.apply(seat, action).unwrap();
+                next.apply(Player::try_from(seat).unwrap(), action).unwrap();
                 let owner = &next.players[player];
                 if action == play {
                     assert_eq!(owner.hand, [stream], "{name}");
@@ -299,10 +300,10 @@ fn standard_site_action_plays_or_draws_and_taps_for_each_avatar() {
                     assert!(next.sites[sq as usize].is_none());
                 }
                 assert!(next.avatar_of(seat).unwrap().tapped, "{name}");
-                assert!(!next.actions(seat).iter().any(|a| matches!(
+                assert!(!next.actions(Player::try_from(seat).unwrap()).iter().any(|a| matches!(
                     a, Action::AvatarPlaySite { .. } | Action::AvatarDrawSite
                 )), "{name}");
-                assert!(next.apply(seat, Action::AvatarDrawSite).is_err(), "{name}");
+                assert!(next.apply(Player::try_from(seat).unwrap(), Action::AvatarDrawSite).is_err(), "{name}");
             }
         }
     }

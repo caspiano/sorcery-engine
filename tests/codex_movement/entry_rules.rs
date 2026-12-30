@@ -1,4 +1,5 @@
 //! Intersections between movement, continuous restrictions and combat.
+use sorcery_engine::session::Player;
 use super::passives::{bust, reaches};
 use super::*;
 use sorcery_engine::abilities_layer::{GrantDuration, grant_abilities};
@@ -35,7 +36,7 @@ fn a_ground_step_checks_both_leading_portions_against_entry_restrictions() {
                 let offered = reaches(&s, id, 6);
                 let accepted = s
                     .apply(
-                        0,
+                        Player::P0,
                         Action::MoveUnit {
                             unit_id: id,
                             dest: surface(6),
@@ -170,11 +171,11 @@ fn a_megamoeba_can_shoot_from_either_level_of_one_square() {
     );
     let choose = |at| Action::ChooseEntityAt { entity_id: id, at };
     let registry = sorcery_engine::StaticScriptRegistry::build();
-    let choices = s.actions(0);
+    let choices = s.actions(Player::P0);
     assert_eq!(choices.len(), 2);
     for &choice in &choices {
-        assert_eq!(s.pending_choice_source(0, choice), Some(card("Megamoeba")));
-        assert_eq!(s.pending_choice_source(1, choice), None);
+        assert_eq!(s.pending_choice_source(Player::P0, choice), Some(card("Megamoeba")));
+        assert_eq!(s.pending_choice_source(Player::P1, choice), None);
         assert_eq!(s.choice_purpose(choice), Some(sorcery_engine::engine::ChoicePurpose::ProjectileOrigin));
     }
     for seat in [0u8, 1] {
@@ -190,9 +191,9 @@ fn a_megamoeba_can_shoot_from_either_level_of_one_square() {
             at: surface(6),
         },
     ] {
-        assert_eq!(s.pending_choice_source(0, bad), None);
-        assert!(s.apply(0, bad).is_err(), "{bad:?}");
-        assert_eq!(s.actions(0), choices);
+        assert_eq!(s.pending_choice_source(Player::P0, bad), None);
+        assert!(s.apply(Player::P0, bad).is_err(), "{bad:?}");
+        assert_eq!(s.actions(Player::P0), choices);
     }
     for (i, at) in [surface(6), beneath].into_iter().enumerate() {
         let mut w = s.clone();
@@ -200,7 +201,7 @@ fn a_megamoeba_can_shoot_from_either_level_of_one_square() {
         assert!(unit(&w, targets[i]).damage > 0);
         assert_eq!(unit(&w, targets[1 - i]).damage, 0);
         assert!(!w.has_pending_response());
-        assert_eq!(w.pending_choice_source(0, choose(at)), None);
+        assert_eq!(w.pending_choice_source(Player::P0, choose(at)), None);
     }
 }
 
@@ -232,7 +233,7 @@ fn outerbound_prevents_defending_beyond_the_square_that_disables_the_mover() {
             },
         );
         assert_eq!(
-            s.actions(1).contains(&Action::Defend { units }),
+            s.actions(Player::P1).contains(&Action::Defend { units }),
             !outer,
             "outer {outer}"
         );
@@ -285,11 +286,11 @@ fn airborne_only_prevents_interception_on_the_surface() {
                 attacker_id,
                 target: None,
             };
-            if s.actions(0).contains(&pass) {
+            if s.actions(Player::P0).contains(&pass) {
                 act(&mut s, 0, pass);
             }
             assert_eq!(
-                s.actions(1)
+                s.actions(Player::P1)
                     .contains(&Action::Intercept { unit_id: Some(foe) }),
                 region != Surface || !airborne,
                 "{region:?}, airborne {airborne}"
@@ -328,7 +329,7 @@ fn an_eel_submerging_to_defend_can_also_drag() {
         },
     );
     assert_eq!(unit(&s, victim).region, Underwater);
-    assert!(s.actions(1).contains(&Action::StayInFight { stay: false }));
+    assert!(s.actions(Player::P1).contains(&Action::StayInFight { stay: false }));
 }
 
 // §76 and the Adtonitum FAQ. Stopping on defense still triggers
@@ -350,7 +351,7 @@ fn adtonitum_stopping_to_defend_may_deal_damage() {
     );
     act(&mut s, 1, Action::Defend { units });
     let route = s
-        .actions(1)
+        .actions(Player::P1)
         .into_iter()
         .find(|a| matches!(a, Action::MoveByPath { .. }));
     if let Some(a) = route {
@@ -365,7 +366,7 @@ fn adtonitum_stopping_to_defend_may_deal_damage() {
             deal: false,
         },
     );
-    assert!(s.actions(1).contains(&Action::StayInFight { stay: false }));
+    assert!(s.actions(Player::P1).contains(&Action::StayInFight { stay: false }));
 }
 
 // §§195.2 and 198.4. Site protection also excludes beneficial modifiers.

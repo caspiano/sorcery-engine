@@ -1,3 +1,4 @@
+use sorcery_engine::session::Player;
 use sorcery_engine::engine::DamageOrigin;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
@@ -140,8 +141,8 @@ fn maelstrom_declares_each_giants_portion_then_commits_the_entire_cohort() {
         1
     );
     let initial = [response(false), response(true)];
-    assert_eq!(state.pending_choice_source(1, initial[0]), Some(card("Maelström")));
-    assert_eq!(state.pending_choice_source(0, initial[0]), None);
+    assert_eq!(state.pending_choice_source(Player::P1, initial[0]), Some(card("Maelström")));
+    assert_eq!(state.pending_choice_source(Player::P0, initial[0]), None);
     let before = format!("{state:?}");
     for invalid in [
         Action::ChooseOptional { effect: OptionalEffect::CopySpell, accept: true },
