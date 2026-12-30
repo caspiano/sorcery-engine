@@ -353,6 +353,20 @@ pub(crate) fn determine(
     if candidates.is_empty() {
         return None;
     }
+    // Object IDs survive storage compaction. Give a draw the same meaning
+    // after a reorder, retaining repeated IDs as weights. Hand, pile and
+    // other ordinal choices already have an order defined by their caller.
+    let mut ids;
+    let candidates = if matches!(continuation,
+        Continuation::DamageUnit { .. }
+        | Continuation::Effect { outcome: EffectOutcome::Artifact, .. }
+    ) && !candidates.is_sorted() {
+        ids = SmallVec::<[u16; 4]>::from_slice(candidates);
+        ids.sort_unstable();
+        ids.as_slice()
+    } else {
+        candidates
+    };
     let mut choices = SmallVec::<[RandomChoice; 4]>::new();
     let chooser = if let Some(chooser) = controller_override(state, natural) {
         if let Some(victim) = continuation.discard_victim()

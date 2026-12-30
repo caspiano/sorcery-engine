@@ -1016,6 +1016,7 @@ fn hunt<const TRACE: bool, R: ScriptRegistry>(
     if attacks.is_empty() {
         return steps;
     }
+    attacks.sort_unstable_by_key(|&(target, _)| target);
     let (target, path) = attacks[crate::random::sample(state, attacks.len())];
     if let Some(path) = path {
         let dest = path.destination().expect("non-empty path to prey");

@@ -7,17 +7,18 @@
 //!
 //! `SURVEY=60 cargo test --release --test properties storage -- --nocapture`
 //! lists every game it can find in a minute instead of stopping at the first.
+mod interactions;
 mod rules;
 mod table;
 
 use sorcery_engine::cards::card_by_name;
 use table::{Piece, Property, Scenario, Verdict, piece};
 
-/// Declares a test for each rule. Games with all the cards in one of its lists are skipped.
+/// Run each rule on the full catalogue and on every regression board below.
 macro_rules! rules {
-    ($($(#[$note:meta])* $rule:ident, except $except:expr;)*) => {
-        $($(#[$note])* #[test] fn $rule() {
-            Property { games: 8_000, except: &[$except] }.holds(rules::$rule);
+    ($($rule:ident,)*) => {
+        $(#[test] fn $rule() {
+            Property { games: 8_000 }.holds(rules::$rule);
         })*
 
         const RULES: &[(&str, fn(&Scenario) -> Verdict)] = &[$((stringify!($rule), rules::$rule)),*];
@@ -25,24 +26,22 @@ macro_rules! rules {
 }
 
 rules! {
-    somebody_can_always_act, except &[];
-    settling_a_settled_board_changes_nothing, except &[];
-    replaying_an_action_gives_the_same_game, except &[];
-    objects_have_their_own_ids_and_stay_with_their_carrier, except &[];
-    avatars_never_enter_void_and_void_has_no_site, except &[];
-    avatars_keep_their_identity_and_immunities, except &[];
-    avatar_life_stays_within_the_current_maximum, except &[];
-    basic_actions_respect_control_disability_and_tap_costs, except &[];
-    disabled_minions_and_avatars_cannot_keep_forbidden_marks, except &[];
-    submerged_units_stay_on_water_sites, except &[];
-    offered_actions_can_be_played, except &[];
-    storage_order_changes_nothing, except &[];
-    swapping_the_players_mirrors_the_game, except &[];
-    a_player_never_has_too_many_choices, except &[];
-    /// Correct: another minion joins the attack, being struck back destroys the
-    /// striker, or a splash ends the turn.
-    every_way_of_striking_does_the_same, except &[&["Sir Agravaine"], &["Phantasmal Shade"], &["Candlemas Monks"]];
-    every_way_of_taking_control_does_the_same, except &[];
+    somebody_can_always_act,
+    settling_a_settled_board_changes_nothing,
+    replaying_an_action_gives_the_same_game,
+    objects_have_their_own_ids_and_stay_with_their_carrier,
+    avatars_never_enter_void_and_void_has_no_site,
+    avatars_keep_their_identity_and_immunities,
+    avatar_life_stays_within_the_current_maximum,
+    basic_actions_respect_control_disability_and_tap_costs,
+    disabled_minions_and_avatars_cannot_keep_forbidden_marks,
+    submerged_units_stay_on_water_sites,
+    offered_actions_can_be_played,
+    storage_order_changes_nothing,
+    swapping_the_players_mirrors_the_game,
+    a_player_never_has_too_many_choices,
+    every_way_of_striking_does_the_same,
+    every_way_of_taking_control_does_the_same,
 }
 
 /// Boards that once broke a rule. Every rule is checked on each of them.
@@ -200,6 +199,161 @@ fn a_genesis_granted_by_saintweald_is_independent_of_the_next_strike() {
         piece("Crown Prince", 0, 11),
     ]);
     rules::every_way_of_striking_does_the_same(&case).unwrap();
+}
+
+// A lone target big enough to survive the Shade and the knight together.
+fn attack_the_slug(case: &Scenario, retaliate: bool) -> (sorcery_engine::state::GameState, u16, u16) {
+    use sorcery_engine::{effects::summon_token_at, engine::Action, grid::Region};
+    let mut s = case.build();
+    let attacker = s.units.iter().find(|u| !u.is_avatar).unwrap().id;
+    let target = summon_token_at(&mut s, "Ten-tonne Slug", 1 - case.active, 7, Region::Surface).unwrap();
+    let slot = s.unit_index(target).unwrap();
+    s.units[slot].power_mod = 3;
+    s.units[slot].disabled = !retaliate;
+    let slot = s.unit_index(attacker).unwrap();
+    s.units[slot].ward = true;
+    table::settle(&mut s);
+    table::act(&mut s, Action::AttackUnit { attacker_id: attacker, target_id: target }).unwrap();
+    let pass = Action::Defend { units: 0 };
+    if table::offers(&s, s.action_player()).contains(&pass) {
+        table::act(&mut s, pass).unwrap();
+    }
+    (s, attacker, target)
+}
+
+#[test]
+fn only_an_adjacent_agravaine_adds_a_strike_and_only_retaliation_destroys_the_shade() {
+    for player in [0, 1] {
+        for (sq, damage) in [(8, 7), (13, 4)] {
+            let case = Scenario {
+                active: player,
+                ..Scenario::plain(vec![piece("Phantasmal Shade", player, 7), piece("Sir Agravaine", player, sq)])
+            };
+            for retaliate in [false, true] {
+                let (s, shade, target) = attack_the_slug(&case, retaliate);
+                assert_eq!(s.units[s.unit_index(target).unwrap()].damage, damage);
+                assert_eq!(s.unit_index(shade).is_none(), retaliate, "Ward prevents damage, not the strike");
+                let knight = s.units.iter().find(|u| u.card.def().name == "Sir Agravaine").unwrap();
+                assert!(knight.stealth);
+            }
+            rules::every_way_of_striking_does_the_same(&case).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_sword_splash_that_kills_candlemas_monks_ends_the_turn_and_clears_damage() {
+    for player in [0, 1] {
+        let case = Scenario {
+            active: player,
+            ..Scenario::plain(vec![
+                piece("Bosk Troll", player, 7),
+                Piece { carried: true, ..piece("Flaming Sword", player, 7) },
+                piece("Candlemas Monks", 1 - player, 7),
+            ])
+        };
+        let (s, _, target) = attack_the_slug(&case, false);
+        assert!(s.units.iter().all(|u| u.card.def().name != "Candlemas Monks"));
+        assert_eq!(s.turn, case.build().turn + 1);
+        assert_eq!(s.active_player, 1 - player);
+        assert_eq!(s.units[s.unit_index(target).unwrap()].damage, 0);
+        rules::every_way_of_striking_does_the_same(&case).unwrap();
+    }
+}
+
+#[test]
+fn a_strike_finishes_with_the_same_disabled_bystanders_at_rest() {
+    let case = Scenario::plain(vec![piece("Stone-gaze Gorgons", 0, 7), piece("Malakhim", 0, 8)]);
+    let (s, _, _) = attack_the_slug(&case, false);
+    let angel = s.units.iter().find(|u| u.card.def().name == "Malakhim").unwrap();
+    assert!(angel.is_disabled() && !angel.ward);
+    rules::every_way_of_striking_does_the_same(&case).unwrap();
+}
+
+#[test]
+fn a_redirected_strike_settles_gawains_damage_before_returning_to_rest() {
+    let case = Scenario::plain(vec![
+        piece("Hibernal Legion", 0, 11),
+        piece("Hillock Basilisk", 0, 7),
+        piece("Entombed", 0, 12),
+        Piece { carried: true, ..piece("Sir Gawain", 1, 11) },
+    ]);
+    rules::every_way_of_striking_does_the_same(&case).unwrap();
+}
+
+#[test]
+fn a_chimera_can_decline_other_targets_and_deliver_a_single_strike() {
+    use sorcery_engine::engine::Action;
+    let case = Scenario::plain(vec![
+        piece("Karkemish Chimera", 0, 7),
+        piece("Vatn Draconis", 1, 7),
+    ]);
+    let (mut s, attacker_id, target) = attack_the_slug(&case, false);
+    table::act(&mut s, Action::ChooseMoveAttack { attacker_id, target: None }).unwrap();
+    let pass = Action::Defend { units: 0 };
+    if table::offers(&s, 1).contains(&pass) {
+        table::act(&mut s, pass).unwrap();
+    }
+    assert_eq!(s.units[s.unit_index(target).unwrap()].damage, 6);
+    let other = s.units.iter().find(|u| u.card.def().name == "Vatn Draconis").unwrap();
+    assert_eq!(other.damage, 0);
+    rules::every_way_of_striking_does_the_same(&case).unwrap();
+}
+
+#[test]
+fn a_strike_uses_the_same_chosen_damage_order_inside_and_outside_combat() {
+    use sorcery_engine::engine::Action;
+    let mut case = Scenario::plain(vec![
+        piece("Bosk Troll", 0, 7),
+        piece("Golden Harp", 0, 7),
+        piece("Mask of Mayhem", 0, 7),
+    ]);
+    let (s, _, target) = attack_the_slug(&case, false);
+    let offers = table::offers(&s, 0);
+    assert_eq!(offers.len(), 2);
+    let mut amounts = vec![];
+    for (index, action) in offers.into_iter().enumerate() {
+        assert!(matches!(action, Action::ChooseDamageModifier { .. }));
+        let mut branch = s.clone();
+        table::act(&mut branch, action).unwrap();
+        amounts.push(branch.units[branch.unit_index(target).unwrap()].damage);
+        case.choices = vec![index as u16];
+        rules::every_way_of_striking_does_the_same(&case).unwrap();
+    }
+    amounts.sort_unstable();
+    assert_eq!(amounts, [2, 4]);
+
+    // The same two modifiers are ordered afresh for the knight's strike.
+    case.pieces.push(piece("Sir Agravaine", 0, 8));
+    for first in [0, 1] {
+        for second in [0, 1] {
+            case.choices = vec![first, second];
+            rules::every_way_of_striking_does_the_same(&case).unwrap();
+        }
+    }
+}
+
+#[test]
+fn surface_treasures_can_be_picked_up_but_cannot_start_in_transit() {
+    use sorcery_engine::engine::Action;
+    for treasure in ["Buried Treasure", "Sunken Treasure"] {
+        let case = Scenario::plain(vec![
+            piece("Bosk Troll", 0, 7),
+            Piece { carried: true, ..piece(treasure, 0, 7) },
+        ]);
+        let mut s = case.build();
+        table::settle(&mut s);
+        assert_eq!(s.artifacts[0].carried_by, None);
+        let pickup = Action::PickUp {
+            unit_id: s.units.iter().find(|u| !u.is_avatar).unwrap().id,
+            artifact_id: s.artifacts[0].id,
+        };
+        assert!(table::offers(&s, 0).contains(&pickup));
+        table::act(&mut s, pickup).unwrap();
+        assert!(s.artifacts.is_empty());
+        assert!(s.players[0].cemetery.contains(&card_by_name(treasure).unwrap()));
+        rules::every_way_of_striking_does_the_same(&case).unwrap();
+    }
 }
 
 // Codex, Oversized Units. The anchor is an implementation detail. Both

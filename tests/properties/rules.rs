@@ -1,5 +1,5 @@
-//! What must be true of every game. No rule depends on which cards are in it.
-use crate::table::{Scenario, Verdict, act, names_a_slot, offers, reordered, same, seen_by, settle, view};
+//! Rules for the whole catalogue, including interactions that add their own effects.
+use crate::table::{Scenario, Verdict, act, names_a_slot, offers, reordered, same, settle, view};
 use sorcery_engine::cards::{CardType, Keywords, card_by_name};
 use sorcery_engine::ecs::geometry::{locations, occupies};
 use sorcery_engine::effects::summon_token_at;
@@ -190,6 +190,9 @@ pub fn submerged_units_stay_on_water_sites(game: &Scenario) -> Verdict {
     })
 }
 
+#[path = "storage.rs"]
+mod storage;
+
 /// Units and artifacts are kept in arrays. Their order there means nothing.
 pub fn storage_order_changes_nothing(game: &Scenario) -> Verdict {
     let start = game.build();
@@ -198,8 +201,10 @@ pub fn storage_order_changes_nothing(game: &Scenario) -> Verdict {
     settle(&mut other);
     let mut actions_played = Vec::new();
     for choice in game.choices.iter().map(Some).chain([None]) {
-        // Randomness may pick by slot, so a random effect ends the comparison.
-        if state.seed != start.seed || other.seed != start.seed { return Ok(()); }
+        if state.seed != other.seed {
+            return Err(format!("random cursors differ: {} and {}\n    after {actions_played:?}",
+                state.seed, other.seed));
+        }
         same("another storage order gives another game", &view(&state), &view(&other))
             .map_err(|error| format!("{error}\n    after {actions_played:?}"))?;
         let Some(&choice) = choice.filter(|_| state.phase != Phase::Over) else { break };
@@ -207,23 +212,45 @@ pub fn storage_order_changes_nothing(game: &Scenario) -> Verdict {
         if actions.is_empty() { break; }
         let action = actions[usize::from(choice) % actions.len()];
         actions_played.push(action);
-        if act(&mut state, action).is_err() || act(&mut other, action).is_err() { break; }
+        let results = [act(&mut state, action), act(&mut other, action)];
+        if results[0] != results[1] {
+            return Err(format!("storage order changes the reply: {results:?}\n    after {actions_played:?}"));
+        }
+        if results[0].is_err() { break; }
     }
     Ok(())
 }
 
+#[path = "mirror.rs"]
+mod mirror;
+
 pub fn swapping_the_players_mirrors_the_game(game: &Scenario) -> Verdict {
-    let mut mine = game.build();
-    let mut theirs = game.mirrored(&mine);
-    let seeds = (mine.seed, theirs.seed);
-    settle(&mut mine);
-    settle(&mut theirs);
-    if (mine.seed, theirs.seed) != seeds { return Ok(()); }
-    same("the other player gets another game", &seen_by(&mine, 0), &seen_by(&theirs, 1))
+    let [mine, theirs] = mirror::settle_pair(game, game.order as u32);
+    mirror::compare(&mine, &theirs)
 }
 
-/// A minion can strike in an attack or through an effect. What the strike does
-/// must not depend on which.
+/// An attack can cause additional strikes. Model those independently on
+/// the effect side, including an ally that has borrowed the knight's text.
+fn supporting_strikes(state: &GameState, attacker: u16, target: u16) -> Vec<u16> {
+    use sorcery_engine::{abilities_layer::granted, ecs::geometry::overlaps_area, grid::adjacent_area};
+    let target = &state.units[state.unit_index(target).unwrap()];
+    let knight = card_by_name("Sir Agravaine").unwrap();
+    state.units.iter().filter(|ally| {
+        ally.id != attacker && ally.controller == state.active_player && !ally.is_disabled()
+            && ((!ally.silenced && ally.card == knight) || granted(state, ally).contains(&knight))
+            && locations(state, ally).any(|at| overlaps_area(state, target, at, adjacent_area(at.sq, state.edges_connected())))
+    }).map(|ally| ally.id).collect()
+}
+
+fn damage_choices(state: &GameState) -> Vec<Action> {
+    if !state.has_pending_response() { return vec![]; }
+    offers(state, state.action_player()).into_iter().filter(|action| matches!(action,
+        Action::ChooseDamageRedirect { .. } | Action::ChooseDamagePrevention { .. }
+        | Action::ChooseDamageModifier { .. } | Action::ChooseDamage { .. }
+    )).collect()
+}
+
+/// Equal sequences of strikes have equal effects inside and outside combat.
 pub fn every_way_of_striking_does_the_same(game: &Scenario) -> Verdict {
     let is_minion = |piece: &crate::table::Piece| piece.card.def().card_type == CardType::Minion;
     let mut game = game.clone();
@@ -231,44 +258,78 @@ pub fn every_way_of_striking_does_the_same(game: &Scenario) -> Verdict {
     game.pieces.iter_mut().for_each(|piece| piece.dying = false);
     let Some(striker) = game.pieces.iter_mut().find(|piece| is_minion(piece)) else { return Ok(()) };
     striker.tapped = false;
+    striker.fresh = false;
     let (player, sq) = (striker.owner, striker.sq);
     game.active = player;
     let mut state = game.build();
     // Leave room to heal.
     for avatar in state.units.as_mut_slice().iter_mut().filter(|unit| unit.is_avatar) { avatar.life = 10; }
-    // A target that survives any strike and does no damage back.
+    // A plain target with enough defence to survive ordinary strikes.
     let Some(target) = summon_token_at(&mut state, PLAIN, 1 - player, sq, Region::Surface) else { return Ok(()) };
     let slot = state.unit_index(target).unwrap();
-    state.units[slot].damage = -100;
-    // Zero power still strikes for two near Panpipes of Pnom. Disable
-    // retaliation entirely so this compares the same single strike.
+    state.units[slot].power_mod = 100;
+    // Even a zero-power retaliation destroys a Phantasmal Shade and
+    // can deal damage near Panpipes of Pnom. Disable retaliation entirely.
     state.units[slot].disabled = true;
     settle(&mut state);
     let Some(striker) = state.units.iter().filter(|unit| !unit.is_avatar).min_by_key(|unit| unit.id).copied() else { return Ok(()) };
     let attack = Action::AttackUnit { attacker_id: striker.id, target_id: target };
     if state.has_pending_response() || !offers(&state, player).contains(&attack) { return Ok(()); }
+    let support = supporting_strikes(&state, striker.id, target);
 
     let effects = |state: &GameState| {
         let life = |player| state.avatar_of(player).map(|avatar| avatar.life);
         let mut others: Vec<_> = state.units.iter()
-            .filter(|unit| !unit.is_avatar && unit.id != striker.id)
-            .map(|unit| format!("{} #{} has {} damage", unit.card.def().name, unit.id, unit.damage))
+            .filter(|unit| !unit.is_avatar)
+            .map(|unit| format!("{} #{} has {} damage, ward {}", unit.card.def().name, unit.id, unit.damage, unit.ward))
             .collect();
         others.push(format!("life {:?} and {:?}", life(player), life(1 - player)));
-        others.push(format!("{} artifacts", state.artifacts.len()));
+        others.extend(state.artifacts.iter().map(|item| format!("{} #{}", item.card.def().name, item.id)));
+        others.push(format!("turn {} for player {}", state.turn, state.active_player));
         others.sort();
         others
     };
     let mut struck = state.clone();
-    strike_unit(&mut struck, striker.id, target);
-    settle(&mut struck);
     act(&mut state, attack)?;
     while state.has_pending_response() {
-        let stand = [Action::Defend { units: 0 }, Action::StayInFight { stay: true }];
-        let Some(stand) = stand.into_iter().find(|reply| offers(&state, state.action_player()).contains(reply)) else { return Ok(()) };
+        let stand = [
+            Action::Defend { units: 0 }, Action::StayInFight { stay: true },
+            Action::PassDefenseResponses, Action::PassAttackResponses,
+            Action::ChooseMoveAttack { attacker_id: striker.id, target: None },
+        ];
+        let replies = offers(&state, state.action_player());
+        let Some(stand) = stand.into_iter().find(|reply| replies.contains(reply)) else { break };
         act(&mut state, stand)?;
     }
-    if struck.has_pending_response() { return Ok(()); }
+    let mut choices = game.choices.iter().copied();
+    for source in std::iter::once(striker.id).chain(support) {
+        if struck.unit_index(target).is_none() || struck.has_pending_response() { break; }
+        let Some(slot) = struck.unit_index(source) else { continue };
+        if struck.units[slot].is_disabled() { continue; }
+        strike_unit(&mut struck, source, target);
+        // Each side must offer the same damage decisions to the same
+        // player, even when the second strike opens a fresh decision.
+        loop {
+            let effect = damage_choices(&struck);
+            if effect.is_empty() { break; }
+            let combat = damage_choices(&state);
+            if state.action_player() != struck.action_player() || combat.len() != effect.len()
+                || !combat.iter().all(|reply| effect.contains(reply))
+            {
+                return Err(format!("different strike decisions in combat {combat:?} and by effect {effect:?}"));
+            }
+            let reply = effect[usize::from(choices.next().unwrap_or(0)) % effect.len()];
+            act(&mut struck, reply)?;
+            act(&mut state, reply)?;
+        }
+        // A strike's deaths precede follow-up strikes and returning to rest.
+        if !struck.has_pending_response() { settle(&mut struck); }
+    }
+    sorcery_engine::engine::finish_action::<false, _>(&mut struck, &*crate::table::CARDS, &mut vec![]);
+    let (combat, effect) = (damage_choices(&state), damage_choices(&struck));
+    if combat != effect {
+        return Err(format!("unmatched damage choices in combat {combat:?} and by effect {effect:?}"));
+    }
     same(&format!("{} strikes in two ways", striker.card.def().name), &effects(&struck), &effects(&state))
 }
 

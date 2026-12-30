@@ -214,6 +214,19 @@ then also checks specific regression boards. Individual properties have
 preconditions, so a generated case can be inapplicable. Set
 `PROPTEST_RNG_SEED=20261230` to reproduce a run. The mirror comparison
 rotates both players' boards, including oversized units and their cargo.
+It matches random outcomes by the object, location or card they represent.
+The storage check reorders units and artifacts while preserving their IDs
+and verifies that the same draw still selects the same object.
+
+The strike property compares corresponding damage decisions inside and
+outside combat. It models extra strikes and forced turn endings. Focused
+boards check retaliation separately. See [standalone damage and strikes](../docs/integration.md#standalone-damage-and-strikes)
+for the reply protocol.
+
+Run `cargo test --locked --test properties every_layer_dependency` to
+exercise the combinations in [the layer report](layer-order.txt) without
+waiting for the random generator to pick them.
+
 To add a property, write a function of a random game in
 [rules.rs](../tests/properties/rules.rs) and list it in `main.rs`.
 `SURVEY=60 cargo test --release --test properties storage

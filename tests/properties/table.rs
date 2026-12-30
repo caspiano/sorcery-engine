@@ -21,9 +21,6 @@ use std::time::{Duration, Instant};
 /// Why a property does not hold.
 pub type Verdict = Result<(), String>;
 
-/// Lists of cards. A game matches when it has every card in one of them.
-pub type Cards = &'static [&'static [&'static str]];
-
 pub static CARDS: LazyLock<StaticScriptRegistry> = LazyLock::new(StaticScriptRegistry::build);
 
 /// Pieces crowd these squares so that they affect one another.
@@ -191,8 +188,11 @@ impl Scenario {
                     if piece.dying { dying.extend(entered); }
                 }
                 _ => {
+                    // A carried Treasure is sacrificed on surfacing. Leave it
+                    // loose here so pickup can trigger that event in play.
                     let bearer = bearer
                         .filter(|_| piece.carried && !piece.card.def().is_monument)
+                        .filter(|_| !matches!(piece.card.def().name, "Buried Treasure" | "Sunken Treasure"))
                         .and_then(|id| state.unit_index(id))
                         .map(|slot| state.units[slot]);
                     let id = state.alloc_id();
@@ -293,15 +293,23 @@ pub fn seen_by(state: &GameState, player: u8) -> Vec<String> {
             state.unit_attack(unit), state.unit_defence(unit), unit.damage, unit.life, state.unit_keywords(unit).0,
             unit.is_disabled(), unit.silenced, unit.stealth, unit.ward, unit.tapped, unit.carried_by.map(name),
         ));
+        for card in state.pith_imp_spells(unit.id, unit.controller) {
+            out.push(format!("{} at {occupied:?} holds {}", side(unit.controller), card.def().name));
+        }
     }
     for artifact in &state.artifacts {
-        out.push(format!("{}: sq {} {:?} carried {:?}", artifact.card.def().name, square(artifact.sq), artifact.region, artifact.carried_by.map(name)));
+        out.push(format!("{}: {} sq {} {:?} carried {:?}", artifact.card.def().name, side(artifact.owner), square(artifact.sq), artifact.region, artifact.carried_by.map(name)));
     }
     for site in state.sites.iter().flatten() {
         out.push(format!("site {} {}: {} ward {} rubble {}", square(site.sq), site.card.def().name, side(site.controller), site.ward, site.is_rubble));
     }
     for owner in 0..2u8 {
         let seat = &state.players[usize::from(owner)];
+        for sq in 0..NUM_SQUARES as u8 {
+            if state.harbinger_squares[usize::from(owner)] & (1 << sq) != 0 {
+                out.push(format!("{} marked {}", side(owner), square(sq)));
+            }
+        }
         for (zone, cards) in [("hand", seat.hand.to_vec()), ("cemetery", seat.cemetery.to_vec()), ("banished", seat.banished.to_vec())] {
             out.extend(cards.iter().map(|card| format!("{} {zone} {}", side(owner), card.def().name)));
         }
@@ -478,16 +486,13 @@ fn minimize(mut best: Scenario, property: &dyn Fn(&Scenario) -> Verdict) -> (Sce
 /// The rule under test, and how hard to look for a game that breaks it.
 pub struct Property {
     pub games: u32,
-    /// Cards whose games are skipped when they are all present, because of an open bug.
-    pub except: &'static [Cards],
 }
 
 impl Property {
     /// Deal games on every core and fail with the smallest one that breaks `rule`.
     ///
     /// With `SURVEY=60` it looks for a minute and lists every broken game instead.
-    /// With `WITH="Holy Water + Pied Piper of Hameln"` those cards are in every game,
-    /// and no open bug is skipped.
+    /// With `WITH="Holy Water + Pied Piper of Hameln"` those cards are in every game.
     #[track_caller]
     pub fn holds(self, rule: impl Fn(&Scenario) -> Verdict + Sync) {
         let survey = std::env::var("SURVEY").ok().map(|text| Duration::from_secs(text.parse().expect("SURVEY is a number of seconds")));
@@ -510,8 +515,6 @@ impl Property {
         std::thread::scope(|scope| {
             for worker in 0..workers {
                 let (rule, found, stop, with) = (&rule, &found, &stop, &with);
-                // Looking at one card includes its open bugs.
-                let except = if with.is_empty() { self.except } else { &[] };
                 scope.spawn(move || {
                     for round in (u64::from(worker)..).step_by(workers as usize) {
                         if stop.load(Relaxed) || end.is_some_and(|deadline| Instant::now() > deadline) { return; }
@@ -528,12 +531,14 @@ impl Property {
                             ..Config::default()
                         };
                         let result = TestRunner::new(config).run(&deal().prop_map(|scenario| scenario.with(with)), |scenario| {
-                            let cards = scenario.cards();
-                            if stop.load(Relaxed) || end.is_some_and(|deadline| Instant::now() > deadline)
-                                || except.iter().copied().flatten().any(|open| contains(&cards, open))
-                                || survey.is_some() && found.lock().unwrap().keys().any(|known| contains(&cards, known))
-                            {
+                            if stop.load(Relaxed) || end.is_some_and(|deadline| Instant::now() > deadline) {
                                 return Ok(());
+                            }
+                            if survey.is_some() {
+                                let cards = scenario.cards();
+                                if found.lock().unwrap().keys().any(|known| contains(&cards, known)) {
+                                    return Ok(());
+                                }
                             }
                             run(rule, &scenario).map_err(TestCaseError::fail)
                         });

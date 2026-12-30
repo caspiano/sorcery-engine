@@ -489,8 +489,9 @@ pub(crate) fn resolve_input(
             let Activation::Discard { hand_idx } = input else { return };
             crate::effects::discard_at(state, ctx.controller, hand_idx);
             let Some(i) = ctx.source_unit.and_then(|id| state.unit_index(id)) else { return };
-            let targets: smallvec::SmallVec<[u16; 8]> = others_here(state, &state.units[i]).collect();
+            let mut targets: smallvec::SmallVec<[u16; 8]> = others_here(state, &state.units[i]).collect();
             if !targets.is_empty() {
+                targets.sort_unstable();
                 let pick = (state.next_rand() as usize) % targets.len();
                 hits.push((targets[pick], damage));
             }

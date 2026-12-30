@@ -544,6 +544,20 @@ position immediately before execution. With custom hooks, pair
 `CargoGroup::select` contains position-specific masks. Discard it after
 any mutation, including a reorder of the same units.
 
+### Standalone damage and strikes
+
+`engine::strike_unit` and `effects::deal_damage_from` can pause for redirection, modifier
+order or prevention. Start a hit only when no decision is pending.
+Use `state.response_player()` to find the chooser and `state.actions(player)`
+to list the replies. Submit each reply with `state.apply(player, action)`.
+A second hit cannot replace an unanswered decision.
+
+If a strike resolves immediately, call `engine::check_state_based_with`
+to settle deaths before a follow-up strike or a return to rest. Resolve
+any resulting decisions before continuing. After the last instruction,
+call `engine::finish_action` to settle the effect and any forced turn change.
+The action API already calls it after a reply.
+
 ### Checked world edits
 
 For study positions, `effects::try_move_unit_to` accepts a checked `UnitId`
