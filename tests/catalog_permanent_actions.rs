@@ -1016,8 +1016,12 @@ fn dwarven_forge_discounts_the_owner_too_and_only_for_weapons_and_armor() {
 fn a_rubble_dwarven_forge_has_no_effect() {
     let mut state = realm(0);
     state.sites[14] = Some(Site::played(card("Dwarven Forge"), 1, 14));
-    state.sites[14].as_mut().unwrap().is_rubble = true;
     state.players[0].hand.insert(0, card("Poisonous Dagger"));
+    state.sites[14].as_mut().unwrap().is_rubble = true;
+    // The Forge still works for anyone when uncontrolled. Destroying it
+    // actually replaces its printed abilities with the Rubble token's.
+    assert!(cast_artifact_at(&state, 0, 14).is_some());
+    state.sites[14] = Some(Site { is_rubble: true, ..Site::played(card("Rubble"), 1, 14) });
     assert!(cast_artifact_at(&state, 0, 14).is_none());
 }
 

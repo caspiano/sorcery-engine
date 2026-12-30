@@ -894,12 +894,21 @@ fn bullfrog_belly_resists_a_slide_that_would_carry_the_rider_away() {
     let caster = avatar(&state, 0);
     let cast = |target| Action::CastMagic { hand_idx: 0, caster_id: caster, target_sq: None, target_unit: Some(target) };
     assert!(apply(&mut state.clone(), 0, cast(free)).is_ok(), "a free ally can be slid");
-    let outcome = apply(&mut state, 0, cast(rider));
-    let slid = outcome.is_ok()
-        && actions(&state, 0).iter().any(|a| matches!(a, Action::ChooseDirection { .. }));
-    assert!(!slid, "no direction is offered for the swallowed minion");
-    assert_eq!(square(&state, rider), 7);
-    assert_eq!(carried_by(&state, rider), Some(frog));
+    // A blocked Slide still chooses a direction and draws. No choice
+    // frees the swallowed minion or moves its carrier.
+    act(&mut state, 0, cast(rider));
+    let directions = actions(&state, 0);
+    assert_eq!(directions.len(), 4);
+    for choice in directions {
+        assert!(matches!(choice, Action::ChooseDirection { .. }));
+        let mut branch = state.clone();
+        act(&mut branch, 0, choice);
+        assert_eq!(square(&branch, rider), 7);
+        assert_eq!(square(&branch, frog), 7);
+        assert_eq!(carried_by(&branch, rider), Some(frog));
+        assert_eq!(branch.players[0].hand, [card("Foot Soldier")]);
+        assert!(!branch.has_pending_response());
+    }
 }
 
 // --- Lady Iseult ---
