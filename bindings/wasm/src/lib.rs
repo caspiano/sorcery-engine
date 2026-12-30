@@ -13,7 +13,7 @@ use sorcery_engine::session::{
 };
 #[cfg(feature = "session")]
 use sorcery_engine::session::{
-    Choice, ChoiceSource, Decision, EntityRef, GameConfig, Player, Session, Viewer,
+    Choice, ChoiceSource, Decision, DeckChoice, EntityRef, GameConfig, Player, Session, Viewer,
 };
 
 #[cfg(feature = "deck")]
@@ -106,16 +106,31 @@ pub struct JsGameConfig {
     pub format: JsGameFormat,
 }
 
+/// A pile as decisions serialize it, or its bare name.
+#[cfg(feature = "session")]
+#[derive(Tsify, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum JsDeckChoice {
+    Choice(#[tsify(type = "{ variant: \"Spellbook\" } | { variant: \"Atlas\" }")] DeckChoice),
+    Name(String),
+}
+
 #[cfg(feature = "session")]
 #[derive(Tsify, Serialize, Deserialize)]
 #[tsify(into_wasm_abi, from_wasm_abi)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum JsChoiceSource {
-    Realm { entity: EntityRef },
+    Realm {
+        #[tsify(type = "{ unit: number } | { artifact: number } | { aura: number } | { site: number }")]
+        entity: EntityRef,
+    },
     Hand { index: usize },
     Cemetery { owner: u8, index: usize },
-    Collection { card: u16 },
-    Deck { deck: String },
+    Collection {
+        #[tsify(type = "number | [number, number, number]")]
+        card: CardId,
+    },
+    Deck { deck: JsDeckChoice },
     Stolen { index: usize },
     Prompt,
 }
@@ -236,14 +251,15 @@ impl WasmSession {
                 owner: Player::try_from(owner).map_err(|e| JsValue::from_str(&e.to_string()))?,
                 index,
             },
-            JsChoiceSource::Collection { card } => ChoiceSource::Collection {
-                card: card_id(card),
-            },
+            JsChoiceSource::Collection { card } => ChoiceSource::Collection { card },
             JsChoiceSource::Deck { deck } => ChoiceSource::Deck {
-                deck: match deck.as_str() {
-                    "Spellbook" | "spellbook" => sorcery_engine::session::DeckChoice::Spellbook,
-                    "Atlas" | "atlas" => sorcery_engine::session::DeckChoice::Atlas,
-                    other => return Err(JsValue::from_str(&format!("unknown deck: {other}"))),
+                deck: match deck {
+                    JsDeckChoice::Choice(deck) => deck,
+                    JsDeckChoice::Name(name) => match name.as_str() {
+                        "Spellbook" | "spellbook" => DeckChoice::Spellbook,
+                        "Atlas" | "atlas" => DeckChoice::Atlas,
+                        other => return Err(JsValue::from_str(&format!("unknown deck: {other}"))),
+                    },
                 },
             },
             JsChoiceSource::Stolen { index } => ChoiceSource::Stolen { index },
@@ -303,5 +319,23 @@ impl WasmSession {
         };
         let events = self.inner.events_since(viewer, since_revision);
         serde_json::to_string(&events).map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+}
+
+#[cfg(all(test, feature = "session"))]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn choice_sources_accept_every_documented_form() {
+        for deck in [json!({ "variant": "Atlas" }), json!("Atlas"), json!("atlas")] {
+            let source = json!({ "type": "deck", "deck": deck });
+            assert!(serde_json::from_value::<JsChoiceSource>(source).is_ok());
+        }
+        for card in [json!(3), json!([3, 1, 0])] {
+            let source = json!({ "type": "collection", "card": card });
+            assert!(serde_json::from_value::<JsChoiceSource>(source).is_ok());
+        }
     }
 }

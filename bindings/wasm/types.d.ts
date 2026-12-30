@@ -5,8 +5,15 @@ export type GameFormat =
   | { variant: "Limited" };
 export type DeckZone = "Avatar" | "Spellbook" | "Atlas" | "Collection";
 export type Element = "Air" | "Earth" | "Fire" | "Water";
-export type Region = "Surface" | "Underground" | "Underwater" | "Void";
+export type Region =
+  | { variant: "Surface" }
+  | { variant: "Underground" }
+  | { variant: "Underwater" }
+  | { variant: "Void" };
 export type DeckChoice = { variant: "Spellbook" } | { variant: "Atlas" };
+
+/** A catalogue ID. A copy with a game serial or registration mark is `[id, serial, mark]`. */
+export type Card = number | [id: number, serial: number, mark: number];
 
 export interface Loc {
   sq: number;
@@ -38,23 +45,28 @@ export type ChoiceSource =
   | { type: "realm"; entity: EntityRef }
   | { type: "hand"; index: number }
   | { type: "cemetery"; owner: Player; index: number }
-  | { type: "collection"; card: number }
+  | { type: "collection"; card: Card }
   | { type: "deck"; deck: DeckChoice }
   | { type: "stolen"; index: number }
   | { type: "prompt" };
+
+/** Opaque route. */
+export type MovePath = string;
 
 export type Choice =
   | { Visible: number }
   | { Stolen: number }
   | { Special: number }
-  | { Cargo: { group: number; selected: number } };
+  | { Route: { visible: number; path: MovePath } }
+  /** `selected` is a decimal string above `Number.MAX_SAFE_INTEGER`. */
+  | { Cargo: { group: number; selected: number | string } };
 
 export type EntityChange =
   | { type: "moved"; from: Placement; to: Placement }
   | { type: "tapped"; tapped: boolean }
   | { type: "controller"; controller: Player }
   | { type: "carried_by"; carrier: number | null }
-  | { type: "transformed"; from: number; to: number }
+  | { type: "transformed"; from: Card; to: Card }
   | { type: "deaths_door"; active: boolean };
 
 export type ValueTarget = { player: Player } | { entity: EntityRef };
@@ -67,7 +79,7 @@ export type Event =
       revision: number;
       type: "zone_move";
       owner: Player;
-      card: number | null;
+      card: Card | null;
       entity?: EntityRef;
       from: Zone;
       to: Zone;
