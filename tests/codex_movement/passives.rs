@@ -21,7 +21,7 @@ fn source(state: &mut GameState, name: &str, seat: u8, sq: u8, borrowed: bool) -
     id
 }
 
-fn reaches(state: &GameState, id: u16, sq: u8) -> bool {
+pub(super) fn reaches(state: &GameState, id: u16, sq: u8) -> bool {
     state
         .actions(state.active_player)
         .iter()
@@ -458,7 +458,7 @@ fn the_prophets_non_strike_damage_multiplier_follows_the_granted_source() {
     }
 }
 
-fn bust(state: &mut GameState, id: u16, name: &str) {
+pub(super) fn bust(state: &mut GameState, id: u16, name: &str) {
     use sorcery_engine::engine::{CastSource, CastTarget, CemeteryCard};
     state.players[0].cemetery.push(card(name));
     state.players[0].hand.push(card("The Pallid Bust"));

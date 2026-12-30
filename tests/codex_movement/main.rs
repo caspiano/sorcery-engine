@@ -6,6 +6,8 @@ use sorcery_engine::grid::{Loc, Region::Surface};
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site, Unit};
 mod control;
 mod declarations;
+mod entry_rules;
+mod movement_grants;
 mod passives;
 mod paths;
 
