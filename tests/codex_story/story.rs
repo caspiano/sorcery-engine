@@ -1173,11 +1173,74 @@ fn two_goblins_finish_their_steps_in_the_declared_order() {
             let steps = [[5, 0, 1, 2, 3], [14, 19, 18, 17, 16]][index];
             for sq in steps {
                 assert_eq!(s.action_player(), 1);
+                assert_eq!(unit(&s, ids[index]).sq, [6, 13][index]);
+                assert_eq!(treasure_trail(&s).len(), if index == first { 0 } else { 5 });
                 play(&mut s, Action::ChooseSquare { sq: Some(sq) });
-                assert_eq!(unit(&s, ids[index]).sq, sq);
             }
+            assert_eq!(unit(&s, ids[index]).sq, steps[4]);
         }
         assert!(!s.has_pending_response());
         assert_eq!(s.artifacts.iter().filter(|a| a.card == card("Treasure")).count(), 10);
     }
+}
+
+fn begin_goblin(s: &mut GameState) -> u16 {
+    let id = sorcery_engine::effects::summon_token(
+        s, card("Loot Goblin"), 0, 12, Region::Surface,
+    ).unwrap();
+    sorcery_engine::engine::check_state_based_with::<false, _>(
+        s,
+        &StaticScriptRegistry::build(),
+        &mut vec![],
+    );
+    id
+}
+
+fn treasure_trail(s: &GameState) -> Vec<u8> {
+    s.artifacts.iter().filter(|a| a.card == card("Treasure")).map(|a| a.sq).collect()
+}
+
+// Codex, Path and Movement on the Storyline. A reverse edge is legal.
+// A repeated directed edge must be refused without consuming the prompt.
+#[test]
+fn the_goblin_cannot_repeat_a_directed_step_in_one_declaration() {
+    let mut s = realm();
+    let id = begin_goblin(&mut s);
+    let choose = |sq| Action::ChooseSquare { sq: Some(sq) };
+    for sq in [7, 12] {
+        play(&mut s, choose(sq));
+    }
+    let offers = s.actions(1);
+    assert!(!offers.contains(&choose(7)));
+    assert!(s.apply(1, choose(7)).is_err());
+    assert_eq!(s.actions(1), offers);
+    for sq in [13, 8] {
+        play(&mut s, choose(sq));
+    }
+    assert!(treasure_trail(&s).is_empty());
+    let trace = traced(&mut s, choose(9));
+    let steps: Vec<_> = trace.iter().filter_map(|hit| match hit.hook_kind {
+        HookKind::MovementStep { mover, to } if mover == id => Some(to.sq),
+        _ => None,
+    }).collect();
+    assert_eq!(steps, [7, 12, 13, 8, 9]);
+    assert_eq!(treasure_trail(&s), [12, 7, 12, 13, 8]);
+    assert!(!s.has_pending_response());
+}
+
+// Codex, New Events Interrupt the Storyline. The Pit resolves only once
+// the entire route is declared. The dead mover leaves no further trail.
+#[test]
+fn a_pit_interrupts_the_goblins_walk_after_the_whole_route_is_declared() {
+    let mut s = realm();
+    site(&mut s, "Bottomless Pit", 1, 7);
+    let id = begin_goblin(&mut s);
+    for sq in [7, 8, 13, 14, 19] {
+        assert_eq!(unit(&s, id).sq, 12);
+        assert!(treasure_trail(&s).is_empty());
+        play(&mut s, Action::ChooseSquare { sq: Some(sq) });
+    }
+    assert!(s.unit_index(id).is_none());
+    assert_eq!(treasure_trail(&s), [12]);
+    assert!(!s.has_pending_response());
 }
