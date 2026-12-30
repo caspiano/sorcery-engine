@@ -7,6 +7,7 @@ use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site, Unit};
 mod connections;
 mod control;
 mod declarations;
+mod depth_protection;
 mod entry_rules;
 mod movement_grants;
 mod passives;

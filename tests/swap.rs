@@ -275,8 +275,10 @@ impl ScriptRegistry for ObservesLanding {
     }
 
     fn deathrite(&self, source: CardId) -> Option<HookFn> {
-        fn noop(_: &mut GameState, _: &EffectCtx) {}
-        matches!(source.def().name, "Field Laborers" | "Foot Soldier").then_some(noop)
+        fn check_swap_pending(state: &mut GameState, _: &EffectCtx) {
+            assert!(!state.players[0].cemetery.contains(&card("Swap")));
+        }
+        matches!(source.def().name, "Field Laborers" | "Foot Soldier").then_some(check_swap_pending)
     }
 }
 
@@ -308,32 +310,58 @@ fn swap_commits_sentinel_facing_before_arrival_and_waits_for_deathrites() {
     );
     assert!(state.has_pending_response());
     assert!(state.players[0].cemetery.is_empty());
-    let moved = trace.iter().position(|hit| matches!(hit.hook_kind, HookKind::ArtifactTeleport { artifact, .. } if artifact == trap)).unwrap();
-    let landing = trace
-        .iter()
-        .position(|hit| {
-            hit.hook_kind == HookKind::SiteMovement && hit.card == card("Bottomless Pit")
-        })
-        .unwrap();
-    assert!(moved < landing);
-    act_with(
-        &mut state,
-        Action::OrderDeathrite { unit_id: first },
-        &ObservesLanding,
-    );
-    assert!(!state.has_pending_response());
-    assert_eq!(
-        state.players[0]
-            .cemetery
-            .iter()
-            .filter(|&&card_id| card_id == card("Swap"))
-            .count(),
-        1
-    );
+    assert!(trace.iter().any(|hit| matches!(
+        hit.hook_kind, HookKind::ArtifactTeleport { artifact, .. } if artifact == trap
+    )));
+    assert!(trace.iter().all(|hit| hit.hook_kind != HookKind::SiteMovement));
     assert_eq!(
         (artifact(&state, trap).sq, artifact(&state, trap).facing),
         (6, 2)
     );
+
+    // §§235–236. The Pit controller orders all three arrivals. Each rider's
+    // Deathrite interrupts its own landing before the next arrival resolves.
+    let entrants = [beast, first, second];
+    let order = |unit_id| Action::OrderSummonSite { unit_id, sq: 8, granted: false };
+    assert!(expand_actions_with(&state, 0, &ObservesLanding).is_empty());
+    let choices = expand_actions_with(&state, 1, &ObservesLanding);
+    assert_eq!(choices.len(), entrants.len());
+    for lead in entrants {
+        assert!(choices.contains(&order(lead)));
+        let mut declared = state.clone();
+        let mut trace = vec![];
+        apply_action_with::<true, _>(&mut declared, 1, order(lead), &ObservesLanding, &mut trace)
+            .unwrap();
+        assert!(trace.is_empty());
+        assert!(declared.players[0].cemetery.is_empty());
+        let rest: Vec<_> = entrants.into_iter().filter(|&id| id != lead).collect();
+        let choices = expand_actions_with(&declared, 1, &ObservesLanding);
+        assert_eq!(choices.len(), 2);
+        for i in 0..2 {
+            let mut branch = declared.clone();
+            let next = order(rest[i]);
+            assert!(choices.contains(&next));
+            let mut trace = vec![];
+            apply_action_with::<true, _>(&mut branch, 1, next, &ObservesLanding, &mut trace)
+                .unwrap();
+            let mut events = trace.iter().map(|hit| (hit.hook_kind, hit.card));
+            for id in [lead, rest[i], rest[1 - i]] {
+                assert_eq!(events.next(), Some((HookKind::SiteMovement, card("Bottomless Pit"))));
+                if id != beast {
+                    assert_eq!(events.next(), Some((HookKind::Deathrite, unit(&state, id).card)));
+                }
+                assert!(branch.unit_index(id).is_none());
+            }
+            assert!(events.next().is_none());
+            assert!(!branch.has_pending_response());
+            let cemetery = &branch.players[0].cemetery;
+            assert_eq!(cemetery.last(), Some(&card("Swap")));
+            assert_eq!(cemetery.iter().filter(|&&id| id == card("Swap")).count(), 1);
+            let sentinel = artifact(&branch, trap);
+            assert_eq!((sentinel.sq, sentinel.facing), (6, 2));
+            assert!(validate_world(View::new(&branch)).is_ok());
+        }
+    }
 }
 
 #[test]
