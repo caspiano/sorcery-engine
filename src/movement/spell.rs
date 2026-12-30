@@ -6,6 +6,80 @@ use crate::movement::{
 };
 use crate::state::{GameState, Phase, PlayerId};
 
+/// A simultaneous push declares each moving pseudopod before committing
+/// any of the positions. The shape stays intact while its anchor is chosen.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+pub(crate) enum Push {
+    Spell { card: crate::cards::CardId, target: MovementTarget },
+    Column { col: u8, east: bool },
+}
+
+impl Push {
+    pub(crate) fn choices(
+        self, state: &GameState, player: PlayerId, unit: &crate::state::Unit,
+        destinations: &super::PushDestinations, mut offer: impl FnMut(Loc, Loc),
+    ) {
+        use crate::ecs::geometry;
+        if !geometry::expands(unit) || super::protected_from_forced_move(state, player, unit)
+            || crate::catalog::minion_flights::in_belly(state, unit)
+        {
+            return;
+        }
+        let terrain = state.terrain_masks();
+        for from in geometry::locations(state, unit) {
+            let applies = match self {
+                Self::Spell { .. } => from.region == Region::Surface,
+                Self::Column { col, .. } => from.sq % crate::grid::GRID_W as u8 == col
+                    && terrain.land & bit(from.sq) != 0,
+            };
+            let Some(sq) = destinations[usize::from(from.sq)].filter(|_| applies) else { continue };
+            let dest = Loc { sq, region: from.region };
+            let mut part = *unit;
+            geometry::anchor_on(&mut part, from);
+            if super::forced::step_from_anchor(state, &part, dest, terrain) {
+                offer(from, dest);
+            }
+        }
+    }
+
+    pub(super) fn declare(
+        self, state: &mut GameState, player: PlayerId, destinations: &super::PushDestinations, after: Option<u16>,
+    ) -> bool {
+        use crate::ecs::{access::AccessPrompt, forms::Choice, geometry};
+        let mut movers: smallvec::SmallVec<[u16; 2]> = state.units.iter()
+            .filter(|u| geometry::expands(u) && after.is_none_or(|last| u.id > last))
+            .map(|u| u.id).collect();
+        movers.sort_unstable();
+        for id in movers {
+            let slot = state.unit_index(id).expect("declaring mover");
+            let mut origins = smallvec::SmallVec::<[Loc; 4]>::new();
+            self.choices(state, player, &state.units[slot], destinations, |from, _| origins.push(from));
+            match origins.as_slice() {
+                [] => {}
+                [only] => geometry::anchor_on(&mut state.units[slot], *only),
+                _ => {
+                    let choice = Choice::PushOrigin { player, id, effect: self, destinations: *destinations };
+                    state.form_choice = Some(AccessPrompt::new(state, choice));
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
+        self, state: &mut GameState, player: PlayerId, id: u16, registry: &R, trace: &mut Vec<TraceHit>,
+    ) {
+        match self {
+            Self::Spell { card, target } => target.resolve_after::<TRACE, R>(card, state, player, Some(id), registry, trace),
+            Self::Column { col, east } => super::site_displacement::slide_after::<TRACE, R>(
+                state, player, col, east, Some(id), registry, trace,
+            ),
+        }
+    }
+}
+
 impl MovementTarget {
     pub(crate) fn valid(&self, state: &GameState, player: PlayerId, spec: TargetSpec) -> bool {
         match self {
@@ -27,6 +101,13 @@ impl MovementTarget {
         player: PlayerId,
         registry: &R,
         trace: &mut Vec<TraceHit>,
+    ) {
+        self.resolve_after::<TRACE, R>(card, state, player, None, registry, trace);
+    }
+
+    fn resolve_after<const TRACE: bool, R: ScriptRegistry>(
+        self, card: crate::cards::CardId, state: &mut GameState, player: PlayerId, after: Option<u16>,
+        registry: &R, trace: &mut Vec<TraceHit>,
     ) {
         let terrain = state.terrain_masks();
         let site_mask = terrain.land | terrain.water;
@@ -76,6 +157,9 @@ impl MovementTarget {
             if site_mask & bit(from as u8) == 0 || to.is_some_and(|sq| site_mask & bit(sq) == 0) {
                 *to = None;
             }
+        }
+        if (Push::Spell { card, target: self }).declare(state, player, &destinations, after) {
+            return;
         }
         let selected = state
             .units

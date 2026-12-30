@@ -11,16 +11,13 @@ mod rules;
 mod table;
 
 use sorcery_engine::cards::card_by_name;
-use table::{Cards, Piece, Property, Scenario, Verdict, piece};
-
-/// Listing every route can take minutes. See `verification/findings.md`.
-const OPEN: Cards = &[&["Seven-League Boots"]];
+use table::{Piece, Property, Scenario, Verdict, piece};
 
 /// Declares a test for each rule. Games with all the cards in one of its lists are skipped.
 macro_rules! rules {
     ($($(#[$note:meta])* $rule:ident, except $except:expr;)*) => {
         $($(#[$note])* #[test] fn $rule() {
-            Property { games: 8_000, except: &[OPEN, $except] }.holds(rules::$rule);
+            Property { games: 8_000, except: &[$except] }.holds(rules::$rule);
         })*
 
         const RULES: &[(&str, fn(&Scenario) -> Verdict)] = &[$((stringify!($rule), rules::$rule)),*];
@@ -39,8 +36,7 @@ rules! {
     storage_order_changes_nothing, except &[];
     /// Harbinger marks random squares, and Midland Army's soldiers are listed by square.
     swapping_the_players_mirrors_the_game, except &[&["Harbinger"], &["Midland Army"]];
-    /// Open: free steps multiply the routes.
-    a_player_never_has_too_many_choices, except &[&["Arcade of Bones"]];
+    a_player_never_has_too_many_choices, except &[];
     /// Correct: another minion joins the attack, being struck back destroys the
     /// striker, or a splash ends the turn.
     every_way_of_striking_does_the_same, except &[&["Sir Agravaine"], &["Phantasmal Shade"], &["Candlemas Monks"]];

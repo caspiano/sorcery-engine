@@ -1264,3 +1264,55 @@ fn road_requires_a_visible_target_and_applies_the_chosen_change() {
     assert_eq!(state.unit_power(&state.units[state.unit_index(ally).unwrap()]), original - 1);
     assert!(state.units[state.unit_index(hidden).unwrap()].stealth);
 }
+
+// Mount Ussar Sanctuary FAQ. Flight uses the fewest steps and Ward waits for arrival.
+#[test]
+fn sanctuary_flight_chooses_a_shortest_path_and_stops_for_troll_bridge() {
+    use sorcery_engine::movement::MovePath;
+    let mut state = realm();
+    state.active_player = 1;
+    state.sites[1] = Some(Site::played(card("Troll Bridge"), 1, 1));
+    state.sites[6] = Some(Site::played(card("Mount Ussar Sanctuary"), 0, 6));
+    let unit_id = state.players[0].avatar_unit_id;
+    let slot = state.unit_index(unit_id).unwrap();
+    state.units[slot].tapped = true;
+    deal_damage_to_unit_id(&mut state, unit_id, 20);
+    let registry = StaticScriptRegistry::build();
+    let route = |via| Action::MoveByPath {
+        unit_id,
+        path: MovePath::from_steps(&[via, 6].map(|sq| Loc { sq, region: Region::Surface })).unwrap(),
+        attack: None,
+    };
+    let offers = expand_actions_with(&state, 0, &registry);
+    assert_eq!(offers.len(), 2);
+    assert!(offers.contains(&route(1)) && offers.contains(&route(5)));
+    assert!(expand_actions_with(&state, 1, &registry).is_empty());
+    let mut direct = state.clone();
+    act(&mut direct, &registry, 0, route(5));
+    assert!(!direct.has_pending_response());
+    assert!(direct.avatar_of(0).unwrap().ward);
+    act(&mut state, &registry, 0, route(1));
+    let avatar = state.avatar_of(0).unwrap();
+    assert_eq!(avatar.sq, 1);
+    assert!(!avatar.ward);
+    act(&mut state, &registry, 0, Action::ChooseHandCard { choice: HandChoice::DeclineDiscard });
+    let avatar = state.avatar_of(0).unwrap();
+    assert_eq!(avatar.sq, 6);
+    assert!(avatar.ward && avatar.tapped);
+    assert!(!state.has_pending_response());
+}
+
+#[test]
+fn sanctuary_grants_no_ward_when_the_avatar_has_no_route() {
+    let mut state = realm();
+    state.sites[1] = None;
+    state.sites[5] = None;
+    state.sites[3] = Some(Site::played(card("Mount Ussar Sanctuary"), 0, 3));
+    let id = state.players[0].avatar_unit_id;
+    deal_damage_to_unit_id(&mut state, id, 20);
+    let avatar = state.avatar_of(0).unwrap();
+    assert!(avatar.deaths_door);
+    assert_eq!(avatar.sq, 0);
+    assert!(!avatar.ward);
+    assert!(!state.has_pending_response());
+}

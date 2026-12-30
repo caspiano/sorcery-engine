@@ -681,3 +681,52 @@ fn study_receipts_match_committed_public_effects_without_consuming_the_decision(
     assert_eq!(applied.events, game.last_events(Viewer::spectator()));
     assert!(matches!(game.submit_with_receipt(player, &live, choice), Err(SubmitError::Stale)));
 }
+
+// Codex, Move. Basic movement may take a detour, even with millions of routes.
+#[test]
+fn seven_league_boots_allow_a_long_detour_without_listing_every_route() {
+    let mut game = realm();
+    let player = 0.try_into().unwrap();
+    let other = 1.try_into().unwrap();
+    let state = &mut game.state;
+    state.sites[19] = Some(Site::played(card("Bottomless Pit"), 1, 19));
+    state.sites[12] = Some(Site::played(card("Dark Alley"), 1, 12));
+    let id = summon_token_at(state, "Cloud Spirit", 0, 6, Region::Surface).unwrap();
+    let slot = state.unit_index(id).unwrap();
+    state.units[slot].entered_turn = 1;
+    let boots = state.alloc_id();
+    state.artifacts.push(Artifact {
+        id: boots, card: card("Seven-League Boots"), owner: 0, controller: 0,
+        sq: 6, region: Region::Surface, carried_by: Some(id), tapped: false, facing: 0,
+    });
+    let decision = game.decision(player).unwrap();
+    assert_eq!(game.check_projection(&decision), Ok(()));
+    let routes: Vec<_> = decision.observation().visible_choices.iter().filter_map(|a| match a {
+        Action::MoveByPath { unit_id, path, .. } if *unit_id == id => Some(*path),
+        _ => None,
+    }).collect();
+    assert!(routes.len() < 300);
+    let at = |sq| crate::grid::Loc { sq, region: Region::Surface };
+    for sq in 0..20 {
+        assert!(routes.iter().any(|path| path.destination() == Some(at(sq))), "missing {sq}");
+    }
+    let mut path = MovePath::default();
+    assert_eq!(game.route_extensions(other, &decision, id, path), Err(SubmitError::WrongViewer));
+    for sq in [7, 8, 13, 12, 11, 16, 17, 18] {
+        path = game.route_extensions(player, &decision, id, path).unwrap().into_iter()
+            .find(|path| path.destination() == Some(at(sq))).expect("legal next step");
+    }
+    assert!(!routes.contains(&path));
+    let invalid = MovePath::from_steps(&[7, 8, 7, 8].map(at)).unwrap();
+    let bad = decision.route_choice(id, invalid).unwrap();
+    assert!(game.submit(player, &decision, bad).is_err());
+    assert_eq!(game.state.units[slot].sq, 6);
+    let choice = decision.route_choice(id, path).unwrap();
+    #[cfg(feature = "ecs-replay")]
+    assert_eq!(serde_json::from_value::<Choice>(serde_json::to_value(choice).unwrap()).unwrap(), choice);
+    game.submit(player, &decision, choice).unwrap();
+    assert_eq!(game.state.units[slot].sq, 18);
+    assert!(game.state.units[slot].stealth, "the selected detour visits Dark Alley");
+    assert_eq!(game.state.artifacts[0].sq, 18);
+    assert_eq!(game.route_extensions(player, &decision, id, path), Err(SubmitError::Stale));
+}

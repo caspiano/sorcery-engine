@@ -663,7 +663,7 @@ fn policy_for_seat(
                 main || window == Some(Window::Catalog(CatalogRoute::BorrowedAbilities))
             }
             Action::MoveByPath { attack: None, .. } => main || matches!(window,
-                Some(Window::Catalog(CatalogRoute::MinionFlights | CatalogRoute::BorrowedAbilities | CatalogRoute::IdentityControl))),
+                Some(Window::Catalog(CatalogRoute::MinionFlights | CatalogRoute::BorrowedAbilities | CatalogRoute::IdentityControl | CatalogRoute::SiteTrigger))),
             // Grouped cargo needs the host to map storage masks to public IDs.
             Action::PickUpArtifacts { .. } | Action::DropArtifacts { .. }
             | Action::PickUpCargo { .. } | Action::DropCargo { .. }
@@ -689,6 +689,7 @@ fn policy_for_seat(
             | Action::AnimateAura { .. }
             | Action::PlaceAuraCopy { .. }
             | Action::PlaceOversized { .. }
+            | Action::ChooseStepOrigin { .. }
             | Action::ShrinkAvatar { .. }
             | Action::ChooseProjectileOrigin { .. }
             | Action::ChooseStep { .. }
@@ -997,6 +998,7 @@ fn recorded_prompt(window: Option<crate::ecs::interrupt::Window>, action: Action
             | Action::AnimateAura { .. }
             | Action::PlaceAuraCopy { .. }
             | Action::PlaceOversized { .. }
+            | Action::ChooseStepOrigin { .. }
             | Action::ShrinkAvatar { .. }
             | Action::ChooseDrag { .. }
             | Action::ChooseDamage { origin: DamageOrigin::Unit(_), .. }

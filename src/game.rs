@@ -130,12 +130,14 @@ impl GameState {
     }
 
     /// Legal actions with built-in hooks. A waiting or invalid player has no offers.
+    /// Long moves list representatives for every reachable destination. Use
+    /// [Self::route_extensions] to select another path to an offered destination.
     pub fn actions(&self, player: PlayerId) -> Vec<Action> {
         self.actions_with(player, &*RULES)
     }
 
     /// Enumerate ordinary actions and compact cargo groups without materialising
-    /// their subsets. Use [Self::actions] for exhaustive replay or policy indices.
+    /// their subsets. Use [Self::actions] for the ordinary replay or policy indices.
     pub fn grouped_actions(&self, player: PlayerId) -> GroupedActions<'_> {
         self.grouped_actions_with(player, &*RULES)
     }

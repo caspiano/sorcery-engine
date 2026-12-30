@@ -408,28 +408,23 @@ pub(crate) fn part_region(state: &GameState, level: Region, sq: u8) -> Region {
     portion_region(level, state.sites[usize::from(sq)].is_none(), || state.terrain_masks().water & bit(sq) != 0)
 }
 
-/// The part of an expanding unit that a pseudopod to `to` started from. The anchor goes first when more than 1 part
-/// can reach. A part that can take the step comes before one that's only close, since a wall can be between them.
+/// Change which occupied portion is the origin of the next step. This is
+/// bookkeeping only. No part has left, entered or carried anything yet.
+pub(crate) fn anchor_on(unit: &mut Unit, from: Loc) {
+    debug_assert!(expands(unit));
+    retain_location(unit, from);
+    unit.sq = from.sq;
+    unit.region = from.region;
+}
+
+/// Fallback for a relocation without a declared origin. A walk already
+/// anchored the body at its selected portion.
 pub(crate) fn pseudopod_start(state: &GameState, unit: &Unit, to: Loc) -> Loc {
     let anchor = Loc { sq: unit.sq, region: unit.region };
-    if !expands(unit) {
-        return anchor;
-    }
-    let above = |region| matches!(region, Region::Surface | Region::Void);
-    let wrap = state.edges_connected();
-    let near = if state.unit_keywords(unit).has(Keywords::AIRBORNE) {
-        crate::grid::nearby_mask(to.sq, wrap)
-    } else {
-        crate::grid::adjacent_area(to.sq, wrap)
-    };
-    let reaches = |at: &Loc| if above(at.region) == above(to.region) { at.sq != to.sq && near & bit(at.sq) != 0 } else { at.sq == to.sq };
-    let terrain = state.terrain_masks();
-    let steps = |at: &Loc| {
-        let part = Unit { footprint: None, ..at_anchor(unit, *at) };
-        state.movement_masks(&part, terrain, 1)[to.region as usize] & bit(to.sq) != 0
-    };
-    let parts = || std::iter::once(anchor).chain(locations(state, unit));
-    parts().filter(reaches).find(steps).or_else(|| parts().find(reaches)).unwrap_or(anchor)
+    if !expands(unit) { return anchor; }
+    crate::movement::step_origins(state, unit, to, false).next()
+        .or_else(|| crate::movement::step_origins(state, unit, to, true).next())
+        .unwrap_or(anchor)
 }
 
 pub(crate) fn translated_square(from: u8, to: u8, item: u8) -> u8 {
@@ -487,11 +482,51 @@ pub(crate) fn rotation_retains_regions(
     })
 }
 
-pub(crate) fn translation_retains_regions(unit: &Unit, to: Loc, terrain: TerrainMasks) -> bool {
+/// Expanding footprints remember absolute squares, including portions on
+/// both levels of one site. When growth is suppressed they translate as
+/// a rigid shape. Pair the physical portions, never two sorted bit masks.
+fn translated_parts(unit: &Unit, to: Loc, terrain: TerrainMasks) -> impl Iterator<Item = (Loc, Loc)> + use<> {
     let from = Loc { sq: unit.sq, region: unit.region };
-    part_squares(from.sq, unit.footprint)
-        .zip(part_squares(to.sq, unit.footprint))
-        .all(|(a, b)| portion_location(a, from, terrain).region == portion_location(b, to, terrain).region)
+    let growing = expands(unit);
+    let retained = matches!(unit.footprint, Some(Footprint::Expanding { .. }));
+    let shape = if retained { None } else { unit.footprint };
+    let (mut above, mut below) = match unit.footprint {
+        Some(Footprint::Expanding { above, below }) if !growing => (above, below),
+        _ => (0, 0),
+    };
+    if matches!(from.region, Region::Surface | Region::Void) {
+        above &= !bit(from.sq);
+    } else {
+        below &= !bit(from.sq);
+    }
+    let body = part_squares(from.sq, shape).zip(part_squares(to.sq, shape)).map(move |(a, b)| {
+        if shape.is_none() { (from, to) }
+        else { (portion_location(a, from, terrain), portion_location(b, to, terrain)) }
+    });
+    let levels = [(above, Region::Surface), (below, Region::Underground)];
+    body.chain(levels.into_iter().flat_map(move |(mask, region)| {
+        squares(mask).map(move |sq| {
+            let next = translated_square(from.sq, to.sq, sq);
+            let level = Loc { sq, region };
+            (portion_location(sq, level, terrain), portion_location(next, level, terrain))
+        })
+    }))
+}
+
+fn translation_fits(unit: &Unit, to: Loc, wrap: bool) -> bool {
+    if wrap || expands(unit) || !matches!(unit.footprint, Some(Footprint::Expanding { .. })) {
+        return true;
+    }
+    let (x, y) = xy_of(unit.sq);
+    let (a, b) = xy_of(to.sq);
+    squares(occupied_squares(unit)).all(|sq| {
+        let (i, j) = xy_of(sq);
+        (x..x + GRID_W).contains(&(i + a)) && (y..y + GRID_H).contains(&(j + b))
+    })
+}
+
+pub(crate) fn translation_retains_regions(unit: &Unit, to: Loc, terrain: TerrainMasks) -> bool {
+    translated_parts(unit, to, terrain).all(|(a, b)| a.region == b.region)
 }
 
 /// A same-region teleport chooses the new anchor by mapping a physical portion to the destination.
@@ -954,9 +989,12 @@ pub(crate) fn footprint_reachability(
         for (region, anchors) in REGIONS.into_iter().zip(frontier) {
             for sq in squares(anchors) {
                 let from = Loc { sq, region };
+                let mut placed = *unit;
+                retain_location(&mut placed, from);
+                placed = at_anchor(&placed, from);
                 let mut anchor_terrain = terrain;
                 if power_restricted {
-                    anchor_terrain.exclude_entries(square_mask(unit.footprint, sq));
+                    anchor_terrain.exclude_entries(occupied_squares(&placed));
                 }
                 let start_part = portion_location(sq, from, terrain);
                 let anchor_choices = reachable_masks_with_rules(
@@ -973,12 +1011,10 @@ pub(crate) fn footprint_reachability(
                             sq: destination,
                             region,
                         };
-                        if fits(to.sq, unit.footprint, terrain.wrap)
-                            && part_squares(from.sq, unit.footprint)
-                                .zip(part_squares(to.sq, unit.footprint))
-                                .all(|(a, b)| {
-                                    let before = portion_location(a, from, terrain);
-                                    let after = portion_location(b, to, terrain);
+                        if fits(to.sq, placed.footprint, terrain.wrap)
+                            && translation_fits(&placed, to, terrain.wrap)
+                            && translated_parts(&placed, to, terrain)
+                                .all(|(before, after)| {
                                     reachable_masks_with_rules(
                                         anchor_terrain,
                                         before,
@@ -987,7 +1023,7 @@ pub(crate) fn footprint_reachability(
                                         1,
                                         crate::grid::StepRules { vertical_wrap: false, ..rules },
                                     )[after.region as usize]
-                                        & bit(b)
+                                        & bit(after.sq)
                                         != 0
                                 })
                         {
@@ -1010,6 +1046,16 @@ pub(crate) fn footprint_reachability(
 }
 
 pub(crate) fn crossed_edge(unit: &Unit, from: Loc, to: Loc, edge: u32) -> bool {
+    if matches!(unit.footprint, Some(Footprint::Expanding { .. })) {
+        if expands(unit) {
+            return from.sq != to.sq && (bit(from.sq) | bit(to.sq)) == edge;
+        }
+        return squares(occupied_squares(unit)).any(|sq| {
+            let a = translated_square(unit.sq, from.sq, sq);
+            let b = translated_square(unit.sq, to.sq, sq);
+            (bit(a) | bit(b)) == edge
+        });
+    }
     from.sq != to.sq
         && part_squares(from.sq, unit.footprint)
             .zip(part_squares(to.sq, unit.footprint))
@@ -1035,7 +1081,16 @@ pub(crate) fn legal_footprint_placement(
     if !fits(to.sq, footprint, terrain.wrap) {
         return false;
     }
-    let occupied = if expands(unit) { bit(to.sq) } else { square_mask(footprint, to.sq) };
+    if !translation_fits(unit, to, terrain.wrap) {
+        return false;
+    }
+    let occupied = if expands(unit) {
+        bit(to.sq)
+    } else if matches!(footprint, Some(Footprint::Expanding { .. })) {
+        translated_parts(unit, to, terrain).fold(0, |mask, (_, dest)| mask | bit(dest.sq))
+    } else {
+        square_mask(footprint, to.sq)
+    };
     let mut allowed = terrain.locations(to.region);
     if unit.footprint.is_some() && state.unit_keywords(unit).has(Keywords::VOIDWALK) {
         allowed |= terrain.void;
@@ -1056,21 +1111,9 @@ pub(crate) fn may_force_to(state: &GameState, unit: &Unit, to: Loc, terrain: Ter
     if !legal_placement(state, unit, to, terrain) {
         return false;
     }
-    let from = Loc {
-        sq: unit.sq,
-        region: unit.region,
-    };
-    part_squares(from.sq, unit.footprint)
-        .zip(part_squares(to.sq, unit.footprint))
-        .all(|(a, b)| {
-            let (before, after) = if unit.footprint.is_none() {
-                (from, to)
-            } else {
-                (
-                    portion_location(a, from, terrain),
-                    portion_location(b, to, terrain),
-                )
-            };
+    translated_parts(unit, to, terrain)
+        .all(|(before, after)| {
+            let b = after.sq;
             let part = at_anchor(unit, before);
             if after.region == Region::Surface
                 && crate::catalog::site_triggers::surface_entry_blocked(
@@ -1086,9 +1129,8 @@ pub(crate) fn may_force_to(state: &GameState, unit: &Unit, to: Loc, terrain: Ter
 pub(crate) fn may_fly_to(state: &GameState, unit: &Unit, to: Loc, terrain: TerrainMasks) -> bool {
     legal_placement(state, unit, to, terrain)
         && (unit.is_avatar
-            || part_squares(unit.sq, unit.footprint)
-                .zip(part_squares(to.sq, unit.footprint))
-                .all(|(from, to)| terrain.air_borders.blocked_from(from, terrain.wrap) & bit(to) == 0))
+            || translated_parts(unit, to, terrain)
+                .all(|(from, to)| terrain.air_borders.blocked_from(from.sq, terrain.wrap) & bit(to.sq) == 0))
 }
 
 #[cfg(test)]

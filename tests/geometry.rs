@@ -1950,3 +1950,71 @@ fn a_site_from_imperial_road_does_not_replace_the_first_site_under_the_avatar() 
         assert!(expand_actions_with(&state, 1, &registry).contains(&Action::EndTurn));
     }
 }
+
+// Megamoeba FAQ. It can carry an artifact to another location it already occupies.
+#[test]
+fn megamoeba_can_move_to_its_anchor_without_growing_or_entering_the_site_again() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let id = minion(&mut state, "Megamoeba", 0, surface(6));
+    act(&mut state, &registry, move_to(id, surface(7)));
+    let slot = state.unit_index(id).unwrap();
+    state.units[slot].tapped = false;
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Bull Whip", 0, 6, Region::Surface, Some(id));
+    let trace = act(&mut state, &registry, move_to(id, surface(7)));
+    assert_eq!((state.artifacts[0].sq, state.artifacts[0].carried_by), (7, Some(id)));
+    assert_eq!(geometry::locations(&state, unit(&state, id)).count(), 2);
+    assert!(!trace.iter().any(|hit| matches!(hit.hook_kind, HookKind::SiteEntry | HookKind::SiteMovement)));
+    validate_world(View::new(&state)).unwrap();
+}
+
+// Megamoeba FAQ, Silence. Each part of the retained shape must be able to move.
+#[test]
+fn a_silenced_megamoeba_translates_its_whole_body_and_cannot_wrap_off_the_board() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let id = minion(&mut state, "Megamoeba", 0, surface(5));
+    act(&mut state, &registry, move_to(id, surface(6)));
+    let slot = state.unit_index(id).unwrap();
+    state.units[slot].silenced = true;
+    state.units[slot].power_mod = 4;
+    state.units[slot].tapped = false;
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Bull Whip", 0, 5, Region::Surface, Some(id));
+    let offers = expand_actions_with(&state, 0, &registry);
+    assert!(!offers.contains(&move_to(id, surface(5))), "the part on 5 cannot go west");
+    act(&mut state, &registry, move_to(id, surface(7)));
+    assert_eq!(geometry::occupied_squares(unit(&state, id)), (1 << 6) | (1 << 7));
+    assert_eq!(state.artifacts[0].sq, 6);
+    validate_world(View::new(&state)).unwrap();
+}
+
+// FAQ, Megamoeba. The moving player chooses a portion. Neither an invalid
+// answer nor the other player's answer can move the unit or consume the prompt.
+#[test]
+fn megamoeba_chooses_which_adjacent_portion_carries_its_artifact() {
+    let registry = StaticScriptRegistry::build();
+    for origin in [6u8, 12] {
+        let mut state = realm();
+        let id = minion(&mut state, "Megamoeba", 0, surface(6));
+        sorcery_engine::effects::move_unit_to(&mut state, id, 12, Region::Surface);
+        sorcery_engine::effects::conjure_artifact_for(&mut state, "Bull Whip", 0, 6, Region::Surface, Some(id));
+        let dest = surface(7);
+        act(&mut state, &registry, move_to(id, dest));
+        let choose = |sq| Action::ChooseStepOrigin { unit_id: id, from: surface(sq), dest };
+        let choices = expand_actions_with(&state, 0, &registry);
+        assert_eq!(choices.len(), 2);
+        assert!(choices.contains(&choose(6)) && choices.contains(&choose(12)));
+        let view = sorcery_engine::ecs::observation::observe_for_policy(&state, 0.try_into().unwrap(), &registry);
+        assert!(view.visible_choices.contains(&choose(origin)));
+        for (player, sq) in [(1, origin), (0, 5)] {
+            let before = format!("{state:?}");
+            assert!(apply_action_with::<false, _>(&mut state, player, choose(sq), &registry, &mut Vec::new()).is_err());
+            assert_eq!(format!("{state:?}"), before);
+        }
+        act(&mut state, &registry, choose(origin));
+        assert_eq!(state.artifacts[0].sq, if origin == 6 { 7 } else { 6 });
+        assert_eq!(geometry::locations(&state, unit(&state, id)).count(), 3);
+        assert!(unit(&state, id).tapped && !state.has_pending_response());
+        validate_world(View::new(&state)).unwrap();
+    }
+}

@@ -103,6 +103,11 @@ pub(crate) enum Choice {
         id: u16,
         anchors: u32,
     },
+    StepOrigin { player: PlayerId, id: u16, dest: Loc, forced: bool },
+    PushOrigin {
+        player: PlayerId, id: u16, effect: crate::movement::spell::Push,
+        destinations: crate::movement::PushDestinations,
+    },
     ShrinkAvatar { player: PlayerId, id: u16 },
 }
 
@@ -201,11 +206,21 @@ pub(crate) fn resolve_animation<const TRACE: bool>(
 }
 
 impl AccessPayload for Choice {
+    fn source(self, state: &GameState) -> Option<CardId> {
+        match self {
+            Self::StepOrigin { id, .. } => state.live_unit(id).map(|unit| unit.card),
+            Self::PushOrigin { effect: crate::movement::spell::Push::Spell { card, .. }, .. } => Some(card),
+            _ => None,
+        }
+    }
+
     fn player(self) -> PlayerId {
         match self {
             Self::Animation { player, .. }
             | Self::Copy { player, .. }
             | Self::Placement { player, .. }
+            | Self::PushOrigin { player, .. }
+            | Self::StepOrigin { player, .. }
             | Self::ShrinkAvatar { player, .. } => player,
         }
     }
@@ -225,6 +240,18 @@ impl AccessPayload for Choice {
             Self::Placement { anchors, .. } => {
                 for anchor_sq in squares(anchors) {
                     offer(Action::PlaceOversized { anchor_sq })
+                }
+            }
+            Self::PushOrigin { id, effect, destinations, .. } => {
+                let unit = &state.units[state.unit_index(id).expect("pushed unit")];
+                effect.choices(state, player, unit, &destinations, |from, dest| {
+                    offer(Action::ChooseStepOrigin { unit_id: id, from, dest });
+                });
+            }
+            Self::StepOrigin { id, dest, forced, .. } => {
+                let unit = &state.units[state.unit_index(id).expect("mover")];
+                for from in crate::movement::step_origins(state, unit, dest, forced) {
+                    offer(Action::ChooseStepOrigin { unit_id: id, from, dest });
                 }
             }
             Self::ShrinkAvatar { id, .. } => {
@@ -596,6 +623,15 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             let region = if unit.is_avatar { Region::Surface } else { unit.region };
             state.relocate_unit(i, anchor_sq, region, false);
             settle_edges(state);
+        }
+        (Choice::PushOrigin { id, effect, .. }, Action::ChooseStepOrigin { from, .. }) => {
+            let slot = state.unit_index(id).expect("pushed unit awaiting step origin");
+            geometry::anchor_on(&mut state.units[slot], from);
+            effect.resume::<TRACE, R>(state, player, id, registry, trace);
+        }
+        (Choice::StepOrigin { id, .. }, Action::ChooseStepOrigin { from, .. }) => {
+            let slot = state.unit_index(id).expect("mover awaiting step origin");
+            geometry::anchor_on(&mut state.units[slot], from);
         }
         (Choice::ShrinkAvatar { id, .. }, Action::ShrinkAvatar { keep, dest, .. }) => {
             let index = state.unit_index(id).expect("pending Avatar shrink");

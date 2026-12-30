@@ -205,11 +205,16 @@ fn forced_steps(state: &GameState, actor: PlayerId, unit: &Unit) -> Vec<Loc> {
         return Vec::new();
     }
     let terrain = state.terrain_masks();
-    let adjacent = crate::grid::adjacent_mask(unit.sq, terrain.wrap);
-    geometry::squares(adjacent)
-        .map(|sq| Loc { sq, region: unit.region })
-        .filter(|&to| step_legal(state, unit, to, terrain))
-        .collect()
+    let mut steps = Vec::new();
+    for from in geometry::locations(state, unit).take(if geometry::expands(unit) { usize::MAX } else { 1 }) {
+        for sq in geometry::squares(crate::grid::adjacent_mask(from.sq, terrain.wrap)) {
+            let to = Loc { sq, region: from.region };
+            if !steps.contains(&to) && step_legal(state, unit, to, terrain) {
+                steps.push(to);
+            }
+        }
+    }
+    steps
 }
 
 /// A unit a spell can pick out: a minion in the caster's region the caster can see.
@@ -399,6 +404,10 @@ impl AfterMove {
         if let Some(run) = state.spell_sequences.run.as_mut() {
             run.moving = false;
             run.arrived = arrived;
+            if let Some(endpoints) = outcome.extension(run.ally) {
+                // A stationary portion is not on the path (Megamoeba FAQ).
+                run.path.extend(endpoints);
+            }
         }
     }
 }
@@ -903,7 +912,9 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             run.taken = 0;
             if matches!(strikes, Strikes::AlongPath(_)) {
                 run.path.clear();
-                run.path.extend(geometry::locations(state, &ally));
+                if !geometry::expands(&ally) {
+                    run.path.extend(geometry::locations(state, &ally));
+                }
             }
             Flow::Again
         }
@@ -931,7 +942,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
                 && let Some(ally) = state.live_unit(run.ally)
             {
                 run.taken += 1;
-                if matches!(strikes, Strikes::AlongPath(_)) {
+                if matches!(strikes, Strikes::AlongPath(_)) && !geometry::expands(&ally) {
                     run.path.extend(geometry::locations(state, &ally));
                 }
                 run.stage -= 3;

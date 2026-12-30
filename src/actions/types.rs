@@ -526,6 +526,8 @@ pub enum Action {
     /// Current site and damage, plus the Ward to break for another point or None to finish.
     BoostSiteDamage { site: u8, damage: i16, ward: Option<WardBearer> },
     ChooseDamagePrevention { unit_id: u16, effect: DamagePrevention },
+    /// Select which occupied location extends to the declared destination.
+    ChooseStepOrigin { unit_id: u16, from: Loc, dest: Loc },
     OrderWallCrossing { aura_id: u16 },
     OrderAttackedSite { sq: u8 },
     OrderAttackedSiteAura { aura_id: u16 },

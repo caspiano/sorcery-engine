@@ -13,7 +13,11 @@ use crate::turn::order::TriggerOrder;
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) enum Trigger {
     Genesis { unit_id: u16, card: CardId },
-    Site { unit_id: u16, source: Occurrence, region: Region, granted: Option<i16>, acting: Acting },
+    Site {
+        unit_id: u16, source: Occurrence, region: Region, granted: Option<i16>, acting: Acting,
+        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+        curse: Option<u16>,
+    },
 }
 
 impl Trigger {
@@ -38,7 +42,18 @@ impl Trigger {
                 }
                 false
             }
-            Self::Site { unit_id, source, region, granted, acting } => {
+            Self::Site { unit_id, source, region, granted, acting, curse } => {
+                // The Curse is its own source. It still returns if an earlier event
+                // removed either the minion or its site (Codex, Storyline).
+                if let Some(id) = curse
+                    && let Some(slot) = state.auras.iter().position(|aura| aura.id == id)
+                {
+                    let actor = crate::ecs::forms::aura_controller(state, &state.auras[slot]);
+                    crate::ecs::lifecycle::return_aura_to_hand(state, slot);
+                    if state.unit_index(unit_id).is_some() {
+                        crate::movement::subsurface::submerge_on_entry(state, actor, unit_id);
+                    }
+                }
                 let Some(site) = source.find(state).filter(|site| !site.is_rubble) else { return false };
                 let Some(index) = state.unit_index(unit_id) else {
                     // Only its source's departure cancels an event. The entrant's death doesn't.
@@ -188,8 +203,10 @@ pub(crate) fn capture<R: ScriptRegistry>(
             // The entry path visits only a unit's anchor, and so do the cards that watch for it.
             let watcher = (at.sq == unit.sq).then(|| watcher(state, site, unit, at)).flatten();
             let ignores_sites = state.unit_ignores_site_abilities(unit);
+            let curse = watcher.and_then(|_| crate::catalog::site_modifiers::entering_curse(state, at.sq));
             let mut push = |player: PlayerId, granted, acting| {
-                orders[usize::from(player)].push(Trigger::Site { unit_id, source, region: at.region, granted, acting });
+                let curse = curse.filter(|_| acting != Acting::Site && !unit.is_avatar && !ignores_sites);
+                orders[usize::from(player)].push(Trigger::Site { unit_id, source, region: at.region, granted, acting, curse });
                 count += 1;
             };
             if !ignores_sites

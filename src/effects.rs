@@ -774,12 +774,14 @@ pub(crate) fn damage_site(state: &mut GameState, sq: u8, amount: i16, source: &E
     if amount <= 0 || state.phase == Phase::Over {
         return;
     }
-    let Some(site) = state.sites.get_mut(sq as usize).and_then(Option::as_mut)
-        .filter(|site| !site.is_rubble) else {
+    let Some(site) = state.sites.get_mut(sq as usize).and_then(Option::as_mut) else {
         return;
     };
     if site.ward {
         site.ward = false;
+    } else if site.is_rubble {
+        // A site with no controller can take damage, but nobody loses life.
+        return;
     } else if crate::catalog::site_modifiers::on_site_damaged(state, sq, source.controller)
         || crate::catalog::site_triggers::on_site_damaged(state, sq, amount, source)
     {
@@ -1137,6 +1139,12 @@ fn deal_damage_batch(
         death_blows |= apply_unit_damage(state, index, damage.reduced, lethal);
     }
     finish_death_blows(state, death_blows);
+    if !state.site_triggers.fleeing.is_empty() {
+        // This immediate damage API has no caller-supplied registry.
+        crate::catalog::site_triggers::resume_fleeing::<false, _>(
+            state, &*crate::RULES, &mut Vec::new(),
+        );
+    }
 }
 
 /// Called for each positive damage contribution, including simultaneous strikes.

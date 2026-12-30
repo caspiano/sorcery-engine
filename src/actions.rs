@@ -12,7 +12,7 @@ use crate::cards::{CardId, CardType, Keywords};
 use crate::combat::{can_move_or_attack, attack_targets};
 use crate::effects::{NoopRegistry, ScriptRegistry, TargetSpec, TrapAbility};
 use crate::grid::{Loc, NUM_SQUARES, Region, adjacent_mask, bit, nearby_mask};
-use crate::movement::{offer_free_routes, offer_paths};
+use crate::movement::offer_paths;
 use crate::sites::play::{self as site_play, SiteFollowUp};
 use smallvec::SmallVec;
 use crate::state::{GameState, Phase, PlayerId, Unit};
@@ -572,9 +572,6 @@ pub(crate) fn offer_home_sites(state: &GameState, player: PlayerId, out: &mut Ve
     }
 }
 
-/// Routes listed for a minion that Moves Freely or is under Blaze, besides the shortest one to each location.
-const FREE_ROUTES: usize = 200;
-
 fn offer_movement<R: ScriptRegistry>(
     state: &GameState, player: PlayerId, registry: &R, terrain: crate::grid::TerrainMasks,
     direct_only: bool, out: &mut Vec<Action>,
@@ -612,7 +609,8 @@ fn offer_movement<R: ScriptRegistry>(
             && masks[Region::Underwater as usize] != 0
             && (start.region == Region::Surface || masks[Region::Surface as usize] != 0);
         let burning = range > 1 && crate::catalog::forced_travel::burning(state, unit.id);
-        let path_matters = burning || ((range > 1 || free_steps)
+        let path_matters = burning || (range > 1 && crate::ecs::geometry::expands(unit))
+            || ((range > 1 || free_steps)
             && (may_trigger_submerge
                 || (movement_hooks | crate::catalog::druid::damaging_sites(state, unit)) & masks.iter().fold(bit(start.sq), |all, squares| all | squares) != 0))
             || crate::catalog::artifacts_avatars::undead_in_arcade_row(state, unit)
@@ -621,14 +619,7 @@ fn offer_movement<R: ScriptRegistry>(
             );
         if path_matters {
             if direct_only { continue; }
-            // Every route of a blazing flier would be hundreds of thousands of offers.
-            if free_steps || burning {
-                offer_free_routes(state, unit, terrain, range, FREE_ROUTES, &mut |path, _| {
-                    out.push(Action::MoveByPath { unit_id: unit.id, path, attack: None });
-                });
-                continue;
-            }
-            offer_paths(state, unit, terrain, range, &mut |path, _| {
+            offer_paths(state, unit, terrain, range, |path| {
                 out.push(Action::MoveByPath { unit_id: unit.id, path, attack: None });
             });
             continue;
@@ -640,7 +631,7 @@ fn offer_movement<R: ScriptRegistry>(
                 let sq = squares.trailing_zeros() as u8;
                 squares &= squares - 1;
                 let dest = Loc { sq, region };
-                if dest == start || sq as usize >= NUM_SQUARES {
+                if (dest == start && !crate::ecs::geometry::expands(unit)) || sq as usize >= NUM_SQUARES {
                     continue;
                 }
                 out.push(Action::MoveUnit { unit_id: unit.id, dest });

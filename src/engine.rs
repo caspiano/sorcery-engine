@@ -752,7 +752,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
     if matches!(action, Action::ChooseTrapProjectile { .. }) {
         return Err(ActionError::InvalidChoice("no Trap projectile pending"));
     }
-    if matches!(action, Action::PlaceAuraCopy { .. } | Action::PlaceOversized { .. } | Action::ShrinkAvatar { .. } | Action::ChooseProjectileOrigin { .. }) { return Err(ActionError::InvalidChoice("no form or origin choice pending")); }
+    if matches!(action, Action::PlaceAuraCopy { .. } | Action::PlaceOversized { .. } | Action::ShrinkAvatar { .. } | Action::ChooseStepOrigin { .. } | Action::ChooseProjectileOrigin { .. }) { return Err(ActionError::InvalidChoice("no form or origin choice pending")); }
     if matches!(action, Action::OrderWallCrossing { .. }) {
         return Err(ActionError::InvalidChoice("no wall crossing order pending"));
     }
@@ -2272,6 +2272,7 @@ pub(crate) fn settle_with_credit<const TRACE: bool, R: ScriptRegistry>(
     }
     #[cfg(feature = "ecs-replay")]
     crate::ecs::snapshot::settlement("after_death_scan", state, trace.len());
+    crate::catalog::site_triggers::resume_fleeing::<TRACE, R>(state, registry, trace);
     crate::catalog::forced_travel::enter_queued::<TRACE, R>(state, registry, trace);
 }
 

@@ -1391,10 +1391,7 @@ impl GameState {
             }
             self.sites[usize::from(at.sq)].is_some_and(|site| {
                 matches!(static_power_rule(site.card), Some(EvilHere))
-                    && self.treats_as_evil(unit, site.controller)
-                    && !site.is_rubble
-                    && !self.site_is_silenced(site.sq)
-                    && !crate::courts::site_is_disabled(self, &site)
+                    && crate::catalog::sites_auras::ground_affects(self, &site, unit)
             })
         }).count();
 

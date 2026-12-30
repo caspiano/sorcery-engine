@@ -31,7 +31,7 @@ pub(crate) fn site_active(state: &GameState, site: &Site) -> bool {
 pub(crate) fn site_active_with_silence(
     state: &GameState, site: &Site, silence: &mut Option<u32>,
 ) -> bool {
-    !site.is_rubble
+    (!site.is_rubble || !site.is_rubble_token())
         && *silence.get_or_insert_with(|| state.site_silence_mask()) & bit(site.sq) == 0
         && !crate::courts::site_is_disabled(state, site)
 }
@@ -496,14 +496,23 @@ pub(crate) fn site_grants_spellcaster(state: &GameState, unit: &Unit) -> bool {
         && !state.unit_ignores_site_abilities(unit)
 }
 
+/// The two Grounds affect Evil even without a controller. In that case
+/// neither player's effects that only treat a minion as Evil apply.
+pub(crate) fn ground_affects(state: &GameState, site: &Site, unit: &Unit) -> bool {
+    site_active(state, site) && if site.is_rubble {
+        state.intrinsically_evil(unit)
+    } else {
+        state.treats_as_evil(unit, site.controller)
+    }
+}
+
 pub(crate) fn site_sets_zero_power(state: &GameState, unit: &Unit) -> bool {
     geometry::locations(state, unit).any(|at| {
         at.region != Region::Void
             && state.sites[usize::from(at.sq)].is_some_and(|site| {
                 site.card.site_static_rule()
                     == Some(crate::sites::rules::SiteStaticRule::EvilNoPowerHere)
-                    && site_active(state, &site)
-                    && state.treats_as_evil(unit, site.controller)
+                    && ground_affects(state, &site, unit)
             })
     }) && !state.unit_ignores_site_abilities(unit)
 }

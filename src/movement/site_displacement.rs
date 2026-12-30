@@ -26,7 +26,12 @@ pub(crate) fn push_destinations<'a>(
     let adjacent = if unit.region == Region::Void || protected_from_forced_move(state, actor, unit) {
         0
     } else {
-        adjacent_mask(unit.sq, terrain.wrap)
+        if geometry::expands(unit) {
+            geometry::locations(state, unit).filter(|at| at.region == unit.region)
+                .fold(0, |mask, at| mask | adjacent_mask(at.sq, terrain.wrap))
+        } else {
+            adjacent_mask(unit.sq, terrain.wrap)
+        }
     };
     geometry::squares(adjacent).filter(move |&sq| {
         crate::movement::forced::step_legal(state, unit, Loc { sq, region: unit.region }, terrain)
@@ -58,6 +63,13 @@ pub(crate) fn push_unit<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     let Some(index) = state.unit_index(unit_id) else { return };
+    if geometry::expands(&state.units[index]) {
+        use super::forced::{ForcedMovement, Leg, Tail};
+        let dest = Loc { sq: to, region: state.units[index].region };
+        let leg = Leg::along(state, unit_id, &[dest]);
+        ForcedMovement::new(actor, leg, Tail::None).run::<TRACE, R>(state, registry, trace);
+        return;
+    }
     let mut destinations = [None; NUM_SQUARES];
     destinations[usize::from(state.units[index].sq)] = Some(to);
     push_together::<TRACE, R>(state, actor, &destinations, 1u64 << index, registry, trace);
@@ -72,15 +84,26 @@ pub(crate) fn slide_column<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
+    slide_after::<TRACE, R>(state, actor, col, east, None, registry, trace);
+}
+
+pub(super) fn slide_after<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, actor: PlayerId, col: u8, east: bool, after: Option<u16>,
+    registry: &R, trace: &mut Vec<TraceHit>,
+) {
     let terrain = state.terrain_masks();
     let direction = if east { CardinalDirection::East } else { CardinalDirection::West };
     let column = (0..crate::grid::GRID_H)
         .fold(0, |mask, y| mask | bit(crate::grid::sq_of(usize::from(col), y)));
     let affected = terrain.land & column;
     let destinations = std::array::from_fn(|sq| direction.adjacent(sq as u8, terrain.wrap));
+    if (super::spell::Push::Column { col, east }).declare(state, actor, &destinations, after) {
+        return;
+    }
     let mut selected = 0u64;
     for (index, unit) in state.units.iter().enumerate() {
-        if geometry::occupied_squares(unit) & affected != 0 {
+        let footprint = if geometry::expands(unit) { bit(unit.sq) } else { geometry::occupied_squares(unit) };
+        if footprint & affected != 0 {
             selected |= 1u64 << index;
         }
     }

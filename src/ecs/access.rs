@@ -198,6 +198,7 @@ impl GameState {
                 let prompt = self.spell_prompts.artifact_allocation.as_ref()?;
                 prompt.choices(seat).contains(&reply).then_some(prompt.continuation_ref().source)
             }
+            Some(Window::Form) => self.form_choice.as_ref()?.source_for(self, seat, reply),
             Some(Window::Collection) => self.collection_prompt.as_ref()?.source_for(self, seat, reply),
             Some(Window::SiteAttack) => {
                 let prompt = self.site_attack.as_ref()?.prompt();

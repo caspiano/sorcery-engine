@@ -235,6 +235,47 @@ fn a_pseudopod_does_not_take_an_artifact_through_a_wall() {
             apply_action_with::<false, _>(&mut state, 0, wall(5, CardinalDirection::East), &StaticScriptRegistry::build(), &mut vec![]).unwrap();
         }
         apply_action_with::<false, _>(&mut state, 0, move_to(amoeba, 6), &StaticScriptRegistry::build(), &mut vec![]).unwrap();
+        if !walled {
+            let choose = Action::ChooseStepOrigin {
+                unit_id: amoeba,
+                from: Loc { sq: 5, region: Region::Surface },
+                dest: Loc { sq: 6, region: Region::Surface },
+            };
+            apply_action_with::<false, _>(&mut state, 0, choose, &StaticScriptRegistry::build(), &mut vec![]).unwrap();
+        }
+        assert!(!state.has_pending_response());
         assert_eq!(state.artifacts[0].sq, if walled { 5 } else { 6 });
     }
+}
+
+// FAQ, Megamoeba and Windblast. The caster chooses the moving portion
+// of each expanding enemy before any of the pushes take effect.
+#[test]
+fn windblast_declares_pseudopods_before_pushing_the_group_together() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm(&["Windblast"]);
+    let a = summon_token_at(&mut state, "Megamoeba", 1, 6, Region::Surface).unwrap();
+    let b = summon_token_at(&mut state, "Megamoeba", 1, 11, Region::Surface).unwrap();
+    for (id, sq) in [(a, 8), (b, 13)] {
+        sorcery_engine::effects::move_unit_to(&mut state, id, sq, Region::Surface);
+    }
+    let soldier = summon(&mut state, "Foot Soldier", 1);
+    let caster_id = state.players[0].avatar_unit_id;
+    commit(&mut state, Action::CastSpell {
+        source: CastSource::Hand(0),
+        caster_id,
+        target: CastTarget::Movement(MovementTarget::Direction(East)),
+    }, &registry);
+    let surface = |sq| Loc { sq, region: Region::Surface };
+    let choice = |unit_id, sq| Action::ChooseStepOrigin { unit_id, from: surface(sq), dest: surface(sq + 1) };
+    assert_eq!(state.pending_choice_source(0, choice(a, 6)), Some(card("Windblast")));
+    commit(&mut state, choice(a, 6), &registry);
+    let squares = |s: &GameState, id| sorcery_engine::ecs::geometry::occupied_squares(&s.units[s.unit_index(id).unwrap()]);
+    assert_eq!(squares(&state, a), bit(6) | bit(8));
+    assert_eq!(squares(&state, soldier), bit(1));
+    commit(&mut state, choice(b, 13), &registry);
+    assert_eq!(squares(&state, a), bit(6) | bit(7) | bit(8));
+    assert_eq!(squares(&state, b), bit(11) | bit(13) | bit(14));
+    assert_eq!(squares(&state, soldier), bit(2));
+    assert!(!state.has_pending_response());
 }

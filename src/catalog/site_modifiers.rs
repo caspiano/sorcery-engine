@@ -629,6 +629,11 @@ pub(crate) fn note_first_entrants(state: &mut GameState, entrants: impl IntoIter
             }
         }
     }
+    // The first entry spends the ability even when a later trigger kills the
+    // entrant. Silencing the site during Genesis cannot cancel this trigger.
+    for &(sq, _) in &first {
+        state.sites[usize::from(sq)].as_mut().unwrap().first_entry_spent = true;
+    }
     state.site_modifiers.dark_alley_first.extend(first);
 }
 
@@ -636,8 +641,7 @@ pub(crate) fn note_first_entrants(state: &mut GameState, entrants: impl IntoIter
 pub(crate) fn hide_first_entrant(state: &mut GameState, unit_id: u16, sq: u8) -> bool {
     let Some(index) = state.unit_index(unit_id) else { return false };
     let first = &state.site_modifiers.dark_alley_first;
-    if !hides_first_entrant(state, &state.units[index], sq)
-        || (first.iter().any(|&(at, _)| at == sq) && !first.contains(&(sq, unit_id)))
+    if !first.contains(&(sq, unit_id)) && !hides_first_entrant(state, &state.units[index], sq)
     {
         return false;
     }
@@ -649,6 +653,17 @@ pub(crate) fn hide_first_entrant(state: &mut GameState, unit_id: u16, sq: u8) ->
     }
     state.units[index].stealth = true;
     true
+}
+
+pub(crate) fn entering_curse(state: &GameState, sq: u8) -> Option<u16> {
+    if state.terrain_masks().water & bit(sq) == 0 {
+        return None;
+    }
+    state.auras.iter().find(|aura| {
+        aura.card.terrain_rule() == Some(TerrainRule::SubmergeOnWaterEntryAndReturn)
+            && aura.sq_mask & bit(sq) != 0
+            && !crate::ecs::forms::aura_is_silenced(state, aura)
+    }).map(|aura| aura.id)
 }
 
 pub(crate) fn on_minion_entered_site(
@@ -668,14 +683,14 @@ pub(crate) fn on_minion_entered_site(
     let mut changed = false;
 
     if acting != crate::movement::Acting::Watchers
-        && let Some(site) = state.sites[usize::from(sq)].filter(|s| site_active(state, s))
+        && let Some(site) = state.sites[usize::from(sq)]
         && !state.unit_ignores_site_abilities(&state.units[u_idx])
     {
         match site.card.site_modifier() {
             Some(crate::sites::rules::SiteModifier::FirstEntryStealth) => {
                 changed |= hide_first_entrant(state, unit_id, sq);
             }
-            Some(crate::sites::rules::SiteModifier::KillEntryAndBounceAsRubble) => {
+            Some(crate::sites::rules::SiteModifier::KillEntryAndBounceAsRubble) if site_active(state, &site) => {
                 state.units[u_idx].request_destruction();
                 return_as_rubble(state, site);
                 return true;
@@ -706,14 +721,9 @@ pub(crate) fn on_minion_entered_site(
 
     // Mariner's Curse: Whenever a minion enters an affected water site, submerge it and return to hand.
     // A minion already under water enters the site too, and the Curse still returns.
-    if state.sites[usize::from(sq)].is_some()
-        && state.terrain_masks().water & square != 0
-        && state.unit_index(unit_id).is_some()
-        && let Some(aura_idx) = state.auras.iter().position(|aura| {
-            aura.card.terrain_rule() == Some(TerrainRule::SubmergeOnWaterEntryAndReturn)
-                && aura.sq_mask & square != 0
-                && !crate::ecs::forms::aura_is_silenced(state, aura)
-        })
+    if !was_summoned && state.unit_index(unit_id).is_some()
+        && let Some(id) = entering_curse(state, sq)
+        && let Some(aura_idx) = state.auras.iter().position(|aura| aura.id == id)
     {
         let actor = crate::ecs::forms::aura_controller(state, &state.auras[aura_idx]);
         crate::ecs::lifecycle::return_aura_to_hand(state, aura_idx);

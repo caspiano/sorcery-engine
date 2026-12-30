@@ -130,12 +130,21 @@ fn at(unit: &Unit) -> Loc {
 fn position(unit: &Unit, loc: Loc) -> Unit {
     let mut placed = *unit;
     if loc != at(unit) {
+        geometry::retain_location(&mut placed, loc);
         placed.sq = loc.sq;
         placed.region = loc.region;
         placed.carried_by = None;
         placed.burrowed_safely = false;
     }
     placed
+}
+
+fn along_path(unit: &Unit, dest: Loc, path: MovePath) -> Unit {
+    if geometry::expands(unit) {
+        path.steps().fold(*unit, |placed, step| position(&placed, step))
+    } else {
+        position(unit, dest)
+    }
 }
 
 pub(crate) fn steps_from(state: &GameState, unit: &Unit, terrain: TerrainMasks) -> impl Iterator<Item = Loc> {
@@ -155,8 +164,26 @@ pub(crate) fn steps_from(state: &GameState, unit: &Unit, terrain: TerrainMasks) 
         })
 }
 
+/// Legal origins of a single pseudopod. Each candidate must be able to
+/// cross its own border. Other portions stay where they were.
+pub(crate) fn step_origins<'a>(
+    state: &'a GameState, unit: &'a Unit, dest: Loc, forced: bool,
+) -> impl Iterator<Item = Loc> + 'a {
+    let terrain = state.terrain_masks();
+    geometry::locations(state, unit).filter(move |&from| {
+        if from == dest { return false; }
+        let mut part = *unit;
+        geometry::anchor_on(&mut part, from);
+        if forced {
+            forced::step_from_anchor(state, &part, dest, terrain)
+        } else {
+            state.step_from_portion(&part, terrain)[dest.region as usize] & bit(dest.sq) != 0
+        }
+    })
+}
+
 pub(crate) fn shortest_path(state: &GameState, unit: &Unit, dest: Loc) -> Option<MovePath> {
-    if dest == at(unit) || usize::from(dest.sq) >= NUM_SQUARES {
+    if (dest == at(unit) && !geometry::expands(unit)) || usize::from(dest.sq) >= NUM_SQUARES {
         return None;
     }
     let mut found = None;
@@ -174,7 +201,7 @@ pub(crate) fn destinations(state: &GameState, unit: &Unit, terrain: TerrainMasks
         masks[step.region as usize] |= bit(step.sq);
         true
     });
-    masks[unit.region as usize] &= !bit(unit.sq);
+    if !geometry::expands(unit) { masks[unit.region as usize] &= !bit(unit.sq); }
     masks
 }
 
@@ -188,12 +215,12 @@ fn explore(state: &GameState, unit: &Unit, terrain: TerrainMasks, mut visit: imp
     let mut queue = smallvec::SmallVec::<[(Loc, MovePath, usize); 24]>::new();
     let mut visited = [usize::MAX; NUM_SQUARES * 4];
     queue.push((start, MovePath::default(), 0));
-    visited[location_key(start)] = 0;
+    if !geometry::expands(unit) { visited[location_key(start)] = 0; }
     let mut next = 0;
     while next < queue.len() {
         let (from, path, spent) = queue[next];
         next += 1;
-        let unit_here = position(unit, from);
+        let unit_here = along_path(unit, from, path);
         // Only a free step can follow once the movement is spent.
         if spent >= range && !free_steps {
             continue;
@@ -219,46 +246,58 @@ fn explore(state: &GameState, unit: &Unit, terrain: TerrainMasks, mut visit: imp
     }
 }
 
-/// The shortest route to every location in reach, counting only the steps that cost movement.
-/// Routes that never return to a location follow, shortest first and at most `extra` of them.
-pub(crate) fn offer_free_routes(
+/// List short alternatives, while reserving room for every reachable destination.
+/// A location reached with less spent movement can unlock further destinations.
+/// Longer detours remain selectable through `GameState::route_extensions`.
+pub(crate) fn offer_paths(
     state: &GameState,
     unit: &Unit,
     terrain: TerrainMasks,
     range: u8,
-    extra: usize,
-    offer: &mut impl FnMut(MovePath, Loc),
+    mut offer: impl FnMut(MovePath),
 ) {
+    const ALTERNATIVES: usize = 200;
     let start = at(unit);
-    let mut edges: [Option<smallvec::SmallVec<[(Loc, u8); 8]>>; NUM_SQUARES * 4] = [const { None }; NUM_SQUARES * 4];
+    type Edges = smallvec::SmallVec<[(Loc, u8); 8]>;
+    let mut edges: [Option<Edges>; NUM_SQUARES * 4 + 1] = [const { None }; NUM_SQUARES * 4 + 1];
     let mut best = [u8::MAX; NUM_SQUARES * 4];
-    best[location_key(start)] = 0;
-    let mut queue = std::collections::VecDeque::from([(start, MovePath::default(), 0u8, true)]);
-    let mut spare = extra;
-    while let Some((from, path, spent, shortest)) = queue.pop_front() {
-        let steps = edges[location_key(from)].get_or_insert_with(|| {
-            let placed = position(unit, from);
-            steps_from(state, &placed, terrain)
+    let mut queue = std::collections::VecDeque::from([(start, MovePath::default(), 0u8)]);
+    let mut spare = ALTERNATIVES;
+    while let Some((from, path, spent)) = queue.pop_front() {
+        if path.len() == MovePath::MAX { continue; }
+        // A return to the starting square can differ from starting mounted.
+        let key = if path.is_empty() { NUM_SQUARES * 4 } else { location_key(from) };
+        // Each extension changes the footprint and hence the next set of origins.
+        if geometry::expands(unit) { edges[key] = None; }
+        let steps = edges[key].get_or_insert_with(|| {
+            let mut placed = along_path(unit, from, path);
+            if !path.is_empty() { placed.carried_by = None; }
+            let mut choices: Edges = steps_from(state, &placed, terrain)
                 .map(|step| (step, u8::from(!crate::catalog::artifacts_avatars::step_is_free(state, &placed, from, step))))
-                .collect()
+                .collect();
+            // Break ties from the mover's side. Mirroring the board must
+            // mirror even the shorter list of alternative routes.
+            if unit.controller == 1 {
+                choices.sort_unstable_by_key(|(step, _)| (step.region as u8, std::cmp::Reverse(step.sq)));
+            }
+            choices
         });
         for &(step, cost) in steps.iter() {
             let spent = spent + cost;
-            if spent > range || step == start || path.steps().any(|been| been == step) {
+            if spent > range || path.used_step(start, from, step) {
                 continue;
             }
-            let better = shortest && spent < best[location_key(step)];
-            if !better && spare == 0 {
-                continue;
-            }
-            let Some(next) = path.append(step) else { continue };
-            if better {
-                best[location_key(step)] = spent;
-            } else {
+            let known = &mut best[location_key(step)];
+            if spent < *known {
+                *known = spent;
+            } else if spare > 0 {
                 spare -= 1;
+            } else {
+                continue;
             }
-            offer(next, step);
-            queue.push_back((step, next, spent, better));
+            let next = path.append(step).expect("checked route length");
+            offer(next);
+            queue.push_back((step, next, spent));
         }
     }
 }
@@ -291,48 +330,24 @@ pub(crate) fn valid_path(state: &GameState, unit: &Unit, path: MovePath) -> bool
     true
 }
 
-pub(crate) fn offer_paths(
-    state: &GameState,
-    unit: &Unit,
-    terrain: TerrainMasks,
-    range: u8,
-    offer: &mut impl FnMut(MovePath, Loc),
-) {
-    // Many routes share a location, especially with free steps. Only the outgoing
-    // edges are shared. Each route has its own spent movement and used steps.
-    type Edges = smallvec::SmallVec<[(Loc, u8); 8]>;
-    let start = at(unit);
-    let edges = [const { std::cell::OnceCell::new() }; NUM_SQUARES * 4 + 1];
-    let outgoing = |from: Loc, initial: bool| -> &Edges {
-        // Returning to the start after dismounting differs from starting mounted.
-        let key = if initial { NUM_SQUARES * 4 } else { location_key(from) };
-        edges[key].get_or_init(|| {
-            let mut placed = position(unit, from);
-            if !initial {
-                placed.carried_by = None;
-            }
-            steps_from(state, &placed, terrain).map(|step| {
-                let free = crate::catalog::artifacts_avatars::step_is_free(state, &placed, from, step);
-                (step, u8::from(!free))
-            }).collect()
-        })
-    };
-
-    fn visit<'a>(
-        start: Loc, from: Loc, remaining: u8, path: MovePath,
-        outgoing: &impl Fn(Loc, bool) -> &'a Edges,
-        offer: &mut impl FnMut(MovePath, Loc),
-    ) {
-        if path.len() == MovePath::MAX { return; }
-        for &(step, cost) in outgoing(from, path.is_empty()) {
-            if cost > remaining || path.used_step(start, from, step) { continue; }
-            if let Some(next) = path.append(step) {
-                offer(next, step);
-                visit(start, step, remaining - cost, next, outgoing, offer);
-            }
+impl GameState {
+    /// Extend a voluntary route by one legal step, without moving or tapping the unit.
+    /// Begin with `MovePath::default()`. Submit the completed path with `Action::MoveByPath`
+    /// to an offered destination. Hosted games must use the authenticated session method.
+    pub fn route_extensions(&self, unit_id: u16, prefix: MovePath) -> Vec<MovePath> {
+        let Some(unit) = self.live_unit(unit_id) else { return Vec::new() };
+        if prefix.len() == MovePath::MAX || (!prefix.is_empty() && !valid_path(self, &unit, prefix)) {
+            return Vec::new();
         }
+        let mut placed = unit;
+        for step in prefix.steps() {
+            placed = position(&placed, step);
+        }
+        steps_from(self, &placed, self.terrain_masks())
+            .filter_map(|step| prefix.append(step))
+            .filter(|&path| valid_path(self, &unit, path))
+            .collect()
     }
-    visit(start, start, range, MovePath::default(), &outgoing, offer);
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -453,10 +468,26 @@ pub(crate) fn walk<const TRACE: bool, R: ScriptRegistry>(
 
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-struct AvatarRide {
+struct Step {
     id: u16,
     from: Loc,
     to: Loc,
+    shape: Option<geometry::Footprint>,
+}
+
+impl Step {
+    fn new(before: &Unit, to: Loc) -> Self {
+        Self { id: before.id, from: at(before), to, shape: before.footprint }
+    }
+
+    fn hooks(self, state: &mut GameState, final_step: bool) -> Option<RelocationHooks> {
+        let entrant = state.units[state.unit_index(self.id)?];
+        if at(&entrant) != self.to {
+            return None;
+        }
+        let before = Unit { footprint: self.shape, ..geometry::at_anchor(&entrant, self.from) };
+        Some(RelocationHooks::new(state, before, entrant, self.to, final_step, None))
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -471,18 +502,25 @@ pub(crate) struct Walk {
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(crate) awaiting_shot: bool,
     pub(crate) id: u16,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    choosing_origin: bool,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    origin_chooser: Option<crate::state::PlayerId>,
+    /// A spell can care which parts actually moved (Whirling Blades).
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    extension_from: Option<Loc>,
     remaining: MovePath,
     last_move: Option<(Loc, Loc)>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
-    pending_entry: Option<(Loc, Loc)>,
+    pending_entry: Option<Step>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     relocation_hooks: Option<RelocationHooks>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "CrossingDamage::is_empty"))]
     crossings: CrossingDamage,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
-    pending_ride: Option<AvatarRide>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
-    last_ride: Option<AvatarRide>,
+    /// Passengers and prisoners move in the same step. Finish each arrival before continuing.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    riders: Vec<Step>,
+    next_rider: usize,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     pending_submerge: Option<(Loc, Loc)>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
@@ -502,14 +540,17 @@ impl Walk {
     pub(crate) fn new(id: u16, remaining: MovePath) -> Self {
         Self {
             id,
+            choosing_origin: false,
+            origin_chooser: None,
+            extension_from: None,
             remaining,
             last_move: None,
             defending: false, shot_used: false, shot_passed: false, awaiting_shot: false,
             pending_entry: None,
             relocation_hooks: None,
             crossings: CrossingDamage::default(),
-            pending_ride: None,
-            last_ride: None,
+            riders: Vec::new(),
+            next_rider: 0,
             pending_submerge: None,
             halted: false,
             forced: false,
@@ -599,7 +640,7 @@ impl Walk {
                     return None;
                 }
             }
-            if let Some((from, to)) = self.pending_entry.take() {
+            if let Some(step @ Step { from, to, .. }) = self.pending_entry.take() {
                 if state.phase == Phase::Over {
                     return Some(false);
                 }
@@ -611,15 +652,13 @@ impl Walk {
                     {
                         self.pending_submerge = Some((from, to));
                     }
-                    self.relocation_hooks = RelocationHooks::for_step(
-                        state, id, from, to, self.remaining.is_empty(),
-                    );
+                    self.relocation_hooks = step.hooks(state, self.remaining.is_empty());
                     self.last_move = Some((from, to));
                     continue;
                 } else {
                     self.halted = true;
                     self.remaining = MovePath::default();
-                    if self.pending_ride.is_none() {
+                    if self.riders.is_empty() {
                         return Some(false);
                     }
                 }
@@ -635,14 +674,11 @@ impl Walk {
                 choice.ask(state, crate::movement::spell::AfterFire::step_callback());
                 return None;
             }
-            if let Some(ride) = self.pending_ride.take()
+            if let Some(ride) = self.riders.get(self.next_rider).copied()
                 && state.phase != Phase::Over
-                && state.unit_index(ride.id).is_some_and(|index| at(&state.units[index]) == ride.to)
             {
-                self.relocation_hooks = RelocationHooks::for_step(
-                    state, ride.id, ride.from, ride.to, self.remaining.is_empty(),
-                );
-                self.last_ride = Some(ride);
+                self.next_rider += 1;
+                self.relocation_hooks = ride.hooks(state, self.remaining.is_empty());
                 continue;
             }
             self.awaiting_shot = false;
@@ -662,13 +698,10 @@ impl Walk {
                 }
             }
             let Some(step) = self.remaining.steps().next() else { break };
-            self.shot_passed = false;
-            self.remaining.0 >>= MovePath::BITS;
             let Some(slot) = state.unit_index(id) else {
                 return Some(false);
             };
             let unit = state.units[slot];
-            let from = at(&unit);
             let terrain = state.terrain_masks();
             if state.phase == Phase::Over
                 || if self.forced {
@@ -683,23 +716,50 @@ impl Walk {
                 self.remaining = MovePath::default();
                 break;
             }
+            if geometry::expands(&unit) && !self.choosing_origin && !(self.forced && self.last_move.is_some()) {
+                let mut origins = step_origins(state, &unit, step, self.forced);
+                let from = origins.next();
+                let several = origins.next().is_some();
+                drop(origins);
+                if several {
+                    let player = self.origin_chooser.unwrap_or(unit.controller);
+                    let choice = crate::ecs::forms::Choice::StepOrigin { player, id, dest: step, forced: self.forced };
+                    state.form_choice = Some(crate::ecs::access::AccessPrompt::new(state, choice));
+                    self.choosing_origin = true;
+                    crate::resolution::death::wait_for_arrival(state);
+                    return None;
+                }
+                if let Some(from) = from {
+                    geometry::anchor_on(&mut state.units[slot], from);
+                }
+            }
+            self.choosing_origin = false;
+            self.shot_passed = false;
+            self.remaining.0 >>= MovePath::BITS;
+            let unit = state.units[slot];
+            if let Some((mover, origin)) = &mut state.site_triggers.one_step_origin
+                && *mover == id && self.last_move.is_none()
+            {
+                *origin = unit.sq;
+            }
+            self.extension_from = geometry::expands(&unit).then(|| at(&unit));
             detach_riders_at_border(state, &unit, step, terrain);
             let walls = CrossingWalls::capture(state, terrain.wrap);
-            let riding_avatar = state.avatar_of(unit.controller).copied().filter(|avatar| {
-                avatar.carried_by.is_some() && avatar.id != unit.id
-            });
-            state.relocate_unit(slot, step.sq, step.region, !self.forced);
+            use crate::ecs::relocate::{Relocation, plan_unit_relocation};
+            let kind = if self.forced { Relocation::Forced } else { Relocation::OwnStep };
+            let dest = step.try_into().expect("valid step location");
+            let moved = plan_unit_relocation(state, slot, dest, kind)
+                .expect("legal step must preserve world invariants")
+                .commit_with_moves();
+            self.riders.clear();
+            self.next_rider = 0;
+            self.riders.extend(moved.iter().filter(|(before, _)| before.id != id)
+                .map(|(before, to)| Step::new(before, *to)));
             if crate::catalog::forced_travel::burning(state, id) {
                 // A Megamoeba still occupies the location it steps from, so it hasn't departed.
                 let moved = state.units[slot];
                 self.trail.extend(crate::ecs::geometry::locations(state, &unit)
                     .filter(|&left| !crate::ecs::geometry::occupies(state, &moved, left)));
-            }
-            if let Some(avatar) = riding_avatar
-                && let Some(to) = state.unit_index(avatar.id).map(|index| at(&state.units[index]))
-                && to != at(&avatar)
-            {
-                self.pending_ride = Some(AvatarRide { id: avatar.id, from: at(&avatar), to });
             }
             if TRACE {
                 trace.push(TraceHit {
@@ -712,7 +772,7 @@ impl Walk {
                     },
                 });
             }
-            self.pending_entry = Some((from, step));
+            self.pending_entry = Some(Step::new(&unit, step));
             self.crossings = walls.single(state, slot);
         }
         if state.phase != Phase::Over
@@ -733,8 +793,10 @@ impl Walk {
                 return None;
             }
         }
-        if state.phase != Phase::Over && let Some(ride) = self.last_ride.take() {
-            crate::catalog::vaults::stopped::<TRACE>(state, ride.id, ride.from, ride.to, trace);
+        for ride in self.riders.drain(..) {
+            if state.phase != Phase::Over {
+                crate::catalog::vaults::stopped::<TRACE>(state, ride.id, ride.from, ride.to, trace);
+            }
         }
         Some(!self.halted && state.unit_index(id).is_some() && state.phase != Phase::Over)
     }
@@ -1144,7 +1206,7 @@ pub(crate) fn push_units(
     let mut eligible = 0u64;
     for (index, unit) in state.units.iter().enumerate() {
         let Some(to) = destinations[unit.sq as usize] else { continue };
-        if !crate::movement::forced::step_legal(state, unit, Loc { sq: to, region: unit.region }, terrain)
+        if !forced::step_from_anchor(state, unit, Loc { sq: to, region: unit.region }, terrain)
             || protected_from_forced_move(state, actor, unit)
             || crate::catalog::minion_flights::in_belly(state, unit)
         {

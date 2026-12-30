@@ -330,3 +330,164 @@ fn maelstrom_pulls_a_minion_onto_land_that_is_closer() {
     assert_eq!((unit(&state, sunk).sq, unit(&state, sunk).region), (6, Region::Underwater), "no region change");
     assert_eq!(unit(&state, ashore).sq, 11, "it wasn't in the water");
 }
+
+// Megamoeba FAQ. A pull extends the chosen pseudopod, not the anchor.
+#[test]
+fn maelstrom_pulls_the_chosen_pseudopod_and_its_equipment() {
+    let mut state = realm();
+    let id = minion(&mut state, "Megamoeba", 0, 6, Region::Surface);
+    sorcery_engine::effects::move_unit_to(&mut state, id, 8, Region::Surface);
+    artifact(&mut state, "Bull Whip", 0, 6, Some(id));
+    act(&mut state, 0, Action::EndTurn);
+    act(&mut state, 1, response(true));
+    let actions = expand_actions_with(&state, 1, &StaticScriptRegistry::build());
+    assert!(actions.contains(&portion(id, 6, 7)) && actions.contains(&portion(id, 8, 7)));
+    act(&mut state, 1, portion(id, 6, 7));
+    assert_eq!(occupied_squares(unit(&state, id)), bit(6) | bit(7) | bit(8));
+    assert_eq!(state.artifacts[0].sq, 7);
+}
+
+// Codex, Step and Body of Water. Lure FAQ is the precedent for ties.
+//       16 (enemy) -- 17
+//            |         |
+//           11 ------ 12 (Maelström, controlled by player 1)
+#[test]
+fn maelstrom_controller_chooses_either_closer_step_for_a_diagonal_enemy() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let id = minion(&mut state, "Field Laborers", 0, 16, Region::Surface);
+    act(&mut state, 0, Action::EndTurn);
+    act(&mut state, 1, response(true));
+    let choices = [portion(id, 16, 11), portion(id, 16, 17)];
+    assert_eq!(state.action_player(), 1);
+    assert_eq!(expand_actions_with(&state, 1, &registry), choices);
+    assert_eq!(observe_for_policy(&state, 1.try_into().unwrap(), &registry).visible_choices, choices);
+    assert!(observe_for_policy(&state, 0.try_into().unwrap(), &registry).visible_choices.is_empty());
+    let before = format!("{state:?}");
+    for (seat, action) in [(0, choices[0]), (1, portion(id, 16, 12)), (1, portion(id, 16, 15))] {
+        assert!(apply_action_with::<false, _>(&mut state, seat, action, &registry, &mut vec![]).is_err());
+        assert_eq!(format!("{state:?}"), before);
+    }
+    for (choice, dest) in choices.into_iter().zip([11, 17]) {
+        let mut branch = state.clone();
+        act(&mut branch, 1, choice);
+        assert_eq!(unit(&branch, id).sq, dest);
+    }
+}
+
+#[test]
+fn maelstrom_needs_connected_water_and_automatically_takes_a_sole_legal_step() {
+    for connected in [false, true] {
+        let mut state = realm();
+        for sq in [11, 17] {
+            state.sites[sq] = Some(Site::played(card("Valley"), 0, sq as u8));
+        }
+        if connected {
+            state.sites[17] = Some(Site::played(card("Pond"), 0, 17));
+        }
+        let id = minion(&mut state, "Coral-Reef Kelpie", 0, 16, Region::Underwater);
+        act(&mut state, 0, Action::EndTurn);
+        if connected {
+            act(&mut state, 1, response(true));
+            assert_eq!(unit(&state, id).sq, 17);
+        } else {
+            assert!(!expand_actions_with(&state, 1, &StaticScriptRegistry::build()).contains(&response(true)));
+            assert_eq!(unit(&state, id).sq, 16);
+        }
+        assert_eq!(unit(&state, id).region, Region::Underwater);
+    }
+}
+
+// Codex, Body of Water, Forced Movement and Step. Find the connected component
+// by walking water edges. Separately measure distances on the whole board.
+// Neither calculation uses the engine's grid, water or movement helpers.
+fn check_water_map(origin: u8, start: u8, water: u32, wrap: bool, sunk: bool, seat: u8) {
+    let water = water | (1 << origin) | (u32::from(sunk) << start);
+    let wet = |sq: u8| water & (1 << sq) != 0;
+    let distance = |a: u8, b: u8| {
+        let dx = (a % 5).abs_diff(b % 5);
+        let dy = (a / 5).abs_diff(b / 5);
+        if wrap { dx.min(5 - dx) + dy.min(4 - dy) } else { dx + dy }
+    };
+    let mut body = vec![origin];
+    let mut i = 0;
+    while i < body.len() {
+        for sq in 0..20 {
+            if wet(sq) && distance(body[i], sq) == 1 && !body.contains(&sq) {
+                body.push(sq);
+            }
+        }
+        i += 1;
+    }
+    let destinations: Vec<_> = (0..20).filter(|&sq| {
+        body.contains(&start) && (!sunk || wet(sq)) && distance(start, sq) == 1
+            && distance(sq, origin) < distance(start, origin)
+    }).collect();
+
+    let mut state = realm();
+    for sq in 0..20 {
+        let (name, controller) = if sq == origin { ("Maelström", 1) }
+            else if wet(sq) { ("Pond", sq % 2) } else { ("Valley", 0) };
+        state.sites[usize::from(sq)] = Some(Site::played(card(name), controller, sq));
+    }
+    if wrap { artifact(&mut state, "Magellan Globe", 0, 7, None); }
+    let (name, region) = if sunk { ("Coral-Reef Kelpie", Region::Underwater) }
+        else { ("Cloud Spirit", Region::Surface) };
+    let id = minion(&mut state, name, seat, start, region);
+    let registry = StaticScriptRegistry::build();
+    let play = |s: &mut GameState, p, action| {
+        apply_action_with::<false, _>(s, p, action, &registry, &mut vec![]).unwrap();
+    };
+    play(&mut state, 0, Action::EndTurn);
+    let pull = Action::ChooseOptional {
+        effect: OptionalEffect::PullTowardSite { sq: origin }, accept: true,
+    };
+    let offered = |s: &GameState| expand_actions_with(s, 1, &registry);
+    let case = format!("origin {origin}, start {start}, water {water:#x}, wrap {wrap}, sunk {sunk}, seat {seat}");
+    assert_eq!(offered(&state).contains(&pull), !destinations.is_empty(), "{case}");
+    if !destinations.is_empty() { play(&mut state, 1, pull); }
+    let position = |s: &GameState| (unit(s, id).sq, unit(s, id).region);
+    if destinations.len() <= 1 {
+        assert_eq!(position(&state), (destinations.first().copied().unwrap_or(start), region), "{case}");
+        return;
+    }
+    assert_eq!(position(&state), (start, region), "{case}");
+    assert_eq!(state.action_player(), 1, "{case}");
+    let actions = offered(&state);
+    assert_eq!(actions.len(), destinations.len(), "{case}");
+    for dest in destinations {
+        let choice = Action::ChoosePlacement {
+            placement: Some(Placement::Unit {
+                unit_id: id, from: Loc { sq: start, region },
+                to: UnitPlacementTarget::TowardSite { sq: origin, dest: Loc { sq: dest, region } },
+            }),
+        };
+        assert!(actions.contains(&choice), "{case}, missing {choice:?}");
+        let mut branch = state.clone();
+        play(&mut branch, 1, choice);
+        assert_eq!(position(&branch), (dest, region), "{case}");
+    }
+}
+
+#[test]
+fn maelstrom_takes_exactly_one_closer_edge_for_every_pair_of_squares() {
+    for origin in 0..20 {
+        for start in 0..20 {
+            for wrap in [false, true] {
+                for sunk in [false, true] {
+                    check_water_map(origin, start, (1 << 20) - 1, wrap, sunk, 0);
+                }
+            }
+        }
+    }
+}
+
+proptest::proptest! {
+    #[test]
+    fn maelstrom_distinguishes_connected_water_from_legal_destinations(
+        origin in 0u8..20, start in 0u8..20, water in 0u32..(1 << 20),
+        wrap in proptest::bool::ANY, sunk in proptest::bool::ANY, seat in 0u8..2,
+    ) {
+        check_water_map(origin, start, water, wrap, sunk, seat);
+    }
+}

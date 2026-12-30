@@ -83,8 +83,8 @@ pub struct Site {
     pub owner: PlayerId,
     pub controller: PlayerId,
     pub sq: u8,
-    /// Rubble that no player controls. Rubble under a player's control is a site like any
-    /// other, whose card gives it no mana, no affinity and a square that anyone can build on.
+    /// No player controls this site. A transformation preserves that state even
+    /// when Rubble becomes another site. Use `is_rubble_token` for card identity.
     pub is_rubble: bool,
     pub flooded_at: Option<u32>,
     pub temporary_flood_at: Option<u32>,
@@ -1879,8 +1879,22 @@ impl GameState {
     }
 
     pub(crate) fn movement_with_links(
-        &self, unit: &Unit, mut terrain: TerrainMasks, steps: u8,
+        &self, unit: &Unit, terrain: TerrainMasks, steps: u8,
         links: &mut crate::catalog::zone_choices::LinkReach,
+    ) -> [u32; 4] {
+        self.movement_from(unit, terrain, steps, links, false)
+    }
+
+    /// Keep the unit's full power and abilities when testing one pseudopod.
+    pub(crate) fn step_from_portion(&self, unit: &Unit, terrain: TerrainMasks) -> [u32; 4] {
+        let mut masks = self.movement_from(unit, terrain, 1, &mut Default::default(), true);
+        crate::movement::following::limit(self, unit, terrain, &mut masks);
+        masks
+    }
+
+    fn movement_from(
+        &self, unit: &Unit, mut terrain: TerrainMasks, steps: u8,
+        links: &mut crate::catalog::zone_choices::LinkReach, anchor_only: bool,
     ) -> [u32; 4] {
         if crate::catalog::minion_conditions::movement_terrain_wrap(unit) && !self.edge_crossings_forbidden() {
             terrain.wrap = true;
@@ -1906,14 +1920,14 @@ impl GameState {
         let mut masks = if crate::ecs::geometry::expands(unit) {
             let mut reachable = [0; 4];
             for at in crate::ecs::geometry::locations(self, unit) {
+                if anchor_only && (at.sq, at.region) != (unit.sq, unit.region) { continue; }
                 let mut local = terrain;
-                if power_restricted { local.exclude_entries(bit(at.sq)); }
+                if power_restricted { local.exclude_entries(crate::ecs::geometry::occupied_squares(unit)); }
                 let steps_from = reachable_masks_with_rules(local, at, keywords, false, steps, rules);
                 for (mask, extra) in reachable.iter_mut().zip(steps_from) { *mask |= extra; }
             }
-            for at in crate::ecs::geometry::locations(self, unit) {
-                reachable[at.region as usize] &= !bit(at.sq);
-            }
+            // Megamoeba can step to a location already occupied by
+            // another part of its body, e.g. to move a carried artifact.
             reachable
         } else if unit.footprint.is_some() {
             crate::ecs::geometry::footprint_reachability(

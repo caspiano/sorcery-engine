@@ -42,6 +42,7 @@ pub use crate::ecs::{
     world::{OutOfBounds, Player},
 };
 pub use crate::engine::{Action, DeckChoice, DeckSpec};
+pub use crate::movement::MovePath;
 pub use crate::state::{GameFormat, GameState, Phase};
 
 #[derive(Clone, Debug)]
@@ -261,6 +262,14 @@ pub enum Choice {
     Stolen(usize),
     /// Index into [Decision::special_choices].
     Special(usize),
+    /// A different voluntary path to the same offered destination.
+    /// Use [Session::route_extensions] to build it before submitting once.
+    Route {
+        /// Index of a visible MoveByPath for this unit and destination.
+        visible: usize,
+        /// Complete route including the destination.
+        path: MovePath,
+    },
     /// Subset of a compact cargo menu. Prefer [Decision::cargo_choice].
     /// Bits index public artifact IDs followed by public passenger IDs.
     Cargo {
@@ -418,18 +427,37 @@ impl Session {
         self.apply_choice(viewer, decision, choice).map(|_| ())
     }
 
-    fn apply_choice(
-        &mut self,
-        viewer: Player,
-        decision: &Decision,
-        choice: Choice,
-    ) -> Result<Option<Action>, SubmitError> {
+    fn validate_request(&self, viewer: Player, decision: &Decision) -> Result<(), SubmitError> {
         if self.revision != decision.revision || !Arc::ptr_eq(&decision.identity, &self.identity) {
             return Err(SubmitError::Stale);
         }
         if viewer != decision.view.viewer {
             return Err(SubmitError::WrongViewer);
         }
+        Ok(())
+    }
+
+    /// Query the next steps of a voluntary route without changing the decision.
+    /// Begin with an empty path. An offered destination remains required to finish.
+    pub fn route_extensions(
+        &self, viewer: Player, decision: &Decision, unit_id: u16, prefix: MovePath,
+    ) -> Result<Vec<MovePath>, SubmitError> {
+        self.validate_request(viewer, decision)?;
+        if self.state.has_pending_response() || !decision.view.visible_choices.iter().any(|action| {
+            matches!(action, Action::MoveByPath { unit_id: id, attack: None, .. } if *id == unit_id)
+        }) {
+            return Err(SubmitError::InvalidChoice);
+        }
+        Ok(self.state.route_extensions(unit_id, prefix))
+    }
+
+    fn apply_choice(
+        &mut self,
+        viewer: Player,
+        decision: &Decision,
+        choice: Choice,
+    ) -> Result<Option<Action>, SubmitError> {
+        self.validate_request(viewer, decision)?;
         let revision = self
             .revision
             .checked_add(1)
@@ -443,6 +471,12 @@ impl Session {
                 .map(Reply::Apply),
             Choice::Stolen(i) => decision.stolen.get(i).copied().map(Reply::Apply),
             Choice::Special(i) => decision.replies.get(i).copied(),
+            Choice::Route { visible, path } => {
+                if self.state.has_pending_response() {
+                    return Err(SubmitError::InvalidChoice);
+                }
+                decision.route_action(visible, path).map(Reply::Apply)
+            }
             Choice::Cargo { group, selected } => decision.cargo.get(group)
                 .and_then(|menu| menu.resolve(&self.state, viewer, selected))
                 .map(Reply::Apply),

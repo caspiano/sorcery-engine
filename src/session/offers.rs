@@ -71,6 +71,23 @@ impl CargoMenu {
 }
 
 impl Decision {
+    /// Match a proposed route to the unit and destination in this decision.
+    /// The session validates every step and its cost on submission.
+    pub fn route_choice(&self, unit_id: u16, path: MovePath) -> Option<Choice> {
+        let visible = self.view.visible_choices.iter().position(|action| {
+            matches!(action, Action::MoveByPath { unit_id: id, path: offered, attack: None }
+                if *id == unit_id && offered.destination() == path.destination())
+        })?;
+        Some(Choice::Route { visible, path })
+    }
+
+    pub(super) fn route_action(&self, visible: usize, path: MovePath) -> Option<Action> {
+        let Action::MoveByPath { unit_id, path: offered, attack: None } = *self.view.visible_choices.get(visible)? else {
+            return None;
+        };
+        (path.destination() == offered.destination()).then_some(Action::MoveByPath { unit_id, path, attack: None })
+    }
+
     /// Encode a nonempty selection of live IDs from one compact cargo menu.
     pub fn cargo_choice(&self, group: usize, artifacts: &[u16], passengers: &[u16]) -> Option<Choice> {
         let menu = self.cargo.get(group)?;
@@ -570,6 +587,7 @@ impl Decision {
                 let &action = self.view.visible_choices.get(i)?;
                 Some(action_source(action, self.seat))
             }
+            Choice::Route { visible, path } => Some(action_source(self.route_action(visible, path)?, self.seat)),
             Choice::Stolen(i) => {
                 self.view.stolen_choices.get(i)?;
                 Some(ChoiceSource::Stolen { index: i })

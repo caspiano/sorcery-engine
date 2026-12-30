@@ -352,7 +352,6 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                 let sq = state.units[idx].sq;
                 if state.units[idx].region != Region::Void
                     && let Some(site) = state.sites[usize::from(sq)].as_mut()
-                    && !site.is_rubble
                 {
                     site.ward = true;
                     crate::collection::offer_site_form(state, ctx.controller, card, sq, form);
@@ -371,7 +370,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                 let sq = unit.sq;
                 if unit.region != Region::Void
                     && !unit.is_disabled()
-                    && state.sites[usize::from(sq)].is_some_and(|s| !s.is_rubble)
+                    && state.sites[usize::from(sq)].is_some()
                 {
                     let power = crate::catalog::equipment_rules::site_strike_damage(state, &unit, state.unit_attack(&unit));
                     if power > 0 {

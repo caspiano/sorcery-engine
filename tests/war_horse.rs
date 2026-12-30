@@ -474,3 +474,21 @@ fn a_carried_megamoeba_occupies_every_location_it_is_carried_through() {
         }
     }
 }
+
+// Codex, Carrying. A passenger also enters each location its bearer moves into.
+#[test]
+fn a_shark_fights_both_the_mount_and_its_passenger_on_entry() {
+    let (mut state, horse, _) = realm();
+    for sq in [7, 8] {
+        state.sites[usize::from(sq)] = Some(Site::played(card("Pond"), 0, sq));
+    }
+    let soldier = summon_token_at(&mut state, "Foot Soldier", 0, 6, Region::Surface).unwrap();
+    let shark = summon_token_at(&mut state, "Giant Shark", 1, 8, Region::Surface).unwrap();
+    let riders = selection(&state, soldier);
+    act(&mut state, pickup(horse, riders, 0));
+    act(&mut state, Action::MoveUnit { unit_id: horse, dest: surface(7) });
+    assert_eq!(unit(&state, shark).sq, 7);
+    assert!(state.unit_index(horse).is_none());
+    assert!(state.unit_index(soldier).is_none());
+    validate_world(View::new(&state)).unwrap();
+}

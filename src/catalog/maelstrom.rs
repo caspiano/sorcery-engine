@@ -72,6 +72,13 @@ impl WaterBody {
                     sq,
                     region: from.region,
                 };
+                if geometry::expands(unit) {
+                    // The chosen portion moves one step. Other pseudopods stay.
+                    if crate::movement::step_origins(state, unit, to, true).any(|origin| origin == from) {
+                        offer(Pull { from, to, anchor: to });
+                    }
+                    continue;
+                }
                 let square = geometry::translated_square(from.sq, to.sq, unit.sq);
                 let anchor = geometry::portion_location(
                     square,
@@ -154,7 +161,7 @@ pub(crate) struct Maelstrom {
     player: PlayerId,
     sq: u8,
     remaining: VecDeque<u16>,
-    moves: Vec<(u16, Loc)>,
+    moves: Vec<(u16, Loc, Loc)>,
     choice: Option<AccessPrompt<Prompt>>,
 }
 
@@ -200,12 +207,15 @@ impl Maelstrom {
                 return;
             }
             if let Some(pull) = first.filter(|pull| pull.from != pull.to) {
-                self.moves.push((id, pull.anchor));
+                self.moves.push((id, pull.from, pull.anchor));
             }
         }
         let mut destinations = [None; UNIT_CAPACITY];
-        for (id, to) in self.moves {
+        for (id, from, to) in self.moves {
             if let Some(index) = state.unit_index(id) {
+                if geometry::expands(&state.units[index]) {
+                    geometry::anchor_on(&mut state.units[index], from);
+                }
                 destinations[index] = Some(to);
             }
         }
@@ -309,7 +319,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     )?;
     let mut pending = *state.maelstrom.take().expect("accepted Maelström choice");
     if let Some((id, pull)) = pull.filter(|(_, pull)| pull.from != pull.to) {
-        pending.moves.push((id, pull.anchor));
+        pending.moves.push((id, pull.from, pull.anchor));
     }
     if accept {
         pending.continue_pull::<TRACE, R>(state, registry, trace);

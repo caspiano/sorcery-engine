@@ -78,6 +78,7 @@ enum Step {
     Voids,
     /// Slide: choose the cardinal direction.
     SlideDirection { unit: u16 },
+    SlideOrigin { unit: u16, direction: CardinalDirection },
     /// Polar Shift: shift the realm north or south.
     PolarShift,
     /// Snowball: choose the projectile's direction.
@@ -177,13 +178,23 @@ impl AccessPayload for Prompt {
                 }
                 offer(Action::ChooseSquare { sq: None });
             }
-            Step::SlideDirection { unit } => {
-                // "As far as possible" can be nowhere. The direction matters only if one of them moves the unit.
-                if CardinalDirection::ALL.into_iter()
-                    .any(|direction| slide_path(state, ctx.controller, unit, direction).is_some())
-                {
-                    for direction in CardinalDirection::ALL {
-                        offer(Action::ChooseDirection { direction });
+            Step::SlideDirection { .. } => {
+                // A blocked direction still completes the spell and draws.
+                for direction in CardinalDirection::ALL {
+                    offer(Action::ChooseDirection { direction });
+                }
+            }
+            Step::SlideOrigin { unit, direction } => {
+                if let Some(mover) = state.live_unit(unit) {
+                    for from in geometry::locations(state, &mover) {
+                        let sq = direction.adjacent(from.sq, state.edges_connected()).unwrap_or(from.sq);
+                        let to = Loc { sq, region: from.region };
+                        let dest = if crate::movement::step_origins(state, &mover, to, true).any(|at| at == from) {
+                            to
+                        } else {
+                            from
+                        };
+                        offer(Action::ChooseStepOrigin { unit_id: unit, from, dest });
                     }
                 }
             }
@@ -456,7 +467,19 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             state.refresh_ongoing_effects();
             None
         }
+        (Step::SlideDirection { unit }, Action::ChooseDirection { direction })
+            if state.live_unit(unit).is_some_and(|u| geometry::expands(&u) && geometry::locations(state, &u).count() > 1) =>
+        {
+            Some(Step::SlideOrigin { unit, direction })
+        }
         (Step::SlideDirection { unit }, Action::ChooseDirection { direction }) => {
+            slide_unit::<TRACE, R>(state, ctx, unit, direction, registry, trace);
+            moving = true;
+            None
+        }
+        (Step::SlideOrigin { unit, direction }, Action::ChooseStepOrigin { from, .. }) => {
+            let slot = state.unit_index(unit).expect("sliding unit");
+            geometry::anchor_on(&mut state.units[slot], from);
             slide_unit::<TRACE, R>(state, ctx, unit, direction, registry, trace);
             moving = true;
             None
@@ -859,6 +882,7 @@ fn slide_path(state: &GameState, actor: PlayerId, id: u16, direction: CardinalDi
             break;
         }
         path.push(next);
+        geometry::retain_location(&mut here, to);
         here.sq = next;
     }
     (!path.is_empty()).then_some(path)

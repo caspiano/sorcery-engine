@@ -21,6 +21,7 @@ ChooseWard	selection	{ bearer: Option<WardBearer> }
 ChooseDamage	damage	{ origin: DamageOrigin, deal: bool }
 BoostSiteDamage	catalog_damage_allocation	{ site: u8, damage: i16, ward: Option<WardBearer> }
 ChooseDamagePrevention	projectile	{ unit_id: u16, effect: DamagePrevention }
+ChooseStepOrigin	movement	{ unit_id: u16, from: Loc, dest: Loc }
 OrderWallCrossing	movement	{ aura_id: u16 }
 OrderAttackedSite	site_attack	{ sq: u8 }
 OrderAttackedSiteAura	site_attack	{ aura_id: u16 }

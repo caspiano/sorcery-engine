@@ -543,7 +543,10 @@ fn blaze_offers_a_bounded_number_of_routes() {
         Action::MoveByPath { path, .. } => path.destination().map(|at| at.sq),
         _ => None,
     }).collect();
-    assert_eq!(ends.len(), 19);
+    // A legal detour may return to the starting location and burn it.
+    assert_eq!(ends, (0..20).collect());
+    let back = sorcery_engine::movement::MovePath::from_steps(&[6, 5].map(surface_loc)).unwrap();
+    assert!(offers.contains(&Action::MoveByPath { unit_id: flier, path: back, attack: None }));
     assert!(offers.len() < 300, "{}", offers.len());
 }
 
@@ -577,4 +580,51 @@ fn blaze_lasts_only_for_the_turn_it_was_cast() {
     let behind = spawn(&mut state, "Ten-tonne Slug", 1, 5);
     move_to(&mut state, walker, 6);
     assert_eq!(damage(&state, behind), 0, "the trail is gone with the turn");
+}
+
+// Megamoeba FAQ. Slide follows one chosen portion along the entire line.
+#[test]
+fn slide_uses_the_chosen_pseudopod_for_every_step() {
+    let mut state = realm("Slide");
+    let id = spawn(&mut state, "Megamoeba", 0, 6);
+    sorcery_engine::effects::move_unit_to(&mut state, id, 12, Region::Surface);
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Bull Whip", 0, 6, Region::Surface, Some(id));
+    cast(&mut state, Some(id));
+    choose(&mut state, direction(CardinalDirection::East));
+    let surface = |sq| sorcery_engine::grid::Loc { sq, region: Region::Surface };
+    let trace = choose(&mut state, Action::ChooseStepOrigin { unit_id: id, from: surface(6), dest: surface(7) });
+    assert_eq!(forced_steps(&trace, id), [7, 8, 9]);
+    assert_eq!(state.artifacts[0].sq, 9);
+    assert_eq!(state.players[0].hand, [card("Zap!")]);
+    assert!(!state.has_pending_response());
+}
+
+#[test]
+fn slide_moves_a_disabled_megamoeba_as_one_rigid_shape() {
+    let mut state = realm("Slide");
+    let id = spawn(&mut state, "Megamoeba", 1, 6);
+    sorcery_engine::effects::move_unit_to(&mut state, id, 5, Region::Surface);
+    let slot = state.unit_index(id).unwrap();
+    state.units[slot].power_mod = 3;
+    state.units[slot].disabled = true;
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Bull Whip", 1, 6, Region::Surface, Some(id));
+    cast(&mut state, Some(id));
+    let trace = choose(&mut state, direction(CardinalDirection::East));
+    assert_eq!(forced_steps(&trace, id), [6, 7, 8]);
+    assert_eq!(sorcery_engine::ecs::geometry::occupied_squares(&state.units[slot]), bit(8) | bit(9));
+    assert_eq!(state.artifacts[0].sq, 9);
+}
+
+#[test]
+fn slide_still_draws_when_every_direction_is_blocked() {
+    let mut state = realm("Slide");
+    let id = spawn(&mut state, "Foot Soldier", 0, 6);
+    for sq in [1, 5, 7, 11] {
+        state.sites[sq] = None;
+    }
+    cast(&mut state, Some(id));
+    let trace = choose(&mut state, direction(CardinalDirection::East));
+    assert!(forced_steps(&trace, id).is_empty());
+    assert_eq!(state.players[0].hand, [card("Zap!")]);
+    assert!(!state.has_pending_response());
 }

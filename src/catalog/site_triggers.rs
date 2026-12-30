@@ -133,6 +133,8 @@ pub(crate) enum SitePrompt {
         water_mask: u32,
         chosen_unit: Option<u16>,
     },
+    /// The controller chooses among equally short routes to the Sanctuary.
+    Flee { player: PlayerId, source_card: CardId, dest: Loc },
     /// Troll Bridge: opponent chooses to discard a card or be struck by the originating site.
     TrollBridge {
         chooser: PlayerId,
@@ -187,6 +189,7 @@ impl AccessPayload for SitePrompt {
             Self::CityOfSoulsRedirect { card: source_card, .. }
             | Self::Cemetery { source_card, .. }
             | Self::BanishDeadMinion { source_card, .. }
+            | Self::Flee { source_card, .. }
             | Self::TrollBridge { source_card, .. }
             | Self::ForgottenTomb { source_card, .. } => Some(source_card),
             _ => None,
@@ -201,6 +204,7 @@ impl AccessPayload for SitePrompt {
             Self::BanishDeadMinion { player, .. }
             | Self::Cemetery { player, .. }
             | Self::BonfireDestroy { player, .. }
+            | Self::Flee { player, .. }
             | Self::ForgottenTomb { player, .. }
             | Self::TapWardNearbyAlly { player, .. }
             | Self::Mudflow { player, .. }
@@ -348,6 +352,12 @@ impl AccessPayload for SitePrompt {
                     offer(Action::ChooseUnitStep { unit_id: unit, dest });
                 }
             }
+            Self::Flee { dest, .. } => {
+                let unit_id = state.players[usize::from(player)].avatar_unit_id;
+                for path in crate::movement::forced::own_shortest_routes(state, unit_id, dest, |_| true) {
+                    offer(Action::MoveByPath { unit_id, path, attack: None });
+                }
+            }
             Self::TrollBridge { .. } => {
                 for idx in 0..state.players[usize::from(player)].hand.len() {
                     offer(Action::discard(idx));
@@ -363,6 +373,9 @@ impl AccessPayload for SitePrompt {
 pub(crate) struct Effects {
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     pub permafrost_disabled: Vec<u16>,
+    /// Capture the Sanctuary at the threshold crossing, then finish the damage event.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    pub(crate) fleeing: Vec<(PlayerId, CardId, Loc)>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     pub road_to_perdition_mods: Vec<(u16, i16)>,
     #[cfg_attr(feature = "ecs-replay", serde(rename = "dread_thicket_from_sq", skip_serializing_if = "Option::is_none"))]
@@ -378,6 +391,7 @@ impl Effects {
     #[allow(dead_code)]
     pub(crate) fn is_empty(&self) -> bool {
         self.permafrost_disabled.is_empty()
+            && self.fleeing.is_empty()
             && self.road_to_perdition_mods.is_empty()
             && self.one_step_origin.is_none()
             && self.prompt.is_none()
@@ -1034,6 +1048,9 @@ fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
     match (payload, action) {
+        (SitePrompt::Flee { player, dest, .. }, Action::MoveByPath { path, .. }) => {
+            flee::<TRACE, R>(state, player, dest, path, registry, trace);
+        }
         (SitePrompt::BanishDeadMinion { owner, .. }, Action::ChooseCemeteryCard { card: Some(payment) }) => {
             crate::catalog::minion_conditions::banish_cemetery_card(state, owner, payment.index);
         }
@@ -1692,17 +1709,38 @@ pub(crate) fn on_avatar_deaths_door(state: &mut GameState, player: PlayerId) {
             && s.controller == player
             && site_active(state, s)
     });
-    let Some(dest_sq) = sanctuary.map(|s| s.sq) else {
-        return;
-    };
-    if let Some(index) = state.unit_index(state.players[usize::from(player)].avatar_unit_id) {
-        // Only an avatar that reaches the Sanctuary gains Ward.
-        if crate::catalog::sites_auras::sphere_blocks_entry(state, &state.units[index], bit(dest_sq)) {
-            return;
-        }
-        state.relocate_unit(index, dest_sq, Region::Surface, false);
-        state.grant_ward_at(index);
+    if let Some(site) = sanctuary {
+        state.site_triggers.fleeing.push((player, site.card, Loc { sq: site.sq, region: Region::Surface }));
     }
+}
+
+/// Mount Ussar Sanctuary FAQ and Codex, Moving to a Specific Location.
+/// Only run a walk once the event that caused the life loss has settled.
+pub(crate) fn resume_fleeing<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    while !state.site_triggers.fleeing.is_empty() && state.phase != crate::state::Phase::Over
+        && state.death_flow.is_none() && !state.has_pending_response()
+    {
+        let (player, source_card, dest) = state.site_triggers.fleeing.remove(0);
+        let avatar = state.players[usize::from(player)].avatar_unit_id;
+        let routes = crate::movement::forced::own_shortest_routes(state, avatar, dest, |_| true);
+        match routes.as_slice() {
+            [] => {}
+            &[path] => flee::<TRACE, R>(state, player, dest, path, registry, trace),
+            _ => open_prompt(state, SitePrompt::Flee { player, source_card, dest }),
+        }
+    }
+}
+
+fn flee<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, player: PlayerId, dest: Loc, path: crate::movement::MovePath,
+    registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    use crate::movement::forced::{ForcedMovement, Leg, Tail};
+    let id = state.players[usize::from(player)].avatar_unit_id;
+    let leg = Leg { id, dest, path: Some(path), own_step: true };
+    ForcedMovement::new(player, [leg], Tail::WardOnArrival { id }).run::<TRACE, R>(state, registry, trace);
 }
 
 /// The source itself is a legal nearby site even if all other squares are void.

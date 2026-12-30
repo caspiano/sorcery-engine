@@ -1190,7 +1190,8 @@ pub(crate) fn quote_permanent_copy(
     origin: Option<Loc>,
     target: CastTarget,
 ) -> Result<PreparedPermanentCopy, &'static str> {
-    let mut plan = quote_free_permanent(state, player, card, caster_id, origin, target)?;
+    // A spell copy has no claim on the archived card that supplied its text.
+    let mut plan = quote_free_permanent(state, player, CardId(card.0), caster_id, origin, target)?;
     plan.paid = plan.paid.as_copied_token();
     Ok(plan)
 }

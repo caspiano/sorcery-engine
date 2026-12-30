@@ -20,6 +20,13 @@ fn at(unit: &Unit) -> Loc {
 /// Whether `unit` can be forced one step to `step`. Forced movement stays in the unit's region
 /// and respects borders and entry bans, but not the unit's own movement abilities.
 pub(crate) fn step_legal(state: &GameState, unit: &Unit, step: Loc, terrain: TerrainMasks) -> bool {
+    if geometry::expands(unit) {
+        return super::step_origins(state, unit, step, true).next().is_some();
+    }
+    step_from_anchor(state, unit, step, terrain)
+}
+
+pub(super) fn step_from_anchor(state: &GameState, unit: &Unit, step: Loc, terrain: TerrainMasks) -> bool {
     step.region == unit.region
         && step.sq != unit.sq
         && adjacent_mask(unit.sq, terrain.wrap) & bit(step.sq) != 0
@@ -163,6 +170,7 @@ impl Leg {
 #[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
 pub(crate) enum Tail {
     Pursue(crate::movement::pursuit::Trigger),
+    WardOnArrival { id: u16 },
     None,
     DamageAllocation(crate::catalog::damage_allocation::AfterMove),
     Travel(crate::catalog::forced_travel::AfterMove),
@@ -187,9 +195,16 @@ struct Progress {
     id: u16,
     dest: Loc,
     completed_walk: bool,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    extension_from: Option<Loc>,
 }
 
 impl Outcome<'_> {
+    pub(crate) fn extension(&self, id: u16) -> Option<[Loc; 2]> {
+        let leg = self.legs.iter().find(|leg| leg.id == id && leg.completed_walk)?;
+        Some([leg.extension_from?, leg.dest])
+    }
+
     /// Effects requiring an actual entry exclude a stationary, prevented or
     /// interrupted walk, even if a replacement put the unit at the destination.
     pub(crate) fn entered(&self, state: &GameState, id: u16) -> bool {
@@ -301,11 +316,13 @@ impl ForcedMovement {
                     }
                     return;
                 };
-                self.finished.last_mut().expect("scheduled walk").completed_walk = completed;
+                let leg = self.finished.last_mut().expect("scheduled walk");
+                leg.completed_walk = completed;
+                leg.extension_from = walk.extension_from;
                 self.walk = None;
             }
             let Some(leg) = self.waiting.pop_front() else { break };
-            self.finished.push(Progress { id: leg.id, dest: leg.dest, completed_walk: false });
+            self.finished.push(Progress { id: leg.id, dest: leg.dest, completed_walk: false, extension_from: None });
             let Some(path) = leg.path else { continue };
             let Some(unit) = state.unit_index(leg.id).map(|index| state.units[index]) else {
                 continue;
@@ -316,12 +333,26 @@ impl ForcedMovement {
             {
                 continue;
             }
-            self.walk = Some(if leg.own_step { Walk::new(leg.id, path) } else { Walk::forced(leg.id, path) });
+            let mut walk = if leg.own_step { Walk::new(leg.id, path) } else { Walk::forced(leg.id, path) };
+            if !leg.own_step && geometry::expands(&unit) {
+                // Slide has already selected the moving part and follows
+                // it all the way in the chosen direction.
+                if matches!(self.tail, Tail::DamageAllocation(crate::catalog::damage_allocation::AfterMove::Slide { .. })) {
+                    walk.choosing_origin = true;
+                }
+                walk.origin_chooser = Some(self.actor);
+            }
+            self.walk = Some(walk);
         }
         let legs = std::mem::take(&mut self.finished);
         let outcome = Outcome { legs: &legs };
         match self.tail {
             Tail::None => {}
+            Tail::WardOnArrival { id } => {
+                if outcome.entered(state, id) && let Some(index) = state.unit_index(id) {
+                    state.grant_ward_at(index);
+                }
+            }
             Tail::DamageAllocation(after) => after.run::<TRACE, R>(state, &outcome, registry, trace),
             Tail::Travel(after) => after.run::<TRACE, R>(state, &outcome, registry, trace),
             Tail::IdentityMove(after) => after.run::<TRACE, R>(state, &outcome, registry, trace),

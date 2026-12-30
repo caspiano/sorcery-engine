@@ -388,11 +388,13 @@ fn locust_locations(state: &GameState, source: u16) -> SmallVec<[Loc; 9]> {
 fn summon_locust_copy(state: &mut GameState, player: PlayerId, card: CardId, dest: Loc) {
     state.minion_turn_choices.locusts_copied[usize::from(player)] = true;
     let blocked = crate::summon::order_banishes(state, dest);
-    if let Some(id) = crate::summon::enter(state, card, player, player, dest, blocked) {
-        state.copied_tokens.push(id);
-        if let Some(index) = state.unit_index(id) {
-            state.units[index].tapped = true;
-        }
+    // Copy the printing, never the archived identity of the physical Locusts.
+    if let Ok(entry) = crate::summon::MinionEntry::prepare(state, CardId(card.0), player, player, dest)
+        && let Some(id) = entry.as_copied_token().enter(state, blocked)
+    {
+        let index = state.unit_index(id).expect("new Locusts");
+        state.units[index].tapped = true;
+        crate::catalog::forced_travel::queue_entry(state, id);
     }
 }
 

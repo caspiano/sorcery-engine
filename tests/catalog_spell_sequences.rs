@@ -242,6 +242,29 @@ fn whirling_blades_strikes_each_enemy_along_the_whole_path_including_the_start()
     assert!(in_cemetery(&state, 0, "Whirling Blades"));
 }
 
+// FAQ, Megamoeba and Whirling Blades. Only the starts and ends of the
+// pseudopods strike, even when some other portion shares an enemy's location.
+#[test]
+fn whirling_blades_uses_the_two_chosen_pseudopods_but_skips_a_stationary_part() {
+    let mut state = realm();
+    let ally = put(&mut state, "Megamoeba", 0, 5, Region::Surface);
+    for sq in [7, 13] {
+        sorcery_engine::effects::move_unit_to(&mut state, ally, sq, Region::Surface);
+    }
+    let aside = put(&mut state, "Foot Soldier", 1, 5, Region::Surface);
+    let struck = [7, 6, 13, 14].map(|sq| put(&mut state, "Foot Soldier", 1, sq, Region::Surface));
+    cast_spell(&mut state, "Whirling Blades");
+    act(&mut state, 0, pick(ally));
+    act(&mut state, 0, go(6));
+    act(&mut state, 0, Action::ChooseStepOrigin { unit_id: ally, from: surface(7), dest: surface(6) });
+    assert!(struck.iter().all(|&id| alive(&state, id)));
+    act(&mut state, 0, go(14));
+    assert!(!pending(&state));
+    assert!(alive(&state, aside));
+    assert!(struck.iter().all(|&id| !alive(&state, id)));
+    assert!(in_cemetery(&state, 0, "Whirling Blades"));
+}
+
 #[test]
 fn whirling_blades_with_no_steps_strikes_nothing() {
     let mut state = realm();

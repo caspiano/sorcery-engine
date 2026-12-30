@@ -1450,3 +1450,127 @@ fn cards_treat_controlled_rubble_as_a_site() {
         assert_eq!(state.avatar_of(0).unwrap().life, life - loss);
     }
 }
+
+// Consecrate and Desecrate FAQs. The new Ground keeps the site's lack of a controller.
+#[test]
+fn transforming_neutral_rubble_keeps_it_uncontrolled_without_banishing_a_token() {
+    for (spell, ally, form) in [
+        ("Consecrate", "Foot Soldier", "Consecrated Ground"),
+        ("Desecrate", "Skeleton", "Desecrated Ground"),
+    ] {
+        let mut state = realm();
+        all_elements(&mut state);
+        state.sites[7] = Some(Site { is_rubble: true, ..Site::played(card("Rubble"), 1, 7) });
+        let id = put(&mut state, ally, 0, 7, Region::Surface);
+        state.players[0].hand.push(card(spell));
+        state.players[0].collection.push(card(form));
+        let cast = actions(&state, 0).into_iter().find(|action| {
+            matches!(action, Action::CastMagic { target_unit: Some(unit), .. } if *unit == id)
+        }).unwrap();
+        act(&mut state, 0, cast);
+        assert_eq!(state.sites[7].unwrap().ward, spell == "Consecrate");
+        let mut skipped = state.clone();
+        act(&mut skipped, 0, Action::ChooseCard { card: None });
+        assert_eq!(skipped.sites[7].unwrap().card, card("Rubble"));
+        assert_eq!(skipped.players[0].collection, [card(form)]);
+        act(&mut state, 0, Action::ChooseCard { card: Some(card(form)) });
+        let site = state.sites[7].unwrap();
+        assert_eq!(site.card, card(form));
+        assert_eq!(site.ward, spell == "Consecrate");
+        let evil = put(&mut state, "Skeleton", 1, 7, Region::Surface);
+        assert_eq!(state.unit_power(unit(&state, evil)), if spell == "Consecrate" { 0 } else { 2 });
+        sorcery_engine::ecs::query::validate_world(sorcery_engine::ecs::query::View::new(&state)).unwrap();
+        assert!(state.players[0].collection.is_empty());
+        for player in [0, 1] {
+            assert_eq!(state.site_owner_mask(player) & (1 << 7), 0);
+            assert_eq!(state.legal_site_mask(player) & (1 << 7), 0);
+            assert_eq!(state.avatar_of(player).unwrap().life, 20);
+            assert!(state.players[usize::from(player)].banished.is_empty());
+        }
+    }
+}
+
+// Codex, Storyline. An ability already on the storyline survives its source being silenced.
+#[test]
+fn dark_alley_hides_its_first_entrant_even_when_its_genesis_silences_the_site() {
+    for name in ["Full-tilt Goliaths", "Sinterfee"] {
+        let mut state = realm();
+        all_elements(&mut state);
+        site(&mut state, "Dark Alley", 1);
+        state.players[0].hand.push(card(name));
+        act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
+        let id = state.units.iter().find(|u| u.card == card(name)).unwrap().id;
+        if actions(&state, 0).contains(&Action::OrderGenesis { unit_id: id }) {
+            act(&mut state, 0, Action::OrderGenesis { unit_id: id });
+        }
+        if name == "Sinterfee" {
+            act(&mut state, 0, Action::ChooseSquare { sq: Some(1) });
+        }
+        assert!(state.site_is_silenced(1), "{name}");
+        assert!(unit(&state, id).stealth, "{name}");
+        assert!(state.sites[1].unwrap().first_entry_spent);
+    }
+}
+
+// Codex, Simultaneous Triggers. A site waits for the Wizard's entire Genesis.
+#[test]
+fn one_shot_wizard_aims_and_resolves_its_shot_before_the_pit_acts() {
+    let mut state = realm();
+    all_elements(&mut state);
+    site(&mut state, "Bottomless Pit", 1);
+    let enemy = put(&mut state, "Bosk Troll", 1, 2, Region::Surface);
+    state.players[0].hand.push(card("One-shot Wizard"));
+    act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
+    let id = state.units.iter().find(|u| u.card == card("One-shot Wizard")).unwrap().id;
+    act(&mut state, 0, Action::OrderGenesis { unit_id: id });
+    act(&mut state, 0, Action::ChooseEntity { entity_id: Some(id) });
+    assert!(state.unit_index(id).is_some(), "aim before the Pit acts");
+    act(&mut state, 0, Action::ChooseDirection { direction: CardinalDirection::East });
+    assert_eq!(unit(&state, enemy).damage, 1);
+    assert!(state.unit_index(id).is_none());
+    assert!(!state.has_pending_response());
+}
+
+// Codex, Source is No Longer in the Realm. The Curse is the source, not the entrant.
+#[test]
+fn mariners_curse_returns_after_another_site_kills_the_entrant() {
+    let mut state = realm();
+    all_elements(&mut state);
+    site(&mut state, "Pond", 1);
+    site(&mut state, "Old Mortimer's Den", 2);
+    site(&mut state, "Valley", 5);
+    site(&mut state, "Valley", 6);
+    state.players[0].hand = vec![card("Mariner's Curse"), card("Mountain Giant")];
+    act(&mut state, 0, Action::CastAura { hand_idx: 0, anchor_sq: 1 });
+    state.gain_mana(0, 20);
+    act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
+    let id = state.units.iter().find(|u| u.card == card("Mountain Giant")).unwrap().id;
+    act(&mut state, 0, Action::OrderSummonSite { unit_id: id, sq: 2, granted: false });
+    settle_entry(&mut state);
+    assert!(state.unit_index(id).is_none());
+    assert!(state.players[0].hand.contains(&card("Old Mortimer's Den")));
+    assert!(state.players[0].hand.contains(&card("Mariner's Curse")));
+}
+
+// Kairos FAQ. A new token stays in the realm and cannot stand in for its archived original.
+#[test]
+fn a_locust_copy_cannot_inherit_the_archived_locusts_identity() {
+    let mut state = realm();
+    all_elements(&mut state);
+    let original = put(&mut state, "Locusts of Illyria", 0, 7, Region::Surface);
+    state.players[0].hand = vec![card("Kairos the Archivist")];
+    act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 6, region: Region::Surface });
+    let kairos = state.units.iter().find(|u| u.card == card("Kairos the Archivist")).unwrap().id;
+    act(&mut state, 0, Action::EndTurn);
+    act(&mut state, 0, Action::ChooseDestination { dest: surface(12) });
+    let copy = state.units.iter().find(|u| u.card == card("Locusts of Illyria") && u.id != original).unwrap().id;
+    act(&mut state, 1, Action::DrawChoice { deck: DeckChoice::Spellbook });
+    sorcery_engine::effects::kill_unit_id(&mut state, original);
+    check_state_based(&mut state);
+    sorcery_engine::effects::kill_unit_id(&mut state, kairos);
+    check_state_based(&mut state);
+    sorcery_engine::ecs::query::validate_world(sorcery_engine::ecs::query::View::new(&state)).unwrap();
+    assert_eq!(unit(&state, original).sq, 7);
+    assert_eq!(unit(&state, copy).sq, 12);
+    assert!(!state.players[0].cemetery.contains(&card("Locusts of Illyria")));
+}
