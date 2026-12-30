@@ -285,7 +285,9 @@ pub enum Choice {
     Cargo {
         /// Index into [Decision::cargo_groups].
         group: usize,
-        /// Bitset over the concatenated public lists.
+        /// Bitset over the concatenated public lists. Serialized as a decimal
+        /// string above 2^53 - 1, where JavaScript numbers lose precision.
+        #[cfg_attr(feature = "ecs-replay", serde(with = "crate::ecs::snapshot::json_u64"))]
         selected: u64,
     },
 }
