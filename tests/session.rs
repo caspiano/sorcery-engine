@@ -950,6 +950,70 @@ fn config_defaults_and_setters_fill_every_field() {
 }
 
 #[test]
+fn play_submits_an_offered_action_and_returns_that_players_events() {
+    let mut game = Session::new(GameConfig::new([wolves(), wolves()]).seed(17)).unwrap();
+    let delayed = game.decision(Player::P1).unwrap();
+    assert_eq!(game.play(Player::P0, Action::EndTurn), Err(PlayError::NotOffered(Action::EndTurn)));
+    assert_eq!(game.revision(), 0);
+
+    assert_eq!(game.play(Player::P0, Action::KeepHand), Ok(vec![]));
+    assert_eq!(game.play(Player::P0, Action::KeepHand), Err(PlayError::NotDeciding(Player::P0)));
+    assert_eq!(game.revision(), 1);
+    // A reply bound to its decision still expires.
+    assert_eq!(game.submit(Player::P1, &delayed, keep(&delayed)), Err(SubmitError::Stale));
+
+    let events = game.play(Player::P1, Action::KeepHand).unwrap();
+    assert_eq!(
+        format!("{events:?}"),
+        "[Event { revision: 2, kind: Phase { turn: 1, active: Player(0), phase: Main } }]"
+    );
+    game.play(Player::P0, Action::EndTurn).unwrap();
+    let draw = Action::DrawChoice { deck: DeckChoice::Spellbook };
+    let own = game.play(Player::P1, draw).unwrap();
+    let drawn = |events: &[Event]| events.iter().find_map(|e| match e.kind {
+        EventKind::ZoneMove { card, to: Zone::Hand, .. } => Some(card),
+        _ => None,
+    });
+    assert_eq!(drawn(&own), Some(card_by_name("Grey Wolves")));
+    assert_eq!(drawn(&game.last_events(Player::P0)), Some(None));
+}
+
+#[test]
+fn refusals_read_as_sentences() {
+    let text = |error: &dyn std::error::Error| error.to_string();
+    assert_eq!(text(&SubmitError::WrongViewer), "the decision was issued to the other player");
+    assert_eq!(text(&SubmitError::Stale), "the decision is out of date or belongs to another session");
+    assert_eq!(text(&SubmitError::InvalidChoice), "the choice is not available");
+    assert_eq!(text(&SubmitError::RevisionExhausted), "the session has no revision numbers left");
+    assert_eq!(text(&PlayError::NotDeciding(Player::P1)), "player 1 has no decision to make");
+    assert_eq!(text(&PlayError::NotOffered(Action::EndTurn)), "EndTurn is not among the visible choices");
+    assert_eq!(text(&PlayError::Refused(SubmitError::Stale)), text(&SubmitError::Stale));
+}
+
+#[test]
+fn session_and_decision_debug_output_omits_private_information() {
+    let illegal = DeckSpec::new("Magician").unwrap();
+    let error = Session::new(GameConfig::new([illegal.clone(), illegal])).unwrap_err();
+    assert!(matches!(error, SetupError::IllegalDeck { seat: 0, .. }));
+
+    // Exact text, so a new field has to be reviewed here before it can be printed.
+    let mut game = Session::new(GameConfig::new([wolves(), wolves()]).seed(17)).unwrap();
+    for player in [Player::P0, Player::P1] {
+        game.play(player, Action::KeepHand).unwrap();
+    }
+    assert_eq!(
+        format!("{game:?}"),
+        "Session { revision: 2, turn: 1, phase: Main, active_player: 0, winner: None, pending_players: [Player(0)], .. }"
+    );
+    let decision = game.decision(Player::P0).unwrap();
+    assert!(!decision.observation().hand.is_empty());
+    assert_eq!(format!("{decision:?}"), "Decision { revision: 2, viewer: Player(0), seat: Player(0), .. }");
+    for text in [format!("{game:#?}"), format!("{decision:#?}")] {
+        assert!(!text.contains("Wolves") && !text.contains("CardId"), "{text}");
+    }
+}
+
+#[test]
 fn card_ids_print_their_names_without_panicking_on_unknown_indices() {
     let wolves = card_by_name("Grey Wolves").unwrap();
     assert_eq!(wolves.to_string(), "Grey Wolves");

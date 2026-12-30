@@ -13,23 +13,18 @@
 //! ```
 //! use sorcery_engine::session::*;
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! let deck = DeckSpec {
-//!     avatar: card_by_name("Magician").unwrap(),
-//!     atlas: vec![],
-//!     spellbook: vec![card_by_name("Grey Wolves").unwrap(); 60],
-//!     collection: vec![],
-//! };
-//! let mut game = Session::new(GameConfig {
-//!     references: [None; 2],
-//!     decks: [deck.clone(), deck], first_player: 0, seed: 17,
-//!     format: GameFormat::Constructed,
-//! })?;
-//! let viewer = Player::try_from(0)?;
-//! let request = game.decision(viewer).unwrap();
+//! let deck = DeckSpec::new("Magician")?.spellbook(60, "Grey Wolves")?;
+//! let mut game = Session::new(GameConfig::new([deck.clone(), deck]).seed(17))?;
+//!
+//! // Local callers name an action.
+//! game.play(Player::P0, Action::KeepHand)?;
+//!
+//! // Hosts issue a decision and submit the client's index against it.
+//! let request = game.decision(Player::P1).unwrap();
 //! let keep = request.observation().visible_choices.iter()
 //!     .position(|a| *a == Action::KeepHand).unwrap();
-//! game.submit(viewer, &request, Choice::Visible(keep))?;
-//! assert_eq!(game.pending_players().count(), 1);
+//! game.submit(Player::P1, &request, Choice::Visible(keep))?;
+//! assert_eq!(game.last_events(Viewer::spectator()).len(), 1);
 //! # Ok(()) }
 //! ```
 #![deny(missing_docs)]
@@ -233,6 +228,32 @@ pub struct Decision {
     seat: Player,
 }
 
+/// Shows public facts only. Hands, piles, commitments and the event log are omitted.
+impl std::fmt::Debug for Session {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Session")
+            .field("revision", &self.revision)
+            .field("turn", &self.state.turn)
+            .field("phase", &self.state.phase)
+            .field("active_player", &self.state.active_player)
+            .field("winner", &self.state.winner)
+            .field("pending_players", &self.pending_players().collect::<Vec<_>>())
+            .finish_non_exhaustive()
+    }
+}
+
+/// Omits the choices and private reply mapping, which reveal the viewer's hand.
+/// Read [Decision::observation] to inspect them.
+impl std::fmt::Debug for Decision {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Decision")
+            .field("revision", &self.revision)
+            .field("viewer", &self.view.viewer)
+            .field("seat", &self.seat)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Decision {
     /// Seat-visible facts, ordinary actions and stolen spell choices.
     pub fn observation(&self) -> &Observation {
@@ -311,8 +332,11 @@ pub enum SubmitError {
 impl std::fmt::Display for SubmitError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Rejected(error) => write!(f, "session submission rejected ({error})"),
-            _ => write!(f, "session submission failed ({self:?})"),
+            Self::WrongViewer => f.write_str("the decision was issued to the other player"),
+            Self::Stale => f.write_str("the decision is out of date or belongs to another session"),
+            Self::InvalidChoice => f.write_str("the choice is not available"),
+            Self::Rejected(error) => write!(f, "the engine rejected the action ({error})"),
+            Self::RevisionExhausted => f.write_str("the session has no revision numbers left"),
         }
     }
 }
@@ -320,6 +344,37 @@ impl std::error::Error for SubmitError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Rejected(error) => Some(error),
+            _ => None,
+        }
+    }
+}
+
+/// A refused [Session::play]. The current game and revision are unchanged.
+#[derive(Debug, PartialEq, Eq)]
+pub enum PlayError {
+    /// This player has nothing to decide now. The other player may be deciding,
+    /// or the game may be over. See [Session::pending_players].
+    NotDeciding(Player),
+    /// The player has a decision, but its visible choices do not include this action.
+    NotOffered(Action),
+    /// The session refused the offered action.
+    Refused(SubmitError),
+}
+
+impl std::fmt::Display for PlayError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotDeciding(player) => write!(f, "player {} has no decision to make", u8::from(*player)),
+            Self::NotOffered(action) => write!(f, "{action:?} is not among the visible choices"),
+            Self::Refused(error) => error.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for PlayError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Refused(error) => error.source(),
             _ => None,
         }
     }
@@ -444,6 +499,25 @@ impl Session {
         choice: Choice,
     ) -> Result<(), SubmitError> {
         self.apply_choice(viewer, decision, choice).map(|_| ())
+    }
+
+    /// Submit an action from this player's current visible choices, then return
+    /// the resulting events as that player sees them. The list can be empty.
+    ///
+    /// Use this in local games, tests and bots, where the caller picks the action
+    /// from the current position. A host with remote players must keep using
+    /// [Self::decision] and [Self::submit]. They refuse a reply to an expired
+    /// decision, but this method applies it to the current one if the same action
+    /// is still offered.
+    ///
+    /// Stolen spells, cargo, atlas commitments and custom routes are not visible
+    /// choices. Submit them with [Self::submit].
+    pub fn play(&mut self, player: Player, action: Action) -> Result<Vec<Event>, PlayError> {
+        let decision = self.decision(player).ok_or(PlayError::NotDeciding(player))?;
+        let index = decision.view.visible_choices.iter().position(|offered| *offered == action)
+            .ok_or(PlayError::NotOffered(action))?;
+        self.submit(player, &decision, Choice::Visible(index)).map_err(PlayError::Refused)?;
+        Ok(self.last_events(player))
     }
 
     fn validate_request(&self, viewer: Player, decision: &Decision) -> Result<(), SubmitError> {
