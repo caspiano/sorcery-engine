@@ -104,7 +104,7 @@ pub mod prelude {
     pub use crate::simulation::{GameLimits, Simulation};
     pub use crate::game::{
         Action, ActionError, DeckChoice, DeckSpec, GameConfig, GameFormat, GameState,
-        LocalDecision, Phase, SetupError, StaticScriptRegistry, TournamentRules,
+        PendingDecision, Phase, SetupError, StaticScriptRegistry, TournamentRules,
     };
     pub use crate::grid::{Loc, Region};
 }

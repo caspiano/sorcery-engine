@@ -1,6 +1,6 @@
 //! Trusted local play. For private views and transactional replies use [crate::session].
 //! Prefer [GameConfig::deal] for registered decks and [GameConfig::deal_for_study]
-//! for synthetic positions. A local decision borrows the position it describes.
+//! for synthetic positions. A pending decision borrows the position it describes.
 pub use crate::StaticScriptRegistry;
 pub use crate::actions::types::*;
 pub use crate::actions::{CargoGroup, GroupedActions};
@@ -61,15 +61,17 @@ impl std::fmt::Display for ActionError {
 
 impl std::error::Error for ActionError {}
 
-/// One eligible player and their resource seat. Contains no detached or redacted view.
+/// One eligible player and their resource seat in trusted local play, from
+/// [GameState::pending_decisions]. It redacts nothing. For a request that a
+/// remote player answers use [crate::session::Decision].
 #[derive(Clone, Copy)]
-pub struct LocalDecision<'a> {
+pub struct PendingDecision<'a> {
     state: &'a GameState,
     player: Player,
     seat: Player,
 }
 
-impl LocalDecision<'_> {
+impl PendingDecision<'_> {
     /// Submit this ID to [GameState::apply], including during controlled turns.
     pub fn player(&self) -> Player {
         self.player
@@ -107,7 +109,7 @@ impl GameState {
 
     /// Both players may answer the opening in either order. After opening there
     /// is one chooser until the game ends. Re-query after each successful action.
-    pub fn pending_decisions(&self) -> impl Iterator<Item = LocalDecision<'_>> {
+    pub fn pending_decisions(&self) -> impl Iterator<Item = PendingDecision<'_>> {
         [Player::P0, Player::P1].into_iter().filter_map(move |player| {
             let seat = match self.phase {
                 Phase::Over => return None,
@@ -117,7 +119,7 @@ impl GameState {
                     Player::seated(self.action_seat()),
                 _ => return None,
             };
-            Some(LocalDecision {
+            Some(PendingDecision {
                 state: self,
                 player,
                 seat,

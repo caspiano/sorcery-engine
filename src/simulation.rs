@@ -146,8 +146,9 @@ pub struct Opening<'a> {
     pub player: Player,
 }
 
-/// Policy input for one post-opening action. Mutable buffers are reused between decisions.
-pub struct Decision<'a, R> {
+/// What a policy receives before it picks one post-opening action.
+/// Mutable buffers are reused between calls.
+pub struct PolicyInput<'a, R> {
     /// Number of committed post-opening actions.
     pub index: u16,
     /// Full state, including hidden cards.
@@ -164,7 +165,7 @@ pub struct Decision<'a, R> {
     pub trace: &'a mut Vec<TraceHit>,
 }
 
-impl<R: ScriptRegistry> Decision<'_, R> {
+impl<R: ScriptRegistry> PolicyInput<'_, R> {
     /// Replace the offer buffer with legal actions under this simulation's registry.
     pub fn legal_actions(&mut self) -> &[Action] {
         self.state.policy_actions_into_with(self.player, self.registry, self.offers);
@@ -264,7 +265,7 @@ impl<'a, R, O, P, F, const TRACK: bool> Simulation<'a, R, O, P, F, TRACK> {
     }
 
     /// Supply decisions for both seats after opening.
-    pub fn policy<T: FnMut(Decision<'_, R>) -> Action>(
+    pub fn policy<T: FnMut(PolicyInput<'_, R>) -> Action>(
         self,
         policy: T,
     ) -> Simulation<'a, R, O, T, F, TRACK> {
@@ -296,7 +297,7 @@ impl<R, O, P, F, const TRACK: bool> Simulation<'_, R, O, P, F, TRACK>
 where
     R: ScriptRegistry,
     O: FnMut(Opening<'_>) -> Action,
-    P: FnMut(Decision<'_, R>) -> Action,
+    P: FnMut(PolicyInput<'_, R>) -> Action,
     F: FnMut(Transition<'_>),
 {
     /// Run a fresh deal. Invalid starting states and budgets fail before opening.
@@ -367,7 +368,7 @@ where
             let player = Player::seated(state.action_player());
             legal.clear();
             trace.clear();
-            let action = policy(Decision {
+            let action = policy(PolicyInput {
                 index: actions,
                 state: &state,
                 player,
@@ -658,7 +659,7 @@ mod tests {
 
     #[test]
     fn built_in_policy_offers_and_outcome_are_independent_of_tracking() {
-        let policy = |mut decision: Decision<'_, crate::StaticScriptRegistry>| {
+        let policy = |mut decision: PolicyInput<'_, crate::StaticScriptRegistry>| {
             let expected = decision.state.actions(decision.player);
             assert_eq!(decision.legal_actions(), expected);
             expected[0]

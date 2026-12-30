@@ -385,6 +385,10 @@ The [action vocabulary](../src/actions/types.rs) lives in
 
 ### Applying a decision
 
+`pending_decisions()` yields a `PendingDecision` for each player who must act.
+It borrows the full state, unlike `session::Decision`, which holds a redacted
+view for a remote player. A simulation policy receives a `PolicyInput`.
+
 Import `sorcery_engine::prelude::*` for local play or use `game` for explicit
 imports. Start with a checked deal as in the [opening example](../examples/opening.rs).
 The opening can have two pending decisions. During a controlled turn,
