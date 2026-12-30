@@ -130,6 +130,14 @@ and recovery during the private choice. Standard games use neither option.
   [cast reaction tests](../tests/codex_foundations/nontargeted.rs)
   change the available subjects before the choice.
 
+- **Loot Goblin.** We treat the five steps as one path under
+  [Movement on the Storyline](https://sorcerytcg.com/codex/081fc13c-49fb-4893-90c1-1ba5324e6241?sub=5cc43d73ec66).
+  The opponent declares the route before the first departure. Reversing a
+  step is allowed, repeating a directed step is forbidden, and a dead end
+  commits the available prefix. Only actual departures leave Treasure.
+  The [storyline tests](../tests/codex_story/story.rs) cover both answers
+  to Troll Bridge and an immediate death at Bottomless Pit.
+
 - **Choosing a step toward water.** For [Maelström](https://sorcerytcg.com/cards/maelstrom)
   we use the controller tie-break in the [Lure FAQ](https://sorcerytcg.com/cards/lure)
   and [movement rule](https://sorcerytcg.com/codex/248f42b3-ce6e-422d-9c27-c3072f192811?sub=facd143fe69d).

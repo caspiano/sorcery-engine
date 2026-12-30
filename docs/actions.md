@@ -95,6 +95,12 @@ Targets are chosen before the first trigger resolves. The non-active player
 orders their own events first and resolves them first. A hunter chooses its
 route with `Pursue` when that hunt resolves.
 
+For Loot Goblin's Genesis, the opponent declares up to five steps. Use
+`ChooseSquare` for a surface destination and `ChooseStep` for other regions.
+Each choice extends the declared route. The Goblin stays put until the
+fifth choice or a dead end. A site can then interrupt the walk. For example,
+the Goblin's controller answers Troll Bridge before the next step resolves.
+
 Movement can also offer `OrderSummonSite` and `OrderSummonAura` when
 one step triggers several abilities. Use the entering unit's ID together
 with the site's square or the aura's ID. The square may be any newly

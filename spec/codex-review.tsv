@@ -728,7 +728,7 @@ Storyline / Splitting Events on the Storyline	a8710ca427b3,a2bca1746d30,baa7ff5f
 Storyline / Splitting Events on the Storyline	a1488144d807	override:druid_first_turn	Druid’s updated first-turn text summons Tawny at the Druid after the site play or draw. Any site Genesis resolves first.
 Storyline / Splitting Events on the Storyline	8c14bbebcf5b	tested	Red Desert resolves before Tawny. A separate Boneyard case suspends for both placement choices.
 Storyline / Splitting Events on the Storyline	6e844a829cc8,3615b722660e	tested	Brother Knight shuffles the remaining pile before the second Genesis and Pit choices. A separate search commits its shuffle before Deathrites.
-Storyline / Movement on the Storyline	386e4768af50	tested	A whole route is chosen before movement. Step effects can interrupt it or kill the mover.
+Storyline / Movement on the Storyline	386e4768af50	tested	The whole route is chosen before movement. Troll Bridge interrupts Loot Goblin’s route and Bottomless Pit can stop it after one step.
 Storyline / Movement on the Storyline	aaf80457efc8	context	Refers to the Grapple Shot path and projectile entries.
 Storyline / Movement on the Storyline	16763d5dd8c8	tested	Giant Shark offers both shortest paths to its controller and stays put under Iceberg. A triggered Troll Bridge does not disqualify a route.
 Storyline / New Events Interrupt The Storyline	0afcb8086558	tested	Genesis, Deathrites, draw triggers and damage decisions interrupt a sequence. A charge, pull, shot, revealed draw or spell then continues from the interrupted instruction.
