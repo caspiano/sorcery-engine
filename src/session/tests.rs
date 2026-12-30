@@ -21,6 +21,7 @@ fn realm() -> Session {
         seed: 17,
         first_player: Player::P0,
         format: GameFormat::Constructed,
+        tournament: Default::default(),
     })
     .unwrap();
     let s = &mut game.state;
@@ -440,6 +441,7 @@ fn events_redact_hidden_draws_by_viewer() {
         first_player: Player::P0,
         seed: 7,
         format: GameFormat::Constructed,
+        tournament: Default::default(),
     })
     .unwrap();
     // Both seats keep.
@@ -574,6 +576,7 @@ fn decision_choice_source_groups_prompt_hand_and_deck_offers() {
         first_player: Player::P0,
         seed: 7,
         format: GameFormat::Constructed,
+        tournament: Default::default(),
     })
     .unwrap();
 
@@ -641,6 +644,7 @@ fn concede_ends_match_emits_outcome_and_rejects_second_concede() {
         first_player: Player::P0,
         seed: 11,
         format: GameFormat::Constructed,
+        tournament: Default::default(),
     })
     .unwrap();
 

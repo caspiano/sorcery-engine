@@ -108,8 +108,9 @@ assert_eq!(session.revision(), 0);
 ```
 
 `GameConfig::new` selects Constructed, starts with `Player::P0` (seat 0) and
-uses seed 0. Change these with `format`, `first_player` and `seed`. Choose a
-new seed for each match, because the same seed and decks give the same deal.
+uses seed 0 and the standard rules. Change these with `format`,
+`first_player`, `seed` and `tournament`. Choose a new seed for each match,
+because the same seed and decks give the same deal.
 
 `GameConfig::references` holds one optional public reference card per seat
 (e.g., Dragonlord's Unique Dragon, exposed in `observation.players[seat].reference`;
@@ -135,16 +136,17 @@ default and work with any deck format. Agree on the rules before dealing.
 use sorcery_engine::session::{GameConfig, Session, SetupError, TournamentRules};
 
 fn event(config: GameConfig) -> Result<Session, SetupError> {
-    Session::new_with_rules(config, TournamentRules {
+    Session::new(config.tournament(TournamentRules {
         second_player_look: true,
         ignore_simultaneous_death_blows: true,
-    })
+    }))
 }
 ```
 
-For local play use `config.deal_with_rules(rules)`. With the `serde` feature,
-`Session::recording_with_rules(config, rules, build)` saves the options
-alongside the deal. Logs without options use the standard rules.
+Every way of dealing the configuration applies the rules, including
+`GameConfig::deal` and `Session::recording`. A recovery log keeps them in a
+`tournament` field beside `config`. A log without that field uses the standard
+rules, and one that states two different sets is refused.
 
 After both mulligans, the second player can decline with
 `ChooseDeck { deck: None }` or choose a nonempty pile. Only that player

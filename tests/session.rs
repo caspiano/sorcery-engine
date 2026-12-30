@@ -18,6 +18,7 @@ fn config() -> GameConfig {
         seed: 17,
         first_player: Player::P0,
         format: GameFormat::Constructed,
+        tournament: Default::default(),
     }
 }
 
@@ -811,6 +812,7 @@ fn blind_atlas_commit_and_reveal_round_trip_through_replay() {
         seed: 19,
         first_player: Player::P0,
         format: GameFormat::Constructed,
+        tournament: Default::default(),
     };
     let mut game = Session::recording(setup, "atlas-commit-replay").unwrap();
     let p0 = Player::try_from(0).unwrap();

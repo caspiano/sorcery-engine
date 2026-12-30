@@ -53,7 +53,8 @@ fn add(pile: &mut Vec<CardId>, copies: usize, name: &str) -> Result<(), UnknownC
 
 impl GameConfig {
     /// A Constructed game between two decks, indexed by seat. [Player::P0] goes
-    /// first, neither seat has a reference card and the seed is zero.
+    /// first, neither seat has a reference card, the seed is zero and the standard
+    /// rules apply.
     /// Set a different [seed](Self::seed) for each match to vary the deal.
     pub fn new(decks: [DeckSpec; 2]) -> Self {
         Self {
@@ -62,6 +63,7 @@ impl GameConfig {
             seed: 0,
             first_player: Player::P0,
             format: GameFormat::Constructed,
+            tournament: TournamentRules::default(),
         }
     }
 
@@ -83,6 +85,13 @@ impl GameConfig {
     #[must_use]
     pub fn format(mut self, format: GameFormat) -> Self {
         self.format = format;
+        self
+    }
+
+    /// Set the optional event rules.
+    #[must_use]
+    pub fn tournament(mut self, rules: TournamentRules) -> Self {
+        self.tournament = rules;
         self
     }
 

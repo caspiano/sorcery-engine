@@ -18,6 +18,7 @@ fn setup(first_player: u8) -> GameConfig {
         seed: 771,
         first_player: Player::try_from(first_player).unwrap(),
         format: GameFormat::Limited,
+        tournament: Default::default(),
     }
 }
 
@@ -58,7 +59,7 @@ fn only_the_second_player_can_inspect_one_pile_after_both_mulligans() {
         assert_eq!(regular.state().turn, 1);
         for deck in [None, Some(DeckChoice::Atlas), Some(DeckChoice::Spellbook)] {
             for bottom in [false, true] {
-                let mut game = Session::new_with_rules(setup(first), look()).unwrap();
+                let mut game = Session::new(setup(first).tournament(look())).unwrap();
                 reply(&mut game, first, Action::KeepHand);
                 let choose = Action::ChooseDeck { deck };
                 assert!(!game.state().actions(Player::try_from(second).unwrap()).contains(&choose));
@@ -121,7 +122,7 @@ fn a_post_mulligan_look_precedes_the_first_players_start_triggers() {
     for first in 0..=1 {
         let mut config = setup(first);
         config.decks[usize::from(first)].avatar = card("Seer");
-        let mut game = Session::new_with_rules(config, look()).unwrap();
+        let mut game = Session::new(config.tournament(look())).unwrap();
         let second = 1 - first;
         // The order the host accepts the opening replies cannot change the chooser.
         reply(&mut game, second, Action::KeepHand);
@@ -159,7 +160,7 @@ fn a_post_mulligan_look_precedes_the_first_players_start_triggers() {
 #[test]
 fn a_post_mulligan_look_cannot_open_an_empty_pile() {
     for count in [0, 1, 2] {
-        let mut state = setup(0).deal_with_rules(look()).unwrap();
+        let mut state = setup(0).tournament(look()).deal().unwrap();
         state.apply(Player::P0, Action::KeepHand).unwrap();
         state.players[1].atlas.clear();
         state.players[1].spellbook.truncate(count);
@@ -200,7 +201,7 @@ fn ignoring_simultaneous_death_blows_still_awards_the_next_single_blow() {
                     ignore_simultaneous_death_blows: ignore,
                     ..Default::default()
                 };
-                let mut state = setup(first).deal_with_rules(rules).unwrap();
+                let mut state = setup(first).tournament(rules).deal().unwrap();
                 state.apply(Player::try_from(first).unwrap(), Action::KeepHand).unwrap();
                 state.apply(Player::try_from(1 - first).unwrap(), Action::KeepHand).unwrap();
                 assert_eq!(state.turn, 1);
@@ -238,7 +239,7 @@ fn a_replay_resumes_the_private_look_with_the_event_rules_intact() {
         ignore_simultaneous_death_blows: true,
         ..look()
     };
-    let mut game = Session::recording_with_rules(setup(1), rules, "event").unwrap();
+    let mut game = Session::recording(setup(1).tournament(rules), "event").unwrap();
     reply(&mut game, 1, Action::KeepHand);
     reply(&mut game, 0, Action::KeepHand);
     reply(
@@ -267,4 +268,86 @@ fn a_replay_resumes_the_private_look_with_the_event_rules_intact() {
         log.restore("event").unwrap().state().tournament,
         TournamentRules::default()
     );
+}
+
+// Written before the rules moved into GameConfig. Only the card IDs are filled in.
+#[cfg(feature = "serde")]
+fn old_log() -> serde_json::Value {
+    let deck = serde_json::json!({
+        "avatar": card("Magician"),
+        "atlas": [],
+        "spellbook": vec![card("Grey Wolves"); 60],
+        "collection": [],
+    });
+    serde_json::json!({
+        "schema": 1,
+        "build": "event",
+        "config": {
+            "decks": [deck, deck],
+            "seed": 17,
+            "first_player": 0,
+            "format": { "variant": "Constructed" },
+        },
+        "tournament": { "second_player_look": true, "ignore_simultaneous_death_blows": false },
+        "steps": [
+            { "revision": 0, "viewer": 0, "choice": { "Visible": 0 } },
+            { "revision": 1, "viewer": 1, "choice": { "Visible": 0 } },
+            { "revision": 2, "viewer": 1, "choice": { "Visible": 1 } },
+        ],
+    })
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn a_log_with_rules_beside_the_config_restores_and_is_written_back_unchanged() {
+    use sorcery_engine::session::Replay;
+    let load = |log: &serde_json::Value| {
+        serde_json::from_value::<Replay>(log.clone()).unwrap().restore("event")
+    };
+    let restored = load(&old_log()).unwrap();
+    assert_eq!(restored.state().tournament, look());
+    // The third reply declined the look, which only these rules offer.
+    assert_eq!((restored.revision(), restored.state().turn), (3, 1));
+    // Builds without the config field must still find the rules.
+    assert_eq!(serde_json::to_value(restored.replay().unwrap()).unwrap(), old_log());
+
+    let mut plain = old_log();
+    plain.as_object_mut().unwrap().remove("tournament");
+    assert!(load(&plain).is_err(), "the standard opening ends after two replies");
+    plain["steps"].as_array_mut().unwrap().pop();
+    let restored = load(&plain).unwrap();
+    assert_eq!(restored.state().tournament, TournamentRules::default());
+    assert_eq!(serde_json::to_value(restored.replay().unwrap()).unwrap(), plain);
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn a_log_cannot_state_two_different_sets_of_rules() {
+    use sorcery_engine::session::Replay;
+    let beside = old_log()["tournament"].clone();
+    let load = |inside: &serde_json::Value, beside: Option<&serde_json::Value>| {
+        let mut log = old_log();
+        log["config"]["tournament"] = inside.clone();
+        match beside {
+            Some(rules) => log["tournament"] = rules.clone(),
+            None => drop(log.as_object_mut().unwrap().remove("tournament")),
+        }
+        serde_json::from_value::<Replay>(log)
+    };
+    // A config serialized on its own carries the rules inside.
+    for log in [load(&beside, None), load(&beside, Some(&beside))] {
+        assert_eq!(log.unwrap().restore("event").unwrap().state().tournament, look());
+    }
+    // An explicit standard choice conflicts too.
+    for inside in [serde_json::json!({}), serde_json::json!({ "ignore_simultaneous_death_blows": true })] {
+        let error = load(&inside, Some(&beside)).err().unwrap().to_string();
+        assert!(error.contains("two different sets of tournament rules"), "{error}");
+    }
+}
+
+#[test]
+fn a_study_deal_uses_the_configured_event_rules() {
+    let state = setup(0).tournament(look()).deal_for_study().unwrap();
+    assert_eq!(state.tournament, look());
+    assert_eq!(setup(0).tournament, TournamentRules::default());
 }

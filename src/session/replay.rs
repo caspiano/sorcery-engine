@@ -7,13 +7,60 @@ use serde::{Deserialize, Serialize};
 pub struct Replay {
     schema: u32,
     build: String,
-    config: GameConfig,
-    #[serde(default, skip_serializing_if = "TournamentRules::is_standard")]
-    tournament: TournamentRules,
+    #[serde(flatten)]
+    deal: Deal,
     pub(super) steps: Vec<Step>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     concession: Option<Concession>,
 }
+/// The configuration as a log writes it, with any event rules beside `config`.
+/// Builds that predate [GameConfig::tournament] read them only from there and
+/// would ignore the same field inside `config`.
+struct Deal(GameConfig);
+
+impl Serialize for Deal {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Wire<'a> {
+            config: std::borrow::Cow<'a, GameConfig>,
+            #[serde(skip_serializing_if = "TournamentRules::is_standard")]
+            tournament: TournamentRules,
+        }
+        let tournament = self.0.tournament;
+        let config = if tournament.is_standard() {
+            std::borrow::Cow::Borrowed(&self.0)
+        } else {
+            std::borrow::Cow::Owned(self.0.clone().tournament(TournamentRules::default()))
+        };
+        Wire { config, tournament }.serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Deal {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Wire {
+            config: Config,
+            tournament: Option<TournamentRules>,
+        }
+        // Tells rules stated inside `config` from absent ones.
+        #[derive(Deserialize)]
+        struct Config {
+            tournament: Option<TournamentRules>,
+            #[serde(flatten)]
+            rest: GameConfig,
+        }
+        let Wire { config: Config { tournament: inner, rest }, tournament: outer } =
+            Wire::deserialize(deserializer)?;
+        if let (Some(inner), Some(outer)) = (inner, outer)
+            && inner != outer
+        {
+            return Err(serde::de::Error::custom("the log states two different sets of tournament rules"));
+        }
+        Ok(Self(rest.tournament(outer.or(inner).unwrap_or_default())))
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 pub(super) struct Step {
     pub(super) revision: u64,
@@ -54,24 +101,14 @@ impl std::error::Error for ReplayError {}
 impl Session {
     /// Enable recording from the initial deal.
     pub fn recording(config: GameConfig, build: &str) -> Result<Self, ReplayError> {
-        Self::recording_with_rules(config, TournamentRules::default(), build)
-    }
-
-    /// Record a match including its optional event rules for recovery.
-    pub fn recording_with_rules(
-        config: GameConfig,
-        tournament: TournamentRules,
-        build: &str,
-    ) -> Result<Self, ReplayError> {
         if build.trim().is_empty() {
             return Err(ReplayError::Incompatible);
         }
-        let mut session = Self::new_with_rules(config.clone(), tournament).map_err(ReplayError::Setup)?;
+        let mut session = Self::new(config.clone()).map_err(ReplayError::Setup)?;
         session.log = Some(Replay {
             schema: REPLIES,
             build: build.into(),
-            config,
-            tournament,
+            deal: Deal(config),
             steps: Vec::new(),
             concession: None,
         });
@@ -96,8 +133,7 @@ impl Replay {
         if self.schema != schema || self.build != build || build.trim().is_empty() {
             return Err(ReplayError::Incompatible);
         }
-        let mut session = Session::new_with_rules(self.config.clone(), self.tournament)
-            .map_err(ReplayError::Setup)?;
+        let mut session = Session::new(self.deal.0.clone()).map_err(ReplayError::Setup)?;
         for step in &self.steps {
             let bad = || ReplayError::InvalidStep(session.revision());
             if step.revision != session.revision() {

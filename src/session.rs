@@ -56,6 +56,9 @@ pub struct GameConfig {
     pub first_player: Player,
     /// Rules format retained by the game and checked by the simulator.
     pub format: GameFormat,
+    /// Optional event rules. The default is the standard rules.
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "TournamentRules::is_standard"))]
+    pub tournament: TournamentRules,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -123,15 +126,8 @@ impl GameConfig {
 
     /// Enforce registration before spawning or drawing.
     pub fn deal(self) -> Result<GameState, SetupError> {
-        self.deal_with_rules(TournamentRules::default())
-    }
-
-    /// Deal a registered game with the selected optional event rules.
-    pub fn deal_with_rules(self, rules: TournamentRules) -> Result<GameState, SetupError> {
         self.validate()?;
-        let mut state = self.spawn();
-        state.tournament = rules;
-        Ok(state)
+        Ok(self.spawn())
     }
 
     /// Allow partial piles and excess copies in trusted fixtures. Still checks
@@ -155,6 +151,7 @@ impl GameConfig {
         if self.references.iter().any(Option::is_some) {
             state.borrowed_abilities.set_aside = self.references;
         }
+        state.tournament = self.tournament;
         state
     }
 }
@@ -375,12 +372,7 @@ impl std::error::Error for PlayError {
 impl Session {
     /// Check setup and deal a match without recording a recovery log.
     pub fn new(config: GameConfig) -> Result<Self, SetupError> {
-        Self::new_with_rules(config, TournamentRules::default())
-    }
-
-    /// Start an unrecorded match with the selected optional event rules.
-    pub fn new_with_rules(config: GameConfig, rules: TournamentRules) -> Result<Self, SetupError> {
-        Ok(Self::from_deal(config.deal_with_rules(rules)?))
+        Ok(Self::from_deal(config.deal()?))
     }
 
     /// Trusted partial-deck fixture, without registration checks or recovery recording.
@@ -709,6 +701,7 @@ fn controlled_and_terminal_decisions_follow_the_chooser() {
         seed: 17,
         first_player: Player::P0,
         format: GameFormat::Constructed,
+        tournament: Default::default(),
     })
     .unwrap();
     for p in 0..2 {

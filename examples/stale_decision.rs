@@ -28,6 +28,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         seed: 17,
         first_player: Player::P0,
         format: GameFormat::Constructed,
+        tournament: Default::default(),
     })?;
     let players = session.pending_players().collect::<Vec<_>>();
     let first = session.decision(players[0]).unwrap();

@@ -33,6 +33,7 @@ fn registration_is_checked_before_deal_and_partial_lists_are_explicit() {
         references: [None; 2],
         decks: [legal, short],
         format: Constructed,
+        tournament: Default::default(),
         first_player: Player::P0,
         seed: 42,
     };
@@ -212,6 +213,7 @@ fn study_and_limited_share_mark_validation_without_constructed_caps() {
         first_player: Player::P0,
         seed: 1,
         format: Limited,
+        tournament: Default::default(),
     };
     assert!(matches!(
         config.deal_for_study(),

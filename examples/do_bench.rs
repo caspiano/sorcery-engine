@@ -27,6 +27,7 @@ fn main() {
             first_player: Player::try_from((seed & 1) as u8).unwrap(),
             seed,
             format: GameFormat::Constructed,
+            tournament: Default::default(),
         })
         .unwrap();
 

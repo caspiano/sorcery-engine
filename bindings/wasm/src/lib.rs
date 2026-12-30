@@ -118,6 +118,7 @@ impl TryFrom<JsGameConfig> for GameConfig {
             seed: config.seed,
             first_player: config.first_player.try_into()?,
             format: config.format.into(),
+            tournament: Default::default(),
         })
     }
 }
