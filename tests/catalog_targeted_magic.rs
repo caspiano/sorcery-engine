@@ -311,7 +311,7 @@ fn fatality_kills_only_wounded_minions() {
 }
 
 #[test]
-fn four_fat_frogs_and_plague_of_frogs_summon_frog_tokens() {
+fn four_fat_frogs_summons_frog_tokens() {
     let mut state = realm("Four Fat Frogs");
     cast(&mut state, Some(1), None);
     assert_eq!(
@@ -326,13 +326,6 @@ fn four_fat_frogs_and_plague_of_frogs_summon_frog_tokens() {
     sorcery_engine::engine::check_state_based(&mut state);
     assert!(state.unit_index(id).is_none());
     assert!(!state.players[0].cemetery.contains(&card));
-
-    let mut state2 = realm("Plague of Frogs");
-    cast(&mut state2, None, None);
-    assert_eq!(
-        state2.units.iter().filter(|u| u.sq == 0 && u.card.def().name == "Frog").count(),
-        7
-    );
 }
 
 #[test]

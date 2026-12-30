@@ -113,4 +113,6 @@ pub enum Op {
     Exchange,
     OfferAdjacent([Side; 2]),
     PlayAdjacent,
+    ChooseSummonLocation(Token),
+    SummonTokens(Token, u8),
 }

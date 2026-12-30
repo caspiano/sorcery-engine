@@ -802,13 +802,9 @@ printings! { Magic;
     },
     /// Summon seven Frog tokens.
     PlagueOfFrogs {
-        targeted: instruction.untargeted()
-        .cast_by(Normal) => Summon {
-            at: Caster,
-            token: Frog,
-            count: 7,
-            draw: 0,
-        };
+        on_cast => steps!({
+            summon_tokens(Frog, 7);
+        });
     },
     /// Lethal
     ///

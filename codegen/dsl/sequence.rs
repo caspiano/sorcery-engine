@@ -3,7 +3,7 @@
 use crate::declarations::sequences::{
     Action::{self, *},
     ops::{
-        Actor, Actors, Audience, Damage, HandFilter, Relation, Side, StrikeGuard, Strikes, Ward,
+        Actor, Actors, Audience, Damage, HandFilter, Relation, Side, StrikeGuard, Strikes, Token, Ward,
     },
 };
 pub(crate) use crate::declarations::sequences::{
@@ -15,6 +15,7 @@ pub(crate) use crate::declarations::sequences::{
         HandFilter::*,
         Relation::*,
         Side::*,
+        Token::Frog,
     },
 };
 
@@ -111,6 +112,9 @@ pub(crate) const fn may_summon_from_hand(filter: HandFilter) -> Action {
 }
 pub(crate) const fn teleport_allies(offset: [u8; 2]) -> Action {
     TeleportAllies(offset)
+}
+pub(crate) const fn summon_tokens(token: Token, count: u8) -> Action {
+    SummonTokens(token, count)
 }
 pub(crate) const fn draw(count: u8) -> Action {
     Draw(count)

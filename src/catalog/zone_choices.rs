@@ -83,6 +83,20 @@ pub(crate) struct Effects {
     draw_after_pursuit: Option<EffectCtx>,
 }
 
+impl Effects {
+    pub(crate) const EMPTY: Self = Self {
+        prompt: None,
+        physical: None,
+        picks: Vec::new(),
+        links: Vec::new(),
+        bound: Vec::new(),
+        starts: Vec::new(),
+        turn_start: false,
+        pull_after_damage: None,
+        draw_after_pursuit: None,
+    };
+}
+
 /// An effect that acts on a minion at the start of its caster's next turn.
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
@@ -817,8 +831,9 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (Step::PortalFirst, Action::ChooseSquare { sq: Some(first) }) => Some(Step::PortalSecond { first }),
         (Step::PortalSecond { first }, Action::ChooseSquare { sq: Some(second) }) => {
-            let at = |sq: u8| Occurrence::from(state.sites[usize::from(sq)].expect("chosen site"));
-            state.zone_choices.links.push(Link::Portal(at(first), at(second)));
+            let first = Occurrence::from(state.sites[usize::from(first)].expect("chosen site"));
+            let second = Occurrence::from(state.sites[usize::from(second)].expect("chosen site"));
+            state.zone_choices.links.push(Link::Portal(first, second));
             None
         }
         (Step::Body { water }, Action::ChooseSquare { sq: Some(sq) }) => {
@@ -1352,7 +1367,7 @@ fn disable_until_transform(state: &mut GameState, ctx: EffectCtx) {
         return;
     }
     let unit = &mut state.units[index];
-    unit.disable_until_start = Some(unit.disable_until_start.unwrap_or(0) | (1 << ctx.controller));
+    unit.add_disable_until_start(1 << ctx.controller);
     let id = unit.id;
     schedule_start(state, ctx, id, Continuation::MayTransform);
     state.refresh_ongoing_effects();

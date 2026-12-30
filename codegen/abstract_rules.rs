@@ -558,6 +558,10 @@ fn sequence(t: &mut Vec<Term>, ops: &[SequenceOp]) -> bool {
             | ChoosePush | PushOne | CollectMore | CommonStep | ChooseDestination(_)
             | SelectFits | TeleportTogether | FreezeBurrowed | ChooseAbove | BindSites
             | ChooseDeadMinion | HoldForSite | EqualRarity | PlayAdjacent => {}
+            ChooseSummonLocation(_) => t.push(choice(Controller)),
+            SummonTokens(token, count) => t.extend(
+                summon(Controller).map(|x| x.n(*count).when(format!("{token:?} at the chosen location"))),
+            ),
             ChooseAlly(actor) => {
                 t.push(choice(Controller));
                 t.push(read(Role::Ally, R::Control, Present).when(format!("{actor:?}")))
