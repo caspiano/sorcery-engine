@@ -76,6 +76,12 @@ fn trace(file: &str, input: &str) -> String {
     lean(&["--run", &format!("traces/{file}")], input)
 }
 
+/// What a trace program prints when `verification/lakefile.toml` compiles it.
+fn compiled_trace(name: &str) -> String {
+    if let Err(error) = &*BUILD { panic!("the Lean models do not build\n{error}") }
+    succeed(Command::new(models().join(".lake/build/bin").join(name)), "")
+}
+
 /// What the card compiler reports.
 fn codegen(query: &str) -> String {
     let mut codegen = Command::new(env!("CARGO"));
@@ -244,6 +250,11 @@ fixtures! {
     priority_rows: "PriorityTrace.lean", "priority.txt";
 }
 
+#[test]
+fn fight_boards() {
+    fights::run(&compiled_trace("fight_trace"));
+}
+
 /// Lean lists boards with every legal result, and the engine plays them.
 macro_rules! boards {
     ($($name:ident: $file:literal, $module:ident;)*) => {
@@ -256,7 +267,6 @@ boards! {
     damage_boards: "DamageTrace.lean", damage;
     dodge_roll_replies: "DodgeRollTrace.lean", dodge_roll;
     dying_minions: "DeathReplacementTrace.lean", death_replacement;
-    fight_boards: "FightTrace.lean", fights;
     movement_destinations: "MovementTrace.lean", movement;
     prices: "CostTrace.lean", costs;
     projectile_shots: "ProjectileTrace.lean", projectiles;
