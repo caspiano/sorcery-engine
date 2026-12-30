@@ -43,6 +43,22 @@ class CodexEvidence(unittest.TestCase):
         self.assertEqual(check_review([self.section], [self.link], [rule, dict(other, status="gap")]), 1)
         self.assertEqual(check_review([self.section], [], [dict(other, blocks="a,b", status="external")]), 0)
 
+    def test_an_override_requires_a_distinct_authority_and_its_executable_example(self):
+        row = dict(section="Carry", blocks="a", status="override:transfer",
+                   scope="The card FAQ governs transfer.")
+        other = dict(section="Carry", blocks="b", status="context", scope="Heading.")
+        faq = dict(source="https://sorcerytcg.com/cards/steed",
+                   examples=[["Steed", "Static", 0, "cargo::drop"]])
+        for rules in [{}, {"transfer": dict(faq, source=self.section["url"])},
+                      {"transfer": dict(faq, examples=[["Steed", "Static", 0, "cargo::pick_up"]])}]:
+            with self.subTest(rules=rules), self.assertRaises(ValueError):
+                check_review([self.section], [self.link], [row, other], rules=rules)
+        rules = {"transfer": faq}
+        self.assertEqual(check_review([self.section], [self.link], [row, other], rules=rules), 0)
+        with self.assertRaises(ValueError):
+            check_review([self.section], [self.link], [dict(row, status="tested:transfer"), other],
+                         rules=rules)
+
     def test_reviews_reject_stale_blocks_and_inconsistent_claims(self):
         a = dict(section="Carry", blocks="a", status="tested", scope="Cargo.")
         b = dict(section="Carry", blocks="b", status="context", scope="Heading.")
@@ -59,8 +75,9 @@ class CodexEvidence(unittest.TestCase):
         self.assertEqual(len(rows), 286)
         self.assertEqual(sum(len(row["blocks"].split(",")) for row in rows), 1274)
         links = table("codex-links.tsv")
-        self.assertGreaterEqual(len({(r["section"], r["block"]) for r in links}), 1121)
-        check_review(rows, links, table("codex-review.tsv"))
+        self.assertGreaterEqual(len({(r["section"], r["block"]) for r in links}), 1122)
+        from official import load_rulings
+        check_review(rows, links, table("codex-review.tsv"), rules=load_rulings(table("clauses.tsv")))
 
     def test_card_examples_are_leads_only(self):
         doc = dict(_createdAt="date", _type="codex", _id="id", title="Carry",

@@ -71,8 +71,8 @@ rustdoc --edition=2024 --test docs/integration.md \
     -L dependency="$CARGO_TARGET_DIR/debug/deps"
 cargo run --locked --example stale_decision
 cargo run --locked --example opening
-python3 -B verification/evidence.py --run
-python3 -B verification/test_evidence.py
+python3 -B -m unittest discover -s verification
+python3 -B verification/evidence.py --run --require-engine
 cargo run --locked --features ecs-replay --example telemetry > "$tmp/opening.jsonl"
 cargo run --locked --features ecs-replay --example telemetry > "$tmp/repeated.jsonl"
 cmp "$tmp/opening.jsonl" "$tmp/repeated.jsonl"

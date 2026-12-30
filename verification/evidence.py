@@ -184,7 +184,7 @@ def main():
     run.add_argument("--run-issue-1", action="store_true", help="run the issue 1 and fork regression scenarios")
     parser.add_argument("--codex-gaps", action="store_true", help="list unlinked publisher blocks")
     parser.add_argument("--require-codex", action="store_true", help="fail on any unlinked block")
-    parser.add_argument("--engine-gaps", action="store_true", help="list open rule blocks and the remaining work")
+    parser.add_argument("--engine-gaps", action="store_true", help="list unresolved rule blocks and explicit publisher overrides")
     parser.add_argument("--require-engine", action="store_true", help="fail on a partial, failing or untested rule block")
     args = parser.parse_args()
     inventory = cargo("run", "--quiet", "--locked", "--example", "ecs_inventory", stderr=None)
@@ -204,7 +204,7 @@ def main():
     links = table("codex-links.tsv")
     sections = table("codex.tsv")
     missing_blocks = check_codex(sections, links, rules, cases, gaps=args.codex_gaps)
-    open_blocks = check_review(sections, links, table("codex-review.tsv"), gaps=args.engine_gaps)
+    open_blocks = check_review(sections, links, table("codex-review.tsv"), gaps=args.engine_gaps, rules=rules)
     if args.require_codex:
         require(not missing_blocks, f"{missing_blocks} Codex blocks have no evidence link")
     if args.require_engine:

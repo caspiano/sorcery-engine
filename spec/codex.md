@@ -18,8 +18,16 @@ tests that need review. Neither count is a percentage of engine correctness.
 The original 184 linked scenarios reached 117 blocks in 69 sections.
 [The block review](codex-review.tsv) classifies every block in all 286 sections
 and describes the specific behavior under test. A row can cover several blocks
-that express the same rule. Of the 1,274 blocks, 139 give context and 14 deal
-with external procedures. The other 1,121 have executable evidence.
+that express the same rule. Of the 1,274 blocks, 138 give context and 14 deal
+with external procedures. The other 1,122 have executable evidence. The
+second pass added direct checks for the characteristics of copied sites.
+
+Of these rules, 1,118 follow the Codex text and four use other official
+sources. The [authority notes](authorities.md) explain why the current
+rulebook governs three blocks on simultaneous triggers and the King
+Arthur FAQ governs one on artifact control. Both rulings have executable
+examples. The audit counts a block once, even when its examples exercise
+several cards, both seats, or every square on the board.
 
 The first combined run against `273c8e4` found 64 failing tests across
 the four Codex suites and the generated game properties. It started with
@@ -29,7 +37,9 @@ register](issue-1.md) for the narrower fork comparison.
 
 Use `tested` when the listed checks pass, `red` for a reproduced failure,
 `partial` when the evidence leaves an obligation open and `gap` for an
-executable rule without a check. Use `context` for explanatory material and
+executable rule without a check. Use `override:<decision>` only when the
+linked test also appears in a ruling from a distinct publisher source.
+Use `context` for explanatory material and
 `external` for rules outside the engine. Results reflect the recorded
 review. Re-run the tests to check the current implementation.
 
@@ -40,13 +50,14 @@ Run from the repository root.
 ```sh
 python3 verification/evidence.py --engine-gaps
 python3 verification/evidence.py --codex-gaps
-python3 verification/evidence.py --run-codex
+python3 verification/evidence.py --run-codex --require-engine
 python3 verification/evidence.py --run
 python3 -m unittest discover -s verification
 ```
 
-Use `--engine-gaps` to see open rules and `--require-engine` to fail on
-any of them. Use `--codex-gaps` to list all unlinked blocks, including
+Use `--engine-gaps` to see open rules and publisher overrides. The
+`--require-engine` check fails on open rules and allows documented
+overrides with matching evidence. Use `--codex-gaps` to list all unlinked blocks, including
 context and external rules. The stricter `--require-codex` fails on any
 missing link. The `--run-codex` option runs linked scenarios and examples
 of linked decisions. Use `--run` for every registered scenario and the full

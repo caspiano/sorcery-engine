@@ -26,7 +26,9 @@ then runs the [compiler checks](codegen/README.md), synthetic composition tests,
 README examples, replay tests and Lean comparisons with a fresh Cargo target
 directory. The evidence checker runs the replay-enabled
 suite and requires a passing result for each registered engine scenario.
-It also checks the compiled catalogue, clause sources and official decision links.
+It rejects missing, partial or failing engine rules in the
+[Codex review](spec/codex.md) and verifies exceptions against their
+independent publisher sources and tests. It also checks the compiled catalogue, clause sources and official decision links.
 The release script verifies the telemetry header against the
 commit, checks the offered actions and resulting phases across all three
 opening transitions, and compares two independent runs byte for byte. Temporary data is removed

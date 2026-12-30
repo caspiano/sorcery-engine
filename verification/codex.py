@@ -127,30 +127,45 @@ def check_codex(sections, links, rules, cases, gaps=False):
     return total - len(linked)
 
 
-def check_review(sections, links, reviews, gaps=False):
+def check_review(sections, links, reviews, gaps=False, *, rules=None):
     """Classify each publisher block once, independently of how many tests refer to it."""
     expected = {(row["section"], key) for row in sections for key in row["blocks"].split(",")}
-    linked = {(row["section"], row["block"]) for row in links}
+    urls = {row["section"]: row["url"] for row in sections}
+    linked = {}
+    for link in links:
+        linked.setdefault((link["section"], link["block"]), set()).add(link["evidence"])
     states = {}
     for row in reviews:
-        title, status = row["section"], row["status"]
-        if status not in {"tested", "red", "partial", "gap", "context", "external"} or not row["scope"].strip():
+        title = row["section"]
+        status, separator, decision = row["status"].partition(":")
+        if status not in {"tested", "override", "red", "partial", "gap", "context", "external"} or not row["scope"].strip():
             raise ValueError(f"Missing scope or unknown Codex review status {row}")
+        if status == "override":
+            rule = (rules or {}).get(decision)
+            if not rule or rule["source"] == urls.get(title):
+                raise ValueError(f"Missing independent ruling for {row}")
+            examples = {example[-1] for example in rule["examples"]}
+        elif separator:
+            raise ValueError(f"Unexpected decision for {row}")
         for key in row["blocks"].split(","):
             block = title, key
             if block not in expected or block in states:
                 raise ValueError(f"Unknown or duplicate reviewed block {block}")
-            if (block in linked) != (status in {"tested", "red", "partial"}):
+            if (block in linked) != (status in {"tested", "override", "red", "partial"}):
                 raise ValueError(f"Evidence disagrees with review status {status} for {block}")
+            if status == "override" and examples.isdisjoint(linked[block]):
+                raise ValueError(f"Missing linked scenario for {decision} at {block}")
             states[block] = status
-        if gaps and status in {"red", "partial", "gap"}:
-            print(title, row["blocks"], status, row["scope"], sep="\t")
+        if gaps and status in {"red", "partial", "gap", "override"}:
+            print(title, row["blocks"], row["status"], row["scope"], sep="\t")
     missing = expected - states.keys()
     if missing:
         raise ValueError(f"Unreviewed Codex blocks {sorted(missing)}")
     counts = Counter(states.values())
     open_count = counts["red"] + counts["partial"] + counts["gap"]
-    print(f'Engine review covers {counts["tested"]}/{counts["tested"] + open_count} rule blocks. '
+    total = counts["tested"] + counts["override"] + open_count
+    print(f'Engine review of {total} rule blocks. '
+          f'{counts["tested"]} tested against the Codex, {counts["override"]} follow other publisher rulings. '
           f'{counts["red"]} failing, {counts["partial"]} partial, {counts["gap"]} without evidence. '
           f'{counts["context"]} contextual and {counts["external"]} external blocks.')
     return open_count

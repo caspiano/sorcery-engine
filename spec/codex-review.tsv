@@ -1,8 +1,8 @@
 section	blocks	status	scope
-Abilities that Reference the Card's Own Name	a04eb8a98c1c,b385ba37e02e,ecbb6001c1a1	red	A copied search or summon trigger must use the receiving unit's current name in either order.
+Abilities that Reference the Card's Own Name	a04eb8a98c1c,b385ba37e02e,ecbb6001c1a1	tested	Borrowed summons and searches use their recipient’s current name and region in either order.
 Ability	b7d8285e83d7	context	Introduces the two classes of abilities.
 Ability	ea265fbf25e8	tested	Both seats exercise basic abilities with and without tap costs.
-Ability	349828a8329d	tested	A granted activated ability is available to its recipient.
+Ability	349828a8329d	tested	An external grant can supply an ability even when the recipient loses its own text.
 Ability	06b294519abe	tested	Granting an ability leaves the receiver's identity and printed values intact.
 Activated Ability	8b2a982f2fde	tested	Field Laborers can pay a fresh tap cost twice and earn mana each time.
 Activated Ability	e4978fe9817e	context	Introduces activation timing.
@@ -32,11 +32,11 @@ Artifact	18605450ad41	context	Refers to the casting procedure.
 Artifact / Automaton	180a2cf783ac	tested	An automaton is an artifact cast and carried as a minion.
 Artifact / Monument	1f7ed3d4c826	tested	A Monument cannot be carried.
 As If Adjacent	53de455f6dae	tested	Portal and Minecart grant a movement connection.
-As If Adjacent	03878a66756c	red	A portal step can count as forward for the Phalanx or sideways for the Dragon.
+As If Adjacent	03878a66756c	tested	A portal step can count as forward for the Phalanx or sideways for the Dragon.
 As If Adjacent	097419c80522	tested	Even adjoining sites can use a portal to bypass a wall.
 As If Connected	ee445c9cbdde,72451367aced	tested	Top and bottom connect for movement only across all five columns.
 As If Connected	22b45a9972b2	tested	A wall blocks the shared border on a connected north or south edge.
-As If Connected	2321ebcef282	red	A Giant using a movement-only link must immediately settle on one side.
+As If Connected	2321ebcef282	tested	A Giant using a movement-only link must immediately settle on one side.
 As If Connected	dda3affb4799	tested	Windblast can push Polar Bears over an edge only under a global connection.
 At Rest	1eb531fa92b8,23252c03957a	tested	A passive disables idle units and applies again once the storyline empties.
 At Rest	bee3c0f65ef0	tested	A summoned minion is active throughout its Genesis.
@@ -56,7 +56,7 @@ Attack	10d88fc82157,9aabe546318c,2ce8cf89b0a1,b387d3db54dc	tested	An attack need
 Attack	63c6607aa1a5	tested	Attack triggers and reactions resolve before defense, including withdrawal.
 Attack	61adda08dc1a,abf5f893e25d,a67cfbf3ce04,0089ca6b095c,d7fc1f814409	tested	A defender steps in and can replace a site or allow the attacked unit to leave.
 Attack	5250b3da48a2	tested	A joining guard fights without a second targeting window.
-Attack	4eb1f38c3b95,335f6d39f595	tested	Multiple guards may join before damage is assigned.
+Attack	4eb1f38c3b95,335f6d39f595	tested	Each guard resolves arrival and withdrawal before another guard is chosen or the window closes.
 Attack	884fb6290d99	tested	A Stealth defender can fight, and a dodging target must still occupy the location.
 Attack	8c1f9fb1f231	tested	Combat resolves allocated damage and first strike.
 Attack	03765ef775fe	tested	Undefended site strikes succeed at zero power and damage only the enemy.
@@ -67,12 +67,12 @@ Aura / Moving Auras	ea8542a7f3cf,ae61276910a8	tested	Auras can move through void
 Aura / Moving Auras	8b6b0f24bd00	tested	Windblast moves Flood over a void only while it is a non-minion aura.
 Aura minion	b1ecab6cb784	tested	An animated aura keeps both card types.
 Avatar	75c655b94ac7,41ba40083c4c	tested	Each deck has one Avatar with distinct printed characteristics.
-Avatar	cc1e2b108b0a	red	Avatar immunity covers removal effects, forced changes of region and passenger movement.
-Banished	dda5f2defc96	tested	Banished cards leave play for their owner's banished zone.
+Avatar	cc1e2b108b0a	tested	Avatar immunity covers removal effects, forced changes of region and passenger movement.
+Banished	dda5f2defc96	tested	A banished card goes to the owner’s banished zone. A token leaves without creating a physical card.
 Banished	6be96bb01c5b	tested	A banished original stays exiled even after copying or reusing a zone slot.
 Basic Ability	734ee6ea6a7e,fb96f48c49ed	tested	Basic movement and attacks respect control, tap costs and disability.
 Basic Ability	08f987922773	tested	Defend allows movement into the attacked location.
-Basic Ability	9a40604bfc23	red	Interceptors must qualify and fight together.
+Basic Ability	9a40604bfc23	tested	Interceptors must qualify and fight together.
 Basic Ability	d3929193a7dc,2c258c6a07e3	tested	Basic pickup and drop depend on the unit and cargo.
 Basic Movement	0ab528f98ce2	tested	Move and Attack and Defend share basic movement options.
 Bearer	b20b4de02fd3	tested	An equipped unit benefits from the artifact it holds.
@@ -80,7 +80,7 @@ Bearer	b55f027629d7	tested	A carried automaton is a passenger with no equipment 
 Below	2b7562c10250	tested	Subsurface locations exist below land or water and never below void.
 Body of Water	82a9047aab4e	tested	Connected water uses edge neighbors without requiring one controller.
 Body of Water	9d479aa65a4c	tested	Shark and Maelström operate on the current water component.
-Body of Water	2785b41d9a0d	red	The chosen site determines the water component after terrain changes.
+Body of Water	2785b41d9a0d	tested	The chosen site determines the water component after terrain changes.
 Border	11cbb93c501a	tested	Walls affect shared edges and can be bypassed by a portal.
 Bottom	756f584bfc09	context	Introduces deck and board meanings of bottom.
 Bottom	59b2dc0240bd	tested	Cards ordered at the bottom are separate from draws at the top.
@@ -116,10 +116,10 @@ Carrying Artifacts	0c4df3f7331f	tested	Equipment moves with one portion of the b
 Carrying Artifacts	6233ed779fee	tested	A relic and its bearer must have at least one common location.
 Carrying Artifacts	8ef14d92e050	tested	A non-unit cannot remain a bearer when animation expires.
 Carrying Artifacts	dbbbb8f73ede	tested	A forced move carries cargo. Departure leaves it behind, including protected items.
-Carrying Units	9bbbc63d2208	red	Printed or granted transport can pick up an eligible passenger.
+Carrying Units	9bbbc63d2208	tested	Printed or granted transport can pick up an eligible passenger.
 Carrying Units	5001f32d5ec0	tested	Disability or lost transport immediately releases a rider.
 Carrying Units	b3b992afa5b9	tested	A passenger detaches when the shared location is lost.
-Carrying Units	ac5469699776	red	An eligible rider moves with its carrier and a barred rider stays behind.
+Carrying Units	ac5469699776	tested	An eligible rider moves with its carrier and a barred rider stays behind.
 Carrying Units	ddaa4ac41428,8e322bc4fa0b	tested	A rider gains Voidwalk and can use it on its own first step before detaching.
 Casting Spells	16e3c2b1c0dc	tested	The same cast window opens for all four spell types.
 Casting Spells	bd4aab5127e3	tested	Casting requires an idle main phase unless an interrupt permits the cast.
@@ -128,12 +128,12 @@ Casting Spells	1e2e36577d75,66e49943befc	tested	The chosen friendly Spellcaster 
 Casting Spells	ce196bcd09f4	tested	Choose a casting location for a two-region site or oversized Spellcaster.
 Casting Spells	30813ef5d508	tested	Cost and threshold are checked before spending mana.
 Casting Spells	70d9420ba805	context	Refers to the spell-specific declarations.
-Casting Spells	c9a40b57cbeb	red	Each hand occurrence must be payable and leave the hand before cast reactions.
+Casting Spells	c9a40b57cbeb	tested	Each hand occurrence must be payable and leave the hand before cast reactions.
 Casting Spells / Casting Minions	0ccf66ee2b32,3e87c43b44cd,32e40878042b	tested	Validate site control, region and entry restrictions before a summon.
 Casting Spells / Casting Artifacts	86e54633e58b,80013b2c745a	tested	Declare a legal site or the portion of an allied bearer receiving the artifact.
 Casting Spells / Casting Auras	44e20619a5ae	tested	Select a complete aura footprint or declare a specific border.
 Casting Spells / Casting Magics	415101ab9499	tested	Arc Lightning requires a valid target at declaration.
-Casting Spells / Casting Magics	9bc845f08eb9	red	Non-target ally choices wait for resolution, including Grapple Shot.
+Casting Spells / Casting Magics	9bc845f08eb9	tested	Non-target ally choices wait for resolution, including Grapple Shot.
 Casting Spells / Casting Magics	44c5c6b5f4d0	tested	Joust selects the ally after casting and delegates targeting to the ally.
 Cemetery	d3162c3b5a10	tested	Discards, destroyed cards and spent spells go to their owner's cemetery.
 Cemetery	e30b69236d37,37dfe074b6a0	tested	Cemeteries are public and both players' artifacts can be found.
@@ -142,24 +142,24 @@ Characteristics / Minion Characteristics	4def5965f572	tested	An ordinary minion 
 Characteristics / Minion Characteristics	5371e1031b37,88f9118dc580,bd48cab94557,c36fcf5b6d18,d1b0423fac10	tested	Check name, rarity, both power values, cost and threshold across all printed minions.
 Characteristics / Minion Characteristics	4dc7e57193e0	tested	Tribe selectors preserve multiple printed subtypes and distinguish removable abilities.
 Characteristics / Avatar Characteristics	cf94ae826d3e	tested	Both Avatars can pick up and carry a relic.
-Characteristics / Avatar Characteristics	d15104a08000	red	All movement, exit and effect paths must preserve Avatar identity and immunity.
+Characteristics / Avatar Characteristics	d15104a08000	tested	All movement, exit and effect paths must preserve Avatar identity and immunity.
 Characteristics / Avatar Characteristics	2f78774d9ac6	context	Introduces the Avatar characteristics.
 Characteristics / Avatar Characteristics	796ada7c7329,2ffa95ab9e08,6fc475bc82a9	tested	Verify printed names, life and power across Avatars.
 Characteristics / Avatar Characteristics	d072d4a37156	tested	Avatars can cast magic and permanent spells.
 Characteristics / Artifact Characteristics	b9a139a7003c	tested	A relic occupies one location even on an oversized bearer.
 Characteristics / Artifact Characteristics	f3e23fea58b2,add629a90419,12438f757e5e,e3a566ac16c3	tested	Verify artifact names, rarity, cost and threshold.
-Characteristics / Artifact Characteristics	a5a8abbc47d4	red	Printed subtypes govern carrying and targeting, including the Lance token.
+Characteristics / Artifact Characteristics	a5a8abbc47d4	tested	Printed subtypes govern carrying and targeting, including the Lance token.
 Characteristics / Aura Characteristics	727105894338	tested	A standard aura occupies four surface or void locations.
 Characteristics / Aura Characteristics	70a543edb2ee,c7198ee21f2c,92e044374c0a,cae7ae38c72f	tested	Verify aura names, rarity, cost and threshold.
 Characteristics / Aura Characteristics	72b8fd8b8c62	tested	All aura subtype lists in the current catalogue are empty.
-Characteristics / Magic Characteristics	1cdbd28a190c	red	Magic stays on the storyline through the last choice and then goes to the cemetery.
+Characteristics / Magic Characteristics	1cdbd28a190c	tested	Magic stays on the storyline through the last choice and then goes to the cemetery.
 Characteristics / Magic Characteristics	32e4654fd92a,f7e0c16874c4,f4eabb7dbf00,b26ccc9f3dd5	tested	Verify magic names, rarity, cost and threshold.
 Characteristics / Site Characteristics	d4b13842be81	tested	A site has a surface and one appropriate subsurface location.
 Characteristics / Site Characteristics	bfd0681e03ff,38cd83c6f6c6	tested	Verify site names and rarity.
 Characteristics / Site Characteristics	002737e6b166	tested	The Immortal Throne sees default site cost zero.
 Characteristics / Site Characteristics	4fc36ec965e7,cabd310b7dc5	tested	Basic and dual sites give their controller mana and affinity. Conditional sites can withhold them.
 Charge	38a036428273	tested	Charge allows a newly summoned unit to pay a tap cost or move.
-Closest	219996453051,0cd15f7513b2	red	Persecutor may choose any shortest legal route, accounting for walls and portals.
+Closest	219996453051,0cd15f7513b2	tested	Persecutor may choose any shortest legal route, accounting for walls and portals.
 Closest	134b381dd4af	tested	No reachable Evil means no movement option.
 Codex	d182a9bbdd05	context	Introduction to the rules reference.
 Codex / Further Note	db24d7507437,0be556aee5bb	external	Publisher text outside the game.
@@ -189,35 +189,35 @@ Damage	f247f6bef9bc	tested	Avatar damage reduces life and a later turn can deliv
 Damage	d02f9e8a7518	tested	Site damage reduces its controller's life by the amount dealt.
 Damage	1e5adb6824ad	context	Introduces the damage procedure.
 Damage	9810d0cd1a9e	tested	Allocate incoming power before applying modifiers.
-Damage	280d34e5f133	tested	Active modifiers precede opposing increases, multipliers or redirects.
+Damage	280d34e5f133	tested	Active modifiers precede opposing increases, multipliers and redirections. A site hit can be redirected again to an eligible bodyguard.
 Damage	1e65d3ad58ab	tested	Both players apply prevention in turn order before damage settlement.
-Damage	f0e166ccc5e8	tested	Immediate application of the declared modifier or prevention affects later choices.
+Damage	f0e166ccc5e8	tested	The chosen redirect applies before later effects and changes only the damage recipient.
 Damage / Modifying Damage	5dc513ed5a4f	context	Introduces categories of replacement effects.
-Damage / Modifying Damage	1c006105f7c9	tested	Stacked Lances contribute one damage each.
-Damage / Modifying Damage	e27cce16a3db	tested	Critical Strike doubles each assigned portion.
-Damage / Modifying Damage	735f25c66f13	tested	Golden Harp sets the strike amount at its chosen position in the order.
+Damage / Modifying Damage	1c006105f7c9	tested	Lance contributes once per strike, once to a shared split and once on each simultaneous Spin Attack hit. The owner chooses its order against Mask of Mayhem.
+Damage / Modifying Damage	e27cce16a3db	tested	Critical Strike doubles each assigned portion, including Free City's, and expires after that event. Multiple copies order independently with Lance or Golden Harp.
+Damage / Modifying Damage	735f25c66f13	tested	The same player controlling Golden Harp and Critical Strike may order them for two or four damage, including when Free City strikes.
 Damage / Modifying Damage	c9b4b449a02b	tested	Gawain receives redirected damage.
-Damage / Modifying Damage	9da6029d7a91	tested	The redirected recipient applies prevention or immunity.
-Damage / Modifying Damage	15922dd09dca	red	A printed grid hit skips the redirect order when two Bruins can take the damage.
-Damage / Modifying Damage	7f18f6905804	red	A Dyrodor grid hit bypasses the active player's choice of increase and double order. Zap! offers both orders.
-Damage / Modifying Damage	7e1e91f75470	tested	The chosen modifier applies immediately without inserting another spell window.
-Damage / Modifying Damage	2844c1a0ae80	red	The non-active player can order modifiers for Zap! but loses the choice for a printed grid hit.
-Damage / Modifying Damage	29287dbb3656	tested	Each Gawain and each damage multiplier applies once per instance.
+Damage / Modifying Damage	9da6029d7a91	tested	The final recipient applies prevention or immunity. A redirected strike keeps strike-specific prevention.
+Damage / Modifying Damage	15922dd09dca	tested	Bruin or Gawain can redirect before Ward is spent. A second redirect from City of Souls preserves strike damage and bypasses non-strike doublings.
+Damage / Modifying Damage	7f18f6905804	tested	Active players order damage increases, doublings and caps for spells, printed abilities, fight, ranged and simultaneous strikes.
+Damage / Modifying Damage	7e1e91f75470	tested	Replacement choices apply immediately with no intervening spell window. Each Spin Attack hit presents its own order.
+Damage / Modifying Damage	2844c1a0ae80	tested	Non-active players apply their modifiers after the active player. Changing ownership of Mask or Harp constrains the legal results.
+Damage / Modifying Damage	29287dbb3656	tested	Gawain, Lance and each doubling apply at most once per hit, including two copies of Critical Strike and independent simultaneous strikes.
 Damage / Modifying Damage	77827baf50ac	tested	Damage prevention applies after redirection and amount modification.
-Damage / Preventing Damage	c5334f3f0809	tested	Modified damage uses the final recipient's prevention.
+Damage / Preventing Damage	c5334f3f0809	tested	The final recipient applies prevention after damage modification. Redirected site strikes preserve their damage type.
 Damage / Preventing Damage	717436d4527d	tested	Shield Maidens can reduce a hit to zero before Lethal.
-Damage / Preventing Damage	298ac6d10b08	tested	A strike can consume Ward or return a chosen Helmet.
+Damage / Preventing Damage	298ac6d10b08	tested	Ward and Goswhit Helmet can each prevent a redirected strike, including a site strike ordered by Ground Slam.
 Damage / Preventing Damage	2352483c0472	tested	Lava Salamander may preserve Ward through fire immunity.
-Damage / Preventing Damage	659f1e80c38a	tested	Resolve redirection and then each player's prevention choices.
-Damage / Preventing Damage	3c9573adc753	red	An active player's Tufted Turtles lose the choice between printed prevention and Ward on a grid hit.
+Damage / Preventing Damage	659f1e80c38a	tested	Redirect first, choose prevention in player order and finish the spell. A city redirect can go to another guard whose Ward still prevents it.
+Damage / Preventing Damage	3c9573adc753	tested	The active player can choose between printed prevention and Ward on a grid hit.
 Damage / Preventing Damage	9ea257d0a33c	tested	Chosen shields are consumed before the next choice while damage is held back.
-Damage / Preventing Damage	b14436e3d720	red	The opponent's Tufted Turtles lose the choice between printed prevention and Ward on a grid hit.
-Damage Grid	f396b1bf20ae	tested	Compare each square with the printed damage grid.
-Damage Grid	b7cd1b4a5166	tested	Cone damage widens from its caster and Craterize falls off from its center.
-Damage Grid	0d7187ef7eb2	tested	Flame Wave can reflect across the board without rotating.
-Damage Grid	0f86caa1e858	tested	Surface-only grid damage contrasts with Craterize's explicit subsurface damage.
-Damage Grid	14e938f477cd	tested	Grid cells outside the board are ignored.
-Damage Grid	a61636fba638	tested	A warded explicit target can stop the grid, while an incidental victim can use damage prevention.
+Damage / Preventing Damage	b14436e3d720	tested	The nonactive player can independently choose printed prevention or Ward on a grid hit.
+Damage Grid	f396b1bf20ae	tested	All 20 origins and four directions match the cone's 5/3/1 damage rows, alongside Craterize's printed grid.
+Damage Grid	b7cd1b4a5166	tested	The cone widens from the caster while Craterize falls off from its center.
+Damage Grid	0d7187ef7eb2	tested	The cone rotates with the chosen cardinal direction. Flame Wave can reflect without rotating.
+Damage Grid	0f86caa1e858	tested	Cone damage spares a subsurface unit while Craterize explicitly reaches below.
+Damage Grid	14e938f477cd	tested	Every cone orientation clips rows at the board edges.
+Damage Grid	a61636fba638	tested	Incidental occupants can prevent damage but need no target declaration. Stealth and site Wards remain intact.
 Dead Minion	5c48716dcb21	tested	A cemetery minion can be selected as dead, while a site cannot.
 Death Blow	32376b59bfe7	tested	Positive damage or strikes after the arrival turn can end the game.
 Death Blow	b6be753f472c	tested	Site damage causes life loss without delivering a death blow.
@@ -227,38 +227,38 @@ Death's Door	2576c76de6b2,688b747cad2c	tested	The arrival turn protects against 
 Deathrite	fa435f0968d2,3c2cb93d9070,ce3f212afa61	tested	Death triggers a printed or borrowed Deathrite on the dying minion.
 Deathrite	867f519e1432	tested	Chained Deathrites resolve before all marked minions enter their owners' cemeteries.
 Deathrite	e7d028d4933f	context	Cross-reference to death and attack timing.
-Defend	53645253ef30,df76b23ef453	tested	Untapped defenders on the opposing turn can reach the attack and join the fight.
-Defend	1f4eb3bf9391	tested	Defenders join in sequence and can fight as a group.
-Defend	552c8fe58e97	tested	Defending uses ordinary movement range, Airborne and extra steps.
-Defend	dc18117584fe	tested	Only arrived defenders take part in the fight.
-Defend	1383be06c2ba	tested	The defending player may retain the unit target while defended sites take no damage.
+Defend	53645253ef30,df76b23ef453	tested	Untapped defenders can guard units or sites in range on the opposing turn. Varmint Warrens do not hide an attacking Beast, while Stealth requires Truesight.
+Defend	1f4eb3bf9391	tested	The defending player chooses arrivals one at a time. Dark Alley goes to the first guard in either storage order. Pending Deathrites interrupt the window.
+Defend	552c8fe58e97	tested	Guard movement includes Airborne and extra steps, as well as unburrowing, surfacing and Voidwalking.
+Defend	dc18117584fe	tested	Only arrived defenders count, including a Pit interruption that leaves too few guards against Lord of Fear.
+Defend	1383be06c2ba	tested	The original unit may withdraw before a second guard is chosen or count alongside the first. A site is removed unless defense fails.
 Defend	0258d1a41306	tested	A plain fight grants no attack or defense role. Choosing an attack enables defense.
-Defend	2d9c4afe9138	tested	A stealthed ally can defend and be struck despite being unavailable as a direct target.
-Defend / Movement Paths for Defending	d1d7606f2e2e	red	Defender movement silently takes one route when two legal paths differ by a Pit trigger.
+Defend	2d9c4afe9138	tested	Only a unit that actually defended remains automatically legal. When an arrival hides the original target and the guard, a unit or Free City must still strike the guard.
+Defend / Movement Paths for Defending	d1d7606f2e2e	tested	Defenders may declare alternative routes to the attack, including detours, even through a lethal entry trigger. A hosted choice rejects a wrong endpoint or an excessive cost.
 Defend / When Exactly is a Unit Allowed to Defend?	15a303cc4da8	tested	Check all starting squares, movement types and tap states for both seats.
-Defender	968bdaccc23a	tested	Both a retained original target and the unit joining by Defend are defenders.
-Defender	4e81193f9aa1	tested	An undefended site takes life damage while a defended site leaves the fight.
+Defender	968bdaccc23a	tested	An attacked unit can count toward the two defenders required by Lord of Fear when it stays.
+Defender	4e81193f9aa1	tested	A defended site leaves the fight. Lord of Fear reinstates an undefended site even after a second guard attempted to arrive.
 Die	a1fd70151901	tested	Direct destruction counts as a kill and dispelled auras move to their owner's cemetery.
-Die	08a1dd94eda0	red	Nested deaths, immutable marks, sacrifice and replacement have checks. Fey Changeling on The Geistwood cannot return its marked self to hand.
-Disabled	95370634c1c1	red	A minion disabled by Root Spider can still destroy its site through Raze or submerge a target through Trial by Water.
-Disabled	170bd6771b34	tested	Blightstone suppresses site income, affinity, a passive ability and entry triggers.
-Disabled	7c80d668504f	red	Equipment bonuses disappear when disabled. Disabled animated Entangle Terrain still strips Airborne from a nearby Pegasus.
+Die	08a1dd94eda0	tested	Nested deaths, immutable marks, sacrifice and replacements are checked. A marked Fey Changeling returning to hand still counts as a kill.
+Disabled	95370634c1c1	tested	Disabled units lose marks, attacks, steps, shots and payments, including granted actions. Silence cannot restore them. Forced movement and effect taps still work.
+Disabled	170bd6771b34	tested	Blightstone suppresses income, printed and granted affinity, passive effects and entry triggers.
+Disabled	7c80d668504f	tested	Disabled equipment, independent Chains of Prometheus triggers and an animated Entangle Terrain all lose their effects.
 Discard	22d7b4ff4720	tested	Normal discard takes the chosen hand card. Cemetery Rats discards up to two top spells, leaving hand and deeper cards untouched.
 Discard	059b629ad74e	tested	Dreadwing permits any hand card, Sisters of Avalon restricts the choice to spells and random discard effects bypass choosing.
 Discard	43e02a175909	tested	Dreadwing only sees the player's own hand and strikes when that hand is empty despite Morgana's private spells.
 Dispel	1844b1643056	tested	Scorched Earth dispels an overlapping aura and moves it to its owner's cemetery.
 Draw	5db9c1644931	tested	Research draws trigger Chains while Common Sense puts a revealed card into hand without triggering Chains.
-Draw	f25fbea549df	tested	An unrestricted card draw offers both decks while site and spell draws use the prescribed pile.
-Draw	0ad7e5f9710d	tested	Pact leaves both decks untouched until the player declares a split and then enforces that split.
-Draw	c73036c43bc7	tested	Chains resolves before the next draw for both repeated spells and mixed decks.
+Draw	f25fbea549df	tested	An unrestricted card draw offers both decks. Forced spell and site draws use only the prescribed pile.
+Draw	0ad7e5f9710d	tested	All eight three-card draw orders require and enforce the initial split for either seat. Invalid replies leave the state unchanged.
+Draw	c73036c43bc7	tested	After each draw, Chains resolves before the next card, including ties and mixed decks.
 Draw	3b8a9d97cce0	tested	Morgana's private draws trigger Chains for her player and Garden of Eden applies to an Omphalos draw.
 Drop	794d51d8b2bb,55ae03b05b50	tested	Main-phase Drop is an activated choice that accepts multiple artifacts once per turn until interaction.
-Drop	8eef57c9496c	tested	Drop is unavailable outside Main or mid-move and becomes available again after movement with no strike.
+Drop	8eef57c9496c	tested	Drop is unavailable outside Main, mid-move or during a compulsory attack. Moving without striking preserves Drop.
 Drop	ea1662b35282	tested	An eligible carrier can drop mixed passengers and artifacts in one atomic action.
 Drop	51355e80a305	context	Cross-references to Pick Up and Interact.
 Earth Site	273154f80872,8a699764d109,bae801e63913,7df9e3823ba1	tested	Earth affinity can coexist with Water and land can lack Earth.
-East and West	4d0132841306	tested	Map coordinates cover all sixteen East and West squares and exclude the center column.
-East and West	bd77a397a99a	tested	Far edge cast restrictions include only outer columns subject to ownership.
+East and West	4d0132841306	tested	Each row has two squares east and two west of center. The outward steps match the sixteen allowed Treasure Map marks.
+East and West	bd77a397a99a	tested	Only the two outer columns are at the far edges. Both seats can summon Forsaken to each outer square they control.
 Element	12f07381be9f	tested	Four affinities gate casts and can come from sites or minions.
 Element	c98fcaef0f4b	tested	Spell elements include printed colors without threshold and all required colors.
 Element	68bc5692fec9	tested	The site contributes each supported affinity, including both colors of Ruins.
@@ -276,8 +276,8 @@ End Phase	c12e82d73130	tested	Temporary control expires at the end of the caster
 End Phase	df3484889b23	tested	After-turn Trinket returns follow expiration deaths before the next turn begins.
 Enemy	5acd662e120b	tested	Duel identifies opposing minions and Finwife counts the opposing Avatar as an enemy.
 Enemy	358e40bc2f5f	tested	Fade draws at an enemy site and Pirates offer only opposing sites or none.
-Enter	77c39bb92a46,53508013af8b,bdbf84bfd4ad,c471e78a0355	tested	Summons and changes of location trigger entry, including a second Void location, while level changes preserve the same site.
-Enter	6aaea70d1f6e	tested	A voluntary step, Coy Nixie, Blink and Siege Giant each trigger the destination site's effects.
+Enter	77c39bb92a46,53508013af8b,bdbf84bfd4ad,c471e78a0355	tested	Summons from decks or cemeteries and movement to a new location trigger entry. A second Void location counts. Level changes preserve the same site.
+Enter	6aaea70d1f6e	tested	A voluntary step, lure, Blink, thrown Avatar and cross-region pull all trigger destination entry.
 Enter	bbecddcd790e	context	Introduction to further entry cases.
 Enter	675561cdd5eb,04c544984f8a	tested	Playing Dark Alley under a minion on Rubble or in the Void preserves its first entry for another mover.
 Enter	ac7902bd7e3f	tested	An aura animated over Dark Alley leaves first entry available for a later summon.
@@ -289,55 +289,55 @@ Fight	4881f108f470	tested	Lance and Pikemen deliver lethal first strikes before 
 Fight	1003470e3368	tested	First strike Deathrites and burial precede retaliation. Killing a defender untaps the Skull bearer without a successful site attack.
 Fight	2f11ae9ac81b	tested	Survivors deliver normal strikes after first strike settlement and damage prevention precedes final settlement.
 Fight	ba3ff97f63e5	tested	Normal strike Deathrites and kill effects resolve. A defended site escapes successful attack effects even when the defender dies.
-Fight	e95ac8c8f490	tested	The attacker splits one base strike, including a zero allocation, before per-recipient modifiers apply.
+Fight	e95ac8c8f490	tested	A split strike shares one Lance bonus and Critical Strike doubles each assigned portion. An unassigned defender still receives Smoldering Hollow's increase.
 Fire Site	47f70c86f822,4591e2ab992d	tested	Single and mixed Fire sites contribute Fire affinity.
 Fireball	1bbaaefa50a6	tested	The Avatar of Fire uses the actual Fireball card for qualifying sites.
-Flooded	73c41d884145,67fc0b54b9e5	tested	Floods ensure at least one Water affinity without stacking or losing Earth.
-Flooded	264469eccd43	tested	Geyser expires and suppression distinguishes printed Flooded from an external grant.
+Flooded	73c41d884145,67fc0b54b9e5	tested	Floods ensure a minimum of one Water affinity, preserving Earth and allowing a submerged source to sustain flooded Rubble.
+Flooded	264469eccd43	tested	Geyser expires. Disable removes all Flooded effects. Per Silenced 4, silence suppresses only printed Flooded and preserves external grants.
 Fly	4f146462e063,b67c637a0491	tested	Avatar of Air crosses Perilous Bridge, Great Wall and Brambles under disability, Silence and Sky Baron. Bottomless Pit still kills the non-Airborne passenger.
 Fly	256766d539ce	tested	Harpyon Urge requires a unit's own steps, unlike Avatar of Air. Guardian Angel can make its diagonal flight.
 Fly	56c6d03c1f35	tested	Cloud City flies ground occupants over Brambles without granting lasting Airborne.
 Fly Over	0a5cc7f2bb2f	tested	Projectiles skip protected Crawlers and hit a later eligible unit.
 Foot Soldier Token	04e0cbeea3c9	tested	Foot Soldier has the Ordinary Earth Mortal token characteristics and one power.
 For Free	e875d36d0d63	tested	Craterize from Dhol Chants resolves with neither a discarded site nor additional mana.
-For Free	8faf19d81aa6	red	Dhol Chants offers Twist of Fate, Ten-tonne Slug and Flood even below their printed water thresholds.
+For Free	8faf19d81aa6	tested	Free casts check printed thresholds. A Dragonlord's Lair exception waives only that destination's restriction.
 For Free	990473483d88	tested	Free Arcane Barrage declares only zero and fires no shots. Twist of Fate still resolves the specified exchange at zero mana.
 Forced Movement	fd863d9ba613,ceab92d072c9	tested	Slide records forced movement without own steps and forced flight works even when the unit cannot step.
 Forced Movement	92c5b5b3f2d4	tested	Windblast pushes each piece once, including untapped carriers and their cargo.
 Forced Movement	b25abc7bf78a	tested	A carried Megamoeba and a Troll follow the War Horse without spending their own steps.
-Forced Movement	ba18f3567db9	tested	Grapple Shot walks the drag through a wall, Unland Eel drags underwater and Windblast pushes a whole group.
+Forced Movement	ba18f3567db9	tested	Forced pulls and pushes include Grapple Shot, Unland Eel, Windblast and Fire Harpoons, with entry effects and protection.
 Forced Movement	bcdb58b4bf48	tested	Teleport moves an underground ally to the surface. Blink moves disabled and Immobile allies.
 Forced Movement	230043960315	tested	Led Astray and Lure cannot move an Immobile unit. Coy Nixie's controller chooses the enemy step.
-Forced Movement	84bd5c70a0e1	tested	Scatter rejects a cross-region portion, Nightmare explicitly pushes into Void and Teleport crosses levels.
+Forced Movement	84bd5c70a0e1	tested	Scatter cannot change a portion's region. Nightmare and Fire Harpoons specifically cross boundaries. Teleport can change levels.
 Forward	2d3ab129ef5a	tested	The Phalanx's forward step goes away from its controlling player's start edge.
 Forward	a951dbd19ae1	tested	Betrayal reverses the direction with control in either seat.
 Frog Token	099818dd5715	tested	Frog has zero power, Submerge and the Ordinary Water Beast token characteristics.
 Fully Heal	02dbc4d2b4f2	tested	Full healing clears lethal minion wounds and restores Avatar life through River of Blood while Sphere still forbids healing.
-Genesis	84a1bf2f29b9,7a50bf31ca88,ef1d5b36714f	red	Entry must resolve all printed and granted Genesis abilities, including queued summons at Saintweald.
-Hand	f55dc6e20046	red	A site can be played from hand slots 0 and 255 but disappears from the playable choices in slot 256.
-Hand	af4500ff6107	red	The holder sees the faces but the opponent observes identical hands after a spell is replaced by a site.
+Genesis	84a1bf2f29b9,7a50bf31ca88,ef1d5b36714f	tested	Printed minion and site Genesis fire on entry. Saintweald's granted Genesis completes before the next action or strike.
+Hand	f55dc6e20046	tested	Reordering cards does not change which spells can be cast. Sites, permanent and targeted spells at offsets 255 through 257 remain playable.
+Hand	af4500ff6107	tested	The holder sees card faces. Opponents see only counts of each card back for unrevealed cards in either seat.
 Hand	8d87c4971d64	external	Physical sleeve selection belongs to players.
 Hand	e1dc6042be4e	tested	The player's hand is distinct from a private hand, deck and cemetery.
 Healing	2f46c2011a0b	tested	Font of Life restores Avatar life and removes minion damage without negative damage.
 Healing	cad6e9489cae,2d35a12afd47	tested	Divine Healing adds seven, caps at maximum life and does nothing at Death's Door.
 Healing	ed0a5a815946	tested	Across all life totals, Twist of Fate bypasses River of Blood but cannot raise a player from Death's Door.
 Here	ce4576a43c2f	tested	Fey Changeling can return a local minion and Red Rock's restriction excludes the other level.
-Here	c5382e48ac3a	red	A Midsummer Night's Dream distinguishes depths. Evil Presence grants Charge on covered surfaces but misses a Spirit summoned in covered Void.
+Here	c5382e48ac3a	tested	Auras cover matching locations across their footprint. Evil Presence reaches covered Void and surface locations, with independent overlapping triggers.
 Here	fb41c758faba	tested	Dome protects both levels. Entering from another site underwater counts while changing levels at the same site does not.
 Here	db372aa8672b	tested	Sir Balin applies effects there at the struck Avatar's site and Undertaker Engine restricts selections to its occupied site.
 Immobile	955c43f975d7,286a4cf68b51	tested	Immobile blocks normal and instructed steps while local attacks, defense and Leap Attack strikes still work.
 Immobile	31eb4b19dbfe	tested	Blink can teleport an Immobile ally and Slide moves a disabled enemy without its own steps.
 Immobile	4377b635cd76	context	Empty block following the Immobile examples.
 Interact	647e3ed940a4	context	Introduction to the list of interactions.
-Interact	162c03aecd86	red	Dame Britomart can still Drop after a rescue replaces her site strike.
+Interact	162c03aecd86	tested	Dame Britomart's replaced site strike locks Drop. A prevented ally strike still breaks Stealth.
 Interact	23018e01225b	tested	A permanent cast breaks Stealth on the chosen caster only.
 Interact	c789c1e7907a	tested	A special activated shot that misses breaks Stealth and locks Drop.
 Interact	d518ada564de,7f98d543f0e6	tested	Basic movement and a missed triggered shot preserve Stealth while an activated special ability removes it.
-Interact	826f3160cf85,f923783ba44f	tested	A triggered projectile breaks Stealth on contact even into Ward and leaves it intact on a miss.
+Interact	826f3160cf85,f923783ba44f	tested	Triggered area hits and projectiles break Stealth even into Ward. A miss preserves it.
 Intercept	de348f958e2b,588a980c26e0,c030a5a85055	tested	Only eligible untapped enemies at the ending location can intercept a basic move.
 Intercept	3d201e061ea0,4799a12cd16e,77b07729d84a	tested	Choosing attack allows defense, declining allows intercept and teleportation allows neither.
-Intercept	36adc16e363d	tested	Stealth blocks ordinary interceptors and Airborne requires Airborne or Ranged.
-Intercept	bf9d7436c64c	red	The first interceptor fights immediately and can kill the mover before the second can join.
+Intercept	36adc16e363d	tested	Stealth blocks ordinary interceptors and Airborne requires Airborne or Ranged. Varmint Warrens do not block interception of a visible Beast.
+Intercept	bf9d7436c64c	tested	Two ready allies can tap in either order before simultaneous strikes and damage allocation. Their first selection does not resolve a separate fight.
 Intercept	44c35bc0c66e	tested	A shared earlier location does not open interception.
 Intercept / Intercept as a Deterrent	f47b3c94a1d5,aa46d6d8ab79	tested	The diagram's Wizard can die to the Troll before casting after its move.
 Intercept / Intercept as a Deterrent	36f0a27d236e	context	Strategic advice on deterrence.
@@ -346,7 +346,7 @@ Intercept / The Final Location is Key	bc20464672a0,50dab67f42f9,fa4b7200cfac,5b9
 Intercept / The Final Location is Key	ceeeee2785e3	context	Introduces the two conditions for intercept.
 Intercept / The Final Location is Key	9fcd9d76cf9e,8940703cbc02,325d397e08fc	tested	The intercept window opens at the final location when the mover declines to attack.
 "Intercept / Only ""Move and Attack"" can Trigger Intercept"	0422738e7a65,a8a1556f97a8	tested	Blink to the same location bypasses interception.
-Intercept / Intercept Without Moving	37150e212a7d,8e7f3abb79b4	red	The Unicorn cannot choose to tap without moving or attacking, so the Warriors cannot intercept.
+Intercept / Intercept Without Moving	37150e212a7d,8e7f3abb79b4	tested	The Unicorn may tap, move zero steps and decline its attack, permitting Amazon Warriors to intercept.
 Its Location	b3d8dab41dad	tested	Cold Iron Rod, Red Rock and Fey Changeling affect units at the card's current location.
 Its Location	c2fcfd3a9cfe	context	Cross-reference to Here.
 Its Site	a217c5fde942	tested	Bluecap Knockers protects the occupied site and Undertaker Engine isolates its site across levels.
@@ -355,20 +355,20 @@ Keyword Ability	628b1149b5f3	tested	Burrowing grants movement between regions an
 Keyword Ability	9e952413992b	tested	Printed Airborne persists after expiry and each of three Lances contributes a bonus.
 Kill	ba22147f906d	tested	A direct destroy sends a minion to its owner's cemetery and counts as a kill.
 Kill	598b120a9064	context	Cross-reference to Kill Credit.
-Kill Credit	6a99dc0a39aa	tested	A killer earns Crown power on death while a surviving target and a replacement award no credit.
+Kill Credit	6a99dc0a39aa	tested	Death earns Crown power while survival and replacement do not. Only a fatal hit on the final recipient counts as an attack kill.
 Kill Credit	6a18d1f498ce,dfa1b72fd6f0	tested	Lethal Genesis damage credits Vile Imp and a lethal retaliatory strike credits the defender.
 Kill Credit	b96e0e51c29b,79eeba0b7b85	tested	Bury credits the casting Avatar only when its target dies underground.
 Kill Credit	6d6d85f00b0c,4f7266f041ec	tested	Breaking Stealth to destroy a friendly or enemy minion credits Asmodeus.
 Kill Credit	0fbd75d38fc7,d257e2d0ca4f	tested	Grapple Shot credits the striker alone and simultaneous defending killers share rewards.
-Kill Credit	10724baa90fe	red	Payload Trebuchet's bearer earns Crown power while the second ally tapped for the launch gets no credit.
+Kill Credit	10724baa90fe	tested	Trebuchet, Catapult and Siege Ballista crew share kill credit. Bystanders and prevented deaths earn none. Bull Whip uses the bearer's Lethal.
 Kill Credit	7eec1d550338	tested	Leaving Mayor of Milborne's passive bonus kills a wounded Mortal without awarding credit.
 Lance	7ffd73b82850,c1fdadb171b8	tested	Printed Lance creates one attached token per instance for either controller.
-Lance	4b5e10006b42	red	Bonfire destroys Excalibur yet leaves an adjacent Lance token, missing its Weapon subtype.
-Lance	36b7a8d03229	tested	A unit strike gains damage and resolves before retaliation, then spends its Lance.
+Lance	4b5e10006b42	tested	Bonfire destroys the Lance as a Weapon. The ordinary artifact token then leaves the game.
+Lance	36b7a8d03229	tested	A unit strike gains damage, strikes first and spends its Lance. The controller can order Lance against Mask in a fight or on a ranged hit.
 Lance	6ea81063c7ab,24ebd5933690	context	Empty block and introduction to Lance notes.
 Lance	35a52f36e2bb	tested	Single and triple Lance wielders kill each other in the same first strike window in either role.
-Lance	b1ad3c264e49	tested	Two or three Lances stack damage and all break on a single strike.
-Lance	127c29bd6e15	tested	A ranged strike spends the Lance even when Ward prevents damage.
+Lance	b1ad3c264e49	tested	Two or three Lances stack damage once each and all break on a single strike, even when split.
+Lance	127c29bd6e15	tested	A ranged strike spends Lance even into Ward. Simultaneous Spin Attack strikes each benefit and then the Lance breaks.
 Lance	ff88a15dad8b	tested	An undefended site takes base damage and the bearer keeps both Lances.
 Lance	774e3a5796f6,df000a07a7c1	tested	Drop and pick up one or three Lances, then verify spent tokens leave play without entering either player's decks, hand, cemetery or banished pile.
 Lance	921f91329370	tested	Root Spider and Sisters of Silence suppress Lance on entry without retroactive grants.
@@ -397,10 +397,10 @@ Mana	544617cb2886	tested	Four mana pays three for Swap and the newly controlled 
 Mana	d264c111233c	tested	A Core follows its current bearer and loses its income when dropped.
 Mana	0a450a9cc743	tested	Independent gains remain spendable after the Coin leaves the realm.
 Mana Cost	6f6237a7c7dc	tested	An unmodified Ancient Dragon cast costs the printed seven mana.
-Mandatory Actions	8b4f82ee3a34	tested	A site must be played under an untapped Avatar stranded in a void.
-Mandatory Actions	9ec81c5cf760,6ce607c4c8e4	tested	Several available mandatory attacks precede unrelated actions, one resolution at a time.
-Mandatory Actions	ebe29c2b5406,011a58d450fd	tested	An unavailable obligation does not bind play until it becomes possible.
-Mandatory Actions	a95b1b058cd8	tested	No site in hand or a tapped Avatar suspends the obligation.
+Mandatory Actions	8b4f82ee3a34	tested	An available site must be played under an untapped Avatar on an empty square. If an attack is also required, either obligation can be resolved first.
+Mandatory Actions	9ec81c5cf760,6ce607c4c8e4	tested	Either site play or attack may come first. Direct movement shortcuts require a compulsory target. Unrelated actions, grouped cargo and declining the attack are rejected.
+Mandatory Actions	ebe29c2b5406,011a58d450fd	tested	An obligation binds when possible, including after an arrival creates a new target. Route cancellation is free. A dead end cannot bypass an obligation.
+Mandatory Actions	a95b1b058cd8	tested	A tapped Avatar or no site in hand suspends site play. When a site becomes playable the obligation resumes.
 Mandatory Actions	313bcd63e597,4b0c18c3b6d5	context	Spacer and heading for the mandatory attack example.
 Mandatory Actions	834aaa7b5ee9,3370fadbb1d1,b3457338c10a	tested	War Horse puts Bosk Troll in range of The Green Knight and immediately forces the passenger's attack.
 Materials Needed to Play Sorcery	9f2fe3e5c551	external	Physical supplies and playmat advice.
@@ -409,21 +409,22 @@ May and Can	fb1343ddca1e	tested	Aramos can choose the alternative cost or mana, 
 Minion	d2be07bcbfb0,060c522c1e63	tested	Plumed Pegasus is a minion with cost and combat stats. Minions defend according to their movement.
 Minion	013b63413990	context	Cross-reference to Casting Minions.
 Move	866a6850f0e1,eb440b259fac,168a0dc264ac	tested	A step, a vertical transition, Slide and Blink can change a location. Move and Attack can continue after the step.
-Move	81c3a12ace8d	tested	Summoning enters without movement and staying put with Blink causes no departure or entry damage.
+Move	81c3a12ace8d	tested	Deck and cemetery summons enter without moving. Staying put with Blink causes no departure or entry damage.
 Move / Moving to a Specific Location Via a Special Ability or Magic	12f2ef692459	tested	Sanctuary, Guardian Angel, Giant Shark and Harpyon Urge direct units to specified destinations.
 Move / Moving to a Specific Location Via a Special Ability or Magic	cad7018021a1	tested	All 128 water layouts check the Shark controller's shortest choices, unique paths and no movement when disconnected.
 Move / Moving to a Specific Location Via a Special Ability or Magic	9b59eaa31218	tested	An impassable square requires a detour, while routes crossing a triggered Pit remain selectable before entry.
-Move / Moving to a Specific Location Via a Special Ability or Magic	142c273c1017	red	Move and Attack can take a long detour. Phantom Steed cannot select a three-step defense instead of the direct route.
-Move and Attack	6d19a7d59e6e,54b26967a8f7	tested	A ready unit taps to move and may then attack a site or unit, or decline.
+Move / Moving to a Specific Location Via a Special Ability or Magic	142c273c1017	tested	Move and Attack permits a Boots detour. Defend allows Phantom Steed's three-step detour and both equally short Nomad routes.
+Move and Attack	6d19a7d59e6e,54b26967a8f7	tested	The ability taps the unit. Taking zero steps, skipping the attack, moving and then attacking a unit or a site are all covered.
 Move and Attack / Movement	fd73d249c543	tested	Basic movement is checked on layered maps with extra steps, Airborne, Burrowing, Submerge, Voidwalk, free steps and leaps.
 Move and Attack / Movement	43a7483b76ec	context	Cross-reference to Path.
-Move and Attack / Declaring The Attack Target	ee54b0565cf4,aba9b8977e83	tested	Declare the path before resolving intermediate effects and choose among surviving or newly arrived targets only on arrival.
+Move and Attack / Declaring The Attack Target	ee54b0565cf4	tested	The full route is declared before its arrival effects. The hosted route and an interrupted move both defer the attack decision.
+Move and Attack / Declaring The Attack Target	aba9b8977e83	tested	After moving, an arrival trigger can remove the old attack option and create a different target. The unit may also decline.
 Move and Attack / Declaring The Attack Target	9b2382eef13e	context	Empty separator after the attack sequence.
-Movement +X	6cc4cd77f758	tested	Rimland Nomads can use the extra step to move and to defend.
+Movement +X	6cc4cd77f758	tested	Printed bonuses extend movement and defense. A silenced unit loses the bonus and halts on reaching the reduced limit.
 Movement +X	424e40e6ecc1	tested	Printed, temporary and equipment movement bonuses add together.
-Moves Freely	af0c7c965266	red	The nine-step path encoding cuts off free water movement along a longer connected route.
+Moves Freely	af0c7c965266	tested	Free water steps depend on both endpoints and work on either level in movement and defense, including a 41-step defense.
 Moves Freely	bb7e69a20326	tested	Move and Attack and Defend allow free water steps. Lure still takes one step.
-Moves Freely	80f6b64fb8b4	red	Free and paid steps can mix in either order, including eight paid steps and four free ones.
+Moves Freely	80f6b64fb8b4	tested	Free and paid steps can mix in either order, including eight paid steps and four free ones.
 Moves Freely / Examples of Moves Freely	74c2b4a0ac30,4b7c537b099a	context	Numbered example heading.
 Moves Freely / Examples of Moves Freely	b950f235ee63,4b5876a016ef,142b902e9181,5db7d982cb72,97dc5cf6e063,b926506b8cd4	tested	Sir Pelleas surfaces, takes a free water step and uses his paid step to reach land. The isolated water site remains unreachable.
 Moves Freely / Examples of Moves Freely	71c53b06438b	context	Empty separator between examples.
@@ -432,12 +433,12 @@ Must Be Cast	def8b3fd12cc	tested	A required cast location must also meet ordinar
 Must Be Cast	e3d81b22575f	tested	The cast location must meet depth, Avatar, or Omphalos restrictions in addition to ordinary requirements.
 Must Be Cast	4f1f6f3e64ad	tested	Casting restrictions drop away for direct summons while summon restrictions remain.
 Near	ca23671b059f	context	Terminology directing the reader to Nearby.
-Nearby	3249eef5a48d,f1408a6cc0de,9b616e47f929,2f1f31746a5a	tested	The full board includes the current square and all adjoining diagonals, with four nearby squares at corners.
-Nearby	e3fcdf2d3cda	tested	Ultimate Horror can select nearby squares across the site and void boundary.
-Nearby	034bd042ec66	tested	Belfry and Hunting Party respect the nearby unit's region.
+Nearby	3249eef5a48d,f1408a6cc0de,9b616e47f929,2f1f31746a5a	tested	The full square grid includes self and diagonals and has four neighbors counting the origin at a corner. Wildfire can use nearby sites relative to its chosen caster.
+Nearby	e3fcdf2d3cda	tested	Ultimate Horror can summon across the site and void boundary. Putrid Presence affects nearby sites at both depths.
+Nearby	034bd042ec66	tested	Nearby unit and location effects stop at region boundaries, including Finwife, Belfry, Hunting Party, White Hart and Maze Minotaur.
 Non-Active Player	d12b54fd7739	tested	The non-active opponent chooses whether to intercept before control returns to the active player.
 Normal Size	f1d24230899d	tested	An ordinary Avatar, minion and artifact each occupy one square at every board position.
-On the Ground	fe631dd99855,507efe7af265	tested	Surface movement on water or land counts as ground movement. Flight, teleport and subsurface steps do not.
+On the Ground	fe631dd99855,507efe7af265	tested	Ground movement includes surface steps on land, water and forced crossings. Airborne, subsurface and teleport movement skip ground restrictions.
 On the Ground	eca2a589e9cc	context	Empty paragraph after the terrain definition.
 Ongoing Effect	89c74477fb46	tested	Control, passive entry bans and timed area effects apply while their conditions hold.
 Ongoing Effect	91bf4ddeefcd	tested	Apply ongoing effects again on arrival, source removal and control change.
@@ -446,7 +447,7 @@ Ongoing Effect / Apply All Ongoing Effects Before Checking For Minions Dying	d9f
 Only It Can Cast	27cf304b6e17,6ac4454039f7	tested	The caster's draw is kept separately, is private, and still counts toward draw limits.
 Only It Can Cast	568644948f08	tested	A change of control moves read and cast permissions. The new controller must still meet the threshold.
 Only It Can Cast	43f5700d1984	tested	Morgana's remaining spells enter the original owner's cemetery on banishment after a control change.
-Only It Can Cast	fab520937881	red	Gabriel's chosen Foot Soldier needs an unrelated grant of Spellcaster before the engine permits its private spell.
+Only It Can Cast	fab520937881	tested	Gabriel grants Spellcaster to the blessed minion for its private spell. A matching spell in hand remains unavailable and disabling the minion stops both.
 Ordering Ongoing Effects - The Layer System	7490b08a58d7,78c77b174cf3,c9d4a19b0ae4,565ff6133fe4,52b309463ac4	context	Introductory guidance and layer headings.
 Ordering Ongoing Effects - The Layer System	842b7dcabcf6,57be27f2916c	tested	Layered results on generated whole boards and a reviewed list of order-sensitive effect pairs.
 Ordering Ongoing Effects - The Layer System	8e29220cbf3c,09242d0fc443,3129eea37eb6	tested	Passive timestamps survive storage changes and control conflicts.
@@ -479,14 +480,14 @@ Ordering Ongoing Effects - The Layer System / Example - Flood vs. Drought	803d06
 Ordering Ongoing Effects - The Layer System / Example - Flood vs. Drought	9308d5b3496b	tested	A Floodplain activation takes precedence over the existing Drought until turn end.
 Ordering Ongoing Effects - The Layer System / Example - Pallid Bust vs. Acid Rain	d542470435ab	context	Notice about the complexity of the example.
 Ordering Ongoing Effects - The Layer System / Example - Pallid Bust vs. Acid Rain	b366bad7231f,4a0ad0917b66,d9b9086e8d5f,e5a62c83eb4c,182c3acfbe52	tested	The Bust banishes Sisters of Silence. Acid Rain suppresses both the granted ability and the additional type.
-Ordering Ongoing Effects - The Layer System / Example - Pallid Bust vs. Acid Rain	219d4f4aedfd	red	The bearer gets the Sisters as an ability source but does not silence neighbors. Six other passive grants also fail.
+Ordering Ongoing Effects - The Layer System / Example - Pallid Bust vs. Acid Rain	219d4f4aedfd	tested	A Bust grants the Sisters’ type and silence before dependent effects. Six other passive abilities match the corresponding printed sources.
 Ordering Ongoing Effects - The Layer System / Example - List of Cards with Conditional Ongoing Effects	d23c348d9886	context	Introduction to the conditional effects list.
 Ordering Ongoing Effects - The Layer System / Example - List of Cards with Conditional Ongoing Effects	71a4e1861ec5,493a8ce08233	tested	Bound Spirit checks for a spellcaster after ability grants.
 Ordering Ongoing Effects - The Layer System / Example - List of Cards with Conditional Ongoing Effects	8de519a12253,2d8e80dd3ffd	tested	Piper applies after power modification.
 Ordering Ongoing Effects - The Layer System / Example - List of Cards with Conditional Ongoing Effects	c2a530214ad3,c92df8a46eee	tested	The Plate checks final power before adding Immobile.
 Ordering Ongoing Effects - The Layer System / Example - List of Cards with Conditional Ongoing Effects	609b1ae14fff,14dea16d7292	tested	King and Returned King use subtypes after conversion.
-Outerbound	be921c33b789,0dd3b0deb482,9c237a416bb9	tested	Outerbound disables the six inner squares and all twenty when opposite edges connect, then reevaluates when that effect ends.
-Oversized Units	5dbc348f5f25	tested	Mountain Giant occupies four squares at all twelve fitting anchors.
+Outerbound	be921c33b789,0dd3b0deb482,9c237a416bb9	tested	Outerbound tracks every square and every Giant footprint. Connecting all edges disables all hosts. Rechecking a disabled host preserves the restriction until its source ends.
+Oversized Units	5dbc348f5f25	tested	Mountain Giant occupies four squares at all twelve fitting anchors. Hemogoblet can select a Giant sharing a secondary location.
 Oversized Units	df2365186c5c,736275ec62f9,69b7e7c92cd1,87b57ed3df45,c3b37f95ae38,5343cea25ac9	context	Subsection heading or reference to further rulings.
 Oversized Units	45bec6d640e5	tested	Check all sixteen distributions of site control. A single void or Gnome Hollows blocks the cast.
 Oversized Units	aa5336dda43f	tested	Disabling and silencing retain size. The Rack and Megamoeba alter the occupied area.
@@ -503,36 +504,37 @@ Oversized Units / Burrowing or Submerging Oversized Units	1c71bc1a9cb4	tested	Al
 Oversized Units / Burrowing or Submerging Oversized Units	042a6847d3fc,e33c2acfbee4	tested	Even a Giant with both keywords resists forced depth changes on mixed terrain, including three land sites and one water site.
 Oversized Units / Oversized Units Carrying Artifacts	5e754596ef76	tested	The caster chooses the exact portion at which the Giant equips the artifact.
 Oversized Units / Oversized Units Carrying Artifacts	9570d4fa992b,dc79a92f3bc9,0b3d6ccefd5c,c1cbd7cc60a4,e38fefd16dfe,45b3185dddd4	tested	All four starting portions retain relative cargo position after stepping right and then forward.
-Oversized Units / Oversized Units Carrying Artifacts	20293e7bec31	red	An oversized carrier granted War Horse’s ability loses its passenger on the first step despite retaining the keyword.
-Oversized Units / Traversing Borders	a3801f5565e1,46f04edece53,c0123d168ba0,7a0d215df326	red	Perilous Bridge blocks leaving a border that the Giant already straddles. The first northward step in the diagram should be legal.
-Oversized Units / Teleporting Oversized Units	d55ac225dffd	red	An unrotated Blink accepts a destination that moves one of a Voidwalker’s surface portions into the void.
+Oversized Units / Oversized Units Carrying Artifacts	20293e7bec31	tested	A passenger rides the same portion of a moving Giant, including when the Giant gets War Horse’s ability from a Bust.
+Oversized Units / Traversing Borders	a3801f5565e1,46f04edece53,c0123d168ba0,7a0d215df326	tested	Straddled borders are ignored on departure. Perilous Bridge and Wall of Fire apply only when a portion crosses an exposed border.
+Oversized Units / Teleporting Oversized Units	d55ac225dffd	tested	Blink checks each portion’s destination for legality and matching region, including surface and void portions of the same unit.
 Oversized Units / Teleporting Oversized Units	442f4027b408	tested	Blink chooses a pivot freely. A surface caster can target the Giant’s surface portions with Displace while its void portion is excluded.
-Oversized Units / Teleporting Oversized Units	b3438ab48a48,6f39da396dd0,3fe6fe7d65d4,ee5a221fd971,998487905284,dd0b7c382dd8,b73a7ddf7e6d,5abb30f6db37	tested	The four placements containing the designated nearby location all resolve.
+Oversized Units / Teleporting Oversized Units	b3438ab48a48	tested	Blink and Teleport offer all four positions around the destination. Each pivot and rotation leaves a portion at the chosen location.
+Oversized Units / Teleporting Oversized Units	6f39da396dd0,3fe6fe7d65d4,ee5a221fd971,998487905284,dd0b7c382dd8,b73a7ddf7e6d,5abb30f6db37	tested	The four placements containing the designated nearby location all resolve.
 Oversized Units / Teleporting Oversized Units	6b86b43e2bd6	tested	Clockwise rotation moves artifacts to the corresponding rotated portions.
 Oversized Units / Teleporting Oversized Units	90d106c97ed0,326396dfee17,70ae3d8e05d4,3e85b5edcf23,baafc724f891,5118e3818ead,5fd1ce80b7a5,29db75326e0d	tested	All four orientations match the stretched Avatar diagram. A different pivot gives a different set.
 Oversized Units / Cards that Refer to a Unit's Site or Location	f9db31e0a1ed	context	Introduction to singular wording on cards.
-Oversized Units / Cards that Refer to a Unit's Site or Location	b663e7b3f3f9	red	Leap Attack selects a portion. Spin Attack hits all four and Recall excludes a Giant whose only legal landing uses a non-anchor portion.
+Oversized Units / Cards that Refer to a Unit's Site or Location	b663e7b3f3f9	tested	Leap Attack, Spin Attack, Detonate and Recall select one occupied location. Recall settles choices before moving allies and rotates cargo with its bearer.
 Oversized Units / Oversized Units Shooting Projectiles	38af4f242555	tested	Fail-not Bow can shoot from each of its bearer’s four locations.
-Oversized Units / Oversized Units Shooting Projectiles	f9e6abccc0cd,868985176d0f	red	Grapple Shot allows the chosen origin but leaves the Giant in its original four squares after the northward shot.
+Oversized Units / Oversized Units Shooting Projectiles	f9e6abccc0cd,868985176d0f	tested	Grapple Shot travels north from the chosen portion and pulls the Giant past the Imp. Pudge drags a Giant using the portion hit.
 Oversized Units / Oversized Units Shooting Projectiles	809514cee1cc	context	Empty separator after the projectile diagram.
-Ownership and Control	9be9f96b7b9b	tested	Changing control preserves ownership. Cards return to the owner’s hand, decks and cemetery.
+Ownership and Control	9be9f96b7b9b	tested	After a change of control, an owner’s card returns to the original hand, deck, cemetery or banishment pile.
 Ownership and Control	d74c92548ebe	tested	Mesmerism changes control, with current control governing allied effects.
 Ownership and Control	c9749bb9a855	tested	A card brought out of the other player’s pile enters under its summoner’s control.
 Ownership and Control	3fb240c41e1c	context	Reference to the Token entry.
-Ownership and Control	bc22e9f5f3d2,90c6667f8b99	tested	Carriable artifacts follow bearer control. Dropping them removes control for either owner and either player.
-Ownership and Control	57069bffd0d3	partial	King Arthur restores control of units and sites. The card FAQ and this entry disagree about control while an enemy carries the owner’s artifact.
+Ownership and Control	bc22e9f5f3d2,90c6667f8b99	tested	Control follows the bearer. A loose Hemogoblet or Treasure has no controller even on an allied site.
+Ownership and Control	57069bffd0d3	override:king_arthur_owner_control	The King Arthur FAQ overrides the general exception for carriable artifacts. The owner controls the item and determines allies. The bearer keeps bearer abilities. Control ends on drop.
 Ownership and Control	4a888ff1819f	context	Empty paragraph after the control rules.
-Passive Ability	b9f48a20c059	tested	King and Hounds provide continuous effects while active. Specter and Bearserker have permissions in the cemetery and hand respectively.
+Passive Ability	b9f48a20c059	tested	Printed and borrowed effects on movement, damage and control follow their active sources. Specter and Bearserker have permissions in the cemetery and hand.
 Passive Ability	468a5cb49152	context	Reference to the Ongoing Effect rules.
 Path	e6182e146649	tested	Whirling Blades covers the union of visited locations and has no path with zero steps.
-Path	e607aed327a8	red	Movement capacity is checked before the whole path and fails to adjust when Silence starts or ends mid-walk.
-Path	7f7ead1aabf9	tested	Every planar edge can be traversed in reverse. Repeating the same directed edge is rejected.
+Path	e607aed327a8	tested	Nomads gain or lose steps in Silence. A curse can supply the missing depth change. Explicit declarations include future steps beyond a packed path, while the ordinary menu projects ongoing effects.
+Path	7f7ead1aabf9	tested	A route can reverse any planar edge. Repeating a directed edge within or across chunks fails before the unit moves.
 Path	8e41a1fa49b0	tested	Returning to the origin after moving counts as movement. Declining every step does not.
 Path	2d608b8d8f2d	tested	An enemy at the origin can be the first and only impact even at a region edge.
-Path / Examples - Declaring Seemingly Illegal Movement Paths	7176e34710b7,b0c94b48375c,4060f6bfbb0a,df1c9bea2d54,fed525cc7dbc	red	The example path is rejected before the first step can restore Movement +1.
-Path / Examples - Declaring Seemingly Illegal Movement Paths	11750cb67043	red	Nomads take a second paid step after moving into Silence.
+Path / Examples - Declaring Seemingly Illegal Movement Paths	7176e34710b7,b0c94b48375c,4060f6bfbb0a,df1c9bea2d54,fed525cc7dbc	tested	Leaving Silence after the first step restores Movement +1 in time to take the second.
+Path / Examples - Declaring Seemingly Illegal Movement Paths	11750cb67043	tested	Nomads stop on entering Silence after spending the one step they retain.
 Path / Examples - Declaring Seemingly Illegal Movement Paths	89ea01989a71	context	Empty separator between path examples.
-Path / Examples - Declaring Seemingly Illegal Movement Paths	cba88a4cfa36,89cf79a0518c,6d446b6d20dc,d91d82032740	red	The initial path check rejects a step whose starting depth is supplied by the curse on arrival.
+Path / Examples - Declaring Seemingly Illegal Movement Paths	cba88a4cfa36,89cf79a0518c,6d446b6d20dc,d91d82032740	tested	Mariner’s Curse submerges Pelleas between declared steps. The next step uses the new depth, even after a long free route.
 Pay Life	70718186d7bb	tested	Blood Mana accepts an exact payment and rejects a shortfall. Demonic Contract is unavailable at Death’s Door.
 Pay Life	b7df36e3e58e	tested	Life loss at zero leaves the Avatar alive and cannot deliver the death blow.
 Pay Life	dbd520b50071	context	Empty paragraph after the payment rules.
@@ -566,7 +568,7 @@ Phrases with Subtle Meanings	e5123eaaa721,8df43749fd29	tested	Browse puts a card
 Pick Up	1cbf2db8e4fa	context	Introduction to Pick Up.
 Pick Up	9c4a8b645545	tested	One Pick Up may select any nonempty subset of eligible artifacts.
 Pick Up	5602f53c036c	tested	Check once per turn and only at rest, excluding carried artifacts and items from another region.
-Pick Up	68873b707de5	red	Printed transport works. A Giant granted War Horse’s keyword by the Bust has no Pick Up action for an ally.
+Pick Up	68873b707de5	tested	The bearer of a War Horse grant can pick up an ally, including on a non-anchor portion of a Giant.
 Pick Up	4e6cbec92a90	context	References to Drop and Carrying Units.
 Pick Up	b4c4dd50870f	tested	Every nonempty subset across four simultaneously occupied locations is offered and applied.
 Play	3ceb9641ea2b,b80d08652dfd	tested	Playing a spell opens cast reactions. A site goes straight into the realm from hand or via Settlers from the atlas.
@@ -575,7 +577,7 @@ Power	807ee72427e5	tested	Equal and split attack and defense values independentl
 Power	d75caf60d652	context	Reference to Zero.
 Prevention Effect	4fe35cc9ef94,11bb3b8b2588	tested	Tufted Turtles prevent the first strike after Lance and Critical Strike modify it. The subsequent strike gains neither bonus.
 Prevention Effect	f4137794093d	context	Reference to Damage.
-Printed Ability	95317a02b6d1	tested	Vivien inherits Sea Witch’s printed Submerge without copying an Airborne grant.
+Printed Ability	95317a02b6d1	tested	Vivien only inherits Sea Witch’s printed Submerge. Pollimorph replaces printed control while preserving external grants.
 Projectile	15e2bd5da3b6	tested	A cardinal line scan checks origin allies, enemies, first impact, joined edges, void and other depths.
 Projectile	0cd718d1e1d9	tested	Fireball and Heat Ray damage their selected impacts.
 Projectile	72bdfd87839f	tested	The shooter’s controller chooses a single victim from tied units at the first impact.
@@ -586,9 +588,9 @@ Projectile / Piercing Projectile	7ff0468d797e	tested	An oversized victim takes a
 Projectile / Projectiles That Cause Forced Movement	c2f1e847f0b3	tested	Grapple Shot and Pudge Butcher drag along the shot’s path even across connected edges.
 Projectile / Projectiles That Cause Forced Movement	ce49e77bdb18	context	Reference to Movement on the Storyline.
 Protected from X	7fb009337480	context	Introduction to the protection rules below.
-Protected from X	780c7f0f2261	red	While targeting, movement and modifier checks can honor protection, Mortality still destroys a protected Mortal and Day of Judgment still banishes a protected Ghoul.
+Protected from X	780c7f0f2261	tested	Protection covers targeting, damage, destruction, banishment, modification, movement and entry restrictions. The Amulet’s targeting restriction alone leaves untargeted effects intact.
 Protected from X	bef2ba569b1f	tested	Protected Avatars ignore artifact life gains, life losses and beneficial Magic. Healing modifiers apply per recipient.
-Protected from X	1447b9c368b5	red	The site examples, Zap! and Minor Explosion respect protection. Day of Judgment banishes the protected Ghoul.
+Protected from X	1447b9c368b5	tested	Gnome Hollows, River Rapids, Remote Desert, Zap!, Minor Explosion and Day of Judgment each respect protection from the relevant card type.
 Protected from X	3c8b204b0198	context	Empty paragraph between examples.
 Protected from X	3a0b33709c5b	context	Introduction to effects that bypass site protection.
 Protected from X	971f89c2364e,44c4316c87a8	tested	Wizard’s Den still permits a draw and Garden of Eden still prevents an extra draw.
@@ -599,7 +601,7 @@ Protected from X	d4982be5a74b	tested	The Empyrean still supplies threshold to th
 Protected from X	2bc2a3788281	tested	Void banishment is a game rule even on The Void.
 Random	e9a6ded781d9,7ccdc733ae1f	tested	Sixty evenly spaced draws exercise both die outcomes and direct random choice, checking a seven-in-twenty reward and three equally weighted targets.
 Range of Motion	c7426051bc14	tested	Defending requires a ready unit within its movement range, including free steps.
-Range of Motion	40c5544c95be,ee66459a5e41	tested	Defensive lookahead distinguishes ongoing restrictions from triggers on arrival.
+Range of Motion	40c5544c95be,ee66459a5e41	tested	Lookahead includes ongoing restrictions and ignores arrival triggers. Defense and compulsory attack routes still have to reach a permitted endpoint.
 Range of Motion	30fcff093492,6c0288142acc	context	Numbered example heading.
 Range of Motion	582040347e5b,23df503d96b2,738874a28c35	tested	An Apprentice Wizard can defend at the other end of its row only when the opposite edges connect.
 Range of Motion	8e479524ea1e,d54763fdf025	tested	Gnome Hollows prevents a Bosk Troll from defending. Bottomless Pit allows it to defend and kills it on arrival.
@@ -610,7 +612,7 @@ Ranged, Ranged X, and +X Range	109df0747639	tested	Fail-not Bow grants exactly t
 Ranged, Ranged X, and +X Range	6f6f4552ee68	tested	Use the longest Ranged grant regardless of order or duplicates and add explicit range bonuses.
 Ranged, Ranged X, and +X Range	4e1feb7381c7	tested	The same first-impact and region rules govern Ranged.
 Ranged, Ranged X, and +X Range	1fee774acfe0,e732f8d87d9e	tested	A unit hit consumes the Lance and deals strike damage. Firing over empty sites does neither.
-Rarity	9be436b626f4	red	Deck construction limits Avatars to one, but King’s Council counts an Avatar as Unique during play.
+Rarity	9be436b626f4	tested	Deck construction limits Avatars to one. During play King’s Council excludes Avatars from its Unique count.
 Rarity / Ordinary	14307b994807	tested	An Ordinary card permits four copies by name across registered zones.
 Rarity / Exceptional	08c294299c4d	tested	An Exceptional card permits three copies by name.
 Rarity / Elite	14c37eb19bf6	tested	An Elite card permits two copies by name.
@@ -627,13 +629,13 @@ Row and Column	ec16acfc95bb,fe03449dd050,6adf3c97b467	tested	Rows and columns ma
 Royalty	10978856b5e6	tested	The Bailiff recognizes all five royal titles including Queene and Princess, while rejecting substrings of other words.
 Rubble	1b566454418f	tested	Sinkhole and its victim both leave Ordinary land site tokens with no controller, affinity, mana or threshold.
 Rubble	802863744684	tested	Ordinary site placement over Rubble requires normal adjacency. Rubble can be warded, entered and transformed. Transformed sites remain uncontrolled and cannot be built over as Rubble.
-Sacrifice	a37921a4f1c6	tested	Only controlled cards in the realm can pay sacrifice costs, including minions, auras and carried artifacts.
-Sacrifice	249f780cfc66	tested	Sinkhole and Vesuvius hold the physical sacrifice out of the cemetery until their effects and intervening choices resolve.
+Sacrifice	a37921a4f1c6	tested	Sacrifice requires control of the card in the realm. A bearer who gains an ability from a relic still needs to control the relic to sacrifice it.
+Sacrifice	249f780cfc66	tested	Site and relic costs stay out of the cemetery while their effects resolve. Collection choices, terminal draws and the destruction of Kor Crematory check the timing and destination.
 Sacrifice	ceb0f76a21ea	tested	Sacrifice bypasses Ward, Iseult, Aegis, Black Cat and indestructibility while preserving Deathrites and spellcaster kill credit.
 Sacrifice	c10544153e7c	tested	Bluecap Knockers cannot protect Sinkhole. The Wizard goes to the cemetery and Moon Clan Werewolf arrives despite Iseult and Ward.
-Search	cff731a17810	tested	Search offers hide spellbook matches until the search begins and expose the selected zones only.
+Search	cff731a17810	tested	Opponent-controlled Haystack restricts an explicit search but not a look. Choices stay hidden before committing to the search.
 Search	80228270e6a0	tested	A private spellbook search can fail despite a match and the mandatory public cemetery search removes every copy.
-Search	b1afec6267a7	red	Forgotten Tomb imposes one bottom order where Black Mass and Rat King allow all six permutations.
+Search	b1afec6267a7	tested	All six bottom orders of three distinct remaining spells are available after each of the three search effects.
 Search	1e0e81489468	tested	Searching a private pile shuffles it even on a miss while taking a public cemetery copy leaves the pile intact.
 Setup	f8fe7b275bb6	context	Setup sequence heading.
 Setup	57c171d0b855	external	Physical table space is arranged by the players.
@@ -647,37 +649,37 @@ Setup	04dffb33ee26	external	Optional event-specific setup policies are decided b
 Silenced	a813c2b48aa7	tested	Spellcasting and the printed keyword are lost while power, movement and external grants survive.
 Silenced	8e1a4573b928	tested	All four prior Stealth and Ward combinations survive silence.
 Silenced	a7200a696cd2	tested	Pudge can walk after silence unless Entangle Terrain supplies Immobile.
-Silenced	b60cecd84002	tested	Printed Flooded disappears under silence and external flooding remains on Mismanaged Mortuary.
+Silenced	b60cecd84002	tested	Silence removes printed Flooded and retains external flooding, including a real Floodplain activation until end of turn.
 Silenced	5d357381bb1b	tested	Charge and Power of Flight persist on a silenced Wizard.
 Site	76c26b90b745	tested	Avatar site actions tap and entering sites contribute mana.
 Site	4ff915214ea2	tested	Life loss on a site strike bypasses the Avatar's direct damage reduction.
-Site	71374aba9af7	tested	A destroyed site leaves Rubble and its physical card follows its owner to the cemetery absent replacement.
+Site	71374aba9af7	tested	Destruction leaves Rubble. Postern Gate returns to its owner despite the opponent’s control, and a copy returns as Mirror Realm.
 Site	e13ee78156ee	tested	The per-site population can reach the same capacity as the whole realm.
-Site	d80be7285e22	context	Site characteristic reference.
-Site	867033e5607c	red	A site-less Avatar on an enemy site is restricted to the original home square instead of the closest free squares.
+Site	d80be7285e22	tested	A copied site has the effective name, rarity, type, zero cost and mana. Basic and dual sites contribute all affinities.
+Site	867033e5607c	tested	The default frontier borders a controlled site. Without one all tied closest positions to the Avatar are legal. Pathfinder has its own placement rule.
 Site	b5ce435369c2,fc54933e09fb	tested	Filling a void surfaces its occupants and replacing Rubble preserves depth. Neither consumes the first entry on Dark Alley.
 Site	d63aab158640	context	Cross-reference to proximity definitions.
 Site	ab454d6313de	tested	Site relocation moves ordinary riders, gear and submerged units without movement steps while oversized occupants stay.
 Skeleton Token	65e1a306c760	tested	Skeleton has power one, Ordinary rarity and Air element. Returned King recognizes it as Undead.
 Span of Land	07bc81db10e3	tested	Every isolated five-square row pattern counts only contiguous land across alternating owners.
 Span of Land	2cc7a134fd99	tested	Myrmidons count their own component, including when burrowed, and get zero when off land.
-Span of Land	8ec61d955997	red	Minecart Madness keeps obsolete one-step links after flooding separates the original land span.
+Span of Land	8ec61d955997	tested	Minecart Madness recomputes links for all patterns of flooding, including loss of the originally chosen land site.
 Special Ability	418329735b9b	tested	External keyword grants and printed abilities have different lifetimes under silence.
 Special Ability	251082f3ddd9,fc0dcb8b141b,f023c33b846c,4664934e71b9	context	Ability classification references.
 Spell	2c46a4b0806f,f8197db5134a	tested	All four spell categories and registration exceptions are checked across the catalogue.
 Spell	e8f9fdc0a755	context	Cross-reference to casting spells.
 Spellbook	a1b9041e13b2	tested	Initial draw keeps spellbook and atlas cards in distinct zones.
-Spellbook	69b7575210c3	red	Registration rejects site cards, but Cast into Exile shuffles an awakened Island Leviathan into a spellbook.
+Spellbook	69b7575210c3	tested	An awakened site cannot enter an ordinary spellbook. A Magician’s spellbook accepts a Mirror Realm that copied that site.
 Spellbook	a4109652bb7b,ad3c066694cb	tested	Both size boundaries and the distinct rarity policies are checked.
-Spellcaster	7ac7b74d91a1	tested	Spellcasters and the Avatar cast spells, with a negative control for noncasters.
-Spellcaster	dce4492fe98f	tested	Restricted casters accept only permitted elements, including Lava Salamander.
+Spellcaster	7ac7b74d91a1	tested	Avatars, native spellcasters and minions granted Spellcaster can cast, subject to Silence.
+Spellcaster	dce4492fe98f	tested	A Fire spellcaster requires Fire threshold unless an independent grant allows a different spell.
 Split Power	0b8a08e5c21a,64c7dc2d650b,b0b86b9d9b0a,5e582ec713a2	tested	Split attack and defence bind independently to damage and death, and the floored average controls Gnome Hollows entry.
 Square	9ddbd6354893	tested	Every pair of squares is checked on a five by four grid.
 Square	09d939461538	tested	Craterize damages both depths of the same square.
 Square	bf08f0de62ad	external	Physical grid dimensions apply to tabletop play.
 Start Phase	75fd20c1d398	context	Ordered start phase checklist.
 Start Phase	340f1e79f311	tested	Freeze expires on its caster's next turn after the opponent's full turn.
-Start Phase	06adbe10296f	red	Units and sites untap before drawing, but an artifact which stopped being a unit stays tapped.
+Start Phase	06adbe10296f	tested	Units, sites and tapped artifacts untap on their current controller’s turn before the draw. Uncontrolled artifacts remain tapped.
 Start Phase	6d86c970628b	tested	Start triggers wait for nested Deathrites before allowing the mandatory draw.
 Start Phase	a1c0c56b6ea8,d5bdc3554fa2	tested	The first turn skips drawing. Later turns require one choice between the atlas and spellbook.
 Stealth	d858b3eb89e9	context	Introduces the keyword ability.
@@ -688,12 +690,12 @@ Stealth	64266fb74bdd	tested	An avatar cannot acquire a mark. Deanimation removes
 Stealth	2afc636e621a	tested	Frost Breath removes both marks when disabling a minion.
 "Stealth / When exactly is ""after""?"	bda7e2136262	context	Introduces timing rules for the different interactions.
 "Stealth / When exactly is ""after""?"	ed68c8f6373f	tested	Activating Midland Army causes loss on damage before the pending Deathrite completes.
-"Stealth / When exactly is ""after""?"	d80505acd8ab	red	Adept Illusionist loses Stealth before its controller even chooses whether to search the spellbook.
-"Stealth / When exactly is ""after""?"	cfdf51c48d29	tested	A hit breaks Stealth despite prevention. Damage choices precede loss and Deathrites follow it.
-"Stealth / When exactly is ""after""?"	21a2a9d3452d	tested	A zero-power or fully prevented strike breaks Stealth. Vampire healing and loss are visible before the victim's Deathrite.
-"Stealth / When exactly is ""after""?"	61e43b5351d6	red	Feign Death breaks the caster's Stealth while the Deathrite still awaits a Ward choice.
+"Stealth / When exactly is ""after""?"	d80505acd8ab	tested	Search and an untapped Throw break Stealth only when the ability finishes. Infiltrate ends for the actor.
+"Stealth / When exactly is ""after""?"	cfdf51c48d29	tested	Prevented damage still breaks Stealth after prevention and before Deathrites. Misses do not.
+"Stealth / When exactly is ""after""?"	21a2a9d3452d	tested	Strikes break Stealth even with zero power or prevention. Healing and loss precede the victim’s Deathrite.
+"Stealth / When exactly is ""after""?"	61e43b5351d6	tested	The caster retains Stealth through the spell’s outstanding Genesis, draw-trigger or Deathrite decisions and loses it on completion.
 Step	e41f2cb24852	context	Introduces the two definitions of step.
-Step	232dbefa085c,63a4b9f05c7d	tested	Disenchant checks two adjacent edges within one region across terrain masks and wrapping boards.
+Step	232dbefa085c,63a4b9f05c7d	tested	Disenchant, Sleep, both launchers, Midland Army and Stiff-pitch Witch count cardinal edges through the same region, including detours and wrapped edges.
 Step	7ff5aa697a2f	tested	Leap Attack permits one adjacent movement or a diagonal with Airborne.
 Step	2f24848879c2	tested	Forced movement takes one edge and cannot cross region boundaries.
 Step	8b46ce58adca	tested	Voluntary movement uses Airborne, Submerge and Burrowing and disallows an Immobile step.
@@ -703,16 +705,16 @@ Stops	3bef0ff9db99	tested	An isolated cast deals no damage while a moving Snowba
 Stops	92679313e04d,ba0abdc8b4c2	tested	Orb's copy causes a first stop with the original Blink pending. Moving to another new site triggers a second stop.
 Storyline	07ffbe6e4d41	tested	Multiple entry triggers resolve in ordered windows with interruptions.
 Storyline / Most Effects Use The Storyline	19d70f6ec5cd,7cd7c71d0d24	tested	A cast can pause before entry. A triggered site ability interrupts a move before combat.
-Storyline / Most Effects Use The Storyline	03073705a07c	red	A permanent enters after the cast trigger. Grapple Shot reaches the cemetery while its final strike choice remains outstanding.
+Storyline / Most Effects Use The Storyline	03073705a07c	tested	A paid spell leaves hand before reactions. Permanents enter at resolution. Grapple Shot waits for the final strike or prevention reply before reaching the cemetery.
 Storyline / Most Effects Use The Storyline	b9076877d3fb	context	Refers to target declaration and legality.
-Storyline / Some Effects Do Not Use the Storyline	3008fb94c2bd	partial	Replacement, prevention and ongoing effects apply during resolution. Tests do not directly distinguish every effect from a queued trigger.
+Storyline / Some Effects Do Not Use the Storyline	3008fb94c2bd	tested	The Ring interrupts the spell. Ongoing power, damage replacement and prevention then apply inside resolution without another ordering window.
 Storyline / Some Effects Do Not Use the Storyline	5bdf03b2f594	context	Empty publisher block.
 Storyline / Splitting Events on the Storyline	c88c4ddf0de7	tested	Cast reactions precede resolution. Movement and entry split the resolving effect.
 Storyline / Splitting Events on the Storyline	463931f6fac8	tested	Site entry and lethal damage interrupt further effects to resolve Genesis or Deathrites.
 Storyline / Splitting Events on the Storyline	e854cb671c00	tested	Each step is observable and can prevent a later strike.
 Storyline / Splitting Events on the Storyline	dcb4b219156e	tested	One-at-a-time movement and projectiles request separate decisions and await nested deaths.
 Storyline / Splitting Events on the Storyline	46910f8c00fc,2d3bf1926e62,3ff944efc671	context	Diagram and starting positions for the Caravan example.
-Storyline / Splitting Events on the Storyline	ed7437d91ebf,920e17907e8e,6d51e862d749	red	Grapple Shot requires the ally at declaration before cast triggers, although the ally is chosen during resolution.
+Storyline / Splitting Events on the Storyline	ed7437d91ebf,920e17907e8e,6d51e862d749	tested	The cast has no declared target. Only after the Ring resolves does the controller choose which ally fires.
 Storyline / Splitting Events on the Storyline	74b0b5648394	tested	A cast trigger interrupts before the underlying spell, with controller ordering when multiple triggers compete.
 Storyline / Splitting Events on the Storyline	cdaed185cb12,2a330fe4a658,4eb6b89edd00,c0c9574ff083	tested	The Caravan crosses Summer River, reaches Lady Iseult, then may strike her.
 Storyline / Splitting Events on the Storyline	e81e3075ac2d	tested	A triggered death along the way prevents the remaining strike.
@@ -724,12 +726,13 @@ Storyline / Movement on the Storyline	aaf80457efc8	context	Refers to the Grapple
 Storyline / Movement on the Storyline	16763d5dd8c8	tested	Giant Shark offers both shortest paths to its controller and stays put under Iceberg. A triggered Troll Bridge does not disqualify a route.
 Storyline / New Events Interrupt The Storyline	0afcb8086558	tested	New Deathrites or site Genesis pause the interrupted sequence until they finish.
 Storyline / New Events Interrupt The Storyline	8a7f3ef9438e,0fb8cfae7770,301203fbd79a,11b895db148a,64a729829d33,ab2a1bb5c1f0,24f273ae1b4b,32c393ab9a22,73abc8928b37,3b15f3fd3cb5,bb65beabafbd,0db1f0476f15,bb0e8b1f1407	tested	Ring of Morrigan resolves while Plumed Pegasus is absent from both hand and realm. The Pegasus enters afterwards.
-Storyline / Simultaneous Triggers	b0f1b99a3cba	partial	Non-active events resolve first. The adopted RB26.10 QUEUE ruling declares non-active first, conflicting with this Codex declaration order.
+Storyline / Simultaneous Triggers	b0f1b99a3cba	override:simultaneous_trigger_placement	RB26.10 pp. 31, 37 supersede the active-first declaration order. The non-active player declares and resolves first for simultaneous events.
 Storyline / Simultaneous Triggers	0571c07507e3,dd85ecd1c9a0,e5a06bfa8cfc,5dd042ee989a	tested	A Wizard enters the flooded Pit before its arrival abilities can resolve.
-Storyline / Simultaneous Triggers	f6ab1613c900,23b2753fe3b5,9dd4dae5a4ba,6cea3c23d76d,fcc0b88a605e,44f0cb3a1e26,5e267d8e14a5,ba4b4165119c	tested	Both Wizard and Pit orders are legal. The sole opposing Curse resolves before either in both branches.
+Storyline / Simultaneous Triggers	f6ab1613c900,6cea3c23d76d	override:simultaneous_trigger_placement	RB26.10 pp. 31, 37 supersede this example’s declaration order. The opposing Curse is first to resolve.
+Storyline / Simultaneous Triggers	23b2753fe3b5,9dd4dae5a4ba,fcc0b88a605e,44f0cb3a1e26,5e267d8e14a5,ba4b4165119c	tested	Both Wizard and Pit orders are legal. The sole opposing Curse resolves before either in both branches.
 Storyline / Simultaneous Effects	bf4450d7aad0	tested	A Windblast moves the group once and settles crossings ahead of batch arrival.
 Storyline / Simultaneous Effects	3124234f4240	tested	Peasant Revolt groups destruction, Maelström commits the group and Boneyard summons together. Tactical Move advances one ally at a time.
-Storyline / Source is No Longer in the Realm	8f0a25661aeb	tested	A vanished source cannot resolve the pending Muse trigger or Wizard Genesis.
+Storyline / Source is No Longer in the Realm	8f0a25661aeb	tested	Removing a caster cancels a pending spell before resolution. Silencing a present source does not erase its declared trigger.
 Storyline / Source is No Longer in the Realm	9c5730a8bf6c,d1940005c680,bad0d6a69b9f,3aeae1b2ee0c,764d67821e3a,c52437dd5805,2406d14f7371,63dfdec63f91,cdb65f43ec4c,7a370bb4d08e,315b6a5023cf,f6ade6047f05,022fe10f4825	tested	Curse returns and drowns the Wizard before either of the active events. There is no Genesis draw or second death.
 Storyline / Source is No Longer in the Realm	b415c8f5dd09	tested	After the first Firebolt's Deathrite kills its caster, the remaining two bolts resolve.
 Strike	7bd8708cc991	tested	Every assigned split, including the unmodified Bosk Troll, deals its total attack damage.
@@ -757,18 +760,18 @@ Summoning Sickness	3e9a9cbac6d3	tested	Cast and direct arrivals cannot spend a t
 Summoning Sickness	855cc9cae8ff	tested	Fresh summons are untapped and can move to defend on the opponent's next turn.
 Surface	0c8e6836f9ac	context	Introduces the noun and verb senses.
 Surface	ac5ff57694eb	tested	The surface exists on each land and water site.
-Surface	62450c409f48	tested	A swimmer moves up within its site. Iceberg prevents surfacing.
+Surface	62450c409f48	tested	A swimmer moves up within its site. Iceberg blocks voluntary and forced surfacing. Dredge and Mudflow lift a whole occupant through any corner.
 Surface	5d7347f2e1ee	tested	Void squares have no surface or subsurface destination.
 Tap	1819416bf9d0	tested	Tapping for equipment or printed costs requires readiness. A spell effect can tap a fresh minion.
 Tap	9718131f4df9	tested	Existing taps prevent another activation cost. Successful costs set the tapped flag.
-Target	990fb2df698d	red	Arc Lightning and Vile Imp restrict targets, but Grapple Shot requires an ally during casting without the word target.
-Target	e4cf25360a3c	tested	Both unit and artifact declarations reject targets in other regions.
-Target	6d25d3a18910	red	Backstab binds both targets before the Ring can interfere. Vile Imp and Shrike Orchard resolve the first trigger before the second target is declared.
-Target	59b8c538f16e	tested	Invalid declarations preserve mana. A bound target is checked again after intervening movement without switching to a replacement.
+Target	990fb2df698d	tested	Arc Lightning and Vile Imp require declared targets. Grapple Shot chooses an ally later. Teleport targets a site and chooses the ally after reactions.
+Target	e4cf25360a3c	tested	An underwater Sea Witch can target only a water site with Teleport and may then choose a surface ally. Shrike Orchard can target its current subsurface region.
+Target	6d25d3a18910	tested	Backstab declares both targets before reactions. Simultaneous Genesis and Orchard triggers declare before either starts resolving.
+Target	59b8c538f16e	tested	Illegal declarations spend no mana. Bound targets must stay eligible and cannot be replaced if lost.
 Target	bb2fcdfe6890	context	Refers to casting rules.
 Tawny	6f12aea170bc	tested	Tawny is a Unique one-power Air Beast token with Airborne, Spellcaster and no defense permission.
-Teleport	63e0b26bee47	partial	Blink skips intervening border effects. No separate trigger detects a cardinal direction.
-Teleport	7c1f2101aed1	tested	Flanking Maneuver changes regions. Blink stays nearby within its region and Displace cannot move a surface minion into void.
+Teleport	63e0b26bee47	tested	Across cardinal and diagonal destinations a teleport emits one direct arrival without any directional step and bypasses intervening walls and bridges.
+Teleport	7c1f2101aed1	tested	Teleport and Flanking Maneuver can cross regions. Blink stays nearby within its region and Displace cannot move a surface minion into void.
 Teleport	13c708a57cda	tested	Blinking in place avoids a Pit entry. Blinking onto another Pit kills the minion.
 Teleport	7b84c39c38c0	context	Refers to oversized teleport rules.
 The Golden Rule	6fd5e6d42936	external	Common sense and sportsmanship are player conduct guidance.
@@ -778,12 +781,12 @@ There	c6e055ac10da	tested	Backstab goes to the tapped victim's location only whe
 There	47c7c0fa8951	tested	Aura footprints cover a four-square area at the surface or void. Ground effects spare buried cards.
 There	d6cbcf1d618c	tested	Upwelling returns minions and artifacts on both levels, on land and water, leaving neighbors alone.
 There	91ad14626f4a	context	Refers to the analogous meaning of here.
-Token	e3b82ad3d230	partial	Default cost zero and copying a six-cost Locust are checked. RB26.10 removes departed tokens, in tension with the Codex banished-zone wording.
+Token	e3b82ad3d230	tested	Copies keep the printed characteristics. Tokens leave play permanently without creating another physical card under RB26.10 pp. 7, 12.
 Token	c521230a1a15	tested	Created tokens belong to the creating seat. Pollimorph on an opponent's card preserves that owner.
 Token	8006a056295c,12d6a03db0b7,3d82ab6b36f5	context	Introduces examples of token kinds.
 Token	b0ec2e9863cb,c440d2eb76e9,e7df26b9cea6,cf4d714b51f1,e4caa2f7eee8,dcc07e3fb854	tested	The named minions, Rubble and Lance have the published token kinds and cannot enter ordinary spellbooks.
 Top	077d1fd573d7	context	Introduces two meanings of top.
-Top	340b51a128a5	tested	Mother Nature reveals the topmost spell, leaving it on top when declined.
+Top	340b51a128a5	tested	Mother Nature leaves a declined top spell in place. Pnakotic Manuscript reveals and draws the top card before resolving its damage.
 Top	71354cde5562	tested	Polar Explorers links the outer rows. Perilous Bridge shows the direction of the far row relative to control.
 Top Border	fb426a009c17,e3c885aa9540	tested	The blocked border is the controller's far edge in both crossing directions and reverses with control.
 Tournament Rules	e12afeabadd5,d3139659a394,539deaac11f5	external	Tournament policy and organizer preferences are outside ordinary engine rules.
@@ -797,23 +800,23 @@ Transform	f4d8f9bd4494,69c80258dad5	tested	Pegasus loses printed flight while a 
 Transform	96849d308bfd,6138b80b3bce,81a21527ac3e	tested	A new form preserves tap, injury, cargo and both marks. Printed entry keywords do not generate new marks.
 Trap	1c0f832e458c	tested	Every current trap receives its matching draft proxy. A viewer sees the proxy and its effects before reveal.
 Trap	e996359246f4	tested	Activation pays once and reveals. Prior disability or silence blocks it and silence upon reveal does not cancel it.
-Trap	3897e3c89cc7	partial	Face-up reactivation pays the modified cost and resolves under the chooser. No Disarm or Reset examples are available in the current card set.
+Trap	3897e3c89cc7	tested	Disarm and reset preserve identity, mana and marks without activating any Trap. Reactivation pays the modified cost under the chooser.
 Trap	718c5a7e64e0	tested	Pathfinder makes the identity known but plays the trap face down with a draft proxy.
 Traverse	cc19aa724d09,71f70b0b50d7	tested	Wall of Brambles and Perilous Bridge check the border between origin and destination in both directions.
 Traverse / On the Ground	a20d280a600b	tested	A ground crossing triggers restrictions while flight, teleport and subsurface movement are exempt.
 Triggered Ability	f907d135fb5b	tested	Scourge Zombies can return tapped when an allied Mortal dies on land.
 Triggered Ability	aa66a9af3d60,60365e6bdc0b	tested	Silencing Vindictive Nation with Fields of Phyxis still triggers its life loss for each seat.
 Turn Overview	667a30294a7b,96a2d003d3b4,c2c8255175b0,00ad969df988	tested	Start leads to main, then end triggers finish before the next turn starts. Candlemas Monks can initiate the end phase.
-Unburrow	04cfefebd4bf	tested	A burrowed unit surfaces on land by spell or triggered movement.
+Unburrow	04cfefebd4bf	tested	A unit unburrows up to the surface of its land site. Any corner suffices. Khamaseen Mummy may trigger a Desert Genesis before Exhume, Mudflow or Undertaker Engine continues.
 Uncontrolled	15f0893f370f	tested	A loose artifact has no controller and neutral Rubble remains uncontrolled after changing form.
 Uncontrolled	87f680301edb	tested	The Eggs' owner orders both triggers and the current site controller receives the life changes.
 Under	6fc61e75536d	tested	A subsurface location exists only at a site.
 Underground	16bc08e876ac,d79be2e854b9	tested	Underground is the distinct lower region of land sites.
-Underground	e33f2deae9a5	red	A raised non-burrower dies underground. Flanking Maneuver permits the Avatar to follow an underground ally.
+Underground	e33f2deae9a5	tested	A raised non-burrower dies underground. An Avatar cannot follow a burrowing ally underground.
 Underwater	7b9c5aaadc68,433015e82276	tested	Underwater is the distinct lower region of water sites.
-Underwater	98015370cb90	red	A raised non-swimmer drowns. Flanking Maneuver permits the Avatar to follow a submerged ally.
+Underwater	98015370cb90	tested	A raised non-swimmer drowns. An Avatar cannot follow a swimming ally underwater.
 Unit	de6decd56b12	tested	A unit damage instruction hits both minions and Avatars. A minion-only effect spares Avatars.
-Untap	10a60b892ab9	red	Units and sites untap but a previously animated artifact remains tapped at the controller's next start.
+Untap	10a60b892ab9	tested	Units, sites and tapped artifacts untap on their current controller’s turn before the draw. Uncontrolled artifacts remain tapped.
 Updated Cards	08a42096a4f0	external	Directs players to publisher updates when using older physical printings.
 Updated Cards	06880d8fb737,a261b8447152,cfad9ceb2420,be015852e1da	context	Introductory background and update category labels.
 Updated Cards	a844fb924838	tested	Tawny is a first-turn summon. The flipped thorns follow current site control.
@@ -839,7 +842,7 @@ Void	96303c64e60f	tested	Site absence defines void. A raised Bosk Troll is banis
 Void	1efd1ff48b8b	tested	A void has one legal region and both site layers are absent.
 Void	f47b9a4cffc6	tested	An Avatar stranded in void must play an available site underneath itself if able.
 Voidwalk	204a30d00d09	tested	Hounds can be cast directly into void and survive there.
-Voidwalk	63c4c2ff7c48	red	Non-Voidwalkers are banished. Flanking Maneuver accepts and commits an Avatar teleport into void.
+Voidwalk	63c4c2ff7c48	tested	Non-Voidwalkers are banished. An Avatar cannot follow a Voidwalker into void.
 Voidwalk	afb880003ef8,4908a5fb33c8	tested	Hounds take one step from void to an adjacent surface, either subsurface or another void and return across the same edge.
 Ward	958ad495edff	context	Introduces the keyword ability.
 Ward	c1fdadb171b8	tested	Ward creates a mark on entry unless the ability is already silenced.
@@ -855,16 +858,16 @@ Ward	6524e0502b86	tested	Friendly spells and Queen Guinevere's special ability c
 Ward	cf8c59ba8d68	tested	Both players' damage and destruction consume Ward. Only opposing targeted spells and abilities break Ward by targeting.
 Ward	05d6cd850539,195eb4218364	tested	Bury can be declared on a warded enemy. An intervening Ring trigger can consume the Ward before Bury resolves.
 Ward	3ab4c7da7153,3c5af685c571	tested	Ward is checked on resolution. Grievous Insult still draws despite losing its tap and silence effects.
-Ward	5e5b5e1448b1	tested	A Ward on a site blocks a spell targeting a location on that site.
+Ward	5e5b5e1448b1	tested	A hostile site Ward protects the location, a friendly Ward survives and the cast remains paid. Dispel targets the location but Unravel only chooses it.
 Ward	716aa4e34da7,70b1ef8bb863	tested	The protected site prevents dependent Geyser effects and all Craterize damage.
 Ward	7473fb63af83	tested	A protected lure gives no movement, damage or healing, unlike prevention after arrival.
 Water Site	64aa1e7ae21c,7a496e8d7252	tested	Dual affinities still give a water site. Water, land and void form a disjoint partition.
-Water Site	5c56a6a9ce83	red	Tintagel keeps water status when its conditional water affinity no longer applies.
-Waterbound	608eba9d9a7a	tested	Waterbound disables a minion on land and re-enables it after flooding.
+Water Site	5c56a6a9ce83	tested	Water status changes with Tintagel’s conditional affinity and Tide Naiads, including when the grant is removed.
+Waterbound	608eba9d9a7a	tested	Waterbound disables on land, then re-enables after flooding. Borrowed Waterbound and Landbound check all sixteen terrain patterns under Mountain Giant, even during disability.
 When it Arrives	4f7a55f0a339	tested	Sharing a location already counts as arrival. Blocked movement without reaching that location does not.
 Winning the Game	e8272daa60d9	tested	A lethal death blow ends the game, as does drawing from either empty pile.
 Winning the Game	791f574ac649	tested	Wedding Hall can win before the mandatory draw with royalty at both levels.
-Wounded	0e36b143ce28	partial	Damage makes minions eligible for wounded effects. No checked effect distinguishes an Avatar below current maximum life.
+Wounded	0e36b143ce28	tested	A wounded minion has damage marks. An Avatar is wounded below its current maximum life, including after a change to that maximum.
 You	7a8fb37f6cf2	tested	Sparkmage counts spells cast by both allied casters. A site played by the Avatar or Settlers triggers Bone Rabble.
 You	77d2cf58fbd5	tested	Cerberus follows its Avatar and Avatar of Earth's power reads its own surrounding sites.
 Zero	010435b0115e,515d812e297b	tested	Zero damage does not break Ward as damage or cause a death. A hit is a separate interaction.
@@ -876,8 +879,8 @@ Zero	c940e434fb81	tested	A free spell spends no mana but counts as a cast for la
 Zone	abdbf6708353	context	Introduces the game zones.
 Zone	c1da0b2fa7db	tested	Both observers see the same public unit in the shared realm.
 Zone	9662fef03b4c	tested	Both seats have separate deck piles, cemetery, collection and hand.
-Zone	15fdbbdae489	partial	Pending spells are held through interruptions. A complete shared view of Storyline contents is not asserted.
+Zone	15fdbbdae489	tested	Both seats see the same pending paid spells, while only the eligible seat sees responses. Resolution removes the pending cast.
 Zone	0b5f2c844a91	tested	Morgana's private spells remain separate from the main hand and follow control.
-Zone	d8818e3f2765	red	Banished cards are public events, but detached observations expose only a count. Realm, cemetery and concealed Traps are checked.
-Zone	705c5ec62e15	red	Overall counts are public but changing the opposing spell/site split is invisible.
+Zone	d8818e3f2765	tested	Either seat can review banished identities, the realm and cemeteries while face-down Traps stay masked.
+Zone	705c5ec62e15	tested	Public counts include hand backs, but no positions or hidden faces. The Collection exception makes only its total public.
 Zone	3d76d65cb876,dfbb06eaf4c3	tested	Each player sees their hand and collection. Neither sees unrevealed substitutions in either player's deck.
