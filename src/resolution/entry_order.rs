@@ -115,14 +115,16 @@ impl Order {
         }
         if self.genesis_count.is_none() {
             state.simultaneous_passives(&self.ids[..self.len]);
-            if crate::resolution::arrival_order::capture(state, &self.ids[..self.len], registry).0.is_some() {
-                self.finish::<TRACE, R>(state, registry, trace);
+            // Passive timestamps are fixed now. Offer the independent trigger
+            // choices in the same stable order for either passive order.
+            let mut ordered = self;
+            ordered.ids[..self.len].sort_unstable();
+            if crate::resolution::arrival_order::capture(state, &ordered.ids[..self.len], registry).0.is_some() {
+                ordered.finish::<TRACE, R>(state, registry, trace);
                 return;
             }
-            let mut ordered = self;
             // Collect Genesis only after the competing removal effects settle.
             let mut count = 0;
-            ordered.ids[..self.len].sort_unstable();
             for pos in 0..self.len {
                 let id = ordered.ids[pos];
                 let has_genesis = if let Some(index) = state.unit_index(id) {
