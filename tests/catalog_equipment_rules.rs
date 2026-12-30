@@ -546,6 +546,22 @@ fn holy_water_throws_projectile_to_banish_evil_or_ward_non_evil() {
 }
 
 #[test]
+fn holy_water_banishes_an_evil_bearer_and_leaves_its_lance() {
+    let mut state = realm();
+    let foot = put(&mut state, "Foot Soldier", 0, 2, Region::Surface);
+    let water = put_artifact(&mut state, "Holy Water", 0, 2, Some(foot));
+    let demon = put(&mut state, "Lesser Blood Demon", 1, 3, Region::Surface);
+    let lance = put_artifact(&mut state, "Lance", 1, 3, Some(demon));
+    act(&mut state, 0, Action::ActivateAbility {
+        source_id: water,
+        ability: Activation::Aim(CardinalDirection::East),
+    });
+    assert_eq!(state.players[1].banished.as_slice(), [card("Lesser Blood Demon")]);
+    let dropped = state.artifacts.iter().find(|item| item.id == lance).unwrap();
+    assert_eq!((dropped.sq, dropped.carried_by), (3, None));
+}
+
+#[test]
 fn love_potion_steals_enemy_minion_until_bearer_leaves_realm() {
     let mut state = realm();
     let foot = put(&mut state, "Foot Soldier", 0, 2, Region::Surface);

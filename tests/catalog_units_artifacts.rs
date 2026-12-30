@@ -126,6 +126,7 @@ fn blightstone_disables_site_mana_and_affinity() {
         s.controller = 1;
     }
     state.sites[7] = Some(Site::played(card("Red Desert"), 0, 7));
+    state.sites[7].as_mut().unwrap().ward = true;
     assert_eq!(state.source_mana(0), 1);
     assert_eq!(state.thresholds_of(0).fire, 2); // 1 Elementalist + 1 Red Desert
 
@@ -143,6 +144,7 @@ fn blightstone_disables_site_mana_and_affinity() {
     .unwrap();
     assert_eq!(state.source_mana(0), 0);
     assert_eq!(state.thresholds_of(0).fire, 1); // Only Elementalist remains
+    assert!(!state.sites[7].unwrap().ward, "Codex, Ward: a disabled site loses Ward");
 
     // The same physical artifact can stop disabling one site and affect another.
     state.sites[8] = Some(Site::played(card("Pond"), 0, 8));
@@ -481,6 +483,8 @@ fn demetrius_overseer_golgor_and_swealand_longship_once_per_turn() {
 
     let golgor = put(&mut state, "Golgor", 0, 7, Region::Surface);
     let weak = put(&mut state, "Foot Soldier", 1, 12, Region::Surface);
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Ruby Core", 1, 12, Region::Surface, Some(weak));
+    let core = state.artifacts.last().unwrap().id;
     let strong = put(&mut state, "Bosk Troll", 1, 12, Region::Surface);
     act(
         &mut state,
@@ -491,6 +495,8 @@ fn demetrius_overseer_golgor_and_swealand_longship_once_per_turn() {
         },
     );
     assert!(state.unit_index(weak).is_none());
+    let dropped = state.artifacts.iter().find(|item| item.id == core).unwrap();
+    assert_eq!((dropped.sq, dropped.carried_by), (12, None));
     assert!(state.unit_index(strong).is_some());
 
     state.sites[8] = Some(Site::played(card("Stream"), 0, 8));

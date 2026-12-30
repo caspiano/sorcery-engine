@@ -302,7 +302,7 @@ impl GameState {
         }
     }
 
-    fn refresh_nearby_ward_loss(&mut self) {
+    fn refresh_ward_loss(&mut self) {
         use crate::generated_cards::mark_loss_rule;
         if !self.units.iter().any(|unit| unit.ward)
             && !self.sites.iter().flatten().any(|site| site.ward)
@@ -321,14 +321,16 @@ impl GameState {
                 self.units[index].ward = false;
             }
         }
-        if sources.is_empty() {
+        // Codex, Ward: a disabled site loses its mark even without a nearby Ward remover.
+        let disabled = crate::courts::disabled_sites(self);
+        if sources.is_empty() && disabled == 0 {
             return;
         }
         let wrap = self.edges_connected();
         let covered_sites = sources
             .iter()
             .flat_map(|&index| geometry::squares(geometry::occupied_squares(&self.units[index])))
-            .fold(0, |covered, square| covered | nearby_mask(square, wrap));
+            .fold(disabled, |covered, square| covered | nearby_mask(square, wrap));
         for site in self.sites.iter_mut().flatten() {
             if covered_sites & bit(site.sq) != 0 {
                 site.ward = false;
@@ -444,7 +446,7 @@ impl GameState {
         if !bound.is_empty() {
             self.refresh_disables(&bound);
         }
-        self.refresh_nearby_ward_loss();
+        self.refresh_ward_loss();
         conditional_control.retain(|entry| {
             let source = &self.units[entry.1];
             !source.silenced && !source.is_disabled()

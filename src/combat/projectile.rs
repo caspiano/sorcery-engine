@@ -1017,7 +1017,7 @@ fn hit<const TRACE: bool, R: ScriptRegistry>(
     } else if pattern == ShotPattern::Purify {
         if let Some(index) = state.unit_index(id).filter(|&index| !state.units[index].is_avatar) {
             if state.treats_as_evil(&state.units[index], spell.player) {
-                crate::effects::banish_minion(state, id, true);
+                crate::effects::banish_minion(state, id, false);
             } else {
                 state.grant_ward_at(index);
             }

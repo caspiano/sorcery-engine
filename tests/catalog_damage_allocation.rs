@@ -551,13 +551,15 @@ fn polar_shift_leaves_an_oversized_unit_and_its_artifact_over_the_new_void() {
         cast(&mut state, None, None);
         choose(&mut state, direction(CardinalDirection::South));
         assert!(state.sites[usize::from(void)].is_none());
-if name == "Mountain Giant" {
-            // "Whether in whole or in part" (rulebook, The Void), a minion there is banished, with what it carries.
-            assert!(state.unit_index(giant).is_none() && state.artifacts.is_empty());
-            continue;
+        if name == "Mountain Giant" {
+            // "Whether in whole or in part" (rulebook, The Void), a minion there is banished. Codex, Carry: the artifact stays.
+            assert!(state.unit_index(giant).is_none());
         }
         let hook = state.artifacts.iter().find(|artifact| artifact.card == card_by_name("Meat Hook").unwrap()).unwrap();
         assert_eq!((hook.sq, hook.region), (void, Region::Void), "{name}");
+        if name == "Mountain Giant" {
+            assert_eq!(hook.carried_by, None);
+        }
     }
 }
 
@@ -932,7 +934,9 @@ fn a_minion_disabled_by_frost_breath_loses_its_stealth() {
     let target = spawn(&mut state, "Brown Bears", 1, 12);
     let slot = state.unit_index(target).unwrap();
     state.units[slot].stealth = true;
+    state.units[slot].ward = true;
     cast_by(&mut state, frog, None, None);
     choose(&mut state, direction(CardinalDirection::North));
     assert!(state.units[slot].is_disabled() && !state.units[slot].stealth);
+    assert!(!state.units[slot].ward);
 }

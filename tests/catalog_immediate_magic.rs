@@ -2,7 +2,7 @@ use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::{Keywords, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
-    Action, CardinalDirection, DeckChoice, DeckSpec, apply_action_with, create_game_in_format,
+    Action, Activation, CardinalDirection, DeckChoice, DeckSpec, apply_action_with, create_game_in_format,
 };
 use sorcery_engine::grid::Region;
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site};
@@ -364,14 +364,59 @@ fn infiltrate_takes_control_and_reverts_when_stealth_is_lost() {
 
     // Untap on next turn and attack enemy site to break Stealth and revert control.
     end_turn(&mut state);
-    apply(&mut state, 1, Action::DrawChoice { deck: sorcery_engine::engine::DeckChoice::Spellbook }).unwrap();
+    apply(&mut state, 1, Action::DrawChoice { deck: DeckChoice::Spellbook }).unwrap();
     apply(&mut state, 1, Action::EndTurn).unwrap();
-    apply(&mut state, 0, Action::DrawChoice { deck: sorcery_engine::engine::DeckChoice::Spellbook }).unwrap();
+    apply(&mut state, 0, Action::DrawChoice { deck: DeckChoice::Spellbook }).unwrap();
     state.sites[1] = Some(Site::played(card_by_name("Valley").unwrap(), 1, 1));
     apply(&mut state, 0, Action::AttackSite { attacker_id: enemy, sq: 1 }).unwrap();
     let idx = state.unit_index(enemy).unwrap();
     assert!(!state.units[idx].stealth);
     assert_eq!(state.units[idx].controller, 1);
+}
+
+#[test]
+fn paying_break_stealth_ends_infiltrate_for_each_printed_ability() {
+    for name in ["Asmodeus", "Frozen Horror", "Aria Wraith"] {
+        let mut state = realm("Infiltrate");
+        let id = summon_token_at(&mut state, name, 1, 6, Region::Surface).unwrap();
+        let index = state.unit_index(id).unwrap();
+        // The original mark must be gone before an enemy can target it.
+        state.units[index].stealth = false;
+        cast(&mut state, None, Some(id));
+        assert_eq!(state.units[index].controller, 0);
+        let ability = if name == "Asmodeus" {
+            Activation::BreakStealth
+        } else {
+            Activation::Printed { slot: 0, target_sq: None, target_unit: None }
+        };
+        apply(&mut state, 0, Action::ActivateAbility { source_id: id, ability }).unwrap();
+        let source = &state.units[state.unit_index(id).unwrap()];
+        assert_eq!((source.stealth, source.controller), (false, 1), "{name}");
+    }
+}
+
+/// FAQ, Infiltrate: "Once the infiltrated minion no longer has stealth, you lose control of it."
+#[test]
+fn infiltrate_reverts_when_an_ability_breaks_stealth() {
+    for hit in [false, true] {
+        let mut state = realm("Infiltrate");
+        let enemy = summon_token_at(&mut state, "Pudge Butcher", 1, 1, Region::Surface).unwrap();
+        if hit { summon_token_at(&mut state, "Ten-tonne Slug", 1, 1, Region::Surface).unwrap(); }
+        cast(&mut state, None, Some(enemy));
+        end_turn(&mut state);
+        for (player, action) in [
+            (1, Action::DrawChoice { deck: DeckChoice::Spellbook }),
+            (1, Action::EndTurn),
+            (0, Action::DrawChoice { deck: DeckChoice::Spellbook }),
+            (0, Action::ActivateAbility { source_id: enemy, ability: Activation::LaunchProjectile }),
+            (0, Action::ChooseDirection { direction: CardinalDirection::West }),
+        ] {
+            apply(&mut state, player, action).unwrap();
+        }
+        apply(&mut state, 0, Action::ChooseTarget { target_id: None }).unwrap();
+        let unit = state.units[state.unit_index(enemy).unwrap()];
+        assert_eq!((unit.stealth, unit.controller, unit.tapped), (false, 1, true), "{hit}");
+    }
 }
 
 #[test]
