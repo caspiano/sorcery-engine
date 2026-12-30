@@ -502,3 +502,72 @@ fn dhol_chants_can_tap_a_fresh_ally_once_at_any_nearby_corner() {
         assert!(state.apply(0, action).is_err());
     }
 }
+
+// Codex, Storyline and Summon. Resolving Stag's Deathrite releases the
+// waiting Genesis. The bridge interrupts its step before that summon returns.
+#[test]
+fn screamer_finishes_the_bridge_step_during_sacred_stag_settlement() {
+    use sorcery_engine::effects::summon_token;
+    use sorcery_engine::engine::{HandChoice, WardBearer, check_state_based_with};
+
+    for player in [0, 1] {
+        let enemy = 1 - player;
+        let square = |sq: u8| if player == 0 { sq } else { 19 - sq };
+        let bridge = square(11);
+        let mut s = realm();
+        s.active_player = player;
+        site(&mut s, "Troll Bridge", player, bridge);
+        s.players[usize::from(enemy)].hand.push(card("Zap!"));
+        let mut summon = |name, owner, sq| {
+            summon_token(&mut s, card(name), owner, square(sq), Region::Surface).unwrap()
+        };
+        summon("Screamer", player, 13);
+        let stag = summon("Sacred Stag", player, 11);
+        let lord = summon("Lord of Destruction", enemy, 12);
+        unit_mut(&mut s, stag).damage = 4;
+        check_state_based_with::<false, _>(
+            &mut s,
+            &sorcery_engine::StaticScriptRegistry::build(),
+            &mut vec![],
+        );
+
+        assert_eq!(s.action_player(), player);
+        assert!(!unit(&s, lord).tapped);
+        play(
+            &mut s,
+            Action::ChooseWard {
+                bearer: Some(WardBearer::Site(bridge)),
+            },
+        );
+        assert_eq!(s.action_player(), player);
+        assert!(unit(&s, lord).tapped);
+        assert_eq!(unit(&s, lord).sq, square(12));
+        play(
+            &mut s,
+            Action::ChooseUnitStep {
+                unit_id: lord,
+                dest: surface(bridge),
+            },
+        );
+
+        assert_eq!(s.action_player(), enemy);
+        assert_eq!(unit(&s, lord).sq, bridge);
+        assert_eq!(unit(&s, lord).damage, 0);
+        assert!(s.actions(player).is_empty());
+        for (choice, damage) in [
+            (HandChoice::DeclineDiscard, 3),
+            (HandChoice::Discard { hand_idx: 0 }, 0),
+        ] {
+            let mut end = s.clone();
+            play(&mut end, Action::ChooseHandCard { choice });
+            assert_eq!(unit(&end, lord).damage, damage);
+            assert_eq!(unit(&end, lord).sq, bridge);
+            assert_eq!(end.players[usize::from(enemy)].hand.is_empty(), damage == 0);
+            assert!(end.sites[usize::from(bridge)].unwrap().ward);
+            assert!(end.unit_index(stag).is_none());
+            assert!(!end.has_pending_response());
+            assert_eq!(end.action_player(), player);
+            assert!(end.actions(player).contains(&Action::EndTurn));
+        }
+    }
+}
