@@ -13,6 +13,13 @@ number of scenarios. A link demonstrates a tested aspect of the block.
 A block can contain several obligations. An unlinked block may already have
 tests that need review. Neither count is a percentage of engine correctness.
 
+## Initial review on 30 December 2026
+
+The 182 linked scenarios reach 116 blocks in 68 sections across 65 top-level
+entries. Of the 1,158 unlinked blocks, 328 name a card with a matching engine
+handler. The remaining 830 need a search by rule or a review of whether they
+describe executable behaviour. Counts can change as the registers grow.
+
 ## Reproduce the audit
 
 Run from the repository root.
@@ -42,7 +49,9 @@ python3 verification/codex.py /tmp/codex.html /tmp/review.tsv --review
 
 The review export lists each block’s position within the section, its kind,
 explicit card references, candidate native or program handlers and current
-evidence. Positions start at one. A card name can lead to unrelated hooks.
+evidence. Positions start at one. New and changed sections have
+their evidence column cleared in the export so an edit cannot silently inherit
+an earlier review. The inventory diff also shows deleted sections. A card name can lead to unrelated hooks.
 For general rules without examples, search for the underlying mutations.
 Review changed sections even when their block identifiers survived the edit.
 Update the checked-in inventory and snapshot tests together after review.

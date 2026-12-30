@@ -47,8 +47,14 @@ class CodexEvidence(unittest.TestCase):
                    content=[dict(_key="a", _type="block", children=[dict(text="[[Steed]]")])])
         html = f"self.__next_f.push([1,{json.dumps(json.dumps(doc))}])"
         clause = dict(route="Native", card="Steed", source="src/carry.rs", handler="drop")
-        [row] = review_rows(html, [clause], [])
+        [row] = review_rows(html, [clause], [], [])
         self.assertEqual(row[-3:], ("Steed", "src/carry.rs#drop", ""))
+        self.assertEqual(row[2], "new")
+        [changed] = review_rows(html, [clause], [self.link], [self.section])
+        self.assertEqual((changed[2], changed[-1]), ("changed", ""))
+        [(_, _, digest, _)] = inventory(html)
+        [current] = review_rows(html, [clause], [self.link], [dict(self.section, sha256=digest)])
+        self.assertEqual((current[2], current[-1]), ("current", "cargo::drop"))
 
     def test_selected_cases_include_all_ruling_examples_and_direct_links(self):
         rules = {"carry": {"examples": [["A", "Cast", 0, "core/a::first"],

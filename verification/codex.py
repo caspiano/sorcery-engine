@@ -50,13 +50,16 @@ def sections(html):
             yield title, url, section["content"]
 
 
+def section_digest(blocks):
+    return hashlib.sha256(json.dumps(blocks, sort_keys=True).encode()).hexdigest()
+
+
 def inventory(html):
     for title, url, blocks in sections(html):
-        digest = hashlib.sha256(json.dumps(blocks, sort_keys=True).encode()).hexdigest()
-        yield title, url, digest, ",".join(block["_key"] for block in blocks)
+        yield title, url, section_digest(blocks), ",".join(block["_key"] for block in blocks)
 
 
-def review_rows(html, clauses, links):
+def review_rows(html, clauses, links, snapshot):
     """Locate engine paths for explicit card examples without treating them as evidence."""
     paths = {}
     for row in clauses:
@@ -65,13 +68,18 @@ def review_rows(html, clauses, links):
     evidence = {}
     for row in links:
         evidence.setdefault((row["section"], row["block"]), []).append(row["evidence"])
+    hashes = {row["url"]: row["sha256"] for row in snapshot}
     for title, url, blocks in sections(html):
+        if url not in hashes:
+            status = "new"
+        else:
+            status = "current" if hashes[url] == section_digest(blocks) else "changed"
         for number, block in enumerate(blocks, 1):
             text = "".join(span.get("text", "") for span in block.get("children", []))
             cards = sorted(set(re.findall(r"\[\[([^\]]+)\]\]", text)))
             handlers = sorted({path for card in cards for path in paths.get(card, ())})
-            refs = evidence.get((title, block["_key"]), [])
-            yield (title, url, number, block["_key"], block.get("style", block["_type"]),
+            refs = evidence.get((title, block["_key"]), []) if status == "current" else []
+            yield (title, url, status, number, block["_key"], block.get("style", block["_type"]),
                    ", ".join(cards), ", ".join(handlers), ", ".join(refs))
 
 
@@ -127,10 +135,12 @@ if __name__ == "__main__":
     html = args.html.read_text()
     if args.review:
         spec = Path(__file__).resolve().parents[1] / "spec"
-        with (spec / "clauses.tsv").open() as clauses, (spec / "codex-links.tsv").open() as links:
-            rows = list(review_rows(html, csv.DictReader(clauses, delimiter="\t"),
-                                    csv.DictReader(links, delimiter="\t")))
-        fields = ["section", "url", "position", "block", "kind", "cards", "candidate_handlers", "evidence"]
+        def table(name):
+            with (spec / name).open() as stream:
+                return list(csv.DictReader(stream, delimiter="\t"))
+
+        rows = list(review_rows(html, table("clauses.tsv"), table("codex-links.tsv"), table("codex.tsv")))
+        fields = ["section", "url", "status", "position", "block", "kind", "cards", "candidate_handlers", "evidence"]
     else:
         rows = list(inventory(html))
         fields = ["section", "url", "sha256", "blocks"]

@@ -1578,4 +1578,3 @@ fn an_avatar_bearing_tabula_rasa_or_a_muzzle_is_not_silenced() {
         assert!(unit(&state, foot).silenced, "{name}");
     }
 }
-
