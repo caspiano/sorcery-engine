@@ -150,13 +150,14 @@ fn unit_on_active_site(state: &GameState, unit: &Unit, rule: TerrainRule) -> boo
     }) && !state.unit_ignores_site_abilities(unit)
 }
 
-pub(crate) fn retain_gate_voidwalk(state: &mut GameState, before: &Unit, to: crate::grid::Loc) {
-    if !before.is_avatar && before.region != Region::Void
-        && (to.region == Region::Void || geometry::is_void_site(state, to.sq))
-        && unit_on_active_site(state, before, TerrainRule::GrantVoidTraversal)
-    {
-        crate::catalog::special_actions::grant_voidwalk_until_exit(state, before.id);
-    }
+/// The same crossing grants Voidwalk during route selection and resolution.
+/// A grant already obtained on this route lasts through consecutive voids.
+pub(crate) fn gate_voidwalk_at(
+    state: &GameState, before: &Unit, to: crate::grid::Loc, retained: bool,
+) -> bool {
+    !before.is_avatar && (to.region == Region::Void || geometry::is_void_site(state, to.sq))
+        && (retained || (before.region != Region::Void
+            && unit_on_active_site(state, before, TerrainRule::GrantVoidTraversal)))
 }
 
 fn active_site_in_realm(state: &GameState, source: TerrainRule) -> bool {

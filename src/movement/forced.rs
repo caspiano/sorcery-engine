@@ -103,7 +103,7 @@ pub(super) fn own_shortest_routes_until(
         if routes.first().is_some_and(|first: &MovePath| path.len() > first.len()) {
             break;
         }
-        let placed = super::along_path(&unit, here, path);
+        let placed = super::route_endpoint(state, &unit, here, path, false);
         if reached(&placed) {
             routes.push(path);
             continue;

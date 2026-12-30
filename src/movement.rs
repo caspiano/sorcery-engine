@@ -342,6 +342,50 @@ fn projected(state: &GameState, unit: Unit, changing: bool) -> Unit {
     preview.units[slot]
 }
 
+/// Route selection can cross a Gate before the real unit has moved.
+/// Keep the prospective grant separate from its own temporary abilities.
+#[derive(Clone, Copy)]
+struct RoutePreview {
+    unit: Unit,
+    gate: bool,
+}
+
+impl RoutePreview {
+    fn new(unit: Unit) -> Self {
+        Self { unit, gate: false }
+    }
+
+    fn step(self, state: &GameState, to: Loc) -> Self {
+        Self {
+            gate: crate::catalog::site_modifiers::gate_voidwalk_at(state, &self.unit, to, self.gate),
+            unit: position(&self.unit, to),
+        }
+    }
+
+    fn along(state: &GameState, unit: Unit, steps: impl Iterator<Item = Loc>) -> Self {
+        steps.fold(Self::new(unit), |here, step| here.step(state, step))
+    }
+
+    fn mover(self, state: &GameState, changing: bool) -> Unit {
+        let mut unit = self.unit;
+        if self.gate {
+            unit.temp_keywords.0 |= Keywords::VOIDWALK;
+        }
+        projected(state, unit, changing)
+    }
+}
+
+fn route_endpoint(state: &GameState, unit: &Unit, dest: Loc, path: MovePath, changing: bool) -> Unit {
+    if path.is_empty() { return *unit; }
+    // An ordinary endpoint cannot retain a Gate grant. No need to
+    // replay the preceding edges for each branch of the move menu.
+    if dest.region == Region::Void || geometry::is_void_site(state, dest.sq) {
+        RoutePreview::along(state, *unit, path.steps()).mover(state, changing)
+    } else {
+        projected(state, along_path(unit, dest, path), changing)
+    }
+}
+
 /// A disabling location is a legal endpoint. The next voluntary step
 /// requires the mover to be able to continue, even when that step is free.
 fn voluntary_steps(state: &GameState, unit: &Unit, terrain: TerrainMasks) -> impl Iterator<Item = Loc> {
@@ -369,7 +413,7 @@ fn explore(state: &GameState, unit: &Unit, terrain: TerrainMasks, mut visit: imp
     while next < queue.len() {
         let (from, path, spent) = queue[next];
         next += 1;
-        let unit_here = projected(state, along_path(unit, from, path), changing && !path.is_empty());
+        let unit_here = route_endpoint(state, unit, from, path, changing);
         let range = if changing { usize::from(state.movement_range(&unit_here)) } else { allowance };
         // Only a free step can follow once the movement is spent.
         if spent >= range && !free_steps {
@@ -419,7 +463,7 @@ pub(crate) fn offer_paths(
         // Each extension changes the footprint and hence the next set of origins.
         if geometry::expands(unit) { edges[key] = None; }
         let (limit, steps) = edges[key].get_or_insert_with(|| {
-            let mut placed = projected(state, along_path(unit, from, path), changing && !path.is_empty());
+            let mut placed = route_endpoint(state, unit, from, path, changing);
             if !path.is_empty() { placed.carried_by = None; }
             let mut choices: Edges = voluntary_steps(state, &placed, terrain)
                 .map(|step| (step, step_cost(state, &placed, step)))
@@ -469,20 +513,21 @@ pub(crate) fn reachable_path(state: &GameState, unit: &Unit, path: MovePath) -> 
 
 fn prefix_state(state: &GameState, unit: &Unit, path: MovePath) -> Option<(Unit, u8)> {
     if path.repeats_step(at(unit)) { return None; }
-    project_path(state, unit, path, 0)
+    project_path(state, RoutePreview::new(*unit), path, 0)
 }
 
-fn project_path(state: &GameState, unit: &Unit, path: MovePath, mut spent: u8) -> Option<(Unit, u8)> {
-    let changing = changing_abilities(state, unit);
+fn project_path(state: &GameState, mut route: RoutePreview, path: MovePath, mut spent: u8) -> Option<(Unit, u8)> {
+    let changing = changing_abilities(state, &route.unit);
     let terrain = state.terrain_masks();
-    let mut placed = *unit;
+    let mut placed = route.mover(state, changing);
     for step in path.steps() {
         if !voluntary_steps(state, &placed, terrain).any(|option| option == step) {
             return None;
         }
         spent = spent.checked_add(step_cost(state, &placed, step))?;
         if spent > state.movement_range(&placed) { return None; }
-        placed = projected(state, position(&placed, step), changing);
+        route = route.step(state, step);
+        placed = route.mover(state, changing);
     }
     Some((placed, spent))
 }
@@ -499,8 +544,8 @@ fn new_steps<'a>(
 /// A grant counts steps itself, independently of printed movement and free steps.
 pub(crate) fn granted_steps(state: &GameState, id: u16, path: MovePath, offer: impl FnMut(Loc)) {
     let Some(unit) = state.live_unit(id) else { return };
-    let placed = path.steps().fold(unit, |u, step| position(&u, step));
-    let placed = projected(state, placed, changing_abilities(state, &unit));
+    let placed = RoutePreview::along(state, unit, path.steps())
+        .mover(state, changing_abilities(state, &unit));
     new_steps(state, &unit, &placed, path).for_each(offer);
 }
 
@@ -1580,7 +1625,9 @@ impl RelocationHooks {
             return hooks;
         }
         crate::catalog::site_modifiers::note_first_entrants(state, [(entrant.id, entered)]);
-        crate::catalog::site_modifiers::retain_gate_voidwalk(state, &before, to);
+        if crate::catalog::site_modifiers::gate_voidwalk_at(state, &before, to, false) {
+            crate::catalog::special_actions::grant_voidwalk_until_exit(state, before.id);
+        }
         if geometry::banish_void_entry(state, entrant.id, entered) {
             return hooks;
         }

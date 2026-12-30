@@ -2,7 +2,7 @@
 //! moves until the player commits the route. Only the next edges are
 //! enumerated, even when the remaining free-movement graph contains cycles.
 
-use super::{MovePath, at, changing_abilities, position, projected, step_cost, voluntary_steps};
+use super::{MovePath, RoutePreview, at, changing_abilities, step_cost, voluntary_steps};
 use crate::ecs::geometry;
 use crate::effects::ScriptRegistry;
 use crate::engine::{Action, PromptReply};
@@ -35,14 +35,16 @@ impl Declaration {
         self.prefix.steps().chain(self.extra.iter().copied())
     }
 
-    fn position(&self, state: &GameState) -> Option<Unit> {
+    fn preview(&self, state: &GameState) -> Option<RoutePreview> {
         self.spent?;
         let unit = state.live_unit(self.unit_id)?;
         // A return to the origin after dismounting is still unmounted.
-        let placed = self
-            .steps()
-            .fold(unit, |placed, step| position(&placed, step));
-        Some(projected(state, placed, changing_abilities(state, &unit)))
+        Some(RoutePreview::along(state, unit, self.steps()))
+    }
+
+    fn position(&self, state: &GameState) -> Option<Unit> {
+        let route = self.preview(state)?;
+        Some(route.mover(state, changing_abilities(state, &route.unit)))
     }
 
     fn used(&self, start: Loc, from: Loc, to: Loc) -> bool {
@@ -67,8 +69,8 @@ impl Declaration {
         }
         // Keep offering individual steps as long as the declared route
         // can be projected. Never fire triggers to forecast extra edges.
-        Ok(self.position(state).and_then(|placed| {
-            super::project_path(state, &placed, path, self.spent?).map(|(_, spent)| spent)
+        Ok(self.preview(state).and_then(|route| {
+            super::project_path(state, route, path, self.spent?).map(|(_, spent)| spent)
         }))
     }
 

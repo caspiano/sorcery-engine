@@ -365,6 +365,25 @@ fn gate_route_extensions_keep_voidwalk_only_until_the_first_exit() {
     assert!(!state.unit_keywords(cat).has(Keywords::VOIDWALK));
 }
 
+// Losing the Gate's grant must leave independent sources of Voidwalk intact.
+#[test]
+fn a_gate_exit_keeps_an_independent_voidwalk_grant() {
+    let (mut state, near, far) = gate_crossing();
+    let id = put(&mut state, "Namira Cheetah", 0, surface(6));
+    unit_mut(&mut state, id).temp_keywords.0 |= Keywords::VOIDWALK;
+    let prefix = MovePath::from_steps(&[near, far, surface(9)]).unwrap();
+    let steps = [near, far, surface(9), far];
+    assert!(
+        state
+            .route_extensions(id, prefix)
+            .contains(&MovePath::from_steps(&steps).unwrap())
+    );
+    walk(&mut state, id, &steps);
+    let cat = unit(&state, id);
+    assert_eq!((cat.sq, cat.region), (far.sq, far.region));
+    assert!(state.unit_keywords(cat).has(Keywords::VOIDWALK));
+}
+
 // Codex, Range of Motion. Move and Attack and Defend both consider all
 // ongoing effects. Neither may assume that a triggered effect will fire.
 #[test]
