@@ -1,11 +1,11 @@
 //! The same activated ability works on the replacement Avatar and on
 //! Mephistopheles summoned directly as a minion.
 use crate::cards::{CardId, CardType};
-use crate::effects::{ScriptRegistry, TraceHit};
-use crate::engine::{Action, finish_minion_entry};
+use crate::effects::{EffectCtx, ScriptRegistry, TraceHit};
+use crate::engine::Action;
 use crate::grid::{Loc, Region, adjacent_area, bit};
 use crate::state::{GameState, PlayerId, Unit};
-use crate::summon::MinionEntry;
+use crate::summon::{EffectEntries, EffectEntry, EntrySource, Origin};
 
 fn available(unit: &Unit, player: PlayerId) -> bool {
     unit.controller == player
@@ -29,7 +29,7 @@ fn destinations(state: &GameState, source: &Unit, card: CardId) -> [u32; 4] {
 }
 
 pub(crate) fn offer(state: &GameState, player: PlayerId, out: &mut Vec<Action>) {
-    if state.next_id == 0 || state.units.is_full() {
+    if state.remaining_unit_slots() == 0 {
         return;
     }
     for source in state.units.iter().filter(|u| available(u, player)) {
@@ -66,19 +66,20 @@ pub(crate) fn summon<const TRACE: bool, R: ScriptRegistry>(
         .hand
         .get(hand_idx)
         .ok_or(illegal)?;
-    if !available(source, player)
+    if state.remaining_unit_slots() == 0
+        || !available(source, player)
         || dest.sq as usize >= state.sites.len()
         || destinations(state, source, card)[dest.region as usize] & bit(dest.sq) == 0
     {
         return Err(illegal);
     }
-    let entry = MinionEntry::prepare(state, card, player, player, dest).map_err(|_| illegal)?;
+    let ctx = EffectCtx::from_unit(source);
     state.units[slot].turn_actions |= Unit::ACTIVATED;
     state.units[slot].begin_interaction();
     state.players[player as usize].remove_hand_card(hand_idx);
-    // The ability summons directly. It never pays spell costs or fires cast hooks.
-    if let Some(id) = entry.enter(state) {
-        finish_minion_entry::<TRACE, R>(state, id, registry, trace);
-    }
+    // This is a direct summon from hand. Resolve replacements and entry
+    // choices before placing the minion, without casting a spell.
+    let entry = EffectEntry::new(state, Origin::Hand, card, player, player, dest);
+    EffectEntries::new(EntrySource::Effect(ctx), [entry]).resume::<TRACE, R>(state, registry, trace);
     Ok(())
 }
