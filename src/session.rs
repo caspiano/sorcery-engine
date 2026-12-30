@@ -43,7 +43,7 @@ pub use crate::ecs::{
 };
 pub use crate::engine::{Action, DeckChoice, DeckSpec};
 pub use crate::movement::MovePath;
-pub use crate::state::{GameFormat, GameState, Phase};
+pub use crate::state::{GameFormat, GameState, Phase, TournamentRules};
 
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
@@ -131,8 +131,15 @@ impl GameConfig {
 
     /// Enforce registration before spawning or drawing.
     pub fn deal(self) -> Result<GameState, SetupError> {
+        self.deal_with_rules(TournamentRules::default())
+    }
+
+    /// Deal a registered game with the selected optional event rules.
+    pub fn deal_with_rules(self, rules: TournamentRules) -> Result<GameState, SetupError> {
         self.validate()?;
-        Ok(self.spawn())
+        let mut state = self.spawn();
+        state.tournament = rules;
+        Ok(state)
     }
 
     /// Allow partial piles and excess copies in trusted fixtures. Still checks
@@ -315,7 +322,12 @@ impl std::error::Error for SubmitError {
 impl Session {
     /// Check setup and deal a match without recording a recovery log.
     pub fn new(config: GameConfig) -> Result<Self, SetupError> {
-        Ok(Self::from_deal(config.deal()?))
+        Self::new_with_rules(config, TournamentRules::default())
+    }
+
+    /// Start an unrecorded match with the selected optional event rules.
+    pub fn new_with_rules(config: GameConfig, rules: TournamentRules) -> Result<Self, SetupError> {
+        Ok(Self::from_deal(config.deal_with_rules(rules)?))
     }
 
     /// Trusted partial-deck fixture, without registration checks or recovery recording.

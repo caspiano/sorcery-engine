@@ -45,6 +45,24 @@ pub enum GameFormat {
     Casual,
 }
 
+/// Optional Codex event rules, independent of the deck construction format.
+/// The default preserves the standard opening and simultaneous death-blow draw.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "ecs-replay", serde(default, deny_unknown_fields))]
+pub struct TournamentRules {
+    /// After both mulligans the second player may inspect one deck's top card
+    /// and may place it on the bottom of that deck.
+    pub second_player_look: bool,
+    /// Ignore a pair of simultaneous death blows and continue playing.
+    pub ignore_simultaneous_death_blows: bool,
+}
+
+#[cfg(feature = "ecs-replay")]
+impl TournamentRules {
+    pub(crate) fn is_standard(&self) -> bool { *self == Self::default() }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
@@ -1106,6 +1124,9 @@ pub struct GameState {
     pub turn: u16,
     pub active_player: PlayerId,
     pub first_player: PlayerId,
+    /// Event rules selected before the first mulligan.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "TournamentRules::is_standard"))]
+    pub tournament: TournamentRules,
     pub phase: Phase,
     pub winner: Option<PlayerId>,
     pub decked_out: bool,
@@ -1338,6 +1359,7 @@ impl Clone for GameState {
             turn: self.turn,
             active_player: self.active_player,
             first_player: self.first_player,
+            tournament: self.tournament,
             phase: self.phase,
             winner: self.winner,
             decked_out: self.decked_out,
@@ -1468,6 +1490,7 @@ impl Clone for GameState {
         self.turn = source.turn;
         self.active_player = source.active_player;
         self.first_player = source.first_player;
+        self.tournament = source.tournament;
         self.phase = source.phase;
         self.winner = source.winner;
         self.decked_out = source.decked_out;

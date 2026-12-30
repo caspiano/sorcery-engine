@@ -7,7 +7,7 @@ pub use crate::actions::{CargoGroup, GroupedActions};
 pub use crate::effects::{ScriptRegistry, TraceHit};
 pub use crate::engine::{DeckSpec, offered_spell};
 pub use crate::session::{GameConfig, SetupError};
-pub use crate::state::{GameFormat, GameState, Phase, PlayerId};
+pub use crate::state::{GameFormat, GameState, Phase, PlayerId, TournamentRules};
 
 use crate::{RULES, actions, engine};
 

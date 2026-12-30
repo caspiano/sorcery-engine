@@ -15,6 +15,7 @@ mod story;
 mod summoning;
 mod terrain;
 mod timing;
+mod tournament;
 mod transform;
 mod turns;
 mod units;

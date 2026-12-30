@@ -47,6 +47,7 @@ pub fn create_game_in_format(
         turn: 0,
         active_player: first_player,
         first_player,
+        tournament: Default::default(),
         phase: Phase::Mulligan,
         winner: None,
         decked_out: false,
