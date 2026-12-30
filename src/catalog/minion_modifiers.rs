@@ -4,7 +4,7 @@ use crate::cards::{CardId, CardType, Keywords};
 use crate::resolution::declared_draw::{self, Completion};
 use crate::ecs::geometry;
 use crate::generated_cards::{BEAST_MINION_TYPE, MINION_TYPES, UNDEAD_MINION_TYPE};
-use crate::grid::{Loc, Region, adjacent_area, bit};
+use crate::grid::{Loc, Region, bit};
 use crate::state::{GameState, PlayerId, Unit};
 
 pub(crate) fn static_power_delta(state: &GameState, unit: &Unit) -> i16 {
@@ -40,32 +40,34 @@ pub(crate) enum AdjacentAlly {
     Ward,
 }
 
-// Sets the power that additions then raise. Adjacency uses the original square mask, not
-// nearby (which would include the source location and check regions).
+// Apply every active condition before additive power modifiers. Units
+// must share a region, while a Ward on a site covers the square itself.
 pub(crate) fn zero_power(state: &GameState, unit: &Unit) -> bool {
-    let Some(requirement) = unit.card.zero_unless_adjacent() else {
-        return false;
-    };
-    if unit.silenced {
-        return false;
-    }
-    let allies = crate::ongoing::units().other().allies();
-    let controller = unit.before_conditional_control();
-    let adj = adjacent_area(unit.sq, state.edges_connected());
-    let supported = state.units.iter().any(|other| {
-        adj & bit(other.sq) != 0
-            && allies.matches(state, unit, other)
-            && match requirement {
-                AdjacentAlly::Evil => state.treats_as_evil(other, controller),
-                AdjacentAlly::Ward => other.ward && !other.is_disabled(),
-            }
-    });
-    !supported && !(matches!(requirement, AdjacentAlly::Ward)
-        && geometry::squares(adj).any(|sq| {
+    crate::abilities_layer::has_active_rule(state, unit, |card| {
+        let Some(requirement) = card.zero_unless_adjacent() else { return false };
+        let allies = crate::ongoing::units().other().allies();
+        let controller = unit.before_conditional_control();
+        let supported = state.units.iter().any(|other| {
+            allies.matches(state, unit, other)
+                && geometry::in_proximity(state, unit, other, false)
+                && match requirement {
+                    AdjacentAlly::Evil => state.treats_as_evil(other, controller),
+                    AdjacentAlly::Ward => other.ward && !other.is_disabled(),
+                }
+        });
+        if supported {
+            return false;
+        }
+        if matches!(requirement, AdjacentAlly::Evil) {
+            return true;
+        }
+        let adjacent = geometry::surrounding_squares(geometry::occupied_squares(unit), state.edges_connected(), false);
+        !geometry::squares(adjacent).any(|sq| {
             state.sites[usize::from(sq)].is_some_and(|site| {
                 !site.is_rubble && site.controller == controller && site.ward
             })
-        }))
+        })
+    })
 }
 
 #[derive(Clone, Copy)]
