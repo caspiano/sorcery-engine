@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from codex import BASE, check_codex, inventory, review_rows
+from codex import BASE, check_codex, check_review, inventory, review_rows
 from evidence import codex_cases, codex_targets, table
 
 
@@ -34,13 +34,33 @@ class CodexEvidence(unittest.TestCase):
                 check_codex([self.section, dict(self.section, section="Other", url=BASE + "other")],
                             [self.link, row], {"other": {"source": BASE + "other"}}, {"cargo::drop"})
 
+    def test_open_rules_and_non_rules_are_distinct(self):
+        rule = dict(section="Carry", blocks="a", status="tested", scope="A passenger dismounts.")
+        other = dict(section="Carry", blocks="b", status="context", scope="Heading.")
+        for status, unresolved in [("tested", 0), ("partial", 1), ("red", 1)]:
+            self.assertEqual(check_review([self.section], [self.link], [dict(rule, status=status), other]),
+                             unresolved)
+        self.assertEqual(check_review([self.section], [self.link], [rule, dict(other, status="gap")]), 1)
+        self.assertEqual(check_review([self.section], [], [dict(other, blocks="a,b", status="external")]), 0)
+
+    def test_reviews_reject_stale_blocks_and_inconsistent_claims(self):
+        a = dict(section="Carry", blocks="a", status="tested", scope="Cargo.")
+        b = dict(section="Carry", blocks="b", status="context", scope="Heading.")
+        for reviews in ([a], [a, b, b], [a, dict(b, blocks="a,b")], [a, dict(b, blocks="c")],
+                        [a, dict(b, status="tested")], [a, dict(b, status="partial")],
+                        [a, dict(b, status="other")], [a, dict(b, scope=" ")],
+                        [dict(a, status="gap"), b], [dict(a, status="external"), b]):
+            with self.subTest(reviews=reviews), self.assertRaises(ValueError):
+                check_review([self.section], [self.link], reviews)
+
     def test_snapshot_preserves_the_review_denominator(self):
         rows = table("codex.tsv")
         self.assertEqual(sum("?sub=" not in row["url"] for row in rows), 217)
         self.assertEqual(len(rows), 286)
         self.assertEqual(sum(len(row["blocks"].split(",")) for row in rows), 1274)
         links = table("codex-links.tsv")
-        self.assertGreaterEqual(len({(r["section"], r["block"]) for r in links}), 117)
+        self.assertGreaterEqual(len({(r["section"], r["block"]) for r in links}), 1121)
+        check_review(rows, links, table("codex-review.tsv"))
 
     def test_card_examples_are_leads_only(self):
         doc = dict(_createdAt="date", _type="codex", _id="id", title="Carry",

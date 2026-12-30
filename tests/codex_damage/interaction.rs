@@ -1,0 +1,141 @@
+//! Interact and Drop. Stealth and permission to drop are independent, observable
+//! consequences of an interaction. Check the transition through real action windows.
+use super::*;
+use sorcery_engine::effects::conjure_artifact_for;
+use sorcery_engine::engine::{Activation, CemeteryCard};
+use sorcery_engine::grid::CardinalDirection;
+
+fn give_artifact(s: &mut GameState, id: u16) -> Action {
+    let u = *get(s, id);
+    conjure_artifact_for(s, "Amethyst Core", u.controller, u.sq, u.region, Some(id));
+    let drop = Action::Drop {
+        unit_id: id,
+        artifact_id: s.artifacts.last().unwrap().id,
+    };
+    assert!(choices(s, u.controller).contains(&drop));
+    drop
+}
+
+#[test]
+fn basic_movement_pauses_drop_while_an_attack_is_pending() {
+    for (player, from, to) in [(0, 7, 12), (1, 12, 7)] {
+        let mut state = realm(player);
+        let id = minion(&mut state, "Bosk Troll", player, from);
+        get_mut(&mut state, id).stealth = true;
+        let drop = give_artifact(&mut state, id);
+        act(
+            &mut state,
+            player,
+            Action::MoveUnit {
+                unit_id: id,
+                dest: surface(to),
+            },
+        );
+        assert!(!choices(&state, player).contains(&drop));
+        assert!(
+            apply_action_with::<false, _>(&mut state.clone(), player, drop, &*CARDS, &mut vec![])
+                .is_err()
+        );
+        act(
+            &mut state,
+            player,
+            Action::ChooseMoveAttack {
+                attacker_id: id,
+                target: None,
+            },
+        );
+        assert!(get(&state, id).tapped);
+        assert!(get(&state, id).stealth);
+        act(&mut state, player, drop);
+        assert!(get(&state, id).stealth);
+    }
+}
+
+#[test]
+fn replacing_a_site_strike_with_a_rescue_still_interacts() {
+    for (player, sq) in [(0, 12), (1, 7)] {
+        let mut state = realm(player);
+        let attacker_id = minion(&mut state, "Dame Britomart", player, sq);
+        let drop = give_artifact(&mut state, attacker_id);
+        let owner = player as usize;
+        state.players[owner].cemetery.push(card("Field Laborers"));
+        let enemy_life = state.avatar_of(1 - player).unwrap().life;
+        act(&mut state, player, Action::AttackSite { attacker_id, sq });
+        act(
+            &mut state,
+            player,
+            Action::ChooseCemeteryCard {
+                card: Some(CemeteryCard {
+                    owner: player,
+                    index: 0,
+                }),
+            },
+        );
+        assert!(state.players[owner].cemetery.is_empty());
+        assert_eq!(state.avatar_of(1 - player).unwrap().life, enemy_life);
+        assert!(!state.has_pending_response());
+        assert!(!choices(&state, player).contains(&drop));
+    }
+}
+
+#[test]
+fn activating_an_ability_interacts_even_if_the_projectile_misses() {
+    for direction in CardinalDirection::ALL {
+        let mut state = realm(0);
+        let source_id = minion(&mut state, "Cherubim", 0, 7);
+        get_mut(&mut state, source_id).stealth = true;
+        let drop = give_artifact(&mut state, source_id);
+        act(
+            &mut state,
+            0,
+            Action::ActivateAbility {
+                source_id,
+                ability: Activation::Aim(direction),
+            },
+        );
+        assert!(!get(&state, source_id).stealth);
+        assert!(!choices(&state, 0).contains(&drop));
+    }
+}
+
+#[test]
+fn an_end_trigger_interacts_only_on_a_hit_including_prevented_damage() {
+    for (direction, sq) in [(CardinalDirection::East, 8), (CardinalDirection::West, 6)] {
+        for hit in [false, true] {
+            for ward in [false, true] {
+                let mut state = realm(0);
+                let source = minion(&mut state, "Colicky Dragonettes", 0, 7);
+                get_mut(&mut state, source).stealth = true;
+                let target = minion(&mut state, "Bosk Troll", 1, if hit { sq } else { 12 });
+                get_mut(&mut state, target).ward = ward;
+                act(&mut state, 0, Action::EndTurn);
+                assert_eq!(state.active_player, 0);
+                act(&mut state, 0, Action::ChooseDirection { direction });
+                assert_eq!(state.active_player, 1);
+                assert_eq!(get(&state, target).ward, ward && !hit);
+                assert_eq!(get(&state, source).stealth, !hit, "hit {hit}, Ward {ward}");
+            }
+        }
+    }
+}
+
+#[test]
+fn immobile_units_may_attack_here_but_only_take_forced_movement() {
+    for player in 0..=1 {
+        let mut state = realm(player);
+        let attacker_id = minion(&mut state, "Pudge Butcher", player, 7);
+        let target_id = minion(&mut state, "Foot Soldier", 1 - player, 7);
+        assert!(!choices(&state, player).iter().any(|a| matches!(a,
+            Action::MoveUnit{unit_id,dest} if *unit_id==attacker_id && *dest!=surface(7)
+        )));
+        act(
+            &mut state,
+            player,
+            Action::AttackUnit {
+                attacker_id,
+                target_id,
+            },
+        );
+        assert!(state.unit_index(target_id).is_none());
+    }
+}

@@ -1,0 +1,303 @@
+use super::*;
+use sorcery_engine::engine::SearchPick;
+
+fn hand(state: &mut GameState, seat: u8, name: &str) {
+    state.players[usize::from(seat)].hand = vec![card(name)];
+}
+
+// The unit must fit before payment. Ownership, terrain and a summoning
+// restriction can each make a location illegal independently of the others.
+#[test]
+fn minion_placements_match_the_controlled_surface_and_permitted_depths() {
+    for seat in [0, 1] {
+        for name in ["Bosk Troll", "Cave Trolls", "Coral-Reef Kelpie"] {
+            let mut state = realm(seat);
+            hand(&mut state, seat, name);
+            state.sites[6] = Some(Site::played(card("Gnome Hollows"), seat, 6));
+            state.sites[8] = None;
+            for sq in [9u8, 11] {
+                state.sites[usize::from(sq)].as_mut().unwrap().controller = 1 - seat;
+            }
+            let before = state.available_mana(seat);
+            let actions = offers(&state, seat);
+            for sq in 0..20 {
+                for region in [
+                    Region::Surface,
+                    Region::Underground,
+                    Region::Underwater,
+                    Region::Void,
+                ] {
+                    let water = sq % 4 == 3;
+                    let legal = !matches!(sq, 8 | 9 | 11)
+                        && !(sq == 6 && card(name).def().attack.unwrap() >= 3)
+                        && (region == Region::Surface
+                            || region == Region::Underground && !water && name == "Cave Trolls"
+                            || region == Region::Underwater
+                                && water
+                                && name == "Coral-Reef Kelpie");
+                    let cast = Action::CastMinion {
+                        hand_idx: 0,
+                        sq,
+                        region,
+                    };
+                    assert_eq!(actions.contains(&cast), legal, "{name} at {sq} {region:?}");
+                    let mut branch = state.clone();
+                    assert_eq!(
+                        branch.apply(seat, cast).is_ok(),
+                        legal,
+                        "{name} at {sq} {region:?}"
+                    );
+                    if legal {
+                        assert!(
+                            branch
+                                .units
+                                .iter()
+                                .any(|u| u.card == card(name) && u.sq == sq && u.region == region)
+                        );
+                        assert_eq!(
+                            branch.available_mana(seat),
+                            before - u16::from(card(name).def().cost.unwrap())
+                        );
+                        assert!(branch.players[usize::from(seat)].hand.is_empty());
+                    } else {
+                        assert_eq!(branch.available_mana(seat), before);
+                        assert_eq!(branch.players[usize::from(seat)].hand, [card(name)]);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn ordinary_auras_cover_each_complete_two_by_two_area_including_voids() {
+    for seat in [0, 1] {
+        let mut state = realm(seat);
+        for sq in [4, 6, 7, 11, 12, 18, 19] {
+            state.sites[sq] = None;
+        }
+        hand(&mut state, seat, "Entangle Terrain");
+        let actions = offers(&state, seat);
+        for anchor_sq in 0..20 {
+            let cast = Action::CastAura {
+                hand_idx: 0,
+                anchor_sq,
+            };
+            let fits = anchor_sq % 5 != 4 && anchor_sq / 5 != 3;
+            assert_eq!(actions.contains(&cast), fits, "{anchor_sq}");
+            let mut branch = state.clone();
+            assert_eq!(branch.apply(seat, cast).is_ok(), fits);
+            if fits {
+                let mask = [0, 1, 5, 6]
+                    .iter()
+                    .fold(0u32, |mask, &offset| mask | (1 << (anchor_sq + offset)));
+                assert_eq!(branch.auras.len(), 1);
+                assert_eq!(branch.auras[0].sq_mask, mask);
+                assert_eq!(branch.auras[0].controller, seat);
+            }
+        }
+    }
+}
+
+// A card with a target, a spell without a target, and an ally who targets
+// later have different declaration boundaries (Casting Magics).
+#[test]
+fn magic_declaration_requires_only_targets_named_by_the_spell() {
+    for seat in [0, 1] {
+        let mut state = realm(seat);
+        let caster_id = state.players[usize::from(seat)].avatar_unit_id;
+        let here = unit(&state, caster_id).sq;
+        let other = put(&mut state, "Bosk Troll", 1 - seat, here + 1);
+        put(&mut state, "Bosk Troll", seat, here);
+        let cast = |target_unit: Option<u16>| Action::CastMagic {
+            hand_idx: 0,
+            caster_id,
+            target_sq: target_unit.map(|_| here + 1),
+            target_unit,
+        };
+        for name in ["Overpower", "Joust!"] {
+            let mut branch = state.clone();
+            hand(&mut branch, seat, name);
+            refused(&branch, seat, cast(Some(other)));
+            play(&mut branch, cast(None));
+            assert!(branch.has_pending_response());
+        }
+        hand(&mut state, seat, "Arc Lightning");
+        refused(&state, seat, cast(None));
+        let before = state.available_mana(seat);
+        play(&mut state, cast(Some(other)));
+        assert_eq!(state.available_mana(seat), before - 4);
+        assert!(state.unit_index(other).is_none());
+        assert_eq!(
+            state.players[usize::from(seat)].cemetery.as_slice(),
+            [card("Arc Lightning")]
+        );
+    }
+}
+
+#[test]
+fn spellcaster_timing_mana_and_threshold_are_checked_before_payment() {
+    for seat in [0, 1] {
+        let mut state = realm(seat);
+        let caster = put(&mut state, "Adept Illusionist", seat, 6);
+        let enemy = put(&mut state, "Bosk Troll", 1 - seat, 7);
+        hand(&mut state, seat, "Arc Lightning");
+        let cast = |caster_id| Action::CastMagic {
+            hand_idx: 0,
+            caster_id,
+            target_sq: Some(7),
+            target_unit: Some(enemy),
+        };
+        let mut pending = state.clone();
+        play(&mut pending, Action::activate(caster, Activation::Search));
+        assert!(pending.has_pending_response());
+        assert!(!offers(&pending, seat).contains(&Action::ChooseFoundCard {
+            card: Some(SearchPick::Hand(0))
+        }));
+        refused(&pending, seat, cast(caster));
+        let mut start = state.clone();
+        start.phase = Phase::Start;
+        refused(&start, seat, cast(caster));
+        refused(&state, 1 - seat, cast(caster));
+        let mut silenced = state.clone();
+        unit_mut(&mut silenced, caster).silenced = true;
+        refused(&silenced, seat, cast(caster));
+        for air in 0..=3 {
+            for mana in 0..=5 {
+                let mut branch = state.clone();
+                for (sq, site) in branch.sites.iter_mut().enumerate() {
+                    *site = Some(Site::played(
+                        card(if sq < air { "Spire" } else { "Valley" }),
+                        seat,
+                        sq as u8,
+                    ));
+                }
+                assert!(branch.pay_mana(seat, (branch.available_mana(seat) - mana) as u8));
+                if air < 2 || mana < 4 {
+                    refused(&branch, seat, cast(caster));
+                } else {
+                    play(&mut branch, cast(caster));
+                    assert_eq!(branch.available_mana(seat), mana - 4);
+                    assert!(branch.unit_index(enemy).is_none());
+                }
+            }
+        }
+    }
+}
+
+// Can't be Modified only applies in the realm. Ordinary minion discounts at
+// the destination, bearer discounts and caster taxes all apply before entry.
+#[test]
+fn the_price_of_monks_can_change_before_they_are_in_play() {
+    use sorcery_engine::effects::conjure_artifact_for;
+    for flags in 0..8u8 {
+        let mut state = realm(0);
+        let caster = state.players[0].avatar_unit_id;
+        let hamlet = flags & 1 != 0;
+        let stone = flags & 2 != 0;
+        let bells = flags & 4 != 0;
+        if hamlet {
+            state.sites[6] = Some(Site::played(card("Hamlet"), 0, 6));
+        }
+        if stone {
+            conjure_artifact_for(
+                &mut state,
+                "Philosopher's Stone",
+                0,
+                2,
+                Region::Surface,
+                Some(caster),
+            );
+        }
+        if bells {
+            conjure_artifact_for(&mut state, "Maddening Bells", 1, 3, Region::Surface, None);
+        }
+        hand(&mut state, 0, "Monks of Kobalsa");
+        let price = 4 + 2 * u16::from(bells) - u16::from(hamlet) - u16::from(stone);
+        let cast = Action::CastMinion {
+            hand_idx: 0,
+            sq: 6,
+            region: Region::Surface,
+        };
+        let spend = state.available_mana(0) - price + 1;
+        assert!(state.pay_mana(0, spend.try_into().unwrap()));
+        refused(&state, 0, cast);
+        state.gain_mana(0, 1);
+        play(&mut state, cast);
+        assert_eq!(state.available_mana(0), 0);
+        assert!(
+            state
+                .units
+                .iter()
+                .any(|u| u.card == card("Monks of Kobalsa"))
+        );
+    }
+}
+
+#[test]
+fn deathspeakers_zero_price_also_waives_a_nearby_bells_tax() {
+    use sorcery_engine::effects::conjure_artifact_for;
+    use sorcery_engine::engine::{CastSource, CastTarget};
+    for on_door in [false, true] {
+        let mut state = realm(0);
+        let caster_id = state.players[0].avatar_unit_id;
+        let avatar = unit_mut(&mut state, caster_id);
+        avatar.card = card("Deathspeaker");
+        if on_door {
+            avatar.deaths_door = true;
+            avatar.door_turn = 4;
+            avatar.life = 0;
+        }
+        conjure_artifact_for(&mut state, "Maddening Bells", 1, 3, Region::Surface, None);
+        state.players[1].cemetery.push(card("Bosk Troll"));
+        let action = Action::CastSpell {
+            source: CastSource::BanishForCopy { owner: 1, index: 0 },
+            caster_id,
+            target: CastTarget::minion(surface(6)),
+        };
+        let total = state.available_mana(0);
+        assert!(state.pay_mana(0, total.try_into().unwrap()));
+        if !on_door {
+            let price = card("Bosk Troll").def().cost.unwrap() + 2;
+            state.gain_mana(0, price - 1);
+            refused(&state, 0, action);
+            state.gain_mana(0, 1);
+        }
+        play(&mut state, action);
+        assert_eq!(state.available_mana(0), 0);
+        assert!(state.players[1].cemetery.is_empty());
+        assert_eq!(state.players[1].banished.as_slice(), &[card("Bosk Troll")]);
+    }
+}
+
+// The only spell is on either side of the old eight-bit slot boundary.
+// Check the card that actually leaves the hand, including X and targeted casts.
+#[test]
+fn a_spell_at_any_hand_offset_can_be_cast_without_substituting_another_card() {
+    let mut missing = Vec::new();
+    for spell in [
+        "Bosk Troll",
+        "Flood",
+        "Ruby Core",
+        "Zap!",
+        "Assorted Animals",
+        "Windblast",
+    ] {
+        for slot in [0, 255, 256, 257] {
+            let mut state = realm(0);
+            put(&mut state, "Foot Soldier", 1, 3);
+            state.players[0].hand = vec![card("Valley"); 258];
+            state.players[0].hand[slot] = card(spell);
+            let playable = offers(&state, 0).into_iter().any(|action| {
+                let mut branch = state.clone();
+                branch.apply(0, action).is_ok()
+                    && branch.players[0].hand.len() == 257
+                    && branch.players[0].hand.iter().all(|&c| c == card("Valley"))
+            });
+            if !playable {
+                missing.push((spell, slot));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "{missing:?}");
+}

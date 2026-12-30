@@ -6,7 +6,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from codex import check_codex
+from codex import check_codex, check_review
 from decisions import check_decisions
 from official import load_rulings
 
@@ -168,6 +168,8 @@ def main():
     run.add_argument("--run-codex", action="store_true", help="run scenarios linked to Codex blocks")
     parser.add_argument("--codex-gaps", action="store_true", help="list unlinked publisher blocks")
     parser.add_argument("--require-codex", action="store_true", help="fail on any unlinked block")
+    parser.add_argument("--engine-gaps", action="store_true", help="list open rule blocks and the remaining work")
+    parser.add_argument("--require-engine", action="store_true", help="fail on a partial, failing or untested rule block")
     args = parser.parse_args()
     inventory = cargo("run", "--quiet", "--locked", "--example", "ecs_inventory", stderr=None)
     require(inventory.returncode == 0, "Could not build catalogue")
@@ -183,13 +185,20 @@ def main():
     rules = load_rulings(clauses)
     print(f"{len(rules)} official decisions linked to registered scenarios.")
     links = table("codex-links.tsv")
-    missing_blocks = check_codex(table("codex.tsv"), links, rules, cases, gaps=args.codex_gaps)
+    sections = table("codex.tsv")
+    missing_blocks = check_codex(sections, links, rules, cases, gaps=args.codex_gaps)
+    open_blocks = check_review(sections, links, table("codex-review.tsv"), gaps=args.engine_gaps)
     if args.require_codex:
-        require(not missing_blocks, f"{missing_blocks} Codex blocks still need review")
+        require(not missing_blocks, f"{missing_blocks} Codex blocks have no evidence link")
+    if args.require_engine:
+        require(not open_blocks, f"{open_blocks} engine rule blocks still need coverage")
     if args.run or args.run_codex:
-        selected = codex_cases(links, rules) if args.run_codex else cases
+        if args.run_codex:
+            selected, label = codex_cases(links, rules), "Codex"
+        else:
+            selected, label = cases, "registered"
         require(selected, "No scenarios selected")
-        targets = codex_targets(selected) if args.run_codex else []
+        targets = [] if args.run else codex_targets(selected)
         result = cargo("test", "--locked", "--features", "ecs-replay", "--no-fail-fast", *targets)
         require(result.returncode == 0, result.stdout)
         passed = set(passing(result.stdout))
@@ -198,7 +207,7 @@ def main():
                     "Missing compiled cast handler comparison")
         missing = selected - passed
         require(not missing, f"Scenarios without passing results: {sorted(missing)}")
-        print(f"All {len(selected)} Codex scenarios passed." if args.run_codex else "All registered scenarios passed.")
+        print(f"All {len(selected)} {label} scenarios passed.")
 
 
 if __name__ == "__main__":

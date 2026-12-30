@@ -4,6 +4,7 @@ import csv
 import hashlib
 import json
 import re
+from collections import Counter
 from pathlib import Path
 
 BASE = "https://sorcerytcg.com/codex/"
@@ -124,6 +125,35 @@ def check_codex(sections, links, rules, cases, gaps=False):
     print(f"Codex evidence links reach {len(linked)}/{total} blocks in "
           f"{len({title for title, _ in linked})}/{len(blocks)} sections.")
     return total - len(linked)
+
+
+def check_review(sections, links, reviews, gaps=False):
+    """Classify each publisher block once, independently of how many tests refer to it."""
+    expected = {(row["section"], key) for row in sections for key in row["blocks"].split(",")}
+    linked = {(row["section"], row["block"]) for row in links}
+    states = {}
+    for row in reviews:
+        title, status = row["section"], row["status"]
+        if status not in {"tested", "red", "partial", "gap", "context", "external"} or not row["scope"].strip():
+            raise ValueError(f"Missing scope or unknown Codex review status {row}")
+        for key in row["blocks"].split(","):
+            block = title, key
+            if block not in expected or block in states:
+                raise ValueError(f"Unknown or duplicate reviewed block {block}")
+            if (block in linked) != (status in {"tested", "red", "partial"}):
+                raise ValueError(f"Evidence disagrees with review status {status} for {block}")
+            states[block] = status
+        if gaps and status in {"red", "partial", "gap"}:
+            print(title, row["blocks"], status, row["scope"], sep="\t")
+    missing = expected - states.keys()
+    if missing:
+        raise ValueError(f"Unreviewed Codex blocks {sorted(missing)}")
+    counts = Counter(states.values())
+    open_count = counts["red"] + counts["partial"] + counts["gap"]
+    print(f'Engine review covers {counts["tested"]}/{counts["tested"] + open_count} rule blocks. '
+          f'{counts["red"]} failing, {counts["partial"]} partial, {counts["gap"]} without evidence. '
+          f'{counts["context"]} contextual and {counts["external"]} external blocks.')
+    return open_count
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 //! Deals random games from the whole catalogue and shrinks the ones that break
 //! a property. The properties are in `main.rs`.
 use proptest::prelude::*;
-use proptest::test_runner::{Config, RngAlgorithm, TestCaseError, TestError, TestRng, TestRunner};
+use proptest::test_runner::{Config, RngSeed, TestCaseError, TestError, TestRunner};
 use sorcery_engine::StaticScriptRegistry;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, CardType, card_by_name};
@@ -52,6 +52,7 @@ pub struct Piece {
     pub dying: bool,
     pub tapped: bool,
     pub carried: bool,
+    pub fresh: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -67,9 +68,9 @@ pub struct Scenario {
 fn deal() -> impl Strategy<Value = Scenario> {
     // Shrinking removes cards. It never swaps one card for another.
     let card = |pool: &'static [CardId]| prop::sample::select(pool).no_shrink();
-    let piece = (card(&CATALOGUE.pieces), 0u8..2, prop::sample::select(&SQUARES[..]).no_shrink(), any::<[bool; 3]>()).prop_map(
-        |(card, owner, sq, [dying, tapped, carried])| Piece {
-            card, owner, sq, dying, tapped, carried,
+    let piece = (card(&CATALOGUE.pieces), 0u8..2, prop::sample::select(&SQUARES[..]).no_shrink(), any::<[bool; 4]>()).prop_map(
+        |(card, owner, sq, [dying, tapped, carried, fresh])| Piece {
+            card, owner, sq, dying, tapped, carried, fresh,
         },
     );
     let hand = move || prop::collection::vec(card(&CATALOGUE.spells), 0..4);
@@ -98,7 +99,7 @@ impl Scenario {
             out += &format!("\n  player {player} is {}", avatar.def().name);
         }
         for piece in &self.pieces {
-            let flags = [(piece.dying, "dying"), (piece.tapped, "tapped"), (piece.carried, "carried")];
+            let flags = [(piece.dying, "dying"), (piece.tapped, "tapped"), (piece.carried, "carried"), (piece.fresh, "summoned this turn")];
             let flags: String = flags.iter().filter(|flag| flag.0).map(|flag| format!(", {}", flag.1)).collect();
             out += &format!("\n  {} of player {} at {}{flags}", piece.card.def().name, piece.owner, piece.sq);
         }
@@ -144,7 +145,7 @@ impl Scenario {
                     let sq = carrier.map_or(piece.sq, |unit| unit.sq);
                     let entered = summon_token(&mut state, piece.card, piece.owner, sq, Region::Surface);
                     let Some(slot) = entered.and_then(|id| state.unit_index(id)) else { continue };
-                    state.units[slot].entered_turn = 1;
+                    state.units[slot].entered_turn = if piece.fresh { state.turn } else { 1 };
                     state.units[slot].tapped = piece.tapped;
                     state.units[slot].carried_by = carrier.map(|unit| unit.id);
                     bearer = entered;
@@ -307,7 +308,7 @@ pub fn same(what: &str, first: &[String], then: &[String]) -> Verdict {
 /// A named card, for boards that are written out.
 pub fn piece(name: &str, owner: u8, sq: u8) -> Piece {
     let card = card_by_name(name).unwrap_or_else(|| panic!("no card named {name}"));
-    Piece { card, owner, sq, dying: false, tapped: false, carried: false }
+    Piece { card, owner, sq, dying: false, tapped: false, carried: false, fresh: false }
 }
 
 impl Scenario {
@@ -325,7 +326,7 @@ impl Scenario {
                 CardType::Avatar => self.avatars[usize::from(self.active)] = card,
                 _ => match self.pieces.get_mut(slot) {
                     Some(piece) => piece.card = card,
-                    None => self.pieces.push(Piece { card, owner: self.active, sq: SQUARES[slot % SQUARES.len()], dying: false, tapped: false, carried: false }),
+                    None => self.pieces.push(Piece { card, owner: self.active, sq: SQUARES[slot % SQUARES.len()], dying: false, tapped: false, carried: false, fresh: false }),
                 },
             }
         }
@@ -422,7 +423,7 @@ fn minimize(mut best: Scenario, property: &dyn Fn(&Scenario) -> Verdict) -> (Sce
         (best, error) = (next, reason);
     }
     for i in 0..best.pieces.len() {
-        for change in [|p: &mut Piece| p.dying = false, |p: &mut Piece| p.tapped = false, |p: &mut Piece| p.carried = false] {
+        for change in [|p: &mut Piece| p.dying = false, |p: &mut Piece| p.tapped = false, |p: &mut Piece| p.carried = false, |p: &mut Piece| p.fresh = false] {
             let mut next = best.clone();
             change(&mut next.pieces[i]);
             if let Some((next, reason)) = attempt(next, 1) { (best, error) = (next, reason); }
@@ -451,24 +452,37 @@ impl Property {
         let found = Mutex::new(BTreeMap::<Vec<&str>, String>::new());
         let stop = AtomicBool::new(false);
         let workers = std::thread::available_parallelism().map_or(1, usize::from) as u32;
-        let hash = RandomState::new();
+        // Fixed-size batches make a printed seed replayable on any core count.
+        // A normal run still samples fresh games unless PROPTEST_RNG_SEED is set.
+        let seed = match Config::default().rng_seed {
+            RngSeed::Random => RandomState::new().hash_one("sorcery"),
+            RngSeed::Fixed(seed) => seed,
+        };
+        let batch = if survey.is_some() { 400 } else { 250 };
         let with: Vec<CardId> = std::env::var("WITH").iter().flat_map(|names| names.split(" + "))
             .map(|name| card_by_name(name).unwrap_or_else(|| panic!("no card named {name}")))
             .collect();
         std::thread::scope(|scope| {
             for worker in 0..workers {
-                let (rule, found, stop, hash, with) = (&rule, &found, &stop, &hash, &with);
+                let (rule, found, stop, with) = (&rule, &found, &stop, &with);
                 // Looking at one card includes its open bugs.
                 let except = if with.is_empty() { self.except } else { &[] };
                 scope.spawn(move || {
-                    for round in 0u64.. {
-                        let mut seed = [0; 32];
-                        for (i, bytes) in seed.chunks_mut(8).enumerate() {
-                            bytes.copy_from_slice(&hash.hash_one((worker, round, i)).to_le_bytes());
-                        }
-                        let cases = if survey.is_some() { 400 } else { self.games.div_ceil(workers) };
-                        let config = Config { cases, max_shrink_iters: 2000, failure_persistence: None, ..Config::default() };
-                        let result = TestRunner::new_with_rng(config, TestRng::from_seed(RngAlgorithm::ChaCha, &seed)).run(&deal().prop_map(|scenario| scenario.with(with)), |scenario| {
+                    for round in (u64::from(worker)..).step_by(workers as usize) {
+                        if stop.load(Relaxed) || Instant::now() > end { return; }
+                        let cases = if survey.is_some() {
+                            batch
+                        } else {
+                            let start = round * u64::from(batch);
+                            if start >= u64::from(self.games) { return; }
+                            batch.min(self.games - start as u32)
+                        };
+                        let config = Config {
+                            cases, max_shrink_iters: 2000, failure_persistence: None,
+                            rng_seed: RngSeed::Fixed(seed.wrapping_add(round.wrapping_mul(0x9e37_79b9_7f4a_7c15))),
+                            ..Config::default()
+                        };
+                        let result = TestRunner::new(config).run(&deal().prop_map(|scenario| scenario.with(with)), |scenario| {
                             let cards = scenario.cards();
                             if stop.load(Relaxed) || Instant::now() > end
                                 || except.iter().copied().flatten().any(|open| contains(&cards, open))
@@ -478,19 +492,22 @@ impl Property {
                             }
                             run(rule, &scenario).map_err(TestCaseError::fail)
                         });
+                        if let Err(TestError::Abort(reason)) = &result {
+                            panic!("failed to generate games with PROPTEST_RNG_SEED={seed}: {reason}");
+                        }
                         if let Err(TestError::Fail(_, scenario)) = result {
                             if survey.is_none() && stop.swap(true, Relaxed) { return; }
                             let (small, reason) = minimize(scenario, rule);
                             let account = format!("{}\n    {reason}", small.describe());
                             found.lock().unwrap().insert(small.cards(), account);
                         }
-                        if survey.is_none() || Instant::now() > end { return; }
+
                     }
                 });
             }
         });
         let found = found.into_inner().unwrap();
         for (cards, account) in &found { println!("\n## {}\n{account}", cards.join(" + ")); }
-        assert!(found.is_empty(), "{} games break this property", found.len());
+        assert!(found.is_empty(), "{} games break this property, replay with PROPTEST_RNG_SEED={seed}", found.len());
     }
 }

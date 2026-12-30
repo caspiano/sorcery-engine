@@ -30,6 +30,8 @@ rules! {
     replaying_an_action_gives_the_same_game, except &[];
     objects_have_their_own_ids_and_stay_with_their_carrier, except &[];
     avatars_never_enter_void_and_void_has_no_site, except &[];
+    avatars_keep_their_identity_and_immunities, except &[];
+    basic_actions_respect_control_disability_and_tap_costs, except &[];
     disabled_minions_and_avatars_cannot_keep_forbidden_marks, except &[];
     submerged_units_stay_on_water_sites, except &[];
     offered_actions_can_be_played, except &[];
@@ -116,4 +118,68 @@ fn mended_boards_stay_mended() {
             }
         });
     });
+}
+
+// Preserve the actual reduced prefixes. Reordering choices in the action list
+// can otherwise leave the same generated board without the triggering action.
+#[test]
+fn a_teleport_cannot_offer_an_avatar_a_subsurface_location() {
+    let case = Scenario {
+        hands: [vec![card_by_name("Flanking Maneuver").unwrap()], vec![]],
+        order: 16_303_408_036_410_458_278,
+        choices: vec![57891, 29171, 55546],
+        ..Scenario::plain(vec![])
+    };
+    rules::avatars_keep_their_identity_and_immunities(&case).unwrap();
+}
+
+#[test]
+fn carrying_is_checked_at_the_attachment_point_of_a_growing_minion() {
+    let case = Scenario {
+        active: 1,
+        order: 12_092_432_128_161_006_691,
+        choices: vec![59920, 54805, 15839, 46144],
+        ..Scenario::plain(vec![
+            piece("Hellmouth", 0, 13),
+            Piece { dying: true, ..piece("Flayer", 0, 7) },
+            Piece { carried: true, ..piece("Payload Trebuchet", 0, 6) },
+            Piece { carried: true, ..piece("Megamoeba", 1, 12) },
+        ])
+    };
+    rules::objects_have_their_own_ids_and_stay_with_their_carrier(&case).unwrap();
+}
+
+#[test]
+fn control_effects_with_different_durations_agree_while_active() {
+    let case = Scenario::plain(vec![
+        piece("Remote Desert", 0, 11),
+        piece("Wraetannis Titan", 1, 13),
+        Piece { carried: true, ..piece("Candlemas Monks", 0, 12) },
+    ]);
+    rules::every_way_of_taking_control_does_the_same(&case).unwrap();
+
+    use sorcery_engine::{effects::summon_token_at, engine::Action, grid::Region};
+    for (spell, expected) in [("Betrayal", 1), ("Infiltrate", 0)] {
+        let mut state = case.build();
+        let id = summon_token_at(&mut state, "Bosk Troll", 1, 1, Region::Surface).unwrap();
+        table::settle(&mut state);
+        let turn = state.turn;
+        state.players[0].hand = vec![card_by_name(spell).unwrap()];
+        let cast = table::offers(&state, 0).into_iter().find(|a| {
+            matches!(a, Action::CastMagic { target_unit: Some(target), .. } if *target == id)
+        }).expect(spell);
+        table::act(&mut state, cast).unwrap();
+        assert!(state.turn > turn, "the Monks ended the turn during {spell}");
+        assert_eq!(state.units[state.unit_index(id).unwrap()].controller, expected);
+    }
+}
+
+#[test]
+fn a_genesis_granted_by_saintweald_is_independent_of_the_next_strike() {
+    let case = Scenario::plain(vec![
+        piece("Sir Galahad", 0, 13),
+        piece("Saintweald", 0, 11),
+        piece("Crown Prince", 0, 11),
+    ]);
+    rules::every_way_of_striking_does_the_same(&case).unwrap();
 }

@@ -13,30 +13,50 @@ number of scenarios. A link demonstrates a tested aspect of the block.
 A block can contain several obligations. An unlinked block may already have
 tests that need review. Neither count is a percentage of engine correctness.
 
-## Initial review on 30 December 2026
+## Review on 30 December 2026
 
-The 184 linked scenarios reach 117 blocks in 69 sections across 65 top-level
-entries. Of the 1,157 unlinked blocks, 328 name a card with a matching engine
-handler. The remaining 829 need a search by rule or a review of whether they
-describe executable behaviour. Counts can change as the registers grow.
+The original 184 linked scenarios reached 117 blocks in 69 sections.
+[The block review](codex-review.tsv) classifies every block in all 286 sections
+and describes the specific behavior under test. A row can cover several blocks
+that express the same rule. Of the 1,274 blocks, 139 give context and 14 deal
+with external procedures. The other 1,121 have executable evidence.
+
+The first combined run against `273c8e4` found 64 failing tests across
+the four Codex suites and the generated game properties. It started with
+1,025 rule blocks marked `tested`, 88 marked `red` and eight marked `partial`.
+A single failing property can apply to several blocks. See the [issue 1
+register](issue-1.md) for the narrower fork comparison.
+
+Use `tested` when the listed checks pass, `red` for a reproduced failure,
+`partial` when the evidence leaves an obligation open and `gap` for an
+executable rule without a check. Use `context` for explanatory material and
+`external` for rules outside the engine. Results reflect the recorded
+review. Re-run the tests to check the current implementation.
 
 ## Reproduce the audit
 
 Run from the repository root.
 
 ```sh
+python3 verification/evidence.py --engine-gaps
 python3 verification/evidence.py --codex-gaps
 python3 verification/evidence.py --run-codex
 python3 verification/evidence.py --run
 python3 -m unittest discover -s verification
 ```
 
-The first command lists missing block IDs by section. The second runs the linked
-scenarios, including all examples of each linked decision. The third checks
-every registered scenario against the full Rust suite. The optional
-`--require-codex` flag fails on any missing link, including headings. Keep
-those gaps open until their relevance has been reviewed. Linking a nearby
-test merely to make the check pass would obscure the gap.
+Use `--engine-gaps` to see open rules and `--require-engine` to fail on
+any of them. Use `--codex-gaps` to list all unlinked blocks, including
+context and external rules. The stricter `--require-codex` fails on any
+missing link. The `--run-codex` option runs linked scenarios and examples
+of linked decisions. Use `--run` for every registered scenario and the full
+Rust suite. To reproduce the original property run, use the following seed.
+
+```sh
+PROPTEST_RNG_SEED=20261230 cargo test --locked --features ecs-replay --no-fail-fast \
+  --test codex_foundations --test codex_damage --test codex_movement \
+  --test codex_story --test properties
+```
 
 Use these commands to compare the current publisher page and locate candidate implementation paths.
 
@@ -66,6 +86,7 @@ Update the checked-in inventory and snapshot tests together after review.
    verify when the state changes. For universal rules, also consider a
    [property over generated games](../tests/properties/rules.rs).
 4. Register the test in `cases.tsv` and link the exact block in `codex-links.tsv`.
+   Update the scope and result in `codex-review.tsv` after running the test.
    For card rulings, also record the decision and its executable clause.
    Review handler names and source digests before running the checks above.
 

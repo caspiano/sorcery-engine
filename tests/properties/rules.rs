@@ -1,10 +1,10 @@
 //! What must be true of every game. No rule depends on which cards are in it.
 use crate::table::{Scenario, Verdict, act, names_a_slot, offers, reordered, same, seen_by, settle, view};
-use sorcery_engine::cards::{CardType, card_by_name};
-use sorcery_engine::ecs::geometry::occupied_squares;
+use sorcery_engine::cards::{CardType, Keywords, card_by_name};
+use sorcery_engine::ecs::geometry::{locations, occupied_squares, occupies};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{Action, strike_unit};
-use sorcery_engine::grid::Region;
+use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{GameState, Phase};
 use std::collections::HashSet;
 
@@ -59,15 +59,21 @@ pub fn replaying_an_action_gives_the_same_game(game: &Scenario) -> Verdict {
 pub fn objects_have_their_own_ids_and_stay_with_their_carrier(game: &Scenario) -> Verdict {
     game.play(|state| {
         let mut ids = HashSet::new();
-        let units = state.units.iter().map(|unit| (unit.id, unit.carried_by, occupied_squares(unit), unit.region));
-        let artifacts = state.artifacts.iter().map(|artifact| (artifact.id, artifact.carried_by, 1 << artifact.sq, artifact.region));
-        for (id, carrier, squares, region) in units.chain(artifacts) {
+        let units = state.units.iter().map(|u| (u.id, u.carried_by, None));
+        let artifacts = state.artifacts.iter().map(|a| (a.id, a.carried_by, Some(Loc { sq: a.sq, region: a.region })));
+        for (id, carrier, artifact) in units.chain(artifacts) {
             if !ids.insert(id) { return Err(format!("two objects have ID {id}")); }
             let Some(carrier) = carrier else { continue };
             let Some(slot) = state.unit_index(carrier) else { return Err(format!("{id} has lost its carrier")) };
             let unit = &state.units[slot];
-            // A large unit may hold something, or be held, on any of its squares.
-            if region != unit.region && unit.region != Region::Void || occupied_squares(unit) & squares == 0 {
+            // Megamoeba can straddle depths. Matching the anchor alone misses
+            // legal equipment, and checking just square masks misses wrong depths.
+            let attached = match artifact {
+                Some(at) => occupies(state, unit, at),
+                None => locations(state, &state.units[state.unit_index(id).unwrap()])
+                    .any(|at| occupies(state, unit, at)),
+            };
+            if !attached {
                 return Err(format!("{id} is away from its carrier {}", unit.card.def().name));
             }
         }
@@ -84,6 +90,54 @@ pub fn avatars_never_enter_void_and_void_has_no_site(game: &Scenario) -> Verdict
             }
             if unit.region == Region::Void && state.sites[usize::from(unit.sq)].is_some() {
                 return Err(format!("{} is in the Void on a site at {}", unit.card.def().name, unit.sq));
+            }
+        }
+        Ok(())
+    })
+}
+
+/// Codex, Avatar Characteristics. The two physical Avatars must survive
+/// movement, zone changes, control effects and changes to the ability layer.
+pub fn avatars_keep_their_identity_and_immunities(game: &Scenario) -> Verdict {
+    game.play(|state| {
+        if state.units.iter().filter(|unit| unit.is_avatar).count() != 2 {
+            return Err("expected exactly two Avatars".into());
+        }
+        for player in 0..2 {
+            let avatar = state.avatar_of(player).ok_or_else(|| format!("player {player} lost their Avatar"))?;
+            if !avatar.is_avatar || avatar.is_disabled() || avatar.silenced || avatar.region != Region::Surface {
+                return Err(format!("player {player} Avatar {} at {} {:?}, disabled {}, silenced {}",
+                    avatar.card.def().name, avatar.sq, avatar.region, avatar.is_disabled(), avatar.silenced));
+            }
+        }
+        Ok(())
+    })
+}
+
+/// Codex, Basic Ability, Disabled, Charge and Summoning Sickness.
+/// Check the actor of each offered main action independently of its card handler.
+pub fn basic_actions_respect_control_disability_and_tap_costs(game: &Scenario) -> Verdict {
+    game.play(|state| {
+        if state.phase != Phase::Main || state.has_pending_response() { return Ok(()); }
+        for action in offers(state, state.action_player()) {
+            let (id, pays_tap) = match action {
+                Action::MoveUnit { unit_id, .. } | Action::MoveByPath { unit_id, .. }
+                | Action::ShootRanged { unit_id, .. } => (unit_id, true),
+                Action::AttackSite { attacker_id, .. } | Action::MoveAndAttack { attacker_id, .. }
+                | Action::AttackUnit { attacker_id, .. } | Action::AttackUnitAt { attacker_id, .. } => (attacker_id, true),
+                Action::PickUp { unit_id, .. } | Action::PickUpCargo { unit_id, .. }
+                | Action::PickUpArtifacts { unit_id, .. } | Action::Drop { unit_id, .. }
+                | Action::DropCargo { unit_id, .. } | Action::DropArtifacts { unit_id, .. } => (unit_id, false),
+                _ => continue,
+            };
+            let slot = state.unit_index(id).ok_or_else(|| format!("missing actor for {action:?}"))?;
+            let actor = &state.units[slot];
+            if actor.controller != state.active_player || actor.is_disabled() {
+                return Err(format!("{} cannot act: {action:?}", actor.card.def().name));
+            }
+            if pays_tap && (actor.tapped || (!actor.is_avatar && actor.entered_turn == state.turn
+                && !state.unit_keywords(actor).has(Keywords::CHARGE))) {
+                return Err(format!("{} cannot tap to pay for {action:?}", actor.card.def().name));
             }
         }
         Ok(())
@@ -111,10 +165,11 @@ pub fn submerged_units_stay_on_water_sites(game: &Scenario) -> Verdict {
     game.play(|state| {
         let water = state.terrain_masks().water;
         for unit in &state.units {
-            if !unit.is_alive() || unit.region != Region::Underwater { continue; }
-            let occ = occupied_squares(unit);
-            if occ & !water != 0 {
-                return Err(format!("submerged {} occupies non-water squares ({occ:#x} vs water {water:#x})", unit.card.def().name));
+            if !unit.is_alive() { continue; }
+            for at in locations(state, unit).filter(|at| at.region == Region::Underwater) {
+                if water & (1 << at.sq) == 0 {
+                    return Err(format!("submerged {} occupies non-water square {}", unit.card.def().name, at.sq));
+                }
             }
         }
         Ok(())
@@ -213,6 +268,7 @@ pub fn every_way_of_taking_control_does_the_same(game: &Scenario) -> Verdict {
     // Near the Avatar of player 0, who casts the spell.
     let Some(target) = summon_token_at(&mut state, PLAIN, 1, 1, Region::Surface) else { return Ok(()) };
     settle(&mut state);
+    let turn = state.turn;
     let results: Vec<_> = ["Mesmerism", "Betrayal", "Infiltrate"].into_iter().filter_map(|spell| {
         let mut state = state.clone();
         state.players[0].hand = vec![card_by_name(spell).unwrap()];
@@ -220,6 +276,9 @@ pub fn every_way_of_taking_control_does_the_same(game: &Scenario) -> Verdict {
             matches!(action, Action::CastMagic { target_unit, .. } if *target_unit == Some(target))
         })?;
         act(&mut state, cast).ok()?;
+        // A Deathrite can end the turn during resolution. At that point
+        // Betrayal has expired, while the other two effects can still apply.
+        if spell == "Betrayal" && state.turn != turn { return None; }
         // Infiltrate only lasts while the minion has Stealth, and an enemy may see through that.
         let hidden = state.unit_index(target).is_some_and(|slot| state.units[slot].stealth);
         if state.has_pending_response() || spell == "Infiltrate" && !hidden { return None; }

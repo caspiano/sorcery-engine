@@ -1,0 +1,215 @@
+use super::*;
+use sorcery_engine::effects::conjure_artifact_for;
+use sorcery_engine::engine::{DeckChoice, check_state_based};
+
+// Codex, Start Phase. The first player skips exactly one mandatory draw.
+// On every subsequent turn both piles are available before the main phase.
+#[test]
+fn only_the_first_turn_skips_the_start_draw() {
+    for first in 0..2 {
+        let mut state = create_game_with_first([deck("Sorcerer"), deck("Sorcerer")], 5, first);
+        for player in [first, 1 - first] {
+            state.apply(player, Action::KeepHand).unwrap();
+        }
+        assert_eq!(state.active_player, first);
+        assert!(
+            state
+                .actions(first)
+                .iter()
+                .all(|a| !matches!(a, Action::DrawChoice { .. }))
+        );
+        assert_eq!(state.players[first as usize].hand.len(), 6);
+        for (seat, choice) in [
+            (first, DeckChoice::Spellbook),
+            (1 - first, DeckChoice::Atlas),
+        ] {
+            play(
+                &mut state,
+                Action::AvatarPlaySite {
+                    hand_idx: 0,
+                    sq: if seat == 0 { 2 } else { 17 },
+                },
+            );
+            play(&mut state, Action::EndTurn);
+            let next = 1 - seat;
+            let offers = state.actions(next);
+            for deck in [DeckChoice::Atlas, DeckChoice::Spellbook] {
+                assert!(offers.contains(&Action::DrawChoice { deck }));
+            }
+            assert!(!offers.contains(&Action::EndTurn));
+            let hand = state.players[next as usize].hand.len();
+            play(&mut state, Action::DrawChoice { deck: choice });
+            assert_eq!(state.players[next as usize].hand.len(), hand + 1);
+            assert_eq!((state.active_player, state.phase), (next, Phase::Main));
+        }
+    }
+}
+
+// Codex, Untap. Walking beyond Infusion Factory deanimates the Automaton
+// immediately. The card keeps its tapped state until its controller's turn.
+#[test]
+fn an_artifact_that_stopped_being_a_unit_untaps_with_its_controller() {
+    let mut state = realm();
+    site(&mut state, "Infusion Factory", 0, 5);
+    conjure_artifact_for(&mut state, "Sword and Shield", 0, 6, Region::Surface, None);
+    let id = state.artifacts[0].id;
+    check_state_based(&mut state);
+    unit_mut(&mut state, id).entered_turn = 1;
+    play(&mut state, step(id, 11));
+    assert!(state.unit_index(id).is_none());
+    assert!(state.artifacts[0].tapped);
+    play(&mut state, Action::EndTurn);
+    assert!(
+        state.artifacts[0].tapped,
+        "the opponent begins their turn first"
+    );
+    play(
+        &mut state,
+        Action::DrawChoice {
+            deck: DeckChoice::Spellbook,
+        },
+    );
+    play(&mut state, Action::EndTurn);
+    assert!(
+        !state.artifacts[0].tapped,
+        "the controller untaps all their cards"
+    );
+}
+
+#[test]
+fn the_turn_player_untaps_their_units_and_sites_before_drawing() {
+    let mut state = realm();
+    let ids = [0, 1].map(|seat| {
+        let sq = 6 + seat;
+        site(&mut state, "Valley", seat, sq);
+        state.sites[usize::from(sq)].as_mut().unwrap().tapped = true;
+        let id = veteran(&mut state, "Bosk Troll", seat, sq);
+        unit_mut(&mut state, id).tapped = true;
+        id
+    });
+    play(&mut state, Action::EndTurn);
+    assert_eq!(state.action_player(), 1);
+    assert!(state.actions(1).contains(&Action::DrawChoice {
+        deck: DeckChoice::Spellbook
+    }));
+    for seat in 0..2 {
+        assert_eq!(unit(&state, ids[seat]).tapped, seat == 0);
+        assert_eq!(state.sites[6 + seat].unwrap().tapped, seat == 0);
+    }
+}
+
+// Codex, Zero. Neither a draw trigger nor an empty-pile loss can occur
+// from a zero-card draw. A real draw from the same state is the control.
+#[test]
+fn zero_draws_on_either_pile_do_not_fire_chains_or_lose_the_game() {
+    use sorcery_engine::engine::{draw_atlas, draw_spellbook};
+    for draw in [draw_atlas, draw_spellbook] {
+        for empty in [false, true] {
+            let mut state = realm();
+            let id = veteran(&mut state, "Bosk Troll", 0, 7);
+            conjure_artifact_for(
+                &mut state,
+                "Chains of Prometheus",
+                0,
+                6,
+                Region::Surface,
+                None,
+            );
+            if empty {
+                state.players[0].atlas.clear();
+                state.players[0].spellbook.clear();
+            }
+            draw(&mut state, 0, 0);
+            assert!(!unit(&state, id).tapped);
+            assert!(!state.has_pending_response());
+            assert_eq!((state.phase, state.winner), (Phase::Main, None));
+            assert!(state.players[0].hand.is_empty());
+            draw(&mut state, 0, 1);
+            if empty {
+                assert_eq!((state.phase, state.winner), (Phase::Over, Some(1)));
+            } else {
+                assert!(unit(&state, id).tapped);
+                assert_eq!(state.players[0].hand.len(), 1);
+            }
+        }
+    }
+}
+
+// Codex, You. A player's spells and site plays include those of their
+// other units, regardless of which one paid the cost.
+#[test]
+fn sparkmage_counts_air_spells_from_every_allied_spellcaster() {
+    use sorcery_engine::engine::Activation;
+    for mask in 0..4 {
+        let mut state = realm_with_avatar("Sparkmage");
+        let source_id = state.players[0].avatar_unit_id;
+        let wizard = veteran(&mut state, "Apprentice Wizard", 0, 7);
+        let target = veteran(&mut state, "Brown Bears", 1, 6);
+        let victim = veteran(&mut state, "Brown Bears", 1, 8);
+        for (index, caster_id) in [source_id, wizard].into_iter().enumerate() {
+            if mask & (1 << index) != 0 {
+                state.players[0].hand.push(card("Zap!"));
+                play(
+                    &mut state,
+                    Action::CastMagic {
+                        hand_idx: 0,
+                        caster_id,
+                        target_sq: Some(8),
+                        target_unit: Some(victim),
+                    },
+                );
+            }
+        }
+        let ability = Activation::Printed {
+            slot: 0,
+            target_sq: Some(6),
+            target_unit: None,
+        };
+        play(&mut state, Action::ActivateAbility { source_id, ability });
+        assert_eq!(
+            unit(&state, target).damage,
+            (mask as u8).count_ones() as i16
+        );
+    }
+}
+
+#[test]
+fn bone_rabble_triggers_on_an_earth_site_played_by_either_the_avatar_or_frontier_settlers() {
+    use sorcery_engine::engine::{Activation, Placement};
+    for from_atlas in [false, true] {
+        let mut state = realm();
+        state.sites[5] = None;
+        state.players[0].cemetery.push(card("Bone Rabble"));
+        let action = if from_atlas {
+            let source_id = veteran(&mut state, "Frontier Settlers", 0, 6);
+            Action::ActivateAbility {
+                source_id,
+                ability: Activation::PlayAtlas {
+                    sq: 5,
+                    copy_from: None,
+                },
+            }
+        } else {
+            state.players[0].hand.push(card("Valley"));
+            Action::AvatarPlaySite { hand_idx: 0, sq: 5 }
+        };
+        play(&mut state, action);
+        let placement = Placement::Cemetery {
+            index: 0,
+            region: Region::Surface,
+        };
+        play(
+            &mut state,
+            Action::ChoosePlacement {
+                placement: Some(placement),
+            },
+        );
+        assert!(state.players[0].cemetery.is_empty());
+        assert!(
+            state
+                .units
+                .iter()
+                .any(|unit| unit.card == card("Bone Rabble") && unit.sq == 5)
+        );
+    }
+}
