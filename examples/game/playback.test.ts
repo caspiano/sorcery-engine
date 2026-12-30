@@ -1,3 +1,4 @@
+import { decisionDetail } from "./decisions";
 import { expect, test } from "bun:test";
 import init, { cardByName, WasmSession } from "../../bindings/wasm/pkg/sorcery_engine_wasm.js";
 import { Playback } from "./playback";
@@ -111,4 +112,70 @@ test("restart restores distinct match positions and excludes private cards from 
   } finally {
     rmSync(directory, { recursive: true });
   }
+});
+
+test("damage options and timeline describe the same hit even after the target leaves", async () => {
+  const view = {
+    turn: 3,
+    units: [{ id: 4, card: cardByName("Sorcerer") }, { id: 7, card: cardByName("Sir Gawain") }],
+    artifacts: [], auras: [], sites: [], players: [], collection: [], stolen_spells: [], hand: [],
+    damage_redirect: { recipient: 4, amount: 3 },
+    visible_choices: [
+      { variant: "ChooseDamageRedirect", fields: { from: 4, choice: { Printed: { unit_id: 7 } } } },
+      { variant: "ChooseDamageRedirect", fields: { from: 4, choice: null } },
+    ],
+  };
+  let revision = 0;
+  const session = {
+    revision: () => revision,
+    forkForStudy: () => session,
+    free() {},
+    pendingPlayers: () => revision ? [] : [1],
+    observeJson: () => "{}",
+    decisionJson: () => JSON.stringify({ view }),
+    choicesFrom: () => "[]",
+    submitWithReceiptJson() {
+      view.units.pop();
+      return JSON.stringify({ revision: ++revision, events: [] });
+    },
+  } as unknown as WasmSession;
+  const playback = new Playback();
+  const read = () => playback.read(session, new URLSearchParams()).json();
+  const [redirect, keep] = (await read()).legalOptions[0].choices;
+  expect(redirect.detail).toBe("3 damage from Sorcerer #4 → Sir Gawain #7");
+  expect(keep.detail).toBe("Keep 3 damage on Sorcerer #4");
+  playback.submit(session, 1, { Visible: 0 });
+  expect((await read()).steps[0].action).toEqual(redirect);
+  playback.dispose();
+});
+
+test("damage effects distinguish equipment, order and the recipient", () => {
+  const view = {
+    units: [{ id: 0, card: cardByName("Sorcerer")! }],
+    artifacts: [{ id: 9, card: cardByName("Golden Harp")! }],
+  };
+  expect(decisionDetail(view, 0, "ChooseDamageModifier", {
+    unit_id: 0, modifier: { Artifact: { artifact_id: 9 } },
+  })).toBe("Golden Harp #9 → Sorcerer #0");
+  expect(decisionDetail(view, 0, "ChooseDamagePrevention", {
+    unit_id: 0, effect: "Ward",
+  })).toBe("Ward · Sorcerer #0");
+});
+
+test("random labels follow offered indices, including blind and nonconsecutive outcomes", () => {
+  const view = {
+    units: [], artifacts: [],
+    random: {
+      source: cardByName("Pith Imp")!,
+      options: [{ selection: { BlindSpell: { ordinal: 2 } } }],
+    },
+    hand: [cardByName("Lightning Bolt")],
+  };
+  const action = "ChooseRandomOutcome";
+  expect(decisionDetail(view, 0, action, { outcome: 2 })).toBe("Pith Imp · Hidden spell #3");
+  const random = {
+    source: cardByName("Salmon of Knowledge")!,
+    options: [3, 18].map(face => ({ selection: { DieFace: { face, sides: 20 } } })),
+  };
+  expect(decisionDetail({ ...view, random }, 1, action, { outcome: 17 })).toBe("Salmon of Knowledge · 18 on d20");
 });

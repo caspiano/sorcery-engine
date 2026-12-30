@@ -689,6 +689,9 @@ function effects(events) {
 }
 
 const verbs = {
+  ChooseDamageRedirect: "Redirect damage", ChooseDamageModifier: "Apply modifier",
+  ChooseDamagePrevention: "Prevent damage", ChooseRandomOutcome: "Choose outcome",
+  ChooseRandomDiscardKind: "Choose discard type",
   AvatarPlaySite: "Play site", AvatarDrawSite: "Draw site", DrawChoice: "Draw",
   CastMinion: "Cast", MoveUnit: "Move", AttackUnit: "Attack", AttackSite: "Attack site",
   KeepHand: "Keep hand", Mulligan: "Redraw", ChooseMoveAttack: "After moving", EndTurn: "End turn",
@@ -703,6 +706,7 @@ function attackTarget(target) {
 }
 
 function describe(action) {
+  if (action.detail) return action.detail;
   const f = action.fields ?? {};
   if (action.variant === "Mulligan") return "Hand " + f.indices.slice(0, f.count).map(i => i + 1).join(", ");
   if (action.variant === "Defend") return headline(action);
@@ -838,7 +842,7 @@ async function preview(seat, index, choice) {
   for (const id of [f.unit_id, f.target_id, f.attacker_id, f.caster_id, f.source_id]) {
     if (id != null) mark(findUnit(id)?.location?.sq);
   }
-  const action = choice.variant === "ChooseMoveAttack" ? describe(choice)
+  const action = choice.detail ? headline(choice) : choice.variant === "ChooseMoveAttack" ? describe(choice)
     : choice.variant === "Mulligan" ? "Redraw " + choice.fields.count
     : verb(choice);
   const title = element("h2", "", "Preview · " + action);

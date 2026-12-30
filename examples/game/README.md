@@ -31,6 +31,11 @@ External players can register their own decks through the two local MCP endpoint
 
 Use the slider, turn selector, arrow keys or Space. Hover or focus a target to simulate one move. Select a timeline entry to see its effects. History keeps each game's seed, decks and accepted choices in local ignored `.history/` files. The server reconstructs historical positions using the current engine and card IDs. Engine or catalogue changes can affect replay compatibility.
 
+The choice list, preview and timeline show which unit takes a redirected hit,
+which modifier or prevention effect applies, and what each random option means.
+Hidden spells stay numbered. Replay with the same engine build when comparing
+seeds, since v0.1.0 orders random targets by object ID.
+
 Keep this demo on loopback. History, model inputs, previews and seat endpoints can expose private game information. The local seat tokens are for demonstration only.
 
 Run `bun test examples/game` after building the WASM package.

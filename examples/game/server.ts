@@ -1,8 +1,9 @@
 // Local Sorcery spectator and per-seat MCP server.
 import { tools, catalogueTools } from "./mcp";
 import { Evolution, type Mode } from "./evolution";
-import { modelPlayer, usage, players, type Agent, type Card, type Deck } from "./agents";
+import { modelPlayer, usage, players, type Agent, type Deck } from "./agents";
 import { History, rebuild, type RecordGame } from "./history";
+import { cardsById, catalogue } from "./cards";
 import { Playback } from "./playback";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -48,10 +49,6 @@ const cardCatalog: Record<number, { name: string; art: string }> = {};
     }
   }
 }
-
-const catalogue: Card[] = JSON.parse(
-  readFileSync(resolve(import.meta.dir, "../../cards/catalogue.json"), "utf8"),
-);
 
 function violationsFor({ avatar, spellbook, atlas, collection = [] }: Deck) {
   return validateDeck("Constructed", [
@@ -261,14 +258,8 @@ async function mcpCall(token: string, method: string, params?: unknown) {
   return body.result;
 }
 
-const cards = new Map<number, Card>();
-for (const card of catalogue) {
-  const id = cardByName(card.name);
-  if (id != null) {
-    cards.set(id, card);
-    cardCatalog[id] ??= { name: card.name, art: "" };
-  }
-}
+const cards = cardsById();
+for (const [id, card] of cards) cardCatalog[id] ??= { name: card.name, art: "" };
 const definitions = catalogueTools(cards);
 const evolution = new Evolution(history, cards, resolve(directory, "evolution"));
 let matchUsage = usage();

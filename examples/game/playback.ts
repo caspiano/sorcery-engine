@@ -1,6 +1,17 @@
+import { decisionDetail, type DecisionView } from "./decisions";
 import type { WasmSession, JsChoiceSource } from "../../bindings/wasm/pkg/sorcery_engine_wasm.js";
 
-type Choice = { variant: string; fields?: { hand_idx?: number } };
+type Choice = { variant: string; fields?: Record<string, any>; detail?: string };
+
+function visibleChoice(view: DecisionView & { visible_choices: Choice[]; hand: number[] }, index: number) {
+  const { variant, fields } = view.visible_choices[index];
+  return {
+    variant,
+    fields,
+    card: fields?.hand_idx == null ? undefined : view.hand[fields.hand_idx],
+    detail: decisionDetail(view, index, variant, fields ?? {}),
+  };
+}
 type Decision = { viewer: number; choice: { Visible?: number }; revision: number; events: unknown[] };
 type Step = Decision & { turn: number; action: Choice & { card?: number } };
 
@@ -10,11 +21,7 @@ function options(session: WasmSession, seat: number) {
   const fork = session.forkForStudy();
   try {
     const { view } = JSON.parse(fork.decisionJson(seat)!);
-    const choices = (view.visible_choices as Choice[]).map(({ variant, fields }) => ({
-      variant,
-      fields,
-      card: fields?.hand_idx == null ? undefined : view.hand[fields.hand_idx],
-    }));
+    const choices = view.visible_choices.map((_: Choice, index: number) => visibleChoice(view, index));
     const sources: { source: JsChoiceSource; indices: number[] }[] = [];
     function add(source: JsChoiceSource) {
       const matches = JSON.parse(fork.choicesFrom(seat, source));
@@ -58,13 +65,13 @@ export class Playback {
     }
     const { view } = JSON.parse(session.decisionJson(seat) ?? "null") ?? {};
     if (!view) throw Error("No pending decision");
-    const result = JSON.parse(session.submitWithReceiptJson(seat, JSON.stringify(choice)));
     // Do not publish the host receipt. Resolve only the visible action and
     // expose spectator-projected effects, never the complete hand.
-    const visible = view.visible_choices[choice.Visible ?? -1];
-    const action = visible
-      ? { ...visible, card: view.hand[visible.fields?.hand_idx] }
+    const index = choice.Visible;
+    const action = index != null && view.visible_choices[index]
+      ? visibleChoice(view, index)
       : { variant: Object.keys(choice)[0] };
+    const result = JSON.parse(session.submitWithReceiptJson(seat, JSON.stringify(choice)));
     this.steps.push({
       revision: result.revision,
       viewer: seat,
