@@ -339,7 +339,9 @@ fn sword_kills_count_for_the_bearer_without_an_attack_trigger() {
             let target_id = minion(&mut s, "Ten-tonne Slug", 1 - seat, square);
             get_mut(&mut s, target_id).power_mod = 2;
             get_mut(&mut s, target_id).disabled = true;
-            let victim = minion(&mut s, "Foot Soldier", 1 - seat, square);
+            // The Toads pull their target here before striking.
+            let impact = if route == "ability" { 6 } else { square };
+            let victim = minion(&mut s, "Foot Soldier", 1 - seat, impact);
             get_mut(&mut s, victim).tapped = true;
             match route {
                 "attack" => act(

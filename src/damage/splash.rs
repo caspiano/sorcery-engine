@@ -55,7 +55,7 @@ impl Sequence {
             }
             self.source = hit.source;
             if let Some(pending) =
-                scripted::card_damage(state, hit.weapon, hit.hits(), |id| self.damaged(id))
+                scripted::card_damage(state, hit.weapon, Some(hit.source), hit.hits(), |id| self.damaged(id))
             {
                 *pending = Return::Splash(Box::new(self));
                 return;

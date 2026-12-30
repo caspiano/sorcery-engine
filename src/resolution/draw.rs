@@ -566,7 +566,7 @@ fn advance<const TRACE: bool>(
                 {
                     if highest > 0 {
                         use crate::damage::scripted::{self, Return};
-                        if let Some(after) = scripted::card_damage(state, source, [(target, highest)], |_| {}) {
+                        if let Some(after) = scripted::card_damage(state, source, None, [(target, highest)], |_| {}) {
                             if let Some(zone) = zone {
                                 flow.followups.push_front(FollowUp::MagicZone(zone));
                             }

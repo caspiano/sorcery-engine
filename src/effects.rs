@@ -1019,12 +1019,12 @@ pub fn deal_damage_to_unit_id(state: &mut GameState, unit_id: u16, amount: i16) 
     if amount <= 0 || state.phase == Phase::Over {
         return;
     }
-    deal_damage_batch(state, None, None, [(unit_id, amount)]);
+    deal_damage_batch(state, None, None, None, [(unit_id, amount)]);
 }
 
 /// Resolve one damage event affecting multiple units, deciding the outcome after every hit.
 pub fn deal_damage_simultaneously(state: &mut GameState, units: &[u16], amount: i16) {
-    deal_damage_batch(state, None, None, units.iter().map(|&id| (id, amount)));
+    deal_damage_batch(state, None, None, None, units.iter().map(|&id| (id, amount)));
 }
 
 pub fn teleport_all_dragons(state: &mut GameState, sq: u8, region: Region) {
@@ -1057,7 +1057,11 @@ pub fn deal_damage_from(
     source: CardId,
     hits: impl IntoIterator<Item = (u16, i16)>,
 ) {
-    deal_damage_batch(state, Some(source), None, hits);
+    deal_damage_batch(state, Some(source), None, None, hits);
+}
+
+pub(crate) fn deal_splash(state: &mut GameState, splash: &crate::damage::splash::Splash) {
+    deal_damage_batch(state, Some(splash.weapon), None, Some(splash.source), splash.hits());
 }
 
 /// Resolve simultaneous damage while retaining the effect's actual unit source.
@@ -1067,7 +1071,7 @@ pub fn deal_damage_from_effect(
     hits: impl IntoIterator<Item = (u16, i16)>,
 ) {
     let source = ctx.damage_unit_source(state);
-    deal_damage_batch(state, Some(ctx.source_card), source, hits);
+    deal_damage_batch(state, Some(ctx.source_card), source, None, hits);
 }
 
 // A 3x3 damage grid can contribute up to nine hits to each unit.
@@ -1146,6 +1150,7 @@ fn deal_damage_batch(
     state: &mut GameState,
     source: Option<CardId>,
     unit_source: Option<crate::damage::prevention::UnitSource>,
+    bearer: Option<u16>,
     hits: impl IntoIterator<Item = (u16, i16)>,
 ) {
     if state.phase == Phase::Over {
@@ -1168,7 +1173,17 @@ fn deal_damage_batch(
         card.def().card_type == CardType::Magic && card.def().keywords.has(Keywords::LETHAL)
     }) || unit_source.is_some_and(|unit| unit.is_lethal(state));
     for (index, &damage) in totals[..state.units.len()].iter().enumerate() {
-        death_blows |= apply_unit_damage(state, index, damage.reduced, lethal);
+        if damage.reduced <= 0 || state.phase == Phase::Over
+            || crate::damage::prevention::prevents_batch(state, index)
+        {
+            continue;
+        }
+        if let Some(id) = bearer {
+            state.kill_credit.record(crate::ecs::credit::Cause::Damage, Some(id), Some(state.units[index].id));
+        }
+        let dealer = bearer.and_then(|id| state.unit_index(id))
+            .map_or(state.active_player, |i| state.units[i].controller);
+        death_blows |= apply_damage_by(state, index, damage.reduced, lethal, dealer);
     }
     if let Some(unit) = unit_source && totals.iter().any(|amount| amount.incoming() > 0) {
         unit.finish_damage(state);
@@ -1203,16 +1218,6 @@ pub(crate) fn consume_ward(unit: &mut Unit) -> bool {
         return true;
     }
     false
-}
-
-/// Apply the combined damage remaining after per-source effects.
-pub(crate) fn apply_unit_damage(state: &mut GameState, index: usize, amount: i16, lethal: bool) -> u8 {
-    if amount <= 0 || state.phase == Phase::Over
-        || crate::damage::prevention::prevents_batch(state, index)
-    {
-        return 0;
-    }
-    apply_resolved_damage(state, index, amount, lethal)
 }
 
 /// Commit positive damage whose prevention has already been determined.

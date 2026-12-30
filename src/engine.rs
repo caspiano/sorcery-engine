@@ -1704,7 +1704,7 @@ fn land_strike(state: &mut GameState, strike: PreparedStrike) {
     let death_blows = strike_from_card(state, strike, target);
     strike.finish(state, death_blows);
     for splash in std::mem::take(&mut state.minion_conditions.splash_after_strike) {
-        crate::effects::deal_damage_from(state, splash.weapon, splash.hits());
+        crate::effects::deal_splash(state, &splash);
     }
 }
 

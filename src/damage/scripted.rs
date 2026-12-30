@@ -318,7 +318,7 @@ pub(crate) fn start_card<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    if let Some(pending) = card_damage(state, card, hits, |_| {}) {
+    if let Some(pending) = card_damage(state, card, None, hits, |_| {}) {
         *pending = after;
     } else {
         after.finish::<TRACE, R>(state, Vec::new(), registry, trace);
@@ -330,14 +330,18 @@ pub(crate) fn start_card<const TRACE: bool, R: ScriptRegistry>(
 pub(crate) fn card_damage(
     state: &mut GameState,
     card: CardId,
+    bearer: Option<u16>,
     hits: impl IntoIterator<Item = (u16, i16)>,
     mut on_damage: impl FnMut(u16),
 ) -> Option<&mut Return> {
+    // The weapon remains the damage source. Its bearer earns kill credit
+    // for the final recipient without granting the weapon Lethal.
+    let credit = bearer.map(|id| (Cause::Damage, id));
     let mut hits: smallvec::SmallVec<[_; 4]> = hits.into_iter()
         .map(|(id, amount)| Hit::direct(id, amount)).collect();
     hits.sort_by_key(|hit| hit.recipient);
     let damage = if damage_redirect::has_replacements(state) {
-        let source = Source::uncredited(card, None, None);
+        let source = Source { credit, ..Source::uncredited(card, None, None) };
         let Some(resolved) = Redirect::card_hits(state, source, hits.into_vec()) else {
             return pending_return(state);
         };
@@ -345,9 +349,9 @@ pub(crate) fn card_damage(
     } else {
         DamageBatch::build(state, card, hits, None)
     };
-    let damage = damage.advance(state, card, None, |_, id| on_damage(id))?;
+    let damage = damage.advance(state, card, credit, |_, id| on_damage(id))?;
     state.scripted_damage = Some(Box::new(ScriptedDamage {
-        damage, card, credit: None, after: Return::Caller,
+        damage, card, credit, after: Return::Caller,
     }));
     pending_return(state)
 }
@@ -596,7 +600,7 @@ impl ScriptedDamage {
         trace: &mut Vec<TraceHit>,
     ) {
         if let Return::Splash(next) = &mut self.after {
-            if let Some(damage) = self.damage.advance(state, self.card, None, |_, id| next.damaged(id)) {
+            if let Some(damage) = self.damage.advance(state, self.card, self.credit, |_, id| next.damaged(id)) {
                 state.scripted_damage = Some(Box::new(Self { damage, ..self }));
             } else {
                 self.after.finish::<TRACE, R>(state, Vec::new(), registry, trace);
