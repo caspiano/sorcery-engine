@@ -127,14 +127,14 @@ fn active_aura_at(state: &GameState, sq: u8, rule: TerrainRule) -> bool {
     state.auras.iter().any(|a| {
         a.card.terrain_rule() == Some(rule)
             && a.sq_mask & bit(sq) != 0
-            && !crate::ecs::forms::aura_is_silenced(state, a)
+            && !crate::ecs::forms::aura_abilities_suppressed(state, a)
     })
 }
 fn tap_income(state: &GameState, u: &Unit) -> Option<u8> {
     state.auras.iter().find_map(|aura| match aura.card.terrain_rule() {
         Some(TerrainRule::TapForMana(amount))
             if geometry::shares_aura_location(state, u, aura.sq_mask)
-                && !crate::ecs::forms::aura_is_silenced(state, aura) => Some(amount),
+                && !crate::ecs::forms::aura_abilities_suppressed(state, aura) => Some(amount),
         _ => None,
     })
 }
@@ -457,7 +457,7 @@ pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8, dealer: PlayerId) -
     if let Some(aura_idx) = state.auras.iter().position(|aura| {
         aura.card.terrain_rule() == Some(TerrainRule::BanishDeadMinionToPreventSiteDamage)
             && aura.sq_mask & square != 0
-            && !crate::ecs::forms::aura_is_silenced(state, aura)
+            && !crate::ecs::forms::aura_abilities_suppressed(state, aura)
     }) {
         let controller = crate::ecs::forms::aura_controller(state, &state.auras[aura_idx]);
         let source = state.auras[aura_idx].card;
@@ -567,7 +567,7 @@ pub(crate) fn site_cast_locations(state: &GameState, player: PlayerId, card: Car
     if is_spirit {
         for aura in &state.auras {
             if aura.card.terrain_rule() == Some(TerrainRule::SummonSpiritWithChargeAndReturn)
-                && !crate::ecs::forms::aura_is_silenced(state, aura)
+                && !crate::ecs::forms::aura_abilities_suppressed(state, aura)
                 && crate::ecs::forms::aura_controller(state, aura) == player
             {
                 let mut m = aura.sq_mask;
@@ -663,8 +663,29 @@ pub(crate) fn entering_curse(state: &GameState, sq: u8) -> Option<u16> {
     state.auras.iter().find(|aura| {
         aura.card.terrain_rule() == Some(TerrainRule::SubmergeOnWaterEntryAndReturn)
             && aura.sq_mask & bit(sq) != 0
-            && !crate::ecs::forms::aura_is_silenced(state, aura)
+            && !crate::ecs::forms::aura_abilities_suppressed(state, aura)
     }).map(|aura| aura.id)
+}
+
+/// Codex, Here. An aura watches its own locations, including void squares.
+/// Multiple portions of a large Spirit still represent a single summon.
+pub(crate) fn spirit_summon_auras<'a>(state: &'a GameState, unit: &'a Unit) -> impl Iterator<Item = u16> + 'a {
+    state.auras.iter().filter(move |aura| {
+        aura.card.terrain_rule() == Some(TerrainRule::SummonSpiritWithChargeAndReturn)
+            && !unit.is_avatar
+            && state.belongs_to(unit, SPIRIT_MINION_TYPE)
+            && geometry::shares_aura_location(state, unit, aura.sq_mask)
+            && !crate::ecs::forms::aura_abilities_suppressed(state, aura)
+            && crate::ecs::forms::aura_controller(state, aura) == unit.controller
+    }).map(|aura| aura.id)
+}
+
+pub(crate) fn resolve_spirit_summon(state: &mut GameState, unit_id: u16, aura_id: u16) {
+    let Some(slot) = state.auras.iter().position(|aura| aura.id == aura_id) else { return };
+    if let Some(index) = state.unit_index(unit_id) {
+        state.units[index].extra_keywords.0 |= Keywords::CHARGE;
+    }
+    crate::ecs::lifecycle::return_aura_to_hand(state, slot);
 }
 
 pub(crate) fn on_minion_entered_site(
@@ -680,7 +701,6 @@ pub(crate) fn on_minion_entered_site(
     if state.units[u_idx].is_avatar {
         return false;
     }
-    let square = bit(sq);
     let mut changed = false;
 
     if acting != crate::movement::Acting::Watchers
@@ -703,23 +723,6 @@ pub(crate) fn on_minion_entered_site(
     if acting == crate::movement::Acting::Site {
         return changed;
     }
-    // Evil Presence: When you summon a Spirit here, give it Charge and return Evil Presence to hand.
-    if was_summoned
-        && let Some(u_idx) = state.unit_index(unit_id)
-        && state.belongs_to(&state.units[u_idx], SPIRIT_MINION_TYPE)
-    {
-        let ctrl = state.units[u_idx].controller;
-        if let Some(aura_idx) = state.auras.iter().position(|aura| {
-            aura.card.terrain_rule() == Some(TerrainRule::SummonSpiritWithChargeAndReturn)
-                && aura.sq_mask & square != 0
-                && !crate::ecs::forms::aura_is_silenced(state, aura)
-                && crate::ecs::forms::aura_controller(state, aura) == ctrl
-        }) {
-            state.units[u_idx].extra_keywords.0 |= Keywords::CHARGE;
-            crate::ecs::lifecycle::return_aura_to_hand(state, aura_idx);
-        }
-    }
-
     // Mariner's Curse: Whenever a minion enters an affected water site, submerge it and return to hand.
     // A minion already under water enters the site too, and the Curse still returns.
     if !was_summoned && state.unit_index(unit_id).is_some()
@@ -743,7 +746,7 @@ pub(crate) fn rest_in_peace_burrow(state: &mut GameState) -> bool {
     for index in 0..state.auras.len() {
         let aura = state.auras[index];
         if aura.card.terrain_rule() != Some(TerrainRule::BurrowSpiritOrUndeadOnLand)
-            || crate::ecs::forms::aura_is_silenced(state, &aura)
+            || crate::ecs::forms::aura_abilities_suppressed(state, &aura)
         {
             continue;
         }
@@ -895,8 +898,7 @@ pub(crate) fn resolve_aura_end_of_turn<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) -> Option<AuraFollowUp> {
     let controller = crate::ecs::forms::aura_controller(state, &aura);
-    let silenced = crate::ecs::forms::aura_is_silenced(state, &aura);
-    if silenced {
+    if crate::ecs::forms::aura_abilities_suppressed(state, &aura) {
         return None;
     }
     let trigger = aura.card.site_aura_end_trigger()?;
@@ -1130,7 +1132,7 @@ pub(crate) fn visit_targets(
                     && u.region != Region::Void
                     && geometry::occupied_squares(u) & bit(sq) != 0
                     && !u.stealth
-                    && !u.protected_from_card(site.card)
+                    && !u.protected_from_card(state, site.card)
                     && !state.unit_ignores_site_abilities(u)
                     && !state.unit_protected_from_non_unit(u)
                     && !varmint_warrens_protects(state, u, player)

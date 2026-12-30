@@ -152,7 +152,6 @@ pub(crate) fn activate_caelestis(
     let at = chosen.ok_or("Caelestis must be able to tap at the chosen location")?;
     let Some(crate::generated_rule_permissions::Interaction::TapNextFreeCastHere{dragon_only})=unit.card.interaction() else{return Err("missing price grant")};
     state.units[index].tapped = true;
-    state.units[index].interact();
     Grant::add(
         state,
         Rule::FreeDragonAtLocation {

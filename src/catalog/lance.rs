@@ -34,22 +34,25 @@ fn active(state: &GameState, artifact: &Artifact, bearer: u16) -> bool {
         && !state.artifact_silenced_by_acid_rain(artifact)
 }
 
-pub(crate) fn bonus(state: &GameState, bearer: u16) -> i16 {
+pub(crate) fn bonuses(state: &GameState, bearer: u16) -> impl Iterator<Item = (&Artifact, i16)> {
     state
         .artifacts
         .iter()
-        .filter_map(|artifact| {
+        .filter_map(move |artifact| {
             if artifact.carried_by == Some(bearer)
                 && !state.artifact_silenced_by_acid_rain(artifact)
                 && let Some(crate::sites::rules::ArtifactAbility::BreakOnFirstStrike { damage }) =
                     artifact.card.artifact_ability()
             {
-                Some(damage)
+                Some((artifact, damage))
             } else {
                 None
             }
         })
-        .sum()
+}
+
+pub(crate) fn bonus(state: &GameState, bearer: u16) -> i16 {
+    bonuses(state, bearer).map(|(_, damage)| damage).sum()
 }
 
 pub(crate) fn carries(state: &GameState, bearer: u16) -> bool {

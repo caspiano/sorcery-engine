@@ -461,7 +461,6 @@ pub enum Rule {
     RandomLanding {
         include_self: bool,
     },
-    TeleportToSurface,
     SummonAdjacent {
         token: Token,
         count: u8,
@@ -504,7 +503,6 @@ impl crate::cards::CardId { pub(crate) fn targeted(self)->Option<(Caster,Rule)>{
     767 => Some((Normal, RecoverDeadMinion)), // Rescue
     805 => Some((Normal, KillTribeAndTarget { tribe: Demons })), // Satanic Panic
     928 => Some((Normal, DamageSurface { base: 1, per_site: 1 })), // Stone Rain
-    954 => Some((Normal, TeleportToSurface)), // Teleport
     1016 => Some((Normal, SummonAdjacent { token: Bone, count: 1 })), // Undead Ambush
     1115 => Some((Normal, DestroyArtifactOrDisabledMinion)), // Shatter
     1141 => Some((Normal, SacrificeSite { draw_sites: 3 })), // Ash of Effort
@@ -1471,6 +1469,7 @@ pub enum Unburrow {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RelocationSpell {
+    TeleportAllyToSurface,
     TeleportAllyThenDraw {
         diagonal: bool,
         draw: u8,
@@ -2054,6 +2053,7 @@ impl crate::cards::CardId { pub(crate) fn relocation(self)->Option<RelocationSpe
     156 => Some(RelocationSpell::StepToWaterThenSubmerge { diagonal: false }), // Call of the Sea
     257 => Some(RelocationSpell::DiagonalTeleport { minions: true, artifacts: true, auras: true }), // Displace
     941 => Some(RelocationSpell::ExchangeLocations { minions: true, artifacts: true }), // Swap
+    954 => Some(RelocationSpell::TeleportAllyToSurface), // Teleport
     1059 => Some(RelocationSpell::FloodLineFromAlliedWater { enemies_only: true }), // Wave of Eviction
     1067 => Some(RelocationSpell::RotateSurfaceSquare { artifacts: true, auras: false }), // Whirlwind
     1079 => Some(RelocationSpell::PushSurfaceCardinal { artifacts: true, auras: true }), // Windblast

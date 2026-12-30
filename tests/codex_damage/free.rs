@@ -56,6 +56,29 @@ fn free_casts_still_require_printed_thresholds() {
 }
 
 #[test]
+fn free_dragons_only_bypass_threshold_at_a_lair() {
+    let mut s = reveal("Ancient Dragon", 2, 0, 0);
+    assert_eq!(choices(&s, 0), [Action::FinishSelection]);
+    s.sites[7] = Some(Site::played(card("Dragonlord's Lair"), 0, 7));
+    let [cast]: [Action; 1] = casts(&s).try_into().unwrap();
+    assert!(matches!(cast, Action::CastFree {
+        target: CastTarget::Minion { dest, .. }, ..
+    } if dest == surface(7)));
+    let before = s.available_mana(0);
+    let mut denied = s.clone();
+    denied.sites[7] = Some(Site::played(card("Valley"), 0, 7));
+    assert!(apply_action_with::<false, _>(&mut denied, 0, cast, &*CARDS, &mut vec![]).is_err());
+    assert_eq!(choices(&denied, 0), [Action::FinishSelection]);
+    act(&mut s, 0, cast);
+    assert_eq!(s.available_mana(0), before);
+    assert!(
+        s.units
+            .iter()
+            .any(|u| u.card == card("Ancient Dragon") && u.sq == 7)
+    );
+}
+
+#[test]
 fn craterize_cast_for_free_waives_the_site_discard_as_well_as_mana() {
     for extra in [0, 10] {
         let mut s = reveal("Craterize", 2, 0, extra);

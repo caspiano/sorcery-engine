@@ -28,17 +28,13 @@ fn locate(
 ) -> Option<Selection> {
     let Some(crate::generated_rule_permissions::RelocationSpell::ExchangeLocations {minions,artifacts})=card.relocation() else {return None};
     if !match target {SwapTarget::Artifact(_)=>artifacts,SwapTarget::Minion{..}|SwapTarget::RotatedMinion{..}=>minions} {return None;}
-    let visible = |unit: &crate::state::Unit| {
-        !unit.stealth || unit.controller == player || state.has_truesight(caster)
-    };
     let (member, at) = match target {
         SwapTarget::Minion { unit_id, at, .. } | SwapTarget::RotatedMinion { unit_id, at, .. } => {
             let slot = state.unit_index(unit_id)?;
             let unit = &state.units[slot];
             if unit.is_avatar
                 || unit.marked_for_death
-                || !visible(unit)
-                || state.unit_protected_from_magic(unit)
+                || !super::magic::can_target_unit_from(state, caster, player, card, unit)
                 || !geometry::occupies(state, unit, at)
             {
                 return None;
@@ -54,7 +50,7 @@ fn locate(
             if artifact
                 .carried_by
                 .and_then(|id| state.unit_index(id))
-                .is_some_and(|slot| !visible(&state.units[slot]))
+                .is_some_and(|slot| !state.sees_past_stealth(caster, player, &state.units[slot]))
             {
                 return None;
             }

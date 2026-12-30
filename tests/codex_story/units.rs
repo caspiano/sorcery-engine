@@ -74,6 +74,73 @@ fn silence_preserves_existing_marks_and_granted_abilities_but_removes_spellcasti
     }
 }
 
+// Codex, Spellcaster and Silenced. Each Spellcaster ability grants its
+// own permission. The prohibition on a silenced caster still wins.
+#[test]
+fn granted_spellcasting_is_independent_of_a_restricted_printed_spellcaster() {
+    use sorcery_engine::effects::conjure_artifact_for;
+    for caster in ["Lava Salamander", "Wind Sylph", "Bosk Troll"] {
+        for grant in [
+            None,
+            Some("Hand of Glory"),
+            Some("Merlin's Staff"),
+            Some("Standing Stones"),
+        ] {
+            let mut base = realm();
+            let caster_id = veteran(&mut base, caster, 0, 7);
+            match grant {
+                Some("Standing Stones") => site(&mut base, "Standing Stones", 0, 7),
+                Some(name) => {
+                    conjure_artifact_for(&mut base, name, 0, 7, Region::Surface, Some(caster_id))
+                }
+                None => {}
+            }
+            for silence in [false, true] {
+                let mut branch = base.clone();
+                if silence {
+                    veteran(&mut branch, "Sisters of Silence", 1, 6);
+                }
+                check_state_based(&mut branch);
+                let actor = unit(&branch, caster_id);
+                assert_eq!(actor.silenced, silence);
+                if grant.is_some() {
+                    assert!(branch.unit_keywords(actor).has(Keywords::SPELLCASTER));
+                }
+                for spell in ["Wild Fanatic", "Cloud Spirit", "Bosk Troll"] {
+                    let mut state = branch.clone();
+                    state.players[0].hand.push(card(spell));
+                    let printed = matches!(
+                        (caster, spell),
+                        ("Lava Salamander", "Wild Fanatic") | ("Wind Sylph", "Cloud Spirit")
+                    );
+                    let granted = match grant {
+                        None => false,
+                        Some("Hand of Glory") => spell == "Wild Fanatic",
+                        _ => true,
+                    };
+                    let permitted = (printed || granted) && !silence;
+                    let cast = Action::CastMinionWithCaster {
+                        hand_idx: 0,
+                        caster_id,
+                        sq: 12,
+                        region: Region::Surface,
+                    };
+                    let mana = state.available_mana(0);
+                    let label = format!("{caster}, {grant:?}, {spell}, silenced={silence}");
+                    assert_eq!(
+                        state.actions(0).contains(&cast),
+                        permitted,
+                        "offer, {label}"
+                    );
+                    assert_eq!(state.apply(0, cast).is_ok(), permitted, "apply, {label}");
+                    assert_eq!(state.players[0].hand.is_empty(), permitted);
+                    assert_eq!(state.available_mana(0) < mana, permitted);
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn silence_removes_pudges_printed_immobility_but_keeps_entangle_terrain() {
     for entangled in [false, true] {
@@ -218,6 +285,32 @@ fn zero_power_is_nonlethal_until_positive_damage_and_zero_damage_preserves_ward(
             strike_unit(&mut state, id, shade);
             check_state_based(&mut state);
             assert!(state.unit_index(shade).is_none());
+        }
+    }
+}
+
+// Codex, Wounded. A changed maximum replaces the printed life total.
+// Minions compare damage marks even if their life field is different.
+#[test]
+fn wounds_use_current_maximum_life_only_for_avatars() {
+    use sorcery_engine::catalog::minion_conditions::set_avatar_max_life;
+    let mut state = realm();
+    for owner in [0, 1] {
+        let avatar = state.players[usize::from(owner)].avatar_unit_id;
+        let troll = veteran(&mut state, "Bosk Troll", owner, 6);
+        for maximum in [1, 7, 20, 24] {
+            set_avatar_max_life(&mut state, owner, maximum);
+            for life in 0..=maximum {
+                for damage in [0, 1, 2] {
+                    for id in [avatar, troll] {
+                        let u = unit_mut(&mut state, id);
+                        u.life = life;
+                        u.damage = damage;
+                        let wounded = if id == avatar { life < maximum } else { damage > 0 };
+                        assert_eq!(u.is_wounded(), wounded);
+                    }
+                }
+            }
         }
     }
 }

@@ -54,6 +54,9 @@ enum Payment {
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct Sources {
+    /// The publicly declared spell, which can differ from the physical
+    /// card being paid for. It survives loss of the caster and the target.
+    spell: CardId,
     caster: u16,
     caster_card: CardId,
     reactor: PlayerId,
@@ -185,6 +188,17 @@ impl MobbedCourt {
     }
 }
 
+/// Paid spells with outstanding cast triggers, outermost first. A child
+/// choice may belong to the other seat while the parent is still shared.
+pub(crate) fn pending_casts(state: &GameState) -> impl Iterator<Item = (PlayerId, CardId)> + '_ {
+    state.cast_reaction_parents.iter()
+        .chain(state.cast_reactions.as_deref())
+        .filter_map(|pending| {
+            let cast = pending.progress.payload();
+            cast.payment.as_ref().map(|_| (cast.player, cast.sources.spell))
+        })
+}
+
 impl CastReactions {
     pub(crate) fn source_for(&self, state: &GameState, seat: PlayerId, reply: Action) -> Option<CardId> {
         if !self.progress.offers(seat)?.contains(&Choice::Reply(reply)) {
@@ -308,7 +322,7 @@ fn magic_sources(
     declared_minion: Option<u16>,
 ) -> Option<Sources> {
     let player = ctx.controller;
-    let sources = ctx.source_unit.and_then(|caster| Sources::for_caster(state, player, caster));
+    let sources = ctx.source_unit.and_then(|caster| Sources::for_spell(state, player, caster, ctx.source_card));
     let orbs = crate::catalog::orb::capture(state, ctx);
     let courts = MobbedCourt::capture(state, ctx.source_card);
     let blessings = crate::catalog::book_of_blessings::capture(state, player, ctx.source_unit, declared_minion);
@@ -319,7 +333,7 @@ fn magic_sources(
         let caster = ctx.source_unit.unwrap_or(0);
         let caster_card = state.unit_index(caster)
             .map_or(ctx.source_card, |index| state.units[index].physical_card());
-        Sources::new(caster, caster_card, player)
+        Sources::new(caster, caster_card, player, ctx.source_card)
     });
     for &(id, controller) in &orbs {
         if controller == sources.reactor {
@@ -383,8 +397,9 @@ pub(crate) fn collection<const TRACE: bool, R: ScriptRegistry>(
 }
 
 impl Sources {
-    fn new(caster: u16, caster_card: CardId, player: PlayerId) -> Self {
+    fn new(caster: u16, caster_card: CardId, player: PlayerId, spell: CardId) -> Self {
         Self {
+            spell,
             caster,
             caster_card,
             reactor: 1 - player,
@@ -401,7 +416,7 @@ impl Sources {
     }
 
     fn for_permanent(state: &GameState, player: PlayerId, caster: u16, card: CardId, sites: u32) -> Option<Self> {
-        let sources = Self::for_spell(state, player, caster, false);
+        let sources = Self::for_spell(state, player, caster, card);
         let sylvan = if sites == 0 {
             SmallVec::new()
         } else {
@@ -414,10 +429,10 @@ impl Sources {
         let mut sources = if let Some(sources) = sources {
             sources
         } else if let Some(index) = state.unit_index(caster) {
-            Self::new(caster, state.units[index].physical_card(), player)
+            Self::new(caster, state.units[index].physical_card(), player, card)
         } else {
             let artifact = state.artifacts.iter().find(|row| row.id == caster)?;
-            let mut sources = Self::new(caster, artifact.card, player);
+            let mut sources = Self::new(caster, artifact.card, player, card);
             sources.artifact_caster = Some(caster);
             sources
         };
@@ -436,18 +451,14 @@ impl Sources {
         }
     }
 
-    pub(crate) fn for_caster(state: &GameState, player: PlayerId, caster: u16) -> Option<Self> {
-        Self::for_spell(state, player, caster, true)
-    }
-
-    fn for_spell(state: &GameState, player: PlayerId, caster: u16, magic: bool) -> Option<Self> {
+    fn for_spell(state: &GameState, player: PlayerId, caster: u16, spell: CardId) -> Option<Self> {
         let unit = &state.units[state.unit_index(caster)?];
         let caster_card = unit.physical_card();
         let fenvale =
             matches!(unit.card.cast_reaction(),Some(MayRepeatRiverGenesis {..})) && !unit.silenced && !unit.is_disabled();
         let reactor = 1 - player;
         let mut order = TriggerOrder::default();
-        if magic {
+        if spell.def().cast_type() == crate::cards::CardType::Magic {
             order.capture(&state.units, |unit| {
                 (unit.controller == reactor && matches!(unit.card.cast_reaction(),Some(EnemyMagicApproachStrike {..}))
                     && !unit.silenced && !unit.is_disabled() && !unit.marked_for_death)
@@ -475,7 +486,7 @@ impl Sources {
             thumb_screws,
             fenvale,
             order,
-            ..Self::new(caster, caster_card, player)
+            ..Self::new(caster, caster_card, player, spell)
         })
     }
 

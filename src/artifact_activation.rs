@@ -1,5 +1,5 @@
 //! One printed activation supplies both the action domain and its resolution.
-use crate::effects::{HookKind, ScriptRegistry, TraceHit};
+use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, Activation};
 use crate::state::{Artifact, GameState, PlayerId};
 use crate::{
@@ -35,6 +35,55 @@ pub(crate) enum Equipment {
     ControlHere,
     LaunchDeadMinion,
     LaunchDiscard,
+}
+
+pub(crate) struct WeaponDamage {
+    pub ctx: EffectCtx,
+    pub hits: Vec<(u16, i16)>,
+}
+
+/// Sacrifice removes the item immediately. The physical card stays out of
+/// both piles until its effects finish, even through a cast from a collection.
+pub(crate) fn sacrifice(state: &mut GameState, slot: usize) -> Result<(), &'static str> {
+    use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_at};
+    let artifact = state.artifacts[slot];
+    let paid = (!state.artifact_is_token(&artifact))
+        .then(|| (artifact.owner, state.artifact_physical_card(&artifact)));
+    remove_artifact_at(state, slot, ArtifactDestination::Gone, ArtifactOrder::KeepOrder)
+        .map_err(|_| "artifact could not be sacrificed")?;
+    if let Some(card) = paid {
+        state.equipment_rules.activation_sacrifices.push(card);
+    }
+    Ok(())
+}
+
+pub(crate) fn finish_sacrifices(state: &mut GameState) {
+    while let Some((owner, card)) = state.equipment_rules.activation_sacrifices.pop() {
+        state.put_resolved_card(owner, card);
+    }
+}
+
+pub(crate) fn helpers<'a>(
+    state: &'a GameState, player: PlayerId, bearer_id: u16, here: crate::grid::Loc,
+) -> impl Iterator<Item = u16> + 'a {
+    // King Arthur can separate the item's controller from its bearer.
+    // "Another ally" is an ally of the controller activating the item.
+    state.units.iter().filter(move |ally| {
+        ally.id != bearer_id && ally.controller == player
+            && relics::can_tap_unit(state, ally) && crate::ecs::geometry::occupies(state, ally, here)
+    }).map(|ally| ally.id)
+}
+
+// Codex, Kill Credit. A crew shares activation credit. The artifact
+// deals the damage, so neither unit lends it Lethal.
+pub(crate) fn tap_crew(state: &mut GameState, bearer: u16, helper: u16) -> Result<(), &'static str> {
+    for id in [bearer, helper] {
+        let i = state.unit_index(id).ok_or("missing crew")?;
+        state.units[i].tapped = true;
+        state.units[i].begin_interaction();
+        state.kill_credit.record(crate::ecs::credit::Cause::Ability, Some(id), None);
+    }
+    Ok(())
 }
 
 impl Ability {
@@ -102,23 +151,36 @@ impl Ability {
                 hook_kind: HookKind::Activate,
             });
         }
-        match self {
+        let damage = match self {
             Self::Relic(rule) => {
-                relics::activate_artifact_ability(state, player, slot, rule, action)
+                relics::activate_artifact_ability::<TRACE>(state, player, slot, rule, action, trace)?
             }
             Self::Equipment(rule) => {
-                equipment::activate_artifact_ability(state, player, slot, rule, action)?;
+                let damage = equipment::activate_artifact_ability(state, player, slot, rule, action)?;
                 if state.projectile.is_some() {
                     crate::combat::projectile::resume::<TRACE, R>(state, registry, trace);
                 }
-                Ok(())
+                damage
             }
             Self::Collection { exceptional } => {
-                collection::activate_artifact_ability(state, player, slot, exceptional)
+                collection::activate_artifact_ability(state, player, slot, exceptional)?;
+                None
             }
             Self::DragShot => {
-                travel::activate_artifact::<TRACE, R>(state, player, slot, registry, trace)
+                travel::activate_artifact::<TRACE, R>(state, player, slot, registry, trace)?;
+                None
             }
+        };
+        if let Some(damage) = damage {
+            // The damage continuation owns settlement, including both
+            // activators' credit if a player must order replacements.
+            use crate::damage::scripted::{self, Return};
+            scripted::start_effect::<TRACE, R>(
+                state, damage.ctx, damage.hits, Return::Settlement, registry, trace,
+            );
+        } else if crate::resolution::draw::pending(state).is_none() {
+            crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);
         }
+        Ok(())
     }
 }

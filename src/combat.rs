@@ -171,7 +171,7 @@ pub(crate) fn target_allowed(
 use crate::damage::prevention::{Impact, advance_prevention, choose_prevention, prevention_choices};
 use crate::effects::{HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, check_state_based_with, ResponseTarget, CemeteryCard};
-use crate::movement::{Walk, shortest_path};
+use crate::movement::{MovePath, Walk, shortest_path};
 use crate::stackvec::StackVec;
 use smallvec::SmallVec;
 use crate::state::Phase;
@@ -195,7 +195,9 @@ enum Response {
         #[cfg_attr(feature = "ecs-replay", serde(with = "crate::ecs::snapshot::decimal_u64"))]
         selected: u64,
     },
+    DefendRoute { unit_id: u16 },
     Stay,
+    StayBeforeNextDefender,
     Britomart { cost: u8, selected: Option<crate::catalog::britomart::Rescue> },
     Allocate { first_strike: bool, remaining: i16 },
     PreventDamage { chooser: PlayerId },
@@ -227,7 +229,13 @@ pub(crate) struct Battle {
     target: Option<AttackTarget>,
     at: Loc,
     defenders: SmallVec<[u16; 12]>,
+    /// Remaining group, including passenger relationships at declaration time,
+    /// while the controller chooses the next defender's route.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    defense_queue: Option<Box<DefenseQueue>>,
     target_stays: bool,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    retention_decided: bool,
     assignments: SmallVec<[(u16, i16); 4]>,
     /// The part of the attacker's strike assigned to a defending site.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "is_zero"))]
@@ -236,7 +244,8 @@ pub(crate) struct Battle {
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     strike_pass: Option<Box<StrikePass>>,
     response: Response,
-    after_intercept: Option<u16>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    interception: bool,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
     raid_attack: bool,
     /// Only an attack creates attacker and defender roles (Codex, Fight).
@@ -297,7 +306,6 @@ pub(crate) enum Continuation {
     },
     NormalStrike(Battle),
     FinishStrikePass { battle: Battle, first_strike: bool },
-    FinishIntercept(u16),
     FinishSpellFight,
     Defend(Box<Defense>),
     AfterDefense(Battle),
@@ -440,7 +448,6 @@ impl Continuation {
             Self::NormalStrike(battle) => {
                 start_pass::<TRACE, R>(state, battle, false, registry, trace)
             }
-            Self::FinishIntercept(mover) => offer_intercept(state, mover),
             Self::FinishSpellFight => crate::catalog::special_actions::fight_done::<TRACE, R>(state, registry, trace),
             Self::Defend(defense) => defense.resume::<TRACE, R>(state, registry, trace),
             Self::AfterDefense(battle) => offer_defense_responses::<TRACE, R>(state, battle, registry, trace),
@@ -505,13 +512,15 @@ impl Battle {
             combat_site: None,
             multiple: None,
             defenders: SmallVec::new(),
+            defense_queue: None,
             target_stays: true,
+            retention_decided: false,
             assignments: SmallVec::new(),
             site_share: 0,
             first_strikers: SmallVec::new(),
             strike_pass: None,
             response,
-            after_intercept: None,
+            interception: matches!(response, Response::Intercept { .. }),
             raid_attack: false,
             declared_attack: false,
             then_spell: false,
@@ -530,11 +539,16 @@ impl Battle {
         matches!(self.response, Response::Intercept { .. }).then_some(self.attacker?)
     }
 
+    pub(crate) fn choosing_defense_route(&self) -> bool {
+        matches!(self.response, Response::DefendRoute { .. })
+    }
+
     pub(crate) fn player(&self) -> PlayerId {
         match self.response {
             Response::BeforeDefense { .. } | Response::DodgeRoll { .. }
             | Response::AfterDefense | Response::CastingValor { .. }
-            | Response::Intercept { .. } | Response::Defend { .. } | Response::Stay => {
+            | Response::Intercept { .. } | Response::Defend { .. } | Response::DefendRoute { .. }
+            | Response::Stay | Response::StayBeforeNextDefender => {
                 1 - self.attacker_player
             }
             Response::ChooseMoveAttack | Response::Britomart { .. } | Response::Allocate { .. } => self.attacker_player,
@@ -566,6 +580,25 @@ impl Battle {
         }
     }
 
+    /// The original target must still be legal after both the attack triggers
+    /// and the defense window. A unit that defended only needs to have arrived.
+    fn original_target_legal(&self, state: &GameState, attacker: Option<&Unit>) -> bool {
+        match self.target {
+            Some(AttackTarget::Unit(id) | AttackTarget::UnitAt { unit_id: id, .. }) => {
+                let Some(slot) = state.unit_index(id) else { return false };
+                let target = &state.units[slot];
+                match attacker {
+                    Some(unit) => attack_permitted(state, unit, self.at, target, self.allied_target),
+                    None => site::legal(state, self.attacker_player, target, self.at),
+                }
+            }
+            Some(AttackTarget::Site | AttackTarget::SiteAt(_)) => {
+                attacker.is_some_and(|unit| site_target_allowed(state, unit, self.at))
+            }
+            None => false,
+        }
+    }
+
     fn attacked_ally(&self, state: &GameState) -> Option<Unit> {
         let unit = state.units[state.unit_index(self.target_unit()?)?];
         (unit.controller == 1 - self.attacker_player && geometry::occupies(state, &unit, self.at)).then_some(unit)
@@ -581,13 +614,25 @@ impl Battle {
             .then_some(index)
     }
 
+    /// Slots can change when the preceding guard crosses a lethal site.
+    fn arrived_mask(&self, state: &GameState) -> u64 {
+        self.defenders.iter().filter_map(|&id| self.defender(state, id))
+            .fold(0, |mask, index| mask | (1 << index))
+    }
+
     fn fighters(&self, state: &GameState) -> StackVec<u16, 40> {
         let target = self.target_unit().filter(|_| self.target_stays);
+        // A large mover can share different locations with its interceptors.
+        let mover = self.attacker.filter(|_| self.interception)
+            .and_then(|id| state.unit_index(id)).map(|index| &state.units[index]);
         let mut active = StackVec::new();
         for id in self.defenders.iter().copied().chain(target) {
             if state.unit_index(id).is_some_and(|index| {
-                let unit = state.units[index];
-                geometry::occupies(state, &unit, self.at)
+                let unit = &state.units[index];
+                match mover {
+                    Some(mover) => interception_location(state, mover, unit).is_some(),
+                    None => geometry::occupies(state, unit, self.at),
+                }
             }) {
                 active.push(id);
             }
@@ -719,7 +764,7 @@ fn defense_destinations(
         // Free steps extend the walk beyond the unit's movement allowance.
         let surface = bit(unit.sq) | masks[Region::Surface as usize];
         if masks[destination.region as usize] & bit(destination.sq) != 0
-            || ((crate::catalog::minion_restrictions::has_free_steps(unit)
+            || ((crate::catalog::minion_restrictions::has_free_steps(state, unit)
                 || crate::catalog::site_triggers::updraft_ridge_in(state, unit, surface)
                 || crate::catalog::artifacts_avatars::undead_in_arcade_row(state, unit))
                 && shortest_path(state, unit, destination).is_some())
@@ -748,6 +793,29 @@ fn defense_destinations(
     }
 }
 
+// Codex, Movement Paths for Defending. A defender must end at the attack,
+// ignoring triggers, but may take a detour. For large units the destination
+// anchor alone does not describe the final footprint.
+fn defense_route_reaches(state: &GameState, unit: &Unit, path: MovePath, at: Loc) -> bool {
+    match path.destination() {
+        Some(dest) => geometry::occupies(state, &crate::movement::along_path(unit, dest, path), at),
+        None => geometry::occupies(state, unit, at),
+    }
+}
+
+fn defense_routes(state: &GameState, unit: &Unit, at: Loc) -> SmallVec<[MovePath; 2]> {
+    let mut routes = SmallVec::new();
+    if geometry::occupies(state, unit, at) {
+        routes.push(MovePath::default());
+    }
+    crate::movement::offer_paths(state, unit, state.terrain_masks(), state.movement_range(unit), |path| {
+        if defense_route_reaches(state, unit, path, at) && crate::movement::reachable_path(state, unit, path) {
+            routes.push(path);
+        }
+    });
+    routes
+}
+
 fn defender_mask(state: &GameState, source: Option<&Unit>, battle: &Battle) -> u64 {
     if let Some(attacker) = source
         && battle.target_unit().is_some()
@@ -769,13 +837,15 @@ fn defender_mask(state: &GameState, source: Option<&Unit>, battle: &Battle) -> u
 
     let player = 1 - battle.attacker_player;
     let terrain = state.terrain_masks();
-    let mut ready = 0u64;
+    // A passenger can still join a carrier that has already arrived.
+    let mut ready = battle.arrived_mask(state);
     let mut riders = 0u64;
     for (slot, unit) in state.units.iter().enumerate() {
         if Some(unit.id) == battle.target_unit()
+            || battle.defenders.contains(&unit.id)
             || battle.multiple.as_ref().is_some_and(|m| m.victims.contains(&unit.id) || m.fighters.contains(&unit.id))
             || !can_move_or_attack(state, player, unit)
-            || source.is_some_and(|attacker| !state.can_see_unit(unit, attacker))
+            || source.is_some_and(|attacker| !state.sees_past_stealth(unit.id, player, attacker))
         {
             continue;
         }
@@ -805,6 +875,21 @@ fn all_carriers_chosen(state: &GameState, units: u64) -> bool {
                     .is_some_and(|parent| units & (1 << parent) != 0)
             })
     })
+}
+
+/// A bit mask cannot express an arrival order. It may commit a carrier with
+/// its passengers or any number of units defending in place. Otherwise, the
+/// player must make the first move before deciding who follows.
+fn unordered_defense(state: &GameState, battle: &Battle, pending: u64) -> bool {
+    let mut independent = 0;
+    let mut moving = false;
+    for (slot, unit) in state.units.iter().enumerate() {
+        if pending & (1 << slot) != 0 && unit.carried_by.is_none() {
+            independent += 1;
+            moving |= !geometry::occupies(state, unit, battle.at);
+        }
+    }
+    independent < 2 || !moving
 }
 
 pub(crate) fn hunt_attack<const TRACE: bool, R: ScriptRegistry>(
@@ -1014,14 +1099,7 @@ fn check_defense<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    if let Some(target) = battle.target {
-        battle.target_stays = match target {
-            AttackTarget::Unit(id) | AttackTarget::UnitAt { unit_id: id, .. } => state
-                .unit_index(id)
-                .is_some_and(|slot| attack_permitted(state, &attacker, battle.at, &state.units[slot], battle.allied_target)),
-            AttackTarget::Site | AttackTarget::SiteAt(_) => site_target_allowed(state, &attacker, battle.at),
-        };
-    }
+    battle.target_stays = battle.original_target_legal(state, Some(&attacker));
     let blocked = undefendable || crate::catalog::site_triggers::first_attack_blocks_defense(state, &attacker);
     let options = if blocked {
         0
@@ -1085,6 +1163,9 @@ pub(crate) fn validate_move_attack(
         }
         return Ok(index);
     }
+    if !crate::catalog::minion_triggers::permits_attack_choice(state, mover, target) {
+        return Err("choose a mandatory attack target");
+    }
     let at = Loc { sq: mover.sq, region: mover.region };
     if target.is_some_and(|target| {
         mover.is_disabled()
@@ -1109,7 +1190,7 @@ pub(crate) fn offer_intercept(state: &mut GameState, mover_id: u16) {
     let mut options = 0u64;
     for (slot, enemy) in state.units.iter().enumerate() {
         if can_move_or_attack(state, 1 - mover.controller, enemy)
-            && state.can_see_unit(enemy, &mover)
+            && state.sees_past_stealth(enemy.id, enemy.controller, &mover)
             && interception_location(state, &mover, enemy).is_some()
             && (enemy.silenced || !enemy.card.def().keywords.has(Keywords::CANNOT_INTERCEPT))
             && (!airborne
@@ -1190,13 +1271,9 @@ pub(crate) fn response_actions(state: &GameState, player: PlayerId, out: &mut Ve
         }
         Response::Defend { options, selected } => {
             if site::can_defend(state, battle) { out.push(Action::DefendWithSite); }
-            let no_alone = crate::catalog::minion_combat::enemies_cannot_defend_alone(state, player);
-            if !no_alone || selected.count_ones() != 1 {
-                out.push(Action::Defend { units: selected });
-            }
+            out.push(Action::Defend { units: selected });
             let mut additional = options & !selected;
-            if additional.count_ones() > 1 {
-                // Common shortcut. Other groups can be selected one defender at a time.
+            if additional.count_ones() > 1 && unordered_defense(state, battle, additional) {
                 out.push(Action::Defend { units: options });
             }
             while additional != 0 {
@@ -1205,10 +1282,8 @@ pub(crate) fn response_actions(state: &GameState, player: PlayerId, out: &mut Ve
                 additional &= !bit;
                 let units = selected | bit;
                 if all_carriers_chosen(state, units) {
-                    if !no_alone || units.count_ones() != 1 {
-                        out.push(Action::Defend { units });
-                    }
-                    if options & !units != 0 {
+                    out.push(Action::Defend { units });
+                    if options & !units != 0 || !geometry::occupies(state, &state.units[slot], battle.at) {
                         out.push(Action::ChooseDefender {
                             unit_id: state.units[slot].id,
                         });
@@ -1216,7 +1291,13 @@ pub(crate) fn response_actions(state: &GameState, player: PlayerId, out: &mut Ve
                 }
             }
         }
-        Response::Stay => {
+        Response::DefendRoute { unit_id } => {
+            if let Some(index) = state.unit_index(unit_id) {
+                out.extend(defense_routes(state, &state.units[index], battle.at)
+                    .into_iter().map(|path| Action::MoveByPath { unit_id, path, attack: None }));
+            }
+        }
+        Response::Stay | Response::StayBeforeNextDefender => {
             out.push(Action::StayInFight { stay: false });
             out.push(Action::StayInFight { stay: true });
         }
@@ -1401,7 +1482,10 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         (Response::Intercept { .. }, Action::Intercept { unit_id: None }) => {
-            take_response(state);
+            let fight = take_response(state);
+            if !fight.defenders.is_empty() {
+                start_fight::<TRACE, R>(state, fight, registry, trace);
+            }
         }
         (Response::Intercept { options }, Action::Intercept { unit_id: Some(id) }) => {
             let index = state.unit_index(id).ok_or(ActionError::InvalidChoice("no such interceptor"))?;
@@ -1410,44 +1494,60 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             }
             let mover_id = battle.attacker.ok_or(ActionError::InvalidChoice("no mover"))?;
             let mover = state.units[state.unit_index(mover_id).ok_or(ActionError::InvalidChoice("no mover"))?];
-            let at = interception_location(state, &mover, &state.units[index])
+            interception_location(state, &mover, &state.units[index])
                 .ok_or(ActionError::InvalidChoice("no shared interception location"))?;
+            // Codex, Intercept. The mover makes a single strike against all
+            // chosen interceptors. No one attacks or defends in this fight.
             let mut fight = take_response(state);
-            fight.at = at;
-            fight.attacker = Some(id);
-            fight.attacker_player = player;
-            fight.target = Some(AttackTarget::Unit(mover_id));
-            fight.after_intercept = Some(mover_id);
             state.units[index].tapped = true;
-            start_fight::<TRACE, R>(state, fight, registry, trace);
+            fight.defenders.push(id);
+            let options = options & !(1 << index);
+            if options == 0 {
+                start_fight::<TRACE, R>(state, fight, registry, trace);
+            } else {
+                fight.response = Response::Intercept { options };
+                publish(state, fight);
+            }
         }
 
         (Response::Defend { options, selected }, Action::ChooseDefender { unit_id }) => {
-            let bit = 1u64 << state.unit_index(unit_id).ok_or(ActionError::InvalidChoice("no such defender"))?;
+            let slot = state.unit_index(unit_id).ok_or(ActionError::InvalidChoice("no such defender"))?;
+            let bit = 1u64 << slot;
             if options & bit == 0
                 || selected & bit != 0
                 || !all_carriers_chosen(state, selected | bit)
+                || (options == (selected | bit) && geometry::occupies(state, &state.units[slot], battle.at))
             {
                 return Err(ActionError::InvalidChoice("illegal defender"));
             }
-            let mut battle = take_response(state);
-            battle.response = Response::Defend {
-                options,
-                selected: selected | bit,
-            };
-            publish(state, battle);
+            let battle = take_response(state);
+            Defense::new(state, battle, bit, true).resume::<TRACE, R>(state, registry, trace);
         }
         (Response::Defend { options, selected }, Action::Defend { units }) => {
             if units & !options != 0
                 || units & selected != selected
                 || !all_carriers_chosen(state, units)
-                || (crate::catalog::minion_combat::enemies_cannot_defend_alone(state, player)
-                    && units.count_ones() == 1)
+                || !unordered_defense(state, battle, units & !selected)
             {
                 return Err(ActionError::InvalidChoice("illegal defense group"));
             }
             let battle = take_response(state);
-            Defense::new(state, battle, units).resume::<TRACE, R>(state, registry, trace);
+            Defense::new(state, battle, units & !selected, false).resume::<TRACE, R>(state, registry, trace);
+        }
+        (Response::DefendRoute { unit_id: id }, Action::MoveByPath { unit_id, path, attack: None }) => {
+            let index = state.unit_index(id).ok_or(ActionError::InvalidChoice("no such defender"))?;
+            let unit = state.units[index];
+            let at = battle.at;
+            if id != unit_id || (!path.is_empty() && !crate::movement::reachable_path(state, &unit, path)) {
+                return Err(ActionError::InvalidChoice("illegal defense route"));
+            }
+            if crate::movement::route::begin(state, unit, path, Some(at), registry) {
+                return Ok(());
+            }
+            if !defense_route_reaches(state, &unit, path, at) {
+                return Err(ActionError::InvalidChoice("illegal defense route"));
+            }
+            finish_defense_route::<TRACE, R>(state, index, path, &[], registry, trace);
         }
         (Response::AfterDefense, Action::PassDefenseResponses) => {
             let battle = take_response(state);
@@ -1514,6 +1614,12 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             let mut battle = take_response(state);
             battle.target_stays = stay;
             start_fight::<TRACE, R>(state, battle, registry, trace);
+        }
+        (Response::StayBeforeNextDefender, Action::StayInFight { stay }) => {
+            let mut battle = take_response(state);
+            battle.target_stays = stay;
+            battle.retention_decided = true;
+            continue_defense::<TRACE, R>(state, battle, registry, trace);
         }
         (
             Response::Allocate {
@@ -1597,10 +1703,31 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct Defense {
     battle: Battle,
-    picks: StackVec<(u16, Option<u16>), 40>,
-    next: usize,
+    queue: DefenseQueue,
     pub(crate) walking: Option<Walk>,
     arrived: Option<u16>,
+}
+
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+struct DefenseQueue {
+    picks: StackVec<(u16, Option<u16>), 40>,
+    next: usize,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    continue_choosing: bool,
+}
+
+/// Called only after the complete route has been checked against the
+/// attacked location. The group stays suspended while the route is built.
+pub(crate) fn finish_defense_route<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, index: usize, path: MovePath, extra: &[Loc],
+    registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    let mut battle = take_response(state);
+    let queue = *battle.defense_queue.take().expect("defense route owns its group");
+    let mut defense = Defense { battle, queue, walking: None, arrived: None };
+    defense.start_route(state, index, path, extra);
+    defense.resume::<TRACE, R>(state, registry, trace);
 }
 
 impl Defense {
@@ -1608,7 +1735,7 @@ impl Defense {
         self.battle.suspended_frame()
     }
 
-    fn new(state: &GameState, battle: Battle, units: u64) -> Self {
+    fn new(state: &GameState, battle: Battle, units: u64, continue_choosing: bool) -> Self {
         let mut picks = StackVec::new();
         for (slot, unit) in state.units.iter().enumerate() {
             if units & (1 << slot) != 0 {
@@ -1617,10 +1744,19 @@ impl Defense {
         }
         Self {
             battle,
-            picks,
-            next: 0,
+            queue: DefenseQueue { picks, next: 0, continue_choosing },
             walking: None,
             arrived: None,
+        }
+    }
+
+    fn start_route(&mut self, state: &mut GameState, index: usize, path: MovePath, extra: &[Loc]) {
+        let id = state.units[index].id;
+        if path.is_empty() {
+            add_arrived_defender(state, &mut self.battle, id);
+        } else {
+            state.units[index].tapped = true;
+            self.walking = Some(Walk::extended(id, path, extra));
         }
     }
 
@@ -1630,6 +1766,7 @@ impl Defense {
         registry: &R,
         trace: &mut Vec<TraceHit>,
     ) {
+        let stationary_group = self.queue.picks.iter().filter(|(_, carrier)| carrier.is_none()).nth(1).is_some();
         while state.phase != Phase::Over {
             if let Some(mut walk) = self.walking.take() {
                 walk.defending = true;
@@ -1681,10 +1818,10 @@ impl Defense {
             if let Some(id) = self.arrived.take() {
                 add_arrived_defender(state, &mut self.battle, id);
             }
-            let Some(&(id, carrier)) = self.picks.get(self.next) else {
+            let Some(&(id, carrier)) = self.queue.picks.get(self.queue.next) else {
                 break;
             };
-            self.next += 1;
+            self.queue.next += 1;
             if carrier.is_some() {
                 continue;
             }
@@ -1692,20 +1829,26 @@ impl Defense {
                 continue;
             };
             let unit = state.units[index];
-            if geometry::occupies(state, &unit, self.battle.at) {
+            if stationary_group {
+                // Only in-place groups may commit more than one independent guard.
                 add_arrived_defender(state, &mut self.battle, id);
-            } else if let Some(path) = defense_destinations(state, &unit, self.battle.at, state.terrain_masks())
-                .filter_map(|at| shortest_path(state, &unit, at))
-                .min_by_key(|path| path.steps().count())
-            {
-                state.units[index].tapped = true;
-                self.walking = Some(Walk::new(id, path));
+                continue;
+            }
+            match defense_routes(state, &unit, self.battle.at).as_slice() {
+                [] => continue,
+                [path] => self.start_route(state, index, *path, &[]),
+                _ => {
+                    self.battle.defense_queue = Some(Box::new(self.queue));
+                    self.battle.response = Response::DefendRoute { unit_id: id };
+                    publish(state, self.battle);
+                    return;
+                }
             }
         }
         // Passengers join after their carriers, including nested rides.
         loop {
             let count = self.battle.defenders.len();
-            for &(id, carrier) in &self.picks {
+            for &(id, carrier) in &self.queue.picks {
                 if carrier.is_some_and(|carrier| self.battle.defenders.contains(&carrier))
                     && !self.battle.defenders.contains(&id)
                 {
@@ -1716,7 +1859,41 @@ impl Defense {
                 break;
             }
         }
-        offer_defense_responses::<TRACE, R>(state, self.battle, registry, trace);
+        if self.queue.continue_choosing && state.phase != Phase::Over {
+            if !self.battle.retention_decided && self.battle.target_stays
+                && self.battle.attacked_ally(state).is_some()
+                && self.battle.arrived_mask(state) != 0
+            {
+                self.battle.response = Response::StayBeforeNextDefender;
+                publish(state, self.battle);
+            } else {
+                continue_defense::<TRACE, R>(state, self.battle, registry, trace);
+            }
+        } else {
+            offer_defense_responses::<TRACE, R>(state, self.battle, registry, trace);
+        }
+    }
+}
+
+/// Codex, Attack 3.a–b. Resolve each defender and its interruptions before
+/// recomputing the next choices. A trigger can remove or enable further guards.
+fn continue_defense<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    mut battle: Battle,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) {
+    let attacker = battle.attacker.and_then(|id| state.unit_index(id)).map(|slot| &state.units[slot]);
+    if battle.attacker.is_some() && attacker.is_none_or(|unit| !battle.can_continue(state, unit)) {
+        return;
+    }
+    let selected = battle.arrived_mask(state);
+    let options = defender_mask(state, attacker, &battle);
+    if options & !selected != 0 || site::can_defend(state, &battle) {
+        battle.response = Response::Defend { options, selected };
+        publish(state, battle);
+    } else {
+        offer_defense_responses::<TRACE, R>(state, battle, registry, trace);
     }
 }
 
@@ -1765,7 +1942,7 @@ fn finish_defense<const TRACE: bool, R: ScriptRegistry>(
         }
     }
     battle.defenders = defenders;
-    if (!battle.defenders.is_empty() || (battle.combat_site.is_some() && battle.attacker.is_some())) && battle.target_stays
+    if !battle.retention_decided && (!battle.defenders.is_empty() || (battle.combat_site.is_some() && battle.attacker.is_some())) && battle.target_stays
         && battle.attacked_ally(state).is_some()
     {
         battle.response = Response::Stay;
@@ -1778,9 +1955,10 @@ fn finish_defense<const TRACE: bool, R: ScriptRegistry>(
 fn add_arrived_defender(state: &mut GameState, battle: &mut Battle, id: u16) {
     if let Some(index) = state.unit_index(id) {
         let unit = state.units[index];
-        if !unit.is_disabled() && geometry::occupies(state, &unit, battle.at) {
+        if unit.controller == 1 - battle.attacker_player && !unit.is_disabled() && geometry::occupies(state, &unit, battle.at) {
             let unit = &mut state.units[index];
             unit.tapped = true;
+            battle.retention_decided = false;
             battle.defenders.push(id);
         }
     }
@@ -1823,6 +2001,25 @@ fn start_fight<const TRACE: bool, R: ScriptRegistry>(
     if state.phase == Phase::Over {
         return;
     }
+    let legal = if battle.declared_attack || battle.attacker.is_none() {
+        let attacker = battle.attacker.and_then(|id| state.unit_index(id)).map(|slot| &state.units[slot]);
+        if battle.attacker.is_some() && attacker.is_none_or(|unit| !battle.can_continue(state, unit)) {
+            return;
+        }
+        battle.original_target_legal(state, attacker)
+    } else {
+        true
+    };
+    battle.target_stays &= legal;
+    // Lord of Fear FAQ. A lone guard still taps and arrives. Only when the
+    // window closes, after the attacked unit's choice, can defense be negated.
+    if !battle.interception && !battle.defenders.is_empty()
+        && crate::catalog::minion_combat::enemies_cannot_defend_alone(state, 1 - battle.attacker_player)
+        && battle.fighters(state).len() < 2
+    {
+        battle.defenders.clear();
+        battle.target_stays = legal;
+    }
     if let Some(mut m) = battle.multiple.take() {
         for &id in &battle.fighters(state) {
             if !m.fighters.contains(&id) {
@@ -1835,6 +2032,7 @@ fn start_fight<const TRACE: bool, R: ScriptRegistry>(
             battle.multiple = Some(m);
             battle.target = Some(AttackTarget::Unit(id));
             battle.target_stays = true;
+            battle.retention_decided = false;
             battle.defenders.clear();
             battle.response = Response::Stay;
             declare_attack::<TRACE, R>(state, index, battle, registry, trace);
@@ -1883,7 +2081,7 @@ fn strike_undefended_site<const TRACE: bool, R: ScriptRegistry>(
         let life = |state: &GameState| victim.and_then(|player| state.avatar_of(player)).map(|avatar| avatar.life);
         let before = life(state);
         let ward = TRACE.then(|| state.sites[battle.at.sq as usize]).flatten().filter(|site| site.ward);
-        crate::effects::damage_site_from(state, battle.at.sq, power, &source, true);
+        crate::effects::damage_site_from(state, battle.at.sq, power, &source, crate::effects::SiteDamage::Attack);
         if let Some(site) = ward && power > 0
             && state.sites[battle.at.sq as usize].is_some_and(|s| !s.ward)
         {
@@ -1938,7 +2136,9 @@ fn start_pass<const TRACE: bool, R: ScriptRegistry>(
     }
     let lance_bonus = attacker_lances(state, &attacker, &fighters);
     if strikes_in_pass(state, &battle, &attacker, first_strike, lance_bonus) {
-        let power = state.unit_attack(&attacker).saturating_add(lance_bonus);
+        // A split strike distributes one pool, including the Lance bonus.
+        // A single recipient instead orders each Lance with the other replacements.
+        let power = state.unit_attack(&attacker).saturating_add(if struck > 1 { lance_bonus } else { 0 });
         if power > 0 && struck > 1 {
             battle.response = Response::Allocate {
                 first_strike,
@@ -1984,14 +2184,6 @@ fn finish_fight<const TRACE: bool, R: ScriptRegistry>(
             crate::resolution::death::suspend_combat(state, battle.suspended_frame(), Continuation::FinishSpellFight);
         } else {
             crate::catalog::special_actions::fight_done::<TRACE, R>(state, registry, trace);
-        }
-        return;
-    }
-    if let Some(mover) = battle.after_intercept {
-        if state.death_flow.is_some() {
-            crate::resolution::death::suspend_combat(state, battle.suspended_frame(), Continuation::FinishIntercept(mover));
-        } else {
-            offer_intercept(state, mover);
         }
     }
 }
@@ -2041,6 +2233,8 @@ struct StrikePass {
     hits: StackVec<Option<Impact>, { crate::state::UNIT_CAPACITY }>,
     outcomes: StackVec<StrikeOutcome, { 2 * crate::state::UNIT_CAPACITY }>,
     spent_lances: StackVec<u16, { crate::state::UNIT_CAPACITY }>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
+    stealthed_strikers: smallvec::SmallVec<[u16; 2]>,
     rack_triggers: Vec<crate::catalog::rack::Stretch>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
     healing: smallvec::SmallVec<[StrikeHealing; 4]>,
@@ -2061,11 +2255,21 @@ impl StrikePass {
             hits: StackVec::new(),
             outcomes: StackVec::new(),
             spent_lances: StackVec::new(),
+            stealthed_strikers: smallvec::SmallVec::new(),
             rack_triggers: Vec::new(),
             healing: smallvec::SmallVec::new(),
             splash: smallvec::SmallVec::new(),
             interrogations: smallvec::SmallVec::new(),
             credit: None,
+        }
+    }
+
+    /// A strike can produce no hit at all. Remember its source separately
+    /// from the recipients until prevention and concurrent healing finish.
+    fn record_striker(&mut self, unit: &mut Unit) {
+        unit.turn_actions |= Unit::INTERACTED;
+        if unit.stealth {
+            self.stealthed_strikers.push(unit.id);
         }
     }
 }
@@ -2099,6 +2303,7 @@ struct IncomingStrike {
     /// The striking unit. A site strikes without being one.
     source_id: Option<u16>,
     source_card: CardId,
+    modifiers: crate::damage::modify::Strike,
     amount: i16,
     lethal: bool,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
@@ -2116,16 +2321,10 @@ pub(crate) struct PendingDamage {
     retaliation_count: usize,
 }
 
-impl IncomingStrike {
-    fn origin(&self, sq: u8) -> crate::damage::modify::Origin {
-        let site = self.source_id.is_none().then_some(sq);
-        crate::damage::modify::Origin { unit: self.source_id, strike: true, site }
-    }
-}
-
 impl PendingDamage {
     pub(crate) fn origin(&self, strike: usize) -> crate::damage::modify::Origin {
-        self.strikes[strike].origin(self.battle.at.sq)
+        let strike = &self.strikes[strike];
+        crate::damage::modify::Origin { unit: strike.source_id, strike: Some(strike.modifiers) }
     }
 
     pub(crate) fn after_redirect<const TRACE: bool, R: ScriptRegistry>(
@@ -2147,7 +2346,7 @@ impl PendingDamage {
                 || crate::damage::redirect::Hit::direct(strike.recipient, strike.amount),
                 |hits| hits[index],
             );
-            hit.settle(state, strike.origin(self.battle.at.sq));
+            hit.settle(state, crate::damage::modify::Origin { unit: strike.source_id, strike: Some(strike.modifiers) });
             // Splash repeats the full damage of the modified strike.
             strike.amount = hit.amount;
             let slot = state.unit_index(hit.recipient).expect("strike recipient remained in the realm");
@@ -2209,7 +2408,9 @@ impl PendingDamage {
     fn start<const TRACE: bool, R: ScriptRegistry>(
         self, state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
     ) {
-        if crate::damage::redirect::has_replacements(state) {
+        if self.strikes.iter().any(|strike| strike.modifiers.has_modifiers())
+            || crate::damage::redirect::has_replacements(state)
+        {
             use crate::damage::redirect::{After, Redirect};
             let incoming = self.strikes.clone();
             Redirect::start::<TRACE, R>(
@@ -2242,7 +2443,6 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
     let mut pass = StrikePass::new(first_strike);
     let site_share = std::mem::take(&mut battle.site_share);
     // A doubling applies to every allied strike in this pass, then it is spent.
-    let factors = [0, 1].map(|player| state.immediate_magic.strike_factor(player));
     let mut struck = [false; 2];
     for &id in &fighters {
         let defender = state.unit_index(id).unwrap();
@@ -2258,14 +2458,14 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
             struck[usize::from(unit.controller)] = true;
             let next_strike_healing = state.immediate_magic.take_strike_healing(id);
             if !battle.declared_attack || !crate::catalog::minion_combat::takes_no_damage_while_attacking(&attacker) {
-                let raw_power = state.unit_attack(&unit).saturating_add(lance_bonus)
-                    .saturating_add(crate::combat::strike_modifiers::bonus_against_unit(state, &unit, &attacker))
-                    .saturating_mul(factors[usize::from(unit.controller)]);
-                let power = if attacker.protected_from_card(unit.card) { 0 } else { raw_power };
+                let raw_power = state.unit_attack(&unit)
+                    .saturating_add(crate::combat::strike_modifiers::bonus_against_unit(state, &unit, &attacker));
+                let power = if attacker.protected_from_card(state, unit.card) { 0 } else { raw_power };
                 strikes.push(IncomingStrike {
                     recipient: attacker.id,
                     source_id: Some(unit.id),
                     source_card: unit.card,
+                    modifiers: crate::damage::modify::Strike::unit(state, unit.controller, lance_bonus > 0),
                     amount: power,
                     lethal: keywords.has(Keywords::LETHAL)
                         || crate::catalog::minion_combat::is_lethal_against(state, &unit, &attacker),
@@ -2274,7 +2474,7 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
                 });
             }
             crate::catalog::rack::capture(state, id, attacker.id, &mut pass.rack_triggers);
-            state.units[defender].interact();
+            pass.record_striker(&mut state.units[defender]);
             if lance_bonus > 0 {
                 pass.spent_lances.push(id);
             }
@@ -2314,8 +2514,8 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
                 .unwrap_or(0);
             let raw_damage = amount.saturating_add(
                 crate::combat::strike_modifiers::bonus_against_unit(state, &attacker, &state.units[target]),
-            ).saturating_mul(factors[usize::from(attacker.controller)]);
-            let damage = if state.units[target].protected_from_card(attacker.card) {
+            );
+            let damage = if state.units[target].protected_from_card(state, attacker.card) {
                 0
             } else {
                 raw_damage
@@ -2324,6 +2524,9 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
                 recipient: id,
                 source_id: Some(attacker.id),
                 source_card: attacker.card,
+                modifiers: crate::damage::modify::Strike::unit(
+                    state, attacker.controller, attacker_lances > 0 && fighters.len() == 1 && battle.combat_site.is_none(),
+                ),
                 amount: damage,
                 lethal,
                 healing_player,
@@ -2334,11 +2537,11 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
         if attacker_lances > 0 {
             pass.spent_lances.push(attacker.id);
         }
-        state.units[index].interact();
+        pass.record_striker(&mut state.units[index]);
     }
     for player in [0, 1] {
         if struck[usize::from(player)] {
-            state.immediate_magic.take_strike_factor(player);
+            state.immediate_magic.spend_strike_doublings(player);
         }
     }
     PendingDamage { battle, pass, strikes, retaliation_count }.start::<TRACE, R>(state, registry, trace);
@@ -2359,8 +2562,12 @@ fn advance_pass<const TRACE: bool, R: ScriptRegistry>(
     }
 
     for (source, amount) in pass.site_damage.drain(..) {
-        let attack = battle.declared_attack && source.source_unit == battle.attacker;
-        crate::effects::damage_site_from(state, battle.at.sq, amount, &source, attack);
+        let kind = if battle.declared_attack && source.source_unit == battle.attacker {
+            crate::effects::SiteDamage::Attack
+        } else {
+            crate::effects::SiteDamage::Strike
+        };
+        crate::effects::damage_site_from(state, battle.at.sq, amount, &source, kind);
     }
     let attacker = battle.attacker;
     let mut death_blows = 0;
@@ -2412,6 +2619,11 @@ fn advance_pass<const TRACE: bool, R: ScriptRegistry>(
     }
     for strike in &pass.outcomes {
         strike_modifiers::finish(state, strike.source, strike.target);
+    }
+    for &id in &pass.stealthed_strikers {
+        if let Some(index) = state.unit_index(id) {
+            state.units[index].interact();
+        }
     }
     crate::effects::finish_death_blows(state, death_blows);
     for splash in std::mem::take(&mut pass.splash) {

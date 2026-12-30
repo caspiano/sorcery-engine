@@ -676,6 +676,23 @@ fn waypoint_portal_links_two_chosen_sites_for_the_turn() {
     assert!(legal(&state, 0, move_to(avatar, 0)) || state.units[state.unit_index(avatar).unwrap()].tapped);
 }
 
+#[test]
+fn waypoint_portal_changes_a_followers_distance_to_its_avatar() {
+    let mut state = realm("Waypoint Portal");
+    let dog = veteran(&mut state, "Cerberus in Chains", 0, 0);
+    sorcery_engine::effects::move_unit_to(&mut state, dog, 17, Region::Surface);
+    // The avatar is on 0. Moving to 18 initially increases the separation.
+    assert!(!legal(&state, 0, move_to(dog, 18)));
+    cast(&mut state);
+    choose(&mut state, 0, site(0));
+    choose(&mut state, 0, site(18));
+    // The shortest route home now runs through 18. A step to 12 is farther.
+    assert!(legal(&state, 0, move_to(dog, 18)));
+    assert!(!legal(&state, 0, move_to(dog, 12)));
+    choose(&mut state, 0, move_to(dog, 18));
+    assert_eq!(state.units[state.unit_index(dog).unwrap()].sq, 18);
+}
+
 // Sphere of Animosity FAQ: avatars under it "can't enter locations not occupied by the Sphere".
 #[test]
 fn waypoint_portal_cannot_take_an_avatar_out_of_a_sphere_of_animosity() {

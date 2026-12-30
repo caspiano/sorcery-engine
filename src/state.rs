@@ -133,10 +133,18 @@ impl Site {
     }
     pub fn played(card: CardId, controller: PlayerId, sq: u8) -> Self {
         let disguise = crate::generated_cards::trap_disguise(card);
-        let visible = disguise.unwrap_or(card);
+        Self {
+            face_down: disguise.map(|_| card),
+            ..Self::entering_as(disguise.unwrap_or(card), controller, sq)
+        }
+    }
+
+    /// Entry rules see the effective site, including a copied site or a
+    /// face-down trap's basic-site disguise. The physical owner is unchanged.
+    pub(crate) fn entering_as(visible: CardId, controller: PlayerId, sq: u8) -> Self {
         Self {
             card: visible,
-            face_down: disguise.map(|_| card),
+            face_down: None,
             trap_revealed: false,
             copy_card: None,
             foundation: None,
@@ -320,6 +328,8 @@ pub struct Unit {
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     pub mutation: Option<Mutation>,
     pub stealth: bool,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    pub(crate) pending_stealth_loss: bool,
     pub ward: bool,
     pub silenced: bool,
     pub disabled: bool,
@@ -362,6 +372,16 @@ pub struct Unit {
     // A continuous source can go away. Never erase an independent silence.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(crate) ongoing_silence: bool,
+    /// Derived at the passive layer. Resolving grants during a terrain query
+    /// would recurse through artifacts protected by a nearby site.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    pub(crate) granted_flood: bool,
+    /// Terrain may depend on The Empyrean before artifact protection can be queried.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    pub(crate) granted_angel: bool,
+    /// Unit::is_disabled has no board to query for a borrowed Arctic Fox.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    pub(crate) granted_disable_immunity: bool,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(crate) killed_minion: bool,
     // Victims' controllers, by seat. The identity follows this unit only while in play.
@@ -435,6 +455,7 @@ impl Unit {
             temp_keywords: Keywords::default(),
             mutation: None,
             stealth: false,
+            pending_stealth_loss: false,
             ward: false,
             silenced: false,
             disabled: false,
@@ -453,6 +474,9 @@ impl Unit {
             cast_elements: 0,
             spells_cast_this_turn: 0,
             ongoing_silence: false,
+            granted_flood: false,
+            granted_angel: false,
+            granted_disable_immunity: false,
             killed_minion: false,
             killed_for_this_turn: 0,
             killed_for_last_turn: 0,
@@ -487,6 +511,12 @@ impl Unit {
             .unwrap_or_else(|| i16::from(self.card.def().life.unwrap_or(20)))
     }
 
+    /// Codex, Wounded. Avatars track lost life. Minions track damage
+    /// marks, which are cleared at the end of the turn.
+    pub fn is_wounded(&self) -> bool {
+        if self.is_avatar { self.life < self.max_life() } else { self.damage > 0 }
+    }
+
     pub fn lives_spent(&self) -> u8 {
         self.lives_spent
     }
@@ -515,6 +545,12 @@ impl Unit {
         } else {
             MINION_TYPES[self.card.0 as usize]
         }
+    }
+
+    /// Intrinsic placement restriction, including forced moves, cargo and teleports.
+    /// Terrain, keywords and entry effects can further restrict a destination.
+    pub(crate) fn allows_region(&self, region: Region) -> bool {
+        !self.is_avatar || region == Region::Surface
     }
 
     #[inline]
@@ -602,9 +638,17 @@ impl Unit {
     pub(crate) const AIMED: u8 = 64;
     pub(crate) const DISCARD_BLAST: u8 = 128;
 
+    /// A special ability or cast spends the interaction now, but loses the
+    /// existing Stealth mark only when the Storyline empties (Codex, Stealth).
+    pub(crate) fn begin_interaction(&mut self) {
+        self.turn_actions |= Self::INTERACTED;
+        self.pending_stealth_loss |= self.stealth;
+    }
 
+    /// A cost, strike, or damage can consume that mark earlier.
     pub(crate) fn interact(&mut self) {
         self.turn_actions |= Self::INTERACTED;
+        self.pending_stealth_loss = false;
         self.stealth = false;
     }
 }
@@ -721,8 +765,7 @@ impl CardBack {
     }
 }
 
-/// Minimum counts known from anonymous reveals. These counts are separate
-/// from copies whose names are already public.
+/// Counts by printed back, without revealing positions or faces.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub struct HandBacks {
@@ -732,6 +775,14 @@ pub struct HandBacks {
 }
 
 impl HandBacks {
+    pub(crate) fn of(hand: &[CardId]) -> Self {
+        let mut backs = Self::default();
+        for &card in hand {
+            *backs.count_mut(CardBack::of(card)) += 1;
+        }
+        backs
+    }
+
     fn count_mut(&mut self, back: CardBack) -> &mut usize {
         match back {
             CardBack::Avatar => &mut self.avatar,
@@ -1117,6 +1168,8 @@ pub struct GameState {
     pub(crate) pursuit: Option<Box<crate::movement::pursuit::Pursuit>>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) path_shot: Option<Box<crate::movement::shot::Shot>>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    pub(crate) route_declaration: Option<Box<crate::movement::route::Declaration>>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(crate) revelations: Vec<crate::revelation::Prompt>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
@@ -1321,6 +1374,7 @@ impl Clone for GameState {
             projectile: self.projectile.clone(),
             pursuit: self.pursuit.clone(),
             path_shot: self.path_shot.clone(),
+            route_declaration: self.route_declaration.clone(),
             revelations: self.revelations.clone(),
             archive: self.archive.clone(),
             stitching: self.stitching.clone(),
@@ -1450,6 +1504,7 @@ impl Clone for GameState {
         self.projectile.clone_from(&source.projectile);
         self.pursuit.clone_from(&source.pursuit);
         self.path_shot.clone_from(&source.path_shot);
+        self.route_declaration.clone_from(&source.route_declaration);
         self.revelations.clone_from(&source.revelations);
         self.archive.clone_from(&source.archive);
         self.stitching.clone_from(&source.stitching);
@@ -1789,7 +1844,7 @@ impl GameState {
     /// The terrain, leaving `all_minions_burrow` false. Kingdom of Agartha's threshold can depend on The Empyrean, which
     /// asks for unit types and so for protection. Finding where a unit is can't ask for that threshold again.
     pub(crate) fn terrain_without_burrowing(&self) -> TerrainMasks {
-        let disabled = crate::courts::disabled_sites(self);
+        let suppressed = self.sites_without_affinity();
         let mut land = 0u32;
         let mut water = 0u32;
         let mut void_overlap = 0u32;
@@ -1799,7 +1854,6 @@ impl GameState {
         let mut air_borders = BorderMask::default();
         let mut silence = None;
         let wrap = self.edges_connected();
-        let naiads_flooded = crate::catalog::minion_modifiers::flooded_sites(self);
         let auras = crate::sites::rules::water_auras(self);
         for (sq, slot) in self.sites.iter().enumerate() {
             if let Some(s) = slot {
@@ -1830,11 +1884,9 @@ impl GameState {
                     let border = crate::sites::rules::top_border(s);
                     ground_borders.block(s.sq, if top { border } else { if s.controller == 0 { crate::grid::CardinalDirection::South } else { crate::grid::CardinalDirection::North } }, wrap);
                 }
-                let printed_flooded = s.card.supplies_water_while_active()
-                    && *silence.get_or_insert_with(|| self.site_silence_mask()) & b == 0;
-                if disabled & b == 0 && auras.dried & b == 0 && (auras.flooded & b != 0 || naiads_flooded & b != 0 || s.latest_flood().is_some()
-                    || printed_flooded || (!s.is_rubble && (s.card.def().is_water_site || s.temporary_affinity.water != 0
-                        || s.chosen_affinity == Some(Element::Water))))
+                // Terrain depends on current water affinity, including conditional
+                // income, rather than a separate reading of the printed frame.
+                if suppressed & b == 0 && self.site_affinity(s, &auras, &mut silence).water != 0
                 {
                     water |= b;
                 } else {
@@ -1845,7 +1897,7 @@ impl GameState {
         for aura in &self.auras {
             if let Some(border) = aura.border
                 && border.squares(wrap) == Some(aura.sq_mask)
-                && !crate::ecs::forms::aura_is_silenced(self, aura)
+                && !crate::ecs::forms::aura_abilities_suppressed(self, aura)
             {
                 let barriers = match aura.card.wall_rule() {
                     Some(WallRule::BlockGround) => &mut ground_borders,
@@ -1907,7 +1959,7 @@ impl GameState {
         &self, unit: &Unit, mut terrain: TerrainMasks, steps: u8,
         links: &mut crate::catalog::zone_choices::LinkReach, anchor_only: bool,
     ) -> [u32; 4] {
-        if crate::catalog::minion_conditions::movement_terrain_wrap(unit) && !self.edge_crossings_forbidden() {
+        if crate::catalog::minion_conditions::movement_terrain_wrap(self, unit) && !self.edge_crossings_forbidden() {
             terrain.wrap = true;
         }
         let power_restricted = terrain.three_power_entry_bans != 0 && self.meets_entry_limit(unit);
@@ -1959,8 +2011,8 @@ impl GameState {
                 rules,
             )
         };
-        crate::catalog::minion_combat::apply_movement_rules(unit, &mut masks);
-        crate::catalog::minion_conditions::apply_movement_rules(unit, terrain, keywords, &mut masks);
+        crate::catalog::minion_conditions::apply_movement_rules(self, unit, terrain, keywords, &mut masks);
+        crate::catalog::minion_combat::apply_movement_rules(self, unit, &mut masks);
         crate::catalog::minion_restrictions::apply_movement_rules(self, unit, &mut masks);
         crate::catalog::artifacts_avatars::filter_reachability(self, unit, keywords, &mut masks);
         crate::catalog::site_triggers::filter_reachability(self, unit, keywords, steps, &mut masks);
@@ -1984,7 +2036,7 @@ impl GameState {
         let Some(site) = self.sites.get(usize::from(sq)).and_then(|s| *s) else {
             return false;
         };
-        if site.is_rubble || crate::courts::site_is_disabled(self, &site) {
+        if site.is_rubble || self.sites_without_affinity() & bit(sq) != 0 {
             return false;
         }
         let auras = crate::sites::rules::water_auras(self);
@@ -2026,7 +2078,7 @@ impl GameState {
         crate::sites::rules::silenced_sites(self)
             | crate::catalog::site_modifiers::leadworks_silence_mask(self)
             | crate::catalog::minion_conditions::silencing_snow_mask(self)
-            | crate::catalog::minion_entry::silenced_site_mask(self)
+            | crate::catalog::minion_entry::sinterfee_mask(self)
     }
 
     pub(crate) fn connects_edges(&self, artifact: &Artifact) -> bool {
@@ -2070,7 +2122,7 @@ impl GameState {
                 continue;
             };
             let affects = if artifact { artifacts } else { sites };
-            if affects && !crate::ecs::forms::aura_is_silenced(self, aura) {
+            if affects && !crate::ecs::forms::aura_abilities_suppressed(self, aura) {
                 mask |= aura.sq_mask;
             }
         }
@@ -2203,10 +2255,15 @@ impl GameState {
         }
     }
 
+    fn sites_without_affinity(&self) -> u32 {
+        crate::courts::disabled_sites(self)
+            | crate::catalog::minion_combat::suppressed_threshold_sites(self)
+            | crate::catalog::minion_entry::sinterfee_mask(self)
+    }
+
     #[inline]
     pub fn thresholds_of(&self, player: PlayerId) -> Thresholds {
-        let disabled = crate::courts::disabled_sites(self)
-            | crate::catalog::minion_combat::suppressed_threshold_sites(self);
+        let suppressed = self.sites_without_affinity();
         let mut th = self.site_modifiers.gained_affinity[usize::from(player)];
         let mut silence = None;
         let auras = crate::sites::rules::water_auras(self);
@@ -2214,8 +2271,7 @@ impl GameState {
             if let Some(s) = slot
                 && !s.is_rubble
                     && s.controller == player
-                    && disabled & bit(s.sq) == 0
-                    && !crate::catalog::minion_entry::site_provides_no_threshold(self, s.sq)
+                    && suppressed & bit(s.sq) == 0
                 {
                     let affinity = self.site_affinity(s, &auras, &mut silence);
                     th.add(affinity);
@@ -2251,9 +2307,10 @@ impl GameState {
         use crate::generated_rule_permissions::UnitTrait;
         !self.units[index].is_avatar
             && self.units.iter().enumerate().any(|(at, unit)| {
-                !unit.is_avatar && !unit.is_disabled() && !unit.silenced
-                    && matches!(unit.card.unit_trait(),
+                crate::abilities_layer::has_active_rule(self, unit, |card| {
+                    matches!(card.unit_trait(),
                         Some(UnitTrait::PreventMinionUntap { exclude_source }) if at != index || !exclude_source)
+                })
             })
     }
 
@@ -2290,17 +2347,24 @@ impl GameState {
     }
 
     pub fn can_see_unit(&self, observer: &Unit, target: &Unit) -> bool {
-        (!target.stealth || target.controller == observer.controller || self.has_truesight(observer.id))
-            && !crate::catalog::site_modifiers::varmint_warrens_protects(
-                self,
-                target,
-                observer.controller,
-            )
+        self.can_see_unit_from(observer.id, observer.controller, target)
+    }
+
+    /// A copied spell can have a non-unit source, e.g. the Orb of Ba'al Berith.
+    pub(crate) fn can_see_unit_from(&self, observer: u16, player: PlayerId, target: &Unit) -> bool {
+        self.sees_past_stealth(observer, player, target)
+            && !crate::catalog::site_modifiers::varmint_warrens_protects(self, target, player)
+    }
+
+    /// Stealth also hides carried artifacts and prevents combat responses.
+    /// Protection against targeting the unit alone does neither.
+    pub(crate) fn sees_past_stealth(&self, observer: u16, player: PlayerId, unit: &Unit) -> bool {
+        !unit.stealth || unit.controller == player || self.has_truesight(observer)
     }
 
     /// Use for the printed word "target", before spending Ward or committing an effect.
     pub(crate) fn can_target_unit(&self, source: &Unit, target: &Unit) -> bool {
-        self.can_see_unit(source, target) && !target.protected_from_card(source.card)
+        self.can_see_unit(source, target) && !target.protected_from_card(self, source.card)
     }
 
     #[inline]
@@ -2345,18 +2409,26 @@ impl GameState {
             }
             return adj & empty;
         }
-        // No sites yet: start directly under Avatar (or closest empty square)
-        if let Some(av) = self.avatar_of(player)
-            && (empty & bit(av.sq)) != 0
-        {
-            return bit(av.sq);
+        // With no sites, any free square tied for closest to the Avatar
+        // is legal. Opposing sites can force the frontier several steps away.
+        let here = self.avatar_of(player).map_or_else(
+            || sq_of(2, if player == 0 { 0 } else { 3 }),
+            |avatar| avatar.sq,
+        );
+        let wrap = self.edges_connected();
+        let mut closest = usize::MAX;
+        let mut choices = 0;
+        for sq in crate::ecs::geometry::squares(empty) {
+            let distance = crate::grid::steps_between(here, sq, wrap);
+            if distance < closest {
+                closest = distance;
+                choices = 0;
+            }
+            if distance == closest {
+                choices |= bit(sq);
+            }
         }
-        let home = if player == 0 {
-            sq_of(2, 0)
-        } else {
-            sq_of(2, 3)
-        };
-        empty & bit(home)
+        choices
     }
 
     /// Compatibility entry point for callers of the original avatar ability.

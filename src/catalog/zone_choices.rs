@@ -11,6 +11,7 @@ use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
 use crate::ecs::identity::transform_from_zone;
 use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, dispel_aura, remove_artifact_at};
+use crate::ecs::site_genesis::Occurrence;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, DeckChoice, check_state_based_with, CemeteryCard, SiteTarget, SacrificeKind, ChoicePurpose};
 use crate::generated_cards::MORTAL_MINION_TYPE;
@@ -26,10 +27,28 @@ use crate::generated_rule_permissions::delayed::{SearchFilter, Sleeper};
 /// A movement link: units move between any two of its squares as if they were adjacent.
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-pub(crate) struct Link {
-    squares: u32,
-    /// `None` lets every unit use the link; otherwise only this player's units.
-    controller: Option<PlayerId>,
+enum Link {
+    Portal(Occurrence, Occurrence),
+    Contiguous { source: Occurrence, water: bool, controller: PlayerId },
+}
+
+impl Link {
+    /// The choices identify sites. Moving or replacing a site, or changing
+    /// what connects it, can change the available steps later in the turn.
+    fn squares(self, state: &GameState, player: PlayerId, terrain: TerrainMasks) -> u32 {
+        match self {
+            Self::Portal(a, b) => match (a.find(state), b.find(state)) {
+                (Some(a), Some(b)) => bit(a.sq) | bit(b.sq),
+                _ => 0,
+            },
+            Self::Contiguous { source, controller, water } if controller == player => {
+                let Some(site) = source.find(state) else { return 0 };
+                let sites = if water { terrain.water } else { terrain.land };
+                crate::grid::connected_sites(sites, bit(site.sq), terrain.wrap)
+            }
+            _ => 0,
+        }
+    }
 }
 
 /// Resolution state for the cards in this module.
@@ -56,7 +75,10 @@ pub(crate) struct Effects {
     /// The open prompt belongs to a start-of-turn trigger, whose caller settles afterwards.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
     turn_start: bool,
-    /// Riptide's draw, held until the pulled unit has been hunted.
+    /// A pull interrupted by the damage recipient's death.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    pull_after_damage: Option<EffectCtx>,
+    /// A spell's draw, held until the pulled unit has been hunted.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     draw_after_pursuit: Option<EffectCtx>,
 }
@@ -477,6 +499,20 @@ fn site_mask(state: &GameState) -> u32 {
     state.sites.iter().flatten().fold(0, |mask, site| mask | bit(site.sq))
 }
 
+/// Hold the physical spell through any interruptions and subsequent choices.
+pub(super) fn begin<const TRACE: bool>(
+    state: &mut GameState,
+    ctx: EffectCtx,
+    owner: PlayerId,
+    copied: bool,
+    trace: &mut Vec<TraceHit>,
+) {
+    ctx.begin_cast::<TRACE>(state, trace);
+    state.zone_choices.physical = (!copied).then_some((ctx.source_card, owner));
+    state.zone_choices.picks.clear();
+    super::magic::record_magic_credit(state, &ctx);
+}
+
 /// Shared preamble and tail for the spells in this module; `start` picks the first choice.
 fn cast<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
@@ -487,11 +523,7 @@ fn cast<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
     start: impl FnOnce(&mut GameState, &mut Vec<TraceHit>) -> Option<Step>,
 ) -> bool {
-    let card = ctx.source_card;
-    ctx.begin_cast::<TRACE>(state, trace);
-    state.zone_choices.physical = (!copied).then_some((card, owner));
-    state.zone_choices.picks.clear();
-    state.kill_credit.record(crate::ecs::credit::Cause::Magic, ctx.source_unit, None);
+    begin::<TRACE>(state, ctx, owner, copied, trace);
     let step = start(state, trace);
     if !step.is_some_and(|step| open(state, ctx, step)) {
         finish::<TRACE, R>(state, registry, trace);
@@ -577,7 +609,7 @@ fn open(state: &mut GameState, ctx: EffectCtx, step: Step) -> bool {
 
 fn release_paid(state: &mut GameState) {
     if let Some((card, owner)) = state.zone_choices.physical.take() {
-        state.put_resolved_spell(owner, card);
+        state.put_resolved_card(owner, card);
     }
     state.zone_choices.picks.clear();
 }
@@ -596,27 +628,93 @@ fn finish<const TRACE: bool, R: ScriptRegistry>(state: &mut GameState, registry:
 pub(crate) fn cancel(state: &mut GameState) {
     state.zone_choices.turn_start = false;
     state.zone_choices.starts.clear();
+    state.zone_choices.pull_after_damage = None;
     state.zone_choices.draw_after_pursuit = None;
     state.zone_choices.prompt = None;
     release_paid(state);
 }
 
-/// Riptide: draw once the pulled unit has finished entering the site.
+/// Damage and its Deathrites precede the movement event. Redirection changes
+/// the damage recipient only, and a dead original target cannot be pulled.
+pub(crate) fn pull_after_damage<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    ctx: EffectCtx,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) {
+    check_state_based_with::<TRACE, R>(state, registry, trace);
+    if state.death_flow.is_some() {
+        state.zone_choices.pull_after_damage = Some(ctx);
+    } else if state.phase != Phase::Over {
+        pull_to_caster::<TRACE, R>(state, ctx, registry, trace);
+    }
+}
+
+fn pull_to_caster<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    ctx: EffectCtx,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) {
+    use crate::ecs::relocate::{Relocation, plan_unit_relocation};
+    use crate::ecs::world::Location;
+    use crate::movement::{CrossingWalls, protected_from_forced_move};
+    use crate::movement::spell::{AfterFire, AfterFireTail};
+
+    // The Harpoons FAQ explicitly permits a change of region. Other forced
+    // movement restrictions and crossing and arrival effects apply normally.
+    let dest = Loc { sq: ctx.sq, region: ctx.region };
+    let terrain = state.terrain_masks();
+    let target = ctx.target_unit.and_then(|id| state.unit_index(id)).filter(|&index| {
+        let unit = &state.units[index];
+        (unit.sq, unit.region) != (dest.sq, dest.region)
+            && !protected_from_forced_move(state, ctx.controller, unit)
+            && !super::minion_flights::in_belly(state, unit)
+            && geometry::may_force_to(state, unit, dest, terrain)
+    });
+    let walls = CrossingWalls::capture(state, terrain.wrap);
+    if let Some(index) = target
+        && let Ok(location) = Location::try_from(dest)
+        && let Ok(plan) = plan_unit_relocation(state, index, location, Relocation::Forced)
+    {
+        let moves = plan.commit_with_moves();
+        let crossings = walls.batch(&moves);
+        AfterFire::crossed::<TRACE, R>(
+            moves, Some(AfterFireTail::DrawAfterPull(ctx)), crossings, false, state, registry, trace,
+        );
+    } else {
+        draw_after_pull::<TRACE, R>(state, ctx, registry, trace);
+    }
+}
+
+/// Draw once the pulled unit has finished entering the site.
 pub(crate) fn draw_after_pull<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    if crate::movement::pursuit::waiting(state) {
-        // Whatever hunts the pulled unit interrupts the rest of the spell.
+    if state.phase == Phase::Over {
+        return;
+    }
+    if crate::movement::pursuit::waiting(state) || state.death_flow.is_some()
+        || state.declared_draw.is_some() || state.vault_order.is_some()
+    {
         state.zone_choices.draw_after_pursuit = Some(ctx);
+    } else if let Some(super::immediate_magic::ImmediateMagicRule::DamagePullAndDraw { draw, .. })
+        = ctx.source_card.immediate_magic_rule()
+    {
+        let physical = state.zone_choices.physical.take();
+        let owner = physical.map_or(ctx.controller, |(_, owner)| owner);
+        super::magic::declared_draw_or_finish::<TRACE, R>(
+            state, ctx, owner, physical.is_none(), draw, registry, trace,
+        );
     } else if !continuation(ctx).is_some_and(|then| open(state, ctx, then.into())) {
         finish::<TRACE, R>(state, registry, trace);
     }
 }
 
-/// Riptide: go on to the draw once every pursuit has ended.
+/// Continue a pull or draw once its interruptions have ended.
 pub(crate) fn resume_pull<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     registry: &R,
@@ -625,7 +723,9 @@ pub(crate) fn resume_pull<const TRACE: bool, R: ScriptRegistry>(
     if state.phase == Phase::Over || state.pursuit.is_some() || state.death_flow.is_some() || state.has_pending_response() {
         return;
     }
-    if let Some(ctx) = state.zone_choices.draw_after_pursuit.take() {
+    if let Some(ctx) = state.zone_choices.pull_after_damage.take() {
+        pull_to_caster::<TRACE, R>(state, ctx, registry, trace);
+    } else if let Some(ctx) = state.zone_choices.draw_after_pursuit.take() {
         draw_after_pull::<TRACE, R>(state, ctx, registry, trace);
     }
 }
@@ -718,13 +818,13 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (Step::PortalFirst, Action::ChooseSquare { sq: Some(first) }) => Some(Step::PortalSecond { first }),
         (Step::PortalSecond { first }, Action::ChooseSquare { sq: Some(second) }) => {
-            state.zone_choices.links.push(Link { squares: bit(first) | bit(second), controller: None });
+            let at = |sq: u8| Occurrence::from(state.sites[usize::from(sq)].expect("chosen site"));
+            state.zone_choices.links.push(Link::Portal(at(first), at(second)));
             None
         }
         (Step::Body { water }, Action::ChooseSquare { sq: Some(sq) }) => {
-            let terrain = state.terrain_masks();
-            let kind = if water { terrain.water } else { terrain.land };
-            state.zone_choices.links.push(Link { squares: body(kind, sq, state.edges_connected()), controller: Some(me) });
+            let source = state.sites[usize::from(sq)].expect("chosen site").into();
+            state.zone_choices.links.push(Link::Contiguous { source, water, controller: me });
             None
         }
         (Step::ChooseSleeper, Action::ChooseGenesisTarget { id: Some(id), .. }) => {
@@ -813,18 +913,10 @@ fn bottom_rest<const TRACE: bool>(
     draw: bool,
     trace: &mut Vec<TraceHit>,
 ) -> Option<Step> {
-    let me = ctx.controller;
     // Taking a card can suspend resolution while its controller orders the rest.
-    let seat = &mut state.players[usize::from(me)];
-    seat.forget_spellbook_order();
-    let ordered = distinct_top(seat.spellbook.as_slice(), usize::from(left), |_| true).len() > 1;
-    if ordered {
+    let seat = &mut state.players[usize::from(ctx.controller)];
+    if !crate::search::bottom_if_unambiguous(seat, left) {
         return Some(Step::BottomRest { left, draw });
-    }
-    let len = seat.spellbook.len();
-    let rest: SmallVec<[CardId; 8]> = seat.spellbook.drain(len - usize::from(left)..).collect();
-    for card in rest {
-        seat.spellbook.insert(0, card);
     }
     if draw {
         draw_chosen::<TRACE>(state, ctx, trace);
@@ -997,7 +1089,9 @@ fn pullable(state: &GameState, caster: PlayerId, site: u8, subject: PullSubject)
 
 impl AdjacentPull {
     fn begin(self, state: &GameState, ctx: EffectCtx, then: Option<ZoneContinuation>) -> Option<Step> {
-        let site = ctx.target_sq.filter(|&sq| usize::from(sq) < state.sites.len())?;
+        // A Ward removes the target but leaves the independent draw.
+        let Some(site) = ctx.target_sq else { return then.map(Step::from) };
+        if usize::from(site) >= state.sites.len() { return None; }
         let terrain = state.terrain_masks();
         let sites = if self.destination == PullSite::Land { terrain.land } else { terrain.water };
         let valid_site = sites & bit(site) != 0
@@ -1194,13 +1288,12 @@ fn sym_matches(state: &mut GameState, ctx: EffectCtx, plan: Sacrifices, start: u
 }
 
 /// Nearby Evil minions: Bind Evil's targets.
-pub(crate) fn magic_choices(state: &GameState, caster: &Unit, mut add: impl FnMut(Option<u8>, Option<u16>)) {
+pub(crate) fn magic_choices(state: &GameState, caster: &Unit, spell: CardId, mut add: impl FnMut(Option<u8>, Option<u16>)) {
     for unit in &state.units {
         if !unit.is_avatar
             && state.treats_as_evil(unit, caster.controller)
             && geometry::in_proximity(state, caster, unit, true)
-            && state.can_see_unit(caster, unit)
-            && !state.unit_protected_from_magic(unit)
+            && super::magic::can_target_unit(state, caster, spell, unit)
         {
             add(None, Some(unit.id));
         }
@@ -1430,23 +1523,26 @@ pub(crate) fn activate_site<const TRACE: bool>(
 // As-if-adjacent movement
 // ---------------------------------------------------------------------------
 
-/// The contiguous group of `kind` sites (a body of water or span of land) holding `from`.
-fn body(kind: u32, from: u8, wrap: bool) -> u32 {
-    let mut group = bit(from) & kind;
-    loop {
-        let grown = squares(group).fold(group, |mask, sq| mask | (adjacent_mask(sq, wrap) & kind));
-        if grown == group {
-            return group;
-        }
-        group = grown;
-    }
-}
-
 // One query for a single unit. Hops can change location and carrier, and
 // entry restrictions can narrow the traversable terrain along the path.
 pub(crate) type LinkReach = std::collections::HashMap<
     (u8, u8, u8, Option<u16>, u32, u32, u32, bool), [u32; 4],
 >;
+
+/// An as-if-adjacent step may use any cardinal direction, even between
+/// two neighboring sites. Only the units served by the link may use it.
+pub(crate) fn linked_step(state: &GameState, unit: &Unit, from: Loc, to: Loc) -> bool {
+    if from == to || from.region != to.region || from.region == Region::Void
+        || unit.footprint.is_some() || state.zone_choices.links.is_empty()
+    {
+        return false;
+    }
+    let pair = bit(from.sq) | bit(to.sq);
+    let terrain = state.terrain_masks();
+    state.zone_choices.links.iter().any(|link| {
+        link.squares(state, unit.controller, terrain) & pair == pair
+    })
+}
 
 /// Linked sites count as adjacent for the units a link serves. A hop costs one step, and a
 /// unit keeps its region (Burrowing and Submerge decide whether it can stay underground or
@@ -1480,8 +1576,9 @@ pub(crate) fn apply_movement_rules(
         if let Some(&cached) = links.get(&key) {
             return cached;
         }
-        let mut masks = state.movement_with_links(u, terrain, remaining, links);
-        crate::movement::following::limit(state, u, terrain, &mut masks);
+        // Keep linked subpaths in the raw distance calculation. A follower's
+        // restriction needs that distance and is applied once by reachable_by.
+        let masks = state.movement_with_links(u, terrain, remaining, links);
         links.insert(key, masks);
         masks
     };
@@ -1492,11 +1589,12 @@ pub(crate) fn apply_movement_rules(
         let mut at = if taken == 0 { [0; 4] } else { reachable(unit, taken) };
         at[unit.region as usize] |= bit(unit.sq);
         for link in &state.zone_choices.links {
-            if link.controller.is_some_and(|player| player != unit.controller) {
+            let linked = link.squares(state, unit.controller, terrain);
+            if linked == 0 {
                 continue;
             }
             for region in [Region::Surface, Region::Underground, Region::Underwater] {
-                let present = at[region as usize] & link.squares;
+                let present = at[region as usize] & linked;
                 if present == 0 {
                     continue;
                 }
@@ -1506,7 +1604,7 @@ pub(crate) fn apply_movement_rules(
                     Region::Underwater if submerge => terrain.water,
                     _ => 0,
                 };
-                let dests = squares(present).fold(0, |mask, from| mask | (link.squares & !bit(from))) & allowed & inside;
+                let dests = squares(present).fold(0, |mask, from| mask | (linked & !bit(from))) & allowed & inside;
                 if dests == 0 {
                     continue;
                 }

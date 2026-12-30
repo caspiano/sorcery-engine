@@ -794,7 +794,7 @@ fn trap_realm() -> GameState {
 fn play_trap(state: &mut GameState, name: &str, sq: u8) {
     state.sites[sq as usize] = None;
     state.players[0].hand.push(card(name));
-    let hand_idx = (state.players[0].hand.len() - 1) as u8;
+    let hand_idx = state.players[0].hand.len() - 1;
     let registry = sorcery_engine::StaticScriptRegistry::build();
     apply_action_with::<true, _>(state, 0, Action::AvatarPlaySite { hand_idx, sq }, &registry, &mut vec![])
         .unwrap();
@@ -1135,7 +1135,7 @@ fn trappers_rest_without_an_adjacent_face_up_trap_resolves_without_a_prompt() {
     state.sites[7] = Some(Site::played(card("Spike Trap"), 1, 7));
     state.sites[6] = None;
     state.players[0].hand.push(card("Trapper's Rest"));
-    let hand_idx = (state.players[0].hand.len() - 1) as u8;
+    let hand_idx = state.players[0].hand.len() - 1;
     let registry = sorcery_engine::StaticScriptRegistry::build();
     let mut trace = vec![];
     apply_action_with::<true, _>(&mut state, 0, Action::AvatarPlaySite { hand_idx, sq: 6 }, &registry, &mut trace)

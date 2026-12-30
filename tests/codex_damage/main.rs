@@ -21,6 +21,7 @@ mod flight;
 mod free;
 mod interaction;
 mod keywords;
+mod targeting;
 mod terrain;
 mod zones;
 

@@ -208,6 +208,14 @@ fn forgotten_tomb_accepts_its_offers_after_bone_rabble() {
         for choice in choices {
             let mut branch = state.clone();
             branch.apply(0, choice).unwrap();
+            if choice == (Action::ChooseFoundCard { card: None }) {
+                let bottom = |name| Action::ChooseCard { card: Some(card(name)) };
+                let orders = branch.actions(0);
+                assert_eq!(orders.len(), 2);
+                assert!(orders.contains(&bottom("Zap!")) && orders.contains(&bottom("Polar Bears")));
+                branch.apply(0, bottom("Zap!")).unwrap();
+                assert_eq!(branch.players[0].spellbook.as_slice(), [card("Polar Bears"), card("Zap!")]);
+            }
             if copies == 2 {
                 assert!(branch.actions(0).contains(&summon));
                 branch.apply(0, summon).unwrap();

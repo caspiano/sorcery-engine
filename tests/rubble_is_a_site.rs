@@ -83,7 +83,8 @@ fn surface(sq: u8) -> Loc {
 fn teleport_takes_an_ally_to_rubble() {
     let mut state = realm("Teleport");
     let ally = spawn(&mut state, "Foot Soldier", 0, 0);
-    cast_at_rubble(&mut state, Some(ally));
+    cast_at_rubble(&mut state, None);
+    act(&mut state, 0, Action::Teleport { unit_id: ally, dest: surface(RUBBLE) });
     assert_eq!(state.units[state.unit_index(ally).unwrap()].sq, RUBBLE);
 }
 

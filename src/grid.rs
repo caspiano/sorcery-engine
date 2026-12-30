@@ -179,6 +179,32 @@ pub fn adjacent_mask(sq: u8, wrap: bool) -> u32 {
     if wrap { ORTH_ADJ_WRAP[sq as usize] } else { ORTH_ADJ[sq as usize] }
 }
 
+/// The bodies of water or spans of land containing one or more seed
+/// squares. A seed outside the specified terrain contributes nothing.
+pub(crate) fn connected_sites(sites: u32, seeds: u32, wrap: bool) -> u32 {
+    within_steps(sites, seeds, wrap, NUM_SQUARES as u8)
+}
+
+// Breadth first from all starting squares. A gap in the region may
+// require a detour even if the destination itself is in the region.
+fn within_steps(sites: u32, seeds: u32, wrap: bool, steps: u8) -> u32 {
+    let mut connected = seeds & sites;
+    let mut frontier = connected;
+    for _ in 0..steps {
+        let mut next = 0;
+        while frontier != 0 {
+            next |= adjacent_mask(frontier.trailing_zeros() as u8, wrap);
+            frontier &= frontier - 1;
+        }
+        frontier = next & sites & !connected;
+        if frontier == 0 {
+            break;
+        }
+        connected |= frontier;
+    }
+    connected
+}
+
 /// An adjacent square is the origin or an orthogonal neighbour. Excluding
 /// another unit by identity must not exclude other units occupying the origin.
 #[inline(always)]
@@ -243,6 +269,22 @@ impl BorderMask {
         }
     }
 
+    /// An oversized mover already straddles a border when both of its
+    /// ends are occupied before the step. Only newly crossed edges matter.
+    pub(crate) fn exclude_internal(&mut self, occupied: u32, wrap: bool) {
+        use CardinalDirection::{East, North};
+        for (edges, direction) in [(&mut self.north, North), (&mut self.east, East)] {
+            let mut candidates = *edges & occupied;
+            while candidates != 0 {
+                let start = candidates.trailing_zeros() as u8;
+                candidates &= candidates - 1;
+                if direction.adjacent(start, wrap).is_some_and(|sq| occupied & bit(sq) != 0) {
+                    *edges &= !bit(start);
+                }
+            }
+        }
+    }
+
     pub(crate) fn blocked_from(self, square: u8, wrap: bool) -> u32 {
         use CardinalDirection::{East, North, South, West};
         let blocked_axis = |edges, forward: CardinalDirection, back: CardinalDirection| {
@@ -276,6 +318,12 @@ pub struct TerrainMasks {
 }
 
 impl TerrainMasks {
+    /// Codex, Step. Measuring distance stays in one region and ignores
+    /// movement abilities, borders and entry restrictions.
+    pub(crate) fn within_steps(self, region: Region, origins: u32, steps: u8) -> u32 {
+        within_steps(self.locations(region), origins, self.wrap, steps)
+    }
+
     pub(crate) fn locations(self, region: Region) -> u32 {
         match region {
             Region::Surface => self.land | self.water,

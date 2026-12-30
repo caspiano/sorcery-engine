@@ -2,6 +2,7 @@ pub(crate) mod constrict;
 pub(crate) mod following;
 pub(crate) mod forced;
 pub(crate) mod pursuit;
+pub(crate) mod route;
 pub(crate) mod shot;
 pub(crate) mod site;
 pub(crate) mod site_displacement;
@@ -25,29 +26,53 @@ const REGIONS: [Region; 4] = [
     Region::Void,
 ];
 
-/// Compact ordered locations. Zero marks the end of the encoded steps.
+/// Ordered locations packed nine to a word. Keeping this inline makes
+/// movement actions copyable without allocating a path per offer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-pub struct MovePath(
-    #[cfg_attr(feature = "ecs-replay", serde(with = "crate::ecs::snapshot::decimal_u64"))]
-    u64,
-);
+pub struct MovePath([u64; 3]);
+
+// Preserve the original decimal string for all paths that fit in a word.
+// Each additional word continues the route in the same order.
+#[cfg(feature = "ecs-replay")]
+impl serde::Serialize for MovePath {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let [first, second, third] = self.0;
+        if second == 0 {
+            crate::ecs::snapshot::decimal_u64::serialize(&first, serializer)
+        } else if third == 0 {
+            serializer.collect_str(&format_args!("{first}.{second}"))
+        } else {
+            serializer.collect_str(&format_args!("{first}.{second}.{third}"))
+        }
+    }
+}
 
 #[cfg(feature = "ecs-replay")]
 impl<'de> serde::Deserialize<'de> for MovePath {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let code = crate::ecs::snapshot::decimal_u64::deserialize(deserializer)?;
-        let path = Self(code);
-        let mut remaining = code;
-        if path.len() > Self::MAX {
-            return Err(serde::de::Error::custom("movement path has too many steps"));
-        }
-        while remaining != 0 {
-            let encoded = remaining & ((1 << Self::BITS) - 1);
-            if !(1..=(NUM_SQUARES * REGIONS.len()) as u64).contains(&encoded) {
-                return Err(serde::de::Error::custom("invalid encoded movement step"));
+        use serde::de::Error;
+        let text = <String as serde::Deserialize>::deserialize(deserializer)?;
+        let mut path = Self::default();
+        for (index, part) in text.split('.').enumerate() {
+            let mut word: u64 = part.parse().map_err(D::Error::custom)?;
+            if word.to_string() != part || (index > 0 && word == 0)
+                || path.len() != index * Self::PER_WORD
+            {
+                return Err(D::Error::custom("noncanonical movement path"));
             }
-            remaining >>= Self::BITS;
+            let Some(slot) = path.0.get_mut(index) else {
+                return Err(D::Error::custom("movement path has too many steps"));
+            };
+            if word >> (Self::BITS * Self::PER_WORD) != 0 {
+                return Err(D::Error::custom("invalid movement word"));
+            }
+            *slot = word;
+            while word != 0 {
+                if !(1..=(NUM_SQUARES * REGIONS.len()) as u64).contains(&(word & Self::MASK)) {
+                    return Err(D::Error::custom("invalid encoded movement step"));
+                }
+                word >>= Self::BITS;
+            }
         }
         Ok(path)
     }
@@ -55,10 +80,14 @@ impl<'de> serde::Deserialize<'de> for MovePath {
 
 impl MovePath {
     const BITS: usize = 7;
-    const MAX: usize = u64::BITS as usize / Self::BITS;
+    const MASK: u64 = (1 << Self::BITS) - 1;
+    const PER_WORD: usize = u64::BITS as usize / Self::BITS;
+    /// Maximum steps in one action. A longer voluntary route is completed
+    /// with ChooseStep and FinishSelection after submitting this prefix.
+    pub const CAPACITY: usize = 3 * Self::PER_WORD;
 
     pub fn from_steps(steps: &[Loc]) -> Option<Self> {
-        if steps.is_empty() || steps.len() > Self::MAX {
+        if steps.is_empty() || steps.len() > Self::CAPACITY {
             return None;
         }
         let mut path = Self::default();
@@ -71,32 +100,40 @@ impl MovePath {
         Some(path)
     }
 
-    fn append(self, step: Loc) -> Option<Self> {
+    fn append(mut self, step: Loc) -> Option<Self> {
         let len = self.len();
-        (len < Self::MAX)
-            .then(|| Self(self.0 | (((location_key(step) + 1) as u64) << (len * Self::BITS))))
+        let word = self.0.get_mut(len / Self::PER_WORD)?;
+        *word |= ((location_key(step) + 1) as u64) << (len % Self::PER_WORD * Self::BITS);
+        Some(self)
+    }
+
+    fn advance(&mut self) {
+        for i in 0..self.0.len() - 1 {
+            self.0[i] = (self.0[i] >> Self::BITS)
+                | ((self.0[i + 1] & Self::MASK) << ((Self::PER_WORD - 1) * Self::BITS));
+        }
+        *self.0.last_mut().unwrap() >>= Self::BITS;
     }
 
     pub fn len(self) -> usize {
-        (u64::BITS as usize - self.0.leading_zeros() as usize).div_ceil(Self::BITS)
+        self.0.iter().rposition(|&word| word != 0).map_or(0, |i| {
+            i * Self::PER_WORD
+                + (u64::BITS as usize - self.0[i].leading_zeros() as usize).div_ceil(Self::BITS)
+        })
     }
 
     pub fn is_empty(self) -> bool {
-        self.0 == 0
+        self.0[0] == 0
     }
 
     pub fn steps(self) -> impl Iterator<Item = Loc> {
-        let mut bits = self.0;
-        std::iter::from_fn(move || {
-            if bits == 0 {
-                return None;
-            }
-            let key = (bits & ((1 << Self::BITS) - 1)) as usize - 1;
-            bits >>= Self::BITS;
-            Some(Loc {
+        (0..self.len()).map(move |i| {
+            let word = self.0[i / Self::PER_WORD];
+            let key = ((word >> (i % Self::PER_WORD * Self::BITS)) & Self::MASK) as usize - 1;
+            Loc {
                 sq: (key % NUM_SQUARES) as u8,
                 region: REGIONS[key / NUM_SQUARES],
-            })
+            }
         })
     }
 
@@ -104,13 +141,19 @@ impl MovePath {
         self.steps().last()
     }
 
+    fn edges(self, mut from: Loc) -> impl Iterator<Item = (Loc, Loc)> {
+        self.steps().map(move |to| (std::mem::replace(&mut from, to), to))
+    }
+
     fn used_step(self, start: Loc, from: Loc, to: Loc) -> bool {
-        let mut previous = start;
-        for step in self.steps() {
-            if previous == from && step == to {
-                return true;
-            }
-            previous = step;
+        self.edges(start).any(|edge| edge == (from, to))
+    }
+
+    fn repeats_step(self, start: Loc) -> bool {
+        let mut prefix = MovePath::default();
+        for (from, to) in self.edges(start) {
+            if prefix.used_step(start, from, to) { return true; }
+            prefix = prefix.append(to).expect("prefix fits");
         }
         false
     }
@@ -139,7 +182,7 @@ fn position(unit: &Unit, loc: Loc) -> Unit {
     placed
 }
 
-fn along_path(unit: &Unit, dest: Loc, path: MovePath) -> Unit {
+pub(crate) fn along_path(unit: &Unit, dest: Loc, path: MovePath) -> Unit {
     if geometry::expands(unit) {
         path.steps().fold(*unit, |placed, step| position(&placed, step))
     } else {
@@ -182,6 +225,34 @@ pub(crate) fn step_origins<'a>(
     })
 }
 
+/// Codex, Closest. Search from the moving Avatar, since its legal edges
+/// can be directional. Each square in a layer remembers all equally short
+/// first steps, without enumerating individual tied paths.
+pub(crate) fn closest_steps(state: &GameState, source: &Unit, targets: u32) -> u32 {
+    let mut frontier = bit(source.sq);
+    if targets == 0 || targets & frontier != 0 { return 0; }
+    let terrain = state.terrain_masks();
+    let mut first = [0u32; NUM_SQUARES];
+    let mut seen = frontier;
+    while frontier != 0 {
+        let mut next = 0;
+        for sq in geometry::squares(frontier) {
+            let here = position(source, Loc { sq, region: source.region });
+            let reachable = state.reachable_by(&here, terrain, 1)[source.region as usize] & !seen;
+            for step in geometry::squares(reachable) {
+                first[usize::from(step)] |= if sq == source.sq { bit(step) } else { first[usize::from(sq)] };
+            }
+            next |= reachable;
+        }
+        if next & targets != 0 {
+            return geometry::squares(next & targets).fold(0, |mask, sq| mask | first[usize::from(sq)]);
+        }
+        seen |= next;
+        frontier = next;
+    }
+    0
+}
+
 pub(crate) fn shortest_path(state: &GameState, unit: &Unit, dest: Loc) -> Option<MovePath> {
     if (dest == at(unit) && !geometry::expands(unit)) || usize::from(dest.sq) >= NUM_SQUARES {
         return None;
@@ -205,12 +276,37 @@ pub(crate) fn destinations(state: &GameState, unit: &Unit, terrain: TerrainMasks
     masks
 }
 
+/// A printed movement ability can disappear or come back when the mover
+/// crosses a silence boundary. Re-evaluate ongoing effects at hypothetical
+/// positions without firing arrival triggers or mutating the actual game.
+fn changing_abilities(state: &GameState, unit: &Unit) -> bool {
+    !unit.is_avatar && (unit.ongoing_silence
+        || state.auras.iter().any(|a| a.card.silences_area())
+        || state.site_modifiers.area_mask(crate::sites::rules::NearbySiteEffect::SilenceMinionsAtop) != 0
+        || state.units.iter().any(|u| u.card.silences_by_timestamp()))
+}
+
+fn projected(state: &GameState, unit: Unit, changing: bool) -> Unit {
+    if !changing { return unit; }
+    let Some(slot) = state.unit_index(unit.id) else { return unit };
+    let mut preview = state.clone();
+    preview.units[slot] = unit;
+    preview.refresh_ongoing_effects();
+    preview.units[slot]
+}
+
+fn step_cost(state: &GameState, unit: &Unit, dest: Loc) -> u8 {
+    u8::from(!crate::catalog::artifacts_avatars::step_is_free(state, unit, at(unit), dest))
+}
+
 /// Visit locations in order of their distance, each with a shortest path to it.
 /// Offers and moves share this search, so a unit can always make a move it is offered.
 fn explore(state: &GameState, unit: &Unit, terrain: TerrainMasks, mut visit: impl FnMut(MovePath, Loc) -> bool) {
     let start = at(unit);
-    let range = usize::from(state.movement_range(unit));
-    let free_steps = crate::catalog::artifacts_avatars::may_step_freely(state, unit);
+    let changing = changing_abilities(state, unit);
+    let free_steps = changing || crate::catalog::artifacts_avatars::may_step_freely(state, unit)
+        || crate::catalog::site_triggers::updraft_ridge_in(state, unit, terrain.land | terrain.water);
+    let allowance = usize::from(state.movement_range(unit));
     // A free step can reach a location again with more movement left.
     let mut queue = smallvec::SmallVec::<[(Loc, MovePath, usize); 24]>::new();
     let mut visited = [usize::MAX; NUM_SQUARES * 4];
@@ -220,15 +316,14 @@ fn explore(state: &GameState, unit: &Unit, terrain: TerrainMasks, mut visit: imp
     while next < queue.len() {
         let (from, path, spent) = queue[next];
         next += 1;
-        let unit_here = along_path(unit, from, path);
+        let unit_here = projected(state, along_path(unit, from, path), changing && !path.is_empty());
+        let range = if changing { usize::from(state.movement_range(&unit_here)) } else { allowance };
         // Only a free step can follow once the movement is spent.
         if spent >= range && !free_steps {
             continue;
         }
         for step in steps_from(state, &unit_here, terrain) {
-            let cost = usize::from(!crate::catalog::artifacts_avatars::step_is_free(
-                state, &unit_here, from, step,
-            ));
+            let cost = usize::from(step_cost(state, &unit_here, step));
             let next_spent = spent + cost;
             let key = location_key(step);
             if next_spent > range || visited[key] <= next_spent {
@@ -258,33 +353,34 @@ pub(crate) fn offer_paths(
 ) {
     const ALTERNATIVES: usize = 200;
     let start = at(unit);
+    let changing = changing_abilities(state, unit);
     type Edges = smallvec::SmallVec<[(Loc, u8); 8]>;
-    let mut edges: [Option<Edges>; NUM_SQUARES * 4 + 1] = [const { None }; NUM_SQUARES * 4 + 1];
+    let mut edges: [Option<(u8, Edges)>; NUM_SQUARES * 4 + 1] = [const { None }; NUM_SQUARES * 4 + 1];
     let mut best = [u8::MAX; NUM_SQUARES * 4];
     let mut queue = std::collections::VecDeque::from([(start, MovePath::default(), 0u8)]);
     let mut spare = ALTERNATIVES;
     while let Some((from, path, spent)) = queue.pop_front() {
-        if path.len() == MovePath::MAX { continue; }
+        if path.len() == MovePath::CAPACITY { continue; }
         // A return to the starting square can differ from starting mounted.
         let key = if path.is_empty() { NUM_SQUARES * 4 } else { location_key(from) };
         // Each extension changes the footprint and hence the next set of origins.
         if geometry::expands(unit) { edges[key] = None; }
-        let steps = edges[key].get_or_insert_with(|| {
-            let mut placed = along_path(unit, from, path);
+        let (limit, steps) = edges[key].get_or_insert_with(|| {
+            let mut placed = projected(state, along_path(unit, from, path), changing && !path.is_empty());
             if !path.is_empty() { placed.carried_by = None; }
             let mut choices: Edges = steps_from(state, &placed, terrain)
-                .map(|step| (step, u8::from(!crate::catalog::artifacts_avatars::step_is_free(state, &placed, from, step))))
+                .map(|step| (step, step_cost(state, &placed, step)))
                 .collect();
             // Break ties from the mover's side. Mirroring the board must
             // mirror even the shorter list of alternative routes.
             if unit.controller == 1 {
                 choices.sort_unstable_by_key(|(step, _)| (step.region as u8, std::cmp::Reverse(step.sq)));
             }
-            choices
+            (if changing { state.movement_range(&placed) } else { range }, choices)
         });
         for &(step, cost) in steps.iter() {
             let spent = spent + cost;
-            if spent > range || path.used_step(start, from, step) {
+            if spent > *limit || path.used_step(start, from, step) {
                 continue;
             }
             let known = &mut best[location_key(step)];
@@ -302,50 +398,57 @@ pub(crate) fn offer_paths(
     }
 }
 
+/// A declaration may depend on a future trigger, such as Mariner’s Curse
+/// submerging the mover. Validate the first step and the ban on repeating
+/// directed edges. Walk checks the actual origin, budget and legality of
+/// each subsequent step when the previous arrival has resolved.
 pub(crate) fn valid_path(state: &GameState, unit: &Unit, path: MovePath) -> bool {
-    if path.is_empty() {
-        return false;
-    }
-    let range = usize::from(state.movement_range(unit));
+    let Some(first) = path.steps().next() else { return false };
+    steps_from(state, unit, state.terrain_masks()).any(|dest| dest == first)
+        && !path.repeats_step(at(unit))
+}
+
+/// Range of Motion uses ongoing effects but cannot presume a triggered
+/// ability will fire. This stricter test also validates menu extensions.
+pub(crate) fn reachable_path(state: &GameState, unit: &Unit, path: MovePath) -> bool {
+    !path.is_empty() && prefix_state(state, unit, path).is_some()
+}
+
+fn prefix_state(state: &GameState, unit: &Unit, path: MovePath) -> Option<(Unit, u8)> {
+    if path.repeats_step(at(unit)) { return None; }
+    project_path(state, unit, path, 0)
+}
+
+fn project_path(state: &GameState, unit: &Unit, path: MovePath, mut spent: u8) -> Option<(Unit, u8)> {
+    let changing = changing_abilities(state, unit);
     let terrain = state.terrain_masks();
-    let start = at(unit);
-    let mut prefix = MovePath::default();
     let mut placed = *unit;
-    let mut spent = 0usize;
     for step in path.steps() {
-        if prefix.used_step(start, at(&placed), step)
-            || !steps_from(state, &placed, terrain).any(|option| option == step)
-        {
-            return false;
+        if !steps_from(state, &placed, terrain).any(|option| option == step) {
+            return None;
         }
-        if !crate::catalog::artifacts_avatars::step_is_free(state, &placed, at(&placed), step) {
-            spent += 1;
-            if spent > range {
-                return false;
-            }
-        }
-        prefix = prefix.append(step).unwrap();
-        placed = position(&placed, step);
+        spent = spent.checked_add(step_cost(state, &placed, step))?;
+        if spent > state.movement_range(&placed) { return None; }
+        placed = projected(state, position(&placed, step), changing);
     }
-    true
+    Some((placed, spent))
 }
 
 impl GameState {
-    /// Extend a voluntary route by one legal step, without moving or tapping the unit.
-    /// Begin with `MovePath::default()`. Submit the completed path with `Action::MoveByPath`
-    /// to an offered destination. Hosted games must use the authenticated session method.
+    /// Extend a voluntary route by one step without moving or tapping the unit.
+    /// Start with an empty path. At [MovePath::CAPACITY], submit the full
+    /// prefix. If the path can continue, choose more steps with
+    /// [Action::ChooseStep] and commit with [Action::FinishSelection].
+    /// Hosted games use the authenticated session method.
     pub fn route_extensions(&self, unit_id: u16, prefix: MovePath) -> Vec<MovePath> {
         let Some(unit) = self.live_unit(unit_id) else { return Vec::new() };
-        if prefix.len() == MovePath::MAX || (!prefix.is_empty() && !valid_path(self, &unit, prefix)) {
-            return Vec::new();
-        }
-        let mut placed = unit;
-        for step in prefix.steps() {
-            placed = position(&placed, step);
-        }
+        if prefix.len() == MovePath::CAPACITY { return Vec::new(); }
+        let Some((placed, spent)) = prefix_state(self, &unit, prefix) else { return Vec::new() };
+        let limit = self.movement_range(&placed);
         steps_from(self, &placed, self.terrain_masks())
+            .filter(|&step| spent + step_cost(self, &placed, step) <= limit
+                && !prefix.used_step(at(&unit), at(&placed), step))
             .filter_map(|step| prefix.append(step))
-            .filter(|&path| valid_path(self, &unit, path))
             .collect()
     }
 }
@@ -510,6 +613,13 @@ pub(crate) struct Walk {
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     extension_from: Option<Loc>,
     remaining: MovePath,
+    /// Further chunks in reverse order, so crossing a word boundary cannot
+    /// terminate the walk or issue stop and arrival callbacks early.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    continuation: Vec<MovePath>,
+    // A prompt can interrupt movement between any two paid steps.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "unspent"))]
+    spent: u8,
     last_move: Option<(Loc, Loc)>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     pending_entry: Option<Step>,
@@ -536,6 +646,9 @@ pub(crate) struct Walk {
     trail: Vec<Loc>,
 }
 
+#[cfg(feature = "ecs-replay")]
+fn unspent(spent: &u8) -> bool { *spent == 0 }
+
 impl Walk {
     pub(crate) fn new(id: u16, remaining: MovePath) -> Self {
         Self {
@@ -544,6 +657,8 @@ impl Walk {
             origin_chooser: None,
             extension_from: None,
             remaining,
+            continuation: Vec::new(),
+            spent: 0,
             last_move: None,
             defending: false, shot_used: false, shot_passed: false, awaiting_shot: false,
             pending_entry: None,
@@ -557,6 +672,14 @@ impl Walk {
             edge_hop: false,
             trail: Vec::new(),
         }
+    }
+
+    pub(crate) fn extended(id: u16, prefix: MovePath, extra: &[Loc]) -> Self {
+        let mut walk = Self::new(id, prefix);
+        walk.continuation = extra.chunks(MovePath::CAPACITY).rev()
+            .map(|chunk| MovePath::from_steps(chunk).expect("validated continuation"))
+            .collect();
+        walk
     }
 
     pub(crate) fn edge_hop(id: u16, remaining: MovePath) -> Self {
@@ -703,7 +826,10 @@ impl Walk {
             };
             let unit = state.units[slot];
             let terrain = state.terrain_masks();
+            let paid = (ordinary_callbacks || self.defending) && !self.forced
+                && step_cost(state, &unit, step) != 0;
             if state.phase == Phase::Over
+                || (paid && self.spent >= state.movement_range(&unit))
                 || if self.forced {
                     !crate::movement::forced::step_legal(state, &unit, step, terrain)
                 } else {
@@ -735,7 +861,11 @@ impl Walk {
             }
             self.choosing_origin = false;
             self.shot_passed = false;
-            self.remaining.0 >>= MovePath::BITS;
+            self.spent += u8::from(paid);
+            self.remaining.advance();
+            if self.remaining.is_empty() && let Some(next) = self.continuation.pop() {
+                self.remaining = next;
+            }
             let unit = state.units[slot];
             if let Some((mover, origin)) = &mut state.site_triggers.one_step_origin
                 && *mover == id && self.last_move.is_none()

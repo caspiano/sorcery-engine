@@ -70,6 +70,10 @@ pub struct Observation {
     #[cfg_attr(feature="ecs-replay",serde(skip_serializing_if="Vec::is_empty"))]
     /// Spells currently revealed to both seats.
     pub revealed_spells: Vec<CardId>,
+    /// Declared spells awaiting cast reactions on the shared Storyline.
+    /// Pairs are (controller, spell), ordered from outermost to innermost.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    pub pending_casts: Vec<(PlayerId, CardId)>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     /// Projected Pith casts. Preserve order for [crate::session::Choice::Stolen].
     pub stolen_choices: Vec<StolenCastChoice>,
@@ -211,14 +215,20 @@ pub struct Seat {
     pub atlas_count: usize,
     pub spellbook_count: usize,
     pub hand_count: usize,
+    /// The backs of the entire hand are public, including cards with known faces.
+    pub hand_backs: HandBacks,
     pub collection_count: usize,
     pub cemetery: Vec<CardId>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     pub plundered_cemetery: Vec<usize>,
     pub banished_count: usize,
+    /// The banished zone remains public after the event that moved a card there.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    pub banished: Vec<CardId>,
     /// Faces this viewer knows, including private looks at an opponent's hand.
     /// Use `public_hands` when the audience includes both seats.
     pub revealed_hand: Vec<CardId>,
+    /// Minimum counts remembered from anonymous reveals, excluding known faces.
     pub revealed_hand_backs: HandBacks,
     pub revealed_atlas_top: Option<CardId>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
@@ -545,10 +555,12 @@ fn policy_for_seat(
             | Action::OrderCastSiteReaction { .. }
             | Action::ChooseTarget { .. }
             | Action::OrderSummonSite { .. }
+            | Action::OrderSummonAura { .. }
             | Action::OrderWallCrossing { .. }
             | Action::OrderAttackedSite { .. }
             | Action::OrderAttackedSiteAura { .. }
             | Action::OrderGenesis { .. }
+            | Action::OrderGrantedGenesis { .. }
             | Action::OrderEndTrigger { .. }
             | Action::ChooseBearer { .. }
             | Action::ChooseHandCard { .. } => true,
@@ -663,7 +675,7 @@ fn policy_for_seat(
                 main || window == Some(Window::Catalog(CatalogRoute::BorrowedAbilities))
             }
             Action::MoveByPath { attack: None, .. } => main || matches!(window,
-                Some(Window::Catalog(CatalogRoute::MinionFlights | CatalogRoute::BorrowedAbilities | CatalogRoute::IdentityControl | CatalogRoute::SiteTrigger))),
+                Some(Window::Combat | Window::Catalog(CatalogRoute::MinionFlights | CatalogRoute::BorrowedAbilities | CatalogRoute::IdentityControl | CatalogRoute::SiteTrigger))),
             // Grouped cargo needs the host to map storage masks to public IDs.
             Action::PickUpArtifacts { .. } | Action::DropArtifacts { .. }
             | Action::PickUpCargo { .. } | Action::DropCargo { .. }
@@ -941,8 +953,12 @@ fn recorded_prompt(window: Option<crate::ecs::interrupt::Window>, action: Action
             || (window == Some(Window::Catalog(crate::ecs::interrupt::CatalogRoute::MinionTriggers))
                 && choice == HandChoice::DeclineDiscard),
         Action::ChooseUnit { .. } => return window != Some(Window::Flood),
-        Action::ChooseEntityAt { .. } => return window == Some(Window::Detonation),
-        Action::ChooseStep { .. } => return window == Some(Window::Projectile),
+        Action::ChooseEntityAt { .. } => return matches!(window, Some(Window::Detonation
+            | Window::Catalog(crate::ecs::interrupt::CatalogRoute::DamageAllocation))),
+        Action::TeleportFootprint { .. } => return window == Some(Window::Catalog(
+            crate::ecs::interrupt::CatalogRoute::DamageAllocation,
+        )),
+        Action::ChooseStep { .. } => return matches!(window, Some(Window::Projectile | Window::RouteDeclaration)),
         Action::ChooseDestination { .. } => return matches!(window, Some(Window::Transform | Window::Catalog(_))),
         _ => {}
     }
@@ -990,7 +1006,9 @@ fn recorded_prompt(window: Option<crate::ecs::interrupt::Window>, action: Action
             | Action::OrderSiteDeathTrigger { .. }
             | Action::OrderPassiveEntry { .. }
             | Action::OrderGenesis { .. }
+            | Action::OrderGrantedGenesis { .. }
             | Action::OrderSummonSite { .. }
+            | Action::OrderSummonAura { .. }
             | Action::OrderWallCrossing { .. }
             | Action::OrderAttackedSite { .. }
             | Action::OrderAttackedSiteAura { .. }
@@ -1031,10 +1049,12 @@ fn project(state: &GameState, viewer: Player, visible_choices: Vec<Action>) -> O
             atlas_count: seat.atlas.len(),
             spellbook_count: seat.spellbook.len(),
             hand_count: seat.hand.len(),
+            hand_backs: HandBacks::of(&seat.hand),
             collection_count: seat.collection.len(),
             cemetery: seat.cemetery.to_vec(),
             plundered_cemetery: seat.plundered_cemetery.clone(),
             banished_count: seat.banished.len(),
+            banished: seat.banished.clone(),
             revealed_hand: faces.to_vec(),
             revealed_hand_backs,
             revealed_atlas_top: seat.revealed_atlas_top(),
@@ -1176,6 +1196,7 @@ fn project(state: &GameState, viewer: Player, visible_choices: Vec<Action>) -> O
         magic_copies: state.magic_copies(player),
         pending_random_spell: state.pending_random_spell(),
         revealed_spells: crate::revelation::public_cards(state),
+        pending_casts: crate::casting::reactions::pending_casts(state).collect(),
         stolen_choices: Vec::new(),
         projectile: None,
         damage_redirect: state.damage_redirect.as_ref().map(|redirect| {
@@ -1267,6 +1288,17 @@ mod tests {
         assert_eq!(remembered(&state), None);
     }
 
+    fn change_hidden_faces(hand: &mut [CardId]) {
+        // Backs are public. Replace a spell and a site while keeping both totals.
+        for (site, replacement) in [(true, "Pond"), (false, "Dodge Roll")] {
+            let card_in_hand = hand.iter_mut().find(|c| {
+                (c.def().card_type == crate::cards::CardType::Site) == site
+            }).unwrap();
+            assert_ne!(*card_in_hand, card(replacement));
+            *card_in_hand = card(replacement);
+        }
+    }
+
     #[test]
     fn hidden_world_changes_do_not_change_opening_observations() {
         let mut first = realm();
@@ -1274,7 +1306,7 @@ mod tests {
         first.players[1].collection.push(card("Toolbox"));
         let mut second = first.clone();
         second.sites[4] = Some(crate::state::Site::played(card("Deep Snow"), 1, 4));
-        second.players[1].hand[0] = card("Dodge Roll");
+        change_hidden_faces(&mut second.players[1].hand);
         second.players[1].spellbook[0] = card("Holy Nova");
         second.players[1].atlas[0] = card("Vaults of Zul");
         second.players[1].collection[0] = card("Pith Imp");
@@ -1343,7 +1375,7 @@ mod tests {
         );
         let mut second = first.clone();
         second.players[0].spellbook.reverse();
-        second.players[1].hand[0] = card("Dodge Roll");
+        change_hidden_faces(&mut second.players[1].hand);
         second.seed ^= u32::MAX;
 
         let observed = observe(&first, viewer, &NoopRegistry);
@@ -1412,7 +1444,7 @@ mod tests {
         }
         check_state_based_with::<false, _>(&mut first, &Deathrites, &mut Vec::new());
         let mut second = first.clone();
-        second.players[0].hand[0] = card("Dodge Roll");
+        change_hidden_faces(&mut second.players[0].hand);
         second.seed ^= u32::MAX;
         let viewer = 1.try_into().unwrap();
         let observed = observe(&first, viewer, &Deathrites);

@@ -696,7 +696,6 @@ pub(crate) fn fish<const TRACE: bool, R: ScriptRegistry>(
         return Err("illegal fishing ability");
     }
     state.units[fisher].tapped = true;
-    state.units[fisher].interact();
     let ctx = EffectCtx {
         source_card: salmon.card,
         source_unit: Some(salmon.id),
@@ -892,17 +891,10 @@ pub(crate) fn lightning_bolt<const TRACE: bool, R: ScriptRegistry>(
 ) {
     let mut candidates = SmallVec::<[u16; 4]>::new();
     if let Some(sq) = ctx.target_sq {
-        if let Some(site) = &mut state.sites[usize::from(sq)]
-            && site.ward
-            && site.controller != ctx.controller
-        {
-            site.ward = false;
-        } else {
-            let at = Loc { sq, region: ctx.region };
-            candidates.extend(state.units.iter().filter(|unit| {
-                crate::ecs::geometry::occupies(state, unit, at)
-            }).map(|unit| unit.id));
-        }
+        let at = Loc { sq, region: ctx.region };
+        candidates.extend(state.units.iter().filter(|unit| {
+            crate::ecs::geometry::occupies(state, unit, at)
+        }).map(|unit| unit.id));
     }
     let Some(RandomEvent::DamageUnitAtLocation{amount})=ctx.source_card.random_event() else {unreachable!("generated damage route")};
     damage_unit::<TRACE, R>(state, ctx, &candidates, amount, after, registry, trace);

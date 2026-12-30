@@ -320,7 +320,7 @@ printings! { Artifact;
         instructions: instruction => Instruction::Determine(RandomRule::AllByBearerController);
     },
     /// Bearer's next strike against units deals +1 damage and strikes first, then Lance breaks.
-    Lance with token() {
+    Lance with token().tribe("Weapon") {
         artifact => BreakOnFirstStrike { damage: 1 };
     },
     /// Bearer has “You control this site.”

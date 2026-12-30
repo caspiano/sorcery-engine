@@ -302,6 +302,7 @@ pub enum Unburrow {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RelocationSpell {
+    TeleportAllyToSurface,
     TeleportAllyThenDraw {
         diagonal: bool,
         draw: u8,

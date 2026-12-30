@@ -139,3 +139,24 @@ fn immobile_units_may_attack_here_but_only_take_forced_movement() {
         assert!(state.unit_index(target_id).is_none());
     }
 }
+
+// Interact 7–8. An end trigger without a recipient leaves Stealth intact.
+// A prevented hit still interacts, whether the source checks here or adjacent.
+#[test]
+fn triggered_area_damage_interacts_if_and_only_if_something_is_hit() {
+    for (name, near) in [("Infernal Legion", true), ("Redbreast Robin", false)] {
+        for (sq, hit) in [(6, true), (7, near), (12, false)] {
+            for ward in [true, false] {
+                let mut state = realm(0);
+                let source = minion(&mut state, name, 0, 6);
+                get_mut(&mut state, source).stealth = true;
+                let target = minion(&mut state, "Amazon Warriors", 1, sq);
+                get_mut(&mut state, target).ward = ward;
+                act(&mut state, 0, Action::EndTurn);
+                assert_eq!(state.active_player, 1);
+                assert_eq!(get(&state, target).ward, ward && !hit, "{name} {sq}");
+                assert_eq!(get(&state, source).stealth, !hit, "{name} {sq} {ward}");
+            }
+        }
+    }
+}

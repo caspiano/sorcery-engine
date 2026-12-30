@@ -58,22 +58,37 @@ fn an_artifact_that_stopped_being_a_unit_untaps_with_its_controller() {
     play(&mut state, step(id, 11));
     assert!(state.unit_index(id).is_none());
     assert!(state.artifacts[0].tapped);
-    play(&mut state, Action::EndTurn);
-    assert!(
-        state.artifacts[0].tapped,
-        "the opponent begins their turn first"
-    );
-    play(
-        &mut state,
-        Action::DrawChoice {
-            deck: DeckChoice::Spellbook,
-        },
-    );
-    play(&mut state, Action::EndTurn);
-    assert!(
-        !state.artifacts[0].tapped,
-        "the controller untaps all their cards"
-    );
+    // Codex, Ownership and Control. An unattended artifact has no
+    // controller. A different player's bearer can control the same card.
+    let draw = Action::DrawChoice {
+        deck: DeckChoice::Spellbook,
+    };
+    for controller in [Some(0), Some(1), None] {
+        let mut branch = state.clone();
+        for seat in [0, 1] {
+            if controller == Some(seat) {
+                let unit_id = veteran(&mut branch, "Foot Soldier", seat, 11);
+                play(
+                    &mut branch,
+                    Action::PickUp {
+                        unit_id,
+                        artifact_id: id,
+                    },
+                );
+            }
+            assert!(branch.artifacts[0].tapped);
+            play(&mut branch, Action::EndTurn);
+            assert_eq!(
+                branch.artifacts[0].tapped,
+                seat == 0 || controller != Some(0)
+            );
+            play(&mut branch, draw);
+        }
+        if controller == Some(1) {
+            play(&mut branch, Action::EndTurn);
+            assert!(!branch.artifacts[0].tapped);
+        }
+    }
 }
 
 #[test]

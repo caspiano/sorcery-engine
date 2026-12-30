@@ -255,7 +255,7 @@ pub(crate) fn offer(
     state: &GameState,
     player: PlayerId,
     card: CardId,
-    hand_idx: u8,
+    hand_idx: usize,
     registry: &impl ScriptRegistry,
     out: &mut Vec<Action>,
 ) {
@@ -263,7 +263,7 @@ pub(crate) fn offer(
         state,
         player,
         card,
-        CastSource::Hand(usize::from(hand_idx)),
+        CastSource::Hand(hand_idx),
         registry,
         out,
     );
@@ -316,7 +316,7 @@ fn offer_paid(
             };
             out.push(match source {
                 CastSource::Hand(index) => Action::CastSiteMagic {
-                    hand_idx: index as u8,
+                    hand_idx: index,
                     sq,
                     region: at.region,
                     target_sq,

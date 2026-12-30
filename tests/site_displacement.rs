@@ -59,7 +59,7 @@ fn at(state: &GameState, id: u16) -> Option<u8> {
 fn play_site(state: &mut GameState, registry: &StaticScriptRegistry, name: &str, sq: u8) {
     state.sites[sq as usize] = None;
     state.players[0].hand.push(card(name));
-    let hand_idx = state.players[0].hand.len() as u8 - 1;
+    let hand_idx = state.players[0].hand.len() - 1;
     let avatar = state.unit_index(state.players[0].avatar_unit_id).unwrap();
     state.units[avatar].tapped = false;
     act(state, registry, 0, Action::AvatarPlaySite { hand_idx, sq });

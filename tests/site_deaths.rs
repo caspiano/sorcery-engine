@@ -43,6 +43,24 @@ fn tawny(state: &GameState) -> usize {
 }
 fn noop(_: &mut GameState, _: &EffectCtx) {}
 
+// Codex, Rubble and Flooded. Sinkhole replaces the site, then resolves
+// the continuous effect of the submerged survivor on the new site.
+#[test]
+fn a_submerged_source_keeps_new_rubble_flooded_through_site_destruction() {
+    let mut state = realm_on();
+    state.sites[2] = Some(Site::played(card_by_name("Sinkhole").unwrap(), 0, 2));
+    state.sites[3] = Some(Site::played(card_by_name("Stream").unwrap(), 1, 3));
+    let naiads = summon_token_at(&mut state, "Tide Naiads", 1, 3, Region::Underwater).unwrap();
+    let kelpie = summon_token_at(&mut state, "Coral-Reef Kelpie", 1, 3, Region::Underwater).unwrap();
+    state.apply(0, Action::ActivateSite { sq: 2, target: SiteTarget::Site(3) }).unwrap();
+    assert!(state.sites[3].unwrap().is_rubble);
+    assert_ne!(state.terrain_masks().water & (1 << 3), 0);
+    for id in [naiads, kelpie] {
+        assert_eq!(state.units[state.unit_index(id).unwrap()].region, Region::Underwater);
+    }
+    assert!(!state.has_pending_response());
+}
+
 #[test]
 fn sinkhole_holds_the_copied_site_cost_through_deathrite_ordering() {
     struct SinkholeDeaths {
@@ -55,7 +73,7 @@ fn sinkhole_holds_the_copied_site_cost_through_deathrite_ordering() {
 
     impl ScriptRegistry for SinkholeDeaths {
         fn deathrite(&self, card: CardId) -> Option<HookFn> {
-            (card.def().name == "Tide Naiads").then_some(if self.deck_out { draw } else { noop })
+            (card.def().name == "Coral-Reef Kelpie").then_some(if self.deck_out { draw } else { noop })
         }
     }
 
@@ -73,8 +91,10 @@ fn sinkhole_holds_the_copied_site_cost_through_deathrite_ordering() {
                 flooded_at: Some(1),
                 ..Site::played(card("Spire"), 1, 3)
             });
-            let naiads = [0, 1].map(|_| {
-                summon_token_at(&mut state, "Tide Naiads", 1, 3, Region::Underwater).unwrap()
+            // Use ordinary submerged minions. Tide Naiads would keep the
+            // new Rubble flooded and prevent the deaths under test.
+            let kelpies = [0, 1].map(|_| {
+                summon_token_at(&mut state, "Coral-Reef Kelpie", 1, 3, Region::Underwater).unwrap()
             });
             let activate = Action::ActivateSite { sq: 2, target: SiteTarget::Site(3) };
             assert!(expand_actions_with(&state, 0, &registry).contains(&activate));
@@ -86,7 +106,7 @@ fn sinkhole_holds_the_copied_site_cost_through_deathrite_ordering() {
             assert_eq!(state.players[1].cemetery.as_slice(), &[card("Icicle Dome")]);
             assert_eq!(
                 expand_actions_with(&state, 1, &registry),
-                naiads.map(|unit_id| Action::OrderDeathrite { unit_id })
+                kelpies.map(|unit_id| Action::OrderDeathrite { unit_id })
             );
             assert!(state.players[0].cemetery.is_empty());
             #[cfg(feature = "ecs-replay")]
@@ -99,7 +119,7 @@ fn sinkhole_holds_the_copied_site_cost_through_deathrite_ordering() {
                 capture_death_parity(&state)
             };
 
-            let order = Action::OrderDeathrite { unit_id: naiads[1] };
+            let order = Action::OrderDeathrite { unit_id: kelpies[1] };
             let before = format!("{state:?}");
             assert!(respond(&mut state, 0, order).is_err());
             assert_eq!(format!("{state:?}"), before);
@@ -110,7 +130,7 @@ fn sinkhole_holds_the_copied_site_cost_through_deathrite_ordering() {
             );
             assert_eq!(
                 state.players[1].cemetery.as_slice(),
-                &["Icicle Dome", "Tide Naiads", "Tide Naiads"].map(card)
+                &["Icicle Dome", "Coral-Reef Kelpie", "Coral-Reef Kelpie"].map(card)
             );
             assert_eq!(state.phase == Phase::Over, deck_out);
             assert!(!state.has_pending_response());

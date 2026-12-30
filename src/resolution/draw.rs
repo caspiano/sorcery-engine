@@ -65,7 +65,6 @@ pub(crate) enum FollowUp {
     Entry { id: u16 },
     SummonEntries(crate::summon::EntryBatch),
     Arrival { id: u16, loc: Loc },
-    BlinkCemetery { owner: PlayerId, source: CardId },
     MagicZone(crate::unit_magic::FinalZone),
 }
 
@@ -780,9 +779,6 @@ pub(crate) fn clear_pending_draws(state: &mut GameState) {
 fn finish_canceled_followups(state: &mut GameState, followups: VecDeque<FollowUp>) {
     for followup in followups {
         match followup {
-            FollowUp::BlinkCemetery { owner, source } => {
-                state.put_in_cemetery(owner, source);
-            }
             FollowUp::MagicZone(zone) => zone.transfer(state),
             FollowUp::Deck(next) => next.cancel(state),
             FollowUp::SummonEntries(entries) => entries.finish_canceled(state),
@@ -867,9 +863,6 @@ fn resume_followups<const TRACE: bool, R: ScriptRegistry>(
                     registry,
                     trace,
                 );
-            }
-            FollowUp::BlinkCemetery { owner, source } => {
-                state.put_in_cemetery(owner, source);
             }
             FollowUp::MagicZone(zone) => zone.transfer(state),
         }

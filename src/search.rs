@@ -3,7 +3,7 @@ use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, check_state_based_with};
 use crate::generated_cards::CARDS;
 use crate::ongoing::{minions, tribes::{Beast, Mortal}};
-use crate::state::{GameState, PlayerId};
+use crate::state::{GameState, PlayerId, PlayerState};
 use crate::summon::{Arrival, EntryBatch};
 use crate::unit_magic::FinalZone;
 
@@ -89,6 +89,19 @@ pub(crate) fn searchable_of(state: &GameState, searcher: PlayerId, owner: Player
 /// How many of the top `n` spellbook cards of `owner` `searcher` may search.
 pub(crate) fn searchable_top(state: &GameState, searcher: PlayerId, owner: PlayerId, n: usize) -> usize {
     searchable_of(state, searcher, owner).len().min(n)
+}
+
+/// Complete a top-to-bottom transfer when all orders are equivalent. Until
+/// then, the caller offers the next selection within the shrinking window.
+pub(crate) fn bottom_if_unambiguous(seat: &mut PlayerState, count: u8) -> bool {
+    seat.forget_spellbook_order();
+    let count = usize::from(count);
+    let start = seat.spellbook.len() - count;
+    if seat.spellbook[start..].windows(2).any(|pair| pair[0] != pair[1]) {
+        return false;
+    }
+    seat.spellbook.rotate_right(count);
+    true
 }
 
 #[cfg(test)]

@@ -711,7 +711,7 @@ fn first_strike() -> Vec<String> {
 }
 
 #[test]
-fn further_interception_waits_for_nested_deathrite_choices() {
+fn declining_more_interceptors_closes_the_group_even_after_nested_deathrites() {
     struct Nested;
     fn kill_allies(state: &mut GameState, _: &EffectCtx) {
         let ids: Vec<_> = state
@@ -766,6 +766,11 @@ fn further_interception_waits_for_nested_deathrite_choices() {
         },
         &Nested,
     );
+    assert!(state.unit_index(first).is_some());
+    assert!(expand_actions_with(&state, 1, &Nested).contains(&Action::Intercept {
+        unit_id: Some(remaining)
+    }));
+    act(&mut state, 1, Action::Intercept { unit_id: None }, &Nested);
     assert!(state.has_pending_response());
     assert!(!state.is_combat_pending());
     assert!(state.unit_index(a).is_some() && state.unit_index(b).is_some());
@@ -776,11 +781,10 @@ fn further_interception_waits_for_nested_deathrite_choices() {
         &Nested,
     );
     assert!(state.unit_index(a).is_none() && state.unit_index(b).is_none());
-    let choices = expand_actions_with(&state, 1, &Nested);
-    assert!(choices.contains(&Action::Intercept {
-        unit_id: Some(remaining)
-    }));
-    assert!(!choices.contains(&Action::Intercept { unit_id: Some(a) }));
+    assert!(!state.units[state.unit_index(remaining).unwrap()].tapped);
+    assert_eq!(state.action_player(), 0);
+    assert!(state.pending_intercept().is_none());
+    assert!(!state.has_pending_response());
 }
 
 #[test]

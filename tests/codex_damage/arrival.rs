@@ -245,6 +245,51 @@ fn evil_presence_includes_surface_and_void_locations_across_its_footprint() {
 }
 
 #[test]
+fn overlapping_auras_order_separate_triggers_even_in_the_void() {
+    use sorcery_engine::cards::Keywords;
+    let mut s = realm(0);
+    s.sites[0] = Some(Site::played(card("Spire"), 0, 0));
+    s.sites[3] = Some(Site::played(card("Wasteland"), 0, 3));
+    s.sites[7] = None;
+    s.gain_mana(0, 8);
+    let aura = card("Evil Presence");
+    let spirit = card("Wills-o'-the-Wisp");
+    s.players[0].hand = vec![aura, aura, spirit];
+    for anchor_sq in [1, 2] {
+        act(
+            &mut s,
+            0,
+            Action::CastAura {
+                hand_idx: 0,
+                anchor_sq,
+            },
+        );
+    }
+    let ids = [s.auras[0].id, s.auras[1].id];
+    act(
+        &mut s,
+        0,
+        Action::CastMinion {
+            hand_idx: 0,
+            sq: 7,
+            region: Region::Void,
+        },
+    );
+    let unit_id = s.units.iter().find(|unit| unit.card == spirit).unwrap().id;
+    for aura_id in ids {
+        let mut branch = s.clone();
+        act(&mut branch, 0, Action::OrderSummonAura { unit_id, aura_id });
+        assert!(branch.auras.is_empty());
+        assert_eq!(branch.players[0].hand, [aura, aura]);
+        assert!(
+            branch
+                .unit_keywords(get(&branch, unit_id))
+                .has(Keywords::CHARGE)
+        );
+    }
+}
+
+#[test]
 fn only_actual_movement_leaves_briar_patch() {
     use sorcery_engine::effects::kill_minion;
     for action in ["death", "stay", "blink", "step"] {
@@ -348,4 +393,82 @@ fn leaving_the_realm_ends_control_in_each_destination_zone() {
         assert!(state.unit_index(bearer).is_none());
         assert_eq!(get(&state, victim).controller, 1, "{zone}");
     }
+}
+
+// A successful summon from the spellbook or either cemetery enters the
+// realm. It must not produce either a step or a teleport event.
+#[test]
+fn entering_from_a_deck_or_cemetery_does_not_count_as_moving() {
+    use sorcery_engine::engine::SearchPick;
+    let no_move = |trace: &[TraceHit]| {
+        assert!(!trace.iter().any(|event| matches!(
+            event.hook_kind,
+            HookKind::MovementStep { .. } | HookKind::Teleport { .. }
+        )))
+    };
+    for owner in 0..=1 {
+        let mut state = realm(0);
+        state.sites[6] = Some(Site::played(card("Dark Alley"), 0, 6));
+        for sq in 0..2 {
+            state.sites[sq] = Some(Site::played(card("Spire"), 0, sq as u8));
+        }
+        state.players[owner].cemetery.push(card("Bosk Troll"));
+        state.players[0].hand.push(card("Raise Dead"));
+        let caster_id = state.players[0].avatar_unit_id;
+        act(
+            &mut state,
+            0,
+            Action::CastMagic {
+                hand_idx: 0,
+                caster_id,
+                target_sq: None,
+                target_unit: None,
+            },
+        );
+        no_move(&traced(
+            &mut state,
+            Action::RaiseMinion { dest: surface(6) },
+        ));
+        let u = state
+            .units
+            .iter()
+            .find(|u| u.card == card("Bosk Troll"))
+            .unwrap();
+        assert!(u.stealth && u.sq == 6);
+        assert_eq!((u.owner, u.controller), (owner as u8, 0));
+        assert!(!state.players[owner].cemetery.contains(&u.card));
+    }
+    let mut state = realm(0);
+    for sq in 0..2 {
+        state.sites[sq] = Some(Site::played(card("Active Volcano"), 0, sq as u8));
+    }
+    let knight = card("Brother Knight");
+    state.players[0].hand.push(knight);
+    state.players[0].spellbook.push(knight);
+    act(
+        &mut state,
+        0,
+        Action::CastMinion {
+            hand_idx: 0,
+            sq: 6,
+            region: Region::Surface,
+        },
+    );
+    act(&mut state, 0, Action::SearchSpellbook);
+    no_move(&traced(
+        &mut state,
+        Action::ChooseFoundCard {
+            card: Some(SearchPick::Spellbook(knight)),
+        },
+    ));
+    act(&mut state, 0, Action::ChooseFoundCard { card: None });
+    assert_eq!(
+        state
+            .units
+            .iter()
+            .filter(|u| u.card == knight && u.sq == 6)
+            .count(),
+        2
+    );
+    assert!(!state.players[0].spellbook.contains(&knight));
 }

@@ -40,6 +40,12 @@ impl UnitSource {
         Self { id, ranged: false, element }
     }
 
+    pub(crate) fn finish_damage(self, state: &mut GameState) {
+        if let Some(index) = state.unit_index(self.id) {
+            state.units[index].interact();
+        }
+    }
+
     /// The unit whose ability deals the damage has Lethal.
     pub(crate) fn is_lethal(self, state: &GameState) -> bool {
         state.unit_index(self.id)
@@ -174,13 +180,12 @@ impl DamageGroup {
 pub(crate) fn prepare_unit_contribution(
     state: &mut GameState,
     index: usize,
-    source: CardId,
+    strike: PreparedStrike,
     mut hit: Hit,
-    unit_source: UnitSource,
 ) -> DamageAmount {
     let mut group = DamageGroup::default();
-    hit.settle(state, Origin { unit: Some(unit_source.id), strike: true, site: None });
-    let packet = prepare_strike_in_group(state, index, source, hit.amount, Some(unit_source), &mut group);
+    hit.settle(state, strike.origin());
+    let packet = prepare_strike_in_group(state, index, strike.source(), hit.amount, Some(strike.unit_source()), &mut group);
     group.finish(state);
     packet
 }
@@ -194,7 +199,7 @@ pub(crate) fn prepare_effect_contribution(
 ) -> DamageAmount {
     let mut group = DamageGroup::default();
     let mut hit = Hit::direct(state.units[index].id, amount);
-    hit.settle(state, Origin { unit: unit_source.map(UnitSource::id), strike: false, site: None });
+    hit.settle(state, Origin { unit: unit_source.map(UnitSource::id), strike: None });
     let packet = prepare_effect_in_group(state, index, source, hit.amount, unit_source, &mut group);
     group.finish(state);
     packet
@@ -213,7 +218,7 @@ pub(crate) fn prepare_effect_in_group(
         return DamageAmount::default();
     }
     let unit = &state.units[index];
-    if source.is_some_and(|card| unit.protected_from_card(card))
+    if source.is_some_and(|card| unit.protected_from_card(state, card))
         || (source.is_some_and(|card| card.def().card_type == crate::cards::CardType::Site)
             && state.unit_ignores_site_abilities(unit))
     {
@@ -247,7 +252,7 @@ fn prepare_contribution_from(
         return DamageAmount::default();
     }
     let target = state.units[index];
-    if source.is_some_and(|card| target.protected_from_card(card)) {
+    if source.is_some_and(|card| target.protected_from_card(state, card)) {
         return DamageAmount::default();
     }
     let source_type = source.map(|card| card.def().card_type);
@@ -706,6 +711,8 @@ pub(crate) fn advance_prevention(
 pub(crate) struct DamageBatch<const N: usize = MAX_RECIPIENTS> {
     chooser: Option<PlayerId>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    ability_source: Option<UnitSource>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     strike: Option<PreparedStrike>,
     #[cfg_attr(feature = "ecs-replay", serde(serialize_with = "serialize_impacts"))]
     hits: [Option<Impact>; N],
@@ -738,18 +745,46 @@ impl<const N: usize> DamageBatch<N> {
         strike: Option<PreparedStrike>,
         unit_source: Option<UnitSource>,
     ) -> Self {
+        Self::prepare_hits(state, source, hits, strike, unit_source, strike.is_some())
+    }
+
+    /// Site damage has already been modified and the striker has already
+    /// interacted. Only the receiving unit's strike prevention is still due.
+    pub(crate) fn redirected_strike(
+        state: &mut GameState,
+        source: CardId,
+        hits: impl IntoIterator<Item = Hit>,
+        unit_source: Option<UnitSource>,
+    ) -> Self {
+        Self::prepare_hits(state, source, hits, None, unit_source, true)
+    }
+
+    fn prepare_hits(
+        state: &mut GameState,
+        source: CardId,
+        hits: impl IntoIterator<Item = Hit>,
+        strike: Option<PreparedStrike>,
+        unit_source: Option<UnitSource>,
+        strike_damage: bool,
+    ) -> Self {
         let unit_source = strike.map(PreparedStrike::unit_source).or(unit_source);
         let mut batch = Self {
             chooser: None,
+            ability_source: None,
             strike,
             hits: [None; N],
             lethal_effect: false,
         };
         let mut totals = crate::stackvec::StackVec::<(u16, DamageAmount), N>::new();
         let mut group = DamageGroup::default();
-        let origin = Origin { unit: unit_source.map(UnitSource::id), strike: strike.is_some(), site: None };
+        let origin = strike.as_ref().map_or(
+            Origin { unit: unit_source.map(UnitSource::id), strike: None },
+            PreparedStrike::origin,
+        );
         for mut hit in hits {
-            hit.settle(state, origin);
+            if !strike_damage || strike.is_some() {
+                hit.settle(state, origin);
+            }
             if let Some(strike) = strike {
                 strike.striking(hit.struck).plan_splash(state, hit.amount);
             }
@@ -757,7 +792,7 @@ impl<const N: usize> DamageBatch<N> {
             let Some(index) = state.unit_index(id) else {
                 continue;
             };
-            let mut amount = if strike.is_some() {
+            let mut amount = if strike_damage {
                 prepare_contribution_from(state, index, Some(source), hit.amount, unit_source, &mut group)
             } else {
                 prepare_effect_in_group(state, index, Some(source), hit.amount, unit_source, &mut group)
@@ -773,8 +808,13 @@ impl<const N: usize> DamageBatch<N> {
             }
         }
         group.finish(state);
+        // Count a hit before prevention, including a fully prevented hit.
+        // Strikes have their own timing and can interact even at zero power.
+        if !strike_damage && !totals.is_empty() {
+            batch.ability_source = unit_source;
+        }
         for (slot, (id, amount)) in batch.hits.iter_mut().zip(totals.iter().copied()) {
-            *slot = Impact::prepare(state, id, amount, strike.is_some());
+            *slot = Impact::prepare(state, id, amount, strike_damage);
         }
         batch
     }
@@ -867,6 +907,9 @@ impl<const N: usize> DamageBatch<N> {
                 crate::effects::finish_death_blows(state, death_blows);
             }
         } else {
+            if let Some(unit) = self.ability_source {
+                unit.finish_damage(state);
+            }
             crate::effects::finish_death_blows(state, death_blows);
         }
         None

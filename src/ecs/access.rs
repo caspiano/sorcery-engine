@@ -150,6 +150,10 @@ impl GameState {
             return Some(DeclareCost);
         }
         let purpose = match offered {
+            Action::FinishSelection | Action::ChooseStep { .. }
+                if Window::pending(self) == Some(Window::RouteDeclaration) => {
+                ContinueRoute { unit_id: self.route_declaration.as_ref()?.explicit_unit()? }
+            }
             Action::ChooseEntity { .. }
                 if Window::pending(self) == Some(Window::Catalog(CatalogRoute::ZoneChoices)) => {
                 self.zone_choices.prompt.as_ref()?.payload().entity_purpose()?
@@ -194,6 +198,7 @@ impl GameState {
         use CatalogRoute::*;
         match Window::pending(self) {
             Some(Window::CastDeclaration) => crate::casting::costs::source_for(self, seat, reply),
+            Some(Window::Blink) => self.blink.as_ref()?.source_for(seat, reply),
             Some(Window::ArtifactAllocation) => {
                 let prompt = self.spell_prompts.artifact_allocation.as_ref()?;
                 prompt.choices(seat).contains(&reply).then_some(prompt.continuation_ref().source)

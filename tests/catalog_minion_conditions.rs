@@ -191,8 +191,11 @@ fn finwife_provides_two_mana_per_nearby_enemy_avatar() {
     let mut state = realm();
     state.sites[18] = Some(Site::played(card("Floodplain"), 0, 18));
     let before = state.source_mana(0);
-    let _fin = summon_token_at(&mut state, "Finwife", 0, 18, Region::Underwater).unwrap();
-    // P1's avatar is at 19 (adjacent to 18)
+    let fin = summon_token_at(&mut state, "Finwife", 0, 18, Region::Underwater).unwrap();
+    // Codex, Nearby. P1's Avatar at 19 is only nearby once Finwife surfaces.
+    assert_eq!(state.source_mana(0), before);
+    let i = state.unit_index(fin).unwrap();
+    state.units[i].region = Region::Surface;
     assert_eq!(state.source_mana(0), before + 2);
 }
 

@@ -206,7 +206,7 @@ fn the_drag_follows_the_shot_even_when_the_other_way_around_is_shorter() {
                     .unwrap();
                 act(&mut s, 0, hook);
             } else {
-                cast_on(&mut s, "Grapple Shot", shooter);
+                grapple(&mut s, shooter);
             }
             let mut trace = vec![];
             apply_action_with::<true, _>(

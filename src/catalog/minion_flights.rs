@@ -187,7 +187,7 @@ fn exorcist_targets(state: &GameState, source: u16,definition:CardId) -> SmallVe
             && state.belongs_to(unit, types)
             && geometry::in_proximity(state, &exorcist, unit, diagonal)
             && state.can_see_unit(&exorcist, unit)
-            && !crate::catalog::minion_restrictions::cannot_be_banished(unit)
+            && !crate::catalog::minion_restrictions::cannot_be_banished(state, unit)
         {
             out.push(unit.id);
         }
@@ -471,14 +471,14 @@ fn swallow(state: &mut GameState, source: u16, target: u16) {
 pub(crate) fn in_belly(state: &GameState, unit: &Unit) -> bool {
     unit.carried_by
         .and_then(|id| state.unit_index(id))
-        .is_some_and(|slot| UnitTransport::of(&state.units[slot]) == Some(UnitTransport::Belly))
+        .is_some_and(|slot| UnitTransport::of(state, &state.units[slot]) == Some(UnitTransport::Belly))
 }
 
 /// A unit held in a Bullfrog's belly, or by a Hyperparasite that still has its ability, is disabled.
 pub(crate) fn carried_disabled(state: &GameState, unit: &Unit) -> bool {
     state.minion_flights.cocooned.contains(&unit.id)
         || unit.carried_by.and_then(|id| state.unit_index(id)).map(|slot| &state.units[slot]).is_some_and(|carrier| {
-            matches!(UnitTransport::of(carrier), Some(UnitTransport::Belly | UnitTransport::OneAnyMinion))
+            matches!(UnitTransport::of(state, carrier), Some(UnitTransport::Belly | UnitTransport::OneAnyMinion))
     })
 }
 
@@ -884,7 +884,6 @@ pub(crate) fn activate_ability<const TRACE: bool>(
     } else if let Activation::ThrowArtifact { artifact_id, target_id } = ability {
         let artifact = state.artifacts.iter().position(|a| a.id == artifact_id).expect("offered artifact");
         state.units[slot].tapped = true;
-        state.units[slot].interact();
         throw_artifact(state, player, &source, artifact, target_id);
     } else {
         unreachable!("validated flight activation");
@@ -1038,6 +1037,24 @@ pub(crate) fn cancel(state: &mut GameState) {
     }
 }
 
+pub(crate) fn resolve_encounter<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, payload: Prompt, action: Action, registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    match (payload, action) {
+        (Prompt::Exorcist { player, .. }, Action::ChooseEntity { entity_id: Some(id) }) => banish_target(state, player, id),
+        (Prompt::ImpLocation { player, .. }, Action::ChooseDestination { dest }) => {
+            pick_fighters::<TRACE, R>(state, player, dest, registry, trace);
+        }
+        (Prompt::Contact { player, source, rule }, Action::ChooseEntity { entity_id: Some(target) }) => {
+            if contact_targets(state, player, source, rule).contains(&target) {
+                meet::<TRACE, R>(state, player, source, target, rule, registry, trace);
+            }
+        }
+        (Prompt::Contact { .. }, Action::ChooseEntity { entity_id: None }) => {}
+        _ => unreachable!("validated encounter"),
+    }
+}
+
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
@@ -1050,22 +1067,14 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     }
     AccessPrompt::complete(&mut state.minion_flights.prompt, player, action, "invalid minion choice")?;
     match (payload, action) {
-        (Prompt::Exorcist { player, .. }, Action::ChooseEntity { entity_id: Some(id) }) => banish_target(state, player, id),
-        (Prompt::ImpLocation { player, .. }, Action::ChooseDestination { dest }) => {
-            pick_fighters::<TRACE, R>(state, player, dest, registry, trace);
-        }
+        (Prompt::Exorcist { .. } | Prompt::ImpLocation { .. } | Prompt::Contact { .. }, _) =>
+            resolve_encounter::<TRACE, R>(state, payload, action, registry, trace),
         (Prompt::ImpFighter { player, at, first: None }, Action::ChooseEntity { entity_id: Some(id) }) => {
             open(state, Prompt::ImpFighter { player, at, first: Some(id) });
         }
         (Prompt::ImpFighter { first: Some(first), .. }, Action::ChooseEntity { entity_id: Some(second) }) => {
             fight::<TRACE, R>(state, first, second, registry, trace);
         }
-        (Prompt::Contact { player, source, rule }, Action::ChooseEntity { entity_id: Some(target) }) => {
-            if contact_targets(state, player, source, rule).contains(&target) {
-                meet::<TRACE, R>(state, player, source, target, rule, registry, trace);
-            }
-        }
-        (Prompt::Contact { .. }, Action::ChooseEntity { entity_id: None }) => {}
         (Prompt::Route { player, source, target, rule }, Action::MoveByPath { path, .. }) => {
             if contact_targets(state, player, source, rule).contains(&target)
                 && flights(state, source, target).contains(&path)

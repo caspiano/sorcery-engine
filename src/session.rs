@@ -262,12 +262,12 @@ pub enum Choice {
     Stolen(usize),
     /// Index into [Decision::special_choices].
     Special(usize),
-    /// A different voluntary path to the same offered destination.
-    /// Use [Session::route_extensions] to build it before submitting once.
+    /// An alternate voluntary path or a full prefix of a longer route.
+    /// Use [Session::route_extensions] to build it before submitting.
     Route {
-        /// Index of a visible MoveByPath for this unit and destination.
+        /// Index of a visible movement option or the current route's FinishSelection.
         visible: usize,
-        /// Complete route including the destination.
+        /// Complete route, a prefix of [MovePath::CAPACITY] steps, or additional steps.
         path: MovePath,
     },
     /// Subset of a compact cargo menu. Prefer [Decision::cargo_choice].
@@ -437,14 +437,24 @@ impl Session {
         Ok(())
     }
 
-    /// Query the next steps of a voluntary route without changing the decision.
-    /// Begin with an empty path. An offered destination remains required to finish.
+    fn route_window_open(&self) -> bool {
+        use crate::ecs::interrupt::Window;
+        !self.state.has_pending_response()
+            || (Window::pending(&self.state) == Some(Window::Combat)
+                && self.state.battle.as_ref().is_some_and(|battle| battle.choosing_defense_route()))
+    }
+
+    /// Query the next steps of a voluntary move or defense without changing the decision.
+    /// Start with an empty path. Submit a full prefix at [MovePath::CAPACITY].
+    /// If further steps are legal, use the next decision's visible ChooseStep
+    /// and FinishSelection actions. Defenders must finish at the attack.
     pub fn route_extensions(
         &self, viewer: Player, decision: &Decision, unit_id: u16, prefix: MovePath,
     ) -> Result<Vec<MovePath>, SubmitError> {
         self.validate_request(viewer, decision)?;
-        if self.state.has_pending_response() || !decision.view.visible_choices.iter().any(|action| {
-            matches!(action, Action::MoveByPath { unit_id: id, attack: None, .. } if *id == unit_id)
+        if !self.route_window_open() || !decision.view.visible_choices.iter().any(|action| {
+            matches!(action, Action::MoveUnit { unit_id: id, .. } if *id == unit_id)
+                || matches!(action, Action::MoveByPath { unit_id: id, path, attack: None } if *id == unit_id && !path.is_empty())
         }) {
             return Err(SubmitError::InvalidChoice);
         }
@@ -472,7 +482,9 @@ impl Session {
             Choice::Stolen(i) => decision.stolen.get(i).copied().map(Reply::Apply),
             Choice::Special(i) => decision.replies.get(i).copied(),
             Choice::Route { visible, path } => {
-                if self.state.has_pending_response() {
+                if !self.route_window_open()
+                    && self.state.route_declaration.as_ref().and_then(|r| r.explicit_unit()).is_none()
+                {
                     return Err(SubmitError::InvalidChoice);
                 }
                 decision.route_action(visible, path).map(Reply::Apply)
@@ -496,6 +508,14 @@ impl Session {
                 let mut next = self.state.clone();
                 next.apply(viewer.into(), action)
                     .map_err(SubmitError::Rejected)?;
+                // An unmatched prefix is an invitation to declare more steps.
+                // It must never commit movement to an unoffered endpoint.
+                if let Choice::Route { visible, path } = choice
+                    && next.route_declaration.is_none()
+                    && decision.route_option(visible).is_some_and(|(_, dest)| dest != path.destination())
+                {
+                    return Err(SubmitError::InvalidChoice);
+                }
                 events::diff_states(revision, &self.state, &next, Some(action), &mut self.events);
                 self.state = next;
                 self.atlas = None;

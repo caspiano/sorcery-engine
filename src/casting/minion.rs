@@ -41,6 +41,29 @@ pub(crate) fn effect_locations(
     })
 }
 
+/// Restrict a direct summon to locations nearby any part of its source.
+/// Both locations must share a region. The Void can belong to two.
+pub(crate) fn nearby_effect_locations(
+    state: &GameState, player: PlayerId, card: CardId, origins: impl IntoIterator<Item = Loc>,
+) -> [u32; 4] {
+    use crate::ecs::geometry::{locations_share_region, squares};
+
+    let terrain = state.terrain_masks();
+    let allowed = effect_locations(state, player, card, &terrain);
+    let mut result = [0; 4];
+    for origin in origins {
+        let nearby = nearby_mask(origin.sq, terrain.wrap);
+        for (region, mask) in REGIONS.into_iter().zip(allowed) {
+            for sq in squares(mask & nearby) {
+                if locations_share_region(state, origin, Loc { sq, region }) {
+                    result[region as usize] |= bit(sq);
+                }
+            }
+        }
+    }
+    result
+}
+
 fn summon_permissions(
     state: &GameState,
     player: PlayerId,
@@ -412,7 +435,14 @@ pub(crate) fn cast_cost_with_base(
     base: u8,
     source: Option<CastSource>,
 ) -> Option<u16> {
-    if !can_cast_from_hand(state, player, caster) {
+    let private;
+    let caster = if matches!(source, Some(CastSource::Private(_))) {
+        private = caster.for_private_cast();
+        &private
+    } else {
+        caster
+    };
+    if !ready_spellcaster(state, player, caster) {
         return None;
     }
     quote_cast(state, player, card, caster, origin, base, source)
@@ -422,11 +452,11 @@ pub(crate) fn hand_casters(state: &GameState, player: PlayerId) -> SmallVec<[&Un
     state
         .units
         .iter()
-        .filter(|unit| can_cast_from_hand(state, player, unit))
+        .filter(|unit| ready_spellcaster(state, player, unit))
         .collect()
 }
 
-fn can_cast_from_hand(state: &GameState, player: PlayerId, caster: &Unit) -> bool {
+fn ready_spellcaster(state: &GameState, player: PlayerId, caster: &Unit) -> bool {
     !caster.marked_for_death && state.can_cast_spells(player, caster)
 }
 
@@ -543,7 +573,7 @@ impl<'a> HandCasts<'a> {
     }
 }
 
-pub(super) fn for_each_location(areas: [u32; 4], mut push: impl FnMut(Loc)) {
+pub(crate) fn for_each_location(areas: [u32; 4], mut push: impl FnMut(Loc)) {
     for (region, mut squares) in REGIONS.into_iter().zip(areas) {
         while squares != 0 {
             let sq = squares.trailing_zeros() as u8;

@@ -64,13 +64,18 @@ fn vile_imp_only_earns_credit_for_lethal_genesis_damage() {
     }
 }
 
-fn cast(state: &mut GameState, name: &str, target: u16) -> u16 {
+fn cast(state: &mut GameState, name: &str, target: Option<u16>) -> u16 {
     state.players[0].hand.push(card(name));
     state.gain_mana(0, 3);
     let caster_id = state.players[0].avatar_unit_id;
-    let spell=choices(state,0).into_iter().find(|a|matches!(a,
-        Action::CastMagic{caster_id:id,target_unit:Some(u),..} if *id==caster_id && *u==target
-    )).unwrap_or_else(||panic!("cannot cast {name} on {target}"));
+    let spell = choices(state, 0)
+        .into_iter()
+        .find(|a| {
+            matches!(a,
+                Action::CastMagic{caster_id:id,target_unit:u,..} if *id==caster_id && *u==target
+            )
+        })
+        .unwrap_or_else(|| panic!("cannot cast {name} on {target:?}"));
     act(state, 0, spell);
     caster_id
 }
@@ -80,7 +85,7 @@ fn bury_credits_the_caster_for_forced_underground_death() {
     for (victim, dies) in [("Bosk Troll", true), ("Sand Worm", false)] {
         let mut state = realm(0);
         let target = minion(&mut state, victim, 1, 7);
-        let caster = cast(&mut state, "Bury", target);
+        let caster = cast(&mut state, "Bury", Some(target));
         assert_eq!(state.unit_index(target).is_none(), dies);
         if !dies {
             assert_eq!(get(&state, target).region, Region::Underground);
@@ -161,6 +166,69 @@ fn both_trebuchet_activators_share_credit_and_bystanders_do_not() {
 }
 
 #[test]
+fn a_catapult_keeps_both_activators_across_redirects_and_awards_only_a_real_kill() {
+    use sorcery_engine::engine::DamageRedirect;
+    for (payload, ward, dies) in [
+        ("Foot Soldier", false, false),
+        ("Amazon Warriors", false, true),
+        ("Amazon Warriors", true, false),
+    ] {
+        let mut state = realm(0);
+        let bearer = minion(&mut state, "Pit Vipers", 0, 2);
+        let helper_id = minion(&mut state, "Foot Soldier", 0, 2);
+        conjure_artifact_for(
+            &mut state,
+            "Corpse Catapult",
+            0,
+            2,
+            Region::Surface,
+            Some(bearer),
+        );
+        let source_id = state.artifacts.last().unwrap().id;
+        state.players[0].cemetery.push(card(payload));
+        let avatar = state.players[1].avatar_unit_id;
+        get_mut(&mut state, avatar).sq = 5;
+        let guards = [0, 1].map(|_| minion(&mut state, "Bruin", 1, 6));
+        for guard in guards {
+            get_mut(&mut state, guard).ward = ward;
+        }
+        act(
+            &mut state,
+            0,
+            Action::ActivateAbility {
+                source_id,
+                ability: Activation::LaunchAt {
+                    helper_id,
+                    sq: 5,
+                    cost: LaunchCost::Banish { owner: 0 },
+                    index: 0,
+                },
+            },
+        );
+        for id in [bearer, helper_id] {
+            assert!(get(&state, id).tapped);
+            credit(&state, id, false);
+        }
+        for unit_id in guards {
+            let mut branch = state.clone();
+            act(
+                &mut branch,
+                1,
+                Action::ChooseDamageRedirect {
+                    from: avatar,
+                    choice: Some(DamageRedirect::Printed { unit_id }),
+                },
+            );
+            assert_eq!(branch.unit_index(unit_id).is_none(), dies);
+            assert_eq!(get(&branch, avatar).life, 20);
+            for id in [bearer, helper_id] {
+                credit(&branch, id, dies);
+            }
+        }
+    }
+}
+
+#[test]
 fn grapple_shot_prioritises_the_striker_over_the_spellcaster() {
     for (start, end, direction) in [
         (10, 14, CardinalDirection::East),
@@ -170,7 +238,8 @@ fn grapple_shot_prioritises_the_striker_over_the_spellcaster() {
         state.sites[0] = Some(Site::played(card("Spire"), 0, 0));
         let striker = minion(&mut state, "Ten-tonne Slug", 0, start);
         let victim = minion(&mut state, "Foot Soldier", 1, end);
-        let caster = cast(&mut state, "Grapple Shot", striker);
+        let caster = cast(&mut state, "Grapple Shot", None);
+        act(&mut state, 0, Action::ChooseUnit { unit_id: striker });
         act(&mut state, 0, Action::ChooseDirection { direction });
         act(
             &mut state,
@@ -216,7 +285,7 @@ fn a_marked_changeling_returned_to_hand_still_earns_the_killer_credit() {
         state.sites[7] = Some(Site::played(card("The Geistwood"), 0, 7));
         let id = minion(&mut state, "Fey Changeling", owner, 7);
         minion(&mut state, "Foot Soldier", owner, 7);
-        let caster = cast(&mut state, "Zap!", id);
+        let caster = cast(&mut state, "Zap!", Some(id));
         act(
             &mut state,
             owner,

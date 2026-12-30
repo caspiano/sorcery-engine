@@ -51,7 +51,7 @@ fn play_site(state: &mut GameState, player: u8, name: &str, sq: u8) {
     state.sites[sq as usize] = None;
     state.players[player as usize].hand.push(card(name));
     // Identical cards are offered once, at their first hand index.
-    let hand_idx = state.players[player as usize].hand.iter().position(|&c| c == card(name)).unwrap() as u8;
+    let hand_idx = state.players[player as usize].hand.iter().position(|&c| c == card(name)).unwrap();
     let avatar_idx = state.unit_index(state.players[player as usize].avatar_unit_id).unwrap();
     state.units[avatar_idx].tapped = false;
     act(state, player, Action::AvatarPlaySite { hand_idx, sq });

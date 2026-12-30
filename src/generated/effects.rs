@@ -418,7 +418,7 @@ pub static CARD_IR: &[CardIr] = &[
     CardIr::EMPTY, // Granary Rats
     CardIr::EMPTY, // Grand Old Boar
     CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::DrawSpellbook { count: 3, who: Who::Controller }], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Grandmaster Wizard
-    CardIr { target: TargetSpec::AllyUnit, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Grapple Shot
+    CardIr::EMPTY, // Grapple Shot
     CardIr::EMPTY, // Grasping Ground
     CardIr::EMPTY, // Gravedigger
     CardIr { target: TargetSpec::None, on_cast: &[], genesis: &[EffectOp::RealmFlood], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Great Old One
@@ -959,7 +959,7 @@ pub static CARD_IR: &[CardIr] = &[
     CardIr::EMPTY, // Tawny
     CardIr::EMPTY, // Tax Collector
     CardIr { target: TargetSpec::Telekinesis, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Telekinesis
-    CardIr { target: TargetSpec::Teleport, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Teleport
+    CardIr { target: TargetSpec::Site, on_cast: &[], genesis: &[], deathrite: &[], start_of_turn: &[], end_of_turn: &[], static_extra_mana: 0, aura_extra_mana: 0, static_power: 0 }, // Teleport
     CardIr::EMPTY, // Templar
     CardIr::EMPTY, // Temple of Moloch
     CardIr::EMPTY, // Ten-tonne Slug
@@ -1235,10 +1235,13 @@ pub(crate) enum CastRule {
     LightningBolt,
     Vanishment,
     CallToWar,
+    Travel,
 }
 
 pub(crate) fn cast_rule(card: CardId) -> Option<CastRule> {
     Some(match card.0 {
+        105 => CastRule::Travel, // Blaze
+        413 => CastRule::Travel, // Grapple Shot
         549 => CastRule::LightningBolt, // Lightning Bolt
         678 => CastRule::Pact, // Pact with the Devil
         1033 => CastRule::Vanishment, // Vanishment
@@ -1266,7 +1269,6 @@ pub(crate) fn spell_handler<const TRACE: bool, R: crate::effects::ScriptRegistry
         92 => crate::catalog::zone_choices::resolve::<TRACE, R>, // Bind Evil
         97 => crate::catalog::zone_choices::resolve::<TRACE, R>, // Black Mass
         103 => crate::catalog::targeted_magic::resolve::<TRACE, R>, // Blasphemy
-        105 => crate::catalog::forced_travel::cast::<TRACE, R>, // Blaze
         106 => crate::catalog::special_actions::start_fights::<TRACE, R>, // Blaze of Glory
         108 => crate::catalog::targeted_magic::resolve::<TRACE, R>, // Bless
         114 => crate::catalog::cast_costs::resolve::<TRACE, R>, // Blood Mana
@@ -1319,7 +1321,6 @@ pub(crate) fn spell_handler<const TRACE: bool, R: crate::effects::ScriptRegistry
         392 => crate::catalog::targeted_magic::resolve::<TRACE, R>, // Gift of the Serpent
         393 => crate::catalog::targeted_magic::resolve::<TRACE, R>, // Gift of the Wolf
         394 => crate::catalog::targeted_magic::resolve::<TRACE, R>, // Gigantism
-        413 => crate::catalog::forced_travel::cast::<TRACE, R>, // Grapple Shot
         421 => crate::catalog::targeted_magic::resolve::<TRACE, R>, // Grievous Insult
         427 => crate::catalog::magic::run::<TRACE, R>, // Guards!
         441 => crate::catalog::targeted_magic::resolve::<TRACE, R>, // Harvest Festival
@@ -1371,7 +1372,6 @@ pub(crate) fn spell_handler<const TRACE: bool, R: crate::effects::ScriptRegistry
         928 => crate::catalog::targeted_magic::resolve::<TRACE, R>, // Stone Rain
         946 => crate::catalog::zone_choices::resolve::<TRACE, R>, // Symmetric Suffering
         953 => crate::catalog::immediate_magic::run::<TRACE, R>, // Telekinesis
-        954 => crate::catalog::targeted_magic::resolve::<TRACE, R>, // Teleport
         1006 => crate::catalog::immediate_magic::run::<TRACE, R>, // Trial by Water
         1014 => crate::catalog::immediate_magic::run::<TRACE, R>, // Twist of Fate
         1016 => crate::catalog::targeted_magic::resolve::<TRACE, R>, // Undead Ambush

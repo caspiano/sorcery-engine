@@ -128,7 +128,6 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
         AimCost::OncePerTurn => state.units[index].turn_actions |= Unit::AIMED,
         AimCost::OncePerGame => state.minion_entry.spent_aims.push(source_id),
     }
-    state.units[index].interact();
     if TRACE {
         trace.push(TraceHit { card: unit.card, controller: player, hook_kind: HookKind::Activate });
     }

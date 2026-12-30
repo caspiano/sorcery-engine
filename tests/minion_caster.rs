@@ -32,10 +32,8 @@ fn realm() -> (GameState, u16) {
         *site = Some(Site::played(card("Spire"), u8::from(sq >= 3), sq as u8));
     }
     let wizard = summon_token_at(&mut state, "Apprentice Wizard", 0, 16, Region::Surface).unwrap();
-    for id in [state.players[0].avatar_unit_id, wizard] {
-        let index = state.unit_index(id).unwrap();
-        state.units[index].stealth = true;
-    }
+    let index = state.unit_index(wizard).unwrap();
+    state.units[index].stealth = true;
     let avatar = state.unit_index(state.players[0].avatar_unit_id).unwrap();
     state.units[avatar].sq = 2;
     let bells = state.alloc_id();
@@ -146,7 +144,10 @@ fn hand_minion_quotes_the_selected_caster_and_resumes_arrival_after_chains() {
         assert!(funded_offers.contains(&avatar_cast) && funded_offers.contains(&spellcaster_cast));
         act(&mut funded, 0, avatar_cast).unwrap();
         assert_eq!(funded.available_mana(0), 0);
-        assert!(!funded.avatar_of(0).unwrap().stealth);
+        let funded_genesis = order_wizard_genesis(&funded);
+        act(&mut funded, 0, funded_genesis).unwrap();
+        act(&mut funded, 0, Action::ChooseUnit { unit_id: strongest[0] }).unwrap();
+        assert!(!funded.has_pending_response());
         assert!(funded.units[funded.unit_index(wizard).unwrap()].stealth);
 
         let mut boundaries = Vec::new();
@@ -171,10 +172,12 @@ fn hand_minion_quotes_the_selected_caster_and_resumes_arrival_after_chains() {
         };
         record(&mut state, 0, spellcaster_cast);
         assert_eq!(state.available_mana(0), 0);
-        assert!(state.avatar_of(0).unwrap().stealth);
-        assert!(!state.units[state.unit_index(wizard).unwrap()].stealth);
+        // Codex, Stealth. The caster keeps the mark until the entire
+        // spell and its triggered abilities have left the Storyline.
+        assert!(state.units[state.unit_index(wizard).unwrap()].stealth);
         let genesis = order_wizard_genesis(&state);
         record(&mut state, 0, genesis);
+        assert!(state.units[state.unit_index(wizard).unwrap()].stealth);
         assert_eq!(state.players[0].hand.as_slice(), [card("Bone Spear")]);
         assert!(state.players[0].spellbook.is_empty());
         assert!(
@@ -191,6 +194,7 @@ fn hand_minion_quotes_the_selected_caster_and_resumes_arrival_after_chains() {
         record(&mut state, 0, choose[0]);
         assert_eq!(state.available_mana(0), 1);
         assert!(!state.has_pending_response());
+        assert!(!state.units[state.unit_index(wizard).unwrap()].stealth);
         assert!(act(&mut state, 0, choose[0]).is_err());
         assert_eq!(state.available_mana(0), 1);
         boundaries

@@ -7,11 +7,10 @@ pub(crate) mod registered;
 pub(crate) mod types;
 pub use types::*;
 
-use crate::generated_rule_permissions::SitePlacement;
 use crate::cards::{CardId, CardType, Keywords};
 use crate::combat::{can_move_or_attack, attack_targets};
 use crate::effects::{NoopRegistry, ScriptRegistry, TargetSpec, TrapAbility};
-use crate::grid::{Loc, NUM_SQUARES, Region, adjacent_mask, bit, nearby_mask};
+use crate::grid::{Loc, NUM_SQUARES, Region, bit};
 use crate::movement::offer_paths;
 use crate::sites::play::{self as site_play, SiteFollowUp};
 use smallvec::SmallVec;
@@ -68,13 +67,14 @@ pub(crate) fn magic_targets_at_origin(
         TargetSpec::Unit | TargetSpec::EnemyUnit | TargetSpec::AllyUnit => {
             for unit in &state.units {
                 let allied = unit.controller == caster.controller;
-                if (spec == TargetSpec::AllyUnit && !allied)
-                    || (spec == TargetSpec::EnemyUnit && allied)
-                    || !state.can_see_unit(caster, unit)
-                    // "An ally" isn't a target, so "can't be targeted by magic" doesn't stop the choice.
-                    || (spec == TargetSpec::AllyUnit && state.unit_protected_from_non_unit(unit))
-                    || (spec != TargetSpec::AllyUnit
-                        && (state.unit_protected_from_magic(unit) || unit.protected_from_card(spell)))
+                // "An ally" is a choice, so protection against being targeted
+                // does not apply. A disabled ally may fail to act on resolution.
+                if spec == TargetSpec::AllyUnit {
+                    if !allied || state.unit_protected_from_non_unit(unit) {
+                        continue;
+                    }
+                } else if (spec == TargetSpec::EnemyUnit && allied)
+                    || !crate::catalog::magic::can_target_unit(state, caster, spell, unit)
                 {
                     continue;
                 }
@@ -89,7 +89,7 @@ pub(crate) fn magic_targets_at_origin(
             for artifact in &state.artifacts {
                 if shares_region(Loc { sq: artifact.sq, region: artifact.region })
                     && artifact.carried_by.and_then(|id| state.unit_index(id))
-                        .is_none_or(|index| state.can_see_unit(caster, &state.units[index]))
+                        .is_none_or(|index| state.sees_past_stealth(caster.id, caster.controller, &state.units[index]))
                 {
                     squares |= bit(artifact.sq);
                 }
@@ -104,7 +104,7 @@ pub(crate) fn magic_targets_at_origin(
 
 impl TargetSpec {
     pub(crate) fn needs_explicit_choices(self) -> bool {
-        matches!(self, Self::EvilMinion | Self::UnitInRegion | Self::NearbyUnit | Self::NearbyMinion | Self::CasterOrAlliedWard | Self::Smite | Self::LocationWithinTwoSteps | Self::WaterSite | Self::LandSite | Self::MinionOrArtifact | Self::RandomUnitAtLocation | Self::Boil | Self::Extinguish | Self::NearbySite | Self::Sleep | Self::Incinerate | Self::CastIntoExile | Self::Bless | Self::AlliedSite | Self::SiteWithinTwoSteps | Self::AdjacentMinion | Self::NearbyAlliedUndead | Self::MortalMinion | Self::AnyMinion | Self::WoundedMinion | Self::AllyMinion | Self::CemeteryMinion | Self::NearbyArtifactOrDisabledMinion | Self::MinionAtCaster | Self::OtherMinion { .. } | Self::Teleport | Self::FireHarpoons | Self::EnemyMinion | Self::EvilAllyUnit | Self::IntoTheAbyss | Self::AnyAvatar | Self::Opponent | Self::PlayerAvatar | Self::Telekinesis | Self::TrialByWater | Self::Slide | Self::SacrificeUndead | Self::Duel | Self::NearbyEvilMinion | Self::AnySite | Self::PushLocation(_) | Self::GroupLocation(_) | Self::MoverWithTappedVictim)
+        matches!(self, Self::EvilMinion | Self::UnitInRegion | Self::NearbyUnit | Self::NearbyMinion | Self::CasterOrAlliedWard | Self::Smite | Self::LocationWithinTwoSteps | Self::WaterSite | Self::LandSite | Self::MinionOrArtifact | Self::RandomUnitAtLocation | Self::Boil | Self::Extinguish | Self::NearbySite | Self::Sleep | Self::Incinerate | Self::CastIntoExile | Self::Bless | Self::AlliedSite | Self::SiteWithinTwoSteps | Self::AdjacentMinion | Self::NearbyAlliedUndead | Self::MortalMinion | Self::AnyMinion | Self::WoundedMinion | Self::AllyMinion | Self::CemeteryMinion | Self::NearbyArtifactOrDisabledMinion | Self::MinionAtCaster | Self::OtherMinion { .. } | Self::FireHarpoons | Self::EnemyMinion | Self::EvilAllyUnit | Self::IntoTheAbyss | Self::AnyAvatar | Self::Opponent | Self::PlayerAvatar | Self::Telekinesis | Self::TrialByWater | Self::Slide | Self::SacrificeUndead | Self::Duel | Self::NearbyEvilMinion | Self::AnySite | Self::PushLocation(_) | Self::GroupLocation(_) | Self::MoverWithTappedVictim)
     }
 
     pub(crate) fn unit_square_is_optional(self) -> bool {
@@ -140,9 +140,7 @@ impl TargetSpec {
                         } else {
                             crate::ecs::geometry::in_proximity(state, caster, unit, !smite)
                         })
-                        && state.can_see_unit(caster, unit)
-                        && !state.unit_protected_from_magic(unit)
-                        && !unit.protected_from_card(spell)
+                        && crate::catalog::magic::can_target_unit(state, caster, spell, unit)
                     {
                         add(self.unit_square_is_optional().then_some(unit.sq), Some(unit.id));
                     }
@@ -199,7 +197,7 @@ impl TargetSpec {
                 }
             }
             Self::Boil | Self::Extinguish | Self::NearbySite | Self::Sleep | Self::Incinerate | Self::CastIntoExile => {
-                crate::catalog::magic::magic_choices(self, state, caster, add);
+                crate::catalog::magic::magic_choices(self, state, caster, spell, add);
             }
             Self::Bless
             | Self::AlliedSite
@@ -213,9 +211,8 @@ impl TargetSpec {
             | Self::CemeteryMinion
             | Self::NearbyArtifactOrDisabledMinion
             | Self::MinionAtCaster
-            | Self::OtherMinion { .. }
-            | Self::Teleport => {
-                crate::catalog::targeted_magic::magic_choices(self, state, caster, add);
+            | Self::OtherMinion { .. } => {
+                crate::catalog::targeted_magic::magic_choices(self, state, caster, spell, add);
             }
             Self::FireHarpoons
             | Self::EnemyMinion
@@ -231,7 +228,7 @@ impl TargetSpec {
             Self::Slide => crate::catalog::damage_allocation::magic_choices(self, state, caster, add),
             Self::SacrificeUndead => crate::catalog::unit_projectiles::magic_choices(state, caster, add),
             Self::Duel => crate::catalog::special_actions::magic_choices(self, state, caster, spell, add),
-            Self::NearbyEvilMinion => crate::catalog::zone_choices::magic_choices(state, caster, add),
+            Self::NearbyEvilMinion => crate::catalog::zone_choices::magic_choices(state, caster, spell, add),
             Self::AnySite => crate::catalog::area_effects::magic_choices(state, caster, add),
             Self::PushLocation(_) | Self::GroupLocation(_) | Self::MoverWithTappedVictim => {
                 crate::catalog::spell_sequences::magic_choices(self, state, caster, add)
@@ -243,21 +240,7 @@ impl TargetSpec {
 }
 
 pub(crate) fn locations_within_two_steps(state: &GameState, from: Loc) -> u32 {
-    let terrain = state.terrain_masks();
-    let region = match from.region {
-        Region::Surface => terrain.land | terrain.water,
-        Region::Void => terrain.void,
-        Region::Underground => terrain.land,
-        Region::Underwater => terrain.water,
-    };
-    let mut steps = adjacent_mask(from.sq, terrain.wrap) & region;
-    let mut locations = bit(from.sq) | steps;
-    while steps != 0 {
-        let sq = steps.trailing_zeros() as u8;
-        steps &= steps - 1;
-        locations |= adjacent_mask(sq, terrain.wrap) & region;
-    }
-    locations
+    state.terrain_masks().within_steps(from.region, bit(from.sq), 2)
 }
 
 pub(crate) fn persecutor_choices(state: &GameState, source: &Unit, mut add: impl FnMut(Option<u8>, Option<u16>)) {
@@ -274,46 +257,13 @@ pub(crate) fn persecutor_choices(state: &GameState, source: &Unit, mut add: impl
     if source.region != Region::Surface || keywords.has(Keywords::IMMOBILE) {
         return;
     }
-    let terrain = state.terrain_masks();
-    let neighbors = |sq| {
-        if keywords.has(Keywords::AIRBORNE) {
-            nearby_mask(sq, terrain.wrap) & !bit(sq)
-        } else {
-            adjacent_mask(sq, terrain.wrap)
-        }
-    };
-    let sited = terrain.land | terrain.water;
-    let legal_steps = neighbors(source.sq) & sited;
-    let mut frontier = 0;
-    for unit in &state.units {
-        if !unit.is_avatar && unit.region == source.region && state.treats_as_evil(unit, source.controller) {
-            frontier |= bit(unit.sq);
-        }
-    }
-    if frontier & bit(source.sq) != 0 {
-        return;
-    }
-    // Search outward from all Evil locations at once. The first intersection
-    // with legal steps contains exactly the starts of the shortest routes.
-    let mut seen = frontier;
-    while frontier != 0 {
-        let mut steps = frontier & legal_steps;
-        if steps != 0 {
-            while steps != 0 {
-                let sq = steps.trailing_zeros() as u8;
-                steps &= steps - 1;
-                add(Some(sq), None);
-            }
-            return;
-        }
-        let mut next = 0;
-        while frontier != 0 {
-            let sq = frontier.trailing_zeros() as u8;
-            frontier &= frontier - 1;
-            next |= neighbors(sq);
-        }
-        frontier = next & sited & !seen;
-        seen |= frontier;
+    let targets = state.units.iter()
+        .filter(|unit| !unit.is_avatar && state.treats_as_evil(unit, source.controller))
+        .flat_map(|unit| crate::ecs::geometry::locations(state, unit))
+        .filter(|at| at.region == source.region)
+        .fold(0, |mask, at| mask | bit(at.sq));
+    for sq in crate::ecs::geometry::squares(crate::movement::closest_steps(state, source, targets)) {
+        add(Some(sq), None);
     }
 }
 
@@ -359,7 +309,7 @@ pub(crate) fn can_pick_up(state: &GameState, unit: &Unit) -> bool {
 }
 
 pub(crate) fn unit_cargo_choices(state: &GameState, carrier: &Unit) -> (u64, u64) {
-    let Some(permission) = crate::ecs::attachment::UnitTransport::of(carrier) else {
+    let Some(permission) = crate::ecs::attachment::UnitTransport::of(state, carrier) else {
         return (0, 0);
     };
     if matches!(permission, crate::ecs::attachment::UnitTransport::Belly | crate::ecs::attachment::UnitTransport::Constricted) {
@@ -539,27 +489,7 @@ pub fn direct_combat_actions<R: ScriptRegistry>(
 }
 
 fn offer_hand_sites(state: &GameState, player: PlayerId, av: &crate::state::Unit, out: &mut Vec<Action>) {
-    let legal_sites = site_play::avatar_site_mask(state, player);
-    let mut seen_site = SmallVec::<[CardId; 16]>::new();
-    for (idx, &card) in state.players[player as usize].hand.iter().enumerate() {
-        if card.def().card_type != CardType::Site || seen_site.contains(&card) {
-            continue;
-        }
-        seen_site.push(card);
-        if site_play::is_mirror(card) {
-            site_play::offer_mirror_plays(state, player, av, Some(idx as u8), legal_sites, out);
-            continue;
-        }
-        if card.placement() == Some(SitePlacement::OpenRift) {
-            site_play::offer_rift_plays(state, player, av, Some(idx as u8), out);
-        }
-        let mut squares = site_play::hand_site_squares(state, player, av, card, legal_sites);
-        while squares != 0 {
-            let sq = squares.trailing_zeros() as u8;
-            squares &= squares - 1;
-            out.push(Action::AvatarPlaySite { hand_idx: idx as u8, sq });
-        }
-    }
+    site_play::offer_hand_sites(state, player, av, site_play::avatar_site_mask(state, player), out);
 }
 
 // RB26.10 p. 16. The first player skips the normal draw.
@@ -601,9 +531,12 @@ fn offer_movement<R: ScriptRegistry>(
                 AttackTarget::SiteAt(sq) => Action::AttackSite { attacker_id, sq },
             });
         }
+        if !direct_only {
+            out.push(Action::MoveByPath { unit_id: unit.id, path: Default::default(), attack: None });
+        }
         let range = state.movement_range(unit);
         let masks = crate::movement::destinations(state, unit, terrain);
-        let free_steps = range > 0 && crate::catalog::minion_restrictions::has_free_steps(unit);
+        let free_steps = range > 0 && crate::catalog::minion_restrictions::has_free_steps(state, unit);
         let may_trigger_submerge = unit.card.movement_rules().contains(&crate::movement::MovementRule::DragOnSubmerge)
             && !unit.silenced
             && masks[Region::Underwater as usize] != 0
@@ -692,6 +625,7 @@ fn expand_without_priority<'a, R: ScriptRegistry>(
                 Stitch => crate::catalog::stitch::offer(state, out),
                 Pursuit => crate::movement::pursuit::offer(state, out),
                 Shot => crate::movement::shot::offer(out),
+                RouteDeclaration => state.route_declaration.as_ref().expect("pending route").offer(state, out),
                 CastDeclaration => crate::casting::costs::offer(state, player, out),
             }
         }
@@ -892,8 +826,8 @@ fn expand_without_priority<'a, R: ScriptRegistry>(
                 crate::casting::permanent::offer_artifact_casters(state, player, card, idx, registry, out);
                 let spec = crate::catalog::magic::target_spec(card);
                 let dispel = crate::unit_magic::uses_static_dispel(card, registry);
-                if threshold_met && let Ok(hand_idx) = u8::try_from(idx) {
-                    crate::casting::site_spellcaster::offer(state, player, card, hand_idx, registry, out);
+                if threshold_met {
+                    crate::casting::site_spellcaster::offer(state, player, card, idx, registry, out);
                 }
                 for caster in &state.units {
                     if caster.controller != player || caster.is_disabled() || caster.silenced
@@ -903,15 +837,18 @@ fn expand_without_priority<'a, R: ScriptRegistry>(
                     {
                         continue;
                     }
-                    if (caster.footprint.is_some() || spec == TargetSpec::Swap) && !crate::combat::projectile::is_projectile_spell(card) {
+                    // Keep compact actions for ordinary casts. An explicit origin, a
+                    // swap or a larger hand index requires the full declaration.
+                    let explicit = (caster.footprint.is_some() || spec == TargetSpec::Swap)
+                        && !crate::combat::projectile::is_projectile_spell(card);
+                    let Some(hand_idx) = u8::try_from(idx).ok().filter(|_| !explicit) else {
                         crate::casting::permanent::offer_magic(
                             state, player, crate::casting::permanent::PrivateSpell { caster: caster.id, owner: player, card },
                             crate::engine::CastSource::Hand(idx), registry, out,
                         );
                         continue;
-                    }
+                    };
                     if crate::generated_effects::life_difference_cost(card) {
-                        let Ok(hand_idx) = u8::try_from(idx) else { continue };
                         let action = Action::CastMagic {
                             hand_idx, caster_id: caster.id, target_sq: None, target_unit: None,
                         };
@@ -947,13 +884,13 @@ fn expand_without_priority<'a, R: ScriptRegistry>(
                     } else if crate::generated_effects::declares_x(card) {
                         if let Some(max_x) = price.max_variable(mana) {
                             out.extend((0..=max_x).map(|x| Action::CastMagicWithX {
-                                hand_idx: idx as u8, caster_id: caster.id, x,
+                                hand_idx, caster_id: caster.id, x,
                             }));
                         }
                     } else {
                         magic_targets_at_origin(state, caster, card, |target_sq, target_unit| {
                             if !dispel || crate::unit_magic::can_prepare_dispel(state, Some(player), caster.region, target_sq) {
-                                out.push(Action::CastMagic { hand_idx: idx as u8, caster_id: caster.id, target_sq, target_unit });
+                                out.push(Action::CastMagic { hand_idx, caster_id: caster.id, target_sq, target_unit });
                             }
                         });
                     }
@@ -1062,6 +999,10 @@ fn expand_without_priority<'a, R: ScriptRegistry>(
     // 5. End turn
     if !crate::catalog::minion_triggers::enforce_mandatory(state, player, out) {
         out.push(Action::EndTurn);
+    } else if let Scope::Grouped(groups) = scope {
+        // Compact cargo menus are actions too. They follow the same mandatory
+        // window as individually enumerated pickups and drops.
+        groups.clear();
     }
 }
 

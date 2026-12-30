@@ -107,7 +107,6 @@ pub(crate) fn activate<const TRACE: bool>(
             }
         }
         Restraint::Cocoon => {
-            state.units[source].interact();
             state.minion_flights.cocooned.retain(|&id| id != unit_id);
         }
     }

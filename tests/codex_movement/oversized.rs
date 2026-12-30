@@ -232,6 +232,8 @@ fn the_same_artifact_portion_moves_right_then_forward() {
 fn a_giant_can_leave_a_straddled_bridge_but_cannot_return_across_it() {
     for bridge in [6, 7] {
         let mut s = realm();
+        let enemy = s.players[1].avatar_unit_id;
+        unit_mut(&mut s, enemy).sq = 19;
         site(&mut s, bridge, 0, "Perilous Bridge");
         let giant = put(&mut s, "Mountain Giant", 0, surface(6));
         let step = |sq| Action::MoveUnit {
@@ -241,6 +243,7 @@ fn a_giant_can_leave_a_straddled_bridge_but_cannot_return_across_it() {
         act(&mut s, 0, step(11));
         assert_eq!(occupied_squares(unit(&s, giant)), mask(&giant_at(11)));
         unit_mut(&mut s, giant).tapped = false;
+        assert!(s.actions(0).contains(&step(12)), "still free to walk east");
         assert!(!s.actions(0).contains(&step(6)));
         assert!(s.apply(0, step(6)).is_err());
     }
@@ -294,7 +297,7 @@ fn grapple_shot_from_the_giants_right_portion_passes_the_imp_on_its_left() {
     let giant = put(&mut s, "Mountain Giant", 0, surface(1));
     let imp = put(&mut s, "Vile Imp", 1, surface(11));
     let troll = put(&mut s, "Bosk Troll", 1, surface(17));
-    cast_on(&mut s, "Grapple Shot", giant);
+    grapple(&mut s, giant);
     let origin = |sq| Action::ChooseProjectileOrigin { sq };
     assert_eq!(s.actions(0), giant_at(1).map(origin));
     act(&mut s, 0, origin(7));
@@ -779,4 +782,161 @@ fn polar_explorers_let_a_giant_cross_then_choose_the_nearest_side() {
             );
         }
     }
+}
+
+#[test]
+fn recall_chooses_the_portion_that_lands_here_before_moving_any_ally() {
+    let mut s = realm();
+    let caster = s.players[0].avatar_unit_id;
+    unit_mut(&mut s, caster).sq = 7;
+    let giant = put(&mut s, "Mountain Giant", 0, surface(10));
+    let foot = put(&mut s, "Foot Soldier", 0, surface(6));
+    cast_spell(&mut s, "Recall");
+    let choose = |target_id| Action::ChooseTarget { target_id };
+    act(&mut s, 0, choose(Some(foot)));
+    act(&mut s, 0, choose(Some(giant)));
+    assert_eq!(s.actions(0).len(), 4);
+    for (from, anchor) in [(10, 7), (11, 6), (15, 2), (16, 1)] {
+        let mut branch = s.clone();
+        act(
+            &mut branch,
+            0,
+            Action::ChooseEntityAt {
+                entity_id: giant,
+                at: surface(from),
+            },
+        );
+        assert_eq!(unit(&branch, giant).sq, 10);
+        assert_eq!(unit(&branch, foot).sq, 6);
+        act(&mut branch, 0, choose(None));
+        assert_eq!(
+            occupied_squares(unit(&branch, giant)),
+            mask(&giant_at(anchor))
+        );
+        assert_eq!(unit(&branch, foot).sq, 7);
+        assert!(branch.players[0].cemetery.contains(&card("Recall")));
+    }
+}
+
+#[test]
+fn recall_can_rotate_an_oversized_ally_to_land_its_cargo_on_the_caster() {
+    let mut s = realm();
+    let caster = s.players[0].avatar_unit_id;
+    unit_mut(&mut s, caster).sq = 19;
+    let giant = put(&mut s, "Mountain Giant", 0, surface(1));
+    artifact(&mut s, "Lance", 0, surface(1), Some(giant));
+    cast_spell(&mut s, "Recall");
+    act(
+        &mut s,
+        0,
+        Action::ChooseTarget {
+            target_id: Some(giant),
+        },
+    );
+    act(
+        &mut s,
+        0,
+        Action::TeleportFootprint {
+            unit_id: giant,
+            from: surface(1),
+            dest: surface(19),
+            rotation: FootprintRotation::HalfTurn,
+        },
+    );
+    act(&mut s, 0, Action::ChooseTarget { target_id: None });
+    assert_eq!(occupied_squares(unit(&s, giant)), mask(&giant_at(13)));
+    assert_eq!(s.artifacts[0].sq, 19);
+    assert_eq!(s.artifacts[0].carried_by, Some(giant));
+}
+
+#[test]
+fn pudge_drags_the_portion_the_projectile_hit_to_the_butcher() {
+    let mut s = realm();
+    let opponent = s.players[1].avatar_unit_id;
+    unit_mut(&mut s, opponent).sq = 19;
+    let pudge = put(&mut s, "Pudge Butcher", 0, surface(17));
+    let giant = put(&mut s, "Mountain Giant", 1, surface(6));
+    let hook = s
+        .actions(0)
+        .into_iter()
+        .find(|a| {
+            matches!(a,
+        Action::ActivateAbility {source_id,..} if *source_id==pudge)
+        })
+        .unwrap();
+    act(&mut s, 0, hook);
+    act(
+        &mut s,
+        0,
+        Action::ChooseDirection {
+            direction: CardinalDirection::South,
+        },
+    );
+    assert_eq!(occupied_squares(unit(&s, giant)), mask(&giant_at(11)));
+}
+
+#[test]
+fn a_straddled_wall_of_fire_damages_only_on_reentry() {
+    use sorcery_engine::grid::Border;
+    let mut s = realm();
+    let enemy = s.players[1].avatar_unit_id;
+    unit_mut(&mut s, enemy).sq = 19;
+    let giant = put(&mut s, "Mountain Giant", 0, surface(6));
+    s.players[0].hand.push(card("Wall of Fire"));
+    act(
+        &mut s,
+        0,
+        Action::CastBorderAura {
+            hand_idx: 0,
+            border: Border {
+                square: 7,
+                direction: CardinalDirection::North,
+            },
+        },
+    );
+    let step = |sq| Action::MoveUnit {
+        unit_id: giant,
+        dest: surface(sq),
+    };
+    act(&mut s, 0, step(11));
+    assert_eq!(unit(&s, giant).damage, 0);
+    unit_mut(&mut s, giant).tapped = false;
+    act(&mut s, 0, step(6));
+    assert_eq!(unit(&s, giant).damage, 3);
+}
+
+#[test]
+fn a_silenced_megamoeba_checks_walls_against_its_original_portions() {
+    use sorcery_engine::grid::Border;
+    let mut s = realm();
+    let id = put(&mut s, "Megamoeba", 0, surface(6));
+    let step = |sq| Action::MoveUnit {
+        unit_id: id,
+        dest: surface(sq),
+    };
+    act(&mut s, 0, step(7));
+    assert_eq!(occupied_squares(unit(&s, id)), mask(&[6, 7]));
+    s.players[0].hand.push(card("Wall of Fire"));
+    act(
+        &mut s,
+        0,
+        Action::CastBorderAura {
+            hand_idx: 0,
+            border: Border {
+                square: 6,
+                direction: CardinalDirection::East,
+            },
+        },
+    );
+    let body = unit_mut(&mut s, id);
+    body.silenced = true;
+    body.power_mod = 7;
+    body.tapped = false;
+    act(&mut s, 0, step(8));
+    assert_eq!(occupied_squares(unit(&s, id)), mask(&[7, 8]));
+    assert_eq!(unit(&s, id).damage, 0);
+    unit_mut(&mut s, id).tapped = false;
+    act(&mut s, 0, step(7));
+    assert_eq!(occupied_squares(unit(&s, id)), mask(&[6, 7]));
+    assert_eq!(unit(&s, id).damage, 3);
 }

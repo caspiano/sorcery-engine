@@ -795,13 +795,20 @@ fn hyperparasite_cannot_take_its_own_steps_while_carrying_but_can_drop_and_pick_
     let mut state = realm();
     let para = put(&mut state, "Hyperparasite", 0, 6, Region::Surface);
     let enemy = put(&mut state, "Foot Soldier", 1, 6, Region::Surface);
-    let moves = |state: &GameState| {
-        actions(state, 0).iter().filter(|a| matches!(a, Action::MoveUnit { unit_id, .. } | Action::MoveByPath { unit_id, .. } if *unit_id == para)).count()
+    let can_step = |state: &GameState| {
+        actions(state, 0).iter().any(|a| match a {
+            Action::MoveUnit { unit_id, .. } => *unit_id == para,
+            Action::MoveByPath { unit_id, path, .. } => *unit_id == para && !path.is_empty(),
+            _ => false,
+        })
     };
-    assert!(moves(&state) > 0, "free to move before carrying");
+    assert!(can_step(&state), "free to move before carrying");
     let take = pick_up_unit(&state, para, enemy);
     act(&mut state, 0, take);
-    assert_eq!(moves(&state), 0, "cannot move while carrying");
+    assert!(!can_step(&state), "cannot move while carrying");
+    assert!(actions(&state, 0).contains(&Action::MoveByPath {
+        unit_id: para, path: Default::default(), attack: None,
+    }), "can activate Move and Attack without taking any steps");
     assert!(state.unit_keywords(&unit(&state, para)).has(Keywords::IMMOBILE));
     assert!(actions(&state, 0).contains(&drop_unit(&state, para, enemy)), "may drop it");
     let release = drop_unit(&state, para, enemy);
@@ -812,7 +819,7 @@ fn hyperparasite_cannot_take_its_own_steps_while_carrying_but_can_drop_and_pick_
     pass_turn(&mut state);
     pass_turn(&mut state);
     assert!(actions(&state, 0).contains(&pick_up_unit(&state, para, enemy)), "the same minion again");
-    assert!(moves(&state) > 0);
+    assert!(can_step(&state));
 }
 
 #[test]

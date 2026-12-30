@@ -239,9 +239,8 @@ pub fn offered_spell(s: &GameState, p: PlayerId, a: Action) -> Option<CardId> {
         | CastArtifact { hand_idx, .. }
         | CastCarriedArtifact { hand_idx, .. }
         | CastAura { hand_idx, .. }
-        | CastBorderAura { hand_idx, .. }
-        | CastSiteMagic { hand_idx, .. } => hand_idx as usize,
-        CastMinionWithCaster { hand_idx, .. } | CastFacingArtifact { hand_idx, .. } => hand_idx,
+        | CastBorderAura { hand_idx, .. } => hand_idx as usize,
+        CastSiteMagic { hand_idx, .. } | CastMinionWithCaster { hand_idx, .. } | CastFacingArtifact { hand_idx, .. } => hand_idx,
         CastSpell { source: CastSource::Collection(card), .. } => return Some(card),
         CastSpell { .. }
         | CastSpellFrom { .. }

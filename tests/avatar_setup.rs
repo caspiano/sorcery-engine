@@ -162,6 +162,9 @@ fn magician_mulligan_start_draw_site_ability_and_atlas_draw_effects_respect_no_a
         &mut Vec::new(),
     )
     .unwrap();
+    let home = expand_actions_with(&state, 1, &registry).into_iter()
+        .find(|action| matches!(action, Action::AvatarPlaySite { .. })).expect("opponent's opening site");
+    apply_action_with::<false, _>(&mut state, 1, home, &registry, &mut Vec::new()).unwrap();
     apply_action_with::<false, _>(&mut state, 1, Action::EndTurn, &registry, &mut Vec::new()).unwrap();
     assert_eq!(state.phase, Phase::Start);
 

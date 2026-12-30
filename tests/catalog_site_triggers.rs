@@ -50,7 +50,7 @@ fn act(state: &mut GameState, registry: &StaticScriptRegistry, player: u8, actio
 fn play_site(state: &mut GameState, registry: &StaticScriptRegistry, player: u8, name: &str, sq: u8) {
     state.sites[sq as usize] = None;
     state.players[player as usize].hand.push(card(name));
-    let hand_idx = state.players[player as usize].hand.len() as u8 - 1;
+    let hand_idx = state.players[player as usize].hand.len() - 1;
     let avatar_idx = state.unit_index(state.players[player as usize].avatar_unit_id).unwrap();
     state.units[avatar_idx].tapped = false;
     act(
@@ -909,7 +909,7 @@ fn static_and_replacement_sites_copse_crematory_sanctuary_permafrost_shrine_grav
     let mut state = realm();
     state.sites[12] = Some(Site::played(card("Dread Thicket"), 1, 12)); // Elite
     state.players[0].hand.push(card("Heirloom Lost"));
-    let hand_idx = state.players[0].hand.len() as u8 - 1;
+    let hand_idx = state.players[0].hand.len() - 1;
     let av0 = state.unit_index(state.players[0].avatar_unit_id).unwrap();
     state.units[av0].tapped = false;
     act(

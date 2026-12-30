@@ -92,18 +92,15 @@ impl ScriptRegistry for StaticScriptRegistry {
     }
     #[inline(always)]
     fn unit_ability(&self, card: CardId, index: u8) -> Option<UnitAbility> {
+        use crate::effects::{CatalogAbility, CatalogActivation};
         if index != 0 {
             return None;
         }
         if let Some(spec) = card.unit_activated() {
-            return Some(UnitAbility::Explicit {
-                resolve: minions::activated::run_resolve,
-                choices: minions::activated::run_choices,
-                once_per_turn: spec.once_per_turn,
-            });
+            return Some(UnitAbility::Catalog(CatalogAbility(CatalogActivation::Explicit(spec))));
         }
         if let Some(spec) = card.unit_rule_ability() {
-            return Some(UnitAbility::Catalog(crate::effects::CatalogAbility(spec)));
+            return Some(UnitAbility::Catalog(CatalogAbility(CatalogActivation::Targeted(spec))));
         }
         self.table.get(card.0 as usize)?.unit_ability_0
     }

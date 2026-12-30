@@ -56,18 +56,13 @@ impl DisplaceTarget {
         if !match self {Self::Minion{..}=>minions,Self::Artifact(_)=>artifacts,Self::Aura(_)=>auras} {return false;}
         let regions = geometry::regions_at(state, origin);
         let shares_region = |at| regions & geometry::regions_at(state, at) != 0;
-        let visible = |unit: &crate::state::Unit| {
-            !unit.stealth || unit.controller == player || state.has_truesight(caster)
-        };
         match self {
             Self::Minion { unit_id, at } => {
                 usize::from(at.sq) < NUM_SQUARES
                     && state.unit_index(unit_id).is_some_and(|index| {
                         let unit = &state.units[index];
                         !unit.is_avatar
-                            && visible(unit)
-                            && !state.unit_protected_from_magic(unit)
-                            && !unit.protected_from_card(card)
+                            && super::magic::can_target_unit_from(state, caster, player, card, unit)
                             && geometry::occupies(state, unit, at)
                             && shares_region(at)
                     })
@@ -81,7 +76,7 @@ impl DisplaceTarget {
                     && artifact
                         .carried_by
                         .and_then(|bearer| state.unit_index(bearer))
-                        .is_none_or(|index| visible(&state.units[index]))
+                        .is_none_or(|index| state.sees_past_stealth(caster, player, &state.units[index]))
             }),
             Self::Aura(id) => {
                 let terrain = state.terrain_masks();

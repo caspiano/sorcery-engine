@@ -1,0 +1,558 @@
+//! Codex, Passive Ability and Printed Ability. A grant supplies a card's
+//! printed rules without changing the identity or base power of its host.
+use super::*;
+use sorcery_engine::abilities_layer::{GrantDuration, grant_abilities, remove_mask};
+use sorcery_engine::cards::Keywords;
+use sorcery_engine::effects::{EffectCtx, deal_damage_from_effect};
+use sorcery_engine::engine::CardinalDirection;
+use sorcery_engine::grid::Region::Underground;
+
+fn source(state: &mut GameState, name: &str, seat: u8, sq: u8, borrowed: bool) -> u16 {
+    let id = put(
+        state,
+        if borrowed { "Bosk Troll" } else { name },
+        seat,
+        surface(sq),
+    );
+    if borrowed {
+        grant_abilities(state, id, card(name), GrantDuration::Mask);
+    }
+    settle(state);
+    id
+}
+
+fn reaches(state: &GameState, id: u16, sq: u8) -> bool {
+    state
+        .actions(state.active_player)
+        .iter()
+        .any(|action| match action {
+            Action::MoveUnit { unit_id, dest } => *unit_id == id && *dest == surface(sq),
+            Action::MoveByPath { unit_id, path, .. } => {
+                *unit_id == id && path.destination() == Some(surface(sq))
+            }
+            _ => false,
+        })
+}
+
+#[test]
+fn grants_add_or_restrict_the_same_moves_as_the_printed_source_in_either_seat() {
+    let mut missed = vec![];
+    for (name, start, dest, allowed) in [
+        ("Polar Bears", 1, 16, true),
+        ("Jussi Puffins", 5, 9, true),
+        ("Felbog Frog Men", 6, 8, true),
+        ("Sir Pelleas", 5, 9, true),
+        ("Outback Strider", 5, 9, true),
+        ("East-West Dragon", 5, 9, true),
+        ("Dalcean Phalanx", 6, 7, false),
+        ("Sedge Crabs", 6, 11, false),
+        ("Polar Explorers", 1, 16, true),
+        ("Ruler of Thul", 1, 16, true),
+        ("Undesirables", 6, 7, false),
+        ("Maze Minotaur", 7, 8, false),
+    ] {
+        for seat in [0, 1] {
+            let square = |sq| if seat == 0 { sq } else { 19 - sq };
+            for borrowed in [false, true] {
+                let mut s = realm();
+                s.active_player = seat;
+                for sq in 0..20 {
+                    site(
+                        &mut s,
+                        sq,
+                        seat,
+                        if name == "Sir Pelleas" {
+                            "Pond"
+                        } else {
+                            "Valley"
+                        },
+                    );
+                }
+                let (at, owner) = match name {
+                    "Maze Minotaur" => (6, 1 - seat),
+                    "Undesirables" => (7, seat),
+                    "Ruler of Thul" => (12, seat),
+                    _ => (start, seat),
+                };
+                let giver = source(&mut s, name, owner, square(at), borrowed);
+                let mover = if matches!(
+                    name,
+                    "Polar Explorers" | "Ruler of Thul" | "Undesirables" | "Maze Minotaur"
+                ) {
+                    put(&mut s, "Foot Soldier", seat, surface(square(start)))
+                } else {
+                    giver
+                };
+                if reaches(&s, mover, square(dest)) != allowed {
+                    missed.push((name, seat, borrowed));
+                }
+                if borrowed {
+                    remove_mask(&mut s, giver);
+                    settle(&mut s);
+                    assert_eq!(unit(&s, giver).card, card("Bosk Troll"));
+                    assert_ne!(reaches(&s, mover, square(dest)), allowed, "{name}");
+                }
+            }
+        }
+    }
+    assert!(
+        missed.is_empty(),
+        "movement changed by source or seat: {missed:?}"
+    );
+}
+
+#[test]
+fn a_granted_condition_controls_allies_and_enemies_only_while_the_source_is_active() {
+    let mut missed = vec![];
+    for name in ["Finwife", "Sky Baron", "White Hart", "Putrid Presence"] {
+        for borrowed in [false, true] {
+            let mut s = realm();
+            let sq = if name == "Finwife" { 16 } else { 6 };
+            site(&mut s, 7, 1, "Valley");
+            let enemy = put(&mut s, "Cloud Spirit", 1, surface(7));
+            let ally = put(&mut s, "Foot Soldier", 0, surface(7));
+            let worm = put(
+                &mut s,
+                "Sand Worm",
+                0,
+                Loc {
+                    sq: 7,
+                    region: Underground,
+                },
+            );
+            let mana = s.source_mana(0);
+            let id = source(&mut s, name, 0, sq, borrowed);
+            for active in [true, false, true] {
+                unit_mut(&mut s, id).disabled = !active;
+                settle(&mut s);
+                let actual = match name {
+                    "Finwife" => s.source_mana(0) == mana + 2,
+                    "Sky Baron" => !s.unit_keywords(unit(&s, enemy)).has(Keywords::AIRBORNE),
+                    "White Hart" => !s.actions(0).contains(&Action::AttackSite {
+                        attacker_id: ally,
+                        sq: 7,
+                    }),
+                    "Putrid Presence" => s.actions(0).contains(&Action::AttackSite {
+                        attacker_id: worm,
+                        sq: 7,
+                    }),
+                    _ => unreachable!(),
+                };
+                if actual != active {
+                    missed.push((name, borrowed, active));
+                }
+            }
+        }
+    }
+    assert!(
+        missed.is_empty(),
+        "passive failed to switch with its source: {missed:?}"
+    );
+}
+
+#[test]
+fn a_granted_guide_stops_site_damage_while_active() {
+    check_protection("Highgate Guide");
+}
+
+#[test]
+fn a_granted_earl_rejects_ordinary_targeting_and_damage_while_active() {
+    check_protection("Earl of the Ivory Towers");
+}
+
+fn check_protection(name: &str) {
+    for borrowed in [false, true] {
+        let mut s = realm();
+        let id = source(&mut s, name, 1, 7, borrowed);
+        let (target, damage) = if name == "Highgate Guide" {
+            (put(&mut s, "Bosk Troll", 1, surface(6)), "Arid Desert")
+        } else {
+            s.players[0].hand.push(card("Zap!"));
+            assert!(
+                !s.actions(0).iter().any(|a| matches!(a,
+                    Action::CastMagic { target_unit: Some(target), .. } if *target == id
+                )),
+                "borrowed {borrowed}"
+            );
+            (id, "Zap!")
+        };
+        let ctx = EffectCtx {
+            source_card: card(damage),
+            source_unit: None,
+            controller: 0,
+            sq: unit(&s, target).sq,
+            region: Surface,
+            target_unit: Some(target),
+            target_sq: None,
+        };
+        deal_damage_from_effect(&mut s, &ctx, [(target, 1)]);
+        assert_eq!(unit(&s, target).damage, 0, "{name} borrowed {borrowed}");
+        if borrowed {
+            remove_mask(&mut s, id);
+            settle(&mut s);
+            if name == "Earl of the Ivory Towers" {
+                assert!(s.actions(0).iter().any(|a| matches!(a,
+                    Action::CastMagic { target_unit: Some(target), .. } if *target == id
+                )));
+            }
+            deal_damage_from_effect(&mut s, &ctx, [(target, 1)]);
+            assert_eq!(unit(&s, target).damage, 1, "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_surface_maze_confines_the_surface_and_allows_movement_underneath() {
+    for borrowed in [false, true] {
+        let mut s = realm();
+        for sq in [6, 7, 8] {
+            site(&mut s, sq, 0, "Valley");
+        }
+        let under = |sq| Loc {
+            sq,
+            region: Underground,
+        };
+        let worm = put(&mut s, "Sand Worm", 0, surface(7));
+        let burrower = put(&mut s, "Sand Worm", 0, under(7));
+        let descend = Action::MoveUnit {
+            unit_id: worm,
+            dest: under(7),
+        };
+        let leave = Action::MoveUnit {
+            unit_id: burrower,
+            dest: under(8),
+        };
+        assert!(s.actions(0).contains(&descend));
+        assert!(s.actions(0).contains(&leave));
+        source(&mut s, "Maze Minotaur", 1, 6, borrowed);
+        assert!(!s.actions(0).contains(&descend));
+        assert!(s.apply(0, descend).is_err());
+        act(&mut s, 0, leave);
+        assert_eq!(unit(&s, burrower).sq, 8);
+    }
+}
+
+#[test]
+fn white_hart_protects_a_nearby_location_only_in_its_own_region() {
+    for borrowed in [false, true] {
+        let mut s = realm();
+        for sq in [6, 7, 8] {
+            site(&mut s, sq, 1, "Valley");
+        }
+        let worm = put(
+            &mut s,
+            "Sand Worm",
+            0,
+            Loc {
+                sq: 7,
+                region: Underground,
+            },
+        );
+        let walker = put(&mut s, "Foot Soldier", 0, surface(7));
+        put(&mut s, "Putrid Presence", 1, surface(8));
+        let attack = |attacker_id| Action::AttackSite { attacker_id, sq: 7 };
+        for id in [worm, walker] {
+            assert!(s.actions(0).contains(&attack(id)));
+        }
+        source(&mut s, "White Hart", 1, 6, borrowed);
+        assert!(!s.actions(0).contains(&attack(walker)));
+        assert!(s.actions(0).contains(&attack(worm)));
+    }
+}
+
+#[test]
+fn acquired_marksmen_can_shoot_across_the_vertical_seam() {
+    for borrowed in [false, true] {
+        for (from, dest, direction) in [
+            (1, 16, CardinalDirection::South),
+            (16, 1, CardinalDirection::North),
+        ] {
+            let mut s = realm();
+            let shooter = source(&mut s, "Sissi Marksmen", 0, from, borrowed);
+            let victim = put(&mut s, "Foot Soldier", 1, surface(dest));
+            act(
+                &mut s,
+                0,
+                Action::ShootRanged {
+                    unit_id: shooter,
+                    direction,
+                },
+            );
+            assert!(s.unit_index(victim).is_none(), "borrowed {borrowed}");
+        }
+    }
+}
+
+#[test]
+fn a_borrowed_hollow_one_recovers_only_after_a_nearby_mortal_or_beast_dies() {
+    for borrowed in [false, true] {
+        let mut s = realm();
+        let id = source(&mut s, "Hollow One", 0, 6, borrowed);
+        assert!(unit(&s, id).is_disabled(), "borrowed {borrowed}");
+        for (name, sq, stays) in [
+            ("Foot Soldier", 9, true),
+            ("Skeleton", 7, true),
+            ("Foot Soldier", 7, false),
+        ] {
+            let victim = put(&mut s, name, 1, surface(sq));
+            unit_mut(&mut s, victim).damage = 9;
+            settle(&mut s);
+            assert_eq!(unit(&s, id).is_disabled(), stays, "{name} at {sq}");
+        }
+    }
+}
+
+// Codex, Outerbound. A borrowed requirement can disable its own host.
+// Check every fitting Giant, including those whose anchor is interior.
+#[test]
+fn outerbound_checks_all_portions_even_when_the_grant_itself_disables_the_host() {
+    for anchor in (0..15).filter(|sq| sq % 5 < 4) {
+        let mut s = realm();
+        let id = put(&mut s, "Mountain Giant", 0, surface(anchor));
+        grant_abilities(&mut s, id, card("A Yeti So Shy"), GrantDuration::Mask);
+        for _ in 0..2 {
+            settle(&mut s);
+            assert_eq!(
+                unit(&s, id).is_disabled(),
+                matches!(anchor, 6 | 7),
+                "anchor {anchor}"
+            );
+        }
+        artifact(&mut s, "Magellan Globe", 1, surface(6), None);
+        settle(&mut s);
+        assert!(unit(&s, id).is_disabled());
+        remove_mask(&mut s, id);
+        settle(&mut s);
+        assert!(!unit(&s, id).is_disabled());
+    }
+}
+
+#[test]
+fn arctic_fox_immunity_overrides_location_and_fixed_disables_until_the_grant_ends() {
+    for location in [false, true] {
+        let mut s = realm();
+        let id = source(&mut s, "Arctic Fox", 0, 7, true);
+        if location {
+            put(&mut s, "Stone-gaze Gorgons", 1, surface(6));
+        } else {
+            unit_mut(&mut s, id).disabled = true;
+        }
+        settle(&mut s);
+        assert!(!unit(&s, id).is_disabled(), "location {location}");
+        remove_mask(&mut s, id);
+        settle(&mut s);
+        assert!(unit(&s, id).is_disabled());
+    }
+}
+
+#[test]
+fn a_granted_owl_opens_an_enemy_site_to_casting_unless_allied_entry_is_blocked() {
+    let mut s = realm();
+    site(&mut s, 8, 1, "Valley");
+    s.players[0].hand.push(card("Bosk Troll"));
+    let cast = Action::CastMinion {
+        hand_idx: 0,
+        sq: 8,
+        region: Surface,
+    };
+    assert!(!s.actions(0).contains(&cast));
+    source(&mut s, "Ominous Owl", 0, 8, true);
+    act(&mut s.clone(), 0, cast);
+    let blocker = source(&mut s, "Undesirables", 0, 8, true);
+    assert!(!s.actions(0).contains(&cast));
+    assert!(s.apply(0, cast).is_err());
+    remove_mask(&mut s, blocker);
+    settle(&mut s);
+    act(&mut s, 0, cast);
+}
+
+#[test]
+fn a_banished_carrier_leaves_an_immune_passenger_behind() {
+    for name in ["Bosk Troll", "The Doom of Dilmun"] {
+        let mut s = realm();
+        let carrier = put(&mut s, "War Horse", 0, surface(7));
+        let passenger = put(&mut s, name, 0, surface(7));
+        let units = 1 << s.unit_index(passenger).unwrap();
+        act(
+            &mut s,
+            0,
+            Action::PickUpCargo {
+                unit_id: carrier,
+                units,
+                artifacts: 0,
+            },
+        );
+        assert_eq!(unit(&s, passenger).carried_by, Some(carrier));
+        sorcery_engine::effects::banish_minion(&mut s, carrier, true);
+        settle(&mut s);
+        assert!(s.unit_index(carrier).is_none());
+        if name == "Bosk Troll" {
+            assert!(s.unit_index(passenger).is_none());
+        } else {
+            assert_eq!(unit(&s, passenger).carried_by, None);
+            assert_eq!(unit(&s, passenger).sq, 7);
+            assert!(!s.players[0].banished.contains(&card(name)));
+        }
+    }
+}
+
+#[test]
+fn ward_and_lost_life_update_the_granted_keyword_and_power() {
+    let mut s = realm();
+    let id = source(&mut s, "Zeppelin of Zealots", 0, 7, true);
+    for ward in [false, true, false] {
+        unit_mut(&mut s, id).ward = ward;
+        settle(&mut s);
+        assert_eq!(s.unit_keywords(unit(&s, id)).has(Keywords::AIRBORNE), ward);
+    }
+    grant_abilities(&mut s, id, card("Enraged Familiar"), GrantDuration::Mask);
+    let base = s.unit_power(unit(&s, id));
+    let avatar = s.players[0].avatar_unit_id;
+    sorcery_engine::effects::deal_damage_to_unit_id(&mut s, avatar, 1);
+    settle(&mut s);
+    assert_eq!(s.unit_power(unit(&s, id)), base + 2);
+    remove_mask(&mut s, id);
+    settle(&mut s);
+    assert_eq!(s.unit_power(unit(&s, id)), base);
+}
+
+#[test]
+fn an_allied_death_enables_both_borrowed_keywords_on_the_following_turn() {
+    for borrowed in [false, true] {
+        let mut s = realm();
+        let id = source(&mut s, "Avenging Angel", 0, 7, borrowed);
+        let relevant = Keywords::LETHAL | Keywords::CHARGE;
+        assert_eq!(s.unit_keywords(unit(&s, id)).0 & relevant, 0);
+        s.active_player = 1;
+        let ally = put(&mut s, "Foot Soldier", 0, surface(6));
+        sorcery_engine::effects::kill_minion(&mut s, ally);
+        settle(&mut s);
+        assert!(s.unit_index(ally).is_none());
+        pass_turn(&mut s);
+        assert_eq!(s.unit_keywords(unit(&s, id)).0 & relevant, relevant);
+    }
+}
+
+#[test]
+fn the_prophets_non_strike_damage_multiplier_follows_the_granted_source() {
+    let mut s = realm();
+    let source = source(&mut s, "Doomsday Prophet", 0, 6, true);
+    let target = put(&mut s, "Bosk Troll", 1, surface(7));
+    let effect = EffectCtx {
+        source_card: card("Zap!"),
+        source_unit: None,
+        controller: 0,
+        sq: 7,
+        region: Surface,
+        target_unit: Some(target),
+        target_sq: None,
+    };
+    for (active, damage) in [(true, 2), (false, 1)] {
+        if !active {
+            remove_mask(&mut s, source);
+        }
+        settle(&mut s);
+        let mut sample = s.clone();
+        deal_damage_from_effect(&mut sample, &effect, [(target, 1)]);
+        assert_eq!(unit(&sample, target).damage, damage);
+    }
+}
+
+fn bust(state: &mut GameState, id: u16, name: &str) {
+    use sorcery_engine::engine::CemeteryCard;
+    state.players[0].cemetery.push(card(name));
+    state.players[0].hand.push(card("The Pallid Bust"));
+    act(
+        state,
+        0,
+        Action::CastCarriedArtifact {
+            hand_idx: 0,
+            unit_id: id,
+        },
+    );
+    act(
+        state,
+        0,
+        Action::ChooseCemeteryCard {
+            card: Some(CemeteryCard { owner: 0, index: 0 }),
+        },
+    );
+}
+
+#[test]
+fn a_silenced_bearer_still_receives_protection_from_an_active_bust() {
+    let mut s = realm();
+    let id = put(&mut s, "Bosk Troll", 0, surface(7));
+    bust(&mut s, id, "Earl of the Ivory Towers");
+    put(&mut s, "Sister Stefánia", 1, surface(6));
+    settle(&mut s);
+    assert!(unit(&s, id).silenced);
+    let effect = EffectCtx {
+        source_card: card("Zap!"),
+        source_unit: None,
+        controller: 1,
+        sq: 7,
+        region: Surface,
+        target_unit: Some(id),
+        target_sq: None,
+    };
+    deal_damage_from_effect(&mut s, &effect, [(id, 1)]);
+    assert_eq!(unit(&s, id).damage, 0);
+    s.artifacts.clear();
+    settle(&mut s);
+    deal_damage_from_effect(&mut s, &effect, [(id, 1)]);
+    assert_eq!(unit(&s, id).damage, 1);
+}
+
+// The Doom of Dilmun FAQ says sacrifice is the only way it can die.
+// A temporary grant that survives damage and a Bust each confer that rule.
+#[test]
+fn the_doom_of_dilmun_grants_immunity_to_modification_banishment_and_ordinary_death() {
+    use sorcery_engine::effects::{
+        banish_minion, deal_damage_to_unit_id, kill_minion, sacrifice_minion,
+    };
+    for mode in ["printed", "bust", "temporary"] {
+        let mut s = realm();
+        let doom = "The Doom of Dilmun";
+        let host = if mode == "printed" {
+            doom
+        } else {
+            "Bosk Troll"
+        };
+        let id = put(&mut s, host, 0, surface(7));
+        let base = s.unit_power(unit(&s, id));
+        if mode == "bust" {
+            bust(&mut s, id, doom);
+        } else if mode == "temporary" {
+            grant_abilities(&mut s, id, card(doom), GrantDuration::ThisTurn);
+        }
+        put(&mut s, "Wicked Witch", 1, surface(6));
+        put(&mut s, "Sister Stefánia", 1, surface(8));
+        settle(&mut s);
+        assert!(!unit(&s, id).silenced, "{mode}");
+        assert_eq!(s.unit_power(unit(&s, id)), base, "{mode}");
+        for attempt in ["kill", "banish", "banish with cargo", "damage", "sacrifice"] {
+            let mut sample = s.clone();
+            match attempt {
+                "kill" => kill_minion(&mut sample, id),
+                "banish" => banish_minion(&mut sample, id, false),
+                "banish with cargo" => banish_minion(&mut sample, id, true),
+                "damage" => deal_damage_to_unit_id(&mut sample, id, base + 1),
+                "sacrifice" => sacrifice_minion(&mut sample, id),
+                _ => unreachable!(),
+            }
+            settle(&mut sample);
+            assert_eq!(
+                sample.unit_index(id).is_none(),
+                attempt == "sacrifice",
+                "{mode} {attempt}"
+            );
+            if attempt == "sacrifice" {
+                assert!(sample.players[0].cemetery.contains(&card(host)));
+            }
+            if attempt == "damage" {
+                assert_eq!(unit(&sample, id).damage, base + 1);
+            }
+        }
+    }
+}

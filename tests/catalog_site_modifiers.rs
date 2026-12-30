@@ -45,7 +45,7 @@ fn act(state: &mut GameState, registry: &StaticScriptRegistry, player: u8, actio
 fn play_site(state: &mut GameState, registry: &StaticScriptRegistry, player: u8, name: &str, sq: u8) {
     state.sites[sq as usize] = None;
     state.players[player as usize].hand.push(card(name));
-    let hand_idx = state.players[player as usize].hand.len() as u8 - 1;
+    let hand_idx = state.players[player as usize].hand.len() - 1;
     let avatar_idx = state.unit_index(state.players[player as usize].avatar_unit_id).unwrap();
     state.units[avatar_idx].tapped = false;
     act(

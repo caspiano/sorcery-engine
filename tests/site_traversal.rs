@@ -304,7 +304,7 @@ fn dread_thicket_only_covers_attacks_made_after_exactly_one_step_away() {
 fn play_chapel(state: &mut GameState, registry: &StaticScriptRegistry) {
     state.sites[2] = None;
     state.players[0].hand.push(card("Hillside Chapel"));
-    let hand_idx = state.players[0].hand.len() as u8 - 1;
+    let hand_idx = state.players[0].hand.len() - 1;
     act(state, registry, 0, Action::AvatarPlaySite { hand_idx, sq: 2 });
 }
 

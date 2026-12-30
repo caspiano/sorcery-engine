@@ -361,10 +361,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
         lure_step: None,
     };
     for unit in &state.units {
-        if unit.silenced || unit.is_disabled() {
-            continue;
-        }
-        for card in crate::abilities_layer::cards(state, unit) {
+        for card in crate::abilities_layer::active_cards(state, unit) {
         if card.start_turn_policy() == Some(StartTurnPolicy::AttackOrStepTowardClosestMinion) {
             triggers.order.push(StartTrigger::Unit(unit.id,card));
             continue;
@@ -436,11 +433,11 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
             if crate::turn::aura::combat_shield_active(state, aura) {
                 triggers.order.push(StartTrigger::DispelAura { aura_id: aura.id });
             } else if aura.card.erupts_at_turn_start()
-                && !crate::ecs::forms::aura_is_silenced(state, aura)
+                && !crate::ecs::forms::aura_abilities_suppressed(state, aura)
             {
                 triggers.order.push(StartTrigger::RiteOfEruption { aura_id: aura.id });
             } else if crate::catalog::sites_auras::is_ablaze_or_drowning_aura(aura.card)
-                && !crate::ecs::forms::aura_is_silenced(state, aura)
+                && !crate::ecs::forms::aura_abilities_suppressed(state, aura)
             {
                 triggers.order.push(StartTrigger::AblazeOrDrowning { aura_id: aura.id });
             }

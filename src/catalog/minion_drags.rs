@@ -1104,9 +1104,8 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
         Activation::LaunchProjectile => {
             let drag = drag_ability(&unit).ok_or("no drag ability")?;
             state.units[index].tapped = true;
-            state.units[index].interact();
             TraceHit::record::<TRACE>(trace, unit.card, player, HookKind::Activate);
-            crate::combat::projectile::start_drag_shot(state, EffectCtx::from_unit(&unit), unit.owner, true, drag);
+            crate::combat::projectile::start_drag_shot(state, EffectCtx::from_unit(&unit), None, drag);
             crate::combat::projectile::resume::<TRACE, R>(state, registry, trace);
         }
         Activation::SacrificeToSummon { from: SummonSource::Hand, index: hand_idx } => {
@@ -1143,7 +1142,6 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
         }
         Activation::PullUnit { unit_id: victim } => {
             state.units[index].tapped = true;
-            state.units[index].interact();
             TraceHit::record::<TRACE>(trace, unit.card, player, HookKind::Activate);
             let slot = state.unit_index(victim).ok_or("no minion")?;
             if state.units[slot].controller != player && consume_ward(&mut state.units[slot]) {
@@ -1366,20 +1364,23 @@ pub(crate) fn apply_movement_rules(state: &GameState, unit: &Unit, masks: &mut [
         return;
     }
     let wrap = state.edges_connected();
-    let mut maze: Option<u32> = None;
     for minotaur in state.units.iter().filter(|other| {
-        matches!(active(other), Some(Rule::ConfineNearbyEnemies))
-            && other.controller != unit.controller
+        other.controller != unit.controller
             && other.is_alive()
+            && crate::abilities_layer::has_active_rule(state, other, |card| {
+                matches!(card.encounter_rule(), Some(Rule::ConfineNearbyEnemies))
+            })
+            && geometry::in_proximity(state, other, unit, true)
     }) {
-        let area = nearby_mask(minotaur.sq, wrap);
-        if area & geometry::occupied_squares(unit) != 0 {
-            maze = Some(maze.map_or(area, |held| held & area));
-        }
-    }
-    if let Some(area) = maze {
-        for mask in masks {
-            *mask &= area;
+        // A maze covers locations. A step to the other side of a site can
+        // leave it even when the destination has the same square.
+        for region in [Region::Surface, Region::Underground, Region::Underwater, Region::Void] {
+            let mask = &mut masks[region as usize];
+            for sq in geometry::squares(*mask) {
+                if !geometry::overlaps_area(state, minotaur, Loc { sq, region }, nearby_mask(sq, wrap)) {
+                    *mask &= !bit(sq);
+                }
+            }
         }
     }
 }

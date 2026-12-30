@@ -173,7 +173,7 @@ pub(crate) fn push<const TRACE: bool, R: ScriptRegistry>(
         .ok_or("illegal Rolling Boulder pusher")?;
     let unit = &mut state.units[unit_index];
     unit.tapped = true;
-    unit.interact();
+    unit.begin_interaction();
     if TRACE {
         trace.push(TraceHit {
             card: state.artifacts[artifact_index].card,

@@ -4,7 +4,7 @@ use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
     Action, DeckChoice, DeckSpec, apply_action_with, create_game_in_format,
 };
-use sorcery_engine::grid::Region;
+use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site};
 use sorcery_engine::StaticScriptRegistry;
 
@@ -682,11 +682,29 @@ fn stone_rain_on_a_warded_enemy_site_breaks_the_ward_and_deals_no_damage() {
     }
 }
 
+fn teleport(state: &mut GameState, unit_id: u16, target: u8, landing: Option<u8>) {
+    cast(state, Some(target), None);
+    let offers = expand_actions_without_hooks(state, 0);
+    let place = Action::Teleport {
+        unit_id,
+        dest: Loc { sq: landing.unwrap_or(target), region: Region::Surface },
+    };
+    if landing.is_some() {
+        assert!(offers.contains(&place), "{place:?}");
+        apply(state, 0, place).unwrap();
+    } else {
+        assert!(!offers.iter().any(|action| matches!(action,
+            Action::Teleport { unit_id: id, .. } | Action::TeleportFootprint { unit_id: id, .. } if *id == unit_id
+        )));
+        assert!(apply(state, 0, place).is_err());
+    }
+}
+
 #[test]
 fn teleport_moves_ally_to_surface_of_target_site() {
     let mut state = realm("Teleport");
     let ally = summon_token_at(&mut state, "Foot Soldier", 0, 1, Region::Underground).unwrap();
-    cast(&mut state, Some(8), Some(ally));
+    teleport(&mut state, ally, 8, Some(8));
     let u = &state.units[state.unit_index(ally).unwrap()];
     assert_eq!((u.sq, u.region), (8, Region::Surface));
 }
@@ -697,7 +715,7 @@ fn teleport_makes_the_ally_enter_the_site() {
     let mut state = realm("Teleport");
     state.sites[8] = Some(Site::played(card_by_name("Dark Alley").unwrap(), 0, 8));
     let ally = summon_token_at(&mut state, "Foot Soldier", 0, 1, Region::Surface).unwrap();
-    cast(&mut state, Some(8), Some(ally));
+    teleport(&mut state, ally, 8, Some(8));
     let unit = &state.units[state.unit_index(ally).unwrap()];
     assert_eq!((unit.sq, unit.stealth), (8, true));
 
@@ -708,7 +726,7 @@ fn teleport_makes_the_ally_enter_the_site() {
         .find(|action| matches!(action, Action::CastArtifact { hand_idx: 0, .. })).unwrap();
     apply(&mut state, 0, cage).unwrap();
     assert!(state.units[state.unit_index(prisoner).unwrap()].is_disabled());
-    cast(&mut state, Some(8), Some(prisoner));
+    teleport(&mut state, prisoner, 8, Some(8));
     let unit = &state.units[state.unit_index(prisoner).unwrap()];
     assert_eq!((unit.sq, unit.is_disabled()), (8, false));
 }
@@ -721,7 +739,7 @@ fn teleport_puts_an_oversized_ally_where_it_fits() {
         let mut state = realm("Teleport");
         let ally = summon_token_at(&mut state, name, 0, at, Region::Surface).unwrap();
         let target = if name == "Jormungand" { 7 } else { 19 };
-        cast(&mut state, Some(target), Some(ally));
+        teleport(&mut state, ally, target, (lands != at).then_some(lands));
         assert_eq!(state.units[state.unit_index(ally).unwrap()].sq, lands);
     }
 }
@@ -888,7 +906,7 @@ fn teleport_cannot_put_a_strong_ally_on_gnome_hollows() {
         let mut state = realm("Teleport");
         state.sites[8] = Some(Site::played(card_by_name("Gnome Hollows").unwrap(), 0, 8));
         let ally = summon_token_at(&mut state, name, 0, 1, Region::Surface).unwrap();
-        cast(&mut state, Some(8), Some(ally));
+        teleport(&mut state, ally, 8, (lands == 8).then_some(8));
         assert_eq!(state.units[state.unit_index(ally).unwrap()].sq, lands, "{name}");
     }
 }

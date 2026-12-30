@@ -84,7 +84,7 @@ pub(crate) fn aura_summon_sites(state: &GameState, player: PlayerId, card: CardI
     let is_evil = state.evil_in_hand(player, card);
     let mut extra = 0u32;
     for aura in &state.auras {
-        if forms::aura_is_silenced(state, aura) || forms::aura_controller(state, aura) != player {
+        if forms::aura_abilities_suppressed(state, aura) || forms::aura_controller(state, aura) != player {
             continue;
         }
         if aura.card.aura_summon_rule().is_some_and(|rule| rule.accepts(elements, || is_evil)) {
@@ -103,7 +103,7 @@ pub(crate) fn aura_power_bonus(state: &GameState, unit: &Unit) -> i16 {
     let mut bonus = 0i16;
     for aura in &state.auras {
         let Some(rule) = aura.card.aura_field_rule() else { continue };
-        if forms::aura_is_silenced(state, aura) {
+        if forms::aura_abilities_suppressed(state, aura) {
             continue;
         }
         match rule {
@@ -139,7 +139,7 @@ pub(crate) fn aura_disables_unit(state: &GameState, unit: &Unit) -> bool {
         return false;
     }
     state.auras.iter().any(|aura| {
-        if forms::aura_is_silenced(state, aura) {
+        if forms::aura_abilities_suppressed(state, aura) {
             return false;
         }
         if aura.card.site_aura_static_rule() == Some(SiteAuraStaticRule::DisableSurfacePermanents) {
@@ -158,7 +158,7 @@ fn active_aura_rule_at(state: &GameState, sq: u8, pred: impl Fn(SiteAuraStaticRu
     let square = bit(sq);
     state.auras.iter().any(|aura| {
         aura.sq_mask & square != 0
-            && !forms::aura_is_silenced(state, aura)
+            && !forms::aura_abilities_suppressed(state, aura)
             && aura.card.site_aura_static_rule().is_some_and(&pred)
     })
 }
@@ -184,7 +184,7 @@ pub(crate) fn sphere_of_animosity_mask(state: &GameState, unit: &Unit) -> Option
     let mut allowed: Option<u32> = None;
     for aura in &state.auras {
         if aura.card.site_aura_static_rule() == Some(SiteAuraStaticRule::RestrictAvatars)
-            && !forms::aura_is_silenced(state, aura)
+            && !forms::aura_abilities_suppressed(state, aura)
             && aura.sq_mask & sq_bit != 0
         {
             allowed = Some(match allowed {
@@ -216,7 +216,7 @@ pub(crate) fn midsummer_sba(state: &mut GameState) {
     for aura in &state.auras {
         if aura.card.aura_field_rule()
             != Some(AuraFieldRule::MidsummerFaerieMortal)
-            || forms::aura_is_silenced(state, aura)
+            || forms::aura_abilities_suppressed(state, aura)
         {
             continue;
         }
@@ -248,7 +248,7 @@ pub(crate) fn resolve_ablaze_or_drowning<const TRACE: bool, R: ScriptRegistry>(
     let Some(aura) = state.auras.iter().copied().find(|aura| aura.id == aura_id) else {
         return;
     };
-    if forms::aura_is_silenced(state, &aura) {
+    if forms::aura_abilities_suppressed(state, &aura) {
         return;
     }
     let Some(kind) = aura.card.start_destroy_aura() else {
@@ -325,7 +325,7 @@ pub(crate) fn cursed_iron_end_hits(state: &GameState) -> Vec<(Aura, u16)> {
         else {
             continue;
         };
-        if forms::aura_is_silenced(state, &aura) {
+        if forms::aura_abilities_suppressed(state, &aura) {
             continue;
         }
         for artifact in &state.artifacts {
@@ -427,7 +427,9 @@ fn empyrean_active(state: &GameState, site: &Site) -> bool {
     let near = nearby_mask(site.sq, state.edges_connected());
     let has_angel_or_warded_unit = state.units.iter().any(|unit| {
         unit.controller == site.controller
-            && (unit.ward || state.belongs_to(unit, ANGEL_MINION_TYPE))
+            // The effective type lookup checks artifact protection. That needs
+            // this site's terrain, so use the Angel grant from the type layer.
+            && (unit.ward || (!unit.is_avatar && (unit.minion_types() & ANGEL_MINION_TYPE != 0 || unit.granted_angel)))
             // `geometry::locations` needs the terrain, and the terrain can need this site's affinity.
             && if unit.footprint.is_none() {
                 unit.region != Region::Void && near & bit(unit.sq) != 0

@@ -6,7 +6,11 @@ use sorcery_engine::engine::{Action, DeckSpec, create_game_with_first};
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{GameState, Phase, Site, Unit};
 
+mod activated;
+mod depth;
 mod setup;
+mod sites;
+mod steps;
 mod story;
 mod summoning;
 mod terrain;

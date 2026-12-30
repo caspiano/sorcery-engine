@@ -851,11 +851,14 @@ fn borrowed_search_retains_its_definition_when_the_host_loses_the_mask() {
     assert!(unit(&state, host).tapped);
     assert_eq!(unit(&state, host).card, card("Foot Soldier"));
     remove_mask(&mut state, host);
-    assert!(!actions(&state, 0).contains(&found(SearchPick::Hand(1))));
-    act(&mut state, 0, found(SearchPick::Hand(0)));
+    // Codex, Abilities that Reference the Card's Own Name. The plan
+    // remains active and uses the receiver's name at activation.
+    assert!(!actions(&state, 0).contains(&found(SearchPick::Hand(0))));
+    act(&mut state, 0, found(SearchPick::Hand(1)));
     act(&mut state, 0, Action::ChooseDestination { dest: Loc { sq: 7, region: Region::Surface } });
-    assert_eq!(on_board(&state, "Adept Illusionist").len(), 1);
-    assert_eq!(state.players[0].hand, [card("Foot Soldier")]);
+    assert_eq!(on_board(&state, "Foot Soldier").len(), 2);
+    assert!(on_board(&state, "Adept Illusionist").is_empty());
+    assert_eq!(state.players[0].hand, [definition]);
     assert!(!state.has_pending_response());
 }
 

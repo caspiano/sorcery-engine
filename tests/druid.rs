@@ -37,7 +37,7 @@ fn both_players_summon_tawny_when_they_play_a_site_on_their_first_turn() {
             let turn = if player == first { 1 } else { 2 };
             let mut state = game(first, player, turn);
             let sq = state.avatar_of(player).unwrap().sq;
-            let hand_idx = state.players[player as usize].hand.iter().position(|c| c.def().name == "Valley").unwrap() as u8;
+            let hand_idx = state.players[player as usize].hand.iter().position(|c| c.def().name == "Valley").unwrap();
             act(&mut state, player, Action::AvatarPlaySite { hand_idx, sq });
             let owls = tawny(&state, player);
             assert_eq!(owls.len(), 1, "first player {first}, acting player {player}");
@@ -120,7 +120,7 @@ fn site_genesis_resolves_before_tawny_enters_at_the_druids_location() {
     let mut state = game(0, 0, 1);
     let origin = state.avatar_of(0).unwrap().sq;
     state.sites[origin as usize] = Some(Site::played(card_by_name("Valley").unwrap(), 0, origin));
-    let hand_idx = state.players[0].hand.iter().position(|c| c.def().name == "Valley").unwrap() as u8;
+    let hand_idx = state.players[0].hand.iter().position(|c| c.def().name == "Valley").unwrap();
     let destination = origin + 1;
     let mut trace = Vec::new();
     apply_action_with::<true, _>(&mut state, 0, Action::AvatarPlaySite { hand_idx, sq: destination }, &EntryProbe, &mut trace).unwrap();
@@ -139,7 +139,7 @@ fn tawny_waits_until_the_played_sites_genesis_choices_finish() {
     for player in 0..2 {
         state.players[player].cemetery.push(card_by_name("Field Laborers").unwrap());
     }
-    let hand_idx = (state.players[0].hand.len() - 1) as u8;
+    let hand_idx = state.players[0].hand.len() - 1;
     act(&mut state, 0, Action::AvatarPlaySite { hand_idx, sq: origin + 1 });
     assert!(tawny(&state, 0).is_empty());
     for player in [1, 0] {

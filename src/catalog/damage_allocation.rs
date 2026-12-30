@@ -74,6 +74,10 @@ enum Step {
     UndeadDestination { owner: PlayerId, index: u16 },
     /// Recall: choose the next allied minion, or stop.
     RecallAlly,
+    /// Which physical portion of an oversized ally lands on the caster.
+    RecallPosition { unit: u16 },
+    /// Spin Attack affects enemies at just one of the ally's locations.
+    SpinLocation { unit: u16 },
     /// Star-seeds of Uhr: choose up to thirteen voids.
     Voids,
     /// Slide: choose the cardinal direction.
@@ -168,6 +172,20 @@ impl AccessPayload for Prompt {
                     }
                 }
                 offer(Action::ChooseTarget { target_id: None });
+            }
+            Step::RecallPosition { unit } => {
+                if let Some(ally) = state.live_unit(unit) {
+                    for position in recall_positions(state, ctx, &ally) {
+                        offer(recall_action(position, ctx, unit));
+                    }
+                }
+            }
+            Step::SpinLocation { unit } => {
+                if let Some(ally) = state.live_unit(unit) {
+                    for at in geometry::locations(state, &ally) {
+                        offer(Action::ChooseEntityAt { entity_id: unit, at });
+                    }
+                }
             }
             Step::Voids => {
                 let chosen = state.damage_allocation.picks.iter().fold(0, |mask, &(sq, _)| mask | bit(sq as u8));
@@ -373,7 +391,7 @@ fn finish<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     if let Some((card, owner)) = state.damage_allocation.physical.take() {
-        state.put_resolved_spell(owner, card);
+        state.put_resolved_card(owner, card);
     }
     state.damage_allocation.picks.clear();
     if state.phase != Phase::Over {
@@ -384,7 +402,7 @@ fn finish<const TRACE: bool, R: ScriptRegistry>(
 pub(crate) fn cancel(state: &mut GameState) {
     state.damage_allocation.prompt = None;
     if let Some((card, owner)) = state.damage_allocation.physical.take() {
-        state.put_resolved_spell(owner, card);
+        state.put_resolved_card(owner, card);
     }
     state.damage_allocation.picks.clear();
 }
@@ -447,8 +465,24 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 .resume::<TRACE, R>(state, registry, trace);
             None
         }
+        (Step::SpinLocation { unit }, Action::ChooseEntityAt { at, .. }) => {
+            spin_at::<TRACE, R>(state, ctx, unit, at, registry, trace);
+            return Ok(());
+        }
         (Step::RecallAlly, Action::ChooseTarget { target_id: Some(id) }) => {
-            state.damage_allocation.picks.push((id, 0));
+            let ally = state.live_unit(id).expect("offered ally");
+            if ally.footprint.is_some() && recall_positions(state, ctx, &ally).len() > 1 {
+                Some(Step::RecallPosition { unit: id })
+            } else {
+                state.damage_allocation.picks.push((id, 0));
+                Some(Step::RecallAlly)
+            }
+        }
+        (Step::RecallPosition { unit }, placement) => {
+            let ally = state.live_unit(unit).expect("offered ally");
+            let index = recall_positions(state, ctx, &ally).iter()
+                .position(|p| recall_action(*p, ctx, unit) == placement).expect("offered placement");
+            state.damage_allocation.picks.push((unit, index as i16));
             Some(Step::RecallAlly)
         }
         (Step::RecallAlly, Action::ChooseTarget { target_id: None }) => {
@@ -539,7 +573,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
 /// Carrionette's entry owns settlement; the spell card is already resolved.
 fn hold_physical_for_entry(state: &mut GameState) {
     if let Some((card, owner)) = state.damage_allocation.physical.take() {
-        state.put_resolved_spell(owner, card);
+        state.put_resolved_card(owner, card);
     }
 }
 
@@ -758,18 +792,17 @@ fn apply_grid(state: &mut GameState, ctx: EffectCtx, centre: u8, direction: Card
         let target = Loc { sq: centre, region: ctx.region };
         for index in 0..state.units.len() {
             let unit = state.units[index];
-            if !unit.is_avatar && geometry::occupies(state, &unit, target) {
+            if !unit.is_avatar && geometry::occupies(state, &unit, target) && !state.unit_protected_from_non_unit(&unit) {
                 state.grant_ward_at(index);
             }
         }
     }
     if banish_evil {
         let squares = cells.iter().fold(0u32, |mask, &(sq, _)| mask | bit(sq));
-        let evil: Vec<_> = state.units.iter().filter(|unit| {
-            !unit.is_avatar && state.treats_as_evil(unit, ctx.controller)
+        super::magic::banish_minions_where(state, |state, unit| {
+            state.treats_as_evil(unit, ctx.controller)
                 && geometry::occupied_squares(unit) & squares != 0
-        }).map(|unit| unit.id).collect();
-        for id in evil { crate::effects::banish_minion(state, id, false); }
+        });
     }
     grid_hits(state, EffectCtx { sq: centre, ..ctx }, &cells, reach, |unit| !minions_only || !unit.is_avatar)
 }
@@ -823,13 +856,59 @@ fn undead_destinations(state: &GameState, ctx: EffectCtx, owner: PlayerId, index
         .collect()
 }
 
+/// The ally is already fixed at declaration. An oversized ally chooses
+/// which of its locations the strikes are made at while the spell resolves.
+pub(crate) fn spin<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, ctx: EffectCtx, owner: PlayerId, copied: bool,
+    registry: &R, trace: &mut Vec<TraceHit>,
+) -> bool {
+    begin::<TRACE>(state, ctx, owner, copied, trace);
+    let Some(ally) = ctx.target_unit.and_then(|id| state.live_unit(id)) else {
+        return settle::<TRACE, R>(state, ctx, None, registry, trace);
+    };
+    if geometry::locations(state, &ally).nth(1).is_some() {
+        return settle::<TRACE, R>(state, ctx, Some(Step::SpinLocation { unit: ally.id }), registry, trace);
+    }
+    let at = Loc { sq: ally.sq, region: ally.region };
+    spin_at::<TRACE, R>(state, ctx, ally.id, at, registry, trace);
+    true
+}
+
+fn spin_at<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, ctx: EffectCtx, id: u16, at: Loc, registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    let enemy = 1 - state.live_unit(id).expect("active striker").controller;
+    let targets: Vec<_> = state.units.iter()
+        .filter(|u| u.controller == enemy && geometry::occupies(state, u, at))
+        .map(|u| u.id).collect();
+    let strikes = crate::engine::strike_units_together(state, id, &targets);
+    let paid = state.damage_allocation.physical.take();
+    let spell = crate::unit_magic::FinalZone::resolved(
+        ctx.source_card, paid.map_or(ctx.controller, |(_, owner)| owner), paid.is_none(),
+    );
+    crate::damage::scripted::start_group::<TRACE, R>(state, strikes, Some(spell), registry, trace);
+}
+
+fn recall_action(position: geometry::TeleportPosition, ctx: EffectCtx, unit_id: u16) -> Action {
+    match position.rotation {
+        None => Action::ChooseEntityAt { entity_id: unit_id, at: position.from },
+        Some(rotation) => Action::TeleportFootprint {
+            unit_id, from: position.from, dest: Loc { sq: ctx.sq, region: ctx.region }, rotation,
+        },
+    }
+}
+
+fn recall_positions(state: &GameState, ctx: EffectCtx, unit: &Unit) -> Vec<geometry::TeleportPosition> {
+    geometry::teleport_positions(state, unit, Loc { sq: ctx.sq, region: ctx.region })
+}
+
 fn recall_candidate(state: &GameState, ctx: EffectCtx, unit: &Unit) -> bool {
     let dest = Loc { sq: ctx.sq, region: ctx.region };
     unit.controller == ctx.controller
         && (!unit.is_avatar || matches!(plan(ctx), Plan::TeleportAllies { include_avatar: true }))
         && unit.carried_by.is_none()
         && !geometry::occupies(state, unit, dest)
-        && geometry::legal_placement(state, unit, dest, state.terrain_masks())
+        && !recall_positions(state, ctx, unit).is_empty()
 }
 
 /// Teleport the chosen allies to the caster's location together, then run their arrivals.
@@ -841,14 +920,22 @@ fn recall_allies<const TRACE: bool, R: ScriptRegistry>(
 ) {
     let chosen = std::mem::take(&mut state.damage_allocation.picks);
     let zone = state.damage_allocation.physical.take().map(|(card, owner)| crate::unit_magic::FinalZone::spell(card, owner));
-    let dest = Loc { sq: ctx.sq, region: ctx.region };
+    // Resolve every selection against the same board before moving any
+    // of the allies. No state changes occur during the picking sequence.
+    let placements: Vec<_> = chosen.into_iter().filter_map(|(id, choice)| {
+        let index = state.unit_index(id)?;
+        let position = recall_positions(state, ctx, &state.units[index]).get(choice as usize).copied()?;
+        Some((index, position))
+    }).collect();
     let mut moves = crate::movement::ForcedMoves::new();
-    for (id, _) in chosen {
-        if let Some(index) = state.unit_index(id)
-            && recall_candidate(state, ctx, &state.units[index])
-        {
-            moves.extend_from_slice(&crate::catalog::cage::teleport_unit_with_moves(state, index, dest));
-        }
+    for (index, position) in placements {
+        let moved = if let Some(turn) = position.rotation {
+            crate::ecs::relocate::teleport_rotated_unit(state, index, position.anchor, turn)
+                .unwrap_or_default()
+        } else {
+            crate::catalog::cage::teleport_unit_with_moves(state, index, position.anchor)
+        };
+        moves.extend_from_slice(&moved);
     }
     let arrivals = crate::catalog::cage::Arrivals::new(moves);
     match zone {

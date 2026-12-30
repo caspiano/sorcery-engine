@@ -135,7 +135,7 @@ fn unit_choice(id: Option<u16>) -> Action {
     Action::ChooseEntity { entity_id: id }
 }
 
-fn choices(state: &GameState, ctx: &EffectCtx, step: Step) -> SmallVec<[Action; 4]> {
+pub(crate) fn choices(state: &GameState, ctx: &EffectCtx, step: Step) -> SmallVec<[Action; 4]> {
     let mut out = SmallVec::new();
     let targetable = |unit: &Unit, nearby| {
         source_unit(state, ctx).is_some_and(|source|
@@ -293,16 +293,26 @@ fn step_genesis<const TRACE: bool, R: ScriptRegistry>(
     true
 }
 
-pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState, ctx: &EffectCtx, registry: &R, trace: &mut Vec<TraceHit>,
-) -> bool {
+pub(crate) fn targeted_genesis(card: CardId) -> Option<Step> {
     use MinionEntryRule::*;
-    let Some(rule) = ctx.source_card.minion_entry_rule() else { return false };
-    let step = match rule {
+    Some(match card.minion_entry_rule()? {
         GenesisTapAdjacentEnemyStepAway => Step::TapAndPush,
         GenesisSilenceAdjacentSite => Step::SilenceSite,
         GenesisBounceAdjacentEvilMinion => Step::ReturnEvilMinion,
         GenesisTapNearbyEnemyDropAll => Step::TapAndDrop,
+        _ => return None,
+    })
+}
+
+pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, ctx: &EffectCtx, registry: &R, trace: &mut Vec<TraceHit>,
+) -> bool {
+    use MinionEntryRule::*;
+    if let Some(step) = targeted_genesis(ctx.source_card) {
+        return step_genesis::<TRACE, R>(state, ctx, registry, trace, step);
+    }
+    let Some(rule) = ctx.source_card.minion_entry_rule() else { return false };
+    let step = match rule {
         GenesisSacrificeMinionOrDamage { damage } => Step::SacrificeOrDamage { damage },
         GenesisDiscardSpellDrawSpell => Step::DiscardThenDraw,
         GenesisSummonProtected { minion, count } => {
@@ -369,7 +379,7 @@ fn chosen_unit(action: Option<Action>) -> Option<u16> {
     }
 }
 
-fn resolve<const TRACE: bool, R: ScriptRegistry>(
+pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
     step: Step,
@@ -539,7 +549,8 @@ pub(crate) fn resolve_end_of_turn<const TRACE: bool, R: ScriptRegistry>(
 
 // --- Continuous effects ---
 
-pub(crate) fn silenced_site_mask(state: &GameState) -> u32 {
+/// Sinterfee both silences the chosen site and suppresses its threshold.
+pub(crate) fn sinterfee_mask(state: &GameState) -> u32 {
     let mut mask = 0;
     for binding in &state.minion_entry.sinterfee {
         if state.unit_index(binding.source).is_some_and(|index| {
@@ -549,10 +560,6 @@ pub(crate) fn silenced_site_mask(state: &GameState) -> u32 {
         }
     }
     mask
-}
-
-pub(crate) fn site_provides_no_threshold(state: &GameState, sq: u8) -> bool {
-    !state.minion_entry.sinterfee.is_empty() && silenced_site_mask(state) & bit(sq) != 0
 }
 
 /// Young Master Damion's Ghouls can't die while nearby him.

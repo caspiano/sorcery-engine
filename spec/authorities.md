@@ -24,7 +24,7 @@ primary source, pinpoint, review date and regression scenario in the
 
 **RB26.10** denotes Erik’s Curiosa, [October 2026 standard rulebook](https://drive.google.com/file/d/1sgQo0xf0N2teIR0zlyl91g9j6LVncZnr/view),
 linked in the [12 October release notice](https://sorcerytcg.com/news/sorcery-contested-realm-october-2026-rules-update).
-Checked 19 December 2026. Printed pages match PDF pages in this edition.
+Rechecked 30 December 2026. Printed pages match PDF pages in this edition.
 SHA-256 of the reviewed PDF is `eb5e1eb2eafa81a5f61754d6cb0739d9b18906481caf9c2c1ea097944352f316`.
 
 The identifiers below are local cross-references. Each pinpoint supports only
@@ -55,6 +55,34 @@ An uncited card interaction remains an interpretation pending review.
 | <a id="queue"></a>QUEUE | [RB26.10, p. 31](https://drive.google.com/file/d/1sgQo0xf0N2teIR0zlyl91g9j6LVncZnr/view#page=31), The Storyline, Triggered Abilities, paragraph beginning “If multiple events” | At a shared point the non-active seat places events first, then the active seat. Each orders its own events. |
 | <a id="death"></a>DEATH | [RB26.10, p. 33](https://drive.google.com/file/d/1sgQo0xf0N2teIR0zlyl91g9j6LVncZnr/view#page=33), Deathrite and Dies, Destroyed, & Killed | Distinguish the death event from resolution of its triggered effects. |
 | <a id="form"></a>FORM | [RB26.10, p. 36](https://drive.google.com/file/d/1sgQo0xf0N2teIR0zlyl91g9j6LVncZnr/view#page=36), Transform | The transformed minion retains its controller. |
+
+## Differences between publisher sources
+
+The Codex snapshot records two places where the engine follows another
+publisher ruling. The [review](codex-review.tsv) identifies each affected
+block and links the decision to a passing example in [the register](rulings.json).
+
+- **Simultaneous triggers.** The publisher last updated the
+  [Storyline entry](https://sorcerytcg.com/codex/081fc13c-49fb-4893-90c1-1ba5324e6241?sub=b05a5698a7f3)
+  on 26 May 2026. It gives the active player first declaration. The later
+  [October rulebook, p. 31](https://drive.google.com/file/d/1sgQo0xf0N2teIR0zlyl91g9j6LVncZnr/view#page=31)
+  and its [summary on p. 37](https://drive.google.com/file/d/1sgQo0xf0N2teIR0zlyl91g9j6LVncZnr/view#page=37)
+  give the non-active player first declaration and first resolution.
+  Each player sets the order of their own triggers. The engine follows
+  the October rule. The draw test swaps the active seat and artifact
+  storage order, then checks both decisions and the complete effect trace.
+- **King Arthur.** The general [ownership entry](https://sorcerytcg.com/codex/40fc4dfb-0290-4f9e-9f98-4ad5b28ccc8f)
+  excludes carriable artifacts from Arthur's rule. The [card FAQ](https://sorcerytcg.com/cards/king_arthur)
+  addresses a stolen Ring of Morrigan directly. The owner controls the
+  carried Ring while the bearer still gets its ability. The engine follows
+  this more specific ruling. Both entries were updated on 19 May 2026.
+
+**Tokens.** [Banished](https://sorcerytcg.com/codex/703eaeda-d0ac-46ca-9103-a2f9fadf327a)
+and [RB26.10 p. 12](https://drive.google.com/file/d/1sgQo0xf0N2teIR0zlyl91g9j6LVncZnr/view#page=12)
+use banishment for removal from the game. Under [TOKEN](#token), printed
+tokens and summoned copies disappear on exit. They create no additional
+physical card to review. A physical card that changes form retains its
+identity for the relevant destination.
 
 ## Opening decisions
 

@@ -63,10 +63,30 @@ fn a_wounded_troll_enters_the_witch_and_bannerman_areas_at_once() {
 
 #[test]
 fn gabriels_recipient_alone_can_cast_its_private_card() {
+    let (mut state, chosen, other) = gabriel_draw("Toolbox");
+    let private = |caster_id| Action::CastSpell {
+        source: CastSource::Private(0),
+        caster_id,
+        target: CastTarget::Artifact(surface(7)),
+    };
+    assert!(state.players[0].hand.is_empty());
+    assert_eq!(state.private_spell_at(chosen, 0, 0), Some(card("Toolbox")));
+    assert_eq!(state.private_spell_at(chosen, 0, 1), None);
+    for caster in [state.players[0].avatar_unit_id, other] {
+        assert!(!state.actions(0).contains(&private(caster)));
+        assert!(state.clone().apply(0, private(caster)).is_err());
+    }
+    act(&mut state, 0, private(chosen));
+    assert_eq!(state.private_spell_at(chosen, 0, 0), None);
+    assert!(state.artifacts.iter().any(|item| item.card == card("Toolbox") && item.sq == 7));
+    assert!(!state.unit_keywords(unit(&state, chosen)).has(Keywords::SPELLCASTER));
+}
+
+fn gabriel_draw(name: &str) -> (GameState, u16, u16) {
     let mut state = realm();
     let chosen = put(&mut state, "Foot Soldier", 0, surface(7));
     let other = put(&mut state, "Foot Soldier", 0, surface(8));
-    state.players[0].spellbook.push(card("Toolbox"));
+    state.players[0].spellbook.push(card(name));
     state.players[0].hand.push(card("Archangel Gabriel"));
     act(
         &mut state,
@@ -84,35 +104,42 @@ fn gabriels_recipient_alone_can_cast_its_private_card() {
             entity_id: Some(chosen),
         },
     );
-    let private = |caster_id| Action::CastSpell {
-        source: CastSource::Private(0),
-        caster_id,
-        target: CastTarget::Artifact(surface(7)),
-    };
-    let actions = state.actions(0);
-    assert!(state.players[0].hand.is_empty());
-    assert!(!actions.contains(&private(state.players[0].avatar_unit_id)));
-    assert!(!actions.contains(&private(other)));
-    assert_eq!(state.private_spell_at(chosen, 0, 0), Some(card("Toolbox")));
-    assert_eq!(state.private_spell_at(chosen, 0, 1), None);
-    // Same declaration succeeds when the recipient has an independent
-    // Spellcaster grant. Gabriel should supply that permission for this cast.
-    let mut control = state.clone();
-    unit_mut(&mut control, chosen).extra_keywords.0 |= Keywords::SPELLCASTER;
-    act(&mut control, 0, private(chosen));
-    act(&mut state, 0, private(chosen));
-    assert_eq!(state.private_spell_at(chosen, 0, 0), None);
-    assert!(
-        state
-            .artifacts
-            .iter()
-            .any(|item| item.card == card("Toolbox") && item.sq == 7)
-    );
-    assert!(
-        !state
-            .unit_keywords(unit(&state, chosen))
-            .has(Keywords::SPELLCASTER)
-    );
+    (state, chosen, other)
+}
+
+// Codex, Only It Can Cast. The permission belongs to a particular card,
+// including when its caster holds an identical spell in an ordinary hand.
+#[test]
+fn private_casts_preserve_the_same_named_hand_card_and_normal_restrictions() {
+    for name in ["Bosk Troll", "Zap!"] {
+        let (mut state, caster_id, other) = gabriel_draw(name);
+        state.players[0].hand.push(card(name));
+        let target = if name == "Zap!" {
+            CastTarget::Magic { target_sq: Some(unit(&state, other).sq), target_unit: Some(other) }
+        } else {
+            CastTarget::minion(surface(7))
+        };
+        let private = Action::CastSpell { source: CastSource::Private(0), caster_id, target };
+        let hand = if name == "Zap!" {
+            Action::CastMagic { hand_idx: 0, caster_id, target_sq: Some(unit(&state, other).sq), target_unit: Some(other) }
+        } else {
+            Action::CastMinionWithCaster { hand_idx: 0, caster_id, sq: 7, region: Surface }
+        };
+        for disabled in [false, true] {
+            let mut sample = state.clone();
+            unit_mut(&mut sample, caster_id).disabled = disabled;
+            let offers = sample.actions(0);
+            assert_eq!(offers.contains(&private), !disabled, "{name}");
+            assert!(!offers.contains(&hand));
+            assert!(sample.clone().apply(0, hand).is_err());
+            assert_eq!(sample.apply(0, private).is_ok(), !disabled);
+            assert_eq!(sample.private_spell_at(caster_id, 0, 0), disabled.then(|| card(name)));
+            assert_eq!(sample.players[0].hand, [card(name)]);
+            assert!(!sample.unit_keywords(unit(&sample, caster_id)).has(Keywords::SPELLCASTER));
+            assert!(!sample.actions(0).contains(&hand));
+            assert!(sample.apply(0, hand).is_err());
+        }
+    }
 }
 
 // Codex, Ordering Ongoing Effects. Power setting, additions and multiplication
@@ -466,4 +493,57 @@ fn a_bust_grant_applies_the_same_passive_effect_as_the_printed_source() {
         mismatches.is_empty(),
         "missing borrowed effects: {mismatches:?}"
     );
+}
+
+// Tide Naiads can't cross underground without Burrowing. Having arrived,
+// they flood the site even after they descend from its surface.
+#[test]
+fn a_source_at_depth_keeps_its_site_flooded() {
+    use sorcery_engine::grid::Region;
+    let mut state = realm();
+    let id = put(&mut state, "Tide Naiads", 0, surface(6));
+    let at = Loc {
+        sq: 6,
+        region: Region::Underwater,
+    };
+    act(
+        &mut state,
+        0,
+        Action::MoveUnit {
+            unit_id: id,
+            dest: at,
+        },
+    );
+    assert_ne!(state.terrain_masks().water & (1 << 6), 0);
+    assert_eq!(unit(&state, id).region, at.region);
+    assert!(state.units.iter().any(|u| u.id == id && u.is_alive()));
+}
+
+// King Arthur's FAQ distinguishes control of the item from access to
+// bearer abilities. The artifact continues to track the same bearer.
+#[test]
+fn owner_control_ends_with_the_printed_or_granted_ability() {
+    use sorcery_engine::abilities_layer::{GrantDuration, grant_abilities};
+    for borrowed in [false, true] {
+        let mut state = realm();
+        let bearer = state.players[0].avatar_unit_id;
+        let ring = artifact(&mut state, "Ring of Morrigan", 1, surface(2), Some(bearer));
+        let item = ring.try_into().unwrap();
+        assert_eq!(state.realm.controller(item), Some(0));
+        let source = if borrowed {
+            "Bosk Troll"
+        } else {
+            "King Arthur"
+        };
+        let id = put(&mut state, source, 1, surface(12));
+        if borrowed {
+            grant_abilities(&mut state, id, card("King Arthur"), GrantDuration::ThisTurn);
+        }
+        for disabled in [false, true, false] {
+            unit_mut(&mut state, id).disabled = disabled;
+            settle(&mut state);
+            assert_eq!(state.realm.controller(item), Some(u8::from(!disabled)));
+            assert_eq!(state.realm.entity(item).unwrap().carrier(), Some(bearer));
+        }
+    }
 }

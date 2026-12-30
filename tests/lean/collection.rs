@@ -119,7 +119,7 @@ fn trace(draws: &str, played: &str) -> String {
             &mut state,
             0,
             Action::AvatarPlaySite {
-                hand_idx: hand_idx.try_into().unwrap(),
+                hand_idx,
                 sq: target,
             },
         )

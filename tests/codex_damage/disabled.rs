@@ -138,11 +138,90 @@ fn raze_cannot_make_a_disabled_ally_destroy_its_site() {
         }
         let ally = minion(&mut s, "Bosk Troll", 0, 7);
         disable_from_below(&mut s, ally, disabled);
-        cast_by_ally(&mut s, "Raze", ally, !disabled);
+        cast_by_ally(&mut s, "Raze", ally, true);
         assert_eq!(
             s.sites[7].unwrap().is_rubble,
             !disabled,
             "Raze with disabled={disabled}"
+        );
+    }
+}
+
+#[test]
+fn only_an_enabled_ally_can_ward_or_strike_its_site() {
+    for disabled in [false, true] {
+        for name in ["Consecrate", "Desecrate", "Ground Slam", "Spin Attack"] {
+            let mut s = realm(0);
+            for sq in 1..=2 {
+                s.sites[sq as usize] = Some(Site::played(card("Spire"), 0, sq));
+            }
+            s.sites[3] = Some(Site::played(card("Wasteland"), 0, 3));
+            s.sites[7] = Some(Site::played(card("Valley"), 1, 7));
+            let ally = minion(&mut s, "Skeleton", 0, 7);
+            let victim = minion(&mut s, "Amazon Warriors", 1, 7);
+            get_mut(&mut s, ally).tapped = true;
+            get_mut(&mut s, ally).stealth = true;
+            disable_from_below(&mut s, ally, disabled);
+            cast_by_ally(&mut s, name, ally, true);
+            assert_eq!(
+                s.sites[7].unwrap().ward,
+                !disabled && name == "Consecrate",
+                "{name}"
+            );
+            let strike = !disabled && matches!(name, "Desecrate" | "Ground Slam");
+            assert_eq!(
+                s.avatar_of(1).unwrap().life,
+                20 - i16::from(strike),
+                "{name}"
+            );
+            assert_eq!(
+                get(&s, ally).stealth,
+                !disabled && name == "Consecrate",
+                "{name}"
+            );
+            let hits = match name {
+                "Spin Attack" => 1,
+                "Ground Slam" => 2,
+                _ => 0,
+            };
+            assert_eq!(
+                get(&s, victim).damage,
+                if disabled { 0 } else { hits },
+                "{name}"
+            );
+        }
+    }
+}
+
+#[test]
+fn allies_can_act_at_any_occupied_site_and_interact_even_if_a_strike_is_prevented() {
+    for name in ["Raze", "Consecrate", "Ground Slam"] {
+        let mut s = realm(0);
+        for sq in 1..=2 {
+            s.sites[sq as usize] = Some(Site::played(card("Wasteland"), 0, sq));
+        }
+        let giant = minion(&mut s, "Mountain Giant", 0, 6);
+        get_mut(&mut s, giant).stealth = true;
+        let at_edge = minion(&mut s, "Amazon Warriors", 1, 18);
+        s.sites[12].as_mut().unwrap().ward = name == "Ground Slam";
+        s.players[0].hand.push(card(name));
+        s.gain_mana(0, 10);
+        let cast = Action::CastMagic {
+            caster_id: s.players[0].avatar_unit_id,
+            hand_idx: 0,
+            target_sq: Some(12),
+            target_unit: Some(giant),
+        };
+        act(&mut s, 0, cast);
+        let anchor = s.sites[6].unwrap();
+        assert!(!anchor.is_rubble && !anchor.ward, "{name}");
+        assert_eq!(s.sites[12].unwrap().is_rubble, name == "Raze");
+        assert_eq!(s.sites[12].unwrap().ward, name == "Consecrate");
+        assert_eq!(get(&s, giant).stealth, name != "Ground Slam");
+        assert_eq!(s.avatar_of(1).unwrap().life, 20);
+        assert_eq!(
+            get(&s, at_edge).damage,
+            if name == "Ground Slam" { 2 } else { 0 }
         );
     }
 }

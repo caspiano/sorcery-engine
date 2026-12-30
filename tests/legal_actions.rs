@@ -123,6 +123,8 @@ fn realm() -> GameState {
     state.phase = Phase::Main;
     state.turn = 3;
     state.sites[2] = Some(Site::played(card("Valley"), 0, 2));
+    // Passes on later turns require both Avatars to have a site beneath them.
+    state.sites[17] = Some(Site::played(card("Valley"), 1, 17));
     state
 }
 
@@ -722,15 +724,18 @@ fn a_move_without_an_attack_offers_interception_and_returns_control_to_the_mover
     apply_action_without_hooks(&mut state, 0, Action::ChooseMoveAttack { attacker_id: mover, target: None }).unwrap();
     assert_eq!(state.action_player(), 1);
     for enemy in [first, second] {
-        let response = expand_actions_without_hooks(&state, 1)
-            .into_iter()
-            .find(|&action| {
-                let mut next = state.clone();
-                apply_action_without_hooks(&mut next, 1, action).is_ok() && location(&next, enemy).is_none()
-            })
-            .expect("a co-located enemy can choose to intercept");
+        let response = Action::Intercept { unit_id: Some(enemy) };
+        assert!(expand_actions_without_hooks(&state, 1).contains(&response));
         apply_action_without_hooks(&mut state, 1, response).unwrap();
+        assert!(state.units[state.unit_index(enemy).unwrap()].tapped);
+        assert!(apply_action_without_hooks(&mut state, 1, response).is_err());
     }
+    // All interceptors fight together. The mover divides one strike between them.
+    let assign = Action::AllocateDamage { target_id: first, amount: 2 };
+    assert!(expand_actions_without_hooks(&state, 0).contains(&assign));
+    apply_action_without_hooks(&mut state, 0, assign).unwrap();
+    assert!(location(&state, first).is_none() && location(&state, second).is_none());
+    assert_eq!(state.units[state.unit_index(mover).unwrap()].damage, 4);
     assert_eq!(location(&state, mover), Some(3));
     assert_eq!(state.active_player, 0);
     assert_eq!(state.action_player(), 0);

@@ -5,7 +5,7 @@ use sorcery_engine::StaticScriptRegistry;
 use sorcery_engine::ecs::observation::{Observation, observe};
 use sorcery_engine::session::{Placement, Zone};
 
-fn see(state: &GameState, seat: u8) -> Observation {
+pub(super) fn see(state: &GameState, seat: u8) -> Observation {
     observe(
         state,
         seat.try_into().unwrap(),
@@ -74,6 +74,8 @@ fn both_players_can_review_banished_cards_after_the_banishment_event() {
         let first = see(&state, seat);
         let second = see(&other, seat);
         assert_eq!(first.players[1].banished_count, 1);
+        assert_eq!(first.players[1].banished, [card("Bosk Troll")]);
+        assert_eq!(second.players[1].banished, [card("Brown Bears")]);
         assert!(
             first != second,
             "viewer {seat} sees only the banished count"

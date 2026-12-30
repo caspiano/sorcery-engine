@@ -200,6 +200,46 @@ fn land_water_and_void_partition_the_board_through_silence_and_flooding() {
     }
 }
 
+// Codex, Silenced. Floodplain applies an external flood. Silencing the
+// recipient suppresses its printed abilities while the grant lasts.
+#[test]
+fn a_silenced_recipient_keeps_floodplains_grant_until_end_of_turn() {
+    use sorcery_engine::engine::SiteTarget;
+    let mut state = realm();
+    site(&mut state, "Floodplain", 0, 6);
+    site(&mut state, "Valley", 1, 7);
+    play(
+        &mut state,
+        Action::ActivateSite {
+            sq: 6,
+            target: SiteTarget::Site(7),
+        },
+    );
+    state.sites[7].as_mut().unwrap().silenced = true;
+    assert_eq!(state.thresholds_of(1).water, 1);
+    assert_ne!(state.terrain_masks().water & (1 << 7), 0);
+    play(&mut state, Action::EndTurn);
+    assert_eq!(state.thresholds_of(1).water, 0);
+    assert_eq!(state.terrain_masks().water & (1 << 7), 0);
+}
+
+#[test]
+fn gaining_or_losing_water_affinity_from_a_minion_also_changes_terrain() {
+    for (name, base, active) in [
+        ("Tide Naiads", "Valley", true),
+        ("Granary Rats", "Stream", false),
+    ] {
+        let mut state = realm();
+        site(&mut state, base, 1, 7);
+        let id = veteran(&mut state, name, 0, 7);
+        for (sq, water) in [(7, active), (8, !active)] {
+            unit_mut(&mut state, id).sq = sq;
+            assert_eq!(state.thresholds_of(1).water, u8::from(water), "{name}");
+            assert_eq!(state.terrain_masks().water & (1 << 7) != 0, water, "{name}");
+        }
+    }
+}
+
 #[test]
 fn water_site_status_follows_conditional_affinity_when_conditions_change() {
     for (name, sq) in [

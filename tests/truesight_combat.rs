@@ -182,7 +182,9 @@ fn crossbow_bearer_alone_can_intercept_until_the_mover_strikes() {
     act(&mut original, 1, intercept(bearer));
     assert!(original.unit_index(bearer).is_none());
     assert!(!original.units[original.unit_index(mover).unwrap()].stealth);
-    act(&mut original, 1, intercept(other));
-    assert!(original.unit_index(other).is_none());
+    // All interceptors must join before the fight. Losing Stealth on a
+    // strike does not open another interception of the same move.
+    refuse(&mut original, 1, intercept(other));
+    assert!(!original.units[original.unit_index(other).unwrap()].tapped);
     assert!(!original.has_pending_response());
 }

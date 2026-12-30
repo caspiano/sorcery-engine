@@ -13,7 +13,7 @@ pub(crate) fn cast_sources(state: &GameState, player: PlayerId, sites: u32) -> S
         .filter(|aura| {
             matches!(aura.card.cast_response(),Some(CastResponse::BeastOrFaerieOnAffectedSite{..}))
                 && aura.sq_mask & sites != 0
-                && !crate::ecs::forms::aura_is_silenced(state, aura)
+                && !crate::ecs::forms::aura_abilities_suppressed(state, aura)
                 && crate::ecs::forms::aura_controller(state, aura) == player
         })
         .map(|aura| aura.id)
@@ -56,7 +56,7 @@ pub(crate) fn attacked_site_sources(
         .filter(|aura| {
             matches!(aura.card.cast_response(),Some(CastResponse::BeastOrFaerieOnAffectedSite{dispel_on_attack:true,..}))
                 && aura.sq_mask & bit(sq) != 0
-                && !crate::ecs::forms::aura_is_silenced(state, aura)
+                && !crate::ecs::forms::aura_abilities_suppressed(state, aura)
         })
         .map(|aura| (aura.id, crate::ecs::forms::aura_controller(state, aura)))
         .collect()

@@ -153,14 +153,14 @@ fn a_grappling_minion_is_active_until_its_optional_strike_finishes() {
     let mover = put(&mut state, "Bosk Troll", 0, 6);
     let watcher = put(&mut state, "Stone-gaze Gorgons", 1, 16);
     state.players[0].hand.push(card("Grapple Shot"));
-    let cast = offers(&state, 0).into_iter().find(|action| matches!(action,
-        Action::CastMagic { target_unit, .. } if target_unit.is_none() || *target_unit == Some(mover)
-    )).unwrap();
-    play(&mut state, cast);
-    let choose = Action::ChooseUnit { unit_id: mover };
-    if offers(&state, 0).contains(&choose) {
-        play(&mut state, choose);
-    }
+    let caster_id = state.players[0].avatar_unit_id;
+    play(&mut state, Action::CastMagic {
+        hand_idx: 0,
+        caster_id,
+        target_sq: None,
+        target_unit: None,
+    });
+    play(&mut state, Action::ChooseUnit { unit_id: mover });
     play(
         &mut state,
         Action::ChooseDirection {

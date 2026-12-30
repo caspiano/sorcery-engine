@@ -67,11 +67,17 @@ fn backstab_declares_both_targets_before_the_ring_can_kill_one() {
 // choice must be made while both horses are still present.
 #[test]
 fn simultaneous_targeted_triggers_bind_both_targets_before_either_resolves() {
+    for name in ["Vile Imp", "Lava Elemental"] {
+        bind_adjacent_damage_and_orchard(name);
+    }
+}
+
+fn bind_adjacent_damage_and_orchard(name: &str) {
     let mut state = realm();
     site(&mut state, "Shrike Orchard", 0, 7);
     let target = veteran(&mut state, "War Horse", 1, 6);
     let spare = veteran(&mut state, "War Horse", 1, 8);
-    state.players[0].hand.push(card("Vile Imp"));
+    state.players[0].hand.push(card(name));
     play(
         &mut state,
         Action::CastMinion {
@@ -83,7 +89,7 @@ fn simultaneous_targeted_triggers_bind_both_targets_before_either_resolves() {
     let unit_id = state
         .units
         .iter()
-        .find(|u| u.card == card("Vile Imp"))
+        .find(|u| u.card == card(name))
         .unwrap()
         .id;
     let same_horse = Action::ChooseEntity {
@@ -108,6 +114,205 @@ fn simultaneous_targeted_triggers_bind_both_targets_before_either_resolves() {
         assert!(branch.unit_index(target).is_none());
         assert_eq!(unit(&branch, spare).damage, 0);
         assert!(!branch.has_pending_response());
+    }
+}
+
+// Codex, Ward. The declaration itself cannot consume Ward. When the site
+// resolves, an enemy Ward stops its targeted kill.
+#[test]
+fn shrike_orchard_cannot_kill_a_warded_enemy_beast() {
+    let mut state = realm();
+    site(&mut state, "Shrike Orchard", 0, 7);
+    let beast = veteran(&mut state, "War Horse", 1, 6);
+    unit_mut(&mut state, beast).ward = true;
+    state.players[0].hand.push(card("Bosk Troll"));
+    play(
+        &mut state,
+        Action::CastMinion {
+            hand_idx: 0,
+            sq: 7,
+            region: Region::Surface,
+        },
+    );
+    assert!(unit(&state, beast).ward);
+    play(
+        &mut state,
+        Action::ChooseEntity {
+            entity_id: Some(beast),
+        },
+    );
+    assert!(!unit(&state, beast).ward);
+    assert!(!state.has_pending_response());
+}
+
+// Shrike Orchard FAQ. The surface and the site's own subsurface region
+// are in range. A nearby unit under the other kind of terrain is not.
+#[test]
+fn orchard_can_target_only_its_own_subsurface_region() {
+    for flooded in [false, true] {
+        let mut state = realm();
+        site(&mut state, "Shrike Orchard", 0, 7);
+        if flooded {
+            state.flood_site(7, 0);
+        }
+        site(&mut state, "Valley", 0, 6);
+        site(&mut state, "Stream", 0, 8);
+        let buried = veteran(&mut state, "Muck Lampreys", 1, 6);
+        unit_mut(&mut state, buried).region = Region::Underground;
+        let submerged = veteran(&mut state, "Muck Lampreys", 1, 8);
+        unit_mut(&mut state, submerged).region = Region::Underwater;
+        state.players[0].hand.push(card("Bosk Troll"));
+        play(
+            &mut state,
+            Action::CastMinion {
+                hand_idx: 0,
+                sq: 7,
+                region: Region::Surface,
+            },
+        );
+        let (target, other) = if flooded {
+            (submerged, buried)
+        } else {
+            (buried, submerged)
+        };
+        let kill = Action::ChooseEntity {
+            entity_id: Some(target),
+        };
+        assert_eq!(state.actions(0), [kill]);
+        play(&mut state, kill);
+        assert!(state.unit_index(target).is_none());
+        assert!(state.unit_index(other).is_some());
+    }
+}
+
+// Codex, Split Power. Bower makes both Mortals Beasts. Only the 3/2
+// Knight qualifies for a limit of 2, since the 2/4 Knight has power 3.
+#[test]
+fn orchard_checks_beast_power_after_type_and_stat_changes() {
+    let mut state = realm();
+    site(&mut state, "Shrike Orchard", 0, 7);
+    site(&mut state, "Bower of Bliss", 0, 9);
+    let small = veteran(&mut state, "Brother Knight", 1, 6);
+    let large = veteran(&mut state, "Sir Priamus", 1, 8);
+    state.players[0].hand.push(card("Bosk Troll"));
+    play(
+        &mut state,
+        Action::CastMinion {
+            hand_idx: 0,
+            sq: 7,
+            region: Region::Surface,
+        },
+    );
+    let kill = Action::ChooseEntity {
+        entity_id: Some(small),
+    };
+    assert_eq!(state.actions(0), [kill]);
+    play(&mut state, kill);
+    assert!(state.unit_index(small).is_none());
+    assert!(state.unit_index(large).is_some());
+}
+
+// The trigger already belongs to the Storyline when Sinterfee silences
+// its source. Only removing the source would cancel that event.
+#[test]
+fn silencing_an_orchard_keeps_its_declared_kill_on_the_storyline() {
+    let mut state = realm();
+    site(&mut state, "Shrike Orchard", 0, 7);
+    let beast = veteran(&mut state, "War Horse", 1, 6);
+    state.players[0].hand.push(card("Sinterfee"));
+    play(
+        &mut state,
+        Action::CastMinion {
+            hand_idx: 0,
+            sq: 7,
+            region: Region::Surface,
+        },
+    );
+    let source = state
+        .units
+        .iter()
+        .find(|u| u.card == card("Sinterfee"))
+        .unwrap()
+        .id;
+    play(&mut state, Action::OrderGenesis { unit_id: source });
+    play(&mut state, Action::ChooseSquare { sq: Some(7) });
+    assert!(!state.site_is_silenced(7));
+    play(
+        &mut state,
+        Action::ChooseEntity {
+            entity_id: Some(beast),
+        },
+    );
+    assert!(state.site_is_silenced(7));
+    assert!(state.unit_index(beast).is_none());
+    assert!(!state.has_pending_response());
+}
+
+// Codex, Stealth. The enemy's mark covers its carried artifacts, but
+// your own hidden ally remains visible. Both Genesis paths agree.
+#[test]
+fn squirrel_cannot_target_gear_on_an_enemy_with_stealth() {
+    for competing in [false, true] {
+        let mut state = realm();
+        site(
+            &mut state,
+            if competing {
+                "Shrike Orchard"
+            } else {
+                "Valley"
+            },
+            0,
+            7,
+        );
+        let beast = competing.then(|| veteran(&mut state, "War Horse", 1, 11));
+        let items = [0u8, 1].map(|player| {
+            let sq = 6 + player * 2;
+            let id = veteran(&mut state, "Foot Soldier", player, sq);
+            unit_mut(&mut state, id).stealth = true;
+            conjure_artifact_for(
+                &mut state,
+                "Merlin's Staff",
+                player,
+                sq,
+                Region::Surface,
+                Some(id),
+            );
+            state.artifacts.last().unwrap().id
+        });
+        state.players[0].hand.push(card("Frisky Red Squirrel"));
+        play(
+            &mut state,
+            Action::CastMinion {
+                hand_idx: 0,
+                sq: 7,
+                region: Region::Surface,
+            },
+        );
+        if competing {
+            let unit_id = state
+                .units
+                .iter()
+                .find(|u| u.card == card("Frisky Red Squirrel"))
+                .unwrap()
+                .id;
+            play(&mut state, Action::OrderGenesis { unit_id });
+        }
+        let [ally, enemy] = items.map(|artifact_id| Action::HideArtifact { artifact_id });
+        assert_eq!(state.actions(0), [ally]);
+        assert!(state.apply(0, enemy).is_err());
+        play(&mut state, ally);
+        if let Some(id) = beast {
+            play(
+                &mut state,
+                Action::ChooseEntity {
+                    entity_id: Some(id),
+                },
+            );
+            assert!(state.unit_index(id).is_none());
+        }
+        assert_eq!(state.artifacts[0].region, Region::Underground);
+        assert!(state.artifacts[1].carried_by.is_some());
+        assert!(!state.has_pending_response());
     }
 }
 
@@ -156,6 +361,25 @@ fn a_cast_trigger_sees_the_spell_out_of_hand_before_any_destination_receives_it(
                 || game.auras.iter().any(|a| a.card == card(name))
         };
         assert!(state.players[0].hand.is_empty(), "{name}");
+        // The cast is shared by both seats. Only the Ring's controller
+        // sees the responses. Neither can play a second main-phase action.
+        for seat in [0, 1] {
+            let view = super::zones::see(&state, seat);
+            assert_eq!(view.pending_casts, [(0, card(name))]);
+            let policy = sorcery_engine::ecs::observation::observe_for_policy(
+                &state,
+                seat.try_into().unwrap(),
+                &StaticScriptRegistry::build(),
+            );
+            assert_eq!(policy.pending_casts, view.pending_casts);
+            assert_eq!(
+                policy.visible_choices.contains(&Action::ChooseTarget {
+                    target_id: Some(target)
+                }),
+                seat == 0
+            );
+            assert!(!policy.visible_choices.contains(&Action::EndTurn));
+        }
         assert!(!in_realm(&state), "{name}");
         assert!(state.players[0].cemetery.is_empty());
         assert_eq!(unit(&state, target).damage, 0);
@@ -171,10 +395,113 @@ fn a_cast_trigger_sees_the_spell_out_of_hand_before_any_destination_receives_it(
             if name == "Zap!" { 2 } else { 1 }
         );
         assert_eq!(in_realm(&state), name != "Zap!");
+        for seat in [0, 1] {
+            assert!(super::zones::see(&state, seat).pending_casts.is_empty());
+        }
         assert_eq!(
             state.players[0].cemetery.contains(&card(name)),
             name == "Zap!"
         );
+    }
+}
+
+// Codex, Teleport. Even a destination in the same row or column has
+// no directional step. The only movement event is the destination itself.
+#[test]
+fn teleport_emits_one_arrival_and_no_steps_in_each_cardinal_direction() {
+    let mut state = realm();
+    let unit_id = veteran(&mut state, "Bosk Troll", 0, 7);
+    cast(&mut state, "Blink", None, None);
+    for sq in [1, 2, 3, 6, 7, 8, 11, 12, 13] {
+        let mut branch = state.clone();
+        let dest = surface(sq);
+        let events: Vec<_> = traced(&mut branch, Action::Teleport { unit_id, dest })
+            .into_iter()
+            .filter_map(|event| match event.hook_kind {
+                HookKind::Teleport { mover, .. }
+                | HookKind::ForcedStep { mover, .. }
+                | HookKind::MovementStep { mover, .. }
+                | HookKind::ForcedMove { mover, .. }
+                    if mover == unit_id =>
+                {
+                    Some(event.hook_kind)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(unit(&branch, unit_id).sq, sq);
+        if sq == 7 {
+            assert!(events.is_empty());
+        } else {
+            assert_eq!(
+                events,
+                [HookKind::Teleport {
+                    mover: unit_id,
+                    to: dest
+                }]
+            );
+        }
+    }
+}
+
+// The draw is still part of Blink. Wind Sylph's push happens only after
+// Chains finishes and evaluates "here" using the new locations.
+#[test]
+fn blink_keeps_its_original_caster_through_an_interrupted_draw() {
+    use sorcery_engine::engine::DeckChoice;
+    for chains in [true, false] {
+        let mut state = realm();
+        let caster_id = veteran(&mut state, "Wind Sylph", 0, 8);
+        let unit_id = veteran(&mut state, "Bosk Troll", 0, 7);
+        if chains {
+            veteran(&mut state, "Bosk Troll", 0, 11); // tie for strongest
+            conjure_artifact_for(
+                &mut state,
+                "Chains of Prometheus",
+                0,
+                2,
+                Region::Surface,
+                None,
+            );
+        }
+        state.players[0].hand.push(card("Blink"));
+        play(
+            &mut state,
+            Action::CastMagic {
+                hand_idx: 0,
+                caster_id,
+                target_sq: None,
+                target_unit: None,
+            },
+        );
+        play(
+            &mut state,
+            Action::Teleport {
+                unit_id,
+                dest: surface(8),
+            },
+        );
+        let push = Action::ChooseUnitStep {
+            unit_id,
+            dest: surface(9),
+        };
+        assert!(!state.actions(0).contains(&push));
+        play(
+            &mut state,
+            Action::DrawChoice {
+                deck: DeckChoice::Spellbook,
+            },
+        );
+        if chains {
+            assert!(!state.actions(0).contains(&push));
+            assert!(state.players[0].cemetery.is_empty());
+            play(&mut state, Action::ChooseUnit { unit_id });
+            assert!(unit(&state, unit_id).tapped);
+        }
+        assert_eq!(state.players[0].cemetery.as_slice(), [card("Blink")]);
+        play(&mut state, push);
+        assert_eq!(unit(&state, unit_id).sq, 9);
+        assert!(!state.has_pending_response());
     }
 }
 
@@ -214,8 +541,117 @@ fn grapple_shot_chooses_the_ally_only_after_cast_triggers() {
     }));
 }
 
-fn grapple_first_steps() -> (GameState, u16, u16) {
+#[test]
+fn grapple_shot_finishes_the_original_casters_spell_after_a_hit_or_miss() {
     let (mut state, caravan, iseult) = grapple_realm();
+    let caster_id = veteran(&mut state, "Wind Sylph", 0, 8);
+    let local = veteran(&mut state, "Foot Soldier", 1, 8);
+    let push = Action::ChooseUnitStep {
+        unit_id: local,
+        dest: surface(9),
+    };
+    play(
+        &mut state,
+        Action::CastMagic {
+            hand_idx: 0,
+            caster_id,
+            target_sq: None,
+            target_unit: None,
+        },
+    );
+    play(&mut state, Action::ChooseUnit { unit_id: caravan });
+    for direction in [CardinalDirection::North, CardinalDirection::West] {
+        let mut branch = state.clone();
+        play(&mut branch, Action::ChooseDirection { direction });
+        if direction == CardinalDirection::North {
+            assert!(!branch.actions(0).contains(&push));
+            play(
+                &mut branch,
+                Action::ChooseTarget {
+                    target_id: Some(iseult),
+                },
+            );
+        }
+        assert_eq!(
+            branch.players[0].cemetery.as_slice(),
+            [card("Grapple Shot")]
+        );
+        play(&mut branch, push);
+        assert_eq!(unit(&branch, local).sq, 9);
+        assert!(!branch.has_pending_response());
+    }
+}
+
+#[test]
+fn grapple_shot_binds_the_book_at_cast_time_and_its_ally_after_the_ring() {
+    let (mut state, caravan, _) = grapple_realm();
+    let caster_id = veteran(&mut state, "Wind Sylph", 0, 8);
+    let troll = veteran(&mut state, "Bosk Troll", 0, 6);
+    for name in ["Book of Blessings", "Ring of Morrigan"] {
+        conjure_artifact_for(&mut state, name, 0, 8, Region::Surface, Some(caster_id));
+    }
+    play(
+        &mut state,
+        Action::CastMagic {
+            hand_idx: 0,
+            caster_id,
+            target_sq: None,
+            target_unit: None,
+        },
+    );
+    // The caster needs to survive the interrupt for the spell to resolve.
+    let mut canceled = state.clone();
+    play(
+        &mut canceled,
+        Action::ChooseTarget {
+            target_id: Some(caster_id),
+        },
+    );
+    assert!(canceled.unit_index(caster_id).is_none());
+    assert!(!canceled.has_pending_response());
+    assert!(canceled.players[0].cemetery.contains(&card("Grapple Shot")));
+
+    // Vary the bearer during the interrupt. The Book stays in the realm
+    // so its already-triggered ability still wards the chosen minion.
+    let book = state
+        .artifacts
+        .iter_mut()
+        .find(|a| a.card == card("Book of Blessings"))
+        .unwrap();
+    book.carried_by = None;
+    play(&mut state, Action::ChooseTarget { target_id: None });
+    // The Caravan has all types, including Evil, so cannot receive a Ward.
+    for unit_id in [troll, caravan] {
+        let mut branch = state.clone();
+        assert!(!unit(&branch, troll).ward);
+        let trace = traced(&mut branch, Action::ChooseUnit { unit_id });
+        assert_eq!(
+            trace
+                .iter()
+                .filter(|hit| {
+                    hit.card == card("Book of Blessings") && hit.hook_kind == HookKind::SpellCast
+                })
+                .count(),
+            1
+        );
+        assert_eq!(unit(&branch, troll).ward, unit_id == troll);
+        assert!(!unit(&branch, caravan).ward);
+        play(
+            &mut branch,
+            Action::ChooseDirection {
+                direction: CardinalDirection::West,
+            },
+        );
+        play(&mut branch, Action::ChooseEntity { entity_id: None }); // decline the Sylph's push
+        assert!(!branch.has_pending_response());
+    }
+}
+
+fn grapple_first_steps() -> (GameState, u16, u16) {
+    grapple_steps(grapple_realm())
+}
+
+fn grapple_steps((mut state, caravan, iseult): (GameState, u16, u16)) -> (GameState, u16, u16) {
     let caster_id = state.players[0].avatar_unit_id;
     let spell = Action::CastMagic {
         hand_idx: 0,
@@ -223,13 +659,8 @@ fn grapple_first_steps() -> (GameState, u16, u16) {
         target_sq: None,
         target_unit: None,
     };
-    if state.actions(0).contains(&spell) {
-        play(&mut state, spell);
-        play(&mut state, Action::ChooseUnit { unit_id: caravan });
-    } else {
-        let cast = state.actions(0).into_iter().find(|action| matches!(action, Action::CastMagic { target_unit: Some(id), .. } if *id == caravan)).unwrap();
-        play(&mut state, cast);
-    }
+    play(&mut state, spell);
+    play(&mut state, Action::ChooseUnit { unit_id: caravan });
     let trace = traced(
         &mut state,
         Action::ChooseDirection {
@@ -275,6 +706,53 @@ fn grapple_resolves_the_shot_then_the_two_steps_then_the_optional_strike() {
 fn a_magic_stays_on_the_storyline_until_its_last_choice_resolves() {
     let (state, _, _) = grapple_first_steps();
     assert!(!state.players[0].cemetery.contains(&card("Grapple Shot")));
+}
+
+#[test]
+fn grapple_shot_waits_for_the_victims_strike_prevention_choice() {
+    use sorcery_engine::engine::DamagePrevention::{ReturnArtifact, Ward};
+    let (mut state, caravan, iseult) = grapple_realm();
+    unit_mut(&mut state, caravan).stealth = true;
+    unit_mut(&mut state, iseult).ward = true;
+    conjure_artifact_for(
+        &mut state,
+        "Goswhit Helmet",
+        1,
+        16,
+        Region::Surface,
+        Some(iseult),
+    );
+    let artifact_id = state.artifacts.last().unwrap().id;
+    let (mut state, _, _) = grapple_steps((state, caravan, iseult));
+    play(
+        &mut state,
+        Action::ChooseTarget {
+            target_id: Some(iseult),
+        },
+    );
+    assert!(state.players[0].cemetery.is_empty());
+    assert!(
+        unit(&state, caravan).stealth,
+        "the strike is still resolving"
+    );
+    for effect in [Ward, ReturnArtifact { artifact_id }] {
+        let mut branch = state.clone();
+        play(
+            &mut branch,
+            Action::ChooseDamagePrevention {
+                unit_id: iseult,
+                effect,
+            },
+        );
+        assert_eq!(unit(&branch, iseult).ward, effect != Ward);
+        assert_eq!(unit(&branch, iseult).damage, 0);
+        assert!(!unit(&branch, caravan).stealth);
+        assert_eq!(
+            branch.players[0].cemetery.as_slice(),
+            [card("Grapple Shot")]
+        );
+        assert!(!branch.has_pending_response());
+    }
 }
 
 // Codex, Simultaneous Triggers and Source is No Longer in the Realm.
@@ -493,5 +971,100 @@ fn peasant_revolt_allows_both_deathrites_to_be_ordered_together() {
         assert_eq!(state.avatar_of(1).unwrap().life, 17);
         assert_eq!(soldiers(&state), 5);
         assert!(ids.iter().all(|&id| state.unit_index(id).is_none()));
+    }
+}
+
+// Codex, Some Effects Do Not Use the Storyline. Ring of Morrigan interrupts
+// the cast. After that trigger, the fire replacement, Ward and ongoing power
+// apply to the same resolution without a second trigger-ordering window.
+#[test]
+fn replacement_prevention_and_ongoing_power_apply_within_the_resolving_effect() {
+    for bonus in [0, 1] {
+        let mut state = realm();
+        ring(&mut state);
+        let phoenix = veteran(&mut state, "Askelon Phoenix", 1, 7);
+        let troll = veteran(&mut state, "Bosk Troll", 1, 7);
+        if bonus == 1 {
+            veteran(&mut state, "House Arn Bannerman", 1, 8);
+        }
+        for id in [phoenix, troll] {
+            unit_mut(&mut state, id).ward = true;
+        }
+        cast(&mut state, "Minor Explosion", Some(7), None);
+        assert_eq!(
+            super::zones::see(&state, 1).pending_casts,
+            [(0, card("Minor Explosion"))]
+        );
+        assert_eq!(state.unit_attack(unit(&state, phoenix)), 4 + bonus);
+        assert_eq!(state.unit_attack(unit(&state, troll)), 3 + bonus);
+        assert!(unit(&state, troll).ward);
+        play(&mut state, Action::ChooseTarget { target_id: None });
+        assert!(!state.has_pending_response());
+        assert_eq!(
+            state.players[0].cemetery.as_slice(),
+            [card("Minor Explosion")]
+        );
+        assert_eq!(state.unit_attack(unit(&state, phoenix)), 5 + bonus);
+        assert_eq!(state.unit_attack(unit(&state, troll)), 3 + bonus);
+        for id in [phoenix, troll] {
+            let recipient = unit(&state, id);
+            assert_eq!(recipient.damage, 0);
+            assert_eq!(recipient.ward, id == phoenix);
+        }
+    }
+}
+
+// RB26.10 pp. 31 and 37 supersede the May Storyline entry for placement.
+// Both players finish declaring before any event resolves. Swapping the
+// active player or artifact storage must not change who goes first.
+#[test]
+fn the_nonactive_seat_declares_and_resolves_first_for_either_starting_player() {
+    use sorcery_engine::engine::draw_spellbook;
+    for active in [0, 1] {
+        let other = 1 - active;
+        for reverse in [false, true] {
+            let mut state = realm();
+            state.active_player = other;
+            play(&mut state, Action::EndTurn);
+            play(&mut state, Action::DrawChoice { deck: sorcery_engine::engine::DeckChoice::Spellbook });
+            assert_eq!(state.active_player, active);
+            let sq = state.avatar_of(active).unwrap().sq;
+            veteran(&mut state, "Bosk Troll", active, 4);
+            let mut pair = |player| {
+                ["Iron Maiden", "Chains of Prometheus"].map(|name| {
+                    conjure_artifact_for(&mut state, name, player, sq, Region::Surface, None);
+                    Action::OrderDrawTrigger {
+                        artifact_id: state.artifacts.last().unwrap().id,
+                        drawer: active,
+                    }
+                })
+            };
+            let active_pair = pair(active);
+            let other_pair = pair(other);
+            if reverse {
+                state.artifacts.reverse();
+            }
+            let life = state.avatar_of(active).unwrap().life;
+            draw_spellbook(&mut state, active, 1);
+            assert_eq!(state.action_player(), other);
+            assert!(state.actions(active).is_empty());
+            assert!(traced(&mut state, other_pair[0]).is_empty());
+            assert_eq!(state.avatar_of(active).unwrap().life, life);
+            assert_eq!(state.action_player(), active);
+            assert!(state.actions(other).is_empty());
+            let hits = traced(&mut state, active_pair[1]);
+            let order = hits.iter()
+                .filter(|hit| matches!(hit.hook_kind, HookKind::DrawTrigger))
+                .map(|hit| (hit.controller, hit.card.def().name))
+                .collect::<Vec<_>>();
+            assert_eq!(order, [
+                (other, "Iron Maiden"),
+                (other, "Chains of Prometheus"),
+                (active, "Chains of Prometheus"),
+                (active, "Iron Maiden"),
+            ]);
+            assert_eq!(state.avatar_of(active).unwrap().life, life - 4);
+            assert!(!state.has_pending_response());
+        }
     }
 }

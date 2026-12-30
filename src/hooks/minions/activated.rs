@@ -12,7 +12,7 @@ use crate::effects::{
 use crate::engine::{Activation, draw_spellbook};
 use crate::ecs::geometry;
 use crate::grid::{
-    CardinalDirection, GRID_H, GRID_W, Loc, Region, adjacent_area, adjacent_mask, bit, nearby_mask, sq_of, xy_of,
+    CardinalDirection, GRID_H, GRID_W, Loc, Region, adjacent_area, bit, nearby_mask, sq_of, xy_of,
 };
 use crate::catalog::cage::Landed;
 use crate::movement::forced::{ForcedMovement, Leg, Tail};
@@ -81,17 +81,6 @@ fn fire_minion(card: crate::cards::CardId) -> bool {
 }
 
 use crate::hooks::{can_tap_for_ability, tap_source};
-
-pub(crate) fn run_choices(
-    state: &GameState,
-    unit: &Unit,
-    offer: &mut dyn FnMut(Activation),
-) {
-    let Some(spec) = unit.card.unit_activated() else {
-        return;
-    };
-    choices_for(state, unit, spec.effect, offer);
-}
 
 pub(crate) fn run_resolve(state: &mut GameState, ctx: &EffectCtx, input: Activation) {
     let Some(spec) = ctx.source_card.unit_activated() else {
@@ -280,15 +269,7 @@ pub(crate) fn choices_for(
             if !can_tap_for_ability(state, unit) {
                 return;
             }
-            let terrain = state.terrain_masks();
-            let mut reachable = geometry::occupied_squares(unit);
-            let mut frontier = reachable;
-            for _ in 0..range {
-                let adjacent = geometry::squares(frontier)
-                    .fold(0, |mask, sq| mask | adjacent_mask(sq, terrain.wrap));
-                frontier = adjacent & !reachable & terrain.locations(unit.region);
-                reachable |= frontier;
-            }
+            let reachable = state.terrain_masks().within_steps(unit.region, geometry::occupied_squares(unit), range);
             for (payment, _) in crate::cemetery::dead_minions(state, unit.controller) {
                 for sq in geometry::squares(reachable) {
                     offer(Activation::BanishAt {
@@ -324,7 +305,7 @@ pub(crate) fn choices_for(
         UnitActivated::FlyToWoundedMinion => {
             for target in &state.units {
                 if !target.is_avatar
-                    && target.damage > 0
+                    && target.is_wounded()
                     && target.region != Region::Void
                     && (target.sq != unit.sq || target.region != unit.region)
                 {
@@ -336,6 +317,19 @@ pub(crate) fn choices_for(
 }
 
 fn resolve_for(state: &mut GameState, ctx: &EffectCtx, input: Activation, effect: UnitActivated) {
+    let mut hits = Vec::new();
+    resolve_input(state, ctx, input, effect, &mut hits);
+    if !hits.is_empty() {
+        deal_damage_from_effect(state, ctx, hits);
+    }
+}
+
+/// Pay costs and collect simultaneous hits. A registered game resolves them
+/// through its damage continuation so players can order replacement effects.
+pub(crate) fn resolve_input(
+    state: &mut GameState, ctx: &EffectCtx, input: Activation, effect: UnitActivated,
+    hits: &mut Vec<(u16, i16)>,
+) {
     match effect {
         UnitActivated::BreakStealthDestroyNearby { artifacts, disabled_minions } => special::destroy_nearby(state,ctx,artifacts,disabled_minions),
         UnitActivated::BreakStealthDisableNearby { other } => special::disable_nearby(state,ctx,other),
@@ -498,7 +492,7 @@ fn resolve_for(state: &mut GameState, ctx: &EffectCtx, input: Activation, effect
             let targets: smallvec::SmallVec<[u16; 8]> = others_here(state, &state.units[i]).collect();
             if !targets.is_empty() {
                 let pick = (state.next_rand() as usize) % targets.len();
-                deal_damage_from_effect(state, ctx, [(targets[pick], damage)]);
+                hits.push((targets[pick], damage));
             }
         }
         UnitActivated::TapBanishDeadMinionDamageLocation { damage, .. } => {
@@ -509,13 +503,9 @@ fn resolve_for(state: &mut GameState, ctx: &EffectCtx, input: Activation, effect
             if crate::catalog::targeted_magic::site_ward_blocks(state, ctx.controller, at.sq) {
                 return;
             }
-            let targets: smallvec::SmallVec<[(u16, i16); 8]> = state.units.iter()
+            hits.extend(state.units.iter()
                 .filter(|unit| geometry::occupies(state, unit, at))
-                .map(|unit| (unit.id, damage))
-                .collect();
-            if !targets.is_empty() {
-                deal_damage_from_effect(state, ctx, targets);
-            }
+                .map(|unit| (unit.id, damage)));
         }
         UnitActivated::TapFacingGrid { grid } => {
             if !tap_source(state, ctx) {
@@ -523,10 +513,7 @@ fn resolve_for(state: &mut GameState, ctx: &EffectCtx, input: Activation, effect
             }
             let facing = if ctx.controller == 0 { CardinalDirection::North } else { CardinalDirection::South };
             let cells = grid.around(ctx.sq, facing);
-            let hits = grid_hits(state, *ctx, &cells, Reach::SameRegion, |_| true);
-            if !hits.is_empty() {
-                deal_damage_from_effect(state, ctx, hits);
-            }
+            *hits = grid_hits(state, *ctx, &cells, Reach::SameRegion, |_| true);
         }
         UnitActivated::TapNearbyEnemySkipUntap => {
             if let Some(ti) = ctx.target_unit.and_then(|id| state.unit_index(id))

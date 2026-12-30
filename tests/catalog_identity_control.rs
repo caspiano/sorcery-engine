@@ -96,7 +96,7 @@ fn square(state: &GameState, id: u16) -> u8 {
 fn play_site(state: &mut GameState, player: u8, name: &str, sq: u8) {
     state.sites[usize::from(sq)] = None;
     state.players[usize::from(player)].hand.push(card(name));
-    let hand_idx = state.players[usize::from(player)].hand.iter().position(|&c| c == card(name)).unwrap() as u8;
+    let hand_idx = state.players[usize::from(player)].hand.iter().position(|&c| c == card(name)).unwrap();
     let avatar_idx = state.unit_index(avatar(state, player)).unwrap();
     state.units[avatar_idx].tapped = false;
     act(state, player, Action::AvatarPlaySite { hand_idx, sq });

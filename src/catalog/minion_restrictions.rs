@@ -1,5 +1,6 @@
 //! Catalog implementations for Minions (M–Z).
 
+use crate::abilities_layer::has_active_rule;
 use crate::generated_rule_permissions::MinionRule;
 use crate::cards::Keywords;
 use crate::ecs::geometry;
@@ -9,32 +10,27 @@ use crate::grid::{
 };
 use crate::state::{GameState, PlayerId, Unit};
 
-pub(crate) fn conditional_keywords(_state: &GameState, unit: &Unit, kw: &mut Keywords) {
-    if unit.silenced {
-        return;
-    }
-    if unit.card.minion_passive() == Some(crate::sites::rules::MinionPassive::AirborneWhileWarded) && unit.ward {
+pub(crate) fn conditional_keywords(state: &GameState, unit: &Unit, kw: &mut Keywords) {
+    if unit.ward && has_active_rule(state, unit, |card| {
+        card.minion_passive() == Some(crate::sites::rules::MinionPassive::AirborneWhileWarded)
+    }) {
         kw.0 |= Keywords::AIRBORNE;
     }
 }
 
-pub(crate) fn cannot_be_destroyed(unit: &Unit) -> bool {
-    !unit.is_disabled()
-        && unit.card.minion_passive()
-            == Some(crate::sites::rules::MinionPassive::ImmuneToBanishDestroyModify)
+pub(crate) fn cannot_be_destroyed(state: &GameState, unit: &Unit) -> bool {
+    has_active_rule(state, unit, |card| {
+        card.minion_passive() == Some(crate::sites::rules::MinionPassive::ImmuneToBanishDestroyModify)
+    })
 }
 
-pub(crate) fn cannot_be_banished(unit: &Unit) -> bool {
-    !unit.is_disabled()
-        && unit.card.minion_passive()
-            == Some(crate::sites::rules::MinionPassive::ImmuneToBanishDestroyModify)
-}
+pub(crate) use cannot_be_destroyed as cannot_be_banished;
 
 pub(crate) fn extra_cast_sites(state: &GameState, player: PlayerId) -> u32 {
     let mut mask = 0u32;
     for unit in &state.units {
         if unit.controller == player
-            && unit.active_minion_rule() == Some(MinionRule::CastMinionsHere)
+            && has_active_rule(state, unit, |card| card.minion_rule() == Some(MinionRule::CastMinionsHere))
             && unit.region != Region::Void
             && state.sites[usize::from(unit.sq)].is_some()
         {
@@ -48,7 +44,7 @@ pub(crate) fn blocked_cast_sites(state: &GameState, player: PlayerId) -> u32 {
     let mut mask = 0u32;
     for unit in &state.units {
         if unit.controller == player
-            && unit.active_minion_rule() == Some(MinionRule::BlockAlliedEntry)
+            && has_active_rule(state, unit, |card| card.minion_rule() == Some(MinionRule::BlockAlliedEntry))
             && unit.region != Region::Void
         {
             mask |= bit(unit.sq);
@@ -58,12 +54,16 @@ pub(crate) fn blocked_cast_sites(state: &GameState, player: PlayerId) -> u32 {
 }
 
 pub(crate) fn unit_wraps_vertical(state: &GameState, unit: &Unit) -> bool {
-    if matches!(unit.card.minion_rule(), Some(MinionRule::WrapMovement { horizontal:false, allies_here:false })) && !unit.silenced && !unit.is_disabled() {
+    if has_active_rule(state, unit, |card| {
+        matches!(card.minion_rule(), Some(MinionRule::WrapMovement { horizontal:false, allies_here:false }))
+    }) {
         return true;
     }
     if state.units.iter().any(|pe| {
         pe.controller == unit.controller
-            && matches!(pe.card.minion_rule(), Some(MinionRule::WrapMovement { allies_here:true, .. })) && !pe.silenced && !pe.is_disabled()
+            && has_active_rule(state, pe, |card| {
+                matches!(card.minion_rule(), Some(MinionRule::WrapMovement { allies_here:true, .. }))
+            })
             && geometry::units_share_location(state, unit, pe)
     }) {
         return true;
@@ -73,14 +73,12 @@ pub(crate) fn unit_wraps_vertical(state: &GameState, unit: &Unit) -> bool {
         .iter()
         .any(|rot| {
             rot.controller == unit.controller
-                && rot.card.allies_wrap_vertical()
-                && !rot.silenced
-                && !rot.is_disabled()
+                && has_active_rule(state, rot, |card| card.allies_wrap_vertical())
         })
 }
 
-pub(crate) fn projectile_wraps_vertical(unit: &Unit) -> bool {
-    unit.active_minion_rule() == Some(MinionRule::WrapVerticalShots)
+pub(crate) fn projectile_wraps_vertical(state: &GameState, unit: &Unit) -> bool {
+    has_active_rule(state, unit, |card| card.minion_rule() == Some(MinionRule::WrapVerticalShots))
 }
 
 pub(crate) fn apply_movement_rules(
@@ -92,7 +90,7 @@ pub(crate) fn apply_movement_rules(
     for u in &state.units {
         if u.id != unit.id
             && u.controller == unit.controller
-            && u.active_minion_rule() == Some(MinionRule::BlockAlliedEntry)
+            && has_active_rule(state, u, |card| card.minion_rule() == Some(MinionRule::BlockAlliedEntry))
             && u.region != Region::Void
         {
             let b = !bit(u.sq);
@@ -102,45 +100,37 @@ pub(crate) fn apply_movement_rules(
         }
     }
 
-    if unit.silenced || unit.is_disabled() {
-        return;
-    }
-
-    match unit.card.minion_passive() {
-        Some(crate::sites::rules::MinionPassive::MoveSidewaysOnly) => {
-            let (_, y) = xy_of(unit.sq);
-            let mut row_mask = 0u32;
-            for col in 0..GRID_W {
-                row_mask |= bit(sq_of(col, y));
-            }
-            for m in masks.iter_mut() {
-                *m &= row_mask;
-            }
+    if has_active_rule(state, unit, |card| {
+        card.minion_passive() == Some(crate::sites::rules::MinionPassive::MoveSidewaysOnly)
+    }) {
+        let (_, y) = xy_of(unit.sq);
+        let mut row_mask = 0u32;
+        for col in 0..GRID_W {
+            row_mask |= bit(sq_of(col, y));
         }
-        _ => {}
+        for m in masks.iter_mut() {
+            *m &= row_mask;
+        }
     }
 }
 
-/// Whether the minion's own printed ability makes some of its steps free.
-pub(crate) fn has_free_steps(unit: &Unit) -> bool {
+/// Whether a minion ability makes some of its steps free.
+pub(crate) fn has_free_steps(state: &GameState, unit: &Unit) -> bool {
     use crate::sites::rules::MinionPassive::{FreeSidewaysMovement, FreeUnoccupiedLandMovement, FreeWaterMovement};
-    !unit.silenced
-        && !unit.is_disabled()
-        && matches!(
-            unit.card.minion_passive(),
-            Some(FreeSidewaysMovement | FreeWaterMovement | FreeUnoccupiedLandMovement)
-        )
+    has_active_rule(state, unit, |card| matches!(
+        card.minion_passive(),
+        Some(FreeSidewaysMovement | FreeWaterMovement | FreeUnoccupiedLandMovement)
+    ))
 }
 
 /// Moves Freely: a step costs nothing when both of its ends meet the printed condition.
 /// The minion still walks 1 step at a time, so it needs a route.
 pub(crate) fn own_step_is_free(state: &GameState, unit: &Unit, from: Loc, to: Loc) -> bool {
     use crate::sites::rules::MinionPassive;
-    if !has_free_steps(unit) {
-        return false;
-    }
-    match unit.card.minion_passive() {
-        Some(MinionPassive::FreeSidewaysMovement) => from.sq != to.sq && xy_of(from.sq).1 == xy_of(to.sq).1,
+    has_active_rule(state, unit, |card| match card.minion_passive() {
+        Some(MinionPassive::FreeSidewaysMovement) => from.sq != to.sq
+            && (xy_of(from.sq).1 == xy_of(to.sq).1
+                || crate::catalog::zone_choices::linked_step(state, unit, from, to)),
         Some(MinionPassive::FreeWaterMovement) => {
             let water = state.terrain_masks().water;
             [from, to].iter().all(|at| at.region != Region::Void && water & bit(at.sq) != 0)
@@ -153,7 +143,7 @@ pub(crate) fn own_step_is_free(state: &GameState, unit: &Unit, from: Loc, to: Lo
             [from, to].iter().all(|at| at.region != Region::Void && land & !occupied & bit(at.sq) != 0)
         }
         _ => false,
-    }
+    })
 }
 
 pub(crate) fn white_hart_protects_unit(state: &GameState, target: &Unit) -> bool {
@@ -162,7 +152,9 @@ pub(crate) fn white_hart_protects_unit(state: &GameState, target: &Unit) -> bool
     }
     state.units.iter().any(|hart| {
         hart.id != target.id
-            && matches!(hart.active_minion_rule(),Some(MinionRule::PreventNearbyAttacks { minions:true, .. }))
+            && has_active_rule(state, hart, |card| {
+                matches!(card.minion_rule(), Some(MinionRule::PreventNearbyAttacks { minions:true, .. }))
+            })
             && geometry::in_proximity(state, hart, target, true)
     })
 }
@@ -170,17 +162,17 @@ pub(crate) fn white_hart_protects_unit(state: &GameState, target: &Unit) -> bool
 pub(crate) fn white_hart_protects_location(state: &GameState, at: Loc) -> bool {
     let wrap = state.edges_connected();
     state.units.iter().any(|hart| {
-        matches!(hart.active_minion_rule(),Some(MinionRule::PreventNearbyAttacks { locations:true, .. }))
-            && (nearby_mask(hart.sq, wrap) & bit(at.sq)) != 0
-            && (hart.region == at.region
-                || (hart.region != Region::Void && at.region != Region::Void))
+        has_active_rule(state, hart, |card| {
+            matches!(card.minion_rule(), Some(MinionRule::PreventNearbyAttacks { locations:true, .. }))
+        }) && geometry::overlaps_area(state, hart, at, nearby_mask(at.sq, wrap))
     })
 }
 
 pub(crate) fn subsurface_site_attackable(state: &GameState, sq: u8) -> bool {
     let wrap = state.edges_connected();
     state.units.iter().any(|pp| {
-        pp.active_minion_rule() == Some(MinionRule::AttackSubsurfaceNearby) && (nearby_mask(pp.sq, wrap) & bit(sq)) != 0
+        has_active_rule(state, pp, |card| card.minion_rule() == Some(MinionRule::AttackSubsurfaceNearby))
+            && geometry::occupied_squares(pp) & nearby_mask(sq, wrap) != 0
     })
 }
 

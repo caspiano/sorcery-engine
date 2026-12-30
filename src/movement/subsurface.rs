@@ -25,6 +25,18 @@ pub(crate) fn can_move_below(state: &GameState, actor: PlayerId, unit: &Unit, re
                 && !nearby_protection(state, unit, Displacement::Submerge)))
 }
 
+fn can_move_up(state: &GameState, actor: PlayerId, unit: &Unit) -> bool {
+    let squares = geometry::occupied_squares(unit);
+    let terrain = state.terrain_masks();
+    !unit.is_avatar
+        && !unit.marked_for_death
+        && unit.cage().is_none()
+        && matches!(unit.region, Region::Underwater | Region::Underground)
+        && squares & !terrain.locations(Region::Surface) == 0
+        && !protected_from_forced_move(state, actor, unit)
+        && squares & terrain.water & crate::catalog::site_modifiers::blocked_water_transitions(state, unit) == 0
+}
+
 fn move_below(
     state: &mut GameState,
     actor: PlayerId,
@@ -453,9 +465,7 @@ pub(crate) fn card_choices(
     for unit in &state.units {
         if !unit.is_avatar
             && geometry::shares_region(state, origin, unit)
-            && state.can_see_unit(caster, unit)
-            && !state.unit_protected_from_magic(unit)
-            && !unit.protected_from_card(spell)
+            && crate::catalog::magic::can_target_unit(state, caster, spell, unit)
         {
             offer(unit.id);
         }
@@ -472,7 +482,7 @@ pub(crate) fn card_choices(
             && !artifact
                 .carried_by
                 .and_then(|id| state.unit_index(id))
-                .is_some_and(|slot| !state.can_see_unit(caster, &state.units[slot]))
+                .is_some_and(|slot| !state.sees_past_stealth(caster.id, caster.controller, &state.units[slot]))
         {
             offer(artifact.id);
         }
@@ -519,7 +529,7 @@ fn move_target(state: &mut GameState, ctx: &EffectCtx, region: Region, moves: &m
             .and_then(|id| state.unit_index(id))
             .is_some_and(|bearer| move_below(state, ctx.controller, bearer, region, moves));
         if !brought_bearer {
-            move_artifact_below(state, index, region, moves);
+            change_artifact_depth(state, index, region, moves);
         }
     }
 }
@@ -537,9 +547,6 @@ pub(crate) fn target_site<const TRACE: bool>(
 
 fn move_site(state: &mut GameState, ctx: &EffectCtx, region: Region, moves: &mut ForcedMoves) {
     let Some(sq) = ctx.target_sq else { return };
-    if target_blocked(state, ctx.controller, sq) {
-        return;
-    }
     let terrain = state.terrain_masks();
     let sites = if region == Region::Underwater {
         terrain.water
@@ -562,7 +569,7 @@ pub(crate) fn occupants<const TRACE: bool>(
     trace_depth::<TRACE>(&moves, trace);
 }
 
-fn move_artifact_below(state: &mut GameState, index: usize, region: Region, moves: &mut ForcedMoves) {
+fn change_artifact_depth(state: &mut GameState, index: usize, region: Region, moves: &mut ForcedMoves) {
     let artifact = state.artifacts[index];
     state.artifacts[index].region = region;
     state.artifacts[index].carried_by = None;
@@ -582,20 +589,9 @@ fn move_occupants(
     for index in 0..state.artifacts.len() {
         let artifact = state.artifacts[index];
         if artifact.region == Region::Surface && sites & bit(artifact.sq) != 0 {
-            move_artifact_below(state, index, region, moves);
+            change_artifact_depth(state, index, region, moves);
         }
     }
-}
-
-fn target_blocked(state: &mut GameState, actor: PlayerId, sq: u8) -> bool {
-    let Some(site) = state.sites.get_mut(sq as usize).and_then(Option::as_mut) else {
-        return true;
-    };
-    if site.ward && site.controller != actor {
-        site.ward = false;
-        return true;
-    }
-    false
 }
 
 fn units_below(
@@ -606,20 +602,67 @@ fn units_below(
     spared: u64,
     moves: &mut ForcedMoves,
 ) {
-    // Everyone goes at once. Tide Naiads keep their site flooded until all are under.
+    moves.extend(change_depth(state, region, |state, index, unit| {
+        sites & geometry::occupied_squares(unit) != 0 && spared & (1u64 << index) == 0
+            && can_move_below(state, actor, unit, region)
+    }));
+}
+
+// Check all occupants against the same terrain and move each carrier
+// with its cargo. Tide Naiads keep the site flooded until all are under.
+fn change_depth(
+    state: &mut GameState,
+    region: Region,
+    selected: impl Fn(&GameState, usize, &Unit) -> bool,
+) -> ForcedMoves {
     let mut destinations = [None; crate::state::UNIT_CAPACITY];
     for (index, unit) in state.units.iter().enumerate() {
-        if sites & geometry::occupied_squares(unit) != 0 && spared & (1u64 << index) == 0
-            && can_move_below(state, actor, unit, region)
-        {
+        if selected(state, index, unit) {
             destinations[index] = Some(Loc { sq: unit.sq, region });
         }
     }
     let everyone = (1u64 << state.units.len()) - 1;
-    let plan = crate::ecs::relocate::plan_unit_displacements(state, &destinations, everyone)
-        .expect("validated depth relocation");
-    for &movement in &plan.commit() {
-        moves.push(movement);
+    crate::ecs::relocate::plan_unit_displacements(state, &destinations, everyone)
+        .expect("validated depth relocation").commit()
+}
+
+/// Who rises from below, and what to resume after unburrow triggers.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+pub(crate) enum Raise {
+    Site,
+    Engine { unit: u16 },
+    Spell {
+        physical: Option<(crate::cards::CardId, PlayerId)>,
+        token: crate::cards::CardId,
+        count: u8,
+    },
+}
+
+impl Raise {
+    pub(crate) fn at<const TRACE: bool, R: ScriptRegistry>(
+        self, state: &mut GameState, actor: PlayerId, from: Loc, registry: &R, trace: &mut Vec<TraceHit>,
+    ) {
+        let mut moves = change_depth(state, Region::Surface, |state, _, unit| {
+            geometry::occupies(state, unit, from)
+                && can_move_up(state, actor, unit)
+                && match self {
+                    Self::Site => !state.unit_ignores_site_abilities(unit),
+                    Self::Engine { unit: id } => unit.id == id,
+                    Self::Spell { .. } => true,
+                }
+        });
+        if matches!(self, Self::Spell { .. }) {
+            for i in 0..state.artifacts.len() {
+                let artifact = state.artifacts[i];
+                if artifact.sq == from.sq && artifact.region == from.region {
+                    change_artifact_depth(state, i, Region::Surface, &mut moves);
+                }
+            }
+        }
+        trace_depth::<TRACE>(&moves, trace);
+        let tail = AfterFireTail::Raise { actor, sq: from.sq, source: self };
+        AfterFire::start::<TRACE, R>(moves, Some(tail), state, registry, trace);
     }
 }
 
@@ -650,9 +693,6 @@ pub(crate) fn call_of_the_sea<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     let Some(sq) = ctx.target_sq else { return };
-    if target_blocked(state, ctx.controller, sq) {
-        return;
-    }
     let terrain = state.terrain_masks();
     let target = bit(sq);
     if terrain.water & target == 0 {

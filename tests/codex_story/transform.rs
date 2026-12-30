@@ -115,3 +115,61 @@ fn cast_into_exile_cannot_shuffle_an_awakened_site_into_the_spellbook() {
     assert_eq!(unit(&state, id).physical_card(), card_id);
     assert!(state.players[0].cemetery.contains(&card("Cast into Exile")));
 }
+
+// The Magician's printed exception permits sites in that player's spellbook.
+// A copied Leviathan still represents the physical Mirror Realm on leaving.
+#[test]
+fn the_magicians_site_exception_follows_the_physical_owner_after_transformation() {
+    for avatar in ["Sorcerer", "Magician"] {
+        let mut state = realm_with_avatar(avatar);
+        for sq in 0..9 {
+            site(&mut state, "Stream", 0, sq);
+        }
+        site(&mut state, "Island Leviathan", 0, 0);
+        state.sites[1] = None;
+        let mirror = card("Mirror Realm");
+        state.players[0].hand.push(mirror);
+        play(
+            &mut state,
+            Action::PlaySiteCopy {
+                hand_idx: Some(0),
+                sq: 1,
+                source_sq: 0,
+            },
+        );
+        play(&mut state, Action::TransformSite { sq: 1 });
+        let id = state
+            .units
+            .iter()
+            .find(|u| u.physical_card() == mirror)
+            .unwrap()
+            .id;
+        assert_eq!(unit(&state, id).card, card("Island Leviathan"));
+        assert_eq!(unit(&state, id).entered_turn, state.turn);
+        assert!(!state.actions(0).contains(&step(id, 2)));
+        // Blink places the fresh minion on allied ground without a tap.
+        cast(&mut state, "Blink", None, None);
+        play(
+            &mut state,
+            Action::Teleport {
+                unit_id: id,
+                dest: surface(2),
+            },
+        );
+        play(
+            &mut state,
+            Action::DrawChoice {
+                deck: sorcery_engine::engine::DeckChoice::Spellbook,
+            },
+        );
+        let count = state.players[0].spellbook.len();
+        cast(&mut state, "Cast into Exile", None, Some(id));
+        let allowed = avatar == "Magician";
+        assert_eq!(state.unit_index(id).is_none(), allowed);
+        assert_eq!(state.players[0].spellbook.contains(&mirror), allowed);
+        assert_eq!(
+            state.players[0].spellbook.len(),
+            count + usize::from(allowed)
+        );
+    }
+}

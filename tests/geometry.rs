@@ -126,6 +126,10 @@ fn giant_checks_every_crossed_edge_and_only_enters_new_sites() {
     let giant = minion(&mut state, "Mountain Giant", 0, surface(6));
     state.sites[7] = Some(Site::played(card("Perilous Bridge"), 0, 7));
     let step = move_to(giant, surface(11));
+    // Codex, Traversing Borders. The Giant already straddles 7–12.
+    // Its leading right portion would cross 12–17 for the first time.
+    assert!(expand_actions_with(&state, 0, &registry).contains(&step));
+    state.sites[12] = Some(Site::played(card("Perilous Bridge"), 0, 12));
     assert!(!expand_actions_with(&state, 0, &registry).contains(&step));
     let before = geometry::occupied_squares(unit(&state, giant));
     assert!(
@@ -133,7 +137,6 @@ fn giant_checks_every_crossed_edge_and_only_enters_new_sites() {
     );
     assert_eq!(geometry::occupied_squares(unit(&state, giant)), before);
 
-    state.sites[7] = Some(Site::played(card("Valley"), 0, 7));
     for sq in [12, 16] {
         state.sites[sq] = Some(Site::played(card("Briar Patch"), 1, sq as u8));
     }
@@ -1504,7 +1507,7 @@ fn smoldering_hollow_raises_free_citys_strike_once() {
     let friend=minion(&mut state,"Bosk Troll",1,surface(6));
     state.sites[7]=None;
     state.players[0].hand.push(card("Smoldering Hollow"));
-    let hand_idx=state.players[0].hand.len() as u8-1;
+    let hand_idx=state.players[0].hand.len()-1;
     act(&mut state,&registry,Action::AvatarPlaySite{hand_idx,sq:7});
     act(&mut state,&registry,Action::AttackSite{attacker_id,sq:6});
     for a in [Action::DefendWithSite,Action::Defend{units:0}] {

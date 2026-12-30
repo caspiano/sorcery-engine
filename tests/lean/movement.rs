@@ -75,14 +75,26 @@ fn check(registry: &StaticScriptRegistry, line: &str, active: u8) -> (usize, Opt
     };
     let expected: BTreeSet<_> = expected.split(' ').filter(|text| !text.is_empty()).map(str::to_owned).collect();
     let (state, id) = realm(squares, abilities, steps, parse(start), active);
+    // MovementTrace compares positive-length moves. The optional zero-step
+    // activation taps the unit without reaching a new destination.
+    let mut zero_step = None;
     let offers: Vec<_> = expand_actions_with(&state, active, registry)
         .into_iter()
         .filter_map(|action| match action {
             Action::MoveUnit { unit_id, dest } if unit_id == id => Some(show(dest)),
+            Action::MoveByPath { unit_id, path, attack: None } if unit_id == id && path.is_empty() => {
+                assert!(zero_step.replace(action).is_none(), "duplicate zero-step activation: {line}");
+                None
+            }
             Action::MoveByPath { unit_id, .. } if unit_id == id => panic!("unexpected route offer"),
             _ => None,
         })
         .collect();
+    let mut standing = state.clone();
+    apply_action_with::<false, _>(&mut standing, active, zero_step.expect(line), registry, &mut vec![]).unwrap();
+    let unit = &standing.units[standing.unit_index(id).unwrap()];
+    assert!(unit.tapped);
+    assert_eq!(Loc { sq: unit.sq, region: unit.region }, parse(start));
     let offered: BTreeSet<_> = offers.iter().cloned().collect();
     assert_eq!(offers.len(), offered.len(), "duplicate offers: {line}");
     let mut accepted = BTreeSet::new();

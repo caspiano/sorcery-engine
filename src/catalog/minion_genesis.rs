@@ -35,15 +35,21 @@ fn live_unit(state: &GameState, id: Option<u16>) -> Option<Unit> {
 
 /// Outerbound: disabled while no occupied location is on an outer square.
 pub(crate) fn minion_disables_unit(state: &GameState, unit: &Unit) -> bool {
-    if unit.is_avatar || unit.silenced || unit.card.entry_constraint() != Some(EntryConstraint::Outerbound) {
+    if unit.is_avatar || crate::abilities_layer::unsilenced_rule(state, unit, |card| {
+        (card.entry_constraint() == Some(EntryConstraint::Outerbound)).then_some(())
+    }).is_none() {
         return false;
     }
     let wrap = state.edges_connected();
     !geometry::locations(state, unit).any(|at| adjacent_mask(at.sq, wrap).count_ones() < 4)
 }
 
+pub(crate) fn grants_disable_immunity(card: CardId) -> bool {
+    card.entry_constraint() == Some(EntryConstraint::ImmuneToDisable)
+}
+
 pub(crate) fn cannot_be_disabled(unit: &Unit) -> bool {
-    !unit.silenced && unit.card.entry_constraint() == Some(EntryConstraint::ImmuneToDisable)
+    unit.granted_disable_immunity || (!unit.silenced && grants_disable_immunity(unit.card))
 }
 
 pub(crate) fn cast_site_override(card: CardId, terrain: &TerrainMasks) -> Option<u32> {
@@ -61,7 +67,7 @@ fn targetable(state: &GameState, source: &Unit, target: &Unit) -> bool {
 }
 
 fn genesis_target(state: &GameState, kind: PromptedGenesis, source: &Unit, target: &Unit) -> bool {
-    let PromptedGenesis::Select {reach, select, ..} = kind else { return false };
+    let PromptedGenesis::Select {reach, select, outcome, ..} = kind else { return false };
     let subject = select.subject();
     let inside = match reach {
         Reach::Anywhere => true,
@@ -69,7 +75,10 @@ fn genesis_target(state: &GameState, kind: PromptedGenesis, source: &Unit, targe
         Reach::Adjacent=>geometry::in_proximity(state,source,target,false),
         Reach::Nearby=>geometry::in_proximity(state,source,target,true),
     };
-    inside && target.is_alive() && select.visible(state, source, target)
+    // Codex, Die. A marked minion can still change zones while Deathrites
+    // resolve. This does not undo the death or allow another destruction.
+    let eligible = target.is_alive() || (target.marked_for_death && outcome == Outcome::ReturnToHand);
+    inside && eligible && select.visible(state, source, target)
         && (subject==Subject::AnyUnit || !target.is_avatar)
         && match subject {
             Subject::AnyUnit | Subject::Minion => true,

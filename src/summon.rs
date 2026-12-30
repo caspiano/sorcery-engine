@@ -122,17 +122,8 @@ impl AfterEntry {
                 false
             }
             Self::ShuffleIntoSpellbook(id) => {
-                use crate::ecs::lifecycle::{UnitDestination, extract_unit_at};
                 let Some(slot) = state.unit_index(id) else { return false };
-                let token = state.unit_is_token(&state.units[slot]);
-                let Ok(row) = extract_unit_at(state, slot, UnitDestination::Escrow) else {
-                    return false;
-                };
-                if !token {
-                    state.players[usize::from(row.owner)].spellbook.push(row.physical_card());
-                    crate::search::shuffle(state, row.owner);
-                }
-                true
+                crate::ecs::lifecycle::shuffle_unit_into_spellbook(state, slot)
             }
         }
     }
@@ -877,6 +868,78 @@ impl EntryBatch {
         true
     }
 
+    /// Hand off the rest of the entry batch to the interrupted effect.
+    /// An ordered trigger already owns its arrival through the captured order.
+    fn defer_after_trigger<const TRACE: bool, R: ScriptRegistry>(
+        self,
+        arrival: Option<Arrival>,
+        state: &mut GameState,
+        registry: &R,
+        trace: &mut Vec<TraceHit>,
+    ) -> Option<Self> {
+        if let Some(crate::damage::scripted::Return::Sacrifice { entry, .. }) =
+            crate::damage::scripted::pending_return(state)
+        {
+            debug_assert!(entry.is_none());
+            *entry = Some(Box::new((self, arrival)));
+            return None;
+        }
+        if let Some(search) = state.pending_search
+            .as_deref_mut()
+            .and_then(crate::ecs::program::SearchDecision::search)
+        {
+            Self::append_parent(&mut search.entry, Box::new((self, arrival)));
+            return None;
+        }
+        if let Some(prompt) = state.minion_entry.prompt.as_mut() {
+            prompt.defer_entry(self, arrival);
+            return None;
+        }
+        if let Some(genesis) = state.stealth_genesis.as_mut() {
+            genesis.defer_entry(self, arrival);
+            return None;
+        }
+        if let Some(stitch) = state.stitching.back_mut() {
+            stitch.defer_entry(self, arrival);
+            return None;
+        }
+        if let Some(frame) = state.buried_magic.last_mut().filter(|f| f.choice.is_some()) {
+            Self::append_parent(&mut frame.entry, Box::new((self, arrival)));
+            return None;
+        }
+        if state.minion_turn_choices.prompt.is_some() {
+            crate::catalog::minion_turn_choices::defer_entry(state, self, arrival);
+            return None;
+        }
+        if crate::catalog::genesis_zones::holds(state) {
+            crate::catalog::genesis_zones::defer_entry::<TRACE, R>(state, self, arrival, registry, trace);
+            return None;
+        }
+        if state.minion_triggers.prompt.is_some() {
+            crate::catalog::minion_triggers::defer_entry(state, self, arrival);
+            return None;
+        }
+        if state.minion_drags.prompt.is_some() {
+            crate::catalog::minion_drags::defer_entry(state, self, arrival);
+            return None;
+        }
+        if state.minion_flights.prompt.is_some()
+            || matches!(
+                state.death_flow.as_ref().and_then(|flow| flow.logical_continuation()),
+                Some(crate::resolution::death::Continuation::ForcedMovement(step)) if arrival.is_some_and(|a| step.awaits_entry(a.id))
+            )
+        {
+            crate::catalog::minion_flights::defer_entry(state, self, arrival);
+            return None;
+        }
+        if let Some(genesis) = state.site_genesis.as_mut() {
+            genesis.defer_entry(self, arrival);
+            crate::sites::play::finish_site_play::<TRACE, R>(state, registry, trace);
+            return None;
+        }
+        Some(self)
+    }
+
     pub(crate) fn after_genesis<const TRACE: bool, R: ScriptRegistry>(
         mut self,
         arrival: impl Into<Option<Arrival>>,
@@ -900,8 +963,13 @@ impl EntryBatch {
         let (id, mut batch) = state.summon_site_order.take().expect("accepted summon order")
             .finish_with_id();
         batch.frame.get_or_insert(id);
-        batch.site_order.as_mut().expect("declaring summon triggers")[usize::from(player)]
-            .choose(|trigger| trigger.action() == action).expect("accepted summon trigger");
+        let orders = batch.site_order.as_mut().expect("declaring summon triggers");
+        let order = &mut orders[usize::from(player)];
+        if order.remaining().is_empty() {
+            crate::resolution::arrival_order::bind(state, orders, player, action);
+        } else {
+            order.choose(|trigger| trigger.action() == action).expect("accepted summon trigger");
+        }
         batch.resume::<TRACE, R>(state, registry, trace);
         Ok(())
     }
@@ -945,8 +1013,7 @@ impl EntryBatch {
         while (self.arrival.is_some() || !self.pending.is_empty() || self.site_order.is_some() || self.spell.is_some() || self.dawn.is_some() || self.finish.is_some() || self.aura_expiry.is_some() || self.site_genesis_parent.is_some() || self.after.is_some())
             && state.phase != Phase::Over
         {
-            // Finish the current choice before the next arrival computes its
-            // domain. Two Squirrels may both be able to hide the same artifact.
+            // Finish the current choice before resolving the next arrival.
             if state.death_flow.is_some()
                 || ((state.site_triggers.prompt.is_some() || crate::revelation::player(state).is_some())
                     && crate::resolution::death::wait_for_arrival(state))
@@ -975,9 +1042,9 @@ impl EntryBatch {
             }
             if let Some(orders) = self.site_order.as_mut() {
                 let active = state.active_player;
-                if let Some(player) = crate::resolution::arrival_order::chooser(orders, active) {
-                    let offers: smallvec::SmallVec<[Action; 4]> = orders[usize::from(player)]
-                        .remaining().iter().map(|trigger| trigger.action()).collect();
+                let decision = crate::resolution::arrival_order::order_choices(orders, active)
+                    .or_else(|| crate::resolution::arrival_order::next_targets(state, orders));
+                if let Some((player, offers)) = decision {
                     state.summon_site_order = Some(Box::new(crate::ecs::prompt::PromptFrame::open(
                         state, player, self, offers,
                     )));
@@ -997,54 +1064,10 @@ impl EntryBatch {
                     {
                         continue;
                     }
-                    if let Some(search) = state.pending_search
-                        .as_deref_mut()
-                        .and_then(crate::ecs::program::SearchDecision::search)
-                    {
-                        Self::append_parent(&mut search.entry, Box::new((self, None)));
+                    let Some(batch) = self.defer_after_trigger::<TRACE, R>(None, state, registry, trace) else {
                         return;
-                    }
-                    if let Some(prompt) = state.minion_entry.prompt.as_mut() {
-                        prompt.defer_entry(self, None);
-                        return;
-                    }
-                    if let Some(genesis) = state.stealth_genesis.as_mut() {
-                        genesis.defer_entry(self, None);
-                        return;
-                    }
-                    if let Some(stitch) = state.stitching.back_mut() {
-                        stitch.defer_entry(self, None);
-                        return;
-                    }
-                    if let Some(frame) = state.buried_magic.last_mut().filter(|f| f.choice.is_some()) {
-                        Self::append_parent(&mut frame.entry, Box::new((self, None)));
-                        return;
-                    }
-                    if state.minion_turn_choices.prompt.is_some() {
-                        crate::catalog::minion_turn_choices::defer_entry(state, self, None);
-                        return;
-                    }
-                    if crate::catalog::genesis_zones::holds(state) {
-                        crate::catalog::genesis_zones::defer_entry::<TRACE, R>(state, self, None, registry, trace);
-                        return;
-                    }
-                    if state.minion_triggers.prompt.is_some() {
-                        crate::catalog::minion_triggers::defer_entry(state, self, None);
-                        return;
-                    }
-                    if state.minion_drags.prompt.is_some() {
-                        crate::catalog::minion_drags::defer_entry(state, self, None);
-                        return;
-                    }
-                    if state.minion_flights.prompt.is_some() {
-                        crate::catalog::minion_flights::defer_entry(state, self, None);
-                        return;
-                    }
-                    if let Some(genesis) = state.site_genesis.as_mut() {
-                        genesis.defer_entry(self, None);
-                        crate::sites::play::finish_site_play::<TRACE, R>(state, registry, trace);
-                        return;
-                    }
+                    };
+                    self = batch;
                     if crate::resolution::draw::pending(state).is_none() && state.random_prompt.is_none() {
                         check_state_based_with::<TRACE, R>(state, registry, trace);
                     }
@@ -1062,66 +1085,10 @@ impl EntryBatch {
                 } else if let Some(artifact) = state.artifacts.iter().find(|artifact| artifact.id == id).copied() {
                     crate::casting::artifact::finish_copy::<TRACE, R>(state, artifact, registry, trace);
                 } else if let Some(arrival) = begin_minion_entry::<TRACE, R>(state, id, registry, trace) {
-                    if let Some(crate::damage::scripted::Return::Sacrifice { entry, .. }) =
-                        crate::damage::scripted::pending_return(state)
-                    {
-                        debug_assert!(entry.is_none());
-                        *entry = Some(Box::new((self, arrival)));
+                    let Some(batch) = self.defer_after_trigger::<TRACE, R>(Some(arrival), state, registry, trace) else {
                         return;
-                    }
-                    if let Some(search) = state.pending_search
-                        .as_deref_mut()
-                        .and_then(crate::ecs::program::SearchDecision::search)
-                    {
-                        Self::append_parent(&mut search.entry, Box::new((self, Some(arrival))));
-                        return;
-                    }
-                    if let Some(prompt) = state.minion_entry.prompt.as_mut() {
-                        prompt.defer_entry(self, Some(arrival));
-                        return;
-                    }
-                    if let Some(genesis) = state.stealth_genesis.as_mut() {
-                        genesis.defer_entry(self, Some(arrival));
-                        return;
-                    }
-                    if let Some(stitch) = state.stitching.back_mut() {
-                        stitch.defer_entry(self, Some(arrival));
-                        return;
-                    }
-                    if let Some(frame) = state.buried_magic.last_mut().filter(|f| f.choice.is_some()) {
-                        Self::append_parent(&mut frame.entry, Box::new((self, Some(arrival))));
-                        return;
-                    }
-                    if state.minion_turn_choices.prompt.is_some() {
-                        crate::catalog::minion_turn_choices::defer_entry(state, self, Some(arrival));
-                        return;
-                    }
-                    if crate::catalog::genesis_zones::holds(state) {
-                        crate::catalog::genesis_zones::defer_entry::<TRACE, R>(state, self, Some(arrival), registry, trace);
-                        return;
-                    }
-                    if state.minion_triggers.prompt.is_some() {
-                        crate::catalog::minion_triggers::defer_entry(state, self, Some(arrival));
-                        return;
-                    }
-                    if state.minion_drags.prompt.is_some() {
-                        crate::catalog::minion_drags::defer_entry(state, self, Some(arrival));
-                        return;
-                    }
-                    if state.minion_flights.prompt.is_some()
-                        || matches!(
-                            state.death_flow.as_ref().and_then(|flow| flow.logical_continuation()),
-                            Some(crate::resolution::death::Continuation::ForcedMovement(step)) if step.awaits_entry(id)
-                        )
-                    {
-                        crate::catalog::minion_flights::defer_entry(state, self, Some(arrival));
-                        return;
-                    }
-                    if let Some(genesis) = state.site_genesis.as_mut() {
-                        genesis.defer_entry(self, arrival);
-                        crate::sites::play::finish_site_play::<TRACE, R>(state, registry, trace);
-                        return;
-                    }
+                    };
+                    self = batch;
                     self.arrival = Some(arrival);
                     if self.pause_for_strike::<TRACE>(state, trace) {
                         return;
@@ -1379,7 +1346,12 @@ fn sacrifice_resumes_queued_entries_once_or_releases_custody_on_cancel() {
     let t = summon_token_at(&mut s, "Tufted Turtles", 1, 6, Region::Surface).unwrap();
     let slot = s.unit_index(t).unwrap();
     s.units[slot].ward = true;
+    let first = batch.pending[0];
     batch.resume::<false, _>(&mut s, &NoopRegistry, &mut vec![]);
+    assert!(s.summon_site_order.is_some());
+    EntryBatch::respond_site_order::<false, _>(
+        &mut s, 0, Action::OrderGenesis { unit_id: first }, &NoopRegistry, &mut vec![],
+    ).unwrap();
     assert!(s.sites[6].unwrap().is_rubble && !s.sites[13].unwrap().is_rubble);
     let mut canceled = s.clone();
     canceled.phase = Phase::Over;

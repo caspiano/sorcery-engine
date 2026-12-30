@@ -1,4 +1,4 @@
-use crate::cards::{CardId, CardType, Element, Keywords};
+use crate::cards::{CardId, CardType, Element};
 use crate::generated_rule_permissions::{SitePlacement,SiteArrival,AtlasSpell,SiteStack,AtlasPlay};
 use crate::ecs::prompt::PromptFrame;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit, TrapAbility, TrapEffect};
@@ -117,14 +117,13 @@ fn overflow_sites(
             || edge_safe_squares(state, *card, squares),
             |avatar| hand_site_squares(state, player, avatar, *card, squares),
         );
-        let special = avatar.as_ref().zip(u8::try_from(hand_idx).ok());
-        match (card.placement(), special) {
-            (Some(SitePlacement::OpenRift), Some((avatar, slot))) => {
-                offer_rift_plays(state, player, avatar, Some(slot), choices);
+        match (card.placement(), avatar.as_ref()) {
+            (Some(SitePlacement::OpenRift), Some(avatar)) => {
+                offer_rift_plays(state, player, avatar, Some(hand_idx), choices);
             }
-            (Some(SitePlacement::CopyNearby), Some((avatar, slot))) => {
+            (Some(SitePlacement::CopyNearby), Some(avatar)) => {
                 let first = choices.len();
-                offer_mirror_plays(state, player, avatar, Some(slot), open, choices);
+                offer_mirror_plays(state, player, avatar, Some(hand_idx), open, choices);
                 for choice in &mut choices[first..] {
                     if let Action::AvatarPlaySite { sq, .. } = *choice {
                         *choice = Action::ChoosePlacement { placement: Some(Placement::Hand { hand_idx, sq }) };
@@ -169,9 +168,9 @@ impl OverflowChoice {
         // The offer listed every legal placement, so the accepted one needs no second check.
         let (hand_idx, sq, copy_from, direction) = match action {
             Action::ChoosePlacement { placement: Some(Placement::Hand { hand_idx, sq }) } => (Some(hand_idx), sq, None, None),
-            Action::PlaySiteCopy { hand_idx: Some(slot), sq, source_sq } => (Some(slot.into()), sq, Some(source_sq), None),
+            Action::PlaySiteCopy { hand_idx: Some(slot), sq, source_sq } => (Some(slot), sq, Some(source_sq), None),
             Action::PullApart { source: PullApartSource::Site { hand_idx: Some(slot), copy_from }, sq, direction } => {
-                (Some(slot.into()), sq, copy_from, Some(direction))
+                (Some(slot), sq, copy_from, Some(direction))
             }
             _ => (None, 0, None, None),
         };
@@ -486,17 +485,41 @@ pub(crate) fn plays_site_at(action: &Action, square: u8) -> bool {
     }
 }
 
+/// A hand site is the same physical occurrence whether the Avatar plays
+/// it directly or another unit is granted that play. The caller supplies
+/// the squares available for an ordinary site.
+pub(crate) fn offer_hand_sites(
+    state: &GameState, player: PlayerId, avatar: &Unit, ordinary: u32, out: &mut Vec<Action>,
+) {
+    let mut seen = smallvec::SmallVec::<[CardId; 16]>::new();
+    for (hand_idx, &card) in state.players[usize::from(player)].hand.iter().enumerate() {
+        if card.def().card_type != CardType::Site || seen.contains(&card) {
+            continue;
+        }
+        seen.push(card);
+        if is_mirror(card) {
+            offer_mirror_plays(state, player, avatar, Some(hand_idx), ordinary, out);
+            continue;
+        }
+        if card.placement() == Some(SitePlacement::OpenRift) {
+            offer_rift_plays(state, player, avatar, Some(hand_idx), out);
+        }
+        let squares = hand_site_squares(state, player, avatar, card, ordinary);
+        out.extend(crate::ecs::geometry::squares(squares).map(|sq| Action::AvatarPlaySite { hand_idx, sq }));
+    }
+}
+
 pub(crate) fn validate_hand_site(
     state: &GameState,
     player: PlayerId,
     avatar: &Unit,
-    hand_idx: u8,
+    hand_idx: usize,
     sq: u8,
 ) -> Result<CardId, &'static str> {
     if !can_play_hand_site(avatar) {
         return Err("avatar cannot use the standard site action");
     }
-    let card = state.players[player as usize].hand.get(usize::from(hand_idx)).copied()
+    let card = state.players[player as usize].hand.get(hand_idx).copied()
         .filter(|card| card.def().card_type == CardType::Site).ok_or("not a site in hand")?;
     let ordinary = avatar_site_mask(state, player);
     if usize::from(sq) >= state.sites.len()
@@ -530,7 +553,7 @@ pub(crate) fn offer_rift_plays(
     state: &GameState,
     player: PlayerId,
     avatar: &Unit,
-    hand_idx: Option<u8>,
+    hand_idx: Option<usize>,
     out: &mut Vec<Action>,
 ) {
     let range = rift_range(state, player, avatar, hand_idx.is_none());
@@ -546,7 +569,7 @@ pub(crate) fn offer_rift_plays(
 pub(crate) fn play_in_rift<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
-    hand_idx: Option<u8>,
+    hand_idx: Option<usize>,
     sq: u8,
     direction: RiftDirection,
     registry: &R,
@@ -577,10 +600,10 @@ pub(crate) fn play_in_rift<const TRACE: bool, R: ScriptRegistry>(
     Ok(())
 }
 
-fn site_to_play(state: &GameState, player: PlayerId, hand_idx: Option<u8>) -> Option<CardId> {
+fn site_to_play(state: &GameState, player: PlayerId, hand_idx: Option<usize>) -> Option<CardId> {
     let p = &state.players[player as usize];
     match hand_idx {
-        Some(idx) => p.hand.get(idx as usize),
+        Some(idx) => p.hand.get(idx),
         None => p.atlas.last(),
     }
     .copied()
@@ -593,11 +616,9 @@ pub(crate) fn is_mirror(card: CardId) -> bool {
 pub(crate) fn mirror_copy(mirror: CardId, player: PlayerId, sq: u8, source: Site) -> Site {
     // The visible characteristics include a face-down site's draft-site disguise.
     Site {
-        card: source.card,
         copy_card: Some(mirror),
         foundation: source.foundation.map(|base| crate::state::Foundation {physical:None,..base}),
-        ward: source.card.def().keywords.has(Keywords::WARD),
-        ..Site::played(mirror, player, sq)
+        ..Site::entering_as(source.card, player, sq)
     }
 }
 
@@ -683,7 +704,7 @@ pub(crate) fn offer_mirror_plays(
     state: &GameState,
     player: PlayerId,
     avatar: &Unit,
-    hand_idx: Option<u8>,
+    hand_idx: Option<usize>,
     ordinary: u32,
     out: &mut Vec<Action>,
 ) {
@@ -739,7 +760,7 @@ pub(crate) struct MirrorPlacement {
 pub(crate) fn play_mirror<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
-    hand_idx: Option<u8>,
+    hand_idx: Option<usize>,
     MirrorPlacement {
         sq,
         source_sq,
@@ -806,7 +827,7 @@ pub(crate) fn take_site_from_hand(player: &mut PlayerState, index: usize, site: 
 pub(crate) fn commit_site_play<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     avatar: &Unit,
-    hand_idx: Option<u8>,
+    hand_idx: Option<usize>,
     mut site: Site,
     shift: Option<RiftShift>,
     registry: &R,
@@ -816,7 +837,7 @@ pub(crate) fn commit_site_play<const TRACE: bool, R: ScriptRegistry>(
     let player = site.owner;
     let p = &mut state.players[player as usize];
     if let Some(idx) = hand_idx {
-        take_site_from_hand(p, usize::from(idx), &site);
+        take_site_from_hand(p, idx, &site);
     } else {
         let (card, already_revealed) = p.take_atlas_top().expect("validated top site");
         let reveal_for_play = avatar.card.plays_only_from_atlas();
@@ -909,11 +930,7 @@ pub(crate) fn spring_trap<const TRACE: bool, R: ScriptRegistry>(
     }
 
     state.record_mana_spent(player, trap_cost(state, &site, ability, action));
-    let revealed = state.sites[usize::from(sq)].as_mut().expect("validated trap");
-    let card = revealed.face_down.take().expect("available trap is face down");
-    revealed.card = card;
-    revealed.trap_revealed = false;
-    state.refresh_ongoing_effects();
+    let card = crate::traps::disarm_trap(state, sq).expect("available trap is face down");
     resolve_trap(
         state,
         sq,

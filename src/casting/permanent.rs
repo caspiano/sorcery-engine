@@ -239,6 +239,16 @@ impl GameState {
     }
 }
 
+/// Codex, Only It Can Cast. Grant Spellcaster on the local caster view
+/// for this declaration only. The source has already identified the caster
+/// and card, so an identical card in hand receives no extra permission.
+impl crate::state::Unit {
+    pub(crate) fn for_private_cast(mut self) -> Self {
+        self.extra_keywords.0 |= crate::cards::Keywords::SPELLCASTER;
+        self
+    }
+}
+
 pub(crate) fn visible_casters(state: &GameState, player: PlayerId) -> impl Iterator<Item = u16> + '_ {
     state
         .units
@@ -598,9 +608,16 @@ fn alternate_minion_cost(
     caster_id: u16,
     card: CardId,
     origin: Option<Loc>,
+    source: CastSource,
 ) -> Option<(usize, u16)> {
     let index = state.unit_index(caster_id)?;
-    let caster = &state.units[index];
+    let private;
+    let caster = if matches!(source, CastSource::Private(_)) {
+        private = state.units[index].for_private_cast();
+        &private
+    } else {
+        &state.units[index]
+    };
     if card.def().cast_type() != CardType::Minion
         || caster.marked_for_death
         || !state.can_cast_spells(player, caster)
@@ -628,7 +645,7 @@ fn offer_alternate_from(
         return;
     }
     let terms = Terms::for_cast(state, player, source);
-    if let Some((_, cost)) = alternate_minion_cost(state, player, caster_id, card, origin)
+    if let Some((_, cost)) = alternate_minion_cost(state, player, caster_id, card, origin, source)
         && let Some(mana) = crate::casting::costs::budget_after_access(state, player, terms.access)
     {
         let price = CastPrice {
@@ -732,6 +749,29 @@ fn offer_permanent_from(
         Some(price),
         &mut push,
     );
+}
+
+/// A physical spell cast for free still needs threshold. Some destinations
+/// explicitly waive this requirement, for example a Dragon at Dragonlord's Lair.
+pub(crate) fn offer_free_permanent(
+    state: &GameState,
+    player: PlayerId,
+    card: CardId,
+    caster_id: u16,
+    mut add: impl FnMut(Option<Loc>, CastTarget),
+) {
+    let met = state.thresholds_of(player).meets(card.def().thresholds)
+        || crate::catalog::artifacts_avatars::mix_ignores_threshold(state, caster_id, card.def());
+    if !met && !minion_cast::can_waive_threshold(state, player, card) {
+        return;
+    }
+    offer_permanent_copy(state, player, card, caster_id, |origin, target| {
+        if met || matches!(target, CastTarget::Minion { dest, .. }
+            if minion_cast::quote_location(state, player, card, dest, &state.terrain_masks(), 0, false).is_some())
+        {
+            add(origin, target);
+        }
+    });
 }
 
 /// A copied spell uses the ordinary placement domain with no threshold or casting cost.
@@ -940,6 +980,7 @@ pub(crate) fn offer_magic_copy<R: ScriptRegistry>(
 
 fn magic_payment(source: CastSource) -> MagicPayment {
     match source {
+        CastSource::Private(_) => MagicPayment::Private,
         CastSource::Cemetery(_) => MagicPayment::Cemetery,
         CastSource::Document { .. } => MagicPayment::Document,
         CastSource::Plundered(_) => MagicPayment::Plundered,
@@ -1116,7 +1157,7 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
     };
     crate::casting::costs::validate(state, player, card, declaration.caster_id, placed, None)?;
     let (caster, cost) = if cost_choice.alternate {
-        let (caster, cost) = alternate_minion_cost(state, player, declaration.caster_id, card, declaration.origin)
+        let (caster, cost) = alternate_minion_cost(state, player, declaration.caster_id, card, declaration.origin, declaration.source)
             .ok_or("alternate minion cost unavailable")?;
         (Some(caster), cost)
     } else {
@@ -1191,7 +1232,14 @@ pub(crate) fn quote_permanent_copy(
     target: CastTarget,
 ) -> Result<PreparedPermanentCopy, &'static str> {
     // A spell copy has no claim on the archived card that supplied its text.
-    let mut plan = quote_free_permanent(state, player, CardId(card.0), caster_id, origin, target)?;
+    let mut offered = false;
+    offer_permanent_copy(state, player, card, caster_id, |at, destination| {
+        offered |= at == origin && destination == target;
+    });
+    if !offered {
+        return Err("illegal copied permanent destination");
+    }
+    let mut plan = prepare_unpaid_permanent(state, player, card, caster_id, origin, target)?;
     plan.paid = plan.paid.as_copied_token();
     Ok(plan)
 }
@@ -1205,12 +1253,23 @@ pub(crate) fn quote_free_permanent(
     target: CastTarget,
 ) -> Result<PreparedPermanentCopy, &'static str> {
     let mut offered = false;
-    offer_permanent_copy(state, player, card, caster_id, |at, destination| {
+    offer_free_permanent(state, player, card, caster_id, |at, destination| {
         offered |= at == origin && destination == target;
     });
     if !offered {
-        return Err("illegal copied permanent destination");
+        return Err("illegal free permanent destination");
     }
+    prepare_unpaid_permanent(state, player, card, caster_id, origin, target)
+}
+
+fn prepare_unpaid_permanent(
+    state: &GameState,
+    player: PlayerId,
+    card: CardId,
+    caster_id: u16,
+    origin: Option<Loc>,
+    target: CastTarget,
+) -> Result<PreparedPermanentCopy, &'static str> {
     let (caster, _) = caster_cost(state, player, card, caster_id, origin, None)
         .ok_or("illegal copied permanent caster")?;
     let order = PermanentOrder {

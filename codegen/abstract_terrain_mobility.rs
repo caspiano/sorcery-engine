@@ -14,6 +14,17 @@ pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
     match binding {
         "travel" => travel(t, *core::occurrence(c, key, clause, core::TRAVEL)?, key),
         "relocation" => match *core::occurrence(c, key, clause, core::RELOCATION)? {
+            RelocationSpell::TeleportAllyToSurface => {
+                select(t, Location);
+                t.extend([
+                    read(Location, R::Site, Present),
+                    read(Location, R::Ward, Observe),
+                    write(Location, R::Ward, Clear).when("hostile site Ward"),
+                    choice(Controller).when("ally and orientation at a legal destination"),
+                    write(Ally, R::Region, Replace).when("surface"),
+                ]);
+                t.extend(movement(Ally).map(|x| x.at(Scope::AtDestination).when("teleport")));
+            }
             RelocationSpell::TeleportAllyThenDraw {
                 diagonal,
                 draw: cards,

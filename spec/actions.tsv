@@ -53,12 +53,12 @@ ChooseRandomDiscardKind	random	{ site: bool }
 ChooseHandCard	selection	{ choice: HandChoice }
 AvatarDrawSite	draw	-
 FloodAndTeleport	water_avatar	{ sq: u8 }
-AvatarPlaySite	site_play	{ hand_idx: u8, sq: u8 }
+AvatarPlaySite	site_play	{ hand_idx: usize, sq: u8 }
 PlayCollectionSite	site_play	{ card: CardId, sq: u8 }
 AvatarPlayAtlasSite	site_play	{ sq: u8 }
 PullApart	rift	{ source: PullApartSource, sq: u8, direction: CardinalDirection }
 ActivateSite	site_rules	{ sq: u8, target: SiteTarget }
-PlaySiteCopy	site_play	{ hand_idx: Option<u8>, sq: u8, source_sq: u8 }
+PlaySiteCopy	site_play	{ hand_idx: Option<usize>, sq: u8, source_sq: u8 }
 ChooseSiteAffinity	site_play	{ sq: u8, element: Element }
 ChooseDeckOrder	river_genesis	{ order: SlotOrder }
 ChooseLookedDeckCard	river_genesis	{ slot: u8 }
@@ -96,7 +96,9 @@ ChooseEntity	selection	{ entity_id: Option<u16> }
 ChooseArtifact	selection	{ artifact_id: Option<u16> }
 OrderPassiveEntry	magic	{ unit_id: u16 }
 OrderGenesis	magic	{ unit_id: u16 }
+OrderGrantedGenesis	summon	{ unit_id: u16, card: CardId, deathrite: bool }
 OrderSummonSite	summon	{ unit_id: u16, sq: u8, granted: bool }
+OrderSummonAura	summon	{ unit_id: u16, aura_id: u16 }
 AnimateAura	magic	{ aura_id: Option<u16> }
 PlaceAuraCopy	magic	{ anchor_sq: u8 }
 PlaceOversized	magic	{ anchor_sq: u8 }
@@ -105,7 +107,7 @@ ChooseProjectileOrigin	projectile	{ sq: u8 }
 TransformSite	identity	{ sq: u8 }
 SummonEvil	summon	{ source_id: u16, hand_idx: usize, dest: Loc }
 CastMagicWithX	magic	{ hand_idx: u8, caster_id: u16, x: u16 }
-CastSiteMagic	site_spellcaster	{ hand_idx: u8, sq: u8, region: Region, target_sq: Option<u8> }
+CastSiteMagic	site_spellcaster	{ hand_idx: usize, sq: u8, region: Region, target_sq: Option<u8> }
 CastPlunderedSiteMagic	site_spellcaster	{ cemetery_idx: usize, at: Loc, target_sq: Option<u8> }
 CastArtifact	artifact_cast	{ hand_idx: u8, sq: u8, region: Region }
 CastFacingArtifact	artifact_cast	{ hand_idx: usize, sq: u8, direction: CardinalDirection }

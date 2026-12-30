@@ -1005,8 +1005,7 @@ printings! { Magic;
     },
     /// Teleport an ally to the surface of target site.
     Teleport {
-        targeted: instruction.target(Target::Teleport)
-        .cast_by(Normal) => TeleportToSurface;
+        relocation => RelocationSpell::TeleportAllyToSurface;
     },
     /// Permanently flood the entire realm, including voids. Submerge everything except one minion of each type.
     TheFlood {

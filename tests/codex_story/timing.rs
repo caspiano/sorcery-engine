@@ -77,6 +77,33 @@ fn a_special_ability_waits_for_the_last_search_decision_before_breaking_stealth(
     assert!(!unit(&state, id).stealth);
 }
 
+// Codex, Stealth and Infiltrate FAQ. A special ability still interacts
+// when its source has no tap cost. The thrown ally is only a passenger.
+#[test]
+fn a_throw_without_a_tap_cost_ends_infiltrate_only_on_the_actor() {
+    let mut state = realm();
+    let giant = veteran(&mut state, "Siege Giant", 1, 7);
+    let ally = veteran(&mut state, "Foot Soldier", 0, 7);
+    unit_mut(&mut state, ally).stealth = true;
+    cast(&mut state, "Infiltrate", None, Some(giant));
+    assert_eq!(unit(&state, giant).controller, 0);
+    assert!(unit(&state, giant).stealth);
+    play(
+        &mut state,
+        Action::ActivateAbility {
+            source_id: giant,
+            ability: Activation::ThrowUnit {
+                unit_id: ally,
+                sq: 13,
+            },
+        },
+    );
+    assert_eq!(unit(&state, ally).sq, 13);
+    assert!(unit(&state, ally).stealth);
+    assert!(!unit(&state, giant).stealth);
+    assert_eq!(unit(&state, giant).controller, 1);
+}
+
 #[test]
 fn casting_waits_for_the_spells_deathrite_before_breaking_stealth() {
     let mut state = realm();
@@ -195,6 +222,59 @@ fn an_attack_reaches_a_warded_apprentice_but_the_vampire_only_heals_unprevented_
             assert_eq!((wizard.ward, wizard.damage), (false, 0));
         }
         assert_eq!(state.avatar_of(0).unwrap().life, if ward { 10 } else { 14 });
+    }
+}
+
+#[test]
+fn fight_and_activated_damage_hold_stealth_until_prevention_resolves() {
+    use sorcery_engine::engine::{DamagePrevention, PreventionKind};
+    for fight in [false, true] {
+        let mut state = realm();
+        let attacker_id = if fight {
+            veteran(&mut state, "Daperyll Vampire", 0, 7)
+        } else {
+            veteran(&mut state, "Midland Army", 0, 7)
+        };
+        let target_id = veteran(&mut state, "Tufted Turtles", 1, if fight { 7 } else { 8 });
+        unit_mut(&mut state, attacker_id).stealth = true;
+        unit_mut(&mut state, target_id).ward = true;
+        let action = if fight {
+            Action::AttackUnit {
+                attacker_id,
+                target_id,
+            }
+        } else {
+            Action::ActivateAbility {
+                source_id: attacker_id,
+                ability: Activation::Printed {
+                    slot: 0,
+                    target_sq: Some(8),
+                    target_unit: None,
+                },
+            }
+        };
+        play(&mut state, action);
+        assert!(unit(&state, attacker_id).stealth);
+        for effect in [
+            DamagePrevention::Ward,
+            DamagePrevention::Spend(PreventionKind::Printed),
+        ] {
+            let mut branch = state.clone();
+            play(
+                &mut branch,
+                Action::ChooseDamagePrevention {
+                    unit_id: target_id,
+                    effect,
+                },
+            );
+            assert_eq!(unit(&branch, target_id).damage, 0);
+            assert_eq!(
+                unit(&branch, target_id).ward,
+                effect != DamagePrevention::Ward
+            );
+            assert!(!unit(&branch, attacker_id).stealth);
+            assert!(!branch.has_pending_response());
+        }
     }
 }
 

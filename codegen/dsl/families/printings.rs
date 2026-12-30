@@ -82,5 +82,6 @@ fn printing_corrections_are_unique_and_keep_their_scope() {
     assert_eq!(PRINTINGS.iter().filter(|p| p.token).count(), 14);
     assert_eq!(PRINTINGS.iter().filter(|p| p.frog).count(), 4);
     assert_eq!(PRINTINGS.iter().filter(|p| p.element.is_some()).count(), 11);
-    assert_eq!(PRINTINGS.iter().filter(|p| p.tribe.is_some()).count(), 2);
+    assert_eq!(PRINTINGS.iter().filter(|p| p.tribe.is_some()).count(), 3);
+    assert!(PRINTINGS.iter().any(|p| p.name == "Lance" && p.tribe == Some("Weapon")));
 }

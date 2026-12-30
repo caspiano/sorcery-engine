@@ -351,7 +351,7 @@ pub enum SiteTarget {
 #[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
 pub enum PullApartSource {
     Avatar,
-    Site { hand_idx: Option<u8>, copy_from: Option<u8> },
+    Site { hand_idx: Option<usize>, copy_from: Option<u8> },
 }
 
 /// A single release clears only the selected restraint.
@@ -465,6 +465,8 @@ pub enum Activation {
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 #[non_exhaustive]
 pub enum ChoicePurpose {
+    /// Continue the voluntary movement declaration of this unit.
+    ContinueRoute { unit_id: u16 },
     /// Pick the player who resolves a simultaneous draw first.
     FirstDraw,
     /// Leave one of the remaining units on the surface.
@@ -562,13 +564,13 @@ pub enum Action {
     ChooseHandCard { choice: HandChoice },
     AvatarDrawSite,
     FloodAndTeleport { sq: u8 },
-    AvatarPlaySite { hand_idx: u8, sq: u8 },
+    AvatarPlaySite { hand_idx: usize, sq: u8 },
     PlayCollectionSite { card: CardId, sq: u8 },
     AvatarPlayAtlasSite { sq: u8 },
     /// Shift a contiguous partial row or column away from the seam at `sq`.
     PullApart { source: PullApartSource, sq: u8, direction: CardinalDirection },
     ActivateSite { sq: u8, target: SiteTarget },
-    PlaySiteCopy { hand_idx: Option<u8>, sq: u8, source_sq: u8 },
+    PlaySiteCopy { hand_idx: Option<usize>, sq: u8, source_sq: u8 },
     ChooseSiteAffinity { sq: u8, element: Element },
     /// Source slot for each destination from top to bottom in the private look.
     ChooseDeckOrder { order: SlotOrder },
@@ -613,7 +615,10 @@ pub enum Action {
     ChooseArtifact { artifact_id: Option<u16> },
     OrderPassiveEntry { unit_id: u16 },
     OrderGenesis { unit_id: u16 },
+    /// A borrowed Genesis or a Deathrite that is also a Genesis on this entry.
+    OrderGrantedGenesis { unit_id: u16, card: CardId, deathrite: bool },
     OrderSummonSite { unit_id: u16, sq: u8, granted: bool },
+    OrderSummonAura { unit_id: u16, aura_id: u16 },
     AnimateAura { aura_id: Option<u16> },
     PlaceAuraCopy { anchor_sq: u8 },
     PlaceOversized { anchor_sq: u8 },
@@ -623,7 +628,7 @@ pub enum Action {
     TransformSite { sq: u8 },
     SummonEvil { source_id: u16, hand_idx: usize, dest: Loc },
     CastMagicWithX { hand_idx: u8, caster_id: u16, x: u16 },
-    CastSiteMagic { hand_idx: u8, sq: u8, region: Region, target_sq: Option<u8> },
+    CastSiteMagic { hand_idx: usize, sq: u8, region: Region, target_sq: Option<u8> },
     CastPlunderedSiteMagic { cemetery_idx: usize, at: Loc, target_sq: Option<u8> },
     CastArtifact { hand_idx: u8, sq: u8, region: Region },
     CastFacingArtifact { hand_idx: usize, sq: u8, direction: CardinalDirection },

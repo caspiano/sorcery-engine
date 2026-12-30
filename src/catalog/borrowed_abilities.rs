@@ -64,9 +64,6 @@ pub(crate) struct Effects {
     /// Bladedancers that made their first attack this turn and have not finished the follow-up.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     blades: Vec<Blade>,
-    /// Minions that entered a Saintweald; their Deathrites fire as Genesis once nothing is pending.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
-    saintweald: Vec<(u16, CardId)>,
     /// (Lord of Lies, turn) pairs that used the once-per-turn fight.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     lies_used: Vec<(u16, u16)>,
@@ -96,7 +93,6 @@ impl Effects {
             && self.eaten.is_empty()
             && self.devour.is_empty()
             && self.blades.is_empty()
-            && self.saintweald.is_empty()
             && self.lies_used.is_empty()
     }
 }
@@ -260,7 +256,9 @@ pub(crate) fn respond<const TRACE: bool, R: crate::effects::ScriptRegistry>(
 /// The minion cards a unit borrows from Pallid Busts it carries.
 fn bust_cards(state: &GameState, unit: &Unit, types_only: bool) -> CardList {
     let mut out = CardList::new();
-    if unit.is_avatar {
+    if unit.is_avatar || unit.card.resists_modification()
+        || state.bears_active(unit, CardId::locks_bearer_modifiers)
+    {
         return out;
     }
     for artifact in state.active_bearer_artifacts(unit) {
@@ -276,7 +274,7 @@ fn bust_cards(state: &GameState, unit: &Unit, types_only: bool) -> CardList {
 
 #[inline]
 pub(crate) fn may_derive(state: &GameState, unit: &Unit) -> bool {
-    !state.borrowed_abilities.busts.is_empty() || is_vivien(unit)
+    !state.borrowed_abilities.busts.is_empty() || (!unit.silenced && is_vivien(unit))
 }
 
 /// Cards `unit` borrows abilities from by rule, not by a stored grant.
@@ -284,33 +282,9 @@ pub(crate) fn derived_grants(state: &GameState, unit: &Unit, out: &mut CardList)
     if !state.borrowed_abilities.busts.is_empty() {
         out.extend(bust_cards(state, unit, false));
     }
-    if is_vivien(unit) {
+    if !unit.silenced && is_vivien(unit) {
         out.extend(vivien_cards(state, unit));
     }
-}
-
-/// Vivien has the Genesis of each caster, so 2 copies of a card give her both. These are the copies
-/// after the first, which `abilities_layer::granted` leaves out. No printed Spellcaster has a Deathrite.
-fn repeated_grants(state: &GameState, unit: &Unit) -> CardList {
-    let mut seen = CardList::new();
-    let mut repeats = CardList::new();
-    if is_vivien(unit) && !unit.silenced {
-        for card in vivien_cards(state, unit) {
-            if seen.contains(&card) { repeats.push(card) } else { seen.push(card) }
-        }
-    }
-    repeats
-}
-
-/// Cards whose Genesis `unit` has as it enters, besides its own. Avatars print none.
-pub(crate) fn entry_grants(state: &GameState, unit: &Unit) -> CardList {
-    let mut out = CardList::new();
-    if is_vivien(unit) {
-        out = crate::abilities_layer::granted(state, unit);
-        out.extend(repeated_grants(state, unit));
-    }
-    out.retain(|card| card.def().card_type == CardType::Minion && unit.inherited.is_none_or(|(_, own)| own != *card));
-    out
 }
 
 /// True when any derived rule could be in play.
@@ -502,13 +476,6 @@ pub(crate) fn after_action<const TRACE: bool, R: crate::effects::ScriptRegistry>
             && !state.has_pending_response()
             && crate::ecs::interrupt::Window::pending(state).is_none()
     };
-    while !state.borrowed_abilities.saintweald.is_empty() && idle(state) {
-        let (id, card) = state.borrowed_abilities.saintweald.remove(0);
-        let Some(unit) = state.unit_index(id).map(|i| state.units[i]) else { continue };
-        crate::engine::fire_deathrite::<TRACE, R>(state, Unit { card, ..unit }, registry, trace);
-        if !idle(state) { return; }
-        crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);
-    }
     if !state.borrowed_abilities.blades.is_empty() && idle(state) {
         open_blade_prompt(state);
     }
@@ -618,28 +585,18 @@ fn open_blade_prompt(state: &mut GameState) {
 
 // --- Saintweald ---
 
-/// A minion's Genesis is firing. At a Saintweald its Deathrite fires as well.
-pub(crate) fn note_genesis(state: &mut GameState, ctx: &EffectCtx) {
-    let Some(id) = ctx.source_unit else { return };
-    if ctx.source_card.def().cast_type() != CardType::Minion {
-        return;
-    }
-    let Some(unit) = state.unit_index(id).map(|i| state.units[i]) else { return };
-    if unit.card != ctx.source_card {
-        return;
-    }
-    let here = state.sites[usize::from(unit.sq)].is_some_and(|site| {
-        !site.is_rubble && matches!(site.card.borrowing(), Some(RepeatDeathrite { surface_only }) if !surface_only || unit.region == crate::grid::Region::Surface) && crate::catalog::sites_auras::site_active(state, &site)
-    });
-    if here {
-        for definition in crate::abilities_layer::cards(state, &unit) {
-            // A combined trigger already fires on entry. Giving it Genesis
-            // again does not create a second instance of the same ability.
-            if !definition.has_combined_genesis_deathrite() {
-                state.borrowed_abilities.saintweald.push((id, definition));
-            }
-        }
-    }
+/// The site grants this as the minion enters. Bind it in the same window
+/// as its other Genesis abilities so a choice or a later action cannot skip it.
+pub(crate) fn deathrites_are_genesis(state: &GameState, unit: &Unit) -> bool {
+    crate::ecs::geometry::locations(state, unit).any(|at| {
+        state.sites[usize::from(at.sq)].is_some_and(|site| {
+            !site.is_rubble
+                && matches!(site.card.borrowing(), Some(RepeatDeathrite { surface_only })
+                    if !surface_only || at.region == crate::grid::Region::Surface)
+                && !state.unit_ignores_site_abilities(unit)
+                && crate::catalog::sites_auras::site_active(state, &site)
+        })
+    })
 }
 
 // --- Lord of Lies ---

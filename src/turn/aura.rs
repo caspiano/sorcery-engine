@@ -31,7 +31,7 @@ pub(crate) fn entangles(state: &GameState, unit: &Unit) -> bool {
     !unit.is_avatar
         && state.auras.iter().any(|aura| {
             aura.card.aura_behavior() == Some(Behavior::EntangleTerrain)
-                && !forms::aura_is_silenced(state, aura)
+                && !forms::aura_abilities_suppressed(state, aura)
                 && geometry::locations(state, unit).any(|at| {
                     at.region != Region::Void
                         && aura.sq_mask & bit(at.sq) != 0
@@ -41,7 +41,7 @@ pub(crate) fn entangles(state: &GameState, unit: &Unit) -> bool {
 }
 
 pub(crate) fn active(state: &GameState, aura: &Aura, controller: PlayerId) -> bool {
-    forms::aura_controller(state, aura) == controller && !forms::aura_is_silenced(state, aura)
+    forms::aura_controller(state, aura) == controller && !forms::aura_abilities_suppressed(state, aura)
 }
 
 pub(crate) fn combat_shield_active(state: &GameState, aura: &Aura) -> bool {
@@ -260,7 +260,7 @@ pub(crate) fn rite_of_eruption<const TRACE: bool, R: ScriptRegistry>(
     let Some(aura) = state.auras.iter().copied().find(|aura| aura.id == aura_id) else {
         return;
     };
-    if forms::aura_is_silenced(state, &aura) {
+    if forms::aura_abilities_suppressed(state, &aura) {
         return;
     }
     let controller = forms::aura_controller(state, &aura);

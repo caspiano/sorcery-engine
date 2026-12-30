@@ -685,7 +685,7 @@ fn harassing_ruffians_lumbering_giant_and_lord_of_fear_defend_rules() {
     assert!(!defend_actions.iter().any(|a| matches!(a, Action::Defend { units } if units & (1 << giant_slot) != 0)));
     act(&mut state, 1, Action::Defend { units: 0 });
 
-    // Lord of Fear: enemies can't defend alone.
+    // Lord of Fear's FAQ permits one guard to defend with the attacked unit.
     let _lof = put(&mut state, "Lord of Fear", 0, 1, Region::Surface);
     let atk2 = put(&mut state, "Bosk Troll", 0, 13, Region::Surface);
     let tgt2 = put(&mut state, "Bosk Troll", 1, 13, Region::Surface);
@@ -693,9 +693,15 @@ fn harassing_ruffians_lumbering_giant_and_lord_of_fear_defend_rules() {
     let d2 = put(&mut state, "Foot Soldier", 1, 13, Region::Surface);
     act(&mut state, 0, Action::AttackUnit { attacker_id: atk2, target_id: tgt2 });
     let offers = expand_actions_with(&state, 1, &reg);
-    assert!(!offers.iter().any(|a| matches!(a, Action::Defend { units } if units.count_ones() == 1)));
+    let solo = Action::Defend { units: 1 << state.unit_index(d1).unwrap() };
+    assert!(offers.contains(&solo));
     let mask2 = (1 << state.unit_index(d1).unwrap()) | (1 << state.unit_index(d2).unwrap());
     assert!(offers.contains(&Action::Defend { units: mask2 }));
+    act(&mut state, 1, solo);
+    act(&mut state, 1, Action::StayInFight { stay: false });
+    assert!(unit(&state, d1).tapped);
+    assert_eq!(unit(&state, d1).damage, 0);
+    assert!(state.unit_index(tgt2).is_none());
 }
 
 #[test]

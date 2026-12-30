@@ -22,30 +22,40 @@ pub(crate) enum UnitTransport {
 }
 
 impl UnitTransport {
-    pub(crate) fn of(carrier: &Unit) -> Option<Self> {
-        if matches!(carrier.card.interaction(),Some(crate::generated_rule_permissions::Interaction::ConstrictUntilUntapKill{..})) { return Some(Self::Constricted); }
-        if let Some(ongoing) = carrier.card.unit_transport_ongoing() {
+    pub(crate) fn of(state: &GameState, carrier: &Unit) -> Option<Self> {
+        use crate::cards::Keywords;
+        use crate::generated_rule_permissions::Interaction;
+
+        // A restraint already holding a passenger survives the carrier being
+        // disabled. Ordinary pickup permissions depend on its active abilities.
+        if let Some(ongoing) = crate::abilities_layer::rule(state, carrier, |card| {
+            if matches!(card.interaction(), Some(Interaction::ConstrictUntilUntapKill { .. })) {
+                Some(Self::Constricted)
+            } else {
+                card.unit_transport_ongoing()
+            }
+        }) {
             return Some(ongoing);
         }
-        if carrier.is_disabled() || carrier.silenced {
+        if carrier.is_disabled() {
             return None;
         }
-        if let Some(transport) = carrier.card.unit_transport() {
-            return Some(transport);
-        }
-        let printed = carrier.card.def().keywords;
-        if printed.has(crate::cards::Keywords::CARRIES_ONE_ALLY) {
-            Some(Self::OneAlly)
-        } else if printed.has(crate::cards::Keywords::CARRIES_ALLIED_MINIONS) {
-            Some(Self::AlliedMinions)
-        } else if carrier.minion_types() & crate::generated_cards::BEAST_MINION_TYPE != 0 {
-            Some(Self::TomThumbOnly)
-        } else {
-            None
-        }
+        crate::abilities_layer::active_rule(state, carrier, |card| {
+            let keywords = card.def().keywords;
+            if keywords.has(Keywords::CARRIES_ONE_ALLY) {
+                Some(Self::OneAlly)
+            } else if keywords.has(Keywords::CARRIES_ALLIED_MINIONS) {
+                Some(Self::AlliedMinions)
+            } else {
+                card.unit_transport()
+            }
+        }).or_else(|| {
+            (state.effective_minion_types(carrier) & crate::generated_cards::BEAST_MINION_TYPE != 0)
+                .then_some(Self::TomThumbOnly)
+        })
     }
 
-    pub(crate) fn allows(self, carrier: &Unit, rider: &Unit) -> bool {
+    pub(crate) fn allows(self, state: &GameState, carrier: &Unit, rider: &Unit) -> bool {
         if carrier.id == rider.id {
             return false;
         }
@@ -60,7 +70,7 @@ impl UnitTransport {
         }
         if rider.card.carried_by_beast()
             && !rider.silenced
-            && carrier.minion_types() & crate::generated_cards::BEAST_MINION_TYPE != 0
+            && state.effective_minion_types(carrier) & crate::generated_cards::BEAST_MINION_TYPE != 0
         {
             return true;
         }
@@ -72,7 +82,7 @@ impl UnitTransport {
     }
 
     pub(crate) fn allows_in_state(self, state: &GameState, carrier: &Unit, rider: &Unit) -> bool {
-        self.allows(carrier, rider)
+        self.allows(state, carrier, rider)
             && !crate::catalog::minion_drags::monument_form(state, rider)
             && (self != Self::OneWeakerAlliedMinion
                 || state.unit_power(rider) < state.unit_power(carrier))
@@ -121,8 +131,8 @@ impl SwapCarrier {
             Self::Unit(id) => {
                 if let Some(slot) = state.unit_index(id) {
                     let bearer = &state.units[slot];
-                    if UnitTransport::of(bearer).is_some_and(|rule| {
-                        rule.allows(bearer, &unit) && rule.has_room(state, bearer, 1)
+                    if UnitTransport::of(state, bearer).is_some_and(|rule| {
+                        rule.allows(state, bearer, &unit) && rule.has_room(state, bearer, 1)
                     })
                         && super::geometry::units_share_location(state, &unit, bearer)
                     {
@@ -288,7 +298,7 @@ pub(crate) fn plan_cargo(
     let parent = picking_up.then_some(carrier);
     if picking_up && units != 0 {
         let row = &world.units[carrier_index];
-        let permission = UnitTransport::of(row).ok_or(AttachmentFault::InvalidSelection)?;
+        let permission = UnitTransport::of(world, row).ok_or(AttachmentFault::InvalidSelection)?;
         if !permission.has_room(world, row, units.count_ones())
             || world.units.iter().enumerate().any(|(index, rider)| {
                 units & (1 << index) != 0 && !permission.allows_in_state(world, row, rider)

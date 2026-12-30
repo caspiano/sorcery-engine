@@ -58,9 +58,6 @@ pub(crate) fn hits(state: &mut GameState, ctx: &EffectCtx) -> AreaHits {
         }
         AreaDamage::LocationWithinTwoSteps { damage } => {
             let Some(sq) = ctx.target_sq else { return hits };
-            if super::targeted_magic::site_ward_blocks(state, ctx.controller, sq) {
-                return hits;
-            }
             let center = Loc {
                 sq,
                 region: from.region,

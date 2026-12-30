@@ -33,7 +33,7 @@ pub(crate) struct Prompt {
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 enum Choice {
     Tap(Loc, usize),
-    Hide(Loc,bool),
+    Hide { at: Loc, source: u16, diagonal: bool },
     Banish,
     Summon(bool),
     Waiting(bool),
@@ -70,24 +70,55 @@ pub(crate) fn tower(s: &mut GameState, p: u8) {
 fn nearby(s: &GameState, l: Loc, sq: u8, r: Region) -> bool {
     l.region == r && nearby_mask(l.sq, s.edges_connected()) & bit(sq) != 0
 }
-fn artifacts(s: &GameState, l: Loc,diagonal:bool) -> impl Iterator<Item = u16> + '_ {
+pub(crate) fn hide_choices(
+    s: &GameState, at: Loc, source: u16, player: PlayerId, diagonal: bool,
+) -> impl Iterator<Item = Action> + '_ {
+    let area = if s.sites[usize::from(at.sq)].is_none() {
+        0
+    } else if diagonal {
+        nearby_mask(at.sq, s.edges_connected())
+    } else {
+        crate::grid::adjacent_area(at.sq, s.edges_connected())
+    };
     s.artifacts
         .iter()
         .filter(move |a| {
-            (if diagonal {nearby(s,l,a.sq,a.region)} else {l.region==a.region && crate::grid::adjacent_area(l.sq,s.edges_connected()) & bit(a.sq)!=0})
+            area & bit(a.sq) != 0 && at.region == a.region
                 && !a.card.def().is_monument
                 && !a.card.def().keywords.has(Keywords::AUTOMATON)
+                && a.carried_by.is_none_or(|id| {
+                    s.unit_index(id).is_some_and(|i| s.sees_past_stealth(source, player, &s.units[i]))
+                })
         })
-        .map(|a| a.id)
+        .map(|a| Action::HideArtifact { artifact_id: a.id })
 }
+
+pub(crate) fn hide_artifact(s: &mut GameState, at: Loc, artifact_id: u16) {
+    let region = if s.terrain_masks().water & bit(at.sq) != 0 {
+        Region::Underwater
+    } else {
+        Region::Underground
+    };
+    let item = s
+        .artifacts
+        .iter_mut()
+        .find(|a| a.id == artifact_id)
+        .unwrap();
+    item.carried_by = None;
+    item.region = region;
+    item.sq = at.sq;
+}
+
 pub(crate) fn genesis(s: &mut GameState, ctx: &EffectCtx) {
     if let Some(crate::generated_rule_permissions::RevealGenesis::HideCarriableUnderSite {diagonal})=ctx.source_card.reveal_genesis() {
         let at = Loc {
             sq: ctx.sq,
             region: ctx.region,
         };
-        if s.sites[at.sq as usize].is_some() && artifacts(s, at,diagonal).next().is_some() {
-            push(s, ctx.controller, Hide(at,diagonal))
+        if let Some(source) = ctx.source_unit
+            && hide_choices(s, at, source, ctx.controller, diagonal).next().is_some()
+        {
+            push(s, ctx.controller, Hide { at, source, diagonal })
         }
     }
     if let Some(crate::generated_rule_permissions::RevealGenesis::RevealOpponentHand {may_banish})=ctx.source_card.reveal_genesis() {
@@ -222,7 +253,7 @@ fn free<R: ScriptRegistry>(s: &GameState, p: u8, cards: &[CardId], r: &R, out: &
                     emit,
                 )
             } else {
-                permanent_cast::offer_permanent_copy(s, p, card, caster_id, &mut emit)
+                permanent_cast::offer_free_permanent(s, p, card, caster_id, &mut emit)
             }
         }
     }
@@ -248,8 +279,8 @@ pub(crate) fn offer<R: ScriptRegistry>(s: &GameState, r: &R, out: &mut Vec<Actio
             );
             out.push(finish)
         }
-        Hide(at,diagonal) => {
-            out.extend(artifacts(s, *at,*diagonal).map(|artifact_id| Action::HideArtifact { artifact_id }))
+        Hide { at, source, diagonal } => {
+            out.extend(hide_choices(s, *at, *source, p, *diagonal))
         }
         Banish => {
             out.extend(
@@ -377,21 +408,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 push(s, p, Bottom(cards))
             }
         }
-        (Hide(at,_), Action::HideArtifact { artifact_id }) => {
-            let region = if s.terrain_masks().water & bit(at.sq) != 0 {
-                Region::Underwater
-            } else {
-                Region::Underground
-            };
-            let item = s
-                .artifacts
-                .iter_mut()
-                .find(|a| a.id == artifact_id)
-                .unwrap();
-            item.carried_by = None;
-            item.region = region;
-            item.sq = at.sq;
-        }
+        (Hide { at, .. }, Action::HideArtifact { artifact_id }) => hide_artifact(s, at, artifact_id),
         (Banish, Action::BanishRevealed { index }) => {
             let seat = &mut s.players[(1 - p) as usize];
             let card = seat.remove_hand_card(index);

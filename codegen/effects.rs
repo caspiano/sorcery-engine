@@ -308,7 +308,7 @@ fn declared_target(
         .or_else(|| slots.targeted().map(|v| v.0))
         .or_else(|| slots.magic().and_then(|v| v.0.map(|selection| selection.subject())))
         .or_else(|| payments::target(c))
-        .or_else(|| core_plans::ally_travel(c).then_some(Target::AllyUnit))
+        .or_else(|| core_plans::travel_target(c))
         .or_else(|| core_plans::fight_target(c))
         .or_else(|| core_plans::site_blast(c).then_some(Target::AnySite))
         .or_else(|| route.map(crate::routes::CastRoute::target))
@@ -662,9 +662,13 @@ pub fn emit_with_evidence(
     let end = "        _ => return None,\n    })\n}\n";
     resolution::emit(cards, &mut out);
     out.push_str("\n#[derive(Clone, Copy)]\npub(crate) enum CastRule {\n    Pact,\n    LightningBolt,\n    Vanishment,\n");
-    out.push_str("    CallToWar,\n");
+    out.push_str("    CallToWar,\n    Travel,\n");
     out.push_str("}\n\npub(crate) fn cast_rule(card: CardId) -> Option<CastRule> {\n    Some(match card.0 {\n");
     for (id,c) in cards.iter().enumerate(){
+        if super::catalog::core_plans::travel_target(c).is_some() {
+            assert!(routes[id].is_none());
+            writeln!(out,"        {id} => CastRule::Travel, // {}",c.name).unwrap();
+        }
         if matches!(sequence(c),Some(Sequence::SacrificeCasterOrLoseHalf{..})){
             writeln!(out,"        {id} => CastRule::Pact, // {}",c.name).unwrap();
         }
@@ -727,9 +731,6 @@ pub fn emit_with_evidence(
             } else if zones.is_some() && super::catalog::core_plans::site_blast(c) {
                 assert!(declared.is_none());
                 writeln!(out,"        {id} => crate::catalog::area_effects::craterize::<TRACE, R>, // {}",c.name).unwrap();
-            } else if zones.is_some() && super::catalog::core_plans::ally_travel(c) {
-                assert!(declared.is_none());
-                writeln!(out,"        {id} => crate::catalog::forced_travel::cast::<TRACE, R>, // {}",c.name).unwrap();
             } else if zones.is_some() && super::catalog::payments::spell(c) {
                 assert!(declared.is_none());
                 writeln!(out,"        {id} => crate::catalog::cast_costs::resolve::<TRACE, R>, // {}",c.name).unwrap();

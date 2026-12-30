@@ -1570,15 +1570,6 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
                         }),
                     );
                 }
-                TeleportToSurface => {
-                    select(t, Location);
-                    t.extend([
-                        choice(Controller),
-                        read(Location, R::Site, Present),
-                        write(Ally, R::Region, Replace).when("surface"),
-                    ]);
-                    t.extend(movement(Ally).map(|x| x.at(Scope::AtDestination).when("teleport")));
-                }
             }
         }
         "spell_plan" => {

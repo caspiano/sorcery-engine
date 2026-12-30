@@ -138,6 +138,10 @@ pub(crate) struct FinalZone {
 impl FinalZone {
     pub(crate) fn card(self) -> CardId { self.card }
 
+    pub(crate) fn physical(self) -> Option<(CardId, PlayerId)> {
+        (!self.copied).then_some((self.card, self.owner))
+    }
+
     /// A paid spell that goes to its owner's cemetery once it has resolved.
     pub(crate) fn spell(card: CardId, owner: PlayerId) -> Self {
         Self { card, owner, banish: false, copied: false, caster: None }
@@ -425,6 +429,7 @@ pub(crate) fn can_prepare_dispel(
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MagicPayment {
     Physical,
+    Private,
     Document,
     Cemetery,
     Plundered,
@@ -449,7 +454,7 @@ impl PreparedMagic {
                 TargetSpec::Unit | TargetSpec::EnemyUnit | TargetSpec::AllyUnit
                 | TargetSpec::EvilMinion | TargetSpec::UnitInRegion | TargetSpec::NearbyUnit
                 | TargetSpec::NearbyMinion | TargetSpec::Smite | TargetSpec::MinionOrArtifact
-                | TargetSpec::EvilAllyUnit | TargetSpec::Teleport | TargetSpec::TrialByWater
+                | TargetSpec::EvilAllyUnit | TargetSpec::TrialByWater
                 | TargetSpec::Duel => {
                     self.ctx.target_unit
                 }
@@ -640,16 +645,21 @@ impl PreparedMagic {
             return Err(ActionError::RuleViolation("spell requires an attack response"));
         }
         let index = state.unit_index(caster_id);
-        let artifact;
+        let view;
         let caster = if let Some(index) = index {
             let unit = &state.units[index];
             if unit.controller != player || unit.is_disabled() || unit.silenced || unit.marked_for_death {
                 return Err(ActionError::RuleViolation("illegal caster"));
             }
-            unit
+            if payment == MagicPayment::Private {
+                view = unit.for_private_cast();
+                &view
+            } else {
+                unit
+            }
         } else if let Some(source) = crate::casting::permanent::artifact_caster(state, player, caster_id, card) {
-            artifact = crate::casting::permanent::caster_at_artifact(state, player, source);
-            &artifact
+            view = crate::casting::permanent::caster_at_artifact(state, player, source);
+            &view
         } else {
             return Err(ActionError::RuleViolation("no caster"));
         };
@@ -712,14 +722,15 @@ impl PreparedMagic {
                     "not enough mana"
                 }));
             }
-            if payment != MagicPayment::Plundered
-                && !state.thresholds_of(player).meets(def.thresholds)
-                && !crate::catalog::artifacts_avatars::mix_ignores_threshold(state, caster_id, def)
-            {
-                return Err(ActionError::InsufficientResources("threshold not met"));
-            }
             cost
         };
+        // Codex, For Free. A physical spell still needs its threshold.
+        if !matches!(payment, MagicPayment::Plundered | MagicPayment::FreeCopy)
+            && !state.thresholds_of(player).meets(def.thresholds)
+            && !crate::catalog::artifacts_avatars::mix_ignores_threshold(state, caster_id, def)
+        {
+            return Err(ActionError::InsufficientResources("threshold not met"));
+        }
         let targeting = crate::catalog::magic::target_spec(card);
         if targeting == TargetSpec::Smite && index.is_none() {
             return Err(ActionError::RuleViolation("Smite requires a unit caster"));
@@ -891,7 +902,9 @@ impl PreparedMagic {
         if matches!(self.resolution,
             Resolution::WarpSpasm | Resolution::EnduringFaith | Resolution::Overpower
             | Resolution::SecondWind | Resolution::Detonate
-        ) || matches!(card.relocation(),Some(crate::generated_rule_permissions::RelocationSpell::TeleportAllyThenDraw {..})) {
+        ) || crate::catalog::blink::handles(card)
+            || matches!(card.travel(), Some(crate::generated_rule_permissions::Travel::AllyFires { .. }))
+        {
             self.blessings = Deferred::capture(state, self.ctx.source_unit);
         }
         state.record_mana_spent(player, self.access);
@@ -906,7 +919,7 @@ impl PreparedMagic {
     }
 
     pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
-        self, state: &mut GameState, owner: PlayerId, registry: &R, trace: &mut Vec<TraceHit>,
+        mut self, state: &mut GameState, owner: PlayerId, registry: &R, trace: &mut Vec<TraceHit>,
     ) {
         let player = self.ctx.controller;
         if self.site_caster.is_some_and(|caster| !caster.still_present(state, player)) {
@@ -1027,6 +1040,14 @@ impl PreparedMagic {
             }
             Resolution::Spell { x } => {
                 use crate::generated_effects::{CastRule, cast_rule};
+                // Codex, Ward. Remove only the protected target after cast
+                // reactions. The spell still resolves its independent effects.
+                if let Some(sq) = self.ctx.target_sq
+                    && crate::catalog::magic::targets_ground(card)
+                    && crate::catalog::targeted_magic::site_ward_blocks(state, player, sq)
+                {
+                    self.ctx.target_sq = None;
+                }
                 match (cast_rule(card), self.artifact_caster) {
                     (Some(CastRule::LightningBolt), _) => {
                         if TRACE {

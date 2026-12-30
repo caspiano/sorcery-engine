@@ -9,14 +9,30 @@ use crate::movement::{Acting, PrintedSiteMovement};
 use crate::state::{GameState, PlayerId, Unit};
 use crate::turn::order::TriggerOrder;
 
+mod target;
+pub(crate) use target::{bind, next_targets};
+use target::Binding;
+
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) enum Trigger {
-    Genesis { unit_id: u16, card: CardId },
+    Genesis {
+        unit_id: u16, card: CardId,
+        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+        binding: Option<Binding>,
+    },
+    GrantedGenesis {
+        unit_id: u16, card: CardId, deathrite: bool,
+        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+        binding: Option<Binding>,
+    },
+    SpiritSummoned { unit_id: u16, aura_id: u16 },
     Site {
         unit_id: u16, source: Occurrence, region: Region, granted: Option<i16>, acting: Acting,
         #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
         curse: Option<u16>,
+        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+        binding: Option<Binding>,
     },
 }
 
@@ -24,6 +40,9 @@ impl Trigger {
     pub(crate) fn action(self) -> Action {
         match self {
             Self::Genesis { unit_id, .. } => Action::OrderGenesis { unit_id },
+            Self::GrantedGenesis { unit_id, card, deathrite, .. } =>
+                Action::OrderGrantedGenesis { unit_id, card, deathrite },
+            Self::SpiritSummoned { unit_id, aura_id } => Action::OrderSummonAura { unit_id, aura_id },
             Self::Site { unit_id, source, granted, .. } =>
                 Action::OrderSummonSite { unit_id, sq: source.sq, granted: granted.is_some() },
         }
@@ -33,16 +52,31 @@ impl Trigger {
         self, state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
     ) -> bool {
         match self {
-            Self::Genesis { unit_id, card } => {
+            Self::Genesis { unit_id, card, binding } => {
                 if let Some(index) = state.unit_index(unit_id) {
                     let unit = state.units[index];
                     if unit.card == card {
-                        crate::engine::minion_genesis::<TRACE, R>(state, unit, registry, trace);
+                        target::resolve_genesis::<TRACE, R>(state, unit, binding, registry, trace);
                     }
                 }
                 false
             }
-            Self::Site { unit_id, source, region, granted, acting, curse } => {
+            Self::GrantedGenesis { unit_id, card, deathrite, binding } => {
+                if let Some(unit) = state.live_unit(unit_id) {
+                    let source = Unit { card, ..unit };
+                    if deathrite {
+                        crate::engine::fire_deathrite::<TRACE, R>(state, source, registry, trace);
+                    } else {
+                        target::resolve_genesis::<TRACE, R>(state, source, binding, registry, trace);
+                    }
+                }
+                false
+            }
+            Self::SpiritSummoned { unit_id, aura_id } => {
+                crate::catalog::site_modifiers::resolve_spirit_summon(state, unit_id, aura_id);
+                false
+            }
+            Self::Site { unit_id, source, region, granted, acting, curse, binding } => {
                 // The Curse is its own source. It still returns if an earlier event
                 // removed either the minion or its site (Codex, Storyline).
                 if let Some(id) = curse
@@ -55,6 +89,19 @@ impl Trigger {
                     }
                 }
                 let Some(site) = source.find(state).filter(|site| !site.is_rubble) else { return false };
+                if let Some(binding) = binding {
+                    let to = Loc { sq: site.sq, region };
+                    if acting == Acting::Everyone
+                        && state.live_unit(unit_id).is_some_and(|unit| geometry::occupies(state, &unit, to))
+                    {
+                        crate::movement::fire_printed_site_movement::<TRACE, R>(
+                            state, site, crate::movement::SiteVisit::entry(unit_id, to, true).only(Acting::Watchers),
+                            registry, trace,
+                        );
+                    }
+                    target::resolve_site::<TRACE, R>(state, site, binding, registry, trace);
+                    return false;
+                }
                 let Some(index) = state.unit_index(unit_id) else {
                     // Only its source's departure cancels an event. The entrant's death doesn't.
                     if granted.is_none() && acting != Acting::Watchers && !state.site_is_silenced(site.sq) {
@@ -151,11 +198,8 @@ fn watcher(state: &GameState, site: crate::state::Site, unit: &Unit, at: Loc) ->
     }
     state.auras.iter().find(|aura| {
         aura.sq_mask & crate::grid::bit(at.sq) != 0
-            && !crate::ecs::forms::aura_is_silenced(state, aura)
+            && !crate::ecs::forms::aura_abilities_suppressed(state, aura)
             && match aura.card.terrain_rule() {
-                Some(TerrainRule::SummonSpiritWithChargeAndReturn) =>
-                    state.belongs_to(unit, SPIRIT_MINION_TYPE)
-                        && crate::ecs::forms::aura_controller(state, aura) == unit.controller,
                 Some(TerrainRule::SubmergeOnWaterEntryAndReturn) => state.terrain_masks().water & crate::grid::bit(at.sq) != 0,
                 Some(TerrainRule::BurrowSpiritOrUndeadOnLand) =>
                     at.region == crate::grid::Region::Surface && state.belongs_to(unit, SPIRIT_MINION_TYPE | UNDEAD_MINION_TYPE),
@@ -187,14 +231,42 @@ pub(crate) fn capture<R: ScriptRegistry>(
     let mut orders: Orders = Default::default();
     let mut count = 0;
     let mut genesis_count = 0;
+    let mut granted_genesis = false;
     let mut site_trigger = false;
     let mut watched = false;
     for &unit_id in units {
         let Some(index) = state.unit_index(unit_id) else { continue };
         let unit = &state.units[index];
         if has_genesis(unit, registry) {
-            orders[usize::from(unit.controller)].push(Trigger::Genesis { unit_id, card: unit.card });
+            orders[usize::from(unit.controller)].push(Trigger::Genesis { unit_id, card: unit.card, binding: None });
             genesis_count += 1;
+            count += 1;
+        }
+        if !unit.is_animist_spirit() && !unit.silenced && !unit.is_disabled() {
+            let repeat = crate::catalog::borrowed_abilities::deathrites_are_genesis(state, unit);
+            if repeat || crate::abilities_layer::may_borrow(state, unit) {
+                let grants = crate::abilities_layer::grant_occurrences(state, unit);
+                for card in std::iter::once(unit.card).chain(grants) {
+                    let source = Unit { card, ..*unit };
+                    let mut grant = |deathrite| {
+                        orders[usize::from(unit.controller)].push(Trigger::GrantedGenesis { unit_id, card, deathrite, binding: None });
+                        granted_genesis = true;
+                    };
+                    if card != unit.card && has_genesis(&source, registry) {
+                        grant(false);
+                    }
+                    // A combined Genesis & Deathrite fires just once on entry.
+                    if repeat && !card.has_combined_genesis_deathrite()
+                        && crate::resolution::death::has_deathrite(state, source, registry)
+                    {
+                        grant(true);
+                    }
+                }
+            }
+        }
+        for aura_id in crate::catalog::site_modifiers::spirit_summon_auras(state, unit) {
+            orders[usize::from(unit.controller)].push(Trigger::SpiritSummoned { unit_id, aura_id });
+            watched = true;
             count += 1;
         }
         for at in geometry::locations(state, unit) {
@@ -208,7 +280,7 @@ pub(crate) fn capture<R: ScriptRegistry>(
             let curse = watcher.and_then(|_| crate::catalog::site_modifiers::entering_curse(state, at.sq));
             let mut push = |player: PlayerId, granted, acting| {
                 let curse = curse.filter(|_| acting != Acting::Site && !unit.is_avatar && !ignores_sites);
-                orders[usize::from(player)].push(Trigger::Site { unit_id, source, region: at.region, granted, acting, curse });
+                orders[usize::from(player)].push(Trigger::Site { unit_id, source, region: at.region, granted, acting, curse, binding: None });
                 count += 1;
             };
             if !ignores_sites
@@ -256,7 +328,7 @@ pub(crate) fn capture<R: ScriptRegistry>(
         && units.iter().any(|&id| crate::summon::gained_marks(state, id));
     // Simultaneous Genesis abilities use the same declaration window even
     // when no site reacts. The first can change the second's legal choices.
-    let ordered = genesis_count > 1 || watched || before_marks
+    let ordered = granted_genesis || genesis_count > 1 || watched || before_marks
         || (site_trigger && (count > 1 || needs_site_settlement));
     (ordered.then_some(orders), grouped)
 }
@@ -294,9 +366,23 @@ pub(crate) fn has_genesis<R: ScriptRegistry>(unit: &Unit, registry: &R) -> bool 
             || unit.card.site_exchange().is_some() || matches!(unit.card.entry_choice(),Some(crate::generated_rule_permissions::EntryChoice::StealRandomSpellUntilDeparture{..})))
 }
 
-pub(crate) fn chooser(orders: &mut Orders, active: PlayerId) -> Option<PlayerId> {
-    crate::turn::order::storyline_order(active).into_iter()
-        .find(|&player| !orders[usize::from(player)].complete_if_forced())
+/// Equal occurrences each resolve, but choosing among identical copies
+/// cannot change the order. Only publish distinct choices to the player.
+pub(crate) fn order_choices(
+    orders: &mut Orders, active: PlayerId,
+) -> Option<(PlayerId, smallvec::SmallVec<[Action; 4]>)> {
+    for player in crate::turn::order::storyline_order(active) {
+        let order = &mut orders[usize::from(player)];
+        if order.complete_if_forced() { continue; }
+        let mut offers = smallvec::SmallVec::new();
+        for trigger in order.remaining() {
+            let action = trigger.action();
+            if !offers.contains(&action) { offers.push(action); }
+        }
+        if offers.len() > 1 { return Some((player, offers)); }
+        order.declare_remaining();
+    }
+    None
 }
 
 #[cfg(test)]

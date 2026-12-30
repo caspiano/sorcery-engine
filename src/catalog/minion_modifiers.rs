@@ -159,16 +159,17 @@ pub(crate) fn sawbones_heals(state: &GameState, unit: &Unit) -> bool {
         })
 }
 
+pub(crate) fn floods_occupied_sites(card: CardId) -> bool {
+    card.minion_passive() == Some(crate::sites::rules::MinionPassive::FloodOccupiedSite)
+}
+
 pub(crate) fn flooded_sites(state: &GameState) -> u32 {
     let mut mask = 0u32;
     for unit in &state.units {
-        if unit.card.minion_passive() == Some(crate::sites::rules::MinionPassive::FloodOccupiedSite)
-            && !unit.silenced
-            && !unit.is_disabled()
-            && unit.region == Region::Surface
-            && state.sites[usize::from(unit.sq)].is_some()
+        if (floods_occupied_sites(unit.card) || unit.granted_flood)
+            && !unit.silenced && !unit.is_disabled()
         {
-            mask |= bit(unit.sq);
+            mask |= geometry::occupied_squares(unit);
         }
     }
     mask

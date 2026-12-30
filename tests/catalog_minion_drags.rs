@@ -360,10 +360,15 @@ fn pudge_butcher_is_immobile() {
     let mut state = realm();
     let pudge = put(&mut state, "Pudge Butcher", 0, 7, Region::Surface);
     assert!(state.unit_keywords(&unit(&state, pudge)).has(Keywords::IMMOBILE));
-    assert!(!actions(&state, 0).iter().any(|a| matches!(
-        a,
-        Action::MoveUnit { unit_id, .. } | Action::MoveByPath { unit_id, .. } if *unit_id == pudge
-    )));
+    let offered = actions(&state, 0);
+    assert!(!offered.iter().any(|a| match a {
+        Action::MoveUnit { unit_id, .. } => *unit_id == pudge,
+        Action::MoveByPath { unit_id, path, .. } => *unit_id == pudge && !path.is_empty(),
+        _ => false,
+    }));
+    assert!(offered.contains(&Action::MoveByPath {
+        unit_id: pudge, path: Default::default(), attack: None,
+    }), "Immobile prevents steps but not activating Move and Attack");
 }
 
 fn artifact_ids(state: &GameState) -> Vec<u16> {

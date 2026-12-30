@@ -112,7 +112,6 @@ pub enum Rule {
     RandomLanding {
         include_self: bool,
     },
-    TeleportToSurface,
     SummonAdjacent {
         token: Token,
         count: u8,

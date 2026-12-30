@@ -19,8 +19,7 @@ use crate::generated_cards::{
     UNDEAD_MINION_TYPE,
 };
 use crate::generated_effects::CARD_IR;
-use crate::grid::{Loc, Region, adjacent_mask, bit, nearby_mask};
-use crate::search;
+use crate::grid::{Loc, Region, bit, nearby_mask};
 use crate::state::{GameState, PlayerId, Unit};
 use crate::summon;
 
@@ -28,6 +27,60 @@ use crate::summon;
 pub(crate) fn target_spec(card: CardId) -> TargetSpec {
     crate::catalog::spell_sequences::target_spec(card)
         .unwrap_or(CARD_IR[card.0 as usize].target)
+}
+
+/// An explicit site or location target. The printed selector distinguishes
+/// targeting from choosing at the same range (e.g. Exorcism and Unravel).
+pub(crate) fn targets_ground(card: CardId) -> bool {
+    if card.magic_rule().is_some() {
+        return card.magic_targets_ground();
+    }
+    matches!(
+        target_spec(card),
+        TargetSpec::Site
+            | TargetSpec::AnySite
+            | TargetSpec::WaterSite
+            | TargetSpec::LandSite
+            | TargetSpec::SiteWithinTwoSteps
+            | TargetSpec::Square
+            | TargetSpec::LocationWithinTwoSteps
+            | TargetSpec::RandomUnitAtLocation
+            | TargetSpec::PushLocation(_)
+            | TargetSpec::GroupLocation(_)
+    )
+}
+
+/// Printed unit targets require both visibility to the caster and permission
+/// to be targeted by the spell itself. The caster's rarity is irrelevant.
+pub(crate) fn can_target_unit(state: &GameState, caster: &Unit, spell: CardId, unit: &Unit) -> bool {
+    can_target_unit_from(state, caster.id, caster.controller, spell, unit)
+}
+
+pub(super) fn can_target_unit_from(
+    state: &GameState, caster: u16, player: PlayerId, spell: CardId, unit: &Unit,
+) -> bool {
+    state.can_see_unit_from(caster, player, unit)
+        && !state.unit_protected_from_magic(unit)
+        && !unit.protected_from_card(state, spell)
+}
+
+/// An ally acting at a spell's instruction need not be ready, but a disabled
+/// minion cannot act. A different rule applies when the spell acts on a unit.
+pub(crate) fn ally_can_act(player: PlayerId, unit: &Unit) -> bool {
+    unit.controller == player && !unit.is_disabled()
+}
+
+/// A spell can specify one portion of an oversized ally for "its site".
+pub(super) fn acting_ally_at_site(state: &GameState, ctx: &EffectCtx) -> Option<(usize, Loc)> {
+    let index = state.unit_index(ctx.target_unit?)?;
+    let ally = &state.units[index];
+    if !ally_can_act(ctx.controller, ally) {
+        return None;
+    }
+    let sq = ctx.target_sq.unwrap_or(ally.sq);
+    state.sites[usize::from(sq)]?;
+    let at = geometry::locations(state, ally).find(|at| at.sq == sq && at.region != Region::Void)?;
+    Some((index, at))
 }
 
 pub(super) fn region_sites(terrain: crate::grid::TerrainMasks, region: Region) -> u32 {
@@ -54,6 +107,7 @@ pub(crate) fn magic_choices(
     spec: TargetSpec,
     state: &GameState,
     caster: &Unit,
+    spell: CardId,
     mut add: impl FnMut(Option<u8>, Option<u16>),
 ) {
     let origin = Loc {
@@ -79,8 +133,7 @@ pub(crate) fn magic_choices(
             for unit in &state.units {
                 if !unit.is_avatar
                     && geometry::overlaps_area(state, unit, origin, area)
-                    && state.can_see_unit(caster, unit)
-                    && !state.unit_protected_from_magic(unit)
+                    && can_target_unit(state, caster, spell, unit)
                 {
                     add(None, Some(unit.id));
                 }
@@ -115,9 +168,8 @@ pub(crate) fn magic_choices(
             let allied_sites = state.site_owner_mask(caster.controller);
             for unit in &state.units {
                 if !unit.is_avatar
-                    && geometry::locations(state, unit).any(|loc| allied_sites & bit(loc.sq) != 0)
-                    && state.can_see_unit(caster, unit)
-                    && !state.unit_protected_from_magic(unit)
+                    && geometry::overlaps_area(state, unit, origin, allied_sites)
+                    && can_target_unit(state, caster, spell, unit)
                 {
                     add(None, Some(unit.id));
                 }
@@ -131,7 +183,11 @@ pub(crate) fn magic_choices(
 pub(super) fn unblocked_target(state: &mut GameState, ctx: &EffectCtx) -> Option<(u16, usize)> {
     let id = ctx.target_unit?;
     let idx = state.unit_index(id)?;
-    (!unit_ward_blocks(&mut state.units[idx], ctx.controller)).then_some((id, idx))
+    let target = &state.units[idx];
+    (!state.unit_protected_from_magic(target)
+        && !target.protected_from_card(state, ctx.source_card)
+        && ctx.source_unit.is_none_or(|caster| state.can_see_unit_from(caster, ctx.controller, target))
+        && !unit_ward_blocks(&mut state.units[idx], ctx.controller)).then_some((id, idx))
 }
 
 pub(super) fn record_magic_credit(state: &mut GameState, ctx: &EffectCtx) {
@@ -194,7 +250,7 @@ pub(super) fn resolve_group_damage<const TRACE: bool, R: ScriptRegistry>(
 }
 
 /// Draw `count` declared cards, or finish the spell outright when there is nothing to draw.
-fn declared_draw_or_finish<const TRACE: bool, R: ScriptRegistry>(
+pub(super) fn declared_draw_or_finish<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
     owner: PlayerId,
@@ -228,7 +284,10 @@ fn freeze_units_where(
     let expiry = 1u8 << ctx.controller;
     let mut modified = false;
     for i in 0..state.units.len() {
-        if pred(state, &state.units[i]) && !state.unit_cannot_be_modified(&state.units[i]) {
+        if pred(state, &state.units[i])
+            && !state.unit_cannot_be_modified(&state.units[i])
+            && !state.unit_protected_from_non_unit(&state.units[i])
+        {
             let mask = state.units[i].disable_until_start.unwrap_or(0) | expiry;
             state.units[i].disable_until_start = Some(mask);
             modified = true;
@@ -264,13 +323,6 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
     let Some(rule) = ctx.source_card.magic_rule() else {
         return false;
     };
-    if ctx.source_card.magic_targets_ground()
-        && let Some(sq) = ctx.target_sq
-        && super::targeted_magic::site_ward_blocks(state, ctx.controller, sq)
-    {
-        begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
-        return finish_immediate::<TRACE, R>(state, registry, trace);
-    }
     match rule {
         MagicRule::Damage { before, .. } => {
             ctx.begin_cast::<TRACE>(state, trace);
@@ -319,7 +371,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
             let count = state
                 .units
                 .iter()
-                .filter(|u| u.controller == ctx.controller && u.card.def().rarity == Rarity::Unique)
+                .filter(|u| !u.is_avatar && u.controller == ctx.controller && u.card.def().rarity == Rarity::Unique)
                 .count()
                 .min(u8::MAX as usize) as u8;
             return declared_draw_or_finish::<TRACE, R>(
@@ -356,6 +408,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
                     if u.controller == ctx.controller
                         && !u.is_avatar
                         && geometry::occupied_squares(u) & bit(sq) != 0
+                        && !state.unit_protected_from_non_unit(u)
                     {
                         state.grant_ward_at(i);
                     }
@@ -421,12 +474,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
         }
         MagicRule::BounceMinionsAndArtifactsAtTargetSite => {
             if let Some(sq) = ctx.target_sq {
-                let unit_ids: Vec<u16> = state
-                    .units
-                    .iter()
-                    .filter(|u| !u.is_avatar && geometry::occupied_squares(u) & bit(sq) != 0)
-                    .map(|u| u.id)
-                    .collect();
+                let unit_ids = affected_minions(state, |_, u| geometry::occupied_squares(u) & bit(sq) != 0);
                 for id in unit_ids {
                     if let Some(idx) = state.unit_index(id) {
                         let _ = extract_unit_at(state, idx, UnitDestination::Hand);
@@ -541,7 +589,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
         }
         MagicRule::FullyHealBothAvatars => {
             for i in 0..state.units.len() {
-                if state.units[i].is_avatar {
+                if state.units[i].is_avatar && !state.unit_protected_from_non_unit(&state.units[i]) {
                     heal_unit(state, i, Healing::Full);
                 }
             }
@@ -579,7 +627,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
                     continue;
                 }
                 let amount = body_of_water_size(state, &state.units[i], terrain);
-                if amount <= 0 {
+                if amount <= 0 || state.unit_protected_from_non_unit(&state.units[i]) {
                     continue;
                 }
                 heal_unit(state, i, Healing::Amount(amount));
@@ -596,7 +644,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
                     || u.is_avatar
                     || state.unit_keywords(u).has(Keywords::SPELLCASTER)
                     || (!u.is_avatar && state.effective_minion_types(u) & SPIRIT_MINION_TYPE != 0);
-                if eligible && !state.unit_cannot_be_modified(u) {
+                if eligible && !state.unit_cannot_be_modified(u) && !state.unit_protected_from_non_unit(u) {
                     state.units[i].temp_keywords.0 |= Keywords::AIRBORNE;
                     state.units[i].temp_power =
                         state.units[i].temp_power.saturating_add(power_bonus);
@@ -609,16 +657,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
         }
         MagicRule::ShuffleTargetMinionIntoSpellbook => {
             if let Some((_, idx)) = unblocked_target(state, &ctx) {
-                let is_token = state.unit_is_token(&state.units[idx]);
-                if let Ok(unit) = extract_unit_at(state, idx, UnitDestination::Escrow)
-                    && !is_token
-                {
-                    let unit_owner = unit.owner;
-                    state.players[usize::from(unit_owner)]
-                        .spellbook
-                        .push(unit.physical_card());
-                    search::shuffle(state, unit_owner);
-                }
+                crate::ecs::lifecycle::shuffle_unit_into_spellbook(state, idx);
             }
         }
         MagicRule::Damage { .. }
@@ -690,28 +729,31 @@ pub(super) fn site_mask(state: &GameState) -> u32 {
     mask
 }
 
-fn mark_minions_where(state: &mut GameState, pred: impl Fn(&GameState, &Unit) -> bool) {
-    for i in 0..state.units.len() {
-        if !state.units[i].is_avatar
-            && !state.units[i].marked_for_death
-            && pred(state, &state.units[i])
+/// Capture recipients before removing anyone. Hummocks blocks the entire
+/// non-unit effect. Ward, Stealth and immunity to targeting or damage by
+/// Magic leave untargeted destruction, banishment and recall unaffected.
+fn affected_minions(state: &GameState, pred: impl Fn(&GameState, &Unit) -> bool) -> Vec<u16> {
+    state.units.iter()
+        .filter(|u| !u.is_avatar && pred(state, u) && !state.unit_protected_from_non_unit(u))
+        .map(|u| u.id)
+        .collect()
+}
+
+pub(super) fn mark_minions_where(state: &mut GameState, pred: impl Fn(&GameState, &Unit) -> bool) {
+    for id in affected_minions(state, pred) {
+        if let Some(index) = state.unit_index(id)
+            && !state.units[index].marked_for_death
         {
-            state.units[i].request_destruction();
+            state.units[index].request_destruction();
         }
     }
 }
 
-fn banish_minions_where(state: &mut GameState, pred: impl Fn(&GameState, &Unit) -> bool) -> usize {
-    let ids: Vec<u16> = state
-        .units
-        .iter()
-        .filter(|u| !u.is_avatar && pred(state, u))
-        .map(|u| u.id)
-        .collect();
-    let mut count = 0;
+pub(super) fn banish_minions_where(state: &mut GameState, pred: impl Fn(&GameState, &Unit) -> bool) -> usize {
+    let ids = affected_minions(state, pred);
+    let count = ids.len();
     for id in ids {
         banish_minion(state, id, false);
-        count += 1;
     }
     count
 }
@@ -786,19 +828,7 @@ fn body_of_water_size(state: &GameState, unit: &Unit, terrain: crate::grid::Terr
             start |= bit(loc.sq) & terrain.water;
         }
     }
-    if start == 0 {
-        return 0;
-    }
-    let mut body = start;
-    let mut frontier = start;
-    while frontier != 0 {
-        let sq = frontier.trailing_zeros() as u8;
-        frontier &= frontier - 1;
-        let next = adjacent_mask(sq, terrain.wrap) & terrain.water & !body;
-        body |= next;
-        frontier |= next;
-    }
-    body.count_ones() as i16
+    crate::grid::connected_sites(terrain.water, start, terrain.wrap).count_ones() as i16
 }
 
 #[test]

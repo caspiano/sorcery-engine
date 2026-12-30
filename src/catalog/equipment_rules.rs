@@ -1,6 +1,6 @@
 //! Implementations for Artifacts and Avatars.
 
-use crate::artifact_activation::Equipment;
+use crate::artifact_activation::{Equipment, WeaponDamage, helpers, tap_crew};
 use crate::cards::{CardId, CardType, Keywords};
 use crate::catalog::artifacts_avatars::{artifact_used_this_turn, can_tap_unit};
 use crate::ecs::geometry;
@@ -8,20 +8,23 @@ use crate::ecs::lifecycle::{
     ArtifactDestination, ArtifactOrder, NewEntity, SpawnPlan, remove_artifact_at,
 };
 use crate::effects::{
-    EffectCtx, deal_damage_from_effect, kill_unit_id, lose_avatar_life,
+    EffectCtx, kill_unit_id, lose_avatar_life,
     summon_token,
 };
 use crate::engine::{Action, Activation, LaunchCost, PowerGain};
 use crate::resolution::declared_draw::{self, Completion};
 use crate::generated_rule_permissions::EquipmentRule as Rule;
 use crate::grid::{
-    CardinalDirection, GRID_H, Loc, NUM_SQUARES, Region, adjacent_mask, nearby_mask, xy_of,
+    CardinalDirection, GRID_H, Loc, NUM_SQUARES, Region, bit, nearby_mask, xy_of,
 };
 use crate::state::{Artifact, GameState, PlayerId, Unit};
 
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct Effects {
+    /// Physical costs off the board through the activation and its nested effects.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    pub activation_sacrifices: Vec<(PlayerId, CardId)>,
     #[cfg_attr(feature = "ecs-replay", serde(rename = "avatar_of_fire_turn"))]
     pub fire_site_spell_turn: [u16; 2],
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
@@ -49,7 +52,8 @@ pub(crate) struct Effects {
 impl Effects {
     #[allow(dead_code)]
     pub(crate) fn is_empty(&self) -> bool {
-        self.fire_site_spell_turn == [0, 0]
+        self.activation_sacrifices.is_empty()
+            && self.fire_site_spell_turn == [0, 0]
             && self.encased_units.is_empty()
             && self.stored_sacrifice_power.is_empty()
             && self.bearer_magic_casts.is_empty()
@@ -540,23 +544,6 @@ pub(crate) fn sync_opponent_turn_artifacts(state: &mut GameState, active_player:
     }
 }
 
-fn locations_within_three_steps(state: &GameState, start: Loc) -> u32 {
-    let wrap = state.edges_connected();
-    let mut visited = crate::grid::bit(start.sq);
-    let mut frontier = visited;
-    for _ in 0..3 {
-        let mut next = 0u32;
-        while frontier != 0 {
-            let sq = frontier.trailing_zeros() as u8;
-            frontier &= frontier - 1;
-            next |= adjacent_mask(sq, wrap);
-        }
-        frontier = next & !visited;
-        visited |= frontier;
-    }
-    visited
-}
-
 fn banishes_other_equipment(card: CardId) -> bool {
     card.artifact_ability()
         == Some(crate::sites::rules::ArtifactAbility::CastOntoCarriedArtifactToBanish)
@@ -600,7 +587,7 @@ pub(crate) fn equipment_allows_bearer(
     unit: &Unit,
 ) -> bool {
     if targets_enemy_bearer(card) {
-        !unit.is_avatar && unit.controller != player && !unit.protected_from_card(card)
+        !unit.is_avatar && unit.controller != player && !unit.protected_from_card(state, card)
     } else if banishes_other_equipment(card) {
         state
             .artifacts
@@ -681,11 +668,7 @@ pub(crate) fn offer_artifact_abilities(
             return;
         }
         Equipment::StoreSacrifice => {
-            let controlled = state.artifact_controller(artifact) == Some(player)
-                || (artifact.carried_by.is_none()
-                    && state.sites[usize::from(artifact.sq)]
-                        .is_some_and(|s| !s.is_rubble && s.controller == player));
-            if controlled
+            if state.artifact_controller(artifact) == Some(player)
                 && state.active_player == player
                 && !artifact_used_this_turn(state, artifact.id)
             {
@@ -699,12 +682,9 @@ pub(crate) fn offer_artifact_abilities(
                         emit(Action::activate(artifact.id, Activation::SpendPower(gain)));
                     }
                 } else {
+                    let here = Loc { sq: artifact.sq, region: artifact.region };
                     for u in &state.units {
-                        if !u.is_avatar
-                            && u.controller == player
-                            && u.sq == artifact.sq
-                            && u.region == artifact.region
-                        {
+                        if !u.is_avatar && u.controller == player && geometry::occupies(state, u, here) {
                             emit(Action::activate(artifact.id, Activation::StorePower { unit_id: u.id }));
                         }
                     }
@@ -721,11 +701,15 @@ pub(crate) fn offer_artifact_abilities(
     let Some(bearer) = state.unit_index(bearer_id).map(|i| state.units[i]) else {
         return;
     };
-    if bearer.controller != player || bearer.is_disabled() {
+    // Launchers have their own abilities. The others grant an ability to
+    // the bearer, who must also control the item if the cost sacrifices it.
+    let launcher = matches!(rule, Equipment::LaunchDeadMinion | Equipment::LaunchDiscard);
+    if !launcher && (bearer.controller != player || bearer.is_disabled() || !state.artifacts_modify(&bearer)) {
         return;
     }
-    // The bearer has these abilities. The launchers are the artifact's own.
-    if !matches!(rule, Equipment::LaunchDeadMinion | Equipment::LaunchDiscard) && !state.artifacts_modify(&bearer) {
+    if (launcher || matches!(rule, Equipment::Purify | Equipment::ControlHere))
+        && state.artifact_controller(artifact) != Some(player)
+    {
         return;
     }
 
@@ -775,11 +759,9 @@ pub(crate) fn offer_artifact_abilities(
             }
         }
         Equipment::LaunchDeadMinion | Equipment::LaunchDiscard if can_tap_unit(state, &bearer) => {
-            let area = locations_within_three_steps(state, Loc { sq: bearer.sq, region: bearer.region });
-            let helpers = state.units.iter().filter(|ally| {
-                ally.id != bearer.id && ally.controller == player
-                    && ally.sq == bearer.sq && ally.region == bearer.region && can_tap_unit(state, ally)
-            }).map(|ally| ally.id);
+            let here = Loc { sq: artifact.sq, region: artifact.region };
+            let area = state.terrain_masks().within_steps(here.region, bit(here.sq), 3);
+            let helpers = helpers(state, player, bearer_id, here);
             if matches!(rule, Equipment::LaunchDeadMinion) {
                 let costs = cemetery_choices(state, player).filter_map(|(owner, index, card)| {
                     (card.def().cast_type() == CardType::Minion)
@@ -802,7 +784,7 @@ pub(crate) fn activate_artifact_ability(
     slot: usize,
     rule: Equipment,
     action: Action,
-) -> Result<(), &'static str> {
+) -> Result<Option<WeaponDamage>, &'static str> {
     let Action::ActivateAbility { ability, .. } = action else {
         unreachable!("validated artifact activation")
     };
@@ -842,22 +824,16 @@ pub(crate) fn activate_artifact_ability(
             let bearer_id = artifact.carried_by.ok_or("missing bearer")?;
             let bi = state.unit_index(bearer_id).ok_or("missing bearer")?;
             state.units[bi].tapped = true;
-            state.units[bi].interact();
+            state.units[bi].begin_interaction();
             let bearer = state.units[bi];
-            remove_artifact_at(
-                state,
-                slot,
-                ArtifactDestination::Cemetery,
-                ArtifactOrder::KeepOrder,
-            )
-            .map_err(|_| "failed to sacrifice Holy Water")?;
+            crate::artifact_activation::sacrifice(state, slot)?;
             crate::combat::projectile::queue_purifying_shot(state, player, &bearer, artifact.card, dir);
         }
         (Equipment::PiercingThrow { damage, .. }, Activation::Aim(dir)) => {
             let bearer_id = artifact.carried_by.ok_or("missing bearer")?;
             let bi = state.unit_index(bearer_id).ok_or("missing bearer")?;
             state.units[bi].tapped = true;
-            state.units[bi].interact();
+            state.units[bi].begin_interaction();
             let bearer = state.units[bi];
             crate::combat::projectile::queue_throw(state, player, &bearer, &artifact, damage, dir);
         }
@@ -872,7 +848,7 @@ pub(crate) fn activate_artifact_ability(
                 Loc { sq: state.units[ti].sq, region: state.units[ti].region }
             };
             state.units[bi].tapped = true;
-            state.units[bi].interact();
+            state.units[bi].begin_interaction();
             if let Some(aslot) = state.artifacts.iter().position(|a| a.id == artifact.id) {
                 state.artifacts[aslot].carried_by = None;
                 state.artifacts[aslot].sq = target_loc.sq;
@@ -882,16 +858,10 @@ pub(crate) fn activate_artifact_ability(
         }
         (Equipment::ControlHere, Activation::Printed { target_unit: Some(target_id), .. }) => {
             let bearer_id = artifact.carried_by.ok_or("missing bearer")?;
-            remove_artifact_at(
-                state,
-                slot,
-                ArtifactDestination::Cemetery,
-                ArtifactOrder::KeepOrder,
-            )
-            .map_err(|_| "failed to sacrifice Love Potion")?;
+            crate::artifact_activation::sacrifice(state, slot)?;
             if let Some(ti) = state.unit_index(target_id) {
                 if crate::effects::unit_ward_blocks(&mut state.units[ti], player) {
-                    return Ok(());
+                    return Ok(None);
                 }
                 let after = state.control_timestamp();
                 state.equipment_rules.control_until_bearer_leaves.push((target_id, bearer_id, player, after));
@@ -901,9 +871,7 @@ pub(crate) fn activate_artifact_ability(
         (Equipment::LaunchDeadMinion | Equipment::LaunchDiscard,
             Activation::LaunchAt { helper_id, sq: target_sq, cost, index }) => {
             let bearer_id = artifact.carried_by.ok_or("missing bearer")?;
-            let bi = state.unit_index(bearer_id).ok_or("missing bearer")?;
-            let bearer = state.units[bi];
-            let helper_idx = state.unit_index(helper_id).ok_or("missing second ally")?;
+            tap_crew(state, bearer_id, helper_id)?;
             let dmg = match cost {
                 LaunchCost::Banish { owner } => {
                     let card = crate::catalog::minion_conditions::banish_cemetery_card(state, owner, index)
@@ -917,34 +885,25 @@ pub(crate) fn activate_artifact_ability(
                     i16::from(card.def().cost.unwrap_or(0))
                 }
             };
-            state.units[bi].tapped = true;
-            state.units[bi].interact();
-            state.units[helper_idx].tapped = true;
-            state.units[helper_idx].interact();
-            if dmg > 0 {
-                let hits: Vec<(u16, i16)> = state
-                    .units
-                    .iter()
-                    .filter(|u| u.sq == target_sq && u.region == bearer.region)
-                    .map(|u| (u.id, dmg))
-                    .collect();
-                if !hits.is_empty() {
-                    let ctx = EffectCtx {
-                        source_card: artifact.card,
-                        source_unit: Some(bearer_id),
-                        controller: player,
-                        sq: artifact.sq,
-                        region: artifact.region,
-                        target_unit: None,
-                        target_sq: Some(target_sq),
-                    };
-                    deal_damage_from_effect(state, &ctx, hits);
-                }
+            let ctx = EffectCtx {
+                source_card: artifact.card,
+                source_unit: None,
+                controller: player,
+                sq: artifact.sq,
+                region: artifact.region,
+                target_unit: None,
+                target_sq: Some(target_sq),
+            };
+            if let Some((_, targets)) = crate::hooks::units_artifacts::location_victims(state, &ctx, false)
+                && dmg > 0 && !targets.is_empty()
+            {
+                let hits = targets.iter().map(|&id| (id, dmg)).collect();
+                return Ok(Some(WeaponDamage { ctx, hits }));
             }
         }
         _ => return Err("illegal equipment input"),
     }
-    Ok(())
+    Ok(None)
 }
 
 #[test]

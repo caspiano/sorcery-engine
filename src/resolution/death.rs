@@ -1005,7 +1005,7 @@ fn judge(state: &GameState, index: usize, terrain: TerrainMasks) -> Option<Fate>
     let mut destroyed = unit.death_request.is_some();
     // The Doom of Dilmun FAQ protects against death by lethal damage and terrain as well.
     if !sacrificed
-        && (crate::catalog::minion_restrictions::cannot_be_destroyed(&unit)
+        && (crate::catalog::minion_restrictions::cannot_be_destroyed(state, &unit)
             || crate::catalog::minion_entry::cannot_die(state, &unit)
             || crate::catalog::special_actions::cannot_die(state, &unit))
     {
@@ -1085,9 +1085,9 @@ fn mark_wave<const TRACE: bool, R: ScriptRegistry>(
         let Some(id) = unit.carried_by else { continue };
         let retains_transport = state.unit_index(id).is_some_and(|slot| {
             let carrier = &state.units[slot];
-            crate::ecs::attachment::UnitTransport::of(carrier)
+            crate::ecs::attachment::UnitTransport::of(state, carrier)
                 // Being weaker only matters at the pickup (FAQ, Bodach Bogeyman).
-                .is_some_and(|rule| rule.allows(carrier, &unit))
+                .is_some_and(|rule| rule.allows(state, carrier, &unit))
                 && !crate::catalog::minion_drags::monument_form(state, &unit)
                 && crate::ecs::geometry::units_share_location(state, &unit, carrier)
         });
@@ -1181,7 +1181,7 @@ fn mark_wave<const TRACE: bool, R: ScriptRegistry>(
                 crate::generated_rule_permissions::Mortality::BanishKilledMinionAndCopies {search_owner}=>Some((source.controller,search_owner)),
                 _=>None,
             }))
-            && !crate::catalog::minion_restrictions::cannot_be_banished(unit)
+            && !crate::catalog::minion_restrictions::cannot_be_banished(state, unit)
             && !replacements.contains(&(unit.card,unit.owner,searcher,search_owner))
         {
             replacements.push((unit.card,unit.owner,searcher,search_owner));
@@ -1239,8 +1239,9 @@ fn mark_wave<const TRACE: bool, R: ScriptRegistry>(
         {
             wave.orders[unit.controller as usize].push(DeathTrigger::RedirectDraw(unit));
         } else {
-            for card in crate::abilities_layer::cards(state, &unit) {
-                let ability = Unit { card, ..unit };
+            for card in crate::abilities_layer::active_cards(state, &unit) {
+                // A silenced bearer can still have an external Deathrite.
+                let ability = Unit { card, silenced: false, ..unit };
                 if has_deathrite(state, ability, registry) {
                     wave.orders[unit.controller as usize].push(DeathTrigger::Deathrite(ability));
                 }
@@ -1279,7 +1280,7 @@ fn mark_wave<const TRACE: bool, R: ScriptRegistry>(
     (changed, wave.pending())
 }
 
-fn has_deathrite<R: ScriptRegistry>(state: &GameState, unit: Unit, registry: &R) -> bool {
+pub(crate) fn has_deathrite<R: ScriptRegistry>(state: &GameState, unit: Unit, registry: &R) -> bool {
     !unit.is_animist_spirit() && !unit.silenced && !unit.is_disabled()
         && (registry.native_deathrite(unit.card).is_some()
             || registry.deathrite(unit.card).is_some()

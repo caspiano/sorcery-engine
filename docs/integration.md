@@ -155,8 +155,8 @@ owns the game, current revision and any outstanding Atlas commitment.
 2. Keep the original `decision(viewer)` on the host. Send its projected fields
    to that viewer with a request ID bound to match, viewer and revision.
    `Decision::seat()` can differ from the viewer.
-3. Resolve the request ID to the original decision. Submit a listed reply or
-   a subset from an offered cargo group. Refresh all requests after success,
+3. Resolve the request ID to the original decision. Submit a listed reply,
+   a selected route or a subset from an offered cargo group. Refresh all requests after success,
    including the other seat's opening request. A refusal preserves the revision.
 
 | Reply | List on the decision | Meaning |
@@ -165,6 +165,7 @@ owns the game, current revision and any outstanding Atlas commitment.
 | `Choice::Stolen(i)` | `observation().stolen_choices` | Spell held by a Pith Imp, identified without hidden slots |
 | `Choice::Special(i)` | `special_choices()` | Cargo IDs or an atlas commitment |
 | `Choice::Cargo { .. }` | `cargo_groups()` | One simultaneous subset selected with `cargo_choice` |
+| `Choice::Route { .. }` | `observation().visible_choices` | A voluntary route built with `route_extensions` and matched by `route_choice` |
 
 For example, to submit a keep from a trusted local test client, find its
 index in the current request. A remote host receives the tagged index from
@@ -285,6 +286,96 @@ assert!(session.events_since(Viewer::spectator(), session.revision()).is_empty()
 See the [action and operand reference](actions.md) for labelling shared
 choices (`Observation::choice_purpose`), random outcomes, controlled turns,
 and wake choice migration.
+
+### Resolving effects and responses
+
+Show `pending_casts` to both seats while a paid spell waits for cast
+triggers. Each pair gives the controller and declared spell. An outer
+spell precedes a nested one. The pair leaves the list when the spell
+starts resolving, even if its effect still has decisions to make.
+Use each new decision to find the current chooser and legal replies.
+
+For example, Teleport targets a site when cast. A cast reaction may
+remove the site or change which allies are eligible. Only after the
+reaction finishes does the caster choose an ally and a placement. The
+[action reference](actions.md#declaring-a-spell) covers the new replies.
+
+During defense, a moving guard can arrive and trigger an effect before
+another guard is chosen. Submit an offered `ChooseDefender`, resolve any
+resulting prompts, then check the updated choices. A `Defend` mask
+includes the guards already committed. Its bits correspond to the unit
+slots of this decision. Never reuse an earlier mask after a unit leaves.
+
+### Choosing a movement route
+
+A flying minion with Seven-League Boots can reach the same site along many
+different paths. A decision offers representative routes to keep its size
+bounded. During Move and Attack or a defender's route choice, start with
+`MovePath::default()` and ask the host for extensions. Each returned path
+adds one step. Show its `destination()` as a possible next stop. The player
+can explore different paths using the same decision until they submit one.
+For a Move and Attack activation with zero steps, submit the offered empty
+`MoveByPath`. The unit taps and can still attack where it stands.
+
+This helper submits up to `MovePath::CAPACITY` steps (currently 27). Use
+it for a complete short route or the first 27 steps of a longer one.
+
+```rust
+use sorcery_engine::{grid::Loc, session::*};
+
+fn via(session: &mut Session, player: Player, decision: &Decision,
+       unit: u16, stops: &[Loc]) -> Result<(), SubmitError> {
+    let mut path = MovePath::default();
+    for &stop in stops {
+        path = session.route_extensions(player, decision, unit, path)?
+            .into_iter().find(|p| p.destination() == Some(stop))
+            .ok_or(SubmitError::InvalidChoice)?;
+    }
+    let reply = decision.route_choice(unit, path).ok_or(SubmitError::InvalidChoice)?;
+    session.submit(player, decision, reply)
+}
+```
+
+The host checks the viewer, revision, unit and route. Short paths resolve
+immediately. A full voluntary prefix leaves the unit in place and untapped
+until its controller finishes declaring the route. Refresh the decision
+after every submission. Use `Choice::Visible(i)` for the offered operations.
+
+| Visible action | Effect |
+| --- | --- |
+| `ChooseStep { dest: Some(next) }` | Add one destination to the declaration. |
+| `FinishSelection` | Commit the entire route and begin movement, even if more steps were available. |
+| `ChooseStep { dest: None }` | Discard a prefix that ends away from a required destination and choose a route again. |
+
+For example, Sir Pelleas can declare 28 free steps across water by
+submitting 27, choosing the last step and then selecting `FinishSelection`.
+Every step still counts toward the ban on repeating a directed edge.
+Defenders must finish at the attack. Compulsory attack destinations also
+apply when extending a route. These restricted declarations require a
+reachable path and resolve immediately if the full prefix cannot continue.
+
+The route menu accounts for ongoing effects such as Silence. It cannot
+predict arrival triggers. For instance, a player can declare a surface
+step onto water and a step from there to an adjacent underwater location
+if they expect Mariner's Curse to submerge the unit on arrival. The menu
+offers no such shortcut. Construct the explicit path with
+`MovePath::from_steps` and submit it with `decision.route_choice`. A short
+hosted route must still match an offered destination. A trusted caller can
+use `Action::MoveByPath` directly. A destination request (`MoveUnit`) must
+always be reachable.
+
+When the next observation has `ChoicePurpose::ContinueRoute { unit_id }`,
+the player can also submit additional nonempty chunks of up to 27 steps
+through `route_choice` for that same unit. Each chunk appends to the
+declaration. A duplicate directed edge within or across chunks rejects
+the whole reply. If the route relies on a future trigger, individual
+step suggestions stop, but explicit chunks and `FinishSelection` remain
+available. No trigger resolves during declaration.
+
+On commitment the engine taps the unit and checks each step against the
+current position. If the Curse fails to submerge the unit, it stops after
+the first step. Refresh the decision for entry effects and any subsequent
+attack choice.
 
 ### Handling incomplete choices
 
@@ -619,6 +710,12 @@ on that reference to inspect the printed capability. During play, display
 the observation's `revealed_hand` and `revealed_hand_backs`. The engine
 accounts for control changes, silence, disability and reachability.
 Never use a printed capability alone to authorize access to a hand.
+
+Both seats can see `players[i].hand_backs`, the totals for all cards in
+the hand grouped by back. These totals already include revealed faces and
+the anonymous cards counted in `revealed_hand_backs`. They disclose no
+hand order. Both players can also review `players[i].banished` at any time.
+The corresponding `hand_count` and `banished_count` fields remain available.
 
 ## Verify an integration
 

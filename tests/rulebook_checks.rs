@@ -768,7 +768,8 @@ fn settle_entry(state: &mut GameState) {
     for _ in 0..20 {
         let player = state.action_player();
         let Some(next) = actions(state, player).into_iter().find(|a| matches!(a,
-            Action::OrderSummonSite { .. } | Action::OrderGenesis { .. } | Action::Pursue { .. })) else { return };
+            Action::OrderSummonSite { .. } | Action::OrderSummonAura { .. }
+            | Action::OrderGenesis { .. } | Action::Pursue { .. })) else { return };
         act(state, player, next);
     }
 }
@@ -964,11 +965,20 @@ fn a_site_still_acts_when_an_opponents_card_killed_the_entrant() {
         state.gain_mana(0, 20);
         state.players[0].hand = vec![card("Ghoul")];
         act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
+        if name == "Shrike Orchard" {
+            // Its target is declared while both the Ghoul and Curse are
+            // still in the realm. The Curse then resolves first.
+            let target = Action::ChooseEntity { entity_id: Some(beast) };
+            assert_eq!(actions(&state, 0), [target]);
+            assert!(state.players[0].cemetery.is_empty());
+            assert!(state.players[1].hand.is_empty());
+            act(&mut state, 0, target);
+        }
         assert_eq!(state.players[1].hand, [card("Mariner's Curse")]);
         assert_eq!(state.players[0].cemetery.as_slice(), [card("Ghoul")], "{name}");
         let offers = actions(&state, 0);
         match name {
-            "Shrike Orchard" => assert_eq!(offers, [Action::ChooseEntity { entity_id: Some(beast) }]),
+            "Shrike Orchard" => assert!(state.unit_index(beast).is_none()),
             "Sold-out Cemetery" =>
                 assert!(offers.iter().all(|a| matches!(a, Action::ChooseUnitStep { unit_id, .. } if *unit_id == ghoul)), "{offers:?}"),
             _ => {

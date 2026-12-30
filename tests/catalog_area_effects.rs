@@ -658,7 +658,7 @@ fn haystack_limits_forgotten_tomb_to_the_top_three_cards() {
     let play = |state: &mut GameState| {
         state.sites[1] = None;
         state.players[0].hand.push(card("Forgotten Tomb"));
-        let hand_idx = (state.players[0].hand.len() - 1) as u8;
+        let hand_idx = state.players[0].hand.len() - 1;
         act(state, 0, Action::AvatarPlaySite { hand_idx, sq: 1 });
     };
     let none = Action::ChooseFoundCard { card: None };

@@ -1,6 +1,7 @@
 //! Declarative EffectOp bytecode IR, trigger dispatch, and zero-cost TRACE instrumentation.
 
 pub use crate::generated_rule_permissions::sequence::Audience;
+pub use crate::traps::{disarm_trap, reset_trap};
 use crate::cards::{CardDef, CardId, CardType, Keywords, Thresholds};
 use crate::ecs::lifecycle::{
     ArtifactDestination, ArtifactOrder, NewEntity, UnitDestination, banish_unit, extract_unit_at,
@@ -109,7 +110,6 @@ pub enum TargetSpec {
     NearbyArtifactOrDisabledMinion,
     MinionAtCaster,
     OtherMinion { excluded: u32 },
-    Teleport,
     FireHarpoons,
     EnemyMinion,
     EvilAllyUnit,
@@ -319,7 +319,13 @@ pub struct TrapAbility {
 /// A built-in rule with typed operands. Its continuation can pause for
 /// redirection or prevention and resume with the match's own script registry.
 #[derive(Clone, Copy)]
-pub struct CatalogAbility(pub(crate) crate::hooks::units_artifacts::UnitRuleAbilitySpec);
+pub struct CatalogAbility(pub(crate) CatalogActivation);
+
+#[derive(Clone, Copy)]
+pub(crate) enum CatalogActivation {
+    Targeted(crate::hooks::units_artifacts::UnitRuleAbilitySpec),
+    Explicit(crate::hooks::minions::activated::UnitActivatedSpec),
+}
 
 /// A registered activation. The engine checks the same callback's offers
 /// before applying a reply and tracks the source's usage limit.
@@ -345,7 +351,8 @@ pub enum UnitAbility {
 impl UnitAbility {
     pub(crate) fn once_per_turn(self) -> bool {
         match self {
-            Self::Catalog(rule) => rule.0.once_per_turn,
+            Self::Catalog(CatalogAbility(CatalogActivation::Targeted(rule))) => rule.once_per_turn,
+            Self::Catalog(CatalogAbility(CatalogActivation::Explicit(rule))) => rule.once_per_turn,
             Self::Targeted { once_per_turn, .. } | Self::Explicit { once_per_turn, .. } => once_per_turn,
         }
     }
@@ -363,12 +370,15 @@ impl UnitAbility {
             return;
         }
         match self {
-            Self::Catalog(rule) => {
+            Self::Catalog(CatalogAbility(CatalogActivation::Targeted(rule))) => {
                 crate::hooks::units_artifacts::choices_for(
-                    state, unit, rule.0.effect, &mut |target_sq, target_unit| {
+                    state, unit, rule.effect, &mut |target_sq, target_unit| {
                         add(Activation::Printed { slot, target_sq, target_unit });
                     },
                 );
+            }
+            Self::Catalog(CatalogAbility(CatalogActivation::Explicit(rule))) => {
+                crate::hooks::minions::activated::choices_for(state, unit, rule.effect, &mut add);
             }
             Self::Targeted { choices, .. } => {
                 choices(state, unit, &mut |target_sq, target_unit| {
@@ -769,13 +779,21 @@ pub(crate) fn gain_life_from_artifact(state: &mut GameState, player: PlayerId, a
     }
 }
 
-/// The controller of `source` answers for a site it destroys.
-pub(crate) fn damage_site(state: &mut GameState, sq: u8, amount: i16, source: &EffectCtx) {
-    damage_site_from(state, sq, amount, source, false);
+/// A redirected strike remains strike damage. Only an attack qualifies for
+/// "attacks and kills", even when a spell causes a unit to strike its site.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+pub(crate) enum SiteDamage {
+    Effect,
+    Strike,
+    Attack,
 }
 
-/// `attack` is set when the source is the attacker, for "attacks and kills".
-pub(crate) fn damage_site_from(state: &mut GameState, sq: u8, amount: i16, source: &EffectCtx, attack: bool) {
+pub(crate) fn damage_site(state: &mut GameState, sq: u8, amount: i16, source: &EffectCtx) {
+    damage_site_from(state, sq, amount, source, SiteDamage::Effect);
+}
+
+pub(crate) fn damage_site_from(state: &mut GameState, sq: u8, amount: i16, source: &EffectCtx, kind: SiteDamage) {
     if amount <= 0 || state.phase == Phase::Over {
         return;
     }
@@ -788,7 +806,7 @@ pub(crate) fn damage_site_from(state: &mut GameState, sq: u8, amount: i16, sourc
         // A site with no controller can take damage, but nobody loses life.
         return;
     } else if crate::catalog::site_modifiers::on_site_damaged(state, sq, source.controller)
-        || crate::catalog::site_triggers::on_site_damaged(state, sq, amount, source, attack)
+        || crate::catalog::site_triggers::on_site_damaged(state, sq, amount, source, kind)
     {
     } else {
         let Some(site) = state.sites.get(sq as usize).and_then(Option::as_ref) else {
@@ -983,12 +1001,12 @@ pub fn deal_damage_to_unit_id(state: &mut GameState, unit_id: u16, amount: i16) 
     if amount <= 0 || state.phase == Phase::Over {
         return;
     }
-    deal_damage_batch(state, None, None, [(unit_id, amount)], false);
+    deal_damage_batch(state, None, None, [(unit_id, amount)]);
 }
 
 /// Resolve one damage event affecting multiple units, deciding the outcome after every hit.
 pub fn deal_damage_simultaneously(state: &mut GameState, units: &[u16], amount: i16) {
-    deal_damage_batch(state, None, None, units.iter().map(|&id| (id, amount)), false);
+    deal_damage_batch(state, None, None, units.iter().map(|&id| (id, amount)));
 }
 
 pub fn teleport_all_dragons(state: &mut GameState, sq: u8, region: Region) {
@@ -1021,7 +1039,7 @@ pub fn deal_damage_from(
     source: CardId,
     hits: impl IntoIterator<Item = (u16, i16)>,
 ) {
-    deal_damage_batch(state, Some(source), None, hits, false);
+    deal_damage_batch(state, Some(source), None, hits);
 }
 
 /// Resolve simultaneous damage while retaining the effect's actual unit source.
@@ -1031,18 +1049,7 @@ pub fn deal_damage_from_effect(
     hits: impl IntoIterator<Item = (u16, i16)>,
 ) {
     let source = ctx.damage_unit_source(state);
-    deal_damage_batch(state, Some(ctx.source_card), source, hits, false);
-}
-
-/// Damage to a site that now goes to a unit. It keeps its source, and Lethal
-/// if the source had it when it dealt the damage.
-pub(crate) fn deal_redirected_site_damage(
-    state: &mut GameState, ctx: &EffectCtx, lethal: bool, unit_id: u16, amount: i16,
-) -> Option<u16> {
-    let source = ctx.damage_unit_source(state);
-    let recipient = deal_damage_batch(state, Some(ctx.source_card), source, [(unit_id, amount)], lethal)?;
-    state.kill_credit.record(crate::ecs::credit::Cause::Damage, ctx.source_unit, Some(recipient));
-    Some(recipient)
+    deal_damage_batch(state, Some(ctx.source_card), source, hits);
 }
 
 // A 3x3 damage grid can contribute up to nine hits to each unit.
@@ -1102,8 +1109,7 @@ pub(crate) fn prepare_damage_totals(
     let mut group = crate::damage::prevention::DamageGroup::default();
     let origin = crate::damage::modify::Origin {
         unit: unit_source.map(crate::damage::prevention::UnitSource::id),
-        strike: false,
-        site: None,
+        strike: None,
     };
     for mut hit in hits {
         if let Some(index) = state.unit_index(hit.recipient) {
@@ -1118,16 +1124,14 @@ pub(crate) fn prepare_damage_totals(
     totals
 }
 
-/// For a single hit, report the actual recipient after redirection and prevention.
 fn deal_damage_batch(
     state: &mut GameState,
     source: Option<CardId>,
     unit_source: Option<crate::damage::prevention::UnitSource>,
     hits: impl IntoIterator<Item = (u16, i16)>,
-    lethal: bool,
-) -> Option<u16> {
+) {
     if state.phase == Phase::Over {
-        return None;
+        return;
     }
     use crate::damage::redirect::{Hit, Redirect, has_replacements};
     let mut hits: Vec<Hit> = hits.into_iter().map(|(id, amount)| Hit::direct(id, amount)).collect();
@@ -1136,21 +1140,20 @@ fn deal_damage_batch(
         hits = Redirect::immediately(state, from, hits);
     }
     let totals = prepare_damage_totals(state, source, unit_source, hits.iter().copied());
-    let damaged = match hits.as_slice() {
-        [hit] if state.unit_index(hit.recipient).is_some_and(|index| totals[index].reduced > 0) => Some(hit.recipient),
-        _ => None,
-    };
     for hit in hits.iter().filter(|hit| hit.draw_on_death) {
         if state.unit_index(hit.recipient).is_some_and(|index| totals[index].reduced > 0) {
             state.kill_credit.record_redirect_death_draw(hit.recipient);
         }
     }
     let mut death_blows = 0;
-    let lethal = lethal || source.is_some_and(|card| {
-            card.def().card_type == CardType::Magic && card.def().keywords.has(Keywords::LETHAL)
-        }) || unit_source.is_some_and(|unit| unit.is_lethal(state));
+    let lethal = source.is_some_and(|card| {
+        card.def().card_type == CardType::Magic && card.def().keywords.has(Keywords::LETHAL)
+    }) || unit_source.is_some_and(|unit| unit.is_lethal(state));
     for (index, &damage) in totals[..state.units.len()].iter().enumerate() {
         death_blows |= apply_unit_damage(state, index, damage.reduced, lethal);
+    }
+    if let Some(unit) = unit_source && totals.iter().any(|amount| amount.incoming() > 0) {
+        unit.finish_damage(state);
     }
     finish_death_blows(state, death_blows);
     if !state.site_triggers.fleeing.is_empty() {
@@ -1159,7 +1162,6 @@ fn deal_damage_batch(
             state, &*crate::RULES, &mut Vec::new(),
         );
     }
-    damaged
 }
 
 /// Called for each positive damage contribution, including simultaneous strikes.
@@ -1268,7 +1270,7 @@ pub(crate) fn finish_death_blows(state: &mut GameState, death_blows: u8) {
 
 pub fn banish_minion(state: &mut GameState, unit_id: u16, with_cargo: bool) {
     let Some(index) = state.unit_index(unit_id) else { return };
-    if state.units[index].is_avatar || crate::catalog::minion_restrictions::cannot_be_banished(&state.units[index]) {
+    if state.units[index].is_avatar {
         return;
     }
     banish_unit(state, unit_id.try_into().expect("live minion ID"), with_cargo)

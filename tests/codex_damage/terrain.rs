@@ -375,3 +375,83 @@ fn forward_follows_the_phalanxs_current_controller() {
         assert_eq!(get(&state, phalanx).controller, previous);
     }
 }
+
+// East and West. Walk out from the center in each row and compare the sets
+// of Treasure Map marks and legal Forsaken casts to the map coordinates.
+#[test]
+fn the_first_players_east_and_west_are_disjoint_and_end_on_the_outer_columns() {
+    use sorcery_engine::grid::CardinalDirection::{East, West};
+    let mut outer = vec![];
+    for row in 0..4 {
+        let center = row * 5 + 2;
+        assert!(card_by_name(&format!("Treasure Map [X=C{}]", row + 1)).is_none());
+        for (direction, labels) in [(West, ['B', 'A']), (East, ['D', 'E'])] {
+            let mut sq = center;
+            for col in labels {
+                sq = direction.adjacent(sq, false).unwrap();
+                let map = card(&format!("Treasure Map [X={col}{}]", row + 1));
+                assert_eq!(map.marked_square(), Some(sq));
+            }
+            assert!(direction.adjacent(sq, false).is_none());
+            outer.push(sq);
+        }
+    }
+    assert_eq!(outer, [0, 4, 5, 9, 10, 14, 15, 19]);
+    for player in 0..=1 {
+        let mut state = realm(player);
+        state.first_player = 0;
+        for sq in 0..20u8 {
+            state.sites[sq as usize] = Some(Site::played(card("Spire"), player, sq));
+        }
+        state.players[player as usize].hand.push(card("Forsaken"));
+        let legal = choices(&state, player);
+        for sq in 0..20 {
+            let cast = Action::CastMinion {
+                hand_idx: 0,
+                sq,
+                region: Region::Surface,
+            };
+            assert_eq!(legal.contains(&cast), outer.contains(&sq), "{player} {sq}");
+        }
+    }
+}
+
+// Disabled removes all abilities and affinity. Silenced removes the printed
+// Flooded ability but keeps external grants as specified in Silenced 4.
+#[test]
+fn only_disability_removes_both_external_floods_and_printed_water_affinity() {
+    for (name, printed, granted_by_text) in [
+        ("Valley", false, false),
+        ("Mismanaged Mortuary", false, true),
+        ("Aqueduct", true, false),
+    ] {
+        for flooded in [false, true] {
+            for silenced in [false, true] {
+                for disabled in [false, true] {
+                    let mut state = realm(0);
+                    state.sites[7] = Some(Site::played(card(name), 0, 7));
+                    if flooded {
+                        state.flood_site(7, 1);
+                    }
+                    state.sites[7].as_mut().unwrap().silenced = silenced;
+                    if disabled {
+                        conjure_artifact_for(
+                            &mut state,
+                            "Blightstone",
+                            1,
+                            7,
+                            Region::Surface,
+                            None,
+                        );
+                    }
+                    let water = !disabled && (printed || flooded || (granted_by_text && !silenced));
+                    let case = (name, flooded, silenced, disabled);
+                    assert_eq!(state.thresholds_of(0).water, u8::from(water), "{case:?}");
+                    let masks = state.terrain_masks();
+                    assert_eq!(masks.water & (1 << 7) != 0, water, "{case:?}");
+                    assert_eq!(masks.land & (1 << 7) != 0, !water, "{case:?}");
+                }
+            }
+        }
+    }
+}

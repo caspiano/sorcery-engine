@@ -702,9 +702,13 @@ fn demonic_contract_can_sacrifice_a_frog_a_treasure_or_a_mortal_but_not_a_map() 
     let frog = spawn(&mut state, "Frog", 0, 2);
     let mortal = spawn(&mut state, "Foot Soldier", 0, 3);
     let other = spawn(&mut state, "Dead of Night Demon", 0, 4);
+    // Only the carried Treasure can pay the cost. A loose one has no controller.
+    let avatar = state.players[0].avatar_unit_id;
+    let sq = state.units[state.unit_index(avatar).unwrap()].sq;
     sorcery_engine::effects::conjure_artifact_for(&mut state, "Treasure", 0, 5, Region::Surface, None);
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Treasure", 0, sq, Region::Surface, Some(avatar));
     let treasure = state.artifacts.last().unwrap().id;
-    sorcery_engine::effects::conjure_artifact_for(&mut state, "Treasure Map", 0, 6, Region::Surface, None);
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Treasure Map", 0, sq, Region::Surface, Some(avatar));
     let action = contract_cast(&state);
     apply(&mut state, 0, action).unwrap();
     let options = unit_replies(&state);

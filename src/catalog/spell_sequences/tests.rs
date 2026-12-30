@@ -164,6 +164,7 @@ fn held_power_can_be_replaced_by_a_fixed_amount_for_only_one_side() {
 #[test]
 fn leaper_offsets_control_origin_and_destination() {
     let (mut state, run) = fixture();
+    state.sites[7] = Some(crate::state::Site::played(card("Valley"), 0, 7));
     for (offset, reachable) in [([8, 9], false), ([1, 2], true), ([0, 1], true)] {
         let ops = [Op::ChooseOrigin(offset), Op::ChooseDestination(offset)];
         let mut current = run.clone();
@@ -174,6 +175,8 @@ fn leaper_offsets_control_origin_and_destination() {
             current.answer = Some(Action::ChooseDestination { dest: src });
             let _ = execute(&mut state, &mut current, &ops);
             assert_eq!(current.locs.contains(&Loc { sq: 1, region: Region::Surface }), offset == [0, 1]);
+            assert_eq!(current.locs.contains(&Loc { sq: 7, region: Region::Surface }), offset == [1, 2]);
+            assert!(current.locs.iter().all(|loc| loc.region == Region::Surface));
         }
     }
 }

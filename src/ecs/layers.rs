@@ -10,10 +10,12 @@ use smallvec::SmallVec;
 
 use crate::ongoing::{Grant, Selector};
 use crate::generated_cards::minion_grants;
+use crate::abilities_layer::{has_rule, passives};
 
-fn active_grants(source: &Unit) -> impl Iterator<Item = (Selector, i16)> {
-    minion_grants(source.card).iter().filter_map(|&grant| match grant {
-        Grant::Power(selector, amount) if !source.silenced && !source.is_disabled() => Some((selector, amount)),
+fn active_grants(state: &GameState, source: &Unit) -> impl Iterator<Item = (Selector, i16)> {
+    let active = !source.silenced && !source.is_disabled();
+    passives(state, source).into_iter().flat_map(minion_grants).filter_map(move |&grant| match grant {
+        Grant::Power(selector, amount) if active => Some((selector, amount)),
         _ => None,
     })
 }
@@ -50,7 +52,7 @@ impl<'a> BoardEvaluation<'a> {
                 let body = crate::catalog::minion_combat::water_body_mask(unit.sq, terrain);
                 water_grants.push((unit, body, delta));
             }
-            for (selector, amount) in active_grants(unit) {
+            for (selector, amount) in active_grants(state, unit) {
                 grants.push((unit, selector, amount));
             }
         }
@@ -121,21 +123,11 @@ fn foremost_row(unit: &Unit, player: PlayerId) -> usize {
         .expect("unit occupies at least one square")
 }
 
-
-fn connected_sites(sites: u32, seeds: u32, wrap: bool) -> u32 {
-    let mut frontier = sites & seeds;
-    let mut connected = frontier;
-    while frontier != 0 {
-        let border =
-            geometry::squares(frontier).fold(0, |border, sq| border | adjacent_mask(sq, wrap));
-        frontier = border & sites & !connected;
-        connected |= frontier;
-    }
-    connected
-}
-
-fn bound_keywords(unit: &Unit) -> Keywords {
+// Compute the unit's intrinsic and borrowed keywords before disability
+// suppresses them. A terrain restriction can itself cause the disability.
+fn bound_keywords(state: &GameState, unit: &Unit) -> Keywords {
     let mut keywords = unit.extra_keywords.union(unit.temp_keywords);
+    keywords.0 |= crate::abilities_layer::granted_keywords(state, unit);
     if unit.airborne_until_start.is_some() || unit.resolving_flights.is_some() {
         keywords.0 |= Keywords::AIRBORNE;
     }
@@ -145,9 +137,8 @@ fn bound_keywords(unit: &Unit) -> Keywords {
     keywords
 }
 
-fn bound_disabled(unit: &Unit, terrain: TerrainMasks) -> bool {
-    // A terrain-bound ability continues to apply while it disables its bearer.
-    let keywords = bound_keywords(unit);
+fn bound_disabled(state: &GameState, unit: &Unit, terrain: TerrainMasks) -> bool {
+    let keywords = bound_keywords(state, unit);
     let occupied = geometry::occupied_squares(unit);
     (keywords.has(Keywords::WATERBOUND) && terrain.water & occupied == 0)
         || (keywords.has(Keywords::LANDBOUND) && terrain.land & occupied == 0)
@@ -386,6 +377,7 @@ impl GameState {
     /// Resolve derived properties from the underlying rows every time. Never
     /// feed the previous pass's controller or passive silence into a new pass.
     pub(crate) fn refresh_ongoing_effects(&mut self) {
+        self.realm.owner_control = false;
         crate::catalog::special_actions::prune_voidwalk(self);
         crate::catalog::identity_control::release_puppets(self);
         crate::ecs::forms::sync_auras(self);
@@ -408,15 +400,35 @@ impl GameState {
         for site in self.sites.iter_mut().flatten() {
             site.end_loan();
         }
-        for (index, unit) in self.realm.units.iter_mut().enumerate() {
+        for unit in &mut self.realm.units {
             unit.reset_control();
+            unit.granted_flood = false;
+            unit.granted_angel = false;
+            unit.granted_disable_immunity = false;
             if std::mem::take(&mut unit.ongoing_silence) {
                 unit.silenced = unit.temp_silence;
             }
             unit.suppress_disables = self.immediate_magic.empowerment[usize::from(unit.controller)] > 0;
+        }
+        let mut flood_sources = SmallVec::<[usize; 2]>::new();
+        let mut angels = SmallVec::<[usize; 2]>::new();
+        let mut immune = SmallVec::<[usize; 2]>::new();
+        // A grant can read another unit. Clear the previous layer for every
+        // unit before collecting either printed or borrowed sources.
+        for (index, unit) in self.units.iter().enumerate() {
             // Control that reads power waits for power modifiers. Other control
             // resolves before allied selectors, including a grant on the same source.
-            for &grant in minion_grants(unit.card) {
+            let abilities = passives(self, unit);
+            if crate::catalog::borrowed_abilities::bust_types(self, unit) & crate::generated_cards::ANGEL_MINION_TYPE != 0 {
+                angels.push(index);
+            }
+            if abilities.iter().skip(1).copied().any(crate::catalog::minion_modifiers::floods_occupied_sites) {
+                flood_sources.push(index);
+            }
+            if abilities.iter().skip(1).copied().any(crate::catalog::minion_genesis::grants_disable_immunity) {
+                immune.push(index);
+            }
+            for &grant in abilities.iter().copied().flat_map(minion_grants) {
                 match grant {
                     Grant::Control(selector, Some(limit)) =>
                         conditional_control.push((unit.passive_order(), index, selector, limit)),
@@ -424,10 +436,19 @@ impl GameState {
                     Grant::Power(..) => {}
                 }
             }
-            if unit.card.requires_adjacent_spellcaster() {
+            if abilities.iter().any(|card| card.requires_adjacent_spellcaster()) {
                 bound.push(index);
             }
-            removal |= unit.card.silences_by_timestamp();
+            removal |= abilities.iter().any(|card| card.silences_by_timestamp());
+        }
+        for slot in angels {
+            self.realm.units[slot].granted_angel = true;
+        }
+        for slot in flood_sources {
+            self.realm.units[slot].granted_flood = true;
+        }
+        for &slot in &immune {
+            self.realm.units[slot].granted_disable_immunity = true;
         }
         if removal
             || self.auras.iter().any(|aura| aura.card.silences_area())
@@ -439,6 +460,14 @@ impl GameState {
             || crate::catalog::site_modifiers::bower_of_bliss_active(self)
         {
             self.refresh_silence();
+            // Silence ends a mask's protection but leaves an active Bust's grant.
+            for slot in immune {
+                let unit = &self.units[slot];
+                if unit.silenced {
+                    self.realm.units[slot].granted_disable_immunity = crate::abilities_layer::granted(self, unit)
+                        .into_iter().any(crate::catalog::minion_genesis::grants_disable_immunity);
+                }
+            }
         }
         self.refresh_disables(&[]);
         self.refresh_control(&control, false);
@@ -497,7 +526,7 @@ impl GameState {
             let u = &self.units[index];
             let locked = self.bears_active(u, crate::cards::CardId::locks_bearer_modifiers);
             if (locked || crate::catalog::equipment_rules::unit_silenced_by_artifact(self, u))
-                && !u.card.resists_modification()
+                && !self.resists_modification(u)
                 && !u.suppress_disables
             {
                 let unit = &mut self.units[index];
@@ -511,7 +540,7 @@ impl GameState {
                     unit.ward = false;
                     unit.stealth = false;
                 }
-            } else if u.card.silences_by_timestamp() && !u.independently_disabled() {
+            } else if has_rule(self, u, CardId::silences_by_timestamp) && !u.independently_disabled() {
                 sources.push((u.passive_order(), SilenceSource::Sisters(index)));
             }
         }
@@ -855,9 +884,7 @@ impl GameState {
             && !self.unit_cannot_be_modified(unit)
             && self.units.iter().any(|source| {
                 source.id != unit.id
-                    && source.card.grounds_other_minions()
-                    && !source.silenced
-                    && !source.is_disabled()
+                    && crate::abilities_layer::has_active_rule(self, source, |card| card.grounds_other_minions())
             })
         {
             keywords.0 &= !Keywords::AIRBORNE;
@@ -931,27 +958,31 @@ impl GameState {
             && self.occupies_tower_surface(unit)
     }
 
+    /// Independent grants of Spellcaster have no elemental or rarity
+    /// restriction. A restricted printed ability governs only its own casts.
+    fn gains_spellcaster(&self, unit: &Unit) -> bool {
+        unit.extra_keywords.union(unit.temp_keywords).has(Keywords::SPELLCASTER)
+            || self.has_tower_abilities(unit)
+            || crate::catalog::sites_auras::site_grants_spellcaster(self, unit)
+            || crate::catalog::artifacts_avatars::mix_grants_spellcaster(self, unit)
+            || crate::catalog::equipment_rules::bearer_grants_spellcaster(self, unit)
+    }
+
     fn granted_keywords(&self, unit: &Unit) -> Keywords {
-        if self.unit_cannot_be_modified(unit) {
-            return if unit.card.resists_modification() {
-                unit.printed_keywords()
-            } else {
-                Keywords::default()
-            };
+        if self.resists_modification(unit) {
+            return unit.printed_keywords();
         }
-        let mut kw = bound_keywords(unit);
+        if self.bears_active(unit, CardId::locks_bearer_modifiers) {
+            return Keywords::default();
+        }
+        let mut kw = bound_keywords(self, unit);
         if super::animation::form(self, unit.id).is_some() {
             kw.0 |= Keywords::AUTOMATON;
         }
         if unit.card.animates_as_flying_automaton() && !unit.silenced {
             kw.0 |= Keywords::AIRBORNE | Keywords::AUTOMATON;
         }
-        if self.has_tower_abilities(unit)
-            || crate::catalog::sites_auras::site_grants_spellcaster(self, unit)
-            || crate::catalog::artifacts_avatars::mix_grants_spellcaster(self, unit)
-            || crate::catalog::equipment_rules::bearer_grants_spellcaster(self, unit)
-            || unit.card.innate_spellcaster()
-        {
+        if self.gains_spellcaster(unit) || (!unit.silenced && unit.card.innate_spellcaster()) {
             kw.0 |= Keywords::SPELLCASTER;
         }
         kw.0 |= crate::catalog::equipment_rules::grants_bearer_keywords(self, unit).0;
@@ -977,7 +1008,7 @@ impl GameState {
     }
 
     pub(crate) fn permits_cast(&self, unit: &Unit, spell: CardId) -> bool {
-        if self.spell_prohibited(spell) { return false; }
+        if unit.silenced || unit.is_disabled() || self.spell_prohibited(spell) { return false; }
         // Tabula Rasa silences a minion that bears it. An Avatar can't be silenced and still casts.
         if !unit.is_avatar && self.bears_active(unit, crate::cards::CardId::locks_bearer_modifiers) {
             return false;
@@ -986,40 +1017,41 @@ impl GameState {
             return true;
         }
         let native = unit.is_avatar
-            || bound_keywords(unit).has(Keywords::SPELLCASTER)
-            || unit.card.innate_spellcaster()
-            || self.has_tower_abilities(unit)
-            || (!self.unit_cannot_be_modified(unit)
-                && (crate::catalog::sites_auras::site_grants_spellcaster(self, unit)
-                    || crate::catalog::artifacts_avatars::mix_grants_spellcaster(self, unit)
-                    || crate::catalog::equipment_rules::bearer_grants_spellcaster(self, unit)));
+            || unit.printed_keywords().has(Keywords::SPELLCASTER)
+            || unit.card.innate_spellcaster();
+        if native && unit.card.permits_spell(spell) {
+            return true;
+        }
         // Vivien the Enchantress has a printed "Spellcaster" from another minion (her FAQ).
-        let borrowed = crate::abilities_layer::may_borrow(self, unit)
+        if crate::abilities_layer::may_borrow(self, unit)
             && crate::abilities_layer::granted(self, unit).into_iter().any(|card| {
                 card.def().keywords.has(Keywords::SPELLCASTER) && card.permits_spell(spell)
-            });
-        (native && unit.card.permits_spell(spell))
-            || borrowed
-            || (!self.unit_cannot_be_modified(unit)
-                && self.active_bearer_artifacts(unit).any(|artifact| {
-                    artifact.card
-                        .elemental_bearer_spellcaster()
-                        .is_some_and(|element| spell.def().thresholds.requires(element))
-                }))
+            })
+        {
+            return true;
+        }
+        if self.unit_cannot_be_modified(unit) {
+            return false;
+        }
+        self.gains_spellcaster(unit) || self.active_bearer_artifacts(unit).any(|artifact| {
+            artifact.card
+                .elemental_bearer_spellcaster()
+                .is_some_and(|element| spell.def().thresholds.requires(element))
+        })
     }
 
     fn refresh_disables(&mut self, bound: &[usize]) {
         let has_bound_keywords =
-            |unit: &Unit| bound_keywords(unit).has(Keywords::WATERBOUND | Keywords::LANDBOUND);
+            |unit: &Unit| bound_keywords(self, unit).has(Keywords::WATERBOUND | Keywords::LANDBOUND);
         if !self.units.iter().any(|unit| {
             unit.location_disabled
-                || matches!(unit.card.interaction(),Some(crate::generated_rule_permissions::Interaction::RestingDisable{..}))
+                || crate::resting::watches_rest(self, unit)
                 || has_bound_keywords(unit)
                 || burrowed_root_spider(unit)
-                || unit.card.requires_adjacent_spellcaster()
+                || has_rule(self, unit, CardId::requires_adjacent_spellcaster)
                 || crate::catalog::sites_auras::aura_disables_unit(self, unit)
                 || crate::catalog::site_modifiers::unit_disabled_by_site(self, unit)
-                || unit.card.requires_disable_check()
+                || has_rule(self, unit, CardId::requires_disable_check)
                 || unit.carried_by.is_some()
                 || self.minion_flights.cocooned.contains(&unit.id)
         }) && !crate::catalog::artifacts_avatars::has_cold_iron_rod(self)
@@ -1039,7 +1071,7 @@ impl GameState {
                 burrowed_root_spider(unit)
                     && !unit.silenced
                     && !unit.independently_disabled()
-                    && !terrain.is_some_and(|terrain| bound_disabled(unit, terrain))
+                    && !terrain.is_some_and(|terrain| bound_disabled(self, unit, terrain))
             })
             .fold(0, |squares, spider| squares | bit(spider.sq));
         let mut disabled = self
@@ -1048,7 +1080,7 @@ impl GameState {
             .enumerate()
             .fold(0u64, |mask, (index, unit)| {
                 let in_disabled_location = !unit.is_avatar
-                    && (terrain.is_some_and(|terrain| bound_disabled(unit, terrain))
+                    && (terrain.is_some_and(|terrain| bound_disabled(self, unit, terrain))
                         || (unit.region == Region::Surface
                             && spider_squares & geometry::occupied_squares(unit) != 0))
                     && !self.unit_cannot_be_modified(unit)
@@ -1086,8 +1118,14 @@ impl GameState {
         }
     }
 
+    fn resists_modification(&self, unit: &Unit) -> bool {
+        unit.card.resists_modification()
+            || (crate::abilities_layer::may_borrow(self, unit)
+                && crate::abilities_layer::granted(self, unit).into_iter().any(CardId::resists_modification))
+    }
+
     pub(crate) fn unit_cannot_be_modified(&self, unit: &Unit) -> bool {
-        unit.card.resists_modification() || self.bears_active(unit, crate::cards::CardId::locks_bearer_modifiers)
+        self.resists_modification(unit) || self.bears_active(unit, CardId::locks_bearer_modifiers)
     }
 
     #[inline]
@@ -1096,6 +1134,30 @@ impl GameState {
     }
 
     fn keywords_with(&self, u: &Unit, board: Option<&BoardEvaluation<'_>>) -> Keywords {
+        // Resolve a chain from its outermost mount inwards. Each passenger
+        // inherits only movement, after the mount's own losses and grants.
+        let mut inherited = 0;
+        if u.carried_by.is_some() {
+            const MOVEMENT: u32 =
+                Keywords::AIRBORNE | Keywords::BURROWING | Keywords::SUBMERGE | Keywords::VOIDWALK;
+            let mut carriers = SmallVec::<[&Unit; 2]>::new();
+            let mut parent = u.carried_by;
+            while let Some(slot) = parent.and_then(|id| self.unit_index(id)) {
+                let carrier = &self.units[slot];
+                if carrier.is_disabled() || carriers.len() >= self.units.len() {
+                    break;
+                }
+                carriers.push(carrier);
+                parent = carrier.carried_by;
+            }
+            for carrier in carriers.into_iter().rev() {
+                inherited = self.keywords_on(carrier, board, inherited).0 & MOVEMENT;
+            }
+        }
+        self.keywords_on(u, board, inherited)
+    }
+
+    fn keywords_on(&self, u: &Unit, board: Option<&BoardEvaluation<'_>>, inherited: u32) -> Keywords {
         let burrowing = |unit: &Unit| crate::casting::minion::granted_burrowing(
             self, unit, board.map(|view| (view.terrain.all_minions_burrow, view.digging)),
         );
@@ -1103,7 +1165,6 @@ impl GameState {
             return Keywords::default();
         }
         let mut kw = self.granted_keywords(u);
-        kw.0 |= crate::abilities_layer::granted_keywords(self, u);
         // Marks survive silence. Consumed marks cannot reappear from printed text.
         kw.0 &= !(Keywords::STEALTH | Keywords::WARD);
         if u.stealth {
@@ -1132,25 +1193,7 @@ impl GameState {
             kw.0 |= Keywords::VOIDWALK;
         }
         kw.0 |= crate::catalog::site_modifiers::site_granted_keywords(self, u, board.map(|view| view.hellmouth)).0;
-        let mut carried_by = u.carried_by;
-        while let Some(index) = carried_by.and_then(|id| self.unit_index(id)) {
-            let carrier = &self.units[index];
-            if carrier.is_disabled() {
-                break;
-            }
-            const MOVEMENT: u32 =
-                Keywords::AIRBORNE | Keywords::BURROWING | Keywords::SUBMERGE | Keywords::VOIDWALK;
-            let mut inherited = self.granted_keywords(carrier);
-            if !self.unit_cannot_be_modified(carrier)
-                && burrowing(carrier)
-            {
-                inherited.0 |= Keywords::BURROWING;
-            }
-            self.apply_keyword_losses(carrier, &mut inherited);
-            kw.0 |= inherited.0 & MOVEMENT;
-            carried_by = carrier.carried_by;
-        }
-        self.apply_keyword_losses(u, &mut kw);
+        kw.0 |= inherited;
         if !u.is_avatar {
             crate::catalog::minion_modifiers::conditional_keywords(self, u, &mut kw);
             crate::catalog::minion_conditions::conditional_keywords(self, u, &mut kw);
@@ -1166,6 +1209,7 @@ impl GameState {
                 kw.0 &= !Keywords::CHARGE;
             }
         }
+        self.apply_keyword_losses(u, &mut kw);
         if crate::catalog::minion_combat::gossamer_ghost_active(u) {
             kw.0 &= !Keywords::IMMOBILE;
         }
@@ -1316,7 +1360,7 @@ impl GameState {
                 } else {
                     terrain.land
                 };
-                connected_sites(sites, occupied, terrain.wrap).count_ones()
+                crate::grid::connected_sites(sites, occupied, terrain.wrap).count_ones()
             }
             AdjacentSites => {
                 let wrap = self.edges_connected();
@@ -1357,14 +1401,11 @@ impl GameState {
             if self.artifact_silenced_by_acid_rain(artifact) {
                 return false;
             }
-            let bearer = artifact.carried_by.and_then(|id| self.unit_index(id))
-                .map(|slot| &self.units[slot]);
             match rule {
                 UncontestedNearbyAllies => {
-                    let owner = bearer.map(Unit::before_conditional_control)
-                        .or_else(|| artifact.card.def().is_monument.then_some(artifact.controller));
+                    let side = self.artifact_controller_with(artifact, Unit::before_conditional_control);
                     let at = Loc { sq: artifact.sq, region: artifact.region };
-                    owner == Some(controller)
+                    side == Some(controller)
                         && geometry::overlaps_area(self, unit, at, nearby_mask(at.sq, self.edges_connected()))
                         && !self.units.iter().any(|enemy| {
                             enemy.before_conditional_control() != controller
@@ -1372,6 +1413,8 @@ impl GameState {
                         })
                 }
                 NearbyOrdinaryAlliesOfOrdinaryBearer => {
+                    let bearer = artifact.carried_by.and_then(|id| self.unit_index(id))
+                        .map(|slot| &self.units[slot]);
                     unit.card.def().rarity == Rarity::Ordinary
                         && bearer.is_some_and(|bearer| {
                             bearer.card.def().rarity == Rarity::Ordinary
@@ -1465,7 +1508,7 @@ impl GameState {
             }
         } else {
             for source in &self.units {
-                for (selector, amount) in active_grants(source) {
+                for (selector, amount) in active_grants(self, source) {
                     if selector.matches(self, source, unit) { delta += amount; }
                 }
             }

@@ -47,6 +47,11 @@ impl<T: Copy, const INLINE: usize> TriggerOrder<T, INLINE> {
         true
     }
 
+    /// Preserve the captured order when the remaining triggers are indistinguishable.
+    pub(crate) fn declare_remaining(&mut self) {
+        self.declared.extend(self.remaining.drain(..));
+    }
+
     pub(crate) fn choose(&mut self, mut matches: impl FnMut(&T) -> bool) -> Result<(), &'static str> {
         self.choose_bound(|trigger| matches(trigger).then_some(*trigger))
     }
@@ -76,6 +81,11 @@ impl<T: Copy, const INLINE: usize> TriggerOrder<T, INLINE> {
 
     pub(crate) fn first_declared_mut(&mut self) -> Option<&mut T> {
         self.declared.first_mut()
+    }
+
+    /// Bind simultaneous targets without consuming the ordered events.
+    pub(crate) fn declared_mut(&mut self) -> &mut [T] {
+        &mut self.declared
     }
 
     pub(crate) fn next_declared(&mut self) -> Option<T> {

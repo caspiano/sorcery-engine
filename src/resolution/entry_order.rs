@@ -74,7 +74,7 @@ pub(crate) fn cancel(state: &mut GameState) {
         }
     }
     if let Some((card, owner)) = order.spell {
-        state.put_resolved_spell(owner, card);
+        state.put_resolved_card(owner, card);
     }
 }
 

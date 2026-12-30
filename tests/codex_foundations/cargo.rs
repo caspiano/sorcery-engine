@@ -351,3 +351,50 @@ fn a_forced_drop_keeps_only_protected_equipment_until_the_bearer_leaves() {
             .all(|a| a.carried_by.is_none() && a.sq == 6)
     );
 }
+
+// Codex, Token and Banished. A printed token and a copy both leave the
+// game permanently. The ordinary card with the very same face must still
+// be accounted for in its owner's pile. RB26.10 pp. 7 and 12.
+#[test]
+fn token_exits_never_create_a_card_in_another_zone() {
+    let exits: [fn(&mut GameState, u16); 4] =
+        [kill_minion, sacrifice_minion, bounce_minion, |s, id| {
+            banish_minion(s, id, false)
+        }];
+    for owner in [0, 1] {
+        let mut state = realm(owner);
+        let printed = put(&mut state, "Skeleton", owner, 5);
+        let original = put(&mut state, "Locusts of Illyria", owner, 6);
+        play(&mut state, Action::EndTurn);
+        play(&mut state, Action::ChooseDestination { dest: surface(7) });
+        let copy = state.units.iter().find(|u| u.sq == 7).unwrap().id;
+        assert_eq!(unit(&state, copy).card, unit(&state, original).card);
+        for (id, physical) in [(printed, false), (copy, false), (original, true)] {
+            for (kind, exit) in exits.into_iter().enumerate() {
+                let mut branch = state.clone();
+                exit(&mut branch, id);
+                check_state_based(&mut branch);
+                assert!(branch.unit_index(id).is_none());
+                for (seat, before) in state.players.iter().enumerate() {
+                    let mut expected = before.clone();
+                    if physical && seat == usize::from(owner) {
+                        let face = unit(&state, id).physical_card();
+                        match kind {
+                            0 | 1 => expected.cemetery.push(face),
+                            2 => expected.hand.push(face),
+                            3 => expected.banished.push(face),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let after = &branch.players[seat];
+                    assert_eq!(after.hand, expected.hand);
+                    assert_eq!(after.cemetery, expected.cemetery);
+                    assert_eq!(after.banished, expected.banished);
+                    assert_eq!(after.atlas, expected.atlas);
+                    assert_eq!(after.spellbook, expected.spellbook);
+                    assert_eq!(after.collection, expected.collection);
+                }
+            }
+        }
+    }
+}

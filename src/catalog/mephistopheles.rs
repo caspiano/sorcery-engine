@@ -74,7 +74,7 @@ pub(crate) fn summon<const TRACE: bool, R: ScriptRegistry>(
     }
     let entry = MinionEntry::prepare(state, card, player, player, dest).map_err(|_| illegal)?;
     state.units[slot].turn_actions |= Unit::ACTIVATED;
-    state.units[slot].interact();
+    state.units[slot].begin_interaction();
     state.players[player as usize].remove_hand_card(hand_idx);
     // The ability summons directly. It never pays spell costs or fires cast hooks.
     let blocked = crate::summon::order_banishes(state, dest);

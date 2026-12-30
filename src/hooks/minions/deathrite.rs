@@ -92,7 +92,7 @@ impl Decision {
                         && u.controller != ctx.controller
                         && u.is_alive()
                         && geometry::overlaps_area(state, u, origin, area)
-                        && !u.protected_from_card(ctx.source_card)
+                        && !u.protected_from_card(state, ctx.source_card)
                         && source.map_or_else(
                             || {
                                 !u.stealth

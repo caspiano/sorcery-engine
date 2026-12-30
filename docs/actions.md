@@ -42,6 +42,29 @@ applying the action. Source attribution covers selected live prompts,
 including declared draws. An unattributed or suspended reply returns
 `None`. Use the issued decision to validate a delayed reply.
 
+## Declaring a spell
+
+Use the exact reply supplied by the current decision. The engine can
+offer `CastSpell { source: CastSource::Hand(index), .. }` for a spell
+whose hand index does not fit a compact cast action. Treat hand indices
+as positions in the current hand. Casting, discarding or drawing can
+change those positions. Site plays, site copies, and site spellcasters
+now accept full-width hand indices.
+
+Teleport uses `TargetSpec::Site`. For `CastMagic`, send the site in
+`target_sq` and leave `target_unit` empty. Updated clients should remove
+the old `TargetSpec::Teleport` match. The effect offers `Teleport` for a
+unit and destination or `TeleportFootprint` for a chosen portion and
+rotation. If Ward protects the site or there is no eligible ally, the
+spell can finish without a placement prompt.
+
+For simultaneous entries, `OrderPassiveEntry` determines when continuous
+effects start. The next decision may offer `OrderGenesis`,
+`OrderGrantedGenesis`, `OrderSummonSite` or `OrderSummonAura`. Selecting
+one declares an occurrence. Repeated copies of the same ability can
+resolve separately even when there is only one distinct menu option.
+Targets are chosen before the first trigger resolves.
+
 ## Migrating wake choices
 
 Replace reads of `unit.asleep` with `unit.is_asleep()`. Trusted state builders can call `unit.wake()` to clear sleep. Apply the sleep effect through the engine so each application has a fresh identity. The serialized field names remain `asleep` and `sleep_id`.

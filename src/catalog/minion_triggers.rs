@@ -312,7 +312,7 @@ fn strike_enemies_here(state: &mut GameState, source: u16) {
     crate::engine::strike_each(state, source, &victims);
 }
 
-fn resolve_unit<const TRACE: bool, R: ScriptRegistry>(
+pub(crate) fn resolve_unit<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     rule: UnitRule,
     player: PlayerId,
@@ -849,7 +849,9 @@ fn complies(state: &GameState, action: &Action) -> Option<(u16, Compliance)> {
     });
     let compliant = match target {
         Some(target) => obliged.contains(&target),
-        None => !obliged.is_empty(),
+        // A forced attack here is already offered directly. Only a real move
+        // can defer the choice until the unit arrives.
+        None => dest.is_some() && !obliged.is_empty(),
     };
     let escapes = || {
         masked && target.is_none()
@@ -902,12 +904,58 @@ pub(crate) fn enforce_mandatory(state: &GameState, player: PlayerId, out: &mut V
     true
 }
 
+/// Direct actions share the mandatory window with the published menus.
+/// Use grouped offers to avoid expanding every possible cargo subset.
+pub(crate) fn permits_main_action(
+    state: &GameState, player: PlayerId, action: Action, registry: &impl ScriptRegistry,
+) -> bool {
+    if crate::sites::play::void_under_avatar(state, state.active_player).is_none()
+        && !has_attack_obligations(state)
+    {
+        return true;
+    }
+    let offers = state.grouped_actions_with(player, registry).actions;
+    if offers.contains(&Action::EndTurn) || offers.contains(&action) {
+        return true;
+    }
+    // The menu shows representative paths and leaves the target until arrival.
+    // A direct shortcut must satisfy both the movement and the target restriction.
+    let Some((unit_id, Some(dest), target)) = move_attack(&action) else { return false };
+    let Some(slot) = state.unit_index(unit_id) else { return false };
+    if let Action::MoveByPath { path, .. } = action
+        && !crate::movement::reachable_path(state, &state.units[slot], path)
+    {
+        return false;
+    }
+    let mut may_move = false;
+    for offered in &offers {
+        if let Some((id, Some(end), None)) = move_attack(offered)
+            && id == unit_id
+        {
+            if dest == end {
+                return target.is_none() || matches!(complies(state, &action), Some((_, Compliance::Meets)));
+            }
+            may_move = true;
+        }
+    }
+    may_move && matches!(action, Action::MoveByPath { path, attack: None, .. }
+        if crate::movement::route::can_extend_prefix(state, &state.units[slot], path))
+}
+
+fn obligations_here(state: &GameState, unit: &Unit) -> SmallVec<[AttackTarget; 4]> {
+    let masked = unit_must_attack_mask_of_mayhem(state, unit);
+    obliged_targets(state, unit, Loc { sq: unit.sq, region: unit.region }, masked)
+}
+
+pub(crate) fn permits_attack_choice(state: &GameState, unit: &Unit, target: Option<AttackTarget>) -> bool {
+    let obliged = obligations_here(state, unit);
+    obliged.is_empty() || target.is_some_and(|target| obliged.contains(&target))
+}
+
 /// After a move, an obliged unit must pick one of its obliged targets rather than decline.
 pub(crate) fn restrict_move_attack(state: &GameState, attacker_id: u16, out: &mut Vec<Action>) {
     let Some(slot) = state.unit_index(attacker_id) else { return };
-    let unit = &state.units[slot];
-    let masked = unit_must_attack_mask_of_mayhem(state, unit);
-    let obliged = obliged_targets(state, unit, Loc { sq: unit.sq, region: unit.region }, masked);
+    let obliged = obligations_here(state, &state.units[slot]);
     if obliged.is_empty() {
         return;
     }

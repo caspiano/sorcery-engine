@@ -260,12 +260,9 @@ pub(crate) fn craterize<const TRACE: bool, R: ScriptRegistry>(
     begin::<TRACE>(state, ctx, owner, copied, trace);
     let mut hits = Vec::new();
     if let Some(sq) = ctx.target_sq.filter(|&sq| state.sites[usize::from(sq)].is_some()) {
-        // A Ward protects the targeted site and breaks. Nothing that relies on it resolves.
-        if !crate::catalog::targeted_magic::site_ward_blocks(state, ctx.controller, sq) {
-            if destroy {crate::effects::destroy_site::<TRACE>(state, sq, ctx.controller, trace);}
-            let cells = grid.around(sq, CardinalDirection::North);
-            hits = grid_hits(state, EffectCtx { sq, ..ctx }, &cells, Reach::AboveOrBelow, |_| true);
-        }
+        if destroy {crate::effects::destroy_site::<TRACE>(state, sq, ctx.controller, trace);}
+        let cells = grid.around(sq, CardinalDirection::North);
+        hits = grid_hits(state, EffectCtx { sq, ..ctx }, &cells, Reach::AboveOrBelow, |_| true);
     }
     allocate::<TRACE, R>(state, ctx, hits, Vec::new(), registry, trace);
     true

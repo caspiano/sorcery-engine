@@ -129,6 +129,9 @@ fn animated_wall_control() {
     }
     act(&mut state, 0, Action::EndTurn);
     act(&mut state, 1, Action::DrawChoice { deck: DeckChoice::Atlas });
+    let home = expand_actions_with(&state, 1, &registry).into_iter()
+        .find(|action| matches!(action, Action::AvatarPlaySite { .. })).expect("opponent's opening site");
+    act(&mut state, 1, home);
     act(&mut state, 1, Action::EndTurn);
     assert!(state.unit_index(id).is_none());
     assert_eq!(state.auras[0].id, id);

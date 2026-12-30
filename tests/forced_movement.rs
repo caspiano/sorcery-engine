@@ -339,17 +339,21 @@ fn grapple_shot_drags_the_ally_through_a_wall_then_may_strike_the_hit_unit() {
     let enemy = spawn(&mut state, "Ten-tonne Slug", 1, 14);
     let mut declined = state.clone();
     for state in [&mut state, &mut declined] {
-        cast(state, Some(ally));
+        cast(state, None);
+        choose(state, Action::ChooseUnit { unit_id: ally });
         let trace = choose(state, direction(CardinalDirection::East));
         assert_eq!(forced_steps(&trace, ally), [11, 12, 13, 14], "the whole flight path is walked");
         assert_eq!(unit_sq(state, ally), Some(14));
         assert_eq!(damage(state, ally), 3, "the wall between 11 and 12 hits the dragged ally");
-        assert!(state.players[0].cemetery.contains(&card("Grapple Shot")));
+        assert!(!state.players[0].cemetery.contains(&card("Grapple Shot")));
     }
     choose(&mut state, strike_choice(Some(enemy)));
     assert!(!alive(&state, enemy), "the ally strikes for its power once it arrives");
     choose(&mut declined, strike_choice(None));
     assert_eq!(damage(&declined, enemy), 0);
+    for finished in [&state, &declined] {
+        assert_eq!(finished.players[0].cemetery.as_slice(), [card("Grapple Shot")]);
+    }
     assert!(!offered(&declined, 0).contains(&strike_choice(Some(enemy))));
 }
 
@@ -359,11 +363,13 @@ fn grapple_shot_ally_that_dies_on_the_way_does_not_strike() {
     state.sites[12] = Some(Site::played(card("Bottomless Pit"), 1, 12));
     let ally = spawn(&mut state, "Ten-tonne Slug", 0, 10);
     let enemy = spawn(&mut state, "Ten-tonne Slug", 1, 14);
-    cast(&mut state, Some(ally));
+    cast(&mut state, None);
+    choose(&mut state, Action::ChooseUnit { unit_id: ally });
     choose(&mut state, direction(CardinalDirection::East));
     assert!(!alive(&state, ally), "the Pit swallows the ally as it enters");
     assert!(!offered(&state, 0).contains(&strike_choice(Some(enemy))));
     assert_eq!(damage(&state, enemy), 0);
+    assert!(state.players[0].cemetery.contains(&card("Grapple Shot")));
 }
 
 #[test]
@@ -373,7 +379,8 @@ fn grapple_shot_does_nothing_for_a_disabled_ally() {
     spawn(&mut state, "Ten-tonne Slug", 1, 14);
     let index = state.unit_index(ally).unwrap();
     state.units[index].disabled = true;
-    cast(&mut state, Some(ally));
+    cast(&mut state, None);
+    choose(&mut state, Action::ChooseUnit { unit_id: ally });
     assert_eq!(unit_sq(&state, ally), Some(10));
     assert!(!offered(&state, 0).contains(&direction(CardinalDirection::East)), "no projectile is shot");
     assert!(state.players[0].cemetery.contains(&card("Grapple Shot")), "the spell is still spent");

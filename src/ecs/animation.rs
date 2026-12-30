@@ -210,8 +210,5 @@ pub(crate) fn activate(
         let slot = state.unit_index(id).unwrap();
         state.units[slot].controller = player;
     }
-    if let Some(slot) = state.unit_index(source_id) {
-        state.units[slot].interact();
-    }
     Ok(())
 }

@@ -1,7 +1,7 @@
 //! Minion combat, movement and protection rules.
 
 use crate::effects::gain_avatar_life;
-use crate::grid::{GRID_H, Region, TerrainMasks, adjacent_area, adjacent_mask, bit, nearby_mask, sq_of, xy_of};
+use crate::grid::{GRID_H, Region, TerrainMasks, adjacent_area, bit, nearby_mask, sq_of, xy_of};
 use crate::state::{GameState, PlayerId, Unit};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,26 +77,23 @@ pub(crate) fn squares_without_nearby_allies(state: &GameState, player: PlayerId,
 // --- Movement ---
 
 pub(crate) fn apply_movement_rules(
+    state: &GameState,
     unit: &Unit,
     masks: &mut [u32; 4],
 ) {
-    if unit.silenced || unit.is_disabled() {
-        return;
-    }
-    match unit.card.minion_passive() {
-        Some(crate::sites::rules::MinionPassive::MoveForwardOnly) => {
-            let (x, y) = xy_of(unit.sq);
-            let forward_sq = if unit.controller == 0 {
-                (y + 1 < GRID_H).then(|| sq_of(x, y + 1))
-            } else {
-                (y > 0).then(|| sq_of(x, y - 1))
-            };
-            let allowed = forward_sq.map_or(0, bit);
-            for m in masks.iter_mut() {
-                *m &= allowed;
-            }
+    if crate::abilities_layer::has_active_rule(state, unit, |card| {
+        card.minion_passive() == Some(crate::sites::rules::MinionPassive::MoveForwardOnly)
+    }) {
+        let (x, y) = xy_of(unit.sq);
+        let forward_sq = if unit.controller == 0 {
+            (y + 1 < GRID_H).then(|| sq_of(x, y + 1))
+        } else {
+            (y > 0).then(|| sq_of(x, y - 1))
+        };
+        let allowed = forward_sq.map_or(0, bit);
+        for m in masks.iter_mut() {
+            *m &= allowed;
         }
-        _ => {}
     }
 }
 
@@ -132,16 +129,7 @@ pub(crate) fn charge_from_cemetery(state: &GameState, unit: &Unit) -> bool {
 }
 
 pub(crate) fn water_body_mask(sq: u8, terrain: TerrainMasks) -> u32 {
-    let mut body = bit(sq) & terrain.water;
-    let mut frontier = body;
-    while frontier != 0 {
-        let s = frontier.trailing_zeros() as u8;
-        frontier &= frontier - 1;
-        let next = adjacent_mask(s, terrain.wrap) & terrain.water & !body;
-        body |= next;
-        frontier |= next;
-    }
-    body
+    crate::grid::connected_sites(terrain.water, bit(sq), terrain.wrap)
 }
 
 pub(crate) fn water_bonus_source(unit: &Unit) -> Option<i16> {

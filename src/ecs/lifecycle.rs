@@ -363,8 +363,8 @@ impl ArtifactTransform {
         unit.carried_by = artifact.carried_by.filter(|&carrier| {
             let Some(index) = world.unit_index(carrier) else { return false };
             let bearer = &world.units[index];
-            crate::ecs::attachment::UnitTransport::of(bearer).is_some_and(|transport| {
-                transport.allows(bearer, &unit) && transport.has_room(world, bearer, 1)
+            crate::ecs::attachment::UnitTransport::of(world, bearer).is_some_and(|transport| {
+                transport.allows(world, bearer, &unit) && transport.has_room(world, bearer, 1)
                     && crate::ecs::geometry::units_share_location(world, bearer, &unit)
             })
         });
@@ -675,6 +675,25 @@ pub(crate) enum UnitDestination {
     Banished,
 }
 
+/// A transformed minion may be a physical atlas card. Check the owner's
+/// spellbook before removing it, so an impossible shuffle leaves it in play.
+pub(crate) fn shuffle_unit_into_spellbook(world: &mut GameState, index: usize) -> bool {
+    let unit = world.units[index];
+    let token = world.unit_is_token(&unit);
+    let card = unit.physical_card();
+    if !token && card.def().card_type == CardType::Site && !world.has_no_atlas(unit.owner) {
+        return false;
+    }
+    if extract_unit_at(world, index, UnitDestination::Escrow).is_err() {
+        return false;
+    }
+    if !token {
+        world.players[usize::from(unit.owner)].spellbook.push(card);
+        crate::search::shuffle(world, unit.owner);
+    }
+    true
+}
+
 /// Preflight a rule's removal of a live row. The rule has already checked
 /// eligibility. Escrow leaves the physical card with the caller.
 pub(crate) fn extract_unit_at(
@@ -926,6 +945,7 @@ pub(crate) fn settle_marked_deaths_except(
 /// Banish a minion and, when requested, its direct unit and artifact cargo.
 /// Cargo belonging to those riders stays behind under the ordinary removal rules.
 pub fn banish_unit(world: &mut GameState, id: UnitId, with_cargo: bool) -> Result<(), RemoveFault> {
+    use crate::catalog::minion_restrictions::cannot_be_banished;
     validate_world(View::new(world)).map_err(RemoveFault::InvalidWorld)?;
     let index = world
         .unit_index(id.into())
@@ -934,10 +954,15 @@ pub fn banish_unit(world: &mut GameState, id: UnitId, with_cargo: bool) -> Resul
     if root.is_avatar {
         return Err(RemoveFault::InvalidWorld(InvariantError::Avatar(root.owner)));
     }
+    if cannot_be_banished(world, &root) {
+        return Ok(());
+    }
 
     let mut additions = [0; 2];
     let mut removed = StackVec::<u16, UNIT_CAPACITY>::new();
-    let riders = world.riders_of(root.id).filter(|unit| with_cargo && !unit.is_avatar);
+    let riders = world.riders_of(root.id).filter(|unit| {
+        with_cargo && !unit.is_avatar && !cannot_be_banished(world, unit)
+    });
     for unit in std::iter::once(&root).chain(riders) {
         removed.push(unit.id);
         if !world.unit_is_token(unit) {
@@ -1133,7 +1158,10 @@ mod tests {
                 let entry = if token { entry.as_copied_token() } else { entry };
                 let Spawned::Aura(id) = entry.commit(&mut world) else { unreachable!() };
                 world.aura_turn_counters.push((id.into(), 1));
-                crate::catalog::site_modifiers::on_minion_entered_site(&mut world, unit, 3, true, crate::movement::Acting::Everyone);
+                let (orders, _) = crate::resolution::arrival_order::capture(&world, &[unit], &*crate::RULES);
+                let orders = orders.expect("the aura watches this summon");
+                let [trigger] = orders[0].remaining() else { panic!("one aura trigger for the controller") };
+                trigger.run::<false, _>(&mut world, &*crate::RULES, &mut vec![]);
                 assert!(world.auras.is_empty(), "{name}");
                 assert!(world.players[0].hand.is_empty());
                 let expected = (!token).then_some(original.unwrap_or(card));

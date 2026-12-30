@@ -46,7 +46,7 @@ fn act(
 fn play(state: &mut GameState, name: &str, sq: u8, trace: &mut Vec<TraceHit>) {
     state.sites[sq as usize] = None;
     state.players[0].hand.push(card(name));
-    let hand_idx = (state.players[0].hand.len() - 1) as u8;
+    let hand_idx = state.players[0].hand.len() - 1;
     act(state, 0, Action::AvatarPlaySite { hand_idx, sq }, trace).unwrap();
 }
 
@@ -566,4 +566,45 @@ fn deep_snow_taps_both_levels_through_ward_and_spends_only_the_next_untap() {
     for id in [surface, below] {
         assert!(!state.units[state.unit_index(id).unwrap()].tapped);
     }
+}
+
+// Disarming and resetting are effect operations. Neither spends mana,
+// resolves an ability nor creates a new site occurrence.
+#[test]
+fn disarm_and_reset_round_trip_every_trap_without_springing_it() {
+    use sorcery_engine::effects::{disarm_trap, reset_trap};
+    let mut state = realm("Sorcerer");
+    let mana = state.available_mana(0);
+    let mut traps = 0;
+    for def in sorcery_engine::generated_cards::CARDS.iter() {
+        if def.card_type != sorcery_engine::cards::CardType::Site { continue; }
+        let mut site = Site::played(card(def.name), 0, 6);
+        site.entered_at = 101;
+        site.ward = true;
+        state.sites[6] = Some(site);
+        assert!(!reset_trap(&mut state, 6));
+        let Some(hidden) = site.face_down else {
+            assert!(disarm_trap(&mut state, 6).is_none());
+            continue;
+        };
+        traps += 1;
+        for _ in 0..2 {
+            assert_eq!(disarm_trap(&mut state, 6), Some(hidden));
+            let revealed = state.sites[6].unwrap();
+            assert_eq!((revealed.card, revealed.face_down), (hidden, None));
+            assert!(disarm_trap(&mut state, 6).is_none());
+            assert!(reset_trap(&mut state, 6));
+            let reset = state.sites[6].unwrap();
+            assert_eq!((reset.card, reset.face_down), (site.card, Some(hidden)));
+            assert_eq!((reset.owner, reset.controller, reset.entered_at), (0, 0, 101));
+            assert!(reset.ward);
+            assert!(view(&state, 1).sites[6].as_ref().unwrap().face_down);
+            assert_eq!(view(&state, 1).sites[6].as_ref().unwrap().known_trap, Some(hidden));
+            assert!(!state.has_pending_response());
+            assert_eq!(state.available_mana(0), mana);
+        }
+    }
+    assert!(traps >= 11);
+    assert_eq!(disarm_trap(&mut state, u8::MAX), None);
+    assert!(!reset_trap(&mut state, u8::MAX));
 }

@@ -21,7 +21,7 @@ fn visible(s: &GameState, p: PlayerId, u: &Unit, at: Loc) -> bool {
         && !crate::catalog::site_modifiers::varmint_warrens_protects(s, u, p)
         && !crate::turn::aura::blocks_combat(s, at)
 }
-fn legal(s: &GameState, p: PlayerId, u: &Unit, at: Loc) -> bool {
+pub(super) fn legal(s: &GameState, p: PlayerId, u: &Unit, at: Loc) -> bool {
     visible(s, p, u, at)
         && !crate::catalog::identity_control::truce_blocks(s, p, u.controller)
         && !crate::catalog::sites_auras::dome_protects_unit(s, u)
@@ -110,16 +110,13 @@ pub(super) fn power(site: &Site) -> i16 {
 }
 /// The site strikes as if it were a unit, but it is still a site to anything protected from sites.
 pub(super) fn blow(s: &GameState, site: &Site, target: &Unit, amount: i16) -> IncomingStrike {
-    let protected = target.protected_from_card(site.card) || s.unit_ignores_site_abilities(target);
+    let protected = target.protected_from_card(s, site.card) || s.unit_ignores_site_abilities(target);
     IncomingStrike {
         recipient: target.id,
         source_id: None,
         source_card: site.card,
-        amount: if protected {
-            0
-        } else {
-            amount.saturating_mul(s.immediate_magic.strike_factor(site.controller))
-        },
+        modifiers: crate::damage::modify::Strike::site(s, site),
+        amount: if protected { 0 } else { amount },
         lethal: false,
         healing_player: None,
         next_strike_healing: [0; 2],
@@ -177,17 +174,19 @@ pub(super) fn strike<const TRACE: bool, R: ScriptRegistry>(
         crate::catalog::minion_restrictions::on_fight(s, id);
         let i = s.unit_index(id).expect("fighter in the realm");
         let u = s.units[i];
-        if let Some(&(_, amount)) = b.assignments.iter().find(|&&(target, _)| target == id) {
-            strikes.push(blow(s, &site, &u, amount));
-        }
+        // The site still strikes a defender allocated zero damage.
+        let amount = b.assignments.iter()
+            .find_map(|&(target, amount)| (target == id).then_some(amount))
+            .unwrap_or(0);
+        strikes.push(blow(s, &site, &u, amount));
         if !u.is_disabled() && !crate::catalog::minion_combat::doesnt_strike_back_while_defending(&u) {
             let amount = crate::catalog::equipment_rules::site_strike_damage(s, &u, s.unit_attack(&u));
             pass.site_damage.push((crate::effects::EffectCtx::from_unit(&u), amount));
-            s.units[i].interact();
+            pass.record_striker(&mut s.units[i]);
         }
     }
     if !strikes.is_empty() {
-        s.immediate_magic.take_strike_factor(site.controller);
+        s.immediate_magic.spend_strike_doublings(site.controller);
     }
     PendingDamage { battle: b, pass, strikes, retaliation_count: 0 }.start::<TRACE, R>(s, r, tr);
 }

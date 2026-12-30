@@ -222,7 +222,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             answer_altar::<TRACE, R>(state, player, source, registry, trace);
         }
         (Prompt::Engine { player, sq }, Action::ChooseEntity { entity_id: source }) => {
-            answer_engine(state, player, sq, source);
+            answer_engine::<TRACE, R>(state, player, sq, source, registry, trace);
         }
         (Prompt::Pirates { player, .. }, Action::ChooseSquare { sq: Some(sq) }) => {
             crate::effects::conjure_treasure_at(state, player, sq, Region::Surface);
@@ -440,17 +440,22 @@ pub(crate) fn unit_end_of_turn<const TRACE: bool>(
     true
 }
 
-fn answer_engine(state: &mut GameState, player: PlayerId, sq: u8, choice: Option<u16>) {
+fn answer_engine<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, player: PlayerId, sq: u8, choice: Option<u16>,
+    registry: &R, trace: &mut Vec<TraceHit>,
+) {
     let Some(id) = choice else {
         state.permanent_actions.toggled.clear();
         return;
     };
+    state.permanent_actions.toggled.push(id);
     if let Some(slot) = state.unit_index(id) {
         let region = state.units[slot].region;
         if region == Region::Surface {
             crate::effects::burrow_minion(state, player, id);
         } else {
-            crate::effects::move_unit_to(state, id, state.units[slot].sq, Region::Surface);
+            return crate::movement::subsurface::Raise::Engine { unit: id }
+                .at::<TRACE, R>(state, player, Loc { sq, region }, registry, trace);
         }
     } else if let Some(slot) = state
         .artifacts
@@ -462,7 +467,10 @@ fn answer_engine(state: &mut GameState, player: PlayerId, sq: u8, choice: Option
         crate::ecs::relocate::place_artifact(state, slot, Loc { sq: artifact.sq, region }, None);
         state.refresh_ongoing_effects();
     }
-    state.permanent_actions.toggled.push(id);
+    continue_engine(state, player, sq);
+}
+
+pub(crate) fn continue_engine(state: &mut GameState, player: PlayerId, sq: u8) {
     if engine_candidates(state, player, sq).is_empty() {
         state.permanent_actions.toggled.clear();
     } else {

@@ -275,6 +275,9 @@ impl ForcedMovement {
     }
 
     pub(crate) fn finish_canceled(&self, state: &mut GameState) {
+        if let Tail::Travel(crate::catalog::forced_travel::AfterMove::Shot { zone: Some(zone), .. }) = self.tail {
+            zone.transfer(state);
+        }
         if let Some(entry) = &self.flight_entry {
             entry.0.finish_canceled(state);
         }

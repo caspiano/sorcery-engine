@@ -5,7 +5,7 @@ use sorcery_engine::grid::Region::Underwater;
 use sorcery_engine::movement::MovePath;
 use std::collections::{HashSet, VecDeque};
 
-fn submerged(sq: u8) -> Loc {
+pub(super) fn submerged(sq: u8) -> Loc {
     Loc {
         sq,
         region: Underwater,
@@ -64,7 +64,7 @@ fn pelleas_reach(start: Loc, sites: u32, water: u32) -> HashSet<Loc> {
         .collect()
 }
 
-fn pelleas_board(start: Loc, sites: u32, water: u32, player: u8) -> (GameState, u16) {
+pub(super) fn pelleas_board(start: Loc, sites: u32, water: u32, player: u8) -> (GameState, u16) {
     let mut state = realm();
     for sq in 0u8..20 {
         if sites & (1 << sq) == 0 {
@@ -494,5 +494,423 @@ fn a_disabled_or_tapped_unit_has_no_range_of_motion_for_defending() {
             );
             assert_eq!(can_defend(&state, defender), !disabled && !tapped);
         }
+    }
+}
+
+// Carry a route through two packed-word boundaries. The return leg is
+// submerged, so no directed edge is repeated, and the complete detour
+// costs no movement even though a direct route is much shorter.
+#[test]
+fn a_long_surface_and_submerged_detour_preserves_every_step() {
+    assert!(std::mem::size_of::<Action>() <= 40);
+    let all = (1u32 << 20) - 1;
+    let (mut s, id) = pelleas_board(surface(0), all, all, 0);
+    let surface_path = [1, 2, 3, 4, 9, 8, 7, 6, 5, 10, 11, 12, 13];
+    let steps: Vec<_> = surface_path
+        .into_iter()
+        .map(surface)
+        .chain(surface_path.into_iter().rev().map(submerged))
+        .chain([submerged(0)])
+        .collect();
+    let route = MovePath::from_steps(&steps).unwrap();
+    assert_eq!(route.len(), steps.len());
+    assert_eq!(route.steps().collect::<Vec<_>>(), steps);
+    assert_eq!(route.destination(), Some(submerged(0)));
+    let mut prefix = MovePath::default();
+    for expected in &steps {
+        prefix = s
+            .route_extensions(id, prefix)
+            .into_iter()
+            .find(|option| option.destination() == Some(*expected))
+            .unwrap_or_else(|| panic!("missing {expected:?} after {prefix:?}"));
+    }
+    assert_eq!(prefix, route);
+    walk(&mut s, id, &steps);
+    assert!(!unit(&s, id).tapped);
+    act(&mut s, 0, Action::FinishSelection);
+    let mover = unit(&s, id);
+    assert_eq!((mover.sq, mover.region), (0, Underwater));
+    assert!(mover.tapped);
+}
+
+// Visit every pond on each level and then take unused directed edges.
+// The mover catches up to its original position at step 40, with both
+// the first surface edge and the first packed word already behind it.
+pub(super) fn pond_detour() -> Vec<Loc> {
+    let snake = [
+        1, 2, 3, 4, 9, 8, 7, 6, 5, 10, 11, 12, 13, 14, 19, 18, 17, 16, 15,
+    ];
+    snake
+        .into_iter()
+        .map(surface)
+        .chain(snake.into_iter().rev().map(submerged))
+        .chain([submerged(0), surface(0)])
+        .chain([5, 6, 11, 16, 17, 12, 7, 2, 1, 0].map(surface))
+        .chain([0, 5, 10, 15, 10, 11, 6].map(submerged))
+        .collect()
+}
+
+fn extend(to: Loc) -> Action {
+    Action::ChooseStep { dest: Some(to) }
+}
+
+#[test]
+fn free_movement_can_stop_or_continue_across_multiple_declared_chunks() {
+    use sorcery_engine::effects::HookKind;
+    use sorcery_engine::engine::apply_action_with;
+    let all = (1u32 << 20) - 1;
+    let (mut s, id) = pelleas_board(surface(0), all, all, 0);
+    let steps = pond_detour();
+    assert_eq!(steps.len(), 57);
+    walk(&mut s, id, &steps[..MovePath::CAPACITY]);
+    let choices = s.actions(0);
+    assert!(s.apply(1, extend(steps[MovePath::CAPACITY])).is_err());
+    assert!(s.apply(0, Action::EndTurn).is_err());
+    assert!(s.apply(0, extend(surface(19))).is_err());
+    assert_eq!(s.actions(0), choices);
+    for (i, &step) in steps.iter().enumerate().skip(MovePath::CAPACITY) {
+        let mover = unit(&s, id);
+        assert_eq!((mover.sq, mover.region, mover.tapped), (0, Surface, false));
+        if i == 31 {
+            let mut early = s.clone();
+            act(&mut early, 0, Action::FinishSelection);
+            let mover = unit(&early, id);
+            let dest = steps[i - 1];
+            assert_eq!(
+                (mover.sq, mover.region, mover.tapped),
+                (dest.sq, dest.region, true)
+            );
+        }
+        if i == 40 {
+            let choices = s.actions(0);
+            assert!(!choices.contains(&extend(surface(1))));
+            assert!(s.apply(0, extend(surface(1))).is_err());
+            assert_eq!(s.actions(0), choices);
+        }
+        act(&mut s, 0, extend(step));
+    }
+    let mut trace = vec![];
+    apply_action_with::<true, _>(
+        &mut s,
+        0,
+        Action::FinishSelection,
+        &sorcery_engine::StaticScriptRegistry::build(),
+        &mut trace,
+    )
+    .unwrap();
+    let visited: Vec<_> = trace
+        .iter()
+        .filter_map(|hit| match hit.hook_kind {
+            HookKind::MovementStep { mover, to } if mover == id => Some(to),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(visited, steps);
+    let mover = unit(&s, id);
+    assert_eq!(
+        (mover.sq, mover.region, mover.tapped),
+        (6, Underwater, true)
+    );
+}
+
+#[test]
+fn a_hosted_mover_can_extend_a_plain_destination_and_commit_on_step_twenty_eight() {
+    use sorcery_engine::session::{Choice, Session, SubmitError};
+    let all = (1u32 << 20) - 1;
+    let (s, id) = pelleas_board(surface(0), all, all, 0);
+    let mut host = Session::from_study_state(s);
+    let player = 0.try_into().unwrap();
+    let request = host.decision(player).unwrap();
+    assert!(
+        request
+            .observation()
+            .visible_choices
+            .iter()
+            .any(|a| matches!(*a, Action::MoveUnit { unit_id, .. } if unit_id == id))
+    );
+    let steps = pond_detour();
+    let mut path = MovePath::default();
+    for expected in &steps[..MovePath::CAPACITY] {
+        path = host
+            .route_extensions(player, &request, id, path)
+            .unwrap()
+            .into_iter()
+            .find(|option| option.destination() == Some(*expected))
+            .unwrap();
+    }
+    let prefix = request.route_choice(id, path).unwrap();
+    host.submit(player, &request, prefix).unwrap();
+    assert_eq!(
+        host.submit(player, &request, prefix),
+        Err(SubmitError::Stale)
+    );
+    let to = steps[MovePath::CAPACITY];
+    for action in [extend(to), Action::FinishSelection] {
+        let request = host.decision(player).unwrap();
+        assert_eq!(
+            host.route_extensions(player, &request, id, path),
+            Err(SubmitError::InvalidChoice)
+        );
+        let i = request
+            .observation()
+            .visible_choices
+            .iter()
+            .position(|&candidate| candidate == action)
+            .unwrap();
+        host.submit(player, &request, Choice::Visible(i)).unwrap();
+    }
+    let mover = unit(host.state(), id);
+    assert_eq!(
+        (mover.sq, mover.region, mover.tapped),
+        (to.sq, to.region, true)
+    );
+}
+
+#[test]
+fn a_route_prefix_cannot_bypass_a_required_attack() {
+    use sorcery_engine::session::Session;
+    let all = (1u32 << 20) - 1;
+    let (mut s, id) = pelleas_board(surface(0), all, all, 0);
+    put(&mut s, "The Green Knight", 1, surface(5));
+    assert_eq!(moves(&s, id), HashSet::from([surface(5)]));
+    let steps = pond_detour();
+    let prefix = MovePath::from_steps(&steps[..MovePath::CAPACITY]).unwrap();
+    let mut host = Session::from_study_state(s.clone());
+    let player = 0.try_into().unwrap();
+    let request = host.decision(player).unwrap();
+    let mut broken = steps[..MovePath::CAPACITY].to_vec();
+    broken[2] = submerged(19);
+    let forged = request
+        .route_choice(id, MovePath::from_steps(&broken).unwrap())
+        .unwrap();
+    assert!(host.submit(player, &request, forged).is_err());
+    assert!(!unit(host.state(), id).tapped);
+    let route = request.route_choice(id, prefix).unwrap();
+    host.submit(player, &request, route).unwrap();
+    assert!(
+        !host
+            .decision(player)
+            .unwrap()
+            .observation()
+            .visible_choices
+            .contains(&Action::FinishSelection)
+    );
+    walk(&mut s, id, &steps[..MovePath::CAPACITY]);
+    for &next in &steps[MovePath::CAPACITY..41] {
+        assert!(s.apply(0, Action::FinishSelection).is_err());
+        act(&mut s, 0, extend(next));
+    }
+    act(&mut s, 0, Action::FinishSelection);
+    assert_eq!(unit(&s, id).sq, 5);
+    assert!(unit(&s, id).tapped);
+    assert!(s.actions(0).iter().any(|a| matches!(a, Action::ChooseMoveAttack { attacker_id, target: Some(_) } if *attacker_id == id)));
+    assert!(
+        !s.actions(0)
+            .iter()
+            .any(|a| matches!(a, Action::ChooseMoveAttack { target: None, .. }))
+    );
+}
+
+#[test]
+fn a_hosted_defender_must_extend_a_long_prefix_to_the_actual_attack() {
+    use sorcery_engine::session::{Choice, Session};
+    let all = (1u32 << 20) - 1;
+    let (mut s, id) = pelleas_board(surface(0), all, all, 1);
+    let attacker_id = put(&mut s, "Foot Soldier", 0, surface(5));
+    let target_id = put(&mut s, "Foot Soldier", 1, surface(5));
+    act(
+        &mut s,
+        0,
+        Action::AttackUnit {
+            attacker_id,
+            target_id,
+        },
+    );
+    let units = 1 << s.unit_index(id).unwrap();
+    act(&mut s, 1, Action::Defend { units });
+    let steps = pond_detour();
+    let path = MovePath::from_steps(&steps[..MovePath::CAPACITY]).unwrap();
+    let mut restart = s.clone();
+    restart
+        .apply(
+            1,
+            Action::MoveByPath {
+                unit_id: id,
+                path,
+                attack: None,
+            },
+        )
+        .unwrap();
+    assert!(restart.apply(1, Action::FinishSelection).is_err());
+    act(&mut restart, 1, Action::ChooseStep { dest: None });
+    assert_eq!(restart.actions(1), s.actions(1));
+    assert!(!unit(&restart, id).tapped);
+    let mut host = Session::from_study_state(s);
+    let player = 1.try_into().unwrap();
+    let decision = host.decision(player).unwrap();
+    let choice = decision.route_choice(id, path).unwrap();
+    host.submit(player, &decision, choice).unwrap();
+    for action in steps[MovePath::CAPACITY..41]
+        .iter()
+        .copied()
+        .map(extend)
+        .chain([Action::FinishSelection])
+    {
+        let request = host.decision(player).unwrap();
+        let visible = &request.observation().visible_choices;
+        assert_eq!(
+            visible.contains(&Action::FinishSelection),
+            action == Action::FinishSelection
+        );
+        let pick = visible
+            .iter()
+            .position(|&candidate| candidate == action)
+            .unwrap();
+        host.submit(player, &request, Choice::Visible(pick))
+            .unwrap();
+    }
+    let defender = unit(host.state(), id);
+    assert_eq!(
+        (defender.sq, defender.region, defender.tapped),
+        (5, Surface, true)
+    );
+    let request = host.decision(player).unwrap();
+    let leave = request
+        .observation()
+        .visible_choices
+        .iter()
+        .position(|&a| a == Action::StayInFight { stay: false })
+        .unwrap();
+    host.submit(player, &request, Choice::Visible(leave))
+        .unwrap();
+    assert!(host.state().unit_index(attacker_id).is_none());
+    assert!(host.state().unit_index(target_id).is_some());
+}
+
+// Codex, Teleport. Reuse each pair of endpoints for a real step so
+// the wall and the directional step trace are both positive controls.
+#[test]
+fn aligned_teleports_emit_no_directional_step_and_cross_no_border() {
+    use sorcery_engine::effects::HookKind;
+    use sorcery_engine::engine::apply_action_with;
+    use sorcery_engine::grid::{
+        Border,
+        CardinalDirection::{East, North},
+    };
+    let registry = sorcery_engine::StaticScriptRegistry::build();
+    for (from, to, direction) in [(6, 7, East), (7, 6, East), (6, 11, North), (11, 6, North)] {
+        let mut s = realm();
+        let id = put(&mut s, "Foot Soldier", 0, surface(from));
+        let dest = surface(to);
+        s.players[0].hand.push(card("Wall of Fire"));
+        act(
+            &mut s,
+            0,
+            Action::CastBorderAura {
+                hand_idx: 0,
+                border: Border {
+                    square: 6,
+                    direction,
+                },
+            },
+        );
+        let mut walking = s.clone();
+        let mut trace = vec![];
+        apply_action_with::<true, _>(
+            &mut walking,
+            0,
+            Action::MoveUnit { unit_id: id, dest },
+            &registry,
+            &mut trace,
+        )
+        .unwrap();
+        assert!(trace.iter().any(
+            |hit| matches!(hit.hook_kind, HookKind::MovementStep { mover, to }
+            if mover == id && to == dest)
+        ));
+        assert!(
+            trace
+                .iter()
+                .any(|hit| matches!(hit.hook_kind, HookKind::WallOfFire { .. }))
+        );
+        assert!(walking.unit_index(id).is_none());
+
+        cast_spell(&mut s, "Blink");
+        trace.clear();
+        apply_action_with::<true, _>(
+            &mut s,
+            0,
+            Action::Teleport { unit_id: id, dest },
+            &registry,
+            &mut trace,
+        )
+        .unwrap();
+        let mover = unit(&s, id);
+        assert_eq!((mover.sq, mover.region, mover.damage), (to, Surface, 0));
+        assert_eq!(
+            trace
+                .iter()
+                .filter(
+                    |hit| matches!(hit.hook_kind, HookKind::Teleport { mover, to }
+            if mover == id && to == dest)
+                )
+                .count(),
+            1
+        );
+        assert!(!trace.iter().any(|hit| matches!(
+            hit.hook_kind,
+            HookKind::MovementStep { .. }
+                | HookKind::ForcedStep { .. }
+                | HookKind::ForcedMove { .. }
+                | HookKind::WallOfFire { .. }
+        )));
+    }
+}
+
+#[cfg(feature = "ecs-replay")]
+#[test]
+fn movement_replay_preserves_legacy_codes_and_validates_every_word() {
+    let steps: Vec<_> = (0..27)
+        .map(|i| {
+            if i % 2 == 0 {
+                surface(i % 20)
+            } else {
+                submerged(i % 20)
+            }
+        })
+        .collect();
+    for n in 0..=steps.len() {
+        let path = if n == 0 {
+            MovePath::default()
+        } else {
+            MovePath::from_steps(&steps[..n]).unwrap()
+        };
+        let encoded = serde_json::to_value(path).unwrap();
+        if n <= 9 {
+            let legacy = steps[..n].iter().enumerate().fold(0u64, |word, (i, step)| {
+                let id = u64::from(step.sq) + 1 + 20 * step.region as u64;
+                word | (id << (7 * i))
+            });
+            assert_eq!(encoded, legacy.to_string());
+        }
+        assert_eq!(serde_json::from_value::<MovePath>(encoded).unwrap(), path);
+    }
+    let word = serde_json::to_value(MovePath::from_steps(&steps[..9]).unwrap()).unwrap();
+    let word = word.as_str().unwrap();
+    for bad in ["", "01", "0.1", "1.1", "81", "128", "9223372036854775808"] {
+        assert!(serde_json::from_value::<MovePath>(serde_json::json!(bad)).is_err());
+    }
+    for suffix in [
+        "",
+        "01",
+        "0",
+        "1.1",
+        "81",
+        "128",
+        "9223372036854775808",
+        &format!("{word}.{word}.1"),
+    ] {
+        let bad = format!("{word}.{suffix}");
+        assert!(serde_json::from_value::<MovePath>(serde_json::json!(bad)).is_err());
     }
 }

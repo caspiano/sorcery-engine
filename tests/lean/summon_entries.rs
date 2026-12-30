@@ -96,8 +96,20 @@ fn enter(spec: &str, active: u8) -> String {
     apply_action_with::<false, _>(&mut state, active, cast, &registry, &mut vec![]).unwrap();
     while state.has_pending_response() {
         let player = state.action_player();
-        assert_eq!(player, 1 - active, "the spiders' controller orders their Deathrites");
         let offers = expand_actions_with(&state, player, &registry);
+        if matches!(offers.first(), Some(Action::OrderGenesis { .. })) {
+            // The sequential Lean trace fixes one declaration order. Exercise
+            // that order here. EntryWindowTrace explores the other choices.
+            assert_eq!(player, active);
+            assert!(offers.len() >= 2);
+            let next = offers.into_iter().min_by_key(|action| {
+                let Action::OrderGenesis { unit_id } = *action else { panic!("{action:?}") };
+                state.units[state.unit_index(unit_id).unwrap()].sq
+            }).unwrap();
+            apply_action_with::<false, _>(&mut state, active, next, &registry, &mut vec![]).unwrap();
+            continue;
+        }
+        assert_eq!(player, 1 - active, "the spiders' controller orders their Deathrites");
         assert!(matches!(offers[..], [Action::OrderDeathrite { .. }, Action::OrderDeathrite { .. }]), "{offers:?}");
         // The wrong player cannot return from the child.
         let before = (LOG.with_borrow(String::clone), format!("{state:?}"));

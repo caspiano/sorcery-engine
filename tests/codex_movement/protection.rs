@@ -76,6 +76,7 @@ fn a_ghoul_protected_from_non_units_is_not_banished_by_day_of_judgment() {
     let mut s = realm();
     let bearer = put(&mut s, "Ghoul", 0, surface(7));
     let other = put(&mut s, "Ghoul", 1, surface(7));
+    artifact(&mut s, "Amulet of Niniane", 1, surface(7), Some(other));
     play(&mut s, "Humming Hummocks");
     let view = sorcery_engine::ecs::query::View::new(&s);
     assert!(
@@ -242,6 +243,7 @@ fn a_mortal_protected_from_non_units_survives_mortality() {
     let mut s = realm();
     let protected = put(&mut s, "Foot Soldier", 0, surface(7));
     let exposed = put(&mut s, "Foot Soldier", 1, surface(7));
+    artifact(&mut s, "Amulet of Niniane", 1, surface(7), Some(exposed));
     play(&mut s, "Humming Hummocks");
     s.players[0].hand.push(card("Mortality"));
     let caster_id = s.players[0].avatar_unit_id;
@@ -257,4 +259,33 @@ fn a_mortal_protected_from_non_units_survives_mortality() {
     );
     assert!(s.unit_index(protected).is_some());
     assert!(s.unit_index(exposed).is_none());
+}
+
+#[test]
+fn an_amulet_does_not_prevent_an_untargeted_freeze() {
+    let mut s = realm();
+    let bearer = put(&mut s, "Bosk Troll", 1, surface(7));
+    artifact(&mut s, "Amulet of Niniane", 1, surface(7), Some(bearer));
+    cast_spell(&mut s, "Frost Nova");
+    assert!(unit(&s, bearer).is_disabled());
+}
+
+#[test]
+fn a_bust_grant_floods_only_while_the_artifact_can_affect_its_bearer() {
+    use sorcery_engine::engine::CemeteryCard;
+    let mut s = realm();
+    let id = put(&mut s, "Bosk Troll", 0, surface(7));
+    s.players[0].cemetery.push(card("Tide Naiads"));
+    s.players[0].hand.push(card("The Pallid Bust"));
+    act(&mut s, 0, Action::CastCarriedArtifact { hand_idx: 0, unit_id: id });
+    act(&mut s, 0, Action::ChooseCemeteryCard {
+        card: Some(CemeteryCard { owner: 0, index: 0 }),
+    });
+    let flooded = |state: &GameState| state.terrain_masks().water & (1 << 7) != 0;
+    assert!(flooded(&s));
+    play(&mut s, "Humming Hummocks");
+    assert!(!flooded(&s));
+    pass_turn(&mut s);
+    pass_turn(&mut s);
+    assert!(flooded(&s));
 }

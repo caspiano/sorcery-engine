@@ -363,13 +363,17 @@ pub(crate) fn sync_auras(state: &mut GameState) {
 pub(crate) fn aura_controller(state: &GameState, aura: &Aura) -> PlayerId {
     aura.animation
         .and_then(|_| state.unit_index(aura.id))
-        .map_or_else(|| aura.unanimated_controller(), |index| state.units[index].controller)
+        .map_or_else(|| state.unanimated_aura_controller(aura), |index| state.units[index].controller)
 }
 
-pub(crate) fn aura_is_silenced(state: &GameState, aura: &Aura) -> bool {
+/// An animated aura shares its printed abilities with its minion form.
+pub(crate) fn aura_abilities_suppressed(state: &GameState, aura: &Aura) -> bool {
     aura.animation
         .and_then(|_| state.unit_index(aura.id))
-        .is_some_and(|index| state.units[index].silenced)
+        .is_some_and(|index| {
+            let unit = &state.units[index];
+            unit.silenced || unit.is_disabled()
+        })
 }
 
 pub(crate) fn expire(state: &mut GameState, player: PlayerId) {

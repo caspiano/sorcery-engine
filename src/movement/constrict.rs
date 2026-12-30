@@ -28,18 +28,24 @@ fn eligible(state: &GameState, source: &Unit, target: &Unit, at: Loc) -> bool {
     }
     true
 }
+fn constriction(state: &GameState, unit: &Unit) -> Option<(crate::cards::CardId, bool)> {
+    use crate::generated_rule_permissions::Interaction;
+    crate::abilities_layer::active_rule(state, unit, |card| match card.interaction()? {
+        Interaction::ConstrictUntilUntapKill { may_step } => Some((card, may_step)),
+        _ => None,
+    })
+}
+
 pub(crate) fn offer(state: &GameState, p: PlayerId, out: &mut Vec<Action>) {
     for u in &state.units {
-        if !matches!(u.card.interaction(),Some(crate::generated_rule_permissions::Interaction::ConstrictUntilUntapKill{..}))
-            || u.controller != p
-            || u.silenced
+        let Some((_, step)) = constriction(state, u) else { continue };
+        if u.controller != p
             || !can_tap_unit(state, u)
             || state.units.iter().any(|r| r.carried_by == Some(u.id))
         {
             continue;
         }
         let here = geometry::locations(state, u);
-        let step=matches!(u.card.interaction(),Some(crate::generated_rule_permissions::Interaction::ConstrictUntilUntapKill{may_step:true}));
         for at in here.chain(super::steps_from(state, u, state.terrain_masks()).filter(|_|step)) {
             for t in &state.units {
                 if eligible(state, u, t, at) {
@@ -77,7 +83,7 @@ pub(crate) fn activate<const TRACE: bool, R: ScriptRegistry>(
     state.units[slot].tapped = true;
     if TRACE {
         trace.push(TraceHit {
-            card: state.units[slot].card,
+            card: constriction(state, &state.units[slot]).expect("validated constriction").0,
             controller: p,
             hook_kind: HookKind::Activate,
         });
@@ -117,7 +123,7 @@ pub(crate) fn bind<const TRACE: bool, R: ScriptRegistry>(
     }
     // Finish the interaction after the optional step, even if Ward stopped the bind.
     if let Some(i) = state.unit_index(source) {
-        state.units[i].interact();
+        state.units[i].begin_interaction();
     }
     check_state_based_with::<TRACE, R>(state, registry, trace);
 }
@@ -132,9 +138,7 @@ impl GameState {
             return;
         }
         let id = u.id;
-        if matches!(u.card.interaction(),Some(crate::generated_rule_permissions::Interaction::ConstrictUntilUntapKill{..}))
-            && !u.silenced
-            && !u.is_disabled()
+        if constriction(self, &self.units[index]).is_some()
             && let Some(victim) = self.realm
                 .units
                 .iter_mut()

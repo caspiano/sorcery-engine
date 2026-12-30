@@ -62,12 +62,13 @@ impl AuraShift {
     pub(crate) fn commit<const TRACE: bool>(
         self, state: &mut GameState, index: usize, trace: &mut Vec<TraceHit>,
     ) {
+        let controller = state.unanimated_aura_controller(&state.auras[index]);
         let aura = &mut state.realm.auras[index];
         state.site_modifiers.record_aura_shift(aura, self.mask);
         if TRACE {
             trace.push(TraceHit {
                 card: aura.card,
-                controller: aura.unanimated_controller(),
+                controller,
                 hook_kind: HookKind::AuraShift { from: aura.sq_mask, to: self.mask },
             });
         }
@@ -376,7 +377,7 @@ pub(crate) fn plan_unit_relocation(
     let mut row = world.units[index];
     let square = u8::from(destination.square);
     let region = destination.region;
-    if (row.sq, row.region) == (square, region) || row.cage_prison.is_some() {
+    if !row.allows_region(region) || (row.sq, row.region) == (square, region) || row.cage_prison.is_some() {
         return Ok(MovePlan {
             world,
             change: Change::Stationary,
@@ -408,8 +409,10 @@ pub fn plan_move(
         .unit_index(unit.into())
         .ok_or(MoveFault::MissingUnit(unit))?;
     let row = &world.units[index];
-    if row.footprint.is_some()
-        && !crate::ecs::geometry::legal_placement(world, row, Loc { sq: destination.square.into(), region: destination.region }, world.terrain_masks())
+    if !row.allows_region(destination.region)
+        || (row.footprint.is_some() && !super::geometry::legal_placement(
+            world, row, Loc { sq: destination.square.into(), region: destination.region }, world.terrain_masks(),
+        ))
     {
         return Err(MoveFault::IllegalFootprint(unit));
     }
@@ -525,7 +528,7 @@ fn relocate_with_entry_checks(
             let rider = world.units[rider_index];
             let dest = geometry::rider_destination(&rider, &original, to, terrain);
             let wide = rider.footprint.is_some() || carrier.footprint.is_some();
-            let may_enter = if rider.is_avatar && dest.region != crate::grid::Region::Surface {
+            let may_enter = if !rider.allows_region(dest.region) {
                 false
             } else if !own_step && original.region != to.region {
                 dest.region == to.region
@@ -753,8 +756,7 @@ fn follow_teleports(
                         } else {
                             (geometry::rider_destination(unit, original, destination, terrain), unit.footprint)
                         };
-                        ((!unit.is_avatar || to.region == crate::grid::Region::Surface)
-                            && geometry::legal_footprint_placement(world, unit, footprint, to, terrain))
+                        geometry::legal_footprint_placement(world, unit, footprint, to, terrain)
                             .then_some((to, rotation))
                     })
             };
@@ -1055,7 +1057,11 @@ fn plan_displacement_with(
     let roots = if check_riders { selected } else { moving };
     for (index, unit) in world.units.iter().enumerate() {
         if roots & (1 << index) != 0 {
-            actual[index] = Some(destination(index, unit)?);
+            let to = destination(index, unit)?;
+            if !unit.allows_region(to.region) {
+                return Err(MoveFault::IllegalFootprint(UnitId::try_from(unit.id).expect("validated unit ID")));
+            }
+            actual[index] = Some(to);
         }
     }
     if check_riders {

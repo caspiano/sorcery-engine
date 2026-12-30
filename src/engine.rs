@@ -84,6 +84,7 @@ pub fn create_game_in_format(
         projectile: None,
         pursuit: None,
         path_shot: None,
+        route_declaration: None,
         revelations: vec![],
         archive: None,
         stitching: Default::default(),
@@ -305,6 +306,11 @@ pub(crate) fn resolve_action<const TRACE: bool, R: ScriptRegistry>(
 ) -> Result<(), crate::game::ActionError> {
 
     state.validate_chooser(player)?;
+    if state.phase == Phase::Main && !state.has_pending_response()
+        && !crate::catalog::minion_triggers::permits_main_action(state, player, action, registry)
+    {
+        return Err(ActionError::RuleViolation("resolve a mandatory action first"));
+    }
     if crate::resolution::target_priority::applies(state,action)
         && !state.policy_actions_with(player,registry).contains(&action) {
         return Err(ActionError::InvalidTarget("target precedence or illegal declaration"));
@@ -322,6 +328,9 @@ pub(crate) fn resolve_action<const TRACE: bool, R: ScriptRegistry>(
     }
     let flames = crate::catalog::collection_access::flame_squares(state);
     dispatch_reply::<TRACE, R>(state, player, action, registry, trace)?;
+    // A route under construction is still only a declaration. Nothing
+    // has moved or tapped, so there are no arrival or stop effects yet.
+    if state.route_declaration.is_some() { return Ok(()); }
     resume_effects::<TRACE, R>(state, action, registry, trace, &flames);
     // A token summoned while a movement was still open enters once that movement is done.
     crate::catalog::forced_travel::enter_queued::<TRACE, R>(state, registry, trace);
@@ -330,10 +339,6 @@ pub(crate) fn resolve_action<const TRACE: bool, R: ScriptRegistry>(
     }
     // Land can appear under a minion that Rest in Peace affects. Minions that entered were asked first.
     if !state.has_pending_response() && state.phase != Phase::Over && crate::catalog::site_modifiers::rest_in_peace_burrow(state) {
-        check_state_based_with::<TRACE, R>(state, registry, trace);
-    }
-    // An infiltrated minion's own ability can break its Stealth and end with nothing else to settle.
-    if !state.has_pending_response() && state.phase != Phase::Over && state.immediate_magic.infiltrator_seen(&state.units) {
         check_state_based_with::<TRACE, R>(state, registry, trace);
     }
     crate::combat::close_missing_mover(state);
@@ -352,6 +357,23 @@ fn finish_action<const TRACE: bool, R: ScriptRegistry>(
         return;
     }
     check_state_based_with::<TRACE, R>(state, registry, trace);
+    // Include any Deathrites and their choices before a cast or activation
+    // breaks Stealth. Losing the mark can itself end Infiltrate.
+    if !state.has_pending_response() && state.phase != Phase::Over {
+        for unit in &mut state.units {
+            if unit.pending_stealth_loss {
+                unit.interact();
+            }
+        }
+        if state.immediate_magic.infiltrator_seen(&state.units) {
+            check_state_based_with::<TRACE, R>(state, registry, trace);
+        }
+    }
+    // All children of the activation have resolved, including any spell
+    // cast from a collection. Its cost is due before another event starts.
+    if !state.equipment_rules.activation_sacrifices.is_empty() && !state.has_pending_response() {
+        crate::artifact_activation::finish_sacrifices(state);
+    }
     // Nothing else may still be resolving when an effect begins the end phase.
     if state.minion_conditions.proceed_to_end_phase && !state.has_pending_response() && state.phase == Phase::Main {
         crate::turn::end::start::<TRACE, R>(state, registry, trace);
@@ -433,7 +455,14 @@ fn resume_effects<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
     flames: &crate::catalog::collection_access::FlameSquares,
 ) {
-    if let Action::ActivateAbility { source_id, .. } = action {
+    if let Action::ActivateAbility { source_id, ability } = action {
+        // Every accepted unit activation interacts, regardless of its cost.
+        // StealArtifact explicitly lets the thief stay Stealthed.
+        if !matches!(ability, Activation::StealArtifact { .. })
+            && let Some(slot) = state.unit_index(source_id)
+        {
+            state.units[slot].begin_interaction();
+        }
         crate::resting::mark(state, source_id);
     }
     if crate::movement::pursuit::holds_entries(state) {
@@ -476,6 +505,7 @@ fn finish_terminal<const TRACE: bool, R: ScriptRegistry>(
     state.end_triggers = None;
     crate::aura_expiry::cancel(state);
     crate::combat::cancel(state);
+    state.route_declaration = None;
     crate::catalog::displace::cancel(state);
     state.cage_genesis = None;
     crate::movement::subsurface::cancel(state);
@@ -553,6 +583,7 @@ fn finish_terminal<const TRACE: bool, R: ScriptRegistry>(
     if let Some(copy) = state.entry_copy.take() {
         copy.payload().cancel(state);
     }
+    crate::artifact_activation::finish_sacrifices(state);
 }
 
 /// The acting player and action travel together with the registry and trace
@@ -583,6 +614,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             Pursuit => crate::movement::pursuit::respond(state, reply),
             CastDeclaration => return crate::casting::costs::respond(state, reply),
             Shot => crate::movement::shot::respond(state, reply),
+            RouteDeclaration => crate::movement::route::respond(state, reply),
         }.map_err(ActionError::InvalidChoice);
     }
     if let Some(declared) = crate::casting::costs::begin::<TRACE, R>(state, player, action, registry, trace) {
@@ -696,9 +728,6 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
     if action == Action::DeclineTrapReactivation {
         return Err(ActionError::InvalidChoice("no Trap reactivation pending"));
     }
-    if matches!(action, Action::ChooseGenesisTarget { .. }) && state.depth_response.is_none() {
-        return Err(ActionError::InvalidChoice("no Genesis target choice pending"));
-    }
     if matches!(action, Action::OrderSiteGenesis { .. } | Action::ChooseSiteGenesisTarget { .. }
         | Action::ChooseSiteGenesisToken { .. })
     {
@@ -750,6 +779,9 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             BoardRoute::Warp => crate::catalog::warp::respond(state, reply),
         }.map_err(ActionError::InvalidChoice);
     }
+    if matches!(action, Action::ChooseGenesisTarget { .. }) && state.depth_response.is_none() {
+        return Err(ActionError::InvalidChoice("no Genesis target choice pending"));
+    }
     if matches!(action, Action::ChooseTrapProjectile { .. }) {
         return Err(ActionError::InvalidChoice("no Trap projectile pending"));
     }
@@ -761,7 +793,8 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
     {
         return Err(ActionError::InvalidChoice("no successful site attack choice pending"));
     }
-    if matches!(action, Action::OrderPassiveEntry { .. } | Action::OrderGenesis { .. } | Action::OrderSummonSite { .. }) {
+    if matches!(action, Action::OrderPassiveEntry { .. } | Action::OrderGenesis { .. } | Action::OrderGrantedGenesis { .. }
+        | Action::OrderSummonSite { .. } | Action::OrderSummonAura { .. }) {
         return Err(ActionError::InvalidChoice("no simultaneous entry pending"));
     }
     use crate::ecs::interrupt::Window;
@@ -1085,7 +1118,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         }
         Action::CastSiteMagic { hand_idx, sq, region, target_sq } => {
             crate::casting::site_spellcaster::cast::<TRACE, R>(
-                state, player, CastSource::Hand(usize::from(hand_idx)), Loc { sq, region }, target_sq, registry, trace,
+                state, player, CastSource::Hand(hand_idx), Loc { sq, region }, target_sq, registry, trace,
             )?;
         }
         Action::CastPlunderedSiteMagic { cemetery_idx, at, target_sq } => {
@@ -1121,7 +1154,6 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             let slot = state.artifacts.iter().position(|a| a.id == source_id).ok_or("missing source")?;
             let ability = state.artifacts[slot].card.artifact_activation().ok_or("no artifact ability")?;
             ability.activate::<TRACE, R>(state, player, slot, action, registry, trace)?;
-            check_state_based_with::<TRACE, R>(state, registry, trace);
         }
         Action::ActivateAbility { ability: Activation::UnitAt { .. } | Activation::WithUnit { .. } | Activation::LaunchAt { .. }
             | Activation::StorePower { .. } | Activation::SpendPower(_), .. } => {
@@ -1148,8 +1180,9 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             check_state_based_with::<TRACE, R>(state, registry, trace);
         }
         Action::ActivateAbility { source_id, ability: Activation::DiscardAt { hand_idx, sq } } => {
-            crate::catalog::site_triggers::activate_ability::<TRACE>(state, player, source_id, hand_idx, sq, trace)?;
-            check_state_based_with::<TRACE, R>(state, registry, trace);
+            crate::catalog::site_triggers::activate_ability::<TRACE, R>(
+                state, player, source_id, hand_idx, sq, registry, trace,
+            )?;
         }
         Action::ActivateAbility { source_id, ability: Activation::Aim(direction) } => {
             crate::catalog::unit_projectiles::activate_ability::<TRACE, R>(state, player, source_id, direction, registry, trace)?;
@@ -1254,7 +1287,6 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                         return Err(ActionError::RuleViolation("illegal Persecutor ability"));
                     }
                     state.persecutor_used = true;
-                    state.units[ui].interact();
                     if let Some(sq) = target_sq {
                         let path = MovePath::from_steps(&[Loc { sq, region: u.region }]).expect("validated step");
                         walk::<TRACE, R>(state, u.id, path, registry, trace);
@@ -1271,7 +1303,6 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                     }
                 } else if let Some(hook) = registry.on_activate(u.card, ability_idx) {
                     state.kill_credit.record(crate::ecs::credit::Cause::Ability, Some(u.id), None);
-                    state.units[ui].interact();
                     if TRACE {
                         trace.push(TraceHit {
                             card: u.card,
@@ -1298,7 +1329,6 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                 }
                 if let Some(ability) = a.card.artifact_activation() {
                     ability.activate::<TRACE, R>(state, player, ai, action, registry, trace)?;
-                    check_state_based_with::<TRACE, R>(state, registry, trace);
                     return Ok(());
                 }
                 if state.artifact_controller(&a) != Some(player) {
@@ -1368,14 +1398,28 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                 Action::MoveAndAttack { target, .. } => Some(target),
                 _ => None,
             };
-            move_and_attack::<TRACE, R>(state, mover, path, attack, registry, trace)?;
+            move_and_attack::<TRACE, R>(state, mover, path, &[], attack, registry, trace)?;
         }
         Action::MoveByPath { unit_id, path, attack } => {
-            let mover = state.units[state.unit_index(unit_id).ok_or("no unit")?];
-            if !can_move_or_attack(state, player, &mover) || !valid_path(state, &mover, path) {
+            let index = state.unit_index(unit_id).ok_or("no unit")?;
+            let mover = state.units[index];
+            if !can_move_or_attack(state, player, &mover) {
                 return Err(ActionError::RuleViolation("illegal movement path"));
             }
-            move_and_attack::<TRACE, R>(state, mover, path, attack, registry, trace)?;
+            if path.is_empty() && attack.is_none() {
+                // Codex, Move & Attack. Both parts are optional. No step means no movement
+                // effects, but declining the attack can still lead to an interception.
+                state.site_triggers.one_step_origin = None;
+                state.units[index].tapped = true;
+                crate::combat::offer_move_attack(state, state.units[index]);
+            } else {
+                if !valid_path(state, &mover, path) {
+                    return Err(ActionError::RuleViolation("illegal movement path"));
+                }
+                if attack.is_some() || !crate::movement::route::begin(state, mover, path, None, registry) {
+                    move_and_attack::<TRACE, R>(state, mover, path, &[], attack, registry, trace)?;
+                }
+            }
         }
         Action::AttackUnit { .. } | Action::AttackUnitAt { .. } | Action::AttackSite { .. } => {
             let (attacker_id, target) = match action {
@@ -1487,15 +1531,16 @@ pub(crate) fn advance_turn<const TRACE: bool, R: ScriptRegistry>(
     }
 }
 
-fn move_and_attack<const TRACE: bool, R: ScriptRegistry>(
+pub(crate) fn move_and_attack<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     mover: Unit,
     path: MovePath,
+    extra: &[Loc],
     attack: Option<AttackTarget>,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
-    let dest = path.destination().ok_or("empty movement path")?;
+    let dest = extra.last().copied().or_else(|| path.destination()).ok_or("empty movement path")?;
     if attack.is_some_and(|target| !target_allowed(state, &mover, dest, target)) {
         return Err("illegal attack");
     }
@@ -1507,7 +1552,7 @@ fn move_and_attack<const TRACE: bool, R: ScriptRegistry>(
     };
     state.units[index].tapped = true;
     MoveAttack {
-        walk: Walk::new(mover.id, path),
+        walk: Walk::extended(mover.id, path, extra),
         dest,
         finish: attack.map_or(MoveFinish::ChooseAttack, MoveFinish::Declared),
     }
@@ -1586,7 +1631,11 @@ impl MoveAttack {
             if !arrived.is_disabled() && here==self.dest {
                 crate::combat::hunt_attack::<TRACE,R>(state,arrived.id,target,registry,trace);
             }
-        } else if matches!(self.finish, MoveFinish::ChooseAttack) {
+        } else if matches!(self.finish, MoveFinish::ChooseAttack)
+            || matches!(self.finish, MoveFinish::Declared(target)
+                if !crate::catalog::minion_triggers::permits_attack_choice(state, &arrived, Some(target)))
+        {
+            // An arrival can create a compulsory target after the shortcut was declared.
             crate::combat::offer_move_attack(state, arrived);
         } else if let MoveFinish::Declared(target) = self.finish
             && !arrived.is_disabled()
@@ -1615,7 +1664,7 @@ fn strike_from_card(
         return 0;
     }
     let mut hit = Hit::direct(strike.target_id, strike.damage);
-    if has_replacements(state) {
+    if strike.has_modifiers() || has_replacements(state) {
         let source = crate::damage::scripted::Source::immediate(strike.source, Some(strike), None);
         hit = Redirect::immediately(state, source, vec![hit])[0];
     }
@@ -1626,7 +1675,7 @@ fn strike_from_card(
         target
     };
     let prepared = crate::damage::prevention::prepare_unit_contribution(
-        state, target, strike.source, hit, strike.unit_source(),
+        state, target, strike, hit,
     );
     strike.plan_splash(state, prepared.incoming());
     let damage = prepared.reduced;
@@ -1663,6 +1712,9 @@ pub(crate) struct PreparedStrike {
     lethal: bool,
     previous_damage: i16,
     spends_lance: bool,
+    modifiers: crate::damage::modify::Strike,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    keeps_stealth: bool,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
     ranged: bool,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
@@ -1687,9 +1739,7 @@ impl PreparedStrike {
         let mut strike = Self::prepare_for(state, source_id, target_id, amount)?;
         crate::catalog::identity_control::note_strike(state, source_id, target_id);
         crate::catalog::area_effects::note_strike(state, source_id, target_id);
-        let source = state.unit_index(source_id).expect("prepared strike source");
-        state.units[source].interact();
-        strike.damage = strike.damage.saturating_mul(state.immediate_magic.take_strike_factor(state.units[source].controller));
+        state.immediate_magic.spend_strike_doublings(strike.modifiers.player);
         strike.take_healing(state);
         Some(strike)
     }
@@ -1703,8 +1753,12 @@ impl PreparedStrike {
         Self::prepare_for(state, source_id, target_id, None)
     }
 
-    pub(crate) fn multiply_damage(&mut self, factor: i16) {
-        self.damage = self.damage.saturating_mul(factor);
+    pub(crate) fn origin(&self) -> crate::damage::modify::Origin {
+        crate::damage::modify::Origin { unit: Some(self.source_id), strike: Some(self.modifiers) }
+    }
+
+    pub(crate) fn has_modifiers(&self) -> bool {
+        self.modifiers.has_modifiers()
     }
 
     fn prepare_for(state: &GameState, source_id: u16, target_id: u16, amount: Option<i16>) -> Option<Self> {
@@ -1716,7 +1770,7 @@ impl PreparedStrike {
         }
         let lance_bonus = crate::catalog::lance::bonus(state, source_id);
         // A set amount replaces only the unit's power. A Lance still adds to it.
-        let damage = amount.unwrap_or_else(|| state.unit_attack(&unit)) + lance_bonus
+        let damage = amount.unwrap_or_else(|| state.unit_attack(&unit))
             + crate::combat::strike_modifiers::bonus_against_unit(state, &unit, &state.units[target]);
         let lethal = state.unit_keywords(&unit).has(Keywords::LETHAL);
         Some(Self {
@@ -1727,6 +1781,8 @@ impl PreparedStrike {
             lethal,
             previous_damage: state.units[target].damage,
             spends_lance: lance_bonus > 0,
+            modifiers: crate::damage::modify::Strike::unit(state, unit.controller, lance_bonus > 0),
+            keeps_stealth: false,
             ranged: false,
             healing_player: crate::combat::strike_modifiers::healing_player(&unit),
             next_strike_healing: [0; 2],
@@ -1739,6 +1795,11 @@ impl PreparedStrike {
 
     pub(crate) fn ranged(mut self) -> Self {
         self.ranged = true;
+        self
+    }
+
+    pub(crate) fn keeping_stealth(mut self) -> Self {
+        self.keeps_stealth = true;
         self
     }
 
@@ -1798,6 +1859,15 @@ impl PreparedStrike {
             crate::catalog::lance::break_after_strike(state, self.source_id);
         }
         crate::combat::strike_modifiers::finish(state, self.source_id, self.target_id);
+        // A strike interacts after prevention and healing, even for zero
+        // damage. A printed exception follows the strike through suspension.
+        if self.keeps_stealth {
+            if let Some(slot) = state.unit_index(self.source_id) {
+                state.units[slot].turn_actions |= Unit::INTERACTED;
+            }
+        } else {
+            self.unit_source().finish_damage(state);
+        }
         crate::effects::finish_death_blows(state, death_blows);
         let (mine, others) = std::mem::take(&mut state.minion_conditions.splash_after_strike).into_iter()
             .partition::<Vec<_>, _>(|&(striker, struck, ..)| (striker, struck) == (self.source_id, self.target_id));
@@ -1811,23 +1881,15 @@ impl PreparedStrike {
 
 /// Resolve a strike without a fight. The caller continues with state-based effects.
 pub fn strike_unit(state: &mut GameState, source_id: u16, target_id: u16) {
-    apply_strike(state, source_id, target_id);
+    if let Some(strike) = PreparedStrike::begin(state, source_id, target_id) {
+        land_strike(state, strike);
+    }
 }
 
 /// Resolve a strike that deals a fixed amount instead of the striker's power.
 pub(crate) fn strike_unit_for(state: &mut GameState, source_id: u16, target_id: u16, amount: i16) {
     let Some(strike) = PreparedStrike::begin_for(state, source_id, target_id, Some(amount)) else { return };
     land_strike(state, strike);
-}
-
-pub(crate) fn apply_strike(
-    state: &mut GameState,
-    source_id: u16,
-    target_id: u16,
-) -> Option<PreparedStrike> {
-    let strike = PreparedStrike::begin(state, source_id, target_id)?;
-    land_strike(state, strike);
-    Some(strike)
 }
 
 /// Strike several units at the same moment, inside a callback that cannot wait
@@ -1837,7 +1899,7 @@ pub(crate) fn strike_each(state: &mut GameState, source_id: u16, targets: &[u16]
     let strikes = strike_units_together(state, source_id, targets);
     let Some(&first) = strikes.first() else { return };
     let mut hits: Vec<Hit> = strikes.iter().map(|strike| Hit::direct(strike.target_id, strike.damage)).collect();
-    if has_replacements(state) {
+    if first.has_modifiers() || has_replacements(state) {
         hits = Redirect::immediately(state, Source::immediate(first.source, Some(first), None), hits);
     }
     let mut batch = DamageBatch::<{ crate::state::UNIT_CAPACITY }>::build_from(state, first.source, hits, Some(first), None);
@@ -1861,11 +1923,7 @@ pub(crate) fn strike_units_together(state: &mut GameState, source_id: u16, targe
         crate::catalog::identity_control::note_strike(state, source_id, strike.target_id);
         crate::catalog::area_effects::note_strike(state, source_id, strike.target_id);
     }
-    state.units[source].interact();
-    let factor = state.immediate_magic.take_strike_factor(state.units[source].controller);
-    for strike in &mut strikes {
-        strike.damage = strike.damage.saturating_mul(factor);
-    }
+    state.immediate_magic.spend_strike_doublings(state.units[source].controller);
     // The whole group is one event, and the first strike heals for all of its damage.
     strikes[0].take_healing(state);
     // The bonus was sampled for every target, but only one strike breaks the Lance.
@@ -1936,6 +1994,14 @@ fn begin_turn<const TRACE: bool, R: ScriptRegistry>(
             site.tapped = false;
         }
     }
+    // A deanimated artifact can still be tapped. Its current bearer or
+    // Monument controller determines whose Start phase untaps it.
+    for index in 0..state.artifacts.len() {
+        let artifact = &state.artifacts[index];
+        if artifact.tapped && state.artifact_controller(artifact) == Some(player) {
+            state.artifacts[index].tapped = false;
+        }
+    }
     let p = &mut state.players[player as usize];
     p.mana_spent = 0;
     p.mana_gained = 0;
@@ -1960,7 +2026,7 @@ pub(crate) fn resolve_magic<const TRACE: bool, R: ScriptRegistry>(
     let card = ctx.source_card;
     let zone = magic.final_zone(owner);
     let copied = zone.copied;
-    let physical = (!copied).then_some((zone.card(), owner));
+    let physical = zone.physical();
     if crate::movement::subsurface::cast_depth::<TRACE, R>(state, &ctx, physical, registry, trace) {
         return;
     }
@@ -1980,7 +2046,7 @@ pub(crate) fn resolve_magic<const TRACE: bool, R: ScriptRegistry>(
         if matches!(spell, crate::generated_rule_permissions::ShotRule::Explode { .. }) {
             crate::ecs::snapshot::cast_route(card, "Native", "projectile::Fireball");
         }
-        crate::combat::projectile::start_cast(state, spell, ctx, physical, x, zone.banish);
+        crate::combat::projectile::start_cast(state, spell, ctx, zone, x);
         crate::combat::projectile::resume::<TRACE, R>(state, registry, trace);
         if TRACE {
             trace.push(TraceHit { card, controller: ctx.controller, hook_kind: HookKind::Cast });
@@ -1989,7 +2055,7 @@ pub(crate) fn resolve_magic<const TRACE: bool, R: ScriptRegistry>(
     }
     use crate::generated_effects::{CastRule, cast_rule};
     match cast_rule(card) {
-        _ if matches!(card.relocation(),Some(crate::generated_rule_permissions::RelocationSpell::TeleportAllyThenDraw{..})) => crate::catalog::blink::start(state, ctx, owner, copied, magic.blessings),
+        _ if crate::catalog::blink::handles(card) => crate::catalog::blink::start(state, ctx, zone, magic.blessings),
         _ if card.atlas_replacement().is_some() => {
             #[cfg(feature = "ecs-replay")]
             crate::ecs::snapshot::cast_route(card, "Native", "terraform::resume");
@@ -2003,6 +2069,7 @@ pub(crate) fn resolve_magic<const TRACE: bool, R: ScriptRegistry>(
             return;
         }
         Some(CastRule::Pact) => crate::catalog::pact::start(state, ctx, owner, magic.site_caster(), copied),
+        Some(CastRule::Travel) => crate::catalog::forced_travel::cast(state, ctx, zone, magic.blessings),
         _ if card.entry_spell().is_some() => {
             use crate::generated_rule_permissions::EntrySpell::*;
             if TRACE {
@@ -2127,17 +2194,6 @@ pub(crate) fn minion_genesis<const TRACE: bool, R: ScriptRegistry>(
             target_sq: None,
         };
         fire_genesis::<TRACE, R>(state, &ctx, registry, trace);
-        if let Some((_, source_card)) = unit.inherited {
-            fire_genesis::<TRACE, R>(state, &EffectCtx { source_card, ..ctx }, registry, trace);
-        }
-        // Vivien has each other caster's Genesis as she enters. One that waits for a
-        // choice ends the list, because only 1 can be pending.
-        for source_card in crate::catalog::borrowed_abilities::entry_grants(state, &unit) {
-            if state.has_pending_response() || state.unit_index(unit.id).is_none() {
-                break;
-            }
-            fire_genesis::<TRACE, R>(state, &EffectCtx { source_card, ..ctx }, registry, trace);
-        }
     }
 }
 
@@ -2147,7 +2203,6 @@ pub(crate) fn fire_genesis<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    crate::catalog::borrowed_abilities::note_genesis(state, ctx);
     crate::revelation::genesis(state,ctx);
     if ctx.source_card.archive_cycle().is_some() {
         crate::archive::capture(state);

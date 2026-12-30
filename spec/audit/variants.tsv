@@ -423,6 +423,7 @@ relocation	RelocationSpell	RelocationSpell::PushSurfaceCardinal	1	Windblast
 relocation	RelocationSpell	RelocationSpell::RotateSurfaceSquare	1	Whirlwind
 relocation	RelocationSpell	RelocationSpell::StepToWaterThenSubmerge	1	Call of the Sea
 relocation	RelocationSpell	RelocationSpell::TeleportAllyThenDraw	1	Blink
+relocation	RelocationSpell	RelocationSpell::TeleportAllyToSurface	1	Teleport
 resurrection	Resurrection	Resurrection::EachMaySummonHere	1	Boneyard
 resurrection	Resurrection	Resurrection::MayReturnHereOnSitePlay	1	Bone Rabble
 resurrection	Resurrection	Resurrection::RandomDeadMinion	1	Raise Dead
@@ -599,7 +600,6 @@ targeted	Rule	SummonAdjacent	1	Undead Ambush
 targeted	Rule	SummonCollectionPair	1	Harvest Festival
 targeted	Rule	SurfaceAll	2	Dredge;Exhume
 targeted	Rule	TapAlliesToRevealAndCast	1	Dhol Chants
-targeted	Rule	TeleportToSurface	1	Teleport
 targeted	Rule	Transform	1	Degradation
 targeted	Rule	WardTarget	1	Bless
 terrain_policy	TerrainPolicy	TerrainPolicy::BlockGroundBorder	1	Perilous Bridge

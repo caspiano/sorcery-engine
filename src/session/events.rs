@@ -487,10 +487,12 @@ pub(super) fn diff_states(
                     change: EntityChange::Tapped { tapped: aa.tapped },
                 });
             }
-            if ba.controller != aa.controller {
+            if let Some(controller) = after.artifact_controller(aa)
+                && before.artifact_controller(ba) != Some(controller)
+            {
                 entity_updates.push(EventKind::EntityUpdate {
                     entity,
-                    change: EntityChange::Controller { controller: player(aa.controller) },
+                    change: EntityChange::Controller { controller: player(controller) },
                 });
             }
             if ba.carried_by != aa.carried_by {
@@ -532,11 +534,11 @@ pub(super) fn diff_states(
                     },
                 });
             }
-            if ba.unanimated_controller() != aa.unanimated_controller() {
+            if before.unanimated_aura_controller(ba) != after.unanimated_aura_controller(aa) {
                 entity_updates.push(EventKind::EntityUpdate {
                     entity,
                     change: EntityChange::Controller {
-                        controller: player(aa.unanimated_controller()),
+                        controller: player(after.unanimated_aura_controller(aa)),
                     },
                 });
             }

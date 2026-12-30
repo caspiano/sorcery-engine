@@ -535,7 +535,8 @@ fn digest_action(state: &GameState) -> Action {
 
 fn can_move(state: &GameState, id: u16) -> bool {
     actions(state, 0).iter().any(|a| match a {
-        Action::MoveUnit { unit_id, .. } | Action::MoveByPath { unit_id, .. } => *unit_id == id,
+        Action::MoveUnit { unit_id, .. } => *unit_id == id,
+        Action::MoveByPath { unit_id, path, .. } => *unit_id == id && !path.is_empty(),
         _ => false,
     })
 }
@@ -555,6 +556,8 @@ fn realm_eater_destroys_an_undefended_site_it_strikes_and_becomes_immobile() {
     pass_turn(&mut state);
     pass_turn(&mut state);
     assert!(!can_move(&state, av), "immobile until it digests");
+    assert!(actions(&state, 0).iter().any(|action| matches!(action,
+        Action::MoveByPath { unit_id, path, attack: None } if *unit_id == av && path.is_empty())));
 }
 
 #[test]
@@ -937,9 +940,32 @@ fn vivien_has_each_casters_genesis_as_she_enters() {
             state.players[0].spellbook.push(card("Zap!"));
         }
         state.players[0].hand.clear();
-        cast_minion(&mut state, 0, "Vivien the Enchantress", 7);
-        assert_eq!(state.players[0].hand.len(), drawn, "{casters:?}");
-        assert!(!state.has_pending_response(), "{casters:?}");
+        let unit_id = cast_minion(&mut state, 0, "Vivien the Enchantress", 7);
+        // Equal occurrences still resolve separately. Their order is forced
+        // until a different caster gives the player a meaningful choice.
+        let mut branches = vec![(state, casters.to_vec())];
+        while let Some((position, remaining)) = branches.pop() {
+            let mut distinct = Vec::new();
+            for &name in &remaining {
+                if !distinct.contains(&name) { distinct.push(name); }
+            }
+            if distinct.len() <= 1 {
+                assert_eq!(position.players[0].hand.len(), drawn, "{casters:?}");
+                assert_eq!(position.players[0].spellbook.len(), 6 - drawn);
+                assert!(!position.has_pending_response(), "{casters:?}");
+                continue;
+            }
+            let choice = |name| Action::OrderGrantedGenesis { unit_id, card: card(name), deathrite: false };
+            assert_eq!(actions(&position, 0), distinct.iter().copied().map(choice).collect::<Vec<_>>());
+            assert!(position.players[0].hand.is_empty());
+            for name in distinct {
+                let mut branch = position.clone();
+                let mut rest = remaining.clone();
+                rest.remove(rest.iter().position(|&other| other == name).unwrap());
+                act(&mut branch, 0, choice(name));
+                branches.push((branch, rest));
+            }
+        }
     }
 }
 
@@ -957,10 +983,15 @@ fn vivien_casts_the_cards_that_morgana_and_runeling_give_her() {
         let hers = |state: &GameState| actions(state, 0).into_iter().find(|action| matches!(action,
             Action::CastSpell { source: sorcery_engine::engine::CastSource::Private(_), caster_id, .. } if *caster_id == vivien));
         let cast = hers(&state).expect("she can cast her own card");
-        // Without another Spellcaster she isn't one.
+        // Only It Can Cast grants Spellcaster for this private cast even
+        // after Vivien loses the other minion's printed Spellcaster.
         let mut alone = state.clone();
         sorcery_engine::effects::banish_minion(&mut alone, source, false);
-        assert!(hers(&alone).is_none(), "{caster}");
+        let spellcaster = sorcery_engine::cards::Keywords::SPELLCASTER;
+        assert!(!alone.unit_keywords(&unit(&alone, vivien)).has(spellcaster));
+        act(&mut alone, 0, cast);
+        assert_eq!(alone.artifacts.iter().filter(|a| a.card == card("Toolbox")).count(), 1);
+        assert!(!alone.unit_keywords(&unit(&alone, vivien)).has(spellcaster));
         act(&mut state, 0, cast);
         assert_eq!(state.artifacts.iter().filter(|a| a.card == card("Toolbox")).count(), 1);
     }
@@ -973,7 +1004,7 @@ fn vivien_taps_to_play_or_draw_a_site_like_an_avatar() {
     state.players[0].atlas.push(card("Valley"));
     state.players[0].hand.push(card("Spire"));
     state.sites[7] = None;
-    let hand_idx = (state.players[0].hand.len() - 1) as u8;
+    let hand_idx = state.players[0].hand.len() - 1;
     let own_site = |action: &Action| matches!(action,
         Action::ActivateAbility { source_id, ability: Activation::PlayOrDrawSite } if *source_id == vivien);
     let ability = actions(&state, 0).into_iter().find(own_site).expect("she has the Avatars' site ability");

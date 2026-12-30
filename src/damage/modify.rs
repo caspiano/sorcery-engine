@@ -7,7 +7,7 @@
 use crate::cards::CardId;
 use crate::catalog::{artifacts_avatars, equipment_rules, minion_conditions, site_modifiers};
 use crate::damage::redirect::Hit;
-use crate::state::{Artifact, GameState, PlayerId};
+use crate::state::{Artifact, GameState, PlayerId, Site};
 
 /// The source of one amount modifier. Each source applies once per hit.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -15,6 +15,8 @@ use crate::state::{Artifact, GameState, PlayerId};
 pub enum DamageModifier {
     Unit { unit_id: u16 },
     Artifact { artifact_id: u16 },
+    /// Each spell can double a hit once, before or after other replacements.
+    CriticalStrike { copy: u8 },
     /// An effect left on an area by the site that entered at this time.
     Area { card: CardId, entered_at: u32 },
 }
@@ -52,12 +54,41 @@ impl Modifier {
 
 pub(crate) type Modifiers = smallvec::SmallVec<[Modifier; 4]>;
 
-/// The unit dealing a hit, if any, and whether the hit is a strike.
+/// Record next-strike effects before spending them for the whole strike event.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+pub(crate) struct Strike {
+    pub(crate) player: PlayerId,
+    doublings: u8,
+    /// A single strike split between defenders includes its Lances in the allocation.
+    lances: bool,
+    site: Option<u8>,
+}
+
+impl Strike {
+    pub(crate) fn unit(state: &GameState, player: PlayerId, lances: bool) -> Self {
+        Self {
+            player,
+            doublings: state.immediate_magic.strike_doublings[usize::from(player)],
+            lances,
+            site: None,
+        }
+    }
+
+    pub(crate) fn site(state: &GameState, site: &Site) -> Self {
+        Self { site: Some(site.sq), ..Self::unit(state, site.controller, false) }
+    }
+
+    pub(crate) fn has_modifiers(self) -> bool {
+        self.doublings > 0 || self.lances
+    }
+}
+
+/// The unit dealing a hit, if any, and any strike-specific replacement effects.
 #[derive(Clone, Copy)]
 pub(crate) struct Origin {
     pub(crate) unit: Option<u16>,
-    pub(crate) strike: bool,
-    pub(crate) site: Option<u8>,
+    pub(crate) strike: Option<Strike>,
 }
 
 /// An artifact that nobody controls applies for its owner.
@@ -69,7 +100,7 @@ fn artifact_player(state: &GameState, artifact: &Artifact) -> PlayerId {
 pub(crate) fn collect(state: &GameState, hit: &Hit, origin: Origin, player: PlayerId) -> Modifiers {
     let mut found = Modifiers::new();
     // A strike for zero is still a strike (Smoldering Hollow and Panpipes FAQs).
-    if hit.amount < 0 || (hit.amount == 0 && !origin.strike) {
+    if hit.amount < 0 || (hit.amount == 0 && origin.strike.is_none()) {
         return found;
     }
     let unit = |id| state.unit_index(id).map(|index| &state.units[index]);
@@ -87,7 +118,7 @@ pub(crate) fn collect(state: &GameState, hit: &Hit, origin: Origin, player: Play
         let source = DamageModifier::Area { card: increase.card, entered_at: increase.entered_at };
         add(increase.controller, source, Op::Increase(increase.amount));
     }
-    if !origin.strike {
+    if origin.strike.is_none() {
         for (source, factor) in minion_conditions::nonstrike_factors(state, recipient) {
             add(source.controller, DamageModifier::Unit { unit_id: source.id }, Op::Multiply(factor));
         }
@@ -99,7 +130,15 @@ pub(crate) fn collect(state: &GameState, hit: &Hit, origin: Origin, player: Play
             add(artifact_player(state, pipes), artifact(pipes), Op::AtLeast(minimum));
         }
     }
-    if origin.strike {
+    if let Some(strike) = origin.strike {
+        if strike.lances && let Some(dealer) = dealer {
+            for (lance, amount) in crate::catalog::lance::bonuses(state, dealer.id) {
+                add(strike.player, artifact(lance), Op::Increase(amount));
+            }
+        }
+        for copy in 0..strike.doublings {
+            add(strike.player, DamageModifier::CriticalStrike { copy }, Op::Multiply(2));
+        }
         for bearer in dealer.into_iter().chain([recipient]) {
             for weapon in artifacts_avatars::strike_doublers(state, bearer) {
                 add(bearer.controller, artifact(weapon), Op::Multiply(2));
@@ -113,7 +152,7 @@ pub(crate) fn collect(state: &GameState, hit: &Hit, origin: Origin, player: Play
             for (harp, cap) in equipment_rules::strike_caps(state, dealer) {
                 add(artifact_player(state, harp), artifact(harp), Op::AtMost(cap));
             }
-        } else if let Some(sq) = origin.site {
+        } else if let Some(sq) = strike.site {
             for (harp, cap) in equipment_rules::site_strike_caps(state, sq) {
                 add(artifact_player(state, harp), artifact(harp), Op::AtMost(cap));
             }
@@ -161,7 +200,7 @@ pub(crate) fn may_need_order(state: &GameState) -> bool {
         artifacts_avatars::modifies_damage(artifact.card) || equipment_rules::modifies_strikes(artifact.card)
     });
     let units = state.units.iter().filter(|unit| {
-        minion_conditions::nonstrike_factor(unit).is_some()
+        minion_conditions::nonstrike_factor(state, unit).is_some()
             || crate::ecs::animation::form(state, unit.id)
                 .is_some_and(|form| artifacts_avatars::modifies_damage(form.artifact.card))
     });

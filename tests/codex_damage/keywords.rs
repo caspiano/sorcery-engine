@@ -207,3 +207,57 @@ fn a_single_lance_and_three_lances_strike_in_the_same_window() {
         }
     }
 }
+
+// Strike / Multiple Simultaneous Strikes. Each Lance applies once to a
+// single split strike. Its controller allocates the entire adjusted amount.
+#[test]
+fn lance_bonuses_are_shared_across_the_single_split_strike() {
+    for lances in 1..=3 {
+        let total = 3 + lances;
+        for allocation in 0..=total {
+            let mut state = realm(0);
+            let attacker_id = minion(&mut state, "Bosk Troll", 0, 7);
+            for _ in 0..lances {
+                conjure_artifact_for(
+                    &mut state,
+                    "Lance",
+                    0,
+                    7,
+                    Region::Surface,
+                    Some(attacker_id),
+                );
+            }
+            let target_id = minion(&mut state, "Ten-tonne Slug", 1, 7);
+            let guard = minion(&mut state, "Ten-tonne Slug", 1, 7);
+            act(
+                &mut state,
+                0,
+                Action::AttackUnit {
+                    attacker_id,
+                    target_id,
+                },
+            );
+            let join = Action::Defend {
+                units: 1 << state.unit_index(guard).unwrap(),
+            };
+            act(&mut state, 1, join);
+            act(&mut state, 1, Action::StayInFight { stay: true });
+            let (victim, amount) = if allocation == 0 {
+                (guard, total)
+            } else {
+                (target_id, allocation)
+            };
+            act(
+                &mut state,
+                0,
+                Action::AllocateDamage {
+                    target_id: victim,
+                    amount,
+                },
+            );
+            assert_eq!(get(&state, target_id).damage, allocation);
+            assert_eq!(get(&state, guard).damage, total - allocation);
+            assert!(state.artifacts.is_empty());
+        }
+    }
+}

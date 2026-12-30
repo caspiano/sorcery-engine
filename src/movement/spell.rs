@@ -4,6 +4,7 @@ use crate::grid::{CardinalDirection, Loc, NUM_SQUARES, Region, bit};
 use crate::movement::{
     CrossingDamage, CrossingWalls, ForcedMoves, RelocationHooks, push_units, trace_step,
 };
+use super::subsurface::Raise;
 use crate::state::{GameState, Phase, PlayerId};
 
 /// A simultaneous push declares each moving pseudopod before committing
@@ -254,6 +255,8 @@ pub(crate) enum AfterFireTail {
     Flight(crate::traps::flight::Flight),
     CallOfTheSea { actor: PlayerId, square: u8 },
     Depth { spell: Option<(crate::cards::CardId, PlayerId)> },
+    Raise { actor: PlayerId, sq: u8, source: Raise },
+    DrawAfterPull(crate::effects::EffectCtx),
     Cohort,
 }
 
@@ -306,7 +309,9 @@ impl AfterFire {
     }
 
     pub(crate) fn finish_depth(&self, state: &mut GameState) {
-        if let Some(AfterFireTail::Depth { spell: Some((card, owner)) }) = self.tail {
+        if let Some(AfterFireTail::Depth { spell: Some((card, owner)) }
+            | AfterFireTail::Raise { source: Raise::Spell { physical: Some((card, owner)), .. }, .. }) = self.tail
+        {
             state.put_in_cemetery(owner, card);
         }
     }
@@ -444,9 +449,11 @@ impl AfterFire {
             }) {
                 continue;
             }
-            if matches!(self.tail, Some(AfterFireTail::Depth { .. })) {
+            if matches!(self.tail, Some(AfterFireTail::Depth { .. } | AfterFireTail::Raise { .. })) {
                 // Depth changes enter a location within the same site.
-                if let Some(choice) = crate::movement::subsurface::eel_drag(state, unit, to) {
+                if let Some(choice) = crate::movement::subsurface::eel_drag(state, unit, to)
+                    .or_else(|| super::subsurface::unburrow_desert(state, unit.id, super::at(&unit), to))
+                {
                     choice.ask(state, self);
                     return;
                 }
@@ -488,7 +495,8 @@ impl AfterFire {
                 crate::movement::subsurface::submerge_after_call::<TRACE>(state, actor, square, trace);
                 check_state_based_with::<TRACE, R>(state, registry, trace);
             }
-            Some(AfterFireTail::Depth { .. } | AfterFireTail::Cohort) => {
+            Some(AfterFireTail::Depth { .. } | AfterFireTail::Raise { .. }
+                | AfterFireTail::Cohort | AfterFireTail::DrawAfterPull(_)) => {
                 while let Some(&(unit, to)) = self.moves.get(self.next_stop) {
                     self.next_stop += 1;
                     if let Some(choice) = crate::movement::subsurface::adtonitum_stop(state, unit, to) {
@@ -496,10 +504,25 @@ impl AfterFire {
                         return;
                     }
                 }
-                if matches!(self.tail, Some(AfterFireTail::Cohort)) {
+                if let Some(AfterFireTail::DrawAfterPull(ctx)) = self.tail {
+                    finish_batch::<TRACE, R>(state, &self.moves, registry, trace);
+                    crate::catalog::zone_choices::draw_after_pull::<TRACE, R>(state, ctx, registry, trace);
+                } else if matches!(self.tail, Some(AfterFireTail::Cohort)) {
                     finish_batch::<TRACE, R>(state, &self.moves, registry, trace);
                 } else {
                     crate::catalog::vaults::stopped_together::<TRACE>(state, &self.moves, trace);
+                    if let Some(AfterFireTail::Raise { actor, sq, source }) = self.tail {
+                        match source {
+                            Raise::Spell { token, count, .. } => {
+                                crate::catalog::targeted_magic::summon_tokens_at(
+                                    state, token, actor, sq, Region::Surface, count,
+                                );
+                                check_state_based_with::<TRACE, R>(state, registry, trace);
+                            }
+                            Raise::Engine { .. } => crate::catalog::permanent_actions::continue_engine(state, actor, sq),
+                            Raise::Site => {}
+                        }
+                    }
                     self.finish_depth(state);
                     if let Some(movement) = self.move_attack.take() {
                         movement.resume::<TRACE, R>(state, registry, trace);

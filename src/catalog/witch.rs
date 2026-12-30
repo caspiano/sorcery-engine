@@ -97,7 +97,6 @@ pub(crate) fn activate<const TRACE: bool>(
     }
     let Some(crate::generated_rule_permissions::RelicEvent::TapCurseAvatar{tax:cost,loss,penalty})=source.card.relic_event() else {return Err("missing curse")};
     state.units[source_index].tapped = true;
-    state.units[source_index].interact();
     if TRACE {
         trace.push(TraceHit {
             card: source.card,

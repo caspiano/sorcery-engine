@@ -1,16 +1,16 @@
 //! Magic spell implementations sharing ECS lifecycle, relocation, draw, strike, and damage primitives.
 
-use super::magic::{begin_immediate, cast_preamble, record_magic_credit, unblocked_target};
+use super::magic::{begin_immediate, cast_preamble, unblocked_target};
 use crate::cards::{CardId, CardType, Keywords};
 use crate::resolution::declared_draw::{self, Completion};
 use crate::ecs::geometry;
 use crate::ecs::relocate::{Relocation, plan_unit_relocation};
-use crate::ecs::world::{Location, Square};
+use crate::ecs::world::Location;
 use crate::effects::{
     EffectCtx, ScriptRegistry, TargetSpec, TraceHit,
-    damage_site, unit_ward_blocks,
+    SiteDamage, damage_site_from,
 };
-use crate::engine::{DeckChoice, check_state_based_with, strike_units_together};
+use crate::engine::{DeckChoice, check_state_based_with};
 use crate::generated_cards::{MONSTER_MINION_TYPE, UNDEAD_MINION_TYPE};
 use crate::grid::{GRID_H, GRID_W, Loc, Region, adjacent_area, adjacent_mask, bit, nearby_mask};
 use crate::state::{GameState, PlayerId, Unit};
@@ -43,16 +43,9 @@ pub(crate) struct ImmediateMagic {
 }
 
 impl ImmediateMagic {
-    /// How much the next strike by one of this player's allies is multiplied.
-    pub(crate) fn strike_factor(&self, player: PlayerId) -> i16 {
-        1 << self.strike_doublings[usize::from(player)].min(10)
-    }
-
-    /// Spend the doublings on a strike event. Strikes made together share them.
-    pub(crate) fn take_strike_factor(&mut self, player: PlayerId) -> i16 {
-        let factor = self.strike_factor(player);
+    /// Each simultaneous strike has already recorded these replacement effects.
+    pub(crate) fn spend_strike_doublings(&mut self, player: PlayerId) {
         self.strike_doublings[usize::from(player)] = 0;
-        factor
     }
 
     /// Spend the healing waiting for this unit's next strike: how many times each player heals.
@@ -111,13 +104,13 @@ pub(crate) fn magic_choices(
             for unit in &state.units {
                 if unit.is_avatar
                     || !matches!(unit.region, Region::Surface | Region::Underwater)
-                    || state.unit_protected_from_magic(unit)
+                    || !super::magic::can_target_unit(state, caster, spell, unit)
                 {
                     continue;
                 }
                 let on_adj_water = geometry::locations(state, unit)
                     .any(|loc| loc.region != Region::Void && adj_water & bit(loc.sq) != 0);
-                if on_adj_water && state.can_see_unit(caster, unit) {
+                if on_adj_water {
                     add(None, Some(unit.id));
                 }
             }
@@ -127,8 +120,7 @@ pub(crate) fn magic_choices(
                 if !unit.is_avatar
                     && unit.controller != caster.controller
                     && geometry::shares_region(state, origin, unit)
-                    && state.can_see_unit(caster, unit)
-                    && !state.unit_protected_from_magic(unit)
+                    && super::magic::can_target_unit(state, caster, spell, unit)
                 {
                     add(None, Some(unit.id));
                 }
@@ -139,7 +131,7 @@ pub(crate) fn magic_choices(
                 if unit.controller == caster.controller
                     && state.treats_as_evil(unit, caster.controller)
                     && geometry::shares_region(state, origin, unit)
-                    && state.can_see_unit(caster, unit)
+                    && !state.unit_protected_from_non_unit(unit)
                 {
                     add(None, Some(unit.id));
                 }
@@ -149,8 +141,7 @@ pub(crate) fn magic_choices(
             for unit in &state.units {
                 if unit.is_avatar
                     || !geometry::shares_region(state, origin, unit)
-                    || !state.can_see_unit(caster, unit)
-                    || state.unit_protected_from_magic(unit)
+                    || !super::magic::can_target_unit(state, caster, spell, unit)
                 {
                     continue;
                 }
@@ -174,8 +165,7 @@ pub(crate) fn magic_choices(
             for unit in &state.units {
                 if unit.is_avatar
                     && geometry::shares_region(state, origin, unit)
-                    && state.can_see_unit(caster, unit)
-                    && !state.unit_protected_from_magic(unit)
+                    && super::magic::can_target_unit(state, caster, spell, unit)
                 {
                     // The only opposing Avatar is implicit in the two-seat action.
                     if spec != TargetSpec::Opponent {
@@ -203,7 +193,7 @@ pub(crate) fn magic_choices(
                 let visible = artifact
                     .carried_by
                     .and_then(|id| state.unit_index(id))
-                    .is_none_or(|idx| state.can_see_unit(caster, &state.units[idx]));
+                    .is_none_or(|idx| state.sees_past_stealth(caster.id, caster.controller, &state.units[idx]));
                 let same_region = geometry::regions_at(state, origin)
                     & geometry::regions_at(state, Loc { sq: artifact.sq, region: artifact.region })
                     != 0;
@@ -218,24 +208,35 @@ pub(crate) fn magic_choices(
                     || unit.region != Region::Surface
                     || terrain.water & bit(unit.sq) == 0
                     || !geometry::shares_region(state, origin, unit)
-                    || !state.can_see_unit(caster, unit)
-                    || state.unit_protected_from_magic(unit)
-                    || unit.protected_from_card(spell)
+                    || !super::magic::can_target_unit(state, caster, spell, unit)
                 {
                     continue;
                 }
-                let has_nearby_ally = state.units.iter().any(|ally| {
-                    ally.controller == caster.controller
-                        && ally.id != unit.id
-                        && geometry::in_proximity(state, ally, unit, true)
-                });
-                if has_nearby_ally {
+                if has_submerging_ally(state, caster.controller, unit) {
                     add(None, Some(unit.id));
                 }
             }
         }
         _ => {}
     }
+}
+
+fn has_submerging_ally(state: &GameState, player: PlayerId, victim: &Unit) -> bool {
+    state.units.iter().any(|ally| {
+        ally.id != victim.id
+            && super::magic::ally_can_act(player, ally)
+            && geometry::in_proximity(state, ally, victim, true)
+    })
+}
+
+/// A strike granted by a spell still interacts even if Ward prevents the damage.
+fn strike_ally_site(state: &mut GameState, ctx: &EffectCtx) -> Option<(u16, u8)> {
+    let (index, at) = super::magic::acting_ally_at_site(state, ctx)?;
+    let unit = state.units[index];
+    let power = crate::catalog::equipment_rules::site_strike_damage(state, &unit, state.unit_attack(&unit));
+    damage_site_from(state, at.sq, power, &EffectCtx::from_unit(&unit), SiteDamage::Strike);
+    state.units[index].interact();
+    Some((unit.id, at.sq))
 }
 
 /// Shared tail of immediate-resolution spells.
@@ -282,26 +283,15 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
 ) -> bool {
     let card = ctx.source_card;
     match rule {
-        ImmediateMagicRule::DamagePullAndDraw { damage, draw } => {
-            cast_preamble::<TRACE>(state, &ctx, owner, copied, trace);
+        ImmediateMagicRule::DamagePullAndDraw { damage, .. } => {
+            use crate::damage::scripted::{self, Return};
+            super::zone_choices::begin::<TRACE>(state, ctx, owner, copied, trace);
             if let Some((id, _)) = unblocked_target(state, &ctx) {
-                record_magic_credit(state, &ctx);
-                crate::effects::deal_damage_from_effect(state, &ctx, [(id, damage)]);
-                if let Some(idx) = state.unit_index(id)
-                    && let Ok(square) = Square::try_from(ctx.sq)
-                    && let Ok(plan) = plan_unit_relocation(
-                        state,
-                        idx,
-                        Location { square, region: ctx.region },
-                        Relocation::Forced,
-                    )
-                {
-                    plan.commit();
-                }
-            }
-            if draw > 0 {
-                declared_draw::start(state, ctx.controller, card, draw, Completion::Resume);
-                declared_draw::resume::<TRACE, R>(state, registry, trace);
+                scripted::start_effect::<TRACE, R>(
+                    state, ctx, [(id, damage)], Return::PullAndDraw(ctx), registry, trace,
+                );
+            } else {
+                super::zone_choices::draw_after_pull::<TRACE, R>(state, ctx, registry, trace);
             }
             return true;
         }
@@ -317,28 +307,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
             return true;
         }
         ImmediateMagicRule::AllyStrikesEachEnemyHere => {
-            ctx.begin_cast::<TRACE>(state, trace);
-            state.kill_credit.record(crate::ecs::credit::Cause::Magic, ctx.source_unit, None);
-            let strikes = if let Some(id) = ctx.target_unit
-                && let Some(idx) = state.unit_index(id)
-            {
-                let ally = state.units[idx];
-                let enemies: Vec<u16> = state
-                    .units
-                    .iter()
-                    .filter(|u| {
-                        u.controller != ally.controller
-                            && geometry::locations(state, u).any(|loc| geometry::occupies(state, &ally, loc))
-                    })
-                    .map(|u| u.id)
-                    .collect();
-                strike_units_together(state, id, &enemies)
-            } else {
-                Vec::new()
-            };
-            let spell = crate::unit_magic::FinalZone::resolved(card, owner, copied);
-            crate::damage::scripted::start_group::<TRACE, R>(state, strikes, Some(spell), registry, trace);
-            return true;
+            return super::damage_allocation::spin::<TRACE, R>(state, ctx, owner, copied, registry, trace);
         }
         _ => {}
     }
@@ -346,16 +315,11 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
     begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
     match rule {
         ImmediateMagicRule::WardAndTransformSite { form } => {
-            if let Some(id) = ctx.target_unit
-                && let Some(idx) = state.unit_index(id)
+            if let Some((_, at)) = super::magic::acting_ally_at_site(state, &ctx)
+                && let Some(site) = state.sites[usize::from(at.sq)].as_mut()
             {
-                let sq = state.units[idx].sq;
-                if state.units[idx].region != Region::Void
-                    && let Some(site) = state.sites[usize::from(sq)].as_mut()
-                {
-                    site.ward = true;
-                    crate::collection::offer_site_form(state, ctx.controller, card, sq, form);
-                }
+                site.ward = true;
+                crate::collection::offer_site_form(state, ctx.controller, card, at.sq, form);
             }
         }
         ImmediateMagicRule::NextStrikeDamageBonus { stacks } => {
@@ -363,21 +327,8 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
             *slot = slot.saturating_add(stacks);
         }
         ImmediateMagicRule::StrikeAndTransformSite { form } => {
-            if let Some(id) = ctx.target_unit
-                && let Some(idx) = state.unit_index(id)
-            {
-                let unit = state.units[idx];
-                let sq = unit.sq;
-                if unit.region != Region::Void
-                    && !unit.is_disabled()
-                    && state.sites[usize::from(sq)].is_some()
-                {
-                    let power = crate::catalog::equipment_rules::site_strike_damage(state, &unit, state.unit_attack(&unit));
-                    if power > 0 {
-                        damage_site(state, sq, power, &EffectCtx::from_unit(&unit));
-                    }
-                    crate::collection::offer_site_form(state, ctx.controller, card, sq, form);
-                }
+            if let Some((_, sq)) = strike_ally_site(state, &ctx) {
+                crate::collection::offer_site_form(state, ctx.controller, card, sq, form);
             }
         }
         ImmediateMagicRule::TriggerDeathriteStealthAndDraw { draw } => {
@@ -408,29 +359,18 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         ImmediateMagicRule::StrikeSiteAndDamageNearby { damage } => {
-            if let Some(id) = ctx.target_unit
-                && let Some(idx) = state.unit_index(id)
-            {
-                let unit = state.units[idx];
-                if !unit.is_disabled() && unit.region != Region::Void {
-                    let power = crate::catalog::equipment_rules::site_strike_damage(state, &unit, state.unit_attack(&unit));
-                    if power > 0 {
-                        damage_site(state, unit.sq, power, &EffectCtx::from_unit(&unit));
-                    }
-                    let wrap = state.edges_connected();
-                    let nearby_sites = nearby_mask(unit.sq, wrap);
-                    let targets: Vec<u16> = state
-                        .units
-                        .iter()
-                        .filter(|other| {
-                            other.id != id
-                                && geometry::locations(state, other)
-                                    .any(|loc| loc.region != Region::Void && nearby_sites & bit(loc.sq) != 0)
-                        })
-                        .map(|u| u.id)
-                        .collect();
-                    crate::effects::deal_damage_from_effect(state, &ctx, targets.into_iter().map(|id| (id, damage)));
-                }
+            if let Some((id, sq)) = strike_ally_site(state, &ctx) {
+                use crate::damage::scripted::{self, Return};
+                let nearby_sites = nearby_mask(sq, state.edges_connected());
+                let hits: Vec<_> = state.units.iter()
+                    .filter(|other| {
+                        other.id != id && geometry::locations(state, other)
+                            .any(|loc| loc.region != Region::Void && nearby_sites & bit(loc.sq) != 0)
+                    })
+                    .map(|u| (u.id, damage))
+                    .collect();
+                scripted::start_effect::<TRACE, R>(state, ctx, hits, Return::Settlement, registry, trace);
+                return true;
             }
         }
         ImmediateMagicRule::DealOuterVoidSpellsKeepVoidwalkOrMonster => {
@@ -473,10 +413,8 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         ImmediateMagicRule::SubmergeOrPullToVoid => {
-            if let Some(id) = ctx.target_unit
-                && let Some(dest_sq) = ctx.target_sq
-                && let Some(idx) = state.unit_index(id)
-                && !unit_ward_blocks(&mut state.units[idx], ctx.controller)
+            if let Some(dest_sq) = ctx.target_sq
+                && let Some((id, idx)) = unblocked_target(state, &ctx)
             {
                 if state.sites[usize::from(dest_sq)].is_some() {
                     crate::movement::subsurface::sink_unit::<TRACE>(state, ctx.controller, id, trace);
@@ -529,14 +467,16 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
         }
         ImmediateMagicRule::SubmergeTargetMinion => {
             // As with Drown, it fails unless every site that an oversized unit occupies is water.
-            if let Some((_, idx)) = unblocked_target(state, &ctx) {
-                let id = state.units[idx].id;
+            if let Some(id) = ctx.target_unit
+                && let Some(idx) = state.unit_index(id)
+                && has_submerging_ally(state, ctx.controller, &state.units[idx])
+                && unblocked_target(state, &ctx).is_some()
+            {
                 crate::movement::subsurface::sink_unit::<TRACE>(state, ctx.controller, id, trace);
             }
         }
         ImmediateMagicRule::ExchangeLifeTotals => {
-            if let Some(idx) = ctx.target_unit.and_then(|id| state.unit_index(id))
-                && !unit_ward_blocks(&mut state.units[idx], ctx.controller)
+            if unblocked_target(state, &ctx).is_some()
                 && let [Some(left), Some(right)] = [0, 1].map(|p| state.avatar_of(p).map(|u| u.life))
             {
                 for (p, life) in [(0, right), (1, left)] {

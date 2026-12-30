@@ -127,7 +127,19 @@ fn bridge_blocks_intermediate_path_steps_and_defender_arrivals() {
         path: MovePath::from_steps(&[surface(6), surface(sq)]).unwrap(),
         attack: None,
     };
-    assert_invalid(&state, 0, via_bridge(11), &registry);
+    assert_invalid(&state, 0, Action::MoveUnit { unit_id, dest: surface(11) }, &registry);
+    assert!(!expand_actions_with(&state, 0, &registry).contains(&via_bridge(11)));
+    let first = MovePath::from_steps(&[surface(6)]).unwrap();
+    assert!(state.route_extensions(unit_id, first).iter().all(|path| path.destination() != Some(surface(11))));
+    let host = sorcery_engine::session::Session::from_study_state(state.clone());
+    let decision = host.decision(0.try_into().unwrap()).unwrap();
+    assert!(decision.route_choice(unit_id, MovePath::from_steps(&[surface(6), surface(11)]).unwrap()).is_none());
+    // Codex, Path. Check the crossing at the second step of an explicit
+    // declaration. The unit has already entered the bridge and tapped.
+    let mut stopped = state.clone();
+    apply_action_with::<false, _>(&mut stopped, 0, via_bridge(11), &registry, &mut vec![]).unwrap();
+    assert_eq!(location(&stopped, unit_id), surface(6));
+    assert!(stopped.units[stopped.unit_index(unit_id).unwrap()].tapped);
     commit(&mut state, 0, via_bridge(7), &registry);
     assert_eq!(location(&state, unit_id), surface(7));
 

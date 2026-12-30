@@ -1,5 +1,6 @@
 //! Catalog implementations for Minions.
 
+use crate::abilities_layer::{active_rule, has_active_rule, unsilenced_rule};
 use crate::game::ActionError;
 use crate::engine::SummonSource;
 use crate::engine::Activation;
@@ -7,7 +8,7 @@ use crate::generated_rule_permissions::MinionRule;
 use crate::cards::{CardId, Keywords, Rarity};
 use crate::ecs::geometry;
 use crate::generated_cards::{BEAST_MINION_TYPE, GIANT_MINION_TYPE, MORTAL_MINION_TYPE};
-use crate::grid::{GRID_H, GRID_W, Loc, Region, TerrainMasks, bit, nearby_mask, sq_of, xy_of};
+use crate::grid::{GRID_H, GRID_W, Loc, Region, TerrainMasks, bit, sq_of, xy_of};
 use crate::state::{GameState, PlayerId, Unit};
 
 #[derive(Clone, Debug, Default)]
@@ -68,44 +69,48 @@ impl Effects {
 // --- Layers (Power, Keywords, Disables, Control) ---
 
 pub(crate) fn static_power_delta(state: &GameState, unit: &Unit) -> i16 {
-    if unit.silenced {
+    let controller = unit.before_conditional_control();
+    if !state.minion_conditions.life_lost_this_turn[usize::from(controller)] {
         return 0;
     }
-    let controller = unit.before_conditional_control();
-    match unit.card.minion_condition() {
-        Some(crate::sites::rules::MinionCondition::PowerIfLostLifeThisTurn { bonus })
-            if state.minion_conditions.life_lost_this_turn[usize::from(controller)] =>
-        {
-            bonus
-        }
-        _ => 0,
-    }
+    active_rule(state, unit, |card| match card.minion_condition()? {
+        crate::sites::rules::MinionCondition::PowerIfLostLifeThisTurn { bonus } => Some(bonus),
+        _ => None,
+    }).unwrap_or(0)
 }
 
 pub(crate) fn conditional_keywords(state: &GameState, unit: &Unit, kw: &mut Keywords) {
-    if unit.silenced {
-        return;
-    }
     let controller = unit.before_conditional_control();
-    if unit.card.minion_condition() == Some(crate::sites::rules::MinionCondition::ChargeAndLethalIfAllyDiedLastTurn)
-        && state.minion_conditions.ally_died_last_turn[usize::from(controller)]
+    if state.minion_conditions.ally_died_last_turn[usize::from(controller)]
+        && has_active_rule(state, unit, |card| {
+            card.minion_condition() == Some(crate::sites::rules::MinionCondition::ChargeAndLethalIfAllyDiedLastTurn)
+        })
     {
         kw.0 |= Keywords::CHARGE | Keywords::LETHAL;
     }
 }
 
 pub(crate) fn hollow_one_disabled(state: &GameState, unit: &Unit) -> bool {
-    unit.card.minion_condition() == Some(crate::sites::rules::MinionCondition::DisabledUntilNearbyMortalOrBeastDies)
-        && !unit.silenced
-        && !state.minion_conditions.hollow_one_enabled.contains(&unit.id)
+    // This condition itself disables the host. It must remain in force until
+    // a qualifying death, even on a second pass through ongoing effects.
+    !state.minion_conditions.hollow_one_enabled.contains(&unit.id)
+        && unsilenced_rule(state, unit, |card| {
+            (card.minion_condition() == Some(crate::sites::rules::MinionCondition::DisabledUntilNearbyMortalOrBeastDies))
+                .then_some(())
+        }).is_some()
 }
 
 pub(crate) fn king_arthur_active(state: &GameState) -> bool {
-    state.units.iter().any(|u| u.active_minion_rule() == Some(MinionRule::EnforceOwnerControl))
+    state.units.iter().any(|unit| {
+        has_active_rule(state, unit, |card| {
+            card.minion_rule() == Some(MinionRule::EnforceOwnerControl)
+        })
+    })
 }
 
 pub(crate) fn apply_king_arthur_control(state: &mut GameState) {
-    if !king_arthur_active(state) {
+    state.realm.owner_control = king_arthur_active(state);
+    if !state.realm.owner_control {
         return;
     }
     for unit in &mut state.units {
@@ -121,32 +126,24 @@ pub(crate) fn apply_king_arthur_control(state: &mut GameState) {
             site.is_rubble = token;
         }
     }
-    for aura in &mut state.auras {
-        aura.controller = aura.owner;
-    }
-    for artifact in &mut state.artifacts {
-        if artifact.card.def().is_monument {
-            artifact.controller = artifact.owner;
-        }
-    }
 }
 
 // --- Mana & Casting ---
 
 pub(crate) fn extra_mana(state: &GameState, player: PlayerId) -> u16 {
-    let wrap = state.edges_connected();
     let mut bonus = 0u16;
     for unit in &state.units {
-        if unit.controller == player && let Some(MinionRule::ManaPerNearbyEnemyAvatar { amount }) = unit.active_minion_rule() {
-            let near = nearby_mask(unit.sq, wrap);
+        if unit.controller == player && let Some(amount) = active_rule(state, unit, |card| match card.minion_rule()? {
+            MinionRule::ManaPerNearbyEnemyAvatar { amount } => Some(amount),
+            _ => None,
+        }) {
             let count = state
                 .units
                 .iter()
                 .filter(|other| {
                     other.is_avatar
                         && other.controller != player
-                        && other.region != Region::Void
-                        && (near & geometry::occupied_squares(other)) != 0
+                        && geometry::in_proximity(state, unit, other, true)
                 })
                 .count() as u16;
             bonus += amount * count;
@@ -215,8 +212,10 @@ impl Unit {
     }
 }
 
-pub(crate) fn movement_terrain_wrap(unit: &Unit) -> bool {
-    matches!(unit.active_minion_rule(), Some(MinionRule::WrapMovement { horizontal:true, .. }))
+pub(crate) fn movement_terrain_wrap(state: &GameState, unit: &Unit) -> bool {
+    has_active_rule(state, unit, |card| {
+        matches!(card.minion_rule(), Some(MinionRule::WrapMovement { horizontal:true, .. }))
+    })
 }
 
 fn can_enter_region(terrain: TerrainMasks, sq: u8, region: Region, kw: Keywords) -> bool {
@@ -230,15 +229,18 @@ fn can_enter_region(terrain: TerrainMasks, sq: u8, region: Region, kw: Keywords)
 }
 
 pub(crate) fn apply_movement_rules(
+    state: &GameState,
     unit: &Unit,
     terrain: TerrainMasks,
     kw: Keywords,
     masks: &mut [u32; 4],
 ) {
-    if unit.silenced || unit.is_disabled() || kw.has(Keywords::IMMOBILE) {
+    if kw.has(Keywords::IMMOBILE) {
         return;
     }
-    if unit.card.minion_condition() == Some(crate::sites::rules::MinionCondition::LeapOverAdjacentSites) {
+    if has_active_rule(state, unit, |card| {
+        card.minion_condition() == Some(crate::sites::rules::MinionCondition::LeapOverAdjacentSites)
+    }) {
         let (x, y) = xy_of(unit.sq);
         let sited = terrain.land | terrain.water;
         for (dx, dy) in [(1i8, 0i8), (-1, 0), (0, 1), (0, -1)] {
@@ -269,29 +271,31 @@ pub(crate) fn apply_movement_rules(
 
 impl Unit {
     /// Source protection prevents both explicit targeting and damage, including area damage.
-    pub(crate) fn protected_from_card(&self, source: CardId) -> bool {
+    pub(crate) fn protected_from_card(&self, state: &GameState, source: CardId) -> bool {
         source.def().rarity == Rarity::Ordinary
-            && self.active_minion_rule() == Some(MinionRule::ProtectionFromOrdinary)
+            && has_active_rule(state, self, |card| card.minion_rule() == Some(MinionRule::ProtectionFromOrdinary))
     }
 }
 
 pub(crate) fn allies_protect_from_sites(state: &GameState, unit: &Unit) -> bool {
     state.units.iter().any(|guide| {
         guide.before_conditional_control() == unit.before_conditional_control()
-            && matches!(guide.active_minion_rule(), Some(MinionRule::ProtectAlliesFromSites { nearby }) if geometry::in_proximity(state, guide, unit, nearby))
+            && has_active_rule(state, guide, |card| {
+                matches!(card.minion_rule(), Some(MinionRule::ProtectAlliesFromSites { nearby }) if geometry::in_proximity(state, guide, unit, nearby))
+            })
     })
 }
 
-pub(crate) fn nonstrike_factor(source: &Unit) -> Option<i16> {
-    match source.active_minion_rule()? {
+pub(crate) fn nonstrike_factor(state: &GameState, source: &Unit) -> Option<i16> {
+    active_rule(state, source, |card| match card.minion_rule()? {
         MinionRule::NearbyNonStrikeDamage { factor } => Some(factor),
         _ => None,
-    }
+    })
 }
 
 pub(crate) fn nonstrike_factors<'a>(state: &'a GameState, target: &'a Unit) -> impl Iterator<Item = (&'a Unit, i16)> {
     state.units.iter().filter_map(move |source| {
-        let factor = nonstrike_factor(source)?;
+        let factor = nonstrike_factor(state, source)?;
         geometry::in_proximity(state, source, target, true).then_some((source, factor))
     })
 }
@@ -371,10 +375,7 @@ pub(crate) fn on_unit_died(state: &mut GameState, unit: &Unit, killers: &[u16]) 
     if types & (MORTAL_MINION_TYPE | BEAST_MINION_TYPE) != 0 {
         let mut to_enable = Vec::new();
         for other in &state.units {
-            if other.card.minion_condition()
-                == Some(crate::sites::rules::MinionCondition::DisabledUntilNearbyMortalOrBeastDies)
-                && !other.silenced
-                && !state.minion_conditions.hollow_one_enabled.contains(&other.id)
+            if hollow_one_disabled(state, other)
                 && !crate::catalog::site_triggers::holds_disable(state, other)
                 && geometry::in_proximity(state, other, unit, true)
             {

@@ -230,7 +230,7 @@ fn feign_death_triggers_deathrite_grants_stealth_and_draws_spell() {
 #[test]
 fn fire_harpoons_damages_pulls_from_adjacent_water_and_draws() {
     let mut state = realm("Fire Harpoons!");
-    let target = spawn_minion(&mut state, "Sedge Crabs", 1, 1, Region::Underwater);
+    let target = spawn_minion(&mut state, "Sea Serpent", 1, 1, Region::Underwater);
     cast(&mut state, None, Some(target));
     let idx = state.unit_index(target).unwrap();
     assert_eq!(state.units[idx].damage, 1);

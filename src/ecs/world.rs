@@ -142,6 +142,9 @@ impl From<Location> for crate::grid::Loc {
 #[derive(Debug)]
 pub struct Realm {
     pub next_id: u16,
+    /// Override an existing controller without changing who bears a relic
+    /// or erasing the control to restore when the effect ends.
+    pub(crate) owner_control: bool,
     pub sites: [Option<Site>; NUM_SQUARES],
     pub units: StackVec<Unit, UNIT_CAPACITY>,
     redirects: Vec<(u16, [u16; 2])>,
@@ -165,11 +168,14 @@ impl serde::Serialize for Realm {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
         let Self {
-            next_id, sites, units: _, stitches: _, redirects: _, prevention: _, artifacts, artifact_counters, artifact_copies, artifact_originals,
+            next_id, owner_control, sites, units: _, stitches: _, redirects: _, prevention: _, artifacts, artifact_counters, artifact_copies, artifact_originals,
             animated_artifacts, artifact_entry_turns, copied_tokens, auras, aura_turn_counters,
         } = self;
         let mut map = serializer.serialize_map(None)?;
         map.serialize_entry("next_id", next_id)?;
+        if *owner_control {
+            map.serialize_entry("owner_control", owner_control)?;
+        }
         map.serialize_entry("sites", sites)?;
         map.serialize_entry("units", &ReplayUnits(self))?;
         map.serialize_entry("artifacts", artifacts)?;
@@ -203,6 +209,7 @@ impl Default for Realm {
     fn default() -> Self {
         Self {
             next_id: 1,
+            owner_control: false,
             sites: [None; NUM_SQUARES],
             units: StackVec::new(),
             redirects: Vec::new(),
@@ -231,6 +238,7 @@ impl Clone for Realm {
     #[inline]
     fn clone_from(&mut self, source: &Self) {
         self.next_id = source.next_id;
+        self.owner_control = source.owner_control;
         self.sites = source.sites;
         self.units.clone_from(&source.units);
         self.redirects.clone_from(&source.redirects);
@@ -468,16 +476,24 @@ impl Realm {
     }
 
     pub(crate) fn artifact_controller(&self, artifact: &Artifact) -> Option<PlayerId> {
-        match artifact.carried_by {
-            Some(bearer) => self
-                .unit_index(bearer)
-                .map(|slot| self.units[slot].controller),
-            None => artifact
-                .card
-                .def()
-                .is_monument
-                .then_some(artifact.controller),
-        }
+        self.artifact_controller_with(artifact, |unit| unit.controller)
+    }
+
+    /// Power modifiers read the bearer before power-dependent control
+    /// changes. The owner override and dropped-item rule hold at either point.
+    pub(crate) fn artifact_controller_with(
+        &self, artifact: &Artifact, bearer_controller: impl FnOnce(&Unit) -> PlayerId,
+    ) -> Option<PlayerId> {
+        let controller = match artifact.carried_by {
+            Some(bearer) => bearer_controller(&self.units[self.unit_index(bearer)?]),
+            None if artifact.card.def().is_monument => artifact.controller,
+            None => return None,
+        };
+        Some(if self.owner_control { artifact.owner } else { controller })
+    }
+
+    pub(crate) fn unanimated_aura_controller(&self, aura: &Aura) -> PlayerId {
+        if self.owner_control { aura.owner } else { aura.unanimated_controller() }
     }
 
     pub fn entities(&self) -> impl Iterator<Item = Entity<'_>> {
@@ -501,7 +517,7 @@ impl Realm {
         match self.entity(id)? {
             Entity::Unit(u) => Some(u.controller),
             Entity::Artifact(a) => self.artifact_controller(a),
-            Entity::Aura(a) => Some(a.unanimated_controller()),
+            Entity::Aura(a) => Some(self.unanimated_aura_controller(a)),
         }
     }
 

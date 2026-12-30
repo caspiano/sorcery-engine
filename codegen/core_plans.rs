@@ -494,16 +494,13 @@ fn bindings_are_exact_and_independent_of_catalogue_order() {
     }
 }
 
-pub(crate) fn ally_travel(c: &Card) -> bool {
-    matches!(
-        bind(c, TRAVEL),
-        Some((
-            _,
-            _,
-            _,
-            Travel::TrailThisTurn { .. } | Travel::AllyFires { .. }
-        ))
-    )
+pub(crate) fn travel_target(c: &Card) -> Option<crate::declarations::Target> {
+    use crate::declarations::Target;
+    match bind(c, TRAVEL)?.3 {
+        Travel::TrailThisTurn { .. } => Some(Target::AllyUnit),
+        Travel::AllyFires { .. } => Some(Target::None),
+        _ => None,
+    }
 }
 pub(super) fn bearer_shot(c: &Card) -> bool {
     matches!(
@@ -520,6 +517,7 @@ pub(crate) fn relocation_target(c: &Card) -> Option<crate::declarations::Target>
     use crate::declarations::Target;
     use RelocationSpell::*;
     Some(match bind(c, RELOCATION)?.3 {
+        TeleportAllyToSurface => Target::Site,
         TeleportAllyThenDraw { .. } => Target::None,
         ExchangeLocations { .. } => Target::Swap,
         DiagonalTeleport { .. } => Target::Displace,

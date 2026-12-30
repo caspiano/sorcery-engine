@@ -392,6 +392,8 @@ fn defending_unburrow_resolves_desert_before_allocating_damage() {
     });
     act(&mut state, 0, Action::AttackSite { attacker_id: attacker, sq: 2 }, &registry);
     for action in [
+        Action::ChooseDefender { unit_id: first },
+        Action::ChooseDefender { unit_id: second },
         Action::Defend { units },
         Action::ChooseGenesisTarget { id: None, at: Some(Loc { sq: 8, region: Region::Surface }) },
         Action::ChooseSiteGenesisTarget { source_sq: 8, target_sq: 2 },
@@ -619,7 +621,7 @@ fn pending_deathrites_interrupt_defense_before_the_next_defender_moves() {
     let second = minion(&mut state, "Bosk Troll", 1, 8);
     let other = minion(&mut state, "Hellhounds", 1, 19);
     attack(&mut state, attacker, &Registry);
-    defend(&mut state, &[first, second], &Registry);
+    act(&mut state, 1, Action::ChooseDefender { unit_id: first }, &Registry);
 
     assert_eq!(state.units[state.unit_index(second).unwrap()].sq, 8);
     let order = Action::OrderDeathrite { unit_id: other };
@@ -628,6 +630,8 @@ fn pending_deathrites_interrupt_defense_before_the_next_defender_moves() {
 
     assert!(state.unit_index(first).is_none());
     assert!(state.unit_index(other).is_none());
+    assert_eq!(state.units[state.unit_index(second).unwrap()].sq, 8);
+    defend(&mut state, &[second], &Registry);
     assert!(state.unit_index(attacker).is_none());
     assert!(state.unit_index(second).is_none());
     assert!(!state.has_pending_response());
@@ -933,6 +937,7 @@ fn cemetery_push_resolves_before_defender_damage_allocation() {
     let first = minion(&mut state, "Skeleton", 1, 3);
     let second = minion(&mut state, "Bone Rabble", 1, 8);
     attack(&mut state, attacker, &registry);
+    act(&mut state, 1, Action::ChooseDefender { unit_id: first }, &registry);
     defend(&mut state, &[first, second], &registry);
 
     // The arriving defender pushes the first defender away. Only one fighter

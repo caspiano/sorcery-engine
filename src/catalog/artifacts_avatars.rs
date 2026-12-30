@@ -1,11 +1,11 @@
 //! Catalog implementations for Artifacts and Avatars.
 
 use crate::actions::locations_within_two_steps;
-use crate::artifact_activation::Relic;
+use crate::artifact_activation::{Relic, WeaponDamage, helpers, tap_crew};
 use crate::cards::{CardDef, CardId, Elements, Keywords};
 use crate::ecs::geometry;
 use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, dispel_aura, remove_artifact_at};
-use crate::effects::{EffectCtx, deal_damage_from_effect};
+use crate::effects::{EffectCtx, TraceHit};
 use crate::engine::{Action, draw_spellbook, Activation};
 use crate::generated_cards::UNDEAD_MINION_TYPE;
 use crate::generated_rule_permissions::{WeaponCost, WeaponTarget};
@@ -168,7 +168,7 @@ pub(crate) fn undead_in_arcade_row(state: &GameState, unit: &Unit) -> bool {
 
 /// Whether some step of this unit could be free.
 pub(crate) fn may_step_freely(state: &GameState, unit: &Unit) -> bool {
-    crate::catalog::minion_restrictions::has_free_steps(unit) || state.artifacts.iter().any(|a| {
+    crate::catalog::minion_restrictions::has_free_steps(state, unit) || state.artifacts.iter().any(|a| {
         a.card.permanent_static_rule() == Some(PermanentStaticRule::UndeadRowPrivileges)
             && !state.artifact_silenced_by_acid_rain(a)
     }) && state.belongs_to(unit, UNDEAD_MINION_TYPE)
@@ -426,7 +426,14 @@ pub(crate) fn offer_artifact_abilities(
     let Some(bearer) = state.unit_index(bearer_id).map(|i| &state.units[i]) else {
         return;
     };
-    if bearer.controller != player || bearer.is_disabled() {
+    // An item can have a different controller from its bearer. The Mixes,
+    // Wiccan Tools and crewed weapons have their own activation costs.
+    let crewed = matches!(rule, Relic::Weapon(w) if w.cost == WeaponCost::TapBearerAndAlly);
+    if crewed || matches!(rule, Relic::Discount { .. } | Relic::GrantSpellcaster) {
+        if state.artifact_controller(artifact) != Some(player) {
+            return;
+        }
+    } else if bearer.controller != player || bearer.is_disabled() {
         return;
     }
 
@@ -440,8 +447,8 @@ pub(crate) fn offer_artifact_abilities(
             let targets = state.units.iter().filter(|target| {
                 !(weapon.target == WeaponTarget::AdjacentMinion && target.is_avatar)
                     && geometry::overlaps_area(state, target, here, area)
-                    && state.can_see_unit(bearer, target)
-                    && !target.protected_from_card(artifact.card)
+                    && state.can_see_unit_from(bearer.id, player, target)
+                    && !target.protected_from_card(state, artifact.card)
             }).map(|target| target.id);
             match weapon.cost {
                 WeaponCost::OnceOnYourTurn => {
@@ -455,10 +462,7 @@ pub(crate) fn offer_artifact_abilities(
                 }
                 WeaponCost::TapBearerAndAlly => {
                     if can_tap_unit(state, bearer) {
-                        let helpers = state.units.iter().filter(|ally| {
-                            ally.id != bearer.id && ally.controller == player
-                                && can_tap_unit(state, ally) && geometry::occupies(state, ally, here)
-                        }).map(|ally| ally.id);
+                        let helpers = helpers(state, player, bearer_id, here);
                         helper_choices(artifact.id, helpers, targets, selected, emit);
                     }
                 }
@@ -482,13 +486,14 @@ pub(crate) fn offer_artifact_abilities(
     }
 }
 
-pub(crate) fn activate_artifact_ability(
+pub(crate) fn activate_artifact_ability<const TRACE: bool>(
     state: &mut GameState,
     player: PlayerId,
     slot: usize,
     rule: Relic,
     action: Action,
-) -> Result<(), &'static str> {
+    trace: &mut Vec<TraceHit>,
+) -> Result<Option<WeaponDamage>, &'static str> {
     let Action::ActivateAbility { ability, .. } = action else { return Err("missing activation") };
     let artifact = state.artifacts[slot];
     match rule {
@@ -510,7 +515,7 @@ pub(crate) fn activate_artifact_ability(
             let Activation::WithUnit { unit_id, target_id } = ability else { return Err("missing structure") };
             let ui = state.unit_index(unit_id).ok_or("missing unit")?;
             state.units[ui].tapped = true;
-            state.units[ui].interact();
+            state.units[ui].begin_interaction();
             if let Some(index) = state.auras.iter().position(|a| a.id == target_id) {
                 dispel_aura(state, index).map_err(|_| "unable to remove wall")?;
             } else {
@@ -522,69 +527,47 @@ pub(crate) fn activate_artifact_ability(
         }
         Relic::Weapon(weapon) => {
             let bearer_id = artifact.carried_by.ok_or("missing bearer")?;
-            let target_id = match (weapon.cost, ability) {
+            let (target_id, source_card, source_unit) = match (weapon.cost, ability) {
                 (WeaponCost::OnceOnYourTurn, Activation::Printed { target_unit: Some(id), .. }) => {
                     state.artifact_used_turn.push((artifact.id, state.turn));
-                    id
+                    // Bull Whip lets its bearer deal damage directly.
+                    let i = state.unit_index(bearer_id).ok_or("missing bearer")?;
+                    state.units[i].begin_interaction();
+                    (id, state.units[i].card, Some(bearer_id))
                 }
                 (WeaponCost::TapBearerAndAlly, Activation::WithUnit { unit_id, target_id }) => {
-                    for id in [bearer_id, unit_id] {
-                        let i = state.unit_index(id).ok_or("missing crew")?;
-                        state.units[i].tapped = true;
-                        state.units[i].interact();
-                    }
-                    target_id
+                    tap_crew(state, bearer_id, unit_id)?;
+                    (target_id, artifact.card, None)
                 }
                 _ => return Err("invalid weapon cost"),
             };
             let i = state.unit_index(target_id).ok_or("missing target")?;
             if crate::effects::unit_ward_blocks(&mut state.units[i], player) {
-                return Ok(());
+                return Ok(None);
             }
             let ctx = EffectCtx {
-                source_card: artifact.card,
-                source_unit: Some(bearer_id),
+                source_card,
+                source_unit,
                 controller: player,
                 sq: artifact.sq,
                 region: artifact.region,
                 target_unit: Some(target_id),
                 target_sq: None,
             };
-            deal_damage_from_effect(state, &ctx, [(target_id, weapon.damage)]);
+            return Ok(Some(WeaponDamage { ctx, hits: vec![(target_id, weapon.damage)] }));
         }
         Relic::DrawAndTakeDamage => {
             let bearer_id = artifact.carried_by.ok_or("missing bearer")?;
             let bi = state.unit_index(bearer_id).ok_or("missing bearer")?;
             state.units[bi].tapped = true;
-            state.units[bi].interact();
-            let cost = state.players[usize::from(player)]
-                .spellbook
-                .last()
-                .and_then(|c| c.def().cost)
-                .unwrap_or(0) as i16;
-            draw_spellbook(state, player, 1);
-            if cost > 0 {
-                let ctx = EffectCtx {
-                    source_card: artifact.card,
-                    source_unit: Some(bearer_id),
-                    controller: player,
-                    sq: artifact.sq,
-                    region: artifact.region,
-                    target_unit: Some(bearer_id),
-                    target_sq: None,
-                };
-                deal_damage_from_effect(state, &ctx, [(bearer_id, cost)]);
-            }
+            state.units[bi].begin_interaction();
+            crate::resolution::draw::reveal_for_damage::<TRACE>(
+                state, artifact.card, player, bearer_id, 1, trace,
+            );
         }
         Relic::Discount { .. } | Relic::GrantSpellcaster => {
             let bearer_id = artifact.carried_by.ok_or("missing bearer")?;
-            remove_artifact_at(
-                state,
-                slot,
-                ArtifactDestination::Cemetery,
-                ArtifactOrder::KeepOrder,
-            )
-            .map_err(|_| "failed to sacrifice artifact")?;
+            crate::artifact_activation::sacrifice(state, slot)?;
             let buff = match rule {
                 Relic::Discount { elements, amount } => MixBuff {
                     unit_id: bearer_id,
@@ -608,7 +591,7 @@ pub(crate) fn activate_artifact_ability(
             state.mix_buffs.push(buff);
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 #[test]

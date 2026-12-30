@@ -2,7 +2,6 @@
 
 use crate::cards::{CardId, CardType, Rarity};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
-use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_at};
 use crate::effects::{HookKind, NoopRegistry, TraceHit, gain_life_from_artifact, lose_avatar_life, lose_life_to_artifact};
 use crate::engine::{Action, CastSource, DeckChoice, Activation};
 use crate::grid::Loc;
@@ -392,11 +391,15 @@ pub(crate) fn collection_grant(state: &GameState, caster: u16, spell: Option<Car
 fn collection_bearer(state: &GameState, player: PlayerId, artifact: &Artifact) -> Option<Unit> {
     if state.active_player != player
         || state.phase != Phase::Main
+        || state.artifact_controller(artifact) != Some(player)
     {
         return None;
     }
-    let bearer = state.units[state.unit_index(artifact.carried_by?)?];
-    (bearer.controller == player && !bearer.is_disabled() && !bearer.marked_for_death).then_some(bearer)
+    Some(state.units[state.unit_index(artifact.carried_by?)?])
+}
+
+fn can_cast(player: PlayerId, bearer: &Unit) -> bool {
+    bearer.controller == player && !bearer.is_disabled() && !bearer.marked_for_death
 }
 
 pub(crate) fn offer_artifact_abilities(
@@ -407,16 +410,17 @@ pub(crate) fn offer_artifact_abilities(
     mut emit: impl FnMut(Action),
 ) {
     let Some(bearer) = collection_bearer(state, player, artifact) else { return };
-    // Silver Bullet gives its bearer the ability. Toolbox keeps its own.
+    // Silver Bullet gives its bearer the ability. Toolbox keeps its own,
+    // though the optional cast still needs a bearer the player controls.
     if exceptional
-        && !(state.artifacts_modify(&bearer) && crate::catalog::artifacts_avatars::can_tap_unit(state, &bearer))
+        && !(can_cast(player, &bearer) && state.artifacts_modify(&bearer)
+            && crate::catalog::artifacts_avatars::can_tap_unit(state, &bearer))
     {
         return;
     }
-    if state.available_mana(player) < u16::from(crate::collection::access_cost(state)) {
-        return;
-    }
-    if state.available_mana(player) < u16::from(crate::collection::access_cost(state)) {
+    if can_cast(player, &bearer)
+        && state.available_mana(player) < u16::from(crate::collection::access_cost(state))
+    {
         return;
     }
     emit(Action::ActivateAbility {
@@ -431,20 +435,22 @@ pub(crate) fn activate_artifact_ability(
     slot: usize,
     exceptional: bool,
 ) -> Result<(), &'static str> {
+    let bearer = collection_bearer(state, player, &state.artifacts[slot]).ok_or("missing bearer")?;
+    let cast = can_cast(player, &bearer);
     // Bureau of Occult Control: access is paid for in advance, apart from the spell's own cost.
-    let access = u16::from(crate::collection::access_cost(state));
+    let access = if cast { u16::from(crate::collection::access_cost(state)) } else { 0 };
     if state.available_mana(player) < access {
         return Err("not enough mana to access collection");
     }
-    let bearer = state.artifacts[slot].carried_by.expect("validated bearer");
+    crate::artifact_activation::sacrifice(state, slot)?;
     if exceptional {
-        let index = state.unit_index(bearer).expect("validated bearer");
+        let index = state.unit_index(bearer.id).expect("validated bearer");
         state.units[index].tapped = true;
+        state.units[index].begin_interaction();
     }
-    // Sacrifice is the cost.
-    remove_artifact_at(state, slot, ArtifactDestination::Cemetery, ArtifactOrder::KeepOrder)
-        .map_err(|_| "artifact could not be sacrificed")?;
-    state.record_mana_spent(player, access);
-    open_prompt(state, CollectionPrompt::CollectionSpell { player, bearer, exceptional });
+    if cast {
+        state.record_mana_spent(player, access);
+        open_prompt(state, CollectionPrompt::CollectionSpell { player, bearer: bearer.id, exceptional });
+    }
     Ok(())
 }

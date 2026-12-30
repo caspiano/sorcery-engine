@@ -43,6 +43,10 @@ pub(crate) fn rescue<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     let player = attacker.controller;
+    // The replacement still interacts with the attacked site.
+    if let Some(index) = state.unit_index(attacker.id) {
+        state.units[index].interact();
+    }
     let dest = Loc {
         sq: attacker.sq,
         region: attacker.region,

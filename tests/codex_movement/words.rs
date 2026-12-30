@@ -177,8 +177,8 @@ fn grapple_shot_and_spin_attack_are_unanswered_strikes() {
         let mut s = realm();
         let troll = put(&mut s, "Bosk Troll", 0, surface(6));
         let victim = put(&mut s, "Gyre Hippogriffs", 1, surface(at));
-        cast_on(&mut s, spell, troll);
         if spell == "Grapple Shot" {
+            grapple(&mut s, troll);
             act(
                 &mut s,
                 0,
@@ -193,6 +193,8 @@ fn grapple_shot_and_spin_attack_are_unanswered_strikes() {
                     target_id: Some(victim),
                 },
             );
+        } else {
+            cast_on(&mut s, spell, troll);
         }
         assert!(s.unit_index(victim).is_none());
         assert_eq!(unit(&s, troll).damage, 0);

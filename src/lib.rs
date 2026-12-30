@@ -162,7 +162,7 @@ mod tests {
         apply_action_without_hooks(&mut g, 1, Action::KeepHand).unwrap();
 
         let p = g.active_player;
-        let site_idx = g.players[p as usize].hand.iter().position(|c| *c == site).unwrap() as u8;
+        let site_idx = g.players[p as usize].hand.iter().position(|c| *c == site).unwrap();
         let sq = g.avatar_of(p).unwrap().sq;
         apply_action_without_hooks(&mut g, p, Action::AvatarPlaySite { hand_idx: site_idx, sq }).unwrap();
         assert_eq!(g.available_mana(p), 1);

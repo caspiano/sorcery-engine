@@ -33,6 +33,10 @@ pub(crate) struct UnitRuleAbilitySpec {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum UnitRuleAbility {
+    TapRandomDamageByAirCast {
+        range: TargetRange,
+        exclude_self: bool,
+    },
     TapLocationDamage {
         range: TargetRange,
         amount: i16,
@@ -55,23 +59,6 @@ pub(crate) enum UnitRuleAbility {
 
 use crate::hooks::{can_tap_for_ability, tap_source};
 
-fn steps_mask(sq: u8, steps: u8, wrap: bool) -> u32 {
-    let mut visited = bit(sq);
-    let mut frontier = visited;
-    for _ in 0..steps {
-        let mut next = 0u32;
-        let mut m = frontier;
-        while m != 0 {
-            let s = m.trailing_zeros() as u8;
-            m &= m - 1;
-            next |= adjacent_mask(s, wrap);
-        }
-        frontier = next & !visited;
-        visited |= frontier;
-    }
-    visited
-}
-
 fn emit_mask_locations(mut mask: u32, add: &mut dyn FnMut(Option<u8>, Option<u16>)) {
     while mask != 0 {
         let sq = mask.trailing_zeros() as u8;
@@ -80,11 +67,17 @@ fn emit_mask_locations(mut mask: u32, add: &mut dyn FnMut(Option<u8>, Option<u16
     }
 }
 
-fn range_mask(sq: u8, range: TargetRange, wrap: bool) -> u32 {
+fn range_mask(state: &GameState, unit: &Unit, range: TargetRange) -> u32 {
+    let terrain = state.terrain_masks();
+    let origins = geometry::occupied_squares(unit);
     match range {
-        TargetRange::Adjacent => adjacent_area(sq, wrap),
-        TargetRange::Nearby => nearby_mask(sq, wrap),
-        TargetRange::Steps(n) => steps_mask(sq, n, wrap),
+        TargetRange::Adjacent => terrain.within_steps(unit.region, origins, 1),
+        TargetRange::Nearby => {
+            let region = terrain.locations(unit.region);
+            geometry::squares(origins & region)
+                .fold(0, |mask, sq| mask | nearby_mask(sq, terrain.wrap)) & region
+        }
+        TargetRange::Steps(n) => terrain.within_steps(unit.region, origins, n),
     }
 }
 
@@ -101,6 +94,22 @@ pub(crate) fn matching_units(
         }
     }
     targets
+}
+
+// An ability targeting a location checks the site's Ward once, after
+// payment. Its occupants are affected even if they cannot be targeted.
+pub(crate) fn location_victims(
+    state: &mut GameState, ctx: &EffectCtx, exclude_self: bool,
+) -> Option<(Loc, StackVec<u16, { crate::state::UNIT_CAPACITY }>)> {
+    let sq = ctx.target_sq?;
+    if crate::catalog::targeted_magic::site_ward_blocks(state, ctx.controller, sq) {
+        return None;
+    }
+    let at = Loc { sq, region: ctx.region };
+    let targets = matching_units(state, |u| {
+        (!exclude_self || ctx.source_unit != Some(u.id)) && geometry::occupies(state, u, at)
+    });
+    Some((at, targets))
 }
 
 pub(crate) fn run_deathrite(state: &mut GameState, ctx: &EffectCtx) {
@@ -133,9 +142,10 @@ pub(crate) fn choices_for(
     add: &mut dyn FnMut(Option<u8>, Option<u16>),
 ) {
     match effect {
-        UnitRuleAbility::TapLocationDamage { range, .. } => {
+        UnitRuleAbility::TapLocationDamage { range, .. }
+        | UnitRuleAbility::TapRandomDamageByAirCast { range, .. } => {
             if can_tap_for_ability(state, unit) {
-                emit_mask_locations(range_mask(unit.sq, range, state.edges_connected()), add);
+                emit_mask_locations(range_mask(state, unit, range), add);
             }
         }
         UnitRuleAbility::TapGainMana { .. } => {
@@ -172,7 +182,7 @@ pub(crate) fn choices_for(
             }
         }
         UnitRuleAbility::BanishWeakMinionsAtAdjacent { .. } => {
-            emit_mask_locations(adjacent_area(unit.sq, state.edges_connected()), add);
+            emit_mask_locations(range_mask(state, unit, TargetRange::Adjacent), add);
         }
         UnitRuleAbility::MoveToAdjacentWaterSite => {
             let adj_water =
@@ -190,23 +200,28 @@ pub(crate) fn run_resolve<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     match effect {
+        UnitRuleAbility::TapRandomDamageByAirCast { exclude_self, .. } => {
+            if !tap_source(state, ctx) {
+                return;
+            }
+            let Some((_, targets)) = location_victims(state, ctx, exclude_self) else { return };
+            let amount = i16::from(state.air_thresholds_cast(ctx.controller));
+            if amount > 0 {
+                return crate::random::damage_unit::<TRACE, R>(
+                    state, *ctx, &targets, amount, Return::Settlement, registry, trace,
+                );
+            }
+        }
         UnitRuleAbility::TapLocationDamage {
             amount,
             exclude_self,
             token_per_death,
             ..
         } => {
-            let Some(sq) = ctx.target_sq else { return };
             if !tap_source(state, ctx) {
                 return;
             }
-            let at = Loc {
-                sq,
-                region: ctx.region,
-            };
-            let targets = matching_units(state, |u| {
-                (!exclude_self || ctx.source_unit != Some(u.id)) && geometry::occupies(state, u, at)
-            });
+            let Some((at, targets)) = location_victims(state, ctx, exclude_self) else { return };
             let after =
                 token_per_death.map_or(Return::Settlement, |token| Return::SummonPerFatalHit {
                     player: ctx.controller,
@@ -271,6 +286,9 @@ pub(crate) fn run_resolve<const TRACE: bool, R: ScriptRegistry>(
         }
         UnitRuleAbility::BanishWeakMinionsAtAdjacent { max_power } => {
             let Some(sq) = ctx.target_sq else { return };
+            if crate::catalog::targeted_magic::site_ward_blocks(state, ctx.controller, sq) {
+                return;
+            }
             let at = Loc {
                 sq,
                 region: ctx.region,
@@ -278,7 +296,7 @@ pub(crate) fn run_resolve<const TRACE: bool, R: ScriptRegistry>(
             let targets = matching_units(state, |u| {
                 !u.is_avatar
                     && geometry::occupies(state, u, at)
-                    && state.unit_attack(u) <= max_power
+                    && state.unit_power(u) <= max_power
             });
             for &id in &targets {
                 banish_minion(state, id, false);

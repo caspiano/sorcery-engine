@@ -9,13 +9,14 @@ use crate::grid::{GRID_H, GRID_W, Loc, Region, bit};
 use crate::movement::{MovePath, steps_from, walk};
 use crate::stackvec::StackVec;
 use crate::state::{GameState, Mutation, Phase, PlayerId, Unit};
+use crate::unit_magic::FinalZone;
 use smallvec::SmallVec;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 #[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
 enum ShotPattern {
-    Volley { banish: bool },
+    Volley,
     Explode,
     PierceAll,
     PierceOptional,
@@ -128,7 +129,7 @@ pub(crate) fn shoot_site_projectile<const TRACE: bool, R: ScriptRegistry>(
         state,
         ProjectileFlow {
             player,
-            physical: None,
+            zone: None,
             card: site.card,
             caster: None,
             origin: Loc {
@@ -205,7 +206,7 @@ pub(crate) fn queue_unit_shot(
         state,
         ProjectileFlow {
             player,
-            physical: spell.filter(|spell| !spell.copied).map(|spell| (spell.card, spell.owner)),
+            zone: spell.map(|s| FinalZone::resolved(s.card, s.owner, s.copied)),
             card: spell.map_or(origin.card, |spell| spell.card),
             caster: spell.map_or(Some(origin.id), |spell| spell.caster),
             origin: Loc { sq: origin.sq, region: origin.region },
@@ -238,7 +239,7 @@ pub(crate) fn queue_throw(
         state,
         ProjectileFlow {
             player,
-            physical: None,
+            zone: None,
             card: artifact.card,
             caster: Some(bearer.id),
             origin: Loc { sq: bearer.sq, region: bearer.region },
@@ -265,7 +266,7 @@ pub(crate) fn queue_purifying_shot(
         state,
         ProjectileFlow {
             player,
-            physical: None,
+            zone: None,
             card,
             caster: Some(bearer.id),
             origin: Loc { sq: bearer.sq, region: bearer.region },
@@ -305,12 +306,12 @@ pub(crate) fn launch_ranged<const TRACE: bool, R: ScriptRegistry>(
 ) {
     let unit = state.units[index];
     let unit_id = unit.id;
-    state.units[index].interact();
+    state.units[index].begin_interaction();
     install(
         state,
         ProjectileFlow {
             player,
-            physical: None,
+            zone: None,
             card: unit.card,
             caster: Some(unit_id),
             origin: Loc {
@@ -357,9 +358,9 @@ impl PiercingFlight {
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct ProjectileFlow {
     player: PlayerId,
-    /// Copies and unit abilities have no card to transfer after the flight.
+    /// The spell and its original caster can differ from the projectile's shooter.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
-    physical: Option<(CardId, PlayerId)>,
+    zone: Option<FinalZone>,
     card: CardId,
     caster: Option<u16>,
     origin: Loc,
@@ -396,11 +397,8 @@ impl ProjectileFlow {
     }
 
     pub(crate) fn transfer_spell(self, state: &mut GameState) {
-        let Some((card, owner)) = self.physical else { return };
-        if matches!(self.pattern, ShotPattern::Volley { banish: true }) {
-            state.players[usize::from(owner)].banished.push(card);
-        } else {
-            state.put_in_cemetery(owner, card);
+        if let Some(zone) = self.zone {
+            zone.transfer(state);
         }
     }
 }
@@ -520,7 +518,7 @@ pub(crate) fn start_distinct_directions<const TRACE: bool, R: ScriptRegistry>(
         state,
         ProjectileFlow {
             player: ctx.controller,
-            physical: None,
+            zone: None,
             card: ctx.source_card,
             caster: None,
             origin: Loc {
@@ -550,12 +548,14 @@ pub(crate) fn start_cast(
     state: &mut GameState,
     spell: ShotRule,
     ctx: EffectCtx,
-    physical: Option<(CardId, PlayerId)>,
+    mut zone: FinalZone,
     x: u16,
-    from_cemetery: bool,
 ) {
     let (pattern, remaining) = match spell {
-        ShotRule::Volley {count,banish_recast,..} => (ShotPattern::Volley {banish:banish_recast && from_cemetery}, count.unwrap_or(x)),
+        ShotRule::Volley {count,banish_recast,..} => {
+            zone.banish &= banish_recast;
+            (ShotPattern::Volley, count.unwrap_or(x))
+        }
         ShotRule::Explode {..} => (ShotPattern::Explode,1),
         ShotRule::PierceAll {..} => (ShotPattern::PierceAll,1),
         ShotRule::PierceOptional {..} => (ShotPattern::PierceOptional,1),
@@ -566,7 +566,7 @@ pub(crate) fn start_cast(
         state,
         ProjectileFlow {
             player: ctx.controller,
-            physical,
+            zone: Some(zone),
             card: ctx.source_card,
             caster: ctx.source_unit,
             origin: Loc {
@@ -696,7 +696,7 @@ impl ProjectileFlow {
     fn wraps_vertical(self, state: &GameState) -> bool {
         self.caster
             .and_then(|id| state.unit_index(id))
-            .is_some_and(|i| crate::catalog::minion_restrictions::projectile_wraps_vertical(&state.units[i]))
+            .is_some_and(|i| crate::catalog::minion_restrictions::projectile_wraps_vertical(state, &state.units[i]))
     }
 
     fn piercing_flight(self, state: &GameState, direction: CardinalDirection) -> PiercingFlight {
@@ -734,7 +734,7 @@ impl ProjectileFlow {
             return None;
         }
         let limit = match self.pattern {
-            ShotPattern::Volley {..} => match self.card.shot_rule() { Some(ShotRule::Volley {range:Some(n),..}) => usize::from(n)+1,_=>MAX_PATH },
+            ShotPattern::Volley => match self.card.shot_rule() { Some(ShotRule::Volley {range:Some(n),..}) => usize::from(n)+1,_=>MAX_PATH },
             ShotPattern::Ranged { range } => usize::from(range) + 1,
             _ => MAX_PATH,
         };
@@ -1028,7 +1028,7 @@ fn hit<const TRACE: bool, R: ScriptRegistry>(
             sq: impact.sq, region: impact.region, target_unit: None, target_sq: None,
         };
         crate::ecs::program::resolve_declared_damage::<TRACE, R>(
-            state, ctx, spell.physical, registry, trace,
+            state, ctx, spell.zone.and_then(FinalZone::physical), registry, trace,
         );
         return;
     }
@@ -1044,7 +1044,7 @@ fn hit<const TRACE: bool, R: ScriptRegistry>(
             }
             if let Some(strike) = crate::engine::PreparedStrike::begin(state, shooter, id) {
                 let strike = strike.ranged();
-                if crate::damage::redirect::has_replacements(state) {
+                if strike.has_modifiers() || crate::damage::redirect::has_replacements(state) {
                     use crate::damage::redirect::{After, Redirect};
                     Redirect::start::<TRACE, R>(
                         state, [strike.damage()], After::Projectile { source, strike: Some(strike) },
@@ -1072,9 +1072,6 @@ fn hit<const TRACE: bool, R: ScriptRegistry>(
         let cause = if from_spell {
             crate::ecs::credit::Cause::Magic
         } else {
-            if let Some(index) = caster.and_then(|id| state.unit_index(id)) {
-                state.units[index].interact();
-            }
             crate::ecs::credit::Cause::Ability
         };
         state.kill_credit.record(cause, caster, None);
@@ -1117,7 +1114,7 @@ fn hit<const TRACE: bool, R: ScriptRegistry>(
     } else {
         use crate::ecs::credit::Cause;
         let (cause, damage) = match (pattern, source.shot_rule(), source.shot_trigger()) {
-            (ShotPattern::Volley { .. }, Some(ShotRule::Volley { damage, .. }), _) => (Cause::Magic, damage),
+            (ShotPattern::Volley, Some(ShotRule::Volley { damage, .. }), _) => (Cause::Magic, damage),
             (ShotPattern::DistinctDirections { .. }, _, Some(ShotTrigger::DistinctDirections { damage, .. })) => {
                 (Cause::Ability, damage)
             }
@@ -1144,7 +1141,7 @@ fn drag_hit<const TRACE: bool, R: ScriptRegistry>(
         let vwrap = spell
             .caster
             .and_then(|id| state.unit_index(id))
-            .is_some_and(|i| crate::catalog::minion_restrictions::projectile_wraps_vertical(&state.units[i]));
+            .is_some_and(|i| crate::catalog::minion_restrictions::projectile_wraps_vertical(state, &state.units[i]));
         let direction = spell.direction.expect("drag shot direction");
         for (sq, _) in flight_locations(state, spell.origin, direction, vwrap) {
             squares.push(sq);
@@ -1153,7 +1150,9 @@ fn drag_hit<const TRACE: bool, R: ScriptRegistry>(
             }
         }
     }
-    complete::<TRACE, R>(state, spell, registry, trace);
+    // A hit hands the physical spell to the movement and its follow-up.
+    // A miss still completes through the ordinary projectile path.
+    finish_frame(state);
     if let Some(shooter) = spell.caster.and_then(|id| state.unit_index(id)) {
         let ctx = EffectCtx {
             source_card: spell.card,
@@ -1161,9 +1160,9 @@ fn drag_hit<const TRACE: bool, R: ScriptRegistry>(
             target_unit: Some(id),
             ..EffectCtx::from_unit(&state.units[shooter])
         };
-        crate::catalog::forced_travel::drag::<TRACE, R>(
-            state, ctx, &squares, drag, registry, trace,
-        );
+        crate::catalog::forced_travel::drag::<TRACE, R>(state, ctx, &squares, drag, spell.zone, registry, trace);
+    } else {
+        spell.transfer_spell(state);
     }
 }
 
@@ -1171,16 +1170,14 @@ fn drag_hit<const TRACE: bool, R: ScriptRegistry>(
 pub(crate) fn start_drag_shot(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    zone: Option<FinalZone>,
     drag: Drag,
 ) {
-    let physical = (!copied).then_some((ctx.source_card, owner));
     install(
         state,
         ProjectileFlow {
             player: ctx.controller,
-            physical,
+            zone,
             card: ctx.source_card,
             caster: ctx.source_unit,
             origin: Loc { sq: ctx.sq, region: ctx.region },

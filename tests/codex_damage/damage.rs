@@ -381,3 +381,629 @@ fn setting_life_ignores_healing_reduction_and_cannot_lift_deaths_door() {
         assert_eq!(state.avatar_of(0).unwrap().deaths_door, low == 0);
     }
 }
+
+// Codex, Damage Grid. The printed cone widens 1, 3, 5 squares, for 5,
+// 3 and 1 damage. Clipping at an edge preserves the remaining rows.
+// No location in this grid is a target.
+#[test]
+fn every_cone_origin_and_direction_hits_only_its_surface_rows_and_ignores_site_ward() {
+    use sorcery_engine::grid::CardinalDirection::{East, North, South, West};
+    for origin in 0..20u8 {
+        let mut s = realm(0);
+        for sq in 0..20u8 {
+            let mut site = Site::played(card("Wasteland"), u8::from(sq >= 5), sq);
+            site.ward = true;
+            s.sites[sq as usize] = Some(site);
+        }
+        let caster_id = s.players[0].avatar_unit_id;
+        get_mut(&mut s, caster_id).sq = origin;
+        let probes: Vec<_> = (0..20u8)
+            .map(|sq| {
+                let id = minion(&mut s, "Ten-tonne Slug", 1, sq);
+                get_mut(&mut s, id).stealth = true;
+                id
+            })
+            .collect();
+        let below = summon_token_at(&mut s, "Cave Trolls", 1, 7, Region::Underground).unwrap();
+        s.players[0].hand.push(card("Cone of Flame"));
+        s.gain_mana(0, 10);
+        let cast = Action::CastMagic {
+            hand_idx: 0,
+            caster_id,
+            target_unit: None,
+            target_sq: None,
+        };
+        act(&mut s, 0, cast);
+        for (direction, x, y) in [(North, 0, 1), (East, 1, 0), (South, 0, -1), (West, -1, 0)] {
+            let mut branch = s.clone();
+            act(&mut branch, 0, Action::ChooseDirection { direction });
+            for (sq, &id) in probes.iter().enumerate() {
+                let dx = sq as i16 % 5 - i16::from(origin % 5);
+                let dy = sq as i16 / 5 - i16::from(origin / 5);
+                let row = dx * x + dy * y;
+                let width = (dx * y - dy * x).abs();
+                let expected = if row > width && row <= 3 {
+                    7 - 2 * row
+                } else {
+                    0
+                };
+                let unit = get(&branch, id);
+                assert_eq!(
+                    unit.damage, expected,
+                    "origin={origin} {direction:?} at {sq}"
+                );
+                assert!(unit.stealth && branch.sites[sq].unwrap().ward);
+            }
+            assert_eq!(get(&branch, below).damage, 0);
+        }
+    }
+}
+
+// Fire Harpoons! is a targeted, damaging effect followed by a move and a draw.
+// The redirection affects only the damage, never the location of the pull.
+#[test]
+fn each_redirect_is_chosen_before_the_original_target_is_pulled_and_the_caster_draws() {
+    use sorcery_engine::engine::{DamageRedirect, DeckChoice};
+    for player in 0..=1 {
+        let mut state = realm(0);
+        let caster_id = state.players[0].avatar_unit_id;
+        get_mut(&mut state, caster_id).sq = 6;
+        state.sites[7] = Some(Site::played(card("Pond"), 0, 7));
+        let victim = minion(&mut state, "Sedge Crabs", player, 7);
+        let guards = [8, 12].map(|sq| minion(&mut state, "Sir Gawain", player, sq));
+        for id in guards {
+            get_mut(&mut state, id).ward = true;
+        }
+        state.players[0].hand.push(card("Fire Harpoons!"));
+        act(
+            &mut state,
+            0,
+            Action::CastMagic {
+                hand_idx: 0,
+                caster_id,
+                target_sq: None,
+                target_unit: Some(victim),
+            },
+        );
+        assert_eq!(
+            get(&state, victim).sq,
+            7,
+            "resolve all damage choices before pulling"
+        );
+        assert!(state.players[0].hand.is_empty());
+        for id in guards {
+            let mut branch = state.clone();
+            act(
+                &mut branch,
+                player,
+                Action::ChooseDamageRedirect {
+                    from: victim,
+                    choice: Some(DamageRedirect::Printed { unit_id: id }),
+                },
+            );
+            assert_eq!(
+                (get(&branch, victim).damage, get(&branch, victim).sq),
+                (0, 6)
+            );
+            for (ally, sq) in guards.into_iter().zip([8, 12]) {
+                let u = get(&branch, ally);
+                assert_eq!((u.sq, u.damage, u.ward), (sq, 0, ally != id));
+            }
+            act(&mut branch, 0, Action::DeclareDrawSplit { sites: 0 });
+            act(
+                &mut branch,
+                0,
+                Action::DrawChoice {
+                    deck: DeckChoice::Spellbook,
+                },
+            );
+            assert_eq!(branch.players[0].hand, [card("Bosk Troll")]);
+            assert_eq!(
+                branch.players[0].cemetery.as_slice(),
+                [card("Fire Harpoons!")]
+            );
+        }
+    }
+}
+
+// Forced Movement and the Fire Harpoons! FAQ. A cross-region pull still enters
+// a site and respects immunities. The independent draw is never conditional.
+#[test]
+fn harpoons_cross_regions_but_still_respect_protection_and_entry_rules() {
+    use sorcery_engine::engine::DeckChoice;
+    for (name, region, site, ward, pulled) in [
+        ("Sedge Crabs", Region::Surface, "Dark Alley", false, true),
+        ("Tide Naiads", Region::Underwater, "Dark Alley", false, true),
+        ("Talamh Dreig", Region::Surface, "Dark Alley", false, false),
+        (
+            "Sedge Crabs",
+            Region::Surface,
+            "Gnome Hollows",
+            false,
+            false,
+        ),
+        ("Tide Naiads", Region::Underwater, "Dark Alley", true, false),
+    ] {
+        let mut state = realm(0);
+        let caster_id = state.players[0].avatar_unit_id;
+        get_mut(&mut state, caster_id).sq = 6;
+        state.sites[6] = Some(Site::played(card(site), 0, 6));
+        state.sites[7] = Some(Site::played(card("Pond"), 0, 7));
+        let victim = summon_token_at(&mut state, name, 1, 7, region).unwrap();
+        get_mut(&mut state, victim).ward = ward;
+        state.players[0].hand.push(card("Fire Harpoons!"));
+        act(
+            &mut state,
+            0,
+            Action::CastMagic {
+                hand_idx: 0,
+                caster_id,
+                target_sq: None,
+                target_unit: Some(victim),
+            },
+        );
+        let unit = get(&state, victim);
+        assert_eq!((unit.damage, unit.ward), (i16::from(!ward), false));
+        let expected = if pulled {
+            (6, Region::Surface)
+        } else {
+            (7, region)
+        };
+        assert_eq!((unit.sq, unit.region), expected, "{name} into {site}");
+        assert_eq!(unit.stealth, pulled, "{name} into {site}");
+        act(&mut state, 0, Action::DeclareDrawSplit { sites: 0 });
+        act(
+            &mut state,
+            0,
+            Action::DrawChoice {
+                deck: DeckChoice::Spellbook,
+            },
+        );
+        assert_eq!(state.players[0].hand, [card("Bosk Troll")]);
+        assert_eq!(
+            state.players[0].cemetery.as_slice(),
+            [card("Fire Harpoons!")]
+        );
+    }
+}
+
+fn critical_realm(doubles: u8) -> GameState {
+    let mut state = realm(0);
+    state.sites[0] = Some(Site::played(card("Active Volcano"), 0, 0));
+    let caster_id = state.players[0].avatar_unit_id;
+    for _ in 0..doubles {
+        state.gain_mana(0, 5);
+        state.players[0].hand = vec![card("Critical Strike")];
+        act(
+            &mut state,
+            0,
+            Action::CastMagic {
+                hand_idx: 0,
+                caster_id,
+                target_sq: None,
+                target_unit: None,
+            },
+        );
+    }
+    state
+}
+
+// Codex §69 lists Lance and Critical Strike alongside other damage modifiers.
+// Branch through every offered order and compare the actual final wounds to
+// arithmetic independent of the combat and projectile implementations.
+fn strike_orders(ranged: bool, lance: bool, doubles: u8, other: Option<(&str, u8)>) -> Vec<i16> {
+    use sorcery_engine::effects::conjure_artifact_for;
+    use sorcery_engine::grid::CardinalDirection;
+
+    let mut state = critical_realm(doubles);
+    let sq = if ranged { 7 } else { 8 };
+    let attacker_id = minion(&mut state, "Belmotte Longbowmen", 0, sq);
+    let target_id = minion(&mut state, "Foot Soldier", 1, 8);
+    get_mut(&mut state, target_id).power_mod = 50;
+    if lance {
+        conjure_artifact_for(
+            &mut state,
+            "Lance",
+            0,
+            sq,
+            Region::Surface,
+            Some(attacker_id),
+        );
+    }
+    if let Some((name, owner)) = other {
+        // The Mask covers the target but cannot oblige the archer to move.
+        let at = if name == "Mask of Mayhem" { 9 } else { sq };
+        conjure_artifact_for(&mut state, name, owner, at, Region::Surface, None);
+    }
+    let action = if ranged {
+        Action::ShootRanged {
+            unit_id: attacker_id,
+            direction: CardinalDirection::East,
+        }
+    } else {
+        Action::AttackUnit {
+            attacker_id,
+            target_id,
+        }
+    };
+    act(&mut state, 0, action);
+    let mut branches = vec![state];
+    let mut amounts = Vec::new();
+    while let Some(state) = branches.pop() {
+        if !state.has_pending_response() {
+            assert!(state.artifacts.iter().all(|a| a.card != card("Lance")));
+            amounts.push(get(&state, target_id).damage);
+            continue;
+        }
+        let offers = choices(&state, 0);
+        assert!(!offers.is_empty());
+        for action in offers {
+            assert!(
+                matches!(action, Action::ChooseDamageModifier { unit_id, .. } if unit_id == target_id),
+                "{action:?}"
+            );
+            let mut branch = state.clone();
+            act(&mut branch, 0, action);
+            branches.push(branch);
+        }
+    }
+    amounts.sort_unstable();
+    amounts.dedup();
+    amounts
+}
+
+#[test]
+fn a_lance_can_apply_before_or_after_a_mask_on_a_fight_or_ranged_strike() {
+    for ranged in [false, true] {
+        assert_eq!(
+            strike_orders(ranged, true, 0, Some(("Mask of Mayhem", 0))),
+            [7, 8]
+        );
+        assert_eq!(
+            strike_orders(ranged, true, 0, Some(("Mask of Mayhem", 1))),
+            [8]
+        );
+    }
+}
+
+#[test]
+fn critical_strikes_can_be_ordered_with_each_lance_or_harp() {
+    for ranged in [false, true] {
+        assert_eq!(
+            strike_orders(ranged, false, 1, Some(("Golden Harp", 0))),
+            [2, 4]
+        );
+        assert_eq!(
+            strike_orders(ranged, false, 1, Some(("Golden Harp", 1))),
+            [2]
+        );
+        assert_eq!(strike_orders(ranged, true, 1, None), [7, 8]);
+        assert_eq!(strike_orders(ranged, true, 2, None), [13, 14, 16]);
+    }
+}
+
+// Codex §242. Two simultaneous strikes each count as the next strike.
+// Each hit permits its own order. The Lance breaks only after both.
+#[test]
+fn simultaneous_strikes_order_the_same_lance_and_spell_independently() {
+    use sorcery_engine::effects::conjure_artifact_for;
+    use sorcery_engine::engine::DamageModifier;
+    let mut start = critical_realm(1);
+    let striker = minion(&mut start, "Bosk Troll", 0, 7);
+    let targets = [0, 1].map(|_| minion(&mut start, "Ten-tonne Slug", 1, 7));
+    for target in targets {
+        get_mut(&mut start, target).power_mod = 4;
+    }
+    conjure_artifact_for(&mut start, "Lance", 0, 7, Region::Surface, Some(striker));
+    start.gain_mana(0, 5);
+    start.players[0].hand = vec![card("Spin Attack")];
+    let caster_id = start.players[0].avatar_unit_id;
+    act(
+        &mut start,
+        0,
+        Action::CastMagic {
+            hand_idx: 0,
+            caster_id,
+            target_sq: Some(7),
+            target_unit: Some(striker),
+        },
+    );
+    for orders in 0..4 {
+        let mut state = start.clone();
+        for (slot, target) in targets.into_iter().enumerate() {
+            let lance_first = orders & (1 << slot) != 0;
+            let offers = choices(&state, 0);
+            assert_eq!(offers.len(), 2, "{offers:?}");
+            let choice = offers.into_iter().find(|action| matches!(action,
+                Action::ChooseDamageModifier { unit_id, modifier }
+                    if *unit_id == target && matches!(modifier, DamageModifier::Artifact { .. }) == lance_first
+            )).unwrap();
+            act(&mut state, 0, choice);
+        }
+        assert!(!state.has_pending_response());
+        assert!(state.artifacts.is_empty());
+        for (slot, target) in targets.into_iter().enumerate() {
+            assert_eq!(get(&state, target).damage, 7 + ((orders >> slot) & 1));
+        }
+    }
+}
+
+#[test]
+fn a_site_splits_its_one_doubled_strike_then_leaves_the_next_ally_unmodified() {
+    let mut state = critical_realm(1);
+    state.sites[7] = Some(Site::played(card("Free City"), 0, 7));
+    let target_id = minion(&mut state, "Amazon Warriors", 1, 7);
+    let guard = minion(&mut state, "Amazon Warriors", 1, 7);
+    act(
+        &mut state,
+        0,
+        Action::SiteAttack {
+            at: surface(7),
+            target_id,
+        },
+    );
+    let units = 1 << state.unit_index(guard).unwrap();
+    act(&mut state, 1, Action::Defend { units });
+    act(&mut state, 1, Action::StayInFight { stay: true });
+    act(
+        &mut state,
+        0,
+        Action::AllocateDamage {
+            target_id,
+            amount: 2,
+        },
+    );
+    assert_eq!(get(&state, target_id).damage, 4);
+    assert_eq!(get(&state, guard).damage, 2);
+
+    let attacker_id = minion(&mut state, "Bosk Troll", 0, 15);
+    let target_id = minion(&mut state, "Amazon Warriors", 1, 15);
+    act(
+        &mut state,
+        0,
+        Action::AttackUnit {
+            attacker_id,
+            target_id,
+        },
+    );
+    assert_eq!(get(&state, target_id).damage, 3);
+}
+
+// Codex §99.6 and §241. A guard allocated zero damage is still struck.
+#[test]
+fn a_guard_assigned_zero_by_a_site_still_gets_the_hollows_increase() {
+    for original in [false, true] {
+        let mut state = realm(0);
+        state.sites[7] = Some(Site::played(card("Free City"), 0, 7));
+        state.sites[6] = None;
+        state.players[0].hand = vec![card("Smoldering Hollow")];
+        act(&mut state, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 6 });
+        let target_id = minion(&mut state, "Amazon Warriors", 1, 7);
+        let guard = minion(&mut state, "Amazon Warriors", 1, 7);
+        act(
+            &mut state,
+            0,
+            Action::SiteAttack {
+                at: surface(7),
+                target_id,
+            },
+        );
+        let units = 1 << state.unit_index(guard).unwrap();
+        act(&mut state, 1, Action::Defend { units });
+        act(&mut state, 1, Action::StayInFight { stay: true });
+        let (full, zero) = if original {
+            (target_id, guard)
+        } else {
+            (guard, target_id)
+        };
+        act(
+            &mut state,
+            0,
+            Action::AllocateDamage {
+                target_id: full,
+                amount: 3,
+            },
+        );
+        assert_eq!(get(&state, full).damage, 4);
+        assert_eq!(get(&state, zero).damage, 1);
+    }
+}
+
+// Free City strikes as a unit. Its owner may cap then double the damage,
+// or double then cap it, just as on a strike by a minion.
+#[test]
+fn a_striking_site_orders_active_harp_and_critical_strike() {
+    use sorcery_engine::effects::conjure_artifact_for;
+    use sorcery_engine::engine::DamageModifier;
+    let mut state = critical_realm(1);
+    state.sites[7] = Some(Site::played(card("Free City"), 0, 7));
+    let target_id = minion(&mut state, "Amazon Warriors", 1, 7);
+    conjure_artifact_for(&mut state, "Golden Harp", 0, 7, Region::Surface, None);
+    let harp = DamageModifier::Artifact {
+        artifact_id: state.artifacts[0].id,
+    };
+    act(
+        &mut state,
+        0,
+        Action::SiteAttack {
+            at: surface(7),
+            target_id,
+        },
+    );
+    let select = |modifier| Action::ChooseDamageModifier {
+        unit_id: target_id,
+        modifier,
+    };
+    assert_eq!(choices(&state, 0).len(), 2);
+    for (first, expected) in [(harp, 4), (DamageModifier::CriticalStrike { copy: 0 }, 2)] {
+        let mut branch = state.clone();
+        act(&mut branch, 0, select(first));
+        assert!(!branch.has_pending_response());
+        assert_eq!(get(&branch, target_id).damage, expected);
+    }
+}
+
+fn striking_city() -> (GameState, u16, u16) {
+    let mut state = realm(0);
+    state.sites[7] = Some(Site::played(card("City of Souls"), 1, 7));
+    let attacker_id = minion(&mut state, "Bosk Troll", 0, 7);
+    let receiver = minion(&mut state, "Amazon Warriors", 1, 16);
+    (state, attacker_id, receiver)
+}
+
+fn redirect_site_strike(state: &mut GameState, attacker_id: u16, id: u16) {
+    act(state, 0, Action::AttackSite { attacker_id, sq: 7 });
+    act(
+        state,
+        0,
+        Action::ChooseEntity {
+            entity_id: Some(id),
+        },
+    );
+    assert_eq!(state.avatar_of(1).unwrap().life, 20);
+}
+
+// Redirection changes who receives strike damage, not how it was dealt.
+// A Helmet can stop it, and the bearer may spend Ward instead.
+#[test]
+fn a_helmet_can_prevent_a_redirected_site_strike() {
+    use sorcery_engine::effects::conjure_artifact_for;
+    use sorcery_engine::engine::DamagePrevention;
+    for ward in [false, true] {
+        let (mut state, attacker_id, receiver) = striking_city();
+        conjure_artifact_for(
+            &mut state,
+            "Goswhit Helmet",
+            1,
+            16,
+            Region::Surface,
+            Some(receiver),
+        );
+        let artifact_id = state.artifacts[0].id;
+        get_mut(&mut state, receiver).ward = ward;
+        redirect_site_strike(&mut state, attacker_id, receiver);
+        if ward {
+            let prevent = |effect| Action::ChooseDamagePrevention {
+                unit_id: receiver,
+                effect,
+            };
+            assert_eq!(choices(&state, 1).len(), 2);
+            let mut alternate = state.clone();
+            act(&mut alternate, 1, prevent(DamagePrevention::Ward));
+            assert!(!get(&alternate, receiver).ward);
+            assert_eq!(get(&alternate, receiver).damage, 0);
+            assert_eq!(alternate.artifacts.len(), 1);
+            act(
+                &mut state,
+                1,
+                prevent(DamagePrevention::ReturnArtifact { artifact_id }),
+            );
+        }
+        assert_eq!(get(&state, receiver).damage, 0);
+        assert_eq!(get(&state, receiver).ward, ward);
+        assert!(state.artifacts.is_empty());
+        assert_eq!(state.players[1].hand, [card("Goswhit Helmet")]);
+    }
+}
+
+#[test]
+fn a_redirected_site_strike_is_not_doubled_as_a_non_strike() {
+    let (mut state, attacker_id, receiver) = striking_city();
+    minion(&mut state, "Doomsday Prophet", 1, 17);
+    get_mut(&mut state, receiver).power_mod = 5;
+    redirect_site_strike(&mut state, attacker_id, receiver);
+    assert_eq!(get(&state, receiver).damage, 3);
+}
+
+// A second redirection still belongs to the attack. Only a positive hit
+// killing its actual recipient earns Screaming Skull's untap.
+#[test]
+fn a_city_strike_can_be_redirected_again_and_credits_only_the_final_hit() {
+    use sorcery_engine::effects::conjure_artifact_for;
+    use sorcery_engine::engine::DamageRedirect;
+
+    for ward in [false, true] {
+        let (mut start, attacker_id, _) = striking_city();
+        get_mut(&mut start, attacker_id).power_mod = 3;
+        conjure_artifact_for(
+            &mut start,
+            "Screaming Skull",
+            0,
+            7,
+            Region::Surface,
+            Some(attacker_id),
+        );
+        let guard = minion(&mut start, "Royal Bodyguard", 1, 18);
+        get_mut(&mut start, guard).ward = ward;
+        let from = start.players[1].avatar_unit_id;
+        redirect_site_strike(&mut start, attacker_id, from);
+        assert_eq!(choices(&start, 1).len(), 2);
+        for redirect in [false, true] {
+            let mut state = start.clone();
+            let choice = redirect.then_some(DamageRedirect::Printed { unit_id: guard });
+            act(&mut state, 1, Action::ChooseDamageRedirect { from, choice });
+            assert_eq!(
+                state.avatar_of(1).unwrap().life,
+                if redirect { 20 } else { 14 }
+            );
+            assert_eq!(state.unit_index(guard).is_none(), redirect && !ward);
+            assert_eq!(get(&state, attacker_id).tapped, !redirect || ward);
+            assert!(!state.has_pending_response());
+        }
+    }
+}
+
+#[test]
+fn a_ground_slam_site_strike_keeps_its_strike_prevention_without_counting_as_an_attack() {
+    use sorcery_engine::effects::conjure_artifact_for;
+    for helmet in [false, true] {
+        let (mut state, attacker_id, receiver) = striking_city();
+        state.sites[1] = Some(Site::played(card("Active Volcano"), 0, 1));
+        state.players[0].hand = vec![card("Ground Slam")];
+        state.gain_mana(0, 5);
+        get_mut(&mut state, attacker_id).tapped = true;
+        get_mut(&mut state, attacker_id).power_mod = 3;
+        conjure_artifact_for(
+            &mut state,
+            "Screaming Skull",
+            0,
+            7,
+            Region::Surface,
+            Some(attacker_id),
+        );
+        if helmet {
+            conjure_artifact_for(
+                &mut state,
+                "Goswhit Helmet",
+                1,
+                16,
+                Region::Surface,
+                Some(receiver),
+            );
+        }
+        let caster_id = state.players[0].avatar_unit_id;
+        act(
+            &mut state,
+            0,
+            Action::CastMagic {
+                hand_idx: 0,
+                caster_id,
+                target_sq: Some(7),
+                target_unit: Some(attacker_id),
+            },
+        );
+        act(
+            &mut state,
+            0,
+            Action::ChooseEntity {
+                entity_id: Some(receiver),
+            },
+        );
+        assert_eq!(state.unit_index(receiver).is_some(), helmet);
+        assert_eq!(
+            state.players[1].hand.contains(&card("Goswhit Helmet")),
+            helmet
+        );
+        assert!(get(&state, attacker_id).tapped);
+    }
+}

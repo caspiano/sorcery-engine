@@ -7,13 +7,15 @@ use crate::{
 use smallvec::SmallVec;
 
 /// Cards whose effect depends on which minions are at rest.
-fn watches_rest(u: &Unit) -> bool {
-    matches!(u.card.interaction(), Some(crate::generated_rule_permissions::Interaction::RestingDisable { .. }))
-        || u.card.minion_passive() == Some(crate::sites::rules::MinionPassive::DisableAdjacentRestingMinions)
+pub(crate) fn watches_rest(state: &GameState, unit: &Unit) -> bool {
+    crate::abilities_layer::has_rule(state, unit, |card| {
+        matches!(card.interaction(), Some(crate::generated_rule_permissions::Interaction::RestingDisable { .. }))
+            || card.minion_passive() == Some(crate::sites::rules::MinionPassive::DisableAdjacentRestingMinions)
+    })
 }
 
 pub(crate) fn mark(s: &mut GameState, id: u16) {
-    if s.units.iter().any(watches_rest) && !s.active_units.contains(&id) {
+    if s.units.iter().any(|u| watches_rest(s, u)) && !s.active_units.contains(&id) {
         s.active_units.push(id);
     }
 }
@@ -35,12 +37,12 @@ fn watchers(s: &GameState) -> SmallVec<[Watcher; 4]> {
     let wrap = s.edges_connected();
     let mut found = SmallVec::new();
     for (slot, u) in s.units.iter().enumerate() {
-        if u.silenced || u.independently_disabled() || !watches_rest(u) {
+        if u.silenced || u.independently_disabled() || !watches_rest(s, u) {
             continue;
         }
         let mut reach = SmallVec::new();
-        match u.card.interaction() {
-            Some(RestingDisable { here: local, forward: ahead }) => {
+        for card in crate::abilities_layer::passives(s, u) {
+            if let Some(RestingDisable { here: local, forward: ahead }) = card.interaction() {
                 if u.marked_for_death {
                     continue;
                 }
@@ -54,9 +56,15 @@ fn watchers(s: &GameState) -> SmallVec<[Watcher; 4]> {
                     }
                 }
             }
-            _ => reach.extend(geometry::squares(adjacent_area(u.sq, wrap)).map(|sq| Loc { sq, region: u.region })),
+            if card.minion_passive() == Some(crate::sites::rules::MinionPassive::DisableAdjacentRestingMinions) {
+                for at in geometry::locations(s, u) {
+                    reach.extend(geometry::squares(adjacent_area(at.sq, wrap)).map(|sq| Loc { sq, ..at }));
+                }
+            }
         }
-        found.push(Watcher { slot, reach });
+        if !reach.is_empty() {
+            found.push(Watcher { slot, reach });
+        }
     }
     found
 }

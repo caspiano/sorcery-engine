@@ -473,6 +473,10 @@ fn valor_defense(state: &mut GameState) -> (u16, u16) {
         },
     )
     .unwrap();
+    // Each moving defender arrives before the next defender is chosen.
+    apply_action_without_hooks(state, 0, Action::ChooseDefender { unit_id: first }).unwrap();
+    assert_eq!(state.units[state.unit_index(first).unwrap()].sq, 12);
+    assert_eq!(state.units[state.unit_index(second).unwrap()].sq, 13);
     let units = (1 << state.unit_index(first).unwrap()) | (1 << state.unit_index(second).unwrap());
     apply_action_without_hooks(state, 0, Action::Defend { units }).unwrap();
     (first, second)

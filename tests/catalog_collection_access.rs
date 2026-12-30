@@ -108,7 +108,7 @@ fn interrogator_taps_to_play_or_draw_a_site() {
     let mut state = realm_with_avatars("Interrogator", "Sorcerer");
     state.sites[1] = None;
     state.players[0].hand.push(card("Valley"));
-    let hand_idx = state.players[0].hand.len() as u8 - 1;
+    let hand_idx = state.players[0].hand.len() - 1;
     act(&mut state, 0, Action::AvatarPlaySite { hand_idx, sq: 1 });
     assert_eq!(state.sites[1].unwrap().card, card("Valley"));
     assert_eq!(state.sites[1].unwrap().controller, 0);
@@ -299,7 +299,7 @@ fn toolbox_sacrifices_so_a_non_spellcaster_bearer_casts_an_ordinary_collection_s
 
     activate(&mut state, toolbox);
     assert!(state.artifacts.iter().all(|artifact| artifact.id != toolbox));
-    assert!(state.players[0].cemetery.contains(&card("Toolbox")));
+    assert!(state.players[0].cemetery.is_empty());
     let choices = offers(&state, 0);
     assert!(choices.contains(&Action::DrawFromCollection { card: card("Bosk Troll") }));
     assert!(!choices.contains(&Action::DrawFromCollection { card: card("Kite Archer") }));
@@ -318,11 +318,13 @@ fn toolbox_sacrifices_so_a_non_spellcaster_bearer_casts_an_ordinary_collection_s
 
     let mut declined = state.clone();
     act(&mut declined, 0, Action::DeclineCollectionCast);
+    assert_eq!(declined.players[0].cemetery.as_slice(), &[card("Toolbox")]);
     assert_eq!(declined.players[0].collection.iter().filter(|&&c| c == card("Bosk Troll")).count(), 1);
     assert!(collection_casts(&declined, bearer).is_empty());
 
     let mana = state.available_mana(0);
     act(&mut state, 0, casts[0]);
+    assert_eq!(state.players[0].cemetery.as_slice(), &[card("Toolbox")]);
     assert_eq!(state.available_mana(0), mana - 2);
     assert!(state.units.iter().any(|unit| unit.card == card("Bosk Troll")));
     assert!(!state.players[0].collection.contains(&card("Bosk Troll")));
@@ -344,7 +346,7 @@ fn silver_bullet_taps_and_sacrifices_for_an_exceptional_collection_spell() {
 
     activate(&mut state, bullet);
     assert!(unit(&state, bearer).tapped);
-    assert!(state.players[0].cemetery.contains(&card("Silver Bullet")));
+    assert!(state.players[0].cemetery.is_empty());
     let choices = offers(&state, 0);
     assert!(choices.contains(&Action::DrawFromCollection { card: card("Kite Archer") }));
     assert!(!choices.contains(&Action::DrawFromCollection { card: card("Bosk Troll") }));
@@ -352,6 +354,7 @@ fn silver_bullet_taps_and_sacrifices_for_an_exceptional_collection_spell() {
     let casts = collection_casts(&state, bearer);
     assert!(!casts.is_empty());
     act(&mut state, 0, casts[0]);
+    assert_eq!(state.players[0].cemetery.as_slice(), &[card("Silver Bullet")]);
     assert!(state.units.iter().any(|unit| unit.card == card("Kite Archer")));
 }
 
@@ -395,7 +398,7 @@ fn duplicator_taps_to_play_or_draw_a_site() {
     let mut state = realm_with_avatars("Duplicator", "Sorcerer");
     state.sites[1] = None;
     state.players[0].hand.push(card("Valley"));
-    let hand_idx = state.players[0].hand.iter().position(|&c| c == card("Valley")).unwrap() as u8;
+    let hand_idx = state.players[0].hand.iter().position(|&c| c == card("Valley")).unwrap();
     act(&mut state, 0, Action::AvatarPlaySite { hand_idx, sq: 1 });
     assert_eq!(state.sites[1].unwrap().controller, 0);
     assert!(avatar(&state, 0).tapped);

@@ -2,14 +2,16 @@
 //! cards built on `forced_movement`.
 
 use crate::cards::CardId;
+use crate::catalog::book_of_blessings::Deferred;
 use crate::catalog::cage::Landed;
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
-use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
-use crate::engine::{Action, PromptReply, check_state_based_with, Activation};
+use crate::effects::{EffectCtx, ScriptRegistry, TraceHit};
+use crate::engine::{Action, PromptReply, Activation};
 use crate::movement::forced::{ForcedMovement, Leg, Outcome, Tail};
 use crate::grid::{GRID_H, GRID_W, Loc, sq_of, xy_of};
 use crate::state::{Artifact, GameState, Phase, PlayerId};
+use crate::unit_magic::FinalZone;
 
 /// Prompt and queue state for movement cards.
 #[derive(Clone, Debug, Default)]
@@ -60,12 +62,14 @@ pub(crate) struct Prompt {
     step: Step,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 #[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
 enum Step {
+    /// Choose the ally only once the spell has started resolving.
+    Shooter { drag: Drag, zone: FinalZone, blessings: Deferred },
     /// The shooter that was dragged to a unit may strike it (Grapple Shot).
-    Strike,
+    Strike { zone: Option<FinalZone> },
     /// The bearer may fight the unit dragged to it (Meat Hook).
     Fight,
 }
@@ -79,9 +83,17 @@ impl AccessPayload for Prompt {
         self.ctx.controller
     }
 
-    fn actions(self, _state: &GameState, _player: PlayerId, mut offer: impl FnMut(Action)) {
+    fn actions(self, state: &GameState, player: PlayerId, mut offer: impl FnMut(Action)) {
+        if player != self.ctx.controller { return; }
         match self.step {
-            Step::Strike | Step::Fight => {
+            Step::Shooter { .. } => {
+                for unit in &state.units {
+                    if unit.controller == player && unit.is_alive() && !state.unit_protected_from_non_unit(unit) {
+                        offer(Action::ChooseUnit { unit_id: unit.id });
+                    }
+                }
+            }
+            Step::Strike { .. } | Step::Fight => {
                 offer(Action::ChooseTarget { target_id: self.ctx.target_unit });
                 offer(Action::ChooseTarget { target_id: None });
             }
@@ -89,8 +101,20 @@ impl AccessPayload for Prompt {
     }
 }
 
+impl Prompt {
+    fn zone(self) -> Option<FinalZone> {
+        match self.step {
+            Step::Shooter { zone, .. } => Some(zone),
+            Step::Strike { zone } => zone,
+            Step::Fight => None,
+        }
+    }
+}
+
 pub(crate) fn cancel(state: &mut GameState) {
-    state.forced_travel.prompt = None;
+    if let Some(zone) = state.forced_travel.prompt.take().and_then(|p| p.payload().zone()) {
+        zone.transfer(state);
+    }
     state.forced_travel.queued = None;
     state.forced_travel.entering.clear();
 }
@@ -170,28 +194,37 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
-    let Prompt { ctx, step } = state.forced_travel.prompt.as_ref().ok_or("no effect choice pending")?.payload();
+    let prompt = state.forced_travel.prompt.as_ref().ok_or("no effect choice pending")?.payload();
+    let Prompt { ctx, step } = prompt;
     AccessPrompt::complete(&mut state.forced_travel.prompt, player, action, "illegal effect choice")?;
-    let (Some(shooter), Some(victim)) = (live(state, ctx.source_unit), live(state, ctx.target_unit)) else {
-        return Ok(());
-    };
-    let Action::ChooseTarget { target_id: Some(_) } = action else {
-        return Ok(());
-    };
-    if !geometry::units_share_location(state, &shooter, &victim) {
+    if let Step::Shooter { drag, zone, blessings } = step {
+        let Action::ChooseUnit { unit_id } = action else { unreachable!("validated shooter") };
+        blessings.ward_chosen::<TRACE>(state, player, unit_id, trace);
+        if let Some(shooter) = state.live_unit(unit_id).filter(|u| !u.is_disabled()) {
+            let shot = EffectCtx {
+                source_unit: Some(unit_id), sq: shooter.sq, region: shooter.region, ..ctx
+            };
+            crate::combat::projectile::start_drag_shot(state, shot, Some(zone), drag);
+            crate::combat::projectile::resume::<TRACE, R>(state, registry, trace);
+        } else {
+            zone.transfer(state);
+        }
         return Ok(());
     }
+    let pair = live(state, ctx.source_unit).zip(live(state, ctx.target_unit));
+    let Some((shooter, victim)) = pair.filter(|(a, b)| {
+        matches!(action, Action::ChooseTarget { target_id: Some(_) }) && geometry::units_share_location(state, a, b)
+    }) else {
+        if let Some(zone) = prompt.zone() { zone.transfer(state); }
+        return Ok(());
+    };
     match step {
-        Step::Strike => {
-            let stretches = crate::engine::apply_strike(state, shooter.id, victim.id)
-                .map_or_else(Vec::new, |strike| strike.rack_triggers(state));
-            if stretches.is_empty() {
-                check_state_based_with::<TRACE, R>(state, registry, trace);
-            } else {
-                crate::catalog::rack::settle_then_start::<TRACE, R>(
-                    state, stretches, crate::catalog::rack::AfterStrike::Sequence, registry, trace,
-                );
-            }
+        Step::Shooter { .. } => unreachable!(),
+        Step::Strike { zone } => {
+            use crate::damage::scripted::{self, Return};
+            scripted::start_strike::<TRACE, R>(
+                state, shooter.id, victim.id, zone.map_or(Return::Caller, Return::Spell), registry, trace,
+            );
         }
         Step::Fight => {
             let at = Loc { sq: shooter.sq, region: shooter.region };
@@ -208,10 +241,7 @@ fn open(state: &mut GameState, ctx: EffectCtx, step: Step) {
 }
 
 /// Blaze: this turn the ally gets Movement +2, cannot be intercepted and burns its trail.
-fn grant_trail(movement:i8,state: &mut GameState, ctx: EffectCtx, owner: PlayerId, copied: bool) {
-    if !copied {
-        state.put_in_cemetery(owner, ctx.source_card);
-    }
+fn grant_trail(movement: i8, state: &mut GameState, ctx: EffectCtx) {
     let Some(unit) = live(state, ctx.target_unit) else { return };
     if state.unit_cannot_be_modified(&unit) {
         return;
@@ -278,43 +308,25 @@ fn moving_participant(move_shooter:bool,arrival: OnArrival)->Drag {
     if move_shooter {Drag::Shooter(arrival)} else {Drag::HitUnit(arrival)}
 }
 
-pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
+pub(crate) fn cast(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
-) -> bool {
+    zone: FinalZone,
+    blessings: Deferred,
+) {
     let drag = match ctx.source_card.travel() {
         Some(Travel::TrailThisTurn {movement,..}) => {
-            grant_trail(movement,state,ctx,owner,copied);
-            return true;
+            grant_trail(movement, state, ctx);
+            return zone.transfer(state);
         }
         Some(Travel::AllyFires {move_shooter,arrival}) => moving_participant(move_shooter,arrival),
-        _ => return false,
+        _ => unreachable!("generated travel spell"),
     };
-    if TRACE {
-        trace.push(TraceHit { card: ctx.source_card, controller: ctx.controller, hook_kind: HookKind::Cast });
+    let step = Step::Shooter { drag, zone, blessings };
+    state.forced_travel.prompt = AccessPrompt::new_if(state, Prompt { ctx, step }, |offers| !offers.is_empty());
+    if state.forced_travel.prompt.is_none() {
+        zone.transfer(state);
     }
-    // The chosen ally shoots from where it stands. A disabled ally cannot.
-    let shooter = live(state, ctx.target_unit).filter(|unit| !unit.is_disabled());
-    let Some(shooter) = shooter else {
-        if !copied {
-            state.put_in_cemetery(owner, ctx.source_card);
-        }
-        return true;
-    };
-    let shot = EffectCtx {
-        source_unit: Some(shooter.id),
-        sq: shooter.sq,
-        region: shooter.region,
-        target_unit: None,
-        ..ctx
-    };
-    crate::combat::projectile::start_drag_shot(state, shot, owner, copied, drag);
-    crate::combat::projectile::resume::<TRACE, R>(state, registry, trace);
-    true
 }
 
 fn bearer_of(state: &GameState, player: PlayerId, artifact: &Artifact) -> Option<crate::state::Unit> {
@@ -352,7 +364,7 @@ pub(crate) fn activate_artifact<const TRACE: bool, R: ScriptRegistry>(
     let bearer = bearer_of(state, player, &artifact).ok_or("no bearer")?;
     let index = state.unit_index(bearer.id).ok_or("no bearer")?;
     state.units[index].tapped = true;
-    state.units[index].interact();
+    state.units[index].begin_interaction();
     let ctx = EffectCtx {
         source_card: artifact.card,
         source_unit: Some(bearer.id),
@@ -363,7 +375,7 @@ pub(crate) fn activate_artifact<const TRACE: bool, R: ScriptRegistry>(
         target_sq: None,
     };
     state.kill_credit.record(crate::ecs::credit::Cause::Ability, Some(bearer.id), None);
-    crate::combat::projectile::start_drag_shot(state, ctx, bearer.owner, true, moving_participant(move_shooter,arrival));
+    crate::combat::projectile::start_drag_shot(state, ctx, None, moving_participant(move_shooter,arrival));
     crate::combat::projectile::resume::<TRACE, R>(state, registry, trace);
     Ok(())
 }
@@ -385,12 +397,14 @@ pub(crate) fn drag<const TRACE: bool, R: ScriptRegistry>(
     ctx: EffectCtx,
     squares: &[u8],
     drag: Drag,
+    zone: Option<FinalZone>,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
     let (Some(shooter_unit), Some(victim_unit)) =
         (live(state, ctx.source_unit), live(state, ctx.target_unit))
     else {
+        if let Some(zone) = zone { zone.transfer(state); }
         return;
     };
     let player = ctx.controller;
@@ -403,8 +417,17 @@ pub(crate) fn drag<const TRACE: bool, R: ScriptRegistry>(
     if matches!(drag, Drag::HitUnit(_)) {
         path.reverse();
     }
+    // The projectile path belongs to the portion that fired (or was hit).
+    // Translate a rigid body by that displacement, keeping its anchor offset.
+    if let Some(&origin) = path.first()
+        && mover.footprint.is_some() && !geometry::expands(&mover)
+    {
+        for step in &mut path {
+            step.sq = geometry::translated_square(origin.sq, step.sq, mover.sq);
+        }
+    }
     let leg = Leg::along(state, mover.id, path.get(1..).unwrap_or_default());
-    ForcedMovement::new(player, leg, Tail::Travel(AfterMove::Shot { ctx, arrival }))
+    ForcedMovement::new(player, leg, Tail::Travel(AfterMove::Shot { ctx, arrival, zone }))
         .run::<TRACE, R>(state, registry, trace);
 }
 
@@ -419,7 +442,7 @@ pub(crate) enum AfterMove {
     StrikeOnArrival { ctx: EffectCtx, strike: bool },
     /// Bull Demons of Adum: strike each untapped unit here, then take the next step.
     Charge { player: PlayerId, id: u16, line: (i8, i8), left: u8 },
-    Shot { ctx: EffectCtx, arrival: OnArrival },
+    Shot { ctx: EffectCtx, arrival: OnArrival, zone: Option<FinalZone> },
 }
 
 impl AfterMove {
@@ -468,18 +491,18 @@ impl AfterMove {
                     next.run::<TRACE, R>(state, registry, trace);
                 }
             }
-            Self::Shot { ctx, arrival } => {
-                let (Some(shooter), Some(victim)) = (live(state, ctx.source_unit), live(state, ctx.target_unit)) else {
-                    return;
-                };
-                if state.phase == Phase::Over || !geometry::units_share_location(state, &shooter, &victim) {
-                    return;
+            Self::Shot { ctx, arrival, zone } => {
+                if state.phase != Phase::Over
+                    && let (Some(shooter), Some(victim)) = (live(state, ctx.source_unit), live(state, ctx.target_unit))
+                    && geometry::units_share_location(state, &shooter, &victim)
+                {
+                    match arrival {
+                        Strike => return open(state, ctx, Step::Strike { zone }),
+                        Fight => open(state, ctx, Step::Fight),
+                        Submerge => crate::catalog::minion_drags::may_submerge(state, shooter.controller, &victim),
+                    }
                 }
-                match arrival {
-                    Strike => open(state, ctx, Step::Strike),
-                    Fight => open(state, ctx, Step::Fight),
-                    Submerge => crate::catalog::minion_drags::may_submerge(state, shooter.controller, &victim),
-                }
+                if let Some(zone) = zone { zone.transfer(state); }
             }
         }
     }

@@ -1339,9 +1339,21 @@ fn printed_movement_extends_legal_paths_until_silenced() {
         let offers = state.actions(0);
         for action in moves {
             assert!(!offers.contains(&action), "{name}");
-            assert!(state.apply(0, action).is_err(), "{name}");
-            assert_eq!(unit(&state, id).sq, 5, "{name}");
         }
+        // Codex, Path. A destination request must be reachable. In an
+        // explicit declaration the first step succeeds before the second
+        // encounters the missing Movement bonus.
+        assert!(state.apply(0, moves[0]).is_err(), "{name}");
+        assert_eq!(unit(&state, id).sq, 5, "{name}");
+        assert!(!unit(&state, id).tapped, "{name}");
+        let first = MovePath::from_steps(&steps[..1]).unwrap();
+        assert!(state.route_extensions(id, first).is_empty(), "{name}");
+        let host = sorcery_engine::session::Session::from_study_state(state.clone());
+        let request = host.decision(0.try_into().unwrap()).unwrap();
+        assert!(request.route_choice(id, MovePath::from_steps(path).unwrap()).is_none(), "{name}");
+        state.apply(0, moves[1]).unwrap();
+        assert_eq!(unit(&state, id).sq, 6, "{name}");
+        assert!(unit(&state, id).tapped, "{name}");
     }
 }
 

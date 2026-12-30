@@ -151,8 +151,9 @@ impl GameState {
         self.cemetery_destination().reserve(&mut self.players[usize::from(owner)], count)
     }
 
-    /// A Magic goes to the cemetery after resolving (Codex, Magic), so a Crematory it destroyed has gone.
-    pub(crate) fn put_resolved_spell(&mut self, owner: PlayerId, card: CardId) {
+    /// Magic and activation sacrifices enter the cemetery after resolution.
+    /// A Crematory destroyed by the effect no longer applies at that point.
+    pub(crate) fn put_resolved_card(&mut self, owner: PlayerId, card: CardId) {
         self.current_destination().place(&mut self.players[usize::from(owner)], card);
     }
 

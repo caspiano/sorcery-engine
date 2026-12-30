@@ -306,3 +306,269 @@ fn saintweald_finishes_a_granted_genesis_before_the_next_action() {
         }
     }
 }
+
+// Codex, Nearby and Abilities that Reference the Card's Own Name.
+// Both borrowed abilities summon a namesake nearby. The new unit must
+// appear in the source's region, even when that region is below a site.
+#[test]
+fn a_borrowed_nearby_summon_uses_the_receivers_region() {
+    for (name, region, land) in [
+        ("Cave Trolls", Region::Underground, Some("Valley")),
+        ("Sewer Rats", Region::Underwater, Some("Stream")),
+        ("Phase Assassin", Region::Void, None),
+    ] {
+        for donor in ["Adept Illusionist", "Locusts of Illyria"] {
+            let mut state = realm(0);
+            let nearby = [0, 1, 2, 5, 6, 7, 10, 11, 12];
+            for sq in nearby {
+                // Leave the Avatar on its own surface site.
+                if sq != 2 {
+                    state.sites[usize::from(sq)] = land.map(|n| Site::played(card(n), 1, sq));
+                }
+            }
+            let source = summon_token_at(&mut state, name, 0, 6, region).unwrap();
+            unit_mut(&mut state, source).entered_turn = 1;
+            grant_abilities(&mut state, source, card(donor), GrantDuration::ThisTurn);
+            if donor == "Adept Illusionist" {
+                state.players[0].hand.push(card(name));
+                play(&mut state, Action::activate(source, Activation::Search));
+                play(
+                    &mut state,
+                    Action::ChooseFoundCard {
+                        card: Some(SearchPick::Hand(0)),
+                    },
+                );
+            } else {
+                play(&mut state, Action::EndTurn);
+            }
+            let choices = offers(&state, 0);
+            for sq in nearby {
+                let legal = sq != 2 || region == Region::Underground;
+                assert_eq!(
+                    choices.contains(&Action::ChooseDestination { dest: Loc { sq, region } }),
+                    legal,
+                    "{donor} on {name} at {sq}: {choices:?}"
+                );
+            }
+            assert!(choices.iter().all(|action| {
+                matches!(action, Action::ChooseDestination { dest } if dest.region == region && nearby.contains(&dest.sq))
+            }));
+            play(&mut state, Action::ChooseDestination { dest: Loc { sq: 7, region } });
+            let copy = state.units.iter().find(|u| u.id != source && u.card == card(name)).unwrap();
+            assert_eq!((copy.sq, copy.region, copy.controller), (7, region, 0));
+            assert_eq!(copy.tapped, donor == "Locusts of Illyria");
+        }
+    }
+}
+
+fn equip_bust(state: &mut GameState, player: u8, bearer: u16, source: &str) {
+    let seat = &mut state.players[usize::from(player)];
+    seat.cemetery.push(card(source));
+    seat.hand.push(card("The Pallid Bust"));
+    play(state, Action::CastCarriedArtifact { hand_idx: 0, unit_id: bearer });
+    play(state, Action::ChooseCemeteryCard {
+        card: Some(CemeteryCard { owner: player, index: 0 }),
+    });
+}
+
+// Codex, Can vs. Can't. A prohibited untap never consumes "next time".
+// The prevention belongs to the current source, including when granted.
+#[test]
+fn a_prohibition_preserves_the_next_untap_skip_even_when_borrowed() {
+    use sorcery_engine::effects::untap_unit;
+
+    for player in [0, 1] {
+        for borrowed in [false, true] {
+            let mut state = realm(player);
+            let rhitta = "Rhitta Gawr of Snowdonia";
+            let source = put(&mut state, if borrowed { "Bosk Troll" } else { rhitta }, player, 6);
+            if borrowed {
+                equip_bust(&mut state, player, source, rhitta);
+            }
+            let queen = put(&mut state, "Queen Guinevere", player, 12);
+            let target = put(&mut state, "Field Laborers", player, 13);
+            let enemy = put(&mut state, "Foot Soldier", 1 - player, 8);
+            let avatar = state.players[usize::from(player)].avatar_unit_id;
+            for id in [source, target, enemy, avatar] {
+                unit_mut(&mut state, id).tapped = true;
+            }
+            unit_mut(&mut state, target).skip_untap = true;
+            let restore = Action::activate(queen, Activation::Printed {
+                slot: 0, target_sq: None, target_unit: Some(target),
+            });
+            play(&mut state, restore);
+            refused(&state, player, restore);
+            assert!(unit(&state, target).tapped);
+            assert!(unit(&state, target).skip_untap, "borrowed={borrowed}");
+            for id in [source, avatar, enemy] {
+                untap_unit(&mut state, id);
+                assert_eq!(unit(&state, id).tapped, id == enemy);
+            }
+            unit_mut(&mut state, source).disabled = true;
+            untap_unit(&mut state, target);
+            assert!(unit(&state, target).tapped);
+            assert!(!unit(&state, target).skip_untap);
+            untap_unit(&mut state, target);
+            assert!(!unit(&state, target).tapped);
+        }
+    }
+}
+
+// Codex, Silenced. The bearer loses its own printed powers. Its active
+// equipment remains an external source until it is dropped or suppressed.
+#[test]
+fn silence_on_the_bearer_does_not_silence_the_bust() {
+    use sorcery_engine::engine::check_state_based;
+    use sorcery_engine::effects::untap_unit;
+    for source in ["Wyvern", "Rhitta Gawr of Snowdonia", "Field Laborers"] {
+        let mut state = realm(0);
+        let bearer = put(&mut state, "Cave Trolls", 0, 6);
+        let enemy = put(&mut state, "Foot Soldier", 1, 18);
+        equip_bust(&mut state, 0, bearer, source);
+        put(&mut state, "Sisters of Silence", 1, 5);
+        check_state_based(&mut state);
+        assert!(unit(&state, bearer).silenced);
+        let abilities = state.unit_keywords(unit(&state, bearer));
+        assert!(!abilities.has(Keywords::BURROWING));
+        assert_eq!(abilities.has(Keywords::AIRBORNE), source == "Wyvern");
+        unit_mut(&mut state, enemy).tapped = true;
+        untap_unit(&mut state, enemy);
+        assert_eq!(unit(&state, enemy).tapped, source == "Rhitta Gawr of Snowdonia");
+        if source == "Field Laborers" {
+            let before = state.available_mana(0);
+            play(&mut state, printed(bearer));
+            assert_eq!(state.available_mana(0), before + 2);
+            assert!(unit(&state, bearer).tapped);
+            assert!(unit(&state, bearer).silenced);
+        }
+    }
+}
+
+#[test]
+fn constriction_from_an_artifact_replaces_only_an_actual_untap() {
+    use sorcery_engine::effects::untap_unit;
+    use sorcery_engine::engine::check_state_based;
+
+    let mut state = realm(0);
+    let source = put(&mut state, "Bosk Troll", 0, 6);
+    let victim = put(&mut state, "Foot Soldier", 1, 7);
+    equip_bust(&mut state, 0, source, "Tringh Constrictor");
+    play(&mut state, Action::Constrict {
+        source_id: source, target_id: victim, at: surface(7),
+    });
+    assert_eq!(unit(&state, victim).carried_by, Some(source));
+    unit_mut(&mut state, source).skip_untap = true;
+    untap_unit(&mut state, source);
+    check_state_based(&mut state);
+    assert!(unit(&state, source).tapped);
+    assert!(unit(&state, victim).is_disabled());
+    untap_unit(&mut state, source);
+    check_state_based(&mut state);
+    assert!(unit(&state, source).tapped);
+    assert!(state.unit_index(victim).is_none());
+}
+
+// Codex, Carrying Units. Only the four movement keywords pass through
+// each link. A mounted rider can itself be another unit's carrier.
+#[test]
+fn movement_granted_to_a_mount_reaches_each_passenger_while_attached() {
+    for (name, flag) in [
+        ("Wyvern", Keywords::AIRBORNE),
+        ("Cave Trolls", Keywords::BURROWING),
+        ("Coral-Reef Kelpie", Keywords::SUBMERGE),
+        ("Phase Assassin", Keywords::VOIDWALK),
+    ] {
+        for depth in [1, 2] {
+            let mut state = realm(0);
+            let horse = put(&mut state, "War Horse", 0, 6);
+            let mut passenger = put(&mut state, "Bosk Troll", 0, 6);
+            let rider = passenger;
+            equip_bust(&mut state, 0, horse, name);
+            for n in 0..depth {
+                let carrier = if n + 1 == depth { horse } else { put(&mut state, "War Horse", 0, 6) };
+                let units = 1 << state.unit_index(passenger).unwrap();
+                play(&mut state, Action::PickUpCargo { unit_id: carrier, units, artifacts: 0 });
+                passenger = carrier;
+            }
+            assert!(state.unit_keywords(unit(&state, horse)).has(flag), "{name}");
+            let borrowed = state.unit_keywords(unit(&state, rider));
+            assert!(borrowed.has(flag), "{name}, depth {depth}");
+            assert!(!borrowed.has(Keywords::CHARGE));
+            sorcery_engine::effects::bounce_minion(&mut state, horse);
+            sorcery_engine::engine::check_state_based(&mut state);
+            assert!(!state.unit_keywords(unit(&state, rider)).has(flag));
+        }
+    }
+}
+
+#[test]
+fn a_silenced_bearer_keeps_the_mount_ability_and_only_the_granted_deathrite() {
+    use sorcery_engine::engine::check_state_based;
+    for donor in ["War Horse", "Muddy Pigs"] {
+        let mut state = realm(0);
+        let bearer = put(&mut state, "Bosk Troll", 0, 6);
+        equip_bust(&mut state, 0, bearer, donor);
+        let rider = put(&mut state, "Foot Soldier", 0, 6);
+        if donor == "War Horse" {
+            let units = 1 << state.unit_index(rider).unwrap();
+            play(&mut state, Action::PickUpCargo { unit_id: bearer, units, artifacts: 0 });
+        }
+        put(&mut state, "Sisters of Silence", 1, 5);
+        check_state_based(&mut state);
+        assert!(unit(&state, bearer).silenced);
+        assert_eq!(unit(&state, rider).carried_by, (donor == "War Horse").then_some(bearer));
+        let avatar = state.players[0].avatar_unit_id;
+        unit_mut(&mut state, avatar).life = 10;
+        sorcery_engine::effects::kill_minion(&mut state, bearer);
+        check_state_based(&mut state);
+        assert_eq!(unit(&state, rider).carried_by, None);
+        assert_eq!(unit(&state, avatar).life, if donor == "Muddy Pigs" { 13 } else { 10 });
+    }
+}
+
+// Codex, Can vs. Can't. A conditional grant is still a grant. A later
+// Ward must not restore Airborne while Sky Baron is present.
+#[test]
+fn losing_airborne_takes_precedence_over_conditional_ward_grants() {
+    for name in ["Angel Ascendant", "Zeppelin of Zealots"] {
+        for first in [false, true] {
+            let mut state = realm(0);
+            let (a, b) = if first { (name, "Sky Baron") } else { ("Sky Baron", name) };
+            let x = put(&mut state, a, 0, 6);
+            let y = put(&mut state, b, 1, 12);
+            let (recipient, baron) = if first { (x, y) } else { (y, x) };
+            unit_mut(&mut state, recipient).ward = true;
+            let flying = |s: &GameState| s.unit_keywords(unit(s, recipient)).has(Keywords::AIRBORNE);
+            assert!(!flying(&state), "{name}, first={first}");
+            unit_mut(&mut state, baron).silenced = true;
+            assert!(flying(&state), "{name}");
+            unit_mut(&mut state, recipient).ward = false;
+            assert!(!flying(&state));
+        }
+    }
+}
+
+// Codex, Can't Be Modified. A new ability can't be added to an
+// unmodifiable host by changing the kind of source supplying it.
+#[test]
+fn an_unmodifiable_unit_cannot_gain_a_new_keyword_or_activation() {
+    use sorcery_engine::abilities_layer::has_source;
+    for name in ["Monks of Kobalsa", "The Doom of Dilmun"] {
+        for external in [false, true] {
+            for donor in ["Wyvern", "Field Laborers"] {
+                let mut state = realm(0);
+                let recipient = put(&mut state, name, 0, 6);
+                if external {
+                    equip_bust(&mut state, 0, recipient, donor);
+                    assert_eq!(state.artifacts[0].carried_by, Some(recipient));
+                } else {
+                    grant_abilities(&mut state, recipient, card(donor), GrantDuration::ThisTurn);
+                }
+                let host = unit(&state, recipient);
+                assert!(!has_source(&state, host, card(donor)), "{name}, {donor}, external={external}");
+                assert!(!state.unit_keywords(host).has(Keywords::AIRBORNE));
+                refused(&state, 0, printed(recipient));
+            }
+        }
+    }
+}

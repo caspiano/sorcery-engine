@@ -480,8 +480,8 @@ fn book_cannot_raise_a_card_from_a_protected_cemetery() {
     assert!(s.players[1].cemetery.is_empty());
 }
 
-// Codex, Simultaneous Triggers. One Genesis finishes before the next
-// checks which artifacts are still nearby and can be hidden.
+// Codex, Target and Simultaneous Triggers. Declare both targets before
+// resolving either Genesis. The second target is no longer nearby.
 #[test]
 fn two_squirrels_cannot_hide_the_same_artifact_in_one_entry_batch() {
     let r = StaticScriptRegistry::build();
@@ -501,6 +501,8 @@ fn two_squirrels_cannot_hide_the_same_artifact_in_one_entry_batch() {
         act(&mut state, &r, ward);
         let chosen = if reverse { second } else { first };
         act(&mut state, &r, Action::OrderGenesis { unit_id: chosen });
+        act(&mut state, &r, Action::HideArtifact { artifact_id });
+        assert_eq!(state.artifacts[0].region, Region::Surface);
         act(&mut state, &r, Action::HideArtifact { artifact_id });
         assert!(!state.has_pending_response());
         assert_eq!(state.artifacts[0].sq, unit(&state, chosen).sq);

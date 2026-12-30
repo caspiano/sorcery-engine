@@ -551,7 +551,7 @@ fn candidates(
                         && !unit.is_avatar
                         && !unit.marked_for_death
                         && Some(unit.id) != facts.caster
-                        && (offering.fate != Fate::Banish || !crate::catalog::minion_restrictions::cannot_be_banished(unit))
+                        && (offering.fate != Fate::Banish || !crate::catalog::minion_restrictions::cannot_be_banished(state, unit))
                         && offering.subject.accepts(state, facts, &Candidate { card: unit.physical_card(), unit: Some(unit), carried: false })
                     {
                         out.push(OfferRow { action: Action::ChooseUnit { unit_id: unit.id }, what, remaining: usize::from(!declared.has(what)) });
@@ -561,7 +561,7 @@ fn candidates(
             Zone::Artifacts => {
                 for artifact in state.artifacts.iter() {
                     let what = What::Artifact(artifact.id);
-                    if artifact.controller == player
+                    if state.artifact_controller(artifact) == Some(player)
                         && offering.subject.accepts(state, facts, &Candidate { carried: artifact.carried_by.is_some(), ..Candidate::of(artifact.card) })
                     {
                         out.push(OfferRow { action: Action::ChooseArtifact { artifact_id: Some(artifact.id) }, what, remaining: usize::from(!declared.has(what)) });

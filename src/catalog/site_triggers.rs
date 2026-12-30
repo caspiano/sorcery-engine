@@ -12,7 +12,7 @@ use crate::effects::{
 use crate::engine::{Action, PromptReply, Activation, CardinalDirection, CemeteryCard, HandChoice, SearchPick, SiteTarget};
 use crate::generated_cards::{BEAST_MINION_TYPE, FAERIE_MINION_TYPE, UNDEAD_MINION_TYPE};
 use crate::grid::{
-    Loc, NUM_SQUARES, Region, adjacent_area, adjacent_mask, bit, nearby_mask, xy_of,
+    Loc, NUM_SQUARES, Region, adjacent_mask, bit, nearby_mask, xy_of,
 };
 use crate::state::{GameState, PlayerId, Site, Unit};
 
@@ -30,22 +30,6 @@ fn make_ctx(source_card: CardId, controller: PlayerId, source_unit: Option<u16>,
         target_unit: None,
         target_sq: None,
     }
-}
-
-fn connected_mask(terrain_mask: u32, start_sq: u8, wrap: bool) -> u32 {
-    if terrain_mask & bit(start_sq) == 0 {
-        return 0;
-    }
-    let mut visited = bit(start_sq);
-    let mut frontier = bit(start_sq);
-    while frontier != 0 {
-        let sq = frontier.trailing_zeros() as u8;
-        frontier &= frontier - 1;
-        let step = adjacent_mask(sq, wrap) & terrain_mask & !visited;
-        visited |= step;
-        frontier |= step;
-    }
-    visited
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -69,7 +53,7 @@ pub(crate) enum SitePrompt {
         /// The damage keeps its source and its Lethal when it's redirected.
         source: EffectCtx,
         lethal: bool,
-        attack: bool,
+        kind: crate::effects::SiteDamage,
     },
     /// Bonfire: controller may destroy all Weapons and Armor nearby `sq`.
     BonfireDestroy {
@@ -84,6 +68,11 @@ pub(crate) enum SitePrompt {
     },
     /// Forgotten Tomb: search top `count` spells for a minion to discard; bottom the rest.
     ForgottenTomb {
+        source_card: CardId,
+        player: PlayerId,
+        count: u8,
+    },
+    OrderBottom {
         source_card: CardId,
         player: PlayerId,
         count: u8,
@@ -150,10 +139,8 @@ pub(crate) enum SitePrompt {
     },
 }
 
-fn site_target(state: &GameState, actor: PlayerId, unit: &Unit, area: u32) -> bool {
-    unit.region != Region::Void
-        && unit.is_alive()
-        && geometry::occupied_squares(unit) & area != 0
+fn site_target(state: &GameState, actor: PlayerId, unit: &Unit) -> bool {
+    unit.is_alive()
         && (unit.controller == actor || !unit.stealth)
         && !state.unit_ignores_site_abilities(unit)
         && !crate::catalog::site_modifiers::varmint_warrens_protects(state, unit, actor)
@@ -192,6 +179,7 @@ impl AccessPayload for SitePrompt {
             | Self::BanishDeadMinion { source_card, .. }
             | Self::Flee { source_card, .. }
             | Self::TrollBridge { source_card, .. }
+            | Self::OrderBottom { source_card, .. }
             | Self::ForgottenTomb { source_card, .. } => Some(source_card),
             _ => None,
         }
@@ -207,6 +195,7 @@ impl AccessPayload for SitePrompt {
             | Self::BonfireDestroy { player, .. }
             | Self::Flee { player, .. }
             | Self::ForgottenTomb { player, .. }
+            | Self::OrderBottom { player, .. }
             | Self::TapWardNearbyAlly { player, .. }
             | Self::Mudflow { player, .. }
             | Self::Mudslide { player, .. }
@@ -264,6 +253,17 @@ impl AccessPayload for SitePrompt {
                 }
                 offer(Action::ChooseFoundCard { card: None });
             }
+            Self::OrderBottom { count, .. } => {
+                // A search grants identities, never the cards' original slots.
+                let deck = &state.players[usize::from(player)].spellbook;
+                let mut cards: SmallVec<[u16; 8]> =
+                    deck.iter().rev().take(usize::from(count)).map(|c| c.0).collect();
+                cards.sort_unstable();
+                cards.dedup();
+                for card in cards {
+                    offer(Action::ChooseCard { card: Some(CardId(card)) });
+                }
+            }
             Self::TapWardNearbyAlly { sq, mana_cost, .. } => {
                 for id in tap_ward_candidates(state, player, sq, mana_cost) {
                     offer(Action::ChooseEntity { entity_id: Some(id) });
@@ -288,9 +288,8 @@ impl AccessPayload for SitePrompt {
                 chosen_unit: None,
                 ..
             } => {
-                let near = nearby_mask(sq, state.edges_connected());
-                for u in &state.units {
-                    if site_target(state, player, u, near) && state.treats_as_evil(u, player)
+                for u in geometry::units_near_site(state, sq) {
+                    if site_target(state, player, u) && state.treats_as_evil(u, player)
                     {
                         offer(Action::ChooseEntity { entity_id: Some(u.id) });
                     }
@@ -305,7 +304,6 @@ impl AccessPayload for SitePrompt {
                 }
             }
             Self::ShrikeOrchard { sq, .. } => {
-                let near = nearby_mask(sq, state.edges_connected());
                 let max_power = state.sites[usize::from(sq)]
                     .and_then(|s| match s.card.site_trigger() {
                         Some(crate::sites::rules::SiteTrigger::OnSummonKillNearbyEnemyBeast {
@@ -314,11 +312,11 @@ impl AccessPayload for SitePrompt {
                         _ => None,
                     })
                     .unwrap_or(2);
-                for u in &state.units {
+                for u in geometry::units_near_site(state, sq) {
                     if u.controller != player
-                        && site_target(state, player, u, near)
+                        && site_target(state, player, u)
                         && state.belongs_to(u, BEAST_MINION_TYPE)
-                        && state.effective_stats(u).0 <= max_power
+                        && state.unit_power(u) <= max_power
                     {
                         offer(Action::ChooseEntity { entity_id: Some(u.id) });
                     }
@@ -334,7 +332,9 @@ impl AccessPayload for SitePrompt {
             }
             Self::Undertow { water_mask, chosen_unit: None, .. } => {
                 for unit in &state.units {
-                    if site_target(state, player, unit, water_mask)
+                    if unit.region != Region::Void
+                        && geometry::occupied_squares(unit) & water_mask != 0
+                        && site_target(state, player, unit)
                         && water_steps(state, player, unit, water_mask).next().is_some()
                     {
                         offer(Action::ChooseEntity { entity_id: Some(unit.id) });
@@ -578,7 +578,7 @@ pub(crate) fn endless_fence_blocks_void_entry(
     state.sites.iter().flatten().any(|s| {
         s.card.site_trigger() == Some(crate::sites::rules::SiteTrigger::BlockVoidEntryOnLandSpan)
             && site_active(state, s)
-            && (connected_mask(terrain.land, s.sq, wrap) & bit(to_sq) != 0)
+            && (crate::grid::connected_sites(terrain.land, bit(s.sq), wrap) & bit(to_sq) != 0)
     })
 }
 
@@ -786,7 +786,8 @@ fn discard_blast(
     if unit.is_disabled() || unit.silenced || unit.region == Region::Void {
         return Err("invalid discard blast target");
     }
-    Ok((adjacent_area(unit.sq, state.edges_connected()), damage))
+    let targets = state.terrain_masks().within_steps(unit.region, geometry::occupied_squares(unit), 1);
+    Ok((targets, damage))
 }
 
 fn blast_payment(card: &CardId) -> bool {
@@ -882,12 +883,13 @@ pub(crate) fn visit_site_targets(
     }
 }
 
-pub(crate) fn activate_ability<const TRACE: bool>(
+pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
     source_id: u16,
     hand_idx: usize,
     sq: u8,
+    registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
     let idx = state.unit_index(source_id).ok_or("discard ability unavailable")?;
@@ -902,23 +904,33 @@ pub(crate) fn activate_ability<const TRACE: bool>(
         .copied()
         .filter(blast_payment)
         .ok_or("missing fire card to discard")?;
-    let region = source.region;
-    let source_card = source.card;
+    let ctx = EffectCtx {
+        source_card: source.card,
+        source_unit: Some(source_id),
+        controller: player,
+        sq: source.sq,
+        region: source.region,
+        target_unit: None,
+        target_sq: Some(sq),
+    };
     state.units[idx].turn_actions |= Unit::DISCARD_BLAST;
     state.players[usize::from(player)].remove_hand_card(hand_idx);
     state.put_in_cemetery(player, card);
-    let victims: Vec<_> = state.units.iter()
-        .filter(|u| u.region == region && geometry::occupied_squares(u) & bit(sq) != 0)
-        .map(|u| (u.id, damage))
-        .collect();
-    deal_damage_from(state, source_card, victims);
     if TRACE {
         trace.push(TraceHit {
-            card: source_card,
+            card: ctx.source_card,
             controller: player,
             hook_kind: HookKind::Activate,
         });
     }
+    use crate::damage::scripted::{self, Return};
+    let Some((_, victims)) = crate::hooks::units_artifacts::location_victims(state, &ctx, false) else {
+        crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);
+        return Ok(());
+    };
+    scripted::start_effect::<TRACE, R>(
+        state, ctx, victims.iter().map(|&id| (id, damage)), Return::Settlement, registry, trace,
+    );
     Ok(())
 }
 
@@ -952,7 +964,7 @@ pub(crate) fn activate_site<const TRACE: bool, R: ScriptRegistry>(
         (ActivateTapFaerieShoot { damage }, SiteTarget::Aim { unit_id, direction }) => {
             let ui = state.unit_index(unit_id).expect("validated site shooter");
             state.units[ui].tapped = true;
-            state.units[ui].interact();
+            state.units[ui].begin_interaction();
             crate::combat::projectile::shoot_site_projectile::<TRACE, R>(
                 state, player, &site, direction, damage, registry, trace,
             );
@@ -1041,7 +1053,13 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     Ok(())
 }
 
-fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
+fn order_bottom(state: &mut GameState, source_card: CardId, player: PlayerId, count: u8) {
+    if !crate::search::bottom_if_unambiguous(&mut state.players[usize::from(player)], count) {
+        open_prompt(state, SitePrompt::OrderBottom { source_card, player, count });
+    }
+}
+
+pub(crate) fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     payload: SitePrompt,
     action: Action,
@@ -1082,17 +1100,15 @@ fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
                 amount,
                 source,
                 lethal,
-                attack,
+                kind,
                 ..
             },
             Action::ChooseEntity { entity_id },
         ) => {
             if let Some(unit_id) = entity_id {
-                let damaged = crate::effects::deal_redirected_site_damage(state, &source, lethal, unit_id, amount);
-                if attack && let (Some(attacker), Some(victim)) = (source.source_unit, damaged) {
-                    let credit = crate::catalog::warp::StrikeCredit { attacker, damaged: [victim].into_iter().collect() };
-                    crate::engine::settle_with_credit::<TRACE, R>(state, registry, trace, Some(&credit));
-                }
+                crate::damage::scripted::redirect_site::<TRACE, R>(
+                    state, source, kind, lethal, (unit_id, amount), registry, trace,
+                );
             } else if !source.avatar_is_protected(state, site_controller) {
                 crate::effects::lose_avatar_life(state, site_controller, amount);
             }
@@ -1150,22 +1166,26 @@ fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
                 kill_all_except::<TRACE, R>(state, &[keep_first, Some(uid)], registry, trace);
             }
         }
-        (SitePrompt::ForgottenTomb { player, count, .. }, Action::ChooseFoundCard { card }) => {
+        (SitePrompt::ForgottenTomb { source_card, player, count }, Action::ChooseFoundCard { card }) => {
             let deck = &mut state.players[usize::from(player)].spellbook;
             let start = deck.len().saturating_sub(usize::from(count));
-            let mut looked: SmallVec<[CardId; 8]> = deck.drain(start..).collect();
-            if let Some(SearchPick::SpellbookOccurrence { card, occurrence }) = card
-                && let Some((index, _)) = looked.iter().enumerate()
-                    .filter(|(_, candidate)| **candidate == card)
-                    .nth(usize::from(occurrence))
-            {
-                state.put_in_cemetery(player, looked.remove(index));
+            let mut left = (deck.len() - start) as u8;
+            if let Some(SearchPick::SpellbookOccurrence { card, occurrence }) = card {
+                let index = (start..deck.len()).filter(|&i| deck[i] == card)
+                    .nth(usize::from(occurrence)).ok_or("missing searched spell")?;
+                let discarded = deck.remove(index);
+                state.put_in_cemetery(player, discarded);
+                left -= 1;
             }
-            // Bottom the rest.
+            order_bottom(state, source_card, player, left);
+        }
+        (SitePrompt::OrderBottom { source_card, player, count }, Action::ChooseCard { card: Some(card) }) => {
             let deck = &mut state.players[usize::from(player)].spellbook;
-            for c in looked {
-                deck.insert(0, c);
-            }
+            let start = deck.len().checked_sub(usize::from(count)).ok_or("missing searched spells")?;
+            let index = (start..deck.len()).find(|&i| deck[i] == card).ok_or("missing searched spell")?;
+            let chosen = deck.remove(index);
+            deck.insert(0, chosen);
+            order_bottom(state, source_card, player, count - 1);
         }
         (SitePrompt::TapWardNearbyAlly { player, mana_cost, .. }, Action::ChooseEntity { entity_id: source }) => {
             if let Some(uid) = source
@@ -1183,16 +1203,13 @@ fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
             if crate::catalog::targeted_magic::site_ward_blocks(state, player, target_sq) {
                 return Ok(());
             }
-            for index in 0..state.units.len() {
-                let u = &state.units[index];
-                if !u.is_avatar
-                    && !state.unit_ignores_site_abilities(u)
-                    && matches!(u.region, Region::Underground | Region::Underwater)
-                    && u.sq == target_sq
-                {
-                    state.relocate_unit(index, target_sq, Region::Surface, false);
-                }
-            }
+            let region = if state.terrain_masks().water & bit(target_sq) != 0 {
+                Region::Underwater
+            } else {
+                Region::Underground
+            };
+            let from = Loc { sq: target_sq, region };
+            crate::movement::subsurface::Raise::Site.at::<TRACE, R>(state, player, from, registry, trace);
         }
         (
             SitePrompt::SoldOutPush { player, .. },
@@ -1243,9 +1260,13 @@ fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
                 state.site_triggers.road_to_perdition_mods.push((uid, delta));
             }
         }
-        (SitePrompt::ShrikeOrchard { .. }, Action::ChooseEntity { entity_id: Some(uid) }) => {
+        (SitePrompt::ShrikeOrchard { player, .. }, Action::ChooseEntity { entity_id: Some(uid) }) => {
             // A site has no unit ID to credit with the kill.
-            crate::effects::kill_unit_id(state, uid);
+            if let Some(slot) = state.unit_index(uid)
+                && !crate::effects::unit_ward_blocks(&mut state.units[slot], player)
+            {
+                crate::effects::kill_unit_id(state, uid);
+            }
         }
         (
             SitePrompt::StingingKelp { card, player, .. },
@@ -1488,7 +1509,7 @@ pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
         Some(crate::sites::rules::SiteTriggerGenesis::DamageMinionsAtWaterBodySite) => {
             record(trace);
             let terrain = state.terrain_masks();
-            let water_mask = connected_mask(terrain.water, sq, wrap);
+            let water_mask = crate::grid::connected_sites(terrain.water, bit(sq), wrap);
             if water_mask != 0 {
                 open_prompt(
                     state,
@@ -1504,7 +1525,7 @@ pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
         Some(crate::sites::rules::SiteTriggerGenesis::MoveUnitInWaterBody) => {
             record(trace);
             let terrain = state.terrain_masks();
-            let water_mask = connected_mask(terrain.water, sq, wrap);
+            let water_mask = crate::grid::connected_sites(terrain.water, bit(sq), wrap);
             open_prompt(state, SitePrompt::Undertow { player: controller, water_mask, chosen_unit: None });
             true
         }
@@ -1512,7 +1533,9 @@ pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
     }
 }
 
-pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8, amount: i16, source: &EffectCtx, attack: bool) -> bool {
+pub(crate) fn on_site_damaged(
+    state: &mut GameState, sq: u8, amount: i16, source: &EffectCtx, kind: crate::effects::SiteDamage,
+) -> bool {
     let Some(site) = state.sites[usize::from(sq)].filter(|s| site_active(state, s)) else {
         return false;
     };
@@ -1536,7 +1559,7 @@ pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8, amount: i16, source
             amount,
             source: *source,
             lethal,
-            attack,
+            kind,
         },
     );
     true
@@ -1567,6 +1590,11 @@ pub(crate) fn lone_step_enemy(state: &GameState, mover: &Unit, sq: u8) -> Option
     });
     let first = enemies.next()?;
     enemies.next().is_none().then_some(first.id)
+}
+
+pub(crate) fn summon_target(site: Site) -> Option<SitePrompt> {
+    matches!(site.card.site_trigger(), Some(crate::sites::rules::SiteTrigger::OnSummonKillNearbyEnemyBeast { .. }))
+        .then_some(SitePrompt::ShrikeOrchard { player: site.controller, sq: site.sq })
 }
 
 pub(crate) fn on_minion_entered_site(

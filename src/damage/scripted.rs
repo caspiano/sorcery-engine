@@ -20,11 +20,14 @@ pub(crate) enum Return {
     UntapOnDamage { target: u16, minimum: i16 },
     SummonPerFatalHit { player: PlayerId, token: CardId, at: crate::grid::Loc },
     Settlement,
+    /// Damage redirected from an already resolved site strike. No new strike
+    /// occurs, but it retains strike prevention and any original attack credit.
+    SiteStrike { attacker: Option<u16> },
     SiteActivation { card: CardId, owner: PlayerId },
     Sacrifice {
         site: CardId,
         owner: PlayerId,
-        entry: Option<Box<(crate::summon::EntryBatch, crate::summon::Arrival)>>,
+        entry: Option<Box<(crate::summon::EntryBatch, Option<crate::summon::Arrival>)>>,
     },
     /// The suspended caller owns custody and state-based settlement.
     Caller,
@@ -38,6 +41,8 @@ pub(crate) enum Return {
         standalone: bool,
     },
     Allocation { controller: PlayerId, disable: Vec<u16> },
+    /// Pull the original target, even if the damage went elsewhere.
+    PullAndDraw(EffectCtx),
     EndTurnDamage(u16),
     Movement(Box<crate::movement::spell::AfterFire>),
     SiteGenesis(Box<crate::ecs::site_genesis::SiteGenesis>),
@@ -60,12 +65,14 @@ impl Return {
             Self::Allocation { .. } => crate::catalog::damage_allocation::cancel(state),
             Self::Movement(after) => after.finish_depth(state),
             Self::CastReaction
+            | Self::PullAndDraw(_)
             | Self::HealOnDamage { .. }
             | Self::UntapOnDamage { .. }
             | Self::SummonPerFatalHit { .. }
             | Self::Caller
             | Self::StrikeGroup { spell: None, .. }
             | Self::Settlement
+            | Self::SiteStrike { .. }
             | Self::EndTurnDamage(_)
             | Self::SiteGenesis(_)
             | Self::Sentinel(_)
@@ -111,6 +118,11 @@ impl Return {
         if let Self::Allocation { controller, disable } = self {
             return crate::catalog::damage_allocation::after_damage::<TRACE, R>(
                 state, controller, disable, registry, trace,
+            );
+        }
+        if let Self::PullAndDraw(ctx) = self {
+            return crate::catalog::zone_choices::pull_after_damage::<TRACE, R>(
+                state, ctx, registry, trace,
             );
         }
         if matches!(self, Self::Caller | Self::StrikeGroup { spell: None, standalone: false, .. }) && stretches.is_empty() {
@@ -168,7 +180,9 @@ impl Return {
             | Self::Sacrifice { .. }
             | Self::SiteActivation { .. }
             | Self::Allocation { .. }
+            | Self::PullAndDraw(_)
             | Self::Settlement
+            | Self::SiteStrike { .. }
             | Self::EndTurnDamage(_)
             | Self::Movement(_)
             | Self::SiteGenesis(_)
@@ -303,6 +317,27 @@ fn effect_source(state: &GameState, ctx: EffectCtx) -> Source {
     }
 }
 
+pub(crate) fn redirect_site<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    ctx: EffectCtx,
+    kind: crate::effects::SiteDamage,
+    lethal: bool,
+    hit: (u16, i16),
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) {
+    use crate::effects::SiteDamage;
+    let mut source = Source { lethal, ..effect_source(state, ctx) };
+    let after = if kind == SiteDamage::Effect {
+        Return::Settlement
+    } else {
+        source.credit = ctx.source_unit.map(|id| (Cause::Damage, id));
+        let attacker = ctx.source_unit.filter(|_| kind == SiteDamage::Attack);
+        Return::SiteStrike { attacker }
+    };
+    start::<TRACE, R>(state, source, [hit], after, registry, trace);
+}
+
 pub(crate) fn start_group<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     strikes: Vec<PreparedStrike>,
@@ -324,11 +359,8 @@ pub(crate) fn start_ability_strikes<const TRACE: bool, R: ScriptRegistry>(
 pub(crate) fn start_strike_keeping_stealth<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState, striker: u16, target: u16, registry: &R, trace: &mut Vec<TraceHit>,
 ) {
-    let Some(stealth) = state.unit_index(striker).map(|slot| state.units[slot].stealth) else { return };
-    let strikes: Vec<_> = PreparedStrike::begin(state, striker, target).into_iter().collect();
-    if let Some(slot) = state.unit_index(striker) {
-        state.units[slot].stealth = stealth;
-    }
+    let strikes = PreparedStrike::begin(state, striker, target)
+        .map(PreparedStrike::keeping_stealth).into_iter().collect();
     start_strike_batch::<TRACE, R>(state, strikes, None, true, registry, trace);
 }
 
@@ -373,10 +405,7 @@ pub(crate) fn start_strikes<const TRACE: bool, R: ScriptRegistry>(
     };
     first.take_healing(state);
     let index = state.unit_index(striker).expect("prepared striker");
-    let factor = state.immediate_magic.take_strike_factor(state.units[index].controller);
-    for strike in &mut strikes {
-        strike.multiply_damage(factor);
-    }
+    state.immediate_magic.spend_strike_doublings(state.units[index].controller);
     let first = strikes[0];
     let source = Source {
         card: first.source(),
@@ -388,7 +417,6 @@ pub(crate) fn start_strikes<const TRACE: bool, R: ScriptRegistry>(
     for &target in &targets {
         crate::catalog::area_effects::note_strike(state, striker, target);
     }
-    state.units[index].interact();
     start::<TRACE, R>(
         state, source, strikes.into_iter().map(PreparedStrike::damage),
         Return::AuraExpiry { aura, striker, targets }, registry, trace,
@@ -406,7 +434,7 @@ fn start<const TRACE: bool, R: ScriptRegistry>(
     // Players are asked about the units hit together in the order they entered.
     let mut hits: smallvec::SmallVec<[(u16, i16); 8]> = hits.into_iter().collect();
     hits.sort_by_key(|&(id, _)| id);
-    if damage_redirect::has_replacements(state) {
+    if source.strike().is_some_and(PreparedStrike::has_modifiers) || damage_redirect::has_replacements(state) {
         Redirect::start::<TRACE, R>(
             state,
             hits,
@@ -428,13 +456,11 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    let mut damage = DamageBatch::build_from(
-        state,
-        source.card,
-        hits,
-        source.strike,
-        source.unit_source,
-    );
+    let mut damage = if matches!(after, Return::SiteStrike { .. }) {
+        DamageBatch::redirected_strike(state, source.card, hits, source.unit_source)
+    } else {
+        DamageBatch::build_from(state, source.card, hits, source.strike, source.unit_source)
+    };
     damage.lethal_effect = source.lethal;
     ScriptedDamage {
         damage,
@@ -459,7 +485,7 @@ impl ScriptedDamage {
     }
 
     pub(crate) fn is_strike(&self) -> bool {
-        self.damage.strike().is_some()
+        self.damage.strike().is_some() || matches!(self.after, Return::SiteStrike { .. })
     }
 
     pub(crate) fn player(&self) -> PlayerId {
@@ -497,10 +523,17 @@ impl ScriptedDamage {
             _ => &[],
         };
         let mut fatal_hits = 0usize;
+        let mut site_credit = None;
         if let Some(damage) =
             self.damage
                 .advance_group(state, self.card, self.credit, group, |state, recipient, amount| {
                     self.after.on_damage(state, self.card, recipient, amount);
+                    if let Return::SiteStrike { attacker: Some(attacker) } = self.after {
+                        site_credit = Some(crate::catalog::warp::StrikeCredit {
+                            attacker,
+                            damaged: [recipient].into_iter().collect(),
+                        });
+                    }
                     if matches!(self.after, Return::SummonPerFatalHit { .. })
                         && crate::effects::unit_is_fatally_damaged(state, recipient)
                     {
@@ -509,6 +542,10 @@ impl ScriptedDamage {
                 })
         {
             state.scripted_damage = Some(Box::new(Self { damage, ..self }));
+            return;
+        }
+        if let Some(credit) = site_credit {
+            crate::engine::settle_with_credit::<TRACE, R>(state, registry, trace, Some(&credit));
             return;
         }
         if let Return::SummonPerFatalHit { player, token, at } = self.after {
@@ -537,7 +574,7 @@ impl ScriptedDamage {
 }
 
 pub(crate) fn card(source: Source, after: &Return) -> Option<CardId> {
-    pending_card(source.card, source.strike.is_some(), after)
+    pending_card(source.card, source.strike.is_some() || matches!(after, Return::SiteStrike { .. }), after)
 }
 
 fn pending_card(card: CardId, strike: bool, after: &Return) -> Option<CardId> {

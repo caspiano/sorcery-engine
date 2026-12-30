@@ -202,7 +202,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
     };
     let active = state.active_player;
     for unit in &state.units {
-        for card in crate::abilities_layer::cards(state, unit) {
+        for card in crate::abilities_layer::active_cards(state, unit) {
         let triggers_at_end = match card.end_turn_policy() {
             _ if matches!(card.random_event(),Some(crate::generated_rule_permissions::RandomEvent::EndDiscardNearbyAvatars{..})) => true,
             _ if matches!(card.turn_event(),Some(crate::generated_rule_permissions::TurnEvent::EndDieUnlessAttacked{..})) => true,
@@ -222,7 +222,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
                 || crate::catalog::minion_flights::has_end_trigger(card)
                 || crate::catalog::permanent_actions::has_unit_end_trigger(card),
         };
-        if unit.controller == active && !unit.silenced && !unit.is_disabled() && triggers_at_end {
+        if unit.controller == active && triggers_at_end {
             triggers.orders[active as usize].push(Trigger {
                 source_id: unit.id,
                 card,
@@ -277,7 +277,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
             });
         }
         if let Some(trigger) = aura.card.site_aura_end_trigger()
-            && !crate::ecs::forms::aura_is_silenced(state, aura)
+            && !crate::ecs::forms::aura_abilities_suppressed(state, aura)
             && (trigger.timing == crate::catalog::site_modifiers::AuraEndTiming::EveryTurn
                 || crate::ecs::forms::aura_controller(state, aura) == active)
         {

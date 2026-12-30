@@ -30,8 +30,10 @@ pub(crate) struct Effects {
     /// Hibernal Legion freezes, keyed by the Legion that froze them.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     frozen: Vec<(u16, Frozen)>,
-    /// Whether a Locusts copy was summoned by its trigger this turn, per controller.
-    locusts_copied: [bool; 2],
+    /// A copy produced by this trigger counts for all sources of the
+    /// same current name under that controller, including borrowers.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    locusts_copied: Vec<(PlayerId, CardId)>,
     /// Regurgitators with a full belly and the eaten minion's power.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     bellies: Vec<(u16, i16)>,
@@ -46,7 +48,7 @@ impl Effects {
         self.prompt.is_none()
             && self.entry.is_none()
             && self.frozen.is_empty()
-            && self.locusts_copied == [false, false]
+            && self.locusts_copied.is_empty()
             && self.movers_used.is_empty()
             && self.bellies.is_empty()
     }
@@ -259,7 +261,7 @@ impl AccessPayload for Prompt {
                 }
             }
             Self::Locusts { source, .. } => {
-                for dest in locust_locations(state, source) {
+                for dest in locust_locations(state, player, source) {
                     offer(Action::ChooseDestination { dest });
                 }
             }
@@ -312,7 +314,7 @@ fn unit_candidates(state: &GameState, rule: &Choice, player: PlayerId, source: u
             Subject::EnemyMinion => !unit.is_avatar && unit.controller != player,
             Subject::SpellcasterMinion => !unit.is_avatar && state.unit_keywords(unit).has(Keywords::SPELLCASTER),
             Subject::Monster => !unit.is_avatar && state.belongs_to(unit, MONSTER_MINION_TYPE),
-            Subject::WoundedMinion => !unit.is_avatar && unit.damage > 0,
+            Subject::WoundedMinion => !unit.is_avatar && unit.is_wounded(),
             Subject::Warded => unit.ward,
         })
         .map(|unit| unit.id)
@@ -329,7 +331,7 @@ fn warded_sites(state: &GameState, source: u16) -> SmallVec<[u8; 9]> {
         .collect()
 }
 
-fn resolve_unit(state: &mut GameState, rule: &'static Choice, player: PlayerId, source: u16, target: u16) {
+pub(crate) fn resolve_unit(state: &mut GameState, rule: &'static Choice, player: PlayerId, source: u16, target: u16) {
     let Some(index) = state.unit_index(target) else { return };
     let target_unit = state.units[index];
     if !target_unit.is_alive() || rule.select.ward_blocks(player, &mut state.units[index]) {
@@ -372,26 +374,25 @@ fn steal_site_ward(state: &mut GameState, source: u16, sq: u8) {
     crate::effects::grant_ward(state, source);
 }
 
-fn locust_locations(state: &GameState, source: u16) -> SmallVec<[Loc; 9]> {
-    let Some(locusts) = state.unit_index(source).map(|index| state.units[index]) else {
-        return SmallVec::new();
-    };
-    let card = locusts.card;
-    let wrap = state.edges_connected();
-    geometry::squares(nearby_mask(locusts.sq, wrap))
-        .filter(|&sq| state.sites[usize::from(sq)].is_some())
-        .map(|sq| Loc { sq, region: Region::Surface })
-        .filter(|&at| geometry::can_summon_at(state, card, at))
-        .collect()
+fn locust_locations(state: &GameState, player: PlayerId, source: u16) -> SmallVec<[Loc; 9]> {
+    use crate::casting::minion::{for_each_location, nearby_effect_locations};
+
+    let mut locations = SmallVec::new();
+    if let Some(index) = state.unit_index(source) {
+        let unit = &state.units[index];
+        let areas = nearby_effect_locations(state, player, unit.card, geometry::locations(state, unit));
+        for_each_location(areas, |at| locations.push(at));
+    }
+    locations
 }
 
 fn summon_locust_copy(state: &mut GameState, player: PlayerId, card: CardId, dest: Loc) {
-    state.minion_turn_choices.locusts_copied[usize::from(player)] = true;
     let blocked = crate::summon::order_banishes(state, dest);
     // Copy the printing, never the archived identity of the physical Locusts.
     if let Ok(entry) = crate::summon::MinionEntry::prepare(state, CardId(card.0), player, player, dest)
         && let Some(id) = entry.as_copied_token().enter(state, blocked)
     {
+        state.minion_turn_choices.locusts_copied.push((player, CardId(card.0)));
         let index = state.unit_index(id).expect("new Locusts");
         state.units[index].tapped = true;
         crate::catalog::forced_travel::queue_entry(state, id);
@@ -502,8 +503,8 @@ pub(crate) fn end_of_turn<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         TurnChoiceRule::EndTurnCopyNearby => {
-            if !state.minion_turn_choices.locusts_copied[usize::from(ctx.controller)] {
-                let locations = locust_locations(state, source.id);
+            if !state.minion_turn_choices.locusts_copied.contains(&(ctx.controller, source.card)) {
+                let locations = locust_locations(state, ctx.controller, source.id);
                 match locations.as_slice() {
                     [] => {}
                     [only] => summon_locust_copy(state, ctx.controller, source.card, *only),
@@ -630,7 +631,7 @@ pub(crate) fn cancel(state: &mut GameState) {
 pub(crate) fn on_turn_end(state: &mut GameState) {
     let permafrost = crate::catalog::site_triggers::permafrost_mask(state);
     let effects = &mut state.minion_turn_choices;
-    effects.locusts_copied = [false, false];
+    effects.locusts_copied.clear();
     effects.movers_used.clear();
     let units = &state.realm.units;
     effects.frozen.retain(|&(legion, thing)| {
@@ -735,7 +736,6 @@ pub(crate) fn activate_ability<const TRACE: bool>(
         return Err("illegal site swap");
     }
     state.minion_turn_choices.movers_used.push(source_id);
-    state.units[index].interact();
     TraceHit::record::<TRACE>(trace, mover.card, player, HookKind::Activate);
     let first = state.sites[usize::from(a)].expect("validated site");
     let second = state.sites[usize::from(b)].expect("validated site");

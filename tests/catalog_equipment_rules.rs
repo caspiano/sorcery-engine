@@ -575,10 +575,19 @@ fn pile_of_skulls_banishes_cemetery_card_to_summon_skeleton_once_per_turn() {
     assert!(state.units.iter().any(|u| u.card.def().name == "Skeleton" && u.sq == 2));
 }
 
+// A loose carriable artifact has no controller. The Avatar holds
+// Hemogoblet so the same player can use it after the sacrifice.
+fn carried_goblet(state: &mut GameState) -> u16 {
+    let avatar = state.players[0].avatar_unit_id;
+    let slot = state.unit_index(avatar).unwrap();
+    state.units[slot].sq = 2;
+    put_artifact(state, "Hemogoblet", 0, 2, Some(avatar))
+}
+
 #[test]
 fn hemogoblet_sacrifices_minion_and_empties_for_mana_or_life() {
     let mut state = realm();
-    let goblet = put_artifact(&mut state, "Hemogoblet", 0, 2, None);
+    let goblet = carried_goblet(&mut state);
     let foot = put(&mut state, "Foot Soldier", 0, 2, Region::Surface);
     let base_mana = state.available_mana(0);
 
@@ -1687,7 +1696,7 @@ fn ward_prevents_control_but_the_bearer_still_sacrifices_the_potion() {
 #[test]
 fn hemogoblet_sacrifices_through_ward_and_records_effective_power_when_filled() {
     let mut state = realm();
-    let goblet = put_artifact(&mut state, "Hemogoblet", 0, 2, None);
+    let goblet = carried_goblet(&mut state);
     let victim = put(&mut state, "Bosk Troll", 0, 2, Region::Surface);
     let i = state.unit_index(victim).unwrap();
     state.units[i].ward = true;
@@ -1707,7 +1716,7 @@ fn hemogoblet_sacrifices_through_ward_and_records_effective_power_when_filled() 
 fn a_sacrificed_prince_still_resolves_his_deathrite() {
     for other_mortal in [false, true] {
         let mut state = realm();
-        let goblet = put_artifact(&mut state, "Hemogoblet", 0, 2, None);
+        let goblet = carried_goblet(&mut state);
         let prince = put(&mut state, "Crown Prince", 0, 2, Region::Surface);
         if other_mortal {
             put(&mut state, "Foot Soldier", 0, 3, Region::Surface);

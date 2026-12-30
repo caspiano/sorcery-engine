@@ -297,7 +297,7 @@ fn sphere_of_animosity_prevents_avatar_leaving_healing_and_defending() {
 
     // Healing is blocked while inside Sphere.
     state.players[0].hand = vec![card("Holy Ground")];
-    let site_idx = 0u8;
+    let site_idx = 0;
     state.sites[5] = None;
     act(
         &mut state,
@@ -1072,8 +1072,15 @@ fn sphere_of_animosity_stops_forced_movement_out_of_it() {
 
     for (target, lands) in [(9, 7), (12, 12)] {
         let (mut state, avatar) = under_sphere("Teleport");
-        let cast = Action::CastMagic { hand_idx: 0, caster_id: avatar, target_sq: Some(target), target_unit: Some(avatar) };
+        let cast = Action::CastMagic { hand_idx: 0, caster_id: avatar, target_sq: Some(target), target_unit: None };
         act(&mut state, &registry, 0, cast);
+        let move_ally = Action::Teleport { unit_id: avatar, dest: Loc { sq: target, region: Region::Surface } };
+        assert_eq!(expand_actions_with(&state, 0, &registry).contains(&move_ally), lands == target);
+        if lands == target {
+            act(&mut state, &registry, 0, move_ally);
+        } else {
+            assert!(apply_action_with::<true, _>(&mut state, 0, move_ally, &registry, &mut Vec::new()).is_err());
+        }
         assert_eq!(at(&state, avatar), lands);
     }
 

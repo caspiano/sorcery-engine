@@ -76,7 +76,7 @@ fn merlins_tower_checks_three_air_grants_spellcaster_and_discounts_its_next_magi
     .unwrap();
     assert_eq!(state.available_mana(0), 2);
 
-    let minor_idx = state.players[0].hand.iter().position(|&c| c == card("Minor Explosion")).unwrap() as u8;
+    let minor_idx = state.players[0].hand.iter().position(|&c| c == card("Minor Explosion")).unwrap();
     // Failed cast from Merlin's Tower (out-of-range Minor Explosion target) must be rejected and keep discount.
     assert!(
         apply_action_with::<false, _>(
@@ -125,7 +125,7 @@ fn merlins_tower_checks_three_air_grants_spellcaster_and_discounts_its_next_magi
         !expand_actions_with(&state, 0, &reg).iter().any(|a| matches!(a, Action::CastSiteMagic { .. })),
         "remaining spells cost >= 3, so none may be offered at 1 mana once discount is spent"
     );
-    let attack_idx = state.players[0].hand.iter().position(|&c| c == card("Attack by Night")).unwrap() as u8;
+    let attack_idx = state.players[0].hand.iter().position(|&c| c == card("Attack by Night")).unwrap();
     assert!(
         apply_action_with::<false, _>(
             &mut state,

@@ -161,11 +161,13 @@ fn an_avatar_does_not_count_as_unique_for_kings_council() {
                 _ => None,
             })
             .collect();
-        assert_eq!(
-            choices,
-            [0, 1],
-            "only Caelestis is Unique, avatar {avatar_name}"
-        );
+        // Magician has no atlas. Every avatar still gets exactly one spell.
+        let splits: &[u8] = if avatar_name == "Magician" { &[0] } else { &[0, 1] };
+        assert_eq!(choices, splits, "only Caelestis is Unique, avatar {avatar_name}");
+        act(&mut s, 0, Action::DeclareDrawSplit { sites: 0 });
+        act(&mut s, 0, Action::DrawChoice { deck: sorcery_engine::engine::DeckChoice::Spellbook });
+        assert_eq!(s.players[0].hand.len(), 1);
+        assert!(!s.has_pending_response());
     }
 }
 

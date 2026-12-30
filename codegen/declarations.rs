@@ -84,7 +84,6 @@ pub enum Target {
     Smite,
     Square,
     Telekinesis,
-    Teleport,
     TrialByWater,
     Unit,
     UnitInRegion,

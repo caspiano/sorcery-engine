@@ -3,9 +3,11 @@ use crate::cards::CardId;
 use crate::ecs::{driver::Driver, geometry};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, DeckChoice, FootprintRotation, check_state_based_with};
-use crate::grid::{Loc, nearby_mask};
+use crate::generated_rule_permissions::RelocationSpell;
+use crate::grid::{Loc, Region, nearby_mask};
 use crate::catalog::cage::Arrivals;
 use crate::state::{GameState, Phase, PlayerId};
+use crate::unit_magic::FinalZone;
 use smallvec::SmallVec;
 
 #[derive(Clone, Copy, Debug)]
@@ -13,19 +15,16 @@ use smallvec::SmallVec;
 #[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
 enum Stage {
     Teleport,
+    AtSite { sq: u8 },
     AfterMove { unit_id: u16, from: Loc, to: Loc },
     Draw,
+    Finished,
 }
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct BlinkState {
     player: PlayerId,
-    owner: PlayerId,
-    #[cfg_attr(
-        feature = "ecs-replay",
-        serde(skip_serializing_if = "std::ops::Not::not")
-    )]
-    copied: bool,
+    zone: FinalZone,
     source: CardId,
     stage: Stage,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Deferred::is_empty"))]
@@ -58,18 +57,31 @@ impl serde::Serialize for Blink {
     }
 }
 
-pub(crate) fn start(state: &mut GameState, ctx: EffectCtx, owner: PlayerId, copied: bool, blessings: Deferred) {
+pub(crate) fn handles(card: CardId) -> bool {
+    matches!(card.relocation(), Some(RelocationSpell::TeleportAllyToSurface | RelocationSpell::TeleportAllyThenDraw { .. }))
+}
+
+pub(crate) fn start(state: &mut GameState, ctx: EffectCtx, zone: FinalZone, blessings: Deferred) {
     let mut blink = BlinkState {
         player: ctx.controller,
-        owner,
-        copied,
+        zone,
         source: ctx.source_card,
-        stage: Stage::Teleport,
+        stage: match ctx.source_card.relocation() {
+            Some(RelocationSpell::TeleportAllyToSurface) => ctx.target_sq
+                .filter(|&sq| state.sites[usize::from(sq)].is_some())
+                .map_or(Stage::Finished, |sq| Stage::AtSite { sq }),
+            Some(RelocationSpell::TeleportAllyThenDraw { .. }) => Stage::Teleport,
+            _ => unreachable!("expected an ally teleport"),
+        },
         blessings,
     };
     let mut choices = SmallVec::<[Action; 4]>::new();
     blink.offer(state, ctx.controller, |action| choices.push(action));
     if choices.is_empty() {
+        if matches!(blink.next_stage(), Stage::Finished) {
+            zone.transfer(state);
+            return;
+        }
         blink.stage = Stage::Draw;
         blink.offer(state, ctx.controller, |action| choices.push(action));
     }
@@ -98,6 +110,15 @@ impl Blink {
         self.driver.decision()
     }
 
+    pub(crate) fn source_for(&self, seat: PlayerId, action: Action) -> Option<CardId> {
+        self.decision()?.offers(seat.try_into().ok()?).contains(&action).then_some(self.payload().source)
+    }
+
+    fn finish(mut self) {
+        let root = self.driver.top().expect("teleport frame");
+        self.driver.finish(root, ()).expect("accepted teleport decision");
+    }
+
     fn accept(&mut self, player: PlayerId, action: Action) -> Result<(), &'static str> {
         let decision = self.driver.decision().ok_or("illegal Blink choice")?;
         let player = player.try_into().map_err(|_| "illegal Blink choice")?;
@@ -117,9 +138,10 @@ impl Blink {
 }
 
 impl BlinkState {
-    fn finish_spell(self, state: &mut GameState) {
-        if !self.copied {
-            state.put_in_cemetery(self.owner, self.source);
+    fn next_stage(self) -> Stage {
+        match self.source.relocation() {
+            Some(RelocationSpell::TeleportAllyThenDraw { .. }) => Stage::Draw,
+            _ => Stage::Finished,
         }
     }
 
@@ -128,8 +150,28 @@ impl BlinkState {
             return;
         }
         match self.stage {
+            Stage::AtSite { sq } => {
+                let dest = Loc { sq, region: Region::Surface };
+                for unit in &state.units {
+                    if unit.controller != player
+                        || state.unit_protected_from_non_unit(unit)
+                        || crate::movement::protected_from_forced_move(state, player, unit)
+                    {
+                        continue;
+                    }
+                    for position in geometry::teleport_positions(state, unit, dest) {
+                        let unit_id = unit.id;
+                        add(match position.rotation {
+                            None => Action::Teleport { unit_id, dest: position.anchor },
+                            Some(rotation) => Action::TeleportFootprint {
+                                unit_id, from: position.from, dest, rotation,
+                            },
+                        });
+                    }
+                }
+            }
             Stage::Teleport => {
-                let Some(crate::generated_rule_permissions::RelocationSpell::TeleportAllyThenDraw {diagonal,..}) = self.source.relocation() else {return};
+                let Some(RelocationSpell::TeleportAllyThenDraw {diagonal,..}) = self.source.relocation() else {return};
                 let reach = if diagonal {nearby_mask} else {crate::grid::adjacent_area};
                 let terrain = state.terrain_masks();
                 for unit in &state.units {
@@ -145,6 +187,8 @@ impl BlinkState {
                         let dest = Loc { sq, region };
                         if geometry::square_mask(unit.footprint, sq) & area != 0
                             && geometry::legal_placement(state, unit, dest, terrain)
+                            && (unit.footprint.is_none()
+                                || geometry::translation_retains_regions(unit, dest, terrain))
                         {
                             add(Action::Teleport {
                                 unit_id: unit.id,
@@ -188,7 +232,7 @@ impl BlinkState {
                     deck: DeckChoice::Spellbook,
                 });
             }
-            Stage::AfterMove { .. } => {}
+            Stage::AfterMove { .. } | Stage::Finished => {}
         }
     }
 }
@@ -219,15 +263,16 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                     rotation,
                     ..
                 } => (
-                    geometry::rotated_teleport_anchor(
-                        state,
-                        &unit,
-                        from,
-                        dest,
-                        rotation,
-                        state.terrain_masks(),
-                    )
-                    .ok_or("illegal Blink footprint")?,
+                    if matches!(blink.stage, Stage::AtSite { .. }) {
+                        geometry::teleport_footprint_to(
+                            state, &unit, from, dest, Some(rotation), state.terrain_masks(),
+                        )
+                    } else {
+                        geometry::rotated_teleport_anchor(
+                            state, &unit, from, dest, rotation, state.terrain_masks(),
+                        )
+                    }
+                    .ok_or("illegal teleport footprint")?,
                     Some(rotation),
                 ),
                 _ => unreachable!("validated Blink teleport"),
@@ -264,9 +309,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 .as_mut()
                 .expect("Blink pending")
                 .accept(player, action)?;
-            let mut driver = state.blink.take().expect("accepted Blink draw").driver;
-            let root = driver.top().expect("Blink frame");
-            driver.finish(root, ()).expect("accepted Blink draw");
+            state.blink.take().expect("accepted Blink draw").finish();
             if TRACE {
                 let top = match deck {
                     DeckChoice::Atlas => state.players[player as usize].atlas.last(),
@@ -283,20 +326,14 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                     });
                 }
             }
-            let Some(crate::generated_rule_permissions::RelocationSpell::TeleportAllyThenDraw {draw,..}) = blink.source.relocation() else {unreachable!("declared teleport")};
+            let Some(RelocationSpell::TeleportAllyThenDraw {draw,..}) = blink.source.relocation() else {unreachable!("declared teleport")};
             crate::resolution::draw::cards::<TRACE>(state, player, deck, usize::from(draw), trace);
             if crate::resolution::draw::pending(state).is_some() {
-                if !blink.copied {
-                    crate::resolution::draw::defer(
-                        state,
-                        crate::resolution::draw::FollowUp::BlinkCemetery {
-                            owner: blink.owner,
-                            source: blink.source,
-                        },
-                    );
+                if !blink.zone.copied {
+                    crate::resolution::draw::defer(state, crate::resolution::draw::FollowUp::MagicZone(blink.zone));
                 }
             } else {
-                blink.finish_spell(state);
+                blink.zone.transfer(state);
                 if state.phase != Phase::Over {
                     check_state_based_with::<TRACE, R>(state, registry, trace);
                 }
@@ -337,7 +374,7 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
     }
     let blink = state.blink.as_mut().expect("Blink pending");
     if let Stage::AfterMove { unit_id, from, to } = blink.payload().stage {
-        blink.set_stage(Stage::Draw);
+        blink.set_stage(blink.payload().next_stage());
         if let Some(arrivals) = blink.arrivals.take().filter(|arrivals| arrivals.moves().len() > 1) {
             crate::catalog::vaults::stopped_together::<TRACE>(state, arrivals.moves(), trace);
         } else {
@@ -347,18 +384,16 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
             return;
         }
     }
+    let blink = state.blink.as_ref().expect("teleport pending").payload();
+    if matches!(blink.stage, Stage::Finished) {
+        state.blink.take().expect("accepted teleport").finish();
+        blink.zone.transfer(state);
+        check_state_based_with::<TRACE, R>(state, registry, trace);
+        return;
+    }
     let ids = state.frame_ids;
-    let blink_player = state
-        .blink
-        .as_ref()
-        .expect("Blink pending")
-        .driver
-        .root_payload()
-        .expect("Blink frame")
-        .player;
-    let no_atlas = state.has_no_atlas(blink_player);
+    let no_atlas = state.has_no_atlas(blink.player);
     let driver = &mut state.blink.as_mut().expect("Blink pending").driver;
-    let blink = driver.root_payload().expect("Blink frame");
     if matches!(blink.stage, Stage::Draw) && driver.decision().is_none() {
         let player = blink.player.try_into().expect("valid Blink owner");
         driver.sync_ids(ids);
@@ -381,7 +416,6 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
 
 pub(crate) fn cancel(state: &mut GameState) {
     if let Some(blink) = state.blink.take() {
-        let blink = blink.payload();
-        blink.finish_spell(state);
+        blink.payload().zone.transfer(state);
     }
 }

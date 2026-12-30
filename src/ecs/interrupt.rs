@@ -8,6 +8,7 @@ pub(crate) enum Interrupt {
     Stitch,
     Pursuit,
     Shot,
+    RouteDeclaration,
     CastDeclaration,
 }
 
@@ -77,6 +78,7 @@ impl GameState {
         if let Some(p) = crate::catalog::stitch::player(self) { return Some((Stitch, p)); }
         if let Some(p) = crate::movement::pursuit::player(self) { return Some((Pursuit, p)); }
         if let Some(p) = crate::movement::shot::player(self) { return Some((Shot, p)); }
+        if let Some(route) = &self.route_declaration { return Some((RouteDeclaration, route.player)); }
         // A copied spell can leave its parent's prompt in place during declaration.
         crate::casting::costs::chooser(self).map(|p| (CastDeclaration, p))
     }
@@ -92,6 +94,7 @@ pub(crate) enum Window {
     Stitch,
     Pursuit,
     Shot,
+    RouteDeclaration,
     CastDeclaration,
     Draw,
     Search,
@@ -252,6 +255,7 @@ impl Window {
                 Interrupt::Stitch => Self::Stitch,
                 Interrupt::Pursuit => Self::Pursuit,
                 Interrupt::Shot => Self::Shot,
+                Interrupt::RouteDeclaration => Self::RouteDeclaration,
             });
         }
         if let Some(choice) = state.effect_choice() {

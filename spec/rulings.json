@@ -61,15 +61,21 @@
   },
   "simultaneous_trigger_placement": {
     "source": "https://sorcerytcg.com/news/sorcery-contested-realm-october-2026-rules-update",
-    "section": "Linked standard rulebook RB26.10 p. 31, The Storyline, Triggered Abilities, second paragraph and Ghost Ship example.",
-    "reviewed": "2026-12-19",
-    "decision": "At the same Storyline point the non-active player places their events first, then the active player. Each determines the order of their own events.",
+    "section": "Standard rulebook RB26.10 pp. 31 and 37, Triggered Abilities and the summary of simultaneous events.",
+    "reviewed": "2026-12-30",
+    "decision": "Each player orders their own simultaneous triggers. The non-active player declares first and resolves first. This supersedes the active-first declaration in the May 2026 Storyline entry.",
     "examples": [
       [
         "Iron Maiden",
         "DrawTrigger",
         0,
         "draw_resolution::iron_maiden_and_chains_nonactive_declares_and_resolves_first"
+      ],
+      [
+        "Iron Maiden",
+        "DrawTrigger",
+        0,
+        "codex_story::story::the_nonactive_seat_declares_and_resolves_first_for_either_starting_player"
       ],
       [
         "Enchantress",
@@ -82,6 +88,20 @@
         "Trigger",
         0,
         "wall_of_fire::both_wall_controllers_declare_before_nonactive_walls_resolve_first"
+      ]
+    ]
+  },
+  "king_arthur_owner_control": {
+    "source": "https://sorcerytcg.com/cards/king_arthur",
+    "section": "FAQ be452d85-9a36-4c12-8ccf-43ee489bab87, Ring of Morrigan and bearer abilities.",
+    "reviewed": "2026-12-30",
+    "decision": "King Arthur returns control of a carried relic to its owner. Its bearer still receives abilities. The specific FAQ governs the exception to the general control entry.",
+    "examples": [
+      [
+        "King Arthur",
+        "Static",
+        0,
+        "codex_movement::words::king_arthur_returns_control_of_the_ring_but_leaves_the_bearer_ability"
       ]
     ]
   },

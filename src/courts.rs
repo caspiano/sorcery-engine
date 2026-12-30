@@ -251,6 +251,6 @@ pub(crate) fn record_spell_cast(
             unit.spells_cast_this_turn = unit.spells_cast_this_turn.saturating_add(1);
         }
         unit.cast_elements |= elements;
-        unit.interact();
+        unit.begin_interaction();
     }
 }

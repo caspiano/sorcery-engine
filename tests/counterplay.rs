@@ -2655,11 +2655,13 @@ fn silencing_vindictive_nation_is_itself_a_modification_that_triggers() {
 fn older_smokestacks_wins_and_removing_it_reinstates_the_other_smokestacks() {
     let mut state = realm("Smokestacks of Gnaak");
     let smoke = card_by_name("Smokestacks of Gnaak").unwrap();
+    // Keep the Avatar on a site. Otherwise §142 requires playing at 2 before 3.
+    let avatar = state.unit_index(state.avatar_of(0).unwrap().id).unwrap();
+    state.units[avatar].sq = 7;
     state.sites[2] = None;
     state.sites[3] = None;
     let first = Action::AvatarPlaySite { hand_idx: 0, sq: 3 };
     apply(&mut state, first).unwrap();
-    let avatar = state.unit_index(state.avatar_of(0).unwrap().id).unwrap();
     state.units[avatar].tapped = false;
     state.players[0].hand.push(smoke);
     apply(&mut state, Action::AvatarPlaySite { hand_idx: 0, sq: 2 }).unwrap();

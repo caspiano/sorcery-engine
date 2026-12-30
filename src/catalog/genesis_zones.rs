@@ -23,7 +23,7 @@ use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, SearchPick, CemeteryCard, PullApartSource, DeckChoice, check_state_based_with, Activation};
 use crate::generated_cards::{ANGEL_MINION_TYPE, MINION_TYPES};
 use crate::grid::{Loc, Region, adjacent_area, bit, nearby_mask};
-use crate::casting::minion::{REGIONS, effect_locations};
+use crate::casting::minion::{effect_locations, for_each_location, nearby_effect_locations};
 use crate::movement::MovePath;
 use crate::catalog::rift::{RiftDirection, RiftShift};
 use crate::sites::play::{SiteFollowUp, is_mirror};
@@ -211,22 +211,7 @@ fn site_choices(state: &GameState, player: PlayerId, rule: SiteRule, at: u8) -> 
     let mut out = Vec::new();
     let seat = &state.players[usize::from(player)];
     if let Some(avatar) = quoting_avatar(state, player) {
-        let ordinary = state.legal_site_mask(player);
-        for (index, &card) in seat.hand.iter().enumerate() {
-            if card.def().card_type != CardType::Site || seat.hand[..index].contains(&card) {
-                continue;
-            }
-            let hand_idx = index as u8;
-            if is_mirror(card) {
-                crate::sites::play::offer_mirror_plays(state, player, &avatar, Some(hand_idx), ordinary, &mut out);
-                continue;
-            }
-            if card.placement() == Some(SitePlacement::OpenRift) {
-                crate::sites::play::offer_rift_plays(state, player, &avatar, Some(hand_idx), &mut out);
-            }
-            let squares = crate::sites::play::hand_site_squares(state, player, &avatar, card, ordinary);
-            out.extend(geometry::squares(squares).map(|sq| Action::AvatarPlaySite { hand_idx, sq }));
-        }
+        crate::sites::play::offer_hand_sites(state, player, &avatar, state.legal_site_mask(player), &mut out);
     }
     if !seat.atlas.is_empty() && !state.has_no_atlas(player) {
         out.push(Action::AvatarDrawSite);
@@ -253,7 +238,7 @@ pub(crate) fn play_site<const TRACE: bool, R: ScriptRegistry>(
     };
     let seat = usize::from(player);
     let card = match hand_idx {
-        Some(index) => state.players[seat].hand[usize::from(index)],
+        Some(index) => state.players[seat].hand[index],
         None => *state.players[seat].atlas.last().expect("offered atlas site"),
     };
     let mut site = Site::played(card, player, sq);
@@ -264,7 +249,7 @@ pub(crate) fn play_site<const TRACE: bool, R: ScriptRegistry>(
     }
     let shift = rift.map(|direction: RiftDirection| RiftShift::plan(state, sq, direction).expect("offered Rift Valley shift"));
     match hand_idx {
-        Some(index) => crate::sites::play::take_site_from_hand(&mut state.players[seat], usize::from(index), &site),
+        Some(index) => crate::sites::play::take_site_from_hand(&mut state.players[seat], index, &site),
         None => {
             let (_, known) = state.players[seat].take_atlas_top().expect("offered atlas site");
             if site.face_down.is_some() {
@@ -539,18 +524,12 @@ fn placements(state: &GameState, player: PlayerId, rule: FindRule, card: CardId,
         out.push(at);
         return out;
     }
-    let allowed = effect_locations(state, player, card, &state.terrain_masks());
-    let nearby = nearby_mask(at.sq, state.edges_connected());
-    for region in REGIONS {
-        if rule.summon == Placement::WithinRegion && region != at.region {
-            continue;
-        }
-        let mut squares = allowed[region as usize];
-        if rule.summon == Placement::WithinRegion {
-            squares &= nearby;
-        }
-        out.extend(geometry::squares(squares).map(|sq| Loc { sq, region }));
-    }
+    let areas = if rule.summon == Placement::WithinRegion {
+        nearby_effect_locations(state, player, card, [at])
+    } else {
+        effect_locations(state, player, card, &state.terrain_masks())
+    };
+    for_each_location(areas, |dest| out.push(dest));
     out
 }
 
@@ -743,7 +722,8 @@ pub(crate) fn search_genesis<const TRACE: bool, R: ScriptRegistry>(
     let source_card = ctx.source_card;
     let Some(Program::Find(rule)) = source_card.genesis_program() else { return false };
     let (player, at, source) = begin_genesis::<TRACE>(state, ctx, trace);
-    let plan = SearchPlan::new(player, rule, source, source_card, at);
+    let name = state.live_unit(source).map_or(source_card, |host| host.card);
+    let plan = SearchPlan::new(player, rule, source, name, at);
     if plan.can_start(state) {
         plan.begin(state);
     } else if plan.searched {
@@ -877,14 +857,14 @@ pub(crate) fn borrowed_site_ability<const TRACE: bool>(
 ) {
     let Some(slot) = state.unit_index(id) else { return };
     state.units[slot].tapped = true;
-    state.units[slot].interact();
+    state.units[slot].begin_interaction();
     TraceHit::record::<TRACE>(trace, card, player, HookKind::Activate);
     let at = state.units[slot].sq;
     open(state, Prompt::Site { player, rule: SiteRule::Reed, at });
 }
 
-/// The unit pays the tap cost. The definition supplies the name to search
-/// for and remains bound through a later change of mask or controller.
+/// The donor supplies the rule and activation trace. The receiver supplies
+/// its own name when the search is declared, even if the grant later ends.
 fn search_source(state: &GameState, unit: &Unit) -> Option<(CardId, FindRule)> {
     if let Some(rule) = tap_search(unit.card) {
         return Some((unit.card, rule));
@@ -898,11 +878,11 @@ fn search_source(state: &GameState, unit: &Unit) -> Option<(CardId, FindRule)> {
 
 fn tap_search_ready(state: &GameState, player: PlayerId, unit: &Unit) -> bool {
     let at = Loc { sq: unit.sq, region: unit.region };
-    let Some((definition, rule)) = search_source(state, unit) else { return false };
+    let Some((_, rule)) = search_source(state, unit) else { return false };
     unit.controller == player
         && can_tap(state, unit)
         && state.remaining_unit_slots() != 0
-        && SearchPlan::new(player, rule, unit.id, definition, at).can_start(state)
+        && SearchPlan::new(player, rule, unit.id, unit.card, at).can_start(state)
 }
 
 fn settlers_public_ready(state: &GameState, player: PlayerId, unit: &Unit) -> bool {
@@ -958,7 +938,6 @@ pub(crate) fn reveal_unplayable_settlers<const TRACE: bool>(
         return Err("atlas reveal unavailable");
     }
     state.units[index].tapped = true;
-    state.units[index].interact();
     state.genesis_zones.settlers_spent.push(source_id);
     TraceHit::record::<TRACE>(trace, unit.card, player, HookKind::Activate);
     let revealed = state.players[usize::from(player)].reveal_atlas_top();
@@ -1010,12 +989,11 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
         None
     };
     state.units[index].tapped = true;
-    state.units[index].interact();
     TraceHit::record::<TRACE>(trace, search.map_or(unit.card, |(definition, _)| definition), player, HookKind::Activate);
     state.kill_credit.record(crate::ecs::credit::Cause::Ability, Some(source_id), None);
-    if let Some((source_card, rule)) = search {
+    if let Some((_, rule)) = search {
         let at = Loc { sq: unit.sq, region: unit.region };
-        SearchPlan::new(player, rule, source_id, source_card, at).begin(state);
+        SearchPlan::new(player, rule, source_id, unit.card, at).begin(state);
         return Ok(());
     }
     // Reveal and play the topmost site. The Settlers move there afterwards and lose the ability.

@@ -158,9 +158,7 @@ pub(crate) fn magic_choices(
     for unit in &state.units {
         if unit.controller != caster.controller
             && geometry::shares_region(state, origin, unit)
-            && state.can_see_unit(caster, unit)
-            && !state.unit_protected_from_magic(unit)
-            && !unit.protected_from_card(spell)
+            && super::magic::can_target_unit(state, caster, spell, unit)
             && !duel_allies(state, caster.controller, unit.id).is_empty()
         {
             add(None, Some(unit.id));
@@ -683,7 +681,7 @@ pub(crate) fn carried_enemy_disabled(state: &GameState, unit: &Unit) -> bool {
         .map(|slot| &state.units[slot])
         .is_some_and(|carrier| {
             carrier.controller != unit.controller
-                && matches!(UnitTransport::of(carrier),Some(UnitTransport::AdjacentEnemies{disable:true,..}))
+                && matches!(UnitTransport::of(state, carrier),Some(UnitTransport::AdjacentEnemies{disable:true,..}))
         })
 }
 
@@ -703,7 +701,7 @@ pub(crate) fn pick_up_enemies<const TRACE: bool, R: ScriptRegistry>(
     if carrier.controller != player {
         return Err("unit not controlled by this player");
     }
-    if !matches!(UnitTransport::of(&carrier),Some(UnitTransport::AdjacentEnemies{..})) {
+    if !matches!(UnitTransport::of(state, &carrier),Some(UnitTransport::AdjacentEnemies{..})) {
         return Ok(false);
     }
     let (reachable, _) = crate::actions::unit_cargo_choices(state, &carrier);

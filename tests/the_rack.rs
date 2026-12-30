@@ -701,11 +701,9 @@ fn grapple_shots_strike_stretches_the_avatar_it_dragged_the_ally_to() {
     let life = state.units[victim_slot].life;
     let power = state.unit_attack(&state.units[state.unit_index(ally).unwrap()]);
     state.players[0].hand.push(card("Grapple Shot"));
-    let cast = expand_actions_with(&state, 0, &StaticScriptRegistry::build())
-        .into_iter()
-        .find(|action| matches!(action, Action::CastMagic { target_unit: Some(id), .. } if *id == ally))
-        .expect("Grapple Shot is offered on the ally");
-    act(&mut state, 0, cast);
+    let caster_id = state.players[0].avatar_unit_id;
+    act(&mut state, 0, Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None });
+    act(&mut state, 0, Action::ChooseUnit { unit_id: ally });
     act(&mut state, 0, Action::ChooseDirection { direction: CardinalDirection::East });
 
     let mut declined = state.clone();
@@ -715,9 +713,11 @@ fn grapple_shots_strike_stretches_the_avatar_it_dragged_the_ally_to() {
 
     act(&mut state, 0, Action::ChooseTarget { target_id: Some(victim) });
     assert_eq!(state.units[victim_slot].life, life - power);
+    assert!(!state.players[0].cemetery.contains(&card("Grapple Shot")));
     act(&mut state, 0, Action::ChooseEntityAt { entity_id: victim, at: surface(12) });
     assert_eq!(occupied_squares(&state.units[victim_slot]), bit(7) | bit(12));
     assert_eq!(state.units[victim_slot].life, life - power - 2);
+    assert!(state.players[0].cemetery.contains(&card("Grapple Shot")));
     assert!(!state.has_pending_response());
 }
 

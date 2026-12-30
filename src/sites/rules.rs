@@ -274,7 +274,7 @@ pub(crate) fn damaging_walls(state: &GameState, wrap: bool) -> impl Iterator<Ite
             WallRule::BlockAir | WallRule::BlockGround => return None,
         };
         (aura.border?.squares(wrap) == Some(aura.sq_mask)
-            && !crate::ecs::forms::aura_is_silenced(state, aura)).then_some((aura, damage))
+            && !crate::ecs::forms::aura_abilities_suppressed(state, aura)).then_some((aura, damage))
     })
 }
 
@@ -306,6 +306,7 @@ pub(crate) fn water_auras(state: &GameState) -> WaterAuras {
             .filter(|site| !site.card.immutable_site())
             .fold(0, |mask, site| mask | bit(site.sq));
     }
+    result.flooded |= crate::catalog::minion_modifiers::flooded_sites(state);
     // Auras are stored in entry order, including after removal or a shift.
     for aura in &state.auras {
         let Some(rule) = aura.card.water_aura_rule() else {

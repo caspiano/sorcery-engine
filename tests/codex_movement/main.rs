@@ -4,6 +4,9 @@ use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{Action, DeckSpec, create_game_in_format};
 use sorcery_engine::grid::{Loc, Region::Surface};
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site, Unit};
+mod control;
+mod declarations;
+mod passives;
 mod paths;
 
 fn card(name: &str) -> CardId {
@@ -148,6 +151,11 @@ fn cast_spell(state: &mut GameState, name: &str) {
             target_unit: None,
         },
     );
+}
+
+fn grapple(s: &mut GameState, unit_id: u16) {
+    cast_spell(s, "Grapple Shot");
+    act(s, 0, Action::ChooseUnit { unit_id });
 }
 
 mod oversized;

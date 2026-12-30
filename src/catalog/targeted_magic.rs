@@ -58,6 +58,7 @@ pub(crate) fn magic_choices(
     spec: TargetSpec,
     state: &GameState,
     caster: &Unit,
+    spell: CardId,
     mut add: impl FnMut(Option<u8>, Option<u16>),
 ) {
     let origin = Loc {
@@ -73,7 +74,6 @@ pub(crate) fn magic_choices(
             for unit in &state.units {
                 if !unit.is_avatar
                     && geometry::in_proximity(state, caster, unit, true)
-                    && state.can_see_unit(caster, unit)
                     // Bless doesn't target.
                     && !state.unit_protected_from_non_unit(unit)
                 {
@@ -92,8 +92,7 @@ pub(crate) fn magic_choices(
             for unit in &state.units {
                 if !unit.is_avatar
                     && geometry::overlaps_area(state, unit, origin, adj)
-                    && state.can_see_unit(caster, unit)
-                    && !state.unit_protected_from_magic(unit)
+                    && super::magic::can_target_unit(state, caster, spell, unit)
                 {
                     add(None, Some(unit.id));
                 }
@@ -105,19 +104,28 @@ pub(crate) fn magic_choices(
                     && unit.controller == caster.controller
                     && state.effective_minion_types(unit) & UNDEAD_MINION_TYPE != 0
                     && geometry::in_proximity(state, caster, unit, true)
-                    && state.can_see_unit(caster, unit)
+                    && !state.unit_protected_from_non_unit(unit)
                 {
                     add(None, Some(unit.id));
                 }
             }
         }
-        TargetSpec::AnyMinion | TargetSpec::MortalMinion => {
+        TargetSpec::AnyMinion => {
             for unit in &state.units {
                 if !unit.is_avatar
-                    && (matches!(spec, TargetSpec::AnyMinion)
-                        || state.effective_minion_types(unit) & MORTAL_MINION_TYPE != 0)
-                    && state.can_see_unit(caster, unit)
-                    && !state.unit_protected_from_magic(unit)
+                    && geometry::shares_region(state, origin, unit)
+                    && super::magic::can_target_unit(state, caster, spell, unit)
+                {
+                    add(None, Some(unit.id));
+                }
+            }
+        }
+        TargetSpec::MortalMinion => {
+            // Degradation chooses a Mortal without targeting it.
+            for unit in &state.units {
+                if !unit.is_avatar
+                    && state.effective_minion_types(unit) & MORTAL_MINION_TYPE != 0
+                    && !state.unit_protected_from_non_unit(unit)
                 {
                     add(None, Some(unit.id));
                 }
@@ -126,9 +134,9 @@ pub(crate) fn magic_choices(
         TargetSpec::WoundedMinion => {
             for unit in &state.units {
                 if !unit.is_avatar
-                    && unit.damage > 0
-                    && state.can_see_unit(caster, unit)
-                    && !state.unit_protected_from_magic(unit)
+                    && unit.is_wounded()
+                    && geometry::shares_region(state, origin, unit)
+                    && super::magic::can_target_unit(state, caster, spell, unit)
                 {
                     add(None, Some(unit.id));
                 }
@@ -138,7 +146,7 @@ pub(crate) fn magic_choices(
             for unit in &state.units {
                 if !unit.is_avatar
                     && unit.controller == caster.controller
-                    && state.can_see_unit(caster, unit)
+                    && !state.unit_protected_from_non_unit(unit)
                 {
                     add(None, Some(unit.id));
                 }
@@ -168,7 +176,7 @@ pub(crate) fn magic_choices(
                     && artifact
                         .carried_by
                         .and_then(|id| state.unit_index(id))
-                        .is_none_or(|idx| state.can_see_unit(caster, &state.units[idx]))
+                        .is_none_or(|idx| state.sees_past_stealth(caster.id, caster.controller, &state.units[idx]))
                 {
                     add(Some(artifact.sq), Some(artifact.id));
                 }
@@ -177,8 +185,7 @@ pub(crate) fn magic_choices(
                 if !unit.is_avatar
                     && unit.is_disabled()
                     && geometry::in_proximity(state, caster, unit, true)
-                    && state.can_see_unit(caster, unit)
-                    && !state.unit_protected_from_magic(unit)
+                    && super::magic::can_target_unit(state, caster, spell, unit)
                 {
                     add(None, Some(unit.id));
                 }
@@ -188,35 +195,20 @@ pub(crate) fn magic_choices(
             for unit in &state.units {
                 if !unit.is_avatar
                     && unit_at_loc(state, unit, origin)
-                    && state.can_see_unit(caster, unit)
-                    && !state.unit_protected_from_magic(unit)
+                    && super::magic::can_target_unit(state, caster, spell, unit)
                 {
                     add(None, Some(unit.id));
                 }
             }
         }
         TargetSpec::OtherMinion { excluded } => {
-            let mut any = false;
             for unit in &state.units {
                 if !unit.is_avatar
                     && state.effective_minion_types(unit) & excluded == 0
-                    && state.can_see_unit(caster, unit)
-                    && !state.unit_protected_from_magic(unit)
+                    && geometry::shares_region(state, origin, unit)
+                    && super::magic::can_target_unit(state, caster, spell, unit)
                 {
                     add(None, Some(unit.id));
-                    any = true;
-                }
-            }
-            if !any {
-                add(None, None);
-            }
-        }
-        TargetSpec::Teleport => {
-            for sq in squares(site_mask(state)) {
-                for unit in &state.units {
-                    if unit.controller == caster.controller && state.can_see_unit(caster, unit) {
-                        add(Some(sq), Some(unit.id));
-                    }
                 }
             }
         }
@@ -315,13 +307,6 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             {
                 state.untap_at(idx);
             }
-            let mut ctx = ctx;
-            if matches!(rule, Rule::DamageSurface { .. })
-                && ctx.target_sq.is_some_and(|sq| site_ward_blocks(state, ctx.controller, sq))
-            {
-                // Codex, Ward: a protected site is no target, so nothing atop it is hit.
-                ctx.target_sq = None;
-            }
             resolve_group_damage::<TRACE, R>(state, ctx, owner, copied, registry, trace)
         }
         Rule::Stealth { draw_on_enemy_site } => {
@@ -351,9 +336,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         }
         Rule::FloodAndDraw { airborne } => {
             cast_preamble::<TRACE>(state, &ctx, owner, copied, trace);
-            if let Some(sq) = ctx.target_sq
-                && !site_ward_blocks(state, ctx.controller, sq)
-            {
+            if let Some(sq) = ctx.target_sq {
                 flood_sites::<TRACE>(state, bit(sq), ctx.controller, Duration::EndOfTurn, trace);
                 let loc = Loc {
                     sq,
@@ -488,7 +471,13 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         }
         Rule::Transform { form } => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
-            if let Some((id, _)) = unblocked_target(state, &ctx) {
+            let subject = if super::magic::target_spec(ctx.source_card) == TargetSpec::MortalMinion {
+                ctx.target_unit.filter(|&id| state.unit_index(id)
+                    .is_some_and(|index| !state.unit_protected_from_non_unit(&state.units[index])))
+            } else {
+                unblocked_target(state, &ctx).map(|(id, _)| id)
+            };
+            if let Some(id) = subject {
                 crate::ecs::identity::transform_minion(state, ctx.controller, id, form);
             }
             finish_immediate::<TRACE, R>(state, registry, trace)
@@ -501,16 +490,18 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             finish_immediate::<TRACE, R>(state, registry, trace)
         }
         Rule::SurfaceAll { from, token, count } => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
-            raise_from_region::<TRACE, R>(
-                state,
-                &ctx,
-                registry,
-                trace,
-                from.region(),
-                token,
-                count,
-            )
+            if let Some(sq) = ctx.target_sq {
+                ctx.begin_cast::<TRACE>(state, trace);
+                super::magic::record_magic_credit(state, &ctx);
+                let physical = (!copied).then_some((ctx.source_card, owner));
+                let at = Loc { sq, region: from.region() };
+                crate::movement::subsurface::Raise::Spell { physical, token, count }
+                    .at::<TRACE, R>(state, ctx.controller, at, registry, trace);
+                true
+            } else {
+                begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+                finish_immediate::<TRACE, R>(state, registry, trace)
+            }
         }
         Rule::KillTarget => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
@@ -635,12 +626,8 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         }
         Rule::DestroyOccupiedSiteAndArtifacts => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
-            if let Some(id) = ctx.target_unit
-                && let Some(idx) = state.unit_index(id)
-            {
+            if let Some((_, Loc { sq, region })) = super::magic::acting_ally_at_site(state, &ctx) {
                 state.begin_destruction();
-                let sq = state.units[idx].sq;
-                let region = state.units[idx].region;
                 let mut i = 0;
                 while i < state.artifacts.len() {
                     let a = state.artifacts[i];
@@ -686,13 +673,9 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             if let Some((_, idx)) = unblocked_target(state, &ctx) {
                 state.units[idx].request_destruction();
             }
-            for i in 0..state.units.len() {
-                if !state.units[i].is_avatar
-                    && state.effective_minion_types(&state.units[i]) & tribe.mask() != 0
-                {
-                    state.units[i].request_destruction();
-                }
-            }
+            super::magic::mark_minions_where(state, |state, unit| {
+                state.effective_minion_types(unit) & tribe.mask() != 0
+            });
             finish_immediate::<TRACE, R>(state, registry, trace)
         }
         Rule::DestroyArtifactOrDisabledMinion => {
@@ -770,29 +753,6 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             }
             finish_immediate::<TRACE, R>(state, registry, trace)
         }
-        Rule::TeleportToSurface => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
-            if let (Some(sq), Some(id)) = (ctx.target_sq, ctx.target_unit)
-                && let Some(idx) = state.unit_index(id)
-            {
-                let unit = state.units[idx];
-                let at = Loc { sq, region: Region::Surface };
-                // An oversized unit goes wherever it fits with a part on the site. Its controller doesn't choose yet.
-                let terrain = state.terrain_masks();
-                let to = if unit.footprint.is_none() {
-                    geometry::legal_placement(state, &unit, at, terrain).then_some(at)
-                } else {
-                    geometry::locations(state, &unit)
-                        .find_map(|from| geometry::teleport_footprint_to(state, &unit, from, at, None, terrain))
-                };
-                if let Some(to) = to {
-                    let moves = crate::catalog::cage::teleport_unit_with_moves(state, idx, to);
-                    crate::catalog::cage::Arrivals::new(moves).resume::<TRACE, R>(state, registry, trace);
-                    return true;
-                }
-            }
-            finish_immediate::<TRACE, R>(state, registry, trace)
-        }
         Rule::SummonAdjacent { token, count } => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
             if let Some((_, idx)) = unblocked_target(state, &ctx) {
@@ -818,51 +778,6 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         }
     }
 }
-fn raise_from_region<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState,
-    ctx: &EffectCtx,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
-    from_region: Region,
-    token: CardId,
-    count: u8,
-) -> bool {
-    if let Some(sq) = ctx.target_sq
-        && !site_ward_blocks(state, ctx.controller, sq)
-        && let Ok(square) = Square::try_from(sq)
-    {
-        let unit_ids: Vec<u16> = state
-            .units
-            .iter()
-            .filter(|u| !u.is_avatar && u.sq == sq && u.region == from_region)
-            .map(|u| u.id)
-            .collect();
-        for id in unit_ids {
-            if let Some(idx) = state.unit_index(id)
-                && let Ok(plan) = plan_unit_relocation(
-                    state,
-                    idx,
-                    Location {
-                        square,
-                        region: Region::Surface,
-                    },
-                    Relocation::Forced,
-                )
-            {
-                plan.commit();
-            }
-        }
-        for i in 0..state.artifacts.len() {
-            if state.artifacts[i].sq == sq && state.artifacts[i].region == from_region {
-                let bearer = state.artifacts[i].carried_by;
-                crate::ecs::relocate::place_artifact(state, i, Loc { sq, region: Region::Surface }, bearer);
-            }
-        }
-        summon_tokens_at(state, token, ctx.controller, sq, Region::Surface, count);
-    }
-    finish_immediate::<TRACE, R>(state, registry, trace)
-}
-
 fn unit_at_loc(state: &GameState, unit: &Unit, loc: Loc) -> bool {
     geometry::occupies(state, unit, loc)
 }
@@ -904,7 +819,7 @@ fn modify_temp_power(state: &mut GameState, target: Option<u16>, delta: i8) {
     }
 }
 
-fn summon_tokens_at(
+pub(crate) fn summon_tokens_at(
     state: &mut GameState,
     token: CardId,
     controller: PlayerId,

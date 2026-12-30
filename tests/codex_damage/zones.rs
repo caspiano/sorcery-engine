@@ -119,6 +119,8 @@ fn the_opponents_view_distinguishes_hand_backs_and_hides_faces() {
             |s: &GameState| observe_for_policy(s, Player::try_from(1 - owner).unwrap(), &*CARDS);
         let before = view(&state);
         assert_eq!(before.players[seat].hand_count, 3);
+        let backs = before.players[seat].hand_backs;
+        assert_eq!((backs.site, backs.spell, backs.avatar), (1, 2, 0));
         assert!(before.players[seat].revealed_hand.is_empty());
         assert_eq!(
             observe_for_policy(&state, Player::try_from(owner).unwrap(), &*CARDS).hand,
@@ -302,5 +304,119 @@ fn a_site_can_be_played_from_either_end_of_a_hand_larger_than_256_cards() {
             playable,
             "site disappeared from the playable hand at slot {slot}"
         );
+    }
+}
+
+// Draw 2–4 and Disabled 3. Enumerate every ordering of three deck choices,
+// enforce the declared split at every prefix and check each individual trigger.
+// Only the Chains lie in the disabled area, not the minions they would tap.
+#[test]
+fn all_three_card_draw_orders_enforce_the_split_and_resolve_each_active_trigger() {
+    use sorcery_engine::engine::DeckChoice::{Atlas, Spellbook};
+    for player in 0..=1 {
+        let seat = usize::from(player);
+        for disabled in [false, true] {
+            let mut state = realm(player);
+            for sq in 1..=5 {
+                let name = if sq <= 2 { "Active Volcano" } else { "Pond" };
+                state.sites[sq] = Some(Site::played(card(name), player, sq as u8));
+            }
+            let units = ["Ten-tonne Slug", "Bosk Troll", "Foot Soldier"]
+                .map(|name| minion(&mut state, name, player, 14));
+            conjure_artifact_for(
+                &mut state,
+                "Chains of Prometheus",
+                1 - player,
+                6,
+                Region::Surface,
+                None,
+            );
+            state.gain_mana(player, 12);
+            if disabled {
+                state.players[seat].hand.push(card("Man-made Ice Age"));
+                act(
+                    &mut state,
+                    player,
+                    Action::CastAura {
+                        hand_idx: 0,
+                        anchor_sq: 6,
+                    },
+                );
+            }
+            assert!(units.iter().all(|&id| !get(&state, id).is_disabled()));
+            let sites = ["Valley", "Pond", "Wasteland"].map(card);
+            let spells = ["Zap!", "Blink", "Bosk Troll"].map(card);
+            let caster_id = state.players[seat].avatar_unit_id;
+            state.players[seat].atlas = sites.into_iter().collect();
+            state.players[seat].spellbook = spells.into_iter().collect();
+            state.players[seat].hand.push(card("Pact with the Devil"));
+            act(
+                &mut state,
+                player,
+                Action::CastMagic {
+                    hand_idx: 0,
+                    caster_id,
+                    target_sq: None,
+                    target_unit: None,
+                },
+            );
+            act(
+                &mut state,
+                player,
+                Action::ChooseSacrifice { sacrifice: false },
+            );
+            for order in 0..8u8 {
+                let mut branch = state.clone();
+                let n = order.count_ones() as u8;
+                act(&mut branch, player, Action::DeclareDrawSplit { sites: n });
+                assert!(branch.players[seat].hand.is_empty());
+                let mut hand = vec![];
+                let (mut spell_count, mut site_count) = (0, 0);
+                for index in 0..3 {
+                    let legal = choices(&branch, player);
+                    for (deck, available) in
+                        [(Atlas, site_count < n), (Spellbook, spell_count < 3 - n)]
+                    {
+                        let draw = Action::DrawChoice { deck };
+                        assert_eq!(
+                            legal.contains(&draw),
+                            available,
+                            "{order:03b} {index} {deck:?}"
+                        );
+                        if !available {
+                            let before = format!("{branch:?}");
+                            assert!(
+                                apply_action_with::<false, _>(
+                                    &mut branch,
+                                    player,
+                                    draw,
+                                    &*CARDS,
+                                    &mut vec![]
+                                )
+                                .is_err()
+                            );
+                            assert_eq!(format!("{branch:?}"), before);
+                        }
+                    }
+                    let (deck, top) = if order & (1 << index) != 0 {
+                        site_count += 1;
+                        (Atlas, sites[3 - site_count as usize])
+                    } else {
+                        spell_count += 1;
+                        (Spellbook, spells[3 - spell_count as usize])
+                    };
+                    act(&mut branch, player, Action::DrawChoice { deck });
+                    hand.push(top);
+                    let p = &branch.players[seat];
+                    assert_eq!(p.hand, hand);
+                    assert_eq!(p.atlas.as_slice(), &sites[..3 - site_count as usize]);
+                    assert_eq!(p.spellbook.as_slice(), &spells[..3 - spell_count as usize]);
+                    for (rank, id) in units.iter().enumerate() {
+                        assert_eq!(get(&branch, *id).tapped, !disabled && rank <= index);
+                    }
+                }
+                assert!(!branch.has_pending_response());
+            }
+        }
     }
 }

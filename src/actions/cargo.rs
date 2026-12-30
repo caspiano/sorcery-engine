@@ -197,7 +197,7 @@ pub(super) fn groups<'a>(
         (0, 0)
     };
     let single =
-        take != 0 && UnitTransport::of(unit).is_some_and(|rule| !rule.has_room(state, unit, 2));
+        take != 0 && UnitTransport::of(state, unit).is_some_and(|rule| !rule.has_room(state, unit, 2));
     let carrier = unit.id;
     [(take, take_items, true), (drop, drop_items, false)]
         .into_iter()

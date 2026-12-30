@@ -71,21 +71,44 @@ impl CargoMenu {
 }
 
 impl Decision {
-    /// Match a proposed route to the unit and destination in this decision.
-    /// The session validates every step and its cost on submission.
+    /// Match a route to its unit and destination. A full packed prefix
+    /// may still have more steps, including on the way to a defense.
+    /// During a ContinueRoute choice this submits additional steps for
+    /// the same unit. The declaration remains open until FinishSelection.
     pub fn route_choice(&self, unit_id: u16, path: MovePath) -> Option<Choice> {
-        let visible = self.view.visible_choices.iter().position(|action| {
-            matches!(action, Action::MoveByPath { unit_id: id, path: offered, attack: None }
-                if *id == unit_id && offered.destination() == path.destination())
-        })?;
+        if let Some(crate::engine::ChoicePurpose::ContinueRoute { unit_id: id }) = self.view.choice_purpose {
+            let visible = self.view.visible_choices.iter().position(|a| *a == Action::FinishSelection)?;
+            return (id == unit_id && !path.is_empty()).then_some(Choice::Route { visible, path });
+        }
+        let dest = path.destination();
+        let mut prefix = None;
+        for visible in 0..self.view.visible_choices.len() {
+            let Some((id, offered)) = self.route_option(visible) else { continue };
+            if id != unit_id { continue; }
+            if offered == dest { return Some(Choice::Route { visible, path }); }
+            if path.len() == MovePath::CAPACITY && offered.is_some() { prefix = Some(visible); }
+        }
+        let visible = prefix?;
         Some(Choice::Route { visible, path })
     }
 
+    pub(super) fn route_option(&self, visible: usize) -> Option<(u16, Option<crate::grid::Loc>)> {
+        match *self.view.visible_choices.get(visible)? {
+            Action::MoveByPath { unit_id, path, attack: None } => Some((unit_id, path.destination())),
+            Action::MoveUnit { unit_id, dest } => Some((unit_id, Some(dest))),
+            _ => None,
+        }
+    }
+
     pub(super) fn route_action(&self, visible: usize, path: MovePath) -> Option<Action> {
-        let Action::MoveByPath { unit_id, path: offered, attack: None } = *self.view.visible_choices.get(visible)? else {
-            return None;
-        };
-        (path.destination() == offered.destination()).then_some(Action::MoveByPath { unit_id, path, attack: None })
+        if let Some(crate::engine::ChoicePurpose::ContinueRoute { unit_id }) = self.view.choice_purpose {
+            return (!path.is_empty() && self.view.visible_choices.get(visible) == Some(&Action::FinishSelection))
+                .then_some(Action::MoveByPath { unit_id, path, attack: None });
+        }
+        let (unit_id, offered) = self.route_option(visible)?;
+        let prefix = path.len() == MovePath::CAPACITY && offered.is_some();
+        (prefix || path.destination() == offered)
+            .then_some(Action::MoveByPath { unit_id, path, attack: None })
     }
 
     /// Encode a nonempty selection of live IDs from one compact cargo menu.
@@ -444,32 +467,28 @@ fn action_source(action: Action, seat: Player) -> ChoiceSource {
 
     match action {
         // Hand-sourced plays, casts and discards.
-        Action::AvatarPlaySite { hand_idx, .. }
-        | Action::CastMinion { hand_idx, .. }
+        Action::CastMinion { hand_idx, .. }
         | Action::CastMagic { hand_idx, .. }
         | Action::CastMagicWithX { hand_idx, .. }
-        | Action::CastSiteMagic { hand_idx, .. }
         | Action::CastArtifact { hand_idx, .. }
         | Action::CastCarriedArtifact { hand_idx, .. }
         | Action::CastAura { hand_idx, .. }
         | Action::CastBorderAura { hand_idx, .. } => ChoiceSource::Hand {
             index: usize::from(hand_idx),
         },
-        Action::CastMinionWithCaster { hand_idx, .. }
+        Action::AvatarPlaySite { hand_idx, .. }
+        | Action::CastSiteMagic { hand_idx, .. }
+        | Action::PlaySiteCopy { hand_idx: Some(hand_idx), .. }
+        | Action::CastMinionWithCaster { hand_idx, .. }
         | Action::CastFacingArtifact { hand_idx, .. }
         | Action::SummonEvil { hand_idx, .. } => ChoiceSource::Hand { index: hand_idx },
-        Action::PlaySiteCopy { hand_idx: Some(idx), .. } => ChoiceSource::Hand {
-            index: usize::from(idx),
-        },
         Action::PlaySiteCopy { hand_idx: None, .. }
         | Action::AvatarPlayAtlasSite { .. }
         | Action::AvatarDrawSite => ChoiceSource::Deck {
             deck: DeckChoice::Atlas,
         },
         Action::PullApart { source, .. } => match source {
-            PullApartSource::Site { hand_idx: Some(idx), .. } => ChoiceSource::Hand {
-                index: usize::from(idx),
-            },
+            PullApartSource::Site { hand_idx: Some(index), .. } => ChoiceSource::Hand { index },
             PullApartSource::Site { hand_idx: None, .. } => ChoiceSource::Deck {
                 deck: DeckChoice::Atlas,
             },

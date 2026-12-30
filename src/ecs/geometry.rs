@@ -623,6 +623,48 @@ pub(crate) fn teleport_footprint_to(
     Some(to)
 }
 
+/// One way to map a physical portion to a single teleport destination.
+/// Both Recall and Teleport let the controller choose the orientation.
+#[derive(Clone, Copy)]
+pub(crate) struct TeleportPosition {
+    pub(crate) from: Loc,
+    pub(crate) anchor: Loc,
+    pub(crate) rotation: Option<FootprintRotation>,
+}
+
+pub(crate) fn teleport_positions(state: &GameState, unit: &Unit, dest: Loc) -> Vec<TeleportPosition> {
+    let terrain = state.terrain_masks();
+    let mut positions = Vec::new();
+    let Some(shape) = unit.footprint else {
+        if legal_placement(state, unit, dest, terrain) {
+            let from = Loc { sq: unit.sq, region: unit.region };
+            positions.push(TeleportPosition { from, anchor: dest, rotation: None });
+        }
+        return positions;
+    };
+    // Rotations of an empty square body often describe the very same
+    // placement. A carried passenger or item makes orientation matter.
+    let cargo = state.has_cargo(unit.id);
+    let mut seen = Vec::new();
+    for rotation in std::iter::once(None).chain(FootprintRotation::ALL.map(Some)) {
+        if rotation.is_some() && matches!(shape, Footprint::Expanding { .. }
+            | Footprint::OuterRing | Footprint::EveryLocation)
+        {
+            continue;
+        }
+        for from in locations(state, unit) {
+            let Some(anchor) = teleport_footprint_to(state, unit, from, dest, rotation, terrain)
+                else { continue };
+            let oriented = rotation.map_or(shape, |turn| shape.rotated(turn));
+            let key = (anchor, oriented);
+            if !cargo && seen.contains(&key) { continue; }
+            seen.push(key);
+            positions.push(TeleportPosition { from, anchor, rotation });
+        }
+    }
+    positions
+}
+
 pub fn occupied_squares(unit: &Unit) -> u32 {
     square_mask(unit.footprint, unit.sq)
 }
@@ -969,6 +1011,30 @@ pub(crate) fn summon_anchors(
     )
 }
 
+/// A movement-only connection can support a temporary shape across the
+/// north/south seam. It grants no horizontal connection. The ordinary
+/// placement check in forms::settle_edges moves it back onto one side.
+fn fits_during_step(unit: &Unit, to: Loc, wrap: bool, vertical: bool) -> bool {
+    if wrap || !vertical {
+        return fits(to.sq, unit.footprint, wrap) && translation_fits(unit, to, wrap);
+    }
+    if !fits(to.sq, unit.footprint, true) { return false; }
+    let (x, _) = xy_of(to.sq);
+    match unit.footprint {
+        Some(Footprint::Dynamic(offsets)) => offsets.iter().all(|(dx, _)| {
+            (0..GRID_W as isize).contains(&(x as isize + dx))
+        }),
+        Some(Footprint::Expanding { .. }) => {
+            let (start, _) = xy_of(unit.sq);
+            squares(occupied_squares(unit)).all(|sq| {
+                (start..start + GRID_W).contains(&(xy_of(sq).0 + x))
+            })
+        }
+        Some(Footprint::OuterRing | Footprint::EveryLocation) => to.sq == 0,
+        shape => x + dimensions(shape).0 <= GRID_W,
+    }
+}
+
 pub(crate) fn footprint_reachability(
     unit: &Unit,
     terrain: TerrainMasks,
@@ -993,8 +1059,11 @@ pub(crate) fn footprint_reachability(
                 retain_location(&mut placed, from);
                 placed = at_anchor(&placed, from);
                 let mut anchor_terrain = terrain;
+                let occupied = occupied_squares(&placed);
+                anchor_terrain.ground_borders.exclude_internal(occupied, terrain.wrap);
+                anchor_terrain.air_borders.exclude_internal(occupied, terrain.wrap);
                 if power_restricted {
-                    anchor_terrain.exclude_entries(occupied_squares(&placed));
+                    anchor_terrain.exclude_entries(occupied);
                 }
                 let start_part = portion_location(sq, from, terrain);
                 let anchor_choices = reachable_masks_with_rules(
@@ -1003,7 +1072,7 @@ pub(crate) fn footprint_reachability(
                     keywords,
                     unit.is_avatar,
                     1,
-                    crate::grid::StepRules { vertical_wrap: false, ..rules },
+                    rules,
                 );
                 for (region, destinations) in REGIONS.into_iter().zip(anchor_choices) {
                     for destination in squares(destinations & !visited[region as usize]) {
@@ -1011,8 +1080,7 @@ pub(crate) fn footprint_reachability(
                             sq: destination,
                             region,
                         };
-                        if fits(to.sq, placed.footprint, terrain.wrap)
-                            && translation_fits(&placed, to, terrain.wrap)
+                        if fits_during_step(&placed, to, terrain.wrap, rules.vertical_wrap)
                             && translated_parts(&placed, to, terrain)
                                 .all(|(before, after)| {
                                     reachable_masks_with_rules(
@@ -1021,7 +1089,7 @@ pub(crate) fn footprint_reachability(
                                         keywords,
                                         unit.is_avatar,
                                         1,
-                                        crate::grid::StepRules { vertical_wrap: false, ..rules },
+                                        rules,
                                     )[after.region as usize]
                                         & bit(after.sq)
                                         != 0
@@ -1046,15 +1114,21 @@ pub(crate) fn footprint_reachability(
 }
 
 pub(crate) fn crossed_edge(unit: &Unit, from: Loc, to: Loc, edge: u32) -> bool {
-    if matches!(unit.footprint, Some(Footprint::Expanding { .. })) {
+    if let Some(Footprint::Expanding { above, .. }) = unit.footprint {
         if expands(unit) {
-            return from.sq != to.sq && (bit(from.sq) | bit(to.sq)) == edge;
+            return above & bit(to.sq) == 0 && from.sq != to.sq && (bit(from.sq) | bit(to.sq)) == edge;
         }
-        return squares(occupied_squares(unit)).any(|sq| {
-            let a = translated_square(unit.sq, from.sq, sq);
-            let b = translated_square(unit.sq, to.sq, sq);
-            (bit(a) | bit(b)) == edge
+        // A silenced body translates its retained squares. A batch supplies
+        // the original unit, a single step supplies the unit after moving.
+        let before = squares(above | bit(unit.sq)).fold(0, |mask, sq| {
+            mask | bit(translated_square(unit.sq, from.sq, sq))
         });
+        return before & edge != edge && squares(before).any(|sq| {
+            (bit(sq) | bit(translated_square(from.sq, to.sq, sq))) == edge
+        });
+    }
+    if unit.footprint.is_some() && square_mask(unit.footprint, from.sq) & edge == edge {
+        return false;
     }
     from.sq != to.sq
         && part_squares(from.sq, unit.footprint)
@@ -1078,7 +1152,7 @@ pub(crate) fn legal_footprint_placement(
     to: Loc,
     terrain: TerrainMasks,
 ) -> bool {
-    if !fits(to.sq, footprint, terrain.wrap) {
+    if !unit.allows_region(to.region) || !fits(to.sq, footprint, terrain.wrap) {
         return false;
     }
     if !translation_fits(unit, to, terrain.wrap) {
@@ -1092,7 +1166,7 @@ pub(crate) fn legal_footprint_placement(
         square_mask(footprint, to.sq)
     };
     let mut allowed = terrain.locations(to.region);
-    if unit.footprint.is_some() && state.unit_keywords(unit).has(Keywords::VOIDWALK) {
+    if unit.footprint.is_some() && unit.allows_region(Region::Void) && state.unit_keywords(unit).has(Keywords::VOIDWALK) {
         allowed |= terrain.void;
     }
     if unit.footprint.is_some() && matches!(to.region, Region::Underground | Region::Underwater) {
@@ -1122,7 +1196,8 @@ pub(crate) fn may_force_to(state: &GameState, unit: &Unit, to: Loc, terrain: Ter
             {
                 return false;
             }
-            crate::movement::blocked_border_moves(state, &part, after.region, terrain) & bit(b) == 0
+            occupied_squares(unit) & bit(b) != 0
+                || crate::movement::blocked_border_moves(state, &part, after.region, terrain) & bit(b) == 0
         })
 }
 
@@ -1130,7 +1205,8 @@ pub(crate) fn may_fly_to(state: &GameState, unit: &Unit, to: Loc, terrain: Terra
     legal_placement(state, unit, to, terrain)
         && (unit.is_avatar
             || translated_parts(unit, to, terrain)
-                .all(|(from, to)| terrain.air_borders.blocked_from(from.sq, terrain.wrap) & bit(to.sq) == 0))
+                .all(|(from, to)| occupied_squares(unit) & bit(to.sq) != 0
+                    || terrain.air_borders.blocked_from(from.sq, terrain.wrap) & bit(to.sq) == 0))
 }
 
 #[cfg(test)]

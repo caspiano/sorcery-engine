@@ -154,7 +154,7 @@ fn ordinary_start_matches_lean_in_both_seats() {
             for action in [
                 home,
                 Action::AvatarPlaySite {
-                    hand_idx: u8::MAX,
+                    hand_idx: usize::MAX,
                     sq,
                 },
                 Action::DrawChoice {
@@ -284,6 +284,8 @@ fn reveal_turns_match_lean_for_both_seats() {
         let mut state = create_game_with_first([deck(), deck()], 17, active);
         state.phase = Phase::Main;
         state.turn = 3;
+        let home = state.avatar_of(active).unwrap().sq;
+        state.sites[usize::from(home)] = Some(Site::played(card("Valley"), active, home));
         state.sites[7] = Some(Site::played(card("Valley"), controller, 7));
         summon_token_at(&mut state, source, controller, 7, Region::Surface).unwrap();
         let other = state.players[active as usize].spellbook.clone();
