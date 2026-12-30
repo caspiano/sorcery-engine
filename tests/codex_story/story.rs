@@ -1408,3 +1408,87 @@ fn every_five_step_goblin_path_has_exactly_the_unused_cardinal_edges() {
     let id = begin_goblin(&mut s);
     check(&s, id, &mut vec![12]);
 }
+
+fn wall_across_goblins_first_step(s: &mut GameState, name: &str) -> u16 {
+    use sorcery_engine::grid::{Border, bit};
+    use sorcery_engine::state::Aura;
+    let id = s.alloc_id();
+    s.auras.push(Aura {
+        id,
+        card: card(name),
+        owner: 1,
+        controller: 1,
+        sq_mask: bit(7) | bit(12),
+        entered_turn: 1,
+        entered_at: u32::from(id),
+        animation: None,
+        copied_from: None,
+        mesmerism: None,
+        border: Some(Border {
+            square: 7,
+            direction: CardinalDirection::North,
+        }),
+    });
+    id
+}
+
+// Codex, Movement on the Storyline. Traversing the wall interrupts
+// the step before the Goblin reaches the bridge and owes its toll.
+#[test]
+fn lethal_wall_damage_stops_a_goblin_before_the_bridge_can_collect() {
+    let mut s = realm();
+    site(&mut s, "Troll Bridge", 1, 7);
+    wall_across_goblins_first_step(&mut s, "Wall of Fire");
+    s.players[0].hand.push(card("Zap!"));
+    let id = begin_goblin(&mut s);
+    for sq in [7, 8, 13, 14, 19] {
+        play(&mut s, Action::ChooseSquare { sq: Some(sq) });
+    }
+    assert!(!s.sites[7].unwrap().triggered_this_turn);
+    assert!(!s.has_pending_response());
+    assert!(s.unit_index(id).is_none());
+    assert_eq!(treasure_trail(&s), [12]);
+    assert_eq!(s.players[0].hand.as_slice(), [card("Zap!")]);
+}
+
+// Both triggers are declared before either wall acts. The first spends
+// Ward, then the second can kill the Goblin or let it reach the toll.
+#[test]
+fn stacked_walls_resolve_in_the_chosen_order_before_the_goblin_reaches_the_bridge() {
+    use sorcery_engine::engine::HandChoice;
+    let mut s = realm();
+    site(&mut s, "Troll Bridge", 1, 7);
+    let fire = wall_across_goblins_first_step(&mut s, "Wall of Fire");
+    let thorns = wall_across_goblins_first_step(&mut s, "Wall of Brambles");
+    s.players[0].hand.push(card("Zap!"));
+    let id = begin_goblin(&mut s);
+    unit_mut(&mut s, id).ward = true;
+    unit_mut(&mut s, id).power_mod = 2;
+    for sq in [7, 8, 13, 14, 19] {
+        play(&mut s, Action::ChooseSquare { sq: Some(sq) });
+    }
+    assert_eq!(s.action_player(), 1);
+    assert!(unit(&s, id).ward);
+    assert!(!s.sites[7].unwrap().triggered_this_turn);
+    for first in [fire, thorns] {
+        let mut b = s.clone();
+        play(&mut b, Action::OrderWallCrossing { aura_id: first });
+        assert_eq!(b.sites[7].unwrap().triggered_this_turn, first == fire);
+        if first == fire {
+            assert_eq!(unit(&b, id).damage, 2);
+            assert!(!unit(&b, id).ward);
+            play(
+                &mut b,
+                Action::ChooseHandCard {
+                    choice: HandChoice::Discard { hand_idx: 0 },
+                },
+            );
+            assert_eq!(unit(&b, id).sq, 19);
+            assert_eq!(treasure_trail(&b), [12, 7, 8, 13, 14]);
+        } else {
+            assert!(b.unit_index(id).is_none());
+            assert_eq!(treasure_trail(&b), [12]);
+        }
+        assert!(!b.has_pending_response());
+    }
+}
