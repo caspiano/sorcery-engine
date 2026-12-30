@@ -57,7 +57,8 @@ def section_digest(blocks):
 
 def inventory(html):
     for title, url, blocks in sections(html):
-        yield title, url, section_digest(blocks), ",".join(block["_key"] for block in blocks)
+        diagrams = [block["_key"] for block in blocks if block.get("_type") == "damageGrid"]
+        yield title, url, section_digest(blocks), ",".join(diagrams), ",".join(block["_key"] for block in blocks)
 
 
 def review_rows(html, clauses, links, snapshot):
@@ -94,6 +95,9 @@ def check_codex(sections, links, rules, cases, gaps=False):
                 or not all(keys) or len(set(keys)) != len(keys)
                 or not re.fullmatch("[0-9a-f]{64}", row["sha256"])):
             raise ValueError(f"Invalid or duplicate Codex section {title}")
+        diagrams = row["diagrams"].split(",") if row.get("diagrams") else []
+        if len(set(diagrams)) != len(diagrams) or not set(diagrams) <= set(keys):
+            raise ValueError(f"Invalid or duplicate Codex diagram in {title}")
         blocks[title] = keys
         urls[url] = title
     if not blocks:
@@ -188,7 +192,7 @@ if __name__ == "__main__":
         fields = ["section", "url", "status", "position", "block", "kind", "cards", "candidate_handlers", "evidence"]
     else:
         rows = list(inventory(html))
-        fields = ["section", "url", "sha256", "blocks"]
+        fields = ["section", "url", "sha256", "diagrams", "blocks"]
     with args.output.open("w", newline="") as stream:
         writer = csv.writer(stream, delimiter="\t", lineterminator="\n", quoting=csv.QUOTE_MINIMAL)
         writer.writerow(fields)

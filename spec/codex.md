@@ -2,8 +2,9 @@
 
 The [publisher’s Codex](https://sorcerytcg.com/codex) snapshot from 30 December
 2026 has 217 entries and 69 subsections. [The inventory](codex.tsv) keeps each
-section’s URL, content hash and ordered block identifiers. Its 1,274 blocks
-include 36 diagrams. Headings, examples and non-engine material remain visible.
+section’s URL, content hash, ordered block identifiers and diagram identifiers.
+Its 1,274 blocks include 36 diagrams. Headings, examples and non-engine
+material remain visible.
 
 [Evidence links](codex-links.tsv) connect a particular block to a
 [registered scenario](cases.tsv) or an [official decision](rulings.json).
@@ -18,11 +19,14 @@ tests that need review. Neither count is a percentage of engine correctness.
 The original 184 linked scenarios reached 117 blocks in 69 sections.
 [The block review](codex-review.tsv) classifies every block in all 286 sections
 and describes the specific behavior under test. A row can cover several blocks
-that express the same rule. Of the 1,274 blocks, 138 give context and 14 deal
-with external procedures. The other 1,122 have executable evidence. The
-second pass added direct checks for the characteristics of copied sites.
+that express the same rule. Of the 1,274 blocks, 128 provide context and
+10 cover external matters such as physical supplies and tournament policy.
+The other 1,136 have executable evidence across 278 sections. These links
+include all 36 diagrams and both optional tournament rules. The eight
+sections without engine rules contain introductory text, elemental themes,
+collecting information and player guidance.
 
-Of these rules, 1,118 follow the Codex text and four use other official
+Of the 1,136 rule blocks, 1,132 follow the Codex text and four use other official
 sources. The [authority notes](authorities.md) explain why the current
 rulebook governs three blocks on simultaneous triggers and the King
 Arthur FAQ governs one on artifact control. Both rulings have executable
@@ -51,13 +55,16 @@ Run from the repository root.
 python3 verification/evidence.py --engine-gaps
 python3 verification/evidence.py --codex-gaps
 python3 verification/evidence.py --run-codex --require-engine
-python3 verification/evidence.py --run
+python3 verification/evidence.py --run --require-engine
 python3 -m unittest discover -s verification
 ```
 
 Use `--engine-gaps` to see open rules and publisher overrides. The
 `--require-engine` check fails on open rules and allows documented
-overrides with matching evidence. Use `--codex-gaps` to list all unlinked blocks, including
+overrides with matching evidence. It also checks the reverse direction.
+Every registered test in a `codex_*` suite must link to a reviewed block.
+The full release run checks executed scenarios too. The snapshot tests
+check every diagram individually. Use `--codex-gaps` to list all unlinked blocks, including
 context and external rules. The stricter `--require-codex` fails on any
 missing link. The `--run-codex` option runs linked scenarios and examples
 of linked decisions. Use `--run` for every registered scenario and the full
@@ -108,5 +115,10 @@ Update the checked-in inventory and snapshot tests together after review.
 | Geometry | All 400 ordered pairs of squares on the standard board check adjacency, borders, nearby squares and corners. |
 | Carrying | Ordinary banishment releases riders and equipment. The Void, oversized occupants, Holy Water, Golgor and Yog-Sothoth now use that path. Disintegrate explicitly includes cargo. |
 | Untap | Turn, trigger, spell and ability paths converge on `GameState::untap_at`. Rhitta Gawr prevents an attempt before a pending skip can be spent. |
-| Stealth | `finish_action` settles control after a completed action. Infiltrate tests exercise attacks, projectile hit and miss, and paying Break Stealth with Asmodeus, Frozen Horror and Aria Wraith. |
+| Stealth | `finish_action` settles control after a completed action. Infiltrate tests exercise attacks, projectile hit and miss, and paying Break Stealth with Asmodeus, Frozen Horror and Aria Wraith. A catalogue sweep checks control after special activations by infiltrated minions. |
 | Ward | Ongoing effects clear a disabled site’s Ward, including Blightstone. Separate tests exercise disabled minions, hostile targeting and friendly targeting. |
+| Casting | Move each spell across the 255/256 hand index boundary. Compare declarations and play both versions, including placements, modes and target choices. |
+| Borrowed abilities | Move, silence or remove a source and verify that its grants track every occupied location. Tap costs follow the recipient, and losing one grant leaves independent abilities intact. |
+| Combat | Split strikes allocate power and each Lance once. Lean independently enumerates possible totals for each order of additions and doublings. The Rust comparison exercises both players’ replies. |
+| Private looks | Crossroads and Kelp Cavern permit every legal return order. The deck, remembered ends and other seat’s visibility are checked after each choice. |
+| Tournament rules | Both variants are off by default. Event setup can allow the second player to inspect one pile after mulligans and can ignore simultaneous death blows. Replay preserves those choices. |

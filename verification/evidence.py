@@ -63,7 +63,7 @@ def library_case(path):
     return f"core/{module}::{test}"
 
 
-def passing(log):
+def scenario_results(log):
     suite = None
     for line in log.splitlines():
         header = line.lstrip()
@@ -80,9 +80,14 @@ def passing(log):
                 suite = None
         elif header.startswith("Doc-tests "):
             suite = None
-        match = re.fullmatch(r"test ([\w:]+) \.\.\. ok", line)
+        match = re.fullmatch(r"test ([\w:]+) \.\.\. (ok|ignored(?:, .*)?)", line)
         if match and suite:
-            yield library_case(match[1]) if suite == "core/" else f"{suite}::{match[1]}"
+            case = library_case(match[1]) if suite == "core/" else f"{suite}::{match[1]}"
+            yield case, match[2] == "ok"
+
+
+def passing(log):
+    return (case for case, passed in scenario_results(log) if passed)
 
 
 PROGRAM_COLUMNS = {
@@ -147,6 +152,12 @@ def codex_cases(links, rules):
     return cases
 
 
+def check_codex_suites(cases, linked):
+    """Every scenario in a Codex suite needs a path back to a reviewed block."""
+    missing = sorted(case for case in cases if case.startswith("codex_") and case not in linked)
+    require(not missing, f"Codex scenarios without evidence links: {missing}")
+
+
 def issue_cases(rows, registered):
     """Keep the review of the fork reproducible even when tests move or change names."""
     selected = set()
@@ -205,6 +216,9 @@ def main():
     sections = table("codex.tsv")
     missing_blocks = check_codex(sections, links, rules, cases, gaps=args.codex_gaps)
     open_blocks = check_review(sections, links, table("codex-review.tsv"), gaps=args.engine_gaps, rules=rules)
+    linked = codex_cases(links, rules)
+    if args.require_engine or args.require_codex:
+        check_codex_suites(cases, linked)
     if args.require_codex:
         require(not missing_blocks, f"{missing_blocks} Codex blocks have no evidence link")
     if args.require_engine:
@@ -213,14 +227,17 @@ def main():
         if args.run_issue_1:
             selected, label = issue, "issue 1"
         elif args.run_codex:
-            selected, label = codex_cases(links, rules), "Codex"
+            selected, label = linked, "Codex"
         else:
             selected, label = cases, "registered"
         require(selected, "No scenarios selected")
         targets = [] if args.run else codex_targets(selected)
         result = cargo("test", "--locked", "--features", "ecs-replay", "--no-fail-fast", *targets)
         require(result.returncode == 0, result.stdout)
-        passed = set(passing(result.stdout))
+        results = dict(scenario_results(result.stdout))
+        if args.require_engine or args.require_codex:
+            check_codex_suites(results, linked)
+        passed = {case for case, ok in results.items() if ok}
         if args.run:
             require("core/ecs/program::cast_handlers_match_the_standalone_index" in passed,
                     "Missing compiled cast handler comparison")

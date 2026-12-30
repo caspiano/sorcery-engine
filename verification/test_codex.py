@@ -2,7 +2,7 @@ import json
 import unittest
 
 from codex import BASE, check_codex, check_review, inventory, review_rows
-from evidence import codex_cases, codex_targets, table
+from evidence import check_codex_suites, codex_cases, codex_targets, scenario_results, table
 
 
 class CodexEvidence(unittest.TestCase):
@@ -12,13 +12,14 @@ class CodexEvidence(unittest.TestCase):
     def test_split_stream_and_repeated_documents(self):
         doc = dict(_createdAt="date", _type="codex", _id="id", title="Carry",
                    content=[dict(_key="a", children=[dict(_type="span", text="$10")])],
-                   subcodexes=[dict(_key="child", title="Units", content=[dict(_key="b")])])
+                   subcodexes=[dict(_key="child", title="Units", content=[dict(_key="b", _type="damageGrid")])])
         stream = "10:T2,é\n" + json.dumps(doc) + json.dumps(doc)
         html = "".join(f"self.__next_f.push([1,{json.dumps(piece)}])"
                        for piece in (stream[:30], stream[30:]))
         root, child = inventory(html)
-        self.assertEqual((root[0], root[3]), ("Carry", "a"))
-        self.assertEqual((child[0], child[1], child[3]), ("Carry / Units", BASE + "id?sub=child", "b"))
+        self.assertEqual((root[0], *root[3:]), ("Carry", "", "a"))
+        self.assertEqual(child[:2], ("Carry / Units", BASE + "id?sub=child"))
+        self.assertEqual(child[3:], ("b", "b"))
         with self.assertRaises(ValueError):
             list(inventory("empty"))
 
@@ -33,6 +34,11 @@ class CodexEvidence(unittest.TestCase):
             with self.subTest(row=row), self.assertRaises(ValueError):
                 check_codex([self.section, dict(self.section, section="Other", url=BASE + "other")],
                             [self.link, row], {"other": {"source": BASE + "other"}}, {"cargo::drop"})
+
+    def test_diagram_keys_must_identify_distinct_publisher_blocks(self):
+        for keys in ["a,a", "c", "b,"]:
+            with self.subTest(keys=keys), self.assertRaisesRegex(ValueError, "diagram"):
+                check_codex([dict(self.section, diagrams=keys)], [], {}, set())
 
     def test_open_rules_and_non_rules_are_distinct(self):
         rule = dict(section="Carry", blocks="a", status="tested", scope="A passenger dismounts.")
@@ -69,15 +75,37 @@ class CodexEvidence(unittest.TestCase):
             with self.subTest(reviews=reviews), self.assertRaises(ValueError):
                 check_review([self.section], [self.link], reviews)
 
+    def test_a_new_codex_property_requires_a_link_even_if_it_passes(self):
+        covered = {"codex_movement::paths::step"}
+        check_codex_suites(covered | {"session::replay"}, covered)
+        with self.assertRaisesRegex(SystemExit, "codex_story::timing::resolve"):
+            check_codex_suites(covered | {"codex_story::timing::resolve"}, covered)
+
+    def test_ignored_codex_properties_cannot_escape_review_or_count_as_passing(self):
+        log = """Running tests/codex_story/main.rs (target/debug/deps/codex_story-abc)
+test timing::resolve ... ignored, awaiting a fix
+test timing::declare ... ok"""
+        results = dict(scenario_results(log))
+        self.assertEqual(results, {"codex_story::timing::resolve": False, "codex_story::timing::declare": True})
+        with self.assertRaisesRegex(SystemExit, "codex_story::timing::resolve"):
+            check_codex_suites(results, {"codex_story::timing::declare"})
+
     def test_snapshot_preserves_the_review_denominator(self):
         rows = table("codex.tsv")
         self.assertEqual(sum("?sub=" not in row["url"] for row in rows), 217)
         self.assertEqual(len(rows), 286)
         self.assertEqual(sum(len(row["blocks"].split(",")) for row in rows), 1274)
         links = table("codex-links.tsv")
-        self.assertGreaterEqual(len({(r["section"], r["block"]) for r in links}), 1122)
+        linked = {(r["section"], r["block"]) for r in links}
+        self.assertGreaterEqual(len(linked), 1136)
+        diagrams = {(r["section"], key) for r in rows if r["diagrams"] for key in r["diagrams"].split(",")}
+        self.assertEqual(len(diagrams), 36)
+        self.assertFalse(diagrams - linked)
         from official import load_rulings
-        check_review(rows, links, table("codex-review.tsv"), rules=load_rulings(table("clauses.tsv")))
+        rules = load_rulings(table("clauses.tsv"))
+        check_review(rows, links, table("codex-review.tsv"), rules=rules)
+        cases = {f"{r['suite']}::{r['test']}" for r in table("cases.tsv")}
+        check_codex_suites(cases, codex_cases(links, rules))
 
     def test_card_examples_are_leads_only(self):
         doc = dict(_createdAt="date", _type="codex", _id="id", title="Carry",
@@ -89,7 +117,7 @@ class CodexEvidence(unittest.TestCase):
         self.assertEqual(row[2], "new")
         [changed] = review_rows(html, [clause], [self.link], [self.section])
         self.assertEqual((changed[2], changed[-1]), ("changed", ""))
-        [(_, _, digest, _)] = inventory(html)
+        [(_, _, digest, _, _)] = inventory(html)
         [current] = review_rows(html, [clause], [self.link], [dict(self.section, sha256=digest)])
         self.assertEqual((current[2], current[-1]), ("current", "cargo::drop"))
 

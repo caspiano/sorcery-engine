@@ -167,7 +167,7 @@ later-76	4f2d513	Add power bonuses to a Revenant at 0 power	catalog_minion_modif
 later-77	f53c526	Count a kill City of Souls redirects as "attacks and kills"	catalog_site_modifiers::a_kill_with_damage_redirected_by_city_of_souls_counts_as_attacks_and_kills
 later-78	d73d0f9	Order Infiltrate and Betrayal with King of the Realm by age	catalog_immediate_magic::infiltrating_a_king_of_the_realm_takes_its_mortals_too catalog_immediate_magic::king_of_the_realm_takes_turns_with_infiltrate_and_betrayal
 later-79	4830886	Test redirected attack kills with Tvinnax, Screaming Skull and Battlemage	catalog_site_modifiers::a_redirected_attack_kill_untaps_or_draws
-later-80	23f7767	Free City's strike uses Critical Strike and Golden Harp	geometry::free_city_strikes_and_is_struck_with_items_nearby geometry::critical_strike_doubles_free_citys_next_strike
+later-80	23f7767	Free City and unit-only strike modifiers follow the Ally ruling in spec/authorities.md	geometry::free_city_strikes_and_is_struck_with_items_nearby geometry::free_city_leaves_critical_strike_for_the_next_ally
 later-81	791385e	Changing damage doesn't modify the unit	enduring_faith::enduring_faith_redirects_damage_to_monks_of_kobalsa humming_hummocks::protected_bearers_still_deal_doubled_and_splashed_strike_damage
 later-82	917ae0e	Date each control effect when it begins	catalog_immediate_magic::lasting_control_from_an_ability_is_dated_too catalog_immediate_magic::the_newest_control_spell_wins_with_or_without_a_card_between
 later-83	28aafcf	Let Carrion Beetles name an empty cemetery	catalog_minion_triggers::a_single_optional_access_payment_covers_every_card_of_a_minion_trigger catalog_minion_triggers::carrion_beetles_can_name_an_empty_cemetery
