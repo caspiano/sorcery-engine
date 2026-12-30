@@ -24,8 +24,11 @@ and the FAQs on the [card pages](https://sorcerytcg.com/cards).
 
 ## Open
 
-Large units, Harbinger and Midland Army are skipped in some properties because
-the comparison cannot handle them.
+The seat-swap property now rotates every occupied portion, carried objects
+and Harbinger marks. It compares settled positions only when neither side
+consumed randomness. The separate strike comparison excludes Sir Agravaine,
+Phantasmal Shade and Candlemas Monks because an attack can involve an extra
+striker, kill the striker or end the turn. See [the properties](../tests/properties/main.rs).
 
 ### Questions without a published answer
 
@@ -34,6 +37,25 @@ the comparison cannot handle them.
 - Pied Piper takes King of the Realm. The engine moves the King's subjects with him.
 
 ## Fixed
+
+### Properties over both seats and every occupied location
+
+- The seat-swap property found that [Maze Minotaur and Trial by Water](../tests/codex_foundations/travel.rs)
+  depended on which corner of a Giant was stored first. Each portion now
+  obeys the Maze when taking its own step. Trial checks Ward on the chosen
+  ally before testing whether the entire body can submerge.
+- [Order of the White Wing](../tests/codex_damage/order.rs) could prevent
+  entry even after leaving play, miss a copied Giant or reject a free cast
+  from hand. The engine now evaluates the live ability over both footprints
+  immediately before the group enters. A replaced summon is banished once.
+- [Flaming Sword](../tests/codex_damage/credit.rs) could kill a bystander
+  without crediting the bearer. The final recipient and actual death now
+  determine credit, including when damage is redirected or prevented.
+- [Life changes](../tests/codex_damage/life.rs) could restore a previous
+  maximum or leave a player above the current one. Tests vary the maximum
+  from zero to twenty and check healing, exchange, Avatar replacement and
+  recovery from Death's Door. The [authority notes](../spec/authorities.md)
+  distinguish the published rulings from the remaining interpretations.
 
 ### Choices during triggered damage
 

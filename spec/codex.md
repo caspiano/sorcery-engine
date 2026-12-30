@@ -40,6 +40,10 @@ the four Codex suites and the generated game properties. It started with
 A single failing property can apply to several blocks. Further tests compare
 different ways to activate, grant or interrupt the same effect. These checks
 have exposed failures even in areas where every block already had evidence.
+For example, swapping the seats and rotating a Giant revealed that Maze
+Minotaur checked just one corner. The [regressions](../tests/codex_foundations/travel.rs)
+now check each portion during movement and attack, as well as a push and
+a teleport that may leave the Maze.
 
 Use `tested` when the listed checks pass, `red` for a reproduced failure,
 `partial` when the evidence leaves an obligation open and `gap` for an

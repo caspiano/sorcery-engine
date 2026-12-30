@@ -109,6 +109,41 @@ and recovery during the private choice. Standard games use neither option.
 
 ## Interpretations requiring separate review
 
+- **Life at a reduced maximum.** [Deathwish](https://sorcerytcg.com/cards/deathwish)
+  rounds down and immediately caps the current total. A maximum of one
+  can therefore become zero. [Divine Intervention](https://sorcerytcg.com/cards/divine_intervention)
+  removes Death's Door and sets life to one. If the maximum is still zero,
+  we apply the [Life rule](https://sorcerytcg.com/codex/f8cfde2b-b0e8-4052-a48d-6010454e3a7d)
+  again, leaving the player at zero and back on Death's Door.
+  [Kairos](https://sorcerytcg.com/cards/kairos_the_archivist) preserves player
+  life totals. We include the maximum in those totals, as
+  [Mephistopheles](https://sorcerytcg.com/cards/mephistopheles) does when
+  changing Avatars. The [life tests](../tests/codex_damage/life.rs)
+  exercise both seats.
+
+- **Sacrifices during a spell.** We read the instructions on
+  [Ash of Effort](https://sorcerytcg.com/cards/ash_of_effort) and
+  [Bone Spear](https://sorcerytcg.com/cards/bone_spear) as effects. Neither
+  names an additional casting cost. Under
+  [Casting Magics](https://sorcerytcg.com/codex/43a73161-4f77-46b1-a23a-f916223a748c?sub=15e240391b4d)
+  the caster chooses the sacrifice at resolution. The
+  [cast reaction tests](../tests/codex_foundations/nontargeted.rs)
+  change the available subjects before the choice.
+
+- **Choosing a step toward water.** For [Maelström](https://sorcerytcg.com/cards/maelstrom)
+  we use the controller tie-break in the [Lure FAQ](https://sorcerytcg.com/cards/lure)
+  and [movement rule](https://sorcerytcg.com/codex/248f42b3-ce6e-422d-9c27-c3072f192811?sub=facd143fe69d).
+  Connected water determines which portions can be pulled. From a diagonal,
+  Maelström's controller can choose either legal orthogonal step that brings
+  the selected portion closer. A surface step may end on land. Underwater
+  movement needs water. The [pull tests](../tests/maelstrom.rs) include a
+  position with just one legal step and try every pair of squares.
+  For [Call of the Sea](https://sorcerytcg.com/cards/call_of_the_sea)
+  we treat a body already occupying the destination as unable to step closer.
+  The caster chooses between tied routes before anyone moves.
+  The [connection tests](../tests/codex_movement/connections.rs) compare
+  an irregular body with two possible steps and a Giant on mixed terrain.
+
 - **Free City**. The [card FAQ](https://sorcerytcg.com/cards/free_city)
   lets the site strike with 3 power and keeps its site type. The
   [Ally entry](https://sorcerytcg.com/codex/040cd91a-60f2-4a12-bebc-b9bf482b9877)

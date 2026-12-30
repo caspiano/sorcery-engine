@@ -2308,5 +2308,105 @@
         "layer_pairs::abilities_granted_to_allies_follow_the_controller_before_pied_piper"
       ]
     ]
+  },
+  "order_white_wing": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Order of the White Wing FAQs 4d3f7634-ed7d-4fb4-843a-7d21c519e944, a0969f8d-eea4-4b8f-b3d4-82a66098c178 and ec27fb7b-ebb7-45cc-b846-bc965d4cfac8.",
+    "reviewed": "2026-12-30",
+    "decision": "Check the Order in play when the group would enter. A minion cast directly from hand is exempt even if cast for free. A replaced summon goes directly to banishment without entering.",
+    "examples": [
+      [
+        "Order of the White Wing",
+        "Static",
+        0,
+        "codex_damage::order::the_order_must_still_be_present_after_cast_triggers"
+      ],
+      [
+        "Order of the White Wing",
+        "Static",
+        0,
+        "codex_damage::order::a_free_cast_from_hand_is_still_a_hand_cast"
+      ],
+      [
+        "Order of the White Wing",
+        "Static",
+        0,
+        "codex_damage::order::a_free_cast_from_the_revealed_spellbook_is_still_blocked"
+      ],
+      [
+        "Order of the White Wing",
+        "Static",
+        0,
+        "codex_damage::order::a_revealed_summon_replaced_by_banish_has_one_destination"
+      ]
+    ]
+  },
+  "flaming_sword_kill": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Battlemage and Flaming Sword FAQ ygoDG8fb7HS97qCW69iCLE and Flaming Sword FAQs FWsVZ4rxgHCtjTP73mU6To and eXfZjLHocReFQIApZdIAg4.",
+    "reviewed": "2026-12-30",
+    "decision": "Each sword deals separate artifact damage. A kill credits the bearer. A Battlemage who attacked can take the draw for killing a bystander that way.",
+    "examples": [
+      [
+        "Flaming Sword",
+        "Static",
+        0,
+        "codex_damage::credit::sword_kills_count_for_the_bearer_without_an_attack_trigger"
+      ],
+      [
+        "Flaming Sword",
+        "Static",
+        0,
+        "codex_damage::credit::two_swords_each_deal_one_batch_and_prevention_is_spent_only_once"
+      ],
+      [
+        "Battlemage",
+        "Strike",
+        0,
+        "codex_damage::credit::battlemage_gets_one_draw_for_the_actual_redirected_sword_kill"
+      ]
+    ]
+  },
+  "deathwish_maximum": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Deathwish FAQs 2c36c990-4285-4c87-8f86-a9855441bc63 and ef774108-960a-4715-8c0a-2516db883ded.",
+    "reviewed": "2026-12-30",
+    "decision": "Halve the current maximum, rounding down. Immediately reduce current life to the new maximum if necessary.",
+    "examples": [
+      [
+        "Deathwish",
+        "Cast",
+        0,
+        "codex_damage::life::halving_a_changed_maximum_clamps_life_and_can_reach_zero"
+      ]
+    ]
+  },
+  "mephistopheles_life": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Mephistopheles FAQ 82f31250-84db-4dc8-84de-ab06a9cc1dc7.",
+    "reviewed": "2026-12-30",
+    "decision": "The replacement Avatar retains both current and maximum life.",
+    "examples": [
+      [
+        "Mephistopheles",
+        "Cast",
+        0,
+        "codex_damage::life::replacing_the_avatar_retains_the_current_life_ceiling_and_door"
+      ]
+    ]
+  },
+  "kairos_current_life": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Kairos the Archivist FAQ 7pueunOd2UocdnJawmr6fq.",
+    "reviewed": "2026-12-30",
+    "decision": "The Deathrite does not rewind player life totals. We interpret this to include the current maximum.",
+    "examples": [
+      [
+        "Kairos the Archivist",
+        "Deathrite",
+        0,
+        "codex_damage::life::kairos_returns_cards_without_rewinding_the_players_life_totals"
+      ]
+    ]
   }
 }

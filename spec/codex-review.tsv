@@ -14,7 +14,7 @@ Activated Ability / Activating Abilities	6036eef919c4	tested	The cost is paid be
 Active Player	5a4dab4a5323	tested	The right to act follows the active seat when players are exchanged.
 Adjacent	7ff54f0bce4d,9522ed747efa,12212ac2216d,e546ea83560e	tested	Every pair of squares checks self, edge neighbors, corners and diagonals.
 Adjacent	e5325dbf1a92	tested	Adjacent site and void effects cross a region boundary in either direction.
-Adjacent	a4f7d10b1921	tested	Location effects and targeted minions obey regional boundaries.
+Adjacent	a4f7d10b1921	tested	Location effects and targeted minions obey regional boundaries. Revenants check allies adjacent to each occupied portion in the same region.
 Air Site	2ae486bbbf09,a4d36c713d6f	tested	A basic or dual site with air affinity counts as air.
 Airborne	5257e178347c,cec49e16cea0	tested	Surface fliers gain diagonal steps.
 Airborne	f48770890952	tested	Only flying attackers may select a flying enemy as the target.
@@ -320,7 +320,7 @@ Hand	8d87c4971d64	external	Physical sleeve selection belongs to players.
 Hand	e1dc6042be4e	tested	The player's hand is distinct from a private hand, deck and cemetery.
 Healing	2f46c2011a0b	tested	Font of Life restores Avatar life and removes minion damage without negative damage.
 Healing	cad6e9489cae,2d35a12afd47	tested	Divine Healing adds seven, caps at maximum life and does nothing at Death's Door.
-Healing	ed0a5a815946	tested	Across all life totals, Twist of Fate bypasses River of Blood but cannot raise a player from Death's Door.
+Healing	ed0a5a815946	tested	Twist of Fate bypasses River of Blood, respects each recipient’s current maximum and cannot raise a player from Death's Door.
 Here	ce4576a43c2f	tested	Fey Changeling can return a local minion and Red Rock's restriction excludes the other level.
 Here	c5382e48ac3a	tested	Auras cover matching locations across their footprint. Evil Presence reaches covered Void and surface locations, with independent overlapping triggers.
 Here	fb41c758faba	tested	Dome protects both levels. Entering from another site underwater counts while changing levels at the same site does not.
@@ -355,7 +355,7 @@ Keyword Ability	628b1149b5f3	tested	Burrowing grants movement between regions an
 Keyword Ability	9e952413992b	tested	Printed Airborne persists after expiry and each of three Lances contributes a bonus.
 Kill	ba22147f906d	tested	A direct destroy sends a minion to its owner's cemetery and counts as a kill.
 Kill	598b120a9064	context	Cross-reference to Kill Credit.
-Kill Credit	6a99dc0a39aa	tested	Death earns Crown power while survival and replacement do not. Only a fatal hit on the final recipient counts as an attack kill.
+Kill Credit	6a99dc0a39aa	tested	A fatal hit on the final recipient earns kill credit. A Flaming Sword kill credits its bearer. Survival and replacement grant no Crown power.
 Kill Credit	6a18d1f498ce,dfa1b72fd6f0	tested	Lethal Genesis damage credits Vile Imp and a lethal retaliatory strike credits the defender.
 Kill Credit	b96e0e51c29b,79eeba0b7b85	tested	Bury credits the casting Avatar only when its target dies underground.
 Kill Credit	6d6d85f00b0c,4f7266f041ec	tested	Breaking Stealth to destroy a friendly or enemy minion credits Asmodeus.
@@ -381,7 +381,7 @@ Leave and Leave the Realm	4f138041fce2	tested	Sphere blocks walking, teleporting
 Leave and Leave the Realm	195d9c32836a	tested	Love Potion control ends on death, banishment, bounce and return to spellbook. Animated Cage releases prisoners too.
 Lethal	e538d7201c07,d8880210b12b	tested	Lethal needs positive damage from an ordinary strike or Redbreast Robin trigger. Ward and Shield Maidens can prevent the kill.
 Lethal	c584dc3a3de9	tested	Firebolts deals ordinary damage regardless of the caster's Lethal keyword and Poison Nova is lethal either way.
-Life	a4b4bff78812,8b5ec1c2a27b,f7934569041a	tested	Life stays within zero and printed maximum. Zero marks Death's Door.
+Life	a4b4bff78812,8b5ec1c2a27b,f7934569041a	tested	Life stays between zero and the current maximum after healing, exchange, halving, Avatar replacement and Kairos. Zero marks Death's Door.
 Location	a5ecf5d7cb63	tested	A square can host distinct surface and subsurface locations.
 Location	c7be5ab4b5a9,7b815ba2406c	tested	Terrain partitions verify one void or two site locations per square, from empty to full boards.
 Look At	28fa09b1dd61,96a478a11187	tested	Only the inspecting player sees the cards and choices. Observatory, Crossroads and Kelp Cavern return all legal orders, preserving cards outside the inspected slots.
@@ -493,9 +493,9 @@ Oversized Units	45bec6d640e5	tested	Check all sixteen distributions of site cont
 Oversized Units	aa5336dda43f	tested	Disabling and silencing retain size. The Rack and Megamoeba alter the occupied area.
 Oversized Units	3f441c3a18af	tested	Centering Major Explosion on any portion deals 20 total damage.
 Oversized Units	29f271f9ee07	tested	A Giant with Voidwalk still counts its land and water portions while the anchor is in the void. Megamoeba retains an underground portion after surfacing.
-Oversized Units	3eb22d390715	tested	All portions translate together and contribute to the path. A blocked leading edge prevents movement.
+Oversized Units	3eb22d390715	tested	All portions translate together and contribute to the path. A blocked leading edge or a portion restricted by Maze Minotaur prevents the step.
 Oversized Units	4c36723c9945	tested	Two forward steps hit eight locations. A reversal hits six.
-Oversized Units	8eab12addc9b	tested	Only previously unoccupied locations generate entry effects.
+Oversized Units	8eab12addc9b	tested	Only newly occupied locations generate entry effects. A Giant can trigger different sites along its leading edge.
 Oversized Units	36c749000c06,9871949fa0b0,43027ef1f053	tested	The attacker selects one occupied site or shared unit location. Defenders must reach that exact portion.
 Oversized Units	c2ff09a7b694,10e6ee728a6a	tested	The union of orthogonally adjacent areas matches every Giant placement, including the diagram.
 Oversized Units	e4a12e4fa192,7972893b7492	tested	The Rack creates an L whose nearby squares match the diagram.
@@ -762,7 +762,7 @@ Subtypes	9ed58d2c79e8	tested	Monuments cannot be conjured carried and an Automat
 Summon	21cf75174fed	tested	Casting puts a minion into the realm and starts its summon triggers after cast reactions.
 Summon	7ad168699cd3,4c595a4a229a	tested	Mother Nature summons at its enemy-controlled location without threshold or mana. Raise Dead bypasses casting restrictions.
 Summon	015ae7a4d686	tested	Raise Dead can choose any existing layer on the board subject to explicit summoning restrictions.
-Summon	295653738521	tested	An illegal Mother Nature summon or an unpaid Mock Court summon is banished without entry.
+Summon	295653738521	tested	An illegal Mother Nature summon, unpaid Mock Court summon or summon replaced by Order of the White Wing is banished without entry.
 Summoning Sickness	3e9a9cbac6d3	tested	Cast and direct arrivals cannot pay a tap for printed, granted or other cards’ abilities without Charge. Fae City, Homecoming and a cocoon test both branches.
 Summoning Sickness	855cc9cae8ff	tested	Fresh summons are untapped and can move to defend on the opponent's next turn.
 Surface	0c8e6836f9ac	context	Introduces the noun and verb senses.

@@ -208,10 +208,15 @@ the listed boards only.
 
 [Findings](findings.md) lists every bug this work found and how.
 
-[The property tests](../tests/properties/main.rs) need neither Lean nor card text. They
-run with `cargo test --test properties`. To add a rule, write a function of a random
-game in [rules.rs](../tests/properties/rules.rs) and list it in `main.rs`, with any
-cards that still break it. `SURVEY=60 cargo test --release --test properties storage
+[The property tests](../tests/properties/main.rs) run without Lean. A normal
+`cargo test --test properties` generates 8,000 cases for each of 16 properties,
+then also checks specific regression boards. Individual properties have
+preconditions, so a generated case can be inapplicable. Set
+`PROPTEST_RNG_SEED=20261230` to reproduce a run. The mirror comparison
+rotates both players' boards, including oversized units and their cargo.
+To add a property, write a function of a random game in
+[rules.rs](../tests/properties/rules.rs) and list it in `main.rs`.
+`SURVEY=60 cargo test --release --test properties storage
 -- --nocapture` lists every violation of a rule that it finds in 60 seconds.
 Add `WITH="Cage of Sidrak + Infusion Factory"` to put those cards in every game.
 
