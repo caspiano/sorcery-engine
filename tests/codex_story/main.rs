@@ -9,6 +9,7 @@ use sorcery_engine::state::{GameState, Phase, Site, Unit};
 mod activated;
 mod competing;
 mod depth;
+mod examples;
 mod setup;
 mod sites;
 mod steps;
