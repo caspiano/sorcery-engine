@@ -73,7 +73,7 @@ struct Puppet {
     master: u16,
     victim: u16,
     gained: PlayerId,
-    /// The latest entity before the effect.
+    /// When the effect began.
     after: u16,
 }
 
@@ -519,7 +519,7 @@ pub(crate) fn release_puppets(state: &mut GameState) {
     state.identity_control.puppets = puppets;
 }
 
-/// Each puppet with its new controller and the latest entity before the effect.
+/// Each puppet with its new controller and when the effect began.
 pub(crate) fn puppet_control(state: &GameState) -> impl Iterator<Item = (u16, PlayerId, u16)> + '_ {
     state.identity_control.puppets.iter().map(|puppet| (puppet.victim, puppet.gained, puppet.after))
 }

@@ -652,10 +652,10 @@ impl GameState {
         grants
     }
 
-    /// The timestamp of a control effect created now. Every ID in the realm
-    /// precedes the next entry.
-    pub(crate) fn control_timestamp(&self) -> u16 {
-        self.next_id.wrapping_sub(1)
+    /// Give each control change a place between entries, even if several
+    /// take effect before another card enters the realm.
+    pub(crate) fn control_timestamp(&mut self) -> u16 {
+        if self.next_id == 0 { u16::MAX } else { self.alloc_id() }
     }
 
     /// `after_power` repeats the pass once Pied Piper has acted. It leaves the
@@ -1215,7 +1215,7 @@ impl GameState {
             let subsurface = geometry::portion_location(
                 sq,
                 Loc { sq, region: Region::Underground },
-                self.terrain_masks(),
+                self.terrain_without_burrowing(),
             );
             geometry::overlaps_area(self, unit, subsurface, area)
         })

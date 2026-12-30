@@ -2,7 +2,7 @@
 
 [The report](https://github.com/caspiano/sorcery-engine/issues/1) starts from
 `4a0fa6c`. The reviewed fork ends at
-[4f2d513](https://github.com/msull00/sorcery-engine/commit/4f2d513faa3ababffc3fa5b856bd5ddb0eb82c65).
+[5a899d7](https://github.com/msull00/sorcery-engine/commit/5a899d74f32baffe9d5b80bc2dcd3b9c594e9987).
 This is a comparison of behavior in the combined engine. Some fixes were
 already present and several commit IDs changed during integration.
 
@@ -20,10 +20,10 @@ python3 verification/evidence.py --run-issue-1
 | `fix-01` through `fix-42` | 42 | The original numbered list, in issue order |
 | `follow-up-01` through `follow-up-41` | 41 | Related work in the original 89 commits, including crash regressions |
 | `ruling-1` through `ruling-6` | 6 | Card-specific readings listed below |
-| `later-01` through `later-76` | 76 | Later fork commits through the Revenant power change |
+| `later-01` through `later-90` | 90 | Later fork commits through the Humming Hummocks and Empyrean recursion fix |
 | `gap-01` through `gap-10` | 10 | The author's original open cases, in issue order |
 
-The register includes all 252 test names added between the fork base and
+The register includes all 272 test names added between the fork base and
 tip. It also includes changed assertions, replacement tests and regressions
 written during integration. Shared examples run once. The command checks
 that each registered name appears as a passing result. The [Codex

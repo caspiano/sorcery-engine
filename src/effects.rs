@@ -771,6 +771,11 @@ pub(crate) fn gain_life_from_artifact(state: &mut GameState, player: PlayerId, a
 
 /// The controller of `source` answers for a site it destroys.
 pub(crate) fn damage_site(state: &mut GameState, sq: u8, amount: i16, source: &EffectCtx) {
+    damage_site_from(state, sq, amount, source, false);
+}
+
+/// `attack` is set when the source is the attacker, for "attacks and kills".
+pub(crate) fn damage_site_from(state: &mut GameState, sq: u8, amount: i16, source: &EffectCtx, attack: bool) {
     if amount <= 0 || state.phase == Phase::Over {
         return;
     }
@@ -783,7 +788,7 @@ pub(crate) fn damage_site(state: &mut GameState, sq: u8, amount: i16, source: &E
         // A site with no controller can take damage, but nobody loses life.
         return;
     } else if crate::catalog::site_modifiers::on_site_damaged(state, sq, source.controller)
-        || crate::catalog::site_triggers::on_site_damaged(state, sq, amount, source)
+        || crate::catalog::site_triggers::on_site_damaged(state, sq, amount, source, attack)
     {
     } else {
         let Some(site) = state.sites.get(sq as usize).and_then(Option::as_ref) else {
@@ -1031,10 +1036,13 @@ pub fn deal_damage_from_effect(
 
 /// Damage to a site that now goes to a unit. It keeps its source, and Lethal
 /// if the source had it when it dealt the damage.
-pub(crate) fn deal_redirected_site_damage(state: &mut GameState, ctx: &EffectCtx, lethal: bool, unit_id: u16, amount: i16) {
-    state.kill_credit.record(crate::ecs::credit::Cause::Damage, ctx.source_unit, Some(unit_id));
+pub(crate) fn deal_redirected_site_damage(
+    state: &mut GameState, ctx: &EffectCtx, lethal: bool, unit_id: u16, amount: i16,
+) -> Option<u16> {
     let source = ctx.damage_unit_source(state);
-    deal_damage_batch(state, Some(ctx.source_card), source, [(unit_id, amount)], lethal);
+    let recipient = deal_damage_batch(state, Some(ctx.source_card), source, [(unit_id, amount)], lethal)?;
+    state.kill_credit.record(crate::ecs::credit::Cause::Damage, ctx.source_unit, Some(recipient));
+    Some(recipient)
 }
 
 // A 3x3 damage grid can contribute up to nine hits to each unit.
@@ -1095,6 +1103,7 @@ pub(crate) fn prepare_damage_totals(
     let origin = crate::damage::modify::Origin {
         unit: unit_source.map(crate::damage::prevention::UnitSource::id),
         strike: false,
+        site: None,
     };
     for mut hit in hits {
         if let Some(index) = state.unit_index(hit.recipient) {
@@ -1109,15 +1118,16 @@ pub(crate) fn prepare_damage_totals(
     totals
 }
 
+/// For a single hit, report the actual recipient after redirection and prevention.
 fn deal_damage_batch(
     state: &mut GameState,
     source: Option<CardId>,
     unit_source: Option<crate::damage::prevention::UnitSource>,
     hits: impl IntoIterator<Item = (u16, i16)>,
     lethal: bool,
-) {
+) -> Option<u16> {
     if state.phase == Phase::Over {
-        return;
+        return None;
     }
     use crate::damage::redirect::{Hit, Redirect, has_replacements};
     let mut hits: Vec<Hit> = hits.into_iter().map(|(id, amount)| Hit::direct(id, amount)).collect();
@@ -1126,6 +1136,10 @@ fn deal_damage_batch(
         hits = Redirect::immediately(state, from, hits);
     }
     let totals = prepare_damage_totals(state, source, unit_source, hits.iter().copied());
+    let damaged = match hits.as_slice() {
+        [hit] if state.unit_index(hit.recipient).is_some_and(|index| totals[index].reduced > 0) => Some(hit.recipient),
+        _ => None,
+    };
     for hit in hits.iter().filter(|hit| hit.draw_on_death) {
         if state.unit_index(hit.recipient).is_some_and(|index| totals[index].reduced > 0) {
             state.kill_credit.record_redirect_death_draw(hit.recipient);
@@ -1145,6 +1159,7 @@ fn deal_damage_batch(
             state, &*crate::RULES, &mut Vec::new(),
         );
     }
+    damaged
 }
 
 /// Called for each positive damage contribution, including simultaneous strikes.
@@ -1381,7 +1396,10 @@ pub(crate) fn take_site_as_rubble<const TRACE: bool>(
 pub(crate) fn destroy_site<const TRACE: bool>(
     state: &mut GameState, sq: u8, acting_player: PlayerId, trace: &mut Vec<TraceHit>,
 ) {
+    let cremated = crate::catalog::site_triggers::banish_instead_of_cemetery(state);
     if let Some((card, owner)) = take_site_as_rubble::<TRACE>(state, sq, acting_player, false, trace) {
+        // Only a Crematory that stopped with this site has to be remembered.
+        state.cremating |= cremated && !crate::catalog::site_triggers::banish_instead_of_cemetery(state);
         state.put_in_cemetery(owner, card);
         crate::catalog::site_modifiers::on_site_destroyed::<TRACE>(state, card, acting_player, trace);
     }

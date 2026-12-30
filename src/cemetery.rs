@@ -129,7 +129,17 @@ impl GameState {
         total
     }
 
+    /// Everything destroyed together goes where it would have gone before any of it left,
+    /// so Kor Crematory banishes itself and what is destroyed with it.
+    pub(crate) fn begin_destruction(&mut self) {
+        self.cremating |= crate::catalog::site_triggers::banish_instead_of_cemetery(self);
+    }
+
     pub(crate) fn cemetery_destination(&self) -> Destination {
+        if self.cremating { Destination::Banished } else { self.current_destination() }
+    }
+
+    fn current_destination(&self) -> Destination {
         if crate::catalog::site_triggers::banish_instead_of_cemetery(self) {
             Destination::Banished
         } else {
@@ -139,6 +149,11 @@ impl GameState {
 
     pub(crate) fn reserve_cemetery(&mut self, owner: PlayerId, count: usize) -> Result<(), ()> {
         self.cemetery_destination().reserve(&mut self.players[usize::from(owner)], count)
+    }
+
+    /// A Magic goes to the cemetery after resolving (Codex, Magic), so a Crematory it destroyed has gone.
+    pub(crate) fn put_resolved_spell(&mut self, owner: PlayerId, card: CardId) {
+        self.current_destination().place(&mut self.players[usize::from(owner)], card);
     }
 
     /// Cemetery control affects access. Incoming cards still go to their

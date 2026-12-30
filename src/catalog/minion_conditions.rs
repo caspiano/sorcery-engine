@@ -532,7 +532,8 @@ pub fn set_proceed_to_end_phase(state: &mut GameState) {
 /// Give a unit to a player for good, until a newer control effect.
 pub fn set_unit_controller(state: &mut GameState, unit_id: u16, new_controller: PlayerId) {
     if let Some(idx) = state.unit_index(unit_id) {
-        state.units[idx].mesmerism = Some((new_controller, state.control_timestamp()));
+        let began = state.control_timestamp();
+        state.units[idx].mesmerism = Some((new_controller, began));
     }
     state.refresh_ongoing_effects();
 }

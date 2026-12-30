@@ -232,7 +232,8 @@ fn doubles_strikes(card: CardId) -> bool {
 }
 
 pub(crate) fn strike_doublers<'a>(state: &'a GameState, bearer: &Unit) -> impl Iterator<Item = &'a Artifact> {
-    state.active_bearer_artifacts(bearer).filter(|artifact| doubles_strikes(artifact.card))
+    // A doubler modifies damage even when its bearer ignores artifact abilities.
+    state.borne_artifacts(bearer).filter(|artifact| doubles_strikes(artifact.card))
 }
 
 pub(crate) fn modifies_damage(card: CardId) -> bool {
@@ -240,8 +241,9 @@ pub(crate) fn modifies_damage(card: CardId) -> bool {
         || matches!(card.permanent_static_rule(), Some(PermanentStaticRule::RaiseNearbyDamageTo { .. }))
 }
 
+/// The splash is damage by the sword (its FAQ), so it doesn't modify a bearer protected from artifacts.
 pub(crate) fn splash_sources(state: &GameState, unit: &Unit) -> smallvec::SmallVec<[CardId; 2]> {
-    state.active_bearer_artifacts(unit)
+    state.borne_artifacts(unit)
         .filter(|a| a.card.artifact_ability() == Some(crate::sites::rules::ArtifactAbility::SplashPowerWeapon))
         .map(|a| a.card)
         .collect()

@@ -35,7 +35,7 @@ pub(crate) struct Effects {
     pub bearer_magic_casts: Vec<(u16, u16)>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     #[cfg_attr(feature = "ecs-replay", serde(rename = "love_potion_controls"))]
-    /// Controlled unit, bearer, new controller and the latest entity before the effect.
+    /// Controlled unit, bearer, new controller and when the effect began.
     pub control_until_bearer_leaves: Vec<(u16, u16, PlayerId, u16)>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     #[cfg_attr(feature = "ecs-replay", serde(rename = "immortal_throne_levels"))]
@@ -227,6 +227,18 @@ pub(crate) fn strike_caps<'a>(state: &'a GameState, source: &'a Unit) -> impl It
     .filter(move |(harp, _)| {
         let at = Loc { sq: harp.sq, region: harp.region };
         geometry::overlaps_area(state, source, at, nearby_mask(harp.sq, wrap))
+    })
+}
+
+/// A striking site occupies its surface and subsurface, never the void.
+pub(crate) fn site_strike_caps(state: &GameState, sq: u8) -> impl Iterator<Item = (&Artifact, i16)> {
+    let wrap = state.edges_connected();
+    contributions(state, |rule| match rule {
+        Rule::CapNearbyStrikes { amount, .. } => Some(amount),
+        _ => None,
+    })
+    .filter(move |(harp, _)| {
+        harp.region != crate::grid::Region::Void && nearby_mask(harp.sq, wrap) & (1 << sq) != 0
     })
 }
 

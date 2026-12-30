@@ -57,6 +57,7 @@ pub(crate) type Modifiers = smallvec::SmallVec<[Modifier; 4]>;
 pub(crate) struct Origin {
     pub(crate) unit: Option<u16>,
     pub(crate) strike: bool,
+    pub(crate) site: Option<u8>,
 }
 
 /// An artifact that nobody controls applies for its owner.
@@ -110,6 +111,10 @@ pub(crate) fn collect(state: &GameState, hit: &Hit, origin: Origin, player: Play
         }
         if let Some(dealer) = dealer {
             for (harp, cap) in equipment_rules::strike_caps(state, dealer) {
+                add(artifact_player(state, harp), artifact(harp), Op::AtMost(cap));
+            }
+        } else if let Some(sq) = origin.site {
+            for (harp, cap) in equipment_rules::site_strike_caps(state, sq) {
                 add(artifact_player(state, harp), artifact(harp), Op::AtMost(cap));
             }
         }

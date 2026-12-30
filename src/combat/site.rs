@@ -115,7 +115,11 @@ pub(super) fn blow(s: &GameState, site: &Site, target: &Unit, amount: i16) -> In
         recipient: target.id,
         source_id: None,
         source_card: site.card,
-        amount: if protected { 0 } else { amount },
+        amount: if protected {
+            0
+        } else {
+            amount.saturating_mul(s.immediate_magic.strike_factor(site.controller))
+        },
         lethal: false,
         healing_player: None,
         next_strike_healing: [0; 2],
@@ -181,6 +185,9 @@ pub(super) fn strike<const TRACE: bool, R: ScriptRegistry>(
             pass.site_damage.push((crate::effects::EffectCtx::from_unit(&u), amount));
             s.units[i].interact();
         }
+    }
+    if !strikes.is_empty() {
+        s.immediate_magic.take_strike_factor(site.controller);
     }
     PendingDamage { battle: b, pass, strikes, retaliation_count: 0 }.start::<TRACE, R>(s, r, tr);
 }

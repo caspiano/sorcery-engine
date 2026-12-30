@@ -179,7 +179,7 @@ pub(crate) fn prepare_unit_contribution(
     unit_source: UnitSource,
 ) -> DamageAmount {
     let mut group = DamageGroup::default();
-    hit.settle(state, Origin { unit: Some(unit_source.id), strike: true });
+    hit.settle(state, Origin { unit: Some(unit_source.id), strike: true, site: None });
     let packet = prepare_strike_in_group(state, index, source, hit.amount, Some(unit_source), &mut group);
     group.finish(state);
     packet
@@ -194,7 +194,7 @@ pub(crate) fn prepare_effect_contribution(
 ) -> DamageAmount {
     let mut group = DamageGroup::default();
     let mut hit = Hit::direct(state.units[index].id, amount);
-    hit.settle(state, Origin { unit: unit_source.map(UnitSource::id), strike: false });
+    hit.settle(state, Origin { unit: unit_source.map(UnitSource::id), strike: false, site: None });
     let packet = prepare_effect_in_group(state, index, source, hit.amount, unit_source, &mut group);
     group.finish(state);
     packet
@@ -747,7 +747,7 @@ impl<const N: usize> DamageBatch<N> {
         };
         let mut totals = crate::stackvec::StackVec::<(u16, DamageAmount), N>::new();
         let mut group = DamageGroup::default();
-        let origin = Origin { unit: unit_source.map(UnitSource::id), strike: strike.is_some() };
+        let origin = Origin { unit: unit_source.map(UnitSource::id), strike: strike.is_some(), site: None };
         for mut hit in hits {
             hit.settle(state, origin);
             if let Some(strike) = strike {

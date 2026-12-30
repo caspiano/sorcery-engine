@@ -32,7 +32,7 @@ pub(crate) struct ImmediateMagic {
     pub(crate) strike_doublings: [u8; 2],
     /// Strike source and player receiving life for damage dealt.
     pub(crate) heal_on_strike: Vec<(u16, PlayerId)>,
-    /// Stealthed unit, new controller and the latest entity before the effect.
+    /// Stealthed unit, new controller and when the effect began.
     pub(crate) control_while_stealthed: Vec<(u16, PlayerId, u16)>,
     /// Allied power bonus with Charge and suppression of adverse effects this turn.
     pub(crate) empowerment: [u8; 2],

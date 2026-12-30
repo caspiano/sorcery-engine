@@ -492,6 +492,7 @@ pub(crate) fn on_site_destroyed<const TRACE: bool>(
     if destroyed_card.site_modifier() != Some(crate::sites::rules::SiteModifier::DestroyAllOnDeath) {
         return;
     }
+    state.begin_destruction();
     for sq in 0..NUM_SQUARES {
         if let Some(site) = state.sites[sq]
             && !site.card.immutable_site()
@@ -983,13 +984,9 @@ impl SiteModifiers {
     }
 }
 
-pub(crate) fn unvisited_steps(
-    state: &GameState,
-    id: u16,
-) -> smallvec::SmallVec<[crate::grid::Loc; 4]> {
-    let Some(aura) = state.auras.iter().find(|a| a.id == id) else {
-        return smallvec::SmallVec::new();
-    };
+/// Adjacent locations the aura hasn't visited, whether or not it can move there.
+fn unvisited(state: &GameState, id: u16) -> (u32, Region) {
+    let Some(aura) = state.auras.iter().find(|a| a.id == id) else { return (0, Region::Surface) };
     let visited = state
         .site_modifiers
         .aura_visited
@@ -1003,8 +1000,20 @@ pub(crate) fn unvisited_steps(
     } else {
         Region::Surface
     };
-    let candidates = adjacent_mask(sq, terrain.wrap) & terrain.locations(region) & !visited;
-    if aura.animation.is_some() {
+    (adjacent_mask(sq, terrain.wrap) & terrain.locations(region) & !visited, region)
+}
+
+/// Whether the aura has been everywhere it could go from here, which dispels it.
+pub(crate) fn nothing_unvisited(state: &GameState, id: u16) -> bool {
+    unvisited(state, id).0 == 0
+}
+
+pub(crate) fn unvisited_steps(
+    state: &GameState,
+    id: u16,
+) -> smallvec::SmallVec<[crate::grid::Loc; 4]> {
+    let (candidates, region) = unvisited(state, id);
+    if state.auras.iter().any(|aura| aura.id == id && aura.animation.is_some()) {
         return crate::turn::aura::steps(state, id)
             .into_iter()
             .filter(|at| at.region == region && candidates & bit(at.sq) != 0)

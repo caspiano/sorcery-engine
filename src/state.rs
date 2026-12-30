@@ -396,7 +396,7 @@ pub struct Unit {
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "zero_i8"))]
     pub(crate) temp_movement: i8,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
-    /// New controller this turn, with the latest entity before the effect.
+    /// New controller this turn, with when the effect began.
     pub(crate) temp_control: Option<(PlayerId, u16)>,
 }
 
@@ -1064,6 +1064,9 @@ pub struct GameState {
     pub(crate) non_fire_casts: [bool; 2],
     pub(crate) battle: Option<Battle>,
     pub(crate) settling_deaths: bool,
+    /// Kor Crematory was at work when the destruction still settling began.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    pub(crate) cremating: bool,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::ecs::credit::Credit::is_empty"))]
     pub(crate) kill_credit: crate::ecs::credit::Credit,
     /// The ban expires when the declaring controller next begins a turn.
@@ -1289,6 +1292,7 @@ impl Clone for GameState {
             non_fire_casts: self.non_fire_casts,
             battle: self.battle.clone(),
             settling_deaths: self.settling_deaths,
+            cremating: self.cremating,
             kill_credit: self.kill_credit.clone(),
             prohibited_spells: self.prohibited_spells.clone(),
             death_flow: self.death_flow.clone(),
@@ -1417,6 +1421,7 @@ impl Clone for GameState {
         self.non_fire_casts = source.non_fire_casts;
         self.battle.clone_from(&source.battle);
         self.settling_deaths = source.settling_deaths;
+        self.cremating = source.cremating;
         self.kill_credit.clone_from(&source.kill_credit);
         self.prohibited_spells.clone_from(&source.prohibited_spells);
         self.death_flow.clone_from(&source.death_flow);
@@ -1778,6 +1783,12 @@ impl GameState {
     /// Computes terrain, traversal and summoning restrictions for the current realm.
     #[inline]
     pub fn terrain_masks(&self) -> TerrainMasks {
+        TerrainMasks { all_minions_burrow: crate::casting::minion::all_minions_burrow(self), ..self.terrain_without_burrowing() }
+    }
+
+    /// The terrain, leaving `all_minions_burrow` false. Kingdom of Agartha's threshold can depend on The Empyrean, which
+    /// asks for unit types and so for protection. Finding where a unit is can't ask for that threshold again.
+    pub(crate) fn terrain_without_burrowing(&self) -> TerrainMasks {
         let disabled = crate::courts::disabled_sites(self);
         let mut land = 0u32;
         let mut water = 0u32;
@@ -1854,7 +1865,7 @@ impl GameState {
             summon_bans,
             ground_borders,
             air_borders,
-            all_minions_burrow: crate::casting::minion::all_minions_burrow(self),
+            all_minions_burrow: false,
             wrap,
         }
     }

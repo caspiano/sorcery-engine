@@ -55,6 +55,7 @@ pub fn create_game_in_format(
         battle: None,
         summon_sites: None,
         settling_deaths: false,
+        cremating: false,
         kill_credit: Default::default(),
         prohibited_spells: Vec::new(),
         death_flow: None,
@@ -541,7 +542,7 @@ fn finish_terminal<const TRACE: bool, R: ScriptRegistry>(
     crate::replication::cancel(state);
     crate::catalog::detonate::cancel(state);
     state.form_choice = None;
-    state.entry_order = None;
+    crate::resolution::entry_order::cancel(state);
     state.summon_site_order = None;
     state.wall_crossing_order = None;
     state.site_attack = None;

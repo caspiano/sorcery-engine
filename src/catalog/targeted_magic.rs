@@ -439,7 +439,8 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     && state.units[idx].controller != ctx.controller
                     && !state.unit_cannot_be_modified(&state.units[idx])
                 {
-                    state.units[idx].temp_control = Some((ctx.controller, state.control_timestamp()));
+                    let began = state.control_timestamp();
+                    state.units[idx].temp_control = Some((ctx.controller, began));
                     if untap {
                         state.untap_at(idx);
                     }
@@ -637,6 +638,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             if let Some(id) = ctx.target_unit
                 && let Some(idx) = state.unit_index(id)
             {
+                state.begin_destruction();
                 let sq = state.units[idx].sq;
                 let region = state.units[idx].region;
                 let mut i = 0;

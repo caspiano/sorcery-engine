@@ -144,13 +144,13 @@ impl After {
     fn origin(&self, state: &GameState, hit: usize) -> Origin {
         use crate::damage::prevention::UnitSource;
 
-        let strike = |strike: &PreparedStrike| Origin { unit: Some(strike.unit_source().id()), strike: true };
-        let effect = |source: Option<UnitSource>| Origin { unit: source.map(UnitSource::id), strike: false };
+        let strike = |strike: &PreparedStrike| Origin { unit: Some(strike.unit_source().id()), strike: true, site: None };
+        let effect = |source: Option<UnitSource>| Origin { unit: source.map(UnitSource::id), strike: false, site: None };
         match self {
             Self::Program(frame) => effect(frame.damage_unit_source(state)),
             Self::Projectile { strike: Some(prepared), .. } => strike(prepared),
             Self::Projectile { strike: None, .. } => effect(crate::combat::projectile::ability_source(state)),
-            Self::Combat(combat) => Origin { unit: combat.striker(hit), strike: true },
+            Self::Combat(combat) => combat.origin(hit),
             Self::Scripted { source, .. } => source.strike().map_or_else(|| effect(source.unit_source()), strike),
         }
     }

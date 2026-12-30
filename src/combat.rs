@@ -8,7 +8,6 @@ use crate::game::ActionError;
 use crate::cards::{CardId, Keywords};
 use crate::ecs::frame::{DecisionId, FrameId};
 use crate::ecs::geometry;
-use crate::effects::damage_site;
 use crate::generated_rule_permissions::BattleRule;
 use crate::grid::{Loc, Region, NUM_SQUARES, adjacent_mask, bit, nearby_mask};
 use crate::combat::magic::{self as combat_magic, PaidResponse};
@@ -1884,7 +1883,7 @@ fn strike_undefended_site<const TRACE: bool, R: ScriptRegistry>(
         let life = |state: &GameState| victim.and_then(|player| state.avatar_of(player)).map(|avatar| avatar.life);
         let before = life(state);
         let ward = TRACE.then(|| state.sites[battle.at.sq as usize]).flatten().filter(|site| site.ward);
-        damage_site(state, battle.at.sq, power, &source);
+        crate::effects::damage_site_from(state, battle.at.sq, power, &source, true);
         if let Some(site) = ward && power > 0
             && state.sites[battle.at.sq as usize].is_some_and(|s| !s.ward)
         {
@@ -2117,9 +2116,16 @@ pub(crate) struct PendingDamage {
     retaliation_count: usize,
 }
 
+impl IncomingStrike {
+    fn origin(&self, sq: u8) -> crate::damage::modify::Origin {
+        let site = self.source_id.is_none().then_some(sq);
+        crate::damage::modify::Origin { unit: self.source_id, strike: true, site }
+    }
+}
+
 impl PendingDamage {
-    pub(crate) fn striker(&self, strike: usize) -> Option<u16> {
-        self.strikes[strike].source_id
+    pub(crate) fn origin(&self, strike: usize) -> crate::damage::modify::Origin {
+        self.strikes[strike].origin(self.battle.at.sq)
     }
 
     pub(crate) fn after_redirect<const TRACE: bool, R: ScriptRegistry>(
@@ -2141,7 +2147,7 @@ impl PendingDamage {
                 || crate::damage::redirect::Hit::direct(strike.recipient, strike.amount),
                 |hits| hits[index],
             );
-            hit.settle(state, crate::damage::modify::Origin { unit: strike.source_id, strike: true });
+            hit.settle(state, strike.origin(self.battle.at.sq));
             // Splash repeats the full damage of the modified strike.
             strike.amount = hit.amount;
             let slot = state.unit_index(hit.recipient).expect("strike recipient remained in the realm");
@@ -2274,11 +2280,11 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
             }
         }
     }
-    if !first_strike
-        && let Some(site) = site::participant(state, &battle)
-        && !crate::catalog::minion_combat::takes_no_damage_while_attacking(&attacker)
-    {
-        strikes.push(site::blow(state, &site, &attacker, site::power(&site)));
+    if !first_strike && let Some(site) = site::participant(state, &battle) {
+        struck[usize::from(site.controller)] = true;
+        if !crate::catalog::minion_combat::takes_no_damage_while_attacking(&attacker) {
+            strikes.push(site::blow(state, &site, &attacker, site::power(&site)));
+        }
     }
     let retaliation_count = strikes.len();
     if attacker_strikes && first_strike {
@@ -2353,7 +2359,8 @@ fn advance_pass<const TRACE: bool, R: ScriptRegistry>(
     }
 
     for (source, amount) in pass.site_damage.drain(..) {
-        crate::effects::damage_site(state, battle.at.sq, amount, &source);
+        let attack = battle.declared_attack && source.source_unit == battle.attacker;
+        crate::effects::damage_site_from(state, battle.at.sq, amount, &source, attack);
     }
     let attacker = battle.attacker;
     let mut death_blows = 0;

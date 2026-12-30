@@ -69,6 +69,7 @@ pub(crate) enum SitePrompt {
         /// The damage keeps its source and its Lethal when it's redirected.
         source: EffectCtx,
         lethal: bool,
+        attack: bool,
     },
     /// Bonfire: controller may destroy all Weapons and Armor nearby `sq`.
     BonfireDestroy {
@@ -1081,12 +1082,17 @@ fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
                 amount,
                 source,
                 lethal,
+                attack,
                 ..
             },
             Action::ChooseEntity { entity_id },
         ) => {
             if let Some(unit_id) = entity_id {
-                crate::effects::deal_redirected_site_damage(state, &source, lethal, unit_id, amount);
+                let damaged = crate::effects::deal_redirected_site_damage(state, &source, lethal, unit_id, amount);
+                if attack && let (Some(attacker), Some(victim)) = (source.source_unit, damaged) {
+                    let credit = crate::catalog::warp::StrikeCredit { attacker, damaged: [victim].into_iter().collect() };
+                    crate::engine::settle_with_credit::<TRACE, R>(state, registry, trace, Some(&credit));
+                }
             } else if !source.avatar_is_protected(state, site_controller) {
                 crate::effects::lose_avatar_life(state, site_controller, amount);
             }
@@ -1506,7 +1512,7 @@ pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
     }
 }
 
-pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8, amount: i16, source: &EffectCtx) -> bool {
+pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8, amount: i16, source: &EffectCtx, attack: bool) -> bool {
     let Some(site) = state.sites[usize::from(sq)].filter(|s| site_active(state, s)) else {
         return false;
     };
@@ -1530,6 +1536,7 @@ pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8, amount: i16, source
             amount,
             source: *source,
             lethal,
+            attack,
         },
     );
     true

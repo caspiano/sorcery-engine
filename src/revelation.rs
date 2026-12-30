@@ -433,6 +433,7 @@ pub(crate) fn public_cards(s: &GameState) -> Vec<CardId> {
         .flatten()
         .copied()
         .chain(crate::resolution::draw::dealt_spells(s))
+        .chain(crate::resolution::entry_order::dealt_cards(s))
         .collect()
 }
 pub(crate) fn cancel(s: &mut GameState) {
