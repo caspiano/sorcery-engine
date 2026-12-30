@@ -7,8 +7,9 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, CardType, card_by_name};
 use sorcery_engine::effects::summon_token;
 use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, check_state_based_with, create_game_in_format};
-use sorcery_engine::grid::Region;
-use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site};
+use sorcery_engine::ecs::geometry::{Footprint, locations};
+use sorcery_engine::grid::{GRID_H, GRID_W, NUM_SQUARES, Region, sq_of, xy_of};
+use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site, Unit};
 use std::collections::BTreeMap;
 use std::hash::{BuildHasher, RandomState};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -110,9 +111,30 @@ impl Scenario {
     }
 
     pub fn build(&self) -> GameState {
+        self.build_for(None)
+    }
+
+    pub fn mirrored(&self, original: &GameState) -> GameState {
+        let mut other = self.clone();
+        other.active = 1 - self.active;
+        other.avatars.swap(0, 1);
+        other.hands.swap(0, 1);
+        for piece in &mut other.pieces {
+            piece.owner = 1 - piece.owner;
+        }
+        other.build_for(Some(original))
+    }
+
+    fn build_for(&self, original: Option<&GameState>) -> GameState {
         let card = |name| card_by_name(name).unwrap();
         let deck = |avatar| DeckSpec { avatar, atlas: vec![], spellbook: vec![], collection: vec![] };
         let mut state = create_game_in_format(self.avatars.map(deck), 1, self.active, GameFormat::Constructed);
+        if let Some(original) = original {
+            // Setup randomness belongs to the mirrored position. In particular,
+            // two Harbingers receive their own original sets of squares.
+            state.harbinger_squares = [1, 0].map(|seat|
+                original.harbinger_squares[seat].reverse_bits() >> (u32::BITS - NUM_SQUARES as u32));
+        }
         state.phase = Phase::Main;
         state.turn = 5;
         // Each player has sites of every element.
@@ -130,19 +152,31 @@ impl Scenario {
             state.players[seat].atlas = vec![card("Valley"); 10].into();
             state.gain_mana(player, 20);
         }
+        let rotate = original.is_some();
+        // The original anchor turns into the opposite corner. Cargo remains
+        // on that same physical portion when the whole realm turns around.
+        let attachment = |unit: Unit| {
+            if rotate { far_corner(unit.card, unit.sq) } else { unit.sq }
+        };
         let mut bearer = None;
         let mut dying = vec![];
         for (time, piece) in self.pieces.iter().enumerate() {
+            let sq = if rotate { 19 - piece.sq } else { piece.sq };
             match piece.card.def().card_type {
                 CardType::Site => {
-                    let mut site = Site::played(piece.card, piece.owner, piece.sq);
+                    let mut site = Site::played(piece.card, piece.owner, sq);
                     site.entered_at = time as u32 + 1;
-                    state.sites[usize::from(piece.sq)] = Some(site);
+                    state.sites[usize::from(sq)] = Some(site);
                 }
                 CardType::Minion => {
                     // Settling the board drops a minion that its bearer cannot carry.
                     let carrier = bearer.filter(|_| piece.carried).and_then(|id| state.unit_index(id)).map(|slot| state.units[slot]);
-                    let sq = carrier.map_or(piece.sq, |unit| unit.sq);
+                    let sq = carrier.map_or(sq, attachment);
+                    let sq = match Footprint::for_entry(piece.card) {
+                        Some(Footprint::OuterRing | Footprint::EveryLocation) => 0,
+                        _ if rotate => 19 - far_corner(piece.card, 19 - sq),
+                        _ => sq,
+                    };
                     let entered = summon_token(&mut state, piece.card, piece.owner, sq, Region::Surface);
                     let Some(slot) = entered.and_then(|id| state.unit_index(id)) else { continue };
                     state.units[slot].entered_turn = if piece.fresh { state.turn } else { 1 };
@@ -162,7 +196,7 @@ impl Scenario {
                         card: piece.card,
                         owner: piece.owner,
                         controller: bearer.map_or(piece.owner, |unit| unit.controller),
-                        sq: bearer.map_or(piece.sq, |unit| unit.sq),
+                        sq: bearer.map_or(sq, attachment),
                         region: Region::Surface,
                         carried_by: bearer.map(|unit| unit.id),
                         tapped: false,
@@ -178,6 +212,20 @@ impl Scenario {
         }
         state
     }
+}
+
+/// Find the opposite corner independently of the engine's placement code.
+/// A rectangle can span the edge of the realm when the edges connect.
+fn far_corner(card: CardId, sq: u8) -> u8 {
+    let (x, y) = xy_of(sq);
+    let (dx, dy) = match Footprint::for_entry(card) {
+        Some(Footprint::TwoByTwo) => (1, 1),
+        Some(Footprint::Horizontal) => (1, 0),
+        Some(Footprint::Vertical) => (0, 1),
+        Some(Footprint::OuterRing | Footprint::EveryLocation) => return 19,
+        _ => return sq,
+    };
+    sq_of((x + dx) % GRID_W, (y + dy) % GRID_H)
 }
 
 /// Some actions name storage slots, which differ without the game differing.
@@ -231,9 +279,11 @@ pub fn seen_by(state: &GameState, player: u8) -> Vec<String> {
         None => "nobody".to_owned(),
     };
     for unit in &state.units {
+        let mut occupied: Vec<_> = locations(state, unit).map(|at| (square(at.sq), at.region)).collect();
+        occupied.sort_by_key(|&(sq, region)| (sq, region as u8));
         out.push(format!(
-            "{}: {} sq {} {:?} power {}/{} damage {} life {} keywords {:x} disabled {} silenced {} stealth {} ward {} tapped {} carried {:?}",
-            unit.card.def().name, side(unit.controller), square(unit.sq), unit.region,
+            "{}: {} {:?} power {}/{} damage {} life {} keywords {:x} disabled {} silenced {} stealth {} ward {} tapped {} carried {:?}",
+            unit.card.def().name, side(unit.controller), occupied,
             state.unit_attack(unit), state.unit_defence(unit), unit.damage, unit.life, state.unit_keywords(unit).0,
             unit.is_disabled(), unit.silenced, unit.stealth, unit.ward, unit.tapped, unit.carried_by.map(name),
         ));
@@ -331,19 +381,6 @@ impl Scenario {
             }
         }
         self
-    }
-
-    /// The same game with the players swapped and the realm turned around.
-    pub fn mirrored(&self) -> Self {
-        let mut other = self.clone();
-        other.active = 1 - self.active;
-        other.avatars.swap(0, 1);
-        other.hands.swap(0, 1);
-        for piece in &mut other.pieces {
-            piece.owner = 1 - piece.owner;
-            piece.sq = 19 - piece.sq;
-        }
-        other
     }
 
     /// Play the scenario's actions. `check` sees the state before each of them and

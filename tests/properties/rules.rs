@@ -1,7 +1,7 @@
 //! What must be true of every game. No rule depends on which cards are in it.
 use crate::table::{Scenario, Verdict, act, names_a_slot, offers, reordered, same, seen_by, settle, view};
 use sorcery_engine::cards::{CardType, Keywords, card_by_name};
-use sorcery_engine::ecs::geometry::{locations, occupied_squares, occupies};
+use sorcery_engine::ecs::geometry::{locations, occupies};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{Action, strike_unit};
 use sorcery_engine::grid::{Loc, Region};
@@ -199,9 +199,8 @@ pub fn storage_order_changes_nothing(game: &Scenario) -> Verdict {
 }
 
 pub fn swapping_the_players_mirrors_the_game(game: &Scenario) -> Verdict {
-    let [mut mine, mut theirs] = [game.build(), game.mirrored().build()];
-    // A large unit is placed by one corner, which the mirror does not turn around.
-    if mine.units.iter().chain(&theirs.units).any(|unit| occupied_squares(unit).count_ones() > 1) { return Ok(()); }
+    let mut mine = game.build();
+    let mut theirs = game.mirrored(&mine);
     let seeds = (mine.seed, theirs.seed);
     settle(&mut mine);
     settle(&mut theirs);

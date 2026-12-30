@@ -36,8 +36,7 @@ rules! {
     submerged_units_stay_on_water_sites, except &[];
     offered_actions_can_be_played, except &[];
     storage_order_changes_nothing, except &[];
-    /// Harbinger marks random squares, and Midland Army's soldiers are listed by square.
-    swapping_the_players_mirrors_the_game, except &[&["Harbinger"], &["Midland Army"]];
+    swapping_the_players_mirrors_the_game, except &[];
     a_player_never_has_too_many_choices, except &[];
     /// Correct: another minion joins the attack, being struck back destroys the
     /// striker, or a splash ends the turn.
@@ -198,7 +197,7 @@ fn reversing_the_realm_turns_the_whole_footprint_and_its_cargo() {
         };
         let s = Scenario::plain(vec![giant, item]);
         let mine = s.build();
-        let theirs = s.mirrored().build();
+        let theirs = s.mirrored(&mine);
         let squares = |state: &sorcery_engine::state::GameState| {
             occupied_squares(state.units.iter().find(|u| !u.is_avatar).unwrap())
         };
@@ -220,12 +219,32 @@ fn reversing_the_realm_uses_the_original_harbinger_marks() {
     for seats in [[0, 1], [1, 0], [1, 1]] {
         s.avatars = seats.map(|index| card_by_name(["Sorcerer", "Harbinger"][index]).unwrap());
         let mine = s.build();
-        let theirs = s.mirrored().build();
+        let theirs = s.mirrored(&mine);
         for seat in 0..2 {
             assert_eq!(
                 theirs.harbinger_squares[1 - seat],
                 mine.harbinger_squares[seat].reverse_bits() >> 12
             );
+        }
+    }
+}
+
+// The outer ring never occupies an interior square, even if the generator
+// asks for a ride. A disjoint rider would invalidate all subsequent spawns.
+#[test]
+fn generated_passengers_must_actually_meet_their_carrier() {
+    use sorcery_engine::ecs::query::{validate_world, View};
+    for sq in 0..20 {
+        let s = Scenario::plain(vec![
+            piece("Bosk Troll", 0, sq),
+            Piece { carried: true, ..piece("Jormungand", 0, 0) },
+        ]);
+        let mine = s.build();
+        for board in [&mine, &s.mirrored(&mine)] {
+            assert_eq!(validate_world(View::new(board)), Ok(()));
+            let rider = board.units.iter().find(|u| u.card == card_by_name("Jormungand").unwrap()).unwrap();
+            let on_edge = sq < 5 || sq >= 15 || [0, 4].contains(&(sq % 5));
+            assert_eq!(rider.carried_by.is_some(), on_edge);
         }
     }
 }
