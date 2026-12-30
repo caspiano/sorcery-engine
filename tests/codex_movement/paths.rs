@@ -1,5 +1,6 @@
 use super::*;
 use proptest::prelude::*;
+use sorcery_engine::cards::Keywords;
 use sorcery_engine::engine::DeckChoice;
 use sorcery_engine::grid::Region::Underwater;
 use sorcery_engine::movement::MovePath;
@@ -256,6 +257,112 @@ fn mariners_curse_can_supply_the_missing_depth_change_in_a_declared_path() {
     let mover = unit(&state, id);
     assert_eq!((mover.sq, mover.region), (8, Underwater));
     assert!(state.players[0].hand.contains(&card("Mariner's Curse")));
+}
+
+fn gate_crossing() -> (GameState, Loc, Loc) {
+    let mut state = realm();
+    site(&mut state, 6, 0, "Planar Gate");
+    let [near, far] = [7, 8].map(|sq| {
+        state.sites[usize::from(sq)] = None;
+        Loc {
+            sq,
+            region: sorcery_engine::grid::Region::Void,
+        }
+    });
+    (state, near, far)
+}
+
+// §§182.2, 234.1 and 276.3. The opponent declares the whole walk before
+// the Goblin departs. A temporary grant must survive both void squares.
+#[test]
+fn the_goblin_declares_its_entire_gate_crossing_before_leaving_treasure() {
+    let (mut state, near, far) = gate_crossing();
+    let id = sorcery_engine::effects::summon_token(&mut state, card("Loot Goblin"), 0, 6, Surface)
+        .unwrap();
+    settle(&mut state);
+    for action in [
+        Action::ChooseStep { dest: Some(near) },
+        Action::ChooseStep { dest: Some(far) },
+        Action::ChooseSquare { sq: Some(9) },
+        Action::ChooseSquare { sq: Some(14) },
+        Action::ChooseSquare { sq: Some(19) },
+    ] {
+        assert_eq!(state.action_player(), 1);
+        assert_eq!(unit(&state, id).sq, 6);
+        assert!(state.artifacts.is_empty());
+        act(&mut state, 1, action);
+    }
+    let goblin = unit(&state, id);
+    assert_eq!((goblin.sq, goblin.region), (19, Surface));
+    assert!(!state.unit_keywords(goblin).has(Keywords::VOIDWALK));
+    for sq in [6, 9, 14] {
+        assert!(
+            state
+                .artifacts
+                .iter()
+                .any(|a| a.sq == sq && a.card == card("Treasure"))
+        );
+    }
+    assert!(!state.has_pending_response());
+}
+
+// §§149.1, 197.1–2 and 276.3. Reaching 9 in four steps from 5 requires
+// crossing the Gate at 6. Either surface detour takes six steps.
+#[test]
+fn a_gate_reached_mid_walk_extends_both_the_move_menu_and_defense() {
+    for active_gate in [false, true] {
+        let (mut state, near, far) = gate_crossing();
+        if !active_gate {
+            site(&mut state, 6, 0, "Valley");
+        }
+        let mut defense = state.clone();
+        let id = put(&mut state, "Namira Cheetah", 0, surface(5));
+        assert_eq!(moves(&state, id).contains(&surface(9)), active_gate);
+        if active_gate {
+            walk(&mut state, id, &[surface(6), near, far, surface(9)]);
+            let cat = unit(&state, id);
+            assert_eq!((cat.sq, cat.region, cat.tapped), (9, Surface, true));
+        }
+        let defender = put(&mut defense, "Namira Cheetah", 1, surface(5));
+        let attacker_id = put(&mut defense, "Foot Soldier", 0, surface(9));
+        let target_id = put(&mut defense, "Foot Soldier", 1, surface(9));
+        act(
+            &mut defense,
+            0,
+            Action::AttackUnit {
+                attacker_id,
+                target_id,
+            },
+        );
+        assert_eq!(can_defend(&defense, defender), active_gate);
+    }
+}
+
+// §§182.2–3 and 276.3. Reversing an edge is normally legal. The extra
+// paid step here can go to 14, but the Gate grant has ended on 9.
+#[test]
+fn gate_route_extensions_keep_voidwalk_only_until_the_first_exit() {
+    let (mut state, near, far) = gate_crossing();
+    let id = put(&mut state, "Namira Cheetah", 0, surface(6));
+    let extensions = |prefix: &[Loc]| {
+        state
+            .route_extensions(id, MovePath::from_steps(prefix).unwrap())
+            .into_iter()
+            .filter_map(MovePath::destination)
+            .collect::<HashSet<_>>()
+    };
+    assert!(extensions(&[near]).contains(&far));
+    let while_in_void = extensions(&[near, far]);
+    assert!(while_in_void.contains(&near));
+    assert!(while_in_void.contains(&surface(9)));
+    assert_eq!(
+        extensions(&[near, far, surface(9)]),
+        HashSet::from([surface(4), surface(14)])
+    );
+    walk(&mut state, id, &[near, far, surface(9), far]);
+    let cat = unit(&state, id);
+    assert_eq!((cat.sq, cat.region), (9, Surface));
+    assert!(!state.unit_keywords(cat).has(Keywords::VOIDWALK));
 }
 
 // Codex, Range of Motion. Move and Attack and Defend both consider all
