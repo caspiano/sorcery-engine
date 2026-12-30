@@ -308,3 +308,195 @@ fn a_marked_changeling_returned_to_hand_still_earns_the_killer_credit() {
         credit(&state, caster, true);
     }
 }
+
+// Codex, Kill Credit and Flaming Sword FAQ. The weapon deals the damage,
+// but its bearer gets the kill. A later Crown must see it even when the
+// bearer did not already have an ability that triggers on an attack kill.
+#[test]
+fn sword_kills_count_for_the_bearer_without_an_attack_trigger() {
+    for seat in [0, 1] {
+        for route in ["attack", "ranged", "ability", "strike"] {
+            let mut s = realm(seat);
+            let name = match route {
+                "ability" => "Gloam Toads",
+                "ranged" => "Kite Archer",
+                _ => "Foot Soldier",
+            };
+            let attacker_id = minion(&mut s, name, seat, 6);
+            conjure_artifact_for(
+                &mut s,
+                "Flaming Sword",
+                seat,
+                6,
+                Region::Surface,
+                Some(attacker_id),
+            );
+            let square = if matches!(route, "ability" | "ranged") {
+                7
+            } else {
+                6
+            };
+            let target_id = minion(&mut s, "Ten-tonne Slug", 1 - seat, square);
+            get_mut(&mut s, target_id).power_mod = 2;
+            get_mut(&mut s, target_id).disabled = true;
+            let victim = minion(&mut s, "Foot Soldier", 1 - seat, square);
+            get_mut(&mut s, victim).tapped = true;
+            match route {
+                "attack" => act(
+                    &mut s,
+                    seat,
+                    Action::AttackUnit {
+                        attacker_id,
+                        target_id,
+                    },
+                ),
+                "ranged" => {
+                    act(
+                        &mut s,
+                        seat,
+                        Action::ShootRanged {
+                            unit_id: attacker_id,
+                            direction: CardinalDirection::East,
+                        },
+                    );
+                    act(
+                        &mut s,
+                        seat,
+                        Action::ChooseProjectileHit { unit_id: target_id },
+                    );
+                    act(&mut s, seat, Action::ChooseStep { dest: None });
+                }
+                "ability" => act(
+                    &mut s,
+                    seat,
+                    Action::ActivateAbility {
+                        source_id: attacker_id,
+                        ability: Activation::Printed {
+                            slot: 0,
+                            target_unit: Some(target_id),
+                            target_sq: Some(6),
+                        },
+                    },
+                ),
+                _ => {
+                    sorcery_engine::engine::strike_unit(&mut s, attacker_id, target_id);
+                    settle(&mut s);
+                }
+            }
+            assert!(s.unit_index(victim).is_none(), "{route}");
+            assert!(s.unit_index(target_id).is_some(), "{route}");
+            credit(&s, attacker_id, true);
+            credit(&s, target_id, false);
+        }
+    }
+}
+
+// A redirected splash on an attack can earn an optional draw. Its
+// recipient is determined only after the guard makes the choice.
+#[test]
+fn battlemage_gets_one_draw_for_the_actual_redirected_sword_kill() {
+    use sorcery_engine::engine::DamageRedirect;
+    for seat in [0, 1] {
+        let mut s = realm_with_avatar(seat, "Battlemage");
+        let attacker_id = s.players[seat as usize].avatar_unit_id;
+        let enemy = 1 - seat;
+        let from = s.players[enemy as usize].avatar_unit_id;
+        get_mut(&mut s, attacker_id).sq = 6;
+        get_mut(&mut s, from).sq = 6;
+        get_mut(&mut s, from).tapped = true;
+        conjure_artifact_for(
+            &mut s,
+            "Flaming Sword",
+            seat,
+            6,
+            Region::Surface,
+            Some(attacker_id),
+        );
+        let target_id = minion(&mut s, "Ten-tonne Slug", enemy, 6);
+        // No retaliatory damage on the attacking Avatar. Bodyguard could
+        // intercept that damage as well, even for the opposing player.
+        get_mut(&mut s, target_id).disabled = true;
+        let guard = minion(&mut s, "Royal Bodyguard", enemy, 7);
+        get_mut(&mut s, guard).tapped = true;
+        act(
+            &mut s,
+            seat,
+            Action::AttackUnit {
+                attacker_id,
+                target_id,
+            },
+        );
+        for prevent in [false, true] {
+            let mut b = s.clone();
+            let choice = prevent.then_some(DamageRedirect::Printed { unit_id: guard });
+            act(&mut b, enemy, Action::ChooseDamageRedirect { from, choice });
+            if prevent {
+                act(
+                    &mut b,
+                    seat,
+                    Action::ChooseKillDraw {
+                        source_id: attacker_id,
+                        victim_id: guard,
+                        draw: true,
+                    },
+                );
+            }
+            assert_eq!(b.unit_index(guard).is_none(), prevent);
+            assert_eq!(b.players[seat as usize].hand.len(), usize::from(prevent));
+            assert_eq!(get(&b, from).life, if prevent { 20 } else { 16 });
+            assert!(!b.has_pending_response());
+            credit(&b, attacker_id, prevent);
+        }
+    }
+}
+
+#[test]
+fn two_swords_each_deal_one_batch_and_prevention_is_spent_only_once() {
+    use sorcery_engine::engine::{DamagePrevention, PreventionKind};
+    for seat in [0, 1] {
+        let mut s = realm(seat);
+        let attacker_id = minion(&mut s, "Foot Soldier", seat, 6);
+        for _ in 0..2 {
+            conjure_artifact_for(
+                &mut s,
+                "Flaming Sword",
+                seat,
+                6,
+                Region::Surface,
+                Some(attacker_id),
+            );
+        }
+        let target_id = minion(&mut s, "Ten-tonne Slug", 1 - seat, 6);
+        get_mut(&mut s, target_id).disabled = true;
+        let witness = minion(&mut s, "Ten-tonne Slug", 1 - seat, 6);
+        let unit_id = minion(&mut s, "Tufted Turtles", 1 - seat, 6);
+        get_mut(&mut s, unit_id).ward = true;
+        for id in [unit_id, witness] {
+            get_mut(&mut s, id).tapped = true;
+        }
+        act(
+            &mut s,
+            seat,
+            Action::AttackUnit {
+                attacker_id,
+                target_id,
+            },
+        );
+        for effect in [
+            DamagePrevention::Ward,
+            DamagePrevention::Spend(PreventionKind::Printed),
+        ] {
+            let mut b = s.clone();
+            act(
+                &mut b,
+                1 - seat,
+                Action::ChooseDamagePrevention { unit_id, effect },
+            );
+            assert_eq!(get(&b, target_id).damage, 3);
+            assert_eq!(get(&b, witness).damage, 6);
+            assert_eq!(get(&b, unit_id).damage, 0);
+            assert!(!get(&b, unit_id).ward);
+            assert!(!b.has_pending_response());
+        }
+    }
+}
