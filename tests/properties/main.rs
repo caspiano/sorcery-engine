@@ -122,6 +122,24 @@ fn mended_boards_stay_mended() {
 
 // Preserve the actual reduced prefixes. Reordering choices in the action list
 // can otherwise leave the same generated board without the triggering action.
+// Seed 20261237. The pushed unit's walk and the remaining entry batch
+// both have to resume after the Bridge in a pending settlement.
+#[test]
+fn a_screamer_step_during_settlement_keeps_the_walk_and_the_entry_batch() {
+    let case = Scenario {
+        order: 5_153_644_722_773_979_277,
+        choices: vec![0],
+        ..Scenario::plain(vec![
+            piece("Screamer", 0, 13),
+            Piece { dying: true, ..piece("Sacred Stag", 0, 11) },
+            piece("Lord of Destruction", 1, 12),
+            piece("Troll Bridge", 0, 11),
+        ])
+    };
+    rules::offered_actions_can_be_played(&case).unwrap();
+    rules::replaying_an_action_gives_the_same_game(&case).unwrap();
+}
+
 #[test]
 fn a_teleport_cannot_offer_an_avatar_a_subsurface_location() {
     let case = Scenario {
