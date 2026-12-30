@@ -3,7 +3,7 @@
 use crate::ecs::geometry;
 use crate::effects::{ScriptRegistry, TraceHit};
 use crate::grid::{CardinalDirection, Loc, NUM_SQUARES, Region, adjacent_mask, bit};
-use crate::movement::{CrossingWalls, push_units, protected_from_forced_move};
+use crate::movement::{CrossingWalls, PushSource, push_units, protected_from_forced_move};
 use crate::movement::spell::AfterFire;
 use crate::state::{GameState, PlayerId, Unit};
 
@@ -23,7 +23,7 @@ pub(crate) fn push_legal(state: &GameState, actor: PlayerId, unit: &Unit, to: u8
 pub(crate) fn push_destinations<'a>(
     state: &'a GameState, actor: PlayerId, unit: &'a Unit, terrain: crate::grid::TerrainMasks,
 ) -> impl Iterator<Item = u8> + 'a {
-    let adjacent = if unit.region == Region::Void || protected_from_forced_move(state, actor, unit) {
+    let adjacent = if unit.region == Region::Void || !PushSource::Site(actor).can_move(state, unit) {
         0
     } else {
         if geometry::expands(unit) {
@@ -49,7 +49,7 @@ pub(crate) fn push_together<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     let walls = CrossingWalls::capture(state, state.edges_connected());
-    let moves = push_units(state, actor, destinations, selected);
+    let moves = push_units(state, PushSource::Site(actor), destinations, selected);
     AfterFire::pushed::<TRACE, R>(moves, walls, state, registry, trace);
 }
 
@@ -113,7 +113,7 @@ pub(super) fn slide_after<const TRACE: bool, R: ScriptRegistry>(
 /// Nearby surface sites a unit atop `site_sq` can be flown to. Flying crosses borders as if
 /// Airborne, but the unit stays on the surface.
 pub(crate) fn fly_destinations(state: &GameState, actor: PlayerId, unit: &Unit, site_sq: u8) -> Vec<u8> {
-    if unit.region != Region::Surface || protected_from_forced_move(state, actor, unit) {
+    if unit.region != Region::Surface || !PushSource::Site(actor).can_move(state, unit) {
         return Vec::new();
     }
     let terrain = state.terrain_masks();

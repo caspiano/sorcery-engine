@@ -17,7 +17,7 @@ use crate::ecs::relocate::plan_displacement;
 use crate::engine::{Action, check_state_based_with};
 use crate::grid::{Loc, NUM_SQUARES, Region, TerrainMasks, bit};
 use crate::stackvec::StackVec;
-use crate::state::{Aura, GameState, Phase, Unit};
+use crate::state::{Aura, GameState, Phase, PlayerId, Unit};
 
 const REGIONS: [Region; 4] = [
     Region::Surface,
@@ -1385,8 +1385,28 @@ pub(crate) fn detach_riders_at_border(state: &mut GameState, mover: &Unit, to: L
     }
 }
 
+/// A push affects every selected unit and eligible passenger. Check its
+/// source before asking for a portion and again when committing the group.
+#[derive(Clone, Copy)]
+pub(crate) enum PushSource {
+    Site(PlayerId),
+    Magic(PlayerId),
+}
+
+impl PushSource {
+    fn can_move(self, state: &GameState, unit: &Unit) -> bool {
+        let (actor, protected) = match self {
+            Self::Site(actor) => (actor, state.unit_ignores_site_abilities(unit)),
+            // Untargeted movement ignores restrictions on damage and targeting.
+            Self::Magic(actor) => (actor, state.unit_protected_from_non_unit(unit)),
+        };
+        !protected && !protected_from_forced_move(state, actor, unit)
+            && !crate::catalog::minion_flights::in_belly(state, unit)
+    }
+}
+
 pub(crate) fn push_units(
-    state: &mut GameState, actor: crate::state::PlayerId, destinations: &PushDestinations,
+    state: &mut GameState, source: PushSource, destinations: &PushDestinations,
     selected: u64,
 ) -> ForcedMoves {
     if selected == 0 {
@@ -1397,8 +1417,7 @@ pub(crate) fn push_units(
     for (index, unit) in state.units.iter().enumerate() {
         let Some(to) = destinations[unit.sq as usize] else { continue };
         if !forced::step_from_anchor(state, unit, Loc { sq: to, region: unit.region }, terrain)
-            || protected_from_forced_move(state, actor, unit)
-            || crate::catalog::minion_flights::in_belly(state, unit)
+            || !source.can_move(state, unit)
         {
             continue;
         }

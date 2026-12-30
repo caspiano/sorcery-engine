@@ -3,7 +3,7 @@
 use crate::ecs::geometry;
 use crate::effects::{EffectCtx, ScriptRegistry, TraceHit};
 use crate::grid::{CardinalDirection, Loc, NUM_SQUARES, Region, bit};
-use crate::movement::{CrossingWalls, ForcedMoves, push_units};
+use crate::movement::{CrossingWalls, ForcedMoves, PushSource, push_units};
 use crate::movement::spell::{AfterFire, AfterFireTail};
 use crate::state::{GameState, Phase, PlayerId};
 
@@ -110,14 +110,13 @@ impl Sweep {
             .fold(0, |mask, (index, unit)| {
                 mask | (u64::from(
                     !unit.marked_for_death
-                        && geometry::occupies(state, unit, source)
-                        && !state.unit_ignores_site_abilities(unit),
+                        && geometry::occupies(state, unit, source),
                 ) << index)
             });
         let destinations =
             std::array::from_fn::<_, NUM_SQUARES, _>(|sq| self.direction.step(sq as u8, 1));
         let walls = CrossingWalls::capture(state, state.edges_connected());
-        let moved = push_units(state, self.controller, &destinations, selected);
+        let moved = push_units(state, PushSource::Site(self.controller), &destinations, selected);
         let crossings = walls.batch(&moved);
         AfterFire::crossed::<TRACE, R>(
             moved,

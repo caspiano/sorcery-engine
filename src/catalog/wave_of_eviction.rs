@@ -2,7 +2,7 @@ use crate::resolution::declared_draw::Continuation;
 use crate::effects::{Duration, HookKind, ScriptRegistry, TraceHit, apply_flood_sites};
 use crate::engine::{MovementTarget, check_state_based_with};
 use crate::grid::{CardinalDirection, NUM_SQUARES, bit};
-use crate::movement::{CrossingWalls, ForcedMoves, push_units};
+use crate::movement::{CrossingWalls, ForcedMoves, PushSource, push_units};
 use crate::movement::spell::{AfterFire, AfterFireTail};
 use crate::sites::rules::resolve_vindictive;
 use crate::state::{GameState, Phase, PlayerId};
@@ -120,7 +120,7 @@ impl Wave {
                     .fold(0, |mask, (index, _)| mask | (1u64 << index));
                 let mut destinations = [None; NUM_SQUARES];
                 destinations[sq as usize] = Some(to);
-                push_units(state, player, &destinations, enemies)
+                push_units(state, PushSource::Magic(player), &destinations, enemies)
             } else {
                 ForcedMoves::new()
             };

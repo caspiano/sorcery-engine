@@ -2,7 +2,7 @@ use crate::effects::{HookKind, ScriptRegistry, TargetSpec, TraceHit, valid_aura_
 use crate::engine::{MovementTarget, check_state_based_with};
 use crate::grid::{CardinalDirection, Loc, NUM_SQUARES, Region, bit};
 use crate::movement::{
-    CrossingDamage, CrossingWalls, ForcedMoves, RelocationHooks, push_units, trace_step,
+    CrossingDamage, CrossingWalls, ForcedMoves, PushSource, RelocationHooks, push_units, trace_step,
 };
 use super::subsurface::Raise;
 use crate::state::{GameState, Phase, PlayerId};
@@ -22,9 +22,11 @@ impl Push {
         destinations: &super::PushDestinations, mut offer: impl FnMut(Loc, Loc),
     ) {
         use crate::ecs::geometry;
-        if !geometry::expands(unit) || super::protected_from_forced_move(state, player, unit)
-            || crate::catalog::minion_flights::in_belly(state, unit)
-        {
+        let source = match self {
+            Self::Spell { .. } => PushSource::Magic(player),
+            Self::Column { .. } => PushSource::Site(player),
+        };
+        if !geometry::expands(unit) || !source.can_move(state, unit) {
             return;
         }
         let terrain = state.terrain_masks();
@@ -169,7 +171,7 @@ impl MovementTarget {
             .filter(|(_, unit)| unit.region == Region::Surface)
             .fold(0, |mask, (index, _)| mask | (1u64 << index));
         let walls = CrossingWalls::capture(state, terrain.wrap);
-        let mut moves = push_units(state, player, &destinations, selected);
+        let mut moves = push_units(state, PushSource::Magic(player), &destinations, selected);
 
         for index in 0..state.artifacts.len() {
             let artifact = state.artifacts[index];
