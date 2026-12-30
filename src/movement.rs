@@ -1243,7 +1243,11 @@ impl CrossingDamage {
                 state, ctx, hits.iter().copied(), crate::damage::scripted::Return::Settlement,
                 registry, trace,
             );
-            if state.death_flow.is_some() || crate::resolution::death::wait_for_arrival(state) {
+            // Inside a settlement, even an immediate hit needs the parent
+            // to resolve deaths before the next wall or the landing.
+            if crate::resolution::death::executing_wave(state)
+                || crate::resolution::death::wait_for_arrival(state)
+            {
                 return true;
             }
         }
