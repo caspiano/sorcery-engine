@@ -4,7 +4,7 @@
 use crate::effects::{ScriptRegistry, TraceHit};
 use crate::game::{Action, ActionError};
 use crate::ecs::world::Player;
-use crate::state::{GameFormat, GameState, Phase};
+use crate::state::{GameState, Phase};
 use std::fmt;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -24,13 +24,6 @@ pub enum SimulationError {
         /// Seat whose opening decision has already been applied.
         player: Player,
     },
-    /// The run budget belongs to another format.
-    FormatMismatch {
-        /// Format of the supplied deal.
-        deal: GameFormat,
-        /// Format requested by the caller.
-        limits: GameFormat,
-    },
     /// The action counter cannot represent the requested budget.
     ActionCapExceeded {
         /// Requested maximum number of actions.
@@ -48,9 +41,6 @@ impl fmt::Display for SimulationError {
                 f,
                 "player {player} has already committed an opening decision"
             ),
-            Self::FormatMismatch { deal, limits } => {
-                write!(f, "simulation format {limits:?} differs from deal {deal:?}")
-            }
             Self::ActionCapExceeded { action_cap } => {
                 write!(f, "simulation action cap {action_cap} exceeds 65535")
             }
@@ -61,10 +51,9 @@ impl fmt::Display for SimulationError {
 impl std::error::Error for SimulationError {}
 
 #[derive(Clone, Copy)]
-/// Run budget. Converting from usize selects Constructed and the default idle threshold.
+/// Run budget. The deal carries its own format. Converting from usize sets the
+/// action cap and keeps the default idle threshold.
 pub struct GameLimits {
-    /// Must match the format already stored in the deal.
-    pub format: GameFormat,
     /// Maximum accepted actions after opening, from 0 through 65,535.
     pub action_cap: usize,
     /// Consecutive idle rounds needed for [GameEnd::DrawPass]. Zero disables this classification.
@@ -72,14 +61,8 @@ pub struct GameLimits {
 }
 
 impl GameLimits {
-    /// Check compatibility with the state's format and the public u16 counters.
-    pub fn validate(self, state: &GameState) -> Result<u16, SimulationError> {
-        if state.format != self.format {
-            return Err(SimulationError::FormatMismatch {
-                deal: state.format,
-                limits: self.format,
-            });
-        }
+    /// Check that the public u16 counters can hold the action cap.
+    pub fn validate(self) -> Result<u16, SimulationError> {
         u16::try_from(self.action_cap).map_err(|_| SimulationError::ActionCapExceeded {
             action_cap: self.action_cap,
         })
@@ -89,7 +72,6 @@ impl GameLimits {
 impl From<usize> for GameLimits {
     fn from(action_cap: usize) -> Self {
         Self {
-            format: GameFormat::Constructed,
             action_cap,
             draw_pass_rounds: DEFAULT_DRAW_PASS_ROUNDS,
         }
@@ -238,8 +220,7 @@ impl Default for Simulation<'static> {
 }
 
 impl Simulation<'static> {
-    /// Use built-in rules, keep both hands, and accept up to 65,535 post-opening actions
-    /// in the supplied deal's format.
+    /// Use built-in rules, keep both hands, and accept up to 65,535 post-opening actions.
     pub fn new() -> Self {
         Self::default()
     }
@@ -262,7 +243,7 @@ impl<R, O, F, const TRACK: bool> Simulation<'_, R, O, (), F, TRACK> {
 }
 
 impl<'a, R, O, P, F, const TRACK: bool> Simulation<'a, R, O, P, F, TRACK> {
-    /// Set an explicit budget. A bare action count selects Constructed.
+    /// Set the budget from [GameLimits] or a bare action count.
     pub fn limits(mut self, limits: impl Into<GameLimits>) -> Self {
         self.limits = Some(limits.into());
         self
@@ -337,12 +318,8 @@ where
                 return Err(SimulationError::OpeningCommitted { player });
             }
         }
-        let limits = limits.unwrap_or(GameLimits {
-            format: state.format,
-            action_cap: usize::from(u16::MAX),
-            draw_pass_rounds: DEFAULT_DRAW_PASS_ROUNDS,
-        });
-        let cap = limits.validate(&state)?;
+        let limits = limits.unwrap_or_else(|| usize::from(u16::MAX).into());
+        let cap = limits.validate()?;
         let mut scratch = state.clone();
         let mut legal = Vec::with_capacity(64);
         let mut trace = Vec::new();
@@ -561,6 +538,7 @@ mod tests {
     use crate::cards::card_by_name;
     use crate::effects::NoopRegistry;
     use crate::engine::{DeckChoice, DeckSpec, create_game_in_format};
+    use crate::state::GameFormat;
 
     #[test]
     fn draw_pass_streak_counts_both_turns_and_resets_on_play_or_progress() {
@@ -593,13 +571,17 @@ mod tests {
     }
 
     fn deal() -> GameState {
+        deal_in(GameFormat::Constructed)
+    }
+
+    fn deal_in(format: GameFormat) -> GameState {
         let deck = DeckSpec {
             avatar: card_by_name("Sorcerer").unwrap(),
             atlas: vec![card_by_name("Valley").unwrap(); 8],
             spellbook: vec![card_by_name("Firebolts").unwrap(); 8],
             collection: vec![],
         };
-        create_game_in_format([deck.clone(), deck], 11, 1, GameFormat::Constructed)
+        create_game_in_format([deck.clone(), deck], 11, 1, format)
     }
 
     #[test]
@@ -613,21 +595,10 @@ mod tests {
                 .run(state)
         };
         let state = deal();
-        assert_eq!(GameLimits::from(65535).validate(&state), Ok(u16::MAX));
+        assert_eq!(GameLimits::from(65535).validate(), Ok(u16::MAX));
         assert_eq!(
             run(state, GameLimits::from(65536)),
             Err(SimulationError::ActionCapExceeded { action_cap: 65536 })
-        );
-        let limited = GameLimits {
-            format: GameFormat::Limited,
-            ..3usize.into()
-        };
-        assert_eq!(
-            run(deal(), limited),
-            Err(SimulationError::FormatMismatch {
-                deal: GameFormat::Constructed,
-                limits: GameFormat::Limited,
-            })
         );
         for player in [Player::P0, Player::P1] {
             let mut partial = deal();
@@ -645,6 +616,23 @@ mod tests {
             run(begun, 0usize.into()),
             Err(SimulationError::WrongPhase { phase })
         );
+    }
+
+    #[test]
+    fn a_bare_action_count_runs_a_deal_in_its_own_format() {
+        for format in [GameFormat::Constructed, GameFormat::Limited, GameFormat::Casual] {
+            let mut seen = Vec::new();
+            let outcome = Simulation::new()
+                .limits(3usize)
+                .policy(|mut turn| {
+                    seen.push(turn.state.format);
+                    turn.legal_actions()[0]
+                })
+                .run(deal_in(format))
+                .unwrap();
+            assert_eq!((outcome.end, outcome.actions), (GameEnd::ActionCap, 3));
+            assert_eq!(seen, [format; 3]);
+        }
     }
 
     #[test]

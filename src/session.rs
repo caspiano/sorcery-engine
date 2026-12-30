@@ -54,7 +54,7 @@ pub struct GameConfig {
     pub seed: u32,
     /// Player who takes the first turn.
     pub first_player: Player,
-    /// Rules format retained by the game and checked by the simulator.
+    /// Rules format retained by the game.
     pub format: GameFormat,
     /// Optional event rules. The default is the standard rules.
     #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "TournamentRules::is_standard"))]

@@ -469,10 +469,10 @@ Use grouped actions to consider arbitrary loads on crowded boards.
 The exhaustive `actions` family can require exponential memory.
 
 The [match runner](../src/simulation.rs) takes a fresh deal. It returns
-`SimulationError` for an invalid opening, format or action budget.
-Without explicit limits the runner uses the deal's format and a cap of
-65,535 actions. A bare count such as `.limits(256usize)` selects Constructed.
-For Limited, pass `GameLimits` with the deal's format, action cap and idle rounds.
+`SimulationError` for an invalid opening or action budget.
+Without explicit limits the runner allows 65,535 actions. A bare count such as
+`.limits(256usize)` sets a lower cap. Pass `GameLimits` to change the idle
+rounds too. The deal already carries its format, so a run never selects one.
 Select a custom registry before installing the policy. Both seats keep
 by default. The optional observer enables tracing. All callbacks have
 access to private information.
