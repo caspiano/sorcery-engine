@@ -1,7 +1,12 @@
 //! Clause-level authoring. Only the lowering pass knows the prompt/commit boundaries.
 #[allow(dead_code)] // also used by synthetic definitions
-#[path = "sequence_ops.rs"]
-pub mod ops;
+pub mod ops {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Token {
+        Frog,
+    }
+    include!("sequence_ops.rs");
+}
 use Action::*;
 use ops::{Actor::*, HandFilter::*, *};
 
@@ -32,6 +37,7 @@ pub enum Action {
     Submerge,
     TradeEqualRarity,
     MayPlayAdjacent([Side; 2]),
+    SummonTokens(Token, u8),
     Draw(u8),
 }
 
@@ -248,6 +254,10 @@ impl Definition {
                     ops.extend([O::EqualRarity, O::Exchange]);
                 }
                 MayPlayAdjacent(order) => ops.extend([O::OfferAdjacent(order), O::PlayAdjacent]),
+                SummonTokens(token, n) => {
+                    assert!(n > 0 && ops.is_empty());
+                    ops.extend([O::ChooseSummonLocation(token), O::SummonTokens(token, n)]);
+                }
                 Draw(n) => {
                     assert!(
                         n > 0

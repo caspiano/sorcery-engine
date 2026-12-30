@@ -1349,7 +1349,6 @@ pub(crate) fn spell_handler<const TRACE: bool, R: crate::effects::ScriptRegistry
         662 => crate::catalog::immediate_magic::run::<TRACE, R>, // Onslaught
         687 => crate::catalog::magic::run::<TRACE, R>, // Peasant Revolt
         691 => crate::catalog::zone_choices::resolve::<TRACE, R>, // Pendragon Legacy
-        712 => crate::catalog::targeted_magic::resolve::<TRACE, R>, // Plague of Frogs
         727 => crate::catalog::targeted_magic::resolve::<TRACE, R>, // Power of Flight
         728 => crate::catalog::targeted_magic::resolve::<TRACE, R>, // Powerwish
         732 => crate::catalog::magic::run::<TRACE, R>, // Psionic Blast

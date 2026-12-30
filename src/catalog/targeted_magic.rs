@@ -465,7 +465,6 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     .target_unit
                     .and_then(|id| state.unit_index(id))
                     .map(|i| (state.units[i].sq, state.units[i].region)),
-                SummonAt::Caster => Some((ctx.sq, ctx.region)),
             };
             if let Some((sq, region)) = loc {
                 summon_tokens_at(state, token, ctx.controller, sq, region, count);

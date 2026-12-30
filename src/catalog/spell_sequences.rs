@@ -10,7 +10,7 @@ use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TargetSpec, TraceHit, 
 use crate::engine::{Action, PromptReply, check_state_based_with};
 use crate::movement::forced::{ForcedMovement, Leg, Outcome, Tail, step_legal};
 use crate::grid::{GRID_H, GRID_W, Loc, Region, bit, sq_of, xy_of};
-use crate::casting::minion::REGIONS;
+use crate::casting::minion::{REGIONS, effect_locations};
 use crate::movement::{ForcedMoves, protected_from_forced_move, steps_from};
 use crate::state::{GameState, Phase, PlayerId, Unit};
 use crate::unit_magic::FinalZone;
@@ -1460,6 +1460,25 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             }
             _ => Flow::Done,
         },
+        Op::ChooseSummonLocation(token) => {
+            let locs = if state.remaining_unit_slots() == 0 {
+                Vec::new()
+            } else {
+                let allowed = effect_locations(state, controller, token, &state.terrain_masks());
+                REGIONS
+                    .into_iter()
+                    .zip(allowed)
+                    .flat_map(|(region, mask)| geometry::squares(mask).map(move |sq| Loc { sq, region }))
+                    .collect()
+            };
+            ask_locs(run, locs, false)
+        }
+        Op::SummonTokens(token, count) => {
+            if let Some(Loc { sq, region }) = picked_loc(run) {
+                super::targeted_magic::summon_tokens_at(state, token, controller, sq, region, count);
+            }
+            Flow::Done
+        }
         Op::SubmergeHere => {
             let Op::ChooseHand(HandFilter::SubmersibleArtifact(water)) = ops[cursor - 1] else { return Flow::Done };
             if !can_submerge(state, run, water) {

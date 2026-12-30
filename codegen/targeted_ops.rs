@@ -19,7 +19,6 @@ pub enum KeywordEffect {
 pub enum SummonAt {
     Square,
     Unit,
-    Caster,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(dead_code)]
