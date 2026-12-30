@@ -1823,6 +1823,32 @@
       ]
     ]
   },
+  "shared_token_summon_location": {
+    "source": "https://sorcerytcg.com/cards/plague_of_frogs",
+    "section": "FAQ ygoDG8fb7HS97qCW69iRo5, where the Frogs can be summoned. See also Codex Summon (679db7d7), which names this card.",
+    "reviewed": "2026-12-30",
+    "decision": "The caster chooses one location anywhere in the realm, and all seven Frogs are summoned there.",
+    "examples": [
+      [
+        "Plague of Frogs",
+        "Cast",
+        0,
+        "catalog_spell_sequences::plague_of_frogs_summons_all_seven_to_one_chosen_location"
+      ],
+      [
+        "Plague of Frogs",
+        "Cast",
+        0,
+        "catalog_spell_sequences::plague_of_frogs_can_choose_a_location_where_frogs_do_not_survive"
+      ],
+      [
+        "Plague of Frogs",
+        "Cast",
+        0,
+        "catalog_spell_sequences::plague_of_frogs_omits_locations_that_forbid_summoning"
+      ]
+    ]
+  },
   "rubble_as_site": {
     "source": "https://sorcerytcg.com/codex/1a435965-bf30-4c8e-8cd7-086e1ae44017",
     "section": "Rubble.",
