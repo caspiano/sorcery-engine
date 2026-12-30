@@ -218,3 +218,128 @@ fn the_order_must_still_be_present_after_cast_triggers() {
         assert_eq!(s.players[1].banished.contains(&c), !lethal);
     }
 }
+
+// The final size comes from the chosen copy. A direct summon and a
+// cemetery cast both reach the Order at 13. A hand cast remains exempt.
+#[test]
+fn copying_a_giant_extends_the_area_checked_for_replacement() {
+    use sorcery_engine::effects::conjure_artifact_for;
+    use sorcery_engine::engine::{CastSource, CastTarget};
+    for source in ["hand", "book", "raise"] {
+        let mut s = realm(0);
+        for (sq, name) in [(0, "Pond"), (1, "Pond"), (2, "Spire"), (3, "Spire")] {
+            s.sites[sq] = Some(Site::played(card(name), 0, sq as u8));
+        }
+        let giant = minion(&mut s, GIANT, 1, 6);
+        minion(&mut s, ORDER, 1, 13);
+        let copy = card("Selfsame Simulacrum");
+        s.gain_mana(0, 9);
+        let caster_id = s.players[0].avatar_unit_id;
+        match source {
+            "hand" => {
+                s.players[0].hand.push(copy);
+                act(
+                    &mut s,
+                    0,
+                    Action::CastMinion {
+                        hand_idx: 0,
+                        sq: 6,
+                        region: Region::Surface,
+                    },
+                );
+            }
+            "book" => {
+                s.players[1].cemetery.push(copy);
+                conjure_artifact_for(
+                    &mut s,
+                    "Book of the Dead",
+                    0,
+                    0,
+                    Region::Surface,
+                    Some(caster_id),
+                );
+                let artifact_id = s.artifacts.last().unwrap().id;
+                act(
+                    &mut s,
+                    0,
+                    Action::CastSpell {
+                        caster_id,
+                        source: CastSource::Document {
+                            artifact_id,
+                            owner: 1,
+                            index: 0,
+                        },
+                        target: CastTarget::minion(surface(6)),
+                    },
+                );
+            }
+            _ => {
+                s.players[1].cemetery.push(copy);
+                cast_unbound(&mut s, "Raise Dead");
+                act(&mut s, 0, Action::RaiseMinion { dest: surface(6) });
+            }
+        }
+        act(
+            &mut s,
+            0,
+            Action::ChooseEntity {
+                entity_id: Some(giant),
+            },
+        );
+        assert_eq!(
+            s.units
+                .iter()
+                .any(|u| u.card == card(GIANT) && u.physical_card() == copy),
+            source == "hand",
+            "{source}"
+        );
+        assert_eq!(
+            s.players[1].banished.contains(&copy),
+            source != "hand",
+            "{source}"
+        );
+        assert!(!s.players[1].cemetery.contains(&copy));
+    }
+}
+
+fn free_minion(s: &GameState, spell: CardId, at: Loc) -> Action {
+    let target = sorcery_engine::engine::CastTarget::minion(at);
+    choices(s, 0).into_iter().find(|a| {
+        matches!(a, Action::CastFree { card, target: placement, .. } if *card == spell && *placement == target)
+    }).expect("free minion cast")
+}
+
+#[test]
+fn a_free_cast_from_hand_is_still_a_hand_cast() {
+    let mut s = realm(0);
+    minion(&mut s, ORDER, 1, 7);
+    s.sites[6] = Some(Site::played(card("The Base of Babel"), 0, 6));
+    let spell = card("Field Laborers");
+    s.players[0].spellbook.push(spell);
+    s.players[0].hand.push(card("The Apex of Babel"));
+    act(&mut s, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 6 });
+    assert!(s.players[0].hand.contains(&spell));
+    let choice = free_minion(&s, spell, surface(6));
+    act(&mut s, 0, choice);
+    assert!(s.units.iter().any(|u| u.card == spell));
+    assert!(!s.players[0].banished.contains(&spell));
+}
+
+#[test]
+fn a_free_cast_from_the_revealed_spellbook_is_still_blocked() {
+    let mut s = realm(0);
+    minion(&mut s, ORDER, 1, 7);
+    for sq in 0..3 {
+        s.sites[sq] = Some(Site::played(card("Spire"), 0, sq as u8));
+    }
+    let spell = card("Field Laborers");
+    s.players[0].spellbook.push(spell);
+    let unit_id = s.players[0].avatar_unit_id;
+    cast_unbound(&mut s, "Dhol Chants");
+    act(&mut s, 0, Action::TapForReveal { unit_id });
+    act(&mut s, 0, Action::FinishSelection);
+    let choice = free_minion(&s, spell, surface(6));
+    act(&mut s, 0, choice);
+    assert!(!s.units.iter().any(|u| u.card == spell));
+    assert_eq!(s.players[0].banished.as_slice(), [spell]);
+}
