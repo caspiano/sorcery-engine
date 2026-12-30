@@ -20,6 +20,7 @@ mod disabled;
 mod flight;
 mod free;
 mod interaction;
+mod interruptions;
 mod keywords;
 mod replacements;
 mod targeting;
