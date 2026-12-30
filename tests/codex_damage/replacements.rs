@@ -349,3 +349,88 @@ fn either_gawain_can_take_a_chosen_genesis_hit_before_prevention() {
         }
     }
 }
+
+// Codex, Strike. The next step of a charge must wait for every recipient of
+// the preceding strike, even if different players prevent different hits.
+#[test]
+fn a_charge_waits_for_both_sides_of_a_simultaneous_strike() {
+    use sorcery_engine::engine::Activation;
+    for seat in [0, 1] {
+        let mut s = realm(seat);
+        let source_id = minion(&mut s, "Bull Demons of Adum", seat, 5);
+        let first = minion(&mut s, "Tufted Turtles", 1 - seat, 6);
+        let ally = minion(&mut s, "Tufted Turtles", seat, 6);
+        for id in [first, ally] {
+            get_mut(&mut s, id).ward = true;
+        }
+        let last = minion(&mut s, "Foot Soldier", 1 - seat, 8);
+        act(
+            &mut s,
+            seat,
+            Action::ActivateAbility {
+                source_id,
+                ability: Activation::Printed {
+                    slot: 0,
+                    target_sq: Some(8),
+                    target_unit: None,
+                },
+            },
+        );
+        assert_eq!(get(&s, source_id).sq, 6);
+        act(&mut s, seat, prevent(ally, DamagePrevention::Ward));
+        assert_eq!(get(&s, source_id).sq, 6);
+        assert!(s.unit_index(last).is_some());
+        act(
+            &mut s,
+            1 - seat,
+            prevent(first, DamagePrevention::Spend(PreventionKind::Printed)),
+        );
+        assert_eq!(get(&s, source_id).sq, 8);
+        assert!(!get(&s, ally).ward);
+        assert!(get(&s, first).ward);
+        assert!(s.unit_index(last).is_none());
+        assert!(!s.has_pending_response());
+    }
+}
+
+// Codex, Modifying Damage. A replacement neither cancels the independent
+// healing nor allows it to happen before the damage decision.
+#[test]
+fn a_lure_finishes_the_move_then_the_damage_then_the_heal() {
+    use sorcery_engine::engine::Activation;
+    let mut s = realm(0);
+    let source_id = minion(&mut s, "Abaddon Succubus", 0, 6);
+    let avatar = s.players[0].avatar_unit_id;
+    get_mut(&mut s, avatar).life = 15;
+    let from = minion(&mut s, "Amazon Warriors", 1, 7);
+    let guards = [1, 11].map(|sq| minion(&mut s, "Sir Gawain", 1, sq));
+    act(
+        &mut s,
+        0,
+        Action::ActivateAbility {
+            source_id,
+            ability: Activation::Printed {
+                slot: 0,
+                target_sq: None,
+                target_unit: Some(from),
+            },
+        },
+    );
+    assert_eq!(get(&s, from).sq, 6);
+    assert_eq!(get(&s, avatar).life, 15);
+    for guard in guards {
+        let mut b = s.clone();
+        act(
+            &mut b,
+            1,
+            Action::ChooseDamageRedirect {
+                from,
+                choice: Some(DamageRedirect::Printed { unit_id: guard }),
+            },
+        );
+        assert_eq!(get(&b, guard).damage, 2);
+        assert_eq!(get(&b, from).damage, 0);
+        assert_eq!(get(&b, avatar).life, 17);
+        assert!(!b.has_pending_response());
+    }
+}
