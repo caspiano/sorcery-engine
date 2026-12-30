@@ -106,6 +106,7 @@ pub(crate) enum Choice {
         player: PlayerId, id: u16, effect: crate::movement::spell::Push,
         destinations: crate::movement::PushDestinations,
     },
+    WaterStep { id: u16, plan: crate::movement::subsurface::WaterSteps, origins: u32 },
     ShrinkAvatar { player: PlayerId, id: u16 },
 }
 
@@ -211,10 +212,21 @@ pub(crate) fn resolve_animation<const TRACE: bool>(
     }
 }
 
+impl Choice {
+    pub(crate) fn finish_canceled(self, state: &mut GameState) {
+        match self {
+            Self::PushOrigin { effect: crate::movement::spell::Push::Spell { zone, .. }, .. } => zone.transfer(state),
+            Self::WaterStep { plan, .. } => plan.zone.transfer(state),
+            _ => {}
+        }
+    }
+}
+
 impl AccessPayload for Choice {
     fn source(self, state: &GameState) -> Option<CardId> {
         match self {
             Self::StepOrigin { id, .. } => state.live_unit(id).map(|unit| unit.card),
+            Self::WaterStep { plan, .. } => Some(plan.source),
             Self::PushOrigin { effect: crate::movement::spell::Push::Spell { card, .. }, .. } => Some(card),
             _ => None,
         }
@@ -228,6 +240,7 @@ impl AccessPayload for Choice {
             | Self::PushOrigin { player, .. }
             | Self::StepOrigin { player, .. }
             | Self::ShrinkAvatar { player, .. } => player,
+            Self::WaterStep { plan, .. } => plan.player,
         }
     }
     fn actions(self, state: &GameState, player: PlayerId, mut offer: impl FnMut(Action)) {
@@ -246,6 +259,12 @@ impl AccessPayload for Choice {
             Self::Placement { anchors, .. } => {
                 for anchor_sq in squares(anchors) {
                     offer(Action::PlaceOversized { anchor_sq })
+                }
+            }
+            Self::WaterStep { id, plan, origins } => {
+                for sq in squares(origins) {
+                    let from = Loc { sq, region: plan.target.region };
+                    offer(Action::ChooseStepOrigin { unit_id: id, from, dest: plan.target });
                 }
             }
             Self::PushOrigin { id, effect, destinations, .. } => {
@@ -637,6 +656,9 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             let region = if unit.is_avatar { Region::Surface } else { unit.region };
             state.relocate_unit(i, anchor_sq, region, false);
             settle_edges(state);
+        }
+        (Choice::WaterStep { id, plan, .. }, Action::ChooseStepOrigin { from, .. }) => {
+            plan.choose::<TRACE, R>(state, id, from, registry, trace);
         }
         (Choice::PushOrigin { id, effect, .. }, Action::ChooseStepOrigin { from, .. }) => {
             let slot = state.unit_index(id).expect("pushed unit awaiting step origin");

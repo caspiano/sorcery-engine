@@ -1,13 +1,15 @@
-//! Codex, Casting Magics. "An ally" is chosen as the effect resolves.
+//! Codex, Casting Magics. Non-targeted choices are made when the spell resolves.
 //! A quiet cast may combine payment and the choice in one action.
 
 use super::{PreparedMagic, Resolution};
-use crate::cards::CardId;
+use crate::cards::{CardId, CardType};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
 use crate::effects::{ScriptRegistry, TargetSpec, TraceHit};
-use crate::engine::{Action, PromptReply, check_state_based_with, resolve_magic};
-use crate::generated_cards::UNDEAD_MINION_TYPE;
+use crate::engine::{
+    Action, CemeteryCard, MovementTarget, PromptReply, WardBearer, check_state_based_with,
+};
+use crate::generated_cards::{MORTAL_MINION_TYPE, UNDEAD_MINION_TYPE};
 use crate::generated_rule_permissions::{SpellPlan, targeted::Rule};
 use crate::grid::{Loc, nearby_mask};
 use crate::resolution::declared_draw::{self, Completion};
@@ -42,31 +44,180 @@ impl TargetSpec {
         )
     }
 
-    pub(crate) fn offer_allied_cast(
+    pub(crate) fn chooses_geometry(self) -> bool {
+        matches!(
+            self,
+            Self::WaterLine | Self::CardinalDirection | Self::SquareRotation
+        )
+    }
+
+    pub(crate) fn chooses_recipient(self, card: CardId) -> bool {
+        self.chooses_ally()
+            || matches!(
+                self,
+                Self::Bless
+                    | Self::AlliedSite
+                    | Self::EvilMinion
+                    | Self::MortalMinion
+                    | Self::CemeteryMinion
+                    | Self::Slide
+                    | Self::SacrificeUndead
+                    | Self::CasterOrAlliedWard
+            )
+            || self == Self::LocationWithinTwoSteps && !crate::catalog::magic::targets_ground(card)
+    }
+
+    pub(crate) fn geometry_is_immediate(
+        self,
+        state: &GameState,
+        caster: &Unit,
+        card: CardId,
+    ) -> bool {
+        self.chooses_geometry()
+            && !crate::casting::reactions::interrupts_choice(state, caster, card)
+    }
+
+    /// Fold a quiet selection into the compact cast action. Resolution
+    /// enumerates the same choices again if a cast reaction can intervene.
+    pub(crate) fn offer_recipient_cast(
         self,
         state: &GameState,
         caster: &Unit,
         card: CardId,
         mut add: impl FnMut(Option<u8>, Option<u16>),
     ) {
-        let mut offered = false;
-        if !draws_first(card) && !crate::casting::reactions::interrupts_choice(state, caster, card)
+        if self.chooses_geometry()
+            || draws_first(card)
+            || crate::casting::reactions::interrupts_choice(state, caster, card)
         {
-            let origin = Loc {
-                sq: caster.sq,
-                region: caster.region,
-            };
-            self.allies(state, caster.controller, origin, card, |unit, at| {
-                offered = true;
-                let sq = at
-                    .map(|at| at.sq)
-                    .or_else(|| (self == Self::AllyUnit).then_some(unit.sq));
-                add(sq, Some(unit.id));
-            });
-        }
-        // The absence of an ally never prevents casting a non-targeted spell.
-        if !offered {
             add(None, None);
+            return;
+        }
+        let origin = Loc {
+            sq: caster.sq,
+            region: caster.region,
+        };
+        let mut offered = false;
+        self.choices(state, caster.controller, origin, card, |action| {
+            let (mut sq, id) = binding(action);
+            if self == Self::AllyUnit && sq.is_none() {
+                sq = id.and_then(|id| state.live_unit(id)).map(|unit| unit.sq);
+            }
+            offered = true;
+            add(sq, id);
+        });
+        // An absent ally never prevents the independent parts of a spell.
+        if !offered && self.chooses_ally() {
+            add(None, None);
+        }
+    }
+
+    fn choices(
+        self,
+        state: &GameState,
+        player: PlayerId,
+        origin: Loc,
+        card: CardId,
+        mut offer: impl FnMut(Action),
+    ) {
+        if self.chooses_geometry() {
+            crate::movement::spell::offer(state, player, self, state.terrain_masks(), |movement| {
+                offer(match movement {
+                    MovementTarget::Direction(direction) => Action::ChooseDirection { direction },
+                    _ => Action::ChooseMovement { movement },
+                })
+            });
+            return;
+        }
+        if self == Self::CasterOrAlliedWard {
+            offer(Action::ChooseWard { bearer: None });
+            for unit in &state.units {
+                if unit.controller == player && unit.ward {
+                    offer(Action::ChooseWard {
+                        bearer: Some(WardBearer::Unit(unit.id)),
+                    });
+                }
+            }
+            for site in state.sites.iter().flatten() {
+                if site.controller == player && site.ward {
+                    offer(Action::ChooseWard {
+                        bearer: Some(WardBearer::Site(site.sq)),
+                    });
+                }
+            }
+            return;
+        }
+        if self == Self::CemeteryMinion {
+            let owner = state.effective_cemetery_owner(player);
+            for (index, card) in state.controlled_cemetery(player).iter().enumerate() {
+                if card.def().cast_type() == CardType::Minion && u16::try_from(index).is_ok() {
+                    offer(Action::ChooseCemeteryCard {
+                        card: Some(CemeteryCard { owner, index }),
+                    });
+                }
+            }
+            return;
+        }
+        let nearby = nearby_mask(origin.sq, state.edges_connected());
+        if matches!(
+            self,
+            Self::Bless | Self::AlliedSite | Self::LocationWithinTwoSteps
+        ) {
+            let sites = crate::catalog::magic::region_sites(state.terrain_masks(), origin.region);
+            let mut locations = match self {
+                Self::Bless => nearby & sites,
+                Self::AlliedSite => state.site_owner_mask(player) & sites,
+                _ => crate::actions::locations_within_two_steps(state, origin),
+            };
+            while locations != 0 {
+                let sq = locations.trailing_zeros() as u8;
+                locations &= locations - 1;
+                if self == Self::LocationWithinTwoSteps || state.sites[usize::from(sq)].is_some() {
+                    offer(Action::ChooseSquare { sq: Some(sq) });
+                }
+            }
+            if self != Self::Bless {
+                return;
+            }
+        }
+        if self.chooses_ally() || self == Self::None {
+            self.allies(state, player, origin, card, |unit, portion| {
+                offer(if let Some(at) = portion {
+                    Action::ChooseEntityAt {
+                        entity_id: unit.id,
+                        at,
+                    }
+                } else {
+                    Action::ChooseUnit { unit_id: unit.id }
+                });
+            });
+            return;
+        }
+        // Choosing a unit does not target it. Stealth and restrictions on
+        // targeting do not hide an otherwise eligible recipient.
+        for unit in &state.units {
+            let eligible = match self {
+                Self::EvilMinion => !unit.is_avatar && state.treats_as_evil(unit, player),
+                Self::MortalMinion => {
+                    !unit.is_avatar && state.effective_minion_types(unit) & MORTAL_MINION_TYPE != 0
+                }
+                Self::Bless => {
+                    !unit.is_avatar && geometry::overlaps_area(state, unit, origin, nearby)
+                }
+                Self::Slide => {
+                    (unit.controller == player || unit.is_disabled())
+                        && geometry::shares_region(state, origin, unit)
+                }
+                Self::SacrificeUndead => {
+                    crate::catalog::unit_projectiles::sacrificable_undead(state, unit, player)
+                }
+                _ => unreachable!("not a non-targeted spell choice"),
+            };
+            if eligible
+                && (self == Self::SacrificeUndead || !state.unit_protected_from_non_unit(unit))
+            {
+                offer(Action::ChooseUnit { unit_id: unit.id });
+            }
         }
     }
 
@@ -122,6 +273,26 @@ impl TargetSpec {
     }
 }
 
+/// Existing compact spell contexts store either an entity ID, a square,
+/// or a cemetery index. Only the typed, validated reply may supply it.
+fn binding(action: Action) -> (Option<u8>, Option<u16>) {
+    match action {
+        Action::ChooseUnit { unit_id } => (None, Some(unit_id)),
+        Action::ChooseEntityAt { entity_id, at } => (Some(at.sq), Some(entity_id)),
+        Action::ChooseSquare { sq } => (sq, None),
+        Action::ChooseCemeteryCard { card: Some(card) } => (
+            None,
+            Some(u16::try_from(card.index).expect("offered cemetery index")),
+        ),
+        Action::ChooseWard { bearer } => match bearer {
+            Some(WardBearer::Unit(id)) => (None, Some(id)),
+            Some(WardBearer::Site(sq)) => (Some(sq), None),
+            None => (None, None),
+        },
+        _ => unreachable!("not a spell recipient"),
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct Recipient {
@@ -138,23 +309,19 @@ impl AccessPayload for Recipient {
         Some(self.magic.ctx.source_card)
     }
 
-    fn actions(self, state: &GameState, player: PlayerId, mut offer: impl FnMut(Action)) {
+    fn actions(self, state: &GameState, player: PlayerId, offer: impl FnMut(Action)) {
         let ctx = self.magic.ctx;
         let origin = Loc {
             sq: ctx.sq,
             region: ctx.region,
         };
-        let spec = crate::catalog::magic::target_spec(ctx.source_card);
-        spec.allies(state, player, origin, ctx.source_card, |unit, portion| {
-            if let Some(at) = portion {
-                offer(Action::ChooseEntityAt {
-                    entity_id: unit.id,
-                    at,
-                });
-            } else {
-                offer(Action::ChooseUnit { unit_id: unit.id });
-            }
-        });
+        crate::catalog::magic::target_spec(ctx.source_card).choices(
+            state,
+            player,
+            origin,
+            ctx.source_card,
+            offer,
+        );
     }
 }
 
@@ -208,24 +375,35 @@ impl Recipient {
             trace,
         }: PromptReply<'_, TRACE, R>,
     ) -> Result<(), &'static str> {
-        let (id, square) = match action {
-            Action::ChooseUnit { unit_id } => (unit_id, None),
-            Action::ChooseEntityAt { entity_id, at } => (entity_id, Some(at.sq)),
-            _ => return Err("choose an ally"),
-        };
         let mut choice = AccessPrompt::take_reply(
             &mut state.spell_prompts.recipient,
             player,
             action,
             "missing spell",
-            "illegal ally choice",
+            "illegal spell choice",
         )?;
-        choice.magic.ctx.target_unit = Some(id);
-        choice.magic.ctx.target_sq = square;
-        choice
-            .magic
-            .blessings
-            .ward_chosen::<TRACE>(state, player, id, trace);
+        match action {
+            Action::ChooseDirection { direction } => {
+                choice.magic.resolution =
+                    Resolution::Displacement(MovementTarget::Direction(direction));
+            }
+            Action::ChooseMovement { movement } => {
+                choice.magic.resolution = Resolution::Displacement(movement);
+            }
+            _ => {
+                (choice.magic.ctx.target_sq, choice.magic.ctx.target_unit) = binding(action);
+                if let Action::ChooseUnit { unit_id }
+                | Action::ChooseEntityAt {
+                    entity_id: unit_id, ..
+                } = action
+                {
+                    choice
+                        .magic
+                        .blessings
+                        .ward_chosen::<TRACE>(state, player, unit_id, trace);
+                }
+            }
+        }
         choice.resolve::<TRACE, R>(state, registry, trace);
         Ok(())
     }
@@ -237,8 +415,20 @@ impl Recipient {
         trace: &mut Vec<TraceHit>,
     ) {
         match self.magic.resolution {
-            Resolution::Spell { x } => {
-                resolve_magic::<TRACE, R>(state, self.magic, self.owner, x, registry, trace)
+            Resolution::Recipient => {
+                if crate::catalog::magic::target_spec(self.magic.ctx.source_card).chooses_geometry()
+                {
+                    // The last allied water site disappeared during a reaction.
+                    self.magic.final_zone(self.owner).after_deaths(state);
+                } else {
+                    let mut magic = self.magic;
+                    magic.resolution = Resolution::Spell { x: 0 };
+                    magic.resolve::<TRACE, R>(state, self.owner, registry, trace);
+                }
+            }
+            Resolution::Displacement(_) => {
+                self.magic
+                    .resolve::<TRACE, R>(state, self.owner, registry, trace);
             }
             Resolution::Overpower => {
                 let ctx = self.magic.ctx;

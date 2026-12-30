@@ -37,6 +37,12 @@ impl<T: Copy, const INLINE: usize> TriggerOrder<T, INLINE> {
         self.remaining.as_slice()
     }
 
+    /// Filter only choices not yet declared. Never reorder or retract a
+    /// declaration the player has already made.
+    pub(crate) fn retain_pending(&mut self, mut keep: impl FnMut(&T) -> bool) {
+        self.remaining.retain(|event| keep(event));
+    }
+
     pub(crate) fn complete_if_forced(&mut self) -> bool {
         if self.remaining.len() > 1 {
             return false;

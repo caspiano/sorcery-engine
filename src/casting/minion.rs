@@ -1,5 +1,6 @@
 use crate::cards::{CardId, CardType, Keywords, Rarity};
 use crate::casting::destination_grant::PriceEffect;
+use crate::ecs::geometry;
 use crate::effects::summon_entry_bans;
 use crate::engine::{Action, CastSource, CastTarget, MinionCost};
 use crate::generated_cards::{
@@ -23,20 +24,24 @@ pub(crate) fn effect_locations(
     card: CardId,
     terrain: &TerrainMasks,
 ) -> [u32; 4] {
-    let restrictions = summon_permissions(state, player, card, terrain);
+    let allowed = summon_permissions(state, player, card, terrain);
+    let shape = geometry::Footprint::for_entry(card);
     REGIONS.map(|region| {
-        let footprint = crate::ecs::geometry::Footprint::for_entry(card);
-        // A body that covers its area safely may be anchored on a void square.
-        let safely = region == Region::Surface
-            && matches!(footprint, Some(crate::ecs::geometry::Footprint::OuterRing | crate::ecs::geometry::Footprint::EveryLocation));
-        let allowed = (terrain.locations(region) | if safely { terrain.void } else { 0 })
-            & restrictions[region as usize]
-            & !crate::catalog::artifacts_avatars::artifact_summon_bans(state, Some(player), card, region);
-        if footprint.is_none() {
-            return allowed;
+        let mut available = terrain.locations(region) & allowed[region as usize];
+        let Some(footprint) = shape else { return available };
+        let mut anchors = available;
+        if region == Region::Surface {
+            let safe = matches!(footprint, geometry::Footprint::OuterRing | geometry::Footprint::EveryLocation);
+            let voids = terrain.void & allowed[Region::Void as usize];
+            if safe || card.def().keywords.has(Keywords::VOIDWALK) {
+                available |= voids;
+            }
+            // A body that covers its area safely can have an anchor in the void.
+            if safe { anchors |= voids; }
         }
-        crate::ecs::geometry::squares(allowed)
-            .filter(|&sq| crate::ecs::geometry::can_summon_at(state, card, Loc { sq, region }))
+        geometry::squares(anchors)
+            .filter(|&sq| geometry::fits(sq, shape, terrain.wrap)
+                && geometry::square_mask(shape, sq) & !available == 0)
             .fold(0, |mask, sq| mask | bit(sq))
     })
 }
@@ -70,14 +75,23 @@ fn summon_permissions(
     card: CardId,
     terrain: &TerrainMasks,
 ) -> [u32; 4] {
-    let def = card.def();
-    let available = !summon_entry_bans(def, terrain);
-    if matches!(card.summon_modifier(), Some(crate::generated_rule_permissions::SummonModifier::UndergroundAmbush { .. })) {
-        [0, available, 0, 0]
-    } else if matches!(card.tether(),Some(crate::generated_rule_permissions::Tether::FollowAvatar {summon_here:true,..})) {
-        at_avatar(state, player, [available; 4])
+    // A summon enters every occupied site, whatever its source. Apply
+    // unconditional entry bans before adding any special casting permission.
+    let site_bans = if crate::catalog::permanent_actions::card_ignores_sites(card) {
+        0
     } else {
-        [available; 4]
+        summon_entry_bans(card.def(), terrain)
+    } | crate::catalog::minion_restrictions::blocked_entry_sites(state, player, None);
+    let available = REGIONS.map(|region| {
+        let blocked = if region == Region::Void { 0 } else { site_bans };
+        !blocked & !crate::catalog::artifacts_avatars::artifact_summon_bans(state, player, card, region)
+    });
+    if matches!(card.summon_modifier(), Some(crate::generated_rule_permissions::SummonModifier::UndergroundAmbush { .. })) {
+        [0, available[Region::Underground as usize], 0, 0]
+    } else if matches!(card.tether(),Some(crate::generated_rule_permissions::Tether::FollowAvatar {summon_here:true,..})) {
+        at_avatar(state, player, available)
+    } else {
+        available
     }
 }
 
@@ -88,8 +102,34 @@ pub(crate) fn summon_allowed(
     dest: Loc,
     terrain: &TerrainMasks,
 ) -> bool {
-    summon_permissions(state, player, card, terrain)[dest.region as usize] & bit(dest.sq) != 0
-        && crate::ecs::geometry::can_summon_at(state, card, dest)
+    let legal = if geometry::Footprint::for_entry(card).is_some() {
+        effect_locations(state, player, card, terrain)
+    } else {
+        summon_permissions(state, player, card, terrain)
+    };
+    legal[dest.region as usize] & bit(dest.sq) != 0
+}
+
+/// A card that says "summon here" specifies the destination. If its
+/// footprint fits, the player may try. Entry then checks prohibitions and
+/// mandatory costs, banishing a failed summon (Codex, Summon).
+pub(crate) fn can_attempt_fixed_summon(state: &GameState, card: CardId, dest: Loc) -> bool {
+    geometry::fits(dest.sq, geometry::Footprint::for_entry(card), state.edges_connected())
+}
+
+/// When a player chooses where to summon, offer legal locations only.
+/// A direct summon does not require an owned site or casting keywords.
+pub(crate) fn can_summon_at(state: &GameState, player: PlayerId, card: CardId, dest: Loc) -> bool {
+    summon_allowed(state, player, card, dest, &state.terrain_masks())
+}
+
+/// Keep the legal anchors whose area contains at least one permitted square.
+fn covering(card: CardId, anchors: u32, permitted: u32) -> u32 {
+    let shape = geometry::Footprint::for_entry(card);
+    if shape.is_none() { return anchors & permitted; }
+    geometry::squares(anchors)
+        .filter(|&sq| geometry::square_mask(shape, sq) & permitted != 0)
+        .fold(0, |mask, sq| mask | bit(sq))
 }
 
 fn at_avatar(state: &GameState, player: PlayerId, areas: [u32; 4]) -> [u32; 4] {
@@ -111,10 +151,11 @@ pub(crate) fn all_minions_burrow(state: &GameState) -> bool {
 }
 
 pub(crate) fn digging_area(state: &GameState, source: &crate::state::Unit) -> u32 {
-    let Some(DiggingGrant::AlliedOnSites { diagonal }) = source.card.digging_grant() else {return 0};
-    if source.is_avatar || source.silenced || source.is_disabled() {return 0;}
-    if diagonal { nearby_mask(source.sq,state.edges_connected()) }
-    else { adjacent_area(source.sq,state.edges_connected()) }
+    let Some(DiggingGrant::AlliedOnSites { diagonal }) =
+        crate::abilities_layer::active_rule(state, source, CardId::digging_grant)
+    else { return 0 };
+    // Nearby sites can be in a different region from the source.
+    geometry::surrounding_squares(geometry::occupied_squares(source), state.edges_connected(), diagonal)
 }
 
 pub(crate) fn granted_burrowing(
@@ -128,10 +169,12 @@ pub(crate) fn granted_burrowing(
     {
         return true;
     }
-    state.sites[unit.sq as usize].is_some() && match grants {
-        Some((_, areas)) => areas[usize::from(unit.before_conditional_control())] & bit(unit.sq) != 0,
-        None => state.units.iter().any(|source| source.before_conditional_control() == unit.before_conditional_control()
-            && digging_area(state, source) & bit(unit.sq) != 0),
+    let sites = geometry::occupied_sites(state, unit);
+    let player = unit.before_conditional_control();
+    match grants {
+        Some((_, areas)) => areas[usize::from(player)] & sites != 0,
+        None => state.units.iter().any(|source| source.before_conditional_control() == player
+            && digging_area(state, source) & sites != 0),
     }
 }
 
@@ -197,11 +240,7 @@ pub(crate) fn locations(
         | crate::catalog::minion_restrictions::extra_cast_sites(state, player)
         | crate::catalog::minion_modifiers::enemy_free_cast_sites(state, player, card)
         | crate::catalog::minion_conditions::elite_or_unique_cast_sites(state, card);
-    let blocked_sites = crate::catalog::minion_restrictions::blocked_cast_sites(state, player);
     let areas = REGIONS.map(|region| {
-        if let Some(anchors) = crate::ecs::geometry::summon_anchors(state, card, player, region) {
-            return anchors & legal[region as usize] & squares;
-        }
         let permitted = if required.is_some_and(|required| required != region) {
             0
         } else if region == Region::Void || (card.cast_under_any_site() && region != Region::Surface) {
@@ -213,7 +252,7 @@ pub(crate) fn locations(
                     terrain.void_overlap
                 } else { 0 }
         };
-        legal[region as usize] & permitted & squares & if region == Region::Void { u32::MAX } else { !blocked_sites }
+        covering(card, legal[region as usize] & squares, permitted)
     });
     if card.replaces_avatar_on_cast() {
         at_avatar(state, player, areas)
@@ -412,7 +451,8 @@ pub(crate) fn marked_locations(
     if marked == 0 || !mark_available(state, player, marked.trailing_zeros() as u8) {
         return [0; 4];
     }
-    locations(state, player, card, own_sites | marked, terrain).map(|area| area & marked)
+    locations(state, player, card, own_sites | marked, terrain)
+        .map(|area| covering(card, area, marked))
 }
 
 pub(crate) fn cast_cost_at(

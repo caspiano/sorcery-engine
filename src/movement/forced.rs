@@ -336,11 +336,15 @@ impl ForcedMovement {
                 return;
             }
             if let Some(walk) = self.walk.as_mut() {
-                let Some(completed) = walk.run::<TRACE, R>(state, registry, trace) else {
-                    if state.death_flow.is_some() || crate::resolution::death::executing_wave(state) {
-                        if matches!(self.tail, Tail::MinionFlight(_)) && self.flight_entry.is_none() {
-                            self.flight_entry = state.minion_flights.entry.take();
-                        }
+                let Some(completed) = walk.run_with_callbacks::<TRACE, R>(
+                    state, super::WalkCaller::Effect, registry, trace,
+                ) else {
+                    if matches!(self.tail, Tail::MinionFlight(_)) && self.flight_entry.is_none() {
+                        self.flight_entry = state.minion_flights.entry.take();
+                    }
+                    if state.death_flow.is_none() && super::pursuit::ordering_arrivals(state) {
+                        super::pursuit::interrupt_effect(state, super::pursuit::Interrupted::Walk(self));
+                    } else if state.death_flow.is_some() || crate::resolution::death::executing_wave(state) {
                         crate::resolution::death::suspend_step(state, crate::resolution::death::Continuation::ForcedMovement(self));
                     }
                     return;

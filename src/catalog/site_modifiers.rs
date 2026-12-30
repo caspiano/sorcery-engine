@@ -598,9 +598,14 @@ fn hides_first_entrant(state: &GameState, unit: &Unit, sq: u8) -> bool {
 }
 
 /// Dark Alley and Old Mortimer's Den act on a minion that enters them.
-pub(crate) fn acts_on_entry(site: Site, unit: &Unit) -> bool {
+pub(crate) fn acts_on_entry(state: &GameState, site: Site, unit: &Unit) -> bool {
     use crate::sites::rules::SiteModifier::{FirstEntryStealth, KillEntryAndBounceAsRubble};
-    !unit.is_avatar && matches!(site.card.site_modifier(), Some(FirstEntryStealth | KillEntryAndBounceAsRubble))
+    !unit.is_avatar && match site.card.site_modifier() {
+        Some(FirstEntryStealth) => !site.first_entry_spent
+            || state.site_modifiers.dark_alley_first.contains(&(site.sq, unit.id)),
+        Some(KillEntryAndBounceAsRubble) => true,
+        _ => false,
+    }
 }
 
 /// Old Mortimer's Den goes back to hand, leaving Rubble behind.
@@ -659,43 +664,91 @@ pub(crate) fn hide_first_entrant(state: &mut GameState, unit_id: u16, sq: u8) ->
     true
 }
 
-pub(crate) fn entering_curse(state: &GameState, sq: u8) -> Option<u16> {
-    if state.terrain_masks().water & bit(sq) == 0 {
-        return None;
-    }
-    state.auras.iter().find(|aura| {
-        aura.card.terrain_rule() == Some(TerrainRule::SubmergeOnWaterEntryAndReturn)
-            && aura.sq_mask & bit(sq) != 0
-            && !crate::ecs::forms::aura_abilities_suppressed(state, aura)
-    }).map(|aura| aura.id)
+/// A triggered aura is its own source. Its ability can still return the
+/// card after a different trigger removes the entrant or its site.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+pub(crate) struct EntryAura {
+    pub(crate) player: PlayerId,
+    unit_id: u16,
+    aura_id: u16,
+    effect: EntryEffect,
 }
 
-/// Codex, Here. An aura watches its own locations, including void squares.
-/// Multiple portions of a large Spirit still represent a single summon.
-pub(crate) fn spirit_summon_auras<'a>(state: &'a GameState, unit: &'a Unit) -> impl Iterator<Item = u16> + 'a {
-    state.auras.iter().filter(move |aura| {
-        aura.card.terrain_rule() == Some(TerrainRule::SummonSpiritWithChargeAndReturn)
-            && !unit.is_avatar
-            && state.belongs_to(unit, SPIRIT_MINION_TYPE)
-            && geometry::shares_aura_location(state, unit, aura.sq_mask)
-            && !crate::ecs::forms::aura_abilities_suppressed(state, aura)
-            && crate::ecs::forms::aura_controller(state, aura) == unit.controller
-    }).map(|aura| aura.id)
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+enum EntryEffect {
+    Charge,
+    Submerge,
 }
 
-pub(crate) fn resolve_spirit_summon(state: &mut GameState, unit_id: u16, aura_id: u16) {
-    let Some(slot) = state.auras.iter().position(|aura| aura.id == aura_id) else { return };
-    if let Some(index) = state.unit_index(unit_id) {
-        state.units[index].extra_keywords.0 |= Keywords::CHARGE;
+/// An affected water site can be entered from above or below. A Spirit
+/// summon instead checks the aura's locations, including the void.
+pub(crate) fn entry_auras<'a>(
+    state: &'a GameState,
+    unit: &'a Unit,
+    entered: u32,
+    summoned: bool,
+) -> impl Iterator<Item = EntryAura> + 'a {
+    let mut water = None;
+    state.auras.iter().filter_map(move |aura| {
+        if unit.is_avatar || aura.sq_mask & entered == 0 {
+            return None;
+        }
+        let effect = match aura.card.terrain_rule()? {
+            TerrainRule::SubmergeOnWaterEntryAndReturn
+                if aura.sq_mask & entered & *water.get_or_insert_with(|| state.terrain_masks().water) != 0 =>
+                EntryEffect::Submerge,
+            TerrainRule::SummonSpiritWithChargeAndReturn
+                if summoned && state.belongs_to(unit, SPIRIT_MINION_TYPE)
+                    && geometry::shares_aura_location(state, unit, aura.sq_mask) =>
+                EntryEffect::Charge,
+            _ => return None,
+        };
+        let player = crate::ecs::forms::aura_controller(state, aura);
+        if crate::ecs::forms::aura_abilities_suppressed(state, aura)
+            || (matches!(effect, EntryEffect::Charge) && player != unit.controller)
+        {
+            return None;
+        }
+        Some(EntryAura { player, unit_id: unit.id, aura_id: aura.id, effect })
+    })
+}
+
+pub(crate) fn aura_affects(state: &GameState, unit: &Unit, card: CardId) -> bool {
+    !state.unit_protected_from_non_unit(unit) && !unit.protected_from_card(state, card)
+}
+
+impl EntryAura {
+    pub(crate) fn action(self) -> Action {
+        Action::OrderSummonAura { unit_id: self.unit_id, aura_id: self.aura_id }
     }
-    crate::ecs::lifecycle::return_aura_to_hand(state, slot);
+
+    pub(crate) fn resolve(self, state: &mut GameState) {
+        let Some(slot) = state.auras.iter().position(|aura| aura.id == self.aura_id) else { return };
+        let affected = state.live_unit(self.unit_id)
+            .is_some_and(|unit| aura_affects(state, &unit, state.auras[slot].card));
+        crate::ecs::lifecycle::return_aura_to_hand(state, slot);
+        if !affected {
+            return;
+        }
+        match self.effect {
+            EntryEffect::Charge => {
+                if let Some(index) = state.unit_index(self.unit_id) {
+                    state.units[index].extra_keywords.0 |= Keywords::CHARGE;
+                }
+            }
+            EntryEffect::Submerge => {
+                crate::movement::subsurface::submerge_on_entry(state, self.player, self.unit_id);
+            }
+        }
+    }
 }
 
 pub(crate) fn on_minion_entered_site(
     state: &mut GameState,
     unit_id: u16,
     sq: u8,
-    was_summoned: bool,
     acting: crate::movement::Acting,
 ) -> bool {
     let Some(u_idx) = state.unit_index(unit_id) else {
@@ -726,18 +779,6 @@ pub(crate) fn on_minion_entered_site(
     if acting == crate::movement::Acting::Site {
         return changed;
     }
-    // Mariner's Curse: Whenever a minion enters an affected water site, submerge it and return to hand.
-    // A minion already under water enters the site too, and the Curse still returns.
-    if !was_summoned && state.unit_index(unit_id).is_some()
-        && let Some(id) = entering_curse(state, sq)
-        && let Some(aura_idx) = state.auras.iter().position(|aura| aura.id == id)
-    {
-        let actor = crate::ecs::forms::aura_controller(state, &state.auras[aura_idx]);
-        crate::ecs::lifecycle::return_aura_to_hand(state, aura_idx);
-        crate::movement::subsurface::submerge_on_entry(state, actor, unit_id);
-        changed = true;
-    }
-
     // Rest in Peace: Whenever a Spirit or Undead minion occupies affected land sites, burrow it.
     rest_in_peace_burrow(state);
     changed
@@ -760,6 +801,7 @@ pub(crate) fn rest_in_peace_burrow(state: &mut GameState) -> bool {
             if unit.region == Region::Surface
                 && geometry::occupied_squares(unit) & affected_land != 0
                 && state.belongs_to(unit, SPIRIT_MINION_TYPE | UNDEAD_MINION_TYPE)
+                && aura_affects(state, unit, aura.card)
             {
                 crate::movement::subsurface::burrow_unit(state, actor, index);
                 burrowed |= state.units[index].region == Region::Underground;

@@ -594,9 +594,9 @@ pub(crate) fn on_minion_summoned(state: &mut GameState, id: u16) {
     crate::catalog::minion_restrictions::on_unit_entered_void(state, id);
     let taps = state.units.iter().any(|nymph| {
         nymph.id != id
-            && !nymph.silenced
-            && !nymph.is_disabled()
-            && nymph.card.minion_entry_rule() == Some(MinionEntryRule::TapNearbySummon)
+            && crate::abilities_layer::has_active_rule(state, nymph, |card| {
+                card.minion_entry_rule() == Some(MinionEntryRule::TapNearbySummon)
+            })
             && geometry::in_proximity(state, nymph, &entrant, true)
     });
     if taps {
@@ -623,9 +623,8 @@ pub(crate) fn on_unit_died(state: &mut GameState, dead: &Unit, killer: Option<u1
     for source in crate::abilities_layer::trigger_sources(state, &killer) {
         match source.minion_entry_rule() {
             Some(MinionEntryRule::SummonOnKill(token)) => {
-                if let Some(id) = crate::effects::summon_token(state, token, killer.controller, dead.sq, dead.region) {
-                    crate::movement::pursuit::enter(state, id, Loc { sq: dead.sq, region: dead.region });
-                }
+                // The queued entry orders hunters with the other summon triggers.
+                crate::effects::summon_token(state, token, killer.controller, dead.sq, dead.region);
             }
             Some(MinionEntryRule::UntapOnAttackKill) if attack_kill && !dead.is_avatar => {
                 if let Some(slot) = state.unit_index(killer.id) {

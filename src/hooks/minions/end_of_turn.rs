@@ -139,14 +139,7 @@ impl HookEndOfTurn {
             }
             (HookEndOfTurn::MaySubmerge { scope }, Action::ChooseOptional { accept: true, .. }) => {
                 let mask = scope.surface_water(state, &source);
-                crate::movement::subsurface::occupants::<TRACE>(
-                    state,
-                    ctx.controller,
-                    mask,
-                    Region::Underwater,
-                    0,
-                    trace,
-                );
+                crate::movement::subsurface::submerge_from_unit::<TRACE>(state, ctx.controller, mask, trace);
             }
             (
                 HookEndOfTurn::StrikeSelfOrAdjacent,

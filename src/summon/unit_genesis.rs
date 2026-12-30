@@ -173,6 +173,8 @@ fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         UnitGenesis::GainControlNearbyWardedMinions => {
+            let source = ctx.source_unit.and_then(|id| state.live_unit(id));
+            let origin = Loc { sq: ctx.sq, region: ctx.region };
             let near = nearby_mask(ctx.sq, state.edges_connected());
             let targets: Vec<u16> = state
                 .units
@@ -181,8 +183,10 @@ fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                     !u.is_avatar
                         && u.ward
                         && !u.is_disabled()
-                        && u.region != Region::Void
-                        && (near & bit(u.sq)) != 0
+                        && source.as_ref().map_or_else(
+                            || crate::ecs::geometry::overlaps_area(state, u, origin, near),
+                            |source| crate::ecs::geometry::in_proximity(state, source, u, true),
+                        )
                 })
                 .map(|u| u.id)
                 .collect();

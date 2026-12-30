@@ -6,6 +6,7 @@ use crate::movement::{CrossingWalls, ForcedMoves, PushSource, push_units};
 use crate::movement::spell::{AfterFire, AfterFireTail};
 use crate::sites::rules::resolve_vindictive;
 use crate::state::{GameState, Phase, PlayerId};
+use crate::unit_magic::FinalZone;
 
 pub(crate) fn valid_origin(state: &GameState, player: PlayerId, origin: u8) -> bool {
     state.sites.get(origin as usize).is_some_and(|slot| {
@@ -35,16 +36,18 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
     player: PlayerId,
     origin: u8,
     direction: CardinalDirection,
-    enemies_only:bool,
+    enemies_only: bool,
+    zone: FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    Wave { player, direction, enemies_only, next: Some(origin), flooded: 0 }.resume::<TRACE, R>(state, registry, trace);
+    Wave { player, direction, enemies_only, zone, next: Some(origin), flooded: 0 }.resume::<TRACE, R>(state, registry, trace);
 }
 
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct Wave {
+    zone: FinalZone,
     enemies_only:bool,
     player: PlayerId,
     direction: CardinalDirection,
@@ -60,6 +63,10 @@ pub(crate) struct AfterPush {
 }
 
 impl AfterPush {
+    pub(crate) fn finish_canceled(&self, state: &mut GameState) {
+        self.wave.finish_canceled(state);
+    }
+
     pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
         self, state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
     ) {
@@ -68,10 +75,16 @@ impl AfterPush {
 }
 
 impl Wave {
+    pub(crate) fn finish_canceled(self, state: &mut GameState) {
+        self.zone.transfer(state);
+    }
+
     pub(crate) fn after_push<const TRACE: bool, R: ScriptRegistry>(
         self, state: &mut GameState, moved: &ForcedMoves, registry: &R, trace: &mut Vec<TraceHit>,
     ) {
-        if state.phase != Phase::Over && !self.resolve_stops::<TRACE>(state, moved, trace) {
+        if state.phase == Phase::Over {
+            self.finish_canceled(state);
+        } else if !self.resolve_stops::<TRACE>(state, moved, trace) {
             self.resume::<TRACE, R>(state, registry, trace);
         }
     }
@@ -81,6 +94,7 @@ impl Wave {
     ) {
         check_state_based_with::<TRACE, R>(state, registry, trace);
         if state.phase == Phase::Over {
+            self.finish_canceled(state);
             return;
         }
         if state.death_flow.is_some() {
@@ -102,6 +116,7 @@ impl Wave {
         let player = self.player;
         while let Some(sq) = self.next {
             if state.phase == Phase::Over {
+                self.finish_canceled(state);
                 return;
             }
             self.next = self.direction.step(sq, 1);
@@ -136,6 +151,7 @@ impl Wave {
             }
             check_state_based_with::<TRACE, R>(state, registry, trace);
             if state.phase == Phase::Over {
+                self.finish_canceled(state);
                 return;
             }
             if state.death_flow.is_some() {
@@ -147,5 +163,6 @@ impl Wave {
                 return;
             }
         }
+        self.zone.after_deaths(state);
     }
 }

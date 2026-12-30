@@ -581,7 +581,7 @@ fn collection_target(state: &GameState, ctx: &EffectCtx) -> Option<CardId> {
     };
     let at = Loc { sq: ctx.sq, region: ctx.region };
     (state.players[usize::from(ctx.controller)].collection.contains(&minion)
-        && geometry::can_summon_at(state, minion, at))
+        && crate::casting::minion::can_attempt_fixed_summon(state, minion, at))
         .then_some(minion)
 }
 
@@ -638,7 +638,7 @@ fn reveal_and_summon<const TRACE: bool, R: ScriptRegistry>(
     let mut entries: SmallVec<[EffectEntry; 5]> = SmallVec::new();
     let mut bottom: SmallVec<[CardId; 5]> = SmallVec::new();
     for card in revealed {
-        if card == wanted && slots > 0 && geometry::can_summon_at(state, card, at) {
+        if card == wanted && slots > 0 && crate::casting::minion::can_attempt_fixed_summon(state, card, at) {
             slots -= 1;
             entries.push(EffectEntry::new(state, crate::summon::Origin::Spellbook, card, player, player, at));
         } else {

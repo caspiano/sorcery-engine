@@ -1432,13 +1432,30 @@ pub(crate) fn take_site_as_rubble<const TRACE: bool>(
 pub(crate) fn destroy_site<const TRACE: bool>(
     state: &mut GameState, sq: u8, acting_player: PlayerId, trace: &mut Vec<TraceHit>,
 ) {
+    destroy_or_sacrifice_site::<TRACE>(state, sq, acting_player, false, trace);
+}
+
+/// A site sacrificed by an effect still triggers destruction, but ignores
+/// prevention. A cost that needs to retain the physical card until later
+/// uses `take_site_as_rubble` directly.
+pub(crate) fn sacrifice_site<const TRACE: bool>(
+    state: &mut GameState, sq: u8, player: PlayerId, trace: &mut Vec<TraceHit>,
+) -> bool {
+    state.sites[usize::from(sq)].is_some_and(|site| site.controller == player)
+        && destroy_or_sacrifice_site::<TRACE>(state, sq, player, true, trace)
+}
+
+fn destroy_or_sacrifice_site<const TRACE: bool>(
+    state: &mut GameState, sq: u8, acting_player: PlayerId, sacrifice: bool, trace: &mut Vec<TraceHit>,
+) -> bool {
     let cremated = crate::catalog::site_triggers::banish_instead_of_cemetery(state);
-    if let Some((card, owner)) = take_site_as_rubble::<TRACE>(state, sq, acting_player, false, trace) {
-        // Only a Crematory that stopped with this site has to be remembered.
-        state.cremating |= cremated && !crate::catalog::site_triggers::banish_instead_of_cemetery(state);
-        state.put_in_cemetery(owner, card);
-        crate::catalog::site_modifiers::on_site_destroyed::<TRACE>(state, card, acting_player, trace);
-    }
+    let Some((card, owner)) = take_site_as_rubble::<TRACE>(state, sq, acting_player, sacrifice, trace)
+        else { return false };
+    // Only a Crematory that stopped with this site has to be remembered.
+    state.cremating |= cremated && !crate::catalog::site_triggers::banish_instead_of_cemetery(state);
+    state.put_in_cemetery(owner, card);
+    crate::catalog::site_modifiers::on_site_destroyed::<TRACE>(state, card, acting_player, trace);
+    true
 }
 
 pub fn conjure_artifact_for(

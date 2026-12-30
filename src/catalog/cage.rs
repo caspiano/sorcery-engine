@@ -341,6 +341,11 @@ impl Arrivals {
             crate::resolution::death::suspend_step(state, crate::resolution::death::Continuation::TeleportArrivals(Box::new(self)));
             return;
         }
+        if crate::movement::pursuit::ordering_arrivals(state) {
+            use crate::movement::pursuit::{Interrupted, interrupt_effect};
+            interrupt_effect(state, Interrupted::Teleport(Box::new(self)));
+            return;
+        }
         // A teleport ends a move for the entire group, including riders
         // and equipment. Finish all arrivals before declaring any draws.
         if state.phase != Phase::Over {
@@ -350,10 +355,7 @@ impl Arrivals {
             }
         }
         if let Some(zone) = self.spell {
-            let caller = crate::resolution::declared_draw::Continuation::TeleportSpell(zone);
-            if !crate::catalog::vaults::suspend(state, caller) {
-                zone.after_deaths(state);
-            }
+            zone.after_movement(state);
         }
     }
 
@@ -428,7 +430,7 @@ pub(crate) fn teleport_unit_with_moves(
 fn unlock_for_teleport(state: &mut GameState, index: usize, dest: Loc) -> bool {
     let unit = &state.units[index];
     if (unit.sq, unit.region) == (dest.sq, dest.region)
-        || crate::catalog::sites_auras::sphere_blocks_entry(state, unit, crate::grid::bit(dest.sq))
+        || !geometry::legal_placement(state, unit, dest, state.terrain_masks())
     {
         return false;
     }

@@ -157,7 +157,7 @@ impl Revealed {
         };
         state.players[usize::from(self.owner)].deck_top(Spellbook) == Some(self.card)
             && state.remaining_unit_slots() > 0
-            && crate::ecs::geometry::can_summon_at(state, self.card, dest)
+            && crate::casting::minion::can_attempt_fixed_summon(state, self.card, dest)
     }
 
     pub(crate) fn summon<const TRACE: bool, R: ScriptRegistry>(

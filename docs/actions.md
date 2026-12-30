@@ -17,7 +17,8 @@ optional and can gain new variants. Keep a fallback for the underlying input.
 | `ChooseUnit { unit_id }` | For `OrderPursuit { source_id }`, choose the next arrival to pursue. For `OrderHunters { target_id }`, choose the next hunter. |
 | `ChooseUnit` or `ChooseEntity { entity_id: None }` | For `AssignTarget { unit_id }`, select an eligible minion or artifact for the indicated ally, or decline for that ally. The spell binds every selection before cast reactions. |
 | `OrderPursuit { source_id, target_id }` | Select one hunt when several hunters and arrivals compete, or when a hunt competes with another kind of entry trigger. |
-| `ChooseEntityAt { entity_id, at }` | `ExtendFootprint` adds a location. `DestroyAt` chooses where an entity is destroyed. `ProjectileOrigin` identifies the shooter and one of its occupied locations when a square has multiple possible origins. |
+| `ChooseEntityAt { entity_id, at }` | `ExtendFootprint` adds a location. `DestroyAt` chooses where an entity is destroyed. `ProjectileOrigin` identifies the shooter and one of its occupied locations when a square has multiple possible origins. `ResolveSpell` selects one occupied portion. |
+| `ChooseMovement { movement }` | `ResolveSpell` selects a line with an origin and direction, or a rotation with an anchor. A direction alone uses `ChooseDirection`. |
 | `ChooseProjectileOrigin { sq }` | `ProjectileOrigin` uses this reply for each square where the shooter occupies just one region. The same prompt can offer `ChooseEntityAt` for other squares. |
 | `ChoosePlacement { placement }` | The payload specifies a hand or cemetery occurrence, an artifact copy, a footprint or a moving unit. `ReturnFromCemetery { sq }` supplies the fixed square. |
 | `ChooseSites { sites }` | `Subset` uses board squares. `Permutation` supplies a destination for each source, ordered by anchor, east, north and northeast. |
@@ -60,13 +61,19 @@ as positions in the current hand. Casting, discarding or drawing can
 change those positions. Site plays, site copies, and site spellcasters
 now accept full-width hand indices.
 
-For an effect that chooses an ally without targeting it, use the cast
-action as offered. If the choice can happen immediately, a single action
-can include the ally. If a trigger, reaction or draw comes first, the
-cast leaves the ally unspecified. Resolve the interruption, then use
-`ChooseUnit` for an available ally or `ChooseEntityAt` for a particular
-occupied site. Mad Dash draws before that choice. A spell with no
-eligible ally still carries out its independent instructions.
+For a spell that chooses a recipient without targeting it, use the cast
+action as offered. A single action can include an immediate choice.
+If a trigger, reaction or draw comes first, the cast leaves that choice
+open. Resolve the interruption, then refresh the offers. For example,
+Mad Dash draws before choosing an ally, and Rescue can recover a minion
+that died during a cast reaction.
+
+`ChoicePurpose::ResolveSpell` identifies these choices. Use `ChooseUnit`,
+`ChooseEntityAt`, `ChooseSquare`, `ChooseCemeteryCard`, or `ChooseWard`
+for the recipient. Holy Nova can decline to break a Ward. For movement,
+use `ChooseDirection` for Windblast and `ChooseMovement` for Whirlwind or
+Wave of Eviction. A spell with no eligible ally still carries out its
+independent instructions.
 
 Grasping Ground takes a separate optional target for each burrowed ally.
 Declare all of them before any drag resolves. Declining one drag leaves
@@ -87,6 +94,16 @@ resolve separately even when there is only one distinct menu option.
 Targets are chosen before the first trigger resolves. The non-active player
 orders their own events first and resolves them first. A hunter chooses its
 route with `Pursue` when that hunt resolves.
+
+Movement can also offer `OrderSummonSite` and `OrderSummonAura` when
+one step triggers several abilities. Use the entering unit's ID together
+with the site's square or the aura's ID. The square may be any newly
+occupied portion of an oversized unit. On a Briar Patch near a flipped
+Druid, `granted: true` selects the Druid's grant and `granted: false`
+selects the site's printed ability. A player who controls both a flooded
+Bottomless Pit and a Mariner's Curse over it chooses which one resolves
+first. A pursuit can participate in that same decision. The hunter's own
+entry triggers resolve before it continues moving or fights.
 
 ## Migrating wake choices
 
@@ -200,6 +217,20 @@ names another site, `Destination` selects a flight destination and
 the effect. Floodplain floods the target and Sinkhole sacrifices itself
 to destroy the target. Cloud City uses a destination and Elder Ruins uses
 an offering.
+
+For Wuthering Heights and River Rapids, `SiteTarget::Move { unit_id, dest }`
+gives the destination square of the unit's anchor. A Giant flies in the
+direction chosen for the portion atop Wuthering Heights. Innsmouth Dock
+uses `SiteTarget::Unit(unit_id)` when the minion has one legal step to the
+Dock. With several legal steps, select one of the offered
+`SiteTarget::Step { unit_id, dest }` values. Here `dest` is the anchor's
+full location, including its region. A Megamoeba may be able to reach
+both the surface and the underwater location of the same site.
+
+When two portions can step to the same water site for Call of the Sea,
+the caster chooses `ChooseStepOrigin { unit_id, from, dest }`. The location
+`from` identifies the portion that reaches `dest`. The engine collects all
+these choices before moving the group and then submerging minions.
 
 Use `ChooseDirection` and `ChooseProjectileHit` for volleys,
 including Firebolts. Each projectile can ask for a fresh target. Read the

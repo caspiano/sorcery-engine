@@ -16,15 +16,7 @@ pub(crate) enum UnitProjectileRule {
 }
 
 /// Any Undead minion the caster's controller has in the realm may be sacrificed.
-pub(crate) fn magic_choices(state: &GameState, caster: &Unit, mut add: impl FnMut(Option<u8>, Option<u16>)) {
-    for unit in &state.units {
-        if sacrificable_undead(state, unit, caster.controller) {
-            add(None, Some(unit.id));
-        }
-    }
-}
-
-fn sacrificable_undead(state: &GameState, unit: &Unit, player: PlayerId) -> bool {
+pub(crate) fn sacrificable_undead(state: &GameState, unit: &Unit, player: PlayerId) -> bool {
     !unit.is_avatar
         && unit.controller == player
         && !unit.marked_for_death

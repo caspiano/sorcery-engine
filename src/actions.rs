@@ -56,8 +56,8 @@ pub(crate) fn magic_targets_at_origin(
         add(None, None);
         return;
     }
-    if spec.chooses_ally() {
-        spec.offer_allied_cast(state, caster, spell, add);
+    if spec.chooses_recipient(spell) || spec.chooses_geometry() {
+        spec.offer_recipient_cast(state, caster, spell, add);
         return;
     }
     if spec.needs_explicit_choices() {
@@ -117,16 +117,6 @@ impl TargetSpec {
         mut add: impl FnMut(Option<u8>, Option<u16>),
     ) {
         match self {
-            Self::EvilMinion => {
-                for unit in &state.units {
-                    if !unit.is_avatar && state.treats_as_evil(unit, caster.controller)
-                        // Begone! chooses without targeting, so Stealth and "can't be targeted" don't stop it.
-                        && !state.unit_protected_from_non_unit(unit)
-                    {
-                        add(None, Some(unit.id));
-                    }
-                }
-            }
             Self::UnitInRegion | Self::NearbyUnit | Self::NearbyMinion | Self::Smite => {
                 let smite = self == Self::Smite;
                 for unit in &state.units {
@@ -140,19 +130,6 @@ impl TargetSpec {
                         && crate::catalog::magic::can_target_unit(state, caster, spell, unit)
                     {
                         add(self.unit_square_is_optional().then_some(unit.sq), Some(unit.id));
-                    }
-                }
-            }
-            Self::CasterOrAlliedWard => {
-                add(None, None);
-                for unit in &state.units {
-                    if unit.controller == caster.controller && unit.ward {
-                        add(None, Some(unit.id));
-                    }
-                }
-                for site in state.sites.iter().flatten() {
-                    if site.controller == caster.controller && site.ward {
-                        add(Some(site.sq), None);
                     }
                 }
             }
@@ -196,14 +173,10 @@ impl TargetSpec {
             Self::Boil | Self::Extinguish | Self::NearbySite | Self::Sleep | Self::Incinerate | Self::CastIntoExile => {
                 crate::catalog::magic::magic_choices(self, state, caster, spell, add);
             }
-            Self::Bless
-            | Self::AlliedSite
-            | Self::SiteWithinTwoSteps
+            Self::SiteWithinTwoSteps
             | Self::AdjacentMinion
-            | Self::MortalMinion
             | Self::AnyMinion
             | Self::WoundedMinion
-            | Self::CemeteryMinion
             | Self::NearbyArtifactOrDisabledMinion
             | Self::MinionAtCaster
             | Self::OtherMinion { .. } => {
@@ -219,8 +192,6 @@ impl TargetSpec {
             | Self::TrialByWater => {
                 crate::catalog::immediate_magic::magic_choices(self, state, caster, spell, add);
             }
-            Self::Slide => crate::catalog::damage_allocation::magic_choices(self, state, caster, add),
-            Self::SacrificeUndead => crate::catalog::unit_projectiles::magic_choices(state, caster, add),
             Self::Duel => crate::catalog::special_actions::magic_choices(self, state, caster, spell, add),
             Self::NearbyEvilMinion => crate::catalog::zone_choices::magic_choices(state, caster, spell, add),
             Self::AnySite => crate::catalog::area_effects::magic_choices(state, caster, add),
@@ -535,7 +506,11 @@ fn offer_movement<R: ScriptRegistry>(
                 || (movement_hooks | crate::catalog::druid::damaging_sites(state, unit)) & masks.iter().fold(bit(start.sq), |all, squares| all | squares) != 0))
             || crate::catalog::artifacts_avatars::undead_in_arcade_row(state, unit)
             || crate::catalog::site_triggers::updraft_ridge_in(
-                state, unit, bit(start.sq) | masks[Region::Surface as usize],
+                state, unit, if unit.footprint.is_some() {
+                    terrain.land | terrain.water
+                } else {
+                    bit(start.sq) | masks[Region::Surface as usize]
+                },
             );
         if path_matters {
             if direct_only { continue; }
@@ -860,7 +835,7 @@ fn expand_without_priority<'a, R: ScriptRegistry>(
                                 }),
                             );
                         }
-                    } else if matches!(spec, TargetSpec::WaterLine | TargetSpec::CardinalDirection | TargetSpec::SquareRotation) {
+                    } else if spec.geometry_is_immediate(state, caster, card) {
                         crate::movement::spell::offer(state, player, spec, terrain, |choice| {
                             out.push(Action::CastSpell {
                                 source: CastSource::Hand(idx),

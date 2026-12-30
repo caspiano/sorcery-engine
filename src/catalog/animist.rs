@@ -20,13 +20,14 @@ fn is_spirit_spell(state: &GameState, player: PlayerId, card: CardId) -> bool {
         && state.thresholds_of(player).meets(card.def().thresholds)
 }
 
-pub(crate) fn entry_allowed(terrain: &TerrainMasks, dest: Loc, power: i16) -> bool {
+pub(crate) fn entry_allowed(state: &GameState, player: PlayerId, terrain: &TerrainMasks, dest: Loc, power: i16) -> bool {
     if usize::from(dest.sq) >= NUM_SQUARES {
         return false;
     }
     let square = bit(dest.sq);
     terrain.locations(dest.region) & square != 0
         && terrain.summon_bans & square == 0
+        && crate::catalog::minion_restrictions::blocked_entry_sites(state, player, None) & square == 0
         && (power < crate::generated_rule_permissions::ENTRY_POWER || terrain.three_power_entry_bans & square == 0)
 }
 
@@ -87,7 +88,7 @@ impl Caster {
             _ => return None,
         };
         let power = power.checked_mul(power_per_cost(state, player)?)?;
-        if !entry_allowed(terrain, dest, power)
+        if !entry_allowed(state, player, terrain, dest, power)
             || !self.permits_destination(state.site_owner_mask(player), terrain, dest)
         {
             return None;

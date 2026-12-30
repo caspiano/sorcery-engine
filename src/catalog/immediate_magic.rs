@@ -1,8 +1,7 @@
 //! Magic spell implementations sharing ECS lifecycle, relocation, draw, strike, and damage primitives.
 
-use super::magic::{begin_immediate, cast_preamble, unblocked_target};
+use super::magic::{begin_immediate, unblocked_target};
 use crate::cards::{CardId, CardType, Keywords};
-use crate::resolution::declared_draw::{self, Completion};
 use crate::ecs::geometry;
 use crate::ecs::relocate::{Relocation, plan_unit_relocation};
 use crate::ecs::world::Location;
@@ -192,10 +191,10 @@ pub(crate) fn magic_choices(
             }
         }
         TargetSpec::TrialByWater => {
+            // The ally needs a nearby minion. Terrain determines whether
+            // the submerge succeeds after targeting (and Ward) resolves.
             for unit in &state.units {
                 if unit.is_avatar
-                    || unit.region != Region::Surface
-                    || terrain.water & bit(unit.sq) == 0
                     || !geometry::shares_region(state, origin, unit)
                     || !super::magic::can_target_unit(state, caster, spell, unit)
                 {
@@ -299,15 +298,11 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
             return true;
         }
         ImmediateMagicRule::DrawPerDistinctNearbyUndeadOrInstrument => {
-            cast_preamble::<TRACE>(state, &ctx, owner, copied, trace);
+            ctx.begin_cast::<TRACE>(state, trace);
             let count = count_necronomiconcert_band(state, ctx);
-            if count > 0 {
-                declared_draw::start(state, ctx.controller, card, count, Completion::Resume);
-                declared_draw::resume::<TRACE, R>(state, registry, trace);
-            } else {
-                check_state_based_with::<TRACE, R>(state, registry, trace);
-            }
-            return true;
+            return super::magic::declared_draw_or_finish::<TRACE, R>(
+                state, ctx, owner, copied, count, registry, trace,
+            );
         }
         ImmediateMagicRule::AllyStrikesEachEnemyHere => {
             return super::damage_allocation::spin::<TRACE, R>(state, ctx, owner, copied, registry, trace);

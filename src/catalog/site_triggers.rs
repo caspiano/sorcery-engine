@@ -581,13 +581,13 @@ pub(crate) fn endless_fence_blocks_void_entry(
     })
 }
 
-pub(crate) fn astral_alcazar_void_squares(state: &GameState, from: Loc) -> u32 {
+fn astral_alcazar_void_squares(state: &GameState, from: Loc, voids: u32) -> u32 {
     if from.region != Region::Void {
         if state.sites[usize::from(from.sq)].is_some_and(|s| {
             s.card.site_trigger() == Some(crate::sites::rules::SiteTrigger::ConnectVoidAdjacency)
                 && site_active(state, &s)
         }) {
-            return state.terrain_masks().void;
+            return voids;
         }
         return 0;
     }
@@ -602,14 +602,14 @@ pub(crate) fn astral_alcazar_void_squares(state: &GameState, from: Loc) -> u32 {
     mask
 }
 
-pub(crate) fn secret_tunnel_squares(state: &GameState, unit: &Unit) -> u32 {
-    if unit.region != Region::Underground {
+fn secret_tunnel_squares(state: &GameState, player: PlayerId, from: Loc) -> u32 {
+    if from.region != Region::Underground {
         return 0;
     }
-    let Some(here) = state.sites[usize::from(unit.sq)] else {
+    let Some(here) = state.sites[usize::from(from.sq)] else {
         return 0;
     };
-    if here.controller != unit.controller {
+    if here.is_rubble || here.controller != player {
         return 0;
     }
     let on_tunnel =
@@ -617,9 +617,9 @@ pub(crate) fn secret_tunnel_squares(state: &GameState, unit: &Unit) -> u32 {
             && site_active(state, &here);
     let mut mask = 0;
     for s in state.sites.iter().flatten() {
-        if s.controller == unit.controller
+        if s.controller == player
             && !s.is_rubble
-            && s.sq != unit.sq
+            && s.sq != from.sq
             && (on_tunnel
                 || (s.card.site_trigger()
                     == Some(crate::sites::rules::SiteTrigger::ConnectBurrowedAlliedSites)
@@ -634,26 +634,28 @@ pub(crate) fn secret_tunnel_squares(state: &GameState, unit: &Unit) -> u32 {
 /// Whether `unit` can leave an Updraft Ridge within `area` for free.
 pub(crate) fn updraft_ridge_in(state: &GameState, unit: &Unit, area: u32) -> bool {
     !unit.is_avatar
-        && state.sites.iter().flatten().any(|s| {
-            area & bit(s.sq) != 0
-                && s.card.site_trigger() == Some(crate::sites::rules::SiteTrigger::FreeAirborneDeparture)
-                && site_active(state, s)
-        })
+        && geometry::squares(area).any(|sq| state.sites[usize::from(sq)].is_some_and(|site| {
+            site.card.site_trigger() == Some(crate::sites::rules::SiteTrigger::FreeAirborneDeparture)
+                && site_active(state, &site)
+        }))
         && state.unit_keywords(unit).has(crate::cards::Keywords::AIRBORNE)
         && !state.unit_ignores_site_abilities(unit)
 }
 
 /// Updraft Ridge: an Airborne minion atop it spends no movement on the step away.
 pub(crate) fn updraft_ridge_step_is_free(state: &GameState, unit: &Unit, from: Loc, to: Loc) -> bool {
-    from.region == Region::Surface
-        && from.sq != to.sq
-        && !unit.is_avatar
-        && state.sites[usize::from(from.sq)].is_some_and(|s| {
-            s.card.site_trigger() == Some(crate::sites::rules::SiteTrigger::FreeAirborneDeparture)
-                && site_active(state, &s)
-        })
-        && state.unit_keywords(unit).has(crate::cards::Keywords::AIRBORNE)
-        && !state.unit_ignores_site_abilities(unit)
+    if from.sq == to.sq || !matches!(from.region, Region::Surface | Region::Void) || geometry::expands(unit) {
+        return false;
+    }
+    if unit.footprint.is_none() {
+        return from.region == Region::Surface && updraft_ridge_in(state, unit, bit(from.sq));
+    }
+    // An oversized unit leaves only the sites its new footprint no longer covers.
+    let mut after = *unit;
+    geometry::retain_location(&mut after, to);
+    after.sq = to.sq;
+    let departed = geometry::occupied_squares(unit) & !geometry::occupied_squares(&after);
+    updraft_ridge_in(state, unit, departed)
 }
 
 pub(crate) fn heirloom_lost_squares(state: &GameState, card: CardId) -> u32 {
@@ -669,30 +671,12 @@ pub(crate) fn heirloom_lost_squares(state: &GameState, card: CardId) -> u32 {
     mask
 }
 
-pub(crate) fn add_connections(
-    state: &GameState,
-    unit: &Unit,
-    masks: &mut [u32; 4],
-) {
-    let from = Loc {
-        sq: unit.sq,
-        region: unit.region,
-    };
-    let mut astral = astral_alcazar_void_squares(state, from);
-    if unit.footprint.is_some() && !geometry::expands(unit) {
-        // Every part of an oversized unit has to fit, so Jormungand can't go anywhere.
-        let terrain = state.terrain_masks();
-        let region = if from.region == Region::Void { Region::Surface } else { Region::Void };
-        astral = geometry::squares(astral)
-            .filter(|&sq| geometry::legal_placement(state, unit, Loc { sq, region }, terrain))
-            .fold(0, |mask, sq| mask | bit(sq));
-    }
-    if from.region == Region::Void {
-        masks[Region::Surface as usize] |= astral;
-    } else if !unit.is_avatar {
-        masks[Region::Void as usize] |= astral;
-    }
-    masks[Region::Underground as usize] |= secret_tunnel_squares(state, unit);
+/// Site abilities supply adjacency. Region transitions and entry rules
+/// are the same as for temporary movement links.
+pub(crate) fn linked_squares(state: &GameState, unit: &Unit, from: Loc, voids: u32) -> u32 {
+    let links = astral_alcazar_void_squares(state, from, voids)
+        | secret_tunnel_squares(state, unit.controller, from);
+    if links != 0 && state.unit_ignores_site_abilities(unit) { 0 } else { links }
 }
 
 // ---------------------------------------------------------------------------
@@ -801,21 +785,19 @@ pub(crate) fn visit_site_targets(
     state: &GameState, player: PlayerId, site: &Site, mut emit: impl FnMut(SiteTarget),
 ) {
     let sq = site.sq;
-    let wrap = state.edges_connected();
     let used = site.activated_this_turn;
     match site.card.site_trigger() {
         Some(crate::sites::rules::SiteTrigger::ActivateLureAdjacentMinion)
             if state.active_player == player && site.controller == player && !used =>
         {
-            let adj = adjacent_mask(sq, wrap) & !bit(sq);
             for u in &state.units {
-                if !u.is_avatar
-                    && u.region != Region::Void
-                    && !state.unit_ignores_site_abilities(u)
-                    && adj & bit(u.sq) != 0
-                    && crate::movement::site_displacement::push_legal(state, player, u, sq)
-                {
+                let steps = crate::movement::site_displacement::lure_steps(state, u, sq);
+                if steps.len() == 1 {
                     emit(SiteTarget::Unit(u.id));
+                } else {
+                    for dest in steps {
+                        emit(SiteTarget::Step { unit_id: u.id, dest });
+                    }
                 }
             }
         }
@@ -840,11 +822,7 @@ pub(crate) fn visit_site_targets(
             if state.active_player == player && site.controller == player && !used =>
         {
             for u in &state.units {
-                if !u.is_avatar
-                    && u.region == Region::Surface
-                    && !state.unit_ignores_site_abilities(u)
-                    && geometry::occupied_squares(u) & bit(sq) != 0
-                {
+                if !u.is_avatar && !state.unit_ignores_site_abilities(u) {
                     for dest_sq in crate::movement::site_displacement::fly_destinations(state, site.controller, u, sq) {
                         emit(SiteTarget::Move { unit_id: u.id, dest: dest_sq });
                     }
@@ -933,8 +911,16 @@ pub(crate) fn activate_site<const TRACE: bool, R: ScriptRegistry>(
         trace.push(TraceHit { card: site.card, controller: player, hook_kind: HookKind::Activate });
     }
     match (rule, target) {
-        (ActivateLureAdjacentMinion, SiteTarget::Unit(unit_id)) => {
-            crate::movement::site_displacement::push_unit::<TRACE, R>(state, player, unit_id, sq, registry, trace);
+        (ActivateLureAdjacentMinion, SiteTarget::Unit(unit_id) | SiteTarget::Step { unit_id, .. }) => {
+            use crate::movement::forced::{ForcedMovement, Leg, Tail};
+            let dest = if let SiteTarget::Step { dest, .. } = target {
+                dest
+            } else {
+                let slot = state.unit_index(unit_id).expect("validated lure target");
+                crate::movement::site_displacement::lure_steps(state, &state.units[slot], sq)[0]
+            };
+            let leg = Leg::along(state, unit_id, &[dest]).map(Leg::lure);
+            ForcedMovement::new(player, leg, Tail::None).run::<TRACE, R>(state, registry, trace);
         }
         (ActivatePushOnConnectedRivers, SiteTarget::Move { unit_id, dest }) => {
             crate::movement::site_displacement::push_unit::<TRACE, R>(state, player, unit_id, dest, registry, trace);

@@ -1021,8 +1021,6 @@ fn evasion_destinations(state: &GameState, unit: &Unit, teleport: bool) -> impl 
         || crate::movement::protected_from_forced_move(state, unit.controller, unit)
     {
         0
-    } else if state.meets_entry_limit(unit) {
-        area & !terrain.three_power_entry_bans
     } else {
         area
     };
@@ -1031,12 +1029,12 @@ fn evasion_destinations(state: &GameState, unit: &Unit, teleport: bool) -> impl 
     for (region, squares) in [(unit.region, area & region_squares), (Region::Void, extra_void)] {
         for sq in geometry::squares(squares) {
             let to = Loc { sq, region };
-            if unit.footprint.is_none() && !crate::catalog::sites_auras::sphere_blocks_entry(state, unit, bit(sq))
-                || unit.footprint.is_some() && if teleport {
+            let legal = if teleport {
                 geometry::legal_placement(state, unit, to, terrain)
             } else {
                 geometry::may_force_to(state, unit, to, terrain)
-            } {
+            };
+            if legal {
                 destinations.push(to);
             }
         }

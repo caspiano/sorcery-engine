@@ -510,6 +510,7 @@ fn finish_terminal<const TRACE: bool, R: ScriptRegistry>(
     crate::catalog::displace::cancel(state);
     state.cage_genesis = None;
     crate::movement::subsurface::cancel(state);
+    crate::movement::pursuit::cancel(state);
     state.maelstrom = None;
     crate::catalog::earthquake::cancel(state);
     crate::catalog::rack::cancel(state);
@@ -574,7 +575,9 @@ fn finish_terminal<const TRACE: bool, R: ScriptRegistry>(
     crate::catalog::enduring_faith::EnduringFaith::cancel(state);
     crate::replication::cancel(state);
     crate::catalog::detonate::cancel(state);
-    state.form_choice = None;
+    if let Some(prompt) = state.form_choice.take() {
+        prompt.payload().finish_canceled(state);
+    }
     crate::resolution::entry_order::cancel(state);
     state.summon_site_order = None;
     state.wall_crossing_order = None;
@@ -2008,7 +2011,7 @@ pub(crate) fn resolve_magic<const TRACE: bool, R: ScriptRegistry>(
     let zone = magic.final_zone(owner);
     let copied = zone.copied;
     let physical = zone.physical();
-    if crate::movement::subsurface::cast_depth::<TRACE, R>(state, &ctx, physical, registry, trace) {
+    if crate::movement::subsurface::cast_depth::<TRACE, R>(state, &ctx, zone, registry, trace) {
         return;
     }
     if let Some(handler) = crate::generated_effects::spell_handler::<TRACE, R>(card)
@@ -2101,13 +2104,6 @@ fn fire_on_cast<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) -> bool {
     if crate::cemetery::start::<TRACE>(state, ctx, trace) {
-        return false;
-    }
-    if let Some(crate::generated_rule_permissions::RelocationSpell::StepToWaterThenSubmerge {diagonal}) = ctx.source_card.relocation() {
-        if TRACE {
-            trace.push(TraceHit { card: ctx.source_card, controller: ctx.controller, hook_kind: HookKind::Cast });
-        }
-        crate::movement::subsurface::call_of_the_sea::<TRACE, R>(state, ctx, diagonal, registry, trace);
         return false;
     }
     let hook = registry.on_cast(ctx.source_card);

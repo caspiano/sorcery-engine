@@ -1528,48 +1528,94 @@ pub(crate) type LinkReach = std::collections::HashMap<
     (u8, u8, u8, Option<u16>, u32, u32, u32, bool), [u32; 4],
 >;
 
-/// An as-if-adjacent step may use any cardinal direction, even between
-/// two neighboring sites. Only the units served by the link may use it.
-pub(crate) fn linked_step(state: &GameState, unit: &Unit, from: Loc, to: Loc) -> bool {
-    if from == to || from.region != to.region || from.region == Region::Void
-        || unit.footprint.is_some() || state.zone_choices.links.is_empty()
-    {
-        return false;
+/// Site abilities and spells grant adjacency to specific units. They
+/// leave the region, terrain and entry checks of a normal step intact.
+fn linked_squares(state: &GameState, unit: &Unit, from: Loc, terrain: TerrainMasks) -> u32 {
+    let mut choices = super::site_triggers::linked_squares(state, unit, from, terrain.void);
+    let here = bit(from.sq);
+    if from.region != Region::Void {
+        for link in &state.zone_choices.links {
+            let sites = link.squares(state, unit.controller, terrain);
+            if sites & here != 0 {
+                choices |= sites & !here;
+            }
+        }
     }
-    let pair = bit(from.sq) | bit(to.sq);
+    choices
+}
+
+/// An as-if-adjacent step may use any cardinal direction, even between
+/// two physically neighboring sites.
+pub(crate) fn linked_step(state: &GameState, unit: &Unit, from: Loc, to: Loc) -> bool {
+    if from.sq == to.sq { return false; }
     let terrain = state.terrain_masks();
-    state.zone_choices.links.iter().any(|link| {
-        link.squares(state, unit.controller, terrain) & pair == pair
+    geometry::translated_parts(unit, to, terrain).all(|(part, dest)| {
+        linked_squares(state, unit, part, terrain) & bit(dest.sq) != 0
     })
 }
 
-/// Linked sites count as adjacent for the units a link serves. A hop costs one step, and a
-/// unit keeps its region (Burrowing and Submerge decide whether it can stay underground or
-/// underwater). Oversized units do not use links.
+/// A Giant can take a link only when each part has a link in the same
+/// direction. A growing pseudopod moves just its chosen part.
+fn linked_destinations(
+    state: &GameState, unit: &Unit, terrain: TerrainMasks, keywords: Keywords,
+) -> [u32; 4] {
+    use crate::grid::{StepRules, reachable_masks_with_rules};
+    let from = Loc { sq: unit.sq, region: unit.region };
+    let reach = |at: Loc| {
+        let linked = linked_squares(state, unit, at, terrain);
+        if linked == 0 { return [0; 4]; }
+        let rules = StepRules { linked: Some(linked), ..Default::default() };
+        reachable_masks_with_rules(terrain, at, keywords, unit.is_avatar, 1, rules)
+    };
+    let mut targets = reach(from);
+    if targets == [0; 4] { return targets; }
+    let permits = geometry::entry_check(state, unit, keywords, geometry::Entry::Linked);
+    for (region, mask) in crate::casting::minion::REGIONS.into_iter().zip(&mut targets) {
+        for sq in squares(*mask) {
+            let to = Loc { sq, region };
+            let allowed = if unit.footprint.is_none() || geometry::expands(unit) {
+                permits(from, to)
+            } else {
+                geometry::legal_placement(state, unit, to, terrain)
+                    && geometry::translated_parts(unit, to, terrain).all(|(part, dest)| {
+                        permits(part, dest)
+                            && (part == from || reach(part)[dest.region as usize] & bit(dest.sq) != 0)
+                    })
+            };
+            if !allowed { *mask &= !bit(sq); }
+        }
+    }
+    targets
+}
+
+/// Include linked steps before, after or between ordinary steps.
 pub(crate) fn apply_movement_rules(
     state: &GameState,
     unit: &Unit,
     terrain: TerrainMasks,
+    keywords: Keywords,
     masks: &mut [u32; 4],
     steps: u8,
     links: &mut LinkReach,
 ) {
-    if state.zone_choices.links.is_empty()
-        || steps == 0
-        || unit.footprint.is_some()
-        || unit.region == Region::Void
-        || unit.is_disabled()
-    {
+    if steps == 0 || unit.is_disabled() || keywords.has(Keywords::IMMOBILE) {
         return;
     }
-    let keywords = state.unit_keywords(unit);
-    if keywords.has(Keywords::IMMOBILE) {
+    if state.zone_choices.links.is_empty() {
+        use crate::sites::rules::SiteTrigger::{ConnectBurrowedAlliedSites, ConnectVoidAdjacency};
+        if !keywords.has(Keywords::VOIDWALK | Keywords::BURROWING)
+            || (steps > 1 && !state.sites.iter().flatten().any(|site| {
+                matches!(site.card.site_trigger(), Some(ConnectBurrowedAlliedSites | ConnectVoidAdjacency))
+            }))
+        {
+            return;
+        }
+    }
+    let first = linked_destinations(state, unit, terrain, keywords);
+    if steps == 1 {
+        for (mask, more) in masks.iter_mut().zip(first) { *mask |= more; }
         return;
     }
-    let burrow = keywords.has(Keywords::BURROWING) && !unit.is_avatar;
-    let submerge = keywords.has(Keywords::SUBMERGE) && !unit.is_avatar;
-    let permits = geometry::entry_check(state, unit, keywords, false);
-    let sited = terrain.land | terrain.water;
     let mut reachable = |u: &Unit, remaining: u8| {
         let key = (remaining, u.sq, u.region as u8, u.carried_by,
                    terrain.land, terrain.water, terrain.void_overlap, terrain.wrap);
@@ -1586,47 +1632,28 @@ pub(crate) fn apply_movement_rules(
     let inside = crate::catalog::sites_auras::sphere_of_animosity_mask(state, unit).unwrap_or(u32::MAX);
     let mut extra = [0u32; 4];
     for taken in 0..steps {
-        let mut at = if taken == 0 { [0; 4] } else { reachable(unit, taken) };
-        at[unit.region as usize] |= bit(unit.sq);
-        for link in &state.zone_choices.links {
-            let linked = link.squares(state, unit.controller, terrain);
-            if linked == 0 {
-                continue;
+        let mut hops = first;
+        if taken != 0 {
+            hops = [0; 4];
+            for (region, mask) in crate::casting::minion::REGIONS.into_iter().zip(reachable(unit, taken)) {
+                for sq in squares(mask) {
+                    let mut placed = geometry::at_anchor(unit, Loc { sq, region });
+                    placed.carried_by = None;
+                    let choices = linked_destinations(state, &placed, terrain, state.unit_keywords(&placed));
+                    for (dest, more) in hops.iter_mut().zip(choices) { *dest |= more; }
+                }
             }
-            for region in [Region::Surface, Region::Underground, Region::Underwater] {
-                let present = at[region as usize] & linked;
-                if present == 0 {
-                    continue;
-                }
-                let allowed = match region {
-                    Region::Surface => sited,
-                    Region::Underground if burrow => terrain.land,
-                    Region::Underwater if submerge => terrain.water,
-                    _ => 0,
-                };
-                let dests = squares(present).fold(0, |mask, from| {
-                    let start = Loc { sq: from, region };
-                    squares(linked & !bit(from) & allowed & inside)
-                        .filter(|&sq| permits(start, Loc { sq, region }))
-                        .fold(mask, |seen, sq| seen | bit(sq))
-                });
-                if dests == 0 {
-                    continue;
-                }
-                extra[region as usize] |= dests;
-                let remaining = steps - taken - 1;
-                if remaining > 0 {
-                    for dest in squares(dests) {
-                        let mut moved = *unit;
-                        moved.sq = dest;
-                        moved.region = region;
-                        moved.carried_by = None;
-                        let onward = reachable(&moved, remaining);
-                        for (mask, more) in extra.iter_mut().zip(onward) {
-                            *mask |= more;
-                        }
-                    }
-                }
+        }
+        let remaining = steps - taken - 1;
+        for (region, mask) in crate::casting::minion::REGIONS.into_iter().zip(hops) {
+            let dests = mask & inside;
+            extra[region as usize] |= dests;
+            if remaining == 0 { continue; }
+            for sq in squares(dests) {
+                let mut moved = geometry::at_anchor(unit, Loc { sq, region });
+                moved.carried_by = None;
+                let onward = reachable(&moved, remaining);
+                for (mask, more) in extra.iter_mut().zip(onward) { *mask |= more; }
             }
         }
     }

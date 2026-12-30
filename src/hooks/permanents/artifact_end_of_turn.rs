@@ -139,5 +139,5 @@ pub(crate) fn pull_artifacts<const TRACE: bool, R: ScriptRegistry>(
         }
     }
     state.refresh_ongoing_effects();
-    AfterFire::pushed::<TRACE, R>(moves, walls, state, registry, trace);
+    AfterFire::pushed::<TRACE, R>(moves, walls, None, state, registry, trace);
 }

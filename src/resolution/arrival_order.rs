@@ -1,4 +1,4 @@
-//! Simultaneous triggers from one or more minions entering the realm.
+//! Order simultaneous triggers on summon and on entering sites during movement.
 
 use crate::cards::CardId;
 use crate::ecs::{geometry, site_genesis::Occurrence};
@@ -27,11 +27,10 @@ pub(crate) enum Trigger {
         #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
         binding: Option<Binding>,
     },
-    SpiritSummoned { unit_id: u16, aura_id: u16 },
+    Aura(crate::catalog::site_modifiers::EntryAura),
+    Moved { source: Occurrence, visit: crate::movement::SiteVisit },
     Site {
         unit_id: u16, source: Occurrence, region: Region, granted: Option<i16>, acting: Acting,
-        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
-        curse: Option<u16>,
         #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
         binding: Option<Binding>,
     },
@@ -51,7 +50,9 @@ impl Trigger {
             Self::Genesis { unit_id, .. } => Action::OrderGenesis { unit_id },
             Self::GrantedGenesis { unit_id, card, deathrite, .. } =>
                 Action::OrderGrantedGenesis { unit_id, card, deathrite },
-            Self::SpiritSummoned { unit_id, aura_id } => Action::OrderSummonAura { unit_id, aura_id },
+            Self::Aura(event) => event.action(),
+            Self::Moved { source, visit } =>
+                Action::OrderSummonSite { unit_id: visit.id, sq: source.sq, granted: false },
             Self::Site { unit_id, source, granted, .. } =>
                 Action::OrderSummonSite { unit_id, sq: source.sq, granted: granted.is_some() },
         }
@@ -85,22 +86,22 @@ impl Trigger {
                 }
                 false
             }
-            Self::SpiritSummoned { unit_id, aura_id } => {
-                crate::catalog::site_modifiers::resolve_spirit_summon(state, unit_id, aura_id);
+            Self::Aura(event) => {
+                event.resolve(state);
                 false
             }
-            Self::Site { unit_id, source, region, granted, acting, curse, binding } => {
-                // The Curse is its own source. It still returns if an earlier event
-                // removed either the minion or its site (Codex, Storyline).
-                if let Some(id) = curse
-                    && let Some(slot) = state.auras.iter().position(|aura| aura.id == id)
-                {
-                    let actor = crate::ecs::forms::aura_controller(state, &state.auras[slot]);
-                    crate::ecs::lifecycle::return_aura_to_hand(state, slot);
-                    if state.unit_index(unit_id).is_some() {
-                        crate::movement::subsurface::submerge_on_entry(state, actor, unit_id);
-                    }
+            Self::Moved { source, visit } => {
+                let Some(site) = source.find(state).filter(|site| !site.is_rubble) else { return false };
+                if state.unit_index(visit.id).is_none() {
+                    crate::catalog::site_modifiers::act_without_entrant(state, site);
+                    crate::catalog::site_triggers::act_without_entrant(state, site, visit.id);
+                    return false;
                 }
+                crate::movement::fire_printed_site_movement::<TRACE, R>(
+                    state, site, visit.only(Acting::Site), registry, trace,
+                ) == PrintedSiteMovement::Damage
+            }
+            Self::Site { unit_id, source, region, granted, acting, binding } => {
                 let Some(site) = source.find(state).filter(|site| !site.is_rubble) else { return false };
                 if let Some(binding) = binding {
                     let to = Loc { sq: site.sq, region };
@@ -196,7 +197,7 @@ pub(crate) fn grouped_moves(state: &GameState, moves: &crate::movement::ForcedMo
 fn watcher(state: &GameState, site: crate::state::Site, unit: &Unit, at: Loc) -> Option<PlayerId> {
     use crate::generated_cards::{SPIRIT_MINION_TYPE, UNDEAD_MINION_TYPE};
     use crate::generated_rule_permissions::{ChangeControl::MayGiveToHostForNextTurnTruce, TerrainRule};
-    if unit.is_avatar || state.unit_ignores_site_abilities(unit) {
+    if unit.is_avatar {
         return None;
     }
     if matches!(unit.card.change_control(), Some(MayGiveToHostForNextTurnTruce { .. }))
@@ -210,23 +211,14 @@ fn watcher(state: &GameState, site: crate::state::Site, unit: &Unit, at: Loc) ->
         aura.sq_mask & crate::grid::bit(at.sq) != 0
             && !crate::ecs::forms::aura_abilities_suppressed(state, aura)
             && match aura.card.terrain_rule() {
-                Some(TerrainRule::SubmergeOnWaterEntryAndReturn) => state.terrain_masks().water & crate::grid::bit(at.sq) != 0,
                 Some(TerrainRule::BurrowSpiritOrUndeadOnLand) =>
-                    at.region == crate::grid::Region::Surface && state.belongs_to(unit, SPIRIT_MINION_TYPE | UNDEAD_MINION_TYPE),
+                    at.region == crate::grid::Region::Surface
+                        && state.terrain_masks().land & crate::grid::bit(at.sq) != 0
+                        && state.belongs_to(unit, SPIRIT_MINION_TYPE | UNDEAD_MINION_TYPE)
+                        && crate::catalog::site_modifiers::aura_affects(state, unit, aura.card),
                 _ => false,
             }
     }).map(|aura| crate::ecs::forms::aura_controller(state, aura))
-}
-
-/// Whether `site` asks its controller something when `unit` enters.
-fn asks(state: &GameState, site: crate::state::Site, unit: &Unit) -> bool {
-    use crate::sites::rules::SiteTrigger;
-    !unit.is_avatar && match site.card.site_trigger() {
-        Some(SiteTrigger::OnSummonKillNearbyEnemyBeast { .. }) => unit.controller == site.controller,
-        Some(SiteTrigger::OnUndeadEntryPushAnotherOneStep) =>
-            state.belongs_to(unit, crate::generated_cards::UNDEAD_MINION_TYPE),
-        _ => false,
-    }
 }
 
 /// Build one trigger window for the entry, unless only the site acts and the
@@ -274,8 +266,8 @@ pub(crate) fn capture<R: ScriptRegistry>(
                 }
             }
         }
-        for aura_id in crate::catalog::site_modifiers::spirit_summon_auras(state, unit) {
-            orders[usize::from(unit.controller)].push(Trigger::SpiritSummoned { unit_id, aura_id });
+        for event in crate::catalog::site_modifiers::entry_auras(state, unit, geometry::occupied_squares(unit), true) {
+            orders[usize::from(event.player)].push(Trigger::Aura(event));
             watched = true;
             count += 1;
         }
@@ -297,10 +289,8 @@ pub(crate) fn capture<R: ScriptRegistry>(
             let source = site.into();
             let watcher = watcher(state, site, unit, at);
             let ignores_sites = state.unit_ignores_site_abilities(unit);
-            let curse = watcher.and_then(|_| crate::catalog::site_modifiers::entering_curse(state, at.sq));
             let mut push = |player: PlayerId, granted, acting| {
-                let curse = curse.filter(|_| acting != Acting::Site && !unit.is_avatar && !ignores_sites);
-                orders[usize::from(player)].push(Trigger::Site { unit_id, source, region: at.region, granted, acting, curse, binding: None });
+                orders[usize::from(player)].push(Trigger::Site { unit_id, source, region: at.region, granted, acting, binding: None });
                 count += 1;
             };
             if !ignores_sites
@@ -310,26 +300,16 @@ pub(crate) fn capture<R: ScriptRegistry>(
                 needs_site_settlement = true;
                 site_trigger = true;
             }
-            let damage = registry.site_movement_damage(site.card)
-                .is_some_and(|damage| damage(state, site, unit_id, None, at).is_some());
-            let immediate = registry.site_movement(site.card).is_some()
-                && crate::hooks::movement::applies(state, site, unit, at);
-            let lone = matches!(
-                site.card.site_trigger(),
-                Some(crate::sites::rules::SiteTrigger::FirstLoneEnemyDiscardOrStrike { .. })
-            )
-                && site.controller != unit.controller
-                && !site.triggered_this_turn
-                && grouped & crate::grid::bit(at.sq) == 0;
-            let site_acts = !ignores_sites && !state.site_is_silenced(site.sq)
-                && (damage || immediate || lone
-                    || crate::catalog::site_modifiers::acts_on_entry(site, unit)
-                    || (at.sq == unit.sq && asks(state, site, unit)));
-            needs_site_settlement |= site_acts && damage;
-            // Its place among the other triggers can't change whom a Dark Alley hides.
+            let visit = crate::movement::SiteVisit::entry(unit_id, at, grouped & crate::grid::bit(at.sq) == 0);
+            let reaction = visit.reaction(state, site, unit, registry);
+            let site_acts = reaction != PrintedSiteMovement::None;
+            needs_site_settlement |= reaction == PrintedSiteMovement::Damage;
+            // A single, ordinary entrant receives its Dark Alley mark in
+            // Arrival::finish. Keep every site in multi-entrant and oversized
+            // windows, regardless of which corner stores the unit's anchor.
             let hides = matches!(site.card.site_modifier(), Some(crate::sites::rules::SiteModifier::FirstEntryStealth));
             watched |= watcher.is_some();
-            site_trigger |= site_acts && !(hides && at.sq == unit.sq);
+            site_trigger |= site_acts && (!hides || units.len() > 1 || unit.footprint.is_some());
             match watcher {
                 // 1 player's cards act together. The players' cards act in turn.
                 Some(player) if !site_acts => push(player, None, Acting::Watchers),
@@ -389,10 +369,14 @@ pub(crate) fn has_genesis<R: ScriptRegistry>(unit: &Unit, registry: &R) -> bool 
 /// Equal occurrences each resolve, but choosing among identical copies
 /// cannot change the order. Only publish distinct choices to the player.
 pub(crate) fn order_choices(
-    orders: &mut Orders, active: PlayerId,
+    state: &GameState, orders: &mut Orders,
 ) -> Option<(PlayerId, smallvec::SmallVec<[Action; 4]>)> {
-    for player in crate::turn::order::storyline_order(active) {
+    for player in crate::turn::order::storyline_order(state.active_player) {
         let order = &mut orders[usize::from(player)];
+        // A nested hunt can kill a hunter. A displaced animated artifact
+        // can stop being a unit before its rider's arrival is ordered.
+        // Neither can fight, even though both triggered on entry.
+        order.retain_pending(|event| !matches!(event, Trigger::Hunt(hunt) if !hunt.can_meet(state)));
         if order.complete_if_forced() { continue; }
         let mut offers = smallvec::SmallVec::new();
         let purpose = pursuit_purpose(order);
@@ -583,12 +567,15 @@ mod tests {
         dest[other_slot] = Some(at(3));
         let moves = crate::ecs::relocate::plan_unit_displacements(&mut pair, &dest, (1 << slot) | (1 << other_slot)).unwrap().commit();
         crate::catalog::cage::Arrivals::new(moves).resume::<false, _>(&mut pair, &NoopRegistry, &mut Vec::new());
+        // Collect all entering portions before resolving the step's triggers.
+        crate::movement::pursuit::resume::<false, _>(&mut pair, &NoopRegistry, &mut Vec::new());
         assert!(!pair.has_pending_response(), "two enemy units entered square 3");
         assert_eq!(spent_sites(&pair), 0);
 
         state.relocate_unit(slot, 2, Region::Surface, true);
         let mut hooks = RelocationHooks::for_step(&mut state, wide, at(7), at(2), true).unwrap();
         hooks.advance::<false, _>(&mut state, &NoopRegistry, &mut Vec::new());
+        crate::movement::pursuit::resume::<false, _>(&mut state, &NoopRegistry, &mut Vec::new());
         assert_eq!(spent_sites(&state), 1 << 3);
         apply_action_without_hooks(&mut state, 0, Action::ChooseHandCard { choice: HandChoice::DeclineDiscard }).unwrap();
         assert!(state.unit_index(wide).is_none());

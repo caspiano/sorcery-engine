@@ -377,6 +377,8 @@ pub(crate) struct StepRules {
     pub low_power: bool,
     pub vertical_wrap: bool,
     pub blocked_water_transitions: u32,
+    /// A single as-if-adjacent step can cross regions but never borders.
+    pub linked: Option<u32>,
 }
 
 pub(crate) fn reachable_masks_with_rules(
@@ -387,14 +389,20 @@ pub(crate) fn reachable_masks_with_rules(
     max_steps: u8,
     rules: StepRules,
 ) -> [u32; 4] {
-    let StepRules { low_power, vertical_wrap: vwrap, blocked_water_transitions } = rules;
+    let StepRules { low_power, vertical_wrap: vwrap, blocked_water_transitions, linked } = rules;
     if max_steps == 0 || kw.has(Keywords::IMMOBILE) {
         return [0; 4];
     }
     let airborne = kw.has(Keywords::AIRBORNE);
     let (surface_borders, air_borders) = terrain.crossing_borders(airborne, is_avatar, low_power);
-    let check_surface_borders = !surface_borders.is_empty();
-    let check_air_borders = !air_borders.is_empty();
+    let check_surface_borders = linked.is_none() && !surface_borders.is_empty();
+    let check_air_borders = linked.is_none() && !air_borders.is_empty();
+    let adjacent = |sq: usize, diagonal: bool| {
+        if let Some(mask) = linked { mask }
+        else if diagonal {
+            if terrain.wrap { DIAG_ADJ_WRAP[sq] } else if vwrap { DIAG_ADJ_VWRAP[sq] } else { DIAG_ADJ[sq] }
+        } else if terrain.wrap { ORTH_ADJ_WRAP[sq] } else if vwrap { ORTH_ADJ_VWRAP[sq] } else { ORTH_ADJ[sq] }
+    };
     let burrowing = kw.has(Keywords::BURROWING) && !is_avatar;
     let submerge = kw.has(Keywords::SUBMERGE) && !is_avatar;
     let voidwalk = kw.has(Keywords::VOIDWALK) && !is_avatar;
@@ -415,15 +423,7 @@ pub(crate) fn reachable_masks_with_rules(
             let sq = f.trailing_zeros() as usize;
             f &= f - 1;
             let b = 1u32 << sq;
-            let adj = if airborne {
-                if terrain.wrap { DIAG_ADJ_WRAP[sq] } else if vwrap { DIAG_ADJ_VWRAP[sq] } else { DIAG_ADJ[sq] }
-            } else if terrain.wrap {
-                ORTH_ADJ_WRAP[sq]
-            } else if vwrap {
-                ORTH_ADJ_VWRAP[sq]
-            } else {
-                ORTH_ADJ[sq]
-            };
+            let adj = adjacent(sq, airborne);
             let blocked = if check_surface_borders {
                 surface_borders.blocked_from(sq as u8, terrain.wrap)
             } else {
@@ -446,10 +446,10 @@ pub(crate) fn reachable_masks_with_rules(
                 }
             }
             // In-place vertical dive
-            if burrowing && (b & terrain.land) != 0 {
+            if linked.is_none() && burrowing && (b & terrain.land) != 0 {
                 next[Region::Underground as usize] |= b;
             }
-            if submerge && b & terrain.water & !blocked_water_transitions != 0 {
+            if linked.is_none() && submerge && b & terrain.water & !blocked_water_transitions != 0 {
                 next[Region::Underwater as usize] |= b;
             }
         }
@@ -465,7 +465,7 @@ pub(crate) fn reachable_masks_with_rules(
                 let sq = f.trailing_zeros() as usize;
                 f &= f - 1;
                 let b = 1u32 << sq;
-                let adj = if terrain.wrap { ORTH_ADJ_WRAP[sq] } else if vwrap { ORTH_ADJ_VWRAP[sq] } else { ORTH_ADJ[sq] };
+                let adj = adjacent(sq, false);
                 if lateral && burrowing {
                     next[Region::Underground as usize] |= adj & terrain.land;
                 }
@@ -483,7 +483,9 @@ pub(crate) fn reachable_masks_with_rules(
                         next[Region::Underwater as usize] |= overlap & terrain.water;
                     }
                 }
-                next[Region::Surface as usize] |= b & sited & !blocked;
+                if linked.is_none() {
+                    next[Region::Surface as usize] |= b & sited & !blocked;
+                }
             }
         }
 
@@ -496,7 +498,7 @@ pub(crate) fn reachable_masks_with_rules(
         while f != 0 {
             let sq = f.trailing_zeros() as usize;
             f &= f - 1;
-            let adj = if terrain.wrap { ORTH_ADJ_WRAP[sq] } else if vwrap { ORTH_ADJ_VWRAP[sq] } else { ORTH_ADJ[sq] };
+            let adj = adjacent(sq, false);
             if voidwalk {
                 let above_ground = if check_air_borders {
                     adj & !air_borders.blocked_from(sq as u8, terrain.wrap)
@@ -504,7 +506,7 @@ pub(crate) fn reachable_masks_with_rules(
                     adj
                 };
                 next[Region::Void as usize] |= above_ground & terrain.void;
-                let surface_blocked = if (frontier[Region::Surface as usize] & (1 << sq) != 0)
+                let surface_blocked = if check_surface_borders && (frontier[Region::Surface as usize] & (1 << sq) != 0)
                     && ((frontier[1] | frontier[2] | frontier[3]) & (1 << sq) == 0)
                 {
                     surface_borders.blocked_from(sq as u8, terrain.wrap)

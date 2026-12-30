@@ -6,7 +6,7 @@ use crate::grid::{
     CardinalDirection, GRID_H, GRID_W, Loc, NUM_SQUARES, Region, TerrainMasks, adjacent_area, adjacent_mask, bit, nearby_mask,
     reachable_masks_with_rules, sq_of, xy_of,
 };
-use crate::state::{GameState, PlayerId, Unit};
+use crate::state::{GameState, Unit};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
@@ -485,7 +485,7 @@ pub(crate) fn rotation_retains_regions(
 /// Expanding footprints remember absolute squares, including portions on
 /// both levels of one site. When growth is suppressed they translate as
 /// a rigid shape. Pair the physical portions, never two sorted bit masks.
-fn translated_parts(unit: &Unit, to: Loc, terrain: TerrainMasks) -> impl Iterator<Item = (Loc, Loc)> + use<> {
+pub(crate) fn translated_parts(unit: &Unit, to: Loc, terrain: TerrainMasks) -> impl Iterator<Item = (Loc, Loc)> + use<> {
     let from = Loc { sq: unit.sq, region: unit.region };
     let growing = expands(unit);
     let retained = matches!(unit.footprint, Some(Footprint::Expanding { .. }));
@@ -543,7 +543,7 @@ pub(crate) fn rotated_teleport_anchor(
     let sq = rotated_anchor(unit, from.sq, dest.sq, rotation);
     let anchor = portion_location(sq, Loc { sq: unit.sq, region: unit.region }, terrain);
     (from.region == dest.region
-        && legal_footprint_placement(state, unit, Some(shape), anchor, terrain)
+        && legal_footprint_placement(state, unit, Some(rotation), anchor, terrain)
         && rotation_retains_regions(unit, anchor, rotation, terrain))
     .then_some(anchor)
 }
@@ -558,7 +558,7 @@ pub(crate) fn pulled_into_void(state: &GameState, unit: &Unit, void: u8) -> Opti
     let origin = Loc { sq: unit.sq, region: unit.region };
     let occupied = occupied_squares(unit);
     let bans = if state.meets_entry_limit(unit) { terrain.three_power_entry_bans & !occupied } else { 0 };
-    let permits = entry_check(state, unit, state.unit_keywords(unit), true);
+    let permits = entry_check(state, unit, state.unit_keywords(unit), Entry::Step);
     let can_go = |sq: u8| part_squares(unit.sq, unit.footprint).all(|from| {
         let to = translated_square(unit.sq, sq, from);
         if to == void || occupied & bit(to) != 0 {
@@ -590,7 +590,7 @@ pub(crate) fn teleport_footprint_to(
     rotation: Option<FootprintRotation>,
     terrain: TerrainMasks,
 ) -> Option<Loc> {
-    let shape = unit.footprint?;
+    unit.footprint?;
     if expands(unit) {
         return (rotation.is_none() && occupies(state, unit, from)
             && legal_placement(state, unit, dest, terrain)).then_some(dest);
@@ -601,8 +601,7 @@ pub(crate) fn teleport_footprint_to(
         |turn| rotated_anchor(unit, from.sq, dest.sq, turn),
     );
     let to = portion_location(sq, dest, terrain);
-    let footprint = Some(rotation.map_or(shape, |turn| shape.rotated(turn)));
-    if !legal_footprint_placement(state, unit, footprint, to, terrain)
+    if !legal_footprint_placement(state, unit, rotation, to, terrain)
         || portion_location(dest.sq, to, terrain) != dest
     {
         return None;
@@ -988,52 +987,6 @@ pub(crate) fn settle_void_occupants(state: &mut GameState) {
     }
 }
 
-pub(crate) fn can_summon_at(state: &GameState, card: CardId, at: Loc) -> bool {
-    let Some(footprint) = Footprint::for_entry(card) else {
-        return crate::catalog::artifacts_avatars::artifact_summon_bans(state, None, card, at.region) & bit(at.sq) == 0;
-    };
-    let terrain = state.terrain_masks();
-    if !fits(at.sq, Some(footprint), terrain.wrap) {
-        return false;
-    }
-    let occupied = square_mask(Some(footprint), at.sq);
-    let mut allowed = terrain.locations(at.region);
-    let keywords = card.def().keywords;
-    if (keywords.has(Keywords::VOIDWALK) || matches!(footprint, Footprint::OuterRing | Footprint::EveryLocation))
-        && at.region == Region::Surface
-    {
-        allowed |= terrain.void;
-    }
-    let (entry_bans, summon_bans) = if crate::catalog::permanent_actions::card_ignores_sites(card) {
-        (0, 0)
-    } else {
-        (terrain.three_power_entry_bans, terrain.summon_bans)
-    };
-    if i16::from(card.def().attack.unwrap_or(0)) >= crate::generated_rule_permissions::ENTRY_POWER {
-        allowed &= !entry_bans;
-    }
-    occupied & (allowed & !summon_bans) == occupied
-        && crate::catalog::artifacts_avatars::artifact_summon_bans(state, None, card, at.region) & occupied == 0
-}
-
-pub(crate) fn summon_anchors(
-    state: &GameState,
-    card: CardId,
-    player: PlayerId,
-    region: Region,
-) -> Option<u32> {
-    let footprint = Footprint::for_entry(card)?;
-    let controlled = state.site_owner_mask(player);
-    Some(
-        (0..NUM_SQUARES as u8)
-            .filter(|&sq| {
-                square_mask(Some(footprint), sq) & controlled != 0
-                    && can_summon_at(state, card, Loc { sq, region })
-            })
-            .fold(0, |mask, square| mask | bit(square)),
-    )
-}
-
 /// A movement-only connection can support a temporary shape across the
 /// north/south seam. It grants no horizontal connection. The ordinary
 /// placement check in forms::settle_edges moves it back onto one side.
@@ -1165,16 +1118,17 @@ pub(crate) fn legal_placement(
     to: Loc,
     terrain: TerrainMasks,
 ) -> bool {
-    legal_footprint_placement(state, unit, unit.footprint, to, terrain)
+    legal_footprint_placement(state, unit, None, to, terrain)
 }
 
 pub(crate) fn legal_footprint_placement(
     state: &GameState,
     unit: &Unit,
-    footprint: Option<Footprint>,
+    rotation: Option<FootprintRotation>,
     to: Loc,
     terrain: TerrainMasks,
 ) -> bool {
+    let footprint = unit.footprint.map(|shape| rotation.map_or(shape, |turn| shape.rotated(turn)));
     if !unit.allows_region(to.region) || !fits(to.sq, footprint, terrain.wrap) {
         return false;
     }
@@ -1198,16 +1152,37 @@ pub(crate) fn legal_footprint_placement(
             allowed |= terrain.land | terrain.water;
         }
     }
-    occupied & !allowed == 0
-        && !crate::catalog::sites_auras::sphere_blocks_entry(state, unit, occupied)
-        && (terrain.three_power_entry_bans & occupied & !occupied_squares(unit) == 0
-            || !state.meets_entry_limit(unit))
+    if occupied & !allowed != 0
+        || crate::catalog::sites_auras::sphere_blocks_entry(state, unit, occupied)
+        || (terrain.three_power_entry_bans & occupied & !occupied_squares(unit) != 0
+            && state.meets_entry_limit(unit))
+    {
+        return false;
+    }
+    let permits = entry_check(state, unit, state.unit_keywords(unit), Entry::Placement);
+    translated_parts(unit, to, terrain).all(|(from, dest)| {
+        let dest = match rotation {
+            Some(turn) if unit.footprint.is_some() => {
+                portion_location(rotated_part(unit, to.sq, from.sq, turn), to, terrain)
+            }
+            _ => dest,
+        };
+        permits(from, dest)
+    })
 }
 
-/// Collect passive entry restrictions once for all destinations of a step.
-/// A linked step enters a location but does not traverse a physical border.
+/// A linked step may be ground movement, but does not cross a physical
+/// border. Placement (including teleportation) only checks entry bans.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Entry {
+    Step,
+    Linked,
+    Placement,
+}
+
+/// Collect passive entry restrictions once for all destinations of a move.
 pub(crate) fn entry_check<'a>(
-    state: &'a GameState, unit: &'a Unit, keywords: Keywords, crosses_edge: bool,
+    state: &'a GameState, unit: &'a Unit, keywords: Keywords, entry: Entry,
 ) -> impl Fn(Loc, Loc) -> bool + 'a {
     let occupied = occupied_squares(unit);
     let sites = crate::catalog::minion_restrictions::blocked_entry_sites(state, unit.controller, Some(unit.id))
@@ -1222,9 +1197,10 @@ pub(crate) fn entry_check<'a>(
         }
         let blocked = locations[to.region as usize] | if to.region == Region::Void { 0 } else { sites };
         blocked & dest == 0 && (to.region != Region::Surface
-            || ((from.region != Region::Surface || ground & dest == 0)
+            || ((entry == Entry::Placement || from.region != Region::Surface || ground & dest == 0)
                 && !crate::catalog::site_triggers::surface_entry_blocked(
-                    state, unit, from, to.sq, crosses_edge, keywords.has(Keywords::AIRBORNE),
+                    state, unit, from, to.sq, entry == Entry::Step,
+                    entry == Entry::Placement || keywords.has(Keywords::AIRBORNE),
                 )))
     }
 }
@@ -1232,7 +1208,7 @@ pub(crate) fn entry_check<'a>(
 pub(crate) fn filter_entries(
     state: &GameState, unit: &Unit, keywords: Keywords, terrain: TerrainMasks, steps: u8, masks: &mut [u32; 4],
 ) {
-    let permits = entry_check(state, unit, keywords, steps == 1);
+    let permits = entry_check(state, unit, keywords, if steps == 1 { Entry::Step } else { Entry::Linked });
     let from = Loc { sq: unit.sq, region: unit.region };
     for (region, mask) in REGIONS.into_iter().zip(masks) {
         for sq in squares(*mask) {
@@ -1251,7 +1227,7 @@ pub(crate) fn may_force_to(state: &GameState, unit: &Unit, to: Loc, terrain: Ter
     if !legal_placement(state, unit, to, terrain) {
         return false;
     }
-    let permits = entry_check(state, unit, state.unit_keywords(unit), true);
+    let permits = entry_check(state, unit, state.unit_keywords(unit), Entry::Step);
     translated_parts(unit, to, terrain)
         .all(|(before, after)| {
             let part = at_anchor(unit, before);

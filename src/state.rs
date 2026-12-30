@@ -1783,14 +1783,6 @@ impl GameState {
     pub fn pending_intercept(&self) -> Option<u16> {
         self.battle.as_ref().and_then(Battle::intercept_mover)
     }
-    pub(crate) fn intrinsically_evil_card(&self, card: CardId) -> bool {
-        card.def().cast_type() == CardType::Minion
-            && crate::ecs::layers::minion_types_are_evil(
-                crate::generated_cards::MINION_TYPES[usize::from(card.0)],
-            )
-            && !self.saint_redeems_minions()
-    }
-
     pub(crate) fn intrinsically_evil(&self, unit: &Unit) -> bool {
         !unit.is_avatar
             && (unit.twin_of.is_some() || crate::ecs::layers::minion_types_are_evil(self.effective_minion_types(unit)))
@@ -2013,6 +2005,7 @@ impl GameState {
             && !self.has_three_power(unit);
         let rules = crate::grid::StepRules {
             low_power,
+            linked: None,
             vertical_wrap: crate::catalog::minion_restrictions::unit_wraps_vertical(self, unit)
                 && !self.edge_crossings_forbidden(),
             blocked_water_transitions: if unit.region == Region::Underwater
@@ -2045,12 +2038,9 @@ impl GameState {
         crate::catalog::minion_conditions::apply_movement_rules(self, unit, terrain, keywords, &mut masks);
         crate::catalog::minion_combat::apply_movement_rules(self, unit, &mut masks);
         crate::catalog::minion_restrictions::apply_movement_rules(self, unit, &mut masks);
-        if steps == 1 {
-            crate::catalog::site_triggers::add_connections(self, unit, &mut masks);
-        }
         crate::ecs::geometry::filter_entries(self, unit, keywords, terrain, steps, &mut masks);
-        crate::catalog::zone_choices::apply_movement_rules(self, unit, terrain, &mut masks, steps, links);
-        crate::catalog::minion_drags::apply_movement_rules(self, unit, &mut masks);
+        crate::catalog::zone_choices::apply_movement_rules(self, unit, terrain, keywords, &mut masks, steps, links);
+        crate::catalog::minion_drags::apply_movement_rules(self, unit, terrain, &mut masks);
         // Last, because the rules above can add linked squares.
         if let Some(sphere) = crate::catalog::sites_auras::sphere_of_animosity_mask(self, unit) {
             for mask in &mut masks {

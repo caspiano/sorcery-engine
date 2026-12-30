@@ -40,10 +40,6 @@ pub(crate) fn extra_cast_sites(state: &GameState, player: PlayerId) -> u32 {
     mask
 }
 
-pub(crate) fn blocked_cast_sites(state: &GameState, player: PlayerId) -> u32 {
-    blocked_entry_sites(state, player, None)
-}
-
 /// Undesirables cover each site they occupy. In a route preview the
 /// moving unit's old position in the realm must not block its own entry.
 pub(crate) fn blocked_entry_sites(state: &GameState, player: PlayerId, mover: Option<u16>) -> u32 {

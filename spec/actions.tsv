@@ -11,6 +11,7 @@ ChooseSacrificeType	selection	{ entity_id: u16, kind: SacrificeKind }
 Teleport	movement	{ unit_id: u16, dest: Loc }
 TeleportFootprint	movement	{ unit_id: u16, from: Loc, dest: Loc, rotation: FootprintRotation }
 ChooseDirection	selection	{ direction: CardinalDirection }
+ChooseMovement	selection	{ movement: MovementTarget }
 ChooseTrapProjectile	projectile	{ direction: CardinalDirection, region: Region }
 ChooseProjectileHit	projectile	{ unit_id: u16 }
 ShootRanged	projectile	{ unit_id: u16, direction: CardinalDirection }
@@ -98,8 +99,8 @@ ChooseArtifact	selection	{ artifact_id: Option<u16> }
 OrderPassiveEntry	magic	{ unit_id: u16 }
 OrderGenesis	magic	{ unit_id: u16 }
 OrderGrantedGenesis	summon	{ unit_id: u16, card: CardId, deathrite: bool }
-OrderSummonSite	summon	{ unit_id: u16, sq: u8, granted: bool }
-OrderSummonAura	summon	{ unit_id: u16, aura_id: u16 }
+OrderSummonSite	resolution/arrival_order	{ unit_id: u16, sq: u8, granted: bool }
+OrderSummonAura	resolution/arrival_order	{ unit_id: u16, aura_id: u16 }
 AnimateAura	magic	{ aura_id: Option<u16> }
 PlaceAuraCopy	magic	{ anchor_sq: u8 }
 PlaceOversized	magic	{ anchor_sq: u8 }

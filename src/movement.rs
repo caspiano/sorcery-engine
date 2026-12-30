@@ -513,8 +513,10 @@ pub(crate) enum PrintedSiteMovement {
     Damage,
 }
 
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct SiteVisit {
-    id: u16,
+    pub(crate) id: u16,
     from: Option<Loc>,
     to: Loc,
     final_step: bool,
@@ -548,36 +550,64 @@ impl SiteVisit {
     pub(crate) fn only(self, acting: Acting) -> Self {
         Self { acting, ..self }
     }
+
+    /// The same site can see a summon or a step. Only offer its trigger
+    /// for ordering when that particular entry satisfies the condition.
+    pub(crate) fn reaction<R: ScriptRegistry>(
+        self, state: &GameState, site: crate::state::Site, unit: &Unit, registry: &R,
+    ) -> PrintedSiteMovement {
+        use crate::sites::rules::SiteTrigger;
+        if site.is_rubble || self.acting == Acting::Watchers
+            || state.unit_ignores_site_abilities(unit) || state.site_is_silenced(site.sq)
+        {
+            return PrintedSiteMovement::None;
+        }
+        if registry.site_movement_damage(site.card)
+            .is_some_and(|damage| damage(state, site, self.id, self.from, self.to).is_some())
+        {
+            return PrintedSiteMovement::Damage;
+        }
+        let asks = match site.card.site_trigger() {
+            Some(SiteTrigger::FirstLoneEnemyDiscardOrStrike { .. }) =>
+                self.lone.is_some() && site.controller != unit.controller && !site.triggered_this_turn,
+            Some(SiteTrigger::OnSummonKillNearbyEnemyBeast { .. }) =>
+                self.from.is_none() && !unit.is_avatar && unit.controller == site.controller,
+            Some(SiteTrigger::OnUndeadEntryPushAnotherOneStep) => !unit.is_avatar
+                && state.belongs_to(unit, crate::generated_cards::UNDEAD_MINION_TYPE),
+            _ => false,
+        };
+        if asks || crate::catalog::site_modifiers::acts_on_entry(state, site, unit)
+            || (registry.site_movement(site.card).is_some()
+                && crate::hooks::movement::applies(state, site, unit, self.to))
+        {
+            PrintedSiteMovement::Immediate
+        } else {
+            PrintedSiteMovement::None
+        }
+    }
+
 }
 
 pub(crate) fn fire_printed_site_movement<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     site: crate::state::Site,
-    SiteVisit {
-        id,
-        from,
-        to,
-        final_step,
-        lone,
-        acting,
-    }: SiteVisit,
+    visit: SiteVisit,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> PrintedSiteMovement {
-    let (site_acts, watchers_act) = (acting != Acting::Watchers, acting != Acting::Site);
-    // Summons have already captured the hunts in their entry order.
-    if watchers_act && site.sq == to.sq && from.is_some_and(|f| f.sq != to.sq) {
-        pursuit::enter(state, id, to);
-    }
-    if state.phase == Phase::Over
-        || state.unit_index(id).is_none_or(|slot| state.unit_ignores_site_abilities(&state.units[slot]))
-    {
+    let SiteVisit { id, from, to, final_step, lone, acting } = visit;
+    let Some(index) = state.unit_index(id) else { return PrintedSiteMovement::None };
+    if state.phase == Phase::Over {
         return PrintedSiteMovement::None;
     }
+    // Protection from sites still allows the entrant's own abilities
+    // (e.g. Peace Offering) and independent auras to see the entry.
+    let site_acts = acting != Acting::Watchers && !state.unit_ignores_site_abilities(&state.units[index]);
+    let watchers_act = acting != Acting::Site;
     // Leaving a site is not entering it.
     let departing = from.is_some_and(|from| from.sq == site.sq) && to.sq != site.sq;
     let modifiers_changed = !departing
-        && crate::catalog::site_modifiers::on_minion_entered_site(state, id, site.sq, from.is_none(), acting);
+        && crate::catalog::site_modifiers::on_minion_entered_site(state, id, site.sq, acting);
     let sites_changed = !departing && site_acts
         && crate::catalog::site_triggers::on_minion_entered_site(state, id, site.sq, from.is_none(), lone);
     let identity_changed = !departing && watchers_act && crate::catalog::identity_control::on_minion_entered_site(state, id, site, from);
@@ -703,6 +733,13 @@ pub(crate) struct Walk {
 #[cfg(feature = "ecs-replay")]
 fn unspent(spent: &u8) -> bool { *spent == 0 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WalkCaller {
+    Direct,
+    MoveAndAttack,
+    Effect,
+}
+
 impl Walk {
     pub(crate) fn new(id: u16, remaining: MovePath) -> Self {
         Self {
@@ -760,7 +797,7 @@ impl Walk {
         registry: &R,
         trace: &mut Vec<TraceHit>,
     ) -> Option<bool> {
-        self.run_with_callbacks::<TRACE, R>(state, false, registry, trace)
+        self.run_with_callbacks::<TRACE, R>(state, WalkCaller::Direct, registry, trace)
     }
 
     pub(crate) fn run_move_and_attack<const TRACE: bool, R: ScriptRegistry>(
@@ -769,7 +806,7 @@ impl Walk {
         registry: &R,
         trace: &mut Vec<TraceHit>,
     ) -> Option<bool> {
-        self.run_with_callbacks::<TRACE, R>(state, true, registry, trace)
+        self.run_with_callbacks::<TRACE, R>(state, WalkCaller::MoveAndAttack, registry, trace)
     }
 
     /// Run the walk. Once it has stopped, a unit under Blaze burns the trail it left,
@@ -777,11 +814,11 @@ impl Walk {
     fn run_with_callbacks<const TRACE: bool, R: ScriptRegistry>(
         &mut self,
         state: &mut GameState,
-        ordinary_callbacks: bool,
+        caller: WalkCaller,
         registry: &R,
         trace: &mut Vec<TraceHit>,
     ) -> Option<bool> {
-        let finished = self.walk_steps::<TRACE, R>(state, ordinary_callbacks, registry, trace)?;
+        let finished = self.walk_steps::<TRACE, R>(state, caller, registry, trace)?;
         if !self.trail.is_empty() && state.phase != Phase::Over {
             let trail = std::mem::take(&mut self.trail);
             crate::catalog::forced_travel::burn_trail::<TRACE, R>(state, self.id, &trail, registry, trace);
@@ -795,10 +832,11 @@ impl Walk {
     fn walk_steps<const TRACE: bool, R: ScriptRegistry>(
         &mut self,
         state: &mut GameState,
-        ordinary_callbacks: bool,
+        caller: WalkCaller,
         registry: &R,
         trace: &mut Vec<TraceHit>,
     ) -> Option<bool> {
+        let ordinary_callbacks = caller == WalkCaller::MoveAndAttack;
         let id = self.id;
         loop {
             if self.crossings.advance::<TRACE, R>(state, registry, trace) {
@@ -858,7 +896,9 @@ impl Walk {
                 continue;
             }
             self.awaiting_shot = false;
-            if (ordinary_callbacks || self.defending) && pursuit::waiting(state) {
+            if ((ordinary_callbacks || self.defending) && pursuit::waiting(state))
+                || (caller == WalkCaller::Effect && pursuit::ordering_arrivals(state))
+            {
                 return None;
             }
             if (ordinary_callbacks || self.defending) && !self.shot_used && !self.shot_passed
@@ -1586,6 +1626,17 @@ impl RelocationHooks {
                     let Some(site) = state.sites[sq as usize].filter(|site| !site.is_rubble) else {
                         continue;
                     };
+                    // Both a granted and a printed ability belong to the site.
+                    // Capture either before a different source can act.
+                    let visit = SiteVisit { id, from, to, final_step, lone, acting: Acting::Everyone };
+                    if site.sq == to.sq && from.is_some_and(|at| at.sq != to.sq)
+                        && pursuit::enter(state, site, visit, registry)
+                    {
+                        fire_printed_site_movement::<TRACE, R>(
+                            state, site, visit.only(Acting::Watchers), registry, trace,
+                        );
+                        continue;
+                    }
                     if crate::catalog::druid::resolve_site_entry::<TRACE, R>(
                         state, site, self.id, from, to, registry, trace,
                     ) && (crate::resolution::death::executing_wave(state) || crate::resolution::death::wait_for_arrival(state)) {

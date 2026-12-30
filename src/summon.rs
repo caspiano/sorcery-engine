@@ -651,10 +651,10 @@ impl MinionEntry {
         let card = unit.physical_card();
         let terrain = state.terrain_masks();
         let prohibited = if let Some(power) = unit.animist_spirit_power {
-            !crate::catalog::animist::entry_allowed(&terrain, dest, power)
+            !crate::catalog::animist::entry_allowed(state, unit.controller, &terrain, dest, power)
         } else {
             !crate::casting::minion::summon_allowed(state, unit.controller, card, dest, &terrain)
-                || crate::effects::summon_entry_bans(unit.card.def(), &terrain) & bit(dest.sq) != 0
+                || (unit.card != card && !crate::casting::minion::summon_allowed(state, unit.controller, unit.card, dest, &terrain))
         };
         if blocked || prohibited || !state.pay_mana(unit.controller, mock_court_cost(state, card)) {
             if !copy && !self.is_copied_token() && !card.def().is_token {
@@ -1066,7 +1066,7 @@ impl EntryBatch {
             }
             if let Some(orders) = self.site_order.as_mut() {
                 let active = state.active_player;
-                let decision = crate::resolution::arrival_order::order_choices(orders, active)
+                let decision = crate::resolution::arrival_order::order_choices(state, orders)
                     .or_else(|| crate::resolution::arrival_order::next_targets(state, orders));
                 if let Some((player, offers)) = decision {
                     state.summon_site_order = Some(Box::new(crate::ecs::prompt::PromptFrame::open(

@@ -509,6 +509,7 @@ fn policy_for_seat(
             Action::Teleport { .. }
             | Action::TeleportFootprint { .. }
             | Action::ChooseDirection { .. }
+            | Action::ChooseMovement { .. }
             | Action::ChooseTrapProjectile { .. }
             | Action::ChooseProjectileHit { .. }
             | Action::ChoosePower { .. }
@@ -946,6 +947,9 @@ fn recorded_prompt(window: Option<crate::ecs::interrupt::Window>, action: Action
     // The policy projection audits its interactive offers separately.
     match action {
         Action::DrawChoice { .. } => return !matches!(window, Some(Window::Blink)),
+        Action::ChooseMovement { .. } | Action::ChooseDirection { .. } | Action::ChooseWard { .. } => {
+            return window == Some(Window::Recipient);
+        }
         Action::ChooseSquare { .. } => return !matches!(window, None | Some(Window::AuraExpiry)),
         Action::ChoosePlacement { .. } => return matches!(
             window,

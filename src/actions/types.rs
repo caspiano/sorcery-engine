@@ -235,7 +235,7 @@ impl Action {
     }
 }
 
-/// Geometry chosen when declaring a spell that moves objects in the realm.
+/// Geometry chosen for a spell that moves objects in the realm.
 /// The card's relocation rule supplies the affected objects and movement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
@@ -335,6 +335,8 @@ pub enum SiteTarget {
     Element(Element),
     Unit(u16),
     Move { unit_id: u16, dest: u8 },
+    /// A lure with more than one possible step. Preserve the anchor's level.
+    Step { unit_id: u16, dest: Loc },
     Aim { unit_id: u16, direction: CardinalDirection },
     Transform { unit_id: u16, hand_idx: usize },
     Site(u8),
@@ -465,6 +467,8 @@ pub enum Activation {
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 #[non_exhaustive]
 pub enum ChoicePurpose {
+    /// Choose the recipient or movement of a spell already resolving.
+    ResolveSpell,
     /// Continue the voluntary movement declaration of this unit.
     ContinueRoute { unit_id: u16 },
     /// Pick the player who resolves a simultaneous draw first.
@@ -524,6 +528,8 @@ pub enum Action {
     Teleport { unit_id: u16, dest: Loc },
     TeleportFootprint { unit_id: u16, from: Loc, dest: Loc, rotation: FootprintRotation },
     ChooseDirection { direction: CardinalDirection },
+    /// Select a line or rotation for a movement spell already resolving.
+    ChooseMovement { movement: MovementTarget },
     ChooseTrapProjectile { direction: CardinalDirection, region: Region },
     ChooseProjectileHit { unit_id: u16 },
     ShootRanged { unit_id: u16, direction: CardinalDirection },

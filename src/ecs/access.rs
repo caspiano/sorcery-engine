@@ -150,6 +150,9 @@ impl GameState {
             return Some(crate::casting::costs::assigning_for(self, seat)
                 .map_or(DeclareCost, |unit_id| AssignTarget { unit_id }));
         }
+        if Window::pending(self) == Some(Window::Recipient) {
+            return Some(ResolveSpell);
+        }
         let purpose = match offered {
             Action::FinishSelection | Action::ChooseStep { .. }
                 if Window::pending(self) == Some(Window::RouteDeclaration) => {

@@ -96,7 +96,8 @@ fn supports_native_site_cast(spell: CardId) -> bool {
     matches!(
         spell.magic_rule(),
         Some(
-            MagicRule::KillAllMinionsByType { .. }
+            MagicRule::RemoveAtLocation { .. }
+                | MagicRule::KillAllMinionsByType { .. }
                 | MagicRule::DestroyEverything
                 | MagicRule::BanishNearbyEvil
                 | MagicRule::Damage {
@@ -234,7 +235,8 @@ pub(crate) fn offer_targets(
 
 // None means no target is required. An empty mask means no legal target exists.
 fn target_locations(state: &GameState, spell: CardId, from: Loc) -> Option<u32> {
-    (crate::catalog::magic::target_spec(spell) == crate::effects::TargetSpec::LocationWithinTwoSteps)
+    (crate::catalog::magic::target_spec(spell) == crate::effects::TargetSpec::LocationWithinTwoSteps
+        && crate::catalog::magic::targets_ground(spell))
         .then(|| crate::actions::locations_within_two_steps(state, from))
 }
 
@@ -408,11 +410,11 @@ fn site_cast_support_preserves_granted_and_fire_only_spell_sets() {
     assert_eq!(eligible(false), [
         "All Mortals Gone", "Arcane Barrage", "Armageddon", "Attack by Night",
         "Ball Lightning", "Blasphemy", "Chart", "Deliverance", "Detonate", "Disenchant",
-        "Dispel", "Divine Healing", "Fireball", "Firebolts", "Frostbolt", "Ghostfire",
+        "Dispel", "Divine Healing", "Exorcism", "Fireball", "Firebolts", "Frostbolt", "Ghostfire",
         "Heat Ray", "Hellfire", "Holy Nova", "Ice Lance", "Ice Shards", "Magic Missiles",
-        "Minor Explosion", "Onslaught", "Overpower", "Pact with the Devil", "Peasant Revolt",
+        "Minor Explosion", "Mortality", "Onslaught", "Overpower", "Pact with the Devil", "Peasant Revolt",
         "Poison Nova", "Polar Shift", "Psionic Blast", "Rain of Arrows", "Release the Hounds",
-        "Research", "Sjaelström", "The Flood", "Tithe", "Vanishment", "Warp Spasm",
+        "Research", "Sjaelström", "The Flood", "Tithe", "Unravel", "Vanishment", "Warp Spasm",
         "Witching Hour", "Wrath of the Sea",
     ]);
     assert_eq!(eligible(true), [

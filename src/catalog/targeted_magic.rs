@@ -7,7 +7,6 @@ use super::magic::{
 };
 use crate::actions::locations_within_two_steps;
 use crate::cards::{CardId, CardType, Keywords};
-use crate::resolution::declared_draw::{self, Completion};
 use crate::ecs::geometry;
 use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_at};
 use crate::ecs::relocate::{Relocation, plan_unit_relocation};
@@ -16,7 +15,7 @@ use crate::effects::{
     AreaHits, Duration, EffectCtx, ScriptRegistry, TargetSpec, TraceHit,
     banish_minion, destroy_site, flood_sites, gain_avatar_life,
 };
-use crate::engine::{DeckChoice, check_state_based_with};
+use crate::engine::DeckChoice;
 use crate::generated_cards::{
     DEMON_MINION_TYPE, MORTAL_MINION_TYPE, SPIRIT_MINION_TYPE, UNDEAD_MINION_TYPE,
 };
@@ -69,21 +68,6 @@ pub(crate) fn magic_choices(
     let region_sites = region_sites(state.terrain_masks(), caster.region);
 
     match spec {
-        TargetSpec::Bless => {
-            offer_sites(state, nearby_mask(caster.sq, wrap) & region_sites, &mut add);
-            for unit in &state.units {
-                if !unit.is_avatar
-                    && geometry::in_proximity(state, caster, unit, true)
-                    // Bless doesn't target.
-                    && !state.unit_protected_from_non_unit(unit)
-                {
-                    add(None, Some(unit.id));
-                }
-            }
-        }
-        TargetSpec::AlliedSite => {
-            offer_sites(state, state.site_owner_mask(caster.controller) & region_sites, &mut add);
-        }
         TargetSpec::SiteWithinTwoSteps => {
             offer_sites(state, locations_within_two_steps(state, origin) & region_sites, &mut add);
         }
@@ -108,17 +92,6 @@ pub(crate) fn magic_choices(
                 }
             }
         }
-        TargetSpec::MortalMinion => {
-            // Degradation chooses a Mortal without targeting it.
-            for unit in &state.units {
-                if !unit.is_avatar
-                    && state.effective_minion_types(unit) & MORTAL_MINION_TYPE != 0
-                    && !state.unit_protected_from_non_unit(unit)
-                {
-                    add(None, Some(unit.id));
-                }
-            }
-        }
         TargetSpec::WoundedMinion => {
             for unit in &state.units {
                 if !unit.is_avatar
@@ -127,18 +100,6 @@ pub(crate) fn magic_choices(
                     && super::magic::can_target_unit(state, caster, spell, unit)
                 {
                     add(None, Some(unit.id));
-                }
-            }
-        }
-        TargetSpec::CemeteryMinion => {
-            for (idx, card) in state.controlled_cemetery(caster.controller)
-                .iter()
-                .enumerate()
-            {
-                if card.def().cast_type() == CardType::Minion
-                    && let Ok(slot) = u16::try_from(idx)
-                {
-                    add(None, Some(slot));
                 }
             }
         }
@@ -247,23 +208,6 @@ fn finish_with_draw<const TRACE: bool, R: ScriptRegistry>(
     finish_immediate::<TRACE, R>(state, registry, trace)
 }
 
-fn start_one_card_draw<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState,
-    ctx: &EffectCtx,
-    completion: Completion,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
-) {
-    declared_draw::start(
-        state,
-        ctx.controller,
-        ctx.source_card,
-        1,
-        completion,
-    );
-    declared_draw::resume::<TRACE, R>(state, registry, trace);
-}
-
 pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
@@ -288,7 +232,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             resolve_group_damage::<TRACE, R>(state, ctx, owner, copied, registry, trace)
         }
         Rule::Stealth { draw_on_enemy_site } => {
-            cast_preamble::<TRACE>(state, &ctx, owner, copied, trace);
+            ctx.begin_cast::<TRACE>(state, trace);
             let mut drew = false;
             if let Some(id) = ctx.target_unit
                 && let Some(idx) = state.unit_index(id)
@@ -305,15 +249,12 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     drew = draw_on_enemy_site;
                 }
             }
-            if drew {
-                start_one_card_draw::<TRACE, R>(state, &ctx, Completion::Resume, registry, trace);
-            } else {
-                check_state_based_with::<TRACE, R>(state, registry, trace);
-            }
-            true
+            super::magic::declared_draw_or_finish::<TRACE, R>(
+                state, ctx, owner, copied, u8::from(drew), registry, trace,
+            )
         }
         Rule::FloodAndDraw { airborne } => {
-            cast_preamble::<TRACE>(state, &ctx, owner, copied, trace);
+            ctx.begin_cast::<TRACE>(state, trace);
             if let Some(sq) = ctx.target_sq {
                 flood_sites::<TRACE>(state, bit(sq), ctx.controller, Duration::EndOfTurn, trace);
                 let loc = Loc {
@@ -335,8 +276,9 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     state.refresh_ongoing_effects();
                 }
             }
-            start_one_card_draw::<TRACE, R>(state, &ctx, Completion::Resume, registry, trace);
-            true
+            super::magic::declared_draw_or_finish::<TRACE, R>(
+                state, ctx, owner, copied, 1, registry, trace,
+            )
         }
         Rule::MovementAndDraw { steps } => {
             // The declared draw has completed before choosing this ally.
@@ -352,8 +294,9 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         }
         Rule::SacrificeSite { draw_sites } => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
-            if let Some(sq) = ctx.target_sq {
-                destroy_site::<TRACE>(state, sq, ctx.controller, trace);
+            if let Some(sq) = ctx.target_sq
+                && crate::effects::sacrifice_site::<TRACE>(state, sq, ctx.controller, trace)
+            {
                 crate::resolution::draw::cards::<TRACE>(
                     state,
                     ctx.controller,

@@ -650,12 +650,7 @@ pub(crate) fn thin_ice_end_of_turn<const TRACE: bool>(
                 hook_kind: HookKind::EndOfTurn,
             });
         }
-        for index in 0..state.units.len() {
-            if affected & (1u64 << index) != 0 {
-                let id = state.units[index].id;
-                crate::movement::subsurface::sink_unit::<TRACE>(state, site.controller, id, trace);
-            }
-        }
+        crate::movement::subsurface::submerge_selected::<TRACE>(state, site.controller, affected, trace);
     }
 }
 

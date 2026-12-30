@@ -754,11 +754,12 @@ fn haunt<const TRACE: bool, R: ScriptRegistry>(
 
 /// An enemy attacks a Bridge Troll: they spend all their remaining mana, owed to its controller next turn.
 pub(crate) fn on_attacked(state: &mut GameState, attacker_player: PlayerId, target: &Unit) {
-    let Some(OnAttackBankRemainingMana {enemy_only})=target.card.unit_response() else {return};
-    if target.silenced
-        || target.is_disabled()
-        || (enemy_only && target.controller == attacker_player)
-    {
+    // The first trigger spends the entire pool, leaving nothing for a
+    // second copy of the ability on the same defender.
+    if !crate::abilities_layer::has_active_rule(state, target, |card| {
+        matches!(card.unit_response(), Some(OnAttackBankRemainingMana { enemy_only })
+            if !enemy_only || target.controller != attacker_player)
+    }) {
         return;
     }
     let amount = state.available_mana(attacker_player);
@@ -789,14 +790,15 @@ pub(crate) fn on_mana_reset(state: &mut GameState, player: PlayerId) {
 
 /// The Lord struck an undefended site: it is destroyed along with every other minion there.
 pub(crate) fn after_site_strike<const TRACE: bool>(state: &mut GameState, attacker: u16, sq: u8, trace: &mut Vec<TraceHit>) {
-    let Some(lord) = state.live_unit(attacker)
-        .filter(|unit| !unit.silenced && !unit.is_disabled())
-    else {
-        return;
-    };
-    let Some(DestroyStruckSite {other_minions})=lord.card.unit_response() else {return};
+    let Some(lord) = state.live_unit(attacker) else { return };
+    let Some(other_minions) = crate::abilities_layer::active_rule(state, &lord, |card| {
+        match card.unit_response() {
+            Some(DestroyStruckSite { other_minions }) => Some(other_minions),
+            _ => None,
+        }
+    }) else { return };
     state.kill_credit.record(crate::ecs::credit::Cause::Ability, Some(lord.id), None);
-    let at = here(&lord);
+    let at = Loc { sq, region: Region::Surface };
     let victims: SmallVec<[u16; 8]> = state
         .units
         .iter()

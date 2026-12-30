@@ -286,7 +286,7 @@ impl EntryCopy {
                         && crate::ecs::forms::can_copy(state,unit.id,self.dest)))
                 && (!crate::casting::artifact::copied_as_artifact(unit.card)
                     || (state.remaining_artifact_slots() > 0 && state.next_id != 0))
-                && crate::ecs::geometry::can_summon_at(state, unit.card, self.dest)
+                && crate::casting::minion::can_summon_at(state, self.player, unit.card, self.dest)
                 && if self.card.copies_enemy_on_entry() {
                     unit.controller != self.player
                 } else {

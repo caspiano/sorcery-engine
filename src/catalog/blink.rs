@@ -123,6 +123,12 @@ fn ask(state: &mut GameState, mut blink: BlinkState) {
 }
 
 impl Blink {
+    pub(crate) fn finish_canceled(self, state: &mut GameState) {
+        if let Some(zone) = self.payload().zone {
+            zone.transfer(state);
+        }
+    }
+
     fn payload(&self) -> BlinkState {
         *self.driver.root_payload().expect("Blink frame")
     }
@@ -395,6 +401,14 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
             }
             return;
         }
+        if crate::movement::pursuit::ordering_arrivals(state) {
+            use crate::movement::pursuit::{Interrupted, interrupt_effect};
+            // Blink holds the board while suspended. Hand the entire
+            // continuation to the interruptions so they can now act.
+            let blink = state.blink.take().expect("pending Blink arrivals");
+            interrupt_effect(state, Interrupted::Blink(blink));
+            return;
+        }
     }
     let blink = state.blink.as_mut().expect("Blink pending");
     if let Stage::AfterMove { unit_id, from, to } = blink.payload().stage {
@@ -439,7 +453,7 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
 }
 
 pub(crate) fn cancel(state: &mut GameState) {
-    if let Some(zone) = state.blink.take().and_then(|blink| blink.payload().zone) {
-        zone.transfer(state);
+    if let Some(blink) = state.blink.take() {
+        blink.finish_canceled(state);
     }
 }

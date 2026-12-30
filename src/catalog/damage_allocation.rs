@@ -16,7 +16,7 @@ fn tribe_mask(tribe: Tribe) -> u32 {
 use crate::cards::{CardId, CardType};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
-use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TargetSpec, TraceHit, consume_ward};
+use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit, consume_ward};
 use crate::engine::{Action, PromptReply, DeckChoice, WardBearer, check_state_based_with, CemeteryCard};
 use crate::movement::forced::{ForcedMovement, Leg, Tail};
 use crate::generated_cards::{MONSTER_MINION_TYPE, UNDEAD_MINION_TYPE};
@@ -261,29 +261,6 @@ impl AccessPayload for Prompt {
                     }
                 }
                 offer(Action::ChooseCemeteryCard { card: None });
-            }
-        }
-    }
-}
-
-/// Enumerate the declared targets of target specs.
-pub(crate) fn magic_choices(
-    spec: TargetSpec,
-    state: &GameState,
-    caster: &Unit,
-    mut add: impl FnMut(Option<u8>, Option<u16>),
-) {
-    let origin = Loc { sq: caster.sq, region: caster.region };
-    if spec == TargetSpec::Slide {
-        for unit in &state.units {
-            let allied = unit.controller == caster.controller;
-            if (allied || unit.is_disabled())
-                && geometry::shares_region(state, origin, unit)
-                && state.can_see_unit(caster, unit)
-                // Slide doesn't target.
-                && !state.unit_protected_from_non_unit(unit)
-            {
-                add(None, Some(unit.id));
             }
         }
     }
@@ -833,12 +810,12 @@ fn undead_destinations(state: &GameState, ctx: EffectCtx, owner: PlayerId, index
     if card.def().cast_type() != CardType::Minion || state.remaining_unit_slots() == 0 {
         return Vec::new();
     }
-    let near = nearby_mask(ctx.sq, state.edges_connected());
-    let terrain = state.terrain_masks();
+    let origin = Loc { sq: ctx.sq, region: ctx.region };
+    let allowed = crate::casting::minion::nearby_effect_locations(state, ctx.controller, card, [origin]);
     crate::casting::minion::REGIONS
         .into_iter()
-        .zip(crate::casting::minion::effect_locations(state, ctx.controller, card, &terrain))
-        .flat_map(|(region, squares)| geometry::squares(squares & near).map(move |sq| Loc { sq, region }))
+        .zip(allowed)
+        .flat_map(|(region, squares)| geometry::squares(squares).map(move |sq| Loc { sq, region }))
         .collect()
 }
 

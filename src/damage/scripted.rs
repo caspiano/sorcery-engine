@@ -71,7 +71,7 @@ impl Return {
             }
             Self::Spell(zone) | Self::StrikeGroup { spell: Some(zone), .. } => zone.transfer(state),
             Self::Allocation { .. } => crate::catalog::damage_allocation::cancel(state),
-            Self::Movement(after) => after.finish_depth(state),
+            Self::Movement(after) => after.finish_spell(state),
             Self::Draw(draw) => crate::resolution::draw::cancel_flow(state, *draw),
             Self::Splash(next) => next.cancel(state),
             Self::CastReaction

@@ -449,22 +449,11 @@ fn plan_validated_move(
         });
     }
 
-    let protected = protected_riders(world);
-    let cargo_needs_checks = protected != 0 || world.units.iter().any(|rider| {
-        rider.bearer().is_some()
-            && (rider.footprint.is_some()
-                || (rider.bearer() == Some(mover.id) && (mover.footprint.is_some() || mover.region != region))
-                || (rider.is_avatar && (region != crate::grid::Region::Surface
-                    || crate::catalog::sites_auras::sphere_blocks_entry(world, rider, crate::grid::bit(square)))))
-    });
-    if !cargo_needs_checks && (mover.sq == square
-        || !world.sites[usize::from(square)].is_some_and(|site| site.blocks_three_power_entry())
-    ) {
-        let root = 1 << index;
-        let live = (1 << world.units.len()) - 1;
-        let moving = world.realm.with_riders(root, live);
-        // The validated graph starts co-located, so the whole subtree shares
-        // the same destination when no rider needs an independent entry check.
+    // Even an ordinary one-square rider may be barred by a site, unit
+    // or artifact that permits its carrier. Only equipment can follow
+    // unconditionally.
+    if world.riders_of(mover.id).next().is_none() {
+        let moving = 1 << index;
         let artifacts = world
             .artifacts
             .iter()
@@ -481,12 +470,13 @@ fn plan_validated_move(
             change: Change::Attached {
                 destination,
                 moving,
-                detached: root,
+                detached: moving,
                 artifacts,
             },
         });
     }
 
+    let protected = protected_riders(world);
     let overlay = Overlay::new(world);
     relocate_with_entry_checks(overlay.world, index, destination, kind, protected);
     validate_world(View::new(overlay.world)).map_err(MoveFault::InvalidWorld)?;
@@ -506,7 +496,6 @@ fn relocate_with_entry_checks(
     protected: u64,
 ) {
     use super::geometry;
-    use crate::grid::bit;
     let target = Loc { sq: destination.square.into(), region: destination.region };
     let own_step = kind == Relocation::OwnStep;
     let unit = world.units[index];
@@ -553,19 +542,10 @@ fn relocate_with_entry_checks(
                         || geometry::square_mask(rider.footprint, dest.sq) & !terrain.locations(dest.region) == 0)
             } else if !own_step && rider.region != dest.region {
                 false
+            } else if own_step && wide {
+                geometry::may_force_to(world, &rider, dest, terrain)
             } else {
-                if wide {
-                    if own_step {
-                        geometry::may_force_to(world, &rider, dest, terrain)
-                    } else {
-                        geometry::legal_placement(world, &rider, dest, terrain)
-                    }
-                } else {
-                    rider.sq == dest.sq
-                        || ((terrain.three_power_entry_bans & bit(dest.sq) == 0
-                            || !world.meets_entry_limit(&rider))
-                            && !crate::catalog::sites_auras::sphere_blocks_entry(world, &rider, bit(dest.sq)))
-                }
+                geometry::legal_placement(world, &rider, dest, terrain)
             };
             if may_enter {
                 movers.push((rider_index, dest));
@@ -761,18 +741,18 @@ fn follow_teleports(
                         let original = &world.units[carrier];
                         let destination = unit_dests[carrier]?;
                         let rotation = unit_rotations[carrier];
-                        let (to, footprint) = if let Some(turn) = rotation {
+                        let to = if let Some(turn) = rotation {
                             let to = geometry::rotated_rider_destination(
                                 unit, original, destination, turn, terrain,
                             )?;
                             if !geometry::rotation_retains_regions(unit, to, turn, terrain) {
                                 return None;
                             }
-                            (to, unit.footprint.map(|shape| shape.rotated(turn)))
+                            to
                         } else {
-                            (geometry::rider_destination(unit, original, destination, terrain), unit.footprint)
+                            geometry::rider_destination(unit, original, destination, terrain)
                         };
-                        geometry::legal_footprint_placement(world, unit, footprint, to, terrain)
+                        geometry::legal_footprint_placement(world, unit, rotation, to, terrain)
                             .then_some((to, rotation))
                     })
             };
@@ -1008,7 +988,7 @@ pub(crate) fn plan_displacement<'a>(
     selected: u64,
     eligible: u64,
 ) -> Result<DisplacementPlan<'a>, MoveFault> {
-    plan_displacement_with(world, selected, eligible, false, |_, unit| {
+    plan_displacement_with(world, selected, eligible, |_, unit| {
         let id = UnitId::try_from(unit.id).expect("validated unit ID");
         let sq: Square = destinations[usize::from(unit.sq)]
             .ok_or(MoveFault::MissingDestination(id))?
@@ -1028,7 +1008,7 @@ pub(crate) fn plan_unit_displacements<'a>(
     let selected = destinations.iter().enumerate().fold(0, |mask, (index, dest)| {
         mask | (u64::from(dest.is_some()) << index)
     });
-    plan_displacement_with(world, selected, eligible, true, |index, unit| {
+    plan_displacement_with(world, selected, eligible, |index, unit| {
         let to = destinations[index].ok_or_else(|| {
             MoveFault::MissingDestination(UnitId::try_from(unit.id).expect("validated unit ID"))
         })?;
@@ -1041,7 +1021,6 @@ fn plan_displacement_with(
     world: &mut GameState,
     selected: u64,
     eligible: u64,
-    distinct_destinations: bool,
     destination: impl Fn(usize, &Unit) -> Result<Loc, MoveFault>,
 ) -> Result<DisplacementPlan<'_>, MoveFault> {
     let live = (1u64 << world.units.len()) - 1;
@@ -1070,12 +1049,8 @@ fn plan_displacement_with(
     let mut moving = world.realm.with_riders(selected, selected | followers);
     let terrain = world.terrain_masks();
     let mut actual = [None; UNIT_CAPACITY];
-    let check_riders = distinct_destinations || world.units.iter().enumerate().any(|(index, unit)| {
-        moving & (1 << index) != 0 && unit.footprint.is_some()
-    });
-    let roots = if check_riders { selected } else { moving };
     for (index, unit) in world.units.iter().enumerate() {
-        if roots & (1 << index) != 0 {
+        if selected & (1 << index) != 0 {
             let to = destination(index, unit)?;
             if !unit.allows_region(to.region) {
                 return Err(MoveFault::IllegalFootprint(UnitId::try_from(unit.id).expect("validated unit ID")));
@@ -1083,8 +1058,8 @@ fn plan_displacement_with(
             actual[index] = Some(to);
         }
     }
-    if check_riders {
-        let mut transported = roots;
+    if moving != selected {
+        let mut transported = selected;
         loop {
             let before = transported;
             for (index, unit) in world.units.iter().enumerate() {

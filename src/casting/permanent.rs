@@ -1068,12 +1068,7 @@ fn offer_magic_targets(
                 push(CastTarget::MagicWithX { x });
             }
         }
-    } else if matches!(
-        spec,
-        crate::effects::TargetSpec::CardinalDirection
-            | crate::effects::TargetSpec::SquareRotation
-            | crate::effects::TargetSpec::WaterLine
-    ) {
+    } else if spec.geometry_is_immediate(state, caster, spell.card) {
         crate::movement::spell::offer(state, player, spec, state.terrain_masks(), |target| {
             push(CastTarget::Movement(target));
         });

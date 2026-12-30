@@ -36,14 +36,15 @@ pub(crate) enum Continuation {
     Defense(Box<crate::combat::Defense>),
     Combat(Box<crate::combat::Continuation>),
     Blink,
-    TeleportSpell(crate::unit_magic::FinalZone),
+    MovementSpell(crate::unit_magic::FinalZone),
 }
 
 impl Continuation {
     pub(crate) fn finish_canceled(&self, state: &mut GameState) {
         match self {
             Self::Combat(combat) => combat.finish_canceled(state),
-            Self::TeleportSpell(zone) => zone.transfer(state),
+            Self::WaveOfEviction(wave) => wave.finish_canceled(state),
+            Self::MovementSpell(zone) => zone.transfer(state),
             _ => {}
         }
     }
@@ -439,7 +440,7 @@ pub(crate) fn complete<const TRACE: bool, R: ScriptRegistry>(
         Some(Continuation::Avalanche(sweep)) => sweep.resume::<TRACE, R>(state, registry, trace),
         Some(Continuation::Defense(defense)) => defense.resume::<TRACE, R>(state, registry, trace),
         Some(Continuation::Combat(combat)) => combat.resume::<TRACE, R>(state, registry, trace),
-        Some(Continuation::TeleportSpell(zone)) => zone.after_deaths(state),
+        Some(Continuation::MovementSpell(zone)) => zone.after_deaths(state),
         Some(Continuation::Blink) => crate::catalog::blink::resume::<TRACE, R>(state, registry, trace),
         // The Immortal Throne draws for a site before the rest of that site play, such as Pathfinder's move.
         None => crate::sites::play::finish_site_play::<TRACE, R>(state, registry, trace),

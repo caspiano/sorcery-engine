@@ -97,6 +97,7 @@ pub(crate) struct PreparedMagic {
 pub(crate) enum Resolution {
     ReleaseHounds,
     Displacement(MovementTarget),
+    Recipient,
     Earthquake,
     Displace { caster_id: u16, target: DisplaceTarget },
     Swap { caster_id: u16, first: SwapTarget, second: SwapTarget },
@@ -166,6 +167,15 @@ impl FinalZone {
             state.players[usize::from(self.owner)].banished.push(self.card);
         } else {
             state.put_in_cemetery(self.owner, self.card);
+        }
+    }
+
+    /// Forced movement can stop an Avatar at the Vaults before the spell
+    /// finishes. Let the current draw or death resolution retain the card.
+    pub(crate) fn after_movement(self, state: &mut GameState) {
+        let caller = crate::resolution::declared_draw::Continuation::MovementSpell(self);
+        if !crate::catalog::vaults::suspend(state, caller) {
+            self.after_deaths(state);
         }
     }
 
@@ -410,7 +420,8 @@ impl PreparedMagic {
                 TargetSpec::Unit | TargetSpec::EnemyUnit
                 | TargetSpec::EvilMinion | TargetSpec::UnitInRegion | TargetSpec::NearbyUnit
                 | TargetSpec::NearbyMinion | TargetSpec::Smite | TargetSpec::MinionOrArtifact
-                | TargetSpec::TrialByWater
+                | TargetSpec::Bless | TargetSpec::MortalMinion | TargetSpec::Slide
+                | TargetSpec::SacrificeUndead | TargetSpec::TrialByWater
                 | TargetSpec::Duel => {
                     self.ctx.target_unit
                 }
@@ -437,7 +448,12 @@ impl PreparedMagic {
         Self {
             ctx, original: None, cost, access: 0, from_cemetery: false, caster: None, artifact_caster: None,
             site_caster: Some(caster),
-            resolution: Resolution::declared_spell(ctx.source_card, 0), blessings: Deferred::default(), copied: false,
+            resolution: if crate::catalog::magic::target_spec(ctx.source_card).chooses_recipient(ctx.source_card) {
+                Resolution::Recipient
+            } else {
+                Resolution::declared_spell(ctx.source_card, 0)
+            },
+            blessings: Deferred::default(), copied: false,
         }
     }
 
@@ -703,18 +719,20 @@ impl PreparedMagic {
         {
             return Err(ActionError::RuleViolation("spell has no targets"));
         }
+        let geometry = targeting.chooses_geometry();
         if let Some(displacement) = &movement {
-            if !displacement.valid(state, player, targeting) {
+            if !targeting.geometry_is_immediate(state, &target_caster, card)
+                || !displacement.valid(state, player, targeting)
+            {
                 return Err(ActionError::RuleViolation("illegal choice for movement spell"));
             }
-        } else if matches!(
-            targeting,
-            TargetSpec::WaterLine | TargetSpec::CardinalDirection | TargetSpec::SquareRotation
-        ) {
+        } else if geometry && (target_sq.is_some() || target_unit.is_some()
+            || targeting.geometry_is_immediate(state, &target_caster, card))
+        {
             return Err(ActionError::RuleViolation("spell requires a movement choice"));
         }
         let mut target_unit = target_unit;
-        if movement.is_none() && targeting != TargetSpec::None
+        if !geometry && targeting != TargetSpec::None
             && !matches!(targeting, TargetSpec::Swap | TargetSpec::Displace)
         {
             let mut valid = false;
@@ -766,6 +784,13 @@ impl PreparedMagic {
             return Err(ActionError::RuleViolation("Displace requires a target"));
         } else if let Some(displacement) = movement {
             Resolution::Displacement(displacement)
+        } else if geometry || (targeting.chooses_recipient(card)
+            && target_unit.is_none() && target_sq.is_none()
+            // A quiet Holy Nova may explicitly keep its original center.
+            && (targeting != TargetSpec::CasterOrAlliedWard
+                || crate::casting::reactions::interrupts_choice(state, &target_caster, card)))
+        {
+            Resolution::Recipient
         } else {
             declared
         };
@@ -852,18 +877,14 @@ impl PreparedMagic {
         );
     }
 
-    fn awaits_recipient(&self) -> bool {
-        self.ctx.target_unit.is_none()
-            && crate::catalog::magic::target_spec(self.ctx.source_card).chooses_ally()
-    }
-
     fn pay(&mut self, state: &mut GameState) {
         let player = self.ctx.controller;
         let card = self.ctx.source_card;
         if matches!(self.resolution,
             Resolution::WarpSpasm | Resolution::EnduringFaith | Resolution::Overpower
             | Resolution::SecondWind | Resolution::Detonate
-        ) || self.awaits_recipient() || crate::catalog::blink::handles(card)
+            | Resolution::Recipient
+        ) || crate::catalog::blink::handles(card)
             || matches!(card.travel(), Some(crate::generated_rule_permissions::Travel::AllyFires { .. }))
         {
             self.blessings = Deferred::capture(state, self.ctx.source_unit);
@@ -895,7 +916,6 @@ impl PreparedMagic {
                 );
             }
             Resolution::Displacement(displacement) => {
-                self.final_zone(owner).transfer(state);
                 if TRACE {
                     trace.push(TraceHit {
                         card,
@@ -903,7 +923,7 @@ impl PreparedMagic {
                         hook_kind: HookKind::Cast,
                     });
                 }
-                displacement.resolve::<TRACE, R>(card,state, player, registry, trace);
+                displacement.resolve::<TRACE, R>(card, self.final_zone(owner), state, player, registry, trace);
             }
             Resolution::Earthquake => {
                 crate::catalog::earthquake::start::<TRACE, R>(state, card, player, self.final_zone(owner), registry, trace);
@@ -998,7 +1018,7 @@ impl PreparedMagic {
                 let zone = self.final_zone(owner);
                 SecondWind::start(state, player, zone, self.blessings);
             }
-            Resolution::Spell { .. } if self.awaits_recipient() => {
+            Resolution::Recipient => {
                 Recipient::start::<TRACE, R>(self, owner, state, registry, trace);
             }
             Resolution::Spell { x } => {

@@ -100,10 +100,11 @@ impl Deployment {
         geometry::squares(self.sites).next()
     }
 
-    fn can_place(state: &GameState, slot: &Slot, sq: u8) -> bool {
+    fn can_place(&self, state: &GameState, slot: &Slot, sq: u8) -> bool {
         slot.eligible
-            && geometry::can_summon_at(
+            && crate::casting::minion::can_summon_at(
                 state,
+                self.ctx.controller,
                 slot.card,
                 Loc {
                     sq,
@@ -125,7 +126,7 @@ impl Deployment {
             }
             seen.push(card);
             match site {
-                Some(sq) if Self::can_place(state, slot, sq) => {
+                Some(sq) if self.can_place(state, slot, sq) => {
                     offer(Action::SummonRevealed { card, sq })
                 }
                 Some(_) => {}
@@ -184,7 +185,7 @@ impl Deployment {
         while let Some(sq) = self.next_site() {
             if self
                 .remaining()
-                .any(|slot| Self::can_place(state, slot, sq))
+                .any(|slot| self.can_place(state, slot, sq))
             {
                 break;
             }

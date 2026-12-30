@@ -260,7 +260,7 @@ impl AccessPayload for Prompt {
                 if let Some(search) = state.minion_drags.horror.last()
                     && let Some(&(_, card)) = search.queue.first()
                 {
-                    for dest in horror_destinations(state, search.sq, card) {
+                    for dest in horror_destinations(state, search.player, search.sq, card) {
                         offer(Action::ChooseDestination { dest });
                     }
                 }
@@ -630,13 +630,13 @@ fn lady_choices(state: &GameState, player: PlayerId, source: u16) -> SmallVec<[u
                 && match card.def().card_type {
                     // An Automaton is a minion, so it's summoned like one.
                     CardType::Artifact if card.def().cast_type() == CardType::Minion => {
-                        state.remaining_unit_slots() > 0 && geometry::can_summon_at(state, card, at)
+                        state.remaining_unit_slots() > 0 && crate::casting::minion::can_attempt_fixed_summon(state, card, at)
                     }
                     CardType::Artifact => state.remaining_artifact_slots() != 0,
                     CardType::Minion => {
                         MINION_TYPES[usize::from(card.0)] & MORTAL_MINION_TYPE != 0
                             && state.remaining_unit_slots() > 0
-                            && geometry::can_summon_at(state, card, at)
+                            && crate::casting::minion::can_attempt_fixed_summon(state, card, at)
                     }
                     _ => false,
                 }
@@ -837,7 +837,7 @@ fn next_zombie(state: &mut GameState) {
         let (player, at, dead, zombies) = state.minion_drags.zombies.remove(0);
         if state.controlled_cemetery(player).contains(&zombies)
             && state.remaining_unit_slots() > 0
-            && geometry::can_summon_at(state, zombies, at)
+            && crate::casting::minion::can_attempt_fixed_summon(state, zombies, at)
         {
             open(state, Prompt::Zombies { player, at, dead, card: zombies });
             return;
@@ -854,7 +854,7 @@ fn zombies_return<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     let Some(index) = state.controlled_cemetery(player).iter().position(|&c| c == zombies) else { return };
-    if state.remaining_unit_slots() == 0 || !geometry::can_summon_at(state, zombies, at) { return; }
+    if state.remaining_unit_slots() == 0 || !crate::casting::minion::can_attempt_fixed_summon(state, zombies, at) { return; }
     let entry = crate::cemetery::controlled_entry(state, player, index, at);
     let ctx = EffectCtx {
         source_card: zombies,
@@ -1010,7 +1010,7 @@ fn can_sacrifice(state: &GameState, player: PlayerId, unit: &Unit, card: CardId)
         && unit.is_alive()
         && unit.footprint.is_none()
         && state.belongs_to(unit, MORTAL_MINION_TYPE)
-        && geometry::can_summon_at(state, card, here(unit))
+        && crate::casting::minion::can_summon_at(state, player, card, here(unit))
 }
 
 /// Artifacts carried by a visible unit sharing `thief`'s location that the thief may take.
@@ -1391,7 +1391,7 @@ pub(crate) fn offer_revealed(state: &mut GameState, source: &Unit, revealed: Rev
 // --- Maze Minotaur ---
 
 /// Enemy minions inside a Maze Minotaur's nine nearby locations cannot step out of them.
-pub(crate) fn apply_movement_rules(state: &GameState, unit: &Unit, masks: &mut [u32; 4]) {
+pub(crate) fn apply_movement_rules(state: &GameState, unit: &Unit, terrain: TerrainMasks, masks: &mut [u32; 4]) {
     if unit.is_avatar {
         return;
     }
@@ -1404,12 +1404,15 @@ pub(crate) fn apply_movement_rules(state: &GameState, unit: &Unit, masks: &mut [
             })
             && geometry::in_proximity(state, other, unit, true)
     }) {
-        // A maze covers locations. A step to the other side of a site can
-        // leave it even when the destination has the same square.
+        // Only portions that start inside the maze are confined. Check each
+        // moving portion's own step, including a change of depth at one site.
+        let inside = |at: Loc| geometry::overlaps_area(state, minotaur, at, nearby_mask(at.sq, wrap));
         for region in [Region::Surface, Region::Underground, Region::Underwater, Region::Void] {
             let mask = &mut masks[region as usize];
             for sq in geometry::squares(*mask) {
-                if !geometry::overlaps_area(state, minotaur, Loc { sq, region }, nearby_mask(sq, wrap)) {
+                if geometry::translated_parts(unit, Loc { sq, region }, terrain)
+                    .any(|(from, to)| inside(from) && !inside(to))
+                {
                     *mask &= !bit(sq);
                 }
             }
@@ -1580,7 +1583,7 @@ fn summon_with_death_token<const TRACE: bool, R: ScriptRegistry>(
     let at = Loc { sq: ctx.sq, region: ctx.region };
     let collection = &mut state.players[usize::from(player)].collection;
     let Some(slot) = collection.iter().position(|&card| card == minion_card) else { return };
-    if state.remaining_unit_slots() == 0 || !geometry::can_summon_at(state, minion_card, at) {
+    if state.remaining_unit_slots() == 0 || !crate::casting::minion::can_attempt_fixed_summon(state, minion_card, at) {
         return;
     }
     state.players[usize::from(player)].collection.remove(slot);
@@ -1592,14 +1595,15 @@ fn summon_with_death_token<const TRACE: bool, R: ScriptRegistry>(
 // --- Ultimate Horror ---
 
 /// Nearby sites and voids where `card` may be summoned.
-fn horror_destinations(state: &GameState, sq: u8, card: CardId) -> SmallVec<[Loc; 18]> {
+fn horror_destinations(state: &GameState, player: PlayerId, sq: u8, card: CardId) -> SmallVec<[Loc; 18]> {
     let mut found: SmallVec<[Loc; 18]> = SmallVec::new();
     let terrain = state.terrain_masks();
     let near = nearby_mask(sq, terrain.wrap);
+    let available = crate::casting::minion::effect_locations(state, player, card, &terrain);
     for square in geometry::squares(near) {
         for region in [Region::Surface, Region::Void] {
             let at = Loc { sq: square, region };
-            if terrain.locations(region) & bit(square) != 0 && geometry::can_summon_at(state, card, at) {
+            if available[region as usize] & bit(square) != 0 {
                 found.push(at);
             }
         }
@@ -1638,7 +1642,7 @@ fn advance_horror<const TRACE: bool, R: ScriptRegistry>(state: &mut GameState, _
             continue;
         };
         let alive = state.players[usize::from(owner)].cemetery.contains(&card);
-        if !alive || crate::catalog::site_triggers::cemetery_protected_from_opponent(state,owner,search.player) || state.remaining_unit_slots() == 0 || horror_destinations(state, search.sq, card).is_empty() {
+        if !alive || crate::catalog::site_triggers::cemetery_protected_from_opponent(state,owner,search.player) || state.remaining_unit_slots() == 0 || horror_destinations(state, search.player, search.sq, card).is_empty() {
             state.minion_drags.horror.last_mut().expect("search").queue.remove(0);
             continue;
         }
@@ -1658,7 +1662,7 @@ fn horror_summon<const TRACE: bool, R: ScriptRegistry>(
     let (player, source, sq,horror) = (search.player, search.source, search.sq,search.definition);
     let (owner, card) = search.queue.remove(0);
     let Some(index) = state.players[usize::from(owner)].cemetery.iter().position(|&dead| dead == card) else { return };
-    if !geometry::can_summon_at(state, card, at) {
+    if !crate::casting::minion::can_summon_at(state, player, card, at) {
         return;
     }
     let entry = crate::cemetery::entry(state, owner, index, player, at);
@@ -1706,11 +1710,6 @@ pub(crate) fn on_strike(state: &mut GameState, source: u16, target: u16) {
 
 // --- Sir Agravaine ---
 
-fn agravaine_adjacent(state: &GameState, knight: &Unit, enemy: &Unit) -> bool {
-    knight.region == enemy.region
-        && adjacent_area(knight.sq, state.terrain_masks().wrap) & geometry::occupied_squares(enemy) != 0
-}
-
 /// `attacker` attacked the unit `target`: each other allied Sir Agravaine next to it owes a strike.
 pub(crate) fn on_attack_declared(state: &mut GameState, attacker: u16, target: u16) {
     let (Some(attacker), Some(enemy)) = (state.live_unit(attacker), state.live_unit(target)) else { return };
@@ -1720,13 +1719,13 @@ pub(crate) fn on_attack_declared(state: &mut GameState, attacker: u16, target: u
     let knights: SmallVec<[u16; 2]> = state
         .units
         .iter()
-        .filter(|knight| {
-            matches!(active(knight), Some(Rule::StrikeAfterAdjacentAttack))
-                && knight.id != attacker.id
-                && knight.controller == attacker.controller
-                && agravaine_adjacent(state, knight, &enemy)
+        .filter(|knight| knight.id != attacker.id && knight.controller == attacker.controller)
+        .flat_map(|knight| {
+            crate::abilities_layer::trigger_sources(state, knight).into_iter()
+                .filter(|card| matches!(card.encounter_rule(), Some(Rule::StrikeAfterAdjacentAttack)))
+                .filter(|_| geometry::in_proximity(state, knight, &enemy, false))
+                .map(|_| knight.id)
         })
-        .map(|knight| knight.id)
         .collect();
     for knight in knights {
         state.minion_drags.strikes.push((knight, enemy.id));
@@ -1754,7 +1753,7 @@ pub(crate) fn after_action<const TRACE: bool, R: ScriptRegistry>(
     {
         let (knight, target) = state.minion_drags.strikes.remove(0);
         let (Some(knight), Some(enemy)) = (state.live_unit(knight), state.live_unit(target)) else { continue };
-        if knight.silenced || knight.is_disabled() || enemy.marked_for_death || !agravaine_adjacent(state, &knight, &enemy) {
+        if knight.is_disabled() || enemy.marked_for_death || !geometry::in_proximity(state, &knight, &enemy, false) {
             continue;
         }
         crate::damage::scripted::start_strike_keeping_stealth::<TRACE, R>(state, knight.id, enemy.id, registry, trace);

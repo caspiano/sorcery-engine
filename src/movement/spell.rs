@@ -6,13 +6,14 @@ use crate::movement::{
 };
 use super::subsurface::Raise;
 use crate::state::{GameState, Phase, PlayerId};
+use crate::unit_magic::FinalZone;
 
 /// A simultaneous push declares each moving pseudopod before committing
 /// any of the positions. The shape stays intact while its anchor is chosen.
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) enum Push {
-    Spell { card: crate::cards::CardId, target: MovementTarget },
+    Spell { card: crate::cards::CardId, target: MovementTarget, zone: FinalZone },
     Column { col: u8, east: bool },
 }
 
@@ -75,7 +76,7 @@ impl Push {
         self, state: &mut GameState, player: PlayerId, id: u16, registry: &R, trace: &mut Vec<TraceHit>,
     ) {
         match self {
-            Self::Spell { card, target } => target.resolve_after::<TRACE, R>(card, state, player, Some(id), registry, trace),
+            Self::Spell { card, target, zone } => target.resolve_after::<TRACE, R>(card, zone, state, player, Some(id), registry, trace),
             Self::Column { col, east } => super::site_displacement::slide_after::<TRACE, R>(
                 state, player, col, east, Some(id), registry, trace,
             ),
@@ -99,17 +100,18 @@ impl MovementTarget {
 
     pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         self,
-        card:crate::cards::CardId,
+        card: crate::cards::CardId,
+        zone: FinalZone,
         state: &mut GameState,
         player: PlayerId,
         registry: &R,
         trace: &mut Vec<TraceHit>,
     ) {
-        self.resolve_after::<TRACE, R>(card, state, player, None, registry, trace);
+        self.resolve_after::<TRACE, R>(card, zone, state, player, None, registry, trace);
     }
 
     fn resolve_after<const TRACE: bool, R: ScriptRegistry>(
-        self, card: crate::cards::CardId, state: &mut GameState, player: PlayerId, after: Option<u16>,
+        self, card: crate::cards::CardId, zone: FinalZone, state: &mut GameState, player: PlayerId, after: Option<u16>,
         registry: &R, trace: &mut Vec<TraceHit>,
     ) {
         let terrain = state.terrain_masks();
@@ -120,7 +122,7 @@ impl MovementTarget {
             Some(PushSurfaceCardinal {artifacts,auras}|RotateSurfaceSquare {artifacts,auras})=>(artifacts,auras),
             Some(FloodLineFromAlliedWater {enemies_only})=>{
                 if let Self::Line {origin,direction}=self {
-                    crate::catalog::wave_of_eviction::resolve::<TRACE,R>(state,player,origin,direction,enemies_only,registry,trace);
+                    crate::catalog::wave_of_eviction::resolve::<TRACE,R>(state,player,origin,direction,enemies_only,zone,registry,trace);
                 }
                 return;
             }
@@ -161,7 +163,7 @@ impl MovementTarget {
                 *to = None;
             }
         }
-        if (Push::Spell { card, target: self }).declare(state, player, &destinations, after) {
+        if (Push::Spell { card, target: self, zone }).declare(state, player, &destinations, after) {
             return;
         }
         let selected = state
@@ -209,7 +211,7 @@ impl MovementTarget {
             }
         }
 
-        AfterFire::pushed::<TRACE, R>(moves, walls, state, registry, trace);
+        AfterFire::pushed::<TRACE, R>(moves, walls, Some(zone), state, registry, trace);
     }
 }
 
@@ -252,11 +254,12 @@ fn zero(index: &usize) -> bool { *index == 0 }
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 #[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
 pub(crate) enum AfterFireTail {
+    Push(FinalZone),
     Wave(crate::catalog::wave_of_eviction::Wave),
     Avalanche(crate::catalog::avalanche::Sweep),
     Flight(crate::traps::flight::Flight),
-    CallOfTheSea { actor: PlayerId, square: u8 },
-    Depth { spell: Option<(crate::cards::CardId, PlayerId)> },
+    CallOfTheSea { actor: PlayerId, square: u8, zone: FinalZone },
+    Depth { spell: Option<FinalZone> },
     Raise { actor: PlayerId, sq: u8, source: Raise },
     DrawAfterPull(crate::effects::EffectCtx),
     Cohort,
@@ -268,15 +271,17 @@ impl AfterFire {
     pub(crate) fn pushed<const TRACE: bool, R: ScriptRegistry>(
         moves: ForcedMoves,
         walls: CrossingWalls,
+        spell: Option<FinalZone>,
         state: &mut GameState,
         registry: &R,
         trace: &mut Vec<TraceHit>,
     ) {
         let crossings = walls.batch(&moves);
+        let tail = spell.map(AfterFireTail::Push);
         if crossings.is_empty() {
-            Self::batch::<TRACE, R>(moves, None, state, registry, trace);
+            Self::batch::<TRACE, R>(moves, tail, state, registry, trace);
         } else {
-            Self::crossed::<TRACE, R>(moves, None, crossings, false, state, registry, trace);
+            Self::crossed::<TRACE, R>(moves, tail, crossings, false, state, registry, trace);
         }
     }
 
@@ -310,11 +315,15 @@ impl AfterFire {
         self.move_attack = Some(movement);
     }
 
-    pub(crate) fn finish_depth(&self, state: &mut GameState) {
-        if let Some(AfterFireTail::Depth { spell: Some((card, owner)) }
-            | AfterFireTail::Raise { source: Raise::Spell { physical: Some((card, owner)), .. }, .. }) = self.tail
-        {
-            state.put_in_cemetery(owner, card);
+    pub(crate) fn finish_spell(&self, state: &mut GameState) {
+        match self.tail {
+            Some(AfterFireTail::Raise { source: Raise::Spell { physical: Some((card, owner)), .. }, .. }) => {
+                state.put_in_cemetery(owner, card);
+            }
+            Some(AfterFireTail::Push(zone) | AfterFireTail::Depth { spell: Some(zone) }
+                | AfterFireTail::CallOfTheSea { zone, .. }) => zone.transfer(state),
+            Some(AfterFireTail::Wave(wave)) => wave.finish_canceled(state),
+            _ => {}
         }
     }
 
@@ -467,8 +476,21 @@ impl AfterFire {
             };
             self.relocation = RelocationHooks::for_relocation(state, unit, to, final_step, self.grouped);
         }
+        // Settle the whole group before offering a hunt. A moved artifact
+        // may cease to be a minion when it leaves its animation source.
+        if self.batched_arrivals && super::pursuit::ordering_arrivals(state) {
+            check_state_based_with::<TRACE, R>(state, registry, trace);
+            if state.death_flow.is_some() {
+                crate::resolution::death::suspend_step(state, crate::resolution::death::Continuation::MovementSpellAfterFire(Box::new(self)));
+                return;
+            }
+        }
         if state.phase == Phase::Over {
-            self.finish_depth(state);
+            self.finish_spell(state);
+            return;
+        }
+        if super::pursuit::ordering_arrivals(state) {
+            super::pursuit::interrupt_effect(state, super::pursuit::Interrupted::Spell(Box::new(self)));
             return;
         }
         match self.tail {
@@ -485,7 +507,7 @@ impl AfterFire {
             Some(AfterFireTail::Flight(flight)) if flight.will_continue(state) => {
                 flight.advance::<TRACE, R>(state, registry, trace);
             }
-            Some(AfterFireTail::CallOfTheSea { actor, square }) => {
+            Some(AfterFireTail::CallOfTheSea { actor, square, zone }) => {
                 if self.batched_arrivals {
                     self.batched_arrivals = false;
                     check_state_based_with::<TRACE, R>(state, registry, trace);
@@ -494,8 +516,8 @@ impl AfterFire {
                         return;
                     }
                 }
-                crate::movement::subsurface::submerge_after_call::<TRACE>(state, actor, square, trace);
-                check_state_based_with::<TRACE, R>(state, registry, trace);
+                let moved = super::subsurface::submerge_after_call::<TRACE>(state, actor, square, trace);
+                Self::start::<TRACE, R>(moved, Some(AfterFireTail::Depth { spell: Some(zone) }), state, registry, trace);
             }
             Some(AfterFireTail::Depth { .. } | AfterFireTail::Raise { .. }
                 | AfterFireTail::Cohort | AfterFireTail::DrawAfterPull(_)) => {
@@ -525,14 +547,17 @@ impl AfterFire {
                             Raise::Site => {}
                         }
                     }
-                    self.finish_depth(state);
+                    self.finish_spell(state);
                     if let Some(movement) = self.move_attack.take() {
                         movement.resume::<TRACE, R>(state, registry, trace);
                     }
                 }
             }
-            None | Some(AfterFireTail::Flight(_)) => {
+            None | Some(AfterFireTail::Flight(_) | AfterFireTail::Push(_)) => {
                 finish_batch::<TRACE, R>(state, &self.moves, registry, trace);
+                if let Some(AfterFireTail::Push(zone)) = self.tail {
+                    zone.after_movement(state);
+                }
             }
         }
     }

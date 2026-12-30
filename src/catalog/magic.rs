@@ -83,7 +83,7 @@ pub(super) fn acting_ally_at_site(state: &GameState, ctx: &EffectCtx) -> Option<
     Some((index, at))
 }
 
-pub(super) fn region_sites(terrain: crate::grid::TerrainMasks, region: Region) -> u32 {
+pub(crate) fn region_sites(terrain: crate::grid::TerrainMasks, region: Region) -> u32 {
     match region {
         Region::Void => 0,
         _ => terrain.locations(region),

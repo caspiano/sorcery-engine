@@ -115,7 +115,8 @@ pub(crate) fn site_entry_damage(
         || crate::courts::site_is_disabled(state, &site)
         || state
             .unit_index(id)
-            .is_none_or(|index| state.units[index].controller == site.controller)
+            .is_none_or(|index| state.units[index].controller == site.controller
+                || state.unit_ignores_site_abilities(&state.units[index]))
         || !state.avatar_of(site.controller).is_some_and(|avatar| {
             is_druid(avatar)
                 && avatar.flipped
