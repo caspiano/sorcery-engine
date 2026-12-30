@@ -228,12 +228,12 @@ struct LocalCaller {
     continuation: Continuation,
 }
 
-/// The active wave or its root settlement owns a suspended callback.
-/// A nested wave finishes before the parent can resume that callback.
+/// An interrupt can pause both an inner effect and each enclosing
+/// operation, e.g. a walk during a summon during a Deathrite.
 #[derive(Clone, Debug)]
 pub(crate) struct ExecutingWave {
     wave: crate::ecs::frame::FrameId,
-    caller: Option<Box<LocalCaller>>,
+    callers: Vec<LocalCaller>,
 }
 
 pub(crate) fn executing_wave(state: &GameState) -> bool {
@@ -241,7 +241,7 @@ pub(crate) fn executing_wave(state: &GameState) -> bool {
 }
 
 pub(crate) fn local_caller_pending(state: &GameState) -> bool {
-    state.executing_death_wave.as_ref().is_some_and(|active| active.caller.is_some())
+    state.executing_death_wave.as_ref().is_some_and(|active| !active.callers.is_empty())
 }
 
 #[derive(Clone, Debug)]
@@ -424,7 +424,7 @@ impl DeathFlow {
     pub(crate) fn begin_local_callback(&self, state: &mut GameState) {
         if let Some(wave) = self.frames.callback_owner() {
             assert!(state.executing_death_wave.is_none(), "one executing death wave owns callback dispatch");
-            state.executing_death_wave = Some(ExecutingWave { wave, caller: None });
+            state.executing_death_wave = Some(ExecutingWave { wave, callers: Vec::new() });
         }
     }
 
@@ -434,9 +434,9 @@ impl DeathFlow {
         };
         let active = state.executing_death_wave.take().expect("executing death wave");
         assert_eq!(active.wave, wave, "the owning wave remains active during callback dispatch");
-        if let Some(caller) = active.caller {
-            self.local_callers.push(*caller);
-        }
+        // Operations suspend innermost first. Reverse just this callback
+        // so its child resumes first, above any earlier suspended parent.
+        self.local_callers.extend(active.callers.into_iter().rev());
     }
 
     fn ready_local_caller(&self) -> Option<&LocalCaller> {
@@ -490,16 +490,16 @@ pub(crate) fn attach_caller(
     if state.death_flow.is_none()
         && let Some(active) = state.executing_death_wave.as_mut()
     {
-        assert!(active.caller.is_none(), "one unfinished operation per executing death callback");
         let mut retained_deaths = StackVec::new();
         for unit in state.realm.units.iter().filter(|unit| unit.marked_for_death || unit.defer_death_retry) {
             retained_deaths.push(unit.id);
         }
-        active.caller = Some(Box::new(LocalCaller {
-            owner, wave: active.wave, retained_deaths,
-            crossing_declaration: state.wall_crossing_order.is_some(),
-            continuation,
-        }));
+        // Only the crossing itself defers the scan until the declared
+        // walls have acted. A waiting parent resumes after that scan.
+        let crossing_declaration = active.callers.is_empty() && state.wall_crossing_order.is_some();
+        active.callers.push(LocalCaller {
+            owner, wave: active.wave, retained_deaths, crossing_declaration, continuation,
+        });
     } else {
         let owner = owner.unwrap_or_else(|| {
             state.frame_ids

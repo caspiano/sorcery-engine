@@ -1037,8 +1037,10 @@ impl EntryBatch {
         while (self.arrival.is_some() || !self.pending.is_empty() || self.site_order.is_some() || self.spell.is_some() || self.dawn.is_some() || self.finish.is_some() || self.aura_expiry.is_some() || self.site_genesis_parent.is_some() || self.after.is_some())
             && state.phase != Phase::Over
         {
-            // Finish the current choice before resolving the next arrival.
+            // A child can yield for a death scan without asking a player.
+            // Finish it before resolving the next arrival.
             if state.death_flow.is_some()
+                || crate::resolution::death::local_caller_pending(state)
                 || ((state.site_triggers.prompt.is_some()
                     || state.permanent_actions.prompt.is_some()
                     || crate::revelation::player(state).is_some())
