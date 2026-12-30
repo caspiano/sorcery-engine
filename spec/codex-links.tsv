@@ -1877,6 +1877,7 @@ Ordering Ongoing Effects - The Layer System	6120b355ce5a	ongoing_layers::coral_e
 Ordering Ongoing Effects - The Layer System	6120b355ce5a	spellcaster_before_conditional_disable
 Ordering Ongoing Effects - The Layer System / Effects Cannot Remove Themselves Once Applied	82bb9c4ed53d	ongoing_layers::animated_silence_keeps_its_effect_unless_an_older_remover_applies_first
 Ordering Ongoing Effects - The Layer System / Dependencies in Control Effects	83cab1e6b1c6	ongoing_layers::mesmerizing_a_king_changes_his_grants_and_deed_before_settlement
+Ordering Ongoing Effects - The Layer System / Dependencies in Control Effects	83cab1e6b1c6	layer_pairs::mortals_follow_the_current_controller_of_king_of_the_realm
 Ordering Ongoing Effects - The Layer System / Dependencies in Control Effects	f2ef00d147dd	codex_movement::layers::two_kings_resolve_oldest_first_in_either_seat_and_storage_order
 Ordering Ongoing Effects - The Layer System / Dependencies in Control Effects	6e548cf0685b	codex_movement::layers::a_second_mesmerism_reclaims_the_target_for_its_owner
 Ordering Ongoing Effects - The Layer System / Dependencies in Control Effects	a31f1df0a493	dependent_control

@@ -1,9 +1,4 @@
-# Open questions and verification limits
-
-## Questions without a published answer
-
-- **Pied Piper** takes control of King of the Realm. The engine transfers
-  the King's subjects as well. Whether they should follow him is unresolved.
+# Verification limits
 
 ## Property test limits
 

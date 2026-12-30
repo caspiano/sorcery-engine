@@ -205,6 +205,18 @@ sequential entry, `power_control_matches_lean_for_every_source_removal_order`.
 These tests do not establish ordering for mutually dependent grants or the
 choice among several simultaneous entries by one seat.
 
+## King of the Realm and changes of control
+
+The King's current controller gains control of the Mortals affected by his
+ability. Changing control of the King preserves the ability's timestamp,
+so a newer control effect can still take precedence for an individual Mortal.
+
+We apply the Codex's Mesmerism example to Pied Piper of Hameln as well.
+The Piper is a Mortal, so the King normally controls him. If an opponent
+takes the Piper with Mesmerism and the King's power falls to one, the
+opponent gains the King and his subjects. The [control regression](../tests/layer_pairs.rs)
+also checks that removing the Piper reverses the transfer.
+
 ## Bodach Bogeyman and changes of control
 
 The engine treats enemy status as a condition for continued carrying.

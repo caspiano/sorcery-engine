@@ -352,6 +352,32 @@ fn bound_spirit_checks_for_allies_before_pied_piper() {
     }
 }
 
+#[test]
+fn mortals_follow_the_current_controller_of_king_of_the_realm() {
+    let mut state = realm(["Sorcerer"; 2], 0);
+    let king = put(&mut state, "King of the Realm", 1, 1);
+    let mine = put(&mut state, "Amazon Warriors", 0, 12);
+    let theirs = put(&mut state, "Amazon Warriors", 1, 11);
+    let troll = put(&mut state, "Bosk Troll", 1, 10);
+    let sides = |s: &GameState| [king, mine, theirs, troll].map(|id| controller(s, id).unwrap());
+    assert_eq!(sides(&state), [1, 1, 1, 1]);
+
+    let mut direct = state.clone();
+    take(&mut direct, "Mesmerism", king);
+    assert_eq!(sides(&direct), [0, 0, 0, 1]);
+
+    // The Piper is himself a Mortal. He needs an independent control effect.
+    let piper = put(&mut state, PIPER, 0, 1);
+    set_power(&mut state, king, 1);
+    assert_eq!(controller(&state, piper), Some(1));
+    assert_eq!(sides(&state), [1, 1, 1, 1]);
+    take(&mut state, "Mesmerism", piper);
+    assert_eq!(sides(&state), [0, 0, 0, 1]);
+    kill_unit_id(&mut state, piper);
+    settle(&mut state);
+    assert_eq!(sides(&state), [1, 1, 1, 1]);
+}
+
 /// Pied Piper acts after layer 6 and Kings in layer 4, but a King's effect
 /// depends on who controls him. His subjects follow him, as they do after
 /// Mesmerism in the Codex.
