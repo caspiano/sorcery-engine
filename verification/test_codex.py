@@ -1,0 +1,59 @@
+import json
+import unittest
+
+from codex import BASE, check_codex, inventory, review_rows
+from evidence import codex_cases, codex_targets, table
+
+
+class CodexEvidence(unittest.TestCase):
+    section = dict(section="Carry", url=BASE + "id", blocks="a,b", sha256="a" * 64)
+    link = dict(section="Carry", block="a", evidence="cargo::drop")
+
+    def test_split_stream_and_repeated_documents(self):
+        doc = dict(_createdAt="date", _type="codex", _id="id", title="Carry",
+                   content=[dict(_key="a", children=[dict(_type="span", text="$10")])],
+                   subcodexes=[dict(_key="child", title="Units", content=[dict(_key="b")])])
+        stream = "10:T2,é\n" + json.dumps(doc) + json.dumps(doc)
+        html = "".join(f"self.__next_f.push([1,{json.dumps(piece)}])"
+                       for piece in (stream[:30], stream[30:]))
+        root, child = inventory(html)
+        self.assertEqual((root[0], root[3]), ("Carry", "a"))
+        self.assertEqual((child[0], child[1], child[3]), ("Carry / Units", BASE + "id?sub=child", "b"))
+        with self.assertRaises(ValueError):
+            list(inventory("empty"))
+
+    def test_distinct_links_count_a_block_once_and_leave_other_blocks_open(self):
+        rules = {"carry": {"source": self.section["url"]}}
+        links = [self.link, dict(self.link, evidence="carry")]
+        self.assertEqual(check_codex([self.section], links, rules, {"cargo::drop"}), 1)
+
+    def test_reject_unknown_duplicate_and_misdirected_evidence(self):
+        for row in [self.link, dict(self.link, block="missing"), dict(self.link, evidence="missing"),
+                    dict(self.link, section="missing"), dict(self.link, evidence="other")]:
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                check_codex([self.section, dict(self.section, section="Other", url=BASE + "other")],
+                            [self.link, row], {"other": {"source": BASE + "other"}}, {"cargo::drop"})
+
+    def test_snapshot_preserves_the_review_denominator(self):
+        rows = table("codex.tsv")
+        self.assertEqual(sum("?sub=" not in row["url"] for row in rows), 217)
+        self.assertEqual(len(rows), 286)
+        self.assertEqual(sum(len(row["blocks"].split(",")) for row in rows), 1274)
+        links = table("codex-links.tsv")
+        self.assertGreaterEqual(len({(r["section"], r["block"]) for r in links}), 116)
+
+    def test_card_examples_are_leads_only(self):
+        doc = dict(_createdAt="date", _type="codex", _id="id", title="Carry",
+                   content=[dict(_key="a", _type="block", children=[dict(text="[[Steed]]")])])
+        html = f"self.__next_f.push([1,{json.dumps(json.dumps(doc))}])"
+        clause = dict(route="Native", card="Steed", source="src/carry.rs", handler="drop")
+        [row] = review_rows(html, [clause], [])
+        self.assertEqual(row[-3:], ("Steed", "src/carry.rs#drop", ""))
+
+    def test_selected_cases_include_all_ruling_examples_and_direct_links(self):
+        rules = {"carry": {"examples": [["A", "Cast", 0, "core/a::first"],
+                                        ["B", "Cast", 1, "cargo::second"]]}}
+        cases = codex_cases([self.link, dict(self.link, evidence="carry")], rules)
+        self.assertEqual(cases, {"cargo::drop", "core/a::first", "cargo::second"})
+        self.assertEqual(codex_targets(cases),
+                         ["--test", "cargo", "--lib", "--", "drop", "first", "second"])

@@ -90,6 +90,23 @@ pub fn avatars_never_enter_void_and_void_has_no_site(game: &Scenario) -> Verdict
     })
 }
 
+/// Codex, Stealth and Ward. Check settled games after any legal action, including
+/// changes in control, equipment, terrain and ongoing effects.
+pub fn disabled_minions_and_avatars_cannot_keep_forbidden_marks(game: &Scenario) -> Verdict {
+    game.play(|state| {
+        if state.has_pending_response() { return Ok(()); }
+        for unit in &state.units {
+            if unit.is_avatar && unit.stealth {
+                return Err(format!("Avatar {} has Stealth", unit.card.def().name));
+            }
+            if !unit.is_avatar && unit.is_disabled() && (unit.ward || unit.stealth) {
+                return Err(format!("disabled {} retains Ward or Stealth", unit.card.def().name));
+            }
+        }
+        Ok(())
+    })
+}
+
 pub fn submerged_units_stay_on_water_sites(game: &Scenario) -> Verdict {
     game.play(|state| {
         let water = state.terrain_masks().water;

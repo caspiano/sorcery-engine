@@ -681,7 +681,8 @@ fn cloud_city_flies_with_normal_occupants_and_banishes_the_stranded_giant() {
     }
     assert!(state.unit_index(giant).is_none());
     assert!(state.players[0].banished.contains(&card("Mountain Giant")));
-    assert!(state.players[0].banished.contains(&card("Fail-not Bow")));
+    let bow = state.artifacts.iter().find(|item| item.card == card("Fail-not Bow")).unwrap();
+    assert_eq!((bow.sq, bow.region, bow.carried_by), (6, Region::Void, None));
     assert_eq!(state.auras[0].sq_mask, aura_mask);
     let item = state.artifacts[0];
     assert_eq!(
@@ -1786,4 +1787,35 @@ fn a_hut_cannot_exchange_with_bedrock_or_strand_a_back_row_edge() {
     act(&mut state, &registry, swap(0));
     assert_eq!(state.sites[8].unwrap().card, card("Edge of the World"));
     assert_eq!(state.sites[0].unwrap().card, card("Baba Yaga's Hut"));
+}
+
+/// Codex, Realm, Border, Adjacent and Nearby. Compare the planar masks with
+/// the printed 5 by 4 board for every ordered pair, including the origin.
+#[test]
+fn planar_neighbourhoods_match_every_pair_of_squares() {
+    use sorcery_engine::grid::{GRID_H, GRID_W, adjacent_area, adjacent_mask, nearby_mask, sq_of};
+
+    assert_eq!((GRID_W, GRID_H), (5, 4));
+    let mut corners = Vec::new();
+    for origin in 0u8..20 {
+        let (x, y) = (origin % 5, origin / 5);
+        assert_eq!(sq_of(x.into(), y.into()), origin);
+        let border = adjacent_mask(origin, false);
+        let adjacent = adjacent_area(origin, false);
+        let nearby = nearby_mask(origin, false);
+        if border.count_ones() == 2 {
+            corners.push(origin + 1);
+            assert_eq!(adjacent.count_ones(), 3);
+            assert_eq!(nearby.count_ones(), 4);
+        }
+        for target in 0u8..20 {
+            let dx = x.abs_diff(target % 5);
+            let dy = y.abs_diff(target / 5);
+            let bit = 1u32 << target;
+            assert_eq!(border & bit != 0, dx + dy == 1, "border {origin} -> {target}");
+            assert_eq!(adjacent & bit != 0, dx + dy <= 1, "adjacent {origin} -> {target}");
+            assert_eq!(nearby & bit != 0, dx.max(dy) <= 1, "nearby {origin} -> {target}");
+        }
+    }
+    assert_eq!(corners, [1, 5, 16, 20]);
 }

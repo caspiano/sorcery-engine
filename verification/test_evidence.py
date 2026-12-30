@@ -79,6 +79,13 @@ test control ... ignored
 test grant ... ok"""
         self.assertEqual(list(passing(log)), ["layers::nested::control", "layers::grant"])
 
+    def test_directory_suites_keep_their_own_names(self):
+        log = """Running tests/properties/main.rs (target/debug/deps/properties-abc)
+test marks ... ok
+Running tests/lean/main.rs (target/debug/deps/lean-abc)
+test marks ... ok"""
+        self.assertEqual(list(passing(log)), ["properties::marks", "lean::marks"])
+
 
 class ProgramEvidence(unittest.TestCase):
     def setUp(self):

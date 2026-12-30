@@ -6,6 +6,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from codex import check_codex
 from decisions import check_decisions
 from official import load_rulings
 
@@ -69,7 +70,10 @@ def passing(log):
         if header.startswith("Running "):
             path = header.split()[1]
             if path.startswith("tests/"):
-                suite = Path(path).stem
+                source = Path(path)
+                suite = source.stem
+                if source.name == "main.rs" and source.parent != Path("tests"):
+                    suite = source.parent.name
             elif header.startswith("Running unittests src/lib.rs "):
                 suite = "core/"
             else:
@@ -132,9 +136,38 @@ def check(cards, rows, cases):
           f"{len(cases)} registered scenarios. {len(external)} external cases excluded.")
 
 
+def codex_cases(links, rules):
+    cases = set()
+    for link in links:
+        ref = link["evidence"]
+        if ref in rules:
+            cases.update(example[3] for example in rules[ref]["examples"])
+        else:
+            cases.add(ref)
+    return cases
+
+
+def codex_targets(cases):
+    # Cargo accepts multiple target selectors. Libtest filters by substring,
+    # so reconcile the fully qualified names in the output for every case.
+    targets = []
+    for suite in sorted({case.split("::", 1)[0] for case in cases}):
+        if suite.startswith("core/"):
+            if "--lib" not in targets:
+                targets.append("--lib")
+        else:
+            targets.extend(["--test", suite])
+    names = sorted({case.split("::")[-1] for case in cases})
+    return [*targets, "--", *names]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--run", action="store_true", help="run and reconcile all Rust tests")
+    run = parser.add_mutually_exclusive_group()
+    run.add_argument("--run", action="store_true", help="run and reconcile all Rust tests")
+    run.add_argument("--run-codex", action="store_true", help="run scenarios linked to Codex blocks")
+    parser.add_argument("--codex-gaps", action="store_true", help="list unlinked publisher blocks")
+    parser.add_argument("--require-codex", action="store_true", help="fail on any unlinked block")
     args = parser.parse_args()
     inventory = cargo("run", "--quiet", "--locked", "--example", "ecs_inventory", stderr=None)
     require(inventory.returncode == 0, "Could not build catalogue")
@@ -147,16 +180,25 @@ def main():
     require(len(cases) == len(registered), "Duplicate scenario")
     clauses = table("clauses.tsv")
     check(cards, clauses, cases)
-    print(f"{len(load_rulings(clauses))} official decisions linked to registered scenarios.")
-    if args.run:
-        result = cargo("test", "--locked", "--features", "ecs-replay", "--no-fail-fast")
+    rules = load_rulings(clauses)
+    print(f"{len(rules)} official decisions linked to registered scenarios.")
+    links = table("codex-links.tsv")
+    missing_blocks = check_codex(table("codex.tsv"), links, rules, cases, gaps=args.codex_gaps)
+    if args.require_codex:
+        require(not missing_blocks, f"{missing_blocks} Codex blocks still need review")
+    if args.run or args.run_codex:
+        selected = codex_cases(links, rules) if args.run_codex else cases
+        require(selected, "No scenarios selected")
+        targets = codex_targets(selected) if args.run_codex else []
+        result = cargo("test", "--locked", "--features", "ecs-replay", "--no-fail-fast", *targets)
         require(result.returncode == 0, result.stdout)
         passed = set(passing(result.stdout))
-        require("core/ecs/program::cast_handlers_match_the_standalone_index" in passed,
-                "Missing compiled cast handler comparison")
-        missing = cases - passed
+        if args.run:
+            require("core/ecs/program::cast_handlers_match_the_standalone_index" in passed,
+                    "Missing compiled cast handler comparison")
+        missing = selected - passed
         require(not missing, f"Scenarios without passing results: {sorted(missing)}")
-        print("All registered scenarios passed.")
+        print(f"All {len(selected)} Codex scenarios passed." if args.run_codex else "All registered scenarios passed.")
 
 
 if __name__ == "__main__":

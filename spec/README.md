@@ -17,6 +17,7 @@ and tests for the implementation in this snapshot.
 | [Hardcode audit](hardcode-audit.md) | Where printing identity still selects a rule and how to repeat the checks |
 | [Rule decomposition](card-rule-decomposition.md) | Tested substitutions, publisher rulings and counterexamples |
 | [Action inventory](actions.tsv) | Rust variants, owners and payloads |
+| [Codex coverage](codex.md) | Publisher inventory, evidence links and unreviewed blocks |
 | [Ruling register](rulings.json) | Official decisions with clause and regression identifiers |
 | [Occurrence selectors](occurrences.tsv) | Printed clauses and checkpoints for [semantic analysis](../codegen/analysis.md) |
 | [Clause evidence](clauses.tsv) | Reviewed source hashes, routes and test references |
