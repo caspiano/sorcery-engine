@@ -40,7 +40,7 @@ class CodexEvidence(unittest.TestCase):
         self.assertEqual(len(rows), 286)
         self.assertEqual(sum(len(row["blocks"].split(",")) for row in rows), 1274)
         links = table("codex-links.tsv")
-        self.assertGreaterEqual(len({(r["section"], r["block"]) for r in links}), 116)
+        self.assertGreaterEqual(len({(r["section"], r["block"]) for r in links}), 117)
 
     def test_card_examples_are_leads_only(self):
         doc = dict(_createdAt="date", _type="codex", _id="id", title="Carry",

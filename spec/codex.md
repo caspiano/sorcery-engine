@@ -15,9 +15,9 @@ tests that need review. Neither count is a percentage of engine correctness.
 
 ## Initial review on 30 December 2026
 
-The 182 linked scenarios reach 116 blocks in 68 sections across 65 top-level
-entries. Of the 1,158 unlinked blocks, 328 name a card with a matching engine
-handler. The remaining 830 need a search by rule or a review of whether they
+The 184 linked scenarios reach 117 blocks in 69 sections across 65 top-level
+entries. Of the 1,157 unlinked blocks, 328 name a card with a matching engine
+handler. The remaining 829 need a search by rule or a review of whether they
 describe executable behaviour. Counts can change as the registers grow.
 
 ## Reproduce the audit
