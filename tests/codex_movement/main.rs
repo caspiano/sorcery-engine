@@ -4,12 +4,14 @@ use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{Action, DeckSpec, create_game_in_format};
 use sorcery_engine::grid::{Loc, Region::Surface};
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site, Unit};
+mod connections;
 mod control;
 mod declarations;
 mod entry_rules;
 mod movement_grants;
 mod passives;
 mod paths;
+mod permissions;
 
 fn card(name: &str) -> CardId {
     card_by_name(name).unwrap_or_else(|| panic!("unknown card {name}"))
