@@ -37,8 +37,8 @@ policies.
 | Two decks and remote players | [`session::Session`](docs/integration.md#hosting-a-match) | Viewer-specific decisions, checked replies and [redacted event logs](docs/integration.md#event-log) |
 | A trusted local match | [`GameConfig::deal`](docs/integration.md#trusted-play) | A `GameState` with `pending_decisions`, `actions` and `apply` |
 | Two automated policies | [`simulation::Simulation`](docs/integration.md#policy-simulations) | A result, stop reason and optional transition callbacks |
-| A card database or rules explorer | [`cards::card_by_name` and `reveal`](docs/integration.md#inspect-a-reveal-rule) | Typed queries for supported card abilities |
-| A compiler report | [`analysis::Analysis`](docs/integration.md#semantic-queries) | Rule dependencies and change impact with the `analysis` feature |
+| A card database or rules explorer | `cards::card_by_name` and `reveal` | Typed queries for supported card abilities (see `cargo doc`) |
+| A compiler report | [`analysis::Analysis`](codegen/analysis.md) | Rule dependencies and change impact with the `analysis` feature |
 | A saved match or disputed play | [`Replay::restore` and telemetry](docs/integration.md#recovery-and-diagnostics) | Private recovery or a full record of resolution |
 
 The crate includes **1,186 catalogue identities** and runs locally with no
@@ -74,21 +74,6 @@ let req = session.decision(p0).unwrap();
 let keep = req.observation().visible_choices.iter().position(|a| *a == Action::KeepHand).unwrap();
 session.submit(p0, &req, Choice::Visible(keep)).unwrap();
 let _events = session.last_events(Viewer::spectator());
-```
-
-## Inspect a card rule
-
-Some abilities are available as structured data. A deck tool can query what
-Lilith does at the end of a turn without a text parser or a live match.
-Lilith reveals the opponent's top Spellbook card, summons a Minion at her
-location and puts an unmatched card on the bottom.
-
-```rust
-use sorcery_engine::{cards::card_by_name, reveal::*};
-
-let lilith = card_by_name("Lilith").unwrap();
-let rule = reveal_top(Opponent).minions(SummonHere).rest(Bottom);
-assert_eq!(lilith.end_reveal(), Some(rule));
 ```
 
 ## Try a match
@@ -136,41 +121,12 @@ reference.
 
 ## Rule provenance
 
-Erik's Curiosa publishes the [rulebook](https://sorcerytcg.com/get-started/player),
-[card FAQs](https://sorcerytcg.com/cards), [Codex](https://sorcerytcg.com/codex)
-and errata. [Kairos Archive](https://kairosarchive.net/) preserves printing
-history and errata. [Kurio](https://kurio.cards/) indexes official sources by
-card. When sources differ, we follow Erik's Curiosa first, then Kairos
-Archive, then Kurio. The [source notes](spec/authorities.md) separate
-published rules from engine interpretations.
-
-To trace a ruling, search the [ruling register](spec/rulings.json) by card
-name. For example, `transform_control` explains why a transformed Minion keeps
-its controller. Its Gilman House example gives the ability (`Activated`,
-ordinal `0`) and the regression test. The same card, hook and ordinal in the
-[clause index](spec/clauses.tsv) point to the implementation.
-
-If you enable the `catalogue` feature, use `ruling_ids` to look up decisions
-in `cards::catalogue().rulings()`. These links cover reviewed examples only.
-General rules still apply to cards with no linked examples.
-
-### Update a ruling
-
-1. Check the affected printing and errata against the publisher's latest
-   guidance. If official sources conflict, flag the question for review before
-   you change gameplay.
-2. Update the decision in the register and keep its existing key where
-   possible. Record the official source URL, the exact section and the review
-   date (`YYYY-MM-DD`).
-3. If behaviour changes, update the implementation and regression test. Link
-   each example as `[card, hook, ordinal, scenario]`. Make sure that the
-   scenario appears in the clause index and the [test register](spec/cases.tsv).
-4. Run `python3 verification/evidence.py` to check the links. Add `--run` to
-   run the Rust suite and verify the registered scenarios.
-
-The catalogue embeds the register at build time. Rebuild after an update.
-If your client uses the JSON export, regenerate it with
-`cargo run --locked --features catalogue --example catalogue > catalogue.json`.
+Rules follow Erik's Curiosa first ([rulebook](https://sorcerytcg.com/get-started/player),
+[card FAQs](https://sorcerytcg.com/cards), [Codex](https://sorcerytcg.com/codex)),
+then [Kairos Archive](https://kairosarchive.net/), then [Kurio](https://kurio.cards/).
+See [spec/authorities.md](spec/authorities.md) for source precedence,
+interpretations and how to trace or update a ruling in [spec/rulings.json](spec/rulings.json).
+Enable the `catalogue` feature to query `ruling_ids` via `cards::catalogue().rulings()`.
 
 ## Project status
 

@@ -54,76 +54,32 @@ including declared draws. An unattributed or suspended reply returns
 
 ## Declaring a spell
 
-Use the exact reply supplied by the current decision. The engine can
-offer `CastSpell { source: CastSource::Hand(index), .. }` for a spell
-whose hand index does not fit a compact cast action. Treat hand indices
-as positions in the current hand. Casting, discarding or drawing can
-change those positions. Site plays, site copies, and site spellcasters
-now accept full-width hand indices.
+Use the exact reply supplied by the current decision. Hand indices are
+positions in the current hand and can shift after casts, discards or draws.
+When a spell chooses a recipient without targeting it, cast reactions can
+resolve first; refresh offers and match `ChoicePurpose::ResolveSpell`
+(`ChooseUnit`, `ChooseEntityAt`, `ChooseSquare`, `ChooseCemeteryCard`,
+`ChooseWard`, `ChooseDirection`, `ChooseMovement`).
 
-For a spell that chooses a recipient without targeting it, use the cast
-action as offered. A single action can include an immediate choice.
-If a trigger, reaction or draw comes first, the cast leaves that choice
-open. Resolve the interruption, then refresh the offers. For example,
-Mad Dash draws before choosing an ally, and Rescue can recover a minion
-that died during a cast reaction.
+For simultaneous entries, `OrderPassiveEntry` sets continuous-effect order,
+followed by `OrderGenesis`, `OrderGrantedGenesis`, `OrderSummonSite`,
+`OrderSummonAura` or a hunt (`OrderPursuit` / `Pursue`). The non-active
+player orders and resolves their own events first. Movement steps that
+trigger multiple abilities reuse `OrderSummonSite` and `OrderSummonAura`
+(using `granted: true` for granted abilities vs `false` for printed ones).
+Multi-step route declarations (such as Loot Goblin's Genesis) use
+`ChooseSquare` (surface) or `ChooseStep` (other regions) before movement begins.
 
-`ChoicePurpose::ResolveSpell` identifies these choices. Use `ChooseUnit`,
-`ChooseEntityAt`, `ChooseSquare`, `ChooseCemeteryCard`, or `ChooseWard`
-for the recipient. Holy Nova can decline to break a Ward. For movement,
-use `ChooseDirection` for Windblast and `ChooseMovement` for Whirlwind or
-Wave of Eviction. A spell with no eligible ally still carries out its
-independent instructions.
+## Wake choices
 
-Grasping Ground takes a separate optional target for each burrowed ally.
-Declare all of them before any drag resolves. Declining one drag leaves
-the other declarations in place.
-
-Teleport uses `TargetSpec::Site`. For `CastMagic`, send the site in
-`target_sq` and leave `target_unit` empty. Updated clients should remove
-the old `TargetSpec::Teleport` match. The effect offers `Teleport` for a
-unit and destination or `TeleportFootprint` for a chosen portion and
-rotation. If Ward protects the site or there is no eligible ally, the
-spell can finish without a placement prompt.
-
-For simultaneous entries, `OrderPassiveEntry` determines when continuous
-effects start. The next decision may offer `OrderGenesis`,
-`OrderGrantedGenesis`, `OrderSummonSite`, `OrderSummonAura` or a hunt. Selecting
-one declares an occurrence. Repeated copies of the same ability can
-resolve separately even when there is only one distinct menu option.
-Targets are chosen before the first trigger resolves. The non-active player
-orders their own events first and resolves them first. A hunter chooses its
-route with `Pursue` when that hunt resolves.
-
-For Loot Goblin's Genesis, the opponent declares up to five steps. Use
-`ChooseSquare` for a surface destination and `ChooseStep` for other regions.
-Each choice extends the declared route. The Goblin stays put until the
-fifth choice or a dead end. A site can then interrupt the walk. For example,
-the Goblin's controller answers Troll Bridge before the next step resolves.
-
-Movement can also offer `OrderSummonSite` and `OrderSummonAura` when
-one step triggers several abilities. Use the entering unit's ID together
-with the site's square or the aura's ID. The square may be any newly
-occupied portion of an oversized unit. On a Briar Patch near a flipped
-Druid, `granted: true` selects the Druid's grant and `granted: false`
-selects the site's printed ability. A player who controls both a flooded
-Bottomless Pit and a Mariner's Curse over it chooses which one resolves
-first. A pursuit can participate in that same decision. The hunter's own
-entry triggers resolve before it continues moving or fights.
-
-## Migrating wake choices
-
-Replace reads of `unit.asleep` with `unit.is_asleep()`. Trusted state builders can call `unit.wake()` to clear sleep. Apply the sleep effect through the engine so each application has a fresh identity. The serialized field names remain `asleep` and `sleep_id`.
+Read sleep status with `unit.is_asleep()`. Trusted state builders can call
+`unit.wake()` to clear sleep. Apply sleep effects through the engine so each
+application has a fresh identity.
 
 Match `Action::ChooseWake { unit_id, wake }` in the visible list. The unit
 ID identifies the sleeper. Show the player both offered alternatives.
 Declining leaves it asleep. Accepting may open a separate spellbook search
 for that player. Refresh the decision before showing any search results.
-
-Older builds used deck slots 0 and 1 for this decision. Those replies are
-invalid here. Update exhaustive action matches and restore old replays
-with their original build. The private snapshot format for pending
-start effects also changed.
 
 ## Shared actions
 
@@ -143,9 +99,7 @@ the occupied run moves. Import `PullApartSource` from `sorcery_engine::engine`.
 
 A missing hand index means the atlas top. Keep blind atlas choices inside
 the session. Use `Action::PlaySiteCopy` for copies that do not split a row
-or column. This replaces `LavamancerRift`, `PlayRiftValley` and
-`PlayMirrorRealm` in Rust and in serialized action records. Keep existing
-replays with the engine build that produced them.
+or column.
 
 ## Activations and payments
 
@@ -193,60 +147,22 @@ card before casting a temporary copy. For placement at a granting
 artifact, use `SpellbookTop(TopCast::AtArtifact { artifact_id })`.
 `Action::discard(index)` constructs a hand discard in a pending prompt.
 
-For prevention, `PreventionKind::Printed` spends the unit's own pool.
-`PreventionKind::Bearer` spends the pool granted by carried equipment.
-`DamagePrevention::ReturnArtifact` identifies the specific equipment.
-`DamageRedirect::Granted` carries the recipient and the granting caster.
-Refresh the decision after each payment.
+For damage resolution, each player applies their own modifiers (active player
+first) via `ChooseDamageModifier { unit_id, modifier }` and
+`ChooseDamageRedirect` (see `observation.damage_redirect`), followed by
+prevention (`PreventionKind::Printed` / `Bearer`, `DamagePrevention::ReturnArtifact`,
+`DamageRedirect::Granted`). Refresh the decision after each reply; damage
+choices can interrupt spells, reveals, arrivals or strikes.
 
-Before prevention, each player applies their own damage modifiers, starting
-with the active player. If the order changes the result, the engine offers
-`ChooseDamageModifier { unit_id, modifier }` for each of them. The chosen
-modifier applies to that unit's hit first. The same decision can offer
-`ChooseDamageRedirect`, because a redirection can also change which modifiers
-apply. `observation.damage_redirect` shows the chooser, the recipient and the
-current amount. A damage choice can interrupt a spell, a reveal, an arrival
-or a strike. Finish it before choosing a later movement or attack. A weapon
-that deals damage after a strike has its own prevention step. If more than
-one enemy takes that damage, the hits wait for all prevention choices.
+For site abilities, match `Action::ActivateSite { sq, target }` against the
+effective site at `sq` (`SiteTarget::Site`, `Destination`, `Offering`,
+`Move { unit_id, dest }`, `Unit(unit_id)`, or `Step { unit_id, dest }`).
+Multi-origin step pulls use `ChooseStepOrigin { unit_id, from, dest }`.
+Volleys use `ChooseDirection` and `ChooseProjectileHit`; refresh after every
+choice, prevention and deathrite.
 
-When an attacker splits a strike, declare the shares first. If placing a
-Lance bonus on different fighters can change the outcome, the engine offers
-`ChooseDamageModifier` with that Lance’s artifact ID and a recipient’s
-`unit_id`. Pick one recipient for each such bonus. The normal modifier
-choices follow for each hit. A Lance can never increase the site’s share.
-
-For site abilities, match `Action::ActivateSite { sq, target }`. Look up
-the effective site at `sq`, including any copied form. A `SiteTarget::Site`
-names another site, `Destination` selects a flight destination and
-`Offering` identifies a minion to sacrifice. The source site determines
-the effect. Floodplain floods the target and Sinkhole sacrifices itself
-to destroy the target. Cloud City uses a destination and Elder Ruins uses
-an offering.
-
-For Wuthering Heights and River Rapids, `SiteTarget::Move { unit_id, dest }`
-gives the destination square of the unit's anchor. A Giant flies in the
-direction chosen for the portion atop Wuthering Heights. Innsmouth Dock
-uses `SiteTarget::Unit(unit_id)` when the minion has one legal step to the
-Dock. With several legal steps, select one of the offered
-`SiteTarget::Step { unit_id, dest }` values. Here `dest` is the anchor's
-full location, including its region. A Megamoeba may be able to reach
-both the surface and the underwater location of the same site.
-
-When two portions can step to the same water site for Call of the Sea,
-the caster chooses `ChooseStepOrigin { unit_id, from, dest }`. The location
-`from` identifies the portion that reaches `dest`. The engine collects all
-these choices before moving the group and then submerging minions.
-
-Use `ChooseDirection` and `ChooseProjectileHit` for volleys,
-including Firebolts. Each projectile can ask for a fresh target. Read the
-next offer after every choice, including after prevention and deathrites.
-
-Combat spells use `CastResponse { source, caster_id, target }`. The
-`ResponseTarget` is either `AttackedAlly` before defence or
-`Defender(unit_id)` afterwards. For trusted analysis, call
-`engine::offered_spell(state, seat, action)` on a current offer to identify
-its spell, including a private, stolen or spellbook response. A stolen
-response stays in the viewer's stolen choices. Resolve movement with
-`Evade { dest }` and use `None` to decline. The current battle supplies the
-legal destinations and determines how the unit moves.
+Combat spells use `CastResponse { source, caster_id, target }`
+(`ResponseTarget::AttackedAlly` before defence, `Defender(unit_id)` after),
+with `Evade { dest }` (`None` to decline). For trusted analysis, call
+`engine::offered_spell(state, seat, action)` to identify an offered response
+spell.

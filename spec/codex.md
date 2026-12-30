@@ -25,13 +25,10 @@ include all 36 diagrams and both optional tournament rules. The eight
 sections without engine rules contain introductory text, elemental themes,
 collecting information and player guidance.
 
-Of the 1,136 rule blocks, 1,129 follow the Codex text and seven use other
-official sources. The [authority notes](authorities.md) explain the three
-differences. The October rulebook governs three blocks on simultaneous
-triggers. Druid's updated card text replaces three repetitions of the same
-old condition. King Arthur's FAQ governs one block on artifact control.
-Each decision has executable examples. The audit counts a block once even
-when its examples exercise several cards, both seats or every square.
+Of the 1,136 rule blocks, 1,129 follow the Codex text and seven follow
+other official sources (see [differences between publisher sources](authorities.md#differences-between-publisher-sources)).
+The audit counts a block once even when its examples exercise several cards,
+both seats or every square.
 
 A passing scenario covers only the conditions it exercises. The
 [Maze Minotaur tests](../tests/codex_foundations/travel.rs), for example,
@@ -110,18 +107,3 @@ Update the checked-in inventory and snapshot tests together after review.
    Update the scope and result in `codex-review.tsv` after running the test.
    For card rulings, also record the decision and its executable clause.
    Review handler names and source digests before running the checks above.
-
-## Paths examined
-
-| Rule | Resolution path and regression boundary |
-| --- | --- |
-| Geometry | All 400 ordered pairs of squares on the standard board check adjacency, borders, nearby squares and corners. |
-| Carrying | Ordinary banishment releases riders and equipment. The Void, oversized occupants, Holy Water, Golgor and Yog-Sothoth use that path. Disintegrate explicitly includes cargo. |
-| Untap | Turn, trigger, spell and ability paths converge on `GameState::untap_at`. Rhitta Gawr prevents an attempt before a pending skip can be spent. |
-| Stealth | `finish_action` settles control after a completed action. Infiltrate tests exercise attacks, projectile hit and miss, and paying Break Stealth with Asmodeus, Frozen Horror and Aria Wraith. A catalogue sweep checks control after special activations by infiltrated minions. |
-| Ward | Ongoing effects clear a disabled site’s Ward, including Blightstone. Separate tests exercise disabled minions, hostile targeting and friendly targeting. |
-| Casting | Move each spell across the 255/256 hand index boundary. Compare declarations and play both versions, including placements, modes and target choices. |
-| Borrowed abilities | Move, silence or remove a source and verify that its grants track every occupied location. Tap costs follow the recipient, and losing one grant leaves independent abilities intact. |
-| Combat | Split strikes allocate power and each Lance once. Lean independently enumerates possible totals for each order of additions and doublings. The Rust comparison exercises both players’ replies. |
-| Private looks | Crossroads and Kelp Cavern permit every legal return order. The deck, remembered ends and other seat’s visibility are checked after each choice. |
-| Tournament rules | Both variants are off by default. Event setup can allow the second player to inspect one pile after mulligans and can ignore simultaneous death blows. Replay preserves those choices. |

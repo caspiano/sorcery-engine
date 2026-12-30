@@ -17,7 +17,7 @@ from pathlib import Path
 
 root_files = {"CHANGELOG.md", ".github/workflows/release.yml", ".gitignore", "Cargo.lock", "Cargo.toml", "LICENSE", "NOTICE", "README.md", "RELEASE.md",
               "llms.txt", "cards/catalogue.json", "cards/printed.rs", "codegen/tests/composition.sh",
-              "codegen/tests/compile_fail.py", "scripts/changelog.py"}
+              "codegen/tests/compile_fail.py"}
 types = {
     "codegen": {".rs", ".md"},
     "bindings": {".rs", ".toml", ".lock", ".html", ".ts"}, "docs": {".md"},

@@ -19,21 +19,12 @@ Rust tables before sharing a build. The engine contains the input data and
 
 Publication to the crates.io registry is disabled.
 
-Run `./verification/release.sh` from the Git checkout to check **HEAD**.
-Uncommitted changes are excluded. The script unpacks a Git archive in a
-temporary directory, checks file types and common personal data markers,
-then runs the [compiler checks](codegen/README.md), including rejection of invalid declarations,
-synthetic composition tests,
-README examples, replay tests and Lean comparisons with a fresh Cargo target
-directory. The evidence checker runs the replay-enabled
-suite and requires a passing result for each registered engine scenario.
-It rejects missing, partial or failing engine rules in the
-[Codex review](spec/codex.md) and verifies exceptions against their
-independent publisher sources and tests. It also checks the compiled catalogue, clause sources and official decision links.
-The release script verifies the telemetry header against the
-commit, checks the offered actions and resulting phases across all three
-opening transitions, and compares two independent runs byte for byte. Temporary data is removed
-on exit. Set `CARGO_NET_OFFLINE=true` to use cached Rust dependencies.
+Run `./verification/release.sh` from the Git checkout to verify **HEAD**
+(uncommitted changes are excluded). It unpacks a clean Git archive in a
+temporary directory and runs archive hygiene checks, `cargo doc`, compiler
+and composition checks, doctests, the replay-enabled evidence and Codex
+suites, Lean comparisons, and deterministic opening telemetry checks.
+Set `CARGO_NET_OFFLINE=true` to use cached Rust dependencies.
 
 Review the archive contents manually as well. The scan cannot identify all
 personal information, establish provenance or confirm distribution rights.

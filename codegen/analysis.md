@@ -26,7 +26,7 @@ Use the printed name or its Rust symbol for `--explain` and `--impact`. Append `
 - `executions` groups known shared dispatches. Its absence does not imply an inert ability. A scoped explanation keeps the whole relevant group. Both of Apprentice Wizard's Genesis keys lead to the same draw. Blaze's key list records evidence order. In play the trail is recorded before the fire resolves.
 - `--inventory` returns a JSON object keyed by printing. `declarations` describes the registrations and their types. `instructions` describes occurrences. A declaration may cover several occurrences. A vanilla printing has no instructions. Its characteristic record remains available to `--impact`.
 - `--audit-bindings` gives the projector, route, clause count and number of distinct consumers for each binding group as TSV.
-- `--audit-custom` checks ownership, reasons, consumers, coverage and scenarios for explicit custom handlers. It currently covers four guarded permissions and Druid's companion rules. See the [hardcode audit](../spec/audit/hardcode-audit.md) for single-use operations and other identity dependencies outside that set.
+- `--audit-custom` checks ownership, reasons, consumers, coverage and scenarios for explicit custom handlers (currently four guarded permissions and Druid's companion rules).
 
 The version 1 `--analysis` report uses stable identifiers in `occurrences[id].paths`. The review view in `--explain` uses the corresponding [labels](paths.rs). The [Rust reader](../src/analysis.rs) accepts older reports without paths or read timing. Missing fields make no claim about branching or timing. Use `--analysis-diff` to review changes to either field. See [review snapshots](../spec/audit/explanations.json) for Bedrock, Dream-Quest and Riptide.
 
@@ -36,68 +36,26 @@ Dodge Roll's second occurrence writes Location and emits Move. Permafrost's cont
 
 A candidate tells you what to test. For example, move a disabled minion off Permafrost and check that the held effect expires. Also check a minion that stays on the site. The query cannot establish that the board permits the move or that a Rust handler actually clears the state.
 
-## From a declaration to a checked interaction
+## Layer and board exports
 
-The [grant declarations](dsl/cards/minion.rs) use `nearby().other().allies().gain_power(1)`
-and `minions().power_at_most(1).control()`. The [binder](catalog.rs) resolves
-each printed clause into a `Bound::Grant`. Two consumers use that grant.
+- `--layer-cycles` and `Analysis::layer_cycles()` find groups of effects that
+  can feed back through shared resources. Each output layer gets its own node;
+  a read without a layer conservatively feeds every output layer of that
+  occurrence. The scan does not resolve timing, eligibility or board geometry.
+- `--layer-rules` prints one tab-separated row per layered write: occurrence,
+  card type, layer, duration, role, change, resource and inputs. Consumed by
+  the [ordering check](../verification/models.md#order-of-ongoing-effects).
+- `--board-rules` prints one row per unit whose ongoing effects on types,
+  abilities, control and power are all typed rules. Consumed by the
+  [board model](../verification/models.md#whole-boards).
 
-- The generator emits `minion_grants`. During a game, [Rust](../src/ecs/layers.rs)
-  applies power bonuses using the earlier controllers, then checks power for
-  conditional control. Playing a game requires neither a report nor Lean.
-- The [projector](abstract_rules.rs) records reads and writes as ordered terms.
-  The power grant reads both controllers at `BeforeConditionalControl` and
-  writes power. The control grant reads power at `DuringConditionalControl`
-  and writes control. A read's `layer` identifies the consuming effect.
-
-`--layer-cycles` and `Analysis::layer_cycles()` find groups of effects that
-can feed back through shared resources. Adding to a value also reads its
-old value. Each output layer gets its own node. A read without a layer
-conservatively feeds every output layer of that occurrence. The scan does
-not resolve timing, eligibility or board geometry. A group calls for review
-even when [the rules](../spec/authorities.md#layers) give a unique order.
-
-`--layer-rules` prints one tab-separated row per layered write: occurrence, card
-type, layer, duration, role, change, resource and inputs. Each input gives its
-role, resource, need and read timing. The [ordering check](../verification/models.md#order-of-ongoing-effects)
-reads these rows and applies the published layers. An ongoing change to a unit
-that declares no layer gets the usual one for its value.
-
-`--board-rules` prints one row per unit whose ongoing effects on types, abilities,
-control and power are all typed rules: name, type, attack, defence, whether its
-types are printed or an ability, types and rules. The [board model](../verification/models.md#whole-boards)
-reads it. A unit with any other effect on those is left out.
-
-Run `cargo test --example codegen` to compare the [compiled grants](analysis/interactions/power_control.rs)
-with the terms and pass the bonus and threshold to the [Lean evaluator](../verification/traces/PowerControlTrace.lean).
-The [proof](../verification/Sorcery/PowerControl.lean) explains why using
-the final controller can produce zero or two answers. The ordered reading
-has one. [Rust scenarios](../tests/ongoing_layers.rs) use the same 54 expected
-results in both entry orders. The [model boundary](../verification/models.md#power-and-conditional-control)
-assumes eligible sources are already known. Additional printings that use
-these operations need no separate Lean definition.
-
-## Choices and sequential effects
-
-- [Riptide](dsl/cards/magic.rs) starts with `Cast/0`. `InvalidTarget` cancels.
-  With a valid site, `NoEligibleUnit` and `PullAttempted` both continue to the
-  draw at `Cast/1`. The [runtime](../src/catalog/zone_choices.rs) waits for a
-  legal choice if one is available. See the [open ruling questions](../spec/card-rule-decomposition.md#riptide-innsmouth-dock-and-fire-harpoons).
-- `push_each_at_target` samples participants at `ResolutionStart` and legal
-  steps at `EachStep`. The [sequence interpreter](../src/catalog/spell_sequences.rs)
-  keeps the original IDs and recomputes destinations. The [Scatter tests](../tests/catalog_spell_sequences.rs)
-  cover both a newly created unit and a moving border.
-
-## Delayed effects
-
-Dream-Quest writes Disabled with `application: "Begin"` on Cast/0. StartOfTurn/1 requires the same application from Cast/0. The compiler requires exactly one matching origin within the printing with the same subject role and resource. The supported protocol requires a cast listener, a delayed set, and successful scheduling for the next turn. A start listener must precede the application check, with optional clearing afterward. Unsupported branch or scope combinations fail compilation. The report indexes both Disabled and Existence as dependencies of the wake offer. A later Sleep invalidates the old choice even when the selected unit is asleep again.
-
-The runtime stores an application counter on the unit. Every successful sleep gets a new ID. The queued effect and open choice both carry the expected ID. A blocked sleep creates no offer. These IDs are private game state and are not client choice IDs.
+Run `cargo test --example codegen` to cross-check compiled power/control
+grants against the [Lean evaluator](../verification/models.md#power-and-conditional-control).
 
 ## What the compiler computes
 
 1. The [occurrence selectors](../spec/occurrences.tsv) join the [reviewed routes](../spec/clauses.tsv) by card, hook and ordinal. The compiler checks unique ownership, resolves each printed fragment and checks native handler references against the named source file.
-2. The [projector](abstract_rules.rs) interprets bound operands and emitted program evidence. Resumable sequences use the same lowered operations as execution, sliced at the boundary between printed clauses. Each ability retains ordered terms, roles, quantities, branches, scopes, durations and conditions. `Native` identifies a Rust consumer. Its effect description comes from the typed rule. Use the occurrence route and its consumer to distinguish native and interpreted effects. The engine no longer exports `CardIr::is_tier2` or the inventory’s `tier2` column.
+2. The [projector](abstract_rules.rs) interprets bound operands and emitted program evidence. Resumable sequences use the same lowered operations as execution, sliced at the boundary between printed clauses. Each ability retains ordered terms, roles, quantities, branches, scopes, durations and conditions. `Native` identifies a Rust consumer. Its effect description comes from the typed rule. Use the occurrence route and its consumer to distinguish native and interpreted effects.
 3. The [summary](analysis.rs) records resource reads and writes, emitted events, listeners, choices, hidden information, reveal, randomness, forced steps and copied magic. Spending reads the previous balance. Addition and multiplication read the previous value except for continuous and source-present contributions, which register a modifier. A transfer reads its source and modifies both zones. A forced step bypasses voluntary movement allowance.
 4. Continuous and source-present terms bring the occurrence's reads into its dependency set. A local ongoing scope adds Location. Source presence adds Existence. The [impact query](analysis/query.rs) joins writers to these dependencies and emitters to listeners in both directions.
 
@@ -128,6 +86,4 @@ Run `cargo run --locked --example codegen -- --check` before committing. Active 
 
 When changing the catalogue, review the selector for each affected occurrence. `TEXT` selects the full instruction and `LINE_1` the first line. A range such as `0..12` selects UTF-8 bytes with an exclusive end. A leading `=` preserves the ledger spelling when a reviewed fragment differs from the printing. Recheck ranges after any text edit.
 
-## Workload
-
-The compiler builds the report once per query or full check. The snapshot records each clause and its index memberships. Count entries in the generated snapshot for the build under review. Sorted maps give stable output and avoid materialising a full pair matrix. No analysis data enters game state or replay records. For a catalogue change, compare the snapshot and run the compiler tests. For a representation-only change, require an empty semantic diff and unchanged generated runtime tables.
+No analysis data enters game state or replay records. For a representation-only change, require an empty `--analysis-diff` and unchanged generated runtime tables.

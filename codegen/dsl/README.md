@@ -49,16 +49,9 @@ In a layer operand `this::NAME` refers to the declaring printing. For instance, 
 
 Run `python3 codegen/tests/compile_fail.py` to check diagnostics for invalid private zone access, unbound actors, incompatible selectors, duplicate tags and missing sentence boundaries. The script builds temporary copies offline.
 
-Use `with` after the printing symbol for a physical correction to the catalogue feed. For example, `FootSoldiers with token() = vanilla` marks a token with no ability text. `Skeleton with token().frame(Air).tribe("Undead")` also supplies its frame and subtype. `AzuridgeCaravan with no_printed_tribes()` clears the catalogue tribe list. These nineteen corrections follow name and kind across text changes. They do not consume a paragraph or select an ability.
+Use `with` after the printing symbol for a physical correction to the catalogue feed. For example, `FootSoldiers with token() = vanilla` marks a token with no ability text. `Skeleton with token().frame(Air).tribe("Undead")` also supplies its frame and subtype. `AzuridgeCaravan with no_printed_tribes()` clears the catalogue tribe list. These corrections follow name and kind across text changes and do not consume a paragraph.
 
-## Reviewing registrations
-
-Run `cargo run --locked --example codegen -- --inventory` for a read-only JSON object keyed by printing name. Pipe the output through `jq '.["Riptide"]'` for one card. The report keeps two ordered lists for each printing.
-
-* `declarations` records local tags, selector syntax, owning Rust module, destination table and the full Rust type of each registered row, including its selector columns. `explicit_keys` contains only keys present in the declaration. A shared declaration names its owner in `shared_from`.
-* `instructions` uses the same occurrence plans as `--explain`, including binding, rule family, projector, consumer, coverage, scenario tests, effects and ordered terms. One Riptide declaration supplies both cast occurrences. List positions do not identify ownership across the two lists.
-
-Use `--audit-bindings` for the existing aggregate TSV.
+See [semantic effect analysis](../analysis.md) for `--inventory`, `--explain`, and `--audit-bindings`.
 
 ## Directional abilities
 
@@ -118,7 +111,7 @@ Use [steps!](sequence.rs) for a resumable sequence. Magic binds on cast and site
 
 ## Selection and follow-up effects
 
-Keep selection mechanics local to the rule family. In an explicit `Selection`, `Target(Minion)` requests targeting protections while `Choose(Minion)` selects by predicate. A later damage operation still checks prevention. In the `magic` family use `instruction.untargeted()` for no subject, `instruction.choose(...)` for a choice and `instruction.target(...)` for a target. The historical `targeted` and `immediate_magic` tags also supply cast routing. Check their actual timing against the printed word “target” before reusing them. See [the boost and Ward counterexamples](../../spec/card-rule-decomposition.md#choosing-one-ally).
+Keep selection mechanics local to the rule family. In an explicit `Selection`, `Target(Minion)` requests targeting protections while `Choose(Minion)` selects by predicate. A later damage operation still checks prevention. In the `magic` family use `instruction.untargeted()` for no subject, `instruction.choose(...)` for a choice and `instruction.target(...)` for a target. The historical `targeted` and `immediate_magic` tags also supply cast routing; check their actual timing against the printed word “target” before reusing them.
 
 The [minion declarations](cards/minion.rs) specify where to look, which
 cards qualify and when the chooser can stop. Kingswood Poachers uses
@@ -139,9 +132,7 @@ InnsmouthDock {
 },
 ~~~
 
-These blocks live in [magic](cards/magic.rs) and [site](cards/site.rs) respectively. They share adjacency. Pulling uses force. Luring asks a minion to take its own step. Keep the distinction for Immobile and force-immune units.
-
-Riptide targets a site and chooses a unit later. `Cast/0` owns the pull and `Cast/1` the draw. The engine attempts the pull first. A valid site with no eligible unit leads to the draw. A lost site currently cancels the spell. The [research note](../../spec/card-rule-decomposition.md#riptide-innsmouth-dock-and-fire-harpoons) records open interpretations, oversized and Ward counterexamples. Pendragon Legacy reuses the same draw continuation after `RecycleUniques`. Check zero choices, both draw piles being empty, a successful first operation and an invalidated target separately.
+These blocks live in [magic](cards/magic.rs) and [site](cards/site.rs) respectively. Pulling uses forced movement; luring asks a minion to take its own step (preserving Immobile and force-immunity distinctions).
 
 ## What a registration guarantees
 

@@ -34,7 +34,7 @@ Use the slider, turn selector, arrow keys or Space. Hover or focus a target to s
 The choice list, preview and timeline show which unit takes a redirected hit,
 which modifier or prevention effect applies, and what each random option means.
 Hidden spells stay numbered. Replay with the same engine build when comparing
-seeds, since v0.1.0 orders random targets by object ID.
+seeds.
 
 Keep this demo on loopback. History, model inputs, previews and seat endpoints can expose private game information. The local seat tokens are for demonstration only.
 
