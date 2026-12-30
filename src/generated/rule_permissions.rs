@@ -97,6 +97,8 @@ use crate::cards::CardId as OutputCard;
 use named::{Skeleton, FootSoldier, Shoggoth, Hellhounds, HorribleHybrids};
 #[allow(dead_code)]
 pub(crate) mod sequence {
+use crate::cards::CardId as Token;
+use super::named::Frog;
 // Flat, immutable execution vocabulary shared with the standalone engine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Relation {
@@ -212,6 +214,8 @@ pub enum Op {
     Exchange,
     OfferAdjacent([Side; 2]),
     PlayAdjacent,
+    ChooseSummonLocation(Token),
+    SummonTokens(Token, u8),
 }
 
 use self::{Actors::*, Actor::*, Audience::*, Damage::*, HandFilter::*, Relation::*, Side::*, StrikeGuard::*, Striker::*, Strikes::*, Ward::*, Op::*};
@@ -227,6 +231,7 @@ pub static PROGRAMS: &[Program] = &[
     Program { replay: "LeapAttack", ops: &[ChooseAlly(AnyAlly), MayStep, StepActor, SelectPortion, BindPortion, StrikeHere(Enemies)], draw: 0 },
     Program { replay: "LedAstray", ops: &[SelectAtTarget(Enemies), CollectMore, CommonStep, MoveTogether], draw: 0 },
     Program { replay: "Lure", ops: &[ChooseAlly(With(NearbyEnemyAtSite)), ChooseRelative(NearbyEnemyAtSite, Untargeted), ChooseCloser, StepTarget], draw: 0 },
+    Program { replay: "PlagueOfFrogs", ops: &[ChooseSummonLocation(Frog), SummonTokens(Frog, 7)], draw: 0 },
     Program { replay: "Scatter", ops: &[FreezeObjects(Everyone), ChoosePush, PushOne], draw: 0 },
     Program { replay: "ShatterStrike", ops: &[ChooseAlly(With(AdjacentEnemy)), ChooseRelative(AdjacentEnemy, CheckWard), ChooseEquipment, BreakEquipment, Strike(Always, AllyActor)], draw: 0 },
     Program { replay: "Tactical", ops: &[ChooseWalker(Each), StartPath(NoStrikes), OfferStep(2), TakeStep, RecordArrival(NoStrikes), FinishPath(Each, NoStrikes)], draw: 0 },
@@ -368,7 +373,6 @@ pub enum KeywordEffect {
 pub enum SummonAt {
     Square,
     Unit,
-    Caster,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(dead_code)]
@@ -496,7 +500,6 @@ impl crate::cards::CardId { pub(crate) fn targeted(self)->Option<(Caster,Rule)>{
     538 => Some((Normal, DamageUnit { amount: 1, untap: true })), // Lash
     566 => Some((Normal, MovementAndDraw { steps: 1 })), // Mad Dash
     643 => Some((Normal, Boost { keyword: NoKeyword, power: 3, heal: 0, draw: 0 })), // Necropotence
-    712 => Some((Normal, Summon { at: Caster, token: Frog, count: 7, draw: 0 })), // Plague of Frogs
     727 => Some((Normal, AirborneUntilStart { draw: 1 })), // Power of Flight
     728 => Some((Normal, SacrificeMinions { power_each: 1 })), // Powerwish
     750 => Some((Normal, DestroyOccupiedSiteAndArtifacts)), // Raze
@@ -2604,21 +2607,22 @@ impl crate::cards::CardId {
         match self.0 {
             72 => Some(ProgramId(0)), // Backstab
             201 => Some(ProgramId(1)), // Corpse Explosion
-            269 => Some(ProgramId(14)), // Dozmary Pool
+            269 => Some(ProgramId(15)), // Dozmary Pool
             348 => Some(ProgramId(2)), // Flanking Maneuver
             414 => Some(ProgramId(3)), // Grasping Ground
             440 => Some(ProgramId(4)), // Harpyon Urge
-            488 => Some(ProgramId(15)), // Imperial Road
+            488 => Some(ProgramId(16)), // Imperial Road
             508 => Some(ProgramId(5)), // Joust!
             527 => Some(ProgramId(6)), // Knighthood
             542 => Some(ProgramId(7)), // Leap Attack
             543 => Some(ProgramId(8)), // Led Astray
             565 => Some(ProgramId(9)), // Lure
-            809 => Some(ProgramId(10)), // Scatter
-            840 => Some(ProgramId(11)), // Shatter Strike
-            948 => Some(ProgramId(12)), // Tactical Move
-            1002 => Some(ProgramId(16)), // Trade Encampment
-            1066 => Some(ProgramId(13)), // Whirling Blades
+            712 => Some(ProgramId(10)), // Plague of Frogs
+            809 => Some(ProgramId(11)), // Scatter
+            840 => Some(ProgramId(12)), // Shatter Strike
+            948 => Some(ProgramId(13)), // Tactical Move
+            1002 => Some(ProgramId(17)), // Trade Encampment
+            1066 => Some(ProgramId(14)), // Whirling Blades
             _ => None,
         }
     }

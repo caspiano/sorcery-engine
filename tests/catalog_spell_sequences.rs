@@ -565,6 +565,62 @@ fn led_astray_cannot_move_an_immobile_enemy() {
     assert_eq!((sq_of(&state, stuck), sq_of(&state, free)), (7, 8));
 }
 
+// --- Plague of Frogs ---
+
+fn frogs(state: &GameState) -> Vec<Loc> {
+    state.units.iter().filter(|u| u.card.def().name == "Frog").map(|u| Loc { sq: u.sq, region: u.region }).collect()
+}
+
+// Codex, Summon: with no place given, any location in any region. FAQ: one location for all seven.
+#[test]
+fn plague_of_frogs_summons_all_seven_to_one_chosen_location() {
+    let mut start = realm();
+    start.sites[13] = None;
+    cast_spell(&mut start, "Plague of Frogs");
+    assert!(frogs(&start).is_empty() && !in_cemetery(&start, 0, "Plague of Frogs"));
+    // Square 19 is an enemy site. Frogs have Submerge and can live under the Stream at 3.
+    for dest in [surface(0), surface(19), Loc { sq: 3, region: Region::Underwater }] {
+        let mut state = start.clone();
+        act(&mut state, 0, Action::ChooseDestination { dest });
+        assert_eq!(frogs(&state), [dest; 7]);
+        assert!(in_cemetery(&state, 0, "Plague of Frogs"));
+        assert!(actions(&state, 0).contains(&Action::EndTurn), "nothing is left to choose");
+    }
+
+    let offered = actions(&start, 0);
+    let count = |region| {
+        offered.iter().filter(|a| matches!(a, Action::ChooseDestination { dest } if dest.region == region)).count()
+    };
+    let terrain = [Region::Surface, Region::Underground, Region::Underwater, Region::Void].map(count);
+    assert_eq!(terrain, [19, 14, 5, 1], "every location in the realm, and nothing else");
+    assert_eq!(offered.len(), 39, "the summon is not optional");
+    for dest in [surface(13), Loc { sq: 4, region: Region::Underwater }, surface(20)] {
+        assert!(apply(&mut start.clone(), 0, Action::ChooseDestination { dest }).is_err());
+    }
+}
+
+#[test]
+fn plague_of_frogs_can_choose_a_location_where_frogs_do_not_survive() {
+    for (sq, region) in [(13, Region::Void), (4, Region::Underground)] {
+        let mut state = realm();
+        state.sites[13] = None;
+        cast_spell(&mut state, "Plague of Frogs");
+        act(&mut state, 0, Action::ChooseDestination { dest: Loc { sq, region } });
+        assert!(frogs(&state).is_empty());
+        assert!(in_cemetery(&state, 0, "Plague of Frogs"));
+    }
+}
+
+#[test]
+fn plague_of_frogs_omits_locations_that_forbid_summoning() {
+    let mut state = realm();
+    state.sites[7] = Some(Site::played(card("No Man's Land"), 1, 7));
+    cast_spell(&mut state, "Plague of Frogs");
+    let offered = actions(&state, 0);
+    assert!(!offered.contains(&go(7)));
+    assert!(offered.contains(&go(6)));
+}
+
 // --- Flanking Maneuver ---
 
 #[test]

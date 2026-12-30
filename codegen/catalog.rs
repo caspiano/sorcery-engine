@@ -2517,7 +2517,7 @@ pub fn rule_permissions(cards: &[Card]) -> String {
 }
 
 fn emit_sequences(out: &mut String) {
-    out.push_str("#[allow(dead_code)]\npub(crate) mod sequence {\n");
+    out.push_str("#[allow(dead_code)]\npub(crate) mod sequence {\nuse crate::cards::CardId as Token;\nuse super::named::Frog;\n");
     out.push_str(include_str!("sequence_ops.rs"));
     out.push_str("
 use self::{Actors::*, Actor::*, Audience::*, Damage::*, HandFilter::*, Relation::*, Side::*, StrikeGuard::*, Striker::*, Strikes::*, Ward::*, Op::*};
