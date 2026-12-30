@@ -1629,6 +1629,32 @@
       ]
     ]
   },
+  "revealed_summon_location": {
+    "source": "https://sorcerytcg.com/codex/679db7d7-3cb3-4655-b84b-53c4bd6ed637",
+    "section": "Summon, effects that do not specify where the minion appears.",
+    "reviewed": "2026-12-30",
+    "decision": "The Inquisition names no location, so its player may summon it to any location in any region that permits the summon.",
+    "examples": [
+      [
+        "The Inquisition",
+        "Trigger",
+        0,
+        "revelation::inquisition_may_be_summoned_to_any_location_in_any_region"
+      ],
+      [
+        "The Inquisition",
+        "Trigger",
+        0,
+        "revelation::inquisition_needs_no_site_of_its_own"
+      ],
+      [
+        "The Inquisition",
+        "Trigger",
+        0,
+        "revelation::inquisition_omits_locations_that_forbid_summoning"
+      ]
+    ]
+  },
   "preserve_last_adjacent_void": {
     "source": "https://sorcerytcg.com/faqs",
     "section": "Edge of the World, eXfZjLHocReFQIApZdI4Iu, site placement, movement and multiple Magellan Globes.",
