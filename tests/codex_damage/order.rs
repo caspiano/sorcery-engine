@@ -343,3 +343,131 @@ fn a_free_cast_from_the_revealed_spellbook_is_still_blocked() {
     assert!(!s.units.iter().any(|u| u.card == spell));
     assert_eq!(s.players[0].banished.as_slice(), [spell]);
 }
+
+fn summon_mimic(seat: u8, avatar: bool, blocked: bool) -> (GameState, u16) {
+    use sorcery_engine::effects::conjure_artifact_for;
+    let mut s = realm(seat);
+    let player = usize::from(seat);
+    let here = s.avatar_of(seat).unwrap().sq;
+    conjure_artifact_for(
+        &mut s,
+        "Toolbox",
+        1 - seat,
+        19 - here,
+        Region::Surface,
+        None,
+    );
+    let artifact = s.artifacts[0].id;
+    s.artifacts[0].tapped = true;
+    s.turn += 1;
+    let source_id = if avatar {
+        for i in 0..3 {
+            let sq = seat * 10 + i;
+            s.sites[usize::from(sq)] = Some(Site::played(card("Spire"), seat, sq));
+        }
+        s.gain_mana(seat, 6);
+        s.players[player].hand.push(card("Mephistopheles"));
+        act(
+            &mut s,
+            seat,
+            Action::CastMinion {
+                hand_idx: 0,
+                sq: here,
+                region: Region::Surface,
+            },
+        );
+        s.players[player].avatar_unit_id
+    } else {
+        minion(&mut s, "Mephistopheles", seat, here)
+    };
+    let dest = surface(if seat == 0 { 1 } else { 18 });
+    s.sites[usize::from(dest.sq)] = Some(Site::played(card("Valley"), 1 - seat, dest.sq));
+    if blocked {
+        minion(&mut s, ORDER, 1 - seat, dest.sq);
+    }
+    let mana = s.available_mana(seat);
+    s.players[player]
+        .hand
+        .extend([card("Mimic"), card("Bull Demons of Adum")]);
+    act(
+        &mut s,
+        seat,
+        Action::SummonEvil {
+            source_id,
+            hand_idx: 0,
+            dest,
+        },
+    );
+    assert_eq!(s.available_mana(seat), mana);
+    assert_eq!(
+        s.players[player].hand.as_slice(),
+        [card("Bull Demons of Adum")]
+    );
+    (s, artifact)
+}
+
+// Codex, Transform. A direct summon still offers Mimic's transformation.
+// The artifact keeps its entry turn and tapped state as control changes.
+#[test]
+fn mephistopheles_can_transform_an_opposing_artifact_or_summon_mimic_normally() {
+    for seat in 0..2 {
+        for avatar in [false, true] {
+            let (s, artifact) = summon_mimic(seat, avatar, false);
+            assert!(!s.units.iter().any(|u| u.card == card("Mimic")));
+            for transform in [true, false] {
+                let mut b = s.clone();
+                act(
+                    &mut b,
+                    seat,
+                    Action::ChooseArtifact {
+                        artifact_id: transform.then_some(artifact),
+                    },
+                );
+                let mimic = b.units.iter().find(|u| u.card == card("Mimic")).unwrap();
+                assert_eq!((mimic.owner, mimic.controller), (seat, seat));
+                assert_eq!(b.available_mana(seat), s.available_mana(seat));
+                if transform {
+                    assert_eq!((mimic.id, mimic.sq), (artifact, s.artifacts[0].sq));
+                    assert!(mimic.tapped && mimic.entered_turn < b.turn);
+                    assert!(b.artifacts.is_empty());
+                    assert_eq!(
+                        b.players[usize::from(1 - seat)].banished.as_slice(),
+                        [card("Toolbox")]
+                    );
+                } else {
+                    assert_eq!(mimic.sq, if seat == 0 { 1 } else { 18 });
+                    assert_eq!(mimic.entered_turn, b.turn);
+                    assert!(!mimic.tapped);
+                    assert_eq!(b.artifacts[0].id, artifact);
+                }
+                assert!(!b.has_pending_response());
+                assert!(
+                    !choices(&b, seat)
+                        .iter()
+                        .any(|a| matches!(a, Action::SummonEvil { .. }))
+                );
+            }
+        }
+    }
+}
+
+// The Order replaces the direct summon before an artifact can be chosen,
+// even when the minion came from the hand.
+#[test]
+fn the_order_stops_mephistopheles_before_mimics_transformation_choice() {
+    for seat in 0..2 {
+        let (s, artifact) = summon_mimic(seat, false, true);
+        assert!(!s.has_pending_response());
+        assert!(!s.units.iter().any(|u| u.card == card("Mimic")));
+        assert_eq!(
+            s.players[usize::from(seat)].banished.as_slice(),
+            [card("Mimic")]
+        );
+        assert_eq!(s.artifacts[0].id, artifact);
+        assert!(
+            !choices(&s, seat)
+                .iter()
+                .any(|a| matches!(a, Action::SummonEvil { .. }))
+        );
+    }
+}
