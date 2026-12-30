@@ -525,13 +525,13 @@ impl MinionEntry {
         state: &GameState, card: CardId, owner: PlayerId, player: PlayerId, dest: Loc, ally: u16, inherited: CardId,
     ) -> Result<Self, SpawnFault> {
         let mut unit = entry_unit(state, card, owner, player, dest);
-        unit.inherited = Some((ally, inherited));
+        unit.inherited = std::num::NonZeroU16::new(ally).map(|id| (id, inherited));
         SpawnPlan::prepare(state, NewEntity::Unit(unit)).map(Self)
     }
 
     pub(crate) fn offering(self) -> Option<u16> {
         let NewEntity::Unit(unit) = self.0.entry() else { unreachable!("minion entry plan") };
-        unit.inherited.map(|(id, _)| id)
+        unit.inherited.map(|(id, _)| id.get())
     }
 
     pub(crate) fn sylvan_sites(self) -> u32 {
@@ -613,7 +613,7 @@ impl MinionEntry {
         let mut unit = entry_unit(state, form.unwrap_or(card), owner, controller, dest);
         unit.copied_from = form.map(|_| card);
         if card.copies_enemy_on_entry() {
-            unit.twin_of = original;
+            unit.twin_of = original.and_then(std::num::NonZeroU16::new);
         }
         SpawnPlan::prepare(state, NewEntity::Unit(unit)).map(Self)
     }

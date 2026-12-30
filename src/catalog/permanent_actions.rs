@@ -52,6 +52,21 @@ pub(crate) struct Effects {
     escaping: Vec<u16>,
 }
 
+impl Effects {
+    pub(crate) const EMPTY: Self = Self {
+        prompt: None,
+        altars_used: Vec::new(),
+        held_blows: None,
+        applying_blows: false,
+        souls: Vec::new(),
+        tapped: Vec::new(),
+        owed: SmallVec::new_const(),
+        toggled: Vec::new(),
+        summoned: Vec::new(),
+        escaping: Vec::new(),
+    };
+}
+
 /// An Avatar's soul hidden in a Koschei's Egg, with the player's turns spent so far.
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]

@@ -24,7 +24,7 @@ ecs-replay = ["dep:serde", "dep:serde_json", "smallvec/serde"]
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
-smallvec = { version = "1.16", features = ["const_generics"] }
+smallvec = { version = "1.16", features = ["const_generics", "const_new"] }
 
 [dev-dependencies]
 regex = "1"
