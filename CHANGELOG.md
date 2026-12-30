@@ -1,5 +1,22 @@
 # Changelog
 
+## [v0.1.0](https://github.com/caspiano/sorcery-engine/releases/tag/v0.1.0) — 2026-12-30
+
+### Features
+
+- feat(examples): explain damage choices and random outcomes in the game spectator ([40e0422](https://github.com/caspiano/sorcery-engine/commit/40e0422))
+
+### Fixes
+
+- fix(random): stabilize target selection and test random outcomes, strikes and layer interactions ([e6794e2](https://github.com/caspiano/sorcery-engine/commit/e6794e2))
+- fix(damage): offer player choices for standalone strikes and card damage ([cac04cb](https://github.com/caspiano/sorcery-engine/commit/cac04cb))
+
+### Other changes
+
+- test(rules): verify Mortals follow the King's current controller ([a5e4621](https://github.com/caspiano/sorcery-engine/commit/a5e4621))
+- docs(rules): settle Bodach Bogeyman dropping a captive that becomes an ally ([44c84d1](https://github.com/caspiano/sorcery-engine/commit/44c84d1))
+- docs(verification): keep findings focused on open questions and limits ([593be94](https://github.com/caspiano/sorcery-engine/commit/593be94))
+
 ## [v0.1.0-rc.3](https://github.com/caspiano/sorcery-engine/releases/tag/v0.1.0-rc.3) — 2026-12-30
 
 ### Features
