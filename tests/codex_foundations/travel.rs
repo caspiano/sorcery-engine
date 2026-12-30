@@ -432,3 +432,25 @@ fn animating_an_aura_removes_its_free_pass_across_the_void_boundary() {
         assert_eq!(state.unit_index(id).is_some(), animate);
     }
 }
+
+// Codex, Burrowing. The reverse of surfacing also uses the whole step.
+#[test]
+fn cave_trolls_spend_their_step_to_burrow_directly_below() {
+    for seat in [0, 1] {
+        let mut state = realm(seat);
+        let unit_id = put(&mut state, "Cave Trolls", seat, 6);
+        let below = |sq| Action::MoveUnit {
+            unit_id,
+            dest: Loc {
+                sq,
+                region: Region::Underground,
+            },
+        };
+        refused(&state, seat, below(5));
+        play(&mut state, below(6));
+        let troll = unit(&state, unit_id);
+        assert_eq!((troll.sq, troll.region), (6, Region::Underground));
+        assert!(troll.tapped);
+        refused(&state, seat, below(5));
+    }
+}

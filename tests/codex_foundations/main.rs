@@ -15,9 +15,11 @@ mod borrowed;
 mod cargo;
 mod casting;
 mod characteristics;
+mod nontargeted;
 mod placement;
 mod rest;
 mod travel;
+mod triggers;
 
 static REGISTRY: LazyLock<StaticScriptRegistry> = LazyLock::new(StaticScriptRegistry::build);
 

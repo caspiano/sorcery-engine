@@ -371,3 +371,47 @@ fn a_casual_collection_accepts_all_owned_copies_but_never_invents_a_missing_card
         }
     }
 }
+
+// Codex, Cost. A discarded X spell is off the storyline. The Trebuchet
+// reads the card's mana cost directly, regardless of available mana or life.
+#[test]
+fn a_discarded_x_spell_counts_as_zero_for_payload_trebuchet() {
+    use sorcery_engine::effects::conjure_artifact_for;
+    use sorcery_engine::engine::LaunchCost;
+    for (name, damage) in [
+        ("Arc Lightning", 4),
+        ("Assorted Animals", 0),
+        ("Twist of Fate", 0),
+    ] {
+        let mut state = realm(0);
+        let enemy = state.players[1].avatar_unit_id;
+        unit_mut(&mut state, enemy).life = 12;
+        let bearer = put(&mut state, "Foot Soldier", 0, 2);
+        let helper_id = put(&mut state, "Foot Soldier", 0, 2);
+        let victim = put(&mut state, "Sir Perceval", 1, 5);
+        conjure_artifact_for(
+            &mut state,
+            "Payload Trebuchet",
+            0,
+            2,
+            Region::Surface,
+            Some(bearer),
+        );
+        let source_id = state.artifacts.last().unwrap().id;
+        state.players[0].hand.push(card(name));
+        play(
+            &mut state,
+            Action::ActivateAbility {
+                source_id,
+                ability: Activation::LaunchAt {
+                    helper_id,
+                    sq: 5,
+                    cost: LaunchCost::Discard,
+                    index: 0,
+                },
+            },
+        );
+        assert_eq!(state.players[0].cemetery.as_slice(), [card(name)]);
+        assert_eq!(unit(&state, victim).damage, damage, "{name}");
+    }
+}
