@@ -9,8 +9,7 @@ on:
         required: true
         type: string
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: publish-release
@@ -18,15 +17,22 @@ concurrency:
 
 jobs:
   release:
+    name: Publish release
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the tag and changelog, and create the release
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
           fetch-depth: 0
-      - name: Generate notes from commits on main
+          persist-credentials: false # only the steps that push get the token
+      - name: Validate or create the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
@@ -35,10 +41,12 @@ jobs:
           fi
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] && ! git show-ref --verify --quiet "refs/tags/$TAG"; then
             git tag "$TAG"
+            gh auth setup-git
             git push origin "refs/tags/$TAG"
           fi
           git merge-base --is-ancestor "refs/tags/$TAG" HEAD
-          python3 verification/changelog.py "$TAG" > "$RUNNER_TEMP/notes.md"
+      - name: Generate notes from commits on main
+        run: python3 verification/changelog.py "$TAG" > "$RUNNER_TEMP/notes.md"
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -52,6 +60,8 @@ jobs:
           gh release create "$TAG" --verify-tag --title "$TAG" \
             --notes-file "$RUNNER_TEMP/notes.md" --generate-notes "${flags[@]}"
       - name: Record release in changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git add CHANGELOG.md
           if git diff --cached --quiet; then exit 0; fi
@@ -59,5 +69,6 @@ jobs:
           domain="users.noreply.github.com"
           git config user.email "41898282+github-actions[bot]@$domain"
           git commit -m "docs: update changelog for $TAG"
+          gh auth setup-git
           git pull --rebase origin main
           git push origin HEAD:main
