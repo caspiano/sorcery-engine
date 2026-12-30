@@ -77,8 +77,12 @@ fn only_the_second_player_can_inspect_one_pile_after_both_mulligans() {
                 let mut spells = own.spellbook.clone();
                 let unseen = game.observe(viewer);
                 assert!(unseen.known_atlas.is_none() && unseen.known_spellbook.is_none());
+                let before_other = game.observe(opponent);
+                let before_public = game.observe_spectator();
                 reply(&mut game, second, choose);
                 if let Some(deck) = deck {
+                    assert_eq!(game.observe(opponent), before_other);
+                    assert_eq!(game.observe_spectator(), before_public);
                     let view = game.observe(viewer);
                     let pile: &mut [CardId] = match deck {
                         DeckChoice::Atlas => {
@@ -92,9 +96,6 @@ fn only_the_second_player_can_inspect_one_pile_after_both_mulligans() {
                             &mut spells
                         }
                     };
-                    for other in [game.observe(opponent), game.observe_spectator()] {
-                        assert!(other.known_atlas.is_none() && other.known_spellbook.is_none());
-                    }
                     assert!(!game.state().actions(second).contains(&choose));
                     assert!(game.state().clone().apply(second, choose).is_err());
                     reply(&mut game, second, Action::ChooseBottom { bottom });
@@ -111,6 +112,46 @@ fn only_the_second_player_can_inspect_one_pile_after_both_mulligans() {
                 assert_eq!(game.state().actions(first), regular.state().actions(first));
             }
         }
+    }
+}
+
+#[test]
+fn a_post_mulligan_look_precedes_the_first_players_start_triggers() {
+    for first in 0..=1 {
+        let mut config = setup(first);
+        config.decks[usize::from(first)].avatar = card("Seer");
+        let mut game = Session::new_with_rules(config, look()).unwrap();
+        let second = 1 - first;
+        // The order the host accepts the opening replies cannot change the chooser.
+        reply(&mut game, second, Action::KeepHand);
+        reply(&mut game, first, Action::KeepHand);
+        for (player, turn) in [(second, 0), (first, 1)] {
+            assert_eq!(game.state().turn, turn);
+            assert_eq!(game.state().action_player(), player);
+            reply(
+                &mut game,
+                player,
+                Action::ChooseDeck {
+                    deck: Some(DeckChoice::Spellbook),
+                },
+            );
+            let view = game.observe(player.try_into().unwrap());
+            let seat = &game.state().players[usize::from(player)];
+            assert_eq!(
+                view.known_spellbook.unwrap().top,
+                seat.spellbook.last().copied()
+            );
+            reply(&mut game, player, Action::ChooseBottom { bottom: false });
+        }
+        assert_eq!(game.state().turn, 1);
+        assert_eq!(game.state().action_player(), first);
+        assert!(
+            !game
+                .state()
+                .actions(first)
+                .iter()
+                .any(|action| matches!(action, Action::ChooseDeck { .. }))
+        );
     }
 }
 

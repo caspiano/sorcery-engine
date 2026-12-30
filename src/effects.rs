@@ -1258,6 +1258,10 @@ pub(crate) fn finish_death_blows(state: &mut GameState, death_blows: u8) {
     crate::catalog::minion_combat::after_damage(state);
     let death_blows = crate::catalog::special_actions::defer_death_blows(state, death_blows);
     let death_blows = crate::catalog::permanent_actions::intercept_death_blows(state, death_blows);
+    // Apply the event rule to actual death blows left after all replacements.
+    if death_blows == 0b11 && state.tournament.ignore_simultaneous_death_blows {
+        return;
+    }
     if death_blows != 0 {
         state.phase = Phase::Over;
         state.winner = match death_blows {

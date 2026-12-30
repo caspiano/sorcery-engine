@@ -2,7 +2,7 @@
 
 use crate::ecs::driver::Driver;
 use crate::ecs::frame::FrameId;
-use crate::engine::{Action, DeckChoice};
+use crate::engine::Action;
 use crate::state::{GameState, PlayerId};
 use smallvec::SmallVec;
 
@@ -19,8 +19,6 @@ pub(crate) enum Choice {
     End(u16),
     AuraStep(Option<crate::grid::Loc>),
     Discard(usize),
-    SeerDeck(Option<DeckChoice>),
-    SeerBottom(bool),
 }
 
 impl Choice {
@@ -37,8 +35,6 @@ impl Choice {
             Self::End(source_id) => Action::OrderEndTrigger { source_id },
             Self::AuraStep(dest) => Action::ChooseStep { dest },
             Self::Discard(hand_idx) => Action::discard(hand_idx),
-            Self::SeerDeck(deck) => Action::ChooseDeck { deck },
-            Self::SeerBottom(bottom) => Action::ChooseBottom { bottom },
         }
     }
 }

@@ -144,6 +144,39 @@ catalogue references, tokens, avatar type, marks and starting seat.
 `DeckSpec::validate_setup` alone does not check the starting seat or avatar
 type. Keep study fixtures out of the hosted registration path.
 
+## Optional tournament rules
+
+The [Codex tournament example](https://sorcerytcg.com/codex/c50ff53f-9b65-4695-8cf5-082a2a890106) gives the
+second player a private look after both mulligans. A separate [death blow rule](https://sorcerytcg.com/codex/2cffd099-b5f5-4af6-9ce9-966ac6d1306c)
+allows play to continue after simultaneous death blows. Both are off by
+default and work with any deck format. Agree on the rules before dealing.
+
+```rust
+use sorcery_engine::session::{GameConfig, Session, SetupError, TournamentRules};
+
+fn event(config: GameConfig) -> Result<Session, SetupError> {
+    Session::new_with_rules(config, TournamentRules {
+        second_player_look: true,
+        ignore_simultaneous_death_blows: true,
+    })
+}
+```
+
+For local play use `config.deal_with_rules(rules)`. With `ecs-replay`,
+`Session::recording_with_rules(config, rules, build)` saves the options
+alongside the deal. Logs without options use the standard rules.
+
+After both mulligans, the second player can decline with
+`ChooseDeck { deck: None }` or choose a nonempty pile. Only that player
+sees its top card in `known_atlas` or `known_spellbook`. `ChooseBottom`
+keeps the card on top or sends it to the bottom. The prompt uses
+`Phase::Start` at turn zero. Turn one begins after the choice or immediately
+if both piles are empty. Use `pending_players()` to route these decisions.
+
+If both Avatars receive a death blow in one batch after prevention and
+replacement effects, the standard result is a draw. With the event rule
+enabled both stay at death’s door. A later single death blow can win the game.
+
 ## Hosting a match
 
 Keep one [Session](../src/session.rs) per match. Your server owns the

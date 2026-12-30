@@ -979,9 +979,10 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             _ => return Err(ActionError::InvalidPhase("must mulligan or keep")),
         }
         if state.phase != Phase::Over && state.players[0].kept_hand && state.players[1].kept_hand {
-            state.turn = 1;
             state.active_player = state.first_player;
-            begin_turn::<TRACE, R>(state, state.active_player, registry, trace);
+            if !crate::turn::start::offer_opening_look(state) {
+                begin_first_turn::<TRACE, R>(state, registry, trace);
+            }
         }
         return Ok(());
     }
@@ -1968,6 +1969,13 @@ fn change_cargo(
         crate::catalog::equipment_rules::on_artifacts_picked_up(state, player, artifacts);
     }
     Ok(())
+}
+
+pub(crate) fn begin_first_turn<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    state.turn = 1;
+    begin_turn::<TRACE, R>(state, state.first_player, registry, trace);
 }
 
 fn begin_turn<const TRACE: bool, R: ScriptRegistry>(

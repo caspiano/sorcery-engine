@@ -29,13 +29,13 @@ pub(crate) enum StartTurnPolicy {
 #[cfg_attr(feature = "ecs-replay", serde(transparent))]
 pub(crate) struct StartTriggers(TurnProgress<StartPayload>);
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 struct StartPayload {
     order: TriggerOrder<StartTrigger, 4>,
     discard: Option<SpellDiscards>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
-    seer: Option<SeerLook>,
+    look: Option<DeckLook>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     lure_step: Option<LureStep>,
 }
@@ -150,26 +150,47 @@ fn tooth_faeries_targets<'a>(state: &'a GameState, source: &'a Unit) -> impl Ite
         .map(|target| target.id)
 }
 
+// The event opening and Seer share a private, optional look. The continuation
+// determines both who gets to look and where play resumes after the decision.
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
-enum SeerLook {
-    Deck,
-    Card { deck: DeckChoice, card: CardId },
+enum LookTiming {
+    AfterMulligans,
+    StartTrigger,
 }
 
-impl SeerLook {
+impl LookTiming {
+    fn player(self, active: PlayerId) -> PlayerId {
+        match self {
+            Self::AfterMulligans => 1 - active,
+            Self::StartTrigger => active,
+        }
+    }
+
+    fn offer(self, state: &GameState) -> Option<DeckLook> {
+        let seat = &state.players[self.player(state.active_player) as usize];
+        (!seat.atlas.is_empty() || !seat.spellbook.is_empty())
+            .then_some(DeckLook { timing: self, seen: None })
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+struct DeckLook {
+    timing: LookTiming,
+    seen: Option<(DeckChoice, CardId)>,
+}
+
+impl DeckLook {
     fn choices(self, state: &GameState) -> impl Iterator<Item = Choice> {
-        let player = &state.players[state.active_player as usize];
-        let choices = match self {
-            Self::Deck => [
-                player.deck_top(DeckChoice::Spellbook).map(|_| Choice::SeerDeck(Some(DeckChoice::Spellbook))),
-                player.deck_top(DeckChoice::Atlas).map(|_| Choice::SeerDeck(Some(DeckChoice::Atlas))),
-                Some(Choice::SeerDeck(None)),
-            ],
-            Self::Card { .. } => [Some(Choice::SeerBottom(false)), Some(Choice::SeerBottom(true)), None],
+        let seat = &state.players[self.timing.player(state.active_player) as usize];
+        let choices = if self.seen.is_some() {
+            [Some(Action::ChooseBottom { bottom: false }), Some(Action::ChooseBottom { bottom: true }), None]
+        } else {
+            let look = |deck| seat.deck_top(deck).map(|_| Action::ChooseDeck { deck: Some(deck) });
+            [look(DeckChoice::Spellbook), look(DeckChoice::Atlas), Some(Action::ChooseDeck { deck: None })]
         };
-        choices.into_iter().flatten()
+        choices.into_iter().flatten().map(Choice::Reply)
     }
 }
 
@@ -298,11 +319,12 @@ impl StartTriggers {
 
     pub(crate) fn player(&self, active: PlayerId) -> PlayerId {
         self.0.chooser().unwrap_or_else(|| {
-            self.0
-                .payload()
-                .discard
-                .as_ref()
-                .map_or(active, |discard| discard.player)
+            let payload = self.0.payload();
+            if let Some(look) = payload.look {
+                look.timing.player(active)
+            } else {
+                payload.discard.as_ref().map_or(active, |discard| discard.player)
+            }
         })
     }
 
@@ -324,7 +346,7 @@ impl StartTriggers {
                     .filter(move |&index| discard.valid(state, index))
                     .map(Choice::Discard)
             })
-            .chain(payload.seer.into_iter().flat_map(|seer| seer.choices(state)))
+            .chain(payload.look.into_iter().flat_map(|look| look.choices(state)))
             .chain(payload.lure_step.iter().flat_map(|lure| {
                 lure.steps
                     .iter()
@@ -332,7 +354,7 @@ impl StartTriggers {
                     .map(|dest| Choice::Reply(Action::ChooseDestination { dest }))
             }))
             .chain(
-                (payload.discard.is_none() && payload.seer.is_none() && payload.lure_step.is_none())
+                (payload.discard.is_none() && payload.look.is_none() && payload.lure_step.is_none())
                     .then_some(())
                     .into_iter()
                     .flat_map(move |_| {
@@ -349,17 +371,24 @@ impl StartTriggers {
     }
 }
 
+/// A setup decision precedes the first turn, including untap and start triggers.
+pub(crate) fn offer_opening_look(state: &mut GameState) -> bool {
+    if !state.tournament.second_player_look {
+        return false;
+    }
+    let Some(look) = LookTiming::AfterMulligans.offer(state) else { return false };
+    state.phase = Phase::Start;
+    let payload = StartPayload { look: Some(look), ..Default::default() };
+    StartTriggers(TurnProgress::new(state, payload)).wait(state);
+    true
+}
+
 pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    let mut triggers = StartPayload {
-        order: TriggerOrder::default(),
-        discard: None,
-        seer: None,
-        lure_step: None,
-    };
+    let mut triggers = StartPayload::default();
     for unit in &state.units {
         for card in crate::abilities_layer::active_cards(state, unit) {
         if card.start_turn_policy() == Some(StartTurnPolicy::AttackOrStepTowardClosestMinion) {
@@ -476,7 +505,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         return Err("waiting for the other player");
     }
     let payload = pending.0.payload();
-    match (&payload.discard, payload.seer, action) {
+    match (&payload.discard, payload.look, action) {
         (None, None, Action::ChooseArtifactPayment { source_id, other_id }) => {
             use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_at};
             let choice = Choice::Reply(action);
@@ -571,7 +600,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         (None, Some(looking), Action::ChooseDeck { .. } | Action::ChooseBottom { .. }) => {
-            respond_to_seer::<TRACE, R>(state, player, looking, action, registry, trace)?;
+            respond_to_look::<TRACE, R>(state, player, looking, action, registry, trace)?;
         }
         (None, None, Action::ChooseDestination { dest })
             if payload.lure_step.as_ref().is_some_and(|lure| lure.steps.contains(&dest)) =>
@@ -619,34 +648,40 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     Ok(())
 }
 
-fn respond_to_seer<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState, player: PlayerId, looking: SeerLook, action: Action, registry: &R,
+fn respond_to_look<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, player: PlayerId, mut look: DeckLook, action: Action, registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
-    let seat = &state.players[player as usize];
-    let choice = match (looking, action) {
-        (SeerLook::Deck, Action::ChooseDeck { deck })
-            if deck.is_none_or(|deck| seat.deck_top(deck).is_some()) => Choice::SeerDeck(deck),
-        (SeerLook::Card { deck, card }, Action::ChooseBottom { bottom })
-            if seat.deck_top(deck) == Some(card) => Choice::SeerBottom(bottom),
-        _ => return Err("illegal Seer choice"),
+    let seat = &mut state.players[player as usize];
+    let valid = match (look.seen, action) {
+        (None, Action::ChooseDeck { deck }) => deck.is_none_or(|deck| seat.deck_top(deck).is_some()),
+        (Some((deck, card)), Action::ChooseBottom { .. }) => seat.deck_top(deck) == Some(card),
+        _ => false,
     };
-    let pending = state.start_triggers.as_mut().expect("pending Seer choice");
-    if !pending.0.accept(player, choice) {
-        return Err("illegal Seer choice");
+    let pending = state.start_triggers.as_mut().expect("pending deck look");
+    if !valid || !pending.0.accept(player, Choice::Reply(action)) {
+        return Err("illegal deck look");
     }
     let mut pending = *state.start_triggers.take().unwrap();
-    let seat = &mut state.players[player as usize];
-    if let Choice::SeerDeck(Some(deck)) = choice {
-        let card = seat.peek_deck_top(deck).expect("validated Seer deck");
-        pending.0.payload_mut().seer = Some(SeerLook::Card { deck, card });
+    if let Action::ChooseDeck { deck: Some(deck) } = action {
+        let card = seat.peek_deck_top(deck).expect("validated deck");
+        look.seen = Some((deck, card));
+        pending.0.payload_mut().look = Some(look);
         pending.wait(state);
-    } else {
-        if let (SeerLook::Card { deck, .. }, Choice::SeerBottom(true)) = (looking, choice) {
-            seat.put_deck_top_on_bottom(deck);
+        return Ok(());
+    }
+    if let (Some((deck, _)), Action::ChooseBottom { bottom: true }) = (look.seen, action) {
+        seat.put_deck_top_on_bottom(deck);
+    }
+    match look.timing {
+        LookTiming::AfterMulligans => {
+            pending.0.finish();
+            crate::engine::begin_first_turn::<TRACE, R>(state, registry, trace);
         }
-        pending.0.payload_mut().seer = None;
-        resolve::<TRACE, R>(state, pending, registry, trace);
+        LookTiming::StartTrigger => {
+            pending.0.payload_mut().look = None;
+            resolve::<TRACE, R>(state, pending, registry, trace);
+        }
     }
     Ok(())
 }
@@ -849,10 +884,9 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             }
             _ if matches!(card.burst(),Some(crate::generated_rule_permissions::Burst::StartDamageOthers{..})) => crate::catalog::area_effects::hellstar_start::<TRACE, R>(state, &ctx, registry, trace),
             Some(StartTurnPolicy::PeekTopSiteOrSpellMayBottom) => {
-                let seat = &state.players[state.active_player as usize];
-                if !seat.atlas.is_empty() || !seat.spellbook.is_empty() {
+                if let Some(look) = LookTiming::StartTrigger.offer(state) {
                     trace_trigger::<TRACE>(trace, &ctx);
-                    pending.0.payload_mut().seer = Some(SeerLook::Deck);
+                    pending.0.payload_mut().look = Some(look);
                     pending.wait(state);
                     return;
                 }

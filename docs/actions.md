@@ -36,6 +36,11 @@ on every submission. A private look can open after a payment. For example,
 Clairvoyant first banishes a cemetery occurrence, then shows the acting
 seat's top spell in `known_spellbook` before asking `ChooseBottom`.
 
+The [optional tournament opening](integration.md#optional-tournament-rules)
+uses the same `ChooseDeck` and `ChooseBottom` replies as Seer. The second
+seat chooses before the first turn, independently of who replied to the last
+mulligan. A declined look reveals nothing.
+
 For trusted analysis, call `state.choice_purpose(action)` or
 `state.pending_choice_source(seat, action)` on the position **before**
 applying the action. Source attribution covers selected live prompts,
