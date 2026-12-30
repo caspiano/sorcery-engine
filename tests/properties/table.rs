@@ -7,7 +7,8 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, CardType, card_by_name};
 use sorcery_engine::effects::summon_token;
 use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, check_state_based_with, create_game_in_format};
-use sorcery_engine::ecs::geometry::{Footprint, locations};
+use sorcery_engine::ecs::geometry::{Footprint, locations, occupies};
+use sorcery_engine::ecs::query::{View, validate_world};
 use sorcery_engine::grid::{GRID_H, GRID_W, NUM_SQUARES, Region, sq_of, xy_of};
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site, Unit};
 use std::collections::BTreeMap;
@@ -181,7 +182,11 @@ impl Scenario {
                     let Some(slot) = entered.and_then(|id| state.unit_index(id)) else { continue };
                     state.units[slot].entered_turn = if piece.fresh { state.turn } else { 1 };
                     state.units[slot].tapped = piece.tapped;
-                    state.units[slot].carried_by = carrier.map(|unit| unit.id);
+                    // The outer ring has a fixed footprint. Moving its anchor
+                    // cannot make it a passenger of an interior bearer.
+                    state.units[slot].carried_by = carrier
+                        .filter(|unit| locations(&state, &state.units[slot]).any(|at| occupies(&state, unit, at)))
+                        .map(|unit| unit.id);
                     bearer = entered;
                     if piece.dying { dying.extend(entered); }
                 }
@@ -210,6 +215,7 @@ impl Scenario {
                 state.units[slot].damage = state.unit_defence(&state.units[slot]).max(1);
             }
         }
+        validate_world(View::new(&state)).expect("well-formed generated board");
         state
     }
 }

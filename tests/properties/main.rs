@@ -243,7 +243,7 @@ fn generated_passengers_must_actually_meet_their_carrier() {
         for board in [&mine, &s.mirrored(&mine)] {
             assert_eq!(validate_world(View::new(board)), Ok(()));
             let rider = board.units.iter().find(|u| u.card == card_by_name("Jormungand").unwrap()).unwrap();
-            let on_edge = sq < 5 || sq >= 15 || [0, 4].contains(&(sq % 5));
+            let on_edge = !(5..15).contains(&sq) || [0, 4].contains(&(sq % 5));
             assert_eq!(rider.carried_by.is_some(), on_edge);
         }
     }
