@@ -809,7 +809,7 @@ Trap	1c0f832e458c	tested	Every current trap receives its matching draft proxy. A
 Trap	e996359246f4	tested	Activation pays once and reveals. Prior disability or silence blocks it and silence upon reveal does not cancel it.
 Trap	3897e3c89cc7	tested	Disarm and reset preserve identity, mana and marks without activating any Trap. Reactivation pays the modified cost under the chooser.
 Trap	718c5a7e64e0	tested	Pathfinder makes the identity known but plays the trap face down with a draft proxy.
-Traverse	cc19aa724d09,71f70b0b50d7	tested	Wall of Brambles and Perilous Bridge check the border between origin and destination in both directions.
+Traverse	cc19aa724d09,71f70b0b50d7	tested	Wall of Brambles and Perilous Bridge check both directions. A lethal wall crossing stops a nested walk before a landing can trigger Troll Bridge.
 Traverse / On the Ground	a20d280a600b	tested	A ground crossing triggers restrictions while flight, teleport and subsurface movement are exempt.
 Triggered Ability	f907d135fb5b	tested	Printed and granted attack triggers survive a nested response. Shared kills trigger once for each source and Zombies may return after an allied Mortal dies.
 Triggered Ability	aa66a9af3d60,60365e6bdc0b	tested	Silencing Vindictive Nation with Fields of Phyxis still triggers its life loss for each seat.
@@ -850,7 +850,7 @@ Void	1efd1ff48b8b	tested	A void has one legal region and both site layers are ab
 Void	f47b9a4cffc6	tested	An Avatar stranded in void must play an available site underneath itself if able.
 Voidwalk	204a30d00d09	tested	Hounds can be cast directly into void and survive there.
 Voidwalk	63c4c2ff7c48	tested	Non-Voidwalkers are banished. An Avatar cannot follow a Voidwalker into void.
-Voidwalk	afb880003ef8,4908a5fb33c8	tested	Hounds take one step from void to an adjacent surface, either subsurface or another void and return across the same edge.
+Voidwalk	afb880003ef8,4908a5fb33c8	tested	Hounds cross either way between void and surface, subsurface or another void. Planar Gate grants Voidwalk through consecutive void steps. On exit, that grant ends and independent grants remain.
 Ward	958ad495edff	context	Introduces the keyword ability.
 Ward	c1fdadb171b8	tested	Ward creates a mark on entry unless the ability is already silenced.
 Ward	ff6a124cdc55	tested	Targeting, destruction and simultaneous damage can consume a Ward on units or sites.

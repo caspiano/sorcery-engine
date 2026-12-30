@@ -385,15 +385,19 @@ terms shared by a card name in [decisions.py](decisions.py).
 For inline programs the checker requires a nonempty operation list on the
 named card and hook, with no competing native registry hook. Static programs
 must have a nonzero mana or power modifier.
-Use `python3 verification/evidence.py --run` to execute the Rust suite with
-replay enabled and require passing results for every registered scenario.
+Use `python3 verification/evidence.py --run --require-engine` to execute the
+Rust suite with replay enabled, require passing results for every registered
+scenario and check the [Codex block review](../spec/codex.md).
 This also compares the private typed cast table against the index in both
 directions, including program IDs and replay handler labels. These checks
 establish registration. They cannot prove operand values or rule semantics.
 
-A source digest covers the entire file. Review all affected clauses when it
-changes. The application exports this index with
-`python3 reports/ecs/export_evidence.py --write` after source review.
+A source digest covers the entire file. When a source changes, review every
+clause that names that path. Check each handler and its scenarios before
+updating `source_sha256` for those rows in [clauses.tsv](../spec/clauses.tsv).
+For example, `shasum -a 256 src/movement.rs` prints the digest for that file.
+Run the check above to catch stale hashes and missing handlers or scenarios.
+
 The four Inert entries are deck construction exceptions. External CLI cases
 remain visible in their own column and are excluded from the standalone pass.
 Ruling IDs point to catalogue evidence. Only [reviewed official provisions](../spec/authorities.md)
