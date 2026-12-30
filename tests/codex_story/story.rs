@@ -1339,3 +1339,72 @@ fn a_bridge_pauses_the_goblins_declared_route_and_resumes_the_exact_suffix() {
     assert!(s.players[0].hand.is_empty());
     assert!(!s.has_pending_response());
 }
+
+// Codex, Redirecting Damage. A response to a summon can itself suspend
+// on damage. The last arrival must resolve before Genesis returns.
+#[test]
+fn a_goblin_arriving_at_briar_patch_keeps_both_damage_redirects() {
+    use sorcery_engine::engine::DamageRedirect;
+    let mut s = realm();
+    site(&mut s, "Briar Patch", 1, 7);
+    let guards = [6, 2].map(|sq| veteran(&mut s, "Sir Gawain", 0, sq));
+    let id = begin_goblin(&mut s);
+    for sq in [11, 6, 1, 2, 7] {
+        play(&mut s, Action::ChooseSquare { sq: Some(sq) });
+    }
+    assert_eq!(s.action_player(), 0);
+    assert_eq!(unit(&s, id).sq, 7);
+    for guard in guards {
+        let mut b = s.clone();
+        play(
+            &mut b,
+            Action::ChooseDamageRedirect {
+                from: id,
+                choice: Some(DamageRedirect::Printed { unit_id: guard }),
+            },
+        );
+        assert_eq!(unit(&b, id).damage, 0);
+        assert_eq!(treasure_trail(&b), [12, 11, 6, 1, 2]);
+        for ally in guards {
+            assert_eq!(unit(&b, ally).damage, i16::from(guard == ally));
+        }
+        assert!(!b.has_pending_response());
+    }
+}
+
+// Codex, Path. Enumerate every prefix independently of the engine's
+// movement search. The board has no edge exceptions or hostile sites.
+#[test]
+fn every_five_step_goblin_path_has_exactly_the_unused_cardinal_edges() {
+    fn check(s: &GameState, id: u16, route: &mut Vec<u8>) {
+        let from = *route.last().unwrap();
+        let expected: Vec<_> = (0..20u8)
+            .filter(|&sq| {
+                let distance = (sq / 5).abs_diff(from / 5) + (sq % 5).abs_diff(from % 5);
+                distance == 1 && !route.windows(2).any(|pair| pair == [from, sq])
+            })
+            .collect();
+        if route.len() == 6 || expected.is_empty() {
+            assert!(!s.has_pending_response());
+            assert_eq!(unit(s, id).sq, from);
+            assert_eq!(treasure_trail(s), route[..route.len() - 1]);
+            return;
+        }
+        assert_eq!(unit(s, id).sq, 12);
+        assert!(treasure_trail(s).is_empty());
+        let offers = s.actions(1);
+        assert_eq!(offers.len(), expected.len(), "{route:?}");
+        for sq in expected {
+            let action = Action::ChooseSquare { sq: Some(sq) };
+            assert!(offers.contains(&action), "{route:?} -> {sq}");
+            let mut b = s.clone();
+            b.apply(1, action).unwrap();
+            route.push(sq);
+            check(&b, id, route);
+            route.pop();
+        }
+    }
+    let mut s = realm();
+    let id = begin_goblin(&mut s);
+    check(&s, id, &mut vec![12]);
+}
