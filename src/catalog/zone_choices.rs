@@ -1693,8 +1693,8 @@ mod tests {
         };
         let mut state = create_game([deck(), deck()], 1);
         state.phase = Phase::Main;
-        for sq in 0..3 {
-            state.sites[sq] = Some(crate::state::Site::played(card("Valley"), 0, sq as u8));
+        for (sq, site) in state.sites.iter_mut().enumerate().take(3) {
+            *site = Some(crate::state::Site::played(card("Valley"), 0, sq as u8));
         }
         let avatar = state.players[0].avatar_unit_id;
         let index = state.unit_index(avatar).unwrap();

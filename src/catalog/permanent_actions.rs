@@ -1244,9 +1244,7 @@ mod tests {
     #[test]
     fn loot_goblin_with_nowhere_to_step_asks_for_nothing() {
         let mut state = realm();
-        for sq in 1..20 {
-            state.sites[sq] = None;
-        }
+        state.sites[1..].fill(None);
         enter_goblin(&mut state, 0);
         assert!(state.catalog_decision().is_none());
         assert!(state.artifacts.is_empty());

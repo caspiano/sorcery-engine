@@ -706,8 +706,8 @@ mod tests {
             let mut state = crate::engine::create_game_with_first([deck(), deck()], 42, cast % 2);
             state.phase = Phase::Main;
             state.turn = 5;
-            for sq in 0..20 {
-                state.sites[sq] = Some(crate::state::Site::played(
+            for (sq, site) in state.sites.iter_mut().enumerate() {
+                *site = Some(crate::state::Site::played(
                     card_by_name("Spire").unwrap(), (sq >= 10) as u8, sq as u8,
                 ));
             }
