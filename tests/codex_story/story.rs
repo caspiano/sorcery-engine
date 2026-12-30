@@ -1111,3 +1111,73 @@ fn the_nonactive_seat_declares_and_resolves_first_for_either_starting_player() {
         }
     }
 }
+
+// A Genesis that opens outside a cast still interrupts the Storyline.
+// PROPTEST_RNG_SEED=20261235 formerly let EndTurn open an Omphalos
+// order underneath these moves. The engine then rejected its own offers.
+#[test]
+fn a_goblins_steps_are_resolved_before_the_turn_can_end() {
+    for player in [0, 1] {
+        let mut s = realm();
+        s.active_player = player;
+        for _ in 0..2 {
+            conjure_artifact_for(&mut s, "Torrid Omphalos", player, 6, Region::Surface, None);
+        }
+        let id = sorcery_engine::effects::summon_token(
+            &mut s, card("Loot Goblin"), player, 12, Region::Surface,
+        ).unwrap();
+        unit_mut(&mut s, id).tapped = true;
+        sorcery_engine::engine::check_state_based_with::<false, _>(
+            &mut s,
+            &StaticScriptRegistry::build(),
+            &mut vec![],
+        );
+        assert!(!s.actions(player).contains(&Action::EndTurn));
+        assert!(s.apply(player, Action::EndTurn).is_err());
+        for sq in [7, 8, 13, 14, 19] {
+            assert_eq!(s.action_player(), 1 - player);
+            for choice in s.actions(1 - player) {
+                assert!(matches!(choice, Action::ChooseSquare { sq: Some(_) }));
+                s.clone().apply(1 - player, choice).unwrap();
+            }
+            play(&mut s, Action::ChooseSquare { sq: Some(sq) });
+        }
+        assert_eq!(unit(&s, id).sq, 19);
+        assert_eq!(s.artifacts.iter().filter(|a| a.card == card("Treasure")).count(), 5);
+        play(&mut s, Action::EndTurn);
+        let choices = s.actions(player);
+        assert_eq!(choices.len(), 2, "{choices:?}");
+        for choice in choices {
+            assert!(matches!(choice, Action::OrderEndTrigger { .. }));
+            s.clone().apply(player, choice).unwrap();
+        }
+    }
+}
+
+// Choosing the first of two simultaneous Genesis triggers must preserve
+// both movement sequences. No step of the second can replace the first.
+#[test]
+fn two_goblins_finish_their_steps_in_the_declared_order() {
+    for first in [0, 1] {
+        let mut s = realm();
+        let ids = [6, 13].map(|sq| {
+            sorcery_engine::effects::summon_token(&mut s, card("Loot Goblin"), 0, sq, Region::Surface).unwrap()
+        });
+        sorcery_engine::engine::check_state_based_with::<false, _>(
+            &mut s,
+            &StaticScriptRegistry::build(),
+            &mut vec![],
+        );
+        play(&mut s, Action::OrderGenesis { unit_id: ids[first] });
+        for index in [first, 1 - first] {
+            let steps = [[5, 0, 1, 2, 3], [14, 19, 18, 17, 16]][index];
+            for sq in steps {
+                assert_eq!(s.action_player(), 1);
+                play(&mut s, Action::ChooseSquare { sq: Some(sq) });
+                assert_eq!(unit(&s, ids[index]).sq, sq);
+            }
+        }
+        assert!(!s.has_pending_response());
+        assert_eq!(s.artifacts.iter().filter(|a| a.card == card("Treasure")).count(), 10);
+    }
+}
