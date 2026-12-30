@@ -127,6 +127,12 @@ fn explore(
                 Action::Defend { .. } | Action::ChooseDefender { .. } => continue,
                 Action::StayInFight { .. } => assert_ne!(player, active),
                 Action::AllocateDamage { .. } => assert_eq!(player, active),
+                Action::ChooseDamageModifier { unit_id, .. } => {
+                    // Only Lances and Critical Strike modify these boards. The owner
+                    // of the striking side orders both, including a defender's reply.
+                    assert!(ids.contains(&unit_id));
+                    assert_eq!(player, if unit_id == ids[0] { 1 - active } else { active });
+                }
                 _ => panic!("unexpected offer {action:?}"),
             }
             let mut next = state.clone();

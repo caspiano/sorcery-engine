@@ -570,6 +570,10 @@ fn fae_city_checks_effective_type_and_local_allies_on_activation() {
     let bearer = summon_token_at(&mut state, "Foot Soldier", 0, 2, Region::Surface).unwrap();
     let enemy = summon_token_at(&mut state, "Tooth Faeries", 1, 2, Region::Surface).unwrap();
     let distant = summon_token_at(&mut state, "Tooth Faeries", 0, 8, Region::Surface).unwrap();
+    for id in [bearer, enemy, distant] {
+        let slot = state.unit_index(id).unwrap();
+        state.units[slot].entered_turn = state.turn - 1;
+    }
     let shoot = |id| Action::ActivateSite { sq: 2, target: SiteTarget::Aim { unit_id: id, direction: CardinalDirection::East } };
     assert!(!expand_actions_with(&state, 0, &registry).contains(&shoot(bearer)));
     state.players[0].hand = vec![card("Fourberie Knot")];
@@ -680,6 +684,8 @@ fn activated_and_triggered_sites_dock_rapids_heights_fae_shrike_soldout_troll() 
     let mut state = realm();
     state.sites[2] = Some(Site::played(card("Fae City"), 0, 2));
     let faerie = summon_token_at(&mut state, "Tooth Faeries", 0, 2, Region::Surface).unwrap();
+    let slot = state.unit_index(faerie).unwrap();
+    state.units[slot].entered_turn = state.turn - 1;
     let target = summon_token_at(&mut state, "Skeleton", 1, 4, Region::Surface).unwrap();
     act(
         &mut state,
@@ -1063,6 +1069,8 @@ fn site_projectile_leaves_its_source_in_play_without_depositing_a_second_card() 
         let site = card("Fae City");
         state.sites[2] = Some(Site::played(site, 0, 2));
         let shooter = summon_token_at(&mut state, "Tooth Faeries", 0, 2, Region::Surface).unwrap();
+        let slot = state.unit_index(shooter).unwrap();
+        state.units[slot].entered_turn = state.turn - 1;
         let victim = summon_token_at(&mut state, "Brown Bears", 1, 4, Region::Surface).unwrap();
         let direction = if hit { CardinalDirection::East } else { CardinalDirection::North };
         act(&mut state, &registry, 0, Action::ActivateSite {

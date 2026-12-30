@@ -585,6 +585,7 @@ impl DispelPlan {
 
 pub(crate) fn take_aura(world: &mut GameState, index: usize) -> Aura {
     let aura = world.auras.remove(index);
+    world.take_aura_tap(aura.id);
     world.aura_turn_counters.retain(|&(id, _)| id != aura.id);
     world.site_modifiers.aura_visited.retain(|&(id, _)| id != aura.id);
     aura
@@ -1254,12 +1255,22 @@ mod tests {
         assert!(killed.players[0].cemetery.is_empty());
         assert!(killed.copied_tokens.is_empty());
 
+        let slot = world.unit_index(id).unwrap();
+        world.units[slot].tapped = true;
         crate::ecs::forms::expire(&mut world, 0);
         assert!(world.unit_index(id).is_none());
         assert_eq!(world.auras[0].animation, None);
+        assert!(world.aura_is_tapped(&world.auras[0]));
         assert_eq!(world.copied_tokens, [id]);
         validate_world(View::new(&world)).unwrap();
+        let mut stolen = world.clone();
+        stolen.auras[0].controller = 1;
+        stolen.untap_auras(0);
+        assert!(stolen.aura_is_tapped(&stolen.auras[0]));
+        stolen.untap_auras(1);
+        assert!(!stolen.aura_is_tapped(&stolen.auras[0]));
         dispel_at(&mut world, loc).unwrap();
+        assert!(world.tapped_auras.is_empty());
         assert!(world.auras.is_empty());
         assert!(world.copied_tokens.is_empty());
         assert!(world.players[0].cemetery.is_empty());

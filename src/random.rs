@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 
 use smallvec::SmallVec;
 
-use crate::cards::{CardId, CardType, Keywords};
+use crate::cards::{CardId, CardType};
 use crate::ecs::prompt::PromptFrame;
 use crate::effects::{
     EffectCtx, EffectOp, HookKind, ScriptRegistry, TraceHit, discard_at,
@@ -668,13 +668,7 @@ fn grants_fishing(state: &GameState, unit: &Unit) -> bool {
 }
 
 fn can_fish(state: &GameState, fisher: &Unit, player: PlayerId) -> bool {
-    fisher.controller == player
-        && !fisher.tapped
-        && !fisher.is_disabled()
-        && !fisher.marked_for_death
-        && (fisher.is_avatar
-            || fisher.entered_turn != state.turn
-            || state.unit_keywords(fisher).has(Keywords::CHARGE))
+    fisher.controller == player && !fisher.marked_for_death && state.can_pay_tap_cost(fisher)
 }
 
 pub(crate) fn fish<const TRACE: bool, R: ScriptRegistry>(

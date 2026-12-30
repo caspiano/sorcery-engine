@@ -651,7 +651,7 @@ fn grapple_first_steps() -> (GameState, u16, u16) {
     grapple_steps(grapple_realm())
 }
 
-fn grapple_steps((mut state, caravan, iseult): (GameState, u16, u16)) -> (GameState, u16, u16) {
+fn fire_grapple_north(state: &mut GameState, caravan: u16) -> Vec<Loc> {
     let caster_id = state.players[0].avatar_unit_id;
     let spell = Action::CastMagic {
         hand_idx: 0,
@@ -659,21 +659,55 @@ fn grapple_steps((mut state, caravan, iseult): (GameState, u16, u16)) -> (GameSt
         target_sq: None,
         target_unit: None,
     };
-    play(&mut state, spell);
-    play(&mut state, Action::ChooseUnit { unit_id: caravan });
+    play(state, spell);
+    play(state, Action::ChooseUnit { unit_id: caravan });
     let trace = traced(
-        &mut state,
+        state,
         Action::ChooseDirection {
             direction: CardinalDirection::North,
         },
     );
-    let visited: Vec<_> = trace
+    trace
         .into_iter()
         .filter_map(|hit| match hit.hook_kind {
             HookKind::ForcedStep { mover, to } if mover == caravan => Some(to),
             _ => None,
         })
-        .collect();
+        .collect()
+}
+
+// Codex, Splitting Events. The diagram places Lady Iseult two squares
+// north of the Caravan, with Summer River in between. Only an intervening
+// unit on the projectile's own level can shorten its route.
+#[test]
+fn the_caravan_crosses_summer_river_unless_a_surface_unit_intercepts_the_shot() {
+    for region in [None, Some(Region::Underwater), Some(Region::Surface)] {
+        let (mut state, caravan, iseult) = grapple_realm();
+        let blocker =
+            region.map(|r| summon_token_at(&mut state, "Coral-Reef Kelpie", 1, 11, r).unwrap());
+        let visited = fire_grapple_north(&mut state, caravan);
+        let victim = if region == Some(Region::Surface) {
+            assert_eq!(visited, [surface(11)]);
+            blocker.unwrap()
+        } else {
+            assert_eq!(visited, [surface(11), surface(16)]);
+            iseult
+        };
+        let victims: Vec<_> = state
+            .actions(0)
+            .into_iter()
+            .filter_map(|a| match a {
+                Action::ChooseTarget { target_id } => target_id,
+                _ => None,
+            })
+            .collect();
+        assert_eq!(victims, [victim]);
+        assert_eq!(unit(&state, caravan).sq, unit(&state, victim).sq);
+    }
+}
+
+fn grapple_steps((mut state, caravan, iseult): (GameState, u16, u16)) -> (GameState, u16, u16) {
+    let visited = fire_grapple_north(&mut state, caravan);
     assert_eq!(visited, [surface(11), surface(16)]);
     assert_eq!(unit(&state, caravan).sq, 16);
     assert!(state.actions(0).contains(&Action::ChooseTarget {
@@ -1026,7 +1060,12 @@ fn the_nonactive_seat_declares_and_resolves_first_for_either_starting_player() {
             let mut state = realm();
             state.active_player = other;
             play(&mut state, Action::EndTurn);
-            play(&mut state, Action::DrawChoice { deck: sorcery_engine::engine::DeckChoice::Spellbook });
+            play(
+                &mut state,
+                Action::DrawChoice {
+                    deck: sorcery_engine::engine::DeckChoice::Spellbook,
+                },
+            );
             assert_eq!(state.active_player, active);
             let sq = state.avatar_of(active).unwrap().sq;
             veteran(&mut state, "Bosk Troll", active, 4);
@@ -1053,16 +1092,20 @@ fn the_nonactive_seat_declares_and_resolves_first_for_either_starting_player() {
             assert_eq!(state.action_player(), active);
             assert!(state.actions(other).is_empty());
             let hits = traced(&mut state, active_pair[1]);
-            let order = hits.iter()
+            let order = hits
+                .iter()
                 .filter(|hit| matches!(hit.hook_kind, HookKind::DrawTrigger))
                 .map(|hit| (hit.controller, hit.card.def().name))
                 .collect::<Vec<_>>();
-            assert_eq!(order, [
-                (other, "Iron Maiden"),
-                (other, "Chains of Prometheus"),
-                (active, "Chains of Prometheus"),
-                (active, "Iron Maiden"),
-            ]);
+            assert_eq!(
+                order,
+                [
+                    (other, "Iron Maiden"),
+                    (other, "Chains of Prometheus"),
+                    (active, "Chains of Prometheus"),
+                    (active, "Iron Maiden"),
+                ]
+            );
             assert_eq!(state.avatar_of(active).unwrap().life, life - 4);
             assert!(!state.has_pending_response());
         }

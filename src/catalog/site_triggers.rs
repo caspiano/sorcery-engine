@@ -717,8 +717,7 @@ pub(crate) fn filter_reachability(
 fn can_pay_faerie_tap(state: &GameState, player: PlayerId, sq: u8, unit: &Unit) -> bool {
     unit.controller == player
         && unit.is_alive()
-        && !unit.tapped
-        && !unit.is_disabled()
+        && state.can_pay_tap_cost(unit)
         && unit.region != Region::Void
         && geometry::occupied_squares(unit) & bit(sq) != 0
         && state.belongs_to(unit, FAERIE_MINION_TYPE)

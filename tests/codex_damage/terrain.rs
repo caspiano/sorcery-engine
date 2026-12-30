@@ -481,3 +481,80 @@ fn landbound_uses_the_last_occupied_land_and_persists_through_disable() {
         assert!(!get(&s, worm).is_disabled());
     }
 }
+
+// §§123–124. After the ally crosses a region boundary, "its location"
+// is its current level and "its site" spans both levels.
+#[test]
+fn its_location_and_its_site_follow_the_ally_after_a_burrowing_step() {
+    for below in [false, true] {
+        let mut s = realm(0);
+        for (i, name) in ["Wasteland", "Wasteland", "Spire", "Spire"]
+            .iter()
+            .enumerate()
+        {
+            s.sites[i] = Some(Site::played(card(name), 0, i as u8));
+        }
+        let (from, to) = if below {
+            (Region::Surface, Region::Underground)
+        } else {
+            (Region::Underground, Region::Surface)
+        };
+        let ally = summon_token_at(&mut s, "Cave Trolls", 0, 7, from).unwrap();
+        get_mut(&mut s, ally).entered_turn = 1;
+        // Let the ally cast either spell itself, even while underground.
+        get_mut(&mut s, ally).extra_keywords.0 |= Keywords::SPELLCASTER;
+        let old = summon_token_at(&mut s, "Cave Trolls", 1, 7, from).unwrap();
+        let new = summon_token_at(&mut s, "Cave Trolls", 1, 7, to).unwrap();
+        let other = minion(&mut s, "Bosk Troll", 1, 8);
+        for id in [old, new, other] {
+            get_mut(&mut s, id).power_mod = 12;
+            get_mut(&mut s, id).tapped = true;
+        }
+        act(
+            &mut s,
+            0,
+            Action::MoveUnit {
+                unit_id: ally,
+                dest: Loc { sq: 7, region: to },
+            },
+        );
+        act(
+            &mut s,
+            0,
+            Action::ChooseMoveAttack {
+                attacker_id: ally,
+                target: None,
+            },
+        );
+        for spell in ["Spin Attack", "Raze"] {
+            let mut branch = s.clone();
+            for (sq, region) in [(7, from), (7, to), (8, from), (8, to)] {
+                conjure_artifact_for(&mut branch, "Amethyst Core", 0, sq, region, None);
+            }
+            branch.players[0].hand.push(card(spell));
+            branch.gain_mana(0, 6);
+            let cast = Action::CastMagic {
+                caster_id: ally,
+                hand_idx: 0,
+                target_sq: Some(7),
+                target_unit: Some(ally),
+            };
+            act(&mut branch, 0, cast);
+            if spell == "Spin Attack" {
+                assert_eq!(
+                    get(&branch, new).damage,
+                    branch.unit_attack(get(&branch, ally))
+                );
+                assert!(get(&branch, new).damage > 0);
+                assert_eq!(get(&branch, old).damage, 0);
+                assert_eq!(get(&branch, other).damage, 0);
+            } else {
+                // Raze FAQ explicitly destroys artifacts both above and below.
+                assert!(branch.sites[7].unwrap().is_rubble);
+                assert!(!branch.sites[8].unwrap().is_rubble);
+                assert_eq!(branch.artifacts.iter().filter(|a| a.sq == 7).count(), 0);
+                assert_eq!(branch.artifacts.iter().filter(|a| a.sq == 8).count(), 2);
+            }
+        }
+    }
+}

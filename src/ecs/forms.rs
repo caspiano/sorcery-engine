@@ -315,6 +315,7 @@ fn animate(state: &mut GameState, player: PlayerId, id: u16) {
     };
     let mut u = crate::summon::entry_unit(state, a.card, a.owner, a.controller, Loc { sq, region });
     u.id = id;
+    u.tapped = state.take_aura_tap(id);
     u.entered_turn = a.entered_turn;
     u.footprint = footprint;
     u.copied_from = a.copied_from;
@@ -387,6 +388,9 @@ pub(crate) fn expire(state: &mut GameState, player: PlayerId) {
                 && let Some(i) = state.unit_index(id)
             {
                 state.auras[index].mesmerism = state.units[i].mesmerism;
+                if state.units[i].tapped {
+                    state.tapped_auras.push(id);
+                }
                 super::lifecycle::commit_unit_removal(state, i);
             }
         }

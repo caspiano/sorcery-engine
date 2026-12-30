@@ -2,7 +2,7 @@
 //! but cannot feed a power grant back into its own calculation.
 use crate::cards::{CardId, CardType};
 use crate::ecs::geometry;
-use crate::grid::{GRID_H, Region};
+use crate::grid::GRID_H;
 use crate::state::{GameState, Unit};
 
 /// Minion subtype unions. A match is a single nonempty intersection.
@@ -182,15 +182,10 @@ impl Selector {
         match self.area {
             Area::Realm => true,
             Area::Nearby => geometry::in_proximity(state, source, target, true),
-            Area::OuterRowSites => {
-                target.region != Region::Void
-                    && geometry::locations(state, target).any(|at| {
-                        let row = crate::grid::xy_of(at.sq).1;
-                        at.region != Region::Void
-                            && (row == 0 || row == GRID_H - 1)
-                            && state.sites[usize::from(at.sq)].is_some()
-                    })
-            }
+            Area::OuterRowSites => geometry::squares(geometry::occupied_sites(state, target)).any(|sq| {
+                let row = crate::grid::xy_of(sq).1;
+                row == 0 || row == GRID_H - 1
+            }),
         }
     }
 }

@@ -1,7 +1,6 @@
 //! One tap can free a captive from one chosen restraint.
 //! The rules differ in range, cost and how the disable is removed.
 
-use crate::cards::Keywords;
 use crate::ecs::geometry;
 use crate::effects::{HookKind, TraceHit};
 use crate::engine::{Action, Activation, Restraint};
@@ -21,19 +20,16 @@ fn can_free(
     captive: &Unit,
     restraint: Restraint,
 ) -> bool {
-    if source.id == captive.id || source.tapped || !source.is_alive() {
+    if source.id == captive.id || !source.is_alive() || !state.can_pay_tap_cost(source) {
         return false;
     }
     match restraint {
         Restraint::Binding => {
             state.can_cast_spells(player, source)
-                && (source.entered_turn != state.turn
-                    || state.unit_keywords(source).has(Keywords::CHARGE))
                 && geometry::in_proximity(state, source, captive, false)
         }
         Restraint::Cocoon => {
             source.controller == player
-                && !source.is_disabled()
                 && !source.silenced
                 && captive.is_alive()
                 && geometry::units_share_location(state, source, captive)

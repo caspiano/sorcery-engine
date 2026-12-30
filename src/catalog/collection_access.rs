@@ -414,7 +414,7 @@ pub(crate) fn offer_artifact_abilities(
     // though the optional cast still needs a bearer the player controls.
     if exceptional
         && !(can_cast(player, &bearer) && state.artifacts_modify(&bearer)
-            && crate::catalog::artifacts_avatars::can_tap_unit(state, &bearer))
+            && state.can_pay_tap_cost(&bearer))
     {
         return;
     }

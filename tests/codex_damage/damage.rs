@@ -729,11 +729,23 @@ fn simultaneous_strikes_order_the_same_lance_and_spell_independently() {
 }
 
 #[test]
-fn a_site_splits_its_one_doubled_strike_then_leaves_the_next_ally_unmodified() {
+fn a_site_splits_its_strike_without_spending_the_next_allys_doubling() {
+    use sorcery_engine::effects::conjure_artifact_for;
     let mut state = critical_realm(1);
     state.sites[7] = Some(Site::played(card("Free City"), 0, 7));
     let target_id = minion(&mut state, "Amazon Warriors", 1, 7);
     let guard = minion(&mut state, "Amazon Warriors", 1, 7);
+    // Neither the target's weapon nor the minimum for nearby units applies
+    // when the source is a site.
+    conjure_artifact_for(
+        &mut state,
+        "Grim Guisarme",
+        1,
+        7,
+        Region::Surface,
+        Some(target_id),
+    );
+    conjure_artifact_for(&mut state, "Panpipes of Pnom", 0, 7, Region::Surface, None);
     act(
         &mut state,
         0,
@@ -753,11 +765,11 @@ fn a_site_splits_its_one_doubled_strike_then_leaves_the_next_ally_unmodified() {
             amount: 2,
         },
     );
-    assert_eq!(get(&state, target_id).damage, 4);
-    assert_eq!(get(&state, guard).damage, 2);
+    assert_eq!(get(&state, target_id).damage, 2);
+    assert_eq!(get(&state, guard).damage, 1);
 
     let attacker_id = minion(&mut state, "Bosk Troll", 0, 15);
-    let target_id = minion(&mut state, "Amazon Warriors", 1, 15);
+    let target_id = minion(&mut state, "Ten-tonne Slug", 1, 15);
     act(
         &mut state,
         0,
@@ -766,7 +778,7 @@ fn a_site_splits_its_one_doubled_strike_then_leaves_the_next_ally_unmodified() {
             target_id,
         },
     );
-    assert_eq!(get(&state, target_id).damage, 3);
+    assert_eq!(get(&state, target_id).damage, 6);
 }
 
 // Codex §99.6 and §241. A guard allocated zero damage is still struck.
@@ -809,10 +821,10 @@ fn a_guard_assigned_zero_by_a_site_still_gets_the_hollows_increase() {
     }
 }
 
-// Free City strikes as a unit. Its owner may cap then double the damage,
-// or double then cap it, just as on a strike by a minion.
+// §8 and the Free City FAQ. Free City strikes for three but remains a
+// site. The first actual ally may still order the cap and doubling.
 #[test]
-fn a_striking_site_orders_active_harp_and_critical_strike() {
+fn only_the_next_unit_orders_harp_and_critical_strike_after_a_site_strike() {
     use sorcery_engine::effects::conjure_artifact_for;
     use sorcery_engine::engine::DamageModifier;
     let mut state = critical_realm(1);
@@ -827,6 +839,18 @@ fn a_striking_site_orders_active_harp_and_critical_strike() {
         0,
         Action::SiteAttack {
             at: surface(7),
+            target_id,
+        },
+    );
+    assert!(!state.has_pending_response());
+    assert_eq!(get(&state, target_id).damage, 3);
+    let attacker_id = minion(&mut state, "Bosk Troll", 0, 13);
+    let target_id = minion(&mut state, "Ten-tonne Slug", 1, 13);
+    act(
+        &mut state,
+        0,
+        Action::AttackUnit {
+            attacker_id,
             target_id,
         },
     );
@@ -1142,20 +1166,21 @@ fn split_strikes_keep_each_lance_orderable_once_across_all_recipients() {
             act(&mut start, 1, Action::Defend { units });
             act(&mut start, 1, Action::StayInFight { stay: true });
             let outcomes = split_outcomes(start, target_id, Some(guard));
-            let doubled = 1 << doubles;
-            let min = 3 * doubled + lances;
-            let max = (3 + lances) * doubled;
-            for &[a, b] in &outcomes {
-                assert!((min..=max).contains(&(a + b)), "outcome {a}, {b}");
-            }
-            for total in min..=max {
-                for expected in [[total, 0], [0, total]] {
-                    assert!(
-                        outcomes.contains(&expected),
-                        "missing {expected:?} from {outcomes:?}"
-                    );
+            // Each point of printed power is doubled. A Lance adds either
+            // one or two to just one share, depending on the chosen order.
+            let mut expected = std::collections::BTreeSet::new();
+            let factor = 1 << doubles;
+            for left in 0..=3 {
+                for own in 0..=lances {
+                    let other = lances - own;
+                    for a in own..=own * factor {
+                        for b in other..=other * factor {
+                            expected.insert([left * factor + a, (3 - left) * factor + b]);
+                        }
+                    }
                 }
             }
+            assert_eq!(outcomes, expected, "{lances} lances, {doubles} doublings");
         }
     }
 }
@@ -1183,8 +1208,256 @@ fn split_strikes_cannot_assign_a_lance_to_a_defending_site() {
         act(&mut start, 1, Action::DefendWithSite);
         let units = 1 << start.unit_index(guard).unwrap();
         act(&mut start, 1, Action::Defend { units });
+        // Check submitted actions too. Neither assigning the entire pool
+        // nor leaving the excess as a remainder may waste a Lance.
+        for amount in 0..lances {
+            let invalid = if amount == 0 {
+                Action::StrikeDefendingSite
+            } else {
+                Action::AllocateDamage {
+                    target_id: guard,
+                    amount,
+                }
+            };
+            let before = choices(&start, 0);
+            assert!(!before.contains(&invalid));
+            assert!(
+                apply_action_with::<false, _>(&mut start, 0, invalid, &*CARDS, &mut vec![])
+                    .is_err()
+            );
+            assert_eq!(choices(&start, 0), before);
+        }
         let outcomes = split_outcomes(start, guard, None);
         let expected = (0..=3).map(|site| [3 + lances - site, site]).collect();
         assert_eq!(outcomes, expected, "{lances} lances");
+    }
+}
+
+// Even a saturated damage pool must reserve the Lance for a unit.
+#[test]
+fn a_saturated_split_pool_still_reserves_each_lance_for_a_unit() {
+    let mut state = realm(0);
+    for i in 0..3 {
+        state.sites[i] = Some(Site::played(card("Wasteland"), 0, i as u8));
+    }
+    state.sites[7] = Some(Site::played(card("Free City"), 1, 7));
+    let attacker_id = minion(&mut state, "Bosk Troll", 0, 7);
+    let guard = minion(&mut state, "Ten-tonne Slug", 1, 7);
+    // Exercise the engine's i16 boundary without prescribing a deck list.
+    for _ in 0..14 {
+        cast_unbound(&mut state, "Warp Spasm");
+        act(
+            &mut state,
+            0,
+            Action::ChooseUnit {
+                unit_id: attacker_id,
+            },
+        );
+    }
+    assert_eq!(state.unit_attack(get(&state, attacker_id)), i16::MAX);
+    for _ in 0..2 {
+        sorcery_engine::effects::conjure_artifact_for(
+            &mut state,
+            "Lance",
+            0,
+            7,
+            Region::Surface,
+            Some(attacker_id),
+        );
+    }
+    act(&mut state, 0, Action::AttackSite { attacker_id, sq: 7 });
+    act(&mut state, 1, Action::DefendWithSite);
+    let units = 1 << state.unit_index(guard).unwrap();
+    act(&mut state, 1, Action::Defend { units });
+    let give = |amount| Action::AllocateDamage {
+        target_id: guard,
+        amount,
+    };
+    let options = choices(&state, 0);
+    assert!(!options.contains(&Action::StrikeDefendingSite));
+    assert!(!options.contains(&give(1)));
+    act(&mut state, 0, give(2));
+    assert_eq!(get(&state, guard).damage, 2);
+    assert!(state.artifacts.is_empty());
+    assert_eq!(state.avatar_of(1).unwrap().life, 0);
+}
+
+// §80.2. A marked unit can remain in the realm during a Deathrite,
+// but cannot be chosen for a second destruction.
+#[test]
+fn mordred_cannot_choose_a_marked_minion_that_is_still_in_the_realm() {
+    for active in 0..=1 {
+        for owner in 0..=1 {
+            let mut s = realm(active);
+            let mordred = minion(&mut s, "Sir Mordred", owner, 6);
+            let victim = minion(&mut s, "Brown Bears", 1 - owner, 7);
+            let first = minion(&mut s, "Bosk Troll", 1 - owner, 7);
+            let second = minion(&mut s, "Amazon Warriors", 1 - owner, 11);
+            deal_damage_simultaneously(&mut s, &[mordred, victim], 10);
+            settle(&mut s);
+            assert!(!get(&s, victim).is_alive());
+            assert!(s.players.iter().all(|p| p.cemetery.is_empty()));
+            let pick = |id| Action::ChooseEntity {
+                entity_id: Some(id),
+            };
+            let before = choices(&s, owner);
+            assert_eq!(before, [pick(first), pick(second)]);
+            assert!(
+                apply_action_with::<false, _>(&mut s, owner, pick(victim), &*CARDS, &mut vec![])
+                    .is_err()
+            );
+            assert_eq!(choices(&s, owner), before);
+            act(&mut s, owner, pick(first));
+            assert!(!s.has_pending_response());
+            assert!(s.unit_index(second).is_some());
+            assert!(s.unit_index(first).is_none());
+            let fallen = &s.players[(1 - owner) as usize].cemetery;
+            assert_eq!(fallen.len(), 2);
+            assert!(fallen.contains(&card("Bosk Troll")));
+            assert!(fallen.contains(&card("Brown Bears")));
+            assert_eq!(
+                s.players[owner as usize].cemetery.as_slice(),
+                [card("Sir Mordred")]
+            );
+        }
+    }
+}
+
+fn free_city_with_hollow(hollow: bool) -> GameState {
+    let mut state = realm(0);
+    state.sites[7] = Some(Site::played(card("Free City"), 0, 7));
+    if hollow {
+        state.sites[6] = None;
+        state.players[0].hand.push(card("Smoldering Hollow"));
+        act(&mut state, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 6 });
+    }
+    state
+}
+
+fn site_protection(state: &mut GameState, id: u16, source: Option<&str>) {
+    let bearer = *get(state, id);
+    if let Some(name) = source {
+        if name == "Highgate Guide" {
+            let guide = minion(state, name, bearer.controller, bearer.sq + 5);
+            get_mut(state, guide).tapped = true;
+        } else {
+            sorcery_engine::effects::conjure_artifact_for(
+                state,
+                name,
+                bearer.controller,
+                bearer.sq,
+                bearer.region,
+                Some(id),
+            );
+        }
+    }
+    settle(state);
+}
+
+// §§18.4, 195.2. The announced target of a site attack must be legal.
+// A defender can still join under §76.8.
+#[test]
+fn a_striking_site_cannot_declare_an_attack_on_a_unit_protected_from_sites() {
+    for protection in [None, Some("Key to the City"), Some("Highgate Guide")] {
+        let mut state = free_city_with_hollow(false);
+        let target_id = minion(&mut state, "Amazon Warriors", 1, 7);
+        site_protection(&mut state, target_id, protection);
+        let attack = Action::SiteAttack {
+            at: surface(7),
+            target_id,
+        };
+        let offered = choices(&state, 0);
+        let allowed = protection.is_none();
+        assert_eq!(offered.contains(&attack), allowed, "{protection:?}");
+        assert_eq!(
+            apply_action_with::<false, _>(&mut state, 0, attack, &*CARDS, &mut vec![]).is_ok(),
+            allowed
+        );
+        if !allowed {
+            assert_eq!(choices(&state, 0), offered);
+        }
+    }
+}
+
+// §§69, 76.8 and 195.2. Defending a struck ally doesn't remove protection.
+// Even a zero share sees Smoldering Hollow unless the unit ignores sites.
+#[test]
+fn a_protected_defender_ignores_both_free_city_and_the_hollow() {
+    for protected in [false, true] {
+        for share in 0..=3 {
+            let mut state = free_city_with_hollow(true);
+            let target_id = minion(&mut state, "Amazon Warriors", 1, 7);
+            let guard = minion(&mut state, "Amazon Warriors", 1, 7);
+            site_protection(&mut state, guard, protected.then_some("Key to the City"));
+            act(
+                &mut state,
+                0,
+                Action::SiteAttack {
+                    at: surface(7),
+                    target_id,
+                },
+            );
+            let units = 1 << state.unit_index(guard).unwrap();
+            act(&mut state, 1, Action::Defend { units });
+            act(&mut state, 1, Action::StayInFight { stay: true });
+            let (id, amount) = if share == 0 {
+                (target_id, 3)
+            } else {
+                (guard, share)
+            };
+            act(
+                &mut state,
+                0,
+                Action::AllocateDamage {
+                    target_id: id,
+                    amount,
+                },
+            );
+            assert_eq!(get(&state, target_id).damage, 4 - share);
+            assert_eq!(
+                get(&state, guard).damage,
+                if protected { 0 } else { 1 + share }
+            );
+        }
+    }
+}
+
+// §§69.5–6 and 195.2. A redirected strike retains its source. When
+// Sir Gawain ignores sites, the strike cannot damage him or consume Ward.
+#[test]
+fn a_redirected_site_strike_checks_the_final_recipients_site_protection() {
+    for hollow in [false, true] {
+        for ward in [false, true] {
+            for protection in [None, Some("Key to the City"), Some("Highgate Guide")] {
+                let mut state = free_city_with_hollow(hollow);
+                let target_id = minion(&mut state, "Amazon Warriors", 1, 7);
+                let knight = minion(&mut state, "Sir Gawain", 1, 12);
+                get_mut(&mut state, knight).tapped = true;
+                get_mut(&mut state, knight).ward = ward;
+                site_protection(&mut state, knight, protection);
+                act(
+                    &mut state,
+                    0,
+                    Action::SiteAttack {
+                        at: surface(7),
+                        target_id,
+                    },
+                );
+                assert!(!state.has_pending_response());
+                assert_eq!(get(&state, target_id).damage, 0);
+                let protected = protection.is_some();
+                let expected = if protected || ward {
+                    0
+                } else {
+                    3 + i16::from(hollow)
+                };
+                assert_eq!(
+                    get(&state, knight).damage,
+                    expected,
+                    "{protection:?}, hollow {hollow}, Ward {ward}"
+                );
+                assert_eq!(get(&state, knight).ward, protected && ward);
+            }
+        }
     }
 }

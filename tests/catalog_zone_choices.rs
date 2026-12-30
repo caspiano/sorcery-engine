@@ -898,6 +898,13 @@ fn mandatory_draws_after_movement_or_recycling_cannot_skip_deck_out() {
 #[test]
 fn riptide_only_targets_water_sites() {
     let mut state = realm("Riptide");
+    // A Ward can remove a declared target at resolution, but the caster
+    // cannot omit the water site to get an independent draw.
+    let caster_id = state.players[0].avatar_unit_id;
+    let untargeted = Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None };
+    assert!(!legal(&state, 0, untargeted));
+    assert!(apply(&mut state, 0, untargeted).is_err());
+    assert!(!state.has_pending_response());
     assert!(cast_at(&mut state, 12).is_err());
     assert!(state.players[0].hand.contains(&card("Riptide")));
 }

@@ -9,19 +9,11 @@ mod traps;
 mod trap_effects;
 pub(crate) mod movement;
 
-use crate::cards::{CardId, Keywords};
-use crate::state::{GameState, Unit};
+use crate::cards::CardId;
+use crate::state::GameState;
 use crate::effects::EffectCtx;
 use crate::effects::{HookFn, NativeCast, ScriptRegistry, SiteMovementDamage, SiteMovementHook, TrapAbility, UnitAbility};
 use crate::generated_cards::CARD_COUNT;
-
-fn can_tap_for_ability(state: &GameState, unit: &Unit) -> bool {
-    !unit.tapped
-        && !unit.is_disabled()
-        && (unit.is_avatar
-            || unit.entered_turn != state.turn
-            || state.unit_keywords(unit).has(Keywords::CHARGE))
-}
 
 fn tap_source(state: &mut GameState, ctx: &EffectCtx) -> bool {
     let Some(ui) = ctx.source_unit.and_then(|id| state.unit_index(id)) else {

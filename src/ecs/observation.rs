@@ -315,6 +315,8 @@ pub struct Artifact {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub struct Aura {
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    pub tapped: bool,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     pub animation: Option<u8>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
@@ -1138,6 +1140,7 @@ fn project(state: &GameState, viewer: Player, visible_choices: Vec<Action>) -> O
         .map(|aura| {
             let controller = super::forms::aura_controller(state, aura);
             Aura {
+                tapped: state.aura_is_tapped(aura),
                 animation: aura.animation,
                 copied_from: aura.copied_from,
                 id: aura.id,

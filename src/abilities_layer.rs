@@ -122,6 +122,21 @@ pub(crate) fn grant_occurrences(state: &GameState, unit: &Unit) -> CardList {
     out
 }
 
+/// Triggered text is counted once per source. Silencing a bearer removes
+/// its printed triggers, but a separate grant can still fire.
+pub(crate) fn trigger_sources(state: &GameState, unit: &Unit) -> CardList {
+    let mut sources = CardList::new();
+    if !unit.is_disabled() {
+        if !unit.silenced {
+            sources.push(unit.card);
+        }
+        if may_borrow(state, unit) {
+            sources.extend(grant_occurrences(state, unit));
+        }
+    }
+    sources
+}
+
 /// The distinct cards `unit` borrows abilities from, excluding its own.
 pub fn granted(state: &GameState, unit: &Unit) -> CardList {
     let mut out = grant_occurrences(state, unit);

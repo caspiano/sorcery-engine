@@ -57,7 +57,7 @@ pub(crate) enum UnitRuleAbility {
     MoveToAdjacentWaterSite,
 }
 
-use crate::hooks::{can_tap_for_ability, tap_source};
+use crate::hooks::tap_source;
 
 fn emit_mask_locations(mut mask: u32, add: &mut dyn FnMut(Option<u8>, Option<u16>)) {
     while mask != 0 {
@@ -144,18 +144,18 @@ pub(crate) fn choices_for(
     match effect {
         UnitRuleAbility::TapLocationDamage { range, .. }
         | UnitRuleAbility::TapRandomDamageByAirCast { range, .. } => {
-            if can_tap_for_ability(state, unit) {
+            if state.can_pay_tap_cost(unit) {
                 emit_mask_locations(range_mask(state, unit, range), add);
             }
         }
         UnitRuleAbility::TapGainMana { .. } => {
-            if can_tap_for_ability(state, unit) {
+            if state.can_pay_tap_cost(unit) {
                 add(None, None);
             }
         }
         UnitRuleAbility::TapSurfaceAndStrikeNearby => {
             if unit.region == Region::Underwater
-                && can_tap_for_ability(state, unit)
+                && state.can_pay_tap_cost(unit)
                 && crate::catalog::site_modifiers::blocked_water_transitions(state, unit)
                     & bit(unit.sq)
                     == 0

@@ -345,7 +345,9 @@ fn a_borrowed_nearby_summon_uses_the_receivers_region() {
             for sq in nearby {
                 let legal = sq != 2 || region == Region::Underground;
                 assert_eq!(
-                    choices.contains(&Action::ChooseDestination { dest: Loc { sq, region } }),
+                    choices.contains(&Action::ChooseDestination {
+                        dest: Loc { sq, region }
+                    }),
                     legal,
                     "{donor} on {name} at {sq}: {choices:?}"
                 );
@@ -353,8 +355,17 @@ fn a_borrowed_nearby_summon_uses_the_receivers_region() {
             assert!(choices.iter().all(|action| {
                 matches!(action, Action::ChooseDestination { dest } if dest.region == region && nearby.contains(&dest.sq))
             }));
-            play(&mut state, Action::ChooseDestination { dest: Loc { sq: 7, region } });
-            let copy = state.units.iter().find(|u| u.id != source && u.card == card(name)).unwrap();
+            play(
+                &mut state,
+                Action::ChooseDestination {
+                    dest: Loc { sq: 7, region },
+                },
+            );
+            let copy = state
+                .units
+                .iter()
+                .find(|u| u.id != source && u.card == card(name))
+                .unwrap();
             assert_eq!((copy.sq, copy.region, copy.controller), (7, region, 0));
             assert_eq!(copy.tapped, donor == "Locusts of Illyria");
         }
@@ -365,10 +376,22 @@ fn equip_bust(state: &mut GameState, player: u8, bearer: u16, source: &str) {
     let seat = &mut state.players[usize::from(player)];
     seat.cemetery.push(card(source));
     seat.hand.push(card("The Pallid Bust"));
-    play(state, Action::CastCarriedArtifact { hand_idx: 0, unit_id: bearer });
-    play(state, Action::ChooseCemeteryCard {
-        card: Some(CemeteryCard { owner: player, index: 0 }),
-    });
+    play(
+        state,
+        Action::CastCarriedArtifact {
+            hand_idx: 0,
+            unit_id: bearer,
+        },
+    );
+    play(
+        state,
+        Action::ChooseCemeteryCard {
+            card: Some(CemeteryCard {
+                owner: player,
+                index: 0,
+            }),
+        },
+    );
 }
 
 // Codex, Can vs. Can't. A prohibited untap never consumes "next time".
@@ -381,7 +404,12 @@ fn a_prohibition_preserves_the_next_untap_skip_even_when_borrowed() {
         for borrowed in [false, true] {
             let mut state = realm(player);
             let rhitta = "Rhitta Gawr of Snowdonia";
-            let source = put(&mut state, if borrowed { "Bosk Troll" } else { rhitta }, player, 6);
+            let source = put(
+                &mut state,
+                if borrowed { "Bosk Troll" } else { rhitta },
+                player,
+                6,
+            );
             if borrowed {
                 equip_bust(&mut state, player, source, rhitta);
             }
@@ -393,9 +421,14 @@ fn a_prohibition_preserves_the_next_untap_skip_even_when_borrowed() {
                 unit_mut(&mut state, id).tapped = true;
             }
             unit_mut(&mut state, target).skip_untap = true;
-            let restore = Action::activate(queen, Activation::Printed {
-                slot: 0, target_sq: None, target_unit: Some(target),
-            });
+            let restore = Action::activate(
+                queen,
+                Activation::Printed {
+                    slot: 0,
+                    target_sq: None,
+                    target_unit: Some(target),
+                },
+            );
             play(&mut state, restore);
             refused(&state, player, restore);
             assert!(unit(&state, target).tapped);
@@ -418,8 +451,8 @@ fn a_prohibition_preserves_the_next_untap_skip_even_when_borrowed() {
 // equipment remains an external source until it is dropped or suppressed.
 #[test]
 fn silence_on_the_bearer_does_not_silence_the_bust() {
-    use sorcery_engine::engine::check_state_based;
     use sorcery_engine::effects::untap_unit;
+    use sorcery_engine::engine::check_state_based;
     for source in ["Wyvern", "Rhitta Gawr of Snowdonia", "Field Laborers"] {
         let mut state = realm(0);
         let bearer = put(&mut state, "Cave Trolls", 0, 6);
@@ -433,7 +466,10 @@ fn silence_on_the_bearer_does_not_silence_the_bust() {
         assert_eq!(abilities.has(Keywords::AIRBORNE), source == "Wyvern");
         unit_mut(&mut state, enemy).tapped = true;
         untap_unit(&mut state, enemy);
-        assert_eq!(unit(&state, enemy).tapped, source == "Rhitta Gawr of Snowdonia");
+        assert_eq!(
+            unit(&state, enemy).tapped,
+            source == "Rhitta Gawr of Snowdonia"
+        );
         if source == "Field Laborers" {
             let before = state.available_mana(0);
             play(&mut state, printed(bearer));
@@ -453,9 +489,14 @@ fn constriction_from_an_artifact_replaces_only_an_actual_untap() {
     let source = put(&mut state, "Bosk Troll", 0, 6);
     let victim = put(&mut state, "Foot Soldier", 1, 7);
     equip_bust(&mut state, 0, source, "Tringh Constrictor");
-    play(&mut state, Action::Constrict {
-        source_id: source, target_id: victim, at: surface(7),
-    });
+    play(
+        &mut state,
+        Action::Constrict {
+            source_id: source,
+            target_id: victim,
+            at: surface(7),
+        },
+    );
     assert_eq!(unit(&state, victim).carried_by, Some(source));
     unit_mut(&mut state, source).skip_untap = true;
     untap_unit(&mut state, source);
@@ -485,9 +526,20 @@ fn movement_granted_to_a_mount_reaches_each_passenger_while_attached() {
             let rider = passenger;
             equip_bust(&mut state, 0, horse, name);
             for n in 0..depth {
-                let carrier = if n + 1 == depth { horse } else { put(&mut state, "War Horse", 0, 6) };
+                let carrier = if n + 1 == depth {
+                    horse
+                } else {
+                    put(&mut state, "War Horse", 0, 6)
+                };
                 let units = 1 << state.unit_index(passenger).unwrap();
-                play(&mut state, Action::PickUpCargo { unit_id: carrier, units, artifacts: 0 });
+                play(
+                    &mut state,
+                    Action::PickUpCargo {
+                        unit_id: carrier,
+                        units,
+                        artifacts: 0,
+                    },
+                );
                 passenger = carrier;
             }
             assert!(state.unit_keywords(unit(&state, horse)).has(flag), "{name}");
@@ -511,18 +563,31 @@ fn a_silenced_bearer_keeps_the_mount_ability_and_only_the_granted_deathrite() {
         let rider = put(&mut state, "Foot Soldier", 0, 6);
         if donor == "War Horse" {
             let units = 1 << state.unit_index(rider).unwrap();
-            play(&mut state, Action::PickUpCargo { unit_id: bearer, units, artifacts: 0 });
+            play(
+                &mut state,
+                Action::PickUpCargo {
+                    unit_id: bearer,
+                    units,
+                    artifacts: 0,
+                },
+            );
         }
         put(&mut state, "Sisters of Silence", 1, 5);
         check_state_based(&mut state);
         assert!(unit(&state, bearer).silenced);
-        assert_eq!(unit(&state, rider).carried_by, (donor == "War Horse").then_some(bearer));
+        assert_eq!(
+            unit(&state, rider).carried_by,
+            (donor == "War Horse").then_some(bearer)
+        );
         let avatar = state.players[0].avatar_unit_id;
         unit_mut(&mut state, avatar).life = 10;
         sorcery_engine::effects::kill_minion(&mut state, bearer);
         check_state_based(&mut state);
         assert_eq!(unit(&state, rider).carried_by, None);
-        assert_eq!(unit(&state, avatar).life, if donor == "Muddy Pigs" { 13 } else { 10 });
+        assert_eq!(
+            unit(&state, avatar).life,
+            if donor == "Muddy Pigs" { 13 } else { 10 }
+        );
     }
 }
 
@@ -533,12 +598,17 @@ fn losing_airborne_takes_precedence_over_conditional_ward_grants() {
     for name in ["Angel Ascendant", "Zeppelin of Zealots"] {
         for first in [false, true] {
             let mut state = realm(0);
-            let (a, b) = if first { (name, "Sky Baron") } else { ("Sky Baron", name) };
+            let (a, b) = if first {
+                (name, "Sky Baron")
+            } else {
+                ("Sky Baron", name)
+            };
             let x = put(&mut state, a, 0, 6);
             let y = put(&mut state, b, 1, 12);
             let (recipient, baron) = if first { (x, y) } else { (y, x) };
             unit_mut(&mut state, recipient).ward = true;
-            let flying = |s: &GameState| s.unit_keywords(unit(s, recipient)).has(Keywords::AIRBORNE);
+            let flying =
+                |s: &GameState| s.unit_keywords(unit(s, recipient)).has(Keywords::AIRBORNE);
             assert!(!flying(&state), "{name}, first={first}");
             unit_mut(&mut state, baron).silenced = true;
             assert!(flying(&state), "{name}");
@@ -565,10 +635,132 @@ fn an_unmodifiable_unit_cannot_gain_a_new_keyword_or_activation() {
                     grant_abilities(&mut state, recipient, card(donor), GrantDuration::ThisTurn);
                 }
                 let host = unit(&state, recipient);
-                assert!(!has_source(&state, host, card(donor)), "{name}, {donor}, external={external}");
+                assert!(
+                    !has_source(&state, host, card(donor)),
+                    "{name}, {donor}, external={external}"
+                );
                 assert!(!state.unit_keywords(host).has(Keywords::AIRBORNE));
                 refused(&state, 0, printed(recipient));
             }
         }
     }
+}
+
+// Interact, Stealth and Infiltrate. A special activation ends the temporary
+// control at settlement. Sneak Thief explicitly keeps Stealth on a theft.
+// The same board supplies an enemy, an ally, a projectile target and cargo.
+#[test]
+fn infiltrated_minions_relinquish_control_after_their_special_abilities_resolve() {
+    use sorcery_engine::cards::CardType;
+    use sorcery_engine::effects::conjure_artifact_for;
+    let mut exercised = std::collections::BTreeSet::new();
+    let mut problems = Vec::new();
+    for def in sorcery_engine::generated_cards::CARDS {
+        if def.card_type != CardType::Minion || def.is_token {
+            continue;
+        }
+        let mut s = realm(0);
+        let other = put(&mut s, "Bosk Troll", 1, 7);
+        put(&mut s, "Foot Soldier", 1, 8);
+        put(&mut s, "Foot Soldier", 0, 7);
+        let Some(id) = summon_token_at(&mut s, def.name, 1, 7, Region::Surface) else {
+            continue;
+        };
+        unit_mut(&mut s, id).entered_turn = s.turn - 1;
+        // A veteran may already have spent its printed Stealth.
+        unit_mut(&mut s, id).stealth = false;
+        let caster_id = s.players[0].avatar_unit_id;
+        s.players[0].hand = vec![card("Infiltrate"), card("Pudge Butcher"), card("Zap!")];
+        s.players[0].cemetery.push(card("Bosk Troll"));
+        conjure_artifact_for(&mut s, "Ruby Core", 1, 7, Region::Surface, Some(other));
+        let cast = Action::CastMagic {
+            hand_idx: 0,
+            caster_id,
+            target_sq: None,
+            target_unit: Some(id),
+        };
+        if !offers(&s, 0).contains(&cast) {
+            continue;
+        }
+        s.apply(0, cast).unwrap();
+        let Some(slot) = s.unit_index(id) else {
+            continue;
+        };
+        if s.has_pending_response() || !s.units[slot].stealth || s.units[slot].controller != 0 {
+            continue;
+        }
+        // Prepare the next ready activation without altering the control grant.
+        s.units[slot].tapped = false;
+        s.units[slot].entered_turn = s.turn - 1;
+        for activation in offers(&s, 0) {
+            let actor = match activation {
+                Action::ActivateAbility { source_id, .. }
+                | Action::Constrict { source_id, .. }
+                | Action::SummonEvil { source_id, .. } => source_id,
+                Action::ShootRanged { unit_id, .. } => unit_id,
+                _ => continue,
+            };
+            if actor != id {
+                continue;
+            }
+            let keep = matches!(
+                activation,
+                Action::ActivateAbility {
+                    ability: Activation::StealArtifact { .. },
+                    ..
+                }
+            );
+            let mut branch = s.clone();
+            if let Err(err) = branch.apply(0, activation) {
+                panic!(
+                    "{} {activation:?} was offered and then refused: {err}",
+                    def.name
+                );
+            }
+            for _ in 0..16 {
+                if !branch.has_pending_response() || branch.phase == Phase::Over {
+                    break;
+                }
+                let p = branch.action_player();
+                let actions = offers(&branch, p);
+                let next = actions.first().copied().expect(def.name);
+                branch.apply(p, next).unwrap_or_else(|err| {
+                    panic!("{} {activation:?}, then {next:?} failed: {err}", def.name)
+                });
+            }
+            if branch.phase == Phase::Over {
+                continue;
+            }
+            assert!(
+                !branch.has_pending_response(),
+                "{} {activation:?} did not settle",
+                def.name
+            );
+            let Some(j) = branch.unit_index(id) else {
+                continue;
+            };
+            let u = &branch.units[j];
+            exercised.insert(def.name);
+            let expected = if keep { (true, 0) } else { (false, 1) };
+            if (u.stealth, u.controller) != expected {
+                problems.push((def.name, activation, u.stealth, u.controller));
+            }
+        }
+    }
+    for name in [
+        "Sneak Thief",
+        "Pudge Butcher",
+        "Tringh Constrictor",
+        "Mephistopheles",
+        "Siege Giant",
+        "Hailstriker",
+    ] {
+        assert!(exercised.contains(name), "{name} was not exercised");
+    }
+    assert!(
+        exercised.len() >= 54,
+        "only {} active minions",
+        exercised.len()
+    );
+    assert!(problems.is_empty(), "{problems:?}");
 }

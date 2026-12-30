@@ -66,8 +66,33 @@ theorem mem_splits {count power : Nat} {split : List Nat} :
 def Fighter.strikes (f : Fighter) (firstPass : Bool) : Bool :=
   decide (0 < f.health) && !f.struck && (!firstPass || f.first || decide (0 < f.lances))
 
-def Fighter.blow (f : Fighter) (amount factor : Nat) : Blow :=
-  { amount := amount * factor, lethal := f.lethal, heals := f.heals.toNat + f.gifts }
+def Fighter.blow (f : Fighter) (amount : Nat) : Blow :=
+  { amount, lethal := f.lethal, heals := f.heals.toNat + f.gifts }
+
+/-- Each Lance adds one point. With d doubles, a point added before k of
+them contributes 2^k. Choosing k independently for each Lance represents
+all orders, including several additions between the same two doubles. -/
+def amounts (power doubles : Nat) : Nat → List Nat
+  | 0 => [power * 2 ^ doubles]
+  | n + 1 => (amounts power doubles n).bind fun base =>
+      (List.range (doubles + 1)).map fun k => base + 2 ^ k
+
+private def combinations {α : Type} : List (List α) → List (List α)
+  | [] => [[]]
+  | options :: rest =>
+      let tails := combinations rest
+      options.bind fun head => tails.map (head :: ·)
+
+/-- Split the base power and the available Lances independently. A bonus can
+go to a recipient with no base power. The striker orders each hit independently. -/
+def strikeSplits (f : Fighter) (count doubles : Nat) : List (List Nat) :=
+  if doubles = 0 then splits count (f.power + f.lances)
+  else ((splits count f.power).bind fun base =>
+    (splits count f.lances).bind fun bonus =>
+      combinations ((base.zip bonus).map fun (p, n) => amounts p doubles n)).eraseDups
+
+def retaliation (fighters : List Fighter) (doubles : Nat) : List (List Blow) :=
+  combinations (fighters.map fun f => (amounts f.power doubles f.lances).eraseDups.map f.blow)
 
 /-- All blows of one pass land at once. A ward stops every one of them. -/
 def Fighter.land (f : Fighter) (blows : List Blow) : Fighter :=
@@ -91,32 +116,51 @@ def deal : List Fighter → List Nat → List (Fighter × Nat)
     if f.health = 0 then (f, 0) :: deal rest split
     else (f, split.headD 0) :: deal rest split.tail
 
-def pass (firstPass : Bool) (s : State) (split : List Nat) : State :=
-  let factors := (2 ^ s.doublings.1, 2 ^ s.doublings.2)
+def pass (firstPass : Bool) (s : State) (split : List Nat) (received : List Blow) : State :=
   let attacks := s.attacker.strikes firstPass
-  let back := s.others.filter (·.strikes firstPass)
-  let received := back.map fun f => f.blow (f.power + f.lances) factors.2
   let dealt := deal s.others split
   { attacker := (s.attacker.land received).after attacks
     others := dealt.map fun (f, n) =>
-      (if attacks then f.land [s.attacker.blow n factors.1] else f).after (f.strikes firstPass)
-    doublings := (if attacks then 0 else s.doublings.1, if back.isEmpty then s.doublings.2 else 0)
+      (if attacks then f.land [s.attacker.blow n] else f).after (f.strikes firstPass)
+    doublings := (if attacks then 0 else s.doublings.1, if received.isEmpty then s.doublings.2 else 0)
     healed :=
       (s.healed.1 + (if attacks then
-          total (dealt.map fun (f, n) => f.heal [s.attacker.blow n factors.1]) else 0),
+          total (dealt.map fun (f, n) => f.heal [s.attacker.blow n]) else 0),
        s.healed.2 + s.attacker.heal received) }
 
 def State.over (s : State) : Bool := s.attacker.health == 0 || s.others.all (·.health == 0)
 
 def step (firstPass : Bool) (s : State) : List State :=
   if s.over then [s]
-  else if s.attacker.strikes firstPass then
-    (splits (s.others.filter (·.health != 0)).length (s.attacker.power + s.attacker.lances)).map (pass firstPass s)
-  else [pass firstPass s []]
+  else
+    let back := retaliation (s.others.filter (·.strikes firstPass)) s.doublings.2
+    let attacks := if s.attacker.strikes firstPass then
+      strikeSplits s.attacker (s.others.filter (·.health != 0)).length s.doublings.1
+    else [[]]
+    attacks.bind fun split => back.map (pass firstPass s split)
 
 def fight (s : State) : List State := (step true s).bind (step false)
 
 /-! ## Properties -/
+
+/-- Every bonus occurs once, scaled by precisely the doubles applied after it. -/
+theorem mem_amounts {power doubles lances damage : Nat} :
+    damage ∈ amounts power doubles lances ↔
+    ∃ later : List Nat, later.length = lances ∧ (∀ k ∈ later, k ≤ doubles) ∧
+      damage = power * 2 ^ doubles + total (later.map fun k => 2 ^ k) := by
+  induction lances generalizing damage with
+  | zero => simp [amounts, total]
+  | succ n ih =>
+    simp only [amounts, List.mem_bind, ih, List.mem_map, List.mem_range, Nat.lt_succ_iff]
+    constructor
+    · rintro ⟨_, ⟨xs, hl, hk, rfl⟩, k, h, rfl⟩
+      refine ⟨k :: xs, ?_⟩
+      simpa [hl, h, total, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using hk
+    · rintro ⟨_ | ⟨k, xs⟩, hl, hk, rfl⟩
+      · cases hl
+      simp at hl hk
+      refine ⟨_, ⟨xs, hl, hk.2, rfl⟩, k, hk.1, ?_⟩
+      simp [total, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]
 
 theorem total_perm {a b : List Nat} (h : a.Perm b) : total a = total b := by
   induction h with
@@ -193,9 +237,7 @@ theorem no_first_strikes (s : State) (a : s.attacker.strikes true = false)
   simp only [step, a]
   split
   · rfl
-  · simp only [pass, a, b, List.map_nil]
-    simp only [Bool.false_eq_true, if_false, List.isEmpty_nil, if_true, Nat.add_zero]
-    rw [same _ quiet]
-    simp [Fighter.land, Fighter.heal, Fighter.after, total]
+  · simp [b, retaliation, combinations, pass, a, same _ quiet, Fighter.land, Fighter.heal, total]
+    rfl
 
 end Sorcery.Fight

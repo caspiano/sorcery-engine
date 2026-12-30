@@ -134,3 +134,44 @@ fn free_variable_costs_use_zero_for_chosen_x_and_the_rule_for_specified_x() {
         assert_eq!([0, 1].map(|p| s.avatar_of(p).unwrap().life), [20, 5]);
     }
 }
+
+// §106.1. Demonic Contract's life or sacrifice is an additional cost.
+// The Demon's rarity restriction still applies when the spell is free.
+#[test]
+fn free_contract_skips_life_and_sacrifice_but_keeps_the_search_restriction() {
+    for life in [3, 4, 20] {
+        let mut s = reveal("Demonic Contract", 2, 0, 0);
+        let avatar = s.players[0].avatar_unit_id;
+        get_mut(&mut s, avatar).life = life;
+        let demon = minion(&mut s, "Corruptor Freak", 0, 6);
+        for i in [2, 3] {
+            s.sites[i] = Some(Site::played(card("Wasteland"), 0, i as u8));
+        }
+        s.players[0].spellbook.clear();
+        s.players[0]
+            .spellbook
+            .extend(["Zap!", "Blood Mana", "Chain Lightning"].map(card));
+        let before = s.available_mana(0);
+        let cast = casts(&s).into_iter().next().expect("free Demonic Contract");
+        act(&mut s, 0, cast);
+        let pick = |name| Action::ChooseCard {
+            card: Some(card(name)),
+        };
+        let options = choices(&s, 0);
+        assert!(options.contains(&pick("Zap!")), "{options:?}");
+        assert!(options.contains(&pick("Chain Lightning")));
+        assert!(!options.contains(&pick("Blood Mana")));
+        assert!(
+            !options
+                .iter()
+                .any(|item| matches!(item, Action::ChooseCost { .. }))
+        );
+        act(&mut s, 0, pick("Chain Lightning"));
+        assert_eq!(get(&s, avatar).life, life);
+        assert!(s.unit_index(demon).is_some());
+        assert!(s.units.iter().any(|u| u.card == card("Field Laborers")));
+        assert_eq!(s.available_mana(0), before);
+        assert_eq!(s.players[0].hand, [card("Chain Lightning")]);
+        assert!(s.players[0].cemetery.contains(&card("Demonic Contract")));
+    }
+}

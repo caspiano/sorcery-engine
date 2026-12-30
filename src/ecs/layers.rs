@@ -10,14 +10,44 @@ use smallvec::SmallVec;
 
 use crate::ongoing::{Grant, Selector};
 use crate::generated_cards::minion_grants;
-use crate::abilities_layer::{has_rule, passives};
+use crate::abilities_layer::{active_cards, has_active_rule, has_rule, passives};
 
 fn active_grants(state: &GameState, source: &Unit) -> impl Iterator<Item = (Selector, i16)> {
-    let active = !source.silenced && !source.is_disabled();
-    passives(state, source).into_iter().flat_map(minion_grants).filter_map(move |&grant| match grant {
-        Grant::Power(selector, amount) if active => Some((selector, amount)),
+    active_cards(state, source).into_iter().flat_map(minion_grants).filter_map(|&grant| match grant {
+        Grant::Power(selector, amount) => Some((selector, amount)),
         _ => None,
     })
+}
+
+// Control candidates are collected before silence and disables settle.
+// A silenced unit may still be borrowing a particular grant from an item.
+fn active_control(state: &GameState, source: &Unit, selector: Selector, limit: Option<i16>) -> bool {
+    has_active_rule(state, source, |card| minion_grants(card).contains(&Grant::Control(selector, limit)))
+}
+
+/// Terrain and disable queries can affect which artifacts work. Snapshot the
+/// abilities those queries need before allowing them to read one another.
+#[derive(Clone, Copy, Default)]
+struct EarlyGrants {
+    flood: bool,
+    suppress_affinity: bool,
+    disable_immunity: bool,
+}
+
+impl EarlyGrants {
+    fn from_cards(cards: &[CardId]) -> Self {
+        Self {
+            flood: cards.iter().copied().any(crate::catalog::minion_modifiers::floods_occupied_sites),
+            suppress_affinity: cards.iter().copied().any(crate::catalog::minion_combat::suppresses_affinity),
+            disable_immunity: cards.iter().copied().any(crate::catalog::minion_genesis::grants_disable_immunity),
+        }
+    }
+
+    fn apply(self, unit: &mut Unit) {
+        unit.granted_flood = self.flood;
+        unit.granted_suppresses_affinity = self.suppress_affinity;
+        unit.granted_disable_immunity = self.disable_immunity;
+    }
 }
 
 /// One immutable board pass. The borrow ends before a preview can change the world.
@@ -48,8 +78,8 @@ impl<'a> BoardEvaluation<'a> {
         }
         for unit in &state.units {
             digging[usize::from(unit.before_conditional_control())] |= crate::casting::minion::digging_area(state, unit);
-            if let Some(delta) = crate::catalog::minion_combat::water_bonus_source(unit) {
-                let body = crate::catalog::minion_combat::water_body_mask(unit.sq, terrain);
+            if let Some(delta) = crate::catalog::minion_combat::water_bonus_source(state, unit) {
+                let body = geometry::occupied_water_bodies(state, unit, terrain);
                 water_grants.push((unit, body, delta));
             }
             for (selector, amount) in active_grants(state, unit) {
@@ -60,10 +90,10 @@ impl<'a> BoardEvaluation<'a> {
     }
 
     fn water_bonus(&self, unit: &Unit) -> i16 {
-        if self.water_grants.is_empty() || unit.region == Region::Void {
+        if self.water_grants.is_empty() {
             return 0;
         }
-        let squares = geometry::occupied_squares(unit);
+        let squares = geometry::occupied_sites(self.state, unit);
         self.water_grants.iter().filter_map(|&(source, body, delta)| {
             // A unit taken by Pied Piper of Hameln changes sides after power is counted.
             (source.before_conditional_control() == unit.before_conditional_control()
@@ -94,7 +124,10 @@ pub(crate) enum NamedPower {
     Cemetery(CardId),
 }
 
-
+pub(crate) enum PowerRank {
+    Strongest,
+    Weakest,
+}
 
 
 
@@ -104,11 +137,8 @@ enum SilenceSource {
     Aura(usize),
 }
 
-fn ward_benefit(unit: &Unit) -> Option<WardBenefit> {
-    if unit.silenced || unit.is_disabled() {
-        return None;
-    }
-    crate::generated_cards::ward_benefit(unit.card)
+fn ward_benefits(state: &GameState, unit: &Unit) -> impl Iterator<Item = WardBenefit> {
+    active_cards(state, unit).into_iter().filter_map(crate::generated_cards::ward_benefit)
 }
 
 fn forward_row(sq: u8, player: PlayerId) -> usize {
@@ -402,17 +432,15 @@ impl GameState {
         }
         for unit in &mut self.realm.units {
             unit.reset_control();
-            unit.granted_flood = false;
+            EarlyGrants::default().apply(unit);
             unit.granted_angel = false;
-            unit.granted_disable_immunity = false;
             if std::mem::take(&mut unit.ongoing_silence) {
                 unit.silenced = unit.temp_silence;
             }
             unit.suppress_disables = self.immediate_magic.empowerment[usize::from(unit.controller)] > 0;
         }
-        let mut flood_sources = SmallVec::<[usize; 2]>::new();
+        let mut early = SmallVec::<[(usize, EarlyGrants); 2]>::new();
         let mut angels = SmallVec::<[usize; 2]>::new();
-        let mut immune = SmallVec::<[usize; 2]>::new();
         // A grant can read another unit. Clear the previous layer for every
         // unit before collecting either printed or borrowed sources.
         for (index, unit) in self.units.iter().enumerate() {
@@ -422,11 +450,8 @@ impl GameState {
             if crate::catalog::borrowed_abilities::bust_types(self, unit) & crate::generated_cards::ANGEL_MINION_TYPE != 0 {
                 angels.push(index);
             }
-            if abilities.iter().skip(1).copied().any(crate::catalog::minion_modifiers::floods_occupied_sites) {
-                flood_sources.push(index);
-            }
-            if abilities.iter().skip(1).copied().any(crate::catalog::minion_genesis::grants_disable_immunity) {
-                immune.push(index);
+            if abilities.len() > 1 {
+                early.push((index, EarlyGrants::from_cards(&abilities[1..])));
             }
             for &grant in abilities.iter().copied().flat_map(minion_grants) {
                 match grant {
@@ -444,11 +469,8 @@ impl GameState {
         for slot in angels {
             self.realm.units[slot].granted_angel = true;
         }
-        for slot in flood_sources {
-            self.realm.units[slot].granted_flood = true;
-        }
-        for &slot in &immune {
-            self.realm.units[slot].granted_disable_immunity = true;
+        for (slot, grants) in early.drain(..) {
+            grants.apply(&mut self.realm.units[slot]);
         }
         if removal
             || self.auras.iter().any(|aura| aura.card.silences_area())
@@ -460,13 +482,15 @@ impl GameState {
             || crate::catalog::site_modifiers::bower_of_bliss_active(self)
         {
             self.refresh_silence();
-            // Silence ends a mask's protection but leaves an active Bust's grant.
-            for slot in immune {
-                let unit = &self.units[slot];
+            // An active Bust can grant the same text the bearer just lost.
+            for (slot, unit) in self.units.iter().enumerate() {
                 if unit.silenced {
-                    self.realm.units[slot].granted_disable_immunity = crate::abilities_layer::granted(self, unit)
-                        .into_iter().any(crate::catalog::minion_genesis::grants_disable_immunity);
+                    let cards = crate::abilities_layer::granted(self, unit);
+                    early.push((slot, EarlyGrants::from_cards(&cards)));
                 }
+            }
+            for (slot, grants) in early {
+                grants.apply(&mut self.realm.units[slot]);
             }
         }
         self.refresh_disables(&[]);
@@ -476,9 +500,8 @@ impl GameState {
             self.refresh_disables(&bound);
         }
         self.refresh_ward_loss();
-        conditional_control.retain(|entry| {
-            let source = &self.units[entry.1];
-            !source.silenced && !source.is_disabled()
+        conditional_control.retain(|&mut (_, slot, selector, limit)| {
+            active_control(self, &self.units[slot], selector, Some(limit))
         });
         conditional_control.sort_by_key(|&(order, slot, ..)| (order, slot));
         for (_, slot, selector, limit) in conditional_control {
@@ -714,7 +737,7 @@ impl GameState {
         }
         for &(index, selector) in sources {
             let unit = &self.units[index];
-            if unit.silenced || unit.is_disabled() {
+            if !active_control(self, unit, selector, None) {
                 continue;
             }
             let entry = u32::from(unit.passive_order()) * 2;
@@ -858,12 +881,8 @@ impl GameState {
     }
 
     pub fn movement_range(&self, unit: &Unit) -> u8 {
-        let printed = if unit.silenced {
-            0
-        } else {
-            crate::abilities_layer::passives(self, unit).iter().map(|card| card.def().movement).sum()
-        };
-        let base = 1u8.saturating_add(printed);
+        let base = active_cards(self, unit).into_iter()
+            .fold(1u8, |range, card| range.saturating_add(card.def().movement));
         if self.unit_cannot_be_modified(unit) {
             return base;
         }
@@ -950,10 +969,9 @@ impl GameState {
     }
 
     pub(crate) fn has_tower_abilities(&self, unit: &Unit) -> bool {
-        matches!(
-            crate::generated_cards::position_power_rule(unit.card),
-            Some(PositionPower::AtopTower(_))
-        ) && !unit.silenced
+        has_active_rule(self, unit, |card| matches!(
+            crate::generated_cards::position_power_rule(card), Some(PositionPower::AtopTower(_))
+        ))
             && !self.unit_cannot_be_modified(unit)
             && self.occupies_tower_surface(unit)
     }
@@ -997,7 +1015,7 @@ impl GameState {
                 kw.0 |= Keywords::SPELLCASTER;
             }
         }
-        if unit.ward && matches!(ward_benefit(unit), Some(WardBenefit::AirborneAndPower(_))) {
+        if unit.ward && ward_benefits(self, unit).any(|benefit| matches!(benefit, WardBenefit::AirborneAndPower(_))) {
             kw.0 |= Keywords::AIRBORNE;
         }
         kw
@@ -1210,7 +1228,7 @@ impl GameState {
             }
         }
         self.apply_keyword_losses(u, &mut kw);
-        if crate::catalog::minion_combat::gossamer_ghost_active(u) {
+        if crate::abilities_layer::has_active_rule(self, u, crate::catalog::minion_combat::immune_to_immobilization_and_disable) {
             kw.0 &= !Keywords::IMMOBILE;
         }
         if self.immediate_magic.empowerment[usize::from(u.before_conditional_control())] > 0 {
@@ -1276,22 +1294,17 @@ impl GameState {
 
     fn named_power(&self, unit: &Unit) -> i16 {
         use crate::generated_cards::named_power;
-        if unit.silenced || unit.is_disabled() {
-            return 0;
-        }
-        let count = crate::abilities_layer::passives(self, unit).into_iter().map(|card| match named_power(card) {
+        let count = active_cards(self, unit).into_iter().map(|card| match named_power(card) {
             Some(NamedPower::Nearby { name, .. }) => self
                 .units
                 .iter()
                 .filter(|other| {
                     other.id != unit.id
                         && (other.card == name
-                            || (!other.silenced
-                                && !other.is_disabled()
-                                && matches!(
-                                    named_power(other.card),
-                                    Some(NamedPower::Nearby { name: alias, shares_name: true }) if alias == name
-                                )))
+                            || has_active_rule(self, other, |card| matches!(
+                                named_power(card),
+                                Some(NamedPower::Nearby { name: alias, shares_name: true }) if alias == name
+                            )))
                         && geometry::in_proximity(self, unit, other, true)
                 })
                 .count(),
@@ -1308,11 +1321,8 @@ impl GameState {
     }
 
     fn position_power(&self, unit: &Unit) -> i16 {
-        if unit.silenced || unit.is_disabled() {
-            return 0;
-        }
         let controller = unit.before_conditional_control();
-        let rules = crate::abilities_layer::passives(self, unit).into_iter()
+        let rules = active_cards(self, unit).into_iter()
             .filter_map(crate::generated_cards::position_power_rule);
         rules.map(|rule| match rule {
             PositionPower::AtopTower(amount) => amount * i16::from(self.occupies_tower_surface(unit)),
@@ -1338,11 +1348,8 @@ impl GameState {
 
     fn terrain_power(&self, unit: &Unit, board: Option<&BoardEvaluation<'_>>) -> i16 {
         use TerrainPower::*;
-        if unit.is_disabled() || unit.silenced {
-            return 0;
-        }
         let occupied = geometry::occupied_squares(unit);
-        let rules = crate::abilities_layer::passives(self, unit).into_iter()
+        let rules = active_cards(self, unit).into_iter()
             .filter_map(crate::generated_cards::terrain_power);
         rules.map(|rule| (match rule {
             VoidInRow => {
@@ -1442,15 +1449,14 @@ impl GameState {
     }
 
     fn ward_power(&self, unit: &Unit) -> i16 {
-        match ward_benefit(unit) {
-            Some(WardBenefit::RealmPower(amount)) => {
+        ward_benefits(self, unit).map(|benefit| match benefit {
+            WardBenefit::RealmPower(amount) => {
                 let unit_wards = self.units.iter().filter(|warded| warded.ward).count();
                 let site_wards = self.sites.iter().flatten().filter(|site| site.ward).count();
                 amount.saturating_mul((unit_wards + site_wards) as i16)
             }
-            Some(WardBenefit::AirborneAndPower(amount)) => amount * i16::from(unit.ward),
-            None => 0,
-        }
+            WardBenefit::AirborneAndPower(amount) => amount * i16::from(unit.ward),
+        }).sum()
     }
 
     // Both halves use the same base-setting and additive layers. Clamp only
@@ -1555,6 +1561,31 @@ impl GameState {
     pub fn unit_power(&self, unit: &Unit) -> i16 {
         let (attack, defence) = self.effective_stats(unit);
         ((i32::from(attack) + i32::from(defence)) / 2) as i16
+    }
+
+    /// Keep every tied minion in input order for the active player's choice.
+    /// The event supplies its own candidates, including any last-known units.
+    pub(crate) fn ranked_minions<'a>(
+        &self, rank: PowerRank, candidates: impl IntoIterator<Item = &'a Unit>,
+    ) -> SmallVec<[u16; 4]> {
+        let beats = match rank {
+            PowerRank::Strongest => std::cmp::Ordering::Greater,
+            PowerRank::Weakest => std::cmp::Ordering::Less,
+        };
+        let mut best = None;
+        let mut tied = SmallVec::new();
+        for unit in candidates {
+            if unit.is_avatar { continue; }
+            let power = self.unit_power(unit);
+            if best.is_none_or(|prior| power.cmp(&prior) == beats) {
+                best = Some(power);
+                tied.clear();
+            }
+            if best == Some(power) {
+                tied.push(unit.id);
+            }
+        }
+        tied
     }
 
     pub(crate) fn expire_end_effects(&mut self) {

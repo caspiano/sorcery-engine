@@ -60,9 +60,8 @@ pub(crate) type Modifiers = smallvec::SmallVec<[Modifier; 4]>;
 pub(crate) struct Strike {
     pub(crate) player: PlayerId,
     doublings: u8,
-    /// A single strike split between defenders includes its Lances in the allocation.
-    lances: bool,
-    site: Option<u8>,
+    /// Each bit selects one of the bearer's active Lances for this share.
+    lances: u16,
 }
 
 impl Strike {
@@ -70,17 +69,28 @@ impl Strike {
         Self {
             player,
             doublings: state.immediate_magic.strike_doublings[usize::from(player)],
-            lances,
-            site: None,
+            lances: if lances { u16::MAX } else { 0 },
         }
     }
 
-    pub(crate) fn site(state: &GameState, site: &Site) -> Self {
-        Self { site: Some(site.sq), ..Self::unit(state, site.controller, false) }
+    pub(crate) fn split(state: &GameState, player: PlayerId, targets: &[u16], recipient: u16) -> Self {
+        const { assert!(crate::state::ARTIFACT_CAPACITY <= u16::BITS as usize); }
+        let mut strike = Self::unit(state, player, false);
+        for (index, &id) in targets.iter().enumerate() {
+            if id == recipient {
+                strike.lances |= 1 << index;
+            }
+        }
+        strike
+    }
+
+    /// A site can strike, but it isn't an ally (§8) and has no equipment.
+    pub(crate) fn site(site: &Site) -> Self {
+        Self { player: site.controller, doublings: 0, lances: 0 }
     }
 
     pub(crate) fn has_modifiers(self) -> bool {
-        self.doublings > 0 || self.lances
+        self.doublings > 0 || self.lances != 0
     }
 }
 
@@ -131,17 +141,21 @@ pub(crate) fn collect(state: &GameState, hit: &Hit, origin: Origin, player: Play
         }
     }
     if let Some(strike) = origin.strike {
-        if strike.lances && let Some(dealer) = dealer {
-            for (lance, amount) in crate::catalog::lance::bonuses(state, dealer.id) {
-                add(strike.player, artifact(lance), Op::Increase(amount));
+        if strike.lances != 0 && let Some(dealer) = dealer {
+            for (index, (lance, amount)) in crate::catalog::lance::bonuses(state, dealer.id).enumerate() {
+                if strike.lances & (1 << index) != 0 {
+                    add(strike.player, artifact(lance), Op::Increase(amount));
+                }
             }
         }
         for copy in 0..strike.doublings {
             add(strike.player, DamageModifier::CriticalStrike { copy }, Op::Multiply(2));
         }
-        for bearer in dealer.into_iter().chain([recipient]) {
-            for weapon in artifacts_avatars::strike_doublers(state, bearer) {
-                add(bearer.controller, artifact(weapon), Op::Multiply(2));
+        if let Some(dealer) = dealer {
+            for bearer in [dealer, recipient] {
+                for weapon in artifacts_avatars::strike_doublers(state, bearer) {
+                    add(bearer.controller, artifact(weapon), Op::Multiply(2));
+                }
             }
         }
         // The strike happens where the struck unit is, even if another unit takes the damage.
@@ -152,13 +166,23 @@ pub(crate) fn collect(state: &GameState, hit: &Hit, origin: Origin, player: Play
             for (harp, cap) in equipment_rules::strike_caps(state, dealer) {
                 add(artifact_player(state, harp), artifact(harp), Op::AtMost(cap));
             }
-        } else if let Some(sq) = strike.site {
-            for (harp, cap) in equipment_rules::site_strike_caps(state, sq) {
-                add(artifact_player(state, harp), artifact(harp), Op::AtMost(cap));
-            }
         }
     }
     found
+}
+
+/// Assigning a +1 to a different share only changes the result when an
+/// earlier or concurrent replacement can change its value. Later modifiers
+/// see the same sum either way.
+pub(crate) fn lance_order_matters(state: &GameState, attacker: &crate::state::Unit, recipient: u16) -> bool {
+    let origin = Origin {
+        unit: Some(attacker.id),
+        strike: Some(Strike::unit(state, attacker.controller, false)),
+    };
+    let hit = Hit::direct(recipient, 1);
+    [state.active_player, 1 - state.active_player].into_iter()
+        .filter(|&player| player == state.active_player || player == attacker.controller)
+        .any(|player| collect(state, &hit, origin, player).iter().any(|modifier| !matches!(modifier.op, Op::Increase(_))))
 }
 
 /// The least and greatest damage that any order of these modifiers can produce.

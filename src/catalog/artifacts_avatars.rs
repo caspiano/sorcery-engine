@@ -324,14 +324,6 @@ pub(crate) fn consume_mix_buffs(state: &mut GameState, caster: Option<usize>, ca
         .retain(|b| !(b.unit_id == unit_id && b.one_shot && (b.elements_mask & elems != 0)));
 }
 
-pub(crate) fn can_tap_unit(state: &GameState, unit: &Unit) -> bool {
-    !unit.tapped
-        && !unit.is_disabled()
-        && (unit.is_avatar
-            || unit.entered_turn != state.turn
-            || state.unit_keywords(unit).has(Keywords::CHARGE))
-}
-
 pub(crate) fn artifact_used_this_turn(state: &GameState, artifact_id: u16) -> bool {
     state.artifact_used_turn.contains(&(artifact_id, state.turn))
 }
@@ -414,7 +406,7 @@ pub(crate) fn offer_artifact_abilities(
     if rule == Relic::DestroyStructure {
         let here = Loc { sq: artifact.sq, region: artifact.region };
         let helpers = state.units.iter().filter(|u| {
-            u.controller == player && can_tap_unit(state, u) && geometry::occupies(state, u, here)
+            u.controller == player && state.can_pay_tap_cost(u) && geometry::occupies(state, u, here)
         }).map(|u| u.id);
         helper_choices(artifact.id, helpers, adjacent_structures(state, here), selected, emit);
         return;
@@ -461,7 +453,7 @@ pub(crate) fn offer_artifact_abilities(
                     }
                 }
                 WeaponCost::TapBearerAndAlly => {
-                    if can_tap_unit(state, bearer) {
+                    if state.can_pay_tap_cost(bearer) {
                         let helpers = helpers(state, player, bearer_id, here);
                         helper_choices(artifact.id, helpers, targets, selected, emit);
                     }
@@ -469,7 +461,7 @@ pub(crate) fn offer_artifact_abilities(
             }
         }
         Relic::DrawAndTakeDamage => {
-            if can_tap_unit(state, bearer) {
+            if state.can_pay_tap_cost(bearer) {
                 emit(Action::ActivateAbility {
                     source_id: artifact.id,
                     ability: Activation::Printed { slot: 0, target_sq: None, target_unit: None },

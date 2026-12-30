@@ -771,20 +771,23 @@ pub(crate) fn cancel(state: &mut GameState) {
 
 // --- Forced attacks ---
 
+fn compels_attack(state: &GameState, other: &Unit, player: PlayerId) -> bool {
+    other.controller != player && other.is_alive()
+        && crate::abilities_layer::has_active_rule(state, other, |card| {
+            card.minion_trigger_rule() == Some(MinionTriggerRule::CompelEnemyAttack)
+        })
+}
+
 /// The attacks `unit` is obliged to make from `anchor`: any unit for Tvinnax Berserker, any target
 /// for a minion bound by Mask of Mayhem (`masked`), and an enemy Green Knight in preference to
 /// anything else for the enemy's minions.
 fn obliged_targets(state: &GameState, unit: &Unit, anchor: Loc, masked: bool) -> SmallVec<[AttackTarget; 4]> {
     let mut out = SmallVec::new();
-    let berserk = !unit.silenced && !unit.is_disabled()
-        && unit.card.minion_trigger_rule() == Some(MinionTriggerRule::MustAttackUnit);
+    let berserk = crate::abilities_layer::has_active_rule(state, unit, |card| {
+        card.minion_trigger_rule() == Some(MinionTriggerRule::MustAttackUnit)
+    });
     let knights = !unit.is_avatar
-        && state.units.iter().any(|other| {
-            !other.silenced && !other.is_disabled()
-                && other.card.minion_trigger_rule() == Some(MinionTriggerRule::CompelEnemyAttack)
-                && other.is_alive()
-                && other.controller != unit.controller
-        });
+        && state.units.iter().any(|other| compels_attack(state, other, unit.controller));
     if !berserk && !knights && !masked {
         return out;
     }
@@ -792,9 +795,7 @@ fn obliged_targets(state: &GameState, unit: &Unit, anchor: Loc, masked: bool) ->
     let is_knight = |target: &AttackTarget| match *target {
         AttackTarget::Unit(id) | AttackTarget::UnitAt { unit_id: id, .. } => state.unit_index(id).is_some_and(|slot| {
             let other = &state.units[slot];
-            !other.silenced && !other.is_disabled()
-                && other.card.minion_trigger_rule() == Some(MinionTriggerRule::CompelEnemyAttack)
-                && other.controller != unit.controller
+            compels_attack(state, other, unit.controller)
         }),
         _ => false,
     };
@@ -868,12 +869,12 @@ fn complies(state: &GameState, action: &Action) -> Option<(u16, Compliance)> {
 
 pub(crate) fn has_attack_obligations(state: &GameState) -> bool {
     state.units.iter().any(|unit| {
-        !unit.silenced
-            && !unit.is_disabled()
-            && matches!(
-                unit.card.minion_trigger_rule(),
+        crate::abilities_layer::has_active_rule(state, unit, |card| {
+            matches!(
+                card.minion_trigger_rule(),
                 Some(MinionTriggerRule::MustAttackUnit | MinionTriggerRule::CompelEnemyAttack)
             )
+        })
     }) || crate::catalog::equipment_rules::attacks_are_mandatory_somewhere(state)
 }
 

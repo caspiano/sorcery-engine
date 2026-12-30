@@ -394,6 +394,9 @@ pub struct Unit {
     /// would recurse through artifacts protected by a nearby site.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(crate) granted_flood: bool,
+    /// Like flooding, suppressing affinity can change the terrain used for protection.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    pub(crate) granted_suppresses_affinity: bool,
     /// Terrain may depend on The Empyrean before artifact protection can be queried.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(crate) granted_angel: bool,
@@ -493,6 +496,7 @@ impl Unit {
             spells_cast_this_turn: 0,
             ongoing_silence: false,
             granted_flood: false,
+            granted_suppresses_affinity: false,
             granted_angel: false,
             granted_disable_immunity: false,
             killed_minion: false,
@@ -612,7 +616,6 @@ impl Unit {
         !self.suppress_disables
             && (self.location_disabled || self.has_disable_effect())
             && !crate::catalog::artifacts_avatars::cannot_be_disabled(self)
-            && !crate::catalog::minion_combat::gossamer_ghost_active(self)
     }
 
     pub(crate) fn independently_disabled(&self) -> bool {
@@ -2304,9 +2307,8 @@ impl GameState {
                 }
         }
         for unit in &self.units {
-            if unit.controller == player && !unit.is_disabled() && !unit.silenced
-            {
-                for card in crate::abilities_layer::passives(self, unit) {
+            if unit.controller == player {
+                for card in crate::abilities_layer::active_cards(self, unit) {
                     if let Some(bonus) = affinity_bonus(card).or_else(|| card.site_transform().map(|_| card.def().thresholds)) {
                         th.add(bonus);
                     }
@@ -2323,6 +2325,17 @@ impl GameState {
         }
         crate::catalog::sites_auras::apply_threshold_sites(self, player, &mut th, &auras, &mut silence);
         th
+    }
+
+    /// A cost needs an untapped, enabled unit without summoning sickness.
+    /// Effects that tap a unit directly don't pay a cost.
+    #[inline]
+    pub(crate) fn can_pay_tap_cost(&self, unit: &Unit) -> bool {
+        !unit.tapped
+            && !unit.is_disabled()
+            && (unit.is_avatar
+                || unit.entered_turn != self.turn
+                || self.unit_keywords(unit).has(Keywords::CHARGE))
     }
 
     /// Another minion's "can't untap" wins over anything that would untap this one.

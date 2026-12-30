@@ -166,8 +166,8 @@ pub(crate) fn floods_occupied_sites(card: CardId) -> bool {
 pub(crate) fn flooded_sites(state: &GameState) -> u32 {
     let mut mask = 0u32;
     for unit in &state.units {
-        if (floods_occupied_sites(unit.card) || unit.granted_flood)
-            && !unit.silenced && !unit.is_disabled()
+        if !unit.is_disabled()
+            && (unit.granted_flood || (!unit.silenced && floods_occupied_sites(unit.card)))
         {
             mask |= geometry::occupied_squares(unit);
         }

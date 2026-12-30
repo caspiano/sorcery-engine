@@ -1432,6 +1432,7 @@ fn freeing_a_captive_never_commits_a_blind_atlas_play() {
     let prisoner = put(&mut state, "Amazon Warriors", 1, 6, Region::Surface);
     let rescuer = cast_minion(&mut state, 0, "Gargantula", 6);
     act(&mut state, 0, choose(Some(prisoner)));
+    unit_mut(&mut state, rescuer).entered_turn = 1;
     state.players[0].atlas.push(card("Valley"));
     let mut session = Session::from_study_state(state);
     let viewer = 0u8.try_into().unwrap();
@@ -1454,6 +1455,7 @@ fn a_unit_at_the_cocoon_taps_to_free_it() {
     let enemy = put(&mut state, "Amazon Warriors", 1, 6, Region::Surface);
     let spider = cast_minion(&mut state, 0, "Gargantula", 6);
     act(&mut state, 0, choose(Some(enemy)));
+    unit_mut(&mut state, spider).entered_turn = 1;
     let offers = actions(&state, 0);
     assert!(offers.contains(&free(spider, enemy)), "{offers:?}");
     let elsewhere = put(&mut state, "Apprentice Wizard", 0, 8, Region::Surface);

@@ -420,3 +420,48 @@ fn all_three_card_draw_orders_enforce_the_split_and_resolve_each_active_trigger(
         }
     }
 }
+
+// §144. Morgana's private spell uses the same cost, region and target
+// as a spell in hand. Among otherwise legal casters only Morgana can use it.
+#[test]
+fn only_morgana_can_cast_a_spell_from_her_hand() {
+    use sorcery_engine::engine::{CastSource, CastTarget};
+    let mut state = morgana_state();
+    let morgana = cast_minion(&mut state, "Morgana le Fay", 3);
+    let wizard = minion(&mut state, "Apprentice Wizard", 0, 3);
+    let victim = minion(&mut state, "Bosk Troll", 1, 7);
+    state.players[0].hand.push(card("Zap!"));
+    let offered = choices(&state, 0);
+    for caster_id in [wizard, state.players[0].avatar_unit_id, morgana] {
+        let ordinary = Action::CastMagic {
+            hand_idx: 0,
+            caster_id,
+            target_sq: Some(7),
+            target_unit: Some(victim),
+        };
+        assert!(offered.contains(&ordinary), "{caster_id}");
+        let action = Action::CastSpell {
+            source: CastSource::Private(0),
+            caster_id,
+            target: CastTarget::Magic {
+                target_sq: Some(7),
+                target_unit: Some(victim),
+            },
+        };
+        let allowed = caster_id == morgana;
+        assert_eq!(offered.contains(&action), allowed);
+        let mut branch = state.clone();
+        assert_eq!(
+            apply_action_with::<false, _>(&mut branch, 0, action, &*CARDS, &mut vec![]).is_ok(),
+            allowed
+        );
+        assert_eq!(get(&branch, victim).damage, i16::from(allowed));
+        assert_eq!(branch.players[0].hand, [card("Zap!")]);
+        if allowed {
+            assert!(branch.players[0].cemetery.contains(&card("Zap!")));
+        } else {
+            assert_eq!(branch.private_spell_at(morgana, 0, 0), Some(card("Zap!")));
+            assert_eq!(choices(&branch, 0), offered);
+        }
+    }
+}

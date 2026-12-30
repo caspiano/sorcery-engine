@@ -838,10 +838,7 @@ pub(crate) fn cancel(state: &mut GameState) {
 // --- Activated abilities ---
 
 fn can_tap(state: &GameState, unit: &Unit) -> bool {
-    !unit.tapped
-        && !unit.silenced
-        && !unit.is_disabled()
-        && (unit.entered_turn != state.turn || state.unit_keywords(unit).has(Keywords::CHARGE))
+    !unit.silenced && state.can_pay_tap_cost(unit)
 }
 
 /// Whether a minion with an Avatar's "Tap → Play or draw a site" can use it (Vivien the Enchantress).

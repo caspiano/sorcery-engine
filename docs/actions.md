@@ -14,6 +14,7 @@ optional and can gain new variants. Keep a fallback for the underlying input.
 
 | Input | Example |
 | --- | --- |
+| `ChooseUnit { unit_id }` | For `OrderPursuit { source_id }`, choose which of several simultaneous arrivals the hunter pursues next. |
 | `ChooseEntityAt { entity_id, at }` | `ExtendFootprint` adds a location. `DestroyAt` chooses where an entity is destroyed. |
 | `ChoosePlacement { placement }` | The payload specifies a hand or cemetery occurrence, an artifact copy, a footprint or a moving unit. `ReturnFromCemetery { sq }` supplies the fixed square. |
 | `ChooseSites { sites }` | `Subset` uses board squares. `Permutation` supplies a destination for each source, ordered by anchor, east, north and northeast. |
@@ -166,6 +167,12 @@ modifier applies to that unit's hit first. The same decision can offer
 apply. `observation.damage_redirect` shows the chooser, the recipient and the
 current amount. Some triggered damage resolves without a decision. It uses the
 order that deals the most to an enemy or the least to an ally.
+
+When an attacker splits a strike, declare the shares first. If placing a
+Lance bonus on different fighters can change the outcome, the engine offers
+`ChooseDamageModifier` with that Lance’s artifact ID and a recipient’s
+`unit_id`. Pick one recipient for each such bonus. The normal modifier
+choices follow for each hit. A Lance can never increase the site’s share.
 
 For site abilities, match `Action::ActivateSite { sq, target }`. Look up
 the effective site at `sq`, including any copied form. A `SiteTarget::Site`

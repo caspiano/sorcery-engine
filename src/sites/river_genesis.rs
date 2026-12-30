@@ -68,15 +68,25 @@ impl OrderRule {
     }
 
     fn choices(self, count: u8) -> SmallVec<[Action; 4]> {
+        let mut choices = SmallVec::new();
         if self != Self::OrderTopSpells {
-            return (0..count)
-                .map(|slot| Action::ChooseLookedDeckCard { slot })
-                .collect();
+            // A single slot keeps the other cards in their existing order.
+            choices.extend((0..count).map(|slot| Action::ChooseLookedDeckCard { slot }));
         }
-        SlotOrder::all(usize::from(count))
-            .iter()
-            .map(|&order| Action::ChooseDeckOrder { order })
-            .collect()
+        // Codex, Look At. Also offer every other order, top to bottom,
+        // without duplicating the single-slot shortcuts above.
+        for &order in SlotOrder::all(usize::from(count)) {
+            let rest = &order.as_slice()[1..];
+            let shortcut = match self {
+                Self::OrderTopSpells => false,
+                Self::KeepTopSite => rest.is_sorted(),
+                Self::RaiseBottomSpell => rest.is_sorted_by(|a, b| a > b),
+            };
+            if !shortcut {
+                choices.push(Action::ChooseDeckOrder { order });
+            }
+        }
+        choices
     }
 }
 
@@ -88,16 +98,27 @@ struct DeckLook {
 }
 
 impl DeckLook {
-    fn resolve(self, seat: &mut PlayerState, action: Action) {
+    fn resolve(mut self, seat: &mut PlayerState, action: Action) {
         let deck = self.rule.deck();
         let known_bottom = seat.known_deck_ends(deck).and_then(|ends| ends.bottom);
-        let bottom = match (self.rule, action) {
-            (OrderRule::OrderTopSpells, Action::ChooseDeckOrder { order }) => {
-                let unchanged = seat.spellbook.len() - self.cards.len();
-                for (destination, &source) in
-                    seat.spellbook[unchanged..].iter_mut().rev().zip(order.as_slice())
-                {
-                    *destination = self.cards[usize::from(source)];
+        let cards: SmallVec<[CardId; 4]> = match action {
+            Action::ChooseDeckOrder { order } => order.as_slice().iter()
+                .map(|&slot| self.cards[usize::from(slot)]).collect(),
+            Action::ChooseLookedDeckCard { slot } => {
+                let top = self.cards.remove(usize::from(slot));
+                if self.rule == OrderRule::RaiseBottomSpell {
+                    self.cards.reverse();
+                }
+                self.cards.insert(0, top);
+                self.cards
+            }
+            _ => unreachable!("validated deck look"),
+        };
+        let bottom = match self.rule {
+            OrderRule::OrderTopSpells => {
+                let unchanged = seat.spellbook.len() - cards.len();
+                for (destination, &card) in seat.spellbook[unchanged..].iter_mut().rev().zip(&cards) {
+                    *destination = card;
                 }
                 if unchanged == 0 {
                     seat.spellbook.first().copied()
@@ -105,25 +126,18 @@ impl DeckLook {
                     known_bottom
                 }
             }
-            (OrderRule::KeepTopSite, Action::ChooseLookedDeckCard { slot }) => {
-                let keep = usize::from(slot);
-                seat.atlas.truncate(seat.atlas.len() - self.cards.len());
-                let bottomed = self
-                    .cards
-                    .iter()
-                    .enumerate()
-                    .rev()
-                    .filter_map(|(i, &card)| (i != keep).then_some(card));
-                seat.atlas.insert_many(0, bottomed);
-                seat.atlas.push(self.cards[keep]);
+            OrderRule::KeepTopSite => {
+                seat.atlas.truncate(seat.atlas.len() - cards.len());
+                seat.atlas.insert_many(0, cards[1..].iter().rev().copied());
+                seat.atlas.push(cards[0]);
                 seat.atlas.first().copied()
             }
-            (OrderRule::RaiseBottomSpell, Action::ChooseLookedDeckCard { slot }) => {
-                let card = seat.spellbook.remove(usize::from(slot));
-                seat.spellbook.push(card);
+            OrderRule::RaiseBottomSpell => {
+                seat.spellbook.drain(..cards.len());
+                seat.spellbook.insert_many(0, cards[1..].iter().rev().copied());
+                seat.spellbook.push(cards[0]);
                 seat.spellbook.first().copied()
             }
-            _ => unreachable!("validated deck look"),
         };
         seat.note_private_deck_order(
             deck,

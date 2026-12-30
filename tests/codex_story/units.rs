@@ -497,3 +497,213 @@ fn pellinore_cannot_assume_the_victim_was_the_strongest_when_tied() {
         assert!(can_draw && can_finish);
     }
 }
+
+// Codex, Special Ability. The printed and granted attack triggers coexist,
+// regardless of which card was put beneath The Pallid Bust.
+#[test]
+fn a_granted_attack_trigger_does_not_replace_the_original_one() {
+    for (bearer, grant) in [
+        ("Captain Baldassare", "Sir Kay"),
+        ("Sir Kay", "Captain Baldassare"),
+    ] {
+        let mut state = realm();
+        let attacker_id = veteran(&mut state, bearer, 0, 6);
+        let target_id = veteran(&mut state, "Foot Soldier", 1, 6);
+        veteran(&mut state, "Field Laborers", 1, 7);
+        grant_with_bust(&mut state, attacker_id, grant);
+        play(
+            &mut state,
+            Action::AttackUnit {
+                attacker_id,
+                target_id,
+            },
+        );
+        assert!(!unit(&state, attacker_id).tapped, "{bearer}");
+        assert_eq!(state.players[1].cemetery.len(), 3, "{bearer}");
+        assert!(state.actions(1).contains(&Action::Defend { units: 0 }));
+    }
+}
+
+// Codex, Strongest. The same tie-break governs every trigger caused by the
+// same death, even across two different sources of Sir Pellinore's text.
+#[test]
+fn a_shared_kill_uses_one_ranking_for_both_strongest_triggers() {
+    use sorcery_engine::engine::DeckChoice;
+    // Blue Knight and Pellinore both enter with Lances and strike together.
+    // Black Knight gains the trigger after entry, but has no Lance and
+    // never strikes a victim already killed by Pellinore's first strike.
+    for (bearer, credited) in [("Blue Knight", 2), ("Black Knight", 1)] {
+        let mut state = realm();
+        let first = veteran(&mut state, "Sir Pellinore", 0, 7);
+        let second = veteran(&mut state, bearer, 0, 7);
+        grant_with_bust(&mut state, second, "Sir Pellinore");
+        let attacker_id = veteran(&mut state, "Scent Hounds", 1, 7);
+        let tied = veteran(&mut state, "Scent Hounds", 1, 15);
+        state.active_player = 1;
+        play(
+            &mut state,
+            Action::AttackUnit {
+                attacker_id,
+                target_id: first,
+            },
+        );
+        let units = 1 << state.unit_index(second).unwrap();
+        play(&mut state, Action::Defend { units });
+        play(&mut state, Action::StayInFight { stay: true });
+        assert!(state.unit_index(attacker_id).is_none());
+        let choices = [attacker_id, tied].map(|unit_id| Action::ChooseUnit { unit_id });
+        assert_eq!(super::zones::see(&state, 1).visible_choices, choices);
+        assert!(super::zones::see(&state, 0).visible_choices.is_empty());
+        for (choice, count) in [(choices[0], credited), (choices[1], 0)] {
+            let mut branch = state.clone();
+            assert_eq!(branch.action_player(), 1);
+            play(&mut branch, choice);
+            for _ in 0..count {
+                assert_eq!(branch.action_player(), 0, "{bearer}");
+                play(
+                    &mut branch,
+                    Action::ChooseDeck {
+                        deck: Some(DeckChoice::Spellbook),
+                    },
+                );
+            }
+            assert!(!branch.has_pending_response());
+            assert_eq!(branch.players[0].hand.len(), count);
+        }
+    }
+}
+
+// Codex, Zero. A strike still occurs at zero power, but damage triggers
+// count only positive damage left after prevention.
+#[test]
+fn zero_or_prevented_damage_cannot_heal_flagellant_or_raise_a_skeleton() {
+    for (name, power) in [("Grandmaster Wizard", 0), ("Foot Soldier", 1)] {
+        for protected in [false, true] {
+            let mut state = realm();
+            avatar_mut(&mut state, 1).life = 15;
+            let attacker = veteran(&mut state, name, 0, 6);
+            let army = veteran(&mut state, "Army of the Dead", 1, 6);
+            let flagellant = veteran(&mut state, "Flagellant", 1, 6);
+            if protected {
+                veteran(&mut state, "Shield Maidens", 1, 7);
+            }
+            let dealt = if protected { 0 } else { power };
+            for victim in [army, flagellant] {
+                strike_unit(&mut state, attacker, victim);
+                check_state_based(&mut state);
+                assert_eq!(unit(&state, victim).damage, dealt);
+            }
+            assert_eq!(state.avatar_of(1).unwrap().life, 15 + dealt);
+            let skeletons = state
+                .units
+                .iter()
+                .filter(|u| u.card == card("Skeleton"))
+                .count();
+            assert_eq!(skeletons, usize::from(dealt > 0));
+        }
+    }
+}
+
+// Codex, Split Power. Chaos Twister uses the same power at every possible
+// landing square, even when the thrown Knight is killed by its own landing.
+#[test]
+fn chaos_twister_uses_rounded_power_for_the_thrown_knight_and_its_bystander() {
+    for (name, expected, survives) in [
+        ("Brother Knight", 2, false),
+        ("White Knight", 4, true),
+        ("Black Knight", 4, false),
+    ] {
+        let mut state = realm();
+        let knight = veteran(&mut state, name, 1, 7);
+        let witnesses: Vec<_> = (0..20)
+            .map(|sq| veteran(&mut state, "Ten-tonne Slug", 0, sq))
+            .collect();
+        cast(&mut state, "Chaos Twister", None, Some(knight));
+        let hits: Vec<_> = witnesses
+            .iter()
+            .filter_map(|&id| {
+                let u = unit(&state, id);
+                (u.damage > 0).then_some((u.sq, u.damage))
+            })
+            .collect();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].1, expected);
+        assert_eq!(state.unit_index(knight).is_some(), survives);
+        if survives {
+            let survivor = unit(&state, knight);
+            assert_eq!((survivor.sq, survivor.damage), hits[0]);
+        }
+    }
+}
+
+// Codex, Zero and Storyline. A zero-cost response still triggers the Ring.
+// The original attack keeps both triggers while the response resolves.
+#[test]
+fn a_zero_mana_dodge_roll_triggers_the_ring_before_the_held_attack_resumes() {
+    use sorcery_engine::effects::conjure_artifact_for;
+    use sorcery_engine::engine::{CastSource, ResponseTarget};
+    let mut state = realm();
+    let attacker_id = veteran(&mut state, "Sir Kay", 0, 7);
+    let target_id = veteran(&mut state, "Foot Soldier", 1, 7);
+    grant_with_bust(&mut state, attacker_id, "Captain Baldassare");
+    let caster_id = state.players[1].avatar_unit_id;
+    avatar_mut(&mut state, 1).sq = 8;
+    avatar_mut(&mut state, 1).life = 15;
+    for sq in [8, 9] {
+        site(&mut state, "Pond", 1, sq);
+    }
+    conjure_artifact_for(
+        &mut state,
+        "Ring of Morrigan",
+        1,
+        8,
+        Region::Surface,
+        Some(caster_id),
+    );
+    let roll = card("Dodge Roll");
+    state.players[1].hand.push(roll);
+    play(
+        &mut state,
+        Action::AttackUnit {
+            attacker_id,
+            target_id,
+        },
+    );
+    assert_eq!(state.available_mana(1), 0);
+    play(
+        &mut state,
+        Action::CastResponse {
+            source: CastSource::Hand(0),
+            caster_id,
+            target: ResponseTarget::AttackedAlly,
+        },
+    );
+    assert_eq!(state.available_mana(1), 0);
+    assert!(state.players[1].hand.is_empty());
+    let evade = Action::Evade {
+        dest: Some(surface(12)),
+    };
+    assert!(!state.actions(1).contains(&evade));
+    play(
+        &mut state,
+        Action::ChooseTarget {
+            target_id: Some(attacker_id),
+        },
+    );
+    assert_eq!(state.avatar_of(1).unwrap().life, 16);
+    assert_eq!(unit(&state, attacker_id).damage, 1);
+    assert!(unit(&state, attacker_id).tapped);
+    assert!(state.players[1].cemetery.is_empty());
+    play(&mut state, evade);
+    assert_eq!(unit(&state, target_id).sq, 12);
+    assert!(!unit(&state, attacker_id).tapped);
+    assert_eq!(
+        state.players[1].cemetery.as_slice(),
+        [
+            roll,
+            card("Bosk Troll"),
+            card("Bosk Troll"),
+            card("Bosk Troll")
+        ]
+    );
+}

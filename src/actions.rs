@@ -276,10 +276,10 @@ pub(crate) fn artifact_choices(state: &GameState, unit: &Unit) -> (u16, u16) {
     let banned = state.artifact_carrying_bans();
     let can_drop = unit.turn_actions & (Unit::DROPPED | Unit::INTERACTED) == 0
         && (unit.silenced || !flags.has(Keywords::UNIT_CANT_DROP));
-    let steal_limit = match unit.card.equipment_permission() {
-        Some(crate::generated_rule_permissions::EquipmentPermission::PickUpCarried {maximum_cost}) if !unit.silenced => Some(maximum_cost),
+    let steal_limit = crate::abilities_layer::active_rule(state, unit, |card| match card.equipment_permission() {
+        Some(crate::generated_rule_permissions::EquipmentPermission::PickUpCarried { maximum_cost }) => Some(maximum_cost),
         _ => None,
-    };
+    });
     let (mut pickup, mut drop) = (0, 0);
     for (slot, artifact) in state.artifacts.iter().enumerate() {
         let card = artifact.card.def();

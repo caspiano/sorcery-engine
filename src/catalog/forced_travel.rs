@@ -338,7 +338,7 @@ fn bearer_of(state: &GameState, player: PlayerId, artifact: &Artifact) -> Option
         && !bearer.is_disabled()
         && !bearer.marked_for_death
         && state.artifacts_modify(&bearer)
-        && crate::catalog::artifacts_avatars::can_tap_unit(state, &bearer))
+        && state.can_pay_tap_cost(&bearer))
     .then_some(bearer)
 }
 

@@ -70,7 +70,7 @@ pub(crate) fn helpers<'a>(
     // "Another ally" is an ally of the controller activating the item.
     state.units.iter().filter(move |ally| {
         ally.id != bearer_id && ally.controller == player
-            && relics::can_tap_unit(state, ally) && crate::ecs::geometry::occupies(state, ally, here)
+            && state.can_pay_tap_cost(ally) && crate::ecs::geometry::occupies(state, ally, here)
     }).map(|ally| ally.id)
 }
 

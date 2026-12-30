@@ -76,8 +76,7 @@ fn available(state: &GameState, unit: &Unit) -> Option<Aim> {
         return None;
     }
     let ready = match plan.cost {
-        AimCost::Tap => !unit.tapped && (unit.entered_turn != state.turn
-            || state.unit_keywords(unit).has(crate::cards::Keywords::CHARGE)),
+        AimCost::Tap => state.can_pay_tap_cost(unit),
         AimCost::OncePerTurn => unit.turn_actions & Unit::AIMED == 0,
         AimCost::OncePerGame => !state.minion_entry.spent_aims.contains(&unit.id),
     };

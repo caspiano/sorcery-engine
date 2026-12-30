@@ -1,5 +1,6 @@
 //! Resolve water pursuit before continuing the interrupted basic move.
 use crate::engine::PromptReply;
+use crate::turn::order::TriggerOrder;
 use super::{MovePath, shot::Path};
 use crate::{
     ecs::geometry,
@@ -18,6 +19,9 @@ pub(crate) struct Trigger {
     target: u16,
     at: Loc,
     player: PlayerId,
+    // A mount and its passengers arrive together, including when defending.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    carrier: Option<u16>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -26,60 +30,95 @@ pub(crate) struct Pursuit {
     pending: VecDeque<Trigger>,
     seen: Vec<(u16, u16)>,
     routes: Vec<MovePath>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    order: Option<TriggerOrder<Trigger, 2>>,
     interrupted: Option<Path>,
     /// An entry whose later triggers wait for the hunt to end.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     entries: Option<Box<crate::summon::EntryBatch>>,
 }
 
-/// Whether `u` hunts `target` when it enters `body`, a body of water.
-fn hunts(s: &GameState, u: &crate::state::Unit, target: u16, body: u32) -> bool {
-    let Some(crate::generated_rule_permissions::WaterPursuit::FightOnArrival { enemies_only }) = u.card.water_pursuit() else {
-        return false;
-    };
-    u.id != target
-        && !(enemies_only && s.unit_index(target).is_none_or(|i| s.units[i].controller == u.controller))
-        && !u.silenced
-        && u.is_alive()
-        && body & (1 << u.sq) != 0
+/// Detect a hunter once for each entering unit, even when several portions
+/// of the hunter occupy this body. A later silence cannot cancel the event.
+fn triggers(s: &GameState, target: u16, at: Loc) -> impl Iterator<Item = Trigger> + '_ {
+    let mut body = None;
+    s.units.iter().filter_map(move |u| {
+        if !matches!(at.region, Region::Surface | Region::Underwater) || u.id == target || !u.is_alive() {
+            return None;
+        }
+        let crate::generated_rule_permissions::WaterPursuit::FightOnArrival { enemies_only } =
+            crate::abilities_layer::active_rule(s, u, crate::cards::CardId::water_pursuit)?;
+        let entrant = &s.units[s.unit_index(target)?];
+        if enemies_only && entrant.controller == u.controller {
+            return None;
+        }
+        let water = *body.get_or_insert_with(|| {
+            crate::catalog::minion_combat::water_body_mask(at.sq, s.terrain_masks())
+        });
+        if geometry::occupied_sites(s, u) & water == 0 {
+            return None;
+        }
+        let carrier = entrant.carried_by.or_else(|| s.realm.riders_of(target).next().map(|_| target));
+        Some(Trigger { source: u.id, target, at, player: u.controller, carrier })
+    })
 }
 
-/// The player whose Giant Shark acts when `target` enters `at`.
 pub(crate) fn hunter(s: &GameState, target: u16, at: Loc) -> Option<PlayerId> {
-    if !matches!(at.region, Region::Surface | Region::Underwater)
-        || !s.units.iter().any(|u| u.card.water_pursuit().is_some())
-    {
-        return None;
-    }
-    let body = crate::catalog::minion_combat::water_body_mask(at.sq, s.terrain_masks());
-    s.realm.units.iter().find(|u| hunts(s, u, target, body)).map(|u| u.controller)
+    triggers(s, target, at).next().map(|trigger| trigger.player)
 }
 
 pub(crate) fn enter(s: &mut GameState, target: u16, at: Loc) {
-    if !matches!(at.region, Region::Surface | Region::Underwater)
-        || !s.units.iter().any(|u| u.card.water_pursuit().is_some())
-    {
-        return;
-    }
-    let body = crate::catalog::minion_combat::water_body_mask(at.sq, s.terrain_masks());
-    for u in &s.realm.units {
-        if !hunts(s, u, target, body) {
-            continue;
-        }
+    let events: smallvec::SmallVec<[_; 2]> = triggers(s, target, at).collect();
+    for event in events {
         let batch = s.pursuit.get_or_insert_with(Default::default);
         // Reciprocal pursuits cannot repeatedly trigger the same pair in one chain.
-        if batch.seen.contains(&(u.id, target)) {
-            continue;
+        let pair = (event.source, event.target);
+        if !batch.seen.contains(&pair) {
+            batch.seen.push(pair);
+            batch.pending.push_back(event);
         }
-        batch.seen.push((u.id, target));
-        batch.pending.push_back(Trigger {
-            source: u.id,
-            target,
-            at,
-            player: u.controller,
-        });
     }
 }
+
+impl Pursuit {
+    /// Codex, Range of Motion. Choose the order of the hunter's fights
+    /// before the first one can remove a passenger or kill the hunter.
+    fn order_arrivals(&mut self, first: Trigger) -> bool {
+        let Some(carrier) = first.carrier else { return false };
+        let mut order = TriggerOrder::default();
+        order.capture(self.pending.iter(), |&event| {
+            (event.source == first.source && event.carrier == Some(carrier)).then_some(event)
+        });
+        if order.remaining().len() < 2 {
+            return false;
+        }
+        self.order = Some(order);
+        true
+    }
+
+    fn choose(&mut self, target: u16) -> Result<(), &'static str> {
+        let order = self.order.as_mut().ok_or("no pursuit order pending")?;
+        order.choose(|event| event.target == target)?;
+        if order.complete_if_forced() {
+            let first = self.pending[0];
+            // Preserve the positions of other hunters' triggers.
+            for event in &mut self.pending {
+                if event.source == first.source && event.carrier == first.carrier {
+                    *event = order.next_declared().expect("each arrival ordered once");
+                    event.carrier = None;
+                }
+            }
+            self.order = None;
+        }
+        Ok(())
+    }
+}
+
+pub(crate) fn ordering_source(s: &GameState) -> Option<u16> {
+    let order = s.pursuit.as_ref()?.order.as_ref()?;
+    Some(order.remaining().first()?.source)
+}
+
 fn present(s: &GameState, id: u16, at: Loc) -> bool {
     s.unit_index(id)
         .is_some_and(|i| s.units[i].is_alive() && geometry::occupies(s, &s.units[i], at))
@@ -89,7 +128,7 @@ fn shortest(s: &GameState, t: Trigger) -> Vec<MovePath> {
         return vec![];
     }
     let water = s.terrain_masks().water;
-    own_shortest_routes(s, t.source, t.at, |step| water & (1 << step.sq) != 0)
+    own_shortest_routes(s, t.source, t.at, |unit| water & geometry::occupied_sites(s, unit) != 0)
 }
 pub(crate) fn waiting(s: &GameState) -> bool {
     s.pursuit
@@ -111,10 +150,14 @@ pub(crate) fn interrupts_entry(s: &GameState) -> bool {
 }
 pub(crate) fn player(s: &GameState) -> Option<PlayerId> {
     let b = s.pursuit.as_ref()?;
-    (!b.routes.is_empty()).then(|| b.pending[0].player)
+    (b.order.is_some() || !b.routes.is_empty()).then(|| b.pending[0].player)
 }
 pub(crate) fn offer(s: &GameState, out: &mut Vec<Action>) {
     let b = s.pursuit.as_ref().unwrap();
+    if let Some(order) = &b.order {
+        out.extend(order.remaining().iter().map(|event| Action::ChooseUnit { unit_id: event.target }));
+        return;
+    }
     out.extend(b.routes.iter().map(|&path| Action::Pursue {
         source_id: b.pending[0].source,
         path,
@@ -124,13 +167,16 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     s: &mut GameState,
     PromptReply { player: p, action: a, registry: r, trace: tr }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
-    let Action::Pursue { source_id, path } = a else {
-        return Err("choose a pursuit route");
-    };
     if player(s) != Some(p) {
         return Err("wrong pursuit controller");
     }
     let b = s.pursuit.as_mut().unwrap();
+    if let Action::ChooseUnit { unit_id } = a {
+        return b.choose(unit_id);
+    }
+    let Action::Pursue { source_id, path } = a else {
+        return Err("choose a pursuit route");
+    };
     if b.pending[0].source != source_id || !b.routes.contains(&path) {
         return Err("invalid pursuit route");
     }
@@ -207,6 +253,9 @@ fn run<const TRACE: bool, R: ScriptRegistry>(
             }
             continue;
         };
+        if s.live_unit(t.source).is_some() && s.pursuit.as_mut().unwrap().order_arrivals(t) {
+            return;
+        }
         let routes = shortest(s, t);
         let b = s.pursuit.as_mut().unwrap();
         if routes.len() > 1 {

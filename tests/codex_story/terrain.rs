@@ -809,3 +809,32 @@ fn moves_freely_lets_the_dragon_defend_across_its_row() {
         );
     }
 }
+
+// Codex, There. On the same site, Spike Trap's “here” and Upwelling's
+// “there” must identify the same set of minions across both levels.
+#[test]
+fn here_on_a_trap_and_there_on_a_site_spell_reach_the_same_minions() {
+    let mut state = realm();
+    state.sites[6] = None;
+    state.players[0].hand.push(card("Spike Trap"));
+    play(&mut state, Action::AvatarPlaySite { hand_idx: 0, sq: 6 });
+    site(&mut state, "Valley", 0, 7);
+    let mut candidates = Vec::new();
+    for sq in [6, 7] {
+        for region in [Region::Surface, Region::Underground] {
+            let id = summon_token_at(&mut state, "Cave Trolls", 1, sq, region).unwrap();
+            candidates.push((id, sq == 6));
+        }
+    }
+    let offers = state.actions(0);
+    cast(&mut state, "Upwelling", Some(6), None);
+    for (unit_id, inside) in candidates {
+        let here = offers.contains(&Action::SpringTrap {
+            sq: 6,
+            target_sq: None,
+            target_unit: Some(unit_id),
+        });
+        let there = state.unit_index(unit_id).is_none();
+        assert_eq!((here, there), (inside, inside));
+    }
+}

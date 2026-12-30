@@ -306,3 +306,68 @@ fn cemeteries_are_public_but_only_the_collection_size_is_public() {
         );
     }
 }
+
+// Collection (Casual). The host supplies the player's actual inventory. Even a
+// complete catalogue and spare copies fit outside the main piles. Named cards
+// must come from that inventory unless the Limited exception applies.
+#[test]
+fn a_casual_collection_accepts_all_owned_copies_but_never_invents_a_missing_card() {
+    use sorcery_engine::generated_cards::CARDS;
+    let hounds = card("Hellhounds");
+    let pool: Vec<_> = CARDS
+        .iter()
+        .filter(|d| !d.is_token && CardId(d.id) != hounds)
+        .map(|d| match d.name {
+            "Treasure Map" => card("Treasure Map [X=A1]"),
+            _ => CardId(d.id),
+        })
+        .collect();
+    for seat in [0, 1] {
+        for copies in [0, 1, 2, 11, 257] {
+            let mut outside = pool.clone();
+            outside.extend(std::iter::repeat_n(hounds, copies));
+            let deck = DeckSpec {
+                avatar: card("Magician"),
+                atlas: vec![],
+                spellbook: vec![card("Grey Wolves"); 60],
+                collection: outside.clone(),
+            };
+            deck.validate(GameFormat::Casual).unwrap();
+            assert!(deck.validate(GameFormat::Constructed).is_err());
+            for format in [GameFormat::Casual, GameFormat::Limited] {
+                let mut state = realm(seat);
+                state.format = format;
+                let p = usize::from(seat);
+                state.players[p].collection = outside.clone();
+                state.players[p].hand.push(card("Release the Hounds"));
+                state.players[1 - p].collection = vec![hounds; 2];
+                let caster_id = state.players[p].avatar_unit_id;
+                play(
+                    &mut state,
+                    Action::CastMagic {
+                        hand_idx: 0,
+                        caster_id,
+                        target_sq: None,
+                        target_unit: None,
+                    },
+                );
+                let limited = format == GameFormat::Limited;
+                let supplied = if limited { 2 } else { copies.min(2) };
+                assert_eq!(
+                    state
+                        .units
+                        .iter()
+                        .filter(|u| u.card == hounds && u.controller == seat)
+                        .count(),
+                    supplied
+                );
+                let consumed = if limited { 0 } else { supplied };
+                assert_eq!(
+                    state.players[p].collection,
+                    outside[..outside.len() - consumed]
+                );
+                assert_eq!(state.players[1 - p].collection, [hounds; 2]);
+            }
+        }
+    }
+}

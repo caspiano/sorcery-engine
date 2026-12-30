@@ -160,6 +160,9 @@ impl GameState {
             }
             Action::ChoosePlayer { .. } if Window::pending(self) == Some(Window::VaultOrder) => FirstDraw,
             Action::ChooseUnit { .. } if Window::pending(self) == Some(Window::Flood) => SpareFromSubmersion,
+            Action::ChooseUnit { .. } if Window::pending(self) == Some(Window::Pursuit) => {
+                OrderPursuit { source_id: crate::movement::pursuit::ordering_source(self)? }
+            }
             Action::ChooseCast { .. } => match Window::pending(self)? {
                 Window::CastReaction => RetargetCopy,
                 Window::Chaoswish => CastRevealedSpell,

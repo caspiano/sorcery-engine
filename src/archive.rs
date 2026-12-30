@@ -23,6 +23,8 @@ pub(crate) struct Archive {
     entries: Vec<(u16, u16)>,
     counters: Vec<(u16, u8)>,
     aura_counters: Vec<(u16, u8)>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    tapped_auras: Vec<u16>,
 }
 
 pub(crate) fn capture(s: &mut GameState) {
@@ -98,6 +100,7 @@ pub(crate) fn capture(s: &mut GameState) {
         entries: s.artifact_entry_turns.clone(),
         counters: s.artifact_counters.clone(),
         aura_counters: s.aura_turn_counters.clone(),
+        tapped_auras: s.tapped_auras.clone(),
     }))
 }
 
@@ -190,6 +193,18 @@ fn merge<T: Copy>(current: &mut Vec<(u16, T)>, saved: &[(u16, T)], ids: &[u16]) 
     current.extend(saved.iter().copied().filter(|(id, _)| ids.contains(id)));
 }
 
+fn aura_slot(s: &GameState, physical: CardId) -> Option<usize> {
+    s.auras.iter().position(|a| a.copied_from.unwrap_or(a.card).1 == physical.1)
+}
+
+// Restore the non-unit form without generating a departure. Attachments are
+// reconciled once, after all archived cards have their recorded identity.
+fn remove_unit_form(s: &mut GameState, slot: usize) {
+    let prior = s.units.remove(slot);
+    s.remove_unit_components(prior.id);
+    s.animated_artifacts.retain(|f| f.artifact.id != prior.id);
+}
+
 pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
     let Some(a) = s.archive.take() else {
         if banish_source {crate::effects::banish_minion(s, source, false);}
@@ -216,6 +231,15 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
         } else if !s.units.is_full() && s.unit_index(u.id).is_none() {
             if let Some(i) = s.artifacts.iter().position(|x| s.artifact_physical_card(x).1 == c.1) {
                 s.artifacts.remove(i);
+            } else if let Some(aura) = a.auras.iter().find(|aura| aura.id == u.id) {
+                // An animation shares its physical card with the aura row.
+                // Reserve both rows before returning a card from another zone.
+                if aura_slot(s, c).is_none() {
+                    if s.auras.is_full() || (!a.tokens.contains(&u.id) && !retrieve(s, c)) {
+                        continue;
+                    }
+                    s.auras.push(*aura);
+                }
             } else {
                 let animated = a.forms.iter().any(|f| f.artifact.id == u.id);
                 if animated && artifact_slots == 0 {
@@ -244,11 +268,7 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
                 continue;
             }
             if let Some(i) = unit {
-                let prior = s.units.remove(i);
-                s.remove_unit_components(prior.id);
-                if reserved {
-                    s.animated_artifacts.retain(|f| f.artifact.id != prior.id);
-                }
+                remove_unit_form(s, i);
             } else if !a.tokens.contains(&item.id) && !retrieve(s, c) {
                 continue;
             }
@@ -262,11 +282,14 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
         if aura.animation.is_some() && !ids.contains(&aura.id) {
             continue;
         }
-        if let Some(i) = s
-            .auras
-            .iter()
-            .position(|x| x.copied_from.unwrap_or(x.card).1 == c.1)
-        {
+        if let Some(i) = aura_slot(s, c) {
+            let prior = s.auras[i];
+            if prior.animation.is_some() && aura.animation.is_none()
+                && let Some(slot) = s.unit_index(prior.id)
+            {
+                remove_unit_form(s, slot);
+            }
+            s.take_aura_tap(prior.id);
             s.auras[i] = aura
         } else if !s.auras.is_full()
             && (aura.animation.is_some() || a.tokens.contains(&aura.id) || retrieve(s, c))
@@ -302,6 +325,7 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
     for (now, saved) in [
         (&mut s.realm.copied_tokens, &a.copies),
         (&mut s.realm.artifact_copies, &a.artifact_copies),
+        (&mut s.realm.tapped_auras, &a.tapped_auras),
     ] {
         now.retain(|id| !ids.contains(id));
         now.extend(saved.iter().copied().filter(|id| ids.contains(id)));

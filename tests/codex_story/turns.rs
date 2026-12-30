@@ -266,3 +266,133 @@ fn until_next_turn_expires_before_untap_then_start_triggers_finish_before_drawin
         assert_eq!(state.phase, Phase::Main);
     }
 }
+
+fn next_turn(s: &mut GameState) {
+    play(s, Action::EndTurn);
+    play(
+        s,
+        Action::DrawChoice {
+            deck: DeckChoice::Spellbook,
+        },
+    );
+}
+
+fn animate(s: &mut GameState, id: u16, name: &str) {
+    let avatar = s.players[0].avatar_unit_id;
+    s.players[0].hand.insert(0, card(name));
+    play(
+        s,
+        Action::CastCarriedArtifact {
+            hand_idx: 0,
+            unit_id: avatar,
+        },
+    );
+    play(s, Action::AnimateAura { aura_id: Some(id) });
+}
+
+fn tapped_enemy_aura() -> (GameState, u16) {
+    use sorcery_engine::engine::Activation;
+    let mut state = realm_with_avatar("Enchantress");
+    state.active_player = 1;
+    for sq in [14, 15, 16, 17, 18, 19] {
+        site(&mut state, "Valley", 1, sq);
+    }
+    state.players[1].hand.push(card("Homecoming"));
+    play(
+        &mut state,
+        Action::CastAura {
+            hand_idx: 0,
+            anchor_sq: 6,
+        },
+    );
+    let id = state.auras[0].id;
+    next_turn(&mut state);
+    animate(&mut state, id, "Aquamarine Core");
+    next_turn(&mut state);
+    assert_eq!(unit(&state, id).controller, 1);
+    assert!(!unit(&state, id).tapped);
+    play(
+        &mut state,
+        Action::ActivateAbility {
+            source_id: id,
+            ability: Activation::TapForMana,
+        },
+    );
+    assert!(unit(&state, id).tapped);
+    next_turn(&mut state);
+    assert!(state.unit_index(id).is_none());
+    (state, id)
+}
+
+// Codex, Untap. Animation expires at the Enchantress's next turn.
+// A tapped enemy aura still waits for its controller's next untap.
+#[test]
+fn a_tapped_enemy_aura_keeps_its_tap_when_the_enchantress_animates_it_again() {
+    let (mut state, id) = tapped_enemy_aura();
+    for seat in [0, 1] {
+        assert!(super::zones::see(&state, seat).auras[0].tapped);
+    }
+    let mut dormant = state.clone();
+    next_turn(&mut dormant);
+    assert!(dormant.unit_index(id).is_none());
+    assert!(!super::zones::see(&dormant, 0).auras[0].tapped);
+
+    animate(&mut state, id, "Ruby Core");
+    assert!(
+        unit(&state, id).tapped,
+        "only the controller can untap its aura"
+    );
+    next_turn(&mut state);
+    assert!(!unit(&state, id).tapped);
+    assert!(!super::zones::see(&state, 1).auras[0].tapped);
+}
+
+// Codex, Untap and Zone. Kairos restores the physical card in the
+// recorded form, with its tap intact, without another realm entry.
+#[test]
+fn kairos_restores_the_recorded_form_of_a_tapped_aura() {
+    use sorcery_engine::ecs::query::{View, validate_world};
+    let (base, id) = tapped_enemy_aura();
+    for animated in [false, true] {
+        let mut state = base.clone();
+        if animated {
+            animate(&mut state, id, "Ruby Core");
+        }
+        state.players[0]
+            .hand
+            .insert(0, card("Kairos the Archivist"));
+        play(
+            &mut state,
+            Action::CastMinion {
+                hand_idx: 0,
+                sq: 6,
+                region: Region::Surface,
+            },
+        );
+        play(&mut state, Action::AnimateAura { aura_id: None });
+        let kairos = state
+            .units
+            .iter()
+            .find(|u| u.card == card("Kairos the Archivist"))
+            .unwrap()
+            .id;
+        if animated {
+            next_turn(&mut state);
+            next_turn(&mut state);
+        } else {
+            animate(&mut state, id, "Ruby Core");
+        }
+        assert_eq!(state.unit_index(id).is_none(), animated);
+        sorcery_engine::effects::kill_unit_id(&mut state, kairos);
+        check_state_based(&mut state);
+        validate_world(View::new(&state)).unwrap();
+        assert_eq!(state.auras.len(), 1);
+        assert_eq!(state.auras[0].id, id);
+        assert_eq!(state.auras[0].animation.is_some(), animated);
+        assert_eq!(state.unit_index(id).is_some(), animated);
+        assert!(super::zones::see(&state, 1).auras[0].tapped);
+        if animated {
+            assert!(unit(&state, id).tapped);
+        }
+    }
+}

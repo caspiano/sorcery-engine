@@ -78,11 +78,8 @@ pub(crate) fn ranged_range(state: &GameState, unit: &Unit) -> u8 {
     if unit.is_disabled() {
         return 0;
     }
-    let mut range = if unit.silenced {
-        0
-    } else {
-        crate::abilities_layer::passives(state, unit).iter().map(|card| card.def().ranged).max().unwrap_or(0)
-    };
+    let mut range = crate::abilities_layer::active_cards(state, unit)
+        .into_iter().map(|card| card.def().ranged).max().unwrap_or(0);
     // Equipment and other grants cannot add Ranged to an unmodifiable bearer.
     if state.unit_cannot_be_modified(unit) {
         return range;

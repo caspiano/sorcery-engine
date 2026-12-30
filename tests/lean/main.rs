@@ -1,7 +1,7 @@
 //! Compares the engine with the Lean models in `verification/`.
 //!
 //! Lean lists cases with the results the rules allow. Rust plays the same cases
-//! through the engine. Run one comparison with `cargo test --test lean fights`.
+//! through the engine. Run one comparison with `cargo test --test lean fight_boards`.
 //! These tests need Lean, which `elan` installs from `verification/lean-toolchain`.
 use std::collections::BTreeSet;
 use std::io::Write;

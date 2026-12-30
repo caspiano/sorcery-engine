@@ -8,7 +8,7 @@ use crate::state::{GameState, Unit};
 
 fn choices(state: &GameState, unit: &Unit, add: &mut dyn FnMut(Option<u8>, Option<u16>)) {
     match unit.card.avatar_activation() {
-        Some(TapDraw { .. }) if super::can_tap_for_ability(state, unit) => add(None, None),
+        Some(TapDraw { .. }) if state.can_pay_tap_cost(unit) => add(None, None),
         Some(SummonHere { mana, .. }) if state.available_mana(unit.controller) >= mana.into() => add(None, None),
         Some(WardNewMinion { mana }) if state.available_mana(unit.controller) >= mana.into() => {
             for target in &state.units {
@@ -26,9 +26,18 @@ fn choices(state: &GameState, unit: &Unit, add: &mut dyn FnMut(Option<u8>, Optio
 fn resolve(state: &mut GameState, ctx: &EffectCtx) {
     let Some(ui) = ctx.source_unit.and_then(|id| state.unit_index(id)) else { return };
     let unit = &state.units[ui];
-    if unit.controller != ctx.controller || unit.card != ctx.source_card { return; }
+    if unit.controller != ctx.controller || !crate::abilities_layer::has_source(state, unit, ctx.source_card) {
+        return;
+    }
+    // Recheck the same printed ability that registration offered. The real
+    // unit still holds its identity, pays the cost and receives any tap.
+    let host = if unit.card == ctx.source_card {
+        *unit
+    } else {
+        crate::abilities_layer::borrowed_host(unit, ctx.source_card)
+    };
     let mut valid = false;
-    choices(state, unit, &mut |_, target| valid |= target == ctx.target_unit);
+    choices(state, &host, &mut |_, target| valid |= target == ctx.target_unit);
     if !valid { return; }
     match ctx.source_card.avatar_activation() {
         Some(TapDraw { spells }) => {

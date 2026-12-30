@@ -838,7 +838,7 @@ fn visit_unit_abilities(state: &GameState, unit: &Unit, mut offer: impl FnMut(Ac
     }
     match unit.card.unit_action() {
         Some(BreakStealthDestroyOthers { .. }) if unit.stealth => offer(Activation::BreakStealth),
-        Some(TapThrowForCost { .. }) if !unit.tapped => {
+        Some(TapThrowForCost { .. }) if state.can_pay_tap_cost(unit) => {
             let targets = assassin_targets(state, unit);
             for artifact in state.artifacts.iter().filter(|a| a.carried_by == Some(unit.id)) {
                 for &target_id in &targets {

@@ -80,7 +80,7 @@ fn fire_minion(card: crate::cards::CardId) -> bool {
     def.cast_type() == CardType::Minion && (def.elements.0 & Elements::FIRE != 0 || def.thresholds.fire > 0)
 }
 
-use crate::hooks::{can_tap_for_ability, tap_source};
+use crate::hooks::tap_source;
 
 pub(crate) fn run_resolve(state: &mut GameState, ctx: &EffectCtx, input: Activation) {
     let Some(spec) = ctx.source_card.unit_activated() else {
@@ -101,7 +101,7 @@ pub(crate) fn choices_for(
         UnitActivated::TapDragAdjacent { may_strike } => special::drag_choices(state,unit,may_strike,&mut add),
         UnitActivated::LureAdjacentEnemy { .. } => special::lure_choices(state,unit,&mut add),
         UnitActivated::FireSitesAreFireballsThisTurn => {
-            if crate::hooks::can_tap_for_ability(state, unit) {
+            if state.can_pay_tap_cost(unit) {
                 add(None, None);
             }
         }
@@ -132,7 +132,7 @@ pub(crate) fn choices_for(
         }
         UnitActivated::TapBanishDeadFireMinionsShootProjectile => {
             let owner = state.effective_cemetery_owner(unit.controller);
-            if !can_tap_for_ability(state, unit)
+            if !state.can_pay_tap_cost(unit)
                 || !state.players[usize::from(owner)].cemetery.iter().copied().any(fire_minion)
             {
                 return;
@@ -142,7 +142,7 @@ pub(crate) fn choices_for(
             }
         }
         UnitActivated::TapTeleportToBurrowTappedMinion => {
-            if !can_tap_for_ability(state, unit) {
+            if !state.can_pay_tap_cost(unit) {
                 return;
             }
             for target in &state.units {
@@ -173,7 +173,7 @@ pub(crate) fn choices_for(
             }
         }
         UnitActivated::TapCardinalMoveAndStrikeUntapped { steps } => {
-            if !can_tap_for_ability(state, unit) {
+            if !state.can_pay_tap_cost(unit) {
                 return;
             }
             let (x, y) = xy_of(unit.sq);
@@ -266,7 +266,7 @@ pub(crate) fn choices_for(
             }
         }
         UnitActivated::TapBanishDeadMinionDamageLocation { range, .. } => {
-            if !can_tap_for_ability(state, unit) {
+            if !state.can_pay_tap_cost(unit) {
                 return;
             }
             let reachable = state.terrain_masks().within_steps(unit.region, geometry::occupied_squares(unit), range);
@@ -279,7 +279,7 @@ pub(crate) fn choices_for(
             }
         }
         UnitActivated::TapFacingGrid { .. } => {
-            if can_tap_for_ability(state, unit) {
+            if state.can_pay_tap_cost(unit) {
                 add(None, None);
             }
         }

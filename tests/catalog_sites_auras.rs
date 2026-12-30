@@ -996,6 +996,10 @@ fn homecoming_grants_income_in_the_void_and_excludes_burrowed_minions() {
     let below = summon_token_at(&mut state, "Barrow Wight", 0, 6, Region::Underground).unwrap();
     let void = summon_token_at(&mut state, "Spectral Stalker", 0, 7, Region::Void).unwrap();
     place_aura(&mut state, &registry, "Homecoming", 0, 6);
+    for unit in [below, void] {
+        let slot = state.unit_index(unit).unwrap();
+        state.units[slot].entered_turn = 1;
+    }
     let tap = |source_id| Action::ActivateAbility {
         source_id, ability: sorcery_engine::engine::Activation::TapForMana,
     };

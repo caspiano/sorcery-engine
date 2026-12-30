@@ -180,12 +180,11 @@ pub(crate) fn sphere_of_animosity_mask(state: &GameState, unit: &Unit) -> Option
     if !unit.is_avatar {
         return None;
     }
-    let sq_bit = bit(unit.sq);
     let mut allowed: Option<u32> = None;
     for aura in &state.auras {
         if aura.card.site_aura_static_rule() == Some(SiteAuraStaticRule::RestrictAvatars)
             && !forms::aura_abilities_suppressed(state, aura)
-            && aura.sq_mask & sq_bit != 0
+            && geometry::shares_aura_location(state, unit, aura.sq_mask)
         {
             allowed = Some(match allowed {
                 Some(prev) => prev & aura.sq_mask,
@@ -204,11 +203,11 @@ pub(crate) fn sphere_blocks_entry(state: &GameState, unit: &Unit, squares: u32) 
 }
 
 pub(crate) fn sphere_blocks_heal(state: &GameState, avatar: &Unit) -> bool {
-    avatar.is_avatar && active_aura_rule_at(state, avatar.sq, |r| r == SiteAuraStaticRule::RestrictAvatars)
+    sphere_of_animosity_mask(state, avatar).is_some()
 }
 
 pub(crate) fn sphere_blocks_defend(state: &GameState, target: &Unit) -> bool {
-    target.is_avatar && active_aura_rule_at(state, target.sq, |r| r == SiteAuraStaticRule::RestrictAvatars)
+    sphere_of_animosity_mask(state, target).is_some()
 }
 
 pub(crate) fn midsummer_sba(state: &mut GameState) {

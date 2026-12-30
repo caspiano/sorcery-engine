@@ -1659,9 +1659,12 @@ mod tests {
         let draw = Some(ZoneContinuation::Draw);
         let land = AdjacentPull { destination: PullSite::Land, subject: PullSubject::SurfaceMinion };
         let water = AdjacentPull { destination: PullSite::Water, ..land };
-        for target_sq in [None, Some(u8::MAX)] {
-            assert_eq!(land.begin(&state, EffectCtx { target_sq, ..ctx }, draw), None);
-        }
+        // Codex, Ward. After declaration, a removed target cancels only the pull.
+        let protected = EffectCtx { target_sq: None, ..ctx };
+        assert_eq!(land.begin(&state, protected, draw), Some(Step::ChooseDraw));
+        assert_eq!(land.begin(&state, protected, None), None);
+        let outside = EffectCtx { target_sq: Some(u8::MAX), ..ctx };
+        assert_eq!(land.begin(&state, outside, draw), None);
         assert_eq!(water.begin(&state, ctx, draw), None);
         assert_eq!(land.begin(&state, ctx, draw), Some(Step::ChooseDraw));
         assert_eq!(land.begin(&state, ctx, None), None);

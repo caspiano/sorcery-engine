@@ -489,6 +489,8 @@ pub enum ChoicePurpose {
     OfferSacrifice { kind: SacrificeKind },
     /// Choose an entity matching the other player's sacrifice.
     MatchSacrifice { kind: SacrificeKind },
+    /// Choose which of several units that arrived together this hunter pursues next.
+    OrderPursuit { source_id: u16 },
 }
 
 /// One legal decision in the current game position.
@@ -534,7 +536,7 @@ pub enum Action {
     OrderAttackedSite { sq: u8 },
     OrderAttackedSiteAura { aura_id: u16 },
     ChooseDamageRedirect { from: u16, choice: Option<DamageRedirect> },
-    /// Apply this damage modifier to the unit's hit before the chooser's others.
+    /// Assign a Lance to a split strike's unit share, or apply the next modifier to a hit.
     ChooseDamageModifier { unit_id: u16, modifier: DamageModifier },
     DeclareDrawSplit { sites: u8 },
     OrderStartTrigger { unit_id: u16 },

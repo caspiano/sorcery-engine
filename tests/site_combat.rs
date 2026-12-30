@@ -67,8 +67,9 @@ fn attack(state: &mut GameState, attacker_id: u16, guard: Option<u16>, to_guard:
     let units = guard.map_or(0, |id| 1 << state.unit_index(id).unwrap());
     act(state, Action::Defend { units });
     if let Some(target_id) = guard {
-        // The attacker may die before it can split its strike.
-        if to_guard > 0 && offers(state).contains(&Action::StrikeDefendingSite) {
+        // The attacker may die before it can split its strike. With a Lance
+        // it must assign points to a unit before the site can take the rest.
+        if to_guard > 0 && state.has_pending_response() {
             act(state, Action::AllocateDamage { target_id, amount: to_guard });
         }
         if offers(state).contains(&Action::StrikeDefendingSite) {

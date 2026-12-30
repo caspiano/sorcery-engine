@@ -714,9 +714,6 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
     if matches!(action, Action::OrderDrawTrigger { .. }) {
         return Err(ActionError::InvalidChoice("no draw trigger pending"));
     }
-    if matches!(action, Action::ChooseDamageRedirect { .. } | Action::ChooseDamageModifier { .. }) {
-        return Err(ActionError::InvalidChoice("no damage modification pending"));
-    }
     if matches!(action, Action::ChooseRandomOutcome { .. } | Action::ChooseRandomDiscardKind { .. }) {
         return Err(ActionError::InvalidChoice("no random outcome pending"));
     }
@@ -868,6 +865,9 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
     }
     if reaction == Some(Window::Combat) {
         return respond(state, reply);
+    }
+    if matches!(action, Action::ChooseDamageRedirect { .. } | Action::ChooseDamageModifier { .. }) {
+        return Err(ActionError::InvalidChoice("no damage modification pending"));
     }
     if matches!(action, Action::ChooseDamagePrevention { .. }) {
         return Err(ActionError::InvalidChoice("no damage prevention pending"));
@@ -2011,6 +2011,7 @@ fn begin_turn<const TRACE: bool, R: ScriptRegistry>(
             state.artifacts[index].tapped = false;
         }
     }
+    state.untap_auras(player);
     let p = &mut state.players[player as usize];
     p.mana_spent = 0;
     p.mana_gained = 0;

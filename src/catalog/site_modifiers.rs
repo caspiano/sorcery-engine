@@ -130,7 +130,10 @@ fn active_aura_at(state: &GameState, sq: u8, rule: TerrainRule) -> bool {
             && !crate::ecs::forms::aura_abilities_suppressed(state, a)
     })
 }
-fn tap_income(state: &GameState, u: &Unit) -> Option<u8> {
+fn tap_income(state: &GameState, player: PlayerId, u: &Unit) -> Option<u8> {
+    if u.is_avatar || u.controller != player || !state.can_pay_tap_cost(u) {
+        return None;
+    }
     state.auras.iter().find_map(|aura| match aura.card.terrain_rule() {
         Some(TerrainRule::TapForMana(amount))
             if geometry::shares_aura_location(state, u, aura.sq_mask)
@@ -860,27 +863,19 @@ pub(crate) fn single_square_aura_allowed(
 // ---------------------------------------------------------------------------
 
 pub(crate) fn ranked_victims(state: &GameState, aura_id: u16) -> smallvec::SmallVec<[u16; 4]> {
-    let mut tied = smallvec::SmallVec::new();
-    let Some(aura) = state.auras.iter().find(|a| a.id == aura_id) else { return tied };
-    let weakest = matches!(aura.card.site_aura_end_trigger().map(|t| t.effect), Some(AuraEndEffect::KillWeakest));
-    let mut best = None;
-    for unit in &state.units {
-        if unit.is_avatar || !unit.is_alive() || !geometry::locations(state, unit).any(|at| {
+    use crate::ecs::layers::PowerRank;
+    let Some(aura) = state.auras.iter().find(|a| a.id == aura_id) else { return Default::default() };
+    let rank = match aura.card.site_aura_end_trigger().map(|t| t.effect) {
+        Some(AuraEndEffect::KillWeakest) => PowerRank::Weakest,
+        Some(AuraEndEffect::KillStrongest) => PowerRank::Strongest,
+        _ => return Default::default(),
+    };
+    state.ranked_minions(rank, state.units.iter().filter(|unit| {
+        unit.is_alive() && geometry::locations(state, unit).any(|at| {
             at.region != Region::Void && aura.sq_mask & bit(at.sq) != 0
                 && state.sites[usize::from(at.sq)].is_some()
-        }) {
-            continue;
-        }
-        let power = state.unit_power(unit);
-        if best.is_none_or(|prior| if weakest { power < prior } else { power > prior }) {
-            best = Some(power);
-            tied.clear();
-        }
-        if best == Some(power) {
-            tied.push(unit.id);
-        }
-    }
-    tied
+        })
+    }))
 }
 
 pub(crate) fn destroy_victim(state: &mut GameState, aura_id: u16, unit_id: u16) -> AuraFollowUp {
@@ -1070,14 +1065,7 @@ fn commit_site_activation(
 pub(crate) fn offer_aura_abilities(state: &GameState, player: PlayerId, out: &mut Vec<Action>) {
     // Homecoming: Minions here have "Tap -> Gain (1)."
     for u in &state.units {
-        if u.is_avatar
-            || u.controller != player
-            || u.tapped
-            || u.is_disabled()
-        {
-            continue;
-        }
-        if tap_income(state, u).is_some() {
+        if tap_income(state, player, u).is_some() {
             out.push(Action::ActivateAbility { source_id: u.id, ability: Activation::TapForMana });
         }
     }
@@ -1089,11 +1077,8 @@ pub(crate) fn tap_for_income(
     source_id: u16,
 ) -> Result<(), ActionError> {
     let idx = state.unit_index(source_id).ok_or("missing unit")?;
-    let u = &state.units[idx];
-    if u.is_avatar || u.controller != player || u.tapped || u.is_disabled() {
-        return Err(ActionError::RuleViolation("cannot tap for mana"));
-    }
-    let amount = tap_income(state, u).ok_or("no mana ability")?;
+    let amount = tap_income(state, player, &state.units[idx])
+        .ok_or(ActionError::RuleViolation("cannot tap for mana"))?;
     state.units[idx].tapped = true;
     state.gain_mana(player, amount);
     Ok(())

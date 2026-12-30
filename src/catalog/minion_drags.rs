@@ -89,20 +89,22 @@ struct HorrorSearch {
 }
 
 /// A "draw a card" owed to `player`, and what follows it.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 struct PendingDraw {
     player: PlayerId,
     rule: DrawRule,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 enum DrawRule {
     Required,
     Optional,
     CatchUp(PlayerId),
     RepeatGenesis(u16),
+    /// All killers share the ranking captured at the time of death.
+    StrongestKill { victim: u16, candidates: Vec<u16>, draws: usize },
 }
 
 impl Effects {
@@ -150,6 +152,8 @@ pub(crate) enum Prompt {
     Zombies { player: PlayerId, at: Loc, dead: u16, card: CardId },
     /// Choose a deck to draw a card from.
     Draw { player: PlayerId, repeat: Option<u16>, may: bool },
+    /// The active player breaks a tie before the killer's controller draws.
+    StrongestKill { player: PlayerId },
     /// The opponent chooses Sir Perceval's site.
     Perceval { player: PlayerId, source: u16 },
     /// Reserve spells for adjacent sites, then order the rest.
@@ -192,6 +196,7 @@ impl AccessPayload for Prompt {
             | Self::Push { player, .. }
             | Self::Zombies { player, .. }
             | Self::Draw { player, .. }
+            | Self::StrongestKill { player }
             | Self::Perceval { player, .. }
             | Self::Deploy { player }
             | Self::Horror { player }
@@ -225,6 +230,13 @@ impl AccessPayload for Prompt {
                     offer(Action::ChooseWard { bearer: Some(ward.bearer()) });
                 }
                 offer(Action::ChooseWard { bearer: None });
+            }
+            Self::StrongestKill { .. } => {
+                let DrawRule::StrongestKill { candidates, .. } = &state.minion_drags.draws[0].rule
+                    else { unreachable!("pending strongest kill") };
+                for &unit_id in candidates {
+                    offer(Action::ChooseUnit { unit_id });
+                }
             }
             Self::Draw { player, may, .. } => {
                 if may {
@@ -676,9 +688,7 @@ pub(crate) fn on_unit_died(state: &mut GameState, dead: &Unit, killers: &[u16]) 
     }
     state.minion_drags.deaths.extend(killers.iter().map(|&killer| death(Some(killer))));
     scourge_trigger(state, dead);
-    for &killer in killers {
-        pellinore_trigger(state, dead, killer);
-    }
+    strongest_kill(state, dead, killers);
 }
 
 // --- Draws with a choice of deck ---
@@ -695,7 +705,11 @@ fn queue_draw(state: &mut GameState, draw: PendingDraw) {
 }
 
 fn next_draw(state: &mut GameState) {
-    while !state.minion_drags.draws.is_empty() {
+    while let Some(pending) = state.minion_drags.draws.first() {
+        if matches!(pending.rule, DrawRule::StrongestKill { .. }) {
+            open(state, Prompt::StrongestKill { player: state.active_player });
+            return;
+        }
         let draw = state.minion_drags.draws.remove(0);
         if let DrawRule::CatchUp(drawer) = draw.rule {
             let hand = |player: PlayerId| state.players[usize::from(player)].hand.len();
@@ -746,25 +760,39 @@ pub(crate) fn after_draw(state: &mut GameState, drawer: PlayerId) {
     }
 }
 
-/// Sir Pellinore killed `dead`; draw if it was the strongest enemy minion.
-fn pellinore_trigger(state: &mut GameState, dead: &Unit, killer: u16) {
-    let Some(knight) = state.live_unit(killer) else { return };
-    if !matches!(active(&knight),Some(Rule::DrawOnStrongestKill))
-        || dead.is_avatar
-        || dead.controller == knight.controller
-    {
+/// Count each trigger, but compare the victim to its peers only once.
+fn strongest_kill(state: &mut GameState, dead: &Unit, killers: &[u16]) {
+    if dead.is_avatar {
         return;
     }
-    let power = state.unit_power(dead);
-    let strongest = state.units.iter().all(|other| {
-        other.id == dead.id
-            || other.is_avatar
-            || other.controller != dead.controller
-            || other.marked_for_death
-            || state.unit_power(other) <= power
+    let player = 1 - dead.controller;
+    let draws = killers.iter()
+        .filter_map(|&id| state.live_unit(id))
+        .filter(|unit| unit.controller == player)
+        .flat_map(|unit| crate::abilities_layer::trigger_sources(state, &unit))
+        .filter(|card| matches!(card.encounter_rule(), Some(Rule::DrawOnStrongestKill)))
+        .count();
+    if draws == 0 {
+        return;
+    }
+    let peers = state.units.iter().filter(|other| {
+        other.id != dead.id && other.controller == dead.controller && other.is_alive()
     });
-    if strongest {
-        queue_draw(state, PendingDraw { player: knight.controller, rule: DrawRule::Required });
+    let candidates = state.ranked_minions(
+        crate::ecs::layers::PowerRank::Strongest, std::iter::once(dead).chain(peers),
+    );
+    if !candidates.contains(&dead.id) {
+        return;
+    }
+    if candidates.len() == 1 {
+        for _ in 0..draws {
+            queue_draw(state, PendingDraw { player, rule: DrawRule::Required });
+        }
+    } else {
+        queue_draw(state, PendingDraw {
+            player,
+            rule: DrawRule::StrongestKill { victim: dead.id, candidates: candidates.into_vec(), draws },
+        });
     }
 }
 
@@ -987,7 +1015,7 @@ fn can_sacrifice(state: &GameState, player: PlayerId, unit: &Unit, card: CardId)
 
 /// Artifacts carried by a visible unit sharing `thief`'s location that the thief may take.
 fn thief_targets(state: &GameState, thief: &Unit) -> SmallVec<[u16; 4]> {
-    if !crate::catalog::artifacts_avatars::can_tap_unit(state, thief) || !crate::actions::can_pick_up(state, thief) {
+    if !state.can_pay_tap_cost(thief) || !crate::actions::can_pick_up(state, thief) {
         return SmallVec::new();
     }
     state
@@ -1008,7 +1036,7 @@ fn thief_targets(state: &GameState, thief: &Unit) -> SmallVec<[u16; 4]> {
 
 /// Minions above or below an adjacent water site that Ormund Harpooneers can hit.
 fn harpoon_targets(state: &GameState, harpooner: &Unit) -> SmallVec<[u16; 8]> {
-    if !crate::catalog::artifacts_avatars::can_tap_unit(state, harpooner) {
+    if !state.can_pay_tap_cost(harpooner) {
         return SmallVec::new();
     }
     let terrain = state.terrain_masks();
@@ -1038,7 +1066,7 @@ fn visit_unit_abilities(
     if unit.controller != player {
         return;
     }
-    if drag_ability(unit).is_some() && crate::catalog::artifacts_avatars::can_tap_unit(state, unit) {
+    if drag_ability(unit).is_some() && state.can_pay_tap_cost(unit) {
         offer(Activation::LaunchProjectile);
     }
     match active(unit) {
@@ -1233,6 +1261,13 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         (Prompt::Horror { .. }, _) => {}
+        (Prompt::StrongestKill { .. }, Action::ChooseUnit { unit_id }) => {
+            let PendingDraw { player, rule } = state.minion_drags.draws.remove(0);
+            if let DrawRule::StrongestKill { victim, draws, .. } = rule && unit_id == victim {
+                let draw = PendingDraw { player, rule: DrawRule::Required };
+                state.minion_drags.draws.splice(..0, std::iter::repeat_n(draw, draws));
+            }
+        }
         (Prompt::Draw { .. }, Action::ChooseDeck { deck: None }) => {}
         (Prompt::Draw { player, repeat, .. }, Action::ChooseDeck { deck: Some(deck) }) => {
             draw_chosen::<TRACE>(state, player, deck, repeat, trace);

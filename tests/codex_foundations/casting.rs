@@ -315,6 +315,7 @@ fn moving_a_spell_in_hand_preserves_every_declaration_detail() {
     let avatar = state.players[0].avatar_unit_id;
     unit_mut(&mut state, avatar).tapped = true;
     state.players[0].hand = vec![card("Valley"); 257];
+    let mut rejected = std::collections::BTreeMap::new();
     let mut declarations = |spell, slot: usize| {
         state.players[0].hand[slot] = spell;
         let mut choices = Vec::new();
@@ -365,6 +366,11 @@ fn moving_a_spell_in_hand_preserves_every_declaration_detail() {
                 }
                 _ => panic!("unexpected source for {}: {action:?}", spell.def().name),
             };
+            if let Err(error) = state.clone().apply(0, action) {
+                rejected
+                    .entry((spell.def().name, slot))
+                    .or_insert((action, error));
+            }
             choices.push(choice);
         }
         state.players[0].hand[slot] = card("Valley");
@@ -396,5 +402,6 @@ fn moving_a_spell_in_hand_preserves_every_declaration_detail() {
         }
     }
     assert_eq!(exercised.len(), 4);
+    assert!(rejected.is_empty(), "{rejected:#?}");
     assert!(differences.is_empty(), "{differences:?}");
 }

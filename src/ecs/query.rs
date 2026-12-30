@@ -200,6 +200,13 @@ pub fn validate_world(view: View<'_>) -> Result<(), InvariantError> {
             }
         }
     }
+    for (index, &id) in state.tapped_auras.iter().enumerate() {
+        if state.tapped_auras[..index].contains(&id)
+            || !state.auras.iter().any(|a| a.id == id && a.animation.is_none())
+        {
+            return Err(InvariantError::InvalidAnimation(id));
+        }
+    }
     for (index, site) in state.sites.iter().enumerate() {
         if let Some(site) = site {
             if usize::from(site.sq) != index {

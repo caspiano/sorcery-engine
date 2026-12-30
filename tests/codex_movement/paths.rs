@@ -867,54 +867,6 @@ fn aligned_teleports_emit_no_directional_step_and_cross_no_border() {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
-#[test]
-fn movement_replay_preserves_legacy_codes_and_validates_every_word() {
-    let steps: Vec<_> = (0..27)
-        .map(|i| {
-            if i % 2 == 0 {
-                surface(i % 20)
-            } else {
-                submerged(i % 20)
-            }
-        })
-        .collect();
-    for n in 0..=steps.len() {
-        let path = if n == 0 {
-            MovePath::default()
-        } else {
-            MovePath::from_steps(&steps[..n]).unwrap()
-        };
-        let encoded = serde_json::to_value(path).unwrap();
-        if n <= 9 {
-            let legacy = steps[..n].iter().enumerate().fold(0u64, |word, (i, step)| {
-                let id = u64::from(step.sq) + 1 + 20 * step.region as u64;
-                word | (id << (7 * i))
-            });
-            assert_eq!(encoded, legacy.to_string());
-        }
-        assert_eq!(serde_json::from_value::<MovePath>(encoded).unwrap(), path);
-    }
-    let word = serde_json::to_value(MovePath::from_steps(&steps[..9]).unwrap()).unwrap();
-    let word = word.as_str().unwrap();
-    for bad in ["", "01", "0.1", "1.1", "81", "128", "9223372036854775808"] {
-        assert!(serde_json::from_value::<MovePath>(serde_json::json!(bad)).is_err());
-    }
-    for suffix in [
-        "",
-        "01",
-        "0",
-        "1.1",
-        "81",
-        "128",
-        "9223372036854775808",
-        &format!("{word}.{word}.1"),
-    ] {
-        let bad = format!("{word}.{suffix}");
-        assert!(serde_json::from_value::<MovePath>(serde_json::json!(bad)).is_err());
-    }
-}
-
 // Codex Range of Motion,
 // explanation after Example 6. Mandatory attacks use the same lookahead
 // as defenders even when a trigger will kill the moving unit.
@@ -983,4 +935,138 @@ fn mandatory_attacks_ignore_a_shark_or_curse_on_the_only_route_but_respect_bog()
             }
         }
     }
+}
+
+// Codex Range of Motion, lookahead explanation.
+// A possible choice of fight order must not stop the Steed from defending.
+#[test]
+fn a_shark_can_fight_the_steed_or_its_passenger_first_after_defense_is_declared() {
+    let mut s = realm();
+    site(&mut s, 5, 1, "Valley");
+    site(&mut s, 6, 0, "Pond");
+    site(&mut s, 7, 1, "Valley");
+    let shark = put(&mut s, "Giant Shark", 0, surface(6));
+    let attacker_id = put(&mut s, "Foot Soldier", 0, surface(5));
+    let steed = put(&mut s, "Phantom Steed", 1, surface(7));
+    let warriors = put(&mut s, "Amazon Warriors", 1, surface(7));
+    artifact(&mut s, "Poisonous Dagger", 1, surface(7), None);
+    s.active_player = 1;
+    let units = 1 << s.unit_index(warriors).unwrap();
+    act(
+        &mut s,
+        1,
+        Action::PickUpCargo {
+            unit_id: steed,
+            units,
+            artifacts: 1,
+        },
+    );
+    s.active_player = 0;
+    act(&mut s, 0, Action::AttackSite { attacker_id, sq: 5 });
+    assert!(can_defend(&s, steed));
+    let units = 1 << s.unit_index(steed).unwrap();
+
+    let mut declined = s.clone();
+    act(&mut declined, 1, Action::Defend { units: 0 });
+    assert_eq!(unit(&declined, steed).sq, 7);
+    assert_eq!(unit(&declined, shark).damage, 0);
+    let mut disabled = s.clone();
+    unit_mut(&mut disabled, shark).disabled = true;
+    settle(&mut disabled);
+    act(&mut disabled, 1, Action::Defend { units });
+    assert!(
+        disabled.unit_index(shark).is_some(),
+        "a disabled Shark cannot trigger"
+    );
+    assert_eq!(unit(&disabled, steed).sq, 5);
+    assert_eq!(unit(&disabled, warriors).carried_by, Some(steed));
+    assert_eq!(unit(&disabled, shark).damage, 0);
+    act(&mut s, 1, Action::Defend { units });
+    let choose = |unit_id| Action::ChooseUnit { unit_id };
+    let choices = s.actions(0);
+    assert_eq!(choices.len(), 2);
+    assert!(choices.contains(&choose(steed)));
+    assert!(choices.contains(&choose(warriors)));
+    assert_eq!(unit(&s, steed).sq, 6);
+    assert_eq!(unit(&s, warriors).sq, 6);
+    assert!(s.apply(0, choose(attacker_id)).is_err());
+    assert!(s.apply(1, choose(steed)).is_err());
+    assert_eq!(s.actions(0), choices);
+    use sorcery_engine::engine::ChoicePurpose;
+    use sorcery_engine::session::{Choice, Session};
+    for first in [steed, warriors] {
+        let mut host = Session::from_study_state(s.clone());
+        let player = 0.try_into().unwrap();
+        let request = host.decision(player).unwrap();
+        assert_eq!(host.check_projection(&request), Ok(()));
+        let view = request.observation();
+        assert_eq!(
+            view.choice_purpose,
+            Some(ChoicePurpose::OrderPursuit { source_id: shark })
+        );
+        let index = view
+            .visible_choices
+            .iter()
+            .position(|&action| action == choose(first))
+            .unwrap();
+        host.submit(player, &request, Choice::Visible(index))
+            .unwrap();
+        let branch = host.state();
+        assert!(branch.unit_index(shark).is_none());
+        assert!(branch.unit_index(first).is_none());
+        if first == warriors {
+            assert_eq!(unit(branch, steed).sq, 5);
+            assert_eq!(unit(branch, steed).damage, 1);
+            assert!(branch.unit_index(attacker_id).is_none());
+        } else {
+            assert_eq!(unit(branch, warriors).sq, 6);
+            assert_eq!(unit(branch, warriors).carried_by, None);
+            assert_eq!(branch.avatar_of(1).unwrap().life, 19);
+        }
+    }
+}
+
+#[test]
+fn a_shark_orders_all_simultaneous_riders_before_the_first_fight() {
+    let mut s = realm();
+    site(&mut s, 6, 1, "Pond");
+    site(&mut s, 7, 0, "Valley");
+    let shark = put(&mut s, "Giant Shark", 1, surface(6));
+    let mount = put(&mut s, "Beast of Burden", 0, surface(7));
+    let weak = put(&mut s, "Foot Soldier", 0, surface(7));
+    let strong = put(&mut s, "Amazon Warriors", 0, surface(7));
+    let units = (1 << s.unit_index(weak).unwrap()) | (1 << s.unit_index(strong).unwrap());
+    act(
+        &mut s,
+        0,
+        Action::PickUpCargo {
+            unit_id: mount,
+            units,
+            artifacts: 0,
+        },
+    );
+    act(
+        &mut s,
+        0,
+        Action::MoveUnit {
+            unit_id: mount,
+            dest: surface(6),
+        },
+    );
+    let choose = |unit_id| Action::ChooseUnit { unit_id };
+    let choices = s.actions(1);
+    assert_eq!(choices.len(), 3);
+    for id in [strong, weak, mount] {
+        assert!(choices.contains(&choose(id)));
+    }
+    act(&mut s, 1, choose(weak));
+    assert_eq!(unit(&s, shark).damage, 0);
+    assert_eq!(unit(&s, weak).carried_by, Some(mount));
+    assert_eq!(s.actions(1).len(), 2);
+    assert!(s.apply(1, choose(weak)).is_err());
+    act(&mut s, 1, choose(strong));
+    assert!(s.unit_index(shark).is_none());
+    assert!(s.unit_index(weak).is_none());
+    assert!(s.unit_index(strong).is_none());
+    assert_eq!(unit(&s, mount).damage, 0);
 }

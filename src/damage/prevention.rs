@@ -209,21 +209,11 @@ pub(crate) fn prepare_effect_contribution(
 pub(crate) fn prepare_effect_in_group(
     state: &mut GameState,
     index: usize,
-    source: Option<crate::cards::CardId>,
+    source: Option<CardId>,
     amount: i16,
     unit_source: Option<UnitSource>,
     group: &mut DamageGroup,
 ) -> DamageAmount {
-    if amount <= 0 {
-        return DamageAmount::default();
-    }
-    let unit = &state.units[index];
-    if source.is_some_and(|card| unit.protected_from_card(state, card))
-        || (source.is_some_and(|card| card.def().card_type == crate::cards::CardType::Site)
-            && state.unit_ignores_site_abilities(unit))
-    {
-        return DamageAmount::default();
-    }
     prepare_contribution_from(state, index, source, amount, unit_source, group)
 }
 
@@ -252,10 +242,12 @@ fn prepare_contribution_from(
         return DamageAmount::default();
     }
     let target = state.units[index];
-    if source.is_some_and(|card| target.protected_from_card(state, card)) {
+    let source_type = source.map(|card| card.def().card_type);
+    if source.is_some_and(|card| target.protected_from_card(state, card))
+        || (source_type == Some(CardType::Site) && state.unit_ignores_site_abilities(&target))
+    {
         return DamageAmount::default();
     }
-    let source_type = source.map(|card| card.def().card_type);
     let magic = unit_source.is_none() && source_type == Some(CardType::Magic);
     let non_unit = unit_source.is_none()
         && matches!(source_type, Some(CardType::Magic | CardType::Artifact | CardType::Aura | CardType::Site));

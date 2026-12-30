@@ -367,3 +367,138 @@ fn a_faerie_cannot_pay_fae_citys_cost_on_its_first_turn_without_charge() {
         assert_eq!(unit(&state, victim).damage, i16::from(charged));
     }
 }
+
+// Codex, Tap, Summoning Sickness and Stealth. Gargantula's FAQ
+// calls releasing a cocoon an activated ability of the rescuer.
+#[test]
+fn freeing_a_cocoon_needs_an_eligible_tap_and_exposes_the_rescuer() {
+    use sorcery_engine::engine::Restraint;
+    let mut state = realm();
+    let unit_id = veteran(&mut state, "Foot Soldier", 1, 6);
+    state.players[0].hand.push(card("Gargantula"));
+    play(
+        &mut state,
+        Action::CastMinion {
+            hand_idx: 0,
+            sq: 6,
+            region: Region::Surface,
+        },
+    );
+    play(
+        &mut state,
+        Action::ChooseEntity {
+            entity_id: Some(unit_id),
+        },
+    );
+    let source_id = state
+        .units
+        .iter()
+        .find(|u| u.card == card("Gargantula"))
+        .unwrap()
+        .id;
+    let rescue = Action::ActivateAbility {
+        source_id,
+        ability: Activation::FreeCaptive {
+            unit_id,
+            restraint: Restraint::Cocoon,
+        },
+    };
+    for charged in [true, false] {
+        let mut branch = state.clone();
+        if charged {
+            cast(&mut branch, "Charge", Some(6), Some(source_id));
+        }
+        unit_mut(&mut branch, source_id).stealth = true;
+        assert_eq!(branch.actions(0).contains(&rescue), charged);
+        assert_eq!(branch.apply(0, rescue).is_ok(), charged);
+        assert_eq!(unit(&branch, source_id).tapped, charged);
+        assert_eq!(unit(&branch, source_id).stealth, !charged);
+        assert_eq!(unit(&branch, unit_id).is_disabled(), !charged);
+    }
+}
+
+// Codex, Summoning Sickness. Whether the tap ability is printed on its
+// source or granted by an aura, Charge removes the same restriction.
+#[test]
+fn printed_and_aura_granted_tap_costs_require_charge_on_the_turn_of_entry() {
+    for printed in [true, false] {
+        let mut state = realm();
+        let source_id =
+            summon_token_at(&mut state, "Far East Assassin", 0, 6, Region::Surface).unwrap();
+        let target_id = veteran(&mut state, "Ten-tonne Slug", 1, 7);
+        let ability = if printed {
+            conjure_artifact_for(
+                &mut state,
+                "All-terrain Vestments",
+                0,
+                6,
+                Region::Surface,
+                Some(source_id),
+            );
+            Activation::ThrowArtifact {
+                artifact_id: state.artifacts[0].id,
+                target_id,
+            }
+        } else {
+            state.players[0].hand.push(card("Homecoming"));
+            play(
+                &mut state,
+                Action::CastAura {
+                    hand_idx: 0,
+                    anchor_sq: 6,
+                },
+            );
+            Activation::TapForMana
+        };
+        let action = Action::ActivateAbility { source_id, ability };
+        for charged in [true, false] {
+            let mut branch = state.clone();
+            if charged {
+                cast(&mut branch, "Charge", Some(6), Some(source_id));
+            }
+            let before = branch.available_mana(0);
+            assert_eq!(branch.actions(0).contains(&action), charged, "{ability:?}");
+            assert_eq!(branch.apply(0, action).is_ok(), charged);
+            assert_eq!(unit(&branch, source_id).tapped, charged);
+            assert_eq!(
+                unit(&branch, target_id).damage,
+                if charged && printed { 3 } else { 0 }
+            );
+            assert_eq!(
+                branch.available_mana(0),
+                before + u16::from(charged && !printed)
+            );
+        }
+    }
+}
+
+// Codex, Tap and Nearby. Dhol Chants explicitly taps as an effect, so a
+// just-summoned ally in any nearby part of a 2×2 footprint is eligible once.
+#[test]
+fn dhol_chants_can_tap_a_fresh_ally_once_at_any_nearby_corner() {
+    for sq in 0..20 {
+        let mut state = realm();
+        avatar_mut(&mut state, 0).sq = sq;
+        let unit_id = summon_token_at(&mut state, "Mountain Giant", 0, 6, Region::Surface).unwrap();
+        let buried = summon_token_at(&mut state, "Cave Trolls", 0, 6, Region::Underground).unwrap();
+        let enemy = veteran(&mut state, "Foot Soldier", 1, sq);
+        cast(&mut state, "Dhol Chants", None, None);
+        let action = Action::TapForReveal { unit_id };
+        let offers = state.actions(0);
+        let in_range = [6u8, 7, 11, 12]
+            .into_iter()
+            .any(|corner| (corner % 5).abs_diff(sq % 5) <= 1 && (corner / 5).abs_diff(sq / 5) <= 1);
+        for id in [buried, enemy] {
+            assert!(!offers.contains(&Action::TapForReveal { unit_id: id }));
+        }
+        assert_eq!(
+            offers.iter().filter(|&&a| a == action).count(),
+            usize::from(in_range),
+            "caster at {sq}"
+        );
+        assert_eq!(state.apply(0, action).is_ok(), in_range);
+        assert_eq!(unit(&state, unit_id).tapped, in_range);
+        assert!(!state.actions(0).contains(&action));
+        assert!(state.apply(0, action).is_err());
+    }
+}

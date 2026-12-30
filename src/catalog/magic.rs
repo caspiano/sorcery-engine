@@ -351,7 +351,9 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
                         check_state_based_with::<TRACE, R>(state, registry, trace);
                         return true;
                     };
-                    nearby_mask(avatar.sq, state.edges_connected()) & site_mask(state)
+                    geometry::surrounding_squares(
+                        geometry::occupied_squares(avatar), state.edges_connected(), true,
+                    ) & site_mask(state)
                 }
                 Sites::BorderingEnemy => summon::sites_bordering_enemy(state, ctx.controller, false),
             };

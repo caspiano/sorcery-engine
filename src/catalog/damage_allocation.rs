@@ -436,7 +436,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             return Ok(());
         }
         (Step::Monster, Action::ChooseUnit { unit_id }) => {
-            let power = state.unit_index(unit_id).map_or(0, |index| state.unit_attack(&state.units[index]));
+            let power = state.live_unit(unit_id).map_or(0, |monster| state.unit_power(&monster));
             u8::try_from(power).ok().filter(|&left| left > 0).map(|left| Step::AssaultPoint { monster: unit_id, left })
         }
         (Step::AssaultPoint { monster, left }, Action::ChooseTarget { target_id }) => {

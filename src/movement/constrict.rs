@@ -1,6 +1,5 @@
 //! The carrier link is the lifetime of the disable and the next untap replacement.
 use crate::{
-    catalog::artifacts_avatars::can_tap_unit,
     ecs::{credit::Cause, geometry},
     effects::{HookKind, ScriptRegistry, TraceHit},
     engine::{Action, check_state_based_with},
@@ -40,7 +39,7 @@ pub(crate) fn offer(state: &GameState, p: PlayerId, out: &mut Vec<Action>) {
     for u in &state.units {
         let Some((_, step)) = constriction(state, u) else { continue };
         if u.controller != p
-            || !can_tap_unit(state, u)
+            || !state.can_pay_tap_cost(u)
             || state.units.iter().any(|r| r.carried_by == Some(u.id))
         {
             continue;

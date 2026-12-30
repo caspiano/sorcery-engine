@@ -1085,3 +1085,59 @@ fn the_sphere_blocks_healing_and_departure_when_it_covers_one_arm() {
         assert_eq!(s.apply(0, away).is_ok(), !covered);
     }
 }
+
+// Codex Teleporting Oversized Units.
+// The optional ability names one site, so each legal pivot can reach the
+// site after the flood. No ally can be chosen in the Avatar's place.
+#[test]
+fn a_stretched_avatar_chooses_its_orientation_when_teleporting_to_a_flooded_site() {
+    let (mut s, id) = stretched_avatar(11, [10, 16]);
+    unit_mut(&mut s, id).card = card("Avatar of Water");
+    for sq in 0..20 {
+        site(&mut s, sq, 0, "Valley");
+    }
+    for sq in [6, 11] {
+        site(&mut s, sq, 0, "Pond");
+    }
+    let ally = put(&mut s, "Foot Soldier", 0, surface(3));
+    settle(&mut s);
+    for landing in [7, 11] {
+        let mut branch = s.clone();
+        act(&mut branch, 0, Action::FloodAndTeleport { sq: landing });
+        assert_ne!(branch.terrain_masks().water & (1 << landing), 0);
+        assert!(unit(&branch, id).tapped);
+        assert_eq!(occupied_squares(unit(&branch, id)), mask(&[10, 11, 16]));
+        let offers = branch.actions(0);
+        assert!(offers.iter().all(|offer| matches!(offer,
+            Action::Teleport{unit_id,..}|Action::TeleportFootprint{unit_id,..} if *unit_id==id)));
+        assert!(
+            branch
+                .apply(
+                    0,
+                    Action::Teleport {
+                        unit_id: ally,
+                        dest: surface(landing)
+                    }
+                )
+                .is_err()
+        );
+        assert_eq!(branch.actions(0), offers);
+        let elbow = [
+            [landing - 1, landing, landing + 5],
+            [landing, landing + 1, landing + 5],
+            [landing - 5, landing, landing + 1],
+            [landing - 5, landing - 1, landing],
+        ];
+        assert_eq!(
+            blink_outcomes(&branch, id, 11, landing),
+            elbow.map(|parts| mask(&parts)).into()
+        );
+        for action in offers {
+            let mut after = branch.clone();
+            act(&mut after, 0, action);
+            assert_ne!(occupied_squares(unit(&after, id)) & (1 << landing), 0);
+            assert_eq!(after.players[0].cemetery, s.players[0].cemetery);
+            assert!(after.actions(0).contains(&Action::EndTurn));
+        }
+    }
+}

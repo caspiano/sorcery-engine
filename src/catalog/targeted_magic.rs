@@ -626,31 +626,13 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         }
         Rule::DestroyOccupiedSiteAndArtifacts => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
-            if let Some((_, Loc { sq, region })) = super::magic::acting_ally_at_site(state, &ctx) {
+            if let Some((_, Loc { sq, .. })) = super::magic::acting_ally_at_site(state, &ctx) {
                 state.begin_destruction();
-                let mut i = 0;
-                while i < state.artifacts.len() {
-                    let a = state.artifacts[i];
-                    if a.sq == sq
-                        && geometry::locations_share_region(
-                            state,
-                            Loc { sq, region },
-                            Loc { sq: a.sq, region: a.region },
-                        )
-                    {
-                        let _ = remove_artifact_at(
-                            state,
-                            i,
-                            ArtifactDestination::Cemetery,
-                            ArtifactOrder::KeepOrder,
-                        );
-                    } else {
-                        i += 1;
-                    }
-                }
-                if state.sites[usize::from(sq)].is_some() {
-                    destroy_site::<TRACE>(state, sq, ctx.controller, trace);
-                }
+                // Raze refers to the site, so it reaches artifacts on both levels.
+                let artifacts: smallvec::SmallVec<[u16; 4]> = state.artifacts.iter()
+                    .filter(|artifact| artifact.sq == sq).map(|artifact| artifact.id).collect();
+                crate::ecs::lifecycle::destroy_artifacts(state, &artifacts);
+                destroy_site::<TRACE>(state, sq, ctx.controller, trace);
             }
             finish_immediate::<TRACE, R>(state, registry, trace)
         }

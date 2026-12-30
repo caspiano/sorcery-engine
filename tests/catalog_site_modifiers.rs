@@ -611,6 +611,8 @@ fn activated_sites_annual_fair_vesuvius_moloch_manor_baba_yaga_and_homecoming() 
     // Homecoming: minion here has Tap -> Gain (1)
     place_aura(&mut state, &registry, "Homecoming", 0, 0);
     let bear2 = summon_token_at(&mut state, "Brown Bears", 0, 1, Region::Surface).unwrap();
+    let slot = state.unit_index(bear2).unwrap();
+    state.units[slot].entered_turn = 1;
     let m_h = state.available_mana(0);
     act(
         &mut state,

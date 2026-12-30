@@ -78,6 +78,51 @@ impl<'de> serde::Deserialize<'de> for MovePath {
     }
 }
 
+#[cfg(all(test, feature = "ecs-replay"))]
+#[test]
+fn movement_replay_preserves_legacy_codes_and_validates_every_word() {
+    let steps: Vec<_> = (0..27)
+        .map(|i| Loc {
+            sq: i % 20,
+            region: if i % 2 == 0 { Region::Surface } else { Region::Underwater },
+        })
+        .collect();
+    for n in 0..=steps.len() {
+        let path = if n == 0 {
+            MovePath::default()
+        } else {
+            MovePath::from_steps(&steps[..n]).unwrap()
+        };
+        let encoded = serde_json::to_value(path).unwrap();
+        if n <= 9 {
+            let legacy = steps[..n].iter().enumerate().fold(0u64, |word, (i, step)| {
+                let id = u64::from(step.sq) + 1 + 20 * step.region as u64;
+                word | (id << (7 * i))
+            });
+            assert_eq!(encoded, legacy.to_string());
+        }
+        assert_eq!(serde_json::from_value::<MovePath>(encoded).unwrap(), path);
+    }
+    let word = serde_json::to_value(MovePath::from_steps(&steps[..9]).unwrap()).unwrap();
+    let word = word.as_str().unwrap();
+    for bad in ["", "01", "0.1", "1.1", "81", "128", "9223372036854775808"] {
+        assert!(serde_json::from_value::<MovePath>(serde_json::json!(bad)).is_err());
+    }
+    for suffix in [
+        "",
+        "01",
+        "0",
+        "1.1",
+        "81",
+        "128",
+        "9223372036854775808",
+        &format!("{word}.{word}.1"),
+    ] {
+        let bad = format!("{word}.{suffix}");
+        assert!(serde_json::from_value::<MovePath>(serde_json::json!(bad)).is_err());
+    }
+}
+
 impl MovePath {
     const BITS: usize = 7;
     const MASK: u64 = (1 << Self::BITS) - 1;

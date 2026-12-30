@@ -182,3 +182,52 @@ fn an_end_trigger_hitting_a_warded_site_still_interacts() {
         }
     }
 }
+
+// §116.3. A legal cast consumes the caster's interaction even if a Ward
+// nullifies the spell. A rejected declaration leaves that permission intact.
+#[test]
+fn ward_cannot_restore_drop_or_stealth_to_the_spellcaster() {
+    for active in 0..=1 {
+        for ward in [false, true] {
+            let mut s = realm(active);
+            let player = active as usize;
+            let first = 10 * player;
+            s.sites[first] = Some(Site::played(card("Wasteland"), active, first as u8));
+            let caster_id = minion(&mut s, "Apprentice Wizard", active, 7);
+            let other = minion(&mut s, "Apprentice Wizard", active, 7);
+            let victim = minion(&mut s, "Bosk Troll", 1 - active, 7);
+            get_mut(&mut s, victim).ward = ward;
+            get_mut(&mut s, caster_id).stealth = true;
+            get_mut(&mut s, other).stealth = true;
+            let drop = give_artifact(&mut s, caster_id);
+            let ally_drop = give_artifact(&mut s, other);
+            s.players[player].hand = vec![card("Zap!")];
+            s.gain_mana(active, 3);
+            let zap = |target_unit| Action::CastMagic {
+                hand_idx: 0,
+                caster_id,
+                target_sq: Some(7),
+                target_unit: Some(target_unit),
+            };
+            let rejected = zap(u16::MAX);
+            let original = choices(&s, active);
+            assert!(!original.contains(&rejected));
+            assert!(
+                apply_action_with::<false, _>(&mut s, active, rejected, &*CARDS, &mut vec![])
+                    .is_err()
+            );
+            assert_eq!(choices(&s, active), original);
+            assert!(get(&s, caster_id).stealth);
+            act(&mut s, active, zap(victim));
+            assert_eq!(get(&s, victim).damage, i16::from(!ward));
+            assert!(!get(&s, victim).ward);
+            assert!(!get(&s, caster_id).stealth);
+            assert!(get(&s, other).stealth);
+            assert!(!choices(&s, active).contains(&drop));
+            assert!(
+                apply_action_with::<false, _>(&mut s, active, drop, &*CARDS, &mut vec![]).is_err()
+            );
+            act(&mut s, active, ally_drop);
+        }
+    }
+}

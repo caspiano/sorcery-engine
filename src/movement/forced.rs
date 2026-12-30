@@ -76,11 +76,11 @@ pub(crate) fn shortest_routes(state: &GameState, id: u16, dest: Loc) -> Vec<Move
     routes
 }
 
-/// Every route with the fewest steps by which the unit takes itself to `dest`, with its own ways of
-/// moving, such as an Airborne unit's diagonal steps. Its movement allowance doesn't apply. Holds 1
-/// empty route when the unit is already there. `allowed` limits the locations it may pass.
+/// Every shortest route that brings any portion of a unit to `dest`, using
+/// its own ways of moving but ignoring its allowance. A unit already there
+/// has one empty route. Restrictions such as Waterbound see the whole body.
 pub(crate) fn own_shortest_routes(
-    state: &GameState, id: u16, dest: Loc, allowed: impl Fn(Loc) -> bool,
+    state: &GameState, id: u16, dest: Loc, allowed: impl Fn(&Unit) -> bool,
 ) -> Vec<MovePath> {
     let mut routes = Vec::new();
     let Some(unit) = state.live_unit(id) else { return routes };
@@ -90,17 +90,21 @@ pub(crate) fn own_shortest_routes(
     distance[location_key(start)] = 0;
     let mut queue = VecDeque::from([(start, MovePath::default())]);
     while let Some((here, path)) = queue.pop_front() {
-        if here == dest {
+        // Several anchors can cover the destination at different distances.
+        if routes.first().is_some_and(|first: &MovePath| path.len() > first.len()) {
+            break;
+        }
+        let placed = super::along_path(&unit, here, path);
+        if geometry::occupies(state, &placed, dest) {
             routes.push(path);
             continue;
         }
         if !routes.is_empty() {
             continue;
         }
-        let placed = geometry::at_anchor(&unit, here);
-        for next in steps_from(state, &placed, terrain).filter(|&next| allowed(next)) {
+        for next in steps_from(state, &placed, terrain) {
             let known = &mut distance[location_key(next)];
-            if *known < path.len() + 1 {
+            if *known < path.len() + 1 || !allowed(&super::position(&placed, next)) {
                 continue;
             }
             if let Some(path) = path.append(next) {

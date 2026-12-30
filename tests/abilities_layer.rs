@@ -483,6 +483,40 @@ fn imposter_banishes_an_avatar_from_its_collection_for_three_and_gains_its_abili
 }
 
 #[test]
+fn imposter_spends_mana_to_ward_each_new_minion_with_saviors_ability() {
+    let (mut state, av) = wear("Savior");
+    let first = summon_token_at(&mut state, "Sacred Scarabs", 0, 0, Region::Surface).unwrap();
+    let second = summon_token_at(&mut state, "Foot Soldier", 0, 0, Region::Surface).unwrap();
+    let ward = |target| Action::ActivateAbility {
+        source_id: av,
+        ability: Activation::Printed { slot: 0, target_sq: None, target_unit: Some(target) },
+    };
+    set_mana(&mut state, 0, 2);
+    for (target, left) in [(first, 1), (second, 0)] {
+        assert!(actions(&state, 0).contains(&ward(target)));
+        act(&mut state, 0, ward(target));
+        assert_eq!(state.available_mana(0), left);
+        assert!(unit(&state, target).ward);
+        assert!(!actions(&state, 0).contains(&ward(target)));
+        assert_eq!(unit(&state, av).card, card("Imposter"));
+    }
+}
+
+#[test]
+fn imposter_uses_necromancers_summon_once_at_its_own_location() {
+    let (mut state, av) = wear("Necromancer");
+    let summon = avatar_draw(&state);
+    let mana = state.available_mana(0);
+    assert!(actions(&state, 0).contains(&summon));
+    act(&mut state, 0, summon);
+    assert_eq!(state.available_mana(0), mana - 1);
+    let skeleton = state.units.iter().find(|u| u.card == card("Skeleton")).unwrap();
+    assert_eq!((skeleton.controller, skeleton.sq), (0, unit(&state, av).sq));
+    assert_eq!(unit(&state, av).card, card("Imposter"));
+    assert!(!actions(&state, 0).contains(&summon));
+}
+
+#[test]
 fn imposter_loses_the_mask_when_damaged_or_when_it_puts_on_a_new_one() {
     let mut state = imposter_realm(&["Sorcerer", "Witch", "Magician"]);
     let av = avatar(&state, 0);

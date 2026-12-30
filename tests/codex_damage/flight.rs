@@ -297,3 +297,108 @@ fn grapple_shot_drags_an_immobile_shooter_without_own_steps() {
         }
     }
 }
+
+// §104. Both piercing spells pass over a protected front unit, including
+// at an adjacent location. Traversing that square costs Ice Lance distance.
+#[test]
+fn piercing_projectiles_count_a_location_even_when_they_fly_over_its_unit() {
+    use sorcery_engine::engine::DamageOrigin;
+    for spell in ["Heat Ray", "Ice Lance"] {
+        for source in ["Crawler", "Crawling Congregation"] {
+            for disabled in [false, true] {
+                let mut s = realm(0);
+                for (i, name) in ["Wasteland", "Wasteland", "Pond", "Pond"]
+                    .iter()
+                    .enumerate()
+                {
+                    s.sites[i] = Some(Site::played(card(name), 0, i as u8));
+                }
+                let avatar = s.players[0].avatar_unit_id;
+                get_mut(&mut s, avatar).sq = 5;
+                let (front, host) = if source == "Crawler" {
+                    let id = minion(&mut s, source, 1, 6);
+                    (id, id)
+                } else {
+                    (
+                        minion(&mut s, "Bosk Troll", 1, 6),
+                        minion(&mut s, source, 1, 11),
+                    )
+                };
+                get_mut(&mut s, front).power_mod = 6;
+                let back = minion(&mut s, "Bosk Troll", 1, 7);
+                if disabled {
+                    let sq = get(&s, host).sq;
+                    summon_token_at(&mut s, "Root Spider", 0, sq, Region::Underground).unwrap();
+                }
+                settle(&mut s);
+                assert_eq!(get(&s, host).is_disabled(), disabled);
+                cast_unbound(&mut s, spell);
+                act(
+                    &mut s,
+                    0,
+                    Action::ChooseDirection {
+                        direction: CardinalDirection::East,
+                    },
+                );
+                if spell == "Ice Lance" {
+                    for _ in 0..=usize::from(disabled) {
+                        act(
+                            &mut s,
+                            0,
+                            Action::ChooseDamage {
+                                origin: DamageOrigin::Projectile,
+                                deal: true,
+                            },
+                        );
+                    }
+                }
+                assert!(!s.has_pending_response());
+                assert_eq!(
+                    get(&s, front).damage,
+                    if disabled { 2 } else { 0 },
+                    "{spell} {source}"
+                );
+                assert_eq!(
+                    get(&s, back).damage,
+                    if spell == "Ice Lance" { 1 } else { 2 },
+                    "{spell} {source}"
+                );
+                assert_eq!(
+                    s.players[0]
+                        .cemetery
+                        .iter()
+                        .filter(|&&c| c == card(spell))
+                        .count(),
+                    1
+                );
+            }
+        }
+    }
+}
+
+// §144. "Can leap" permits the normal step and the leap over the same
+// site. Neither option obliges the unit to activate its movement.
+#[test]
+fn felbog_can_stop_short_or_leap_over_the_same_site() {
+    for player in 0..=1 {
+        for (start, adjacent, across) in [(7, 6, 5), (7, 8, 9), (7, 12, 17), (12, 7, 2)] {
+            let mut state = realm(player);
+            let unit_id = minion(&mut state, "Felbog Frog Men", player, start);
+            let offered = choices(&state, player);
+            assert!(offered.contains(&Action::EndTurn));
+            for sq in [adjacent, across] {
+                let mut branch = state.clone();
+                act(
+                    &mut branch,
+                    player,
+                    Action::MoveUnit {
+                        unit_id,
+                        dest: surface(sq),
+                    },
+                );
+                assert_eq!(get(&branch, unit_id).sq, sq);
+                assert!(get(&branch, unit_id).tapped);
+            }
+        }
+    }
+}

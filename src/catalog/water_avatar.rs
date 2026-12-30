@@ -3,7 +3,8 @@ use std::num::NonZeroU32;
 use crate::cards::Keywords;
 use crate::effects::{HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, check_state_based_with, Activation};
-use crate::grid::{Loc, Region, adjacent_mask, bit, nearby_mask};
+use crate::ecs::geometry;
+use crate::grid::{Loc, Region, bit};
 use crate::sites::rules::{resolve_vindictive, vindictive_reactions};
 use crate::state::{GameState, Phase, Unit};
 
@@ -34,23 +35,9 @@ fn target_sites(state: &GameState, avatar: &Unit) -> u32 {
         return 0;
     }
     let terrain = state.terrain_masks();
-    let mut body = bit(avatar.sq) & terrain.water;
-    let mut frontier = body;
-    let mut targets = 0;
-    while frontier != 0 {
-        let sq = frontier.trailing_zeros() as u8;
-        frontier &= frontier - 1;
-        let adjacent = adjacent_mask(sq, terrain.wrap);
-        targets |= if rule.diagonal_reach {
-            nearby_mask(sq, terrain.wrap)
-        } else {
-            adjacent | bit(sq)
-        };
-        let newly_connected = adjacent & terrain.water & !body;
-        body |= newly_connected;
-        frontier |= newly_connected;
-    }
-    targets & (terrain.land | terrain.water)
+    let body = geometry::occupied_water_bodies(state, avatar, terrain);
+    geometry::surrounding_squares(body, terrain.wrap, rule.diagonal_reach)
+        & (terrain.land | terrain.water)
 }
 
 pub(crate) fn offer(state: &GameState, avatar: &Unit, out: &mut Vec<Action>) {
@@ -128,7 +115,7 @@ pub(crate) fn activate<const TRACE: bool, R: ScriptRegistry>(
     }
     check_state_based_with::<TRACE, R>(state, registry, trace);
 
-    if teleport && state.phase != Phase::Over && avatar.sq != sq {
+    if teleport && state.phase != Phase::Over && (avatar.sq != sq || avatar.footprint.is_some()) {
         let teleport = Teleport { avatar_id: avatar.id, square: sq };
         if state.death_flow.is_some() {
             crate::resolution::death::suspend_step(state, crate::resolution::death::Continuation::WaterTeleport(teleport));
@@ -161,6 +148,10 @@ impl Teleport {
             || (state.terrain_masks().three_power_entry_bans & bit(self.square) != 0
                 && state.meets_entry_limit(&avatar))
         {
+            return;
+        }
+        if avatar.footprint.is_some() {
+            crate::catalog::blink::teleport_self(state, avatar, self.square);
             return;
         }
         let moves = crate::catalog::cage::teleport_unit_with_moves(state, slot, to);

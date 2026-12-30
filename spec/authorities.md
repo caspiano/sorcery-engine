@@ -95,7 +95,23 @@ The model ends after that choice and does not establish compliance with
 every subsequent first-site restriction. The empty-site synthetic fixture
 allows play to continue without adding an extra draw.
 
+The optional [tournament opening](https://sorcerytcg.com/codex/c50ff53f-9b65-4695-8cf5-082a2a890106)
+runs after both mulligans and before the first turn. It is independent of the
+[simultaneous death blow option](https://sorcerytcg.com/codex/2cffd099-b5f5-4af6-9ce9-966ac6d1306c).
+The [event tests](../tests/codex_story/tournament.rs) cover both settings
+and recovery during the private choice. Standard games use neither option.
+
 ## Interpretations requiring separate review
+
+- **Free City**. The [card FAQ](https://sorcerytcg.com/cards/free_city)
+  lets the site strike with 3 power and keeps its site type. The
+  [Ally entry](https://sorcerytcg.com/codex/040cd91a-60f2-4a12-bebc-b9bf482b9877)
+  requires a unit unless another type is named. We therefore apply Mask of
+  Mayhem to a strike against a nearby unit. Golden Harp requires a unit
+  dealing the damage, and Critical Strike waits for an ally to strike.
+  The FAQ leaves these modifier combinations implicit. See the
+  [site combat](../tests/site_combat.rs) and [damage](../tests/codex_damage/damage.rs)
+  checks.
 
 - **QUEUE**. [Storyline order](../src/turn/order.rs) applies to competing
   Deathrites, draw triggers, end triggers, simultaneous Genesis, cast

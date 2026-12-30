@@ -15,7 +15,11 @@ use smallvec::SmallVec;
 #[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
 enum Stage {
     Teleport,
-    AtSite { sq: u8 },
+    AtSite {
+        sq: u8,
+        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+        subject: Option<u16>,
+    },
     AfterMove { unit_id: u16, from: Loc, to: Loc },
     Draw,
     Finished,
@@ -24,7 +28,8 @@ enum Stage {
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct BlinkState {
     player: PlayerId,
-    zone: FinalZone,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    zone: Option<FinalZone>,
     source: CardId,
     stage: Stage,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Deferred::is_empty"))]
@@ -62,35 +67,51 @@ pub(crate) fn handles(card: CardId) -> bool {
 }
 
 pub(crate) fn start(state: &mut GameState, ctx: EffectCtx, zone: FinalZone, blessings: Deferred) {
-    let mut blink = BlinkState {
+    let blink = BlinkState {
         player: ctx.controller,
-        zone,
+        zone: Some(zone),
         source: ctx.source_card,
         stage: match ctx.source_card.relocation() {
             Some(RelocationSpell::TeleportAllyToSurface) => ctx.target_sq
                 .filter(|&sq| state.sites[usize::from(sq)].is_some())
-                .map_or(Stage::Finished, |sq| Stage::AtSite { sq }),
+                .map_or(Stage::Finished, |sq| Stage::AtSite { sq, subject: None }),
             Some(RelocationSpell::TeleportAllyThenDraw { .. }) => Stage::Teleport,
             _ => unreachable!("expected an ally teleport"),
         },
         blessings,
     };
+    ask(state, blink);
+}
+
+/// A unit's own ability can specify who teleports to the chosen site.
+/// It carries no spell card and offers the same legal orientations.
+pub(crate) fn teleport_self(state: &mut GameState, unit: crate::state::Unit, sq: u8) {
+    ask(state, BlinkState {
+        player: unit.controller,
+        zone: None,
+        source: unit.card,
+        stage: Stage::AtSite { sq, subject: Some(unit.id) },
+        blessings: Deferred::default(),
+    });
+}
+
+fn ask(state: &mut GameState, mut blink: BlinkState) {
     let mut choices = SmallVec::<[Action; 4]>::new();
-    blink.offer(state, ctx.controller, |action| choices.push(action));
+    blink.offer(state, blink.player, |action| choices.push(action));
     if choices.is_empty() {
         if matches!(blink.next_stage(), Stage::Finished) {
-            zone.transfer(state);
+            if let Some(zone) = blink.zone { zone.transfer(state); }
             return;
         }
         blink.stage = Stage::Draw;
-        blink.offer(state, ctx.controller, |action| choices.push(action));
+        blink.offer(state, blink.player, |action| choices.push(action));
     }
     let mut driver = Driver::from_ids(state.frame_ids);
     let root = driver.push(None, blink).expect("available Blink frame ID");
     driver
         .ask_choices(
             root,
-            ctx.controller.try_into().expect("valid Blink owner"),
+            blink.player.try_into().expect("valid Blink owner"),
             choices,
         )
         .expect("available Blink decision");
@@ -150,10 +171,12 @@ impl BlinkState {
             return;
         }
         match self.stage {
-            Stage::AtSite { sq } => {
+            Stage::AtSite { sq, subject } => {
                 let dest = Loc { sq, region: Region::Surface };
                 for unit in &state.units {
-                    if unit.controller != player
+                    if let Some(id) = subject {
+                        if id != unit.id { continue; }
+                    } else if unit.controller != player
                         || state.unit_protected_from_non_unit(unit)
                         || crate::movement::protected_from_forced_move(state, player, unit)
                     {
@@ -327,13 +350,14 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 }
             }
             let Some(RelocationSpell::TeleportAllyThenDraw {draw,..}) = blink.source.relocation() else {unreachable!("declared teleport")};
+            let zone = blink.zone.expect("draw follows a spell");
             crate::resolution::draw::cards::<TRACE>(state, player, deck, usize::from(draw), trace);
             if crate::resolution::draw::pending(state).is_some() {
-                if !blink.zone.copied {
-                    crate::resolution::draw::defer(state, crate::resolution::draw::FollowUp::MagicZone(blink.zone));
+                if !zone.copied {
+                    crate::resolution::draw::defer(state, crate::resolution::draw::FollowUp::MagicZone(zone));
                 }
             } else {
-                blink.zone.transfer(state);
+                zone.transfer(state);
                 if state.phase != Phase::Over {
                     check_state_based_with::<TRACE, R>(state, registry, trace);
                 }
@@ -387,7 +411,7 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
     let blink = state.blink.as_ref().expect("teleport pending").payload();
     if matches!(blink.stage, Stage::Finished) {
         state.blink.take().expect("accepted teleport").finish();
-        blink.zone.transfer(state);
+        if let Some(zone) = blink.zone { zone.transfer(state); }
         check_state_based_with::<TRACE, R>(state, registry, trace);
         return;
     }
@@ -415,7 +439,7 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
 }
 
 pub(crate) fn cancel(state: &mut GameState) {
-    if let Some(blink) = state.blink.take() {
-        blink.payload().zone.transfer(state);
+    if let Some(zone) = state.blink.take().and_then(|blink| blink.payload().zone) {
+        zone.transfer(state);
     }
 }

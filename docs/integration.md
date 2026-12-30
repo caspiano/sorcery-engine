@@ -236,6 +236,10 @@ spells or a decline. It puts the remaining cards on the bottom. The
 viewer receives no offsets into the unread pile. Show a decline only
 when the engine offers one.
 
+Read `auras[i].tapped` independently of its animation. An aura can stay
+tapped when its unit form expires, including when it changes controller.
+In serialized observations an absent `tapped` field means false.
+
 For an opponent's hand, `players[opponent].revealed_hand` lists the faces
 known to this viewer. A private look includes only the cards held at that
 moment. Later hidden draws stay hidden, and a disguised play can make
@@ -252,7 +256,10 @@ order. `bottom_first` tells you which end appears first. A
 `ChooseLookedDeckCard` slot refers to that list. To display a
 `ChooseDeckOrder` choice, read `order.as_slice()` from top to bottom.
 For a two-card look, `[1, 0]` swaps the cards. The order contains exactly
-the slots being rearranged.
+the slots being rearranged. At Crossroads and Kelp Cavern the first slot
+goes on top of the deck and the remaining slots go on the bottom, in the
+specified order from top to bottom. Selecting just a card with
+`ChooseLookedDeckCard` preserves the relative order of the other cards.
 
 Shapeshift shows the whole look to the caster, including spells that
 cannot become the new form. Only eligible forms appear as choices.

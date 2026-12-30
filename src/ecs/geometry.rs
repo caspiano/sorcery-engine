@@ -669,6 +669,30 @@ pub fn occupied_squares(unit: &Unit) -> u32 {
     square_mask(unit.footprint, unit.sq)
 }
 
+/// A unit with a portion in the void can still occupy sites elsewhere.
+/// Threshold effects need this before land and water have been determined,
+/// so do not ask for the region of each individual portion here.
+pub(crate) fn occupied_sites(state: &GameState, unit: &Unit) -> u32 {
+    if unit.footprint.is_none() && unit.region == Region::Void {
+        return 0;
+    }
+    squares(occupied_squares(unit))
+        .filter(|&sq| state.sites[usize::from(sq)].is_some())
+        .fold(0, |mask, sq| mask | bit(sq))
+}
+
+pub(crate) fn occupied_water_bodies(state: &GameState, unit: &Unit, terrain: TerrainMasks) -> u32 {
+    crate::grid::connected_sites(terrain.water, occupied_sites(state, unit), terrain.wrap)
+}
+
+/// Squares adjacent or nearby to any part of an area, including the area
+/// itself. Site and square references can cross regional boundaries.
+pub(crate) fn surrounding_squares(area: u32, wrap: bool, diagonal: bool) -> u32 {
+    squares(area).fold(area, |result, sq| {
+        result | if diagonal { nearby_mask(sq, wrap) } else { adjacent_mask(sq, wrap) }
+    })
+}
+
 pub(crate) fn square_mask(footprint: Option<Footprint>, anchor: u8) -> u32 {
     if footprint.is_none() && usize::from(anchor) < NUM_SQUARES {
         return bit(anchor);

@@ -67,9 +67,6 @@ pub(crate) fn chants(s: &mut GameState, ctx: EffectCtx) {
 pub(crate) fn tower(s: &mut GameState, p: u8) {
     push(s, p, DrawPending)
 }
-fn nearby(s: &GameState, l: Loc, sq: u8, r: Region) -> bool {
-    l.region == r && nearby_mask(l.sq, s.edges_connected()) & bit(sq) != 0
-}
 pub(crate) fn hide_choices(
     s: &GameState, at: Loc, source: u16, player: PlayerId, diagonal: bool,
 ) -> impl Iterator<Item = Action> + '_ {
@@ -266,6 +263,8 @@ pub(crate) fn offer<R: ScriptRegistry>(s: &GameState, r: &R, out: &mut Vec<Actio
     let finish = Action::FinishSelection;
     match choice {
         Tap(at, _) => {
+            // Dhol Chants taps as an effect, so even a fresh ally can take part.
+            let area = nearby_mask(at.sq, s.edges_connected());
             out.extend(
                 s.units
                     .iter()
@@ -273,7 +272,7 @@ pub(crate) fn offer<R: ScriptRegistry>(s: &GameState, r: &R, out: &mut Vec<Actio
                         u.controller == p
                             && u.is_alive()
                             && !u.tapped
-                            && nearby(s, *at, u.sq, u.region)
+                            && crate::ecs::geometry::overlaps_area(s, u, *at, area)
                     })
                     .map(|u| Action::TapForReveal { unit_id: u.id }),
             );

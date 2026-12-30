@@ -160,6 +160,8 @@ pub struct Realm {
     pub(crate) copied_tokens: Vec<u16>,
     pub auras: StackVec<Aura, AURA_CAPACITY>,
     pub(crate) aura_turn_counters: Vec<(u16, u8)>,
+    /// Only deanimated auras. An animated aura keeps its tap on the unit row.
+    pub(crate) tapped_auras: Vec<u16>,
 }
 
 // Replay and archives expose the same logical units regardless of storage.
@@ -169,7 +171,7 @@ impl serde::Serialize for Realm {
         use serde::ser::SerializeMap;
         let Self {
             next_id, owner_control, sites, units: _, stitches: _, redirects: _, prevention: _, artifacts, artifact_counters, artifact_copies, artifact_originals,
-            animated_artifacts, artifact_entry_turns, copied_tokens, auras, aura_turn_counters,
+            animated_artifacts, artifact_entry_turns, copied_tokens, auras, aura_turn_counters, tapped_auras,
         } = self;
         let mut map = serializer.serialize_map(None)?;
         map.serialize_entry("next_id", next_id)?;
@@ -201,6 +203,9 @@ impl serde::Serialize for Realm {
         if !aura_turn_counters.is_empty() {
             map.serialize_entry("aura_turn_counters", aura_turn_counters)?;
         }
+        if !tapped_auras.is_empty() {
+            map.serialize_entry("tapped_auras", tapped_auras)?;
+        }
         map.end()
     }
 }
@@ -224,6 +229,7 @@ impl Default for Realm {
             artifact_entry_turns: Vec::new(),
             copied_tokens: Vec::new(),
             aura_turn_counters: Vec::new(),
+            tapped_auras: Vec::new(),
         }
     }
 }
@@ -256,6 +262,7 @@ impl Clone for Realm {
         self.auras.clone_from(&source.auras);
         self.aura_turn_counters
             .clone_from(&source.aura_turn_counters);
+        self.tapped_auras.clone_from(&source.tapped_auras);
     }
 }
 
@@ -494,6 +501,26 @@ impl Realm {
 
     pub(crate) fn unanimated_aura_controller(&self, aura: &Aura) -> PlayerId {
         if self.owner_control { aura.owner } else { aura.unanimated_controller() }
+    }
+
+    pub fn aura_is_tapped(&self, aura: &Aura) -> bool {
+        aura.animation.and_then(|_| self.unit_index(aura.id))
+            .map_or_else(|| self.tapped_auras.contains(&aura.id), |i| self.units[i].tapped)
+    }
+
+    pub(crate) fn take_aura_tap(&mut self, id: u16) -> bool {
+        let Some(index) = self.tapped_auras.iter().position(|&a| a == id) else { return false };
+        self.tapped_auras.remove(index);
+        true
+    }
+
+    pub(crate) fn untap_auras(&mut self, player: PlayerId) {
+        if self.tapped_auras.is_empty() { return; }
+        for aura in &self.auras {
+            if self.unanimated_aura_controller(aura) == player {
+                self.tapped_auras.retain(|&id| id != aura.id);
+            }
+        }
     }
 
     pub fn entities(&self) -> impl Iterator<Item = Entity<'_>> {

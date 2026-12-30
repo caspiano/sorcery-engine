@@ -46,6 +46,7 @@ pub(crate) fn minion_disables_unit(state: &GameState, unit: &Unit) -> bool {
 
 pub(crate) fn grants_disable_immunity(card: CardId) -> bool {
     card.entry_constraint() == Some(EntryConstraint::ImmuneToDisable)
+        || crate::catalog::minion_combat::immune_to_immobilization_and_disable(card)
 }
 
 pub(crate) fn cannot_be_disabled(unit: &Unit) -> bool {
@@ -433,18 +434,12 @@ fn drag_then_strike(state: &mut GameState, ctx: &EffectCtx, target: u16, strike:
     );
 }
 
-fn can_tap_for_cost(state: &GameState, unit: &Unit) -> bool {
-    !unit.tapped
-        && (unit.entered_turn != state.turn
-            || state.unit_keywords(unit).has(crate::cards::Keywords::CHARGE))
-}
-
 pub fn drag_choices(
     state: &GameState,
     unit: &Unit,
     may_strike:bool, add: &mut dyn FnMut(Option<u8>, Option<u16>),
 ) {
-    if !can_tap_for_cost(state, unit) {
+    if !state.can_pay_tap_cost(unit) {
         return;
     }
     for target in &state.units {

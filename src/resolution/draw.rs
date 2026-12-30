@@ -457,23 +457,10 @@ fn order_triggers(state: &mut GameState, flow: &mut DrawFlow) -> bool {
     false
 }
 
-fn strongest(state: &GameState, player: PlayerId,untapped_only:bool) -> SmallVec<[u16; 4]> {
-    let mut best = None;
-    let mut choices = SmallVec::new();
-    for unit in &state.units {
-        if unit.controller != player || unit.is_avatar || (untapped_only && unit.tapped) {
-            continue;
-        }
-        let power = state.unit_power(unit);
-        if best.is_none_or(|value| power > value) {
-            best = Some(power);
-            choices.clear();
-        }
-        if best == Some(power) {
-            choices.push(unit.id);
-        }
-    }
-    choices
+fn strongest(state: &GameState, player: PlayerId, untapped_only: bool) -> SmallVec<[u16; 4]> {
+    state.ranked_minions(crate::ecs::layers::PowerRank::Strongest, state.units.iter().filter(|unit| {
+        unit.controller == player && (!untapped_only || !unit.tapped)
+    }))
 }
 
 fn advance<const TRACE: bool>(

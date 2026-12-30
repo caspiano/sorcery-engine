@@ -1,7 +1,6 @@
 //! An animated artifact keeps its entity ID. Only its Unit row is live.
 use crate::engine::Activation;
 use crate::{
-    catalog::artifacts_avatars::can_tap_unit,
     ecs::geometry,
     engine::Action,
     grid::{Loc, Region, adjacent_area, bit, nearby_mask},
@@ -156,7 +155,7 @@ pub(crate) fn offer(state: &GameState, player: PlayerId, out: &mut Vec<Action>) 
         if source.controller != player
             || !matches!(source.card.animation_rule(),Some(TapToControlAndAnimateAtCost{..}))
             || source.silenced
-            || !can_tap_unit(state, source)
+            || !state.can_pay_tap_cost(source)
         {
             continue;
         }

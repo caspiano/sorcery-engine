@@ -2,7 +2,7 @@
 
 use crate::artifact_activation::{Equipment, WeaponDamage, helpers, tap_crew};
 use crate::cards::{CardId, CardType, Keywords};
-use crate::catalog::artifacts_avatars::{artifact_used_this_turn, can_tap_unit};
+use crate::catalog::artifacts_avatars::artifact_used_this_turn;
 use crate::ecs::geometry;
 use crate::ecs::lifecycle::{
     ArtifactDestination, ArtifactOrder, NewEntity, SpawnPlan, remove_artifact_at,
@@ -231,18 +231,6 @@ pub(crate) fn strike_caps<'a>(state: &'a GameState, source: &'a Unit) -> impl It
     .filter(move |(harp, _)| {
         let at = Loc { sq: harp.sq, region: harp.region };
         geometry::overlaps_area(state, source, at, nearby_mask(harp.sq, wrap))
-    })
-}
-
-/// A striking site occupies its surface and subsurface, never the void.
-pub(crate) fn site_strike_caps(state: &GameState, sq: u8) -> impl Iterator<Item = (&Artifact, i16)> {
-    let wrap = state.edges_connected();
-    contributions(state, |rule| match rule {
-        Rule::CapNearbyStrikes { amount, .. } => Some(amount),
-        _ => None,
-    })
-    .filter(move |(harp, _)| {
-        harp.region != crate::grid::Region::Void && nearby_mask(harp.sq, wrap) & (1 << sq) != 0
     })
 }
 
@@ -715,14 +703,14 @@ pub(crate) fn offer_artifact_abilities(
 
     match rule {
         Equipment::Purify | Equipment::PiercingThrow { .. } => {
-            if can_tap_unit(state, &bearer) {
+            if state.can_pay_tap_cost(&bearer) {
                 for dir in CardinalDirection::ALL {
                     emit(Action::activate(artifact.id, Activation::Aim(dir)));
                 }
             }
         }
         Equipment::TeleportAndKill => {
-            if can_tap_unit(state, &bearer) {
+            if state.can_pay_tap_cost(&bearer) {
                 for target in &state.units {
                     if target.is_avatar || !state.can_see_unit(&bearer, target) {
                         continue;
@@ -758,7 +746,7 @@ pub(crate) fn offer_artifact_abilities(
                 }
             }
         }
-        Equipment::LaunchDeadMinion | Equipment::LaunchDiscard if can_tap_unit(state, &bearer) => {
+        Equipment::LaunchDeadMinion | Equipment::LaunchDiscard if state.can_pay_tap_cost(&bearer) => {
             let here = Loc { sq: artifact.sq, region: artifact.region };
             let area = state.terrain_masks().within_steps(here.region, bit(here.sq), 3);
             let helpers = helpers(state, player, bearer_id, here);
