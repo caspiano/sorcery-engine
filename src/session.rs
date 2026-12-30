@@ -590,6 +590,7 @@ impl Session {
 
     /// Concede the match for `seat`, awarding victory to the opponent and
     /// emitting an [EventKind::Outcome] with [EndReason::Concede].
+    /// A recorded session keeps the concession in its recovery log.
     pub fn concede(&mut self, seat: Player) -> Result<(), SubmitError> {
         if self.state.winner.is_some() || self.state.phase == Phase::Over {
             return Err(SubmitError::InvalidChoice);
@@ -610,6 +611,10 @@ impl Session {
                 reason: EndReason::Concede,
             },
         });
+        #[cfg(feature = "ecs-replay")]
+        if let Some(log) = &mut self.log {
+            log.concede(self.revision, seat);
+        }
         self.revision = revision;
         Ok(())
     }

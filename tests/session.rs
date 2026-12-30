@@ -152,6 +152,82 @@ fn replay_only_accepted_replies_with_pinned_rules() {
     }
 }
 
+#[cfg(feature = "ecs-replay")]
+#[test]
+fn a_concession_survives_replay_restoration() {
+    for replies in 0..3 {
+        for seat in 0..2u8 {
+            let mut game = Session::recording(config(), "fixture").unwrap();
+            for _ in 0..replies {
+                let p = game.pending_players().next().unwrap();
+                let d = game.decision(p).unwrap();
+                game.submit(p, &d, keep(&d)).unwrap();
+            }
+            let seat = Player::try_from(seat).unwrap();
+            game.concede(seat).unwrap();
+            assert!(game.concede(seat).is_err());
+
+            let mut json = serde_json::to_value(game.replay().unwrap()).unwrap();
+            // A restored log records the same match, so recover it twice.
+            for _ in 0..2 {
+                let log: Replay = serde_json::from_value(json.clone()).unwrap();
+                let restored = log.restore("fixture").unwrap();
+                assert_eq!(restored.revision(), replies + 1);
+                assert_eq!(restored.revision(), game.revision());
+                assert_eq!(restored.state().phase, Phase::Over);
+                assert_eq!(restored.state().winner, Some(1 - u8::from(seat)));
+                assert_eq!(restored.pending_players().count(), 0);
+                assert_eq!(
+                    restored.events_since(seat, 0),
+                    game.events_since(seat, 0)
+                );
+                assert_eq!(
+                    sorcery_engine::ecs::snapshot::capture(restored.state()),
+                    sorcery_engine::ecs::snapshot::capture(game.state())
+                );
+                let again = serde_json::to_value(restored.replay().unwrap()).unwrap();
+                assert_eq!(again, json);
+                json = again;
+            }
+        }
+    }
+}
+
+// A build that predates concessions checks the schema and ignores the extra field.
+#[cfg(feature = "ecs-replay")]
+#[test]
+fn only_a_conceded_log_changes_the_replay_schema() {
+    let mut game = Session::recording(config(), "fixture").unwrap();
+    let p = game.pending_players().next().unwrap();
+    let d = game.decision(p).unwrap();
+    game.submit(p, &d, keep(&d)).unwrap();
+    let encode = |game: &Session| serde_json::to_value(game.replay().unwrap()).unwrap();
+    let ongoing = encode(&game);
+    assert_eq!(ongoing["schema"], 1);
+    let mut fields: Vec<_> = ongoing.as_object().unwrap().keys().collect();
+    fields.sort_unstable();
+    assert_eq!(fields, ["build", "config", "schema", "steps"]);
+
+    game.concede(p).unwrap();
+    let conceded = encode(&game);
+    assert_eq!(conceded["schema"], 2);
+    assert_eq!(conceded["steps"], ongoing["steps"]);
+
+    let restore = |v| serde_json::from_value::<Replay>(v).unwrap().restore("fixture").err();
+    assert_eq!(restore(conceded.clone()), None);
+    for (path, n, error) in [
+        ("/schema", 1, ReplayError::Incompatible),
+        ("/schema", 3, ReplayError::Incompatible),
+        ("/concession/revision", 0, ReplayError::InvalidStep(1)),
+        ("/concession/revision", 2, ReplayError::InvalidStep(1)),
+        ("/concession/seat", 2, ReplayError::InvalidStep(1)),
+    ] {
+        let mut bad = conceded.clone();
+        *bad.pointer_mut(path).unwrap() = n.into();
+        assert_eq!(restore(bad), Some(error), "{path} = {n}");
+    }
+}
+
 #[test]
 fn blind_atlas_locks_before_placement_and_expires_other_replies() {
     let p = 0.try_into().unwrap();

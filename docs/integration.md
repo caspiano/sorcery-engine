@@ -516,6 +516,8 @@ random tapes. Start with `Session::recording(config, build)`, persist
 `session.replay()` privately and use `Replay::restore` with the same independently
 pinned build ID covering source, registry and catalogue. Schema 1 records the
 deal and ordered accepted list indices. Choice ordering is build-specific.
+`Session::concede` ends the log with a concession and marks it schema 2, which
+builds that predate it refuse with `ReplayError::Incompatible`.
 Typed activations, private looks and payment choices change action shapes
 and can change the number and order of replies. Keep older logs with the
 build that produced them. Authenticate logs before loading them and issue
