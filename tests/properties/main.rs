@@ -183,3 +183,49 @@ fn a_genesis_granted_by_saintweald_is_independent_of_the_next_strike() {
     ]);
     rules::every_way_of_striking_does_the_same(&case).unwrap();
 }
+
+// Codex, Oversized Units. The anchor is an implementation detail. Both
+// players see the same four squares, including the item carried on one.
+#[test]
+fn reversing_the_realm_turns_the_whole_footprint_and_its_cargo() {
+    use sorcery_engine::ecs::geometry::occupied_squares;
+    use table::{same, seen_by};
+    for sq in [0, 3, 6, 7, 11, 13] {
+        let giant = piece("Mountain Giant", 0, sq);
+        let item = Piece {
+            carried: true,
+            ..piece("Bull Whip", 0, 1)
+        };
+        let s = Scenario::plain(vec![giant, item]);
+        let mine = s.build();
+        let theirs = s.mirrored().build();
+        let squares = |state: &sorcery_engine::state::GameState| {
+            occupied_squares(state.units.iter().find(|u| !u.is_avatar).unwrap())
+        };
+        assert_eq!(squares(&mine), 0b11_00011 << sq);
+        assert_eq!(squares(&theirs), squares(&mine).reverse_bits() >> 12);
+        assert_eq!(theirs.artifacts[0].sq, 19 - sq);
+        same(
+            "reversed footprint",
+            &seen_by(&mine, 0),
+            &seen_by(&theirs, 1),
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn reversing_the_realm_uses_the_original_harbinger_marks() {
+    let mut s = Scenario::plain(vec![]);
+    for seats in [[0, 1], [1, 0], [1, 1]] {
+        s.avatars = seats.map(|index| card_by_name(["Sorcerer", "Harbinger"][index]).unwrap());
+        let mine = s.build();
+        let theirs = s.mirrored().build();
+        for seat in 0..2 {
+            assert_eq!(
+                theirs.harbinger_squares[1 - seat],
+                mine.harbinger_squares[seat].reverse_bits() >> 12
+            );
+        }
+    }
+}
