@@ -881,8 +881,10 @@ Death's Door	688b747cad2c	combat_death::simultaneous_avatar_death_blows_draw_but
 Deathrite	fa435f0968d2	abilities_layer::a_borrowed_deathrite_fires_when_the_borrower_dies
 Deathrite	fa435f0968d2	counterplay::chained_deathrites_resolve_before_any_marked_minion_reaches_the_cemetery
 Deathrite	3c2cb93d9070	abilities_layer::a_borrowed_deathrite_fires_when_the_borrower_dies
+Deathrite	3c2cb93d9070	codex_story::summoning::screamer_finishes_the_bridge_step_during_sacred_stag_settlement
 Deathrite	3c2cb93d9070	counterplay::chained_deathrites_resolve_before_any_marked_minion_reaches_the_cemetery
 Deathrite	ce3f212afa61	abilities_layer::a_borrowed_deathrite_fires_when_the_borrower_dies
+Deathrite	ce3f212afa61	codex_story::summoning::screamer_finishes_the_bridge_step_during_sacred_stag_settlement
 Deathrite	ce3f212afa61	counterplay::chained_deathrites_resolve_before_any_marked_minion_reaches_the_cemetery
 Deathrite	867f519e1432	counterplay::chained_deathrites_resolve_before_any_marked_minion_reaches_the_cemetery
 Defend	53645253ef30	codex_damage::combat::defense_range_matches_each_movement_mode_from_every_square
@@ -1219,6 +1221,7 @@ Genesis	7a50bf31ca88	codex_story::story::a_pit_interrupts_the_goblins_walk_after
 Genesis	7a50bf31ca88	codex_story::story::every_five_step_goblin_path_has_exactly_the_unused_cardinal_edges
 Genesis	7a50bf31ca88	codex_story::story::the_goblin_cannot_repeat_a_directed_step_in_one_declaration
 Genesis	7a50bf31ca88	codex_story::story::two_goblins_finish_their_steps_in_the_declared_order
+Genesis	7a50bf31ca88	codex_story::summoning::screamer_finishes_the_bridge_step_during_sacred_stag_settlement
 Genesis	7a50bf31ca88	properties::a_genesis_granted_by_saintweald_is_independent_of_the_next_strike
 Genesis	ef1d5b36714f	catalog_site_triggers::genesis_sites_bonfire_camlann_forgotten_tomb_pyre_chapel_lookout
 Genesis	ef1d5b36714f	codex_damage::credit::vile_imp_only_earns_credit_for_lethal_genesis_damage
@@ -1232,6 +1235,7 @@ Genesis	ef1d5b36714f	codex_story::story::a_pit_interrupts_the_goblins_walk_after
 Genesis	ef1d5b36714f	codex_story::story::every_five_step_goblin_path_has_exactly_the_unused_cardinal_edges
 Genesis	ef1d5b36714f	codex_story::story::the_goblin_cannot_repeat_a_directed_step_in_one_declaration
 Genesis	ef1d5b36714f	codex_story::story::two_goblins_finish_their_steps_in_the_declared_order
+Genesis	ef1d5b36714f	codex_story::summoning::screamer_finishes_the_bridge_step_during_sacred_stag_settlement
 Genesis	ef1d5b36714f	properties::a_genesis_granted_by_saintweald_is_independent_of_the_next_strike
 Hand	f55dc6e20046	codex_damage::zones::a_site_can_be_played_from_either_end_of_a_hand_larger_than_256_cards
 Hand	f55dc6e20046	codex_damage::zones::hand_order_and_large_hands_do_not_change_playable_cards
@@ -2771,15 +2775,19 @@ Storyline / Some Effects Do Not Use the Storyline	3008fb94c2bd	firebolts::phoeni
 Storyline / Splitting Events on the Storyline	c88c4ddf0de7	codex_story::story::a_cast_trigger_sees_the_spell_out_of_hand_before_any_destination_receives_it
 Storyline / Splitting Events on the Storyline	c88c4ddf0de7	codex_story::story::grapple_resolves_the_shot_then_the_two_steps_then_the_optional_strike
 Storyline / Splitting Events on the Storyline	c88c4ddf0de7	druid::tawny_waits_until_the_played_sites_genesis_choices_finish
+Storyline / Splitting Events on the Storyline	463931f6fac8	codex_story::summoning::screamer_finishes_the_bridge_step_during_sacred_stag_settlement
 Storyline / Splitting Events on the Storyline	463931f6fac8	druid::tawny_waits_until_the_played_sites_genesis_choices_finish
 Storyline / Splitting Events on the Storyline	463931f6fac8	firebolts::next_bolt_waits_for_nested_deathrite_order
+Storyline / Splitting Events on the Storyline	463931f6fac8	properties::a_screamer_step_during_settlement_keeps_the_walk_and_the_entry_batch
 Storyline / Splitting Events on the Storyline	e854cb671c00	codex_damage::replacements::a_charge_waits_for_both_sides_of_a_simultaneous_strike
 Storyline / Splitting Events on the Storyline	e854cb671c00	codex_damage::replacements::a_rolling_striker_waits_for_prevention_and_resumes_its_second_step_once
 Storyline / Splitting Events on the Storyline	e854cb671c00	codex_story::depth::a_forced_unburrow_interrupts_the_spell_site_or_engine_with_the_mummys_choice
 Storyline / Splitting Events on the Storyline	e854cb671c00	codex_story::story::blink_keeps_its_original_caster_through_an_interrupted_draw
 Storyline / Splitting Events on the Storyline	e854cb671c00	codex_story::story::grapple_resolves_the_shot_then_the_two_steps_then_the_optional_strike
+Storyline / Splitting Events on the Storyline	e854cb671c00	codex_story::summoning::screamer_finishes_the_bridge_step_during_sacred_stag_settlement
 Storyline / Splitting Events on the Storyline	e854cb671c00	forced_movement::abaddon_succubus_heals_when_the_lured_unit_dies_as_it_arrives
 Storyline / Splitting Events on the Storyline	e854cb671c00	forced_movement::grapple_shot_ally_that_dies_on_the_way_does_not_strike
+Storyline / Splitting Events on the Storyline	e854cb671c00	properties::a_screamer_step_during_settlement_keeps_the_walk_and_the_entry_batch
 Storyline / Splitting Events on the Storyline	dcb4b219156e	catalog_spell_sequences::tactical_move_moves_each_ally_in_turn_until_none_is_left
 Storyline / Splitting Events on the Storyline	dcb4b219156e	firebolts::next_bolt_waits_for_nested_deathrite_order
 Storyline / Splitting Events on the Storyline	dcb4b219156e	firebolts::ties_allow_a_new_choice_for_each_bolt
@@ -2859,6 +2867,7 @@ Storyline / Movement on the Storyline	386e4768af50	codex_story::story::lethal_wa
 Storyline / Movement on the Storyline	386e4768af50	codex_story::story::stacked_walls_resolve_in_the_chosen_order_before_the_goblin_reaches_the_bridge
 Storyline / Movement on the Storyline	386e4768af50	codex_story::story::the_goblin_cannot_repeat_a_directed_step_in_one_declaration
 Storyline / Movement on the Storyline	386e4768af50	codex_story::story::two_goblins_finish_their_steps_in_the_declared_order
+Storyline / Movement on the Storyline	386e4768af50	codex_story::summoning::screamer_finishes_the_bridge_step_during_sacred_stag_settlement
 Storyline / Movement on the Storyline	16763d5dd8c8	catalog_site_triggers::sanctuary_flight_chooses_a_shortest_path_and_stops_for_troll_bridge
 Storyline / Movement on the Storyline	16763d5dd8c8	codex_story::competing::a_shark_already_sharing_a_portion_of_the_summoned_giant_stays_put
 Storyline / Movement on the Storyline	16763d5dd8c8	codex_story::terrain::the_shark_chooses_either_shortest_route_or_stays_put_if_iceberg_blocks_both
@@ -2877,6 +2886,7 @@ Storyline / New Events Interrupt The Storyline	0afcb8086558	codex_story::story::
 Storyline / New Events Interrupt The Storyline	0afcb8086558	codex_story::story::a_pit_interrupts_the_goblins_walk_after_the_whole_route_is_declared
 Storyline / New Events Interrupt The Storyline	0afcb8086558	codex_story::story::lethal_wall_damage_stops_a_goblin_before_the_bridge_can_collect
 Storyline / New Events Interrupt The Storyline	0afcb8086558	codex_story::story::stacked_walls_resolve_in_the_chosen_order_before_the_goblin_reaches_the_bridge
+Storyline / New Events Interrupt The Storyline	0afcb8086558	codex_story::summoning::screamer_finishes_the_bridge_step_during_sacred_stag_settlement
 Storyline / New Events Interrupt The Storyline	0afcb8086558	codex_story::water::a_shark_orders_both_arrivals_while_call_is_still_on_the_storyline
 Storyline / New Events Interrupt The Storyline	0afcb8086558	codex_story::water::adtonitum_stops_underwater_before_call_finishes
 Storyline / New Events Interrupt The Storyline	0afcb8086558	druid::tawny_waits_until_the_played_sites_genesis_choices_finish
@@ -2885,6 +2895,7 @@ Storyline / New Events Interrupt The Storyline	0afcb8086558	druid_bruin::druid_d
 Storyline / New Events Interrupt The Storyline	0afcb8086558	druid_bruin::druid_movement_damage_waits_before_the_printed_site_callback_and_attack
 Storyline / New Events Interrupt The Storyline	0afcb8086558	druid_bruin::druid_thorns_strike_a_token_summoned_by_a_deathrite_at_a_troll_bridge
 Storyline / New Events Interrupt The Storyline	0afcb8086558	firebolts::next_bolt_waits_for_nested_deathrite_order
+Storyline / New Events Interrupt The Storyline	0afcb8086558	properties::a_screamer_step_during_settlement_keeps_the_walk_and_the_entry_batch
 Storyline / New Events Interrupt The Storyline	0afcb8086558	rulebook_checks::a_shark_that_interrupts_an_entry_loses_nothing_that_follows
 Storyline / New Events Interrupt The Storyline	0afcb8086558	swap::swap_commits_sentinel_facing_before_arrival_and_waits_for_deathrites
 Storyline / New Events Interrupt The Storyline	8a7f3ef9438e	codex_story::story::a_cast_trigger_sees_the_spell_out_of_hand_before_any_destination_receives_it
