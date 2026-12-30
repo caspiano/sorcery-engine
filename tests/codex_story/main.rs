@@ -23,6 +23,7 @@ mod turns;
 mod units;
 mod updated;
 mod ward;
+mod water;
 mod zones;
 
 fn card(name: &str) -> CardId {

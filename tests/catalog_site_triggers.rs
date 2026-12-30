@@ -844,14 +844,24 @@ fn static_and_replacement_sites_copse_crematory_sanctuary_permafrost_shrine_grav
     pass_to_player_main(&mut state, &registry);
     pass_to_player_main(&mut state, &registry);
     assert!(state.units[state.unit_index(u).unwrap()].is_disabled());
-    // Use Innsmouth Dock at 3 to pull u off 2 -> clears disable!
+    // The Dock requires a step of the minion's own (Codex, Lure).
+    // A disabled minion can still leave by teleportation.
     state.sites[3] = Some(Site::played(card("Innsmouth Dock"), 0, 3));
+    let lure = Action::ActivateSite { sq: 3, target: SiteTarget::Unit(u) };
+    assert!(!state.actions(0).contains(&lure));
+    assert!(state.apply(0, lure).is_err());
+    assert!(state.units[state.unit_index(u).unwrap()].is_disabled());
+    state.sites[4] = Some(Site::played(card("Spire"), 0, 4));
+    state.gain_mana(0, 2);
+    cast_at(&mut state, "Blink", None);
     act(
         &mut state,
         &registry,
         0,
-        Action::ActivateSite { sq: 3, target: SiteTarget::Unit(u) },
+        Action::Teleport { unit_id: u, dest: Loc { sq: 3, region: Region::Surface } },
     );
+    act(&mut state, &registry, 0, Action::DrawChoice { deck: DeckChoice::Spellbook });
+    assert_eq!(state.units[state.unit_index(u).unwrap()].sq, 3);
     assert!(!state.units[state.unit_index(u).unwrap()].is_disabled());
 
     // Pilgrim's Shrine: transfers Ward to leaving minion

@@ -6,6 +6,62 @@ use sorcery_engine::ecs::{geometry::locations, query::BoardEvaluation};
 use sorcery_engine::engine::{CemeteryCard, DeckChoice, FootprintRotation};
 use sorcery_engine::grid::Region::{Underground, Underwater, Void};
 
+// §§47.2–3 and 173.3. Harbinger can use a marked square in any corner
+// of the casting area. No Man's Land still bars entry with or without it.
+#[test]
+fn harbinger_can_mark_any_portion_of_a_giant_without_ignoring_entry_bans() {
+    use sorcery_engine::engine::{CastSource, CastTarget, MinionCost};
+    let mut misses = Vec::new();
+    for player in [0u8, 1] {
+        for owns_part in [false, true] {
+            for marked in [6, 7, 11, 12, 13] {
+                for blocked in [false, true] {
+                    let mut s = realm();
+                    s.active_player = player;
+                    let caster_id = s.players[usize::from(player)].avatar_unit_id;
+                    unit_mut(&mut s, caster_id).card = card("Harbinger");
+                    for sq in 0..20 {
+                        let foreign = [6, 7, 11, 12].contains(&sq) && !(owns_part && sq == 7);
+                        let site_name = if blocked && sq == 11 {
+                            "No Man's Land"
+                        } else {
+                            "Valley"
+                        };
+                        site(
+                            &mut s,
+                            sq,
+                            if foreign { 1 - player } else { player },
+                            site_name,
+                        );
+                    }
+                    s.harbinger_squares[usize::from(player)] = 1 | (1 << marked) | (1 << 19);
+                    s.players[usize::from(player)]
+                        .hand
+                        .push(card("Mountain Giant"));
+                    let cast = Action::CastSpell {
+                        source: CastSource::Hand(0),
+                        caster_id,
+                        target: CastTarget::Minion {
+                            dest: surface(6),
+                            cost: MinionCost::MARKED,
+                        },
+                    };
+                    let allowed = marked != 13 && !blocked;
+                    let mana = s.available_mana(player);
+                    let offered = s.actions(player).contains(&cast);
+                    let accepted = s.apply(player, cast).is_ok();
+                    if (offered, accepted) != (allowed, allowed) {
+                        misses.push((player, owns_part, marked, blocked, offered, accepted));
+                    } else {
+                        assert_eq!(mana - s.available_mana(player), if allowed { 7 } else { 0 });
+                    }
+                }
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{misses:?}");
+}
+
 fn teleport_to(s: &mut GameState, sq: u8) {
     s.players[0].hand.push(card("Teleport"));
     let caster_id = s.players[0].avatar_unit_id;
@@ -49,7 +105,7 @@ fn bane_of_aventis_checks_nearby_warded_minions_at_each_occupied_location() {
             false,
         ),
         (
-            "Spectral Stalker",
+            "Phase Assassin",
             Loc {
                 sq: 8,
                 region: Void,
@@ -62,6 +118,8 @@ fn bane_of_aventis_checks_nearby_warded_minions_at_each_occupied_location() {
         unit_mut(&mut s, id).ward = true;
         id
     });
+    settle(&mut s);
+    assert!(units.iter().all(|&id| unit(&s, id).ward));
     s.players[0].hand.push(card("Bane of Aventis"));
     act(
         &mut s,
@@ -480,4 +538,148 @@ fn the_digging_team_grants_burrowing_from_and_to_any_nearby_portion() {
         }
     }
     assert!(misses.is_empty(), "{misses:?}");
+}
+
+// §§97, 253. A teleport avoids the border, but it still counts as
+// entering the protected span of land. A water site is outside it.
+#[test]
+fn endless_fence_blocks_teleporting_a_minion_from_void_onto_the_land_span() {
+    for from_void in [false, true] {
+        for water in [false, true] {
+            let mut s = realm();
+            site(&mut s, 8, 1, "Endless Fence");
+            site(&mut s, 7, 0, if water { "Pond" } else { "Valley" });
+            if from_void {
+                s.sites[6] = None;
+            }
+            let origin = Loc {
+                sq: 6,
+                region: if from_void { Void } else { Surface },
+            };
+            let unit_id = put(&mut s, "Phase Assassin", 0, origin);
+            teleport_to(&mut s, 7);
+            let teleport = Action::Teleport {
+                unit_id,
+                dest: surface(7),
+            };
+            let eligible = !from_void || water;
+            assert_eq!(
+                s.actions(0).contains(&teleport),
+                eligible,
+                "from {origin:?} water {water}"
+            );
+            assert_eq!(s.apply(0, teleport).is_ok(), eligible);
+            assert_eq!(unit(&s, unit_id).sq, if eligible { 7 } else { 6 });
+        }
+    }
+}
+
+// §§97.1, 97.3, 154.3. A choice of summons constrained by Mock Court
+// includes only sites where the token could enter for the summoner.
+#[test]
+fn border_militia_pays_for_a_legal_site_when_the_mock_court_limits_summons() {
+    use sorcery_engine::engine::SiteSelection;
+    for owner in [0, 1] {
+        let mut s = realm();
+        site(&mut s, 7, 1, "Valley");
+        put(&mut s, "Undesirables", owner, surface(6));
+        site(&mut s, 4, 0, "Mock Court");
+        assert!(s.pay_mana(0, (s.available_mana(0) - 4) as u8));
+        cast_spell(&mut s, "Border Militia");
+        let choices = s.actions(0);
+        for sq in [2, 6, 8, 12] {
+            let mut branch = s.clone();
+            let choice = Action::ChooseSites {
+                sites: SiteSelection::Subset(1 << sq),
+            };
+            let legal = owner == 1 || sq != 6;
+            assert_eq!(choices.contains(&choice), legal, "owner {owner}, site {sq}");
+            assert_eq!(branch.apply(0, choice).is_ok(), legal);
+            assert_eq!(branch.available_mana(0), if legal { 0 } else { 1 });
+            assert_eq!(
+                branch
+                    .units
+                    .iter()
+                    .any(|u| u.card == card("Foot Soldier") && u.sq == sq),
+                legal
+            );
+        }
+    }
+}
+
+// §§45.3–4, 97.2. A horse may enter an unoccupied Scarecrow or Crucifix
+// location. A barred rider must be left behind, even on a teleport.
+#[test]
+fn each_passenger_checks_its_own_entry_bans_on_a_step_or_teleport() {
+    for (name, obstacle, allowed) in [
+        ("Bosk Troll", "Scarecrow", true),
+        ("Cloud Spirit", "Scarecrow", false),
+        ("Bosk Troll", "Crucifix", true),
+        ("Vile Imp", "Crucifix", false),
+    ] {
+        for teleport in [false, true] {
+            let mut s = realm();
+            let unit_id = put(&mut s, "War Horse", 0, surface(6));
+            let rider = put(&mut s, name, 0, surface(6));
+            let units = 1 << s.unit_index(rider).unwrap();
+            act(
+                &mut s,
+                0,
+                Action::PickUpCargo {
+                    unit_id,
+                    units,
+                    artifacts: 0,
+                },
+            );
+            artifact(&mut s, obstacle, 1, surface(7), None);
+            let dest = surface(7);
+            if teleport {
+                teleport_to(&mut s, 7);
+                act(&mut s, 0, Action::Teleport { unit_id, dest });
+            } else {
+                act(&mut s, 0, Action::MoveUnit { unit_id, dest });
+            }
+            assert_eq!(unit(&s, unit_id).sq, 7);
+            let passenger = unit(&s, rider);
+            assert_eq!(
+                (passenger.sq, passenger.carried_by),
+                if allowed {
+                    (7, Some(unit_id))
+                } else {
+                    (6, None)
+                },
+                "{name}, {obstacle}, teleport={teleport}"
+            );
+        }
+    }
+}
+
+// §§97.2, 146.3 and 253.1. An attack-triggered teleport has the same
+// entry restrictions as a teleport initiated by a spell.
+#[test]
+fn the_wisp_cannot_evade_into_its_own_undesirables() {
+    for owner in [0, 1] {
+        let mut s = realm();
+        let target_id = put(&mut s, "Wills-o'-the-Wisp", 0, surface(6));
+        let attacker_id = put(&mut s, "Bosk Troll", 1, surface(6));
+        put(&mut s, "Undesirables", owner, surface(7));
+        s.active_player = 1;
+        act(
+            &mut s,
+            1,
+            Action::AttackUnit {
+                attacker_id,
+                target_id,
+            },
+        );
+        let evade = Action::Evade {
+            dest: Some(surface(7)),
+        };
+        assert!(s.actions(0).contains(&Action::Evade {
+            dest: Some(surface(11))
+        }));
+        assert_eq!(s.actions(0).contains(&evade), owner == 1);
+        assert_eq!(s.apply(0, evade).is_ok(), owner == 1);
+        assert_eq!(unit(&s, target_id).sq, if owner == 1 { 7 } else { 6 });
+    }
 }

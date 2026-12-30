@@ -67,6 +67,26 @@ fn run(
     trace
 }
 
+// The Druid FAQ gives the site its own extra ability. Under RB26.10
+// the site controller orders both triggers before either deals damage.
+fn resolve_thorns_first(
+    state: &mut GameState,
+    registry: &impl ScriptRegistry,
+    player: u8,
+    action: Action,
+    unit_id: u16,
+) -> Vec<TraceHit> {
+    let mut trace = run(state, registry, player, action);
+    assert!(!trace.iter().any(|event| matches!(event.hook_kind, HookKind::SiteEntry | HookKind::SiteMovement)));
+    let [thorns, printed] = [true, false].map(|granted| Action::OrderSummonSite { unit_id, sq: 7, granted });
+    let offers = expand_actions_with(state, 0, registry);
+    assert_eq!(offers.len(), 2);
+    assert!(offers.contains(&thorns) && offers.contains(&printed));
+    assert!(expand_actions_with(state, 1, registry).is_empty());
+    trace.extend(run(state, registry, 0, thorns));
+    trace
+}
+
 #[test]
 fn bruin_activates_once_and_flipped_druid_still_draws_without_tawny() {
     let registry = StaticScriptRegistry::build();
@@ -291,7 +311,7 @@ fn druid_movement_damage_waits_before_the_printed_site_callback_and_attack() {
         dest,
         target: AttackTarget::Unit(victim),
     };
-    let trace = run(&mut state, &registry, 1, attack);
+    let trace = resolve_thorns_first(&mut state, &registry, 1, attack, attacker_id);
     assert!(trace.iter().any(|event| event.hook_kind == HookKind::SiteEntry));
     assert!(!trace.iter().any(|event| event.hook_kind == HookKind::SiteMovement));
     assert!(state.unit_index(victim).is_some());
@@ -398,14 +418,14 @@ fn druid_damage_pauses_wave_of_eviction_before_its_printed_arrival_and_next_push
     };
     assert!(expand_actions_with(&state, 0, &registry).contains(&cast));
 
-    let trace = run(&mut state, &registry, 0, cast);
+    let trace = resolve_thorns_first(&mut state, &registry, 0, cast, turtle);
     assert!(trace.iter().any(|event| event.hook_kind == HookKind::SiteEntry));
     assert!(!trace.iter().any(|event| event.hook_kind == HookKind::SiteMovement));
     assert_eq!(state.units[index].sq, 7);
     assert_ne!(state.terrain_masks().water & bit(7), 0);
     assert_eq!(state.terrain_masks().water & bit(8), 0);
     assert_eq!(state.action_player(), 1);
-    assert_eq!(state.players[0].cemetery.as_slice(), &[spell]);
+    assert!(state.players[0].cemetery.is_empty(), "Wave is still resolving");
     let ward = Action::ChooseDamagePrevention { unit_id: turtle, effect: DamagePrevention::Ward };
     assert!(expand_actions_with(&state, 1, &registry).contains(&ward));
 
@@ -453,7 +473,7 @@ fn druid_damage_pauses_blink_before_printed_arrival_and_keeps_the_spell_until_dr
     let teleport = Action::Teleport { unit_id: turtle, dest: Loc { sq: 7, region: Region::Surface } };
     assert!(expand_actions_with(&state, 1, &registry).contains(&teleport));
 
-    let trace = run(&mut state, &registry, 1, teleport);
+    let trace = resolve_thorns_first(&mut state, &registry, 1, teleport, turtle);
     assert_eq!(state.units[index].sq, 7);
     assert!(trace.iter().any(|event| event.hook_kind == HookKind::SiteEntry));
     assert!(!trace.iter().any(|event| event.hook_kind == HookKind::SiteMovement));
@@ -611,7 +631,7 @@ fn druid_damage_during_call_of_the_sea_pauses_before_forced_submerge() {
         let unit = state.units[state.unit_index(id).unwrap()];
         assert_eq!((unit.sq, unit.region), (7, Region::Surface));
     }
-    assert_eq!(state.players[0].cemetery.as_slice(), &[spell]);
+    assert!(state.players[0].hand.is_empty() && state.players[0].cemetery.is_empty());
     let ward = Action::ChooseDamagePrevention { unit_id: turtle, effect: DamagePrevention::Ward };
     assert!(expand_actions_with(&state, 1, &registry).contains(&ward));
 
@@ -834,7 +854,7 @@ fn druid_thorns_strike_a_token_summoned_by_a_deathrite_at_a_troll_bridge() {
     let index = state.unit_index(entrant).unwrap();
     state.units[index].entered_turn = 0;
     let dest = Loc { sq: 7, region: Region::Surface };
-    run(&mut state, &registry, 1, Action::MoveUnit { unit_id: entrant, dest });
+    resolve_thorns_first(&mut state, &registry, 1, Action::MoveUnit { unit_id: entrant, dest }, entrant);
     run(&mut state, &registry, 1, Action::ChooseHandCard { choice: HandChoice::DeclineDiscard });
     assert!(state.unit_index(entrant).is_none());
     assert!(state.units.iter().all(|unit| unit.card != card("Skeleton")));
