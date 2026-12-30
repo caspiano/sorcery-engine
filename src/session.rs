@@ -63,6 +63,7 @@ pub struct GameConfig {
 
 #[derive(Debug, PartialEq, Eq)]
 /// A deal rejected before the opening state was created.
+#[non_exhaustive]
 pub enum SetupError {
     /// Registration failed before any game state was created.
     IllegalDeck {
@@ -305,6 +306,7 @@ pub enum Choice {
 
 #[derive(Debug, PartialEq, Eq)]
 /// A refused submission. The current game and revision are unchanged.
+#[non_exhaustive]
 pub enum SubmitError {
     /// The authenticated viewer differs from the recipient.
     WrongViewer,
@@ -340,6 +342,7 @@ impl std::error::Error for SubmitError {
 
 /// A refused [Session::play]. The current game and revision are unchanged.
 #[derive(Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PlayError {
     /// This player has nothing to decide now. The other player may be deciding,
     /// or the game may be over. See [Session::pending_players].

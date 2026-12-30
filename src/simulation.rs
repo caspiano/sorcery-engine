@@ -13,6 +13,7 @@ pub const DEFAULT_DRAW_PASS_ROUNDS: u16 = 8;
 
 /// Invalid simulation setup, detected before any callbacks run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SimulationError {
     /// The opening phase has ended.
     WrongPhase {

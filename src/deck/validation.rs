@@ -33,6 +33,7 @@ pub struct DeckEntry {
 
 /// A registration error. Catalogue IDs in UnknownCard must not be dereferenced.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DeckViolation {
     /// A row had zero copies.
     ZeroQuantity(DeckZone, CardId),

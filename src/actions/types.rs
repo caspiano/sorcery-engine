@@ -509,9 +509,13 @@ pub enum ChoicePurpose {
 /// Use a [`Session`](crate::session::Session) for untrusted players. Some variants
 /// contain private indices or masks. Recompute the offers after each submission.
 /// Serialized actions are tied to their engine build.
+///
+/// New cards add variants, so a `match` needs a wildcard arm. Existing variants
+/// can still be constructed by name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
+#[non_exhaustive]
 pub enum Action {
     KeepHand,
     /// Return up to 3 hand indices to bottom of their respective decks and redraw.

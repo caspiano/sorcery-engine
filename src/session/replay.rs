@@ -82,6 +82,7 @@ const CONCEDED: u32 = 2;
 
 #[derive(Debug, PartialEq, Eq)]
 /// Recovery or recording could not start or continue.
+#[non_exhaustive]
 pub enum ReplayError {
     /// Unknown schema, empty build ID or mismatched build.
     Incompatible,

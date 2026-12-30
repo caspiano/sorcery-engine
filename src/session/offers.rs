@@ -338,6 +338,7 @@ impl Session {
 
 /// Host-only validation failure. Do not forward private coverage diagnostics to clients.
 #[derive(Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ProjectionError {
     /// An expired decision or a decision from another session.
     Stale,

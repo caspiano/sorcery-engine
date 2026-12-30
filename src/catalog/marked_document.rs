@@ -15,6 +15,7 @@ pub struct CardMark(u8);
 
 /// Failure to parse or apply a pre-game X.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MarkError {
     /// The supplied identity is absent from this catalogue.
     UnknownCard(UnknownCardId),
