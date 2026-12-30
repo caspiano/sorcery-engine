@@ -11,7 +11,7 @@ use crate::ecs::frame::{DecisionId, FrameId};
 use crate::ecs::lifecycle::{NewEntity, SpawnFault, SpawnPlan, Spawned};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, begin_minion_entry, check_state_based_with};
-use crate::grid::{GRID_W, Loc, Region, adjacent_area, adjacent_mask, bit, nearby_mask};
+use crate::grid::{GRID_W, Loc, Region, adjacent_mask, bit, nearby_mask};
 use crate::stackvec::StackVec;
 use crate::state::{GameState, Phase, PlayerId, Unit};
 
@@ -22,26 +22,33 @@ fn mock_court_cost(state: &GameState, card: CardId) -> u8 {
     }).fold(0,u8::saturating_add)
 }
 
-pub(crate) fn order_banishes(state: &GameState, dest: Loc) -> bool {
-    let wrap=state.edges_connected();
+// Order of the White Wing replaces the summon itself. Check every portion
+// against current sources, including abilities granted to another bearer.
+fn blocked_by_order(state: &GameState, entrant: &Unit) -> bool {
     state.units.iter().any(|unit| {
-        let Some(BanishUnlessHandCast {diagonal})=unit.card.summon_modifier() else {return false};
-        let near=if diagonal {nearby_mask(dest.sq,wrap)}else{adjacent_area(dest.sq,wrap)};
-        !unit.is_disabled() && !unit.silenced && crate::ecs::geometry::overlaps_area(state,unit,dest,near)
+        crate::abilities_layer::has_active_rule(state, unit, |card| {
+            let Some(BanishUnlessHandCast { diagonal }) = card.summon_modifier() else { return false };
+            crate::ecs::geometry::in_proximity(state, unit, entrant, diagonal)
+        })
     })
 }
 
-/// Resolve entry for a card whose previous zone has already been updated.
-/// Batch callers determine replacement effects before inserting any of their minions.
+/// Snapshot this replacement for *all* participants before a simultaneous
+/// batch places its first minion. A new Order cannot prevent its companions.
+pub(crate) fn order_banishes(state: &GameState, card: CardId, player: PlayerId, dest: Loc) -> bool {
+    blocked_by_order(state, &entry_unit(state, card, player, player, dest))
+}
+
 pub(crate) fn enter(
-    state: &mut GameState,
-    card: CardId,
-    owner: PlayerId,
-    controller: PlayerId,
-    dest: Loc,
-    blocked: bool,
+    state: &mut GameState, card: CardId, owner: PlayerId, controller: PlayerId, dest: Loc,
 ) -> Option<u16> {
-    MinionEntry::prepare(state, card, owner, controller, dest).ok()?.enter(state, blocked)
+    MinionEntry::prepare(state, card, owner, controller, dest).ok()?.enter(state)
+}
+
+pub(crate) fn enter_in_batch(
+    state: &mut GameState, card: CardId, player: PlayerId, dest: Loc, blocked: bool,
+) -> Option<u16> {
+    MinionEntry::prepare(state, card, player, player, dest).ok()?.enter_in_batch(state, blocked)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -179,6 +186,9 @@ impl EffectEntries {
         let entry = self.entries[self.next].as_mut().expect("summon choice pending");
         entry.artifact = artifact;
         entry.copy = copy;
+        if let Some(EffectCopy::Minion(form) | EffectCopy::Enemy { card: form, .. }) = copy {
+            entry.blocked = order_banishes(state, form, entry.controller, entry.dest);
+        }
         self.next += 1;
         self.resume::<TRACE, R>(state, registry, trace);
     }
@@ -265,7 +275,7 @@ impl EffectEntries {
                 continue;
             };
             entry.remove_from_cemetery(state);
-            if let Some(id) = plan.enter(state, entry.blocked) {
+            if let Some(id) = plan.enter_in_batch(state, entry.blocked) {
                 match self.placement {
                     Some(Placement::Tapped) => {
                         if let Some(index) = state.unit_index(id) {
@@ -381,7 +391,7 @@ impl EffectEntry {
     ) -> Self {
         Self {
             card, owner, controller, dest, origin,
-            blocked: order_banishes(state, dest), artifact: None, copy: None,
+            blocked: order_banishes(state, card, controller, dest), artifact: None, copy: None,
         }
     }
 
@@ -608,16 +618,26 @@ impl MinionEntry {
         SpawnPlan::prepare(state, NewEntity::Unit(unit)).map(Self)
     }
 
-    pub(crate) fn enter(self, state: &mut GameState, blocked: bool) -> Option<u16> {
+    pub(crate) fn blocked(self, state: &GameState) -> bool {
+        let NewEntity::Unit(unit) = self.0.entry() else { unreachable!("prepared minion entry") };
+        blocked_by_order(state, &unit)
+    }
+
+    pub(crate) fn enter(self, state: &mut GameState) -> Option<u16> {
+        self.enter_in_batch(state, self.blocked(state))
+    }
+
+    pub(crate) fn enter_in_batch(self, state: &mut GameState, blocked: bool) -> Option<u16> {
         self.enter_with_marks(state, blocked, false, false, false)
     }
 
     pub(crate) fn enter_cast(self, state: &mut GameState, blocked: bool, copy: bool, replace_avatar: bool) -> Option<u16> {
+        use crate::ecs::geometry::{occupied_squares, squares};
         let NewEntity::Unit(unit) = self.0.entry() else { unreachable!("prepared minion entry") };
-        let stealth = state.sites[usize::from(unit.sq)].as_ref().is_some_and(|site| {
-            crate::catalog::site_modifiers::grants_stealthed_cast(state, site, unit.controller)
-                && !state.unit_ignores_site_abilities(&unit)
-        });
+        let stealth = squares(occupied_squares(&unit))
+            .filter_map(|sq| state.sites[usize::from(sq)].as_ref())
+            .any(|site| crate::catalog::site_modifiers::grants_stealthed_cast(state, site, unit.controller))
+            && !state.unit_ignores_site_abilities(&unit);
         self.enter_with_marks(state, blocked, copy, replace_avatar, stealth)
     }
 
@@ -1232,12 +1252,15 @@ pub(crate) fn summon_tokens_at_sites<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     let player = ctx.controller;
-    let mut destinations = borders & !state.terrain_masks().summon_bans;
+    let legal = crate::casting::minion::effect_locations(state, player, token, &state.terrain_masks());
+    let mut destinations = borders & legal[Region::Surface as usize];
     while borders != 0 {
         let sq = borders.trailing_zeros() as u8;
         borders &= borders - 1;
         if order_banishes(
             state,
+            token,
+            player,
             Loc {
                 sq,
                 region: Region::Surface,
@@ -1294,7 +1317,7 @@ fn place_tokens<const TRACE: bool, R: ScriptRegistry>(
             sq,
             region: Region::Surface,
         };
-        if let Some(id) = enter(state, token, player, player, dest, false) {
+        if let Some(id) = enter_in_batch(state, token, player, dest, false) {
             entered.push(id);
             if TRACE {
                 trace.push(TraceHit {

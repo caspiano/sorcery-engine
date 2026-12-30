@@ -1347,7 +1347,7 @@ pub(crate) fn place_token(
     region: Region,
 ) -> Option<u16> {
     let dest = Loc { sq, region };
-    crate::summon::enter(state, card, controller, controller, dest, crate::summon::order_banishes(state, dest))
+    crate::summon::enter(state, card, controller, controller, dest)
 }
 
 pub(crate) fn summon_entry_bans(def: &CardDef, terrain: &crate::grid::TerrainMasks) -> u32 {

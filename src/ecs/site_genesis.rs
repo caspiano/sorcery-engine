@@ -136,7 +136,7 @@ impl TokenChoice {
 
         let plan = MinionEntry::prepare(state, card, controller, controller, dest).ok()?;
         assert!(state.pay_mana(controller, 1));
-        plan.enter(state, crate::summon::order_banishes(state, dest))
+        plan.enter(state)
     }
 }
 

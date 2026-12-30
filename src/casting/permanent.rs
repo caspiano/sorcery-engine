@@ -1117,7 +1117,7 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
         )?;
         declaration.remove_card(state, player);
         state.record_mana_spent(player, cost);
-        let paid = Paid::Minion(entry, card, owner, dest, false, false);
+        let paid = Paid::Minion(entry, card, owner, dest, true, false);
         commit_permanent::<TRACE, R>(state, player, card, declaration.caster_id, paid, registry, trace);
         return Ok(());
     }
@@ -1239,7 +1239,7 @@ pub(crate) fn quote_permanent_copy(
     if !offered {
         return Err("illegal copied permanent destination");
     }
-    let mut plan = prepare_unpaid_permanent(state, player, card, caster_id, origin, target)?;
+    let mut plan = prepare_unpaid_permanent(state, player, card, caster_id, origin, target, false)?;
     plan.paid = plan.paid.as_copied_token();
     Ok(plan)
 }
@@ -1251,6 +1251,7 @@ pub(crate) fn quote_free_permanent(
     caster_id: u16,
     origin: Option<Loc>,
     target: CastTarget,
+    from_hand: bool,
 ) -> Result<PreparedPermanentCopy, &'static str> {
     let mut offered = false;
     offer_free_permanent(state, player, card, caster_id, |at, destination| {
@@ -1259,7 +1260,7 @@ pub(crate) fn quote_free_permanent(
     if !offered {
         return Err("illegal free permanent destination");
     }
-    prepare_unpaid_permanent(state, player, card, caster_id, origin, target)
+    prepare_unpaid_permanent(state, player, card, caster_id, origin, target, from_hand)
 }
 
 fn prepare_unpaid_permanent(
@@ -1269,6 +1270,7 @@ fn prepare_unpaid_permanent(
     caster_id: u16,
     origin: Option<Loc>,
     target: CastTarget,
+    from_hand: bool,
 ) -> Result<PreparedPermanentCopy, &'static str> {
     let (caster, _) = caster_cost(state, player, card, caster_id, origin, None)
         .ok_or("illegal copied permanent caster")?;
@@ -1277,7 +1279,7 @@ fn prepare_unpaid_permanent(
         origin,
         unit_caster: caster.is_some(),
         target,
-        from_hand: false,
+        from_hand,
         temporary_copy: false,
     };
     let (paid, quote) = quote_permanent(state, player, card, player, order, None)?;
@@ -1402,8 +1404,7 @@ fn quote_permanent(
             let entry=if let Some(id)=victim {
                 entry.with_cast_effect(state,id)?
             } else {entry};
-            let blocked = !order.from_hand && crate::summon::order_banishes(state, dest);
-            Ok((Paid::Minion(entry, card, owner, dest, blocked, order.temporary_copy), quote))
+            Ok((Paid::Minion(entry, card, owner, dest, order.from_hand, order.temporary_copy), quote))
         }
         (CardType::Artifact, _) => {
             let caster = super::artifact::Conjurer { id: order.caster_id, origin: order.origin };
@@ -1510,8 +1511,8 @@ pub(crate) enum Paid {
 impl Paid {
     fn as_copied_token(self) -> Self {
         match self {
-            Self::Minion(entry, card, owner, dest, blocked, copy) => {
-                Self::Minion(entry.as_copied_token(), card, owner, dest, blocked, copy)
+            Self::Minion(entry, card, owner, dest, from_hand, copy) => {
+                Self::Minion(entry.as_copied_token(), card, owner, dest, from_hand, copy)
             }
             Self::Artifact(entry, card, sq, region) => {
                 Self::Artifact(entry.as_copied_token(), card, sq, region)
@@ -1548,7 +1549,7 @@ impl Paid {
     ) {
         // A response can consume IDs or remove the bearer before this card enters.
         let renewed = match self {
-            Self::Minion(entry, card, owner, dest, blocked, copy) => {
+            Self::Minion(entry, card, owner, dest, from_hand, copy) => {
                 let entry_owner = if copy { player } else { owner };
                 let plan = if entry.offering().is_some() || entry.has_cast_effect() {
                     entry.renew(state).ok_or(crate::ecs::lifecycle::SpawnFault::Capacity)
@@ -1557,7 +1558,7 @@ impl Paid {
                 } else {
                     MinionEntry::prepare_copy(state, card, entry_owner, player, dest, entry.copy_form(), None)
                 };
-                plan.ok().map(|entry| Self::Minion(entry, card, owner, dest, blocked, copy))
+                plan.ok().map(|entry| Self::Minion(entry, card, owner, dest, from_hand, copy))
             }
             Self::Artifact(entry, card, _, _) => {
                 let NewEntity::Artifact(mut row) = entry.entry() else { unreachable!("artifact plan") };
@@ -1616,11 +1617,13 @@ impl Paid {
         trace: &mut Vec<TraceHit>,
     ) {
         match self {
-            Self::Minion(entry, card, owner, dest, blocked, copy) => {
+            Self::Minion(entry, card, owner, dest, from_hand, copy) => {
                 let entry_owner = if copy { player } else { owner };
+                // Cast triggers can change the realm between payment and entry.
+                let blocked = !from_hand && entry.blocked(state);
                 if !blocked
                     && crate::ecs::identity::offer_entry_copy(
-                        state, card, entry_owner, player, dest, entry.is_copied_token(), copy,
+                        state, card, entry_owner, player, dest, from_hand, entry.is_copied_token(), copy,
                     )
                 {
                     return;

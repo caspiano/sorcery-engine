@@ -558,7 +558,6 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                             ctx.controller,
                             ctx.controller,
                             dest,
-                            summon::order_banishes(state, dest),
                         );
                     }
                 }
@@ -788,11 +787,11 @@ pub(crate) fn summon_tokens_at(
     count: u8,
 ) {
     let dest = Loc { sq, region };
-    let ban = summon::order_banishes(state, dest);
+    let ban = summon::order_banishes(state, token, controller, dest);
     for _ in 0..count {
         if state.remaining_unit_slots() == 0 {
             break;
         }
-        let _ = summon::enter(state, token, controller, controller, dest, ban);
+        let _ = summon::enter_in_batch(state, token, controller, dest, ban);
     }
 }

@@ -77,8 +77,7 @@ pub(crate) fn summon<const TRACE: bool, R: ScriptRegistry>(
     state.units[slot].begin_interaction();
     state.players[player as usize].remove_hand_card(hand_idx);
     // The ability summons directly. It never pays spell costs or fires cast hooks.
-    let blocked = crate::summon::order_banishes(state, dest);
-    if let Some(id) = entry.enter(state, blocked) {
+    if let Some(id) = entry.enter(state) {
         finish_minion_entry::<TRACE, R>(state, id, registry, trace);
     }
     Ok(())

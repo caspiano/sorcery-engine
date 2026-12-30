@@ -353,9 +353,10 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         target,
     } = a
     {
-        let cards = match &s.revelations.last().unwrap().choice {
-            Cast(cards) => cards.as_slice(),
-            _ => &s.players[p as usize].hand,
+        let (cards, from_hand) = match &s.revelations.last().unwrap().choice {
+            Cast(cards) => (cards.as_slice(), false),
+            Tower => (s.players[p as usize].hand.as_slice(), true),
+            _ => unreachable!("validated free cast"),
         };
         let i = cards.iter().position(|&c| c == card).unwrap();
         let physical = cards[i];
@@ -379,7 +380,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             cast.cast::<TRACE, R>(s, p, r, tr);
         } else {
             let cast =
-                permanent_cast::quote_free_permanent(s, p, physical, caster_id, origin, target)?;
+                permanent_cast::quote_free_permanent(s, p, physical, caster_id, origin, target, from_hand)?;
             remove(s);
             cast.cast::<TRACE, R>(s, r, tr);
         }
@@ -426,11 +427,12 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 sq,
                 region: Region::Surface,
             };
-            let blocked = crate::summon::order_banishes(s, dest);
-            if let Some(id) = crate::summon::enter(s, card, p, p, dest, blocked) {
+            // This placement was just validated. Entry owns the physical
+            // card even if a replacement banishes it before Genesis.
+            let entry = crate::summon::MinionEntry::prepare(s, card, p, p, dest)
+                .expect("validated revealed summon");
+            if let Some(id) = entry.enter(s) {
                 crate::engine::finish_minion_entry::<TRACE, R>(s, id, r, tr)
-            } else {
-                s.put_in_cemetery(p, card)
             }
         }
         (_, Action::FinishSelection) => {}

@@ -594,10 +594,9 @@ pub(crate) fn after_action<const TRACE: bool, R: ScriptRegistry>(
                 }
                 let mut batch =
                     crate::summon::EntryBatch::for_spell((!run.copied).then_some((run.ctx.source_card, run.owner)));
-                let blocked = crate::summon::order_banishes(state, dest);
                 match crate::summon::MinionEntry::prepare(state, card, player, player, dest) {
                     Ok(plan) => {
-                        if let Some(id) = plan.enter(state, blocked) {
+                        if let Some(id) = plan.enter(state) {
                             batch.push(id);
                         }
                     }

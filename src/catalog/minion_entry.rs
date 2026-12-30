@@ -333,10 +333,10 @@ pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
 
 fn summon_protected(state: &mut GameState, ctx: &EffectCtx, minion: CardId, count: u8) {
     let dest = Loc { sq: ctx.sq, region: ctx.region };
+    let blocked = crate::summon::order_banishes(state, minion, ctx.controller, dest);
     for _ in 0..count {
         if !crate::collection::take_copy(state, ctx.controller, minion) { break; }
-        let blocked = crate::summon::order_banishes(state, dest);
-        if let Some(id) = crate::summon::enter(state, minion, ctx.controller, ctx.controller, dest, blocked)
+        if let Some(id) = crate::summon::enter_in_batch(state, minion, ctx.controller, dest, blocked)
             && let Some(damion) = ctx.source_unit
         {
             state.minion_entry.damion_ghouls.push((damion, id));

@@ -390,8 +390,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             assert!(supply_minion(state, player, card), "validated collection copy");
             crate::courts::record_spell_cast(state, player, card, Some(caster));
             crate::catalog::site_entry::record_ancient_thaw_cast(state, source, card, destination, player);
-            let blocked = order_banishes(state, destination);
-            let spell = crate::ecs::forms::Spell::Collection { entry, blocked, source, offering };
+            let spell = crate::ecs::forms::Spell::Collection { entry, source, offering };
             crate::casting::reactions::collection::<TRACE, R>(state, player, caster_id, card, spell, registry, trace);
         }
         (CollectionPrompt::Draw { .. }, Action::DrawFromCollection { card }) => {
@@ -488,7 +487,7 @@ fn resolve_release_the_hounds<const TRACE: bool, R: ScriptRegistry>(
     let mut entries = EntryBatch::for_spell((!copied).then_some(spell));
     if access && let Some(sq) = hounds_destination(state, player, hounds) {
         let dest = Loc { sq, region: Region::Surface };
-        let blocked = order_banishes(state, dest);
+        let blocked = order_banishes(state, hounds, player, dest);
         for _ in 0..count {
             let Ok(entry) = MinionEntry::prepare(state, hounds, player, player, dest) else {
                 break;
@@ -496,7 +495,7 @@ fn resolve_release_the_hounds<const TRACE: bool, R: ScriptRegistry>(
             if !supply_minion(state, player, hounds) {
                 break;
             }
-            let Some(id) = entry.enter(state, blocked) else {
+            let Some(id) = entry.enter_in_batch(state, blocked) else {
                 continue;
             };
             entries.push(id);

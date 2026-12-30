@@ -510,7 +510,6 @@ pub(crate) fn resolve_skeleton_sacrifice_summon(
         owner,
         player,
         dest,
-        crate::summon::order_banishes(state, dest),
     );
     Ok(())
 }

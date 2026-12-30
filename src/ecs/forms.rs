@@ -17,7 +17,6 @@ pub(crate) enum Spell {
     Permanent(Paid),
     Collection {
         entry: crate::summon::MinionEntry,
-        blocked: bool,
         source: CardId,
         offering: Option<crate::collection::Offering>,
     },
@@ -43,12 +42,11 @@ impl Spell {
             Self::Permanent(p) => p.resolve::<TRACE, R>(state, player, registry, trace),
             Self::Collection {
                 entry,
-                blocked,
                 source,
                 offering,
             } => {
                 let entered = if let Some(renewed) = entry.renew(state) {
-                    renewed.enter(state, blocked)
+                    renewed.enter(state)
                 } else {
                     entry.cancel_paid(state);
                     None

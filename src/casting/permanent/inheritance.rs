@@ -82,7 +82,7 @@ fn prepare(
             card,
             s.effective_cemetery_owner(p),
             dest,
-            crate::summon::order_banishes(s, dest),
+            false,
             false,
         ),
         quote,

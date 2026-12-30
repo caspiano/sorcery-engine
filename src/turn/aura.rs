@@ -114,12 +114,12 @@ pub(crate) fn summon_at_empty_enemy_sites<const TRACE: bool, R: ScriptRegistry>(
     let placements: smallvec::SmallVec<[(Loc, bool); 4]> = geometry::squares(destinations)
         .map(|sq| {
             let dest = Loc { sq, region: Region::Surface };
-            (dest, summon::order_banishes(state, dest))
+            (dest, summon::order_banishes(state, token, controller, dest))
         })
         .collect();
     let mut entrants = smallvec::SmallVec::<[u16; 4]>::new();
     for (dest, blocked) in placements {
-        if let Some(id) = summon::enter(state, token, controller, controller, dest, blocked) {
+        if let Some(id) = summon::enter_in_batch(state, token, controller, dest, blocked) {
             entrants.push(id);
         }
     }

@@ -1094,7 +1094,7 @@ mod tests {
         let id = crate::summon::MinionEntry::prepare(&world, card, 0, 0, at)
             .unwrap()
             .as_copied_token()
-            .enter(&mut world, false)
+            .enter(&mut world)
             .unwrap();
         let observed = observe_for_policy(&world, 1u8.try_into().unwrap(), &NoopRegistry);
         let row = observed.units.iter().find(|unit| unit.id == id).unwrap();
@@ -1324,7 +1324,7 @@ mod tests {
             &mut trace,
         );
         assert!(crate::ecs::identity::offer_entry_copy(
-            &mut world, simulacrum, 0, 0, at, true, false
+            &mut world, simulacrum, 0, 0, at, false, true, false
         ));
         assert!(
             world

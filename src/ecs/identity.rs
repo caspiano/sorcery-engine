@@ -220,6 +220,8 @@ pub(crate) struct EntryCopy {
     pub(super) player: PlayerId,
     pub(super) dest: Loc,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    from_hand: bool,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(super) copied_token: bool,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(super) banish_after_entry: bool,
@@ -328,6 +330,7 @@ pub(crate) fn offer_effect_copy(state: &mut GameState, entry: EffectEntry, effec
         owner: entry.owner,
         player: entry.controller,
         dest: entry.dest,
+        from_hand: false,
         copied_token: false,
         banish_after_entry: false,
         effect: Some(effect),
@@ -342,6 +345,7 @@ pub(crate) fn offer_entry_copy(
     owner: PlayerId,
     player: PlayerId,
     dest: Loc,
+    from_hand: bool,
     copied_token: bool,
     banish_after_entry: bool,
 ) -> bool {
@@ -350,6 +354,7 @@ pub(crate) fn offer_entry_copy(
         owner,
         player,
         dest,
+        from_hand,
         copied_token: copied_token || banish_after_entry,
         banish_after_entry,
         effect: None,
@@ -476,7 +481,8 @@ pub(crate) fn respond_entry_copy<const TRACE: bool, R: ScriptRegistry>(
         .map_err(|_| "invalid minion entry")?;
     let entry = if copy.copied_token { entry.as_copied_token() } else { entry };
     AccessPrompt::complete(&mut state.entry_copy, player, action, "invalid copy choice")?;
-    if let Some(id) = entry.enter_cast(state, false, copy.banish_after_entry, false) {
+    let blocked = !copy.from_hand && entry.blocked(state);
+    if let Some(id) = entry.enter_cast(state, blocked, copy.banish_after_entry, false) {
         crate::summon::finish_cast_entry::<TRACE, R>(state, id, copy.banish_after_entry, registry, trace);
     }
     Ok(())

@@ -28,7 +28,7 @@ use crate::movement::MovePath;
 use crate::catalog::rift::{RiftDirection, RiftShift};
 use crate::sites::play::{SiteFollowUp, is_mirror};
 use crate::state::{GameState, Phase, PlayerId, Site, Unit};
-use crate::summon::{Arrival, EntryBatch, MinionEntry, order_banishes};
+use crate::summon::{Arrival, EntryBatch, MinionEntry};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum GenesisZoneRule {
@@ -567,9 +567,8 @@ fn take_found<const TRACE: bool>(
 }
 
 fn enter_card(state: &mut GameState, card: CardId, owner: PlayerId, player: PlayerId, dest: Loc) -> Option<u16> {
-    let blocked = order_banishes(state, dest);
     match MinionEntry::prepare(state, card, owner, player, dest) {
-        Ok(plan) => plan.enter(state, blocked),
+        Ok(plan) => plan.enter(state),
         Err(_) => {
             state.players[usize::from(owner)].banished.push(card);
             None
