@@ -162,15 +162,8 @@ fn enter(spell: &'static str, specs: &[&str], active: u8) -> BTreeSet<String> {
     results
 }
 
-/// With no reacting site the engine resolves one player's Genesis abilities in
-/// the order their minions entered, without asking. No printed card can bring in
-/// two whose order matters except Golden Dawn, which does ask.
-fn unasked(spell: &str, specs: &[&str], expected: &BTreeSet<String>) -> bool {
-    spell == "Border Militia" && expected.len() > 1 && !specs.iter().any(|spec| spec.ends_with('S'))
-}
-
 pub fn run(input: &str) {
-    let (mut boards, mut orders, mut differences, mut wrong) = (0, 0, 0, 0);
+    let (mut boards, mut orders, mut wrong) = (0, 0, 0);
     for line in input.lines() {
         let [spell, specs, expected] = line.split('\t').collect::<Vec<_>>()[..] else {
             panic!("expected three fields: {line}")
@@ -179,15 +172,10 @@ pub fn run(input: &str) {
         let specs: Vec<_> = specs.split(' ').collect();
         let expected: BTreeSet<_> = expected.split('|').map(str::to_owned).collect();
         boards += 1;
-        let known = unasked(spell, &specs, &expected);
-        differences += usize::from(known);
-        orders += if known { 1 } else { expected.len() };
+        orders += expected.len();
         for active in 0..2 {
             let actual = enter(spell, &specs, active);
-            if known {
-                assert_ne!(actual, expected, "fixed: remove this known difference\n{line}");
-                assert!(actual.len() == 1 && actual.is_subset(&expected), "a known difference changed\n{line}");
-            } else if actual != expected {
+            if actual != expected {
                 wrong += 1;
                 if wrong <= 12 {
                     eprintln!("{line} (player {active} active)\n  engine {actual:?}");
@@ -197,5 +185,5 @@ pub fn run(input: &str) {
     }
     assert!(boards > 0, "no boards");
     assert_eq!(wrong, 0, "entries with different events");
-    println!("Matched {orders} orders of events for {boards} groups of entrants ({differences} known differences).");
+    println!("Matched {orders} orders of events for {boards} groups of entrants.");
 }

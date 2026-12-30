@@ -11,7 +11,7 @@ use crate::ecs::frame::{DecisionId, FrameId};
 use crate::ecs::lifecycle::{NewEntity, SpawnFault, SpawnPlan, Spawned};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, begin_minion_entry, check_state_based_with};
-use crate::grid::{GRID_W, Loc, NUM_SQUARES, Region, adjacent_area, adjacent_mask, bit, nearby_mask};
+use crate::grid::{GRID_W, Loc, Region, adjacent_area, adjacent_mask, bit, nearby_mask};
 use crate::stackvec::StackVec;
 use crate::state::{GameState, Phase, PlayerId, Unit};
 
@@ -717,7 +717,8 @@ pub(crate) fn entry_unit(state: &GameState, card: CardId, owner: PlayerId, contr
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct EntryBatch {
-    pending: StackVec<u16, NUM_SQUARES>,
+    // Several units can enter the same square in one event.
+    pending: smallvec::SmallVec<[u16; 8]>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     site_order: Option<Box<crate::resolution::arrival_order::Orders>>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
@@ -815,9 +816,20 @@ impl EntryBatch {
     /// Resume `outer` after this batch finishes, so a minion summoned during
     /// a Genesis runs its own entry before the summoner's remaining triggers.
     pub(crate) fn then_resume(mut self, outer: Box<(EntryBatch, Option<Arrival>)>) -> Self {
-        debug_assert!(self.after.is_none());
-        self.after = Some(outer);
+        Self::append_parent(&mut self.after, outer);
         self
+    }
+
+    /// A nested Genesis can have already parked its own batch on the prompt.
+    /// Preserve every caller and resume the innermost entry first.
+    pub(crate) fn append_parent(
+        mut pending: &mut Option<Box<(EntryBatch, Option<Arrival>)>>,
+        outer: Box<(EntryBatch, Option<Arrival>)>,
+    ) {
+        while let Some(inner) = pending {
+            pending = &mut inner.0.after;
+        }
+        *pending = Some(outer);
     }
 
     pub(crate) fn finish_canceled(&self, state: &mut GameState) {
@@ -933,9 +945,11 @@ impl EntryBatch {
         while (self.arrival.is_some() || !self.pending.is_empty() || self.site_order.is_some() || self.spell.is_some() || self.dawn.is_some() || self.finish.is_some() || self.aura_expiry.is_some() || self.site_genesis_parent.is_some() || self.after.is_some())
             && state.phase != Phase::Over
         {
-            // A site reply must finish before the next arrival can open its own prompt.
+            // Finish the current choice before the next arrival computes its
+            // domain. Two Squirrels may both be able to hide the same artifact.
             if state.death_flow.is_some()
-                || (state.site_triggers.prompt.is_some() && crate::resolution::death::wait_for_arrival(state))
+                || ((state.site_triggers.prompt.is_some() || crate::revelation::player(state).is_some())
+                    && crate::resolution::death::wait_for_arrival(state))
             {
                 self.frame.get_or_insert_with(|| {
                     state.frame_ids.allocate_frame().expect("available summon entry frame ID")
@@ -987,7 +1001,7 @@ impl EntryBatch {
                         .as_deref_mut()
                         .and_then(crate::ecs::program::SearchDecision::search)
                     {
-                        search.entry = Some(Box::new((self, None)));
+                        Self::append_parent(&mut search.entry, Box::new((self, None)));
                         return;
                     }
                     if let Some(prompt) = state.minion_entry.prompt.as_mut() {
@@ -998,8 +1012,12 @@ impl EntryBatch {
                         genesis.defer_entry(self, None);
                         return;
                     }
+                    if let Some(stitch) = state.stitching.back_mut() {
+                        stitch.defer_entry(self, None);
+                        return;
+                    }
                     if let Some(frame) = state.buried_magic.last_mut().filter(|f| f.choice.is_some()) {
-                        frame.entry = Some(Box::new((self, None)));
+                        Self::append_parent(&mut frame.entry, Box::new((self, None)));
                         return;
                     }
                     if state.minion_turn_choices.prompt.is_some() {
@@ -1055,7 +1073,7 @@ impl EntryBatch {
                         .as_deref_mut()
                         .and_then(crate::ecs::program::SearchDecision::search)
                     {
-                        search.entry = Some(Box::new((self, Some(arrival))));
+                        Self::append_parent(&mut search.entry, Box::new((self, Some(arrival))));
                         return;
                     }
                     if let Some(prompt) = state.minion_entry.prompt.as_mut() {
@@ -1066,8 +1084,12 @@ impl EntryBatch {
                         genesis.defer_entry(self, Some(arrival));
                         return;
                     }
+                    if let Some(stitch) = state.stitching.back_mut() {
+                        stitch.defer_entry(self, Some(arrival));
+                        return;
+                    }
                     if let Some(frame) = state.buried_magic.last_mut().filter(|f| f.choice.is_some()) {
-                        frame.entry = Some(Box::new((self, Some(arrival))));
+                        Self::append_parent(&mut frame.entry, Box::new((self, Some(arrival))));
                         return;
                     }
                     if state.minion_turn_choices.prompt.is_some() {

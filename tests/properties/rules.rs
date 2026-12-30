@@ -127,14 +127,17 @@ pub fn storage_order_changes_nothing(game: &Scenario) -> Verdict {
     let (mut state, mut other) = (start.clone(), reordered(&start, game.order));
     settle(&mut state);
     settle(&mut other);
+    let mut actions_played = Vec::new();
     for choice in game.choices.iter().map(Some).chain([None]) {
         // Randomness may pick by slot, so a random effect ends the comparison.
         if state.seed != start.seed || other.seed != start.seed { return Ok(()); }
-        same("another storage order gives another game", &view(&state), &view(&other))?;
+        same("another storage order gives another game", &view(&state), &view(&other))
+            .map_err(|error| format!("{error}\n    after {actions_played:?}"))?;
         let Some(&choice) = choice.filter(|_| state.phase != Phase::Over) else { break };
         let actions: Vec<_> = offers(&state, state.action_player()).into_iter().filter(|action| !names_a_slot(action)).collect();
         if actions.is_empty() { break; }
         let action = actions[usize::from(choice) % actions.len()];
+        actions_played.push(action);
         if act(&mut state, action).is_err() || act(&mut other, action).is_err() { break; }
     }
     Ok(())
@@ -169,7 +172,9 @@ pub fn every_way_of_striking_does_the_same(game: &Scenario) -> Verdict {
     let Some(target) = summon_token_at(&mut state, PLAIN, 1 - player, sq, Region::Surface) else { return Ok(()) };
     let slot = state.unit_index(target).unwrap();
     state.units[slot].damage = -100;
-    state.units[slot].power_mod = -100;
+    // Zero power still strikes for two near Panpipes of Pnom. Disable
+    // retaliation entirely so this compares the same single strike.
+    state.units[slot].disabled = true;
     settle(&mut state);
     let Some(striker) = state.units.iter().filter(|unit| !unit.is_avatar).min_by_key(|unit| unit.id).copied() else { return Ok(()) };
     let attack = Action::AttackUnit { attacker_id: striker.id, target_id: target };

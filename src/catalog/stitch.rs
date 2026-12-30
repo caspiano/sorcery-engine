@@ -24,12 +24,20 @@ enum Choice {
     Add { owner: Option<PlayerId> },
     Damage { amount: i16 },
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct Decision {
     id: u16,
     player: PlayerId,
     choice: Choice,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    entry: Option<Box<(crate::summon::EntryBatch, Option<crate::summon::Arrival>)>>,
+}
+
+impl Decision {
+    pub(crate) fn defer_entry(&mut self, batch: crate::summon::EntryBatch, arrival: Option<crate::summon::Arrival>) {
+        crate::summon::EntryBatch::append_parent(&mut self.entry, Box::new((batch, arrival)));
+    }
 }
 
 pub(crate) type Parts = [Option<Part>; 3];
@@ -106,6 +114,7 @@ pub(crate) fn start(s: &mut GameState, id: u16, player: PlayerId) {
             id,
             player,
             choice: Choice::Add { owner: None },
+            entry: None,
         })
     }
 }
@@ -173,7 +182,7 @@ pub(crate) fn damage(s: &mut GameState, i: usize, amount: i16, player: PlayerId)
     if live.next().is_none() {
         assign(s, i, first, amount);
     } else {
-        s.stitching.push_back(Decision { id: u.id, player, choice: Choice::Damage { amount } });
+        s.stitching.push_back(Decision { id: u.id, player, choice: Choice::Damage { amount }, entry: None });
     }
     true
 }
@@ -219,7 +228,12 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         _ => {}
     }
-    check_state_based_with::<TRACE, R>(s, r, tr);
+    if let Some(entry) = d.entry {
+        let (batch, arrival) = *entry;
+        batch.after_genesis::<TRACE, R>(arrival, s, r, tr);
+    } else {
+        check_state_based_with::<TRACE, R>(s, r, tr);
+    }
     Ok(())
 }
 
@@ -244,7 +258,7 @@ fn stitching_interrupts_a_suspended_catalog_prompt() {
     state.phase = crate::state::Phase::Main;
     state.permanent_actions.prompt = Some(AccessPrompt::new(&mut state, Altar { player: 0 }));
     let id = state.players[1].avatar_unit_id;
-    state.stitching.push_back(Decision { id, player: 1, choice: Choice::Add { owner: None } });
+    state.stitching.push_back(Decision { id, player: 1, choice: Choice::Add { owner: None }, entry: None });
     let skip = Action::Stitch { unit_id: id, card: None };
     assert_eq!(state.response_player(), Some(1));
     assert!(expand_actions_without_hooks(&state, 0).is_empty());

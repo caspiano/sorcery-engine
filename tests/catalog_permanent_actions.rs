@@ -751,6 +751,38 @@ fn step(state: &mut GameState, player: u8, id: u16, sq: u8) {
     assert!(unit(state, id).tapped, "moving taps the minion");
 }
 
+// Each forced tap is a fresh transition under the False Idol FAQ. A Chains draw can
+// cause another tap before a player has an opportunity to move a second minion.
+#[test]
+fn false_idol_finishes_taps_caused_by_its_own_draws() {
+    for reverse in [false, true] {
+        for tie in [false, true] {
+            let mut state = realm(0);
+            put_artifact(&mut state, "False Idol", 0, 7, Region::Surface);
+            put_artifact(&mut state, "Chains of Prometheus", 0, 12, Region::Surface);
+            let far = put(&mut state, "Foot Soldier", 0, 19, Region::Surface);
+            let first = put(&mut state, "Foot Soldier", 0, 7, Region::Surface);
+            let enemy = put(&mut state, "Foot Soldier", 1, 6, Region::Surface);
+            let next = put(&mut state, "Bosk Troll", 0, 8, Region::Surface);
+            let other = tie.then(|| put(&mut state, "Bosk Troll", 0, 12, Region::Surface));
+            if reverse { state.units.as_mut_slice().reverse(); }
+            step(&mut state, 0, far, 18);
+            step(&mut state, 0, first, 8);
+            assert!(unit(&state, enemy).tapped);
+            assert_eq!(spells_in_hand(&state, 0), 1);
+            if let Some(other) = other {
+                assert_eq!(spells_in_hand(&state, 1), 1);
+                assert!(!unit(&state, next).tapped);
+                act(&mut state, 0, Action::ChooseUnit { unit_id: next });
+                assert!(!unit(&state, other).tapped);
+            }
+            assert!(unit(&state, next).tapped);
+            assert_eq!(spells_in_hand(&state, 1), 2);
+            assert!(!state.has_pending_response());
+        }
+    }
+}
+
 #[test]
 fn false_idol_draws_the_tapping_minions_opponent_a_spell() {
     let mut state = realm(0);

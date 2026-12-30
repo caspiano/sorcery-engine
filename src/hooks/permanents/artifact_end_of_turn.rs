@@ -55,8 +55,9 @@ fn pull_steps(state: &GameState, rock: &Artifact, rule: ArtifactPull, item: &Art
 fn pull_leader(state: &GameState, item: &Artifact) -> u16 {
     let Some(bearer) = item.carried_by else { return item.id };
     state.artifacts.iter()
-        .find(|other| other.carried_by == Some(bearer) && other.sq == item.sq)
-        .map_or(item.id, |other| other.id)
+        .filter(|other| other.carried_by == Some(bearer) && other.sq == item.sq)
+        .map(|other| other.id)
+        .min().unwrap_or(item.id)
 }
 
 /// The next artifact with more than 1 equally near step, and those steps. The Rock's controller
@@ -66,12 +67,14 @@ pub(crate) fn next_pull_choice(
 ) -> Option<(u16, smallvec::SmallVec<[crate::ecs::turn::Choice; 4]>)> {
     state.artifacts.iter()
         .filter(|item| pull_leader(state, item) == item.id && chosen.iter().all(|&(id, _)| id != item.id))
-        .find_map(|item| {
+        .filter_map(|item| {
             let steps = pull_steps(state, rock, rule, item);
             (steps.len() > 1).then(|| (item.id, steps.into_iter().map(|sq| {
                 crate::ecs::turn::Choice::Reply(crate::engine::Action::ChooseStep { dest: Some(Loc { sq, region: item.region }) })
             }).collect()))
         })
+        // The reply names a step, so its artifact must be stable across slot reordering.
+        .min_by_key(|(id, _)| *id)
 }
 
 pub(crate) fn pull_artifacts<const TRACE: bool, R: ScriptRegistry>(
@@ -89,7 +92,9 @@ pub(crate) fn pull_artifacts<const TRACE: bool, R: ScriptRegistry>(
     // together, and a blocked bearer cannot prevent the artifacts from moving.
     let mut items = Vec::new();
     let mut destinations = [None; UNIT_CAPACITY];
-    for (slot, item) in state.artifacts.iter().copied().enumerate() {
+    let mut artifacts: smallvec::SmallVec<[_; 8]> = state.artifacts.iter().copied().enumerate().collect();
+    artifacts.sort_unstable_by_key(|(_, item)| item.id);
+    for (slot, item) in artifacts {
         let leader = pull_leader(state, &item);
         let steps = pull_steps(state, &rock, rule, &item);
         let picked = chosen.iter().find(|&&(id, sq)| id == leader && steps.contains(&sq)).map(|&(_, sq)| sq);

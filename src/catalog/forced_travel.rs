@@ -116,6 +116,9 @@ pub(crate) fn enter_queued<const TRACE: bool, R: ScriptRegistry>(
         }
     }
     batch.resume::<TRACE, R>(state, registry, trace);
+    // State-based settlement can create entries outside dispatch. A hunt triggered
+    // there must finish (or ask for a route) before the next action is offered.
+    crate::movement::pursuit::resume_entries::<TRACE, R>(state, registry, trace);
 }
 
 /// Hold a movement for the engine to run once the callback that built it returns.

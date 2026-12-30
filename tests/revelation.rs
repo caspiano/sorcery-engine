@@ -479,3 +479,32 @@ fn book_cannot_raise_a_card_from_a_protected_cemetery() {
     s.apply(0, cast).unwrap();
     assert!(s.players[1].cemetery.is_empty());
 }
+
+// Codex, Simultaneous Triggers. One Genesis finishes before the next
+// checks which artifacts are still nearby and can be hidden.
+#[test]
+fn two_squirrels_cannot_hide_the_same_artifact_in_one_entry_batch() {
+    let r = StaticScriptRegistry::build();
+    for reverse in [false, true] {
+        let mut state = realm();
+        let mut summon = |name, sq| sorcery_engine::effects::summon_token(
+            &mut state, card(name), 0, sq, Region::Surface,
+        ).unwrap();
+        let first = summon("Frisky Red Squirrel", 7);
+        let second = summon("Frisky Red Squirrel", 12);
+        let stag = summon("Sacred Stag", 11);
+        let artifact_id = artifact(&mut state, "Merlin's Staff", stag);
+        let slot = state.unit_index(stag).unwrap();
+        state.units[slot].damage = 4;
+        sorcery_engine::engine::check_state_based_with::<false, _>(&mut state, &r, &mut Vec::new());
+        let ward = Action::ChooseWard { bearer: Some(sorcery_engine::engine::WardBearer::Site(11)) };
+        act(&mut state, &r, ward);
+        let chosen = if reverse { second } else { first };
+        act(&mut state, &r, Action::OrderGenesis { unit_id: chosen });
+        act(&mut state, &r, Action::HideArtifact { artifact_id });
+        assert!(!state.has_pending_response());
+        assert_eq!(state.artifacts[0].sq, unit(&state, chosen).sq);
+        assert_eq!(state.artifacts[0].region, Region::Underground);
+        assert!(state.sites[11].unwrap().ward);
+    }
+}

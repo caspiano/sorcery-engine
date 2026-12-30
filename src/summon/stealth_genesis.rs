@@ -28,8 +28,7 @@ impl Prompt {
     }
 
     pub(crate) fn defer_entry(&mut self, batch: EntryBatch, arrival: Option<Arrival>) {
-        debug_assert!(self.entry.is_none());
-        self.entry = Some(Box::new((batch, arrival)));
+        EntryBatch::append_parent(&mut self.entry, Box::new((batch, arrival)));
     }
 }
 

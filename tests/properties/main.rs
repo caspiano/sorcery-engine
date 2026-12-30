@@ -54,6 +54,19 @@ fn mended_boards_stay_mended() {
     };
     let led_by = |avatar: &str, game: Scenario| Scenario { avatars: [card_by_name(avatar).expect(avatar), game.avatars[1]], ..game };
     let boards = [
+        vec![piece("The Round Table", 1, 8), piece("Death Dealer", 0, 12), piece("The Green Knight", 1, 8)],
+        vec![piece("Chains of Prometheus", 0, 6), piece("Squirming Mass", 1, 11),
+             piece("The White Death", 0, 11), piece("King of the Realm", 0, 13),
+             piece("The Inquisition", 0, 6), piece("Heretics of Seth", 0, 8), piece("False Idol", 0, 12)],
+        vec![piece("Muddy Pigs", 0, 7), piece("Panpipes of Pnom", 0, 12)],
+        vec![piece("Frisky Red Squirrel", 0, 7), piece("Frisky Red Squirrel", 0, 12),
+             dying(piece("Sacred Stag", 0, 11)), piece("Merlin's Staff", 0, 6)],
+        vec![piece("Sea Raider", 0, 6), piece("Updraft Ridge", 0, 13), carried(piece("East-West Dragon", 0, 11))],
+        vec![piece("Army of the Dead", 0, 6), piece("Panpipes of Pnom", 0, 7)],
+        vec![piece("Serava Townsfolk", 0, 11), carried(piece("Instigator Imp", 1, 8)),
+             piece("Hotwheel", 1, 6), piece("Dust Devil", 0, 12), piece("Frontier Settlers", 0, 12)],
+        (0..21).map(|_| piece("Foot Soldier", 0, 6)).collect(),
+        vec![dying(piece("Lacuna Entity", 0, 7)), piece("Ultimate Horror", 0, 7), piece("Redbreast Robin", 0, 8)],
         vec![piece("Rimland Nomads", 0, 7), piece("Great Wall", 1, 7)],
         vec![piece("Maze Minotaur", 1, 11), piece("Cloud Spirit", 0, 13)],
         vec![piece("Azuridge Caravan", 0, 13), carried(piece("Cold Iron Rod", 1, 8))],
@@ -73,12 +86,18 @@ fn mended_boards_stay_mended() {
         vec![piece("Bull Demons of Adum", 0, 11), piece("Common Cottagers", 0, 12), piece("Makeshift Barricade", 0, 12), piece("Keening Banshee", 0, 12)],
         vec![piece("Goat for Azazel", 0, 8), piece("Sindbad", 1, 12)],
         vec![piece("Sir Gawain", 0, 8), piece("Sindbad", 1, 12)],
+        vec![piece("Deep Sea", 0, 7), piece("Foot Soldier 2", 0, 7), carried(piece("Giant Shark", 0, 11))],
+        vec![piece("Red Rock of Ravannis", 0, 6), piece("Goswhit Helmet", 0, 12), piece("Amethyst Core", 0, 12)],
+        vec![piece("Stitched Abomination", 0, 12), piece("Clamor of Harpies", 0, 7), dying(piece("Search Party", 0, 12))],
     ];
     let hands = [
         holding(&["Jormungand"], vec![piece("Sinister Pond", 0, 8), piece("Horrible Hybrids", 0, 8), carried(piece("Sir Balin", 0, 8))]),
         holding(&["Cage of Sidrak"], vec![piece("Infusion Factory", 0, 13), piece("Lady Iseult", 1, 11)]),
         holding(&["Earthquake"], vec![piece("Edge of the World", 0, 6), piece("Order of the Sacred Oak", 0, 7)]),
         holding(&["Bodach Bogeyman"], vec![piece("Hillock Basilisk", 1, 11)]),
+        Scenario { hands: [vec![], vec![card_by_name("Silver Bullet").unwrap()]],
+            ..Scenario::plain(vec![piece("The Round Table", 0, 7), dying(piece("Ultimate Horror", 0, 7)),
+                                  carried(piece("White Knight", 0, 13)), piece("The Inquisition", 0, 7)]) },
         holding(&["Ultimate Horror"], vec![piece("Barrow Wight", 0, 11), dying(piece("Lacuna Entity", 0, 13))]),
         holding(&["The Lady of the Lake"], vec![dying(piece("Virgin in Prayer", 0, 12)), piece("Avalon", 0, 8)]),
         holding(&["Divine Intervention", "Demonic Contract"], vec![piece("Fenvale Muse", 0, 8)]),

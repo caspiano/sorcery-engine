@@ -1027,8 +1027,7 @@ pub(crate) fn travel_genesis<const TRACE: bool, R: ScriptRegistry>(
 // --- Prompt plumbing ---
 
 pub(crate) fn defer_entry(state: &mut GameState, batch: EntryBatch, arrival: Option<Arrival>) {
-    debug_assert!(state.minion_flights.entry.is_none());
-    state.minion_flights.entry = Some(Box::new((batch, arrival)));
+    EntryBatch::append_parent(&mut state.minion_flights.entry, Box::new((batch, arrival)));
 }
 
 pub(crate) fn cancel(state: &mut GameState) {

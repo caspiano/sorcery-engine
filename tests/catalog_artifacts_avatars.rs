@@ -356,6 +356,25 @@ fn flaming_sword_splashes_strike_damage_to_other_enemies() {
     assert!(state.unit_index(bystander).is_none());
 }
 
+// Panpipes of Pnom and Army of the Dead FAQs. A zero-power strike can deal
+// damage and trigger the Army, whereas a disabled unit does not strike at all.
+#[test]
+fn panpipes_can_raise_a_zero_power_retaliation_but_cannot_create_a_strike() {
+    for disabled in [false, true] {
+        let mut state = realm();
+        put_artifact(&mut state, "Panpipes of Pnom", 0, 7, None);
+        let attacker_id = put(&mut state, "Army of the Dead", 0, 6, Region::Surface);
+        let target_id = put(&mut state, "Bosk Troll", 1, 6, Region::Surface);
+        let index = state.unit_index(target_id).unwrap();
+        state.units[index].power_mod = -3;
+        state.units[index].disabled = disabled;
+        state.units[index].damage = -100;
+        act(&mut state, 0, Action::AttackUnit { attacker_id, target_id });
+        assert_eq!(unit(&state, attacker_id).damage, if disabled { 0 } else { 2 });
+        assert_eq!(state.units.iter().filter(|u| u.card == card("Skeleton")).count(), usize::from(!disabled));
+    }
+}
+
 #[test]
 fn panpipes_of_pnom_raises_nearby_unit_damage_to_two() {
     let mut state = realm();

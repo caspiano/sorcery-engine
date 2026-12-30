@@ -93,7 +93,7 @@ impl Scenario {
     }
 
     pub fn describe(&self) -> String {
-        let mut out = format!("player {} active", self.active);
+        let mut out = format!("player {} active, order {}, choices {:?}", self.active, self.order, self.choices);
         for (player, avatar) in self.avatars.iter().enumerate().filter(|(_, card)| card.def().name != "Sorcerer") {
             out += &format!("\n  player {player} is {}", avatar.def().name);
         }
@@ -290,7 +290,16 @@ pub fn act(state: &mut GameState, action: Action) -> Verdict {
 pub fn same(what: &str, first: &[String], then: &[String]) -> Verdict {
     if first == then { return Ok(()); }
     let only = |x: &[String], y: &[String]| {
-        x.iter().filter(|line| !y.contains(line)).take(4).map(|line| format!("\n      {line}")).collect::<String>()
+        // Different multiplicities of the same action also matter.
+        let mut remaining = y.to_vec();
+        x.iter().filter(|line| {
+            if let Some(index) = remaining.iter().position(|candidate| candidate == *line) {
+                remaining.swap_remove(index);
+                false
+            } else {
+                true
+            }
+        }).take(4).map(|line| format!("\n      {line}")).collect::<String>()
     };
     Err(format!("{what}\n    first:{}\n    then:{}", only(first, then), only(then, first)))
 }

@@ -328,8 +328,7 @@ pub(crate) fn defer_entry<const TRACE: bool, R: ScriptRegistry>(
 ) {
     let entry = Box::new((batch, arrival));
     if state.genesis_zones.prompt.is_some() {
-        debug_assert!(state.genesis_zones.entry.is_none());
-        state.genesis_zones.entry = Some(entry);
+        EntryBatch::append_parent(&mut state.genesis_zones.entry, entry);
         return;
     }
     park::<TRACE, R>(state, Some(entry), registry, trace);

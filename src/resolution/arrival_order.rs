@@ -186,6 +186,7 @@ pub(crate) fn capture<R: ScriptRegistry>(
     });
     let mut orders: Orders = Default::default();
     let mut count = 0;
+    let mut genesis_count = 0;
     let mut site_trigger = false;
     let mut watched = false;
     for &unit_id in units {
@@ -193,6 +194,7 @@ pub(crate) fn capture<R: ScriptRegistry>(
         let unit = &state.units[index];
         if has_genesis(unit, registry) {
             orders[usize::from(unit.controller)].push(Trigger::Genesis { unit_id, card: unit.card });
+            genesis_count += 1;
             count += 1;
         }
         for at in geometry::locations(state, unit) {
@@ -252,7 +254,11 @@ pub(crate) fn capture<R: ScriptRegistry>(
     // The other player's triggers come before the marks that the entrants gain.
     let before_marks = !orders[usize::from(1 - state.active_player)].remaining().is_empty()
         && units.iter().any(|&id| crate::summon::gained_marks(state, id));
-    ((watched || before_marks || (site_trigger && (count > 1 || needs_site_settlement))).then_some(orders), grouped)
+    // Simultaneous Genesis abilities use the same declaration window even
+    // when no site reacts. The first can change the second's legal choices.
+    let ordered = genesis_count > 1 || watched || before_marks
+        || (site_trigger && (count > 1 || needs_site_settlement));
+    (ordered.then_some(orders), grouped)
 }
 
 // These Genesis operations take part in the shared arrival window. Discover

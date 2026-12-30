@@ -199,7 +199,7 @@ entries named in each model.
 | [Cost](Sorcery/Cost.lean) | Additional costs, then increases, then reductions, and affinity | 1,704 boards, 7,824 prices |
 | [Projectile](Sorcery/Projectile.lean) | Flight through one region, first unit hit, ties, volleys, Ranged | 83,808 shots |
 | [Attachment](Sorcery/Attachment.lean) | Picking up, dropping, moving while carrying, leaving the realm | 11,508 sequences of three turns |
-| [EntryWindow](Sorcery/EntryWindow.lean) | Order of Genesis abilities and sites when minions enter together | 140 groups, 1,933 orders of events |
+| [EntryWindow](Sorcery/EntryWindow.lean) | Order of Genesis abilities and sites when minions enter together | 140 groups, 1,965 orders of events |
 | [SummonEntries](Sorcery/SummonEntries.lean) | Entry one minion at a time when no triggers compete, with child choices, departures and the end of the game | 266 queues |
 | [DodgeRoll](Sorcery/DodgeRoll.lean) | Where the spell is during Vaults of Zul and Chains of Prometheus | 30 boards, 772 reply sequences |
 
@@ -215,16 +215,10 @@ cards that still break it. `SURVEY=60 cargo test --release --test properties sto
 -- --nocapture` lists every violation of a rule that it finds in 60 seconds.
 Add `WITH="Cage of Sidrak + Infusion Factory"` to put those cards in every game.
 
-### Known differences
+### Ordering choices
 
-The examples pin this result. They fail if the engine changes, so a fix must
-also remove the pin.
-
-- **Several Genesis abilities of one player with no reacting site.** The rules
-  let that player order them. The engine uses the order of entry without asking,
-  except for Golden Dawn. This was seen with a test Genesis on Foot Soldiers. The
-  only printed case found is Rat King with Cemetery Rats, whose order has no
-  effect. See `unasked` in [entry_window](../tests/lean/entry_window.rs).
+The entry comparison checks every order, including simultaneous Genesis
+abilities when no site reacts.
 
 No published rule orders competing death replacements. The model proves that
 the engine's order (Aegis, Lady Iseult, the minion's own lives) gives one of the

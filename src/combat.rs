@@ -240,6 +240,10 @@ pub(crate) struct Battle {
     after_intercept: Option<u16>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
     raid_attack: bool,
+    /// Only an attack creates attacker and defender roles (Codex, Fight).
+    /// Interception and effects that say "fight" use the same strike machinery.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    declared_attack: bool,
     /// A spell started this fight and continues once it ends.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
     then_spell: bool,
@@ -510,6 +514,7 @@ impl Battle {
             response,
             after_intercept: None,
             raid_attack: false,
+            declared_attack: false,
             then_spell: false,
             combat_frame: CombatFrame {
                 id: state.frame_ids.allocate_frame().expect("available combat frame ID"),
@@ -864,6 +869,7 @@ fn declare_attack<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
+    battle.declared_attack = true;
     let attacker = state.units[index];
     if battle.multiple.is_none() && !attacker.silenced && matches!(attacker.card.battle_rule(), Some(BattleRule::AttackUnits{limit:2..}))
         && let Some(first) = battle.target_unit()
@@ -2009,7 +2015,7 @@ fn strikes_in_pass(
                     battle.attacker == Some(original)
                 }
             }))
-            || (Some(unit.id) == battle.attacker
+            || (battle.declared_attack && Some(unit.id) == battle.attacker
                 && crate::catalog::minion_combat::strikes_first_while_attacking(unit))
     } else {
         !battle.first_strikers.contains(&unit.id)
@@ -2237,7 +2243,7 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
         let unit = state.units[defender];
         let keywords = state.unit_keywords(&unit);
         let lance_bonus = crate::catalog::lance::bonus(state, unit.id);
-        if !crate::catalog::minion_combat::doesnt_strike_back_while_defending(&unit)
+        if (!battle.declared_attack || !crate::catalog::minion_combat::doesnt_strike_back_while_defending(&unit))
             && strikes_in_pass(state, &battle, &unit, first_strike, lance_bonus)
         {
             if first_strike {
@@ -2245,7 +2251,7 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
             }
             struck[usize::from(unit.controller)] = true;
             let next_strike_healing = state.immediate_magic.take_strike_healing(id);
-            if !crate::catalog::minion_combat::takes_no_damage_while_attacking(&attacker) {
+            if !battle.declared_attack || !crate::catalog::minion_combat::takes_no_damage_while_attacking(&attacker) {
                 let raw_power = state.unit_attack(&unit).saturating_add(lance_bonus)
                     .saturating_add(crate::combat::strike_modifiers::bonus_against_unit(state, &unit, &attacker))
                     .saturating_mul(factors[usize::from(unit.controller)]);
@@ -2352,7 +2358,7 @@ fn advance_pass<const TRACE: bool, R: ScriptRegistry>(
     let attacker = battle.attacker;
     let mut death_blows = 0;
     let mut credit = attacker
-        .filter(|&id| battle.after_intercept.is_none()
+        .filter(|&id| battle.declared_attack
             && (battle.raid_attack
                 || state.warps.iter().any(|effect| effect.unit_id == id)
                 || state.unit_index(id).is_some_and(|i| {
@@ -2377,7 +2383,7 @@ fn advance_pass<const TRACE: bool, R: ScriptRegistry>(
                 continue;
             }
             state.kill_credit.record(crate::ecs::credit::Cause::Damage, Some(source), Some(recipient));
-            if Some(source) == attacker && excess > 0 {
+            if battle.declared_attack && Some(source) == attacker && excess > 0 {
                 crate::catalog::minion_restrictions::on_attack_excess(state, source, excess);
             }
             if Some(source) == attacker

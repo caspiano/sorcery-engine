@@ -274,6 +274,33 @@ fn exorcist_cannot_banish_itself_but_may_banish_an_ally() {
 
 // --- Instigator Imp ---
 
+// Codex, Attack and Fight. Neither participant in this fight declared an attack.
+#[test]
+fn imp_fights_grant_neither_attack_nor_defend_abilities_in_either_order() {
+    for reverse in [false, true] {
+        for (name, other) in [
+            ("Dust Devil", "Foot Soldier"),
+            ("Albespine Pikemen", "Albespine Pikemen"),
+            ("Escyllion Cyclops", "Foot Soldier"),
+        ] {
+            let mut state = realm();
+            let first = put(&mut state, name, 1, 7, Region::Surface);
+            let second = put(&mut state, other, 1, 7, Region::Surface);
+            if reverse {
+                let (a, b) = (state.unit_index(first).unwrap(), state.unit_index(second).unwrap());
+                state.units.as_mut_slice().swap(a, b);
+            }
+            cast_minion(&mut state, 0, "Instigator Imp", 6);
+            assert!(!alive(&state, second), "{name} must strike in a fight");
+            if name == "Albespine Pikemen" {
+                assert!(!alive(&state, first), "both Pikemen strike simultaneously");
+            } else {
+                assert_eq!(unit(&state, first).damage, 1, "{name} was not attacking");
+            }
+        }
+    }
+}
+
 #[test]
 fn imp_makes_two_enemy_minions_at_a_nearby_location_fight() {
     let mut state = realm();

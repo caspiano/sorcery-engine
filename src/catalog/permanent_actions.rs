@@ -519,15 +519,34 @@ pub(crate) fn after_action<const TRACE: bool>(state: &mut GameState, trace: &mut
         state.permanent_actions.tapped.clear();
         return;
     }
-    if state.phase == crate::state::Phase::Over
-        || state.death_flow.is_some()
-        || crate::ecs::interrupt::Window::pending(state).is_some()
+    // Chains of Prometheus can tap another nearby minion as a draw resolves.
+    // Take a new snapshot after each batch so that tap resolves before another
+    // action. A draw waiting on a choice queues its remaining jobs itself.
+    while state.phase != crate::state::Phase::Over
+        && state.death_flow.is_none()
+        && crate::ecs::interrupt::Window::pending(state).is_none()
     {
-        return;
+        let draws = idol_draws::<TRACE>(state, trace);
+        if draws.is_empty() { break; }
+        for (player, count) in draws {
+            crate::resolution::draw::cards::<TRACE>(
+                state,
+                player,
+                crate::engine::DeckChoice::Spellbook,
+                count,
+                trace,
+            );
+        }
     }
+}
+
+fn idol_draws<const TRACE: bool>(
+    state: &mut GameState,
+    trace: &mut Vec<TraceHit>,
+) -> SmallVec<[(PlayerId, usize); 4]> {
     let before = std::mem::take(&mut state.permanent_actions.tapped);
     let wrap = state.edges_connected();
-    let now: Vec<(u16, bool, SmallVec<[u16; 2]>)> = state
+    let mut now: Vec<(u16, bool, SmallVec<[u16; 2]>)> = state
         .units
         .iter()
         .filter(|unit| !unit.is_avatar)
@@ -547,6 +566,7 @@ pub(crate) fn after_action<const TRACE: bool>(state: &mut GameState, trace: &mut
         })
         .collect();
     let mut draws: SmallVec<[(PlayerId, usize); 4]> = std::mem::take(&mut state.permanent_actions.owed).into_iter().collect();
+    now.sort_unstable_by_key(|(id, ..)| *id);
     for (id, tapped, _) in &now {
         // A minion taps to pay for its move, so what counts is where it was before the action.
         let Some((.., idols)) = before.iter().find(|(old, was_tapped, _)| *tapped && old == id && !was_tapped) else {
@@ -563,15 +583,7 @@ pub(crate) fn after_action<const TRACE: bool>(state: &mut GameState, trace: &mut
         }
     }
     state.permanent_actions.tapped = now;
-    for (player, count) in draws {
-        crate::resolution::draw::cards::<TRACE>(
-            state,
-            player,
-            crate::engine::DeckChoice::Spellbook,
-            count,
-            trace,
-        );
-    }
+    draws
 }
 
 // --- Koschei's Egg ---

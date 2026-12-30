@@ -246,9 +246,9 @@ pub(crate) fn local_caller_pending(state: &GameState) -> bool {
 #[derive(Clone, Debug)]
 pub(crate) struct DeathFlow {
     local_callers: Vec<LocalCaller>,
-    // Genesis may itself start a walk, fight or nested summon. Its caller
-    // owns the settlement. Parent batches unwind from innermost to outermost.
-    outer_entries: Vec<crate::summon::EntryBatch>,
+    // Finishing a draw can start an entry batch which itself opens a
+    // deathrite. Unwind the outer operations in the order they suspended.
+    outer_callers: Vec<(crate::ecs::frame::FrameId, Continuation)>,
     frames: DeathFrames,
     scan_pending: bool,
     crossing_declaration: bool,
@@ -264,15 +264,15 @@ impl serde::Serialize for DeathFlow {
         use serde::ser::SerializeStruct;
 
         let field_count = 4
-            + usize::from(!self.outer_entries.is_empty())
+            + usize::from(!self.outer_callers.is_empty())
             + usize::from(self.site_summons.is_some())
             + usize::from(self.placement_credit.is_some())
             + usize::from(self.outer_turn.is_some())
             + usize::from(self.crossing_declaration)
             + usize::from(!self.local_callers.is_empty());
         let mut record = serializer.serialize_struct("DeathFlow", field_count)?;
-        if !self.outer_entries.is_empty() {
-            record.serialize_field("outer_entries", &self.outer_entries)?;
+        if !self.outer_callers.is_empty() {
+            record.serialize_field("outer_callers", &self.outer_callers)?;
         }
         if !self.local_callers.is_empty() {
             record.serialize_field("local_callers", &self.local_callers)?;
@@ -361,7 +361,7 @@ impl DeathFlow {
         Self {
             frames: DeathFrames::new(state.frame_ids),
             local_callers: Vec::new(),
-            outer_entries: Vec::new(),
+            outer_callers: Vec::new(),
             scan_pending: false,
             crossing_declaration: false,
             placement_credit: None,
@@ -514,11 +514,10 @@ pub(crate) fn suspend_caller(
     continuation: Continuation,
 ) {
     let flow = state.death_flow.as_mut().expect("caller waits on a death settlement");
-    if flow.has_caller() && let Continuation::SummonEntries(batch) = continuation {
-        flow.outer_entries.push(batch);
+    if flow.has_caller() {
+        flow.outer_callers.push((owner, continuation));
         return;
     }
-    assert!(!flow.has_caller(), "death settlement already has a caller");
     let ids = &mut state.frame_ids;
     let frames = &mut flow.frames;
     let settlement = frames.settlement_id().unwrap_or_else(|| {
@@ -769,8 +768,8 @@ fn advance<const TRACE: bool, R: ScriptRegistry>(state: &mut GameState, mut flow
             if let Some(continuation) = flow.logical_continuation() {
                 finish_canceled::<TRACE, R>(state, continuation, registry, trace);
             }
-            for batch in flow.outer_entries {
-                batch.finish_canceled(state);
+            for (_, caller) in flow.outer_callers {
+                finish_canceled::<TRACE, R>(state, &caller, registry, trace);
             }
             if flow.finish_site_play {
                 crate::sites::play::finish_site_play::<TRACE, R>(state, registry, trace);
@@ -836,8 +835,14 @@ fn advance<const TRACE: bool, R: ScriptRegistry>(state: &mut GameState, mut flow
                 if let Some((owner, continuation)) = flow.frames.return_to_caller() {
                     resume_caller::<TRACE, R>(state, Some(owner), continuation, registry, trace);
                 }
-                for batch in flow.outer_entries {
-                    batch.resume::<TRACE, R>(state, registry, trace);
+                for (owner, caller) in flow.outer_callers {
+                    if state.phase == Phase::Over {
+                        finish_canceled::<TRACE, R>(state, &caller, registry, trace);
+                    } else if state.death_flow.is_some() || wait_for_arrival(state) {
+                        attach_caller(state, Some(owner), caller);
+                    } else {
+                        resume_caller::<TRACE, R>(state, Some(owner), caller, registry, trace);
+                    }
                 }
                 if let Some(summons) = flow.site_summons {
                     summons.resume(state);

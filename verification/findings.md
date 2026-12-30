@@ -24,25 +24,8 @@ and the FAQs on the [card pages](https://sorcerytcg.com/cards).
 
 ## Open
 
-### Skipped by the property tests
-
-The property tests skip games with these cards, so they cannot find anything new
-about them. The lists are in [main.rs](../tests/properties/main.rs).
-
-| Cards | What goes wrong |
-| --- | --- |
-| Seven-League Boots | Every route is offered, up to 2,263,315 actions in one position |
-| Arcade of Bones | Free steps multiply the routes in the same way |
-
-Large units, Harbinger and Midland Army are skipped in some properties because the
-comparison cannot handle them. That is a limit of the test, not a bug.
-
-### Genesis order is chosen for the player
-
-- **Noticed by:** comparison. The model allowed both orders of two Genesis
-  abilities, and the engine offered one.
-- **Impact:** none found with printed cards. Golden Dawn does ask.
-- **Test:** `unasked` in [entry_window](../tests/lean/entry_window.rs).
+Large units, Harbinger and Midland Army are skipped in some properties because
+the comparison cannot handle them.
 
 ### Some choices about redirected damage are made for the player
 
@@ -59,6 +42,22 @@ comparison cannot handle them. That is a limit of the test, not a bug.
 - Pied Piper takes King of the Realm. The engine moves the King's subjects with him.
 
 ## Fixed
+
+### Route enumeration and Genesis order
+
+Seven-League Boots could produce over two million complete paths. Arcade of
+Bones had the same problem with free steps. The engine now offers a route
+to each destination and a bounded set of alternatives. A client can extend
+a path one step at a time and submit it whole. Both cards participate in
+the randomized properties.
+
+The [entry comparison](../tests/lean/entry_window.rs) now matches all 1,965
+orders across 140 groups. Previously, simultaneous Genesis abilities without
+a reacting site resolved in a fixed order. The player can now order them,
+and a pending artifact choice finishes before the next entrant asks. The
+[reproduction](../tests/revelation.rs) uses two Frisky Red Squirrels and
+one available artifact.
+
 
 | Bug | Probe | Before | Now | Noticed by | Basis |
 | --- | --- | --- | --- | --- | --- |

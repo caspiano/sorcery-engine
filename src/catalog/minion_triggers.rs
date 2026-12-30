@@ -754,8 +754,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
 }
 
 pub(crate) fn defer_entry(state: &mut GameState, batch: EntryBatch, arrival: Option<Arrival>) {
-    debug_assert!(state.minion_triggers.entry.is_none());
-    state.minion_triggers.entry = Some(Box::new((batch, arrival)));
+    EntryBatch::append_parent(&mut state.minion_triggers.entry, Box::new((batch, arrival)));
 }
 
 pub(crate) fn cancel(state: &mut GameState) {

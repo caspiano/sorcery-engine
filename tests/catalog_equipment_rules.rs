@@ -908,6 +908,24 @@ fn red_rocks_controller_picks_between_equally_near_steps() {
 }
 
 #[test]
+fn red_rock_applies_tied_steps_to_the_same_artifacts_in_any_storage_order() {
+    let mut base = realm();
+    put_artifact(&mut base, "Red Rock of Ravannis", 0, 6, None);
+    let helmet = put_artifact(&mut base, "Goswhit Helmet", 0, 12, None);
+    let core = put_artifact(&mut base, "Amethyst Core", 0, 12, None);
+    let mut reverse = base.clone();
+    reverse.artifacts.reverse();
+    for mut state in [base, reverse] {
+        act(&mut state, 0, Action::EndTurn);
+        for sq in [7, 11] {
+            act(&mut state, 0, Action::ChooseStep { dest: Some(Loc { sq, region: Region::Surface }) });
+        }
+        let at = |id| state.artifacts.iter().find(|a| a.id == id).unwrap().sq;
+        assert_eq!((at(helmet), at(core)), (7, 11));
+    }
+}
+
+#[test]
 fn red_rock_resolves_site_entry_and_cannot_pull_through_the_void() {
     let mut state = realm();
     put_artifact(&mut state, "Red Rock of Ravannis", 0, 7, None);
