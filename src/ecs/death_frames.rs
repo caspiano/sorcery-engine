@@ -238,8 +238,10 @@ impl DeathFrames {
             .expect("ready death parent and available frame ID");
     }
 
-    pub fn active_wave(&self) -> Option<FrameId> {
-        self.driver.nearest_frame(|payload| matches!(payload, Payload::Wave(_)))
+    /// An arrival can ask for a decision before the first death wave.
+    /// Its reply can itself start a move, strike or another nested event.
+    pub fn callback_owner(&self) -> Option<FrameId> {
+        self.driver.nearest_frame(|payload| matches!(payload, Payload::Wave(_) | Payload::Settlement))
     }
 
     pub fn is_empty(&self) -> bool {

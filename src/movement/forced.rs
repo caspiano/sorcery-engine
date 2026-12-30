@@ -4,6 +4,7 @@
 
 use std::collections::VecDeque;
 
+use crate::cards::CardId;
 use crate::ecs::geometry;
 use crate::effects::{ScriptRegistry, TraceHit};
 use crate::grid::{Loc, NUM_SQUARES, TerrainMasks, adjacent_mask, bit};
@@ -251,6 +252,8 @@ pub(crate) struct ForcedMovement {
     finished: Vec<Progress>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     walk: Option<Walk>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    leave_artifact: Option<CardId>,
     /// A paused flight must finish its movement before resuming the parent summon.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     flight_entry: Option<Box<(crate::summon::EntryBatch, Option<crate::summon::Arrival>)>>,
@@ -264,9 +267,15 @@ impl ForcedMovement {
             waiting: legs.into_iter().collect(),
             finished: Vec::new(),
             walk: None,
+            leave_artifact: None,
             flight_entry: None,
             tail,
         }
+    }
+
+    pub(crate) fn leaving(mut self, artifact: CardId) -> Self {
+        self.leave_artifact = Some(artifact);
+        self
     }
 
     pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
@@ -337,7 +346,7 @@ impl ForcedMovement {
             }
             if let Some(walk) = self.walk.as_mut() {
                 let Some(completed) = walk.run_with_callbacks::<TRACE, R>(
-                    state, super::WalkCaller::Effect, registry, trace,
+                    state, super::WalkCaller::Effect { leave_artifact: self.leave_artifact }, registry, trace,
                 ) else {
                     if matches!(self.tail, Tail::MinionFlight(_)) && self.flight_entry.is_none() {
                         self.flight_entry = state.minion_flights.entry.take();

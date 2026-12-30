@@ -8,6 +8,8 @@ use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply};
 use crate::generated_rule_permissions::PermanentRule as Rule;
 use crate::grid::{Loc, Region, adjacent_mask, bit, nearby_mask};
+use crate::movement::MovePath;
+use crate::movement::forced::{ForcedMovement, Leg, Tail};
 use crate::state::{Artifact, GameState, PlayerId, Unit};
 use smallvec::SmallVec;
 
@@ -48,9 +50,6 @@ pub(crate) struct Effects {
     /// Dying Sindbads that escape to their owner's spellbook.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     escaping: Vec<u16>,
-    /// A Loot Goblin and the steps it still has to take.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
-    goblin: Option<(u16, u8)>,
 }
 
 /// An Avatar's soul hidden in a Koschei's Egg, with the player's turns spent so far.
@@ -63,7 +62,7 @@ struct Soul {
 }
 
 impl Effects {
-    #[cfg(feature = "ecs-replay")]
+    #[cfg_attr(not(feature = "ecs-replay"), allow(dead_code))]
     pub(crate) fn is_empty(&self) -> bool {
         self.prompt.is_none()
             && self.altars_used.is_empty()
@@ -75,22 +74,6 @@ impl Effects {
             && self.toggled.is_empty()
             && self.summoned.is_empty()
             && self.escaping.is_empty()
-            && self.goblin.is_none()
-    }
-    #[cfg(not(feature = "ecs-replay"))]
-    #[allow(dead_code)]
-    pub(crate) fn is_empty(&self) -> bool {
-        self.prompt.is_none()
-            && self.altars_used.is_empty()
-            && self.held_blows.is_none()
-            && !self.applying_blows
-            && self.souls.is_empty()
-            && self.tapped.is_empty()
-            && self.owed.is_empty()
-            && self.toggled.is_empty()
-            && self.summoned.is_empty()
-            && self.escaping.is_empty()
-            && self.goblin.is_none()
     }
 }
 
@@ -115,8 +98,8 @@ pub(crate) enum Prompt {
     Engine { player: PlayerId, sq: u8 },
     /// Pirates: choose the enemy site that gets the Treasure (`ChooseSquare`).
     Pirates { player: PlayerId, source: CardId },
-    /// Loot Goblin: the opponent picks its next step (`ChooseSquare`).
-    Goblin { player: PlayerId, id: u16 },
+    /// The opponent declares the complete path before the first step.
+    Goblin { player: PlayerId, id: u16, path: MovePath, steps: u8 },
     /// Buried and Sunken Treasure: the opponent picks the allied site it lies under (`ChooseSquare`).
     Treasure { player: PlayerId, artifact: u16 },
 }
@@ -173,10 +156,14 @@ impl AccessPayload for Prompt {
                     offer(Action::ChooseSquare { sq: Some(sq) });
                 }
             }
-            Self::Goblin { id, .. } => {
-                for loc in goblin_steps(state, id) {
-                    offer(Action::ChooseSquare { sq: Some(loc.sq) });
-                }
+            Self::Goblin { id, path, .. } => {
+                crate::movement::granted_steps(state, id, path, |loc| {
+                    offer(if loc.region == Region::Surface {
+                        Action::ChooseSquare { sq: Some(loc.sq) }
+                    } else {
+                        Action::ChooseStep { dest: Some(loc) }
+                    });
+                });
             }
             Self::Treasure { artifact, .. } => {
                 for sq in squares(treasure_choices(state, artifact)) {
@@ -191,7 +178,6 @@ pub(crate) fn cancel(state: &mut GameState) {
     state.permanent_actions.prompt = None;
     state.permanent_actions.held_blows = None;
     state.permanent_actions.toggled.clear();
-    state.permanent_actions.goblin = None;
 }
 
 fn open(state: &mut GameState, prompt: Prompt) {
@@ -202,16 +188,11 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
-    let payload = state
-        .permanent_actions
-        .prompt
-        .as_ref()
-        .ok_or("no choice pending")?
-        .payload();
-    AccessPrompt::complete(
+    let payload = AccessPrompt::take_reply(
         &mut state.permanent_actions.prompt,
         player,
         action,
+        "no choice pending",
         "invalid choice",
     )?;
     match (payload, action) {
@@ -227,8 +208,14 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         (Prompt::Pirates { player, .. }, Action::ChooseSquare { sq: Some(sq) }) => {
             crate::effects::conjure_treasure_at(state, player, sq, Region::Surface);
         }
-        (Prompt::Goblin { id, .. }, Action::ChooseSquare { sq: Some(sq) }) => {
-            goblin_step::<TRACE, R>(state, id, sq, registry, trace);
+        (Prompt::Goblin { id, path, steps, .. }, choice) => {
+            let step = match choice {
+                Action::ChooseSquare { sq: Some(sq) } => Loc { sq, region: Region::Surface },
+                Action::ChooseStep { dest: Some(loc) } => loc,
+                _ => unreachable!("validated step"),
+            };
+            let path = path.append(step).expect("granted steps fit one path");
+            goblin_step::<TRACE, R>(state, player, id, path, steps, registry, trace);
         }
         (Prompt::Treasure { artifact, .. }, Action::ChooseSquare { sq: Some(sq) }) => {
             bury_treasure(state, artifact, sq);
@@ -513,7 +500,6 @@ pub(crate) fn note_tap_before_leaving(state: &mut GameState, index: usize) {
 /// "Whenever a nearby minion taps, its opponent draws a spell." Taps are found by comparing each
 /// minion's tapped state with the last look, so a minion that enters tapped (FAQ) is not a tap.
 pub(crate) fn after_action<const TRACE: bool>(state: &mut GameState, trace: &mut Vec<TraceHit>) {
-    goblin_continues(state);
     // Its draws must not cut in while another choice is waiting.
     if !state.has_pending_response() {
         surfaced_treasures::<TRACE>(state, trace);
@@ -753,7 +739,7 @@ pub(crate) fn forge_discount(state: &GameState, card: CardId, sq: u8, region: Re
 pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: &EffectCtx,
-    _registry: &R,
+    registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
     let Some(rule) = ctx.source_card.permanent_rule() else {
@@ -786,10 +772,9 @@ pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
         }
         Rule::OpponentStepsLeavingTreasure { steps } => {
             if let Some(id) = ctx.source_unit {
-                state.permanent_actions.goblin = Some((id, steps));
-                // Entry can resolve during settlement, outside an action.
-                // Open the first decision before advancing the entry batch.
-                goblin_continues(state);
+                goblin_step::<TRACE, R>(
+                    state, 1 - ctx.controller, id, MovePath::default(), steps, registry, trace,
+                );
             }
         }
         Rule::TreasureOnResummon { count, .. } => {
@@ -819,85 +804,30 @@ pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
 
 // --- Loot Goblin ---
 
-/// The squares the goblin can step to, one location per square (the surface wins a tie).
-fn goblin_steps(state: &GameState, id: u16) -> SmallVec<[Loc; 8]> {
-    let mut out: SmallVec<[Loc; 8]> = SmallVec::new();
-    let Some(unit) = state.unit_index(id).map(|slot| state.units[slot]) else {
-        return out;
-    };
-    for step in crate::movement::steps_from(state, &unit, state.terrain_masks()) {
-        match out.iter().position(|seen| seen.sq == step.sq) {
-            None => out.push(step),
-            Some(at) if step.region == Region::Surface => out[at] = step,
-            Some(_) => {}
-        }
-    }
-    out
-}
-
-/// Ask the opponent for the goblin's next step once nothing else is waiting.
-fn goblin_continues(state: &mut GameState) {
-    let Some((id, left)) = state.permanent_actions.goblin else {
-        return;
-    };
-    if state.phase == crate::state::Phase::Over
-        || state.death_flow.is_some()
-        || crate::ecs::interrupt::Window::pending(state).is_some()
-    {
-        return;
-    }
-    let Some(controller) = state
-        .unit_index(id)
-        .map(|slot| state.units[slot].controller)
-    else {
-        state.permanent_actions.goblin = None;
-        return;
-    };
-    if left == 0 || goblin_steps(state, id).is_empty() {
-        state.permanent_actions.goblin = None;
-        return;
-    }
-    open(
-        state,
-        Prompt::Goblin {
-            player: 1 - controller,
-            id,
-        },
-    );
-}
-
+/// Genesis grants one walk. A dead end commits the available prefix.
+/// No step, treasure or arrival trigger resolves during declaration.
 fn goblin_step<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
+    player: PlayerId,
     id: u16,
-    sq: u8,
+    path: MovePath,
+    steps: u8,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    let Some((_, left)) = state
-        .permanent_actions
-        .goblin
-        .filter(|&(goblin, _)| goblin == id)
-    else {
-        return;
-    };
-    let Some(step) = goblin_steps(state, id)
-        .into_iter()
-        .find(|step| step.sq == sq)
-    else {
-        return;
-    };
-    let Some(unit) = state.unit_index(id).map(|slot| state.units[slot]) else {
-        return;
-    };
-    state.permanent_actions.goblin = Some((id, left - 1));
-    let Some(path) = crate::movement::MovePath::from_steps(&[step]) else {
-        return;
-    };
-    crate::movement::walk::<TRACE, R>(state, id, path, registry, trace);
-    crate::effects::conjure_treasure_at(state, unit.controller, unit.sq, unit.region);
-    // A pending arrival interrupts the next step. Otherwise keep this
-    // Genesis in control until its final decision has been answered.
-    goblin_continues(state);
+    if path.len() < usize::from(steps) {
+        let prompt = Prompt::Goblin { player, id, path, steps };
+        if let Some(choice) = AccessPrompt::new_if(state, prompt, |offers| !offers.is_empty()) {
+            state.permanent_actions.prompt = Some(choice);
+            return;
+        }
+    }
+    if let Some(dest) = path.destination() {
+        let leg = Leg { id, path: Some(path), dest, own_step: true };
+        ForcedMovement::new(1 - player, [leg], Tail::None)
+            .leaving(crate::generated_rule_permissions::TREASURE_TOKEN)
+            .run::<TRACE, R>(state, registry, trace);
+    }
 }
 
 // --- Buried Treasure and Sunken Treasure ---
@@ -1304,7 +1234,6 @@ mod tests {
         }
         enter_goblin(&mut state, 0);
         assert!(state.catalog_decision().is_none());
-        assert_eq!(state.permanent_actions.goblin, None);
         assert!(state.artifacts.is_empty());
     }
 }

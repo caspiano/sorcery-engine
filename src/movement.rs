@@ -11,7 +11,7 @@ pub(crate) mod subsurface;
 pub(crate) mod traps;
 
 use crate::ecs::geometry;
-use crate::cards::Keywords;
+use crate::cards::{CardId, Keywords};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::ecs::relocate::plan_displacement;
 use crate::engine::{Action, check_state_based_with};
@@ -145,7 +145,7 @@ impl MovePath {
         Some(path)
     }
 
-    fn append(mut self, step: Loc) -> Option<Self> {
+    pub(crate) fn append(mut self, step: Loc) -> Option<Self> {
         let len = self.len();
         let word = self.0.get_mut(len / Self::PER_WORD)?;
         *word |= ((location_key(step) + 1) as u64) << (len % Self::PER_WORD * Self::BITS);
@@ -487,6 +487,23 @@ fn project_path(state: &GameState, unit: &Unit, path: MovePath, mut spent: u8) -
     Some((placed, spent))
 }
 
+/// Granted steps and paid moves prohibit repeating a directed edge.
+fn new_steps<'a>(
+    state: &'a GameState, unit: &Unit, placed: &'a Unit, path: MovePath,
+) -> impl Iterator<Item = Loc> + 'a {
+    let start = at(unit);
+    voluntary_steps(state, placed, state.terrain_masks())
+        .filter(move |&step| !path.used_step(start, at(placed), step))
+}
+
+/// A grant counts steps itself, independently of printed movement and free steps.
+pub(crate) fn granted_steps(state: &GameState, id: u16, path: MovePath, offer: impl FnMut(Loc)) {
+    let Some(unit) = state.live_unit(id) else { return };
+    let placed = path.steps().fold(unit, |u, step| position(&u, step));
+    let placed = projected(state, placed, changing_abilities(state, &unit));
+    new_steps(state, &unit, &placed, path).for_each(offer);
+}
+
 impl GameState {
     /// Extend a voluntary route by one step without moving or tapping the unit.
     /// Start with an empty path. At [MovePath::CAPACITY], submit the full
@@ -498,9 +515,8 @@ impl GameState {
         if prefix.len() == MovePath::CAPACITY { return Vec::new(); }
         let Some((placed, spent)) = prefix_state(self, &unit, prefix) else { return Vec::new() };
         let limit = self.movement_range(&placed);
-        voluntary_steps(self, &placed, self.terrain_masks())
-            .filter(|&step| spent + step_cost(self, &placed, step) <= limit
-                && !prefix.used_step(at(&unit), at(&placed), step))
+        new_steps(self, &unit, &placed, prefix)
+            .filter(|&step| spent + step_cost(self, &placed, step) <= limit)
             .filter_map(|step| prefix.append(step))
             .collect()
     }
@@ -737,7 +753,7 @@ fn unspent(spent: &u8) -> bool { *spent == 0 }
 enum WalkCaller {
     Direct,
     MoveAndAttack,
-    Effect,
+    Effect { leave_artifact: Option<CardId> },
 }
 
 impl Walk {
@@ -847,7 +863,11 @@ impl Walk {
                     return None;
                 }
                 self.relocation_hooks = None;
-                if crate::resolution::death::wait_for_arrival(state) {
+                // A nested walk cannot start its own state-based scan.
+                // Yield to the enclosing settlement before the next step.
+                if crate::resolution::death::executing_wave(state)
+                    || crate::resolution::death::wait_for_arrival(state)
+                {
                     return None;
                 }
                 check_state_based_with::<TRACE, R>(state, registry, trace);
@@ -897,7 +917,7 @@ impl Walk {
             }
             self.awaiting_shot = false;
             if ((ordinary_callbacks || self.defending) && pursuit::waiting(state))
-                || (caller == WalkCaller::Effect && pursuit::ordering_arrivals(state))
+                || (matches!(caller, WalkCaller::Effect { .. }) && pursuit::ordering_arrivals(state))
             {
                 return None;
             }
@@ -983,6 +1003,13 @@ impl Walk {
             self.next_rider = 0;
             self.riders.extend(moved.iter().filter(|(before, _)| before.id != id)
                 .map(|(before, to)| Step::new(before, *to)));
+            // Only a committed departure leaves a token. A suspended
+            // arrival resumes past this point, so it cannot leave two.
+            if let WalkCaller::Effect { leave_artifact: Some(card) } = caller
+                && !geometry::occupies(state, &state.units[slot], at(&unit))
+            {
+                crate::effects::conjure_artifact(state, card, unit.controller, unit.sq, unit.region, None);
+            }
             if crate::catalog::forced_travel::burning(state, id) {
                 // A Megamoeba still occupies the location it steps from, so it hasn't departed.
                 let moved = state.units[slot];

@@ -228,7 +228,8 @@ struct LocalCaller {
     continuation: Continuation,
 }
 
-/// One dispatch owns the handoff slot while its death wave is off-state.
+/// The active wave or its root settlement owns a suspended callback.
+/// A nested wave finishes before the parent can resume that callback.
 #[derive(Clone, Debug)]
 pub(crate) struct ExecutingWave {
     wave: crate::ecs::frame::FrameId,
@@ -421,14 +422,14 @@ impl DeathFlow {
     }
 
     pub(crate) fn begin_local_callback(&self, state: &mut GameState) {
-        if let Some(wave) = self.frames.active_wave() {
+        if let Some(wave) = self.frames.callback_owner() {
             assert!(state.executing_death_wave.is_none(), "one executing death wave owns callback dispatch");
             state.executing_death_wave = Some(ExecutingWave { wave, caller: None });
         }
     }
 
     pub(crate) fn end_local_callback(&mut self, state: &mut GameState) {
-        let Some(wave) = self.frames.active_wave() else {
+        let Some(wave) = self.frames.callback_owner() else {
             return;
         };
         let active = state.executing_death_wave.take().expect("executing death wave");
@@ -440,7 +441,7 @@ impl DeathFlow {
 
     fn ready_local_caller(&self) -> Option<&LocalCaller> {
         let caller = self.local_callers.last()?;
-        (Some(caller.wave) == self.frames.active_wave()).then_some(caller)
+        (Some(caller.wave) == self.frames.callback_owner()).then_some(caller)
     }
 
     fn push(&mut self, state: &GameState, wave: DeathWave) {
