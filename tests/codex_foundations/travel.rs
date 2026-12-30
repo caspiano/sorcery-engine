@@ -390,7 +390,6 @@ fn the_closest_evil_can_change_when_a_portal_opens() {
 // cast and switch just the decision in Enchantress's reaction.
 #[test]
 fn animating_an_aura_removes_its_free_pass_across_the_void_boundary() {
-    use sorcery_engine::engine::{CastSource, CastTarget, MovementTarget};
     for animate in [false, true] {
         let mut state = realm(0);
         state.sites[8] = None;
@@ -408,16 +407,23 @@ fn animating_an_aura_removes_its_free_pass_across_the_void_boundary() {
         state.players[0].hand.push(card("Windblast"));
         play(
             &mut state,
-            Action::CastSpell {
-                source: CastSource::Hand(0),
+            Action::CastMagic {
+                hand_idx: 0,
                 caster_id,
-                target: CastTarget::Movement(MovementTarget::Direction(CardinalDirection::East)),
+                target_sq: None,
+                target_unit: None,
             },
         );
         play(
             &mut state,
             Action::AnimateAura {
                 aura_id: animate.then_some(id),
+            },
+        );
+        play(
+            &mut state,
+            Action::ChooseDirection {
+                direction: CardinalDirection::East,
             },
         );
         let expected = if animate {
@@ -452,5 +458,177 @@ fn cave_trolls_spend_their_step_to_burrow_directly_below() {
         assert_eq!((troll.sq, troll.region), (6, Region::Underground));
         assert!(troll.tapped);
         refused(&state, seat, below(5));
+    }
+}
+
+fn mirrored_realm(seat: u8) -> GameState {
+    let mut state = realm(seat);
+    for sq in 0..20u8 {
+        let name = ["Spire", "Valley", "Stream", "Wasteland"][usize::from(sq.min(19 - sq) % 4)];
+        state.sites[usize::from(sq)] = Some(Site::played(card(name), u8::from(sq >= 10), sq));
+    }
+    state
+}
+
+// Codex, Oversized Units. Each occupied portion takes the same step. A
+// portion cannot cross the maze's edge just because another remains inside.
+#[test]
+fn the_maze_confines_each_moving_portion_of_a_giant() {
+    for (seat, anchor) in [(0, 6u8), (1, 7u8)] {
+        for maze in 0..20u8 {
+            let mut state = mirrored_realm(seat);
+            put(&mut state, "Maze Minotaur", 1 - seat, maze);
+            let giant = put(&mut state, "Mountain Giant", seat, anchor);
+            let inside =
+                |sq: u8| (sq / 5).abs_diff(maze / 5) <= 1 && (sq % 5).abs_diff(maze % 5) <= 1;
+            let actions = offers(&state, seat);
+            for dest in [anchor - 5, anchor - 1, anchor + 1, anchor + 5] {
+                let valid = [0, 1, 5, 6]
+                    .into_iter()
+                    .all(|part| !inside(anchor + part) || inside(dest + part));
+                let step = walk(giant, dest);
+                assert_eq!(
+                    actions.contains(&step),
+                    valid,
+                    "{anchor} to {dest}, maze {maze}"
+                );
+                let mut branch = state.clone();
+                assert_eq!(
+                    branch.apply(seat, step).is_ok(),
+                    valid,
+                    "{anchor} to {dest}, maze {maze}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_giant_cannot_leave_the_maze_by_declaring_an_attack_with_the_step() {
+    use sorcery_engine::engine::AttackTarget;
+    for (maze, dest, allowed) in [(13, 7, true), (13, 1, false), (1, 7, false), (1, 1, true)] {
+        let mut state = mirrored_realm(0);
+        put(&mut state, "Maze Minotaur", 1, maze);
+        let giant = put(&mut state, "Mountain Giant", 0, 6);
+        state.sites[dest] = Some(Site::played(card("Valley"), 1, dest as u8));
+        let action = Action::MoveByPath {
+            unit_id: giant,
+            path: MovePath::from_steps(&[surface(dest as u8)]).unwrap(),
+            attack: Some(AttackTarget::Site),
+        };
+        assert_eq!(
+            state.apply(0, action).is_ok(),
+            allowed,
+            "step to {dest}, maze {maze}"
+        );
+    }
+}
+
+// Codex, Forced Movement. The opponent can make a minion take a step,
+// but it remains the minion's own step. Pushes and teleports are forced.
+#[test]
+fn the_maze_restricts_led_astray_but_allows_a_push_and_a_teleport() {
+    use sorcery_engine::engine::{CastSource, CastTarget, MovementTarget};
+    let mut state = realm(0);
+    put(&mut state, "Maze Minotaur", 0, 6);
+    let trapped = put(&mut state, "Foot Soldier", 1, 7);
+    put(&mut state, "Bosk Troll", 1, 7);
+    let mut push = state.clone();
+    let caster_id = state.players[0].avatar_unit_id;
+    state.players[0].hand.push(card("Led Astray"));
+    play(
+        &mut state,
+        Action::CastMagic {
+            hand_idx: 0,
+            caster_id,
+            target_sq: Some(7),
+            target_unit: None,
+        },
+    );
+    play(&mut state, Action::ChooseUnit { unit_id: trapped });
+    play(&mut state, Action::ChooseEntity { entity_id: None });
+    refused(&state, 0, Action::ChooseDestination { dest: surface(8) });
+    play(&mut state, Action::ChooseDestination { dest: surface(2) });
+    assert_eq!(unit(&state, trapped).sq, 2);
+
+    push.players[0].hand.push(card("Whirlwind"));
+    play(
+        &mut push,
+        Action::CastSpell {
+            source: CastSource::Hand(0),
+            caster_id,
+            target: CastTarget::Movement(MovementTarget::Rotation {
+                anchor: 7,
+                clockwise: false,
+            }),
+        },
+    );
+    assert_eq!(unit(&push, trapped).sq, 8);
+
+    let mut blink = realm(0);
+    put(&mut blink, "Maze Minotaur", 1, 6);
+    let ally = put(&mut blink, "Foot Soldier", 0, 7);
+    cast(&mut blink, "Blink");
+    play(
+        &mut blink,
+        Action::Teleport {
+            unit_id: ally,
+            dest: surface(8),
+        },
+    );
+    assert_eq!(unit(&blink, ally).sq, 8);
+}
+
+// Codex, Burrowing or Submerging Oversized Units. Trial by Water targets
+// a nearby minion. The attempt to submerge it needs water under every part.
+#[test]
+fn trial_by_water_checks_the_whole_footprint_at_resolution_after_ward() {
+    for (seat, anchor, ally) in [(0, 13u8, 13), (1, 0, 6)] {
+        for wet in 0..16 {
+            for (owner, ward) in [
+                (seat, false),
+                (seat, true),
+                (1 - seat, false),
+                (1 - seat, true),
+            ] {
+                let mut state = mirrored_realm(seat);
+                for (i, delta) in [0, 1, 5, 6].into_iter().enumerate() {
+                    let sq = anchor + delta;
+                    let water = wet & (1 << i) != 0;
+                    if (state.terrain_masks().water & (1 << sq) != 0) != water {
+                        let name = if water { "Stream" } else { "Valley" };
+                        state.sites[usize::from(sq)] = Some(Site::played(card(name), 1 - seat, sq));
+                    }
+                }
+                let giant = put(&mut state, "Mountain Giant", owner, anchor);
+                unit_mut(&mut state, giant).extra_keywords.0 |= Keywords::SUBMERGE;
+                unit_mut(&mut state, giant).ward = ward;
+                put(&mut state, "Sir Tristan", seat, ally);
+                let player = &mut state.players[usize::from(seat)];
+                player.hand.push(card("Trial by Water"));
+                let caster_id = player.avatar_unit_id;
+                play(
+                    &mut state,
+                    Action::CastMagic {
+                        hand_idx: 0,
+                        caster_id,
+                        target_sq: None,
+                        target_unit: Some(giant),
+                    },
+                );
+                let giant = unit(&state, giant);
+                let blocked = ward && owner != seat;
+                assert_eq!(giant.ward, ward && !blocked);
+                assert_eq!(
+                    giant.region,
+                    if wet == 15 && !blocked {
+                        Region::Underwater
+                    } else {
+                        Region::Surface
+                    },
+                    "seat {seat}, water {wet:04b}, Ward {ward}"
+                );
+            }
+        }
     }
 }

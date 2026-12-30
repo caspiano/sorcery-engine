@@ -5,14 +5,18 @@ use super::*;
 use sorcery_engine::abilities_layer::has_source;
 use sorcery_engine::engine::{AttackTarget, check_state_based};
 
-fn printed_or_granted(state: &mut GameState, name: &str, granted: bool) -> u16 {
-    let id = put(state, if granted { "Bosk Troll" } else { name }, 0, 6);
-    if granted {
-        equip_bust(state, 0, id, name);
+pub(super) fn bearer(state: &mut GameState, source: &str, host: Option<&str>) -> u16 {
+    let id = put(state, host.unwrap_or(source), 0, 6);
+    if host.is_some() {
+        equip_bust(state, 0, id, source);
     }
     check_state_based(state);
-    assert!(has_source(state, unit(state, id), card(name)));
+    assert!(has_source(state, unit(state, id), card(source)));
     id
+}
+
+fn printed_or_granted(state: &mut GameState, name: &str, granted: bool) -> u16 {
+    bearer(state, name, granted.then_some("Bosk Troll"))
 }
 
 #[test]

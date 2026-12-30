@@ -373,16 +373,30 @@ fn a_borrowed_nearby_summon_uses_the_receivers_region() {
 }
 
 pub(super) fn equip_bust(state: &mut GameState, player: u8, bearer: u16, source: &str) {
-    let seat = &mut state.players[usize::from(player)];
-    seat.cemetery.push(card(source));
-    seat.hand.push(card("The Pallid Bust"));
-    play(
-        state,
+    use sorcery_engine::engine::{CastSource, CastTarget};
+    let host = unit(state, bearer);
+    let cast = if sorcery_engine::ecs::geometry::occupied_squares(host).count_ones() > 1 {
+        Action::CastSpell {
+            source: CastSource::Hand(0),
+            caster_id: state.players[usize::from(player)].avatar_unit_id,
+            target: CastTarget::Equip {
+                unit_id: bearer,
+                at: Loc {
+                    sq: host.sq,
+                    region: host.region,
+                },
+            },
+        }
+    } else {
         Action::CastCarriedArtifact {
             hand_idx: 0,
             unit_id: bearer,
-        },
-    );
+        }
+    };
+    let seat = &mut state.players[usize::from(player)];
+    seat.cemetery.push(card(source));
+    seat.hand.push(card("The Pallid Bust"));
+    play(state, cast);
     play(
         state,
         Action::ChooseCemeteryCard {

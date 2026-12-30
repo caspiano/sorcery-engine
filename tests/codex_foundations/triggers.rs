@@ -1,19 +1,8 @@
 //! Codex, Ability and Attacking. A granted trigger watches its new bearer,
 //! including the location where the bearer actually struck.
-use super::abilities::equip_bust;
+use super::borrowed::bearer;
 use super::*;
-use sorcery_engine::abilities_layer::has_source;
 use sorcery_engine::engine::{DeckChoice, check_state_based};
-
-fn bearer(state: &mut GameState, source: &str, host: Option<&str>) -> u16 {
-    let id = put(state, host.unwrap_or(source), 0, 6);
-    if host.is_some() {
-        equip_bust(state, 0, id, source);
-    }
-    check_state_based(state);
-    assert!(has_source(state, unit(state, id), card(source)));
-    id
-}
 
 #[test]
 fn winter_nymph_taps_nearby_entries_from_the_bearers_position() {
@@ -84,6 +73,9 @@ fn lord_of_destruction_destroys_the_struck_site_and_other_minions_there() {
         (Some("Mountain Giant"), 12),
     ] {
         let mut state = realm(0);
+        // The opposing Avatar would otherwise be able to defend square 12.
+        let enemy = state.players[1].avatar_unit_id;
+        unit_mut(&mut state, enemy).sq = 19;
         let attacker_id = bearer(&mut state, "Lord of Destruction", host);
         state.sites[sq as usize] = Some(Site::played(card("Valley"), 1, sq));
         let victim = put(&mut state, "Foot Soldier", 0, sq);

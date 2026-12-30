@@ -43,6 +43,23 @@ fn cast_through_ring(state: &mut GameState, name: &str, doomed: u16) {
     );
     assert!(state.unit_index(doomed).is_none());
     assert!(!state.players[0].cemetery.contains(&card(name)));
+    let choices = offers(state, 0);
+    let view = sorcery_engine::ecs::observation::observe_for_policy(
+        state,
+        0u8.try_into().unwrap(),
+        &*REGISTRY,
+    );
+    assert_eq!(view.visible_choices, choices);
+    let recorded =
+        sorcery_engine::ecs::observation::observe(state, 0u8.try_into().unwrap(), &*REGISTRY);
+    assert_eq!(recorded.visible_choices, choices, "{name}");
+    for offered in choices {
+        assert_eq!(state.pending_choice_source(0, offered), Some(card(name)));
+        assert_eq!(
+            state.choice_purpose(offered),
+            Some(sorcery_engine::engine::ChoicePurpose::ResolveSpell)
+        );
+    }
 }
 
 #[test]
@@ -334,5 +351,160 @@ fn non_targeted_movement_chooses_its_geometry_after_the_ring() {
             _ => vec![2, 6, 8, 12],
         };
         assert_eq!(dest.into_iter().collect::<Vec<_>>(), expected, "{name}");
+    }
+}
+
+// The same location effect with an explicit target must be declared at cast.
+#[test]
+fn merlins_tower_declares_the_location_for_exorcism_and_mortality() {
+    for (name, victim) in [("Exorcism", "Skeleton"), ("Mortality", "Field Laborers")] {
+        let mut state = realm(0);
+        state.sites[6] = None;
+        state.players[0].hand = vec![card("Merlin's Tower"), card(name)];
+        play(&mut state, Action::AvatarPlaySite { hand_idx: 0, sq: 6 });
+        let doomed = put(&mut state, victim, 1, 11);
+        let witness = put(&mut state, victim, 1, 12);
+        let cast = |target_sq| Action::CastSiteMagic {
+            hand_idx: 0,
+            sq: 6,
+            region: Region::Surface,
+            target_sq,
+        };
+        refused(&state, 0, cast(None));
+        play(&mut state, cast(Some(11)));
+        assert!(state.unit_index(doomed).is_none(), "{name}");
+        assert!(state.unit_index(witness).is_some(), "{name}");
+    }
+}
+
+#[test]
+fn merlins_tower_chooses_each_unravel_location_independently_of_the_orb() {
+    let mut state = realm(0);
+    state.sites[6] = None;
+    state.players[0].hand = vec![card("Merlin's Tower"), card("Unravel")];
+    play(&mut state, Action::AvatarPlaySite { hand_idx: 0, sq: 6 });
+    let first = put(&mut state, "Skeleton", 1, 12);
+    let second = put(&mut state, "Skeleton", 1, 11);
+    conjure_artifact_for(
+        &mut state,
+        "Orb of Ba'al Berith",
+        0,
+        7,
+        Region::Surface,
+        None,
+    );
+    let cast = |target_sq| Action::CastSiteMagic {
+        hand_idx: 0,
+        sq: 6,
+        region: Region::Surface,
+        target_sq,
+    };
+    refused(&state, 0, cast(Some(11)));
+    play(&mut state, cast(None));
+    play(&mut state, Action::ChooseSquare { sq: Some(12) });
+    assert!(state.unit_index(first).is_none());
+    assert!(state.unit_index(second).is_some());
+    assert!(!state.players[0].cemetery.contains(&card("Unravel")));
+    play(&mut state, Action::ChooseSquare { sq: Some(11) });
+    assert!(state.unit_index(second).is_none());
+    assert_eq!(
+        state.players[0]
+            .cemetery
+            .iter()
+            .filter(|&&id| id == card("Unravel"))
+            .count(),
+        1
+    );
+}
+
+// Codex, Magic Characteristics. An interrupted push is still the paid
+// spell. The physical card is unavailable during each nested decision.
+#[test]
+fn windblast_stays_on_the_storyline_while_each_pseudopod_is_chosen() {
+    use sorcery_engine::engine::{CastTarget, MovementTarget};
+    let mut state = realm(0);
+    let caster_id = state.players[0].avatar_unit_id;
+    let spell = card("Windblast");
+    state.players[0].hand.push(spell);
+    let ids = [6, 11].map(|sq| {
+        let id = put(&mut state, "Megamoeba", 1, sq);
+        sorcery_engine::effects::move_unit_to(&mut state, id, sq + 2, Region::Surface);
+        (id, sq)
+    });
+    play(
+        &mut state,
+        Action::CastSpell {
+            source: CastSource::Hand(0),
+            caster_id,
+            target: CastTarget::Movement(MovementTarget::Direction(CardinalDirection::East)),
+        },
+    );
+    for (unit_id, sq) in ids {
+        let choice = Action::ChooseStepOrigin {
+            unit_id,
+            from: surface(sq),
+            dest: surface(sq + 1),
+        };
+        assert_eq!(state.pending_choice_source(0, choice), Some(spell));
+        assert!(state.players[0].hand.is_empty());
+        assert!(!state.players[0].cemetery.contains(&spell));
+        play(&mut state, choice);
+    }
+    assert_eq!(state.players[0].cemetery.as_slice(), [spell]);
+}
+
+#[test]
+fn wave_of_eviction_waits_for_the_vaults_draw_even_when_it_ends_the_game() {
+    use sorcery_engine::engine::{CastTarget, MovementTarget};
+    for terminal in [false, true] {
+        let mut state = realm(0);
+        let caster_id = state.players[0].avatar_unit_id;
+        let enemy = state.players[1].avatar_unit_id;
+        unit_mut(&mut state, caster_id).sq = 5;
+        unit_mut(&mut state, enemy).sq = 2;
+        state.sites[0] = Some(Site::played(card("Pond"), 0, 0));
+        state.sites[3] = Some(Site::played(card("Vaults of Zul"), 0, 3));
+        if terminal {
+            state.players[1].atlas.clear();
+        }
+        let spell = card("Wave of Eviction");
+        state.players[0].hand.push(spell);
+        play(
+            &mut state,
+            Action::CastSpell {
+                source: CastSource::Hand(0),
+                caster_id,
+                target: CastTarget::Movement(MovementTarget::Line {
+                    origin: 0,
+                    direction: CardinalDirection::East,
+                }),
+            },
+        );
+        assert_eq!(unit(&state, enemy).sq, 3);
+        assert!(state.players[0].hand.is_empty());
+        assert!(!state.players[0].cemetery.contains(&spell));
+        play(&mut state, Action::DeclareDrawSplit { sites: 1 });
+        play(
+            &mut state,
+            Action::DrawChoice {
+                deck: DeckChoice::Atlas,
+            },
+        );
+        if terminal {
+            assert_eq!(state.phase, Phase::Over);
+            assert_eq!(unit(&state, enemy).sq, 3);
+        } else {
+            for _ in 0..2 {
+                assert!(!state.players[0].cemetery.contains(&spell));
+                play(
+                    &mut state,
+                    Action::DrawChoice {
+                        deck: DeckChoice::Spellbook,
+                    },
+                );
+            }
+            assert_eq!(unit(&state, enemy).sq, 4);
+        }
+        assert_eq!(state.players[0].cemetery.as_slice(), [spell]);
     }
 }
