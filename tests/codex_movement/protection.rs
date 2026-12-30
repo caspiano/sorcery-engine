@@ -277,10 +277,21 @@ fn a_bust_grant_floods_only_while_the_artifact_can_affect_its_bearer() {
     let id = put(&mut s, "Bosk Troll", 0, surface(7));
     s.players[0].cemetery.push(card("Tide Naiads"));
     s.players[0].hand.push(card("The Pallid Bust"));
-    act(&mut s, 0, Action::CastCarriedArtifact { hand_idx: 0, unit_id: id });
-    act(&mut s, 0, Action::ChooseCemeteryCard {
-        card: Some(CemeteryCard { owner: 0, index: 0 }),
-    });
+    act(
+        &mut s,
+        0,
+        Action::CastCarriedArtifact {
+            hand_idx: 0,
+            unit_id: id,
+        },
+    );
+    act(
+        &mut s,
+        0,
+        Action::ChooseCemeteryCard {
+            card: Some(CemeteryCard { owner: 0, index: 0 }),
+        },
+    );
     let flooded = |state: &GameState| state.terrain_masks().water & (1 << 7) != 0;
     assert!(flooded(&s));
     play(&mut s, "Humming Hummocks");
@@ -288,4 +299,146 @@ fn a_bust_grant_floods_only_while_the_artifact_can_affect_its_bearer() {
     pass_turn(&mut s);
     pass_turn(&mut s);
     assert!(flooded(&s));
+}
+
+fn cast_motion(
+    s: &mut GameState,
+    player: u8,
+    name: &str,
+    movement: sorcery_engine::engine::MovementTarget,
+) {
+    use sorcery_engine::engine::{CastSource, CastTarget};
+    let caster_id = s.players[player as usize].avatar_unit_id;
+    s.active_player = player;
+    s.players[player as usize].hand = vec![card(name)];
+    act(
+        s,
+        player,
+        Action::CastSpell {
+            source: CastSource::Hand(0),
+            caster_id,
+            target: CastTarget::Movement(movement),
+        },
+    );
+}
+
+// Protected from X §195.2 includes untargeted movement by either seat.
+// The Amulet only restricts damage and targeting. The Key ignores sites.
+#[test]
+fn group_pushes_leave_protected_units_but_move_amulet_bearers() {
+    use CardinalDirection::East;
+    use sorcery_engine::engine::MovementTarget;
+    for (name, geometry, end, casters) in [
+        ("Windblast", MovementTarget::Direction(East), 8, &[0, 1][..]),
+        (
+            "Whirlwind",
+            MovementTarget::Rotation {
+                anchor: 7,
+                clockwise: true,
+            },
+            12,
+            &[0, 1][..],
+        ),
+        (
+            "Wave of Eviction",
+            MovementTarget::Line {
+                origin: 5,
+                direction: East,
+            },
+            9,
+            &[1][..],
+        ),
+    ] {
+        for &who in casters {
+            for protection in ["Humming Hummocks", "Amulet of Niniane", "Key to the City"] {
+                let mut s = realm();
+                let id = put(&mut s, "Bosk Troll", 0, surface(7));
+                if protection == "Humming Hummocks" {
+                    play(&mut s, protection);
+                } else {
+                    artifact(&mut s, protection, 0, surface(7), Some(id));
+                }
+                for sq in 10..20 {
+                    site(&mut s, sq, who, if sq < 15 { "Spire" } else { "Pond" });
+                }
+                site(&mut s, 5, who, "Pond");
+                cast_motion(&mut s, who, name, geometry);
+                let expected = if protection == "Humming Hummocks" {
+                    7
+                } else {
+                    end
+                };
+                assert_eq!(
+                    unit(&s, id).sq,
+                    expected,
+                    "{name}, {protection}, seat {who}"
+                );
+            }
+        }
+    }
+}
+
+// Declare a portion only if the non-unit effect can move the body.
+#[test]
+fn a_protected_pseudopod_never_prompts_during_a_push() {
+    use sorcery_engine::engine::MovementTarget;
+    let mut s = realm();
+    play(&mut s, "Humming Hummocks");
+    let id = put(&mut s, "Megamoeba", 0, surface(7));
+    sorcery_engine::effects::move_unit_to(&mut s, id, 8, Surface);
+    let before = sorcery_engine::ecs::geometry::occupied_squares(unit(&s, id));
+    cast_motion(
+        &mut s,
+        0,
+        "Windblast",
+        MovementTarget::Direction(CardinalDirection::North),
+    );
+    assert!(!s.has_pending_response());
+    assert_eq!(
+        sorcery_engine::ecs::geometry::occupied_squares(unit(&s, id)),
+        before
+    );
+    assert_eq!(s.players[0].cemetery.as_slice(), [card("Windblast")]);
+}
+
+// Carrying Units §45.3–4. An ineligible rider left behind by a site
+// push drops from the mount. When only the mount is protected, the site
+// still moves the rider in its own right.
+#[test]
+fn mudslide_checks_each_member_of_a_mounted_pair_for_site_protection() {
+    for protected in [0, 1, 2, 3] {
+        let mut s = realm();
+        let horse = put(&mut s, "War Horse", 0, surface(8));
+        let rider = put(&mut s, "Bosk Troll", 0, surface(8));
+        let units = 1 << s.unit_index(rider).unwrap();
+        act(
+            &mut s,
+            0,
+            Action::PickUpCargo {
+                unit_id: horse,
+                units,
+                artifacts: 0,
+            },
+        );
+        if protected & 1 != 0 {
+            key(&mut s, horse);
+        }
+        if protected & 2 != 0 {
+            key(&mut s, rider);
+        }
+        play(&mut s, "Mudslide");
+        act(
+            &mut s,
+            0,
+            Action::ChooseDirection {
+                direction: CardinalDirection::East,
+            },
+        );
+        assert_eq!(unit(&s, horse).sq, if protected & 1 == 0 { 9 } else { 8 });
+        assert_eq!(unit(&s, rider).sq, if protected & 2 == 0 { 9 } else { 8 });
+        assert_eq!(
+            unit(&s, rider).carried_by,
+            matches!(protected, 0 | 3).then_some(horse)
+        );
+    }
 }
