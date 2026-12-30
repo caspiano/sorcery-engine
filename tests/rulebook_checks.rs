@@ -1029,7 +1029,7 @@ fn a_shark_that_interrupts_an_entry_loses_nothing_that_follows() {
     }
     assert!(state.unit_index(boars).is_none(), "the Army attacked them");
 
-    // It taps to move near a False Idol, and 2 Sharks with a choice of routes kill it. The opponent still draws.
+    // A False Idol sees the tap even when the bearer dies during the hunt.
     let mut state = realm();
     for sq in [1, 2, 6, 7] {
         site(&mut state, "Pond", sq);
@@ -1041,21 +1041,34 @@ fn a_shark_that_interrupts_an_entry_loses_nothing_that_follows() {
     // The engine compares the board after each action, so 1 has to come first.
     let soldier = put(&mut state, "Foot Soldier", 0, 4, Region::Surface);
     act(&mut state, 0, Action::MoveUnit { unit_id: soldier, dest: surface(9) });
-    act(&mut state, 0, Action::MoveUnit { unit_id: army, dest: surface(1) });
-    // RB26.10 p. 31. The opponent orders both hunts before specifying a route.
-    for unit_id in sharks {
-        assert!(actions(&state, 1).contains(&Action::ChooseUnit { unit_id }));
+    // The Giant Shark FAQ includes allies. Each moving hunter interrupts
+    // the other. Only a warded hunter survives to strike the Army for 5.
+    for (ward, wounds) in [(false, 0), (true, 0), (true, 3)] {
+        let mut branch = state.clone();
+        unit_mut(&mut branch, sharks[1]).ward = ward;
+        unit_mut(&mut branch, army).damage = wounds;
+        act(&mut branch, 0, Action::MoveUnit { unit_id: army, dest: surface(1) });
+        // RB26.10 p. 31. The opponent orders both hunts before specifying a route.
+        for unit_id in sharks {
+            assert!(actions(&branch, 1).contains(&Action::ChooseUnit { unit_id }));
+        }
+        act(&mut branch, 1, Action::ChooseUnit { unit_id: sharks[1] });
+        assert!(actions(&branch, 1).iter().any(|a| matches!(a, Action::Pursue { source_id, .. } if *source_id == sharks[1])));
+        for _ in 0..10 {
+            let player = branch.action_player();
+            let Some(next) = actions(&branch, player).into_iter().find(|a| matches!(a,
+                Action::OrderSummonSite { .. } | Action::Pursue { .. })) else { break };
+            act(&mut branch, player, next);
+        }
+        assert!(sharks.iter().all(|&id| branch.unit_index(id).is_none()));
+        assert!(!branch.has_pending_response(), "no choice between absent hunters");
+        if wounds == 3 {
+            assert!(branch.unit_index(army).is_none());
+        } else {
+            assert_eq!(unit(&branch, army).damage, if ward { 5 } else { 0 });
+        }
+        assert_eq!(branch.players[1].hand, [card("Foot Soldier")]);
     }
-    act(&mut state, 1, Action::ChooseUnit { unit_id: sharks[1] });
-    assert!(actions(&state, 1).iter().any(|a| matches!(a, Action::Pursue { source_id, .. } if *source_id == sharks[1])));
-    for _ in 0..10 {
-        let player = state.action_player();
-        let Some(next) = actions(&state, player).into_iter().find(|a| matches!(a,
-            Action::OrderSummonSite { .. } | Action::Pursue { .. })) else { break };
-        act(&mut state, player, next);
-    }
-    assert!(state.unit_index(army).is_none());
-    assert_eq!(state.players[1].hand, [card("Foot Soldier")]);
 }
 
 // Shackled Demon is "Disabled until an adjacent Spellcaster taps to release him", which is no Genesis.
@@ -1133,10 +1146,13 @@ fn mariners_curse_controller_picks_which_entrant_it_submerges() {
     act(&mut start, 0, Action::CastMinion { hand_idx: 0, sq: 7, region: Region::Surface });
     let offers = actions(&start, 1);
     assert_eq!(offers.len(), 2, "{offers:?}");
+    let aura_id = start.auras.iter().find(|a| a.card == card("Mariner's Curse")).unwrap().id;
     for (sq, other) in [(2, 6), (6, 2)] {
         let mut state = start.clone();
-        let first = offers.iter().find(|a| matches!(a, Action::OrderSummonSite { sq: at, .. } if *at == sq)).unwrap();
-        act(&mut state, 1, *first);
+        let unit_id = state.units.iter().find(|u| u.card == card("Skeleton") && u.sq == sq).unwrap().id;
+        let first = Action::OrderSummonAura { unit_id, aura_id };
+        assert!(offers.contains(&first));
+        act(&mut state, 1, first);
         settle_entry(&mut state);
         let skeleton = |sq| state.units.iter().any(|u| u.card == card("Skeleton") && u.sq == sq);
         assert!(!skeleton(sq), "submerged, and it can't live there");

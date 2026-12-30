@@ -280,6 +280,63 @@ fn ward_at_craterizes_target_cancels_every_damage_ring_above_and_below_ground() 
     }
 }
 
+fn protect(state: &mut GameState, id: u16, protection: &str) {
+    match protection {
+        "Key to the City" => {
+            conjure_artifact_for(state, protection, 0, 5, Region::Surface, Some(id))
+        }
+        "Highgate Guide" => {
+            veteran(state, protection, 0, 1);
+        }
+        _ => {
+            state.sites[1] = None;
+            state.players[0].hand.push(card(protection));
+            play(state, Action::AvatarPlaySite { hand_idx: 0, sq: 1 });
+        }
+    }
+}
+
+#[test]
+fn a_site_protected_peace_offering_can_still_give_itself_to_the_host() {
+    for protection in ["Key to the City", "Highgate Guide", "Humming Hummocks"] {
+        let mut state = realm();
+        site(&mut state, "Briar Patch", 1, 6);
+        let id = veteran(&mut state, "Peace Offering", 0, 5);
+        protect(&mut state, id, protection);
+        play(&mut state, step(id, 6));
+        assert_eq!(unit(&state, id).damage, 0);
+        for entity_id in [None, Some(id)] {
+            let mut branch = state.clone();
+            play(&mut branch, Action::ChooseEntity { entity_id });
+            assert_eq!(unit(&branch, id).controller, u8::from(entity_id.is_some()));
+        }
+    }
+}
+
+#[test]
+fn a_spirit_ignores_sites_but_needs_aura_protection_to_escape_rest_in_peace() {
+    for protection in ["Key to the City", "Highgate Guide", "Humming Hummocks"] {
+        let mut state = realm();
+        site(&mut state, "Valley", 0, 6);
+        state.players[0].hand.push(card("Rest in Peace"));
+        play(
+            &mut state,
+            Action::CastAura {
+                hand_idx: 0,
+                anchor_sq: 6,
+            },
+        );
+        let id = veteran(&mut state, "Cloud Spirit", 0, 5);
+        protect(&mut state, id, protection);
+        play(&mut state, step(id, 6));
+        assert_eq!(
+            state.unit_index(id).is_some(),
+            protection == "Humming Hummocks",
+            "{protection}"
+        );
+    }
+}
+
 // Protected. A site and an aura at the same site remain distinct sources.
 // Even when the bearer cannot be submerged, the aura returns to its owner.
 #[test]
@@ -290,19 +347,7 @@ fn only_protection_from_the_aura_stops_submersion_and_the_curse_still_returns() 
             site(&mut state, "Pond", 0, 6);
             cast_curse(&mut state, owner);
             let id = veteran(&mut state, "Bosk Troll", 0, 5);
-            match protection {
-                "Key to the City" => {
-                    conjure_artifact_for(&mut state, protection, 0, 5, Region::Surface, Some(id))
-                }
-                "Highgate Guide" => {
-                    veteran(&mut state, protection, 0, 1);
-                }
-                _ => {
-                    state.sites[1] = None;
-                    state.players[0].hand.push(card(protection));
-                    play(&mut state, Action::AvatarPlaySite { hand_idx: 0, sq: 1 });
-                }
-            }
+            protect(&mut state, id, protection);
             play(&mut state, step(id, 6));
             assert_eq!(
                 state.unit_index(id).is_some(),
@@ -421,5 +466,316 @@ fn a_single_controller_can_order_the_pit_and_curse_on_a_step() {
             }
         );
         assert!(!branch.has_pending_response());
+    }
+}
+
+// The hunter enters the same pair of Curses. The resulting triggers
+// interrupt the hunt itself, including its final fight.
+#[test]
+fn two_overlapping_curses_resolve_at_the_sharks_step_before_its_fight() {
+    for walking in [false, true] {
+        let (mut state, shark, _) = hunting_shark(1, 0);
+        cast_curse(&mut state, 1);
+        let target_id = if walking {
+            let id = veteran(&mut state, "Bosk Troll", 0, 5);
+            play(&mut state, step(id, 6));
+            id
+        } else {
+            summon(&mut state, "Bosk Troll");
+            state
+                .units
+                .iter()
+                .find(|u| u.card == card("Bosk Troll"))
+                .unwrap()
+                .id
+        };
+        assert_eq!(state.action_player(), 1);
+        play(
+            &mut state,
+            Action::OrderPursuit {
+                source_id: shark,
+                target_id,
+            },
+        );
+        check_hunt(&state, shark, 1, true);
+        assert_eq!(state.players[0].hand, [card("Mariner's Curse")]);
+    }
+}
+
+// The same aura can see two entrants. The controller decides which
+// trigger resolves while that source is still in the realm.
+#[test]
+fn the_curse_controller_can_choose_the_moving_mount_or_its_rider() {
+    let mut state = realm();
+    site(&mut state, "Pond", 0, 6);
+    cast_curse(&mut state, 1);
+    let aura_id = state.auras[0].id;
+    let mount = veteran(&mut state, "War Horse", 0, 5);
+    let rider = veteran(&mut state, "Bosk Troll", 0, 5);
+    let units = 1u64 << state.unit_index(rider).unwrap();
+    play(
+        &mut state,
+        Action::PickUpCargo {
+            unit_id: mount,
+            units,
+            artifacts: 0,
+        },
+    );
+    play(&mut state, step(mount, 6));
+    assert_eq!(state.action_player(), 1);
+    assert_eq!(state.actions(1).len(), 2);
+    for unit_id in [rider, mount] {
+        let mut branch = state.clone();
+        let choice = Action::OrderSummonAura { unit_id, aura_id };
+        assert!(branch.apply(0, choice).is_err());
+        assert!(
+            branch
+                .apply(
+                    1,
+                    Action::OrderSummonAura {
+                        unit_id,
+                        aura_id: 0
+                    }
+                )
+                .is_err()
+        );
+        assert_eq!(branch.actions(1), state.actions(1));
+        play(&mut branch, choice);
+        assert!(branch.auras.is_empty());
+        assert_eq!(branch.players[1].hand, [card("Mariner's Curse")]);
+        assert!(branch.unit_index(unit_id).is_none());
+        if unit_id == rider {
+            assert_eq!(unit(&branch, mount).region, Region::Surface);
+        }
+    }
+}
+
+// Every portion of an oversized entrant arrives at once. Rotate both
+// boards so a previously opposite corner becomes the anchor.
+#[test]
+fn a_giant_on_any_corner_of_a_shrike_orchard_triggers_its_own_controllers_site() {
+    for owner in [0, 1] {
+        for sq in [6, 7, 11, 12] {
+            for allied in [true, false] {
+                let mut state = realm();
+                let host = if allied { owner } else { 1 - owner };
+                site(&mut state, "Shrike Orchard", host, sq);
+                let beast = veteran(&mut state, "Sirocco Scorpions", 1 - host, sq);
+                let giant = sorcery_engine::effects::summon_token(
+                    &mut state,
+                    card("Mountain Giant"),
+                    owner,
+                    6,
+                    Region::Surface,
+                )
+                .unwrap();
+                sorcery_engine::engine::check_state_based_with::<false, _>(
+                    &mut state,
+                    &sorcery_engine::StaticScriptRegistry::build(),
+                    &mut vec![],
+                );
+                assert_eq!(
+                    state.has_pending_response(),
+                    allied,
+                    "orchard at {sq}, owner {owner}"
+                );
+                if allied {
+                    let choice = Action::ChooseEntity {
+                        entity_id: Some(beast),
+                    };
+                    assert_eq!(state.action_player(), host);
+                    assert_eq!(state.actions(host), [choice]);
+                    play(&mut state, choice);
+                }
+                assert_eq!(state.unit_index(beast).is_none(), allied);
+                assert_eq!(unit(&state, giant).sq, 6);
+                assert!(!state.has_pending_response());
+            }
+        }
+    }
+}
+
+// Two triggers controlled by the same player. The Hotwheel and the
+// Giant can be inserted in either storage order without changing them.
+#[test]
+fn dark_alley_on_either_corner_competes_with_hotwheels_genesis() {
+    use sorcery_engine::effects::summon_token;
+    for (player, anchor, wheel_sq, end) in [(0, 7, 8, 18), (1, 6, 11, 1)] {
+        for sq in [anchor, anchor + 6] {
+            for wheel_first in [false, true] {
+                let mut state = realm();
+                state.active_player = player;
+                site(&mut state, "Dark Alley", player, sq);
+                let mut place = |name: &str, at| {
+                    summon_token(&mut state, card(name), player, at, Region::Surface).unwrap()
+                };
+                let (giant, wheel) = if wheel_first {
+                    let wheel = place("Hotwheel", wheel_sq);
+                    (place("Mountain Giant", anchor), wheel)
+                } else {
+                    (place("Mountain Giant", anchor), place("Hotwheel", wheel_sq))
+                };
+                sorcery_engine::engine::check_state_based_with::<false, _>(
+                    &mut state,
+                    &sorcery_engine::StaticScriptRegistry::build(),
+                    &mut vec![],
+                );
+                assert_eq!(state.actions(player).len(), 2, "alley at {sq}");
+                for choice in [
+                    Action::OrderGenesis { unit_id: wheel },
+                    Action::OrderSummonSite {
+                        unit_id: giant,
+                        sq,
+                        granted: false,
+                    },
+                ] {
+                    let mut branch = state.clone();
+                    play(&mut branch, choice);
+                    assert_eq!(unit(&branch, wheel).sq, end);
+                    assert_eq!(unit(&branch, giant).damage, 2);
+                    assert!(unit(&branch, giant).stealth);
+                    assert!(branch.sites[usize::from(sq)].unwrap().first_entry_spent);
+                    assert!(!branch.has_pending_response());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_spent_alley_cannot_offer_a_second_trigger_to_the_next_entrant() {
+    use sorcery_engine::effects::summon_token;
+    let mut state = realm();
+    site(&mut state, "Dark Alley", 0, 7);
+    let first = veteran(&mut state, "Bosk Troll", 0, 6);
+    play(&mut state, step(first, 7));
+    assert!(unit(&state, first).stealth);
+    let giant = summon_token(&mut state, card("Mountain Giant"), 0, 6, Region::Surface).unwrap();
+    let wheel = summon_token(&mut state, card("Hotwheel"), 0, 8, Region::Surface).unwrap();
+    sorcery_engine::engine::check_state_based_with::<false, _>(
+        &mut state,
+        &sorcery_engine::StaticScriptRegistry::build(),
+        &mut vec![],
+    );
+    assert!(!state.has_pending_response());
+    assert_eq!(unit(&state, wheel).sq, 18);
+    assert!(!unit(&state, giant).stealth);
+}
+
+// Two different portions cross into the Alley and the affected water
+// site during the same step. Neither retained square is a new entry.
+#[test]
+fn a_giants_step_orders_the_curse_and_alley_at_opposite_ends_of_its_leading_edge() {
+    for (alley, water) in [(7, 12), (12, 7)] {
+        let mut state = realm();
+        for sq in [6, 11, alley] {
+            site(&mut state, "Dark Alley", 0, sq);
+        }
+        site(&mut state, "Pond", 0, water);
+        cast_curse(&mut state, 0);
+        let aura_id = state.auras[0].id;
+        let unit_id = veteran(&mut state, "Mountain Giant", 0, 5);
+        play(&mut state, step(unit_id, 6));
+        assert_eq!(state.actions(0).len(), 2);
+        let curse = Action::OrderSummonAura { unit_id, aura_id };
+        let hide = Action::OrderSummonSite {
+            unit_id,
+            sq: alley,
+            granted: false,
+        };
+        for first in [hide, curse] {
+            let mut branch = state.clone();
+            play(&mut branch, first);
+            assert!(unit(&branch, unit_id).stealth);
+            assert_eq!(unit(&branch, unit_id).region, Region::Surface);
+            assert_eq!(branch.players[0].hand, [card("Mariner's Curse")]);
+            assert!(branch.sites[usize::from(alley)].unwrap().first_entry_spent);
+            assert!(!branch.sites[6].unwrap().first_entry_spent);
+            assert!(!branch.sites[11].unwrap().first_entry_spent);
+            assert!(!branch.has_pending_response());
+        }
+    }
+}
+
+#[test]
+fn a_step_can_trigger_both_the_printed_thorns_and_druids_granted_damage() {
+    let mut state = realm_with_avatar("Druid");
+    let druid = state.avatar_of(0).unwrap().id;
+    unit_mut(&mut state, druid).flipped = true;
+    site(&mut state, "Briar Patch", 0, 6);
+    let unit_id = veteran(&mut state, "Bosk Troll", 1, 5);
+    state.active_player = 1;
+    let decline = Action::ChooseMoveAttack {
+        attacker_id: unit_id,
+        target: None,
+    };
+    // The Druid FAQ assigns both abilities to the site itself.
+    let mut protected = state.clone();
+    conjure_artifact_for(
+        &mut protected,
+        "Key to the City",
+        1,
+        5,
+        Region::Surface,
+        Some(unit_id),
+    );
+    play(&mut protected, step(unit_id, 6));
+    assert_eq!(unit(&protected, unit_id).damage, 0);
+    play(&mut protected, decline);
+    assert!(!protected.has_pending_response());
+
+    play(&mut state, step(unit_id, 6));
+    assert_eq!(state.action_player(), 0);
+    assert_eq!(state.actions(0).len(), 2);
+    assert_eq!(unit(&state, unit_id).damage, 0);
+    for granted in [false, true] {
+        let mut branch = state.clone();
+        play(
+            &mut branch,
+            Action::OrderSummonSite {
+                unit_id,
+                sq: 6,
+                granted,
+            },
+        );
+        assert_eq!(unit(&branch, unit_id).damage, 2);
+        play(&mut branch, decline);
+        assert!(!branch.has_pending_response());
+    }
+}
+
+// An opponent's enabled City is the sole permission to cast anywhere
+// in this footprint. Both the permission and the Stealth use all corners.
+#[test]
+fn a_city_of_traitors_can_receive_a_cast_giant_at_any_corner() {
+    for host in [0, 1] {
+        for city in [6, 7, 11, 12] {
+            let mut state = realm();
+            for sq in [6, 7, 11, 12] {
+                site(&mut state, "Valley", host, sq);
+            }
+            site(&mut state, "Active Volcano", host, 9);
+            state.players[0].hand.push(card("Mountain Giant"));
+            let cast = Action::CastMinion {
+                hand_idx: 0,
+                sq: 6,
+                region: Region::Surface,
+            };
+            assert_eq!(state.actions(0).contains(&cast), host == 0);
+            site(&mut state, "City of Traitors", host, city);
+            play(&mut state, cast);
+            let giant = state
+                .units
+                .iter()
+                .find(|u| u.card == card("Mountain Giant"))
+                .unwrap();
+            assert_eq!(giant.sq, 6);
+            assert_eq!(
+                giant.stealth,
+                host == 1,
+                "City at {city}, controller {host}"
+            );
+            assert!(!state.has_pending_response());
+        }
     }
 }
