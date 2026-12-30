@@ -72,7 +72,9 @@ jobs:
           CARGO_INCREMENTAL: 0
           CARGO_PROFILE_DEV_DEBUG: 0
           CARGO_PROFILE_DEV_OPT_LEVEL: 2 # about four times faster; debug assertions stay on
-        run: cargo test --locked --features ecs-replay --test lean
+        run: |
+          cargo test --locked --features ecs-replay --test lean
+          cargo test --locked --example codegen -- compiled_power_control_trace
 
   release:
     name: Publish release
