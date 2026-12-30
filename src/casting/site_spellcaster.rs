@@ -6,7 +6,7 @@ use crate::grid::{Loc, NUM_SQUARES, Region, bit};
 use crate::state::{GameState, PlayerId};
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct SiteCaster {
     pub(crate) sq: u8,
     card: CardId,
@@ -28,7 +28,7 @@ impl SiteCaster {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct SiteSpellcasterGrant {
     pub(crate) source: crate::ecs::site_genesis::Occurrence,
     pub(crate) turn: u16,

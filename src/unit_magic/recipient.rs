@@ -290,7 +290,7 @@ fn binding(action: Action) -> (Option<u8>, Option<u16>) {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Recipient {
     magic: PreparedMagic,
     owner: PlayerId,

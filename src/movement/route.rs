@@ -10,7 +10,7 @@ use crate::grid::{Loc, bit};
 use crate::state::{GameState, PlayerId, Unit};
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Declaration {
     pub(crate) player: PlayerId,
     unit_id: u16,

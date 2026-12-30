@@ -634,7 +634,7 @@ fn deathspeaker_mephistopheles_retains_deaths_door_and_leaves_no_card_when_repla
     );
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn deathspeaker_mephistopheles_replay_keeps_the_token_and_physical_card_distinct() {
     use sorcery_engine::ecs::snapshot::{attempt, capture};

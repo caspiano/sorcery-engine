@@ -329,7 +329,7 @@ fn pact_draw_waits_for_nested_deathrite_order_and_cleanup() {
 fn pact_draw_waits_for_nested_deathrite_order_and_cleanup_with_driver(
 ) -> Vec<String> {
     use sorcery_engine::cards::{CardId, Keywords};
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     use sorcery_engine::ecs::snapshot::{attempt, capture, capture_death_parity};
     use sorcery_engine::effects::{
         EffectCtx, HookFn, ScriptRegistry, deal_damage_to_unit_id, summon_token_at,
@@ -374,12 +374,12 @@ fn pact_draw_waits_for_nested_deathrite_order_and_cleanup_with_driver(
     let mut record = |state: &GameState| {
         let choices = [0, 1].map(|player| expand_actions_with(state, player, &Registry));
         boundaries.push(format!("{choices:?}"));
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         boundaries.push(capture_death_parity(state).to_string());
     };
-    #[cfg(not(feature = "ecs-replay"))]
+    #[cfg(not(feature = "serde"))]
     cast_with(&mut state, caster);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let root = {
         let cast = Action::CastMagic {
             hand_idx: 0,
@@ -403,22 +403,22 @@ fn pact_draw_waits_for_nested_deathrite_order_and_cleanup_with_driver(
     record(&state);
     let mut trace = Vec::new();
     let sacrifice = Action::ChooseSacrifice { sacrifice: true };
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let payment = capture(&state);
     assert!(apply_action_with::<false, _>(&mut state, 1, sacrifice, &Registry, &mut trace).is_err());
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     assert_eq!(capture(&state), payment);
     apply_action_with::<false, _>(&mut state, 0, sacrifice, &Registry, &mut trace).unwrap();
 
     let split = Action::DeclareDrawSplit { sites: 1 };
     assert_eq!(state.action_player(), 1);
     assert_eq!(state.pending_declared_draw_source(), None);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let snapshot = capture(&state);
     assert!(apply_action_with::<false, _>(&mut state, 0, split, &Registry, &mut trace).is_err());
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     assert_eq!(capture(&state), snapshot);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let death_decision = {
         let death = &snapshot["death_flow"]["frames"]["driver"];
         let (id, payment_decision) = &root;
@@ -450,7 +450,7 @@ fn pact_draw_waits_for_nested_deathrite_order_and_cleanup_with_driver(
     assert_eq!(state.players[0].spellbook.len(), 3);
     assert_eq!(state.action_player(), 0);
     assert!(expand_actions_with(&state, 0, &Registry).contains(&split));
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let (id, payment_decision) = root;
         let snapshot = capture(&state);

@@ -68,7 +68,7 @@ cargo run --locked --example codegen -- --check
 cargo test --locked --example codegen
 python3 -B codegen/tests/compile_fail.py
 sh codegen/tests/composition.sh
-cargo build --locked --features ecs-replay
+cargo build --locked --features serde
 rustdoc --edition=2024 --test docs/integration.md \
     --extern sorcery_engine="$CARGO_TARGET_DIR/debug/libsorcery_engine.rlib" \
     -L dependency="$CARGO_TARGET_DIR/debug/deps"
@@ -76,8 +76,8 @@ cargo run --locked --example stale_decision
 cargo run --locked --example opening
 python3 -B -m unittest discover -s verification
 python3 -B verification/evidence.py --run --require-engine
-cargo run --locked --features ecs-replay --example telemetry > "$tmp/opening.jsonl"
-cargo run --locked --features ecs-replay --example telemetry > "$tmp/repeated.jsonl"
+cargo run --locked --features serde --example telemetry > "$tmp/opening.jsonl"
+cargo run --locked --features serde --example telemetry > "$tmp/repeated.jsonl"
 cmp "$tmp/opening.jsonl" "$tmp/repeated.jsonl"
 python3 - "$tmp/opening.jsonl" <<'PY'
 import json

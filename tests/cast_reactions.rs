@@ -192,9 +192,9 @@ fn nested_dodge_roll_preserves_the_outer_paid_cast_through_return_and_game_over(
 }
 
 fn check_nested_dodge_roll(registry: &OpensAttack) {
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let mut expected_child = None;
-    for _ in 0..(1 + usize::from(cfg!(feature = "ecs-replay"))) {
+    for _ in 0..(1 + usize::from(cfg!(feature = "serde"))) {
         let mut state = realm();
         let outer_caster = move_avatar(&mut state, 7);
         let child_caster = state.players[1].avatar_unit_id;
@@ -256,7 +256,7 @@ fn check_nested_dodge_roll(registry: &OpensAttack) {
                     .is_err()
             );
             assert_eq!(format!("{branch:?}"), before);
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             if !terminal {
                 let raw = sorcery_engine::ecs::snapshot::capture(&branch);
                 let [parent] = raw["cast_reaction_parents"].as_array().unwrap().as_slice() else {
@@ -358,9 +358,9 @@ fn active_enchantress_binds_after_sturmgeist_order_and_resolves_after_strikes() 
 
 #[test]
 fn nonactive_enchantress_resolves_after_order_declaration_and_before_sturmgeist_strikes() {
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let mut expected_pause = None;
-    for _ in 0..(1 + usize::from(cfg!(feature = "ecs-replay"))) {
+    for _ in 0..(1 + usize::from(cfg!(feature = "serde"))) {
         let mut state = realm_with_avatars(["Avatar of Air", "Enchantress"]);
         let caster = state.players[1].avatar_unit_id;
         let index = state.unit_index(caster).unwrap();
@@ -373,7 +373,7 @@ fn nonactive_enchantress_resolves_after_order_declaration_and_before_sturmgeist_
         assert_eq!(state.action_player(), 1);
         assert_eq!(unit(&state, first).sq, 6);
         assert_eq!(unit(&state, second).sq, 8);
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         {
             let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
             if let Some(expected) = &expected_pause {

@@ -11,7 +11,7 @@ use crate::state::{Artifact, GameState, PlayerId, Site};
 
 /// The source of one amount modifier. Each source applies once per hit.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum DamageModifier {
     Unit { unit_id: u16 },
     Artifact { artifact_id: u16 },
@@ -56,7 +56,7 @@ pub(crate) type Modifiers = smallvec::SmallVec<[Modifier; 4]>;
 
 /// Record next-strike effects before spending them for the whole strike event.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Strike {
     pub(crate) player: PlayerId,
     doublings: u8,

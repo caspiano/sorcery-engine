@@ -1042,7 +1042,7 @@ fn invalid_seats_have_no_offers_and_cannot_submit_opening_decisions() {
     }
     assert!(trace.is_empty());
     assert_eq!(format!("{state:?}"), before);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         use sorcery_engine::ecs::snapshot;
         let record = snapshot::attempt(&mut state, 0, 255, Action::KeepHand, &registry);

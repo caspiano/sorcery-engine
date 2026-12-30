@@ -255,7 +255,7 @@ fn cradle_cast_uses_the_pond_waiver_and_both_free_grants_on_one_declaration() {
             region: Region::Surface,
         }),
     };
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     assert_eq!(
         sorcery_engine::ecs::snapshot::capture(&state)["destination_cast_grants"]
             .as_array()
@@ -266,7 +266,7 @@ fn cradle_cast_uses_the_pond_waiver_and_both_free_grants_on_one_declaration() {
     act(&mut state, cast);
     assert!(state.has_pending_response());
     assert!(state.units.iter().all(|unit| unit.card != dragon));
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     assert!(
         sorcery_engine::ecs::snapshot::capture(&state)
             .get("destination_cast_grants")

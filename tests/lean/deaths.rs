@@ -56,13 +56,13 @@ fn digit(byte: u8) -> u8 {
 #[derive(Default)]
 struct Transcript {
     lean: String,
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     boundaries: Vec<BoundaryTranscript>,
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     last_decision: Option<u64>,
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 struct BoundaryTranscript {
     state: GameState,
     output: String,
@@ -156,7 +156,7 @@ fn play(line: &str) -> Transcript {
                 Vec::new()
             }
         });
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         {
             use sorcery_engine::ecs::snapshot::capture;
             let raw = capture(state);
@@ -257,7 +257,7 @@ pub fn run(input: &str) -> String {
     let mut out = String::new();
     for line in input.lines() {
         let trace = play(line);
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         {
             use sorcery_engine::ecs::snapshot::{capture, first_difference};
 

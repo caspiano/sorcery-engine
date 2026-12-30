@@ -322,7 +322,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct SwapFacing {
     caster: u16,
     player: PlayerId,
@@ -452,7 +452,7 @@ pub(crate) fn cancel(state: &mut GameState) {
     }
 }
 
-#[cfg(all(test, feature = "ecs-replay"))]
+#[cfg(all(test, feature = "serde"))]
 mod tests {
     use super::*;
 

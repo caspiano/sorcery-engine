@@ -116,13 +116,13 @@ fn blink_vaults_stop() {
         },
     };
     assert!(expand_actions_with(&state, 0, &StaticScriptRegistry::build()).contains(&choice));
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let teleport_prompt = sorcery_engine::ecs::snapshot::capture(&state);
     act(&mut state, choice);
     assert!(state.sites[3].unwrap().vault_claimed);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let waiting = sorcery_engine::ecs::snapshot::capture(&state);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         assert!(waiting["blink"]["frame"]["decision"].is_null());
         assert!(!waiting["declared_draw"].is_null());
@@ -165,7 +165,7 @@ fn blink_vaults_stop() {
                 observe_for_policy(&branch, viewer, &registry).visible_choices,
                 expand_actions_with(&branch, 0, &registry),
             );
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             {
                 let resumed = sorcery_engine::ecs::snapshot::capture(&branch);
                 let root = &waiting["blink"]["frame"]["stack"][0]["id"];
@@ -256,7 +256,7 @@ fn blink_resumes_its_draw_after_deathrite_order() {
         let steps = [(0, cast), (0, teleport), (1, orders[0]), (0, draw)];
         let mut history = Vec::new();
         for (index, (player, action)) in steps.into_iter().enumerate() {
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             {
                 let result = sorcery_engine::ecs::snapshot::attempt_for_parity(
                     &mut state,
@@ -272,7 +272,7 @@ fn blink_resumes_its_draw_after_deathrite_order() {
                 );
                 history.push(result.to_string());
             }
-            #[cfg(not(feature = "ecs-replay"))]
+            #[cfg(not(feature = "serde"))]
             {
                 let mut trace = Vec::new();
                 apply_action_with::<true, _>(&mut state, player, action, &Registry, &mut trace)
@@ -285,7 +285,7 @@ fn blink_resumes_its_draw_after_deathrite_order() {
                 assert!(expand_actions_with(&state, 0, &Registry).is_empty());
                 assert_eq!(expand_actions_with(&state, 1, &Registry), orders);
                 assert_eq!(state.players[0].spellbook.len(), 1);
-                #[cfg(feature = "ecs-replay")]
+                #[cfg(feature = "serde")]
                 {
                     let paused = sorcery_engine::ecs::snapshot::capture(&state);
                     assert_eq!(paused["blink"]["stage"]["variant"], "AfterMove");
@@ -372,7 +372,7 @@ fn blink_preserves_allowed_cargo_when_the_destination_bars_a_passenger() {
             (0, teleport, true),
             (0, draw, true),
         ] {
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             {
                 let step = history.len() + 1;
                 let result = sorcery_engine::ecs::snapshot::attempt_for_parity(
@@ -386,7 +386,7 @@ fn blink_preserves_allowed_cargo_when_the_destination_bars_a_passenger() {
                 );
                 history.push(result.to_string());
             }
-            #[cfg(not(feature = "ecs-replay"))]
+            #[cfg(not(feature = "serde"))]
             {
                 let mut trace = Vec::new();
                 let result =

@@ -75,14 +75,14 @@ const fn permutations<const N: usize>(len: u8) -> [SlotOrder; N] {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl serde::Serialize for SlotOrder {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serde::Serialize::serialize(self.as_slice(), serializer)
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl<'de> serde::Deserialize<'de> for SlotOrder {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let slots: smallvec::SmallVec<[u8; 4]> = serde::Deserialize::deserialize(deserializer)?;
@@ -115,7 +115,7 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     #[test]
     fn wire_rejects_padding_and_repeated_slots() {
         let order = SlotOrder::new(&[1, 0]).unwrap();

@@ -4,7 +4,7 @@ use crate::grid::{Loc, Region, bit, nearby_mask};
 use crate::state::{GameState, PlayerId, Site, Unit};
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct CourtDisable {
     controller: PlayerId,
     source_stamp: Option<u32>,

@@ -4,7 +4,7 @@ use crate::random::{self, Continuation};
 use crate::state::{CardBack, GameState, PlayerId};
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct StolenSpell {
     pub(crate) imp: u16,
     pub(crate) owner: PlayerId,

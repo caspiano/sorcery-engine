@@ -12,8 +12,8 @@ use crate::grid::{Loc, Region, adjacent_mask, bit};
 use crate::state::{GameState, Phase, PlayerId};
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 enum DrawJob {
     Cards {
         player: PlayerId,
@@ -23,7 +23,7 @@ enum DrawJob {
     DealtSpell { player: PlayerId, card: CardId },
     RevealForDamage {
         source: CardId,
-        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         zone: Option<crate::unit_magic::FinalZone>,
         player: PlayerId,
         target: u16,
@@ -44,7 +44,7 @@ enum DrawJob {
 use crate::generated_rule_permissions::DrawEffect;
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Trigger {
     artifact_id: u16,
     source: CardId,
@@ -59,8 +59,8 @@ impl Trigger {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum FollowUp {
     Deck(crate::catalog::minion_turn_choices::AfterDraw),
     Effects { ctx: EffectCtx, ops: Vec<EffectOp> },
@@ -104,7 +104,7 @@ impl PendingDraw {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl serde::Serialize for PendingDraw {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.flow
@@ -112,7 +112,7 @@ impl serde::Serialize for PendingDraw {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl serde::Serialize for DrawFlow {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.serialize_with_prompt(None, serializer)
@@ -120,7 +120,7 @@ impl serde::Serialize for DrawFlow {
 }
 
 impl DrawFlow {
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     fn serialize_with_prompt<S: serde::Serializer>(
         &self,
         prompt: Option<&PromptFrame<(), u16>>,

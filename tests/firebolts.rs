@@ -33,14 +33,14 @@ fn projectile_attempt(
     registry: &impl sorcery_engine::effects::ScriptRegistry,
     history: &mut Vec<String>,
 ) {
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let step = history.len() + 1;
         let record = sorcery_engine::ecs::snapshot::attempt_for_parity(state, step, player, action, registry);
         assert_eq!(record["result"]["variant"], "Advanced", "{action:?}: {}", record["result"]);
         history.push(record.to_string());
     }
-    #[cfg(not(feature = "ecs-replay"))]
+    #[cfg(not(feature = "serde"))]
     {
         let mut trace = Vec::new();
         apply_action_with::<true, _>(state, player, action, registry, &mut trace).unwrap();
@@ -599,12 +599,12 @@ fn ice_lance_settles_before_the_next_damage_choice() -> Vec<String> {
     act(&mut state, 0, Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None });
     act(&mut state, 0, Action::ChooseDirection { direction: East });
     let damage = Action::ChooseDamage { origin: DamageOrigin::Projectile, deal: true };
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let before = sorcery_engine::ecs::snapshot::capture(&state);
     act(&mut state, 0, damage);
     assert_eq!(state.action_player(), 1);
     assert_eq!(state.pending_projectile_source(), Some(lance));
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
         let stack = snapshot["death_flow"]["frames"]["driver"]["stack"].as_array().unwrap();
@@ -616,7 +616,7 @@ fn ice_lance_settles_before_the_next_damage_choice() -> Vec<String> {
     assert!(state.unit_index(first).is_none());
     assert!(state.units[state.unit_index(second).unwrap()].ward);
     assert!(!state.players[0].cemetery.contains(&lance));
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let after = sorcery_engine::ecs::snapshot::capture(&state);
         assert_eq!(after["projectile"]["frame"]["decision"]["owner"], before["projectile"]["frame"]["decision"]["owner"]);
@@ -908,7 +908,7 @@ fn firebolts_forks_after_nested_deathrites() -> Vec<String> {
         projectile_attempt(state, player, action, &Registry, &mut history);
     };
     act(&mut state, 0, Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None });
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let cast = sorcery_engine::ecs::snapshot::capture(&state);
     act(&mut state, 0, Action::ChooseDirection { direction: CardinalDirection::East });
     assert!(state.unit_index(first).is_some());
@@ -917,7 +917,7 @@ fn firebolts_forks_after_nested_deathrites() -> Vec<String> {
     let spell = card_by_name("Firebolts").unwrap();
     assert!(!state.players[0].cemetery.contains(&spell));
     assert_eq!(state.pending_projectile_source(), Some(spell));
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let suspended = sorcery_engine::ecs::snapshot::capture(&state);
         assert!(suspended["projectile"].is_null());
@@ -946,7 +946,7 @@ fn firebolts_forks_after_nested_deathrites() -> Vec<String> {
     assert_eq!(behind.map(|id| terminal.units[terminal.unit_index(id).unwrap()].damage), [0, 0]);
     assert_eq!(format!("{state:?}"), suspended);
     act(&mut state, 1, Action::OrderDeathrite { unit_id: a });
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let resumed = sorcery_engine::ecs::snapshot::capture(&state);
         let before = &cast["projectile"]["frame"]["decision"];

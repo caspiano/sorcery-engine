@@ -1,7 +1,7 @@
 //! Local benchmark of a hosted `Session` loop with JSON serialization
 //! (simulating a Cloudflare Durable Object match room).
 //!
-//! Run: `cargo run --locked --release --features ecs-replay --example do_bench`
+//! Run: `cargo run --locked --release --features serde --example do_bench`
 
 use sorcery_engine::session::*;
 use std::time::Instant;

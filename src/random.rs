@@ -29,8 +29,8 @@ pub(crate) const D20: [u16; 20] = [
 ];
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum Continuation {
     Raise(EffectCtx),
     Jester {
@@ -60,7 +60,7 @@ pub(crate) enum Continuation {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum EffectOutcome {
     Site,
     Artifact,
@@ -135,7 +135,7 @@ impl RandomChoice {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl serde::Serialize for RandomChoice {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         // Preserve the established replay representation of ordered offers.
@@ -158,7 +158,7 @@ struct RandomFollowUps {
     damage_return: Option<DamageReturn>,
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl serde::Serialize for RandomPrompt {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;

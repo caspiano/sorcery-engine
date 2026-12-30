@@ -9,10 +9,10 @@ use crate::state::{GameState, PlayerId};
 use crate::summon::{EffectEntries, EffectEntry, EntryBatch, EntrySource};
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Order {
     controller: PlayerId,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     spell: Option<(CardId, PlayerId)>,
     charge_at_deaths_door: bool,
     ids: [u16; GRID_W],
@@ -20,13 +20,13 @@ pub(crate) struct Order {
     next: usize,
     genesis_count: Option<usize>,
     /// Golden Dawn is still dealing its cards.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     deal: Option<Deal>,
 }
 
 /// Face-up cards and the sites they were dealt to, and a mask of the sites without one.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Deal {
     cards: [Option<(u8, CardId)>; GRID_W],
     open: u32,

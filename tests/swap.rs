@@ -183,7 +183,7 @@ fn swap_chooses_both_sentinel_facings_before_either_teleport() {
         );
         assert_eq!(format!("{state:?}"), before);
     }
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let first_frame = sorcery_engine::ecs::snapshot::capture(&state);
     assert!(act(&mut state, first_choice).is_empty());
     assert_eq!(
@@ -207,7 +207,7 @@ fn swap_chooses_both_sentinel_facings_before_either_teleport() {
         view.visible_choices,
         CardinalDirection::ALL.map(|dir| face(second, dir))
     );
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let second_frame = sorcery_engine::ecs::snapshot::capture(&state);
         let first_decision = &first_frame["swap_facing"]["frame"]["driver"]["decision"]["id"];

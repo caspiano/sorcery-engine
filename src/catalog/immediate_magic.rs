@@ -16,7 +16,7 @@ use crate::state::{GameState, PlayerId, Unit};
 
 /// One continuous effect. Repeated casts trigger separate draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct DrawOnAttack {
     pub target: u16,
     pub drawer: PlayerId,
@@ -25,7 +25,7 @@ pub(crate) struct DrawOnAttack {
 
 /// Persistent turn/duration state for Magic spells.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct ImmediateMagic {
     /// Number of doublings to spend on the next allied strike event.
     pub(crate) strike_doublings: [u8; 2],
@@ -68,7 +68,7 @@ impl ImmediateMagic {
         healing
     }
 
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     pub(crate) fn is_empty(&self) -> bool {
         self.strike_doublings == [0, 0]
             && self.heal_on_strike.is_empty()

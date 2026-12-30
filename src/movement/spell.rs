@@ -11,7 +11,7 @@ use crate::unit_magic::FinalZone;
 /// A simultaneous push declares each moving pseudopod before committing
 /// any of the positions. The shape stays intact while its anchor is chosen.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Push {
     Spell { card: crate::cards::CardId, target: MovementTarget, zone: FinalZone },
     Column { col: u8, east: bool },
@@ -228,31 +228,31 @@ fn finish_batch<const TRACE: bool, R: ScriptRegistry>(
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct AfterFire {
     pub(super) moves: ForcedMoves,
     grouped: crate::resolution::arrival_order::Together,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "CrossingDamage::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "CrossingDamage::is_empty"))]
     crossings: CrossingDamage,
     next: usize,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     relocation: Option<RelocationHooks>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     batched_arrivals: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "zero"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "zero"))]
     next_stop: usize,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     tail: Option<AfterFireTail>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     move_attack: Option<crate::engine::MoveAttack>,
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn zero(index: &usize) -> bool { *index == 0 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum AfterFireTail {
     Push(FinalZone),
     Wave(crate::catalog::wave_of_eviction::Wave),

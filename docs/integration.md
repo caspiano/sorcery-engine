@@ -17,12 +17,12 @@ Use `sorcery_engine::session` for the common types and constructors. The
 [crate root](../src/lib.rs) lists the specialized modules. Build the full
 reference with `cargo doc --locked --all-features --no-deps --open`.
 The default features cover registration, play, simulations and hook traces.
-For serialized decisions, recovery logs and snapshots, enable `ecs-replay`
+For serialized decisions, recovery logs and snapshots, enable the `serde` feature
 in the application manifest.
 
 ```toml
 [dependencies]
-sorcery-engine = { git = "https://github.com/caspiano/sorcery-engine.git", features = ["ecs-replay"] }
+sorcery-engine = { git = "https://github.com/caspiano/sorcery-engine.git", features = ["serde"] }
 ```
 
 Commit your application’s `Cargo.lock` to keep builds on the same engine
@@ -142,7 +142,7 @@ fn event(config: GameConfig) -> Result<Session, SetupError> {
 }
 ```
 
-For local play use `config.deal_with_rules(rules)`. With `ecs-replay`,
+For local play use `config.deal_with_rules(rules)`. With the `serde` feature,
 `Session::recording_with_rules(config, rules, build)` saves the options
 alongside the deal. Logs without options use the standard rules.
 
@@ -511,7 +511,7 @@ Enable the `analysis` feature to query compiler-generated dependency reports
 
 ## Recovery and diagnostics
 
-With `ecs-replay`, the `replay` module groups recovery logs, snapshots and
+With the `serde` feature, the `replay` module groups recovery logs, snapshots and
 random tapes. Start with `Session::recording(config, build)`, persist
 `session.replay()` privately and use `Replay::restore` with the same independently
 pinned build ID covering source, registry and catalogue. Schema 1 records the
@@ -530,7 +530,7 @@ as an owned `Replay` from authenticated storage.
 ```rust
 use sorcery_engine::session::*;
 
-# #[cfg(feature = "ecs-replay")]
+# #[cfg(feature = "serde")]
 fn recover(log: Replay, pinned_build: &str) -> Result<Session, ReplayError> {
     let restored = log.restore(pinned_build)?;
     for viewer in restored.pending_players() {
@@ -547,7 +547,7 @@ log. Keep the original ordered decks and treat the log as secret. For crash
 recovery, test a restore between a blind Atlas commitment and placement as
 well as after ordinary actions. See the [log implementation](../src/session/replay.rs).
 
-For debugging, enable `ecs-replay` and call `ecs::snapshot::attempt` once
+For debugging, enable the `serde` feature and call `ecs::snapshot::attempt` once
 in place of the normal apply call; it returns a privileged JSON record
 (including refused attempts, hidden zones, randomness and observations).
 For throughput use `engine::apply_action_with::<false, _>`, or pass `<true, _>`
@@ -555,7 +555,7 @@ with a reusable `Vec<effects::TraceHit>` for lightweight hook counts. Run the
 [telemetry example](../examples/telemetry.rs) to inspect the JSONL envelope:
 
 ```sh
-cargo run --locked --features ecs-replay --example telemetry > opening.jsonl
+cargo run --locked --features serde --example telemetry > opening.jsonl
 ```
 
 Treat snapshots and telemetry files as privileged; never send them to clients.
@@ -567,7 +567,7 @@ Run the examples and tests from the engine checkout:
 ```sh
 cargo run --locked --example stale_decision
 cargo run --locked --example opening
-cargo test --locked --features ecs-replay
+cargo test --locked --features serde
 ```
 
 Before enabling a card pool, exercise registration errors, simultaneous

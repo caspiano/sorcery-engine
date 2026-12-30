@@ -11,7 +11,7 @@
 //!
 //! [ecs] exposes privileged storage, queries and replay machinery.
 //! Generated tables and numeric card IDs depend on the exact build.
-//! The `ecs-replay` feature adds serialization and private session recovery.
+//! The `serde` feature adds serialization and private session recovery.
 //! The `copy-profile` feature instruments state copying.
 
 pub mod abilities_layer;
@@ -90,8 +90,8 @@ pub mod game;
 #[cfg(feature = "analysis")]
 pub mod analysis;
 
-/// Private match recovery and diagnostic snapshots. Requires `ecs-replay`.
-#[cfg(feature = "ecs-replay")]
+/// Private match recovery and diagnostic snapshots. Requires the `serde` feature.
+#[cfg(feature = "serde")]
 pub mod replay {
     pub use crate::ecs::{random_tape, snapshot};
     pub use crate::session::{Replay, ReplayError};

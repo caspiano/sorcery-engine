@@ -8,11 +8,11 @@ use crate::state::{GameState, PlayerId, Unit};
 use crate::unit_magic::FinalZone;
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct EnduringFaith {
     player: PlayerId,
     zone: FinalZone,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Deferred::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Deferred::is_empty"))]
     blessings: Deferred,
 }
 
@@ -40,7 +40,7 @@ impl EnduringFaith {
         blessings: Deferred,
         trace: &mut Vec<TraceHit>,
     ) {
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         crate::ecs::snapshot::cast_route(ctx.source_card, "Native", "EnduringFaith::start");
         if TRACE {
             trace.push(TraceHit {

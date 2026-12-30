@@ -25,33 +25,33 @@ pub(crate) enum StartTurnPolicy {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(transparent))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 pub(crate) struct StartTriggers(TurnProgress<StartPayload>);
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct StartPayload {
     order: TriggerOrder<StartTrigger, 4>,
     discard: Option<SpellDiscards>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     look: Option<DeckLook>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     lure_step: Option<LureStep>,
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct LureStep {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     sweep: Option<(CardId, crate::grid::Loc)>,
     target_id: u16,
     steps: smallvec::SmallVec<[crate::grid::Loc; 4]>,
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(untagged))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(untagged))]
 enum StartTrigger {
     Unit(u16, CardId),
     WinAtSite(Occurrence),
@@ -153,7 +153,7 @@ fn tooth_faeries_targets<'a>(state: &'a GameState, source: &'a Unit) -> impl Ite
 // The event opening and Seer share a private, optional look. The continuation
 // determines both who gets to look and where play resumes after the decision.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum LookTiming {
     AfterMulligans,
     StartTrigger,
@@ -175,7 +175,7 @@ impl LookTiming {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct DeckLook {
     timing: LookTiming,
     seen: Option<(DeckChoice, CardId)>,
@@ -195,7 +195,7 @@ impl DeckLook {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct SpellDiscards {
     source: CardId,
     player: PlayerId,

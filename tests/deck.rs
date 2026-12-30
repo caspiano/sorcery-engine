@@ -46,7 +46,7 @@ fn registration_is_checked_before_deal_and_partial_lists_are_explicit() {
     assert!(config.clone().deal().is_err());
     assert!(Session::new(config.clone()).is_err());
     assert!(Session::for_study(config.clone()).is_ok());
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     assert!(Session::recording(config, "test").is_err());
 }
 

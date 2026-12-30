@@ -1,4 +1,4 @@
-#![cfg(feature = "ecs-replay")]
+#![cfg(feature = "serde")]
 
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};

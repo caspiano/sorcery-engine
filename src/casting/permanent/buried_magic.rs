@@ -13,7 +13,7 @@ use crate::{
 use crate::summon::{Arrival, EntryBatch};
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Genesis {
     either_cemetery:bool,
     pub(crate) choice: Option<(PlayerId, u16)>,

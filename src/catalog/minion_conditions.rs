@@ -12,35 +12,35 @@ use crate::grid::{GRID_H, GRID_W, Loc, Region, TerrainMasks, bit, sq_of, xy_of};
 use crate::state::{GameState, PlayerId, Unit};
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effects {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "empty_bools"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "empty_bools"))]
     pub life_lost_this_turn: [bool; 2],
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "empty_bools"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "empty_bools"))]
     pub ally_died_this_turn: [bool; 2],
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "empty_bools"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "empty_bools"))]
     pub ally_died_last_turn: [bool; 2],
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "empty_bools"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "empty_bools"))]
     pub mortal_died_this_turn: [bool; 2],
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub gnarled_untapped_this_turn: Vec<u16>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub castle_haunt_sites: Vec<(u16, u8)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub hollow_one_enabled: Vec<u16>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub silencing_snow: Vec<(u8, PlayerId)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub blunderbore_banish: Vec<u16>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub proceed_to_end_phase: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub in_end_phase: bool,
     /// Healing owed for the damage being dealt now.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub healing_after_damage: Vec<(PlayerId, i16)>,
     /// The current non-combat strike owns these batches until it lands.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub splash_after_strike: Vec<crate::damage::splash::Splash>,
 }
 
@@ -62,7 +62,7 @@ impl Effects {
     };
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn empty_bools(b: &[bool; 2]) -> bool {
     *b == [false, false]
 }

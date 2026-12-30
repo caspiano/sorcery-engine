@@ -8,7 +8,7 @@ use crate::summon::{Arrival, EntryBatch};
 use crate::unit_magic::FinalZone;
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Filter {
     Ordinary,
     ExceptionalMortal,
@@ -145,14 +145,14 @@ fn assorted_choices<'a>(
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Filtered {
     pub(crate) player: PlayerId,
     pub(crate) filter: Filter,
     source: CardId,
     pub(crate) spell: Option<FinalZone>,
     pub(crate) entry: Option<Box<(EntryBatch, Option<Arrival>)>>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     chosen: Vec<CardId>,
 }
 

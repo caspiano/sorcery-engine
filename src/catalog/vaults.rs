@@ -7,7 +7,7 @@ use crate::state::{GameState, PlayerId};
 use smallvec::SmallVec;
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct VaultOrder {
     pub(crate) controller: PlayerId,
     source: crate::cards::CardId,
@@ -62,7 +62,7 @@ impl VaultOrderPrompt {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl serde::Serialize for VaultOrderPrompt {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         #[derive(serde::Serialize)]

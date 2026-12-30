@@ -31,7 +31,7 @@ pub(crate) enum MinionEntryRule {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Step {
     Deathrite(crate::hooks::minions::deathrite::Decision),
     EndOfTurn(crate::generated_rule_permissions::HookEndOfTurn),
@@ -46,17 +46,17 @@ pub(crate) enum Step {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Pending {
     ctx: EffectCtx,
     step: Step,
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Prompt {
     frame: PromptFrame<Pending, Action>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     entry: Option<Box<(EntryBatch, Option<Arrival>)>>,
 }
 
@@ -80,23 +80,23 @@ impl Prompt {
 
 /// A Genesis site binding: Sinterfee's object ID, the site square and that site's entry stamp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct SiteBinding {
     source: u16,
     site: crate::ecs::site_genesis::Occurrence,
 }
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effects {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) prompt: Option<Box<Prompt>>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(crate) sinterfee: Vec<SiteBinding>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(crate) spent_aims: Vec<u16>,
     /// (Young Master Damion, Ghoul) pairs created by his Genesis.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(crate) damion_ghouls: Vec<(u16, u16)>,
     pub(crate) tax_pending: [u8; 2],
     pub(crate) tax_active: [u8; 2],

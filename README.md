@@ -109,7 +109,7 @@ reference.
   card rules into static Rust tables and typed queries (`reveal`, `analysis`).
   The runtime uses no script interpreter.
 - **Deterministic state and replay:** Matches are reproducible from ordered
-  decks, seed, starting seat, format and replies. Enable `ecs-replay` for
+  decks, seed, starting seat, format and replies. Enable the `serde` feature for
   serialized decisions, event logs and recovery snapshots.
 - **Bitboard Realm and ongoing layers:** Terrain masks, multi-region movement
   (Surface, Underground, Underwater, Void) and Codex ongoing-effect layers run

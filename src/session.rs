@@ -5,7 +5,7 @@
 //! authenticate the responding viewer before calling [Session::submit].
 //! A successful reply invalidates every outstanding decision for that match.
 //!
-//! With `ecs-replay`, serializing a decision sends its viewer-specific fields
+//! With the `serde` feature, serializing a decision sends its viewer-specific fields
 //! and skips host-only mappings. Never send a session log or [GameState].
 //!
 //! # Example
@@ -41,14 +41,14 @@ pub use crate::movement::MovePath;
 pub use crate::state::{GameFormat, GameState, Phase, TournamentRules};
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Ordered input for one deterministic deal. Keep private.
 pub struct GameConfig {
     /// Decks indexed by seat. The engine shuffles the supplied pile order.
     pub decks: [DeckSpec; 2],
     /// Public rules references selected at registration, outside the piles.
     /// Supply a Unique Dragon for Dragonlord and None for other avatars.
-    #[cfg_attr(feature = "ecs-replay", serde(default, skip_serializing_if = "no_references"))]
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "no_references"))]
     pub references: [Option<CardId>; 2],
     /// Initial random stream seed, including zero.
     pub seed: u32,
@@ -98,7 +98,7 @@ impl std::fmt::Display for SetupError {
 }
 impl std::error::Error for SetupError {}
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn no_references(cards: &[Option<CardId>; 2]) -> bool {
     cards.iter().all(Option::is_none)
 }
@@ -181,7 +181,7 @@ pub use offers::{CargoMenu, ChoiceSource, ProjectionError, SpecialChoice};
 
 /// One writer per match. Keep this object on the trusted host.
 pub struct Session {
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     log: Option<Replay>,
     state: GameState,
     scratch: Option<Box<GameState>>,
@@ -194,7 +194,7 @@ pub struct Session {
 /// Trusted host record of one accepted reply. The choice and action can reveal
 /// private information. Only the events are projected for public spectators.
 #[derive(Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Receipt {
     /// Revision after applying the reply.
     pub revision: u64,
@@ -212,18 +212,18 @@ pub struct Receipt {
 
 /// Retain on the server. Send the projected fields only to the authenticated viewer.
 /// Bind the client's response to this exact decision, even across reconnects.
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Decision {
-    #[cfg_attr(feature = "ecs-replay", serde(skip))]
+    #[cfg_attr(feature = "serde", serde(skip))]
     identity: Arc<()>,
     revision: u64,
     view: Observation,
     special: Vec<SpecialChoice>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     cargo: Vec<CargoMenu>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip))]
+    #[cfg_attr(feature = "serde", serde(skip))]
     replies: Vec<Reply>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip))]
+    #[cfg_attr(feature = "serde", serde(skip))]
     stolen: Box<[Action]>,
     seat: Player,
 }
@@ -286,7 +286,7 @@ impl Decision {
 
 /// Index into the corresponding list in the issued observation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Choice {
     /// Index into [Observation::visible_choices].
     Visible(usize),
@@ -309,7 +309,7 @@ pub enum Choice {
         group: usize,
         /// Bitset over the concatenated public lists. Serialized as a decimal
         /// string above 2^53 - 1, where JavaScript numbers lose precision.
-        #[cfg_attr(feature = "ecs-replay", serde(with = "crate::ecs::snapshot::json_u64"))]
+        #[cfg_attr(feature = "serde", serde(with = "crate::ecs::snapshot::json_u64"))]
         selected: u64,
     },
 }
@@ -409,7 +409,7 @@ impl Session {
             scratch: None,
             atlas: None,
             events: Vec::new(),
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             log: None,
             identity: Arc::new(()),
             revision: 0,
@@ -625,7 +625,7 @@ impl Session {
                 Some(action)
             }
         };
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         if let Some(log) = &mut self.log {
             log.steps.push(replay::Step {
                 revision: decision.revision(),
@@ -688,7 +688,7 @@ impl Session {
                 reason: EndReason::Concede,
             },
         });
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         if let Some(log) = &mut self.log {
             log.concede(self.revision, seat);
         }
@@ -697,9 +697,9 @@ impl Session {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 mod replay;
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 pub use replay::{Replay, ReplayError};
 
 #[cfg(test)]

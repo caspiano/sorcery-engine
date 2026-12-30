@@ -7,8 +7,8 @@ use crate::state::{GameState, PlayerId};
 use smallvec::SmallVec;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum Choice {
     Reply(Action),
     Start(u16),
@@ -42,15 +42,15 @@ impl Choice {
 use crate::ecs::interrupt::Window;
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 enum Payload<P> {
     Turn(P),
     Response(Window),
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct TurnFrame<P> {
     driver: Driver<Payload<P>, Choice, ()>,
     root: FrameId,
@@ -262,7 +262,7 @@ impl<P> TurnProgress<P> {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl<P: serde::Serialize> serde::Serialize for TurnProgress<P> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         #[derive(serde::Serialize)]

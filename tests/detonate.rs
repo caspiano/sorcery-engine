@@ -202,7 +202,7 @@ fn detonate_waits_for_the_destroyed_minions_deathrite_and_cancels_on_deck_out() 
     assert_eq!(unit(&state, target).damage, 0);
     assert!(state.players[0].cemetery.is_empty());
     assert_eq!(state.players[0].hand, [card("Valley")]);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
         assert_eq!(

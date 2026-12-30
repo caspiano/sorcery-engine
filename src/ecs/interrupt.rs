@@ -86,7 +86,7 @@ impl GameState {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(
-    feature = "ecs-replay",
+    feature = "serde",
     derive(serde::Serialize),
     serde(tag = "variant")
 )]
@@ -147,12 +147,12 @@ pub(crate) enum Window {
     CastReaction,
     Combat,
     // Preserve the existing flat replay tags for catalog choices.
-    #[cfg_attr(feature = "ecs-replay", serde(untagged))]
+    #[cfg_attr(feature = "serde", serde(untagged))]
     Catalog(CatalogRoute),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize), serde(tag = "variant"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize), serde(tag = "variant"))]
 pub(crate) enum CatalogRoute {
     Cemetery,
     CollectionAccess,

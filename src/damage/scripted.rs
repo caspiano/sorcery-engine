@@ -11,7 +11,7 @@ use crate::state::{GameState, PlayerId, UNIT_CAPACITY};
 use crate::unit_magic::FinalZone;
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Return {
     Spell(FinalZone),
     CastReaction,
@@ -39,14 +39,14 @@ pub(crate) enum Return {
         strikes: Vec<PreparedStrike>,
         spell: Option<FinalZone>,
         /// Standalone abilities have no suspended spell sequence to settle deaths.
-        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
         standalone: bool,
     },
     Allocation { controller: PlayerId, disable: Vec<u16> },
     /// Disable the original group after its damage has landed, before checking deaths.
     Disable { controller: PlayerId, units: Vec<u16> },
     /// Pull the original target, even if the damage went elsewhere.
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "PullAndDraw"))]
+    #[cfg_attr(feature = "serde", serde(rename = "PullAndDraw"))]
     Pull(EffectCtx),
     /// The last reveal completed. Resume any remaining draws after damage.
     Draw(Box<crate::resolution::draw::DrawFlow>),
@@ -224,14 +224,14 @@ impl Return {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Source {
     card: CardId,
     strike: Option<PreparedStrike>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     lethal: bool,
     credit: Option<(Cause, u16)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     unit_source: Option<crate::damage::prevention::UnitSource>,
 }
 
@@ -252,7 +252,7 @@ impl Source {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct ScriptedDamage {
     damage: DamageBatch<UNIT_CAPACITY>,
     card: CardId,

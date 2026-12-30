@@ -100,7 +100,7 @@ fn begin<const TRACE: bool>(
             hook_kind: HookKind::Cast,
         });
     }
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     crate::ecs::snapshot::cast_route(card, "Native", card.def().name);
     let zone = crate::unit_magic::FinalZone::resolved(card, owner, copied);
     state

@@ -13,7 +13,7 @@ use crate::state::{Aura, GameState, PlayerId};
 use crate::summon::{EffectEntries, EffectEntry, EntrySource};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Program {
     candidates: Selector,
     region: Region,
@@ -44,7 +44,7 @@ impl Program {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Landing {
     program: &'static Program,
     aura: u16,
@@ -53,7 +53,7 @@ pub(crate) struct Landing {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Choice {
     Summon(Landing),
     Strike {

@@ -12,7 +12,7 @@ use crate::casting::permanent::Paid;
 use crate::state::{Aura, GameState, PlayerId};
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Spell {
     Permanent(Paid),
     Collection {
@@ -79,7 +79,7 @@ impl Spell {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Choice {
     Animation {
         player: PlayerId,
@@ -91,9 +91,9 @@ pub(crate) enum Choice {
         card: CardId,
         source: u16,
         anchors: u32,
-        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
         copied_token: bool,
-        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
         banish_after_entry: bool,
     },
     Placement {

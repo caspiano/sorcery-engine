@@ -15,7 +15,7 @@ use crate::state::{GameState, Phase, PlayerId};
 use crate::unit_magic::{FinalZone, MagicPayment, MagicRequest, PreparedMagic};
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum Decision {
     Caster,
     Spell(Spellcaster, CardId),
@@ -23,7 +23,7 @@ enum Decision {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Wish {
     ctx: EffectCtx,
     zone: FinalZone,
@@ -31,7 +31,7 @@ struct Wish {
 }
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Chaoswish {
     wishes: Vec<Wish>,
     prompt: Option<PromptFrame<Decision, Action>>,

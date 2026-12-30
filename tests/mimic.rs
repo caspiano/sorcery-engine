@@ -179,7 +179,7 @@ fn mimic_transforms_an_enemy_carried_artifact_in_place_and_keeps_its_age() {
     assert!(!state.has_pending_response());
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn mimic_preserves_same_turn_sickness_and_frame_choices_after_replay() {
     use sorcery_engine::ecs::snapshot::attempt;
@@ -546,7 +546,7 @@ fn raise_dead_simulacrum_copies_the_nearby_form_and_keeps_its_original_owner() {
     assert!(!state.has_pending_response());
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn simultaneous_copies_keep_their_source_domains_and_physical_owners() {
     use sorcery_engine::ecs::{observation::observe, snapshot::{attempt, capture}};

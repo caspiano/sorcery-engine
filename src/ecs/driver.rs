@@ -18,7 +18,7 @@ pub enum DriverError {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Decision<A> {
     id: DecisionId,
     owner: FrameId,
@@ -69,15 +69,15 @@ impl<A: PartialEq> Decision<A> {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct DriverIds {
     #[cfg_attr(
-        feature = "ecs-replay",
+        feature = "serde",
         serde(with = "crate::ecs::snapshot::decimal_u64")
     )]
     next_frame: u64,
     #[cfg_attr(
-        feature = "ecs-replay",
+        feature = "serde",
         serde(with = "crate::ecs::snapshot::decimal_u64")
     )]
     next_decision: u64,
@@ -147,7 +147,7 @@ impl DriverIds {
 /// The rule owns payload stages and interprets completed choices. The driver
 /// owns stack order, input ownership, and consumption of child results.
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Driver<P, A, R> {
     stack: Vec<Frame<P, R>>,
     decision: Option<Decision<A>>,

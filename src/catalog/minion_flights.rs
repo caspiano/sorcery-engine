@@ -20,19 +20,19 @@ use crate::summon::{Arrival, EntryBatch};
 use smallvec::SmallVec;
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effects {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
     /// The entry batch waiting on `prompt`.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) entry: Option<Box<(EntryBatch, Option<Arrival>)>>,
     /// Mana drained by Bridge Trolls, owed to the troll's controller at their next turn.
     owed: Vec<(PlayerId, u16)>,
     /// Minions wrapped in a Gargantula cocoon, disabled until freed.
     pub(crate) cocooned: Vec<u16>,
     /// A Balor volley in progress.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     eye: Option<Box<Volley>>,
 }
 
@@ -48,7 +48,7 @@ impl Effects {
 
 /// One Balor volley: the units still to choose among at each location, and the picks so far.
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Volley {
     damage:i16,
     player: PlayerId,
@@ -65,8 +65,8 @@ impl Effects {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum Prompt {
     /// Arjaro Exorcist: the Demon, Spirit or aura to banish.
     Exorcist { player: PlayerId, source: u16, definition:CardId },
@@ -979,8 +979,8 @@ fn throw_artifact<const TRACE: bool, R: ScriptRegistry>(
 
 /// What a card does once its units have finished moving.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum AfterMove {
     Contact { source: u16, target: u16, mover: u16, effect: ContactEffect },
     Rolled { wheel: u16, left: u8 },

@@ -24,13 +24,13 @@ pub(crate) fn hand_visibility(state: &GameState) -> [(&[CardId], HandBacks); 2] 
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Prompt {
     p: PlayerId,
     choice: Choice,
 }
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum Choice {
     Tap(Loc, usize),
     Hide { at: Loc, source: u16, diagonal: bool },

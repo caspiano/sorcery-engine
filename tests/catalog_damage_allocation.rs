@@ -250,7 +250,7 @@ fn burning_hands_needs_two_different_directions_from_an_allied_mortal() {
     let expected: Vec<_> = CardinalDirection::ALL.into_iter()
         .filter(|d| *d != CardinalDirection::North).map(direction).collect();
     assert_eq!(expand_actions_without_hooks(&state, 0), expected);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         use sorcery_engine::ecs::{observation::observe, snapshot::capture};
         let views = |s: &GameState| [0, 1].map(|p| observe(s, p.try_into().unwrap(), &StaticScriptRegistry::build()));

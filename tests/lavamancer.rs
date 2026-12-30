@@ -136,7 +136,7 @@ fn lavamancer_creates_rubble_then_waits_for_damage_prevention() {
     let mana = state.available_mana(0);
 
     let action = east_rift();
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let viewer = 0_u8.try_into().unwrap();
         let view = sorcery_engine::ecs::observation::observe_for_policy(&state, viewer, &registry);

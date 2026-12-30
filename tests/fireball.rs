@@ -195,7 +195,7 @@ fn fireball_at_the_void_respects_impact_region_overlap() {
     assert_eq!(unit(&state, below_adjacent).damage, 0);
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn fireball_cast_and_impact_replay_deterministically() {
     use sorcery_engine::ecs::snapshot::attempt;

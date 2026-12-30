@@ -5,10 +5,10 @@ use crate::sites::rules::{WaterAuraRule, resolve_vindictive, vindictive_reaction
 use crate::state::{GameState, PlayerId, Unit};
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct FloodChoice {
     pub controller: PlayerId,
-    #[cfg_attr(feature = "ecs-replay", serde(with = "crate::ecs::snapshot::decimal_u64"))]
+    #[cfg_attr(feature = "serde", serde(with = "crate::ecs::snapshot::decimal_u64"))]
     spared: u64,
     used_types: u32,
 }

@@ -16,15 +16,15 @@ pub use crate::grid::CardinalDirection;
 pub use crate::traps::flight::FlightPath;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub enum DeckChoice {
     Spellbook,
     Atlas,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum OptionalEffect {
     /// Move the eligible group toward a site, then choose individual paths as needed.
     PullTowardSite { sq: u8 },
@@ -37,7 +37,7 @@ pub enum OptionalEffect {
 /// The pending effect offering optional damage. A projectile already has
 /// an impact in flight. A unit ability identifies the unit that triggered it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum DamageOrigin {
     Projectile,
     Unit(u16),
@@ -46,7 +46,7 @@ pub enum DamageOrigin {
 /// One payment decision in a cast declaration. The active effect also offers
 /// eligible unit, artifact and cemetery selections through their shared actions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum CostChoice {
     /// Pay the stated life cost instead of choosing another required offering.
     PayLife { amount: u16 },
@@ -60,7 +60,7 @@ pub enum CostChoice {
 
 /// A choice over the public realm. Masks identify board squares, never storage slots.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum SiteSelection {
     /// Select exactly the set of squares whose bits are set.
     Subset(u32),
@@ -72,7 +72,7 @@ pub enum SiteSelection {
 /// A placement offered by the active effect. Hand and cemetery indices refer
 /// to the acting seat's cards and distinguish equal copies in the same pile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Placement {
     /// The rule determines the region. The player chooses the anchor square.
     Hand { hand_idx: usize, sq: u8 },
@@ -89,7 +89,7 @@ pub enum Placement {
 /// An oversized unit can enter a carrier at a chosen angle or step toward a
 /// site. Each case retains the identity of the effect's anchor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum UnitPlacementTarget {
     Carrier { artifact_id: u16, rotation: Option<FootprintRotation> },
     TowardSite { sq: u8, dest: Loc },
@@ -98,7 +98,7 @@ pub enum UnitPlacementTarget {
 /// A physical occurrence in a public cemetery. The index is relative to this
 /// owner's pile in the decision's current revision, including duplicate cards.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CemeteryCard {
     pub owner: PlayerId,
     pub index: usize,
@@ -106,7 +106,7 @@ pub struct CemeteryCard {
 
 /// An eligible search result. A spellbook pick never contains a deck position.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum SearchPick {
     Hand(usize),
     Cemetery(CemeteryCard),
@@ -122,7 +122,7 @@ pub enum SearchPick {
 /// Permission used to cast the top spell. An artifact grants a location
 /// and a private look, so that route needs no card identity in the input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum TopCast {
     Card(CardId),
     AtArtifact { artifact_id: u16 },
@@ -130,7 +130,7 @@ pub enum TopCast {
 
 /// Zone supplying the physical card for an explicit cast.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum CastSource {
     Document { artifact_id: u16, owner: PlayerId, index: usize },
     Hand(usize),
@@ -148,7 +148,7 @@ pub enum CastSource {
 /// The active spell prompt determines the legal declarations. Keeping a
 /// previous declaration is distinct from making a new, untargeted cast.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum CastDeclaration {
     KeepTargets,
     New { origin: Option<Loc>, target: CastTarget },
@@ -157,10 +157,10 @@ pub enum CastDeclaration {
 /// A caster bound before a spell is revealed. Unit and artifact casters use
 /// their realm entity ID. A site caster uses its square.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Spellcaster {
     Entity(u16),
-    #[cfg_attr(feature = "ecs-replay", serde(alias = "River"))]
+    #[cfg_attr(feature = "serde", serde(alias = "River"))]
     Site(u8),
 }
 
@@ -168,7 +168,7 @@ pub enum Spellcaster {
 /// available replacements, their prices and the squares marked at setup.
 /// Both choices may be used together. Neither alters the physical source.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct MinionCost {
     /// Apply the caster's alternate base cost and threshold permission.
     pub alternate: bool,
@@ -183,7 +183,7 @@ impl MinionCost {
 
 /// The placement or Magic choices declared when casting a spell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum CastTarget {
     AtMortal { victim: u16, at: Loc },
     Minion { dest: Loc, cost: MinionCost },
@@ -238,7 +238,7 @@ impl Action {
 /// Geometry chosen for a spell that moves objects in the realm.
 /// The card's relocation rule supplies the affected objects and movement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum MovementTarget {
     Direction(CardinalDirection),
     Rotation { anchor: u8, clockwise: bool },
@@ -247,8 +247,8 @@ pub enum MovementTarget {
 
 /// A Swap target and, for an oversized minion, its declared destination anchor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub enum SwapTarget {
     Minion { unit_id: u16, at: Loc, placement: Option<Loc> },
     RotatedMinion { unit_id: u16, at: Loc, placement: Loc, rotation: FootprintRotation },
@@ -257,7 +257,7 @@ pub enum SwapTarget {
 
 /// A turn of an oversized unit's footprint relative to its current orientation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum FootprintRotation {
     Clockwise,
     HalfTurn,
@@ -270,8 +270,8 @@ impl FootprintRotation {
 
 /// The object targeted by Displace. An oversized minion can be targeted at a specific portion.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub enum DisplaceTarget {
     Minion { unit_id: u16, at: Loc },
     Artifact(u16),
@@ -281,7 +281,7 @@ pub enum DisplaceTarget {
 /// A hand reply is bound to a live prompt. Only the banishment can refer to
 /// another player's hand, which that effect has revealed to the chooser.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum HandChoice {
     Discard { hand_idx: usize },
     DeclineDiscard,
@@ -291,7 +291,7 @@ pub enum HandChoice {
 
 /// Type requested for one sacrifice. A multi-type card can be matched as either type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum SacrificeKind {
     Minion,
     Artifact,
@@ -300,7 +300,7 @@ pub enum SacrificeKind {
 
 /// A unit and a mode are selected together by the active effect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum UnitEffect {
     Strike,
     GrantWard,
@@ -308,8 +308,8 @@ pub enum UnitEffect {
 
 /// The card bearing a Ward mark. Site squares and unit IDs are distinct domains.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub enum WardBearer {
     Unit(u16),
     Site(u8),
@@ -318,8 +318,8 @@ pub enum WardBearer {
 /// What the combat response applies to. The battle already identifies the
 /// attacked ally. After a joint defence the caster must select a defender.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub enum ResponseTarget {
     AttackedAlly,
     Defender(u16),
@@ -328,8 +328,8 @@ pub enum ResponseTarget {
 /// The choice for an activated site ability. The current site at the
 /// source square determines its printed cost, range and effect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub enum SiteTarget {
     None,
     Element(Element),
@@ -349,8 +349,8 @@ pub enum SiteTarget {
 /// A copy uses the source square *before* the shift. An avatar activation
 /// pays the acting avatar's printed cost and leaves the site piles alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub enum PullApartSource {
     Avatar,
     Site { hand_idx: Option<usize>, copy_from: Option<u8> },
@@ -358,7 +358,7 @@ pub enum PullApartSource {
 
 /// A single release clears only the selected restraint.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Restraint {
     /// An adjacent spellcaster can tap to lift the binding.
     Binding,
@@ -368,7 +368,7 @@ pub enum Restraint {
 
 /// The acting seat's pile supplying a summoned card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum SummonSource {
     Hand,
     Cemetery,
@@ -376,7 +376,7 @@ pub enum SummonSource {
 
 /// The resource received when spending stored power.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum PowerGain {
     Mana,
     Life,
@@ -384,7 +384,7 @@ pub enum PowerGain {
 
 /// A launch spends one occurrence in this pile and taps the chosen helper.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum LaunchCost {
     Discard,
     Banish { owner: PlayerId },
@@ -393,7 +393,7 @@ pub enum LaunchCost {
 /// What the player chooses when activating a source. Select from the
 /// current offer. The source supplies the costs, limits and effects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Activation {
     /// Replace this ally with the indicated form, paying its printed activation cost.
     TransformFromHand { hand_idx: usize },
@@ -464,7 +464,7 @@ pub enum Activation {
 /// A purpose is presentation information. Only a currently offered reply can
 /// advance the decision. New prompts may add purposes in later engine builds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[non_exhaustive]
 pub enum ChoicePurpose {
     /// Choose the recipient or movement of a spell already resolving.
@@ -510,8 +510,8 @@ pub enum ChoicePurpose {
 /// contain private indices or masks. Recompute the offers after each submission.
 /// Serialized actions are tied to their engine build.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub enum Action {
     KeepHand,
     /// Return up to 3 hand indices to bottom of their respective decks and redraw.
@@ -686,13 +686,13 @@ pub enum Action {
     PickUpCargo {
         unit_id: u16,
         artifacts: u16,
-        #[cfg_attr(feature = "ecs-replay", serde(with = "crate::ecs::snapshot::decimal_u64"))]
+        #[cfg_attr(feature = "serde", serde(with = "crate::ecs::snapshot::decimal_u64"))]
         units: u64,
     },
     DropCargo {
         unit_id: u16,
         artifacts: u16,
-        #[cfg_attr(feature = "ecs-replay", serde(with = "crate::ecs::snapshot::decimal_u64"))]
+        #[cfg_attr(feature = "serde", serde(with = "crate::ecs::snapshot::decimal_u64"))]
         units: u64,
     },
     MoveUnit { unit_id: u16, dest: Loc },
@@ -709,7 +709,7 @@ pub enum Action {
     PassAttackResponses,
     ChooseDefender { unit_id: u16 },
     Defend {
-        #[cfg_attr(feature = "ecs-replay", serde(with = "crate::ecs::snapshot::decimal_u64"))]
+        #[cfg_attr(feature = "serde", serde(with = "crate::ecs::snapshot::decimal_u64"))]
         units: u64,
     },
     StayInFight { stay: bool },
@@ -722,8 +722,8 @@ pub enum Action {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub enum Penalty {
     SpellCost,
     LifeLoss,

@@ -20,32 +20,32 @@ use crate::grid::{
 use crate::state::{Artifact, GameState, PlayerId, Unit};
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effects {
     /// Physical costs off the board through the activation and its nested effects.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub activation_sacrifices: Vec<(PlayerId, CardId)>,
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "avatar_of_fire_turn"))]
+    #[cfg_attr(feature = "serde", serde(rename = "avatar_of_fire_turn"))]
     pub fire_site_spell_turn: [u16; 2],
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "frost_mage_encased"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(rename = "frost_mage_encased"))]
     pub encased_units: Vec<(u16, PlayerId)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "hemogoblet_contents"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(rename = "hemogoblet_contents"))]
     pub stored_sacrifice_power: Vec<(u16, i16)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "merlins_staff_casts"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(rename = "merlins_staff_casts"))]
     pub bearer_magic_casts: Vec<(u16, u16)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "love_potion_controls"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(rename = "love_potion_controls"))]
     /// Controlled unit, bearer, new controller and when the effect began.
     pub control_until_bearer_leaves: Vec<(u16, u16, PlayerId, u16)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "immortal_throne_levels"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(rename = "immortal_throne_levels"))]
     pub artifact_levels: Vec<(u16, u16)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub flame_last_site: Vec<(u16, u8)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub bladedancer_first_attack_turn: Vec<(u16, u16)>,
 }
 

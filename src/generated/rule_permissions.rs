@@ -76,14 +76,14 @@ pub(crate) enum Departure {
     TransferWard,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum EndTurnScope {
     Here,
     Nearby,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum HookEndOfTurn {
     KillSelf,
     UntapOtherAlly { scope: EndTurnScope },
@@ -738,14 +738,14 @@ impl crate::cards::CardId { pub(crate) fn shot_rule(self)->Option<ShotRule> { ma
     1110 => Some(ShotRule::DisableAdjacent { damage: 3 }), // Frostbolt
 _ => None,
 } } }
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OnArrival {
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "MayStrike"))]
+    #[cfg_attr(feature = "serde", serde(rename = "MayStrike"))]
     Strike,
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "MayFight"))]
+    #[cfg_attr(feature = "serde", serde(rename = "MayFight"))]
     Fight,
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "MaySubmerge"))]
+    #[cfg_attr(feature = "serde", serde(rename = "MaySubmerge"))]
     Submerge,
 }
 use self::OnArrival::*;
@@ -764,7 +764,7 @@ pub(crate) mod selection {
 /// The printed word "target" enables visibility checks and enemy Ward.
 /// Both variants retain the same subject predicate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub enum Selection<T> {
     Choose(T),
     Target(T),
@@ -2392,16 +2392,16 @@ impl crate::cards::CardId { pub(crate) fn borrowing(self) -> Option<Borrow> { ma
 }
 #[allow(dead_code)]
 pub(crate) mod resolution {
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reach { Adjacent, Nearby }
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Subject { TappedAlly, AnyUnit, EnemyMinion, SpellcasterMinion, Monster, WoundedMinion, Warded }
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome { Untap, Damage(u8), TapAndPull, Kill, Ward, TransferWard }
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Choice {
     pub reach: Reach,
@@ -2409,16 +2409,16 @@ pub struct Choice {
     pub outcome: Outcome,
     pub heal_instead: Option<u8>,
 }
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeckOp { MayBottom, OpponentMayExchange, Draw(u8) }
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PileAccess { SearchSpellbook, LookAtCollection }
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PickFilter { AnyCard, Beasts }
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PickCount { Required(u8), UpTo(u8) }
 impl PickCount {
@@ -2431,23 +2431,23 @@ impl PickCount {
         matches!(self, Self::UpTo(_))
     }
 }
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BanishPlan {
     pub access: PileAccess,
     pub count: PickCount,
     pub eligible: PickFilter,
 }
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Filter { SameName, Angel, Beast { airborne: bool, max_cost: u8 } }
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Placement { Here, WithinRegion, Anywhere }
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SearchZone { Hand, Cemetery, SpellbookOnRequest, TopThenShuffle(u8) }
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Search {
     pub zones: &'static [SearchZone],
@@ -2463,16 +2463,16 @@ impl Search {
         })
     }
 }
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Participants { WeakerAllyInRegion, AdjacentMinion, OtherHere }
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Travel { FlyTo, PullHere, AlreadyHere }
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContactEffect { GiveWard, Cocoon, CarryDisabled }
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Contact {
     pub select: Selection<Participants>,
@@ -2480,10 +2480,10 @@ pub struct Contact {
     pub optional: bool,
     pub then: ContactEffect,
 }
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Timing { Start, End, StartAndEnd }
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TurnAction {
     PullAdjacentEnemies { require_submerged: bool },
@@ -2491,7 +2491,7 @@ pub enum TurnAction {
     MayTransferWard { reach: Reach, include_sites: bool },
     ChooseFlightOrMonument,
 }
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Program {
     MayReturnAttackedAllyHere { weaker_only: bool, other: bool },

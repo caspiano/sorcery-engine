@@ -1535,7 +1535,7 @@ fn scatter_resumes_after_a_vaults_draw_without_repeating_the_previous_push() {
     assert!(in_cemetery(&state, 0, "Scatter"));
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn bounded_walk_preserves_order_declines_and_rejected_replies() {
     use sorcery_engine::ecs::{observation::observe, snapshot::capture};
@@ -1590,7 +1590,7 @@ fn path_strikes_wait_for_vaults_and_resume_once() {
     assert_eq!(s.players[0].cemetery.as_slice(), [card("Whirling Blades")]);
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn duplicate_corpses_wait_for_prevention_then_banish_once_per_owner() {
     use sorcery_engine::ecs::{observation::observe, snapshot::capture};
@@ -1657,7 +1657,7 @@ fn leap_strike_waits_for_the_receivers_prevention() {
     let choices = [DamagePrevention::Spend(PreventionKind::Printed), DamagePrevention::Ward]
         .map(|effect| Action::ChooseDamagePrevention { unit_id: victim, effect });
     assert_eq!(actions(&s, 1), choices);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     for branch in prevention_branches(&s, victim) {
         assert!(in_cemetery(&branch, 0, "Leap Attack"));
     }
@@ -1687,10 +1687,10 @@ fn stationary_leap_holds_the_spell_through_a_rack_choice() {
     assert!(!pending(&s));
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 include!("support/prevention_branches.rs");
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn grouped_strikes_wait_for_prevention_and_keep_the_spell() {
     for (spell, step) in [("Leap Attack", false), ("Whirling Blades", true)] {
@@ -1748,7 +1748,7 @@ fn grouped_leap_keeps_rack_on_the_second_target() {
     assert!(!pending(&s));
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn two_prevention_prompts_keep_the_same_lance_and_spell_until_both_are_done() {
     use sorcery_engine::engine::DamagePrevention;

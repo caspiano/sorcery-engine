@@ -114,7 +114,7 @@ pub(crate) fn cast_depth<const TRACE: bool, R: ScriptRegistry>(
     if registry.on_cast(ctx.source_card).is_some() {
         return false;
     }
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     crate::ecs::snapshot::cast_route(ctx.source_card, "Native", "cast_depth");
     if TRACE {
         trace.push(TraceHit {
@@ -147,7 +147,7 @@ pub(crate) fn cast_depth<const TRACE: bool, R: ScriptRegistry>(
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct EelChoice {
     player: PlayerId,
     eel_id: u16,
@@ -169,7 +169,7 @@ impl EelChoice {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum DepthChoice {
     Drag(EelChoice),
     Adtonitum(EffectCtx),
@@ -345,7 +345,7 @@ pub(crate) fn unburrow_desert(
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct DepthResponse {
     choice: Option<AccessPrompt<DepthChoice>>,
     after: AfterFire,
@@ -705,7 +705,7 @@ fn change_depth(
 
 /// Who rises from below, and what to resume after unburrow triggers.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Raise {
     Site,
     Engine { unit: u16 },
@@ -792,18 +792,18 @@ fn call_of_the_sea<const TRACE: bool, R: ScriptRegistry>(
 /// unit moves. A chosen square identifies the moving portion, even for
 /// an irregular body whose anchor remains outside the destination site.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct WaterSteps {
     pub player: PlayerId,
     pub source: crate::cards::CardId,
     pub zone: FinalZone,
     pub target: Loc,
     adjacent: u32,
-    #[cfg_attr(feature = "ecs-replay", serde(serialize_with = "serialize_origins"))]
+    #[cfg_attr(feature = "serde", serde(serialize_with = "serialize_origins"))]
     origins: [Option<u8>; crate::state::UNIT_CAPACITY],
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn serialize_origins<S: serde::Serializer>(origins: &[Option<u8>], serializer: S) -> Result<S::Ok, S::Error> {
     serde::Serialize::serialize(origins, serializer)
 }

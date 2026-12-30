@@ -65,14 +65,14 @@ fn movement_attempt(
     state: &mut GameState, player: u8, action: Action, registry: &impl ScriptRegistry,
     history: &mut Vec<String>,
 ) {
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let step = history.len() + 1;
         let record = sorcery_engine::ecs::snapshot::attempt_for_parity(state, step, player, action, registry);
         assert_eq!(record["result"]["variant"], "Advanced", "{}", record["result"]);
         history.push(record.to_string());
     }
-    #[cfg(not(feature = "ecs-replay"))]
+    #[cfg(not(feature = "serde"))]
     {
         let mut trace = Vec::new();
         apply_action_with::<true, _>(state, player, action, registry, &mut trace).unwrap();
@@ -342,10 +342,10 @@ fn wisp_teleport_deathrites() -> Vec<String> {
 
     let mut history = Vec::new();
     movement_attempt(&mut state, 0, Action::AttackUnit { attacker_id: captain, target_id: wisp }, &Registry, &mut history);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let before = sorcery_engine::ecs::snapshot::capture(&state);
     movement_attempt(&mut state, 1, Action::Evade { dest: Some(Loc { sq: 3, region: Region::Surface }) }, &Registry, &mut history);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let paused = sorcery_engine::ecs::snapshot::capture(&state);
         let death = &paused["death_flow"];
@@ -421,7 +421,7 @@ fn framed_combat_keeps_legal_defense_groups_and_republishes_damage_choices() {
             &mut state, 0, Action::AttackSite { attacker_id: attacker, sq: 2 },
             &NoopRegistry, &mut history,
         );
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         let first = sorcery_engine::ecs::snapshot::capture(&state);
         let select = Action::ChooseDefender { unit_id: defenders[0] };
         assert!(expand_actions_with(&state, 1, &NoopRegistry).contains(&select));
@@ -433,7 +433,7 @@ fn framed_combat_keeps_legal_defense_groups_and_republishes_damage_choices() {
         let defend = Action::Defend { units: group };
         assert!(!expand_actions_with(&state, 1, &NoopRegistry).contains(&defend));
         movement_attempt(&mut state, 1, defend, &NoopRegistry, &mut history);
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         let allocation = sorcery_engine::ecs::snapshot::capture(&state);
         let invalid = Action::AllocateDamage { target_id: defenders[3], amount: 1 };
         let waiting = format!("{state:?}");
@@ -441,7 +441,7 @@ fn framed_combat_keeps_legal_defense_groups_and_republishes_damage_choices() {
         assert_eq!(format!("{state:?}"), waiting);
         let hit = |index| Action::AllocateDamage { target_id: defenders[index], amount: 1 };
         movement_attempt(&mut state, 0, hit(0), &NoopRegistry, &mut history);
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         {
             let next = sorcery_engine::ecs::snapshot::capture(&state);
             for frame in [&allocation, &next] {
@@ -534,14 +534,14 @@ fn defending_avatar_vaults() -> Vec<String> {
         },
         &registry, &mut history,
     );
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let before = sorcery_engine::ecs::snapshot::capture(&state);
     let life = state.avatar_of(1).unwrap().life;
     let units = 1 << state.unit_index(defender).unwrap();
     movement_attempt(&mut state, 1, Action::Defend { units }, &registry, &mut history);
     assert_eq!(state.avatar_of(1).unwrap().sq, 3);
     assert_eq!(state.avatar_of(1).unwrap().life, life);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let draw = &sorcery_engine::ecs::snapshot::capture(&state)["declared_draw"];
         let driver = &draw["frames"]["driver"];
@@ -763,7 +763,7 @@ fn interrupted_walk(remove_exit: bool) -> Vec<String> {
     assert_eq!(state.artifacts[0].sq, 3);
     assert_eq!(state.artifacts[0].carried_by, Some(mover));
     assert_eq!(state.avatar_of(1).unwrap().life, life);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let paused = sorcery_engine::ecs::snapshot::capture(&state);
         let death = &paused["death_flow"];

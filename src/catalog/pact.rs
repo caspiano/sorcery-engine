@@ -6,17 +6,17 @@ use crate::state::{GameState, Phase, PlayerId};
 use smallvec::SmallVec;
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Pact {
     pub(crate) player: PlayerId,
     owner: PlayerId,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     copied: bool,
     ctx: EffectCtx,
     site_caster: Option<crate::casting::site_spellcaster::SiteCaster>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     artifact_caster: Option<u16>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip))]
+    #[cfg_attr(feature = "serde", serde(skip))]
     frame: Option<FrameId>,
 }
 
@@ -38,7 +38,7 @@ impl PactPrompt {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl serde::Serialize for PactPrompt {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         #[derive(serde::Serialize)]
@@ -84,7 +84,7 @@ pub(crate) fn start_with_artifact(
 }
 
 fn open(state: &mut GameState, pact: Pact) {
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     crate::ecs::snapshot::cast_route(pact.ctx.source_card, "Native", "PactPrompt");
     let mut choices = SmallVec::from_slice(&[false]);
     if pact.can_sacrifice(state) {

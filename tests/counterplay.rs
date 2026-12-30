@@ -469,7 +469,7 @@ fn a_registered_cast_hook_still_takes_precedence_over_a_typed_program() {
 }
 
 #[test]
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn typed_spell_casts_record_their_routes_and_match_at_death_boundaries() {
     use sorcery_engine::cards::CardId;
     use sorcery_engine::ecs::snapshot::attempt;
@@ -965,7 +965,7 @@ fn carried_curiosa(state: &mut GameState, owner: u8) -> Action {
 fn access_boundary(state: &GameState) -> String {
     let offers = [0, 1].map(|player| expand_actions_without_hooks(state, player));
     let boundary = format!("{} {offers:?}", state.action_player());
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let boundary = format!("{boundary} {}", sorcery_engine::ecs::snapshot::capture_death_parity(state));
     boundary
 }
@@ -1855,7 +1855,7 @@ fn elder_ruins_waits_for_the_offerings_deathrite_and_settles_on_deck_out() {
             let respond = |state: &mut GameState, action| {
                 apply_action_with::<false, _>(state, 0, action, &registry, &mut Vec::new())
             };
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             let draw_decision = |state: &GameState| {
                 let snapshot = sorcery_engine::ecs::snapshot::capture(state);
                 let driver = &snapshot["death_flow"]["frames"]["driver"];
@@ -1874,7 +1874,7 @@ fn elder_ruins_waits_for_the_offerings_deathrite_and_settles_on_deck_out() {
                 (draw["id"].clone(), driver["decision"]["id"].clone())
             };
             respond(&mut state, activation).unwrap();
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             let (draw, decision) = draw_decision(&state);
             let mut boundaries = vec![access_boundary(&state)];
             assert_eq!(state.pending_collection_cast_site(), None);
@@ -1884,7 +1884,7 @@ fn elder_ruins_waits_for_the_offerings_deathrite_and_settles_on_deck_out() {
             for unit_id in strongest.into_iter().take(draws) {
                 assert!(expand_actions_with(&state, 0, &registry).contains(&Action::ChooseUnit { unit_id }));
                 respond(&mut state, Action::ChooseUnit { unit_id }).unwrap();
-                #[cfg(feature = "ecs-replay")]
+                #[cfg(feature = "serde")]
                 if unit_id == strongest[0] && draws == 2 {
                     let (next_draw, next_decision) = draw_decision(&state);
                     assert_eq!(next_draw, draw);
@@ -1970,7 +1970,7 @@ fn elder_ruins_requotes_the_cast_after_nested_deathrite_ordering() {
         assert_eq!(state.pending_collection_cast_site(), None);
         assert!(state.players[1].cemetery.is_empty());
 
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         {
             let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
             let stack = snapshot["death_flow"]["frames"]["driver"]["stack"].as_array().unwrap();
@@ -2975,7 +2975,7 @@ fn dispel_batch_roundtrip(spell: &str) -> String {
     }
 
     assert!(expand_actions_without_hooks(&state, 0).contains(&cast));
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let attempt = sorcery_engine::ecs::snapshot::attempt(
             &mut state,
@@ -2990,7 +2990,7 @@ fn dispel_batch_roundtrip(spell: &str) -> String {
         assert_eq!(routes[0]["route"], "Program");
         assert_eq!(routes[0]["handler"], "DispelAtChosenLocation");
     }
-    #[cfg(not(feature = "ecs-replay"))]
+    #[cfg(not(feature = "serde"))]
     apply(&mut state, cast).unwrap();
     assert_eq!(&state.players[0].cemetery[64..], &[card(spell)]);
     assert_eq!(
@@ -3038,7 +3038,7 @@ fn live_death_cleanup_grows_both_cemeteries_and_preserves_clone_order() {
 }
 
 #[test]
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn dispel_settles_both_bearers_after_the_group_and_resumes_once() {
     use sorcery_engine::cards::CardId;
     use sorcery_engine::ecs::snapshot::attempt;
@@ -4321,7 +4321,7 @@ fn boneyard_waits_for_deathrites_before_the_second_genesis() {
                 respond(&mut state, 0, choice).unwrap();
             }
             assert!(!state.units[state.unit_index(laborers).unwrap()].tapped);
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             {
                 let snapshot = sorcery_engine::ecs::snapshot::capture_death_parity(&state);
                 let continuation = &snapshot["death_flow"]["continuation"];
@@ -4461,7 +4461,7 @@ fn boneyard_waits_for_pith_imps_random_choice_and_arrival_deathrites() {
             respond(&mut state, 0, choice).unwrap();
         }
         assert_eq!(state.players[0].spellbook.as_slice(), &[drawn]);
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         {
             let snapshot = sorcery_engine::ecs::snapshot::capture_death_parity(&state);
             let queued = &snapshot["random_prompt"]["entries"]["site_order"][0]["declared"];
@@ -4689,7 +4689,7 @@ fn border_militia_waits_for_deathrites_between_site_entries() {
         apply_action_with::<true, _>(&mut state, 0, cast, &registry, &mut trace).unwrap();
         let choice = Action::ChooseSites { sites: SiteSelection::Subset((1 << 2) | (1 << 6) | (1 << 8) | (1 << 12)) };
         assert!(expand_actions_without_hooks(&state, 0).contains(&choice));
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         let prompt_frame = {
             let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
             let frame = &snapshot["summon_sites"]["frame"];
@@ -4712,7 +4712,7 @@ fn border_militia_waits_for_deathrites_between_site_entries() {
             apply_action_with::<true, _>(&mut state, 0, offered[0], &registry, &mut trace).unwrap();
         }
         let militia = card_by_name("Border Militia").unwrap();
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         let mut framed_decisions = Vec::new();
         let mut waiting = Vec::new();
         for (index, spiders) in waves.into_iter().enumerate() {
@@ -4720,7 +4720,7 @@ fn border_militia_waits_for_deathrites_between_site_entries() {
             assert!(!state.players[0].cemetery.contains(&militia));
             let offered = spiders.map(|unit_id| Action::OrderDeathrite { unit_id });
             assert_eq!(sorcery_engine::actions::expand_actions_with(&state, 1, &registry), offered);
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             {
                 let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
                 let stack = &snapshot["death_flow"]["frames"]["driver"];
@@ -4741,7 +4741,7 @@ fn border_militia_waits_for_deathrites_between_site_entries() {
             }
             apply_action_with::<true, _>(&mut state, 1, offered[0], &registry, &mut trace).unwrap();
         }
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         {
             let (frame, decision) = prompt_frame.expect("framed site selection");
             assert_eq!(framed_decisions[0].0, frame);

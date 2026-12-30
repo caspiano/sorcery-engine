@@ -6,11 +6,11 @@
 
 ## Quick start (Rust)
 
-Add the crate with `ecs-replay` for JSON serialization, event logs and recovery:
+Add the crate with the `serde` feature for JSON serialization, event logs and recovery:
 
 ```toml
 [dependencies]
-sorcery-engine = { git = "https://github.com/caspiano/sorcery-engine.git", features = ["ecs-replay"] }
+sorcery-engine = { git = "https://github.com/caspiano/sorcery-engine.git", features = ["serde"] }
 ```
 
 ## Core entrypoints

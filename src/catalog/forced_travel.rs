@@ -15,18 +15,18 @@ use crate::unit_magic::FinalZone;
 
 /// Prompt and queue state for movement cards.
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effects {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
     /// Movement started by a callback that has no registry. The engine runs it next.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     queued: Option<Queued>,
     /// Tokens summoned by a callback, whose entries the engine resolves next.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
     entering: smallvec::SmallVec<[u16; 4]>,
     /// Units Blaze was cast on, with the turn it lasts for.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     blazing: Vec<Blaze>,
 }
 
@@ -40,14 +40,14 @@ impl Effects {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum Queued {
     Walk(Box<ForcedMovement>),
     Land { id: u16, dest: Loc, then: Option<Landed> },
 }
 
 impl Effects {
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     pub(crate) fn is_empty(&self) -> bool {
         self.prompt.is_none() && self.queued.is_none() && self.entering.is_empty() && self.blazing.is_empty()
     }
@@ -55,7 +55,7 @@ impl Effects {
 
 /// One cast of Blaze on a unit. It lasts for the turn it was cast.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Blaze {
     unit: u16,
     turn: u16,
@@ -65,15 +65,15 @@ struct Blaze {
 
 /// A decision held by a movement card.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Prompt {
     ctx: EffectCtx,
     step: Step,
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 enum Step {
     /// Choose the ally only once the spell has started resolving.
     Shooter { drag: Drag, zone: FinalZone, blessings: Deferred },
@@ -391,7 +391,7 @@ pub(crate) fn activate_artifact<const TRACE: bool, R: ScriptRegistry>(
 
 /// The moving participant and the optional action when both units meet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Drag {
     Shooter(OnArrival),
     HitUnit(OnArrival),
@@ -442,8 +442,8 @@ pub(crate) fn drag<const TRACE: bool, R: ScriptRegistry>(
 
 /// What a card does once its units have finished moving.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum AfterMove {
     /// Abaddon Succubus: the lured enemy takes 2 and its controller's lurer heals 2.
     DamageAndHeal { ctx: EffectCtx, damage:i16, heal:i16 },

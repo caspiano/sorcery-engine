@@ -8,11 +8,11 @@ use crate::sites::play::{finish_site_play, resolve_trap, trap_choices, trap_cost
 use crate::state::{GameState, Phase, PlayerId, Site};
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Reactivation {
     source: Occurrence,
     player: PlayerId,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     choice: Option<PromptFrame<(), Action>>,
 }
 

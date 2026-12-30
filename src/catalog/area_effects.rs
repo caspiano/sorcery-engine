@@ -22,14 +22,14 @@ use smallvec::SmallVec;
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effects {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
     /// What strikes outside a fight still have to do. A fight moves its own to its strike pass.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "SmallVec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "SmallVec::is_empty"))]
     owed: SmallVec<[Owed; 2]>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     after: Option<Box<AfterStrike>>,
 }
 
@@ -43,7 +43,7 @@ impl Effects {
 
 /// A choice that follows a strike and precedes the deaths it causes.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Owed {
     /// Interrogator: the player who draws, and the life that the other player may pay instead.
     Interrogation(PlayerId, i16),
@@ -52,7 +52,7 @@ pub(crate) enum Owed {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum AfterStrike {
     Fight(Box<crate::combat::Battle>),
     Damage(crate::damage::scripted::Return, Vec<crate::catalog::rack::Stretch>),
@@ -67,8 +67,8 @@ impl Effects {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum Prompt {
     /// Interrogator: the struck player pays 3 life or the Interrogator's controller draws.
     Interrogate { payer: PlayerId, life:i16 },

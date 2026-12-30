@@ -52,7 +52,7 @@ pub(crate) fn enter_in_batch(
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Origin {
     // Only cemetery cards remain in their original zone until entry commits.
     Cemetery(usize),
@@ -63,7 +63,7 @@ pub(crate) enum Origin {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct EffectEntry {
     pub(crate) card: CardId,
     pub(crate) owner: PlayerId,
@@ -72,12 +72,12 @@ pub(crate) struct EffectEntry {
     pub(crate) blocked: bool,
     origin: Origin,
     pub(crate) artifact: Option<u16>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) copy: Option<EffectCopy>,
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum EffectCopy {
     Minion(CardId),
     Enemy { card: CardId, original: u16 },
@@ -85,7 +85,7 @@ pub(crate) enum EffectCopy {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum EntrySource {
     Effect(EffectCtx),
     RowDeal { controller: PlayerId, charge_at_deaths_door:bool, spell: Option<(CardId, PlayerId)> },
@@ -93,7 +93,7 @@ pub(crate) enum EntrySource {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Placement {
     Tapped,
     DeathToken(CardId),
@@ -104,7 +104,7 @@ pub(crate) enum Placement {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum AfterEntry {
     Banish(u16),
     Flip(u16),
@@ -139,10 +139,10 @@ impl AfterEntry {
 /// Declare entry alternatives for the entire effect before changing the realm.
 /// Normal entrants are placed together, then their Genesis and arrival run.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct EffectEntries {
     source: EntrySource,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     placement: Option<Placement>,
     entries: [Option<EffectEntry>; GRID_W],
     next: usize,
@@ -462,11 +462,11 @@ pub(crate) fn banish_pending_entry_copy(state: &mut GameState, id: u16) -> bool 
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct MinionEntry(SpawnPlan);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature="ecs-replay",derive(serde::Serialize))]
+#[cfg_attr(feature="serde",derive(serde::Serialize))]
 pub(crate) enum CastEffect {
     Undead,
     Kill { victim:u16, silence_first:bool },
@@ -726,40 +726,40 @@ pub(crate) fn entry_unit(state: &GameState, card: CardId, owner: PlayerId, contr
 }
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct EntryBatch {
     // Several units can enter the same square in one event.
     pending: smallvec::SmallVec<[u16; 8]>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     site_order: Option<Box<crate::resolution::arrival_order::Orders>>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     sites_captured: bool,
     /// The entrants' own Stealth, Ward and Lance, while the other player's triggers resolve.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
     held_marks: smallvec::SmallVec<[entry_marks::HeldMarks; 1]>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     grouped: Option<std::num::NonZeroU32>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     dawn: Option<(PlayerId, smallvec::SmallVec<[u16; 5]>)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     arrival: Option<Arrival>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     spell: Option<(CardId, PlayerId)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip))]
+    #[cfg_attr(feature = "serde", serde(skip))]
     frame: Option<FrameId>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     finish: Option<AfterEntry>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     aura_expiry: Option<(crate::aura_expiry::Landing, u16)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     site_genesis_parent: Option<Box<crate::ecs::site_genesis::SiteGenesis>>,
     /// An outer entry that resumes once this nested batch has finished.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     after: Option<Box<(EntryBatch, Option<Arrival>)>>,
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Arrival {
     pub(crate) id: u16,
     pub(crate) loc: Loc,
@@ -1167,7 +1167,7 @@ impl EntryBatch {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct SummonSitesFrame {
     id: FrameId,
     decision: DecisionId,
@@ -1175,14 +1175,14 @@ struct SummonSitesFrame {
 
 /// A mask and a cardinality describe the entire frozen site-choice domain.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct SummonSitesChoice {
     pub(crate) player: PlayerId,
     source: CardId,
     destinations: u32,
     count: u32,
     token: CardId,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     spell: Option<(CardId, PlayerId)>,
     frame: SummonSitesFrame,
 }

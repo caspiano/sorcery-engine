@@ -12,7 +12,7 @@ use crate::ecs::interrupt::Window;
 use smallvec::SmallVec;
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize), serde(untagged))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize), serde(untagged))]
 pub(crate) enum DeathTrigger {
     Deathrite(Unit),
     EscrowedDeathrite { unit: Unit },
@@ -44,7 +44,7 @@ impl DeathTrigger {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct SiteDeath {
     source: crate::ecs::site_genesis::Occurrence,
     victim_id: u16,
@@ -142,7 +142,7 @@ pub(crate) fn loss_per_site<const TRACE: bool>(
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct DeathWave {
     pub(crate) orders: [TriggerOrder<DeathTrigger, 4>; 2],
 }
@@ -178,8 +178,8 @@ impl DeathWave {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum Continuation {
     Wave(Box<crate::catalog::wave_of_eviction::AfterPush>),
     MovementSpellAfterFire(Box<crate::movement::spell::AfterFire>),
@@ -197,7 +197,7 @@ pub(crate) enum Continuation {
     DeclaredDraw(Box<crate::resolution::declared_draw::DeclaredDraw>),
     Program(Box<crate::ecs::program::ProgramFrame>),
     ElderRuins(crate::collection::ElderRuins),
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "Sinkhole"))]
+    #[cfg_attr(feature = "serde", serde(rename = "Sinkhole"))]
     SiteSacrifice { card: CardId, owner: PlayerId },
     SiteGenesis(Box<crate::ecs::site_genesis::SiteGenesis>),
     MagicFinalZone(crate::unit_magic::FinalZone),
@@ -213,15 +213,15 @@ pub(crate) enum Continuation {
 /// A turn can be waiting for an effect which itself owns the settlement
 /// caller (combat, entry or a spell). Keep its root across every child return.
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum OuterTurn {
     Start(Box<crate::turn::start::StartTriggers>),
     End(Box<crate::turn::end::EndTriggers>),
 }
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct LocalCaller {
-    #[cfg_attr(feature = "ecs-replay", serde(skip))]
+    #[cfg_attr(feature = "serde", serde(skip))]
     owner: Option<crate::ecs::frame::FrameId>,
     wave: crate::ecs::frame::FrameId,
     retained_deaths: StackVec<u16, 40>,
@@ -260,7 +260,7 @@ pub(crate) struct DeathFlow {
     pub(crate) outer_turn: Option<OuterTurn>,
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl serde::Serialize for DeathFlow {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;

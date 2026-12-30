@@ -13,7 +13,7 @@ use crate::grid::{GRID_W, Loc, Region, adjacent_area, bit, nearby_mask};
 use crate::state::{Artifact, GameState, PlayerId, Unit};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct MixBuff {
     pub unit_id: u16,
     pub elements_mask: u8,

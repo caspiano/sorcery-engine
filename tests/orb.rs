@@ -394,12 +394,12 @@ fn orb_dodge_roll_decline_resumes_the_original_and_both_share_the_attacked_ally(
     assert!(apply_action_without_hooks(&mut state, 0, dodge_to(8)).is_err());
     assert!(state.players[0].cemetery.is_empty());
     assert!(state.players[0].hand.is_empty());
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     assert_eq!(
         sorcery_engine::ecs::snapshot::capture(&state)["battle"]["response"]["fields"]["spell"]["copy_caster"],
         orb
     );
-    #[cfg(not(feature = "ecs-replay"))]
+    #[cfg(not(feature = "serde"))]
     let _ = orb;
 
     let mut moved_by_copy = state.clone();
@@ -412,7 +412,7 @@ fn orb_dodge_roll_decline_resumes_the_original_and_both_share_the_attacked_ally(
     assert_eq!(state.avatar_of(0).unwrap().sq, 6);
     assert!(state.players[0].cemetery.is_empty());
     assert_eq!(expand_actions_with(&state, 0, &NoopRegistry), choices);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     assert!(
         sorcery_engine::ecs::snapshot::capture(&state)["battle"]["response"]["fields"]["spell"]
             ["copy_caster"]
@@ -603,7 +603,7 @@ fn orb_dodge_roll_copies_a_held_spell_when_only_the_omphalos_is_nearby() {
     assert!(!state.has_pending_response());
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn orb_replay_records_the_original_controller_and_only_the_copy_retarget() {
     use sorcery_engine::ecs::snapshot::attempt;

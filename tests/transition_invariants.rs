@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-#![cfg(feature = "ecs-replay")]
+#![cfg(feature = "serde")]
 
 use sorcery_engine::{
     StaticScriptRegistry,

@@ -41,7 +41,7 @@ impl Audience {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Ask {
     Unit,
     Loc,
@@ -53,24 +53,24 @@ pub(crate) enum Ask {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Prompt {
     player: PlayerId,
     ask: Ask,
 }
 
 // Keep historical replay labels for the original programs.
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn serialize_kind<S: serde::Serializer>(kind: &ProgramId, serializer: S) -> Result<S::Ok, S::Error> {
     serializer.serialize_str(kind.plan().replay)
 }
 
 /// The cursor addresses the next operation. A suspended prompt owns the preceding operation.
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Run {
     ctx: EffectCtx,
-    #[cfg_attr(feature = "ecs-replay", serde(serialize_with = "serialize_kind"))]
+    #[cfg_attr(feature = "serde", serde(serialize_with = "serialize_kind"))]
     kind: ProgramId,
     zone: Option<FinalZone>,
     owner: PlayerId,
@@ -110,14 +110,14 @@ struct Run {
 }
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effects {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     run: Option<Run>,
     /// Genesis runs waiting for a nested one to end.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     parked: Vec<Run>,
 }
 
@@ -414,7 +414,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
 // --- Movement tail ---
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum AfterMove {
     Stepped,
 }

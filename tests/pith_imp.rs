@@ -358,12 +358,12 @@ fn stolen_spells_return_on_death_and_banish() {
     for death in [true, false] {
         let first = removed_imp(death);
         let replay = removed_imp(death);
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         assert_eq!(
             sorcery_engine::ecs::snapshot::capture_death_parity(&first),
             sorcery_engine::ecs::snapshot::capture_death_parity(&replay),
         );
-        #[cfg(not(feature = "ecs-replay"))]
+        #[cfg(not(feature = "serde"))]
         assert_eq!(first.players[1].hand, replay.players[1].hand);
     }
 }

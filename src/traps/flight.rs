@@ -14,7 +14,7 @@ const MAX_STEPS: usize = NUM_SQUARES - 1;
 
 /// Squares in order, excluding the origin. Zero terminates the one-based encoding.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FlightPath([u8; MAX_STEPS]);
 
 impl FlightPath {
@@ -202,7 +202,7 @@ fn enumerate(
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Flight {
     mover: u16,
     player: PlayerId,

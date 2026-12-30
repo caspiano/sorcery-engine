@@ -164,7 +164,7 @@ fn paid_rescue_replaces_the_site_strike_and_returns_through_the_rescued_mortals_
     );
     assert_eq!(declined.available_mana(0), mana);
 
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         use sorcery_engine::ecs::snapshot::attempt_for_parity;
         let mut replay = state.clone();
@@ -174,7 +174,7 @@ fn paid_rescue_replaces_the_site_strike_and_returns_through_the_rescued_mortals_
         assert_eq!(left["result"]["variant"], "Advanced");
         assert_eq!(left["boundary"], "waiting");
     }
-    #[cfg(not(feature = "ecs-replay"))]
+    #[cfg(not(feature = "serde"))]
     act(&mut state, 0, pay, &registry);
     assert_eq!(state.available_mana(0), mana - 2);
     assert_eq!(state.players[0].cemetery.as_slice(), [troll, wizard]);

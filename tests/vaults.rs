@@ -82,13 +82,13 @@ fn declared_draw_keeps_two_chains_choices_on_one_child() {
     assert_eq!(state.pending_declared_draw_source(), source);
     assert_eq!(state.pending_choice_source(0, draw), None);
     assert_ne!(state.pending_choice_source(0, tap(minions[0])), source);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let before = sorcery_engine::ecs::snapshot::capture(&state);
     act(&mut state, 0, tap(minions[0])).unwrap();
     assert_eq!(state.players[0].hand.len(), 1);
     let offered = expand_actions_with(&state, 0, &StaticScriptRegistry::build());
     assert_eq!(offered, minions[1..].iter().copied().map(tap).collect::<Vec<_>>());
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let after = sorcery_engine::ecs::snapshot::capture(&state);
         let first = &before["declared_draw"]["frames"]["driver"]["decision"];
@@ -284,7 +284,7 @@ fn dodge_roll_vaults_custody() -> Vec<String> {
     let registry = Registry;
     let mut history = Vec::new();
     let mut attempt = |state: &mut GameState, player, action, accepted: bool| {
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         {
             let record = sorcery_engine::ecs::snapshot::attempt_for_parity(
                 state, history.len() + 1, player, action, &registry,
@@ -292,7 +292,7 @@ fn dodge_roll_vaults_custody() -> Vec<String> {
             assert_eq!(record["result"]["variant"], if accepted { "Advanced" } else { "Refused" });
             history.push(record.to_string());
         }
-        #[cfg(not(feature = "ecs-replay"))]
+        #[cfg(not(feature = "serde"))]
         {
             let mut trace = Vec::new();
             let result = apply_action_with::<true, _>(state, player, action, &registry, &mut trace);
@@ -316,17 +316,17 @@ fn dodge_roll_vaults_custody() -> Vec<String> {
     state.players[1].hand.push(roll);
     let attacker = state.players[0].avatar_unit_id;
     attempt(&mut state, 0, Action::AttackUnit { attacker_id: attacker, target_id: avatar }, true);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let attack = sorcery_engine::ecs::snapshot::capture(&state);
     attempt(&mut state, 1, Action::CastResponse { source: CastSource::Hand(0), caster_id: avatar, target: ResponseTarget::AttackedAlly }, true);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let dodge = sorcery_engine::ecs::snapshot::capture(&state);
     attempt(&mut state, 1, Action::Evade { dest: Some(Loc { sq: 3, region: Region::Surface }) }, true);
     assert!(!state.sites[3].unwrap().vault_claimed);
     assert!(!state.players[1].cemetery.contains(&roll));
     let order = Action::OrderDeathrite { unit_id: bystanders[1] };
     assert!(expand_actions_with(&state, 0, &registry).contains(&order));
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
         let driver = &snapshot["death_flow"]["frames"]["driver"];
@@ -339,7 +339,7 @@ fn dodge_roll_vaults_custody() -> Vec<String> {
     assert!(bystanders.iter().all(|&id| state.unit_index(id).is_none()));
     assert!(state.sites[3].unwrap().vault_claimed);
     assert!(!state.players[1].cemetery.contains(&roll));
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let paused = sorcery_engine::ecs::snapshot::capture(&state);
         let parent = &paused["declared_draw"]["continuation"]["fields"]["fields"]["battle"]["combat_frame"];
@@ -368,7 +368,7 @@ fn dodge_roll_vaults_custody() -> Vec<String> {
     assert_eq!(terminal.avatar_of(1).unwrap().sq, 3);
 
     attempt(&mut state, 1, Action::DrawChoice { deck: DeckChoice::Atlas }, true);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
         let driver = &snapshot["declared_draw"]["frames"]["driver"];
@@ -434,7 +434,7 @@ fn vaults_draw_queue() {
     assert!(act(&mut state, 1, Action::ChoosePlayer { player: 1 }).is_err());
     assert!(act(&mut state, 0, Action::ChoosePlayer { player: 2 }).is_err());
     assert_eq!(format!("{state:?}"), waiting);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let order_frame = {
         let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
         snapshot["vault_order"]["frame"]["driver"]["decision"]["owner"]
@@ -442,21 +442,21 @@ fn vaults_draw_queue() {
     };
     act(&mut state, 0, Action::ChoosePlayer { player: 1 }).unwrap();
     assert_eq!(state.action_player(), 1);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let root_id = |state: &GameState| {
         let snapshot = sorcery_engine::ecs::snapshot::capture(state);
         snapshot["declared_draw"]["frames"]["root"]
             .as_str().map(|id| id.parse::<u64>().unwrap())
     };
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let first_root = root_id(&state);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         assert!(first_root.unwrap() > order_frame.unwrap());
     }
     finish_draw(&mut state, 1);
     assert_eq!(state.action_player(), 0);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         assert!(root_id(&state).unwrap() > first_root.unwrap());
     }
@@ -580,9 +580,9 @@ fn vaults_completion_waits_for_the_final_draw_deaths() {
     });
     act(&mut state, 0, draw).unwrap();
     assert_eq!(state.players[0].hand.len(), 3);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     assert_eq!(sorcery_engine::ecs::snapshot::capture(&state)["skipped_turns"][0], 0);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
         let driver = &snapshot["death_flow"]["frames"]["driver"];
@@ -597,7 +597,7 @@ fn vaults_completion_waits_for_the_final_draw_deaths() {
         act(&mut branch, 1, Action::OrderDeathrite { unit_id }).unwrap();
         assert_eq!(branch.players[0].hand.len(), 3);
         assert_eq!(branch.players[1].hand.len(), 2);
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         assert_eq!(sorcery_engine::ecs::snapshot::capture(&branch)["skipped_turns"][0], 1);
         assert!(!branch.has_pending_response());
     }
@@ -619,7 +619,7 @@ fn avalanche_waits_for_both_vault_draws_in_either_order() {
     let mut state = simultaneous_vaults(realm());
     let positions = |s: &GameState| [0, 1].map(|p| s.avatar_of(p).unwrap().sq);
     assert_eq!(positions(&state), [11, 11]);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     assert_eq!(sorcery_engine::ecs::snapshot::capture(&state)["vault_order"]["caller"]["variant"], "Avalanche");
     let waiting = format!("{state:?}");
     assert!(act(&mut state, 1, Action::ChoosePlayer { player: 1 }).is_err());

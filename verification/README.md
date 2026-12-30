@@ -12,7 +12,7 @@ automatically.
 | Check the catalogue, source hashes and [Codex evidence](../spec/codex.md) without running scenarios | `python3 verification/evidence.py --require-engine` |
 | Run only the Codex-linked scenarios | `python3 verification/evidence.py --run-codex --require-engine` |
 | Run the full replay-enabled Rust suite and reconcile registered scenarios | `python3 verification/evidence.py --run --require-engine` |
-| Run only the Lean comparisons, including death waves and shuffles | `cargo test --locked --features ecs-replay --test lean` |
+| Run only the Lean comparisons, including death waves and shuffles | `cargo test --locked --features serde --test lean` |
 | Check one model against Rust | `cargo test --locked --test lean damage_boards` |
 | Build the Lean proofs alone | `(cd verification && lake build)` |
 | Reproduce a property run | `PROPTEST_RNG_SEED=20261230 cargo test --locked --test properties` |

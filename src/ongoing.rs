@@ -11,7 +11,7 @@ pub mod tribes {
     use crate::generated_cards::*;
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize))]
     pub struct Tribes(pub(crate) u32);
 
     impl Tribes {
@@ -31,7 +31,7 @@ pub mod tribes {
 
     /// A group is a union. An intersection requires a hit in each group.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize))]
     pub enum Filter {
         Any(Tribes),
         Both(Tribes, Tribes),
@@ -75,7 +75,7 @@ pub mod tribes {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub enum Area {
     Realm,
     Nearby,
@@ -83,7 +83,7 @@ pub enum Area {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Selector {
     pub area: Area,
     pub allied: bool,

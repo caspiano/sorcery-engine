@@ -166,7 +166,7 @@ fn catalog_transactions() {
             assert_eq!(host.submit(opponent, &decision, choice), Err(SubmitError::WrongViewer));
             host.submit(viewer, &decision, choice).unwrap();
             assert_eq!(host.submit(viewer, &decision, choice), Err(SubmitError::Stale));
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             {
                 use sorcery_engine::ecs::snapshot::capture;
                 assert_eq!(capture(&branch), capture(host.state()), "{} {action:?}", def.name);

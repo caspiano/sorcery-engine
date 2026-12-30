@@ -72,7 +72,7 @@ impl<P, A: PartialEq> PromptFrame<P, A> {
         )
     }
 
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     pub fn archived(&self) -> Option<&Self> {
         self.branch_scoped.then_some(self)
     }
@@ -125,7 +125,7 @@ impl<P, A: PartialEq> PromptFrame<P, A> {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl<P: serde::Serialize, A: serde::Serialize> serde::Serialize for PromptFrame<P, A> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use crate::ecs::frame::{Frame, ReturnSlot};

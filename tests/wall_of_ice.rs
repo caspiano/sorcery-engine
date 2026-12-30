@@ -129,7 +129,7 @@ fn cast_requires_an_owned_site_and_an_in_bounds_border() {
         .find(|action| matches!(action, Action::CastAura { hand_idx: 0, .. }))
         .unwrap();
     commit(&mut state, ordinary, &registry);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
         assert_eq!(snapshot["auras"][0]["border"]["square"], 6);

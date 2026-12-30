@@ -7,10 +7,10 @@ use crate::summon::{Arrival, EntryBatch};
 use smallvec::SmallVec;
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Prompt {
     frame: PromptFrame<EffectCtx, Action>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     entry: Option<Box<(EntryBatch, Option<Arrival>)>>,
 }
 

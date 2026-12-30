@@ -408,7 +408,7 @@ fn overpower_wards_only_the_allied_minion_accepted_on_resolution() {
     let mut avatar = state.clone();
     for (branch, chosen, unchosen) in [(&mut state, first, second), (&mut branch, second, first)] {
         let action = Action::ChooseUnit { unit_id: chosen };
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         {
             use sorcery_engine::ecs::snapshot::attempt_for_parity;
             let mut replay = branch.clone();
@@ -417,7 +417,7 @@ fn overpower_wards_only_the_allied_minion_accepted_on_resolution() {
             assert_eq!(left, right);
             assert_eq!(left["result"]["variant"], "Advanced");
         }
-        #[cfg(not(feature = "ecs-replay"))]
+        #[cfg(not(feature = "serde"))]
         assert_eq!(blessings(&play(branch, 0, action, &registry)), 1);
         let chosen = &branch.units[branch.unit_index(chosen).unwrap()];
         let unchosen = &branch.units[branch.unit_index(unchosen).unwrap()];

@@ -1,7 +1,7 @@
 /// The printed word "target" enables visibility checks and enemy Ward.
 /// Both variants retain the same subject predicate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub enum Selection<T> {
     Choose(T),
     Target(T),

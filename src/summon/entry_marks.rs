@@ -5,7 +5,7 @@ use crate::state::GameState;
 
 /// The marks of a minion that wait for the other player's triggers on its entry.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct HeldMarks {
     unit: u16,
     stealth: bool,

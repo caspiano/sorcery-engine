@@ -14,7 +14,7 @@ pub(crate) enum KillTriggerPolicy {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effect {
     pub source_id: u16,
     pub unit_id: u16,
@@ -23,12 +23,12 @@ pub(crate) struct Effect {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Choice {
     controller: PlayerId,
     card: CardId,
     zone: FinalZone,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Deferred::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Deferred::is_empty"))]
     blessings: Deferred,
 }
 
@@ -62,7 +62,7 @@ pub(crate) fn start<const TRACE: bool>(
             hook_kind: HookKind::Cast,
         });
     }
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     crate::ecs::snapshot::cast_route(card, "Native", "warp::respond");
     if !state.units.iter().any(|u| eligible(u, controller)) {
         zone.transfer(state);
@@ -113,7 +113,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
 /// Strike credit is local to the first scan of this pass. Nested deaths
 /// triggered by an unrelated effect must not re-use the attacker's credit.
 #[derive(Default, Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct StrikeCredit {
     pub attacker: u16,
     pub damaged: smallvec::SmallVec<[u16; 4]>,

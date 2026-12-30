@@ -152,7 +152,7 @@ fn hand_minion_quotes_the_selected_caster_and_resumes_arrival_after_chains() {
 
         let mut boundaries = Vec::new();
         let mut record = |state: &mut GameState, player, action| {
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             {
                 let step = sorcery_engine::ecs::snapshot::attempt_for_parity(
                     state,
@@ -164,7 +164,7 @@ fn hand_minion_quotes_the_selected_caster_and_resumes_arrival_after_chains() {
                 assert_eq!(step["result"]["variant"], "Advanced");
                 boundaries.push(step.to_string());
             }
-            #[cfg(not(feature = "ecs-replay"))]
+            #[cfg(not(feature = "serde"))]
             {
                 act(state, player, action).unwrap();
                 boundaries.push(format!("{:?}", expand_actions_with(state, 0, &Arrival)));

@@ -27,7 +27,7 @@ const REQUIRED: u8 = 100;
 const TARGETS: u8 = REQUIRED - 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Zone {
     Realm,
     Artifacts,
@@ -37,7 +37,7 @@ pub(crate) enum Zone {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Fate {
     Sacrifice,
     Banish,
@@ -61,7 +61,7 @@ impl Candidate<'_> {
 
 /// What a cast knows before its costs are chosen.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Facts {
     pub(crate) card: CardId,
     pub(crate) caster: Option<u16>,
@@ -197,7 +197,7 @@ pub(crate) struct CostRule {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum What {
     Life(u16),
     Unit(u16),
@@ -209,7 +209,7 @@ pub(crate) enum What {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Item {
     group: u8,
     what: What,
@@ -217,18 +217,18 @@ pub(crate) struct Item {
 
 /// The costs and targets a caster has chosen so far.
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Declared {
     pub(crate) card: CardId,
     // Only a physical cast from this hand reserves a payment candidate.
     // A copy, stolen spell or cemetery cast leaves even equal names available.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     hand_slot: Option<usize>,
     items: SmallVec<[Item; 8]>,
     pub(crate) alternative: bool,
     /// The card to discard for the alternative cost, if a player determined it. Its place in the hand includes
     /// the card being cast.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     discard: Option<u16>,
 }
 
@@ -265,7 +265,7 @@ impl Declared {
 
 /// A cast waiting for its caster to finish declaring costs.
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Pending {
     player: PlayerId,
     action: Action,
@@ -275,36 +275,36 @@ pub(crate) struct Pending {
 
 /// A paid declaration that carries its targets to the spell's resolution.
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Locked {
     pub(crate) player: PlayerId,
     pub(crate) card: CardId,
     pub(crate) targets: SmallVec<[u16; 8]>,
     /// For assignments, each target has an acting ally. Declines are omitted.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "SmallVec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "SmallVec::is_empty"))]
     actors: SmallVec<[u16; 4]>,
 }
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct CastCosts {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     // Freeze the legal domain and its continuation together. Re-reading a
     // decision must never replay candidate casts on cloned game states.
     pending: Option<Box<PromptFrame<Pending, Choice>>>,
     /// A complete declaration that waits for a random discard to be determined.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     discarding: Option<Box<Pending>>,
     /// Set only while the declared cast is being applied.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) declared: Option<Declared>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     locked: Vec<Locked>,
     /// Blood Mana: the player's next spell costs life instead of mana.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "is_unarmed"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "is_unarmed"))]
     pub(crate) blood_mana: [u8; 2],
     /// What the last spell paid for with mana or life cost, without access fees or other payments.
-    #[cfg_attr(feature = "ecs-replay", serde(skip))]
+    #[cfg_attr(feature = "serde", serde(skip))]
     last_price: u16,
 }
 
@@ -319,13 +319,13 @@ impl CastCosts {
     };
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn is_unarmed(armed: &[u8; 2]) -> bool {
     *armed == [0;2]
 }
 
 impl CastCosts {
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     pub(crate) fn is_empty(&self) -> bool {
         self.pending.is_none()
             && self.declared.is_none()
@@ -846,7 +846,7 @@ fn take_declaration(state: &mut GameState, player: PlayerId, card: CardId) -> Op
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum Change {
     Add(Item),
     Alternative,
@@ -854,7 +854,7 @@ enum Change {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Choice {
     action: Action,
     change: Change,

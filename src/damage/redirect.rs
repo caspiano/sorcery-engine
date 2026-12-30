@@ -10,7 +10,7 @@ use crate::engine::{Action, PromptReply, PreparedStrike};
 use crate::state::{GameState, PlayerId, Unit};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum DamageRedirect {
     Printed { unit_id: u16 },
     /// One use of a redirect granted by this caster. Each caster's
@@ -27,7 +27,7 @@ impl DamageRedirect {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Hit {
     pub(crate) recipient: u16,
     /// The unit originally hit, before any redirection.
@@ -37,7 +37,7 @@ pub(crate) struct Hit {
     pub(crate) settled: bool,
     pub(crate) redirected: bool,
     #[cfg_attr(
-        feature = "ecs-replay",
+        feature = "serde",
         serde(skip_serializing_if = "std::ops::Not::not")
     )]
     pub(crate) draw_on_death: bool,
@@ -126,7 +126,7 @@ pub(crate) fn has_replacements(state: &GameState) -> bool {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum After {
     Program(crate::ecs::program::ProgramFrame),
     Projectile {
@@ -156,7 +156,7 @@ impl After {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Redirect {
     after: After,
     hits: Vec<Hit>,

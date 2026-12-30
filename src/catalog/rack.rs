@@ -10,7 +10,7 @@ use crate::grid::{Loc, Region, TerrainMasks, bit};
 use crate::state::{GameState, Phase, PlayerId, Unit};
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Stretch {
     source: crate::cards::CardId,
     life: i16,
@@ -107,7 +107,7 @@ fn lose_life(state: &mut GameState, avatar: u16, life:i16) {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Expansion {
     life:i16,
     avatar: u16,
@@ -115,19 +115,19 @@ struct Expansion {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Rack {
     remaining: Vec<Stretch>,
     pub(crate) choice: Option<AccessPrompt<Stretch>>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     expansion: Option<Expansion>,
     after: AfterStrike,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     parent: Option<Box<Rack>>,
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum AfterStrike {
     Fight(Box<crate::combat::Continuation>),
     Ranged(Box<crate::combat::projectile::Projectile>),

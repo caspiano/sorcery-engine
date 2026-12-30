@@ -120,7 +120,7 @@ fn fishing_requires_a_live_grant_and_an_eligible_tap() {
     assert!(state.units[state.unit_index(fisher).unwrap()].tapped);
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 mod replay {
     use super::*;
     use sorcery_engine::ecs::random_tape::{RandomDraw, RandomTape, TapeMode};

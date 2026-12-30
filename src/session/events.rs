@@ -37,8 +37,8 @@ impl From<Player> for Viewer {
 
 /// Self-describing handle for an entity in the realm.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "ecs-replay", serde(rename_all = "snake_case"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum EntityRef {
     /// A unit (avatar or minion) identified by live ID.
     Unit(u16),
@@ -52,8 +52,8 @@ pub enum EntityRef {
 
 /// Position of an entity in the realm.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(rename_all = "snake_case"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum Placement {
     /// Single square and region (ordinary units and artifacts).
     Loc(Loc),
@@ -65,8 +65,8 @@ pub enum Placement {
 
 /// Game zone in Sorcery: Contested Realm.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(rename_all = "snake_case"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[non_exhaustive]
 pub enum Zone {
     /// Player's spellbook pile.
@@ -96,19 +96,19 @@ impl Zone {
 
 /// One projected fact emitted during a committed session revision.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Event {
     /// The `Session::revision()` produced by the submission that emitted this event.
     pub revision: u64,
     /// What happened, already redacted for the requested [Viewer].
-    #[cfg_attr(feature = "ecs-replay", serde(flatten))]
+    #[cfg_attr(feature = "serde", serde(flatten))]
     pub kind: EventKind,
 }
 
 /// Discriminated event payload.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "type", rename_all = "snake_case"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "type", rename_all = "snake_case"))]
 #[non_exhaustive]
 pub enum EventKind {
     /// Turn number, active seat, or phase changed.
@@ -128,7 +128,7 @@ pub enum EventKind {
         /// Card identity, or `None` when redacted for the viewer.
         card: Option<CardId>,
         /// Live realm handle when entering or leaving the realm.
-        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         entity: Option<EntityRef>,
         /// Origin zone.
         from: Zone,
@@ -164,8 +164,8 @@ pub enum EventKind {
 
 /// Specific transition on an existing realm entity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "type", rename_all = "snake_case"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "type", rename_all = "snake_case"))]
 #[non_exhaustive]
 pub enum EntityChange {
     /// Entity relocated in the realm.
@@ -206,8 +206,8 @@ pub enum EntityChange {
 
 /// Owner of a [EventKind::ValueDelta].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(rename_all = "snake_case"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum ValueTarget {
     /// A seated player.
     Player(Player),
@@ -217,8 +217,8 @@ pub enum ValueTarget {
 
 /// Numeric metric tracked by [EventKind::ValueDelta].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(rename_all = "snake_case"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[non_exhaustive]
 pub enum ValueKind {
     /// Player life total (from their avatar).
@@ -233,8 +233,8 @@ pub enum ValueKind {
 
 /// Why a match ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(rename_all = "snake_case"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[non_exhaustive]
 pub enum EndReason {
     /// A seat won without deck exhaustion.

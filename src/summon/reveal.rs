@@ -142,7 +142,7 @@ impl RevealTop {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Revealed {
     owner: PlayerId,
     card: CardId,

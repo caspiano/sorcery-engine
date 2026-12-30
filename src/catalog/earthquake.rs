@@ -7,7 +7,7 @@ use crate::state::{GameState, Phase, PlayerId};
 use crate::unit_magic::FinalZone;
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Earthquake {
     player: PlayerId,
     zone: FinalZone,
@@ -82,7 +82,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
             hook_kind: HookKind::Cast,
         });
     }
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     crate::ecs::snapshot::cast_route(card, "Native", "earthquake::respond");
     if state.sites.iter().any(Option::is_some) {
         // The player may rearrange nothing, so there is always an answer.

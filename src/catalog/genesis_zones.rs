@@ -52,7 +52,7 @@ fn tap_search(card: CardId) -> Option<FindRule> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum SiteRule {
     /// Play the top site of the atlas to an adjacent Rubble.
     Dryad,
@@ -62,7 +62,7 @@ pub(crate) enum SiteRule {
 
 /// A physical selection retained privately until placement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Found {
     owner: PlayerId,
     zone: Zone,
@@ -71,8 +71,8 @@ pub(crate) struct Found {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum Prompt {
     /// Choose how to play or draw a site. Offered as the Avatar site actions.
     Site { player: PlayerId, rule: SiteRule, at: u8 },
@@ -85,31 +85,31 @@ pub(crate) enum Prompt {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Parked {
     entry: Entry,
     saved: Option<SiteFollowUp>,
 }
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effects {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
     /// The entry batch waiting on `prompt`.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     entry: Option<Entry>,
     /// The entry batch waiting on the prompts of a site its Genesis played.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     parked: Option<Parked>,
     /// A Genesis played a site and its batch has not parked yet.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     hold: bool,
     /// Frontier Settlers that have used their ability.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     settlers_spent: Vec<u16>,
     /// (Apostles, Angel) pairs: the Angel is banished when its Apostles leave the realm.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     angels: Vec<(u16, u16)>,
 }
 
@@ -409,7 +409,7 @@ fn enter_nested<const TRACE: bool, R: ScriptRegistry>(
 type Candidates = SmallVec<[Found; 12]>;
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct SearchPlan {
     player: PlayerId,
     rule: FindRule,

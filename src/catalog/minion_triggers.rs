@@ -16,14 +16,14 @@ use crate::summon::{Arrival, EffectEntries, EffectEntry, EntryBatch, EntrySource
 use smallvec::SmallVec;
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effects {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     entry: Option<Box<(EntryBatch, Option<Arrival>)>>,
     /// Redmane Hyenas that became Demons.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     demons: Vec<u16>,
 }
 
@@ -60,7 +60,7 @@ pub(crate) enum MinionTriggerRule {
 
 /// Unit choices made while a Genesis resolves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum UnitRule {
     /// May deal 2 damage to a unit here or adjacent.
     MayDamageAdjacent { damage: i16 },
@@ -71,8 +71,8 @@ pub(crate) enum UnitRule {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum Prompt {
     /// Choose one unit for `rule`; offered as `ChooseEntity`, and `None` declines a "may".
     Unit { rule: UnitRule, player: PlayerId, source: u16 },

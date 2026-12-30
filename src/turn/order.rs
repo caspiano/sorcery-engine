@@ -7,7 +7,7 @@ pub(crate) fn storyline_order(active: u8) -> [u8; 2] {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct TriggerOrder<T: Copy, const INLINE: usize> {
     remaining: SmallVec<[T; INLINE]>,
     declared: SmallVec<[T; INLINE]>,

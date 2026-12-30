@@ -27,15 +27,15 @@ use crate::state::{GameState, Phase, PlayerId, Unit};
 
 /// Resolution state for Magic spells.
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct DamageAllocation {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
     /// Paid physical card held until its prompts finish.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     physical: Option<(CardId, PlayerId)>,
     /// Units or damage contributions chosen so far by the open prompt.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     picks: Vec<(u16, i16)>,
 }
 
@@ -48,7 +48,7 @@ impl DamageAllocation {
 }
 
 impl DamageAllocation {
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     pub(crate) fn is_empty(&self) -> bool {
         self.prompt.is_none() && self.physical.is_none() && self.picks.is_empty()
     }
@@ -56,15 +56,15 @@ impl DamageAllocation {
 
 /// A decision held by a resolving spell.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Prompt {
     ctx: EffectCtx,
     step: Step,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 enum Step {
     /// Orient a damage grid. Burning Hands keeps its first direction.
     Direction { first: Option<CardinalDirection> },
@@ -1168,8 +1168,8 @@ fn peaks_fall<const TRACE: bool, R: ScriptRegistry>(
 
 /// What a spell does once its units have stopped moving.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum AfterMove {
     /// Slide: draw a spell.
     Slide { ctx: EffectCtx },

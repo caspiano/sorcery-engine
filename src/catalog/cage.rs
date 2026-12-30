@@ -63,7 +63,7 @@ pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct CapturePlacement {
     pub(crate) unit_id: u16,
     pub(crate) to: Loc,
@@ -71,7 +71,7 @@ pub(crate) struct CapturePlacement {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct PlacementChoice {
     cage: Artifact,
     unit_id: u16,
@@ -130,7 +130,7 @@ impl AccessPayload for PlacementChoice {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Capture {
     cage: Artifact,
     remaining: std::collections::VecDeque<u16>,
@@ -240,23 +240,23 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Arrivals {
     moves: ForcedMoves,
     grouped: crate::resolution::arrival_order::Together,
     next: usize,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     relocation: Option<RelocationHooks>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     spell: Option<FinalZone>,
     /// The rest of the effect, once everything the arrival triggers is over.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     then: Option<Landed>,
 }
 
 /// What an effect does after the unit it moved has landed.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Landed {
     Strike { source: u16, target: u16 },
     Burrow { player: PlayerId, target: u16 },

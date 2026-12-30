@@ -7,7 +7,7 @@ use crate::state::{GameState, Unit};
 use crate::summon::{EffectEntries, EntrySource};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Rescue {
     pub(crate) owner: crate::state::PlayerId,
     pub(crate) index: usize,
@@ -67,7 +67,7 @@ pub(crate) fn rescue<const TRACE: bool, R: ScriptRegistry>(
             hook_kind: HookKind::SiteAttackReplacement { sq: target_sq },
         });
     }
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     crate::ecs::snapshot::clause_route(attacker.card, "Replacement", "Native", "britomart::rescue");
     let entry = crate::cemetery::entry(state, rescue.owner, rescue.index, player, dest);
     EffectEntries::new(EntrySource::Effect(ctx), [entry])

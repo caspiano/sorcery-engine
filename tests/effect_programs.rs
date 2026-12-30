@@ -1,12 +1,12 @@
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::NoopRegistry;
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 use sorcery_engine::effects::{HookFn, ScriptRegistry, deal_damage_to_unit_id, summon_token_at};
 use sorcery_engine::engine::{
     Action, DeckSpec, apply_action_with, create_game_in_format,
 };
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 use sorcery_engine::grid::Region;
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site};
 
@@ -84,7 +84,7 @@ fn divine_healing_respects_life_cap_and_deaths_door() {
 }
 
 #[test]
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn divine_healing_program_applies_once_before_ordered_deathrites() {
     use sorcery_engine::ecs::snapshot::{attempt, capture, capture_death_parity};
 
@@ -148,7 +148,7 @@ fn divine_healing_program_applies_once_before_ordered_deathrites() {
 }
 
 #[test]
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn poison_nova_batches_other_nearby_minions_before_deathrites() {
     use sorcery_engine::ecs::snapshot::{attempt, capture, capture_death_parity};
     use sorcery_engine::effects::NativeCast;

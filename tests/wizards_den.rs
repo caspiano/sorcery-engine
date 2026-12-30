@@ -211,7 +211,7 @@ fn the_first_attack_orders_the_den_with_splendor_and_returns_after_the_discard_c
     }
     assert_eq!(format!("{state:?}"), before);
 
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         use sorcery_engine::ecs::snapshot::attempt_for_parity;
         let mut replay = state.clone();
@@ -220,7 +220,7 @@ fn the_first_attack_orders_the_den_with_splendor_and_returns_after_the_discard_c
         assert_eq!(left, right);
         assert_eq!(left["result"]["variant"], "Advanced");
     }
-    #[cfg(not(feature = "ecs-replay"))]
+    #[cfg(not(feature = "serde"))]
     commit(&mut state, 0, discard, &registry);
     commit(&mut branch, 0, discard, &registry);
     assert_eq!(

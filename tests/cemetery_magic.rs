@@ -229,7 +229,7 @@ fn cemetery_magic_holds_its_card_through_simultaneous_deathrites() {
             .map(|sq| summon_token_at(&mut state, "Foot Soldier", 1, sq, Region::Surface).unwrap());
         let mut records = Vec::new();
         let mut record = |state: &mut GameState, player, action| {
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             {
                 let value = sorcery_engine::ecs::snapshot::attempt_for_parity(
                     state,
@@ -241,7 +241,7 @@ fn cemetery_magic_holds_its_card_through_simultaneous_deathrites() {
                 assert_eq!(value["result"]["variant"], "Advanced");
                 records.push(value.to_string());
             }
-            #[cfg(not(feature = "ecs-replay"))]
+            #[cfg(not(feature = "serde"))]
             {
                 apply(state, player, action, &InspectDeathrite).unwrap();
                 records.push(format!(
@@ -436,7 +436,7 @@ fn second_wind_keeps_the_spell_until_an_arrival_ambush_and_its_draw_finish() {
         });
         let mut records = Vec::new();
         let mut record = |state: &mut GameState, action| {
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             {
                 let value = sorcery_engine::ecs::snapshot::attempt_for_parity(
                     state,
@@ -448,7 +448,7 @@ fn second_wind_keeps_the_spell_until_an_arrival_ambush_and_its_draw_finish() {
                 assert_eq!(value["result"]["variant"], "Advanced");
                 records.push(value.to_string());
             }
-            #[cfg(not(feature = "ecs-replay"))]
+            #[cfg(not(feature = "serde"))]
             {
                 apply(state, 0, action, &AmbushDraw).unwrap();
                 records.push(format!("{:?}", expand_actions_with(state, 0, &AmbushDraw)));

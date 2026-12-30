@@ -21,7 +21,7 @@ pub type CardList = SmallVec<[CardId; 4]>;
 
 /// How long a stored grant lasts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub enum GrantDuration {
     /// Until the end of the turn it was granted on.
     ThisTurn,
@@ -30,7 +30,7 @@ pub enum GrantDuration {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Grant {
     unit: u16,
     card: CardId,
@@ -39,12 +39,12 @@ struct Grant {
 }
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effects {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     grants: Vec<Grant>,
     /// Set while a borrowed ability is expanded or applied, so the layer does not recurse.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     suspended: bool,
 }
 

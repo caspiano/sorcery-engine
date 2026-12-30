@@ -11,7 +11,7 @@ use crate::summon::{EffectEntries, EntrySource};
 use smallvec::SmallVec;
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Piles {
     Any,
     ChooseOne,
@@ -25,7 +25,7 @@ impl Piles {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Recovery {
     Arms,
     Any,
@@ -94,7 +94,7 @@ pub(crate) fn conjure_broken_artifact(
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Selection {
     Conjure {
         at: Loc,

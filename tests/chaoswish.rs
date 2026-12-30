@@ -83,7 +83,7 @@ fn act(state: &mut GameState, player: u8, action: Action) -> Vec<TraceHit> {
         expand_actions_with(state, player, &registry).contains(&action),
         "missing {action:?} for {player}"
     );
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     if state.has_pending_response() {
         check_rejected_replies(state, player, action, &registry);
     }
@@ -94,7 +94,7 @@ fn act(state: &mut GameState, player: u8, action: Action) -> Vec<TraceHit> {
 
 // A suspended parent cannot accept a handoff until its child finishes.
 // Check the next transition as well as the snapshot to catch hidden cursor changes.
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn check_rejected_replies(state: &GameState, player: u8, action: Action, registry: &StaticScriptRegistry) {
     use sorcery_engine::ecs::snapshot;
 
@@ -463,7 +463,7 @@ fn chaoswish_can_bind_a_temporary_site_caster_and_copy_disenchant() {
     assert_eq!(state.players[1].cemetery.as_slice(), &[card("Flood")]);
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn replay_reads_river_casters_and_writes_site_casters() {
     let caster: Spellcaster = serde_json::from_str(r#"{"River":12}"#).unwrap();
@@ -584,7 +584,7 @@ fn chaoswish_defers_handoff_until_stitching_finishes() {
         for take in [take_first, false] {
             assert_eq!(branch.action_player(), 0);
             assert!(expand_actions_with(&branch, 1, &registry).is_empty());
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             assert!(sorcery_engine::ecs::snapshot::capture(&branch)["chaoswish"]["prompt"].is_null(),
                 "copy offer created before stitching completed");
             act(&mut branch, 0, Action::Stitch { unit_id, card: take.then_some((1, 0)) });
@@ -592,7 +592,7 @@ fn chaoswish_defers_handoff_until_stitching_finishes() {
                 break;
             }
         }
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         assert!(sorcery_engine::ecs::snapshot::capture(&branch)["chaoswish"]["prompt"].is_object());
         assert_eq!(branch.action_player(), 1);
         act(&mut branch, 1, Action::ChooseOptional { effect: OptionalEffect::CopySpell, accept: false });

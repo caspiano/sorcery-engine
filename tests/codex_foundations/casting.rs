@@ -290,7 +290,7 @@ fn a_deferred_ally_can_act_at_each_occupied_site_from_either_hand_encoding() {
             };
             assert!(live.visible_choices.contains(&action));
             assert!(recorded.visible_choices.contains(&action));
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             for step in [cast, action] {
                 let encoded = serde_json::to_value(step).unwrap();
                 assert_eq!(serde_json::from_value::<Action>(encoded).unwrap(), step);

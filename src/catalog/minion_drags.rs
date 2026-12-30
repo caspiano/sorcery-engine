@@ -24,54 +24,54 @@ use crate::summon::{AfterEntry, Arrival, EffectEntries, EffectEntry, EntryBatch,
 type Entry = (EntryBatch, Option<Arrival>);
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effects {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
     /// The entry batch waiting on `prompt`.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     entry: Vec<Entry>,
     /// Deaths of the last two turns: (turn, victim controller, killer).
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     deaths: Vec<Death>,
     /// Sir Yvain and the Beast he chose: (Yvain, Beast).
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     companions: Vec<(u16, u16)>,
     /// Thing in the Ice: (unit, controller turns left until the ice melts).
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     ice: Vec<(u16, u8)>,
     /// Victims still waiting on Nightmare's push choice, last first.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pushes: Vec<u16>,
     /// Scourge Zombies triggers waiting for a prompt: (controller, where the Mortal died, the Mortal).
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     zombies: Vec<(PlayerId, Loc, u16, CardId)>,
     /// Successful re-entries subject to repeat-death banishment this turn.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     returned: Vec<u16>,
     /// Draws waiting for a deck choice.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     draws: Vec<PendingDraw>,
     /// Sir Perceval and the site the opponent chose for him. A zero timestamp denotes an unstamped setup site.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     quests: Vec<(u16, u8, u32)>,
     /// Held search window until the adjacent entry batch commits.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     deployment: Option<deployment::Deployment>,
     /// Ultimate Horror's dead Voidwalk minions still to place: (owner, card).
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     horror: Vec<HorrorSearch>,
     /// Ghouls summoned by Those Who Linger, which carry a Deathrite.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     lingering: Vec<(u16, CardId)>,
     /// Sir Agravaine strikes owed once the attack that triggered them ends: (knight, enemy).
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     strikes: Vec<(u16, u16)>,
     /// Siege Giants that already threw this turn: (giant, turn).
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     throws: Vec<(u16, u16)>,
     /// Monastery Gargoyles currently in their Monument form.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     monuments: Vec<u16>,
 }
 
@@ -100,7 +100,7 @@ mod deployment;
 pub(crate) use deployment::looked_deck;
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct HorrorSearch {
     definition: CardId,
     player: PlayerId,
@@ -111,14 +111,14 @@ struct HorrorSearch {
 
 /// A "draw a card" owed to `player`, and what follows it.
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct PendingDraw {
     player: PlayerId,
     rule: DrawRule,
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum DrawRule {
     Required,
     Optional,
@@ -141,7 +141,7 @@ impl Effects {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Death {
     turn: u16,
     controller: PlayerId,
@@ -149,8 +149,8 @@ struct Death {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum Prompt {
     /// One-shot Wizard: shoot a projectile (`Some`) or gain Spellcaster (`None`).
     Wizard { player: PlayerId, source: u16, damage:i16 },
@@ -187,8 +187,8 @@ pub(crate) enum Prompt {
 
 /// A unit or a site square holding a Ward mark.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum WardAt {
     Unit(u16),
     Site(crate::ecs::site_genesis::Occurrence),

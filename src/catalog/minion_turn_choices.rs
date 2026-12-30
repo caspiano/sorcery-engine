@@ -14,31 +14,31 @@ use crate::generated_cards::{BEAST_MINION_TYPE, MONSTER_MINION_TYPE};
 use smallvec::SmallVec;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum Frozen {
     Site(crate::ecs::site_genesis::Occurrence),
     Unit(u16),
 }
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effects {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     entry: Option<Box<(EntryBatch, Option<Arrival>)>>,
     /// Hibernal Legion freezes, keyed by the Legion that froze them.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     frozen: Vec<(u16, Frozen)>,
     /// A copy produced by this trigger counts for all sources of the
     /// same current name under that controller, including borrowers.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     locusts_copied: Vec<(PlayerId, CardId)>,
     /// Regurgitators with a full belly and the eaten minion's power.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     bellies: Vec<(u16, i16)>,
     /// Mover of Mountains occurrences that swapped sites this turn.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     movers_used: Vec<u16>,
 }
 
@@ -70,8 +70,8 @@ use crate::generated_rule_permissions::resolution::{
 };
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum Prompt {
     /// Choose one unit for `rule`; offered as `ChooseEntity`.
     Unit { rule: &'static Choice, player: PlayerId, source: u16 },
@@ -90,7 +90,7 @@ pub(crate) enum Prompt {
 /// Owned by the draw scheduler while reactions run. The pending entry
 /// belongs to this invocation even if another minion opens a choice.
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct AfterDraw {
     player: PlayerId,
     remaining: &'static [DeckOp],
@@ -147,7 +147,7 @@ fn exchange_ends(state: &mut GameState, player: PlayerId) {
 /// The lower boundary is captured once for a single search. Removing a
 /// card from the visible suffix cannot expose another card underneath.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct BanishWindow {
     rule: &'static BanishPlan,
     player: PlayerId,

@@ -12,7 +12,7 @@ type Ids = SmallVec<[u16; 4]>;
 type Choices = SmallVec<[Action; 4]>;
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Allocation {
     pub(crate) source: CardId,
     remaining: Ids,

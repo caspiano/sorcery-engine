@@ -113,7 +113,7 @@ struct Pull {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Prompt {
     sq: u8,
     player: PlayerId,
@@ -156,7 +156,7 @@ impl AccessPayload for Prompt {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Maelstrom {
     player: PlayerId,
     sq: u8,

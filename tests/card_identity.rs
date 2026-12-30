@@ -221,7 +221,7 @@ fn enchantress_animates_before_hand_and_stolen_dodge_rolls_resolve() {
             state.units[index].entered_turn = 1;
             let mut records = Vec::new();
             let mut act = |state: &mut GameState, player, action| {
-                #[cfg(feature = "ecs-replay")]
+                #[cfg(feature = "serde")]
                 {
                     let record = sorcery_engine::ecs::snapshot::attempt_for_parity(
                         state,
@@ -237,7 +237,7 @@ fn enchantress_animates_before_hand_and_stolen_dodge_rolls_resolve() {
                     );
                     records.push(record.to_string());
                 }
-                #[cfg(not(feature = "ecs-replay"))]
+                #[cfg(not(feature = "serde"))]
                 {
                     let mut trace = Vec::new();
                     apply_action_with::<true, _>(state, player, action, &registry, &mut trace)
@@ -765,7 +765,7 @@ fn seeded_replay_survives_swap_removal_and_transformation() {
         for (step, action) in tape.into_iter().enumerate() {
             let offers = |s: &GameState| [0, 1].map(|p| expand_actions_with(s, p, &registry));
             assert!(offers(&first)[0].contains(&action), "{seed}/{step}: {action:?}");
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             {
                 use sorcery_engine::ecs::snapshot::{attempt, first_difference};
                 let a = attempt(&mut first, step, 0, action, &registry);
@@ -773,7 +773,7 @@ fn seeded_replay_survives_swap_removal_and_transformation() {
                 assert_eq!(a["result"]["variant"], "Advanced", "{seed}/{step}");
                 assert_eq!(first_difference(&a, &b), None, "{seed}/{step}");
             }
-            #[cfg(not(feature = "ecs-replay"))]
+            #[cfg(not(feature = "serde"))]
             {
                 let advance = |state: &mut GameState| {
                     let mut trace = vec![];
@@ -796,7 +796,7 @@ fn seeded_replay_survives_swap_removal_and_transformation() {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn copying_a_copy_tracks_live_support_and_rejects_a_lost_source() {
     use sorcery_engine::ecs::snapshot::capture;

@@ -19,11 +19,11 @@ pub(crate) fn fire_replacement(card: CardId) -> Option<i8> {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct UnitSource {
     id: u16,
     ranged: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     element: Option<crate::cards::Element>,
 }
 
@@ -362,7 +362,7 @@ pub(crate) fn prevents_batch(state: &mut GameState, index: usize) -> bool {
 /// Separate once-per-turn pools attached to the recipient. Spending a use
 /// remains effective through equipment transfers and form changes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum PreventionKind {
     /// Supplied by an ability of the unit.
     Printed,
@@ -372,7 +372,7 @@ pub enum PreventionKind {
 
 /// Outcomes available when ordering a recipient's damage prevention.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum DamagePrevention {
     Spend(PreventionKind),
     Ward,
@@ -431,16 +431,16 @@ impl DamagePrevention {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct PreventionChoice {
     pub(crate) player: PlayerId,
     pub(crate) unit_id: u16,
     effects: u8,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "is_zero"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "is_zero"))]
     helmets: u8,
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn is_zero(count: &u8) -> bool {
     *count == 0
 }
@@ -555,16 +555,16 @@ const MAX_RECIPIENTS: usize = if crate::grid::GRID_W > crate::grid::GRID_H {
 };
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Impact {
     pub(crate) unit_id: u16,
     pub(crate) amount: i16,
     prevention: Option<PreventionChoice>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(crate) redirected: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(crate) draw_on_death: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(crate) lethal: bool,
 }
 
@@ -674,20 +674,20 @@ pub(crate) fn advance_prevention(
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct DamageBatch<const N: usize = MAX_RECIPIENTS> {
     chooser: Option<PlayerId>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     ability_source: Option<UnitSource>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     strike: Option<PreparedStrike>,
-    #[cfg_attr(feature = "ecs-replay", serde(serialize_with = "serialize_impacts"))]
+    #[cfg_attr(feature = "serde", serde(serialize_with = "serialize_impacts"))]
     hits: [Option<Impact>; N],
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(crate) lethal_effect: bool,
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn serialize_impacts<const N: usize, S: serde::Serializer>(
     hits: &[Option<Impact>; N],
     serializer: S,
@@ -1034,7 +1034,7 @@ mod usage_tests {
         assert!(!prevent(&mut s, host));
         banish_minion(&mut branch, host, false);
         assert!(!branch.prevention_used(host, PreventionKind::Printed, branch.turn));
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         assert_eq!(
             crate::ecs::snapshot::capture(&s)["units"][s.unit_index(host).unwrap()]["turtle_prevented_turn"],
             s.turn

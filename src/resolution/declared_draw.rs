@@ -6,8 +6,8 @@ use crate::engine::{Action, PromptReply, DeckChoice, check_state_based_with};
 use crate::state::{GameState, Phase, PlayerId};
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum Stage {
     Declare { count: u8 },
     Draw { sites: u8, spells: u8 },
@@ -15,8 +15,8 @@ pub(crate) enum Stage {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum Completion {
     SkipTurn,
     AddArtifactLevel { id: u16 },
@@ -27,8 +27,8 @@ pub(crate) enum Completion {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum Continuation {
     MoveAttack(Box<crate::engine::MoveAttack>),
     WaveOfEviction(crate::catalog::wave_of_eviction::Wave),
@@ -145,7 +145,7 @@ impl Stage {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl serde::Serialize for DeclaredDraw {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;

@@ -1389,7 +1389,7 @@ pub(crate) fn reactivates_desert_genesis(card: CardId) -> bool {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum PaidToken {
     FootSoldier,
     Frog,

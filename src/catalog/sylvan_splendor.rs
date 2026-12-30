@@ -40,7 +40,7 @@ pub(crate) fn resolve_draw<const TRACE: bool>(
             hook_kind: HookKind::SpellCast,
         });
     }
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     crate::ecs::snapshot::cast_route(aura.card, "Native", "sylvan_splendor::resolve_draw");
     let Some(CastResponse::BeastOrFaerieOnAffectedSite{spells,..})=aura.card.cast_response() else{return};
     crate::resolution::draw::cards::<TRACE>(state, player, DeckChoice::Spellbook, spells, trace);
@@ -83,7 +83,7 @@ pub(crate) fn successfully_attacked<const TRACE: bool>(
             hook_kind: HookKind::AuraDispelled { aura_id },
         });
     }
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     crate::ecs::snapshot::clause_route(card, "Trigger", "Native", "sylvan_splendor::successfully_attacked");
     crate::turn::aura::remove(state, aura_id);
 }

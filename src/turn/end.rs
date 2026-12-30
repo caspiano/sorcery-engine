@@ -28,7 +28,7 @@ pub(crate) enum EndTurnPolicy {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum ExtraEndTrigger {
     CursedIron(u16, u16),
     ThinIce(crate::ecs::site_genesis::Occurrence),
@@ -37,41 +37,41 @@ enum ExtraEndTrigger {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Trigger {
     source_id: u16,
     card: CardId,
     artifact: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     delayed_death: Option<u16>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     extra: Option<ExtraEndTrigger>,
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(transparent))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 pub(crate) struct EndTriggers(TurnProgress<EndPayload>);
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct EndPayload {
     orders: [TriggerOrder<Trigger, 4>; 2],
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     aura: Option<AuraFollowUp>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     banish_from: Option<u16>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     burrow_from: Option<(u16, CardId)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     attach_from: Option<u16>,
     /// Red Rock of Ravannis while its controller picks between equally near steps.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pull: Option<Box<Pull>>,
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Pull {
     rock: u16,
     card: CardId,
@@ -82,7 +82,7 @@ struct Pull {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum AuraFollowUp {
     ChooseVictim(u16),
     CheckDeath { aura_id: u16, unit_id: u16 },
@@ -808,7 +808,7 @@ fn resolve<const TRACE: bool, R: ScriptRegistry>(
     if card.end_turn_policy() == Some(EndTurnPolicy::UntapIfCastNonFireSpell) {
         if unit.card == card && !unit.marked_for_death {
             record::<TRACE>(trace, card, controller);
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             crate::ecs::snapshot::cast_route(card, "Native", "turn_end::resolve");
             state.untap_at(index);
         }

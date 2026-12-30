@@ -137,12 +137,12 @@ fn disintegrate() -> (GameState, Vec<TraceHit>) {
 fn disintegrate_preserves_banish_order_and_returns_a_riders_stolen_spell() {
     let (first, first_trace) = disintegrate();
     let (replay, replay_trace) = disintegrate();
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     assert_eq!(
         sorcery_engine::ecs::snapshot::capture(&first),
         sorcery_engine::ecs::snapshot::capture(&replay)
     );
-    #[cfg(not(feature = "ecs-replay"))]
+    #[cfg(not(feature = "serde"))]
     assert_eq!(first.players[0].hand, replay.players[0].hand);
     assert_eq!(format!("{first_trace:?}"), format!("{replay_trace:?}"));
 }

@@ -39,7 +39,7 @@ pub(crate) enum HookDeathrite {
 
 /// Each pending choice retains the triggering context, even during death ordering.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Decision {
     WardAlly,
     MayWardSite,

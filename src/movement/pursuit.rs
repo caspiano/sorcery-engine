@@ -14,7 +14,7 @@ use crate::{
 use std::collections::VecDeque;
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Trigger {
     pub(crate) source: u16,
     target: u16,
@@ -23,24 +23,24 @@ pub(crate) struct Trigger {
 }
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Pursuit {
     pending: VecDeque<Pending>,
     seen: Vec<(u16, u16)>,
     routes: Vec<MovePath>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     chooser: Option<PlayerId>,
     orders: arrival_order::Orders,
     interrupted: Option<Path>,
     /// An entry whose later triggers wait for the hunt to end.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     entries: Option<Box<crate::summon::EntryBatch>>,
 }
 
 /// A new group of entry events interrupts its own movement before the
 /// next step or the completion effect, even during another hunt.
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum Pending {
     Trigger(Arrival),
     Continue(Interrupted),
@@ -49,7 +49,7 @@ enum Pending {
 /// Once all members of a move have entered, new triggers precede its
 /// next step, vault checks, and any completion effect such as Blink's draw.
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Interrupted {
     Walk(Box<ForcedMovement>),
     Spell(Box<super::spell::AfterFire>),

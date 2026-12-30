@@ -12,24 +12,24 @@ use crate::state::{GameState, Phase, PlayerId, Unit};
 
 /// Resolution state for the special-rule cards.
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct SpecialActions {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
     /// Paid physical spell held until its fights finish.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     physical: Option<(CardId, PlayerId)>,
     /// The spell-started fights in progress.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     fights: Option<Fights>,
     /// The latest minion cast to a Lucid Dreamers void: card, caster and destination.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     dream_cast: Option<(CardId, PlayerId, Loc)>,
     /// Lucid Dreamers and Planar Gate use the same exit condition.
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "dreamed", skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(rename = "dreamed", skip_serializing_if = "Vec::is_empty"))]
     voidwalk_until_exit: Vec<u16>,
     /// Pass-plug Serpents still to be offered the unburrow: serpent and the surface location entered.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     serpents: Vec<(u16, Loc)>,
 }
 
@@ -45,7 +45,7 @@ impl SpecialActions {
 }
 
 impl SpecialActions {
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     pub(crate) fn is_empty(&self) -> bool {
         self.prompt.is_none()
             && self.physical.is_none()
@@ -58,7 +58,7 @@ impl SpecialActions {
 
 /// An ally working through its fights. A Blaze of Glory ally cannot die until `done`.
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Fights {
     ctx: EffectCtx,
     ally: u16,
@@ -66,25 +66,25 @@ struct Fights {
     blaze: bool,
     fought: Vec<u16>,
     /// A death blow to the ally's Avatar waits for the last fight.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "is_zero"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "is_zero"))]
     deferred_blow: u8,
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn is_zero(value: &u8) -> bool {
     *value == 0
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Prompt {
     ctx: EffectCtx,
     step: Step,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 enum Step {
     /// Blaze of Glory: choose the ally.
     BlazeAlly,

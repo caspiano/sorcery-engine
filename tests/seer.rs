@@ -74,7 +74,7 @@ fn seer_offer_reveals_only_the_chosen_pile_to_its_owner() {
     assert!(left.has_pending_response());
     assert_eq!(left.phase, Phase::Start);
     assert_eq!(left.action_player(), 0);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let before = sorcery_engine::ecs::snapshot::capture(&left);
     assert!(act(&mut left, 1, PEEK_SPELL).is_err());
     assert!(act(&mut left, 0, BOTTOM).is_err());
@@ -88,7 +88,7 @@ fn seer_offer_reveals_only_the_chosen_pile_to_its_owner() {
         )
         .is_err()
     );
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     assert_eq!(sorcery_engine::ecs::snapshot::capture(&left), before);
     let other_before = observe_for_policy(&left, opponent, &NoopRegistry);
     act(&mut left, 0, PEEK_SPELL).unwrap();

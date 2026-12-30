@@ -33,8 +33,8 @@ fn make_ctx(source_card: CardId, controller: PlayerId, source_unit: Option<u16>,
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum SitePrompt {
     Cemetery {
         source_card: CardId,
@@ -77,11 +77,11 @@ pub(crate) enum SitePrompt {
         player: PlayerId,
         count: u8,
     },
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "HillsideChapel"))]
+    #[cfg_attr(feature = "serde", serde(rename = "HillsideChapel"))]
     TapWardNearbyAlly {
         player: PlayerId,
         sq: u8,
-        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "default_ward_price"))]
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "default_ward_price"))]
         mana_cost: u8,
     },
     /// Mudflow: at start of turn, target a nearby site to surface/unburrow all minions there.
@@ -131,9 +131,9 @@ pub(crate) enum SitePrompt {
         unit_id: u16,
         source_card: CardId,
         // Retain the originating site occurrence for replay, even after replacement.
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         source_sq: u8,
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         source_entered_at: u32,
         damage: i16,
     },
@@ -154,7 +154,7 @@ fn water_steps<'a>(
 }
 
 // Original replay frames omitted the price. Keep those frames byte-identical.
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn default_ward_price(cost: &u8) -> bool {
     *cost == 1
 }
@@ -367,24 +367,24 @@ impl AccessPayload for SitePrompt {
 }
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effects {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub permafrost_disabled: Vec<u16>,
     /// Capture the Sanctuary at the threshold crossing, then finish the damage event.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(crate) fleeing: Vec<(PlayerId, CardId, Loc)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub road_to_perdition_mods: Vec<(u16, i16)>,
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "dread_thicket_from_sq", skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(rename = "dread_thicket_from_sq", skip_serializing_if = "Option::is_none"))]
     pub one_step_origin: Option<(u16, u8)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub prompt: Option<AccessPrompt<SitePrompt>>,
     // Later hits in a batch must generate choices after earlier payments have compacted the pile.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(crate) deferred: Vec<SitePrompt>,
     /// The squares that units have left, while one teleport moves them one by one. See [leave_together].
-    #[cfg_attr(feature = "ecs-replay", serde(skip))]
+    #[cfg_attr(feature = "serde", serde(skip))]
     leaving: Option<Vec<(u16, u32)>>,
 }
 
@@ -1614,9 +1614,9 @@ pub(crate) fn on_minion_entered_site(
                 chooser: entrant.controller,
                 unit_id: entrant.id,
                 source_card: site.card,
-                #[cfg(feature = "ecs-replay")]
+                #[cfg(feature = "serde")]
                 source_sq: sq,
-                #[cfg(feature = "ecs-replay")]
+                #[cfg(feature = "serde")]
                 source_entered_at: site.entered_at,
                 damage,
             },
@@ -1854,7 +1854,7 @@ mod tests {
         assert!(unit.tapped && unit.ward);
     }
 
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     #[test]
     fn tap_and_ward_replays_preserve_old_frames_and_record_other_prices() {
         let frame = |mana_cost| serde_json::to_string(

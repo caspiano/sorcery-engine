@@ -13,8 +13,8 @@ use crate::unit_magic::FinalZone;
 use smallvec::SmallVec;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 enum ShotPattern {
     Volley,
     Explode,
@@ -24,7 +24,7 @@ enum ShotPattern {
     Ranged {
         range: u8,
     },
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "VolcanicEruption"))]
+    #[cfg_attr(feature = "serde", serde(rename = "VolcanicEruption"))]
     DistinctDirections {
         used_directions: u8,
         subsurface: Region,
@@ -32,11 +32,11 @@ enum ShotPattern {
     /// A projectile from a unit's ability or from a spell's sacrificed unit, dealing fixed damage.
     Ability {
         damage: i16,
-        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         element: Option<crate::cards::Element>,
-        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
         spell: bool,
-        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         sacrifice: Option<u16>,
     },
     /// An artifact its bearer throws as a piercing projectile. It lands where its flight ends.
@@ -51,9 +51,9 @@ enum ShotPattern {
         stage: u8,
         first: u8,
         left: bool,
-        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         bounced: Option<u16>,
-        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         previous: Option<CardinalDirection>,
     },
 }
@@ -331,7 +331,7 @@ const MAX_PATH: usize = if GRID_W > GRID_H { GRID_W } else { GRID_H };
 
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct PiercingFlight {
     path: [Option<u8>; MAX_PATH],
     hits: [Option<u16>; MAX_PATH],
@@ -352,18 +352,18 @@ impl PiercingFlight {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct ProjectileFlow {
     player: PlayerId,
     /// The spell and its original caster can differ from the projectile's shooter.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     zone: Option<FinalZone>,
     card: CardId,
     caster: Option<u16>,
     origin: Loc,
     pattern: ShotPattern,
     #[cfg_attr(
-        feature = "ecs-replay",
+        feature = "serde",
         serde(skip_serializing_if = "std::ops::Not::not")
     )]
     choose_origin: bool,
@@ -371,13 +371,13 @@ pub(crate) struct ProjectileFlow {
     remaining: u16,
     piercing: Option<PiercingFlight>,
     /// Each copy of a ranged strike follow-up grants a separate optional step.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "no_steps"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "no_steps"))]
     post_strike_steps: usize,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     prevention: Option<DamageBatch>,
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn no_steps(n: &usize) -> bool { *n == 0 }
 
 impl ProjectileFlow {
@@ -404,7 +404,7 @@ impl ProjectileFlow {
 #[derive(Clone, Debug)]
 pub(crate) struct Projectile(Box<Driver<ProjectileFlow, Action, ()>>);
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl serde::Serialize for Projectile {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         #[derive(serde::Serialize)]

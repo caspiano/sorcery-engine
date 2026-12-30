@@ -119,7 +119,7 @@ fn both_opening_orders_expire_delayed_and_foreign_replies() {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn replay_only_accepted_replies_with_pinned_rules() {
     let mut game = Session::recording(config(), "fixture").unwrap();
@@ -152,7 +152,7 @@ fn replay_only_accepted_replies_with_pinned_rules() {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn a_concession_survives_replay_restoration() {
     for replies in 0..3 {
@@ -194,7 +194,7 @@ fn a_concession_survives_replay_restoration() {
 }
 
 // A build that predates concessions checks the schema and ignores the extra field.
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn only_a_conceded_log_changes_the_replay_schema() {
     let mut game = Session::recording(config(), "fixture").unwrap();
@@ -270,7 +270,7 @@ fn blind_atlas_locks_before_placement_and_expires_other_replies() {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn wire_request_excludes_the_host_mapping_and_replays_atlas_commitment() {
     let mut c = config();
@@ -339,7 +339,7 @@ fn public_references_are_checked_outside_the_deck_and_shown_to_both_seats() {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn replay_rechecks_and_restores_the_registered_reference() {
     let mut legacy = serde_json::to_value(config()).unwrap();
@@ -364,7 +364,7 @@ fn replay_rechecks_and_restores_the_registered_reference() {
     assert!(malformed.restore("dragon").is_err());
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn public_reference_data_must_be_plain_card_definitions() {
     use serde_json::{from_value, json};
@@ -397,7 +397,7 @@ fn public_reference_data_must_be_plain_card_definitions() {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn kairos_replay_regenerates_serials_without_accepting_them_in_deck_lists() {
     use serde_json::{from_value, json};
@@ -791,7 +791,7 @@ fn blind_atlas_controls_cover_surrounded_empty_and_already_revealed() {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn blind_atlas_commit_and_reveal_round_trip_through_replay() {
     use sorcery_engine::ecs::snapshot::capture;

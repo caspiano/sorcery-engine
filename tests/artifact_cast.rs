@@ -40,12 +40,12 @@ fn artifact_site_placement_is_generated_and_rejected_elsewhere() {
 fn carriable_artifacts_can_be_conjured_on_an_allied_unit() {
     let first = conjure_carried_artifact();
     let replay = conjure_carried_artifact();
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     assert_eq!(
         sorcery_engine::ecs::snapshot::capture_death_parity(&first),
         sorcery_engine::ecs::snapshot::capture_death_parity(&replay),
     );
-    #[cfg(not(feature = "ecs-replay"))]
+    #[cfg(not(feature = "serde"))]
     assert_eq!(first.next_id, replay.next_id);
 }
 

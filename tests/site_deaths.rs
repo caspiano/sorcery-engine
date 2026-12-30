@@ -109,7 +109,7 @@ fn sinkhole_holds_the_copied_site_cost_through_deathrite_ordering() {
                 kelpies.map(|unit_id| Action::OrderDeathrite { unit_id })
             );
             assert!(state.players[0].cemetery.is_empty());
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             let waiting = {
                 use sorcery_engine::ecs::snapshot::{capture, capture_death_parity};
 
@@ -134,12 +134,12 @@ fn sinkhole_holds_the_copied_site_cost_through_deathrite_ordering() {
             );
             assert_eq!(state.phase == Phase::Over, deck_out);
             assert!(!state.has_pending_response());
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             return (
                 waiting,
                 sorcery_engine::ecs::snapshot::capture_death_parity(&state),
             );
-            #[cfg(not(feature = "ecs-replay"))]
+            #[cfg(not(feature = "serde"))]
             (state.phase, state.winner)
         });
         assert_eq!(first, replay);

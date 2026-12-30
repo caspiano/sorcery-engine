@@ -2242,7 +2242,7 @@ fn a_monument_gargoyle_cannot_be_carried_but_an_airborne_one_can() {
     assert!(can_be_carried(&state, airship, gargoyle), "an Airborne Gargoyle is an ordinary minion");
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn ordered_steps_and_pushes_reject_stale_choices_in_both_views() {
     use sorcery_engine::ecs::{observation::observe, snapshot::capture};

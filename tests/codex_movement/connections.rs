@@ -434,7 +434,7 @@ fn dock_choices_keep_the_selected_anchor_and_depth_in_play_and_replay() {
             assert_eq!(host.check_projection(&request), Ok(()));
             let action = step(dest);
             assert!(actions.contains(&action), "{name} -> {dest:?}, {actions:?}");
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             {
                 let json = serde_json::to_value(action).unwrap();
                 assert_eq!(serde_json::from_value::<Action>(json).unwrap(), action);
@@ -590,13 +590,13 @@ fn the_caster_selects_the_portion_before_call_of_the_sea_moves_the_group() {
     assert!(s.actions(0).is_empty());
     assert!(s.players[1].hand.is_empty());
     assert!(!s.players[1].cemetery.contains(&spell));
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let pending = sorcery_engine::ecs::snapshot::capture(&s);
     assert!(s.apply(1, choose(7)).is_err());
     assert!(s.apply(0, choose(6)).is_err());
     assert_eq!(s.actions(1), choices);
     assert!(!s.players[1].cemetery.contains(&spell));
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     assert_eq!(sorcery_engine::ecs::snapshot::capture(&s), pending);
     let mask = |squares: [u8; 3]| squares.into_iter().fold(0u32, |mask, sq| mask | (1 << sq));
     assert_eq!(occupied_squares(unit(&s, id)), mask([6, 7, 12]));
@@ -618,11 +618,11 @@ fn the_caster_selects_the_portion_before_call_of_the_sea_moves_the_group() {
         host.submit(player, &request, Choice::Visible(index))
             .unwrap();
         let mut replay = s.clone();
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         let choice =
             serde_json::from_value::<Action>(serde_json::to_value(choice).unwrap()).unwrap();
         act(&mut replay, 1, choice);
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         assert_eq!(
             sorcery_engine::ecs::snapshot::capture(host.state()),
             sorcery_engine::ecs::snapshot::capture(&replay),

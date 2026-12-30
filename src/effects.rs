@@ -14,8 +14,8 @@ use crate::stackvec::StackVec;
 use crate::state::{Artifact, GameState, Phase, PlayerId, Site, Unit};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub enum Who {
     Controller,
     Opponent,
@@ -23,16 +23,16 @@ pub enum Who {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub enum Duration {
     EndOfTurn,
     Permanent,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub enum OpTarget {
     ChosenUnit,
     SelfUnit,
@@ -56,8 +56,8 @@ pub enum OpTarget {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub enum OpLoc {
     SourceSq,
     ChosenSq,
@@ -135,7 +135,7 @@ pub enum TargetSpec {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub enum CountedDraw {
     SpellPerAdjacentSiteCopy,
     SpellPerVoidMinion,
@@ -143,8 +143,8 @@ pub enum CountedDraw {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub enum EffectOp {
     DealDamage { amount: i16, target: OpTarget },
     DamageSite { amount: i16, at: OpLoc },
@@ -212,7 +212,7 @@ impl CardIr {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct EffectCtx {
     pub source_card: CardId,
     pub source_unit: Option<u16>,
@@ -238,7 +238,7 @@ impl EffectCtx {
 
     pub(crate) fn begin_cast<const TRACE: bool>(&self, _state: &GameState, trace: &mut Vec<TraceHit>) {
         TraceHit::record::<TRACE>(trace, self.source_card, self.controller, HookKind::Cast);
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         if _state.phase != crate::state::Phase::Over {
             crate::ecs::snapshot::cast_route(self.source_card, "Native", self.source_card.def().name);
         }
@@ -246,7 +246,7 @@ impl EffectCtx {
 
     pub(crate) fn trace_native_cast<const TRACE: bool>(&self, trace: &mut Vec<TraceHit>, _route: &'static str) {
         TraceHit::record::<TRACE>(trace, self.source_card, self.controller, HookKind::Cast);
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         crate::ecs::snapshot::cast_route(self.source_card, "Native", _route);
     }
 
@@ -459,8 +459,8 @@ pub struct NoopRegistry;
 impl ScriptRegistry for NoopRegistry {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub enum HookKind {
     Cast,
     SpellCast,
@@ -523,7 +523,7 @@ pub enum HookKind {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct TraceHit {
     pub card: CardId,
     pub controller: PlayerId,
@@ -793,7 +793,7 @@ pub(crate) fn gain_life_from_artifact(state: &mut GameState, player: PlayerId, a
 /// A redirected strike remains strike damage. Only an attack qualifies for
 /// "attacks and kills", even when a spell causes a unit to strike its site.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum SiteDamage {
     Effect,
     Strike,

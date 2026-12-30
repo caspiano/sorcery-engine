@@ -25,8 +25,8 @@ impl From<Lifetime> for GrantDuration {
 use crate::state::{GameState, PlayerId, Unit};
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum Prompt {
     /// Choose a dead minion to banish. Declining is possible when access costs mana.
     Bust { player: PlayerId, artifact: u16, cost: u8 },
@@ -42,30 +42,30 @@ pub(crate) enum Prompt {
 }
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effects {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
     /// (Pallid Bust artifact, the minion card it banished).
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     busts: Vec<(u16, CardId)>,
     /// Each player's set-aside Unique Dragon.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "is_unset"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "is_unset"))]
     pub(crate) set_aside: [Option<CardId>; 2],
     /// (Dragonlord, turn) pairs that used the ability.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     dragonlord_used: Vec<(u16, u16)>,
     /// (Realm-Eater, sites eaten and not yet digested).
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     eaten: Vec<(u16, u8)>,
     /// (Realm-Eater, site) strikes waiting for the attack on the site to finish resolving.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     devour: Vec<(u16, Occurrence, bool)>,
     /// Bladedancers that made their first attack this turn and have not finished the follow-up.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     blades: Vec<Blade>,
     /// (Lord of Lies, turn) pairs that used the once-per-turn fight.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     lies_used: Vec<(u16, u16)>,
 }
 
@@ -83,7 +83,7 @@ impl Effects {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Blade {
     unit: u16,
     turn: u16,
@@ -91,7 +91,7 @@ struct Blade {
     stepped: bool,
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn is_unset(set_aside: &[Option<CardId>; 2]) -> bool {
     set_aside.iter().all(Option::is_none)
 }

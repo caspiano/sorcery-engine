@@ -135,6 +135,6 @@ fn record<const TRACE: bool>(
             hook_kind: HookKind::SpellCast,
         });
     }
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     crate::ecs::snapshot::cast_route(card, "Native", "orb::resolve");
 }

@@ -177,7 +177,7 @@ fn a_deathrite_draw_choice_resumes_the_remaining_deaths_with_driver() -> Vec<Str
     for id in [parent, sibling] { deal_damage_to_unit_id(&mut state, id, 30); }
     let mut trace = Vec::new();
     check_state_based_with::<true, _>(&mut state, &DrawDeathrite, &mut trace);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let capture = |state: &GameState| {
         let snapshot = sorcery_engine::ecs::snapshot::capture(state);
         let death = &snapshot["death_flow"]["frames"]["driver"];
@@ -191,7 +191,7 @@ fn a_deathrite_draw_choice_resumes_the_remaining_deaths_with_driver() -> Vec<Str
         assert_eq!(death["decision"]["owner"], draw["id"]);
         (draw["id"].clone(), death["decision"]["id"].clone())
     };
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let (root, decision) = capture(&state);
     assert!(state.has_pending_response());
     assert!(state.players.iter().all(|player| player.cemetery.is_empty()));
@@ -214,12 +214,12 @@ fn a_deathrite_draw_choice_resumes_the_remaining_deaths_with_driver() -> Vec<Str
             apply_action_with::<true, _>(branch, 0, tap(choice), &DrawDeathrite, &mut trace).unwrap();
             let offered = expand_actions_with(branch, 0, &DrawDeathrite);
             let line = format!("{offered:?} {trace:?}");
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             let line = format!("{line} {}", sorcery_engine::ecs::snapshot::capture_death_parity(branch));
             boundaries.push(line);
         };
         respond(&mut branch, initial);
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         {
             let (new_root, new_decision) = capture(&branch);
             assert_eq!(new_root, root);
@@ -409,7 +409,7 @@ fn trace_vaults_and_chains() -> Vec<String> {
         apply_action_with::<true, _>(state, 0, action, &VaultDeathrite, &mut trace).unwrap();
         let offers = [0, 1].map(|player| expand_actions_with(state, player, &VaultDeathrite));
         let line = format!("{offers:?} {trace:?}");
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         let line = {
             use sorcery_engine::ecs::snapshot::{capture, capture_death_parity};
 
@@ -743,7 +743,7 @@ fn framed_deathrite_movement_waits_for_druid_prevention_before_vaults() {
     assert!(offers.contains(&ward) && offers.contains(&plate));
     assert!(!state.sites[7].unwrap().vault_claimed);
     assert!(state.unit_index(dying).is_some());
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
         let flow = &snapshot["death_flow"];

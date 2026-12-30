@@ -7,14 +7,14 @@ use crate::engine::{Action, PromptReply, DeckChoice, SlotOrder, check_state_base
 use crate::state::{GameState, KnownDeckEnds, PlayerId, PlayerState};
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Look {
     player: PlayerId,
     card: CardId,
     source: CardId,
     resume_site_play: bool,
     prompt: PromptFrame<(), Action>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     order: Option<DeckLook>,
 }
 
@@ -43,7 +43,7 @@ impl Look {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum OrderRule {
     OrderTopSpells,
     KeepTopSite,
@@ -91,7 +91,7 @@ impl OrderRule {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct DeckLook {
     rule: OrderRule,
     cards: SmallVec<[CardId; 4]>,

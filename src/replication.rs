@@ -9,7 +9,7 @@ use crate::state::{Artifact, GameState, PlayerId};
 use crate::unit_magic::FinalZone;
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Replication {
     player: PlayerId,
     caster: u16,

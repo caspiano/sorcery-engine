@@ -223,7 +223,7 @@ fn rain_of_arrows_waits_for_prevention_then_hits_both_sides_atop_sites() {
     );
     assert!(state.players[0].cemetery.is_empty());
     assert!(state.unit_index(airborne).is_some() && state.unit_index(ally).is_some());
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
         let frame = &snapshot["program_damage"]["frame"];

@@ -1,4 +1,4 @@
-#![cfg(feature = "ecs-replay")]
+#![cfg(feature = "serde")]
 
 use sorcery_engine::engine::Placement;
 use sorcery_engine::engine::CastTarget;

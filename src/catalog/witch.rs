@@ -3,7 +3,7 @@ use crate::engine::{Action, Activation, Penalty};
 use crate::state::{GameState, PlayerId, Unit};
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Curses {
     pending_tax: [u8; 2],
     active_tax: [u8; 2],
@@ -19,7 +19,7 @@ impl Curses {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct PowerCurse {
     penalty:i16,
     target: u16,

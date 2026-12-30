@@ -11,13 +11,13 @@ use crate::unit_magic::FinalZone;
 use smallvec::SmallVec;
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 enum Stage {
     Teleport,
     AtSite {
         sq: u8,
-        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         subject: Option<u16>,
     },
     AfterMove { unit_id: u16, from: Loc, to: Loc },
@@ -25,14 +25,14 @@ enum Stage {
     Finished,
 }
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct BlinkState {
     player: PlayerId,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     zone: Option<FinalZone>,
     source: CardId,
     stage: Stage,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Deferred::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Deferred::is_empty"))]
     blessings: Deferred,
 }
 
@@ -42,7 +42,7 @@ pub(crate) struct Blink {
     arrivals: Option<Box<Arrivals>>,
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl serde::Serialize for Blink {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         #[derive(serde::Serialize)]

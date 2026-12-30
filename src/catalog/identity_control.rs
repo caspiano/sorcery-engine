@@ -20,27 +20,27 @@ use crate::state::{GameState, Phase, PlayerId, Unit};
 use smallvec::SmallVec;
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effects {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
     /// Darkest Dungeons waiting for an ally to strike an Avatar.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     dungeons: Vec<Dungeon>,
     /// Strikes that fired a Dungeon, waiting for the fight around them to finish.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     drags: Vec<Drag>,
     /// Temporary copies, reverted at the start of `until`'s turn.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     becomings: Vec<Becoming>,
     /// Assimilator Snails (unit, turn) that have used their ability.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     snail_used: Vec<(u16, u16)>,
     /// Puppet Master control, kept while the master is in the realm.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     puppets: Vec<Puppet>,
     /// Peace Offering truces.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     truces: Vec<Truce>,
 }
 
@@ -70,7 +70,7 @@ impl Effects {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Becoming {
     unit: u16,
     form: CardId,
@@ -80,7 +80,7 @@ struct Becoming {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Puppet {
     master: u16,
     victim: u16,
@@ -91,7 +91,7 @@ struct Puppet {
 
 /// `restricted`'s units cannot attack what `protected` controls during `restricted`'s next turn.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Truce {
     restricted: PlayerId,
     protected: PlayerId,
@@ -100,7 +100,7 @@ struct Truce {
 
 /// A Darkest Dungeon Genesis that has not seen its strike yet.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Dungeon {
     allied_only:bool,
     sq: u8,
@@ -109,7 +109,7 @@ struct Dungeon {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Drag {
     dest: Loc,
     controller: PlayerId,
@@ -118,8 +118,8 @@ struct Drag {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum Prompt {
     /// Darkest Dungeon: choose one of the shortest routes for the striker, then for the Avatar.
     /// Offered as `MoveByPath`. `striker` is the striker's chosen route once it is made.
@@ -130,7 +130,7 @@ pub(crate) enum Prompt {
 
 /// The two units of a drag and where they are going.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct DragRoutes {
     dest: Loc,
     striker: u16,
@@ -327,8 +327,8 @@ fn run_drag<const TRACE: bool, R: ScriptRegistry>(
 
 /// What a card does once its units have finished moving.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum AfterMove {
     /// Darkest Dungeon: nothing follows the drag.
     Dragged,

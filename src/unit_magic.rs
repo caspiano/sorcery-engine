@@ -65,35 +65,35 @@ impl MagicRequest {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct PreparedMagic {
     ctx: EffectCtx,
     /// Preserve the actual payment if the hand card supplies a different spell.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     original: Option<CardId>,
     cost: u16,
     access: u16,
     from_cemetery: bool,
     caster: Option<usize>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     artifact_caster: Option<u16>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     site_caster: Option<crate::casting::site_spellcaster::SiteCaster>,
     resolution: Resolution,
     #[cfg_attr(
-        feature = "ecs-replay",
+        feature = "serde",
         serde(skip_serializing_if = "Deferred::is_empty")
     )]
     pub(crate) blessings: Deferred,
     #[cfg_attr(
-        feature = "ecs-replay",
+        feature = "serde",
         serde(skip_serializing_if = "std::ops::Not::not")
     )]
     copied: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Resolution {
     ReleaseHounds,
     Displacement(MovementTarget),
@@ -124,18 +124,18 @@ fn same_spell_target(a: CastTarget, b: CastTarget) -> bool {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct FinalZone {
     card: CardId,
     owner: PlayerId,
     pub(crate) banish: bool,
     #[cfg_attr(
-        feature = "ecs-replay",
+        feature = "serde",
         serde(skip_serializing_if = "std::ops::Not::not")
     )]
     pub(crate) copied: bool,
     /// The unit that cast the spell, for "after X casts" triggers.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     caster: Option<u16>,
 }
 
@@ -224,7 +224,7 @@ pub(crate) fn offer_cemetery(state: &GameState, player: PlayerId, out: &mut Vec<
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct SecondWindChoice {
     player: PlayerId,
 }
@@ -259,10 +259,10 @@ fn can_take_step(unit: &Unit, player: PlayerId) -> bool {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct SecondWind {
     zone: FinalZone,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Deferred::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Deferred::is_empty"))]
     blessings: Deferred,
     choice: Option<AccessPrompt<SecondWindChoice>>,
     walk: Option<Walk>,
@@ -932,7 +932,7 @@ impl PreparedMagic {
                 if TRACE {
                     trace.push(TraceHit { card, controller: player, hook_kind: HookKind::Cast });
                 }
-                #[cfg(feature = "ecs-replay")]
+                #[cfg(feature = "serde")]
                 crate::ecs::snapshot::cast_route(card, "Native", "displace::respond");
                 let origin = Loc { sq: self.ctx.sq, region: self.ctx.region };
                 let zone = self.final_zone(owner);
@@ -944,7 +944,7 @@ impl PreparedMagic {
                 if TRACE {
                     trace.push(TraceHit { card, controller: player, hook_kind: HookKind::Cast });
                 }
-                #[cfg(feature = "ecs-replay")]
+                #[cfg(feature = "serde")]
                 crate::ecs::snapshot::cast_route(card, "Native", "swap::resolve");
                 let zone = self.final_zone(owner);
                 crate::catalog::swap::resolve::<TRACE, R>(
@@ -991,7 +991,7 @@ impl PreparedMagic {
                 if TRACE {
                     trace.push(TraceHit { card, controller: player, hook_kind: HookKind::Cast });
                 }
-                #[cfg(feature = "ecs-replay")]
+                #[cfg(feature = "serde")]
                 crate::ecs::snapshot::cast_route(card, "Native", "Recipient::respond");
                 Recipient::start::<TRACE, R>(self, owner, state, registry, trace);
             }
@@ -1036,7 +1036,7 @@ impl PreparedMagic {
                         if TRACE {
                             trace.push(TraceHit { card, controller: player, hook_kind: HookKind::Cast });
                         }
-                        #[cfg(feature = "ecs-replay")]
+                        #[cfg(feature = "serde")]
                         crate::ecs::snapshot::cast_route(card, "Native", "random::lightning_bolt");
                         crate::random::lightning_bolt::<TRACE, R>(
                             state, self.ctx, crate::damage::scripted::Return::Spell(self.final_zone(owner)),
@@ -1044,7 +1044,7 @@ impl PreparedMagic {
                         );
                     }
                     (Some(CastRule::Vanishment), _) => {
-                        #[cfg(feature = "ecs-replay")]
+                        #[cfg(feature = "serde")]
                         crate::ecs::snapshot::cast_route(card, "Native", card.def().name);
                         crate::ecs::execute_hook::<TRACE>(
                             state, &self.ctx, CARD_IR[card.0 as usize].on_cast, HookKind::Cast, trace,
@@ -1061,7 +1061,7 @@ impl PreparedMagic {
                         crate::catalog::pact::start_with_artifact(state, self.ctx, owner, artifact, self.copied);
                     }
                     (Some(CastRule::CallToWar), _) => {
-                        #[cfg(feature = "ecs-replay")]
+                        #[cfg(feature = "serde")]
                         crate::ecs::snapshot::cast_route(card, "Native", "search::start");
                         crate::search::start::<TRACE, R>(
                             state, self.ctx, crate::search::Filter::ExceptionalMortal,
@@ -1069,7 +1069,7 @@ impl PreparedMagic {
                         );
                     }
                     _ if card.search_rule() == Some(crate::search::SearchRule::DistinctBeastsUpToCostX) => {
-                        #[cfg(feature = "ecs-replay")]
+                        #[cfg(feature = "serde")]
                         crate::ecs::snapshot::cast_route(card, "Native", "search::start_assorted_animals");
                         crate::search::start_assorted_animals::<TRACE, R>(
                             state, self.ctx, x, Some(self.final_zone(owner)), registry, trace,

@@ -287,7 +287,7 @@ fn doomsday_keeps_its_last_counter_under_silence_and_dispel_cancels_the_blast() 
         &registry,
     );
     assert_eq!(counters(&state, 0, &registry), None);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     assert!(
         sorcery_engine::ecs::snapshot::capture(&state)
             .get("artifact_counters")

@@ -134,7 +134,7 @@ fn falling_star_waits_for_genesis_and_all_damage_prevention() {
 
     act(&mut state, &registry, Action::EndTurn);
     assert_eq!(counters(&state, &registry, aura), Some(3));
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
         let summon = &snapshot["aura_expiry"]["Summon"];
@@ -190,7 +190,7 @@ fn falling_star_oversized_summon_selects_one_site_and_waits_for_the_death_wave()
     let strike = Action::ChooseSquare { sq: Some(6) };
     assert_eq!(state.pending_choice_source(0, strike), Some(card("Falling Star")));
     assert_eq!(expand_actions_with(&state, 0, &registry), [strike, Action::ChooseSquare { sq: Some(11) }]);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
         assert_eq!(snapshot["aura_expiry"]["Strike"]["landing"]["aura"], aura);

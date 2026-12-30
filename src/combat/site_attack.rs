@@ -8,7 +8,7 @@ use crate::turn::order::TriggerOrder;
 use smallvec::SmallVec;
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum Trigger {
     Discard { sq: u8, card: CardId },
     Dispel { aura_id: u16 },
@@ -26,7 +26,7 @@ impl Trigger {
 type AttackOrder = TriggerOrder<Trigger, 2>;
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Resolution {
     active: PlayerId,
     orders: [AttackOrder; 2],
@@ -112,7 +112,7 @@ impl Resolution {
                                 hook_kind: HookKind::SiteAttackTrigger { sq },
                             });
                         }
-                        #[cfg(feature = "ecs-replay")]
+                        #[cfg(feature = "serde")]
                         crate::ecs::snapshot::clause_route(
                             card,
                             "Trigger",

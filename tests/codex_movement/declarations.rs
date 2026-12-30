@@ -202,7 +202,7 @@ proptest! {
             let end = (at + size).min(length);
             let part = MovePath::from_steps(&route[at..end]).unwrap();
             let choice = request.route_choice(id, part).unwrap();
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             prop_assert_eq!(
                 serde_json::from_value::<Choice>(serde_json::to_value(choice).unwrap()).unwrap(),
                 choice

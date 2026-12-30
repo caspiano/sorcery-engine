@@ -1,6 +1,6 @@
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 pub mod random_tape;
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 pub mod snapshot;
 
 pub mod attachment;

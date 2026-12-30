@@ -229,7 +229,7 @@ fn ignoring_simultaneous_death_blows_still_awards_the_next_single_blow() {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn a_replay_resumes_the_private_look_with_the_event_rules_intact() {
     use sorcery_engine::session::Replay;

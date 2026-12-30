@@ -305,7 +305,7 @@ fn bodyguard_offers_protection_for_a_nearby_queen() {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn redirect_prompt_and_return_replay_across_drivers_without_advancing_on_refusal() {
     use sorcery_engine::ecs::snapshot::capture_death_parity;

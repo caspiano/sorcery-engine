@@ -391,7 +391,7 @@ fn enduring_faith_orb_copy_chooses_and_wards_before_the_original() {
         facing: 0,
     });
     let original = faith_cast(&state);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let record =
             sorcery_engine::ecs::snapshot::attempt(&mut state.clone(), 1, 0, original, &registry);

@@ -30,7 +30,7 @@ macro_rules! checked {
     ($name:ident, $raw:ty, $valid:expr) => {
         #[repr(transparent)]
         #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-        #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+        #[cfg_attr(feature = "serde", derive(serde::Serialize))]
         #[doc = concat!("Checked ", stringify!($name), " value. Construct with TryFrom and recover the raw value with From.")]
         pub struct $name($raw);
 
@@ -94,7 +94,7 @@ macro_rules! entity_kind {
     ($name:ident) => {
         #[repr(transparent)]
         #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-        #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+        #[cfg_attr(feature = "serde", derive(serde::Serialize))]
         pub struct $name(EntityId);
 
         impl TryFrom<u16> for $name {
@@ -178,7 +178,7 @@ pub struct Realm {
 }
 
 // Replay and archives expose the same logical units regardless of storage.
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl serde::Serialize for Realm {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
@@ -342,19 +342,19 @@ impl Entity<'_> {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct PreventionUsage {
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "turtle_prevented_turn"))]
+    #[cfg_attr(feature = "serde", serde(rename = "turtle_prevented_turn"))]
     printed: Option<u16>,
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "plate_prevented_turn", skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(rename = "plate_prevented_turn", skip_serializing_if = "Option::is_none"))]
     bearer: Option<u16>,
 }
 
 // Stream borrowed rows so replay retains the old field names and null policy.
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 struct ReplayUnits<'a>(&'a Realm);
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl serde::Serialize for ReplayUnits<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let realm = self.0;
@@ -368,15 +368,15 @@ impl serde::Serialize for ReplayUnits<'_> {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct ArchivedUnit<T = Unit> {
-    #[cfg_attr(feature = "ecs-replay", serde(flatten))]
+    #[cfg_attr(feature = "serde", serde(flatten))]
     pub unit: T,
-    #[cfg_attr(feature = "ecs-replay", serde(flatten))]
+    #[cfg_attr(feature = "serde", serde(flatten))]
     prevention: PreventionUsage,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub parts: Option<crate::catalog::stitch::Parts>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub faith_grants: Option<[u16; 2]>,
 }
 

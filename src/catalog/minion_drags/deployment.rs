@@ -12,7 +12,7 @@ use crate::summon::{EffectEntries, EffectEntry, EntrySource, Origin};
 use smallvec::SmallVec;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum Reservation {
     Available,
     Site(u8),
@@ -20,7 +20,7 @@ enum Reservation {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Slot {
     card: CardId,
     eligible: bool,
@@ -28,7 +28,7 @@ struct Slot {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(super) struct Deployment {
     ctx: EffectCtx,
     sites: u32,

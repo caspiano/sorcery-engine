@@ -25,22 +25,22 @@ fn no_affinity(gained: &[Thresholds; 2]) -> bool {
 }
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct SiteModifiers {
     areas: Vec<AreaGrant>,
     temporary_deaths_door: [bool; 2],
     max_cast_power: [Option<u8>; 2],
     /// The minions that entered each Dark Alley first, by square, until 1 of them gains its Stealth.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub dark_alley_first: Vec<(u8, u16)>,
     /// The last minion that a site had cast there with Stealth.
-    #[cfg_attr(feature = "ecs-replay", serde(skip))]
+    #[cfg_attr(feature = "serde", serde(skip))]
     pub stealthed_cast: Option<u16>,
     pub spells_drawn_this_turn: [u16; 2],
     /// Affinity a player gained for the turn. It isn't on any site (FAQ, Annual Fair).
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "no_affinity"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "no_affinity"))]
     pub gained_affinity: [Thresholds; 2],
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub aura_visited: Vec<(u16, u32)>,
 }
 
@@ -58,9 +58,9 @@ impl SiteModifiers {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum AreaEffect {
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "UntilNextTurn"))]
+    #[cfg_attr(feature = "serde", serde(rename = "UntilNextTurn"))]
     Nearby(NearbySiteEffect),
     /// The amount, and the regions of the site that grants it.
     DamageThisTurn(u8, [Region; 2]),
@@ -70,7 +70,7 @@ enum AreaEffect {
 /// Capture the footprint and casting player at Genesis. Moving or replacing
 /// the site later does not move the effect or transfer its expiry.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct AreaGrant {
     source: CardId,
     entered_at: u32,
@@ -696,7 +696,7 @@ pub(crate) fn hide_first_entrant(state: &mut GameState, unit_id: u16, sq: u8) ->
 /// A triggered aura is its own source. Its ability can still return the
 /// card after a different trigger removes the entrant or its site.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct EntryAura {
     pub(crate) player: PlayerId,
     unit_id: u16,
@@ -705,7 +705,7 @@ pub(crate) struct EntryAura {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum EntryEffect {
     Charge,
     Submerge,
@@ -1392,7 +1392,7 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     #[test]
     fn flight_turn_keeps_the_replay_field_name() {
         let mut site = Site::played(card_by_name("Cloud City").unwrap(), 0, 6);

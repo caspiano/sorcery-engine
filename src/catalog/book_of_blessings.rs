@@ -5,7 +5,7 @@ use smallvec::SmallVec;
 use crate::generated_rule_permissions::CastResponse;
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Blessing {
     pub(crate) book: u16,
     minion: u16,
@@ -13,7 +13,7 @@ pub(crate) struct Blessing {
 
 /// Books eligible at cast time for Magic that chooses one unit on resolution.
 #[derive(Clone, Copy, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Deferred([u16; ARTIFACT_CAPACITY]);
 
 impl Deferred {
@@ -96,7 +96,7 @@ impl Blessing {
                 hook_kind: HookKind::SpellCast,
             });
         }
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         crate::ecs::snapshot::cast_route(book.card, "Native", "Blessing::resolve");
 
         if let Some(index) = state.unit_index(self.minion) {

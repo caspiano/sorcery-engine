@@ -8,7 +8,7 @@ use crate::movement::spell::{AfterFire, AfterFireTail};
 use crate::state::{GameState, Phase, PlayerId};
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Sweep {
     controller: PlayerId,
     direction: CardinalDirection,

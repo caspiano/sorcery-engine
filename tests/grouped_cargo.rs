@@ -207,7 +207,7 @@ fn hosted_large_cargo_remains_selectable_and_validated() {
         );
     }
     let choice = d.cargo_choice(i, &artifacts[1..], &riders[3..23]).unwrap();
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let choice = serde_json::from_str(&serde_json::to_string(&choice).unwrap()).unwrap();
     game.submit(p, &d, choice).unwrap();
     assert_eq!(game.submit(p, &d, choice), Err(SubmitError::Stale));
@@ -253,7 +253,7 @@ fn policy_keeps_full_order_through_the_flat_cargo_limit() {
 }
 
 // JavaScript rounds integers above 2^53 - 1. One ally on a full board can sit past that bit.
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn a_full_board_selection_survives_javascript_numbers() {
     use sorcery_engine::session::{Choice, Session};

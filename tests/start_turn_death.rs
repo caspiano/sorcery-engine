@@ -287,7 +287,7 @@ fn trace_start_draw() -> Vec<String> {
             "{:?} {result:?} {offers:?} {trace:?}",
             state.action_player()
         );
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         let line = format!(
             "{line} {}",
             sorcery_engine::ecs::snapshot::capture_death_parity(state)
@@ -301,7 +301,7 @@ fn trace_start_draw() -> Vec<String> {
     assert!(act(&mut state, 0, Action::OrderStartTrigger { unit_id: first }).is_err());
     assert_eq!(format!("{state:?}"), before);
     act(&mut state, 1, Action::OrderStartTrigger { unit_id: first }).unwrap();
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let draw_state = sorcery_engine::ecs::snapshot::capture(&state);
     assert!(
         expand_actions_with(&state, 1, &DrawRegistry)
@@ -312,7 +312,7 @@ fn trace_start_draw() -> Vec<String> {
             .hand
             .contains(&card_by_name("Lash").unwrap())
     );
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let raw = &draw_state;
         let turn = raw["start_triggers"]["frames"]["driver"]["stack"]
@@ -329,7 +329,7 @@ fn trace_start_draw() -> Vec<String> {
         assert_eq!(chains["decision"]["player"], 1);
     }
     act(&mut state, 1, Action::ChooseUnit { unit_id: strong }).unwrap();
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
         let driver = &snapshot["death_flow"]["frames"]["driver"];

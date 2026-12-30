@@ -535,7 +535,7 @@ fn nearby_protection_distinguishes_enemy_movement_from_any_submerge() {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn nested_drag_replays_each_suspended_choice_and_its_settlement() {
     use sorcery_engine::ecs::snapshot::{attempt_for_parity, first_difference};

@@ -7,7 +7,7 @@ use crate::{
 };
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Part {
     card: CardId,
     damage: i16,
@@ -19,19 +19,19 @@ impl Part {
     }
 }
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum Choice {
     /// `taken` counts the minions this Genesis has banished so far.
     Add { owner: Option<PlayerId>, taken: usize },
     Damage { amount: i16 },
 }
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Decision {
     id: u16,
     player: PlayerId,
     choice: Choice,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     entry: Option<Box<(crate::summon::EntryBatch, Option<crate::summon::Arrival>)>>,
 }
 
@@ -50,7 +50,7 @@ pub(crate) type Parts = smallvec::SmallVec<[Option<Part>; 3]>;
 pub(crate) struct Stitches(Vec<(u16, Parts)>);
 
 impl Stitches {
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -328,7 +328,7 @@ fn parts_follow_identity_across_branches_transforms_and_archive_restore() {
     crate::archive::restore(&mut state, source,true);
     assert_eq!(state.redirect_counts(host), Some([1, 2]));
     assert_eq!(state.stitches.get(host).unwrap()[0].unwrap().damage, 2);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let json = crate::ecs::snapshot::capture(&state);
         assert!(json.get("stitches").is_none());

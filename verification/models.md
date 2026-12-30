@@ -119,7 +119,7 @@ The [damage harness](../tests/lean/damage.rs) sets Avatar life and maximum to
 Run the trace adapters with:
 
 ```sh
-cargo test --locked --features ecs-replay --test lean trigger_order death_waves collection_observation
+cargo test --locked --features serde --test lean trigger_order death_waves collection_observation
 ```
 
 Eventual resumption for arbitrary card hooks remains open (requires finite

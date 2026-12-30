@@ -9,7 +9,7 @@ use crate::grid::{
 use crate::state::{GameState, Unit};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub enum Footprint {
     TwoByTwo,
     Horizontal,
@@ -26,7 +26,7 @@ pub enum Footprint {
 /// Signed portion offsets from an occupied anchor. Both axes use the
 /// realm's longest dimension so a rotated shape fits the same representation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct FootprintOffsets([u32; 3]);
 
 const OFFSET_RADIUS: isize = (GRID_W - 1) as isize;
@@ -1315,10 +1315,10 @@ mod tests {
         assert!(fits(avatar.sq, avatar.footprint, false));
         assert!(!fits(avatar.sq, avatar.footprint.map(|shape| shape.rotated(FootprintRotation::Clockwise)), true));
         assert!(validate_world(View::new(&world)).is_ok());
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         assert!(serde_json::to_value(avatar.footprint).unwrap()["Dynamic"].is_array());
         assert_eq!(square_mask(Some(Footprint::TwoByTwo), 6), bit(6) | bit(7) | bit(11) | bit(12));
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         assert_eq!(serde_json::to_value(Footprint::TwoByTwo).unwrap(), "TwoByTwo");
     }
 

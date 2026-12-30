@@ -45,7 +45,7 @@ fn empowered_actions(state: &GameState) -> Vec<Action> {
         .collect()
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn both_viewers_see_the_three_marked_cast_squares_at_setup() {
     use sorcery_engine::session::Session;

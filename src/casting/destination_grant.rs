@@ -6,7 +6,7 @@ use crate::grid::Loc;
 use crate::state::{GameState, PlayerId, Unit};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum SiteFilter {
     Beast,
     Evil,
@@ -26,7 +26,7 @@ impl SiteFilter {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum Rule {
     DiscountAtSite {
         site: Occurrence,
@@ -40,7 +40,7 @@ enum Rule {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Grant {
     id: u32,
     turn: u16,

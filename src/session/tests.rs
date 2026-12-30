@@ -176,7 +176,7 @@ fn stolen_cast_resolves_through_the_host() {
             Some(action)
         );
     }
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     assert!(serde_json::to_value(&d).unwrap().get("stolen").is_none());
     let i=d.observation().stolen_choices.iter().position(|c|matches!(c.cast,crate::ecs::observation::StolenCast::Declared(crate::engine::CastTarget::Magic { target_unit: Some(t), .. }) if t==target)).unwrap();
     game.submit(p, &d, Choice::Stolen(i)).unwrap();
@@ -536,7 +536,7 @@ fn events_redact_hidden_draws_by_viewer() {
     assert!(!game.events_since(p0, 0).is_empty());
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn events_serialize_as_flat_discriminated_json() {
     let p0: Player = 0.try_into().unwrap();
@@ -722,7 +722,7 @@ fn seven_league_boots_allow_a_long_detour_without_listing_every_route() {
     assert!(game.submit(player, &decision, bad).is_err());
     assert_eq!(game.state.units[slot].sq, 6);
     let choice = decision.route_choice(id, path).unwrap();
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     assert_eq!(serde_json::from_value::<Choice>(serde_json::to_value(choice).unwrap()).unwrap(), choice);
     game.submit(player, &decision, choice).unwrap();
     assert_eq!(game.state.units[slot].sq, 18);

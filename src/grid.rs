@@ -9,8 +9,8 @@ pub const NUM_SQUARES: usize = GRID_W * GRID_H; // 20
 pub const ALL_SQUARES_MASK: u32 = (1 << NUM_SQUARES) - 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub enum CardinalDirection {
     East,
     West,
@@ -66,8 +66,8 @@ impl CardinalDirection {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub enum Region {
     Surface = 0,
     Underground = 1,
@@ -76,7 +76,7 @@ pub enum Region {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Loc {
     pub sq: u8,
     pub region: Region,
@@ -221,7 +221,7 @@ pub fn nearby_mask(sq: u8, wrap: bool) -> u32 {
 
 /// A square and the side of that square where a border is placed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Border {
     pub square: u8,
     pub direction: CardinalDirection,

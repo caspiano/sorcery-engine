@@ -95,7 +95,7 @@ jobs:
           key: rust-${{ github.job }}-${{ runner.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('**/Cargo.lock') }}
       - name: Run unit tests and doctests
         run: |
-          cargo test --locked --lib --features ecs-replay
+          cargo test --locked --lib --features serde
           cargo test --locked --doc
       - name: Run copy-profile checks
         run: cargo test --locked --features copy-profile --test depth_arrivals
@@ -112,7 +112,7 @@ jobs:
                   print(t["name"])
           '
           )
-          cargo test --locked --features ecs-replay "${test_args[@]}"
+          cargo test --locked --features serde "${test_args[@]}"
       - name: Smoke-test examples
         run: |
           cargo run --locked --example opening

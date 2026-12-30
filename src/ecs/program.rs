@@ -44,11 +44,11 @@ pub(crate) enum Instruction {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct CastProgram {
-    #[cfg_attr(not(feature = "ecs-replay"), allow(dead_code))]
+    #[cfg_attr(not(feature = "serde"), allow(dead_code))]
     id: u32,
-    #[cfg_attr(feature = "ecs-replay", serde(skip))]
+    #[cfg_attr(feature = "serde", serde(skip))]
     instructions: &'static [Instruction],
 }
 
@@ -123,7 +123,7 @@ impl CastProgram {
         Self { id, instructions }
     }
 
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     fn handler(self) -> &'static str {
         match self.instructions.first() {
             Some(Instruction::DecideOrdinarySearch) => "OrdinarySearch",
@@ -157,16 +157,16 @@ impl CastProgram {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct ProgramFrame {
     id: FrameId,
     program: CastProgram,
     pc: u32,
     source: EffectCtx,
     chosen_unit: Option<UnitId>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     final_owner: Option<PlayerId>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     original: Option<CardId>,
 }
 
@@ -255,7 +255,7 @@ impl ProgramFrame {
         }
     }
 
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     pub(crate) fn is_returning(&self) -> bool {
         self.final_owner.is_none()
             && matches!(
@@ -511,7 +511,7 @@ fn prepare_spell_hit(
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct DamageDecision {
     frame: ProgramFrame,
     hit: DamageHits,
@@ -632,7 +632,7 @@ pub(crate) fn execute_damage_cast<const TRACE: bool, R: ScriptRegistry>(
         if native != NativeCast::AreaDamage {
             return false;
         }
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         if state.phase != Phase::Over {
             super::snapshot::cast_route(ctx.source_card, "Native", "AreaDamage");
         }
@@ -652,7 +652,7 @@ pub(crate) fn execute_damage_cast<const TRACE: bool, R: ScriptRegistry>(
         }) else {
             return false;
         };
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         if state.phase != Phase::Over {
             super::snapshot::cast_route(ctx.source_card, "Program", program.handler());
         }
@@ -699,7 +699,7 @@ pub(crate) struct SearchDecision {
     decision: Decision<Option<CardId>>,
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl serde::Serialize for SearchDecision {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         #[derive(serde::Serialize)]
@@ -820,7 +820,7 @@ pub(crate) fn execute_cast<const TRACE: bool, R: ScriptRegistry>(
     if has_hook && !matches!(program.instructions.first(), Some(Instruction::DecideOrdinarySearch)) {
         return None;
     }
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     if state.phase != Phase::Over {
         super::snapshot::cast_route(ctx.source_card, "Program", program.handler());
     }
@@ -936,7 +936,7 @@ mod tests {
     use crate::grid::Region;
     use crate::state::{GameFormat, Site};
 
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     #[test]
     fn cast_handlers_match_the_standalone_index() {
         use std::collections::BTreeMap;
@@ -1105,7 +1105,7 @@ mod tests {
         };
         assert_eq!(frame.pc, 1);
         let program_id = frame.id;
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         {
             let snapshot = crate::ecs::snapshot::capture(&state);
             let driver = &snapshot["death_flow"]["frames"]["driver"];

@@ -18,16 +18,16 @@ use smallvec::SmallVec;
 use std::collections::VecDeque;
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct CastReactions {
     progress: TurnProgress<Cast>,
     waiting: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip))]
+    #[cfg_attr(feature = "serde", serde(skip))]
     advancing: bool,
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Cast {
     payment: Option<Payment>,
     player: PlayerId,
@@ -37,12 +37,12 @@ struct Cast {
     own_declared: VecDeque<(Reaction, Option<u16>)>,
     animation_first: bool,
     stage: Stage,
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "copy_sites", skip_serializing_if = "SmallVec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(rename = "copy_sites", skip_serializing_if = "SmallVec::is_empty"))]
     copy_targets: SmallVec<[u16; 3]>,
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum Payment {
     Magic(PreparedMagic, PlayerId),
     DodgeRoll(Box<Battle>),
@@ -52,7 +52,7 @@ enum Payment {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Sources {
     /// The publicly declared spell, which can differ from the physical
     /// card being paid for. It survives loss of the caster and the target.
@@ -61,24 +61,24 @@ pub(crate) struct Sources {
     caster_card: CardId,
     reactor: PlayerId,
     rings: SmallVec<[(u16,CardId); 1]>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "SmallVec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "SmallVec::is_empty"))]
     thumb_screws: SmallVec<[(u16, PlayerId); 1]>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "SmallVec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "SmallVec::is_empty"))]
     sylvan: SmallVec<[u16; 1]>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "SmallVec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "SmallVec::is_empty"))]
     blessings: SmallVec<[crate::catalog::book_of_blessings::Blessing; 1]>,
     fenvale: bool,
     order: TriggerOrder<OpposingReaction, 4>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "SmallVec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "SmallVec::is_empty"))]
     own_courts: SmallVec<[MobbedCourt; 1]>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "SmallVec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "SmallVec::is_empty"))]
     orbs: SmallVec<[(u16, PlayerId); 1]>,
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "combat_artifact", skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(rename = "combat_artifact", skip_serializing_if = "Option::is_none"))]
     artifact_caster: Option<u16>,
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum Stage {
     Order,
     OwnOrder,
@@ -92,7 +92,7 @@ enum Stage {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum Reaction {
     Animation(u16),
     Ring(u16),
@@ -120,8 +120,8 @@ impl Reaction {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(untagged))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(untagged))]
 enum OpposingReaction {
     Entity(u16),
     MobbedCourt(MobbedCourt),
@@ -137,7 +137,7 @@ impl OpposingReaction {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct MobbedCourt {
     sq: u8,
     entered_at: u32,
@@ -182,7 +182,7 @@ impl MobbedCourt {
                 hook_kind: crate::effects::HookKind::SpellCast,
             });
         }
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         crate::ecs::snapshot::cast_route(site.card, "Native", "MobbedCourt::resolve");
         crate::effects::lose_life_to_site(state, player, i16::from(self.loss));
     }
@@ -828,7 +828,7 @@ fn resolve_thumb_screws<const TRACE: bool>(
             hook_kind: crate::effects::HookKind::SpellCast,
         });
     }
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     crate::ecs::snapshot::cast_route(card, "Native", "resolve_thumb_screws");
     crate::effects::lose_life_to_artifact(state, victim, amount);
 }

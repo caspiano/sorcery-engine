@@ -1548,7 +1548,7 @@ fn monstermorphosis_declined_leaves_the_minion_as_it_is() {
     assert!(legal(&state, 0, draw_spellbook()), "the turn carries on to the draw");
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn refuse_unchanged(state: &mut GameState, seat: u8, action: Action) {
     use sorcery_engine::ecs::snapshot::{attempt, capture};
     let registry = StaticScriptRegistry::build();
@@ -1560,7 +1560,7 @@ fn refuse_unchanged(state: &mut GameState, seat: u8, action: Action) {
     assert_eq!(view(state), before);
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn browse_duplicate_slots_reject_stale_choices_and_replay_in_order() {
     use sorcery_engine::ecs::snapshot::capture;
@@ -1599,7 +1599,7 @@ fn browse_duplicate_slots_reject_stale_choices_and_replay_in_order() {
     assert_eq!(capture(&s), capture(&replay));
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn dream_quest_validates_sleep_and_search_before_consuming_the_prompt() {
     use sorcery_engine::ecs::snapshot::capture;
@@ -1646,7 +1646,7 @@ fn dream_quest_validates_sleep_and_search_before_consuming_the_prompt() {
     assert_eq!(capture(&s), capture(&replay));
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn dream_quest_replays_from_deal_and_removed_targets_cannot_claim_a_wake() {
     use sorcery_engine::ecs::snapshot::capture;

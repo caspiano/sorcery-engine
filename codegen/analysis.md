@@ -73,7 +73,7 @@ The [generated interaction cases](analysis/interactions.rs) enumerate every comb
 
 ```sh
 cargo test --locked --example codegen analysis::
-cargo test --locked --features ecs-replay --test catalog_zone_choices dream_quest
+cargo test --locked --features serde --test catalog_zone_choices dream_quest
 ```
 
 A submerge on water entry is another movement event. Mariner's Curse emits Move when it successfully changes depth. Unland Eel listens for that movement and can offer its controller a drag. An accepted drag that changes depth emits Move again. The compiler tests compare the selected unit’s location and the forced movement trace with the declared writes and events. The generated combat cases also check Ward and Disabled transitions. These checks cover the observed fields and scenarios only. The discovery combat tests cover accepting the drag and declining it without losing the suspended attack.

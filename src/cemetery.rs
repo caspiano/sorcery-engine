@@ -169,8 +169,8 @@ impl GameState {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum CemeteryPrompt {
     Access {
         ctx: EffectCtx,
@@ -640,7 +640,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
 
 /// Remaining site-play offers are generated from the cemetery after entry settles.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct SiteSummons {
     player: PlayerId,
     site: crate::ecs::site_genesis::Occurrence,

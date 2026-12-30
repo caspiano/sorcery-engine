@@ -5,7 +5,7 @@ use crate::{
     state::{Artifact, Aura, GameState, Site},
 };
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Archive {
     next: u16,
     turn: u16,
@@ -23,7 +23,7 @@ pub(crate) struct Archive {
     entries: Vec<(u16, u16)>,
     counters: Vec<(u16, u8)>,
     aura_counters: Vec<(u16, u8)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     tapped_auras: Vec<u16>,
 }
 

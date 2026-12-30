@@ -71,7 +71,7 @@ of linked decisions. Use `--run` for every registered scenario and the full
 Rust suite. The following command runs the Codex and property suites with a fixed seed.
 
 ```sh
-PROPTEST_RNG_SEED=20261230 cargo test --locked --features ecs-replay --no-fail-fast \
+PROPTEST_RNG_SEED=20261230 cargo test --locked --features serde --no-fail-fast \
   --test codex_foundations --test codex_damage --test codex_movement \
   --test codex_story --test properties
 ```

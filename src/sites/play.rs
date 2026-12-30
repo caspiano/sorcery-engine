@@ -11,8 +11,8 @@ use crate::catalog::rift::{RiftDirection, RiftShift, legal_shifts};
 use crate::state::{CardBack, GameState, Phase, PlayerId, PlayerState, Site, Unit};
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum SiteFollowUp {
     Pathfinder { avatar: u16, sq: u8 },
     Geomancer { avatar: u16, sq: u8, earth:u8 },
@@ -27,17 +27,17 @@ pub(crate) enum SiteFollowUp {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct OverflowSpell {
     player: PlayerId,
     owner: PlayerId,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     copied: bool,
     card: CardId,
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct OverflowChoice {
     spell: OverflowSpell,
     frame: PromptFrame<(), Action>,
@@ -200,7 +200,7 @@ impl OverflowChoice {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct AffinityChoice {
     pub player: PlayerId,
     site: crate::ecs::site_genesis::Occurrence,

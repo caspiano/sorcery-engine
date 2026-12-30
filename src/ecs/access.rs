@@ -82,7 +82,7 @@ impl<P: AccessPayload> AccessPrompt<P> {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl<P: AccessPayload + serde::Serialize> serde::Serialize for AccessPrompt<P> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         #[derive(serde::Serialize)]
@@ -122,19 +122,19 @@ impl<R> PendingDecision<'_, R> {
 /// A choice may suspend another spell. Keep each owning frame, but select
 /// exactly one response domain for offers, dispatch, seat and replay window.
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct SpellPrompts {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) artifact_allocation: Option<Box<crate::catalog::artifact_allocation::Prompt>>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) recipient: Option<AccessPrompt<crate::unit_magic::Recipient>>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) enduring_faith: Option<AccessPrompt<crate::catalog::enduring_faith::EnduringFaith>>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) replication: Option<AccessPrompt<crate::replication::Replication>>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) detonate: Option<AccessPrompt<crate::catalog::detonate::Detonate>>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) displace: Option<AccessPrompt<crate::catalog::displace::Displace>>,
 }
 
@@ -870,7 +870,7 @@ mod tests {
         assert!(state.catalog_decision().is_none());
     }
 
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     #[test]
     fn catalog_window_preserves_flat_replay_tag() {
         let window = Window::Catalog(CatalogRoute::SiteTrigger);

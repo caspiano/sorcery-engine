@@ -9,17 +9,17 @@ use crate::grid::{GRID_H, bit, nearby_mask, sq_of, xy_of};
 use crate::state::{GameState, Phase, PlayerId, Site};
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Terraform {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     spell: Option<(CardId, PlayerId)>,
     first_side: PlayerId,
     column: usize,
     next_row: usize,
     /// Sow the Earth's void, while a Mirror Realm on its way there waits for a site to copy.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     sowing: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     copy_choice: Option<PromptFrame<u8, Action>>,
 }
 

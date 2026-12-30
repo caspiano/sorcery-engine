@@ -12,7 +12,7 @@ use crate::state::{GameState, PlayerId};
 use crate::unit_magic::{MagicRequest, PreparedMagic};
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Archimago {
     selection: SmallVec<[usize; COPY_OFFERINGS]>,
     copies: Option<[CardId; COPY_OFFERINGS]>,

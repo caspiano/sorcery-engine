@@ -113,9 +113,9 @@ fn archimago_pays_the_additional_cost_of_the_copy() {
 
 #[test]
 fn archimago_banishes_exact_occurrences_and_casts_a_copy_with_normal_cost_and_a_chosen_caster() {
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let mut expected_prompt = None;
-    for _ in 0..(1 + usize::from(cfg!(feature = "ecs-replay"))) {
+    for _ in 0..(1 + usize::from(cfg!(feature = "serde"))) {
         let mut state = realm();
         state.sites[0] = Some(Site::played(card("Bureau of Occult Control"), 1, 0));
         let avatar = state.players[0].avatar_unit_id;
@@ -154,7 +154,7 @@ fn archimago_banishes_exact_occurrences_and_casts_a_copy_with_normal_cost_and_a_
         apply_action_without_hooks(&mut state, 0, offering(3)).unwrap();
         apply_action_without_hooks(&mut state, 0, offering(2)).unwrap();
         assert_eq!(state.available_mana(0), mana - 2);
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         {
             let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
             if let Some(expected) = &expected_prompt {

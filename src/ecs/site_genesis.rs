@@ -23,7 +23,7 @@ fn site_genesis(card: CardId) -> Option<Rule> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Rule {
     Scorch,
     GrantAtopNearbyTargetUntilNextTurn { keywords: u32 },
@@ -37,7 +37,7 @@ pub(crate) enum Rule {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Occurrence {
     // Only printing equality is needed here. Physical metadata stays on the site.
     card: u16,
@@ -77,14 +77,14 @@ impl Occurrence {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct NearbyProtection {
     pub(crate) source: Occurrence,
     pub(crate) controller: PlayerId,
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct TokenChoice {
     source: Occurrence,
     kind: PaidToken,
@@ -141,14 +141,14 @@ impl TokenChoice {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Trigger {
     source: Occurrence,
     rule: Rule,
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Declared {
     trigger: Trigger,
     target: Option<Occurrence>,
@@ -162,7 +162,7 @@ enum Resolution {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct EntryContinuation {
     batch: EntryBatch,
     arrival: Option<Arrival>,
@@ -170,7 +170,7 @@ struct EntryContinuation {
 
 /// Owns a single controller's Genesis batch from declaration through settlement.
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct SiteGenesis {
     controller: PlayerId,
     remaining: SmallVec<[Trigger; 4]>,
@@ -178,11 +178,11 @@ pub(crate) struct SiteGenesis {
     announcing: Option<Trigger>,
     driver: Driver<(), Action, ()>,
     root: FrameId,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     entry: Option<EntryContinuation>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     token: Option<TokenChoice>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     after_movement: Option<Box<crate::movement::spell::AfterFire>>,
 }
 

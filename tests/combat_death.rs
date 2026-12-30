@@ -659,7 +659,7 @@ fn first_strike() -> Vec<String> {
     state.turn += 1;
     let mut history = Vec::new();
     let mut attempt = |state: &mut GameState, player, action| {
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         {
             let record = sorcery_engine::ecs::snapshot::attempt_for_parity(
                 state, history.len() + 1, player, action, &Deathrites,
@@ -667,7 +667,7 @@ fn first_strike() -> Vec<String> {
             assert_eq!(record["result"]["variant"], "Advanced", "{action:?}: {}", record["result"]);
             history.push(record.to_string());
         }
-        #[cfg(not(feature = "ecs-replay"))]
+        #[cfg(not(feature = "serde"))]
         {
             let mut trace = Vec::new();
             apply_action_with::<true, _>(state, player, action, &Deathrites, &mut trace).unwrap();
@@ -683,7 +683,7 @@ fn first_strike() -> Vec<String> {
             target_id: target,
         },
     );
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let before = sorcery_engine::ecs::snapshot::capture(&state);
     let mask = (1u64 << state.unit_index(defender).unwrap()) | (1u64 << state.unit_index(survivor).unwrap());
     attempt(&mut state, 1, Action::Defend { units: mask });
@@ -698,7 +698,7 @@ fn first_strike() -> Vec<String> {
     assert_eq!(state.action_player(), 1);
     assert_eq!(state.units[state.unit_index(attacker).unwrap()].damage, 0);
     assert!(state.players[1].cemetery.is_empty());
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
         let death = &snapshot["death_flow"]["frames"]["driver"];

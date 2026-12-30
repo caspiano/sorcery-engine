@@ -132,12 +132,12 @@ fn desert_genesis_requires_a_nearby_site_and_damages_surface_minions_as_one_batc
         observe_for_policy(&state, 0u8.try_into().unwrap(), &registry).visible_choices,
         [action(2), action(3), action(7)]
     );
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let before = sorcery_engine::ecs::snapshot::capture(&state);
     assert!(apply(&mut state, 1, action(7)).is_err());
     assert!(apply(&mut state, 0, action(12)).is_err());
     assert!(apply(&mut state, 0, Action::EndTurn).is_err());
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     assert_eq!(sorcery_engine::ecs::snapshot::capture(&state), before);
     let mut branch = state.clone();
     apply(&mut branch, 0, action(2)).unwrap();
@@ -391,7 +391,7 @@ fn shifting_sands_declares_all_genesis_before_waiting_for_deathrites() {
         for state in &branches {
             assert!(expand_actions_with(state, 0, &Wards).contains(&action));
         }
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         {
             let evidence = branches.each_mut().map(|state| {
                 sorcery_engine::ecs::snapshot::attempt_for_parity(state, step, 0, action, &Wards)
@@ -404,7 +404,7 @@ fn shifting_sands_declares_all_genesis_before_waiting_for_deathrites() {
                 }
             }
         }
-        #[cfg(not(feature = "ecs-replay"))]
+        #[cfg(not(feature = "serde"))]
         for state in &mut branches {
             apply_action_with::<false, _>(state, 0, action, &Wards, &mut Vec::new()).unwrap();
         }
@@ -462,9 +462,9 @@ fn shifting_sands_waits_through_redirect_prevention_and_a_random_deathrite() {
             );
             apply_action_with::<true, _>(state, seat, action, &registry, &mut vec![]).unwrap();
         };
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         let mut evidence = Vec::<String>::new();
-        #[cfg(not(feature = "ecs-replay"))]
+        #[cfg(not(feature = "serde"))]
         let evidence = Vec::<String>::new();
         let bloom = |state: &GameState| state.sites[7].unwrap().temporary_affinity.earth;
         act(&mut state, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 3 });
@@ -492,7 +492,7 @@ fn shifting_sands_waits_through_redirect_prevention_and_a_random_deathrite() {
             ]
         );
         assert_eq!(bloom(&state), 0);
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         evidence.push(sorcery_engine::ecs::snapshot::capture_death_parity(&state).to_string());
         act(&mut state, 1, redirect);
         let prevention = Action::ChooseDamagePrevention {
@@ -511,7 +511,7 @@ fn shifting_sands_waits_through_redirect_prevention_and_a_random_deathrite() {
         );
         assert_eq!(state.units[state.unit_index(pookas).unwrap()].damage, 1);
         assert_eq!(bloom(&state), 0);
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         evidence.push(sorcery_engine::ecs::snapshot::capture_death_parity(&state).to_string());
         act(&mut state, 1, prevention);
         assert_eq!(state.units[state.unit_index(pookas).unwrap()].damage, 2);
@@ -526,7 +526,7 @@ fn shifting_sands_waits_through_redirect_prevention_and_a_random_deathrite() {
         assert_eq!(bloom(&state), 1);
         assert_eq!(state.players[1].cemetery.as_slice(), &[card("Zap!")]);
         assert!(!state.has_pending_response());
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         evidence.push(sorcery_engine::ecs::snapshot::capture_death_parity(&state).to_string());
         evidence
     });
@@ -649,7 +649,7 @@ fn valley_of_delight_offers_four_elements_and_preserves_the_choice() {
     for (element, thresholds) in Element::ALL.into_iter().zip(expected) {
         let mut branch = state.clone();
         trace.clear();
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         let before = sorcery_engine::ecs::snapshot::capture(&branch);
         assert!(apply(&mut branch, 1, choose(element), &mut trace).is_err());
         assert!(
@@ -663,7 +663,7 @@ fn valley_of_delight_offers_four_elements_and_preserves_the_choice() {
         );
         assert!(apply(&mut branch, 0, Action::EndTurn, &mut trace).is_err());
         assert!(trace.is_empty());
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         assert_eq!(sorcery_engine::ecs::snapshot::capture(&branch), before);
         apply(&mut branch, 0, choose(element), &mut trace).unwrap();
         assert!(!branch.has_pending_response());

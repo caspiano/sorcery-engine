@@ -18,12 +18,12 @@ use crate::casting::permanent::{artifact_caster, private_spells};
 use crate::state::{GameState, PlayerId, Unit};
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct PaidResponse {
     pub(crate) card: CardId,
     pub(crate) owner: PlayerId,
     /// The copied effect shares the combat cursor and has no physical card to bury.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) copy_caster: Option<u16>,
 }
 

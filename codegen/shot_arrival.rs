@@ -1,10 +1,10 @@
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OnArrival {
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "MayStrike"))]
+    #[cfg_attr(feature = "serde", serde(rename = "MayStrike"))]
     Strike,
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "MayFight"))]
+    #[cfg_attr(feature = "serde", serde(rename = "MayFight"))]
     Fight,
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "MaySubmerge"))]
+    #[cfg_attr(feature = "serde", serde(rename = "MaySubmerge"))]
     Submerge,
 }

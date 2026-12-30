@@ -10,7 +10,7 @@ use crate::state::{GameState, Phase};
 use smallvec::SmallVec;
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Splash {
     pub source: u16,
     pub weapon: CardId,
@@ -25,7 +25,7 @@ impl Splash {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Sequence {
     remaining: Vec<Splash>,
     source: u16,

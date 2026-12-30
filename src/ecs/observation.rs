@@ -10,18 +10,18 @@ use crate::state::{GameFormat, GameState, HandBacks, KnownDeckEnds, Mutation, Ph
 use crate::unit_magic::{MagicRequest, PreparedMagic};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 /// Detached facts for one viewer. For a host request also read [crate::session::Decision::special_choices].
 pub struct Observation {
     /// Authenticated recipient of this projection.
     pub viewer: Player,
     /// Only the controller may see the other seat's otherwise private projection.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub controlled: Option<Box<Observation>>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     /// Resource owner while control is transferred. Opening decisions use the decision seat.
     pub acting_seat: Option<PlayerId>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "is_zero"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "is_zero"))]
     /// Bit mask of seats whose next turn is controlled by their opponent.
     pub pending_control: u8,
     /// Rules format selected at setup.
@@ -32,7 +32,7 @@ pub struct Observation {
     pub phase: Phase,
     /// Owner of the current turn. Query the session for eligible viewers.
     pub active_player: PlayerId,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     /// Public casting restrictions paired with affected seats.
     pub prohibited_spells: Vec<(PlayerId, CardId)>,
     /// Winning seat when declared. Check the phase to distinguish a draw from ongoing play.
@@ -53,55 +53,55 @@ pub struct Observation {
     pub collection: Vec<CardId>,
     /// Spell identities known through controlled Imps.
     pub stolen_spells: Vec<StolenSpells>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     /// Private spell sources accessible to the viewer.
     pub private_spells: Vec<PrivateSpells>,
     /// Direct replies. Preserve list order for [crate::session::Choice::Visible].
     pub visible_choices: Vec<Action>,
     /// Meaning of a shared choice when its rule supplies one. Only visible to the chooser.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub choice_purpose: Option<ChoicePurpose>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     /// Available copy candidates during an Archimago decision.
     pub magic_copies: Option<[CardId; crate::generated_rule_permissions::COPY_OFFERINGS]>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     /// The pending random spell once its identity has been revealed.
     pub pending_random_spell: Option<CardId>,
-    #[cfg_attr(feature="ecs-replay",serde(skip_serializing_if="Vec::is_empty"))]
+    #[cfg_attr(feature="serde",serde(skip_serializing_if="Vec::is_empty"))]
     /// Spells currently revealed to both seats.
     pub revealed_spells: Vec<CardId>,
     /// Declared spells awaiting cast reactions on the shared Storyline.
     /// Pairs are (controller, spell), ordered from outermost to innermost.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub pending_casts: Vec<(PlayerId, CardId)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     /// Projected Pith casts. Preserve order for [crate::session::Choice::Stolen].
     pub stolen_choices: Vec<StolenCastChoice>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     /// Visible impacts and targets for a pending projectile.
     pub projectile: Option<ProjectileChoice>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     /// Current damage redirection prompt and incoming amount.
     pub damage_redirect: Option<DamageRedirectChoice>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     /// Random alternatives the viewer is permitted to resolve.
     pub random: Option<RandomDecision>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     /// Remembered information about the ends of the viewer's atlas.
     pub known_atlas: Option<KnownDeckEnds>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     /// Remembered information about the ends of the viewer's spellbook.
     pub known_spellbook: Option<KnownDeckEnds>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     /// Cards made available by a current look effect.
     pub looked_deck: Option<LookedDeck>,
     /// The offered unit targets select an allied Spellcaster to put to sleep.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub choosing_sleeper: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct LookedDeck {
     pub source: CardId,
     pub deck: DeckChoice,
@@ -110,7 +110,7 @@ pub struct LookedDeck {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct RandomDecision {
     pub source: CardId,
     pub controller: PlayerId,
@@ -118,14 +118,14 @@ pub struct RandomDecision {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct RandomOption {
     pub action: Action,
     pub selection: RandomSelection,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub enum RandomSelection {
     /// The public face on a die. Lucky rolls may offer a subset of its faces.
     DieFace { face: u8, sides: u8 },
@@ -165,7 +165,7 @@ pub enum RandomSelection {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct StolenCastChoice {
     pub imp: u16,
     /// Position among copies of this card held by this Imp.
@@ -175,7 +175,7 @@ pub struct StolenCastChoice {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum StolenCast {
     Response(ResponseTarget),
     Declared(CastTarget),
@@ -183,17 +183,17 @@ pub enum StolenCast {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct ProjectileChoice {
     /// First impact options in `CardinalDirection::ALL` order.
     pub first_impacts: Option<[Vec<u16>; 4]>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub trap_impacts: Vec<(Action, Vec<u16>)>,
     pub damage_target: Option<u16>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct DamageRedirectChoice {
     pub chooser: PlayerId,
     pub recipient: u16,
@@ -201,14 +201,14 @@ pub struct DamageRedirectChoice {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Seat {
     pub avatar_id: u16,
     /// Public setup marks for discounted minion casts, one bit per realm square.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "no_squares"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "no_squares"))]
     pub marked_cast_squares: u32,
     /// This seat's public, set-aside rules reference, visible to both players.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub reference: Option<CardId>,
     pub kept_hand: bool,
     pub mana: u16,
@@ -219,11 +219,11 @@ pub struct Seat {
     pub hand_backs: HandBacks,
     pub collection_count: usize,
     pub cemetery: Vec<CardId>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub plundered_cemetery: Vec<usize>,
     pub banished_count: usize,
     /// The banished zone remains public after the event that moved a card there.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub banished: Vec<CardId>,
     /// Faces this viewer knows, including private looks at an opponent's hand.
     /// Use `public_hands` when the audience includes both seats.
@@ -231,17 +231,17 @@ pub struct Seat {
     /// Minimum counts remembered from anonymous reveals, excluding known faces.
     pub revealed_hand_backs: HandBacks,
     pub revealed_atlas_top: Option<CardId>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub revealed_spellbook_top: Option<CardId>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Site {
     pub card: CardId,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub face_down: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub known_trap: Option<CardId>,
     pub owner: PlayerId,
     pub controller: PlayerId,
@@ -250,14 +250,14 @@ pub struct Site {
     pub tapped: bool,
     pub ward: bool,
     pub vault_claimed: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub successfully_attacked: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub chosen_affinity: Option<Element>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Unit {
     pub id: u16,
     pub card: CardId,
@@ -265,23 +265,23 @@ pub struct Unit {
     pub controller: PlayerId,
     pub location: Loc,
     /// The footprint of a unit whose actions use an anchor.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub occupied: Option<Vec<Loc>>,
     pub life: Option<i16>,
     pub damage: i16,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub copied_token: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub twin_of: Option<u16>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub inherited: Option<(u16, CardId)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub flipped: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub faith_grants: Option<[u16; 2]>,
     pub deaths_door: bool,
     /// Arrival turn while at Death's Door. A death blow needs a later turn.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub deaths_door_since: Option<u16>,
     pub tapped: bool,
     pub ward: bool,
@@ -289,14 +289,14 @@ pub struct Unit {
     pub silenced: bool,
     pub disabled: bool,
     pub carried_by: Option<u16>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub cage: Option<u16>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub mutation: Option<Mutation>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Artifact {
     pub id: u16,
     pub card: CardId,
@@ -306,53 +306,53 @@ pub struct Artifact {
     pub carried_by: Option<u16>,
     pub tapped: bool,
     pub facing: u8,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub copied_token: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub counters: Option<u8>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Aura {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub tapped: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub animation: Option<u8>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub copied_from: Option<CardId>,
     pub id: u16,
     pub card: CardId,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub copied_token: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub owner: Option<PlayerId>,
     pub controller: PlayerId,
     pub squares: u32,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub turn_counters: Option<u8>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub border: Option<Border>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct StolenSpells {
     pub imp: u16,
     pub cards: Vec<CardId>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct PrivateSpells {
     pub caster: u16,
     pub cards: Vec<CardId>,
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn is_zero(mask: &u8) -> bool { *mask == 0 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn no_squares(mask: &u32) -> bool { *mask == 0 }
 
 /// Project the realm and currently supported player-visible decisions.

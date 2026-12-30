@@ -15,7 +15,7 @@ mod collection;
 mod costs;
 mod damage;
 mod death_replacement;
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 mod deaths;
 mod dodge_roll;
 mod entry_window;
@@ -24,7 +24,7 @@ mod movement;
 mod mulligans;
 mod projectiles;
 mod reachability;
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 mod shuffles;
 mod summon_entries;
 mod triggers;
@@ -146,7 +146,7 @@ fn trigger_order() {
     same(&trace("Trace.lean", &cases), &triggers::run(&cases));
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn death_waves() {
     let choices: Vec<String> = ["0", "1"].iter().flat_map(|player| ["0", "1", "2", "3", "9"].map(|id| format!("{player}{id}"))).collect();
@@ -202,7 +202,7 @@ fn opening_hands() {
     same(&trace("MulliganTrace.lean", &cases), &mulligans::run(&cases));
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn shuffled_piles() {
     same(&trace("ShuffleTrace.lean", ""), &shuffles::run(""));

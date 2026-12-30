@@ -10,7 +10,7 @@ use crate::state::{Artifact, Aura, GameState, Phase, UNIT_CAPACITY, Unit};
 use smallvec::SmallVec;
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub enum NewEntity {
     Unit(Unit),
     Artifact(Artifact),
@@ -115,11 +115,11 @@ fn capacities(world: &GameState) -> [usize; 3] {
 /// A complete row and its reserved occurrence ID. The caller must commit
 /// before another effect inserts an entity.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct SpawnPlan {
     entry: NewEntity,
     id: u16,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     copied_token: bool,
 }
 
@@ -1122,7 +1122,7 @@ mod tests {
         let row = observed.units.iter().find(|unit| unit.id == id).unwrap();
         assert_eq!(row.card, card);
         assert!(row.copied_token);
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         assert_eq!(
             crate::ecs::snapshot::capture(&world)["copied_tokens"],
             serde_json::json!([id])

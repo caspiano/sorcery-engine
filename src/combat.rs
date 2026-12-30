@@ -15,8 +15,8 @@ use crate::combat::magic::{self as combat_magic, PaidResponse};
 use crate::state::{GameState, PlayerId, Unit};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub enum AttackTarget {
     Unit(u16),
     UnitAt { unit_id: u16, at: Loc },
@@ -170,8 +170,8 @@ use smallvec::SmallVec;
 use crate::state::Phase;
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 enum Response {
     ChooseMoveAttack,
     BeforeDefense { wisp: bool },
@@ -179,13 +179,13 @@ enum Response {
     AfterDefense,
     CastingValor { defender_id: u16, spell: PaidResponse },
     Intercept {
-        #[cfg_attr(feature = "ecs-replay", serde(with = "crate::ecs::snapshot::decimal_u64"))]
+        #[cfg_attr(feature = "serde", serde(with = "crate::ecs::snapshot::decimal_u64"))]
         options: u64,
     },
     Defend {
-        #[cfg_attr(feature = "ecs-replay", serde(with = "crate::ecs::snapshot::decimal_u64"))]
+        #[cfg_attr(feature = "serde", serde(with = "crate::ecs::snapshot::decimal_u64"))]
         options: u64,
-        #[cfg_attr(feature = "ecs-replay", serde(with = "crate::ecs::snapshot::decimal_u64"))]
+        #[cfg_attr(feature = "serde", serde(with = "crate::ecs::snapshot::decimal_u64"))]
         selected: u64,
     },
     DefendRoute { unit_id: u16 },
@@ -202,27 +202,27 @@ enum Response {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum AttackTrigger {
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "Baldassare"))]
-    Plunder(#[cfg_attr(feature = "ecs-replay", serde(skip))] usize),
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "SirKay"))]
+    #[cfg_attr(feature = "serde", serde(rename = "Baldassare"))]
+    Plunder(#[cfg_attr(feature = "serde", serde(skip))] usize),
+    #[cfg_attr(feature = "serde", serde(rename = "SirKay"))]
     UntapAgainstWeaker,
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Battle {
-    #[cfg_attr(feature="ecs-replay", serde(skip_serializing_if="std::ops::Not::not"))]
+    #[cfg_attr(feature="serde", serde(skip_serializing_if="std::ops::Not::not"))]
     allied_target: bool,
     /// Capture every source at declaration, before responses can change the board.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "SmallVec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "SmallVec::is_empty"))]
     attack_triggers: SmallVec<[(CardId, AttackTrigger); 1]>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     multiple: Option<Box<MultipleTargets>>,
     attacker: Option<u16>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     combat_site: Option<u32>,
     attacker_player: PlayerId,
     target: Option<AttackTarget>,
@@ -230,51 +230,51 @@ pub(crate) struct Battle {
     defenders: SmallVec<[u16; 12]>,
     /// Remaining group, including passenger relationships at declaration time,
     /// while the controller chooses the next defender's route.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     defense_queue: Option<Box<DefenseQueue>>,
     target_stays: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     retention_decided: bool,
     assignments: SmallVec<[(u16, i16); 4]>,
     /// Unit shares receiving each active Lance, in bearer equipment order.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "SmallVec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "SmallVec::is_empty"))]
     lance_targets: SmallVec<[u16; 2]>,
     /// The part of the attacker's strike assigned to a defending site.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "is_zero"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "is_zero"))]
     site_share: i16,
     first_strikers: SmallVec<[u16; 4]>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     strike_pass: Option<Box<StrikePass>>,
     response: Response,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     interception: bool,
     /// Only an attack creates attacker and defender roles (Codex, Fight).
     /// Interception and effects that say "fight" use the same strike machinery.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     declared_attack: bool,
     /// A spell started this fight and continues once it ends.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     then_spell: bool,
     combat_frame: CombatFrame,
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct CombatFrame {
     id: FrameId,
     decision: Option<DecisionId>,
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum EvasionReturn {
     DodgeRoll { wisp: bool, spell: PaidResponse },
     Wisp,
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum Continuation {
     FinishAttackTriggers { battle: Battle },
     AfterAttackDraws(Battle),
@@ -289,16 +289,16 @@ pub(crate) enum Continuation {
         wisp: bool,
         spell: PaidResponse,
         dest: Loc,
-        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         from: Option<Loc>,
-        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::movement::CrossingDamage::is_empty"))]
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "crate::movement::CrossingDamage::is_empty"))]
         crossings: crate::movement::CrossingDamage,
     },
     EvasionArrival {
         battle: Battle,
         after: EvasionReturn,
         dest: Loc,
-        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         relocation: Option<Box<crate::movement::RelocationHooks>>,
     },
     NormalStrike(Battle),
@@ -472,7 +472,7 @@ pub(crate) fn cancel(state: &mut GameState) {
 // All victims are declared before responses. Each gets its own defense
 // window, then the surviving fighters share one strike pass.
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct MultipleTargets {
     victims: Vec<u16>,
     current: usize,
@@ -1717,7 +1717,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Defense {
     battle: Battle,
     queue: DefenseQueue,
@@ -1726,11 +1726,11 @@ pub(crate) struct Defense {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct DefenseQueue {
     picks: StackVec<(u16, Option<u16>), 40>,
     next: usize,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     continue_choosing: bool,
 }
 
@@ -2237,7 +2237,7 @@ fn strikes_in_pass(
 /// A strike still happened if damage was prevented or redirected. Only
 /// positive contributions to a settled hit are eligible for damage credit.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct StrikeOutcome {
     source: u16,
     target: u16,
@@ -2245,26 +2245,26 @@ struct StrikeOutcome {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct StrikePass {
     first_strike: bool,
     /// Damage struck to a site that is taking part in the fight.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     site_damage: Vec<(crate::effects::EffectCtx, i16)>,
     hits: StackVec<Option<Impact>, { crate::state::UNIT_CAPACITY }>,
     outcomes: StackVec<StrikeOutcome, { 2 * crate::state::UNIT_CAPACITY }>,
     spent_lances: StackVec<u16, { crate::state::UNIT_CAPACITY }>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
     stealthed_strikers: smallvec::SmallVec<[u16; 2]>,
     rack_triggers: Vec<crate::catalog::rack::Stretch>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
     healing: smallvec::SmallVec<[StrikeHealing; 4]>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     splash: Vec<crate::damage::splash::Splash>,
     /// Interrogator's draws and Men of Leng's discards for strikes on Avatars.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
     interrogations: smallvec::SmallVec<[crate::catalog::area_effects::Owed; 2]>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     credit: Option<crate::catalog::warp::StrikeCredit>,
 }
 
@@ -2295,13 +2295,13 @@ impl StrikePass {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn is_zero(amount: &i16) -> bool {
     *amount == 0
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct StrikeHealing {
     recipient: u16,
     player: PlayerId,
@@ -2309,7 +2309,7 @@ struct StrikeHealing {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct IncomingStrike {
     recipient: u16,
     /// The striking unit. A site strikes without being one.
@@ -2318,14 +2318,14 @@ struct IncomingStrike {
     modifiers: crate::damage::modify::Strike,
     amount: i16,
     lethal: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     healing_player: Option<PlayerId>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::engine::no_healing"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "crate::engine::no_healing"))]
     next_strike_healing: [u8; 2],
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct PendingDamage {
     battle: Battle,
     pass: StrikePass,
@@ -2750,7 +2750,7 @@ fn interrogate_then_settle<const TRACE: bool, R: ScriptRegistry>(
     }
 }
 
-#[cfg(all(test, feature = "ecs-replay"))]
+#[cfg(all(test, feature = "serde"))]
 #[test]
 fn attack_trigger_replay_keeps_printed_labels() {
     for (trigger, label) in [

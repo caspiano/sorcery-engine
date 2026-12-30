@@ -3321,7 +3321,7 @@ pub fn emit_cards(cards: &[Card], index: &HashMap<&str, usize>, slots: &[Slots])
     // Pending paid offers serialize the variant name. Keep it stable across
     // catalogue reordering and derive its ID from the same token symbol.
     let paid: BTreeSet<_> = slots.iter().filter_map(|s| s.paid_token).map(|token| token.to_string()).collect();
-    out.push_str("\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[cfg_attr(feature = \"ecs-replay\", derive(serde::Serialize))]\npub(crate) enum PaidToken {\n");
+    out.push_str("\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[cfg_attr(feature = \"serde\", derive(serde::Serialize))]\npub(crate) enum PaidToken {\n");
     for symbol in &paid {
         writeln!(out, "    {symbol},").unwrap();
     }
@@ -3505,7 +3505,7 @@ pub(crate) mod targeted;
 
 fn emit_resolutions(out: &mut String, cards: &[Card], slots: &[Slots]) {
     out.push_str("#[allow(dead_code)]\npub(crate) mod resolution {\n");
-    out.push_str(&include_str!("resolution_ops.rs").replace("#[derive(", "#[cfg_attr(feature = \"ecs-replay\", derive(serde::Serialize))]\n#[derive("));
+    out.push_str(&include_str!("resolution_ops.rs").replace("#[derive(", "#[cfg_attr(feature = \"serde\", derive(serde::Serialize))]\n#[derive("));
     out.push_str("use super::selection::Selection::{self, *};\n");
     out.push_str("type DeploymentFilter = &'static [crate::cards::CardId];\n");
     out.push_str("use crate::cards::CardId as Summoned; use super::named::{Ghoul, Skeleton}; use self::{Timing::*, TurnAction::*, ContactEffect::*, Participants::*, Travel::*, DeckOp::*, Filter::*, Outcome::*, PickCount::*, PickFilter::*, PileAccess::*, Placement::*, Program::*, Reach::*, SearchZone::*, Subject::*};\n");

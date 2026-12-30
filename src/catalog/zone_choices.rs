@@ -26,7 +26,7 @@ use crate::generated_rule_permissions::delayed::{SearchFilter, Sleeper};
 
 /// A movement link: units move between any two of its squares as if they were adjacent.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum Link {
     Portal(Occurrence, Occurrence),
     Contiguous { source: Occurrence, water: bool, controller: PlayerId },
@@ -53,33 +53,33 @@ impl Link {
 
 /// Resolution state for the cards in this module.
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effects {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
     /// Paid physical card held until the prompts finish.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     physical: Option<(CardId, PlayerId)>,
     /// Choices made so far by the open prompt: (value, aux).
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     picks: Vec<(u16, i16)>,
     /// Links that last until the end of the turn.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     links: Vec<Link>,
     /// Minions held disabled by Bind Evil until an adjacent Spellcaster releases them.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(super) bound: Vec<u16>,
     /// Effects waiting for the start of their caster's next turn.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     starts: Vec<StartEffect>,
     /// The open prompt belongs to a start-of-turn trigger, whose caller settles afterwards.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     turn_start: bool,
     /// A pull interrupted by the damage recipient's death.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pull_after_damage: Option<EffectCtx>,
     /// A spell's draw, held until the pulled unit has been hunted.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     draw_after_pursuit: Option<EffectCtx>,
 }
 
@@ -99,7 +99,7 @@ impl Effects {
 
 /// An effect that acts on a minion at the start of its caster's next turn.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct StartEffect {
     pub(crate) unit: u16,
     player: PlayerId,
@@ -108,9 +108,9 @@ pub(crate) struct StartEffect {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum Continuation {
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "MayWakeToSearch"))]
+    #[cfg_attr(feature = "serde", serde(rename = "MayWakeToSearch"))]
     WakeIfAsleep(crate::state::SleepId),
     MayTransform,
 }
@@ -130,7 +130,7 @@ impl GameState {
 }
 
 impl Effects {
-    #[cfg(any(test, feature = "ecs-replay"))]
+    #[cfg(any(test, feature = "serde"))]
     pub(crate) fn is_empty(&self) -> bool {
         self.prompt.is_none()
             && self.physical.is_none()
@@ -147,7 +147,7 @@ impl Effects {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum CemeteryEffect {
     Recycle,
     SearchOpponent,
@@ -173,15 +173,15 @@ impl CemeteryEffect {
 
 /// A decision held by a resolving spell.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Prompt {
     ctx: EffectCtx,
     step: Step,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 enum Step {
     /// Browse: choose the one of the top `n` spells that goes to hand.
     BrowseTake { n: u8 },
@@ -208,10 +208,10 @@ enum Step {
     /// Marine Voyage (`water`) or Minecart Madness: choose a site in the body or span.
     Body { water: bool },
     /// Keep the historical replay shape. The subject comes from the immutable spell plan.
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "PullIntoWater"))]
+    #[cfg_attr(feature = "serde", serde(rename = "PullIntoWater"))]
     PullAdjacent {
         site: u8,
-        #[cfg_attr(feature = "ecs-replay", serde(skip))]
+        #[cfg_attr(feature = "serde", serde(skip))]
         subject: PullSubject,
     },
     /// Shapeshift: choose the allied minion that tries to transform.
@@ -224,7 +224,7 @@ enum Step {
     SymType { slot: SacrificeKind, entity_id: u16, plan: Sacrifices },
     /// Choose a matching sacrifice when the opponent has an eligible card.
     SymMatch { slot: SacrificeKind, kind: SacrificeKind, plan: Sacrifices },
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "SleepAlliedSpellcaster"))]
+    #[cfg_attr(feature = "serde", serde(rename = "SleepAlliedSpellcaster"))]
     ChooseSleeper,
     /// Offer the caster a choice to wake a sleeping unit.
     MayWake { unit: u16, sleep: crate::state::SleepId },
@@ -1175,7 +1175,7 @@ fn shape_finish(state: &mut GameState, ctx: EffectCtx, n: u8, chosen: Option<Car
 /// The three columns are indexed by the caster's original sacrifice slots.
 /// The matched type can differ from that slot for a multi-type card.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Sacrifices {
     caster: [Option<u16>; 3],
     kinds: [Option<SacrificeKind>; 3],

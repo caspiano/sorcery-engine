@@ -350,11 +350,11 @@ fn a_private_displace_cast_retains_the_card_through_teleport_and_facing() {
             },
         ];
         assert_eq!(state.private_spell_at(caster_id, 0, 0), Some(roll));
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         let mut history = Vec::new();
         for (step, action) in actions.into_iter().enumerate() {
             assert!(offers(&state, 0).contains(&action));
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             {
                 let entry = sorcery_engine::ecs::snapshot::attempt_for_parity(
                     &mut state,
@@ -366,22 +366,22 @@ fn a_private_displace_cast_retains_the_card_through_teleport_and_facing() {
                 assert_eq!(entry["result"]["variant"], "Advanced");
                 history.push(entry);
             }
-            #[cfg(not(feature = "ecs-replay"))]
+            #[cfg(not(feature = "serde"))]
             act(&mut state, 0, action, &mut trace).unwrap();
             assert_eq!(state.private_spell_at(caster_id, 0, 0), None);
             assert_eq!(state.players[0].cemetery.contains(&roll), step == 2);
         }
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         {
             history
         }
     };
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let [first, replay] = [run(), run()];
         assert_eq!(first, replay);
     }
-    #[cfg(not(feature = "ecs-replay"))]
+    #[cfg(not(feature = "serde"))]
     run();
 }
 

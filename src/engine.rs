@@ -19,7 +19,7 @@ use crate::stackvec::StackVec;
 use crate::state::{GameFormat, GameState, Phase, PlayerId, Unit};
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DeckSpec {
     pub avatar: CardId,
     pub atlas: Vec<CardId>,
@@ -1588,7 +1588,7 @@ pub(crate) fn move_and_attack<const TRACE: bool, R: ScriptRegistry>(
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct MoveAttack {
     pub(crate) walk: Walk,
     dest: Loc,
@@ -1596,8 +1596,8 @@ pub(crate) struct MoveAttack {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 enum MoveFinish {
     ChooseAttack,
     Declared(AttackTarget),
@@ -1685,7 +1685,7 @@ impl MoveAttack {
 
 /// The strike's declared damage and the state needed to finish it after prevention.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct PreparedStrike {
     source_id: u16,
     target_id: u16,
@@ -1695,18 +1695,18 @@ pub(crate) struct PreparedStrike {
     previous_damage: i16,
     spends_lance: bool,
     modifiers: crate::damage::modify::Strike,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     keeps_stealth: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     ranged: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     healing_player: Option<PlayerId>,
     /// How many effects on this strike heal each player.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "no_healing"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "no_healing"))]
     next_strike_healing: [u8; 2],
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 pub(crate) fn no_healing(healing: &[u8; 2]) -> bool {
     *healing == [0; 2]
 }
@@ -2038,7 +2038,7 @@ pub(crate) fn resolve_magic<const TRACE: bool, R: ScriptRegistry>(
         return;
     }
     if let Some(spell) = card.shot_rule() {
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         if matches!(spell, crate::generated_rule_permissions::ShotRule::Explode { .. }) {
             crate::ecs::snapshot::cast_route(card, "Native", "projectile::Fireball");
         }
@@ -2053,13 +2053,13 @@ pub(crate) fn resolve_magic<const TRACE: bool, R: ScriptRegistry>(
     match cast_rule(card) {
         _ if crate::catalog::blink::handles(card) => crate::catalog::blink::start(state, ctx, zone, magic.blessings),
         _ if card.atlas_replacement().is_some() => {
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             crate::ecs::snapshot::cast_route(card, "Native", "terraform::resume");
             crate::catalog::terraform::start::<TRACE, R>(state, ctx, physical, registry, trace);
             return;
         }
         _ if card.atlas_spell().is_some() && registry.on_cast(card).is_none() => {
-            #[cfg(feature = "ecs-replay")]
+            #[cfg(feature = "serde")]
             crate::ecs::snapshot::cast_route(card, "Native", "OverflowSpell::cast");
             site_play::OverflowSpell::cast::<TRACE, R>(state, ctx, owner, copied, registry, trace);
             return;
@@ -2073,7 +2073,7 @@ pub(crate) fn resolve_magic<const TRACE: bool, R: ScriptRegistry>(
             }
             match card.entry_spell().unwrap() {
                 DealMinionsToRow { back, charge_at_deaths_door } => {
-                    #[cfg(feature = "ecs-replay")]
+                    #[cfg(feature = "serde")]
                     crate::ecs::snapshot::cast_route(card, "Native", "golden_dawn");
                     crate::resolution::entry_order::golden_dawn::<TRACE, R>(back, charge_at_deaths_door, state, ctx.controller, physical, registry, trace);
                 }
@@ -2305,7 +2305,7 @@ pub(crate) fn settle_with_credit<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
     credit: Option<&crate::catalog::warp::StrikeCredit>,
 ) {
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     crate::ecs::snapshot::settlement("before_death_scan", state, trace.len());
     crate::resolution::death::settle::<TRACE, R>(state, registry, trace, credit);
     crate::catalog::genesis_zones::reap_angels(state);
@@ -2315,7 +2315,7 @@ pub(crate) fn settle_with_credit<const TRACE: bool, R: ScriptRegistry>(
         state.phase = Phase::Over;
         state.winner = Some(winner);
     }
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     crate::ecs::snapshot::settlement("after_death_scan", state, trace.len());
     crate::catalog::site_triggers::resume_fleeing::<TRACE, R>(state, registry, trace);
     crate::catalog::forced_travel::enter_queued::<TRACE, R>(state, registry, trace);

@@ -1181,7 +1181,7 @@ fn hellstar_waits_for_the_other_seats_prevention_before_the_start_draw() {
     let choices = [DamagePrevention::Spend(PreventionKind::Printed), DamagePrevention::Ward]
         .map(|effect| Action::ChooseDamagePrevention { unit_id: victim, effect });
     assert_eq!(actions(&s, 1), choices);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     for branch in prevention_branches(&s, victim) {
         assert_eq!(dealt(&branch, other), 5);
         assert_eq!(branch.phase, Phase::Start);
@@ -1196,10 +1196,10 @@ fn hellstar_waits_for_the_other_seats_prevention_before_the_start_draw() {
     assert_eq!(s.active_player, 0);
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 include!("support/prevention_branches.rs");
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn lethal_activation_waits_for_prevention_before_settlement() {
     let mut s = realm();
@@ -1222,7 +1222,7 @@ fn lethal_activation_waits_for_prevention_before_settlement() {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn sacrificed_site_waits_for_damage_then_returns_to_its_physical_owner() {
     let mut s = realm();

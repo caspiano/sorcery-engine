@@ -46,7 +46,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Wave {
     zone: FinalZone,
     enemies_only:bool,
@@ -57,7 +57,7 @@ pub(crate) struct Wave {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct AfterPush {
     wave: Wave,
     moved: ForcedMoves,

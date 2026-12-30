@@ -8,8 +8,8 @@ use crate::engine::{Action, DeckChoice};
 use crate::state::PlayerId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum Choice {
     Split(u8),
     Take(DeckChoice),
@@ -27,8 +27,8 @@ impl Choice {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 enum Payload {
     Combat(Continuation),
     DeclaredDraw { stage: Stage },
@@ -36,14 +36,14 @@ enum Payload {
 }
 
 #[derive(Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct DrawFrames {
     driver: Driver<Payload, Choice, ()>,
     root: FrameId,
     chains: Option<FrameId>,
     // Combat adopts its existing frame ID. Other callers have no frame to
     // adopt and are serialized by DeclaredDraw alongside the active stage.
-    #[cfg_attr(feature = "ecs-replay", serde(skip))]
+    #[cfg_attr(feature = "serde", serde(skip))]
     unframed: Option<Continuation>,
     pub resolving_card: bool,
 }

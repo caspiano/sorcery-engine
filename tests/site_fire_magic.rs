@@ -118,7 +118,7 @@ fn river_poison_nova_uses_its_site_region_and_requires_the_registered_effect() {
     );
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn river_fireball_records_the_pending_paid_cast_and_matching_regional_impact() {
     use sorcery_engine::ecs::snapshot::attempt;

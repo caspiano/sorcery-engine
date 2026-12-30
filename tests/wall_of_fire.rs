@@ -948,7 +948,7 @@ fn both_wall_controllers_declare_before_nonactive_walls_resolve_first() {
     assert!(!state.has_pending_response());
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 #[test]
 fn wall_crossing_replay_matches_both_controller_decision_windows() {
     use sorcery_engine::ecs::snapshot::{attempt_for_parity, first_difference};

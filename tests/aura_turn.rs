@@ -267,7 +267,7 @@ fn thunderstorm_waits_for_random_prevention_and_death_before_its_step() {
     assert_eq!(unit(&state, turtle).damage, 0);
     assert_eq!(unit(&state, below).damage, 0);
     assert_eq!(counters(&state, &registry, id), None);
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
         assert_eq!(snapshot["end_triggers"]["aura"]["Step"], id);
@@ -295,7 +295,7 @@ fn thunderstorm_waits_for_random_prevention_and_death_before_its_step() {
     assert_eq!(state.auras[0].id, id);
     assert_eq!(state.auras[0].sq_mask, bit(7) | bit(8) | bit(12) | bit(13));
     assert_eq!(counters(&state, &registry, id), Some(1));
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
         assert_eq!(snapshot["aura_turn_counters"][0][0], id);

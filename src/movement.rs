@@ -34,7 +34,7 @@ pub struct MovePath([u64; 3]);
 
 // Preserve the original decimal string for all paths that fit in a word.
 // Each additional word continues the route in the same order.
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl serde::Serialize for MovePath {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let [first, second, third] = self.0;
@@ -48,7 +48,7 @@ impl serde::Serialize for MovePath {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl<'de> serde::Deserialize<'de> for MovePath {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         use serde::de::Error;
@@ -79,7 +79,7 @@ impl<'de> serde::Deserialize<'de> for MovePath {
     }
 }
 
-#[cfg(all(test, feature = "ecs-replay"))]
+#[cfg(all(test, feature = "serde"))]
 #[test]
 fn movement_replay_preserves_legacy_codes_and_validates_every_word() {
     let steps: Vec<_> = (0..27)
@@ -621,7 +621,7 @@ pub(crate) enum PrintedSiteMovement {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct SiteVisit {
     pub(crate) id: u16,
     from: Option<Loc>,
@@ -633,7 +633,7 @@ pub(crate) struct SiteVisit {
 
 /// Which cards act on a visit. The players' triggers can come at different points of the storyline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Acting {
     Everyone,
     /// The site itself.
@@ -761,7 +761,7 @@ pub(crate) fn walk<const TRACE: bool, R: ScriptRegistry>(
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Step {
     id: u16,
     from: Loc,
@@ -793,59 +793,59 @@ impl Step {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Walk {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(crate) defending: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(crate) shot_used: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(crate) shot_passed: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(crate) awaiting_shot: bool,
     pub(crate) id: u16,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     choosing_origin: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     origin_chooser: Option<crate::state::PlayerId>,
     /// A spell can care which parts actually moved (Whirling Blades).
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     extension_from: Option<Loc>,
     remaining: MovePath,
     /// Further chunks in reverse order, so crossing a word boundary cannot
     /// terminate the walk or issue stop and arrival callbacks early.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     continuation: Vec<MovePath>,
     // A prompt can interrupt movement between any two paid steps.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "unspent"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "unspent"))]
     spent: u8,
     last_move: Option<(Loc, Loc)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pending_entry: Option<Step>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     relocation_hooks: Option<RelocationHooks>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "CrossingDamage::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "CrossingDamage::is_empty"))]
     crossings: CrossingDamage,
     /// Passengers and prisoners move in the same step. Finish each arrival before continuing.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     riders: Vec<Step>,
     next_rider: usize,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pending_submerge: Option<(Loc, Loc)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     halted: bool,
     /// Forced steps ignore the unit's own movement rules and may move a disabled unit.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     forced: bool,
     /// Aino's own step may also cross between the realm's top and bottom edges.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     edge_hop: bool,
     /// Locations a unit under Blaze has left during this walk.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     trail: Vec<Loc>,
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 fn unspent(spent: &u8) -> bool { *spent == 0 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1169,16 +1169,16 @@ fn crosses_wall(unit: &Unit, from: Loc, to: Loc, squares: u32) -> bool {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum WallDamage {
     Fire,
     Brambles,
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct CrossingHit {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     declared: bool,
     wall: Aura,
     kind: WallDamage,
@@ -1186,13 +1186,13 @@ struct CrossingHit {
 }
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct CrossingDamage(std::collections::VecDeque<CrossingHit>);
 
 type WallOrder = crate::turn::order::TriggerOrder<u16, { crate::state::AURA_CAPACITY }>;
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct CrossingOrder {
     active: crate::state::PlayerId,
     orders: [WallOrder; 2],
@@ -1625,7 +1625,7 @@ pub(crate) fn trace_step(trace: &mut Vec<TraceHit>, unit: Unit, to: Loc, own_ste
 
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 enum RelocationHook {
     Departure(u8),
     /// `together` is set when other minions entered this site in the same move.
@@ -1635,7 +1635,7 @@ enum RelocationHook {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct RelocationHooks {
     id: u16,
     controller: crate::state::PlayerId,

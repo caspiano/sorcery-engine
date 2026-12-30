@@ -20,7 +20,7 @@ publish = false
 copy-profile = []
 catalogue = ["dep:serde", "dep:serde_json"]
 analysis = ["dep:serde", "dep:serde_json"]
-ecs-replay = ["dep:serde", "dep:serde_json", "smallvec/serde"]
+serde = ["dep:serde", "dep:serde_json", "smallvec/serde"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }
@@ -42,7 +42,7 @@ debug = 1
 
 [[example]]
 name = "telemetry"
-required-features = ["ecs-replay"]
+required-features = ["serde"]
 
 [[example]]
 name = "catalogue"

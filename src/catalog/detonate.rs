@@ -10,11 +10,11 @@ use crate::state::{Artifact, GameState, Phase, PlayerId, Unit};
 use crate::unit_magic::FinalZone;
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Detonate {
     ctx: EffectCtx,
     zone: FinalZone,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Deferred::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Deferred::is_empty"))]
     blessings: Deferred,
 }
 
@@ -155,7 +155,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Explosion {
     ctx: EffectCtx,
     at: Loc,

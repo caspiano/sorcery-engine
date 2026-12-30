@@ -197,11 +197,11 @@ fn kite_archer_offers_only_a_legal_step_or_decline_after_its_strike() {
         observe_for_policy(&state, 0u8.try_into().unwrap(), &NoopRegistry).visible_choices,
         offers,
     );
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let before = sorcery_engine::ecs::snapshot::capture(&state);
     assert!(act(&mut state, 1, decline).is_err());
     assert!(act(&mut state, 0, step(7)).is_err());
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     assert_eq!(sorcery_engine::ecs::snapshot::capture(&state), before);
 
     let mut stay = state.clone();

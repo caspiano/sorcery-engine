@@ -252,7 +252,7 @@ impl<'a, T: Copy, const N: usize> IntoIterator for &'a mut StackVec<T, N> {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl<T: Copy + serde::Serialize, const N: usize> serde::Serialize for StackVec<T, N> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.as_slice().serialize(serializer)

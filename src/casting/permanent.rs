@@ -21,7 +21,7 @@ use crate::state::{Artifact, Aura, GameState, PlayerId};
 use crate::summon::MinionEntry;
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct PrivateSpell {
     pub(crate) caster: u16,
     pub(crate) owner: PlayerId,
@@ -1501,7 +1501,7 @@ fn quote_permanent(
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Paid {
     Minion(MinionEntry, CardId, PlayerId, Loc, bool, bool),
     Artifact(SpawnPlan, CardId, u8, Region),

@@ -86,7 +86,7 @@ impl Liability {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct ArtifactDeath {
     pub(crate) artifact_id: u16,
     pub(crate) victim_id: u16,

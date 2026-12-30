@@ -9,21 +9,21 @@ use crate::casting::permanent::PrivateSpell;
 use crate::state::{Artifact, GameState, Phase, PlayerId, Unit};
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct CollectionAccess {
     /// Flame of the First Ones: sites (square, site entry stamp) where each flame has stopped.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub flame_stops: Vec<(u16, u8, u32)>,
     /// Flames whose site moved during this action. Being carried with a site isn't moving (Codex, Site).
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     flames_carried_by_site: Vec<(u16, Loc)>,
     /// Ancient Thaw casts awaiting their minion's entry.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub thaw_casts: Vec<(CardId, Loc, PlayerId, bool)>,
     /// Toolbox or Silver Bullet: the bearer may cast this collection spell.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub collection_grant: Option<(u16, CardId)>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub prompt: Option<AccessPrompt<CollectionPrompt>>,
 }
 
@@ -247,8 +247,8 @@ fn flames_stopped<const TRACE: bool>(state: &mut GameState, flames: &[u16], trac
 
 /// Choices owned by artifacts and sites.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum CollectionPrompt {
     /// Toolbox (Ordinary) or Silver Bullet (Exceptional): choose a collection spell for `bearer`.
     CollectionSpell {

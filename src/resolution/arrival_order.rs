@@ -14,17 +14,17 @@ pub(crate) use target::{bind, next_targets};
 use target::Binding;
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Trigger {
     Hunt(pursuit::Trigger),
     Genesis {
         unit_id: u16, card: CardId,
-        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         binding: Option<Binding>,
     },
     GrantedGenesis {
         unit_id: u16, card: CardId, deathrite: bool,
-        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         binding: Option<Binding>,
     },
     Aura(crate::catalog::site_modifiers::EntryAura),
@@ -33,7 +33,7 @@ pub(crate) enum Trigger {
     Left { source: Occurrence, unit_id: u16 },
     Site {
         unit_id: u16, source: Occurrence, region: Region, granted: Option<i16>, acting: Acting,
-        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         binding: Option<Binding>,
     },
 }
@@ -187,7 +187,7 @@ fn grouped_enemies(state: &GameState, units: &[u16]) -> u32 {
 
 /// The squares that several units of one move entered together.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Together {
     /// Sites that several enemies entered.
     pub(crate) enemies: u32,

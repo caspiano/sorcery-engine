@@ -163,13 +163,13 @@ fn collect_routes(
 
 /// One unit's movement. `own_step` legs are lures, where the unit takes its own step.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Leg {
     pub(crate) id: u16,
     /// `None` when the unit is already at `dest`.
     pub(crate) path: Option<MovePath>,
     pub(crate) dest: Loc,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(crate) own_step: bool,
 }
 
@@ -188,8 +188,8 @@ impl Leg {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum Tail {
     Pursue(crate::movement::pursuit::Trigger),
     WardOnArrival { id: u16 },
@@ -211,12 +211,12 @@ pub(crate) struct Outcome<'a> {
 
 /// Retain only the result, never a second copy of the traversed path.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Progress {
     id: u16,
     dest: Loc,
     completed_walk: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     extension_from: Option<Loc>,
 }
 
@@ -253,17 +253,17 @@ impl Outcome<'_> {
 
 /// Units moved one after another, each along its own path, then a card-specific tail.
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct ForcedMovement {
     actor: PlayerId,
     waiting: VecDeque<Leg>,
     finished: Vec<Progress>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     walk: Option<Walk>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     leave_artifact: Option<CardId>,
     /// A paused flight must finish its movement before resuming the parent summon.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     flight_entry: Option<Box<(crate::summon::EntryBatch, Option<crate::summon::Arrival>)>>,
     tail: Tail,
 }

@@ -91,7 +91,7 @@ fn trace_end_turn() -> Vec<String> {
             "{:?} {result:?} {offers:?} {trace:?}",
             state.action_player()
         );
-        #[cfg(feature = "ecs-replay")]
+        #[cfg(feature = "serde")]
         let line = format!(
             "{line} {}",
             sorcery_engine::ecs::snapshot::capture_death_parity(state)
@@ -123,10 +123,10 @@ fn trace_end_turn() -> Vec<String> {
     });
 
     act(&mut state, 0, Action::EndTurn).unwrap();
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let before = sorcery_engine::ecs::snapshot::capture(&state);
     act(&mut state, 0, Action::OrderEndTrigger { source_id: killer }).unwrap();
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
         let driver = &snapshot["death_flow"]["frames"]["driver"];
@@ -151,7 +151,7 @@ fn trace_end_turn() -> Vec<String> {
         unit_id: strongest[0],
     };
     assert!(expand_actions_with(&state, 0, &Registry).contains(&tap));
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
         assert!(snapshot["draw_flow"].is_null());
@@ -293,7 +293,7 @@ fn expiry_and_trinket_deaths_share_one_turn_and_cancel_on_deck_out() {
         apply_action_with::<false, _>(state, player, action, &Expiry, &mut Vec::new())
     };
     respond(&mut state, 0, Action::EndTurn).unwrap();
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     let first = sorcery_engine::ecs::snapshot::capture(&state);
     respond(
         &mut state,
@@ -312,7 +312,7 @@ fn expiry_and_trinket_deaths_share_one_turn_and_cancel_on_deck_out() {
             .count(),
         2
     );
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     {
         let second = sorcery_engine::ecs::snapshot::capture(&state);
         let mut roots = Vec::new();

@@ -2,7 +2,7 @@
 //! death commits the result, so replacements cannot award a kill.
 
 #[derive(Clone, Copy, Debug, PartialOrd, Ord, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Cause {
     Ability,
     Magic,
@@ -11,11 +11,11 @@ pub(crate) enum Cause {
 }
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Credit(smallvec::SmallVec<[(Cause, u16, Option<u16>); 2]>);
 
 impl Credit {
-    #[cfg(feature = "ecs-replay")]
+    #[cfg(feature = "serde")]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }

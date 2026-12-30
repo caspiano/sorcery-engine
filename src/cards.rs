@@ -94,7 +94,7 @@ impl std::hash::Hash for CardRef {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) { self.0.hash(state); }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl serde::Serialize for CardRef {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         if self.1 == 0 && self.2 == 0 {
@@ -105,7 +105,7 @@ impl serde::Serialize for CardRef {
     }
 }
 
-#[cfg(feature = "ecs-replay")]
+#[cfg(feature = "serde")]
 impl<'de> serde::Deserialize<'de> for CardRef {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         #[derive(serde::Deserialize)]
@@ -189,7 +189,7 @@ impl Elements {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Element {
     Air,
     Earth,
@@ -222,7 +222,7 @@ impl Element {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(
-    any(feature = "ecs-replay", feature = "catalogue"),
+    any(feature = "serde", feature = "catalogue"),
     derive(serde::Serialize)
 )]
 pub struct Thresholds {
@@ -260,7 +260,7 @@ impl Thresholds {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Keywords(pub u32);
 
 /// Initial assignments for a newly constructed minion, before entry modifiers.

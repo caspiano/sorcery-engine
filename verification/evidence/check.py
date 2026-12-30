@@ -226,7 +226,7 @@ def main():
             selected, label = cases, "registered"
         require(selected, "No scenarios selected")
         targets = [] if args.run else codex_targets(selected)
-        result = cargo("test", "--locked", "--features", "ecs-replay", "--no-fail-fast", *targets)
+        result = cargo("test", "--locked", "--features", "serde", "--no-fail-fast", *targets)
         require(result.returncode == 0, result.stdout)
         results = dict(scenario_results(result.stdout))
         if args.require_engine or args.require_codex:

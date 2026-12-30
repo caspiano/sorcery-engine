@@ -22,7 +22,7 @@ type Offers = SmallVec<[Action; 4]>;
 /// A missing target at declaration time cannot be supplied by an earlier
 /// event. A site target follows the same occurrence through a site move.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Binding {
     Unavailable,
     Reply(Action),

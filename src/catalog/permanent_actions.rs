@@ -16,39 +16,39 @@ use smallvec::SmallVec;
 
 /// Resolution state for this module's cards.
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effects {
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
     /// Altars of Malachai already used, by square and entry stamp.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     altars_used: Vec<(u8, u32)>,
     /// Death blows held while the Altar offers are answered.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     held_blows: Option<HeldBlows>,
     /// Set while the held blows are applied, so they are not offered again.
     #[cfg_attr(
-        feature = "ecs-replay",
+        feature = "serde",
         serde(skip_serializing_if = "std::ops::Not::not")
     )]
     applying_blows: bool,
     /// Koschei's Eggs holding a soul.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     souls: Vec<Soul>,
     /// Minions, whether they were tapped, and the False Idols near them, at the last look.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     tapped: Vec<(u16, bool, SmallVec<[u16; 2]>)>,
     /// False Idol draws of minions that tapped and left before the next look.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "SmallVec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "SmallVec::is_empty"))]
     owed: SmallVec<[(PlayerId, usize); 2]>,
     /// Entities the Undertaker Engine has already moved in this resolution.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     toggled: Vec<u16>,
     /// Players who have summoned Sindbad.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     summoned: Vec<(PlayerId, CardId)>,
     /// Dying Sindbads that escape to their owner's spellbook.
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     escaping: Vec<u16>,
 }
 
@@ -69,7 +69,7 @@ impl Effects {
 
 /// An Avatar's soul hidden in a Koschei's Egg, with the player's turns spent so far.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct Soul {
     artifact: u16,
     player: PlayerId,
@@ -77,7 +77,7 @@ struct Soul {
 }
 
 impl Effects {
-    #[cfg_attr(not(feature = "ecs-replay"), allow(dead_code))]
+    #[cfg_attr(not(feature = "serde"), allow(dead_code))]
     pub(crate) fn is_empty(&self) -> bool {
         self.prompt.is_none()
             && self.altars_used.is_empty()
@@ -93,7 +93,7 @@ impl Effects {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct HeldBlows {
     /// Death blows still to apply, one bit per player.
     blows: u8,
@@ -102,8 +102,8 @@ struct HeldBlows {
 }
 
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-#[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub(crate) enum Prompt {
     /// Pendulum of Peril: the turn's player picks the adjacent location (`ChooseSquare`).
     Pendulum { player: PlayerId, artifact: u16 },
