@@ -58,6 +58,19 @@ macro_rules! checked {
 }
 
 checked!(Player, u8, |value| value < 2);
+
+impl Player {
+    /// The player in seat zero, index 0 in every per-seat array.
+    pub const P0: Self = Self(0);
+    /// The player in seat one, index 1 in every per-seat array.
+    pub const P1: Self = Self(1);
+
+    /// The other player.
+    pub const fn opponent(self) -> Self {
+        Self(1 - self.0)
+    }
+}
+
 checked!(Square, u8, |value| usize::from(value) < NUM_SQUARES);
 checked!(Mask, u32, |value| value & !ALL_SQUARES_MASK == 0);
 checked!(EntityId, u16, |value| value != 0);

@@ -34,7 +34,7 @@
 //! ```
 #![deny(missing_docs)]
 
-pub use crate::cards::{CardId, card_by_name};
+pub use crate::cards::{CardId, UnknownCardName, card_by_name};
 pub use crate::deck::{DeckEntry, DeckViolation, DeckZone, validate_entries};
 pub use crate::ecs::observation::{StolenCast, StolenCastChoice};
 pub use crate::ecs::{

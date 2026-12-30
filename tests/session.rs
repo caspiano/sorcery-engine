@@ -898,3 +898,27 @@ fn local_decisions_follow_the_opening_and_clear_stale_offers() {
     state.phase = Phase::Over;
     assert!(pending(&state).is_empty());
 }
+
+#[test]
+fn player_constants_match_their_seat_index() {
+    for (player, index) in [(Player::P0, 0u8), (Player::P1, 1)] {
+        assert_eq!(u8::from(player), index);
+        assert_eq!(u8::from(player.opponent()), 1 - index);
+        assert_eq!(player.opponent().opponent(), player);
+    }
+}
+
+#[test]
+fn card_ids_print_their_names_without_panicking_on_unknown_indices() {
+    let wolves = card_by_name("Grey Wolves").unwrap();
+    assert_eq!(wolves.to_string(), "Grey Wolves");
+    assert_eq!(format!("{wolves:?}"), format!("CardId({}, \"Grey Wolves\")", wolves.0));
+    let map = card_by_name("Treasure Map [X=A1]").unwrap();
+    assert_eq!(map.name(), "Treasure Map");
+    assert_eq!(map.to_string(), "Treasure Map [X=A1]");
+    assert_eq!(format!("{map:?}"), format!("CardId({}, \"Treasure Map\", mark: 1)", map.0));
+    let unknown = CardId(u16::MAX);
+    assert_eq!(unknown.name(), "Unknown card");
+    assert_eq!(unknown.to_string(), "Unknown card ID 65535");
+    assert_eq!(format!("{unknown:?}"), "CardId(65535, \"Unknown card\")");
+}
