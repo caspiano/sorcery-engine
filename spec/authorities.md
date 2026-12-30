@@ -58,7 +58,7 @@ An uncited card interaction remains an interpretation pending review.
 
 ## Differences between publisher sources
 
-The Codex snapshot records two places where the engine follows another
+The Codex snapshot records three places where the engine follows another
 publisher ruling. The [review](codex-review.tsv) identifies each affected
 block and links the decision to a passing example in [the register](rulings.json).
 
@@ -71,6 +71,12 @@ block and links the decision to a passing example in [the register](rulings.json
   Each player sets the order of their own triggers. The engine follows
   the October rule. The draw test swaps the active seat and artifact
   storage order, then checks both decisions and the complete effect trace.
+- **Druid.** The [example of splitting an event](https://sorcerytcg.com/codex/081fc13c-49fb-4893-90c1-1ba5324e6241?sub=1c214da0a0a8)
+  quotes an older version of Druid. The [updated card text](https://sorcerytcg.com/cards/druid)
+  summons Tawny at the Druid on its controller's first turn, even when
+  drawing a site. The three repetitions of the old condition follow this
+  correction. The example still illustrates how site Genesis interrupts
+  the ability before the summon.
 - **King Arthur.** The general [ownership entry](https://sorcerytcg.com/codex/40fc4dfb-0290-4f9e-9f98-4ad5b28ccc8f)
   excludes carriable artifacts from Arthur's rule. The [card FAQ](https://sorcerytcg.com/cards/king_arthur)
   addresses a stolen Ring of Morrigan directly. The owner controls the

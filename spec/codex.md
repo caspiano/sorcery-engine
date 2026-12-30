@@ -26,18 +26,20 @@ include all 36 diagrams and both optional tournament rules. The eight
 sections without engine rules contain introductory text, elemental themes,
 collecting information and player guidance.
 
-Of the 1,136 rule blocks, 1,132 follow the Codex text and four use other official
-sources. The [authority notes](authorities.md) explain why the current
-rulebook governs three blocks on simultaneous triggers and the King
-Arthur FAQ governs one on artifact control. Both rulings have executable
-examples. The audit counts a block once, even when its examples exercise
-several cards, both seats, or every square on the board.
+Of the 1,136 rule blocks, 1,129 follow the Codex text and seven use other
+official sources. The [authority notes](authorities.md) explain the three
+differences. The October rulebook governs three blocks on simultaneous
+triggers. Druid's updated card text replaces three repetitions of the same
+old condition. King Arthur's FAQ governs one block on artifact control.
+Each decision has executable examples. The audit counts a block once even
+when its examples exercise several cards, both seats or every square.
 
 The first combined run against `273c8e4` found 64 failing tests across
 the four Codex suites and the generated game properties. It started with
 1,025 rule blocks marked `tested`, 88 marked `red` and eight marked `partial`.
-A single failing property can apply to several blocks. See the [issue 1
-register](issue-1.md) for the narrower fork comparison.
+A single failing property can apply to several blocks. Further tests compare
+different ways to activate, grant or interrupt the same effect. These checks
+have exposed failures even in areas where every block already had evidence.
 
 Use `tested` when the listed checks pass, `red` for a reproduced failure,
 `partial` when the evidence leaves an obligation open and `gap` for an

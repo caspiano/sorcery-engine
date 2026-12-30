@@ -27,14 +27,6 @@ and the FAQs on the [card pages](https://sorcerytcg.com/cards).
 Large units, Harbinger and Midland Army are skipped in some properties because
 the comparison cannot handle them.
 
-### Some choices about redirected damage are made for the player
-
-- **Noticed by:** reading, after the fix for Goat for Azazel and Sir Gawain.
-- **What happens:** some strikes come from an effect that cannot stop to ask. When
-  two minions could take the same damage there, the engine picks the one that
-  entered first. It also declines Royal Bodyguard, who may choose to take damage.
-- **Impact:** attacks do ask.
-
 ### Questions without a published answer
 
 - Bodach Bogeyman carries an enemy that changes sides. The engine drops it, because
@@ -42,6 +34,20 @@ the comparison cannot handle them.
 - Pied Piper takes King of the Realm. The engine moves the King's subjects with him.
 
 ## Fixed
+
+### Choices during triggered damage
+
+Resolving a hit in one call used to skip optional guards and choose the
+first mandatory redirect. A strike could even advance to the next step of
+a charge before anyone chose prevention. The regression suites for
+[replacements](../tests/codex_damage/replacements.rs) and
+[interruptions](../tests/codex_damage/interruptions.rs) check both seats,
+damage to groups, draws, entry triggers, attacks and ranged shots. A
+redirect changes who takes the damage. Independent instructions still
+resolve on the original subject.
+
+The low-level synchronous helpers `strike_unit` and `deal_damage_from` have
+no input for decisions. Use the action API for player choices.
 
 ### Route enumeration and Genesis order
 

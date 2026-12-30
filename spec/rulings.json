@@ -91,6 +91,26 @@
       ]
     ]
   },
+  "druid_first_turn": {
+    "source": "https://sorcerytcg.com/cards/druid",
+    "section": "FAQ d2e2b118-7066-425a-b0ef-837f2181b73e, updated text for the front of Druid.",
+    "reviewed": "2026-12-30",
+    "decision": "After playing or drawing a site on the Druid’s first turn, summon Tawny at the Druid. The updated card text replaces the older condition and location in the Storyline example. Site Genesis still resolves before the summon.",
+    "examples": [
+      [
+        "Druid",
+        "Activated",
+        0,
+        "druid::drawing_a_site_summons_tawny_here_only_on_the_first_turn"
+      ],
+      [
+        "Druid",
+        "Activated",
+        0,
+        "druid::tawny_waits_until_the_played_sites_genesis_choices_finish"
+      ]
+    ]
+  },
   "king_arthur_owner_control": {
     "source": "https://sorcerytcg.com/cards/king_arthur",
     "section": "FAQ be452d85-9a36-4c12-8ccf-43ee489bab87, Ring of Morrigan and bearer abilities.",

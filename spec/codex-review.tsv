@@ -196,7 +196,7 @@ Damage / Modifying Damage	5dc513ed5a4f	context	Introduces categories of replacem
 Damage / Modifying Damage	1c006105f7c9	tested	Lances add once per ordinary or split strike and once on each simultaneous hit. All unit shares preserve ordering against a doubling.
 Damage / Modifying Damage	e27cce16a3db	tested	Critical Strike doubles each share of an ally's strike. Free City splits its normal power, leaving the doubling for the next unit even at a distant location.
 Damage / Modifying Damage	735f25c66f13	tested	Golden Harp caps only unit sources. Free City strikes for three, then the next ally may cap before or after Critical Strike for four or two damage.
-Damage / Modifying Damage	c9b4b449a02b	tested	Gawain receives redirected damage.
+Damage / Modifying Damage	c9b4b449a02b	tested	The affected player chooses which Gawain receives a hit. A redirect changes the damage recipient while a pull, disable or heal keeps its original subject.
 Damage / Modifying Damage	9da6029d7a91	tested	The final recipient applies prevention and immunity, including strike prevention and protection from sites before consuming Ward.
 Damage / Modifying Damage	15922dd09dca	tested	Bruin or Gawain can redirect before Ward is spent. A second redirect from City of Souls preserves strike damage and bypasses non-strike doublings.
 Damage / Modifying Damage	7f18f6905804	tested	The active player orders increases, doublings and caps for spells, abilities, fights, ranged, split and simultaneous strikes.
@@ -209,9 +209,9 @@ Damage / Preventing Damage	717436d4527d	tested	Shield Maidens can reduce a hit t
 Damage / Preventing Damage	298ac6d10b08	tested	Ward and Goswhit Helmet can each prevent a redirected strike, including a site strike ordered by Ground Slam.
 Damage / Preventing Damage	2352483c0472	tested	Lava Salamander may preserve Ward through fire immunity.
 Damage / Preventing Damage	659f1e80c38a	tested	Redirect first, choose prevention in player order and finish the spell. A city redirect can go to another guard whose Ward still prevents it.
-Damage / Preventing Damage	3c9573adc753	tested	The active player can choose between printed prevention and Ward on a grid hit.
+Damage / Preventing Damage	3c9573adc753	tested	The active player chooses between Ward and printed prevention on grid hits, Genesis, site entry, aura damage and damage after a reveal.
 Damage / Preventing Damage	9ea257d0a33c	tested	Chosen shields are consumed before the next choice while damage is held back.
-Damage / Preventing Damage	b14436e3d720	tested	The nonactive player can independently choose printed prevention or Ward on a grid hit.
+Damage / Preventing Damage	b14436e3d720	tested	The non-active player can prevent damage independently, including damage dealt by a site or a weapon after a fight, ability strike or ranged shot.
 Damage Grid	f396b1bf20ae	tested	All 20 origins and four directions match the cone's 5/3/1 damage rows, alongside Craterize's printed grid.
 Damage Grid	b7cd1b4a5166	tested	The cone widens from the caster while Craterize falls off from its center.
 Damage Grid	0d7187ef7eb2	tested	The cone rotates with the chosen cardinal direction. Flame Wave can reflect without rotating.
@@ -720,13 +720,18 @@ Storyline / Splitting Events on the Storyline	ed7437d91ebf,920e17907e8e,6d51e862
 Storyline / Splitting Events on the Storyline	74b0b5648394	tested	A cast trigger interrupts before the underlying spell, with controller ordering when multiple triggers compete.
 Storyline / Splitting Events on the Storyline	cdaed185cb12,2a330fe4a658,4eb6b89edd00,c0c9574ff083	tested	The Caravan crosses Summer River, reaches Lady Iseult, then may strike her.
 Storyline / Splitting Events on the Storyline	e81e3075ac2d	tested	A triggered death along the way prevents the remaining strike.
-Storyline / Splitting Events on the Storyline	db6ac6aa78a9,f1decd8417f9,c01a2772245b,0d0e5542dfdc,3afbfb5627e9	tested	Playing a site interrupts Druid's first-turn ability before its Tawny summon at the Avatar under current errata.
-Storyline / Splitting Events on the Storyline	a8710ca427b3,a2bca1746d30,baa7ff5f44cf,a1488144d807,8c14bbebcf5b	tested	Red Desert resolves before Tawny. A separate Boneyard case suspends for both placement choices.
+Storyline / Splitting Events on the Storyline	db6ac6aa78a9	tested	Playing a site interrupts Druid's first-turn ability before its Tawny summon at the Avatar under current errata.
+Storyline / Splitting Events on the Storyline	f1decd8417f9	override:druid_first_turn	Druid’s updated first-turn text summons Tawny at the Druid after the site play or draw. Any site Genesis resolves first.
+Storyline / Splitting Events on the Storyline	c01a2772245b,0d0e5542dfdc	tested	Playing a site interrupts Druid's first-turn ability before its Tawny summon at the Avatar under current errata.
+Storyline / Splitting Events on the Storyline	3afbfb5627e9	override:druid_first_turn	Druid’s updated first-turn text summons Tawny at the Druid after the site play or draw. Any site Genesis resolves first.
+Storyline / Splitting Events on the Storyline	a8710ca427b3,a2bca1746d30,baa7ff5f44cf	tested	Red Desert resolves before Tawny. A separate Boneyard case suspends for both placement choices.
+Storyline / Splitting Events on the Storyline	a1488144d807	override:druid_first_turn	Druid’s updated first-turn text summons Tawny at the Druid after the site play or draw. Any site Genesis resolves first.
+Storyline / Splitting Events on the Storyline	8c14bbebcf5b	tested	Red Desert resolves before Tawny. A separate Boneyard case suspends for both placement choices.
 Storyline / Splitting Events on the Storyline	6e844a829cc8,3615b722660e	tested	Brother Knight shuffles the remaining pile before the second Genesis and Pit choices. A separate search commits its shuffle before Deathrites.
 Storyline / Movement on the Storyline	386e4768af50	tested	A whole route is chosen before movement. Step effects can interrupt it or kill the mover.
 Storyline / Movement on the Storyline	aaf80457efc8	context	Refers to the Grapple Shot path and projectile entries.
 Storyline / Movement on the Storyline	16763d5dd8c8	tested	Giant Shark offers both shortest paths to its controller and stays put under Iceberg. A triggered Troll Bridge does not disqualify a route.
-Storyline / New Events Interrupt The Storyline	0afcb8086558	tested	New Deathrites or site Genesis pause the interrupted sequence until they finish.
+Storyline / New Events Interrupt The Storyline	0afcb8086558	tested	Genesis, Deathrites, draw triggers and damage decisions interrupt a sequence. A charge, pull, shot, revealed draw or spell then continues from the interrupted instruction.
 Storyline / New Events Interrupt The Storyline	8a7f3ef9438e,0fb8cfae7770,301203fbd79a,11b895db148a,64a729829d33,ab2a1bb5c1f0,24f273ae1b4b,32c393ab9a22,73abc8928b37,3b15f3fd3cb5,bb65beabafbd,0db1f0476f15,bb0e8b1f1407	tested	Ring of Morrigan resolves while Plumed Pegasus is absent from both hand and realm. The Pegasus enters afterwards.
 Storyline / Simultaneous Triggers	b0f1b99a3cba	override:simultaneous_trigger_placement	RB26.10 pp. 31, 37 supersede the active-first declaration order. The non-active player declares and resolves first for simultaneous events.
 Storyline / Simultaneous Triggers	0571c07507e3,dd85ecd1c9a0,e5a06bfa8cfc,5dd042ee989a	tested	A Wizard enters the flooded Pit before its arrival abilities can resolve.

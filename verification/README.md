@@ -193,7 +193,7 @@ entries named in each model.
 | Model | Rules | Compared with the engine |
 | --- | --- | --- |
 | [Damage](Sorcery/Damage.lean) | Modifiers and redirects, then prevention, active player first | 11,196 boards, 16,420 reply sequences |
-| [Fight](Sorcery/Fight.lean) | First strike and Lance, splitting damage, Lethal, Ward, healing, Critical Strike, Gift of the Raven, leaving a fight, attacked sites | 85,440 fights, 744,828 reply sequences |
+| [Fight](Sorcery/Fight.lean) | First strike and Lance, splitting damage, Lethal, Ward, healing, Critical Strike, Gift of the Raven, leaving a fight, attacked sites | 85,440 fights, 9,055,827 reply sequences |
 | [DeathReplacement](Sorcery/DeathReplacement.lean) | Ward, Aegis, Lady Iseult, a minion's own lives, sacrifice | 6,912 simultaneous deaths |
 | [Movement](Sorcery/Movement.lean) | Steps in all four regions with Airborne, Burrowing, Submerge, Voidwalk and Movement +X | 5,312 units, 424,960 destinations |
 | [Cost](Sorcery/Cost.lean) | Additional costs, then increases, then reductions, and affinity | 1,704 boards, 7,824 prices |
