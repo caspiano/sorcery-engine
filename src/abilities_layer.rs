@@ -98,8 +98,8 @@ pub(crate) fn may_borrow(state: &GameState, unit: &Unit) -> bool {
             || crate::catalog::borrowed_abilities::may_derive(state, unit))
 }
 
-/// Triggered abilities fire once per source, even when several sources
-/// share a name. Passive lookups and activated menus only need each name.
+/// Keep distinct grants, including a second copy of the bearer's own
+/// text. Movement +X and triggered abilities count each source.
 pub(crate) fn grant_occurrences(state: &GameState, unit: &Unit) -> CardList {
     let mut out = CardList::new();
     if state.abilities_layer.suspended || unit.card.resists_modification() {
@@ -115,16 +115,13 @@ pub(crate) fn grant_occurrences(state: &GameState, unit: &Unit) -> CardList {
     // A bearer can lose its own text without losing text granted by its
     // equipment, even when the two sources have the same printed name.
     crate::catalog::borrowed_abilities::derived_grants(state, unit, &mut out);
-    if !unit.silenced {
-        if let Some((_, card)) = unit.inherited { out.push(card); }
-        out.retain(|card| *card != unit.card);
-    }
+    if !unit.silenced && let Some((_, card)) = unit.inherited { out.push(card); }
     out
 }
 
-/// Triggered text is counted once per source. Silencing a bearer removes
-/// its printed triggers, but a separate grant can still fire.
-pub(crate) fn trigger_sources(state: &GameState, unit: &Unit) -> CardList {
+/// Active text counted once per source. Silencing a bearer removes
+/// its printed abilities, but a separate grant can still apply.
+pub(crate) fn active_sources(state: &GameState, unit: &Unit) -> CardList {
     let mut sources = CardList::new();
     if !unit.is_disabled() {
         if !unit.silenced {
@@ -137,12 +134,14 @@ pub(crate) fn trigger_sources(state: &GameState, unit: &Unit) -> CardList {
     sources
 }
 
+pub(crate) use active_sources as trigger_sources;
+
 /// The distinct cards `unit` borrows abilities from, excluding its own.
 pub fn granted(state: &GameState, unit: &Unit) -> CardList {
     let mut out = grant_occurrences(state, unit);
     let mut i = 0;
     while i < out.len() {
-        if out[..i].contains(&out[i]) {
+        if (!unit.silenced && out[i] == unit.card) || out[..i].contains(&out[i]) {
             out.remove(i);
         } else {
             i += 1;
@@ -157,7 +156,15 @@ pub fn granted(state: &GameState, unit: &Unit) -> CardList {
 pub(crate) fn active_cards(state: &GameState, unit: &Unit) -> CardList {
     if unit.is_disabled() {
         CardList::new()
-    } else if unit.silenced {
+    } else {
+        unsilenced_cards(state, unit)
+    }
+}
+
+/// While deriving disability, the previous location's disabled flag must
+/// not suppress a passive that can itself change which units are disabled.
+pub(crate) fn unsilenced_cards(state: &GameState, unit: &Unit) -> CardList {
+    if unit.silenced {
         if may_borrow(state, unit) { granted(state, unit) } else { CardList::new() }
     } else {
         passives(state, unit)

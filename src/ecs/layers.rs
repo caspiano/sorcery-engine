@@ -5,7 +5,7 @@ use crate::cards::{CardId, Elements, Keywords, Rarity, Thresholds};
 use crate::ecs::geometry;
 use crate::grid::{GRID_H, GRID_W, Loc, Region, TerrainMasks, adjacent_mask, bit, nearby_mask};
 use crate::sites::rules::WaterAuras;
-use crate::state::{Artifact, GameState, Mutation, PlayerId, Site, Unit, burrowed_root_spider};
+use crate::state::{Artifact, GameState, Mutation, PlayerId, Site, Unit};
 use smallvec::SmallVec;
 
 use crate::ongoing::{Grant, Selector};
@@ -650,13 +650,22 @@ impl GameState {
             && !crate::catalog::artifacts_avatars::cannot_be_disabled(unit)
     }
 
+    fn disables_above(&self, unit: &Unit) -> bool {
+        unit.region == Region::Underground
+            && !unit.independently_disabled()
+            && crate::abilities_layer::unsilenced_rule(self, unit, |card| {
+                card.disables_above_when_burrowed().then_some(())
+            }).is_some()
+    }
+
     fn root_spider_disables(&self, source: &Unit, before: Option<u16>) -> bool {
         self.units.iter().any(|spider| {
-            burrowed_root_spider(spider)
-                && !spider.silenced
-                && !spider.independently_disabled()
+            self.disables_above(spider)
                 && before.is_none_or(|order| spider.passive_order() < order)
-                && geometry::occupies(self, source, Loc { sq: spider.sq, region: Region::Surface })
+                && geometry::locations(self, spider).any(|at| {
+                    at.region == Region::Underground
+                        && geometry::occupies(self, source, Loc { sq: at.sq, region: Region::Surface })
+                })
         })
     }
 
@@ -881,7 +890,7 @@ impl GameState {
     }
 
     pub fn movement_range(&self, unit: &Unit) -> u8 {
-        let base = active_cards(self, unit).into_iter()
+        let base = crate::abilities_layer::active_sources(self, unit).into_iter()
             .fold(1u8, |range, card| range.saturating_add(card.def().movement));
         if self.unit_cannot_be_modified(unit) {
             return base;
@@ -1058,6 +1067,22 @@ impl GameState {
         })
     }
 
+    /// Only ongoing restrictions that can change with the mover's location
+    /// require a preview. A unit travelling along a path is never at rest.
+    pub(crate) fn movement_may_disable(&self, unit: &Unit) -> bool {
+        use crate::catalog::sites_auras::SiteAuraStaticRule;
+        use crate::sites::rules::{AuraFieldRule, NearbySiteEffect};
+        bound_keywords(self, unit).has(Keywords::WATERBOUND | Keywords::LANDBOUND)
+            || has_rule(self, unit, |card| card.requires_disable_check() || card.requires_adjacent_spellcaster())
+            || self.site_modifiers.area_mask(NearbySiteEffect::DisableMinionsAtop) != 0
+            || self.auras.iter().any(|aura| {
+                aura.card.site_aura_static_rule() == Some(SiteAuraStaticRule::DisableSurfacePermanents)
+                    || aura.card.aura_field_rule() == Some(AuraFieldRule::MidsummerFaerieMortal)
+            })
+            || self.units.iter().any(|source| self.disables_above(source))
+            || crate::catalog::artifacts_avatars::has_cold_iron_rod(self)
+    }
+
     fn refresh_disables(&mut self, bound: &[usize]) {
         let has_bound_keywords =
             |unit: &Unit| bound_keywords(self, unit).has(Keywords::WATERBOUND | Keywords::LANDBOUND);
@@ -1065,7 +1090,7 @@ impl GameState {
             unit.location_disabled
                 || crate::resting::watches_rest(self, unit)
                 || has_bound_keywords(unit)
-                || burrowed_root_spider(unit)
+                || self.disables_above(unit)
                 || has_rule(self, unit, CardId::requires_adjacent_spellcaster)
                 || crate::catalog::sites_auras::aura_disables_unit(self, unit)
                 || crate::catalog::site_modifiers::unit_disabled_by_site(self, unit)
@@ -1086,12 +1111,12 @@ impl GameState {
             .units
             .iter()
             .filter(|unit| {
-                burrowed_root_spider(unit)
-                    && !unit.silenced
-                    && !unit.independently_disabled()
+                self.disables_above(unit)
                     && !terrain.is_some_and(|terrain| bound_disabled(self, unit, terrain))
             })
-            .fold(0, |squares, spider| squares | bit(spider.sq));
+            .flat_map(|spider| geometry::locations(self, spider))
+            .filter(|at| at.region == Region::Underground)
+            .fold(0, |squares, at| squares | bit(at.sq));
         let mut disabled = self
             .units
             .iter()

@@ -67,6 +67,56 @@ fn great_wall_blocks_each_exposed_border_and_neither_internal_border() {
     }
 }
 
+// §§159.1 and 176.1. A forced ground step still respects enemy Baileys
+// and crosses the same exposed borders as a voluntary step.
+#[test]
+fn avalanche_moves_a_giant_through_internal_borders_only() {
+    for (obstacle, sq, expected) in [
+        ("Great Wall", 10, 10),
+        ("Great Wall", 11, 10),
+        ("Great Wall", 15, 5),
+        ("Great Wall", 16, 5),
+        ("Bailey", 15, 5),
+        ("Bailey", 16, 5),
+    ] {
+        let mut s = realm();
+        site(&mut s, 5, 0, "Avalanche");
+        let id = put(&mut s, "Mountain Giant", 0, surface(5));
+        if obstacle == "Bailey" {
+            artifact(&mut s, obstacle, 1, surface(sq), None);
+        } else {
+            site(&mut s, sq, 1, obstacle);
+        }
+        act(&mut s, 0, Action::SpringTrap {
+            sq: 5, target_sq: None, target_unit: None,
+        });
+        assert!(unit(&s, id).is_disabled());
+        assert_eq!(unit(&s, id).sq, expected, "{obstacle} at {sq}");
+    }
+}
+
+// §§159.1, 197.6 and Great Wall FAQ. A linked step crosses no border,
+// but still enters the new site on the ground.
+#[test]
+fn waypoint_portal_skips_a_border_but_not_a_ground_entry_ban() {
+    for (obstacle, allowed) in [("Great Wall", true), ("Bailey", false), ("Mountain Pass", false)] {
+        let mut s = realm();
+        let id = put(&mut s, "Bosk Troll", 0, surface(6));
+        if obstacle == "Bailey" {
+            artifact(&mut s, obstacle, 1, surface(11), None);
+        } else {
+            site(&mut s, 11, 1, obstacle);
+        }
+        put(&mut s, "Foot Soldier", 1, surface(11));
+        assert!(!reaches(&s, id, 11));
+        cast_spell(&mut s, "Waypoint Portal");
+        for sq in [6, 11] {
+            act(&mut s, 0, Action::ChooseSquare { sq: Some(sq) });
+        }
+        assert_eq!(reaches(&s, id, 11), allowed, "{obstacle}");
+    }
+}
+
 // §§149.1, 173.9. A granted two-square leap still needs a fitting area.
 #[test]
 fn a_giant_with_felbogs_leap_cannot_extend_past_the_edge() {
@@ -82,7 +132,7 @@ fn a_giant_with_felbogs_leap_cannot_extend_past_the_edge() {
 // level supplies the origin of the shot.
 #[test]
 fn a_megamoeba_can_shoot_from_either_level_of_one_square() {
-    use sorcery_engine::ecs::{geometry::locations, observation::observe_for_policy};
+    use sorcery_engine::ecs::{geometry::locations, observation::{observe, observe_for_policy}};
     let mut s = realm();
     for sq in [6, 7] {
         site(&mut s, sq, 0, "Valley");
@@ -122,9 +172,15 @@ fn a_megamoeba_can_shoot_from_either_level_of_one_square() {
     let registry = sorcery_engine::StaticScriptRegistry::build();
     let choices = s.actions(0);
     assert_eq!(choices.len(), 2);
+    for &choice in &choices {
+        assert_eq!(s.pending_choice_source(0, choice), Some(card("Megamoeba")));
+        assert_eq!(s.pending_choice_source(1, choice), None);
+        assert_eq!(s.choice_purpose(choice), Some(sorcery_engine::engine::ChoicePurpose::ProjectileOrigin));
+    }
     for seat in [0u8, 1] {
         let visible = observe_for_policy(&s, seat.try_into().unwrap(), &registry).visible_choices;
         assert_eq!(visible, if seat == 0 { choices.clone() } else { vec![] });
+        assert_eq!(observe(&s, seat.try_into().unwrap(), &registry).visible_choices, visible);
     }
     for bad in [
         Action::ChooseProjectileOrigin { sq: 6 },
@@ -134,6 +190,7 @@ fn a_megamoeba_can_shoot_from_either_level_of_one_square() {
             at: surface(6),
         },
     ] {
+        assert_eq!(s.pending_choice_source(0, bad), None);
         assert!(s.apply(0, bad).is_err(), "{bad:?}");
         assert_eq!(s.actions(0), choices);
     }
@@ -143,6 +200,7 @@ fn a_megamoeba_can_shoot_from_either_level_of_one_square() {
         assert!(unit(&w, targets[i]).damage > 0);
         assert_eq!(unit(&w, targets[1 - i]).damage, 0);
         assert!(!w.has_pending_response());
+        assert_eq!(w.pending_choice_source(0, choose(at)), None);
     }
 }
 

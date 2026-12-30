@@ -23,6 +23,8 @@ enum DrawJob {
     DealtSpell { player: PlayerId, card: CardId },
     RevealForDamage {
         source: CardId,
+        #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+        zone: Option<crate::unit_magic::FinalZone>,
         player: PlayerId,
         target: u16,
         remaining: usize,
@@ -343,11 +345,12 @@ pub(crate) fn reveal_for_damage<const TRACE: bool>(
     player: PlayerId,
     target: u16,
     remaining: usize,
+    zone: Option<crate::unit_magic::FinalZone>,
     trace: &mut Vec<TraceHit>,
 ) {
     enqueue::<TRACE>(
         state,
-        DrawJob::RevealForDamage { source, player, target, remaining, highest: 0 },
+        DrawJob::RevealForDamage { source, player, target, remaining, zone, highest: 0 },
         trace,
     );
 }
@@ -557,12 +560,22 @@ fn advance<const TRACE: bool>(
                     add_triggers(state, &mut flow, player);
                 }
             }
-            DrawJob::RevealForDamage { source, player, target, remaining, highest } => {
+            DrawJob::RevealForDamage { source, player, target, remaining, highest, zone } => {
                 if remaining == 0
                     || crate::catalog::site_modifiers::garden_of_eden_blocks_spell_draw(state, player)
                 {
                     if highest > 0 {
-                        crate::effects::deal_damage_from(state, source, [(target, highest)]);
+                        use crate::damage::scripted::{self, Return};
+                        if let Some(after) = scripted::card_damage(state, source, [(target, highest)], |_| {}) {
+                            if let Some(zone) = zone {
+                                flow.followups.push_front(FollowUp::MagicZone(zone));
+                            }
+                            *after = Return::Draw(Box::new(flow));
+                            return;
+                        }
+                    }
+                    if let Some(zone) = zone {
+                        zone.transfer(state);
                     }
                     continue;
                 }
@@ -573,6 +586,7 @@ fn advance<const TRACE: bool>(
                 // Queue the final damage too. Even the last draw can suspend the spell.
                 flow.jobs.insert(0, DrawJob::RevealForDamage {
                     source,
+                    zone,
                     player,
                     target,
                     remaining: remaining - 1,
@@ -657,10 +671,19 @@ fn advance<const TRACE: bool>(
     cancel_flow(state, flow);
 }
 
-fn cancel_flow(state: &mut GameState, flow: DrawFlow) {
+pub(crate) fn after_damage<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, flow: DrawFlow, registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    advance::<TRACE>(state, flow, trace);
+    resume_followups::<TRACE, R>(state, registry, trace);
+}
+
+pub(crate) fn cancel_flow(state: &mut GameState, flow: DrawFlow) {
     for job in flow.jobs {
-        if let DrawJob::DealtSpell { player, card } = job {
-            state.players[usize::from(player)].banished.push(card);
+        match job {
+            DrawJob::DealtSpell { player, card } => state.players[usize::from(player)].banished.push(card),
+            DrawJob::RevealForDamage { zone: Some(zone), .. } => zone.transfer(state),
+            _ => {}
         }
     }
     finish_canceled_followups(state, flow.followups);
@@ -807,7 +830,7 @@ fn resume_followups<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    if declared_draw::chains_draw(state).is_some() {
+    if declared_draw::chains_draw(state).is_some() || crate::damage::scripted::pending_return(state).is_some() {
         return;
     }
     loop {

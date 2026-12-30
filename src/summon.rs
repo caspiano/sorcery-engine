@@ -795,6 +795,10 @@ impl Arrival {
 }
 
 impl EntryBatch {
+    pub(crate) fn pursuit_purpose(&self, player: PlayerId) -> Option<crate::engine::ChoicePurpose> {
+        crate::resolution::arrival_order::pursuit_purpose(&self.site_order.as_ref()?[usize::from(player)])
+    }
+
     pub(crate) fn after_site_genesis(mut self, genesis: Box<crate::ecs::site_genesis::SiteGenesis>) -> Self {
         self.site_genesis_parent = Some(genesis);
         self
@@ -854,16 +858,15 @@ impl EntryBatch {
         self.pending.push(id);
     }
 
-    // Keep the arrival and the rest of this batch together until the
-    // struck avatar has responded. Resumption starts after Genesis.
-    fn pause_for_strike<const TRACE: bool>(
-        &mut self, state: &mut GameState, trace: &mut Vec<TraceHit>,
-    ) -> bool {
-        if !crate::catalog::area_effects::interrupt::<TRACE>(state, trace) {
+    // Keep the arrival and the rest of the batch together through every
+    // interruption of a strike. Resumption starts after Genesis.
+    fn pause_for_strike(&mut self, state: &mut GameState) -> bool {
+        if !crate::damage::scripted::wait_for_choice(state) {
             return false;
         }
-        crate::catalog::area_effects::suspend(
-            state, crate::catalog::area_effects::AfterStrike::Entry(std::mem::take(self)),
+        let batch = std::mem::take(self);
+        crate::resolution::death::attach_caller(
+            state, batch.frame, crate::resolution::death::Continuation::SummonEntries(batch),
         );
         true
     }
@@ -948,7 +951,7 @@ impl EntryBatch {
         trace: &mut Vec<TraceHit>,
     ) {
         self.arrival = arrival.into();
-        if self.pause_for_strike::<TRACE>(state, trace) {
+        if self.pause_for_strike(state) {
             return;
         }
         check_state_based_with::<TRACE, R>(state, registry, trace);
@@ -968,7 +971,8 @@ impl EntryBatch {
         if order.remaining().is_empty() {
             crate::resolution::arrival_order::bind(state, orders, player, action);
         } else {
-            order.choose(|trigger| trigger.action() == action).expect("accepted summon trigger");
+            let purpose = crate::resolution::arrival_order::pursuit_purpose(order);
+            order.choose(|trigger| trigger.action(purpose) == action).expect("accepted summon trigger");
         }
         batch.resume::<TRACE, R>(state, registry, trace);
         Ok(())
@@ -1068,6 +1072,9 @@ impl EntryBatch {
                         return;
                     };
                     self = batch;
+                    if self.pause_for_strike(state) {
+                        return;
+                    }
                     if crate::resolution::draw::pending(state).is_none() && state.random_prompt.is_none() {
                         check_state_based_with::<TRACE, R>(state, registry, trace);
                     }
@@ -1090,7 +1097,7 @@ impl EntryBatch {
                     };
                     self = batch;
                     self.arrival = Some(arrival);
-                    if self.pause_for_strike::<TRACE>(state, trace) {
+                    if self.pause_for_strike(state) {
                         return;
                     }
                     check_state_based_with::<TRACE, R>(state, registry, trace);

@@ -327,10 +327,11 @@ fn an_enemy_ring_bearer_damages_a_protected_ally() {
     start_next_turn(&mut state, &registry);
     state.players[1].hand = vec![card("Invigorate")];
     act(&mut state, &registry, Action::CastMagic {
-        hand_idx: 0, caster_id, target_sq: Some(15), target_unit: Some(other),
+        hand_idx: 0, caster_id, target_sq: None, target_unit: None,
     });
     act(&mut state, &registry, Action::ChooseTarget { target_id: Some(ally) });
     assert_eq!(state.units[state.unit_index(ally).unwrap()].damage, 1);
+    act(&mut state, &registry, Action::ChooseUnit { unit_id: other });
     // 3 from Invigorate, 1 from the Ring.
     assert_eq!(state.avatar_of(1).unwrap().life, 19);
 }

@@ -192,7 +192,7 @@ pub(super) fn resolve_genesis<const TRACE: bool, R: ScriptRegistry>(
         (Genesis::Entry(step), _) => {
             minion_entry::resolve::<TRACE, R>(state, ctx, step, Some(action), registry, trace)
         }
-        (Genesis::Prompted, _) => minion_genesis::resolve_genesis(state, &ctx, action),
+        (Genesis::Prompted, _) => minion_genesis::resolve_genesis::<TRACE, R>(state, &ctx, action, registry, trace),
         (
             Genesis::Damage(rule),
             Action::ChooseEntity {
@@ -213,7 +213,7 @@ pub(super) fn resolve_genesis<const TRACE: bool, R: ScriptRegistry>(
             Action::ChooseEntity {
                 entity_id: Some(id),
             },
-        ) => minion_turn_choices::resolve_unit(state, rule, unit.controller, unit.id, id),
+        ) => minion_turn_choices::resolve_unit::<TRACE, R>(state, rule, unit.controller, unit.id, id, registry, trace),
         (Genesis::Encounter(prompt), _) => {
             minion_flights::resolve_encounter::<TRACE, R>(state, prompt, action, registry, trace)
         }

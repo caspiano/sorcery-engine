@@ -126,17 +126,6 @@ pub(crate) fn magic_choices(
                 }
             }
         }
-        TargetSpec::EvilAllyUnit => {
-            for unit in &state.units {
-                if unit.controller == caster.controller
-                    && state.treats_as_evil(unit, caster.controller)
-                    && geometry::shares_region(state, origin, unit)
-                    && !state.unit_protected_from_non_unit(unit)
-                {
-                    add(None, Some(unit.id));
-                }
-            }
-        }
         TargetSpec::IntoTheAbyss => {
             for unit in &state.units {
                 if unit.is_avatar
@@ -249,6 +238,7 @@ fn end_immediate<const TRACE: bool, R: ScriptRegistry>(
         && state.flood_choice.is_none()
         && crate::random::pending(state).is_none()
         && crate::resolution::draw::pending(state).is_none()
+        && crate::damage::scripted::pending_return(state).is_none()
         && state.pending_search.is_none()
     {
         check_state_based_with::<TRACE, R>(state, registry, trace);
@@ -283,12 +273,25 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
 ) -> bool {
     let card = ctx.source_card;
     match rule {
+        ImmediateMagicRule::TargetDrawsAndTakesMaxCost { draw } => {
+            ctx.begin_cast::<TRACE>(state, trace);
+            super::magic::record_magic_credit(state, &ctx);
+            let zone = crate::unit_magic::FinalZone::resolved(card, owner, copied);
+            if let Some((id, idx)) = unblocked_target(state, &ctx) {
+                crate::resolution::draw::reveal_for_damage::<TRACE>(
+                    state, card, state.units[idx].controller, id, draw, Some(zone), trace,
+                );
+            } else {
+                zone.transfer(state);
+            }
+            return end_immediate::<TRACE, R>(state, registry, trace);
+        }
         ImmediateMagicRule::DamagePullAndDraw { damage, .. } => {
             use crate::damage::scripted::{self, Return};
             super::zone_choices::begin::<TRACE>(state, ctx, owner, copied, trace);
             if let Some((id, _)) = unblocked_target(state, &ctx) {
                 scripted::start_effect::<TRACE, R>(
-                    state, ctx, [(id, damage)], Return::PullAndDraw(ctx), registry, trace,
+                    state, ctx, [(id, damage)], Return::Pull(ctx), registry, trace,
                 );
             } else {
                 super::zone_choices::draw_after_pull::<TRACE, R>(state, ctx, registry, trace);
@@ -441,13 +444,6 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
             *bonus = bonus.saturating_add(power);
             state.refresh_ongoing_effects();
         }
-        ImmediateMagicRule::TargetDrawsAndTakesMaxCost { draw } => {
-            if let Some((id, idx)) = unblocked_target(state, &ctx) {
-                crate::resolution::draw::reveal_for_damage::<TRACE>(
-                    state, card, state.units[idx].controller, id, draw, trace,
-                );
-            }
-        }
         ImmediateMagicRule::PreventPerNearbyAlly { reduction } => {
             let amount = &mut state.immediate_magic.prevention_per_ally[usize::from(ctx.controller)];
             *amount = amount.saturating_add(reduction);
@@ -493,6 +489,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
         }
         ImmediateMagicRule::AllyStrikesEachEnemyHere
         | ImmediateMagicRule::DamagePullAndDraw { .. }
+        | ImmediateMagicRule::TargetDrawsAndTakesMaxCost { .. }
         | ImmediateMagicRule::DrawPerDistinctNearbyUndeadOrInstrument => unreachable!(),
     }
     end_immediate::<TRACE, R>(state, registry, trace)

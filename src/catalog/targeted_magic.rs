@@ -98,18 +98,6 @@ pub(crate) fn magic_choices(
                 }
             }
         }
-        TargetSpec::NearbyAlliedUndead => {
-            for unit in &state.units {
-                if !unit.is_avatar
-                    && unit.controller == caster.controller
-                    && state.effective_minion_types(unit) & UNDEAD_MINION_TYPE != 0
-                    && geometry::in_proximity(state, caster, unit, true)
-                    && !state.unit_protected_from_non_unit(unit)
-                {
-                    add(None, Some(unit.id));
-                }
-            }
-        }
         TargetSpec::AnyMinion => {
             for unit in &state.units {
                 if !unit.is_avatar
@@ -137,16 +125,6 @@ pub(crate) fn magic_choices(
                     && unit.is_wounded()
                     && geometry::shares_region(state, origin, unit)
                     && super::magic::can_target_unit(state, caster, spell, unit)
-                {
-                    add(None, Some(unit.id));
-                }
-            }
-        }
-        TargetSpec::AllyMinion => {
-            for unit in &state.units {
-                if !unit.is_avatar
-                    && unit.controller == caster.controller
-                    && !state.unit_protected_from_non_unit(unit)
                 {
                     add(None, Some(unit.id));
                 }
@@ -361,11 +339,15 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             true
         }
         Rule::MovementAndDraw { steps } => {
+            // The declared draw has completed before choosing this ally.
             cast_preamble::<TRACE>(state, &ctx, owner, copied, trace);
-            let then = ctx.target_unit.map_or(Completion::Resume, |unit_id| {
-                Completion::GrantMovement { unit_id, steps }
-            });
-            start_one_card_draw::<TRACE, R>(state, &ctx, then, registry, trace);
+            if let Some(idx) = ctx.target_unit.and_then(|id| state.unit_index(id))
+                && !state.unit_cannot_be_modified(&state.units[idx])
+            {
+                let unit = &mut state.units[idx];
+                unit.temp_movement = unit.temp_movement.saturating_add(steps);
+                state.refresh_ongoing_effects();
+            }
             true
         }
         Rule::SacrificeSite { draw_sites } => {
@@ -394,7 +376,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 };
                 let bearer = &state.units[bearer_idx];
                 if bearer.controller == enemy
-                    && !artifact_cant_drop(state, &state.artifacts[i], bearer)
+                    && crate::catalog::equipment_rules::can_drop_artifact(state, bearer, &state.artifacts[i])
                 {
                     state.artifacts[i].carried_by = None;
                 }
@@ -685,7 +667,11 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             finish_immediate::<TRACE, R>(state, registry, trace)
         }
         Rule::RandomLanding { include_self } => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            use crate::damage::scripted::{self, Return};
+            ctx.begin_cast::<TRACE>(state, trace);
+            super::magic::record_magic_credit(state, &ctx);
+            let zone = crate::unit_magic::FinalZone::resolved(ctx.source_card, owner, copied);
+            let mut hits = Vec::new();
             if let Some((id, index)) = unblocked_target(state, &ctx) {
                 let sq = crate::random::sample(state, crate::grid::NUM_SQUARES) as u8;
                 let terrain = state.terrain_masks();
@@ -705,7 +691,8 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                             terrain,
                         ))
                 {
-                    return finish_immediate::<TRACE, R>(state, registry, trace);
+                    Return::Spell(zone).finish::<TRACE, R>(state, Vec::new(), registry, trace);
+                    return true;
                 }
                 if void
                     && !state
@@ -720,7 +707,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     let at = Loc { sq, region };
                     if !void && crate::ecs::geometry::occupies(state, &state.units[index], at) {
                         let power = state.unit_power(&state.units[index]);
-                        let hits: Vec<_> = state
+                        hits = state
                             .units
                             .iter()
                             .filter(|u| {
@@ -729,11 +716,11 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                             })
                             .map(|u| (u.id, power))
                             .collect();
-                        crate::effects::deal_damage_from_effect(state, &ctx, hits);
                     }
                 }
             }
-            finish_immediate::<TRACE, R>(state, registry, trace)
+            scripted::start_effect::<TRACE, R>(state, ctx, hits, Return::Spell(zone), registry, trace);
+            true
         }
         Rule::SummonAdjacent { token, count } => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
@@ -773,12 +760,6 @@ pub(crate) fn site_ward_blocks(state: &mut GameState, actor: PlayerId, sq: u8) -
         return true;
     }
     false
-}
-
-fn artifact_cant_drop(state: &GameState, artifact: &crate::state::Artifact, bearer: &Unit) -> bool {
-    artifact.card.def().keywords.has(Keywords::CANT_DROP)
-        || (!bearer.silenced && state.unit_keywords(bearer).has(Keywords::UNIT_CANT_DROP))
-        || crate::catalog::sites_auras::cursed_iron_blocks_drop(state, artifact)
 }
 
 fn grant_temp_keyword(state: &mut GameState, target: Option<u16>, kw: u32) {

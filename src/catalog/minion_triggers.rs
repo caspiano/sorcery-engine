@@ -290,14 +290,20 @@ fn beetle_piles(state: &GameState, player: PlayerId) -> SmallVec<[PlayerId; 2]> 
 
 // --- Genesis ---
 
-fn strike(state: &mut GameState, source: u16, target: u16) {
+fn strike<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, source: u16, target: u16, registry: &R, trace: &mut Vec<TraceHit>,
+) {
     if state.unit_index(source).is_some() && state.live_unit(target).is_some() {
-        crate::engine::strike_unit(state, source, target);
+        crate::damage::scripted::start_strike::<TRACE, R>(
+            state, source, target, crate::damage::scripted::Return::Caller, registry, trace,
+        );
     }
 }
 
 /// Strike every enemy sharing Michael's location.
-fn strike_enemies_here(state: &mut GameState, source: u16) {
+fn strike_enemies_here<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, source: u16, registry: &R, trace: &mut Vec<TraceHit>,
+) {
     let Some(michael) = state.live_unit(source) else { return };
     let victims: SmallVec<[u16; 8]> = state
         .units
@@ -309,7 +315,8 @@ fn strike_enemies_here(state: &mut GameState, source: u16) {
         })
         .map(|unit| unit.id)
         .collect();
-    crate::engine::strike_each(state, source, &victims);
+    let strikes = crate::engine::strike_units_together(state, source, &victims);
+    crate::damage::scripted::start_group::<TRACE, R>(state, strikes, None, registry, trace);
 }
 
 pub(crate) fn resolve_unit<const TRACE: bool, R: ScriptRegistry>(
@@ -330,7 +337,10 @@ pub(crate) fn resolve_unit<const TRACE: bool, R: ScriptRegistry>(
                 && let Some(index) = state.unit_index(target)
                 && !crate::effects::unit_ward_blocks(&mut state.units[index], player)
             {
-                crate::effects::deal_damage_from_effect(state, &EffectCtx::from_unit(&unit), [(target, damage)]);
+                crate::damage::scripted::start_effect::<TRACE, R>(
+                    state, EffectCtx::from_unit(&unit), [(target, damage)],
+                    crate::damage::scripted::Return::Caller, registry, trace,
+                );
             }
         }
         UnitRule::Gabriel => crate::resolution::draw::private::<TRACE>(state, player, target, 1, trace),
@@ -359,18 +369,21 @@ fn choose_unit<const TRACE: bool, R: ScriptRegistry>(
     }
 }
 
-fn start_dreadwing<const TRACE: bool>(state: &mut GameState, player: PlayerId, source: u16) {
-    let _ = TRACE;
+fn start_dreadwing<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, player: PlayerId, source: u16, registry: &R, trace: &mut Vec<TraceHit>,
+) {
     if state.players[usize::from(player)].hand.is_empty() {
-        strike_avatar(state, player, source);
+        strike_avatar::<TRACE, R>(state, player, source, registry, trace);
     } else {
         open(state, Prompt::Dreadwing { player, source });
     }
 }
 
-fn strike_avatar(state: &mut GameState, player: PlayerId, source: u16) {
+fn strike_avatar<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, player: PlayerId, source: u16, registry: &R, trace: &mut Vec<TraceHit>,
+) {
     if let Some(avatar) = state.avatar_of(player).map(|avatar| avatar.id) {
-        strike(state, source, avatar);
+        strike::<TRACE, R>(state, source, avatar, registry, trace);
     }
 }
 
@@ -382,7 +395,7 @@ fn start_michael<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     match michael_steps(state, source).as_slice() {
-        [] => strike_enemies_here(state, source),
+        [] => strike_enemies_here::<TRACE, R>(state, source, registry, trace),
         [only] => step_michael::<TRACE, R>(state, source, *only, registry, trace),
         _ => open(state, Prompt::Michael { player, source }),
     }
@@ -398,7 +411,7 @@ fn step_michael<const TRACE: bool, R: ScriptRegistry>(
     if let Some(path) = MovePath::from_steps(&[dest]) {
         crate::movement::walk::<TRACE, R>(state, source, path, registry, trace);
     }
-    strike_enemies_here(state, source);
+    strike_enemies_here::<TRACE, R>(state, source, registry, trace);
 }
 
 fn start_raphael(state: &mut GameState, player: PlayerId, source: u16) {
@@ -512,7 +525,7 @@ pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
     match rule {
         GenesisMayDamageAdjacent { damage } => choose_unit::<TRACE, R>(state, UnitRule::MayDamageAdjacent { damage }, player, source, registry, trace),
         GenesisPrivateSpell => choose_unit::<TRACE, R>(state, UnitRule::Gabriel, player, source, registry, trace),
-        GenesisStrikeAvatarUnlessDiscard => start_dreadwing::<TRACE>(state, player, source),
+        GenesisStrikeAvatarUnlessDiscard => start_dreadwing::<TRACE, R>(state, player, source, registry, trace),
         GenesisStepThenStrikeEnemies => start_michael::<TRACE, R>(state, player, source, registry, trace),
         GenesisStrikeOrWardNearbyAvatar => start_raphael(state, player, source),
         GenesisMayReturnMinionDiedThisTurn => {
@@ -674,12 +687,12 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             crate::effects::discard_at(state, player, hand_idx);
         }
         (Prompt::Dreadwing { player, source }, Action::ChooseHandCard { choice: HandChoice::DeclineDiscard }) => {
-            strike_avatar(state, player, source);
+            strike_avatar::<TRACE, R>(state, player, source, registry, trace);
         }
         (Prompt::Raphael { source, .. }, Action::ChooseUnitEffect { unit_id, effect }) => {
             if raphael_targets(state, source).contains(&unit_id) {
                 match effect {
-                    UnitEffect::Strike => strike(state, source, unit_id),
+                    UnitEffect::Strike => strike::<TRACE, R>(state, source, unit_id, registry, trace),
                     UnitEffect::GrantWard => { crate::effects::grant_ward(state, unit_id); }
                 }
             }

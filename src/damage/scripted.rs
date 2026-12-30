@@ -17,6 +17,8 @@ pub(crate) enum Return {
     CastReaction,
     /// Trigger only on the original recipient after redirection and prevention.
     HealOnDamage { player: PlayerId, target: u16, minimum: i16, heal: i16 },
+    /// The next instruction heals regardless of which unit took damage.
+    Heal { player: PlayerId, amount: i16 },
     UntapOnDamage { target: u16, minimum: i16 },
     SummonPerFatalHit { player: PlayerId, token: CardId, at: crate::grid::Loc },
     Settlement,
@@ -41,8 +43,14 @@ pub(crate) enum Return {
         standalone: bool,
     },
     Allocation { controller: PlayerId, disable: Vec<u16> },
+    /// Disable the original group after its damage has landed, before checking deaths.
+    Disable { controller: PlayerId, units: Vec<u16> },
     /// Pull the original target, even if the damage went elsewhere.
-    PullAndDraw(EffectCtx),
+    #[cfg_attr(feature = "ecs-replay", serde(rename = "PullAndDraw"))]
+    Pull(EffectCtx),
+    /// The last reveal completed. Resume any remaining draws after damage.
+    Draw(Box<crate::resolution::draw::DrawFlow>),
+    Splash(Box<super::splash::Sequence>),
     EndTurnDamage(u16),
     Movement(Box<crate::movement::spell::AfterFire>),
     SiteGenesis(Box<crate::ecs::site_genesis::SiteGenesis>),
@@ -64,11 +72,15 @@ impl Return {
             Self::Spell(zone) | Self::StrikeGroup { spell: Some(zone), .. } => zone.transfer(state),
             Self::Allocation { .. } => crate::catalog::damage_allocation::cancel(state),
             Self::Movement(after) => after.finish_depth(state),
+            Self::Draw(draw) => crate::resolution::draw::cancel_flow(state, *draw),
+            Self::Splash(next) => next.cancel(state),
             Self::CastReaction
-            | Self::PullAndDraw(_)
+            | Self::Pull(_)
             | Self::HealOnDamage { .. }
             | Self::UntapOnDamage { .. }
             | Self::SummonPerFatalHit { .. }
+            | Self::Disable { .. }
+            | Self::Heal { .. }
             | Self::Caller
             | Self::StrikeGroup { spell: None, .. }
             | Self::Settlement
@@ -115,12 +127,24 @@ impl Return {
             }
             return;
         }
+        if let Self::Heal { player, amount } = self {
+            return crate::effects::gain_avatar_life(state, player, amount);
+        }
+        if let Self::Disable { controller, units } = self {
+            return crate::effects::disable_until_next_turn(state, controller, &units);
+        }
         if let Self::Allocation { controller, disable } = self {
             return crate::catalog::damage_allocation::after_damage::<TRACE, R>(
                 state, controller, disable, registry, trace,
             );
         }
-        if let Self::PullAndDraw(ctx) = self {
+        if let Self::Splash(next) = self {
+            return next.resume::<TRACE, R>(state, registry, trace);
+        }
+        if let Self::Draw(draw) = self {
+            return crate::resolution::draw::after_damage::<TRACE, R>(state, *draw, registry, trace);
+        }
+        if let Self::Pull(ctx) = self {
             return crate::catalog::zone_choices::pull_after_damage::<TRACE, R>(
                 state, ctx, registry, trace,
             );
@@ -177,10 +201,14 @@ impl Return {
             Self::HealOnDamage { .. }
             | Self::UntapOnDamage { .. }
             | Self::SummonPerFatalHit { .. }
+            | Self::Disable { .. }
+            | Self::Heal { .. }
             | Self::Sacrifice { .. }
             | Self::SiteActivation { .. }
             | Self::Allocation { .. }
-            | Self::PullAndDraw(_)
+            | Self::Draw(_)
+            | Self::Splash(_)
+            | Self::Pull(_)
             | Self::Settlement
             | Self::SiteStrike { .. }
             | Self::EndTurnDamage(_)
@@ -209,8 +237,7 @@ pub(crate) struct Source {
 }
 
 impl Source {
-    /// Damage dealt inside a callback that cannot wait for a choice.
-    pub(crate) fn immediate(
+    pub(crate) fn uncredited(
         card: CardId, strike: Option<PreparedStrike>, unit_source: Option<crate::damage::prevention::UnitSource>,
     ) -> Self {
         Self { card, strike, lethal: false, credit: None, unit_source }
@@ -280,6 +307,49 @@ pub(crate) fn start_site<const TRACE: bool, R: ScriptRegistry>(
         target_sq: None,
     };
     start_effect::<TRACE, R>(state, ctx, [(target, amount)], Return::Settlement, registry, trace);
+}
+
+/// A site, aura or artifact deals damage in its own right.
+pub(crate) fn start_card<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    card: CardId,
+    hits: impl IntoIterator<Item = (u16, i16)>,
+    after: Return,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) {
+    if let Some(pending) = card_damage(state, card, hits, |_| {}) {
+        *pending = after;
+    } else {
+        after.finish::<TRACE, R>(state, Vec::new(), registry, trace);
+    }
+}
+
+/// Resolve a non-unit card's damage without recursing into its parent. A
+/// suspended parent supplies its continuation only when a decision is needed.
+pub(crate) fn card_damage(
+    state: &mut GameState,
+    card: CardId,
+    hits: impl IntoIterator<Item = (u16, i16)>,
+    mut on_damage: impl FnMut(u16),
+) -> Option<&mut Return> {
+    let mut hits: smallvec::SmallVec<[_; 4]> = hits.into_iter()
+        .map(|(id, amount)| Hit::direct(id, amount)).collect();
+    hits.sort_by_key(|hit| hit.recipient);
+    let damage = if damage_redirect::has_replacements(state) {
+        let source = Source::uncredited(card, None, None);
+        let Some(resolved) = Redirect::card_hits(state, source, hits.into_vec()) else {
+            return pending_return(state);
+        };
+        DamageBatch::build(state, card, resolved, None)
+    } else {
+        DamageBatch::build(state, card, hits, None)
+    };
+    let damage = damage.advance(state, card, None, |_, id| on_damage(id))?;
+    state.scripted_damage = Some(Box::new(ScriptedDamage {
+        damage, card, credit: None, after: Return::Caller,
+    }));
+    pending_return(state)
 }
 
 pub(crate) fn start_effect<const TRACE: bool, R: ScriptRegistry>(
@@ -479,6 +549,14 @@ pub(crate) fn pending_return(state: &mut GameState) -> Option<&mut Return> {
     state.damage_redirect.as_mut()?.scripted_return()
 }
 
+/// A parent that has more work can park it behind the same settlement
+/// whether the damage stopped for a replacement or for prevention.
+pub(crate) fn wait_for_choice(state: &mut GameState) -> bool {
+    (pending_return(state).is_some() || state.area_effects.prompt.is_some() || state.rack.is_some())
+        && (crate::resolution::death::executing_wave(state)
+            || crate::resolution::death::wait_for_arrival(state))
+}
+
 impl ScriptedDamage {
     pub(crate) fn card(&self) -> Option<CardId> {
         pending_card(self.card, self.is_strike(), &self.after)
@@ -512,11 +590,19 @@ impl ScriptedDamage {
     }
 
     fn advance<const TRACE: bool, R: ScriptRegistry>(
-        self,
+        mut self,
         state: &mut GameState,
         registry: &R,
         trace: &mut Vec<TraceHit>,
     ) {
+        if let Return::Splash(next) = &mut self.after {
+            if let Some(damage) = self.damage.advance(state, self.card, None, |_, id| next.damaged(id)) {
+                state.scripted_damage = Some(Box::new(Self { damage, ..self }));
+            } else {
+                self.after.finish::<TRACE, R>(state, Vec::new(), registry, trace);
+            }
+            return;
+        }
         let strike = self.damage.strike();
         let group = match &self.after {
             Return::StrikeGroup { strikes, .. } => strikes.as_slice(),
@@ -564,12 +650,17 @@ impl ScriptedDamage {
         } else {
             strike.map_or_else(Vec::new, |strike| strike.rack_triggers(state))
         };
-        if strike.is_some() && crate::catalog::area_effects::interrupt::<TRACE>(state, trace) {
-            crate::catalog::area_effects::suspend(state,
-                crate::catalog::area_effects::AfterStrike::Damage(self.after, stretches));
-            return;
+        if strike.is_some() {
+            let after = crate::catalog::area_effects::AfterStrike::Damage(self.after, stretches);
+            let hits = std::mem::take(&mut state.minion_conditions.splash_after_strike);
+            if hits.is_empty() {
+                after.resolve::<TRACE, R>(state, registry, trace);
+            } else {
+                super::splash::resolve::<TRACE, R>(state, hits, after, registry, trace);
+            }
+        } else {
+            self.after.finish::<TRACE, R>(state, stretches, registry, trace);
         }
-        self.after.finish::<TRACE, R>(state, stretches, registry, trace);
     }
 }
 

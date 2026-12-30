@@ -331,7 +331,10 @@ fn warded_sites(state: &GameState, source: u16) -> SmallVec<[u8; 9]> {
         .collect()
 }
 
-pub(crate) fn resolve_unit(state: &mut GameState, rule: &'static Choice, player: PlayerId, source: u16, target: u16) {
+pub(crate) fn resolve_unit<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, rule: &'static Choice, player: PlayerId, source: u16, target: u16,
+    registry: &R, trace: &mut Vec<TraceHit>,
+) {
     let Some(index) = state.unit_index(target) else { return };
     let target_unit = state.units[index];
     if !target_unit.is_alive() || rule.select.ward_blocks(player, &mut state.units[index]) {
@@ -343,7 +346,9 @@ pub(crate) fn resolve_unit(state: &mut GameState, rule: &'static Choice, player:
             let Some(actor) = state.live_unit(source) else { return };
             let mut ctx = EffectCtx::from_unit(&actor);
             ctx.controller = player;
-            crate::effects::deal_damage_from_effect(state, &ctx, [(target, i16::from(amount))]);
+            crate::damage::scripted::start_effect::<TRACE, R>(
+                state, ctx, [(target, i16::from(amount))], crate::damage::scripted::Return::Caller, registry, trace,
+            );
         }
         Outcome::TapAndPull => {
             state.units[index].tapped = true;
@@ -404,13 +409,16 @@ fn open(state: &mut GameState, prompt: Prompt) {
 }
 
 /// Resolve or open the unit choice for a Genesis. One candidate needs no choice.
-fn choose_unit(state: &mut GameState, rule: &'static Choice, player: PlayerId, source: u16) {
+fn choose_unit<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, rule: &'static Choice, player: PlayerId, source: u16,
+    registry: &R, trace: &mut Vec<TraceHit>,
+) {
     let candidates = unit_candidates(state, rule, player, source);
     let sites = if rule.outcome == Outcome::TransferWard { warded_sites(state, source) } else { SmallVec::new() };
     match (candidates.as_slice(), sites.as_slice()) {
         ([], []) if rule.heal_instead.is_some() => crate::effects::gain_avatar_life(state, player, i16::from(rule.heal_instead.unwrap())),
         ([], []) => {}
-        ([only], []) if rule.heal_instead.is_none() => resolve_unit(state, rule, player, source, *only),
+        ([only], []) if rule.heal_instead.is_none() => resolve_unit::<TRACE, R>(state, rule, player, source, *only, registry, trace),
         ([], [sq]) => steal_site_ward(state, source, *sq),
         _ => open(state, Prompt::Unit { rule, player, source }),
     }
@@ -428,7 +436,7 @@ pub(crate) fn resolve_genesis<const TRACE: bool, R: ScriptRegistry>(
         Some(Program::Select(rule)) => {
             state.kill_credit.record(crate::ecs::credit::Cause::Ability, ctx.source_unit, None);
             if let Some(source) = ctx.source_unit {
-                choose_unit(state, rule, player, source);
+                choose_unit::<TRACE, R>(state, rule, player, source, registry, trace);
                 crate::catalog::forced_travel::run_queued::<TRACE, R>(state, registry, trace);
             }
         }
@@ -548,7 +556,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     match (payload, action) {
         (Prompt::Unit { rule, player, source }, Action::ChooseEntity { entity_id: Some(target) }) => {
             if unit_candidates(state, rule, player, source).contains(&target) {
-                resolve_unit(state, rule, player, source, target);
+                resolve_unit::<TRACE, R>(state, rule, player, source, target, registry, trace);
                 crate::catalog::forced_travel::run_queued::<TRACE, R>(state, registry, trace);
             }
         }

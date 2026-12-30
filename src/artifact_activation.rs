@@ -178,7 +178,9 @@ impl Ability {
             scripted::start_effect::<TRACE, R>(
                 state, damage.ctx, damage.hits, Return::Settlement, registry, trace,
             );
-        } else if crate::resolution::draw::pending(state).is_none() {
+        } else if crate::resolution::draw::pending(state).is_none()
+            && crate::damage::scripted::pending_return(state).is_none()
+        {
             crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);
         }
         Ok(())

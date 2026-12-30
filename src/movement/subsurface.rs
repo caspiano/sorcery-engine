@@ -226,7 +226,7 @@ pub(crate) fn eel_drag(state: &GameState, before: Unit, to: Loc) -> Option<Depth
         return None;
     }
     let unit = state.units[state.unit_index(before.id)?];
-    if !unit.card.movement_rules().contains(&MovementRule::DragOnSubmerge) || unit.silenced || unit.is_disabled() {
+    if !super::has_movement_rule(state, &unit, MovementRule::DragOnSubmerge) {
         return None;
     }
     let choice = EelChoice {
@@ -271,16 +271,14 @@ fn stop_damage(card: crate::cards::CardId) -> Option<i16> {
 
 pub(crate) fn adtonitum_stop(state: &GameState, before: Unit, to: Loc) -> Option<DepthChoice> {
     let live = &state.units[state.unit_index(before.id)?];
-    if stop_damage(live.card).is_none()
-        || live.is_disabled()
-        || live.silenced
-        || (live.sq, live.region) != (to.sq, to.region)
+    let source_card = crate::abilities_layer::active_rule(state, live, |card| stop_damage(card).map(|_| card))?;
+    if (live.sq, live.region) != (to.sq, to.region)
         || (before.sq, before.region) == (to.sq, to.region)
     {
         return None;
     }
     let ctx = EffectCtx {
-        source_card: live.card,
+        source_card,
         source_unit: Some(live.id),
         controller: live.controller,
         sq: to.sq,
@@ -316,16 +314,15 @@ pub(crate) fn unburrow_desert(
         return None;
     }
     let live = &state.units[state.unit_index(unit_id)?];
-    if live.card.on_unburrow().is_none()
-        || live.silenced
-        || live.marked_for_death
+    let source_card = crate::abilities_layer::active_rule(state, live, |card| card.on_unburrow().map(|_| card))?;
+    if live.marked_for_death
         || (live.sq, live.region) != (to.sq, to.region)
     {
         return None;
     }
-    unburrow_desert_candidates(state, live.card, to.sq).next()?;
+    unburrow_desert_candidates(state, source_card, to.sq).next()?;
     Some(DepthChoice::UnburrowDesert(EffectCtx {
-        source_card: live.card,
+        source_card,
         source_unit: Some(live.id),
         controller: live.controller,
         sq: to.sq,
@@ -532,6 +529,44 @@ fn move_target(state: &mut GameState, ctx: &EffectCtx, region: Region, moves: &m
             change_artifact_depth(state, index, region, moves);
         }
     }
+}
+
+/// Resolve all of a spell's downward drags on the same pre-move terrain.
+/// Selecting carried gear brings its bearer when possible, as with Bury.
+pub(crate) fn drag_below<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    actor: PlayerId,
+    targets: &[u16],
+    check_ward: bool,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) {
+    if targets.is_empty() { return; }
+    let region = Region::Underground;
+    let mut selected = 0u64;
+    for &id in targets {
+        if let Some(index) = state.unit_index(id) {
+            let unit = &mut state.units[index];
+            if !check_ward || unit.controller == actor || !crate::effects::consume_ward(unit) {
+                selected |= 1 << index;
+            }
+        } else if let Some(index) = state.artifacts.iter().find(|a| a.id == id)
+            .and_then(|a| a.carried_by).and_then(|bearer| state.unit_index(bearer))
+        {
+            selected |= 1 << index;
+        }
+    }
+    let mut moves = change_depth(state, region, |s, index, unit| {
+        selected & (1 << index) != 0 && can_move_below(s, actor, unit, region)
+    });
+    for index in 0..state.artifacts.len() {
+        let item = state.artifacts[index];
+        if item.region == Region::Surface && targets.contains(&item.id) {
+            change_artifact_depth(state, index, region, &mut moves);
+        }
+    }
+    trace_depth::<TRACE>(&moves, trace);
+    AfterFire::start::<TRACE, R>(moves, None, state, registry, trace);
 }
 
 pub(crate) fn target_site<const TRACE: bool>(

@@ -1252,10 +1252,14 @@ fn mark_wave<const TRACE: bool, R: ScriptRegistry>(
             if let Some(source) = state.unit_index(strike.attacker).map(|slot| state.units[slot])
             {
                 let enemy = source.controller != unit.controller;
-                if enemy && let Some(crate::generated_rule_permissions::PlunderRule::OnEnemyAttackKill {spells}) = source.card.plunder_rule() && !source.silenced && !source.is_disabled() {
-                    wave.orders[usize::from(source.controller)].push(DeathTrigger::Raid {
-                        source, victim_id: unit.id, defender: unit.controller, spells,
-                    });
+                if enemy {
+                    for card in crate::abilities_layer::trigger_sources(state, &source) {
+                        if let Some(crate::generated_rule_permissions::PlunderRule::OnEnemyAttackKill { spells }) = card.plunder_rule() {
+                            wave.orders[usize::from(source.controller)].push(DeathTrigger::Raid {
+                                source: Unit { card, ..source }, victim_id: unit.id, defender: unit.controller, spells,
+                            });
+                        }
+                    }
                 }
                 if enemy && let Some((card, count, optional)) = crate::catalog::artifacts_avatars::attack_draw(state, &source) {
                     wave.orders[usize::from(source.controller)].push(DeathTrigger::AttackDraw {

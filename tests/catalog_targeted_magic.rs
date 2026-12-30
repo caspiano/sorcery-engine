@@ -500,12 +500,14 @@ fn mad_dash_draws_card_and_grants_movement_bonus() {
     state.units[ally_idx].entered_turn = 1;
     let range = |s: &GameState| s.movement_range(&s.units[s.unit_index(ally).unwrap()]);
     let base = range(&state);
-    cast_unit(&mut state, ally);
+    cast(&mut state, None, None);
     assert_eq!(range(&state), base);
     apply(&mut state, 0, Action::DeclareDrawSplit { sites: 0 }).unwrap();
     assert_eq!(range(&state), base);
     apply(&mut state, 0, Action::DrawChoice { deck: DeckChoice::Spellbook }).unwrap();
     assert_eq!(state.players[0].hand.len(), 1);
+    assert_eq!(range(&state), base);
+    apply(&mut state, 0, Action::ChooseUnit { unit_id: ally }).unwrap();
     assert_eq!(range(&state), base + 1);
     let two_steps = MovePath::from_steps(&[
         Loc { sq: 2, region: Region::Surface },

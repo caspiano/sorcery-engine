@@ -144,7 +144,7 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
             );
         }
         AimEffect::Volley(damage) => {
-            crate::catalog::minion_flights::start_volley::<TRACE>(state, player, index, direction, damage, trace);
+            crate::catalog::minion_flights::start_volley::<TRACE, R>(state, player, index, direction, damage, registry, trace);
             check_state_based_with::<TRACE, R>(state, registry, trace);
         }
     }

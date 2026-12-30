@@ -13,6 +13,46 @@ fn bearer(s: &mut GameState, name: &str, sq: u8, granted: bool) -> u16 {
     id
 }
 
+// §§163.12, 173.6, 173.17, 181.1. A passive can cover any of its
+// bearer's sites, or the area around each portion of an oversized bearer.
+#[test]
+fn a_giants_bust_protects_each_occupied_or_nearby_site_from_destruction() {
+    let mut failures = vec![];
+    for (name, caster, protected) in [
+        ("Bluecap Knockers", 0, &[6u8, 7, 11, 12][..]),
+        ("Order of the Sacred Oak", 1, &[6, 7, 11, 12, 13][..]),
+        ("Order of the Sacred Oak", 0, &[][..]),
+    ] {
+        let mut equipped = realm();
+        let giant = put(&mut equipped, "Mountain Giant", 0, surface(6));
+        unit_mut(&mut equipped, giant).power_mod = 50;
+        bust(&mut equipped, giant, name);
+        equipped.active_player = caster;
+        equipped.gain_mana(caster, 8);
+        for sq in [0, 1] {
+            site(&mut equipped, sq, caster, "Valley");
+        }
+        let player = &mut equipped.players[usize::from(caster)];
+        player.hand = vec![card("Craterize"), card("Pond")];
+        let caster_id = player.avatar_unit_id;
+        for sq in [6, 7, 11, 12, 13, 14] {
+            let mut s = equipped.clone();
+            let cast = Action::CastMagic {
+                hand_idx: 0,
+                caster_id,
+                target_sq: Some(sq),
+                target_unit: None,
+            };
+            act(&mut s, caster, cast);
+            assert!(s.players[usize::from(caster)].cemetery.contains(&card("Pond")));
+            if s.sites[usize::from(sq)].unwrap().is_rubble == protected.contains(&sq) {
+                failures.push((name, caster, sq));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
+}
+
 // §151.2. Distinct sources can supply identical copies of Movement +1.
 #[test]
 fn two_copies_of_rimland_nomads_movement_stack_until_the_bust_is_dropped() {
@@ -41,6 +81,36 @@ fn two_copies_of_rimland_nomads_movement_stack_until_the_bust_is_dropped() {
         },
     );
     assert_eq!(unit(&s, id).sq, 8);
+}
+
+// §§0.2, 198.4 and 265.1. A second copy of Ranged does not reach
+// farther, but each Kite Archer ability triggers when the shot hits.
+#[test]
+fn each_kite_archer_ability_allows_a_step_after_a_ranged_strike_only() {
+    for (printed, granted) in [(true, false), (false, true), (true, true)] {
+        for hit in [false, true] {
+            let mut s = realm();
+            let host = if printed { "Kite Archer" } else { "Bosk Troll" };
+            let id = put(&mut s, host, 0, surface(6));
+            if granted {
+                bust(&mut s, id, "Kite Archer");
+            }
+            let target = put(&mut s, "Cave Trolls", 1, surface(if hit { 7 } else { 8 }));
+            unit_mut(&mut s, target).power_mod = 10;
+            act(&mut s, 0, Action::ShootRanged {
+                unit_id: id, direction: CardinalDirection::East,
+            });
+            assert_eq!(unit(&s, target).damage > 0, hit);
+            let steps = if hit { usize::from(printed) + usize::from(granted) } else { 0 };
+            for sq in [11, 16].into_iter().take(steps) {
+                assert!(s.actions(0).contains(&Action::ChooseStep { dest: None }),
+                    "printed {printed}, granted {granted}, step to {sq}");
+                act(&mut s, 0, Action::ChooseStep { dest: Some(surface(sq)) });
+                assert_eq!(unit(&s, id).sq, sq);
+            }
+            assert!(!s.has_pending_response());
+        }
+    }
 }
 
 // §182.1 and the Skirmishers of Mu FAQ. The origin and the destination

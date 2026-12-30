@@ -53,7 +53,9 @@ pub(crate) fn attack_permitted(
             target.controller,
         )
         || !geometry::occupies(state, target, at)
-        || (!attacker.silenced && attacker.card.battle_rule()==Some(BattleRule::ForbidAttackAndDefense))
+        || crate::abilities_layer::has_active_rule(state, attacker, |card| {
+            card.battle_rule() == Some(BattleRule::ForbidAttackAndDefense)
+        })
         || crate::turn::aura::blocks_combat(state, at)
     {
         return false;
@@ -80,12 +82,7 @@ pub(crate) fn site_target_allowed(state: &GameState, attacker: &Unit, at: Loc) -
     (at.region == Region::Surface
         || (matches!(at.region, Region::Underground | Region::Underwater)
             && crate::catalog::minion_restrictions::subsurface_site_attackable(state, at.sq)))
-        && (attacker.silenced
-            || !attacker
-                .card
-                .def()
-                .keywords
-                .has(Keywords::CANNOT_ATTACK_SITES))
+        && !state.unit_keywords(attacker).has(Keywords::CANNOT_ATTACK_SITES)
         && state
             .sites
             .get(at.sq as usize)
@@ -249,8 +246,6 @@ pub(crate) struct Battle {
     response: Response,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
     interception: bool,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
-    raid_attack: bool,
     /// Only an attack creates attacker and defender roles (Codex, Fight).
     /// Interception and effects that say "fight" use the same strike machinery.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
@@ -482,12 +477,20 @@ struct MultipleTargets {
     fighters: Vec<u16>,
 }
 
+fn attack_limit(state: &GameState, attacker: &Unit) -> usize {
+    crate::abilities_layer::active_rule(state, attacker, |card| match card.battle_rule() {
+        Some(BattleRule::AttackUnits { limit }) => Some(limit),
+        _ => None,
+    }).unwrap_or(1)
+}
+
 impl Battle {
     fn additional_targets<'a>(&'a self, state: &'a GameState, attacker: &'a Unit)
         -> impl Iterator<Item = AttackTarget> + 'a
     {
+        let limit = attack_limit(state, attacker);
         state.units.iter().filter(move |u| {
-            self.multiple.as_ref().is_some_and(|m| matches!(attacker.card.battle_rule(),Some(BattleRule::AttackUnits{limit}) if m.victims.len()<limit) && !m.victims.contains(&u.id))
+            self.multiple.as_ref().is_some_and(|m| m.victims.len() < limit && !m.victims.contains(&u.id))
                 && unit_target_allowed(state, attacker, self.at, u)
         }).map(|u| AttackTarget::Unit(u.id))
     }
@@ -521,7 +524,6 @@ impl Battle {
             strike_pass: None,
             response,
             interception: matches!(response, Response::Intercept { .. }),
-            raid_attack: false,
             declared_attack: false,
             then_spell: false,
             combat_frame: CombatFrame {
@@ -820,8 +822,7 @@ fn defense_routes(state: &GameState, unit: &Unit, at: Loc) -> SmallVec<[MovePath
 fn defender_mask(state: &GameState, source: Option<&Unit>, battle: &Battle) -> u64 {
     if let Some(attacker) = source
         && battle.target_unit().is_some()
-        && !attacker.silenced
-        && attacker.card.def().keywords.has(Keywords::CANNOT_BE_DEFENDED)
+        && state.unit_keywords(attacker).has(Keywords::CANNOT_BE_DEFENDED)
     {
         return 0;
     }
@@ -850,14 +851,14 @@ fn defender_mask(state: &GameState, source: Option<&Unit>, battle: &Battle) -> u
         {
             continue;
         }
-        let printed = unit.card.def().keywords;
-        if !unit.silenced && printed.has(Keywords::CANNOT_DEFEND) {
+        let keywords = state.unit_keywords(unit);
+        if keywords.has(Keywords::CANNOT_DEFEND) {
             continue;
         }
         if unit.carried_by.is_some() {
             riders |= 1 << slot;
         } else if geometry::occupies(state, unit, battle.at)
-            || ((unit.silenced || !printed.has(Keywords::CANNOT_MOVE_TO_DEFEND))
+            || (!keywords.has(Keywords::CANNOT_MOVE_TO_DEFEND)
                 && defense_destinations(state, unit, battle.at, terrain).next().is_some())
         {
             ready |= 1 << slot;
@@ -956,7 +957,7 @@ fn declare_attack<const TRACE: bool, R: ScriptRegistry>(
 ) {
     battle.declared_attack = true;
     let attacker = state.units[index];
-    if battle.multiple.is_none() && !attacker.silenced && matches!(attacker.card.battle_rule(), Some(BattleRule::AttackUnits{limit:2..}))
+    if battle.multiple.is_none() && attack_limit(state, &attacker) > 1
         && let Some(first) = battle.target_unit()
     {
         battle.multiple = Some(Box::new(MultipleTargets { victims: vec![first], ..Default::default() }));
@@ -966,7 +967,6 @@ fn declare_attack<const TRACE: bool, R: ScriptRegistry>(
             return;
         }
     }
-    battle.raid_attack = matches!(attacker.card.plunder_rule(),Some(crate::generated_rule_permissions::PlunderRule::OnEnemyAttackKill {..}));
     let target_unit = battle.target_unit().and_then(|id| state.unit_index(id)).map(|slot| state.units[slot]);
     for source in crate::abilities_layer::trigger_sources(state, &attacker) {
         if let Some(trigger) = source.attack_trigger(|| target_unit.is_some_and(|target| {
@@ -979,7 +979,9 @@ fn declare_attack<const TRACE: bool, R: ScriptRegistry>(
         crate::catalog::minion_drags::on_attack_declared(state, attacker.id, target.id);
     }
     let wisp = target_unit.is_some_and(|target| {
-        target.card.battle_rule()==Some(BattleRule::TeleportWhenAttackedNearby) && !target.silenced && !target.is_disabled()
+        crate::abilities_layer::has_active_rule(state, &target, |card| {
+            card.battle_rule() == Some(BattleRule::TeleportWhenAttackedNearby)
+        })
     });
     if let Some(target) = &target_unit {
         crate::catalog::minion_flights::on_attacked(state, attacker.controller, target);
@@ -992,7 +994,7 @@ fn offer_attack_responses<const TRACE: bool, R: ScriptRegistry>(
     registry: &R, trace: &mut Vec<TraceHit>,
 ) {
     if let Some(unit) = battle.attacked_ally(state) {
-        let wisp = wisp && !unit.is_disabled() && !unit.silenced
+        let wisp = wisp && !unit.is_disabled()
             && evasion_destinations(state, &unit, true).next().is_some();
         if wisp
             || combat_magic::attack_responses(state, unit.controller).next().is_some()
@@ -1186,16 +1188,12 @@ pub(crate) fn offer_intercept(state: &mut GameState, mover_id: u16) {
         return;
     };
     let mover = state.units[index];
-    let airborne = state.unit_keywords(&mover).has(Keywords::AIRBORNE);
     let mut options = 0u64;
     for (slot, enemy) in state.units.iter().enumerate() {
         if can_move_or_attack(state, 1 - mover.controller, enemy)
             && state.sees_past_stealth(enemy.id, enemy.controller, &mover)
             && interception_location(state, &mover, enemy).is_some()
-            && (enemy.silenced || !enemy.card.def().keywords.has(Keywords::CANNOT_INTERCEPT))
-            && (!airborne
-                || state.unit_keywords(enemy).has(Keywords::AIRBORNE)
-                || crate::combat::projectile::ranged_range(state, enemy) > 0)
+            && !state.unit_keywords(enemy).has(Keywords::CANNOT_INTERCEPT)
         {
             options |= 1 << slot;
         }
@@ -1208,7 +1206,12 @@ pub(crate) fn offer_intercept(state: &mut GameState, mover_id: u16) {
 
 fn interception_location(state: &GameState, mover: &Unit, enemy: &Unit) -> Option<Loc> {
     geometry::locations(state, mover).find(|&at| {
-        geometry::occupies(state, enemy, at) && !crate::turn::aura::blocks_combat(state, at)
+        geometry::occupies(state, enemy, at)
+            && !crate::turn::aura::blocks_combat(state, at)
+            && (at.region != Region::Surface
+                || !state.unit_keywords(mover).has(Keywords::AIRBORNE)
+                || state.unit_keywords(enemy).has(Keywords::AIRBORNE)
+                || crate::combat::projectile::ranged_range(state, enemy) > 0)
     })
 }
 
@@ -2250,8 +2253,8 @@ struct StrikePass {
     rack_triggers: Vec<crate::catalog::rack::Stretch>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
     healing: smallvec::SmallVec<[StrikeHealing; 4]>,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
-    splash: smallvec::SmallVec<[SplashDamage; 4]>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    splash: Vec<crate::damage::splash::Splash>,
     /// Interrogator draws owed for strikes on enemy Avatars, by drawing player.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
     interrogations: smallvec::SmallVec<[(PlayerId,i16); 2]>,
@@ -2270,7 +2273,7 @@ impl StrikePass {
             stealthed_strikers: smallvec::SmallVec::new(),
             rack_triggers: Vec::new(),
             healing: smallvec::SmallVec::new(),
-            splash: smallvec::SmallVec::new(),
+            splash: Vec::new(),
             interrogations: smallvec::SmallVec::new(),
             credit: None,
         }
@@ -2289,15 +2292,6 @@ impl StrikePass {
 #[cfg(feature = "ecs-replay")]
 fn is_zero(amount: &i16) -> bool {
     *amount == 0
-}
-
-#[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-struct SplashDamage {
-    source_id: u16,
-    sword_card: CardId,
-    recipient: u16,
-    amount: i16,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -2404,14 +2398,11 @@ impl PendingDamage {
                 self.pass.interrogations.push(drawer);
             }
         }
-        // Flaming Sword splash: when a strike hits an enemy, each Flaming Sword
-        // carried by the striker splashes full strike damage to each other enemy
-        // at the struck unit's location.
         for strike in &self.strikes {
-            let Some(source_id) = strike.source_id.filter(|_| strike.amount > 0) else { continue };
-            for (sword_card, recipient) in crate::catalog::artifacts_avatars::splashes(state, source_id, strike.recipient) {
-                self.pass.splash.push(SplashDamage { source_id, sword_card, recipient, amount: strike.amount });
-            }
+            let Some(source) = strike.source_id else { continue };
+            self.pass.splash.extend(crate::catalog::artifacts_avatars::splashes(
+                state, source, strike.recipient, strike.amount,
+            ));
         }
         advance_pass::<TRACE, R>(state, self.battle, self.pass, registry, trace);
     }
@@ -2592,11 +2583,10 @@ fn advance_pass<const TRACE: bool, R: ScriptRegistry>(
     let mut death_blows = 0;
     let mut credit = attacker
         .filter(|&id| battle.declared_attack
-            && (battle.raid_attack
-                || state.warps.iter().any(|effect| effect.unit_id == id)
+            && (state.warps.iter().any(|effect| effect.unit_id == id)
                 || state.unit_index(id).is_some_and(|i| {
                     crate::catalog::artifacts_avatars::tracks_attack_kill(state, &state.units[i])
-                        || crate::catalog::minion_entry::tracks_attack_kill(&state.units[i])
+                        || crate::catalog::minion_entry::tracks_attack_kill(state, &state.units[i])
                 })))
         .map(|attacker| crate::catalog::warp::StrikeCredit { attacker, ..Default::default() });
     for hit in pass.hits.iter().flatten().filter(|hit| hit.amount > 0) {
@@ -2645,17 +2635,34 @@ fn advance_pass<const TRACE: bool, R: ScriptRegistry>(
         }
     }
     crate::effects::finish_death_blows(state, death_blows);
-    for splash in std::mem::take(&mut pass.splash) {
-        crate::effects::deal_damage_from(state, splash.sword_card, [(splash.recipient, splash.amount)]);
-        if Some(splash.source_id) == attacker
-            && let Some(credit) = &mut credit
-            && !credit.damaged.contains(&splash.recipient)
+    pass.credit = credit;
+    if pass.splash.is_empty() {
+        interrogate_then_settle::<TRACE, R>(state, battle, pass, registry, trace);
+        return;
+    }
+    let hits = std::mem::take(&mut pass.splash);
+    battle.strike_pass = Some(Box::new(pass));
+    let after = crate::catalog::area_effects::AfterStrike::Fight(Box::new(battle));
+    crate::damage::splash::resolve::<TRACE, R>(state, hits, after, registry, trace);
+}
+
+impl Battle {
+    /// Only damage that actually landed counts for attack kills. The
+    /// recipient can change while a player is redirecting a sword's damage.
+    pub(crate) fn credit_splash(&mut self, source: u16, recipient: u16) {
+        if let Some(credit) = self.strike_pass.as_mut().and_then(|pass| pass.credit.as_mut())
+            && credit.attacker == source && !credit.damaged.contains(&recipient)
         {
-            credit.damaged.push(splash.recipient);
+            credit.damaged.push(recipient);
         }
     }
-    pass.credit = credit;
-    interrogate_then_settle::<TRACE, R>(state, battle, pass, registry, trace);
+
+    pub(crate) fn after_splash<const TRACE: bool, R: ScriptRegistry>(
+        mut self, state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
+    ) {
+        let pass = self.strike_pass.take().expect("splash follows a strike pass");
+        interrogate_then_settle::<TRACE, R>(state, self, *pass, registry, trace);
+    }
 }
 
 /// Interrogator's choices follow the strike and precede the death scan.

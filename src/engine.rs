@@ -568,7 +568,9 @@ fn finish_terminal<const TRACE: bool, R: ScriptRegistry>(
     state.site_follow_up = None;
     state.overflow_choice = None;
     state.spell_prompts.artifact_allocation = None;
-    state.spell_prompts.overpower = None;
+    if let Some(prompt) = state.spell_prompts.recipient.take() {
+        prompt.payload().cancel(state);
+    }
     crate::catalog::enduring_faith::EnduringFaith::cancel(state);
     crate::replication::cancel(state);
     crate::catalog::detonate::cancel(state);
@@ -800,8 +802,8 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
     match (route, action) {
         (Some(Window::ArtifactAllocation), _) =>
             return crate::catalog::artifact_allocation::Allocation::respond(state, reply).map_err(ActionError::InvalidChoice),
-        (Some(Window::Overpower), _) =>
-            return crate::unit_magic::Overpower::respond(state, reply).map_err(ActionError::InvalidChoice),
+        (Some(Window::Recipient), _) =>
+            return crate::unit_magic::Recipient::respond(state, reply).map_err(ActionError::InvalidChoice),
         (Some(Window::EnduringFaith), _) =>
             return crate::catalog::enduring_faith::EnduringFaith::respond::<TRACE>(state, player, action, trace).map_err(ActionError::InvalidChoice),
         (Some(Window::Replication), _) =>
@@ -1203,7 +1205,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             source_id,
             ability: ability @ (Activation::BreakStealth | Activation::ThrowArtifact { .. }),
         } => {
-            crate::catalog::minion_flights::activate_ability::<TRACE>(state, player, source_id, ability, trace)?;
+            crate::catalog::minion_flights::activate_ability::<TRACE, R>(state, player, source_id, ability, registry, trace)?;
             check_state_based_with::<TRACE, R>(state, registry, trace);
         }
         Action::ActivateAbility { source_id, ability: Activation::SummonCompanion } => {
@@ -1442,7 +1444,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             state.units[index].tapped = true;
             begin_attack::<TRACE, R>(state, index, target, registry, trace);
         }
-        Action::Pursue { .. } => return Err(ActionError::InvalidChoice("no pursuit pending")),
+        Action::Pursue { .. } | Action::OrderPursuit { .. } => return Err(ActionError::InvalidChoice("no pursuit pending")),
         Action::PathShot { .. } => return Err(ActionError::InvalidChoice("no movement shot pending")),
         Action::ShootRanged { unit_id, direction } => {
             crate::combat::projectile::shoot_ranged::<TRACE, R>(state, player, unit_id, direction, registry, trace)?;
@@ -1667,7 +1669,7 @@ fn strike_from_card(
     }
     let mut hit = Hit::direct(strike.target_id, strike.damage);
     if strike.has_modifiers() || has_replacements(state) {
-        let source = crate::damage::scripted::Source::immediate(strike.source, Some(strike), None);
+        let source = crate::damage::scripted::Source::uncredited(strike.source, Some(strike), None);
         hit = Redirect::immediately(state, source, vec![hit])[0];
     }
     let target = if hit.redirected {
@@ -1701,6 +1703,9 @@ fn land_strike(state: &mut GameState, strike: PreparedStrike) {
     let target = state.unit_index(strike.target_id).expect("declared strike recipient");
     let death_blows = strike_from_card(state, strike, target);
     strike.finish(state, death_blows);
+    for splash in std::mem::take(&mut state.minion_conditions.splash_after_strike) {
+        crate::effects::deal_damage_from(state, splash.weapon, splash.hits());
+    }
 }
 
 /// The strike's declared damage and the state needed to finish it after prevention.
@@ -1737,7 +1742,7 @@ impl PreparedStrike {
     }
 
     /// `amount` replaces the unit's power, as in "strike for D6 damage".
-    fn begin_for(state: &mut GameState, source_id: u16, target_id: u16, amount: Option<i16>) -> Option<Self> {
+    pub(crate) fn begin_for(state: &mut GameState, source_id: u16, target_id: u16, amount: Option<i16>) -> Option<Self> {
         let mut strike = Self::prepare_for(state, source_id, target_id, amount)?;
         crate::catalog::identity_control::note_strike(state, source_id, target_id);
         crate::catalog::area_effects::note_strike(state, source_id, target_id);
@@ -1846,9 +1851,8 @@ impl PreparedStrike {
         if amount <= 0 {
             return;
         }
-        for (weapon, enemy) in crate::catalog::artifacts_avatars::splashes(state, self.source_id, self.target_id) {
-            state.minion_conditions.splash_after_strike.push((self.source_id, self.target_id, weapon, enemy, amount));
-        }
+        let hits = crate::catalog::artifacts_avatars::splashes(state, self.source_id, self.target_id, amount);
+        state.minion_conditions.splash_after_strike.extend(hits);
     }
 
     pub(crate) fn finish(self, state: &mut GameState, death_blows: u8) {
@@ -1871,13 +1875,6 @@ impl PreparedStrike {
             self.unit_source().finish_damage(state);
         }
         crate::effects::finish_death_blows(state, death_blows);
-        let (mine, others) = std::mem::take(&mut state.minion_conditions.splash_after_strike).into_iter()
-            .partition::<Vec<_>, _>(|&(striker, struck, ..)| (striker, struck) == (self.source_id, self.target_id));
-        state.minion_conditions.splash_after_strike = others;
-        for (.., weapon, enemy, amount) in mine {
-            // The sword deals this damage, not a strike.
-            crate::effects::deal_damage_from(state, weapon, [(enemy, amount)]);
-        }
     }
 }
 
@@ -1885,32 +1882,6 @@ impl PreparedStrike {
 pub fn strike_unit(state: &mut GameState, source_id: u16, target_id: u16) {
     if let Some(strike) = PreparedStrike::begin(state, source_id, target_id) {
         land_strike(state, strike);
-    }
-}
-
-/// Resolve a strike that deals a fixed amount instead of the striker's power.
-pub(crate) fn strike_unit_for(state: &mut GameState, source_id: u16, target_id: u16, amount: i16) {
-    let Some(strike) = PreparedStrike::begin_for(state, source_id, target_id, Some(amount)) else { return };
-    land_strike(state, strike);
-}
-
-/// Strike several units at the same moment, inside a callback that cannot wait
-/// for a choice. Protection that covers one event covers all of them.
-pub(crate) fn strike_each(state: &mut GameState, source_id: u16, targets: &[u16]) {
-    use crate::damage::{prevention::DamageBatch, redirect::{Hit, Redirect, has_replacements}, scripted::Source};
-    let strikes = strike_units_together(state, source_id, targets);
-    let Some(&first) = strikes.first() else { return };
-    let mut hits: Vec<Hit> = strikes.iter().map(|strike| Hit::direct(strike.target_id, strike.damage)).collect();
-    if first.has_modifiers() || has_replacements(state) {
-        hits = Redirect::immediately(state, Source::immediate(first.source, Some(first), None), hits);
-    }
-    let mut batch = DamageBatch::<{ crate::state::UNIT_CAPACITY }>::build_from(state, first.source, hits, Some(first), None);
-    // Use protection as soon as it is there, as a single strike does.
-    while let Some(mut waiting) = batch.advance_group(state, first.source, None, &strikes, |_, _, _| {}) {
-        let Some(choice) = waiting.choices().next() else { return };
-        let Some(effect) = choice.effects(state).next() else { return };
-        waiting.prevent(state, choice.unit_id, effect);
-        batch = waiting;
     }
 }
 

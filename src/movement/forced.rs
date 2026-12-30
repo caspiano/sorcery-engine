@@ -82,6 +82,14 @@ pub(crate) fn shortest_routes(state: &GameState, id: u16, dest: Loc) -> Vec<Move
 pub(crate) fn own_shortest_routes(
     state: &GameState, id: u16, dest: Loc, allowed: impl Fn(&Unit) -> bool,
 ) -> Vec<MovePath> {
+    own_shortest_routes_until(state, id, allowed, |unit| geometry::occupies(state, unit, dest))
+}
+
+/// Search all acceptable endpoints together so ties are kept only at the
+/// shortest distance, even when both units occupy several locations.
+pub(super) fn own_shortest_routes_until(
+    state: &GameState, id: u16, allowed: impl Fn(&Unit) -> bool, reached: impl Fn(&Unit) -> bool,
+) -> Vec<MovePath> {
     let mut routes = Vec::new();
     let Some(unit) = state.live_unit(id) else { return routes };
     let terrain = state.terrain_masks();
@@ -95,7 +103,7 @@ pub(crate) fn own_shortest_routes(
             break;
         }
         let placed = super::along_path(&unit, here, path);
-        if geometry::occupies(state, &placed, dest) {
+        if reached(&placed) {
             routes.push(path);
             continue;
         }
@@ -268,6 +276,20 @@ impl ForcedMovement {
         trace: &mut Vec<TraceHit>,
     ) {
         Box::new(self).drive::<TRACE, R>(state, registry, trace);
+    }
+
+    /// A move with a strike at every step waits for redirection, prevention
+    /// and deaths before the next leg can begin.
+    pub(crate) fn after_strike<const TRACE: bool, R: ScriptRegistry>(
+        self, state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
+    ) {
+        if state.death_flow.is_some() || crate::damage::scripted::wait_for_choice(state) {
+            crate::resolution::death::suspend_step(
+                state, crate::resolution::death::Continuation::ForcedMovement(Box::new(self)),
+            );
+        } else {
+            self.run::<TRACE, R>(state, registry, trace);
+        }
     }
 
     // An automatic Genesis flight can pause at a site before the summoning

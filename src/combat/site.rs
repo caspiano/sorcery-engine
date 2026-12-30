@@ -85,7 +85,7 @@ pub(super) fn can_defend(s: &GameState, b: &Battle) -> bool {
         && b.attacker.and_then(|id| s.unit_index(id)).is_some_and(|i| {
             let u = &s.units[i];
             visible(s, p, u, b.at)
-                && (u.silenced || !u.card.def().keywords.has(Keywords::CANNOT_BE_DEFENDED))
+                && (b.target_unit().is_none() || !s.unit_keywords(u).has(Keywords::CANNOT_BE_DEFENDED))
         })
 }
 pub(super) fn defend(s: &mut GameState) -> Result<(), &'static str> {

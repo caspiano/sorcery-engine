@@ -127,7 +127,7 @@ pub(crate) struct SpellPrompts {
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) artifact_allocation: Option<Box<crate::catalog::artifact_allocation::Prompt>>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
-    pub(crate) overpower: Option<AccessPrompt<crate::unit_magic::Overpower>>,
+    pub(crate) recipient: Option<AccessPrompt<crate::unit_magic::Recipient>>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) enduring_faith: Option<AccessPrompt<crate::catalog::enduring_faith::EnduringFaith>>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
@@ -147,7 +147,8 @@ impl GameState {
             && Window::pending(self) == Some(Window::CastDeclaration)
             && crate::casting::costs::source_for(self, seat, offered).is_some()
         {
-            return Some(DeclareCost);
+            return Some(crate::casting::costs::assigning_for(self, seat)
+                .map_or(DeclareCost, |unit_id| AssignTarget { unit_id }));
         }
         let purpose = match offered {
             Action::FinishSelection | Action::ChooseStep { .. }
@@ -161,13 +162,18 @@ impl GameState {
             Action::ChoosePlayer { .. } if Window::pending(self) == Some(Window::VaultOrder) => FirstDraw,
             Action::ChooseUnit { .. } if Window::pending(self) == Some(Window::Flood) => SpareFromSubmersion,
             Action::ChooseUnit { .. } if Window::pending(self) == Some(Window::Pursuit) => {
-                OrderPursuit { source_id: crate::movement::pursuit::ordering_source(self)? }
+                crate::movement::pursuit::purpose(self)?
+            }
+            Action::ChooseUnit { .. } if Window::pending(self) == Some(Window::PassiveEntry) => {
+                self.summon_site_order.as_ref()?.continuation_ref().pursuit_purpose(self.action_player())?
             }
             Action::ChooseCast { .. } => match Window::pending(self)? {
                 Window::CastReaction => RetargetCopy,
                 Window::Chaoswish => CastRevealedSpell,
                 _ => return None,
             },
+            Action::ChooseEntityAt { .. } | Action::ChooseProjectileOrigin { .. }
+                if Window::pending(self) == Some(Window::Projectile) => ProjectileOrigin,
             Action::ChooseEntityAt { .. } => match Window::pending(self)? {
                 Window::Rack => ExtendFootprint,
                 Window::Detonation => DestroyAt,
@@ -201,6 +207,10 @@ impl GameState {
         use CatalogRoute::*;
         match Window::pending(self) {
             Some(Window::CastDeclaration) => crate::casting::costs::source_for(self, seat, reply),
+            Some(Window::Projectile) => {
+                let projectile = self.projectile.as_ref()?;
+                projectile.decision()?.offers(seat.try_into().ok()?).contains(&reply).then(|| projectile.source())
+            }
             Some(Window::Blink) => self.blink.as_ref()?.source_for(seat, reply),
             Some(Window::ArtifactAllocation) => {
                 let prompt = self.spell_prompts.artifact_allocation.as_ref()?;
@@ -222,6 +232,7 @@ impl GameState {
             Some(Window::Catalog(PermanentActions)) => self.permanent_actions.prompt.as_ref()?.source_for(self, seat, reply),
             Some(Window::MinionEntry) => self.minion_entry.prompt.as_ref()?.source_for(seat, reply),
             Some(Window::AuraExpiry) => self.aura_expiry.as_ref()?.source_for(self, seat, reply),
+            Some(Window::Recipient) => self.spell_prompts.recipient.as_ref()?.source_for(self, seat, reply),
             Some(Window::Replication) => self.spell_prompts.replication.as_ref()?.source_for(self, seat, reply),
             Some(Window::Displace) => self.spell_prompts.displace.as_ref()?.source_for(self, seat, reply),
             Some(Window::CagePlacement) => self.cage_genesis.as_ref()?.prompt()?.source_for(self, seat, reply),
@@ -248,8 +259,8 @@ impl GameState {
         if let Some(prompt) = &self.spell_prompts.artifact_allocation {
             return Some(prompt.pending(Window::ArtifactAllocation));
         }
-        if let Some(prompt) = &self.spell_prompts.overpower {
-            return Some(prompt.decision(Window::Overpower));
+        if let Some(prompt) = &self.spell_prompts.recipient {
+            return Some(prompt.decision(Window::Recipient));
         }
         if let Some(prompt) = &self.spell_prompts.enduring_faith {
             return Some(prompt.decision(Window::EnduringFaith));

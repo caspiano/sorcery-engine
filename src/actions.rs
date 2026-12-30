@@ -56,6 +56,10 @@ pub(crate) fn magic_targets_at_origin(
         add(None, None);
         return;
     }
+    if spec.chooses_ally() {
+        spec.offer_allied_cast(state, caster, spell, add);
+        return;
+    }
     if spec.needs_explicit_choices() {
         spec.magic_choices(state, caster, spell, add);
         return;
@@ -64,16 +68,9 @@ pub(crate) fn magic_targets_at_origin(
     let regions = geometry::regions_at(state, origin);
     let shares_region = |at| regions & geometry::regions_at(state, at) != 0;
     match spec {
-        TargetSpec::Unit | TargetSpec::EnemyUnit | TargetSpec::AllyUnit => {
+        TargetSpec::Unit | TargetSpec::EnemyUnit => {
             for unit in &state.units {
-                let allied = unit.controller == caster.controller;
-                // "An ally" is a choice, so protection against being targeted
-                // does not apply. A disabled ally may fail to act on resolution.
-                if spec == TargetSpec::AllyUnit {
-                    if !allied || state.unit_protected_from_non_unit(unit) {
-                        continue;
-                    }
-                } else if (spec == TargetSpec::EnemyUnit && allied)
+                if (spec == TargetSpec::EnemyUnit && unit.controller == caster.controller)
                     || !crate::catalog::magic::can_target_unit(state, caster, spell, unit)
                 {
                     continue;
@@ -203,11 +200,9 @@ impl TargetSpec {
             | Self::AlliedSite
             | Self::SiteWithinTwoSteps
             | Self::AdjacentMinion
-            | Self::NearbyAlliedUndead
             | Self::MortalMinion
             | Self::AnyMinion
             | Self::WoundedMinion
-            | Self::AllyMinion
             | Self::CemeteryMinion
             | Self::NearbyArtifactOrDisabledMinion
             | Self::MinionAtCaster
@@ -216,7 +211,6 @@ impl TargetSpec {
             }
             Self::FireHarpoons
             | Self::EnemyMinion
-            | Self::EvilAllyUnit
             | Self::IntoTheAbyss
             | Self::AnyAvatar
             | Self::Opponent
@@ -271,11 +265,9 @@ pub(crate) fn artifact_choices(state: &GameState, unit: &Unit) -> (u16, u16) {
     if unit.is_disabled() || state.artifacts.is_empty() {
         return (0, 0);
     }
-    let flags = unit.card.def().keywords;
     let can_pick_up = unit.turn_actions & Unit::PICKED_UP == 0;
     let banned = state.artifact_carrying_bans();
-    let can_drop = unit.turn_actions & (Unit::DROPPED | Unit::INTERACTED) == 0
-        && (unit.silenced || !flags.has(Keywords::UNIT_CANT_DROP));
+    let can_drop = unit.turn_actions & (Unit::DROPPED | Unit::INTERACTED) == 0;
     let steal_limit = crate::abilities_layer::active_rule(state, unit, |card| match card.equipment_permission() {
         Some(crate::generated_rule_permissions::EquipmentPermission::PickUpCarried { maximum_cost }) => Some(maximum_cost),
         _ => None,
@@ -284,12 +276,7 @@ pub(crate) fn artifact_choices(state: &GameState, unit: &Unit) -> (u16, u16) {
     for (slot, artifact) in state.artifacts.iter().enumerate() {
         let card = artifact.card.def();
         if artifact.carried_by == Some(unit.id) {
-            if can_drop
-                && (!card.keywords.has(Keywords::CANT_DROP)
-                    || state.artifact_silenced_by_acid_rain(artifact))
-                && !crate::catalog::equipment_rules::artifact_blocks_drop(state, artifact)
-                && !crate::catalog::sites_auras::cursed_iron_blocks_drop(state, artifact)
-            {
+            if can_drop && crate::catalog::equipment_rules::can_drop_artifact(state, unit, artifact) {
                 drop |= 1 << slot;
             }
         } else if can_pick_up && banned[artifact.region as usize] & bit(artifact.sq) == 0
@@ -335,8 +322,7 @@ pub(crate) fn unit_cargo_choices(state: &GameState, carrier: &Unit) -> (u64, u64
         } else if can_take && permission.allows_in_state(state, carrier, unit)
             && unit.carried_by.is_none() && unit.cage().is_none()
             && crate::catalog::special_actions::within_pickup_reach(state, permission, carrier, unit) && ancestors & bit == 0
-            && (unit.silenced || unit.is_disabled()
-                || !unit.card.def().keywords.has(Keywords::IMMUNE_TO_FORCED_MOVEMENT))
+            && !crate::movement::protected_from_forced_move(state, carrier.controller, unit)
         {
             pickup |= bit;
         }
@@ -537,8 +523,9 @@ fn offer_movement<R: ScriptRegistry>(
         let range = state.movement_range(unit);
         let masks = crate::movement::destinations(state, unit, terrain);
         let free_steps = range > 0 && crate::catalog::minion_restrictions::has_free_steps(state, unit);
-        let may_trigger_submerge = unit.card.movement_rules().contains(&crate::movement::MovementRule::DragOnSubmerge)
-            && !unit.silenced
+        let may_trigger_submerge = crate::movement::has_movement_rule(
+            state, unit, crate::movement::MovementRule::DragOnSubmerge,
+        )
             && masks[Region::Underwater as usize] != 0
             && (start.region == Region::Surface || masks[Region::Surface as usize] != 0);
         let burning = range > 1 && crate::catalog::forced_travel::burning(state, unit.id);

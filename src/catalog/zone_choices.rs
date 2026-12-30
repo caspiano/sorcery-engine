@@ -661,8 +661,8 @@ fn pull_to_caster<const TRACE: bool, R: ScriptRegistry>(
     use crate::movement::{CrossingWalls, protected_from_forced_move};
     use crate::movement::spell::{AfterFire, AfterFireTail};
 
-    // The Harpoons FAQ explicitly permits a change of region. Other forced
-    // movement restrictions and crossing and arrival effects apply normally.
+    // Both harpoon effects can change regions. Only the spell draws a card.
+    let draw = ctx.source_card.def().cast_type() == CardType::Magic;
     let dest = Loc { sq: ctx.sq, region: ctx.region };
     let terrain = state.terrain_masks();
     let target = ctx.target_unit.and_then(|id| state.unit_index(id)).filter(|&index| {
@@ -679,10 +679,9 @@ fn pull_to_caster<const TRACE: bool, R: ScriptRegistry>(
     {
         let moves = plan.commit_with_moves();
         let crossings = walls.batch(&moves);
-        AfterFire::crossed::<TRACE, R>(
-            moves, Some(AfterFireTail::DrawAfterPull(ctx)), crossings, false, state, registry, trace,
-        );
-    } else {
+        let tail = if draw { AfterFireTail::DrawAfterPull(ctx) } else { AfterFireTail::Cohort };
+        AfterFire::crossed::<TRACE, R>(moves, Some(tail), crossings, false, state, registry, trace);
+    } else if draw {
         draw_after_pull::<TRACE, R>(state, ctx, registry, trace);
     }
 }
@@ -1569,6 +1568,7 @@ pub(crate) fn apply_movement_rules(
     }
     let burrow = keywords.has(Keywords::BURROWING) && !unit.is_avatar;
     let submerge = keywords.has(Keywords::SUBMERGE) && !unit.is_avatar;
+    let permits = geometry::entry_check(state, unit, keywords, false);
     let sited = terrain.land | terrain.water;
     let mut reachable = |u: &Unit, remaining: u8| {
         let key = (remaining, u.sq, u.region as u8, u.carried_by,
@@ -1604,7 +1604,12 @@ pub(crate) fn apply_movement_rules(
                     Region::Underwater if submerge => terrain.water,
                     _ => 0,
                 };
-                let dests = squares(present).fold(0, |mask, from| mask | (linked & !bit(from))) & allowed & inside;
+                let dests = squares(present).fold(0, |mask, from| {
+                    let start = Loc { sq: from, region };
+                    squares(linked & !bit(from) & allowed & inside)
+                        .filter(|&sq| permits(start, Loc { sq, region }))
+                        .fold(mask, |seen, sq| seen | bit(sq))
+                });
                 if dests == 0 {
                     continue;
                 }

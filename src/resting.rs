@@ -37,11 +37,11 @@ fn watchers(s: &GameState) -> SmallVec<[Watcher; 4]> {
     let wrap = s.edges_connected();
     let mut found = SmallVec::new();
     for (slot, u) in s.units.iter().enumerate() {
-        if u.silenced || u.independently_disabled() || !watches_rest(s, u) {
+        if u.independently_disabled() || !watches_rest(s, u) {
             continue;
         }
         let mut reach = SmallVec::new();
-        for card in crate::abilities_layer::passives(s, u) {
+        for card in crate::abilities_layer::unsilenced_cards(s, u) {
             if let Some(RestingDisable { here: local, forward: ahead }) = card.interaction() {
                 if u.marked_for_death {
                     continue;

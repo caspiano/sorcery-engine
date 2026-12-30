@@ -1176,14 +1176,11 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
                 return Ok(());
             }
             let Some(Rule::PullAcrossWater{damage})=unit.card.encounter_rule() else {unreachable!()};
-            crate::effects::deal_damage_from_effect(state, &EffectCtx::from_unit(&unit), [(victim, damage)]);
-            let pulled = state.live_unit(victim).filter(|v| !crate::movement::protected_from_forced_move(state, player, v));
-            if let Some(victim) = pulled {
-                let at = here(&unit);
-                if state.terrain_masks().locations(at.region) & bit(at.sq) != 0 || state.unit_keywords(&victim).has(Keywords::VOIDWALK) {
-                    crate::catalog::cage::land::<TRACE, R>(state, victim.id, at, None, registry, trace);
-                }
-            }
+            use crate::damage::scripted::{self, Return};
+            let ctx = EffectCtx { target_unit: Some(victim), ..EffectCtx::from_unit(&unit) };
+            scripted::start_effect::<TRACE, R>(
+                state, ctx, [(victim, damage)], Return::Pull(ctx), registry, trace,
+            );
         }
         _ => unreachable!("checked ability"),
     }

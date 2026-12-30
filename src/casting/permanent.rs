@@ -1033,7 +1033,7 @@ fn offer_magic_targets(
     mut push: impl FnMut(CastTarget),
 ) {
     if crate::catalog::area_effects::has_ordered_sites(spell.card) {
-        if crate::casting::costs::extra(spell.card).is_some_and(|extra|!extra.choices(state,caster,None,&[]).is_empty()) {
+        if crate::casting::costs::extra(spell.card).is_some_and(|extra|!extra.choices(state,caster,spell.card,None,&[]).is_empty()) {
             push(CastTarget::Magic { target_sq: None, target_unit: None });
         }
         return;

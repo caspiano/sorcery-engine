@@ -264,13 +264,17 @@ pub(crate) enum Landed {
 }
 
 impl Landed {
-    fn resolve(self, state: &mut GameState) {
+    fn resolve<const TRACE: bool, R: ScriptRegistry>(
+        self, state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
+    ) {
         match self {
             Self::Strike { source, target } => {
                 if let (Some(actor), Some(victim)) = (state.live_unit(source), state.live_unit(target))
                     && geometry::units_share_location(state, &actor, &victim)
                 {
-                    crate::engine::strike_unit(state, source, target);
+                    crate::damage::scripted::start_strike::<TRACE, R>(
+                        state, source, target, crate::damage::scripted::Return::Settlement, registry, trace,
+                    );
                 }
             }
             Self::Burrow { player, target } => {
@@ -342,7 +346,7 @@ impl Arrivals {
         if state.phase != Phase::Over {
             crate::catalog::vaults::stopped_together::<TRACE>(state, &self.moves, trace);
             if let Some(then) = self.then {
-                then.resolve(state);
+                then.resolve::<TRACE, R>(state, registry, trace);
             }
         }
         if let Some(zone) = self.spell {

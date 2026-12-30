@@ -116,6 +116,19 @@ pub(crate) fn site_protected_by_minion(state: &GameState, sq: u8) -> bool {
     })
 }
 
+pub(crate) fn protects_from_destruction(state: &GameState, sq: u8, actor: PlayerId) -> bool {
+    use crate::generated_rule_permissions::SiteDefence;
+    site_protected_by_minion(state, sq) || state.units.iter().any(|unit| {
+        unit.controller != actor && has_active_rule(state, unit, |card| {
+            let Some(SiteDefence::PreventEnemyDestruction { diagonal }) = card.site_defence() else {
+                return false;
+            };
+            geometry::surrounding_squares(geometry::occupied_squares(unit), state.edges_connected(), diagonal)
+                & bit(sq) != 0
+        })
+    })
+}
+
 // --- Layers (Power, Keywords, Protection) ---
 
 pub(crate) fn immune_to_immobilization_and_disable(card: CardId) -> bool {

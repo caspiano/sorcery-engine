@@ -5,7 +5,7 @@ use crate::ecs::geometry;
 use crate::ecs::lifecycle;
 use crate::ecs::{forms, site_genesis::Occurrence};
 use crate::effects::{
-    Duration, HookKind, ScriptRegistry, TraceHit, deal_damage_from, destroy_site,
+    Duration, HookKind, ScriptRegistry, TraceHit, destroy_site,
     flood_sites, lose_avatar_life,
 };
 use crate::generated_cards::{
@@ -749,7 +749,7 @@ pub(crate) fn apply_cursed_iron_damage<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     aura: Aura,
     bearer_id: u16,
-    _registry: &R,
+    registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
     let controller = forms::aura_controller(state, &aura);
@@ -764,5 +764,6 @@ pub(crate) fn apply_cursed_iron_damage<const TRACE: bool, R: ScriptRegistry>(
         Some(SiteAuraStaticRule::PreventArtifactDropAndDamageBearer { damage }) => damage,
         _ => return,
     };
-    deal_damage_from(state, aura.card, [(bearer_id, damage)]);
+    use crate::damage::scripted::{self, Return};
+    scripted::start_card::<TRACE, R>(state, aura.card, [(bearer_id, damage)], Return::Caller, registry, trace);
 }

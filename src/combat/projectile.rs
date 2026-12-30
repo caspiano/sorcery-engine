@@ -95,7 +95,7 @@ pub(crate) fn ranged_range(state: &GameState, unit: &Unit) -> u8 {
         let granted = artifact.card.equipment_ranged_range();
         range = range.max(granted);
     }
-    if range > 0 {
+    if range > 0 && !state.unit_ignores_site_abilities(unit) {
         for at in crate::ecs::geometry::locations(state, unit) {
             if at.region == Region::Surface
                 && state.sites[at.sq as usize].is_some_and(|site| {
@@ -138,7 +138,7 @@ pub(crate) fn shoot_site_projectile<const TRACE: bool, R: ScriptRegistry>(
             direction: Some(direction),
             remaining: 1,
             piercing: None,
-            kite_step: false,
+            post_strike_steps: 0,
             prevention: None,
         },
     );
@@ -217,7 +217,7 @@ pub(crate) fn queue_unit_shot(
             direction: shot.direction,
             remaining: 1,
             piercing: None,
-            kite_step: false,
+            post_strike_steps: 0,
             prevention: None,
         },
     );
@@ -245,7 +245,7 @@ pub(crate) fn queue_throw(
             direction: Some(direction),
             remaining: 1,
             piercing: None,
-            kite_step: false,
+            post_strike_steps: 0,
             prevention: None,
         },
     );
@@ -272,7 +272,7 @@ pub(crate) fn queue_purifying_shot(
             direction: Some(direction),
             remaining: 1,
             piercing: None,
-            kite_step: false,
+            post_strike_steps: 0,
             prevention: None,
         },
     );
@@ -320,7 +320,7 @@ pub(crate) fn launch_ranged<const TRACE: bool, R: ScriptRegistry>(
             direction: Some(direction),
             remaining: 1,
             piercing: None,
-            kite_step: false,
+            post_strike_steps: 0,
             prevention: None,
         },
     );
@@ -370,14 +370,15 @@ pub(crate) struct ProjectileFlow {
     direction: Option<CardinalDirection>,
     remaining: u16,
     piercing: Option<PiercingFlight>,
-    #[cfg_attr(
-        feature = "ecs-replay",
-        serde(skip_serializing_if = "std::ops::Not::not")
-    )]
-    kite_step: bool,
+    /// Each copy of a ranged strike follow-up grants a separate optional step.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "no_steps"))]
+    post_strike_steps: usize,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     prevention: Option<DamageBatch>,
 }
+
+#[cfg(feature = "ecs-replay")]
+fn no_steps(n: &usize) -> bool { *n == 0 }
 
 impl ProjectileFlow {
     /// The unit whose locations the shot may leave from.
@@ -530,7 +531,7 @@ pub(crate) fn start_distinct_directions<const TRACE: bool, R: ScriptRegistry>(
             direction: None,
             remaining: shots,
             piercing: None,
-            kite_step: false,
+            post_strike_steps: 0,
             prevention: None,
         },
     );
@@ -578,7 +579,7 @@ pub(crate) fn start_cast(
             direction: None,
             remaining,
             piercing: None,
-            kite_step: false,
+            post_strike_steps: 0,
             prevention: None,
         },
     );
@@ -761,15 +762,13 @@ impl ProjectileFlow {
         }
     }
 
-    fn kite_steps(self, state: &GameState) -> impl Iterator<Item = Loc> + '_ {
+    fn follow_up_steps(self, state: &GameState) -> impl Iterator<Item = Loc> + '_ {
         self.caster
-            .filter(|_| self.kite_step)
+            .filter(|_| self.post_strike_steps != 0)
             .and_then(|id| state.unit_index(id))
             .map(|index| &state.units[index])
             .filter(|unit| {
                 unit.controller == self.player
-                    && unit.card.steps_after_ranged_strike()
-                    && !unit.silenced
                     && !unit.is_disabled()
                     && !unit.marked_for_death
             })
@@ -790,7 +789,7 @@ impl ProjectileFlow {
             return;
         }
         if self.remaining == 0 {
-            let mut steps = self.kite_steps(state).peekable();
+            let mut steps = self.follow_up_steps(state).peekable();
             if steps.peek().is_some() {
                 add(Action::ChooseStep { dest: None });
                 for dest in steps {
@@ -801,8 +800,21 @@ impl ProjectileFlow {
         }
         if self.choose_origin {
             if let Some(index) = self.origin_unit().and_then(|id| state.unit_index(id)) {
-                for at in crate::ecs::geometry::locations(state, &state.units[index]) {
-                    add(Action::ChooseProjectileOrigin { sq: at.sq });
+                let shooter = &state.units[index];
+                // A square is enough for ordinary footprints. Megamoeba and
+                // other units occupying both levels must specify the region.
+                let origins: SmallVec<[Loc; 4]> = crate::ecs::geometry::locations(state, shooter).collect();
+                let (mut seen, mut ambiguous) = (0, 0);
+                for at in &origins {
+                    ambiguous |= seen & bit(at.sq);
+                    seen |= bit(at.sq);
+                }
+                for at in origins {
+                    if ambiguous & bit(at.sq) != 0 {
+                        add(Action::ChooseEntityAt { entity_id: shooter.id, at });
+                    } else {
+                        add(Action::ChooseProjectileOrigin { sq: at.sq });
+                    }
                 }
             }
             return;
@@ -863,6 +875,11 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         .expect("pending projectile")
         .accept(player, action)?;
     match action {
+        Action::ChooseEntityAt { at, .. } => {
+            let current = state.projectile.as_mut().unwrap().payload_mut();
+            current.origin = at;
+            current.choose_origin = false;
+        }
         Action::ChooseProjectileOrigin { sq } => {
             let index = state.unit_index(spell.origin_unit().unwrap()).unwrap();
             let at = crate::ecs::geometry::locations(state, &state.units[index])
@@ -922,7 +939,16 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             advance_damage::<TRACE, R>(state, spell.card, damage, registry, trace);
         }
         Action::ChooseStep { dest } => {
-            complete::<TRACE, R>(state, spell, registry, trace);
+            // Release the shot while walking. A step can open another
+            // projectile or a settlement before the next optional step.
+            let pending = if spell.post_strike_steps > 1 {
+                let (id, mut flow) = take_frame(state).expect("offered post-strike step");
+                flow.post_strike_steps -= 1;
+                Some((id, flow))
+            } else {
+                complete::<TRACE, R>(state, spell, registry, trace);
+                None
+            };
             if let Some(dest) = dest {
                 let path = MovePath::from_steps(&[dest]).expect("offered one-step path");
                 walk::<TRACE, R>(
@@ -932,6 +958,14 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                     registry,
                     trace,
                 );
+            }
+            if let Some((id, flow)) = pending && state.phase != Phase::Over {
+                use crate::resolution::death;
+                if state.death_flow.is_some() || death::wait_for_arrival(state) {
+                    death::attach_caller(state, Some(id), death::Continuation::Projectile { id, flow });
+                } else {
+                    resume_after_deaths::<TRACE, R>(state, id, flow, registry, trace);
+                }
             }
             return Ok(());
         }
@@ -1031,15 +1065,12 @@ fn hit<const TRACE: bool, R: ScriptRegistry>(
     }
     if matches!(pattern, ShotPattern::Ranged { .. }) {
         if let Some(shooter) = caster {
-            if source.steps_after_ranged_strike()
-                && state.unit_index(shooter).is_some_and(|slot| {
-                    let unit = &state.units[slot];
-                    !unit.silenced && !unit.is_disabled()
-                })
-            {
-                state.projectile.as_mut().unwrap().payload_mut().kite_step = true;
-            }
             if let Some(strike) = crate::engine::PreparedStrike::begin(state, shooter, id) {
+                let steps = state.live_unit(shooter).map_or(0, |unit| {
+                    crate::abilities_layer::trigger_sources(state, &unit).into_iter()
+                        .filter(|card| card.steps_after_ranged_strike()).count()
+                });
+                state.projectile.as_mut().unwrap().payload_mut().post_strike_steps = steps;
                 let strike = strike.ranged();
                 if strike.has_modifiers() || crate::damage::redirect::has_replacements(state) {
                     use crate::damage::redirect::{After, Redirect};
@@ -1186,7 +1217,7 @@ pub(crate) fn start_drag_shot(
             direction: None,
             remaining: 1,
             piercing: None,
-            kite_step: false,
+            post_strike_steps: 0,
             prevention: None,
         },
     );
@@ -1246,6 +1277,13 @@ fn advance_damage<const TRACE: bool, R: ScriptRegistry>(
         return;
     }
     let stretches = strike.map_or_else(Vec::new, |strike| strike.rack_triggers(state));
+    if strike.is_some() && !state.minion_conditions.splash_after_strike.is_empty() {
+        let hits = std::mem::take(&mut state.minion_conditions.splash_after_strike);
+        let projectile = state.projectile.take().expect("ranged strike");
+        let after = crate::catalog::area_effects::AfterStrike::Ranged(projectile, stretches);
+        crate::damage::splash::resolve::<TRACE, R>(state, hits, after, registry, trace);
+        return;
+    }
     if strike.is_some() && crate::catalog::area_effects::interrupt::<TRACE>(state, trace) {
         let projectile = state.projectile.take().expect("ranged strike");
         crate::catalog::area_effects::suspend(state,
@@ -1283,18 +1321,21 @@ fn settle<const TRACE: bool, R: ScriptRegistry>(
     }
     check_state_based_with::<TRACE, R>(state, registry, trace);
     if state.death_flow.as_ref().is_some_and(|deaths| !deaths.has_caller())
-        && let Some(Projectile(mut driver)) = state.projectile.take()
+        && let Some((id, flow)) = take_frame(state)
     {
-        let id = driver.top().expect("projectile frame");
-        let (_, flow) = driver
-            .finish_with_payload(id, ())
-            .expect("projectile ready to settle");
         crate::resolution::death::suspend_caller(
             state,
             id,
             crate::resolution::death::Continuation::Projectile { id, flow },
         );
     }
+}
+
+fn take_frame(state: &mut GameState) -> Option<(FrameId, ProjectileFlow)> {
+    let Projectile(mut driver) = state.projectile.take()?;
+    let id = driver.top().expect("projectile frame");
+    let (_, flow) = driver.finish_with_payload(id, ()).expect("projectile ready to settle");
+    Some((id, flow))
 }
 
 pub(crate) fn resume_after_deaths<const TRACE: bool, R: ScriptRegistry>(
@@ -1366,7 +1407,7 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
             return;
         }
         if spell.remaining == 0 {
-            if spell.kite_steps(state).next().is_some() {
+            if spell.follow_up_steps(state).next().is_some() {
                 ask(state, spell);
             } else {
                 complete::<TRACE, R>(state, spell, registry, trace);

@@ -419,6 +419,20 @@ pub fn plan_move(
     plan_validated_move(world, index, destination, kind)
 }
 
+/// Being carried is forced movement for the rider, even when the carrier
+/// chose its own step. Check protection before changing anyone's location.
+fn protected_riders(world: &GameState) -> u64 {
+    let mut protected = 0;
+    for (slot, rider) in world.units.iter().enumerate() {
+        if let Some(parent) = rider.bearer().and_then(|id| world.unit_index(id))
+            && crate::movement::protected_from_forced_move(world, world.units[parent].controller, rider)
+        {
+            protected |= 1 << slot;
+        }
+    }
+    protected
+}
+
 fn plan_validated_move(
     world: &mut GameState,
     index: usize,
@@ -435,7 +449,8 @@ fn plan_validated_move(
         });
     }
 
-    let cargo_needs_checks = world.units.iter().any(|rider| {
+    let protected = protected_riders(world);
+    let cargo_needs_checks = protected != 0 || world.units.iter().any(|rider| {
         rider.bearer().is_some()
             && (rider.footprint.is_some()
                 || (rider.bearer() == Some(mover.id) && (mover.footprint.is_some() || mover.region != region))
@@ -473,7 +488,7 @@ fn plan_validated_move(
     }
 
     let overlay = Overlay::new(world);
-    relocate_with_entry_checks(overlay.world, index, destination, kind);
+    relocate_with_entry_checks(overlay.world, index, destination, kind, protected);
     validate_world(View::new(overlay.world)).map_err(MoveFault::InvalidWorld)?;
     let rows = overlay.staged();
     Ok(MovePlan {
@@ -488,6 +503,7 @@ fn relocate_with_entry_checks(
     index: usize,
     destination: Location,
     kind: Relocation,
+    protected: u64,
 ) {
     use super::geometry;
     use crate::grid::bit;
@@ -528,7 +544,7 @@ fn relocate_with_entry_checks(
             let rider = world.units[rider_index];
             let dest = geometry::rider_destination(&rider, &original, to, terrain);
             let wide = rider.footprint.is_some() || carrier.footprint.is_some();
-            let may_enter = if !rider.allows_region(dest.region) {
+            let may_enter = if protected & (1 << rider_index) != 0 || !rider.allows_region(dest.region) {
                 false
             } else if !own_step && original.region != to.region {
                 dest.region == to.region
@@ -1048,7 +1064,10 @@ fn plan_displacement_with(
     }
 
     validate_world(View::new(world)).map_err(MoveFault::InvalidWorld)?;
-    let mut moving = world.realm.with_riders(selected, eligible);
+    // Selected units move under the original effect's own permissions.
+    // Only unselected riders follow as a consequence of being carried.
+    let followers = eligible & !protected_riders(world);
+    let mut moving = world.realm.with_riders(selected, selected | followers);
     let terrain = world.terrain_masks();
     let mut actual = [None; UNIT_CAPACITY];
     let check_riders = distinct_destinations || world.units.iter().enumerate().any(|(index, unit)| {
@@ -1214,7 +1233,8 @@ mod tests {
         ] {
             let mut legacy = state.clone();
             let index = legacy.unit_index(carrier.into()).unwrap();
-            relocate_with_entry_checks(&mut legacy, index, destination, kind);
+            let protected = protected_riders(&legacy);
+            relocate_with_entry_checks(&mut legacy, index, destination, kind, protected);
             let mut ecs = state.clone();
             plan_move(&mut ecs, carrier, destination, kind)
                 .unwrap()
@@ -1335,7 +1355,8 @@ mod tests {
         assert!(movers.iter().all(|&index| state.units[index].ward));
 
         let mut legacy = state.clone();
-        relocate_with_entry_checks(&mut legacy, movers[0], destination, Relocation::OwnStep);
+        let protected = protected_riders(&legacy);
+        relocate_with_entry_checks(&mut legacy, movers[0], destination, Relocation::OwnStep, protected);
         plan_move(&mut state, carrier, destination, Relocation::OwnStep)
             .unwrap()
             .commit();

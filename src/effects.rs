@@ -997,6 +997,24 @@ pub fn step_toward_sq(state: &mut GameState, actor: PlayerId, unit_id: u16, dest
     true
 }
 
+/// The same deadline applies to every affected minion, even if damage was redirected.
+pub(crate) fn disable_until_next_turn(state: &mut GameState, player: PlayerId, ids: &[u16]) {
+    let mut changed = false;
+    for &id in ids {
+        if let Some(index) = state.unit_index(id)
+            && !state.units[index].is_avatar
+            && !state.unit_cannot_be_modified(&state.units[index])
+        {
+            let unit = &mut state.units[index];
+            unit.disable_until_start = Some(unit.disable_until_start.unwrap_or(0) | (1 << player));
+            changed = true;
+        }
+    }
+    if changed {
+        state.refresh_ongoing_effects();
+    }
+}
+
 pub fn deal_damage_to_unit_id(state: &mut GameState, unit_id: u16, amount: i16) {
     if amount <= 0 || state.phase == Phase::Over {
         return;
@@ -1136,7 +1154,7 @@ fn deal_damage_batch(
     use crate::damage::redirect::{Hit, Redirect, has_replacements};
     let mut hits: Vec<Hit> = hits.into_iter().map(|(id, amount)| Hit::direct(id, amount)).collect();
     if has_replacements(state) {
-        let from = crate::damage::scripted::Source::immediate(source.unwrap_or(CardId(0)), None, unit_source);
+        let from = crate::damage::scripted::Source::uncredited(source.unwrap_or(CardId(0)), None, unit_source);
         hits = Redirect::immediately(state, from, hits);
     }
     let totals = prepare_damage_totals(state, source, unit_source, hits.iter().copied());
@@ -1374,13 +1392,9 @@ pub(crate) fn take_site_as_rubble<const TRACE: bool>(
 ) -> Option<(CardId, PlayerId)> {
     let site = state.sites.get(sq as usize).copied().flatten().filter(|site| !sacrifice || !site.is_rubble)?;
     if !sacrifice {
-        if site.card.immutable_site() || state.units.iter().any(|unit| {
-            if unit.silenced || unit.is_disabled() {return false;}
-            if unit.card.protects_own_site() {return unit.sq==sq;}
-            let Some(crate::generated_rule_permissions::SiteDefence::PreventEnemyDestruction{diagonal})=unit.card.site_defence() else {return false};
-            let reach=if diagonal {nearby_mask} else {crate::grid::adjacent_area};
-            unit.controller != acting_player && reach(unit.sq,state.edges_connected()) & bit(sq)!=0
-        }) {
+        if site.card.immutable_site()
+            || crate::catalog::minion_combat::protects_from_destruction(state, sq, acting_player)
+        {
             return None;
         }
         if site.ward {

@@ -537,7 +537,7 @@ fn policy_for_seat(
             | Action::ChooseLookedDeckCard { .. }
             | Action::ChooseSacrificeType { .. }
             | Action::ChooseWake { .. }
-            | Action::Pursue { .. }
+            | Action::Pursue { .. } | Action::OrderPursuit { .. }
             | Action::PathShot { .. }
             | Action::ChoosePlayer { .. }
             | Action::ChooseCemeteryCard { .. }
@@ -955,7 +955,7 @@ fn recorded_prompt(window: Option<crate::ecs::interrupt::Window>, action: Action
             || (window == Some(Window::Catalog(crate::ecs::interrupt::CatalogRoute::MinionTriggers))
                 && choice == HandChoice::DeclineDiscard),
         Action::ChooseUnit { .. } => return window != Some(Window::Flood),
-        Action::ChooseEntityAt { .. } => return matches!(window, Some(Window::Detonation
+        Action::ChooseEntityAt { .. } => return matches!(window, Some(Window::Detonation | Window::Projectile | Window::Recipient
             | Window::Catalog(crate::ecs::interrupt::CatalogRoute::DamageAllocation))),
         Action::TeleportFootprint { .. } => return window == Some(Window::Catalog(
             crate::ecs::interrupt::CatalogRoute::DamageAllocation,
@@ -987,7 +987,7 @@ fn recorded_prompt(window: Option<crate::ecs::interrupt::Window>, action: Action
             | Action::PassDefenseResponses
             | Action::ChoosePayment { .. }
             | Action::CastResponse { source: CastSource::Hand(_) | CastSource::Private(_) | CastSource::SpellbookTop(TopCast::Card(_)), .. }
-            | Action::Pursue { .. }
+            | Action::Pursue { .. } | Action::OrderPursuit { .. }
             | Action::PathShot { .. }
             | Action::ChoosePlayer { .. }
             | Action::ChooseCemeteryCard { .. }

@@ -888,9 +888,10 @@ fn grasping_ground_lets_each_burrowed_ally_drag_or_decline_in_turn() {
     let second = put(&mut state, "Cave Trolls", 1, 12, Region::Surface);
     cast_spell(&mut state, "Grasping Ground");
     act(&mut state, 0, pick(first));
-    assert_eq!(unit(&state, first).region, Region::Underground);
+    assert_eq!(unit(&state, first).region, Region::Surface, "declare all targets before resolving any drag");
     assert!(actions(&state, 0).contains(&pick(second)), "the next ally chooses in turn");
     act(&mut state, 0, STOP);
+    assert_eq!(unit(&state, first).region, Region::Underground);
     assert_eq!(unit(&state, second).region, Region::Surface);
     assert!(!pending(&state));
 }

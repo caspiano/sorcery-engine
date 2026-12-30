@@ -14,8 +14,11 @@ optional and can gain new variants. Keep a fallback for the underlying input.
 
 | Input | Example |
 | --- | --- |
-| `ChooseUnit { unit_id }` | For `OrderPursuit { source_id }`, choose which of several simultaneous arrivals the hunter pursues next. |
-| `ChooseEntityAt { entity_id, at }` | `ExtendFootprint` adds a location. `DestroyAt` chooses where an entity is destroyed. |
+| `ChooseUnit { unit_id }` | For `OrderPursuit { source_id }`, choose the next arrival to pursue. For `OrderHunters { target_id }`, choose the next hunter. |
+| `ChooseUnit` or `ChooseEntity { entity_id: None }` | For `AssignTarget { unit_id }`, select an eligible minion or artifact for the indicated ally, or decline for that ally. The spell binds every selection before cast reactions. |
+| `OrderPursuit { source_id, target_id }` | Select one hunt when several hunters and arrivals compete, or when a hunt competes with another kind of entry trigger. |
+| `ChooseEntityAt { entity_id, at }` | `ExtendFootprint` adds a location. `DestroyAt` chooses where an entity is destroyed. `ProjectileOrigin` identifies the shooter and one of its occupied locations when a square has multiple possible origins. |
+| `ChooseProjectileOrigin { sq }` | `ProjectileOrigin` uses this reply for each square where the shooter occupies just one region. The same prompt can offer `ChooseEntityAt` for other squares. |
 | `ChoosePlacement { placement }` | The payload specifies a hand or cemetery occurrence, an artifact copy, a footprint or a moving unit. `ReturnFromCemetery { sq }` supplies the fixed square. |
 | `ChooseSites { sites }` | `Subset` uses board squares. `Permutation` supplies a destination for each source, ordered by anchor, east, north and northeast. |
 | `ChooseCost { choice }` | Match `CostChoice` for life, a hand offering, a random discard or completion of the declaration. |
@@ -57,6 +60,18 @@ as positions in the current hand. Casting, discarding or drawing can
 change those positions. Site plays, site copies, and site spellcasters
 now accept full-width hand indices.
 
+For an effect that chooses an ally without targeting it, use the cast
+action as offered. If the choice can happen immediately, a single action
+can include the ally. If a trigger, reaction or draw comes first, the
+cast leaves the ally unspecified. Resolve the interruption, then use
+`ChooseUnit` for an available ally or `ChooseEntityAt` for a particular
+occupied site. Mad Dash draws before that choice. A spell with no
+eligible ally still carries out its independent instructions.
+
+Grasping Ground takes a separate optional target for each burrowed ally.
+Declare all of them before any drag resolves. Declining one drag leaves
+the other declarations in place.
+
 Teleport uses `TargetSpec::Site`. For `CastMagic`, send the site in
 `target_sq` and leave `target_unit` empty. Updated clients should remove
 the old `TargetSpec::Teleport` match. The effect offers `Teleport` for a
@@ -66,10 +81,12 @@ spell can finish without a placement prompt.
 
 For simultaneous entries, `OrderPassiveEntry` determines when continuous
 effects start. The next decision may offer `OrderGenesis`,
-`OrderGrantedGenesis`, `OrderSummonSite` or `OrderSummonAura`. Selecting
+`OrderGrantedGenesis`, `OrderSummonSite`, `OrderSummonAura` or a hunt. Selecting
 one declares an occurrence. Repeated copies of the same ability can
 resolve separately even when there is only one distinct menu option.
-Targets are chosen before the first trigger resolves.
+Targets are chosen before the first trigger resolves. The non-active player
+orders their own events first and resolves them first. A hunter chooses its
+route with `Pursue` when that hunt resolves.
 
 ## Migrating wake choices
 
@@ -165,8 +182,10 @@ with the active player. If the order changes the result, the engine offers
 modifier applies to that unit's hit first. The same decision can offer
 `ChooseDamageRedirect`, because a redirection can also change which modifiers
 apply. `observation.damage_redirect` shows the chooser, the recipient and the
-current amount. Some triggered damage resolves without a decision. It uses the
-order that deals the most to an enemy or the least to an ally.
+current amount. A damage choice can interrupt a spell, a reveal, an arrival
+or a strike. Finish it before choosing a later movement or attack. A weapon
+that deals damage after a strike has its own prevention step. If more than
+one enemy takes that damage, the hits wait for all prevention choices.
 
 When an attacker splits a strike, declare the shares first. If placing a
 Lance bonus on different fighters can change the outcome, the engine offers

@@ -8,13 +8,16 @@ use crate::ecs::lifecycle::DispelPlan;
 use crate::effects::{
     EffectCtx, EffectOp, HookKind, ScriptRegistry, TargetSpec, TraceHit,
 };
-use crate::engine::{Action, PromptReply, CastTarget, DisplaceTarget, SwapTarget, check_state_based_with, resolve_magic};
+use crate::engine::{Action, CastTarget, DisplaceTarget, SwapTarget, check_state_based_with, resolve_magic};
 use crate::generated_effects::{CARD_IR, casts_from_cemetery, declares_x};
 use crate::grid::{Loc, Region};
 use crate::movement::{MovePath, Walk, steps_from};
 use crate::engine::MovementTarget;
 use crate::stackvec::StackVec;
 use crate::state::{Artifact, GameState, Phase, PlayerId, Unit};
+
+mod recipient;
+pub(crate) use recipient::Recipient;
 
 pub(crate) struct MagicRequest {
     pub caster_id: u16,
@@ -180,54 +183,6 @@ impl FinalZone {
         } else {
             self.transfer(state);
         }
-    }
-}
-
-/// Overpower chooses an ally on resolution. It has no declaration target.
-#[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-pub(crate) struct Overpower {
-    player: PlayerId,
-    zone: FinalZone,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Deferred::is_empty"))]
-    blessings: Deferred,
-}
-
-impl AccessPayload for Overpower {
-    fn player(self) -> PlayerId { self.player }
-
-    fn actions(self, state: &GameState, player: PlayerId, mut offer: impl FnMut(Action)) {
-        for unit in &state.units {
-            if unit.controller == player {
-                offer(Action::ChooseUnit { unit_id: unit.id });
-            }
-        }
-    }
-}
-
-impl Overpower {
-    pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
-        state: &mut GameState,
-        PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
-    ) -> Result<(), &'static str> {
-        let Action::ChooseUnit { unit_id } = action else {
-            return Err("choose an ally for Overpower");
-        };
-        let index = state.unit_index(unit_id).ok_or("missing ally")?;
-        if state.units[index].controller != player {
-            return Err("choose an ally for Overpower");
-        }
-        let spell = state.spell_prompts.overpower.as_ref().expect("pending Overpower").payload();
-        let Some(crate::generated_rule_permissions::SpellPlan::AllyPowerThisTurn{power})=spell.zone.card().spell_plan() else {return Err("missing power rule")};
-        AccessPrompt::complete(&mut state.spell_prompts.overpower, player, action, "illegal Overpower choice")?;
-        spell.blessings.ward_chosen::<TRACE>(state, player, unit_id, trace);
-        if !state.unit_cannot_be_modified(&state.units[index]) {
-            let unit = &mut state.units[index];
-            unit.temp_power = unit.temp_power.saturating_add(power);
-        }
-        check_state_based_with::<TRACE, R>(state, registry, trace);
-        spell.zone.after_deaths(state);
-        Ok(())
     }
 }
 
@@ -451,10 +406,11 @@ impl PreparedMagic {
             Resolution::Displace { target: DisplaceTarget::Minion { unit_id, .. }, .. } => Some(unit_id),
             Resolution::Displace { .. } | Resolution::Swap { .. } => None,
             _ => match crate::catalog::magic::target_spec(self.ctx.source_card) {
-                TargetSpec::Unit | TargetSpec::EnemyUnit | TargetSpec::AllyUnit
+                spec if spec.chooses_ally() => self.ctx.target_unit,
+                TargetSpec::Unit | TargetSpec::EnemyUnit
                 | TargetSpec::EvilMinion | TargetSpec::UnitInRegion | TargetSpec::NearbyUnit
                 | TargetSpec::NearbyMinion | TargetSpec::Smite | TargetSpec::MinionOrArtifact
-                | TargetSpec::EvilAllyUnit | TargetSpec::TrialByWater
+                | TargetSpec::TrialByWater
                 | TargetSpec::Duel => {
                     self.ctx.target_unit
                 }
@@ -896,13 +852,18 @@ impl PreparedMagic {
         );
     }
 
+    fn awaits_recipient(&self) -> bool {
+        self.ctx.target_unit.is_none()
+            && crate::catalog::magic::target_spec(self.ctx.source_card).chooses_ally()
+    }
+
     fn pay(&mut self, state: &mut GameState) {
         let player = self.ctx.controller;
         let card = self.ctx.source_card;
         if matches!(self.resolution,
             Resolution::WarpSpasm | Resolution::EnduringFaith | Resolution::Overpower
             | Resolution::SecondWind | Resolution::Detonate
-        ) || crate::catalog::blink::handles(card)
+        ) || self.awaits_recipient() || crate::catalog::blink::handles(card)
             || matches!(card.travel(), Some(crate::generated_rule_permissions::Travel::AllyFires { .. }))
         {
             self.blessings = Deferred::capture(state, self.ctx.source_unit);
@@ -1011,9 +972,8 @@ impl PreparedMagic {
                     trace.push(TraceHit { card, controller: player, hook_kind: HookKind::Cast });
                 }
                 #[cfg(feature = "ecs-replay")]
-                crate::ecs::snapshot::cast_route(card, "Native", "Overpower::respond");
-                let zone = self.final_zone(owner);
-                state.spell_prompts.overpower = Some(AccessPrompt::new(state, Overpower { player, zone, blessings: self.blessings }));
+                crate::ecs::snapshot::cast_route(card, "Native", "Recipient::respond");
+                Recipient::start::<TRACE, R>(self, owner, state, registry, trace);
             }
             Resolution::Chaoswish => {
                 crate::catalog::chaoswish::start::<TRACE>(state, self.ctx, self.final_zone(owner), trace);
@@ -1037,6 +997,9 @@ impl PreparedMagic {
                 }
                 let zone = self.final_zone(owner);
                 SecondWind::start(state, player, zone, self.blessings);
+            }
+            Resolution::Spell { .. } if self.awaits_recipient() => {
+                Recipient::start::<TRACE, R>(self, owner, state, registry, trace);
             }
             Resolution::Spell { x } => {
                 use crate::generated_effects::{CastRule, cast_rule};

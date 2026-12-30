@@ -326,8 +326,19 @@ static TAPPED_VICTIM: CostRule = CostRule {
     extra_targets: Some(Extra { min: 1, max: 1, mana_each: 0, domain: crate::casting::costs::ExtraDomain::TappedVictim }),
 };
 
+static ABOVE_BURROWED: CostRule = CostRule {
+    required: &[],
+    optional: &[],
+    discard_random_for_mana: false,
+    extra_targets: Some(Extra { min: 0, max: u8::MAX, mana_each: 0, domain: crate::casting::costs::ExtraDomain::AboveBurrowed }),
+};
+
 pub(crate) fn rule(card: CardId) -> Option<&'static CostRule> {
-    (card.sequence()?.initial() == Op::CheckCastPair).then_some(&TAPPED_VICTIM)
+    match card.sequence()?.initial() {
+        Op::CheckCastPair => Some(&TAPPED_VICTIM),
+        Op::FreezeBurrowed => Some(&ABOVE_BURROWED),
+        _ => None,
+    }
 }
 
 // --- Prompts ---
@@ -1346,50 +1357,31 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             Flow::Done
         }
         Op::FreezeBurrowed => {
-            run.chosen = ally_ids(state, run, |unit| unit.region == crate::grid::Region::Underground);
-            run.chosen.reverse();
+            // The acting allies and their optional targets were fixed before
+            // casting. Never substitute another ally if one has disappeared.
+            for (actor, target) in crate::casting::costs::take_assignments(state, controller, run.ctx.source_card) {
+                run.units.push(actor);
+                run.chosen.push(target);
+            }
             Flow::Again
         }
         Op::ChooseAbove => {
-            let Some(id) = run.chosen.pop() else { return Flow::Done };
-            let Some(ally) = state.live_unit(id)
-                .filter(|ally| ally.controller == controller && ally.region == crate::grid::Region::Underground)
-            else {
-                run.stage -= 1;
-                return Flow::Again;
-            };
-            let targets = drag_targets(state, run, &ally);
-            if targets.is_empty() {
-                run.stage -= 1;
-                return Flow::Again;
+            // Recheck all targets before moving any of them. Several allies
+            // may have chosen the same card, which can be dragged only once.
+            let mut valid = Vec::new();
+            for (actor, target) in run.units.drain(..).zip(run.chosen.drain(..)) {
+                if !valid.contains(&target) && drag_targets(state, &run.ctx, actor).contains(&target) {
+                    valid.push(target);
+                }
             }
-            run.ally = id;
-            ask_units(run, targets, true)
+            run.chosen = valid;
+            Flow::Again
         }
         Op::Drag(ward) => {
-            run.stage -= 2;
-            let Some(id) = picked_unit(run) else { return Flow::Again };
-            let Some(ally) = state.live_unit(run.ally) else { return Flow::Again };
-            if ally.controller != controller
-                || ally.region != Region::Underground
-                || !drag_targets(state, run, &ally).contains(&id)
-            {
-                return Flow::Again;
-            }
-            if let Some(index) = state.unit_index(id) {
-                if ward == Ward::CheckWard
-                    && state.units[index].controller != controller
-                    && consume_ward(&mut state.units[index])
-                {
-                    return Flow::Again;
-                }
-                crate::effects::burrow_minion(state, controller, id);
-            } else if let Some(slot) = state.artifacts.iter().position(|a| a.id == id) {
-                let artifact = state.artifacts[slot];
-                let to = Loc { sq: artifact.sq, region: crate::grid::Region::Underground };
-                crate::ecs::relocate::place_artifact(state, slot, to, artifact.carried_by);
-            }
-            Flow::Again
+            crate::movement::subsurface::drag_below::<TRACE, R>(
+                state, controller, &run.chosen, ward == Ward::CheckWard, registry, trace,
+            );
+            Flow::Done
         }
         Op::ChooseArea => {
             let wrap = state.terrain_masks().wrap;
@@ -1722,36 +1714,37 @@ fn teleport_dests(state: &GameState, controller: PlayerId, offset: [u8; 2], src:
     out
 }
 
-/// What a burrowed ally can drag down: units and artifacts in the spell's region at its square.
-fn drag_targets(state: &GameState, run: &Run, ally: &Unit) -> Vec<u16> {
-    let terrain = state.terrain_masks();
-    if terrain.locations(crate::grid::Region::Underground) & crate::grid::bit(ally.sq) == 0 {
-        return Vec::new();
+/// Grasping Ground FAQ. Its caster targets the card above any underground
+/// portion of the ally. Two overlapping portions still identify one target.
+pub(crate) fn drag_targets(state: &GameState, ctx: &EffectCtx, actor: u16) -> SmallVec<[u16; 8]> {
+    let mut found = SmallVec::new();
+    let Some(ally) = state.live_unit(actor).filter(|u| crate::catalog::magic::ally_can_act(ctx.controller, u)) else {
+        return found;
+    };
+    let origin = Loc { sq: ctx.sq, region: ctx.region };
+    let land = state.terrain_masks().land;
+    let above = geometry::locations(state, &ally)
+        .filter(|at| at.region == Region::Underground && land & bit(at.sq) != 0)
+        .filter(|at| geometry::locations_share_region(state, origin, Loc { sq: at.sq, region: Region::Surface }))
+        .fold(0, |mask, at| mask | bit(at.sq));
+    if above == 0 { return found; }
+    let caster = ctx.source_unit.unwrap_or(0);
+    for unit in &state.units {
+        if !unit.is_avatar && unit.is_alive()
+            && geometry::locations(state, unit).any(|at| at.region == Region::Surface && above & bit(at.sq) != 0)
+            && crate::catalog::magic::can_target_unit_from(state, caster, ctx.controller, ctx.source_card, unit)
+        {
+            found.push(unit.id);
+        }
     }
-    let region = run.ctx.region;
-    let caster =
-        run.ctx.source_unit.and_then(|id| state.live_unit(id)).or_else(|| state.avatar_of(run.ctx.controller).copied());
-    let mut found: Vec<u16> = state
-        .units
-        .iter()
-        .filter(|unit| {
-            !unit.is_avatar
-                && unit.is_alive()
-                && unit.carried_by.is_none()
-                && unit.sq == ally.sq
-                && unit.region == region
-                && caster.as_ref().is_none_or(|caster| state.can_see_unit(caster, unit))
-                && !state.unit_protected_from_magic(unit)
-        })
-        .map(|unit| unit.id)
-        .collect();
-    found.extend(
-        state
-            .artifacts
-            .iter()
-            .filter(|a| a.carried_by.is_none() && a.sq == ally.sq && a.region == region)
-            .map(|a| a.id),
-    );
+    for item in &state.artifacts {
+        if item.region == Region::Surface && above & bit(item.sq) != 0
+            && item.carried_by.and_then(|id| state.live_unit(id))
+                .is_none_or(|bearer| state.sees_past_stealth(caster, ctx.controller, &bearer))
+        {
+            found.push(item.id);
+        }
+    }
     found
 }
 

@@ -468,7 +468,10 @@ impl AfterMove {
                     if !arrived {
                         return;
                     }
-                    crate::effects::deal_damage_from_effect(state, &ctx, [(target.id, damage)]);
+                    let after = crate::damage::scripted::Return::Heal { player: ctx.controller, amount: heal };
+                    return crate::damage::scripted::start_effect::<TRACE, R>(
+                        state, ctx, [(target.id, damage)], after, registry, trace,
+                    );
                 }
                 crate::effects::gain_avatar_life(state, ctx.controller, heal);
             }
@@ -477,7 +480,9 @@ impl AfterMove {
                     return;
                 };
                 if strike && geometry::units_share_location(state, &source, &target) {
-                    crate::engine::strike_unit(state, source.id, target.id);
+                    crate::damage::scripted::start_strike::<TRACE, R>(
+                        state, source.id, target.id, crate::damage::scripted::Return::Settlement, registry, trace,
+                    );
                 }
             }
             Self::Charge { player, id, line, left } => {
@@ -486,9 +491,9 @@ impl AfterMove {
                     .filter(|u| u.id != id && !u.tapped && geometry::units_share_location(state, &mover, u))
                     .map(|u| u.id)
                     .collect();
-                crate::engine::strike_each(state, id, &untapped);
+                crate::damage::scripted::start_ability_strikes::<TRACE, R>(state, id, &untapped, registry, trace);
                 if let Some(next) = next_charge(state, player, id, line, left) {
-                    next.run::<TRACE, R>(state, registry, trace);
+                    next.after_strike::<TRACE, R>(state, registry, trace);
                 }
             }
             Self::Shot { ctx, arrival, zone } => {

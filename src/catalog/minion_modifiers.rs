@@ -151,10 +151,10 @@ pub(crate) fn cost_reduction(state: &GameState, player: PlayerId, card: CardId) 
 pub(crate) fn sawbones_heals(state: &GameState, unit: &Unit) -> bool {
     !unit.is_avatar
         && state.units.iter().any(|sb| {
-            sb.card.minion_passive() == Some(crate::sites::rules::MinionPassive::HealNearbyAlliesSurvivingDamage)
-                && !sb.silenced
-                && !sb.is_disabled()
-                && sb.controller == unit.controller
+            sb.controller == unit.controller
+                && crate::abilities_layer::has_active_rule(state, sb, |card| {
+                    card.minion_passive() == Some(crate::sites::rules::MinionPassive::HealNearbyAlliesSurvivingDamage)
+                })
                 && geometry::in_proximity(state, sb, unit, true)
         })
 }

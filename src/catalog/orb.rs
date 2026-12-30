@@ -8,7 +8,7 @@ use smallvec::SmallVec;
 
 use crate::generated_rule_permissions::CastResponse;
 
-pub(crate) fn capture(state: &mut GameState, ctx: EffectCtx) -> SmallVec<[(u16, PlayerId); 1]> {
+pub(crate) fn capture(state: &GameState, ctx: EffectCtx) -> SmallVec<[(u16, PlayerId); 1]> {
     let mut sources = SmallVec::new();
     let origin = Loc {
         sq: ctx.sq,
@@ -54,13 +54,16 @@ pub(crate) fn capture(state: &mut GameState, ctx: EffectCtx) -> SmallVec<[(u16, 
             sources.push((artifact.id, controller));
         }
     }
+    sources
+}
+
+pub(crate) fn commit(state: &mut GameState, sources: &[(u16, PlayerId)]) {
     if !sources.is_empty() {
         state.orbs_copied.retain(|&(_, turn)| turn == state.turn);
         state
             .orbs_copied
             .extend(sources.iter().map(|&(id, _)| (id, state.turn)));
     }
-    sources
 }
 
 pub(crate) fn live_source(state: &GameState, id: u16) -> Option<&Artifact> {
@@ -94,7 +97,8 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         }
         let caster = crate::casting::permanent::caster_at_artifact(state, ctx.controller, orb);
         for (index, id) in targets.iter().enumerate() {
-            if !rule.choices(state, &caster, ctx.target_unit, &targets[..index]).contains(id) {
+            let first = crate::casting::costs::assigned_actor(state, ctx.controller, ctx.source_card, index).or(ctx.target_unit);
+            if !rule.choices(state, &caster, ctx.source_card, first, &targets[..index]).contains(id) {
                 return;
             }
         }

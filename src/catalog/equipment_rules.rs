@@ -127,9 +127,13 @@ pub(crate) fn unit_silenced_by_artifact(state: &GameState, unit: &Unit) -> bool 
     })
 }
 
-pub(crate) fn artifact_blocks_drop(state: &GameState, artifact: &Artifact) -> bool {
-    artifact.card.equipment_rule() == Some(Rule::SilenceAndReattach)
-        && !state.artifact_silenced_by_acid_rain(artifact)
+/// Codex, Can't Drop. A voluntary drop and an instruction to drop check
+/// the same prohibitions. Losing the bearer entirely is a separate rule.
+pub(crate) fn can_drop_artifact(state: &GameState, bearer: &Unit, artifact: &Artifact) -> bool {
+    !state.unit_keywords(bearer).has(Keywords::UNIT_CANT_DROP)
+        && (!artifact.card.def().keywords.has(Keywords::CANT_DROP)
+            || state.artifact_silenced_by_acid_rain(artifact))
+        && !crate::catalog::sites_auras::cursed_iron_blocks_drop(state, artifact)
 }
 
 pub(crate) fn is_encased_in_ice(state: &GameState, unit_id: u16) -> bool {

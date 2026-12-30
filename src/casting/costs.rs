@@ -101,13 +101,20 @@ pub(crate) struct Extra {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ExtraDomain {
     OrderedSites,
+    AboveBurrowed,
     TappedVictim,
     NearbyChain,
 }
 
 impl Extra {
-    pub(crate) fn choices(&self, state: &GameState, caster: &Unit, first: Option<u16>, chosen: &[u16]) -> SmallVec<[u16; 8]> {
+    pub(crate) fn choices(
+        &self, state: &GameState, caster: &Unit, card: CardId, first: Option<u16>, chosen: &[u16],
+    ) -> SmallVec<[u16; 8]> {
         match self.domain {
+            ExtraDomain::AboveBurrowed => first.map_or_else(SmallVec::new, |actor| {
+                let ctx = crate::effects::EffectCtx { source_card: card, ..crate::effects::EffectCtx::from_unit(caster) };
+                crate::catalog::spell_sequences::drag_targets(state, &ctx, actor)
+            }),
             ExtraDomain::OrderedSites => crate::catalog::area_effects::ordered_sites(state, caster, chosen, self.min),
             ExtraDomain::TappedVictim => match first {
                 Some(id) if chosen.is_empty() => crate::catalog::spell_sequences::tapped_victims(state, caster, caster.controller, id, None),
@@ -120,22 +127,47 @@ impl Extra {
     fn target_action(&self, id: u16) -> Action {
         match self.domain {
             ExtraDomain::OrderedSites => Action::ChooseSquare { sq: Some(u8::try_from(id).expect("site candidates are board squares")) },
-            ExtraDomain::TappedVictim | ExtraDomain::NearbyChain => Action::ChooseUnit { unit_id: id },
+            ExtraDomain::AboveBurrowed | ExtraDomain::TappedVictim | ExtraDomain::NearbyChain => Action::ChooseUnit { unit_id: id },
         }
     }
 
     fn candidates(&self, state: &GameState, player: PlayerId, facts: &Facts, chosen: &[u16]) -> SmallVec<[u16; 8]> {
-        let Some(caster_id) = facts.caster else { return SmallVec::new() };
-        let Some(mut caster) = state.unit_index(caster_id).map(|i| state.units[i]).or_else(|| {
-            crate::casting::permanent::artifact_caster(state, player, caster_id, facts.card)
+        let Some(caster) = facts.caster_at_origin(state, player) else { return SmallVec::new() };
+        self.choices(state, &caster, facts.card, facts.target_unit, chosen)
+    }
+
+    /// Some spells bind an optional target for each eligible ally. Skipping
+    /// one such ally must not reassign the rest of the targets on resolution.
+    fn next_actor(
+        &self, state: &GameState, player: PlayerId, facts: &Facts, declared: &Declared,
+    ) -> Option<(u16, SmallVec<[u16; 8]>)> {
+        if self.domain != ExtraDomain::AboveBurrowed { return None; }
+        let caster = facts.caster_at_origin(state, player)?;
+        state.units.iter().find_map(|unit| {
+            if unit.controller != player || declared.items.iter().any(|item| {
+                matches!(item.what, What::Assignment { actor, .. } if actor == unit.id)
+            }) {
+                return None;
+            }
+            let targets = self.choices(state, &caster, facts.card, Some(unit.id), &[]);
+            (!targets.is_empty()).then_some((unit.id, targets))
+        })
+    }
+}
+
+impl Facts {
+    fn caster_at_origin(&self, state: &GameState, player: PlayerId) -> Option<Unit> {
+        let caster_id = self.caster?;
+        let mut caster = state.unit_index(caster_id).map(|i| state.units[i]).or_else(|| {
+            crate::casting::permanent::artifact_caster(state, player, caster_id, self.card)
                 .map(|a| crate::casting::permanent::caster_at_artifact(state, player, a))
-        }) else { return SmallVec::new() };
-        if let Some(at) = facts.dest {
+        })?;
+        if let Some(at) = self.dest {
             caster.sq = at.sq;
             caster.region = at.region;
             caster.footprint = None;
         }
-        self.choices(state, &caster, facts.target_unit, chosen)
+        Some(caster)
     }
 }
 
@@ -143,10 +175,16 @@ pub(crate) fn extra(card: CardId) -> Option<&'static Extra> {
     rule_of(card)?.extra_targets.as_ref()
 }
 
+fn locked(state: &GameState, player: PlayerId, card: CardId) -> Option<&Locked> {
+    state.cast_costs.locked.iter().rev().find(|d| d.player == player && d.card == card)
+}
+
 pub(crate) fn locked_targets(state: &GameState, player: PlayerId, card: CardId) -> &[u16] {
-    state.cast_costs.locked.iter().rev()
-        .find(|d| d.player == player && d.card == card)
-        .map_or(&[], |d| d.targets.as_slice())
+    locked(state, player, card).map_or(&[], |d| d.targets.as_slice())
+}
+
+pub(crate) fn assigned_actor(state: &GameState, player: PlayerId, card: CardId, index: usize) -> Option<u16> {
+    locked(state, player, card)?.actors.get(index).copied()
 }
 
 pub(crate) struct CostRule {
@@ -167,6 +205,7 @@ pub(crate) enum What {
     Hand(CardId),
     Cemetery { owner: PlayerId, card: CardId },
     Target(u16),
+    Assignment { actor: u16, target: Option<u16> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -198,6 +237,7 @@ impl Declared {
     pub(crate) fn targets(&self) -> impl Iterator<Item = u16> + '_ {
         self.items.iter().filter_map(|item| match item.what {
             What::Target(id) => Some(id),
+            What::Assignment { target, .. } => target,
             _ => None,
         })
     }
@@ -236,6 +276,9 @@ pub(crate) struct Locked {
     pub(crate) player: PlayerId,
     pub(crate) card: CardId,
     pub(crate) targets: SmallVec<[u16; 8]>,
+    /// For assignments, each target has an acting ally. Declines are omitted.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "SmallVec::is_empty"))]
+    actors: SmallVec<[u16; 4]>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -658,6 +701,9 @@ fn offered(state: &GameState, player: PlayerId, facts: &Facts, rule: &CostRule, 
             matches!(rule.required.get(usize::from(item.group.wrapping_sub(REQUIRED))), Some(Pay::Life(n)) if *n == amount)
                 && life_payable(state, player, amount)
         }
+        What::Assignment { actor, target } => rule.extra_targets.as_ref()
+            .and_then(|extra| extra.next_actor(state, player, facts, declared))
+            .is_some_and(|(id, targets)| id == actor && target.is_none_or(|target| targets.contains(&target))),
         What::Target(id) => rule.extra_targets.as_ref().is_some_and(|extra| {
             let chosen: SmallVec<[u16; 8]> = declared.targets().collect();
             chosen.len() < usize::from(extra.max) && extra.candidates(state, player, facts, &chosen).contains(&id)
@@ -730,7 +776,7 @@ pub(crate) fn commit(state: &mut GameState, player: PlayerId, card: CardId) {
                     seat.banished.push(card);
                 }
             }
-            (What::Target(_), _) => {}
+            (What::Target(_) | What::Assignment { .. }, _) => {}
         }
     }
     if declared.alternative {
@@ -738,26 +784,35 @@ pub(crate) fn commit(state: &mut GameState, player: PlayerId, card: CardId) {
     }
     let targets: SmallVec<[u16; 8]> = declared.targets().collect();
     if rule.extra_targets.is_some() {
-        state.cast_costs.locked.push(Locked { player, card, targets });
+        let actors = declared.items.iter().filter_map(|item| match item.what {
+            What::Assignment { actor, target: Some(_) } => Some(actor),
+            _ => None,
+        }).collect();
+        state.cast_costs.locked.push(Locked { player, card, targets, actors });
     }
 }
 
 /// Copies resolve before the parent. Give each its own consumable declaration.
 pub(crate) fn copy_targets(state: &mut GameState, player: PlayerId, card: CardId, selected: &[u16]) {
-    let targets = if selected.is_empty() {
-        let Some(original) = state.cast_costs.locked.iter().rev()
-            .find(|locked| locked.card == card && locked.player == player) else { return };
-        original.targets.clone()
-    } else {
-        SmallVec::from_slice(selected)
-    };
-    state.cast_costs.locked.push(Locked { player, card, targets });
+    let Some(mut copy) = locked(state, player, card).cloned() else { return };
+    if !selected.is_empty() {
+        copy.targets = SmallVec::from_slice(selected);
+    }
+    state.cast_costs.locked.push(copy);
 }
 
 /// Take the extra targets the latest cast of `card` declared.
 pub(crate) fn take_targets(state: &mut GameState, player: PlayerId, card: CardId) -> SmallVec<[u16; 8]> {
-    let slot = state.cast_costs.locked.iter().rposition(|locked| locked.player == player && locked.card == card);
-    slot.map_or_else(SmallVec::new, |slot| state.cast_costs.locked.remove(slot).targets)
+    take_declaration(state, player, card).map_or_else(SmallVec::new, |d| d.targets)
+}
+
+pub(crate) fn take_assignments(state: &mut GameState, player: PlayerId, card: CardId) -> impl Iterator<Item = (u16, u16)> + use<> {
+    take_declaration(state, player, card).into_iter().flat_map(|d| d.actors.into_iter().zip(d.targets))
+}
+
+fn take_declaration(state: &mut GameState, player: PlayerId, card: CardId) -> Option<Locked> {
+    let slot = state.cast_costs.locked.iter().rposition(|locked| locked.player == player && locked.card == card)?;
+    Some(state.cast_costs.locked.remove(slot))
 }
 
 // ---------------------------------------------------------------------------
@@ -904,6 +959,14 @@ fn choices(state: &GameState, pending: &Pending) -> SmallVec<[Choice; 4]> {
         }
         return out;
     }
+    if let Some((actor, targets)) = rule.extra_targets.as_ref().and_then(|extra| extra.next_actor(state, player, facts, declared)) {
+        for target in targets.into_iter().map(Some).chain(std::iter::once(None)) {
+            let action = target.map_or(Action::ChooseEntity { entity_id: None }, |unit_id| Action::ChooseUnit { unit_id });
+            let what = What::Assignment { actor, target };
+            out.push(choice(action, Change::Add(Item { group: TARGETS, what })));
+        }
+        return out;
+    }
     let price = price(state, pending, declared);
     let can_finish = price.is_some();
     for (group, offering) in rule.optional.iter().enumerate() {
@@ -923,7 +986,7 @@ fn choices(state: &GameState, pending: &Pending) -> SmallVec<[Choice; 4]> {
             }
         }
     }
-    if let Some(extra) = &rule.extra_targets {
+    if let Some(extra) = rule.extra_targets.as_ref().filter(|extra| extra.domain != ExtraDomain::AboveBurrowed) {
         let chosen: SmallVec<[u16; 8]> = declared.targets().collect();
         let room = chosen.len() < usize::from(extra.max);
         for id in extra.candidates(state, player, facts, &chosen).into_iter().filter(|_| room) {
@@ -950,6 +1013,13 @@ fn choices(state: &GameState, pending: &Pending) -> SmallVec<[Choice; 4]> {
 
 pub(crate) fn chooser(state: &GameState) -> Option<PlayerId> {
     Some(state.cast_costs.pending.as_ref()?.chooser())
+}
+
+pub(crate) fn assigning_for(state: &GameState, player: PlayerId) -> Option<u16> {
+    match state.cast_costs.pending.as_ref()?.choices(player).first()?.change {
+        Change::Add(Item { what: What::Assignment { actor, .. }, .. }) => Some(actor),
+        _ => None,
+    }
 }
 
 pub(crate) fn source_for(state: &GameState, player: PlayerId, action: Action) -> Option<CardId> {

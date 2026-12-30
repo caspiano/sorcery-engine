@@ -2,7 +2,7 @@
 //! moves until the player commits the route. Only the next edges are
 //! enumerated, even when the remaining free-movement graph contains cycles.
 
-use super::{MovePath, at, changing_abilities, position, projected, step_cost, steps_from};
+use super::{MovePath, at, changing_abilities, position, projected, step_cost, voluntary_steps};
 use crate::ecs::geometry;
 use crate::effects::ScriptRegistry;
 use crate::engine::{Action, PromptReply};
@@ -75,7 +75,7 @@ impl Declaration {
     fn extensions(&self, state: &GameState, placed: &Unit) -> impl Iterator<Item = (Loc, u8)> {
         let start = at(&state.live_unit(self.unit_id).expect("declaring mover"));
         let limit = state.movement_range(placed);
-        steps_from(state, placed, state.terrain_masks()).filter_map(move |step| {
+        voluntary_steps(state, placed, state.terrain_masks()).filter_map(move |step| {
             let spent = self.spent?.checked_add(step_cost(state, placed, step))?;
             (spent <= limit && !self.used(start, at(placed), step)).then_some((step, spent))
         })

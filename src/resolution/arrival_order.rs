@@ -3,9 +3,9 @@
 use crate::cards::CardId;
 use crate::ecs::{geometry, site_genesis::Occurrence};
 use crate::effects::{ScriptRegistry, TraceHit};
-use crate::engine::Action;
+use crate::engine::{Action, ChoicePurpose};
 use crate::grid::{Loc, Region};
-use crate::movement::{Acting, PrintedSiteMovement};
+use crate::movement::{Acting, PrintedSiteMovement, pursuit};
 use crate::state::{GameState, PlayerId, Unit};
 use crate::turn::order::TriggerOrder;
 
@@ -16,6 +16,7 @@ use target::Binding;
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) enum Trigger {
+    Hunt(pursuit::Trigger),
     Genesis {
         unit_id: u16, card: CardId,
         #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
@@ -36,9 +37,17 @@ pub(crate) enum Trigger {
     },
 }
 
+pub(crate) fn pursuit_purpose(order: &TriggerOrder<Trigger, 4>) -> Option<ChoicePurpose> {
+    pursuit::order_purpose(order.remaining().iter().filter_map(|trigger| match trigger {
+        Trigger::Hunt(event) => Some(*event),
+        _ => None,
+    }))
+}
+
 impl Trigger {
-    pub(crate) fn action(self) -> Action {
+    pub(crate) fn action(self, purpose: Option<ChoicePurpose>) -> Action {
         match self {
+            Self::Hunt(event) => event.action(purpose),
             Self::Genesis { unit_id, .. } => Action::OrderGenesis { unit_id },
             Self::GrantedGenesis { unit_id, card, deathrite, .. } =>
                 Action::OrderGrantedGenesis { unit_id, card, deathrite },
@@ -52,6 +61,10 @@ impl Trigger {
         self, state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
     ) -> bool {
         match self {
+            Self::Hunt(event) => {
+                event.resolve(state);
+                false
+            }
             Self::Genesis { unit_id, card, binding } => {
                 if let Some(index) = state.unit_index(unit_id) {
                     let unit = state.units[index];
@@ -179,13 +192,10 @@ pub(crate) fn grouped_moves(state: &GameState, moves: &crate::movement::ForcedMo
 }
 
 /// The player whose card, other than the site itself, watches `unit` enter `site`:
-/// a Giant Shark, Peace Offering or an aura on the site.
+/// Peace Offering or an aura on the site.
 fn watcher(state: &GameState, site: crate::state::Site, unit: &Unit, at: Loc) -> Option<PlayerId> {
     use crate::generated_cards::{SPIRIT_MINION_TYPE, UNDEAD_MINION_TYPE};
     use crate::generated_rule_permissions::{ChangeControl::MayGiveToHostForNextTurnTruce, TerrainRule};
-    if let Some(player) = crate::movement::pursuit::hunter(state, unit.id, at) {
-        return Some(player);
-    }
     if unit.is_avatar || state.unit_ignores_site_abilities(unit) {
         return None;
     }
@@ -269,13 +279,23 @@ pub(crate) fn capture<R: ScriptRegistry>(
             watched = true;
             count += 1;
         }
+        // Capture each hunter independently of the site. All occupied
+        // portions enter together and can meet the same hunter only once.
+        let mut hunters = smallvec::SmallVec::<[u16; 2]>::new();
         for at in geometry::locations(state, unit) {
+            for event in pursuit::triggers(state, unit_id, at) {
+                if !hunters.contains(&event.source) {
+                    hunters.push(event.source);
+                    orders[usize::from(event.player)].push(Trigger::Hunt(event));
+                    watched = true;
+                    count += 1;
+                }
+            }
             let Some(site) = state.sites[usize::from(at.sq)].filter(|site| !site.is_rubble) else {
                 continue;
             };
             let source = site.into();
-            // The entry path visits only a unit's anchor, and so do the cards that watch for it.
-            let watcher = (at.sq == unit.sq).then(|| watcher(state, site, unit, at)).flatten();
+            let watcher = watcher(state, site, unit, at);
             let ignores_sites = state.unit_ignores_site_abilities(unit);
             let curse = watcher.and_then(|_| crate::catalog::site_modifiers::entering_curse(state, at.sq));
             let mut push = |player: PlayerId, granted, acting| {
@@ -375,8 +395,9 @@ pub(crate) fn order_choices(
         let order = &mut orders[usize::from(player)];
         if order.complete_if_forced() { continue; }
         let mut offers = smallvec::SmallVec::new();
+        let purpose = pursuit_purpose(order);
         for trigger in order.remaining() {
-            let action = trigger.action();
+            let action = trigger.action(purpose);
             if !offers.contains(&action) { offers.push(action); }
         }
         if offers.len() > 1 { return Some((player, offers)); }

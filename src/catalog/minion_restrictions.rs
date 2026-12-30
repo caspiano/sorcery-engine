@@ -4,7 +4,7 @@ use crate::abilities_layer::has_active_rule;
 use crate::generated_rule_permissions::MinionRule;
 use crate::cards::Keywords;
 use crate::ecs::geometry;
-use crate::effects::{deal_damage_from_effect, kill_unit_id, EffectCtx};
+use crate::effects::{kill_unit_id, EffectCtx, ScriptRegistry, TraceHit};
 use crate::grid::{
     bit, nearby_mask, sq_of, xy_of, Loc, Region, GRID_W,
 };
@@ -41,13 +41,19 @@ pub(crate) fn extra_cast_sites(state: &GameState, player: PlayerId) -> u32 {
 }
 
 pub(crate) fn blocked_cast_sites(state: &GameState, player: PlayerId) -> u32 {
+    blocked_entry_sites(state, player, None)
+}
+
+/// Undesirables cover each site they occupy. In a route preview the
+/// moving unit's old position in the realm must not block its own entry.
+pub(crate) fn blocked_entry_sites(state: &GameState, player: PlayerId, mover: Option<u16>) -> u32 {
     let mut mask = 0u32;
     for unit in &state.units {
         if unit.controller == player
+            && Some(unit.id) != mover
             && has_active_rule(state, unit, |card| card.minion_rule() == Some(MinionRule::BlockAlliedEntry))
-            && unit.region != Region::Void
         {
-            mask |= bit(unit.sq);
+            mask |= geometry::occupied_sites(state, unit);
         }
     }
     mask
@@ -86,20 +92,6 @@ pub(crate) fn apply_movement_rules(
     unit: &Unit,
     masks: &mut [u32; 4],
 ) {
-    // Undesirables: Allies can't enter this site.
-    for u in &state.units {
-        if u.id != unit.id
-            && u.controller == unit.controller
-            && has_active_rule(state, u, |card| card.minion_rule() == Some(MinionRule::BlockAlliedEntry))
-            && u.region != Region::Void
-        {
-            let b = !bit(u.sq);
-            masks[Region::Surface as usize] &= b;
-            masks[Region::Underground as usize] &= b;
-            masks[Region::Underwater as usize] &= b;
-        }
-    }
-
     if has_active_rule(state, unit, |card| {
         card.minion_passive() == Some(crate::sites::rules::MinionPassive::MoveSidewaysOnly)
     }) {
@@ -176,12 +168,19 @@ pub(crate) fn subsurface_site_attackable(state: &GameState, sq: u8) -> bool {
     })
 }
 
-pub(crate) fn on_unit_departed_site(state: &mut GameState, unit_id: u16, departed_sq: u8) {
+pub(crate) fn on_unit_departed_site<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, unit_id: u16, departed_sq: u8, registry: &R, trace: &mut Vec<TraceHit>,
+) {
     let Some(idx) = state.unit_index(unit_id) else {
         return;
     };
     let unit = state.units[idx];
-    let Some(MinionRule::DamageOnDeparture { amount }) = unit.active_minion_rule() else { return };
+    let Some((card, amount)) = crate::abilities_layer::active_rule(state, &unit, |card| {
+        match card.minion_rule() {
+            Some(MinionRule::DamageOnDeparture { amount }) => Some((card, amount)),
+            _ => None,
+        }
+    }) else { return };
     let targets: Vec<u16> = state
         .units
         .iter()
@@ -196,13 +195,16 @@ pub(crate) fn on_unit_departed_site(state: &mut GameState, unit_id: u16, departe
         let ctx = EffectCtx {
             controller: unit.controller,
             source_unit: Some(unit.id),
-            source_card: unit.card,
+            source_card: card,
             sq: departed_sq,
             region: unit.region,
             target_unit: None,
             target_sq: None,
         };
-        deal_damage_from_effect(state, &ctx, targets.into_iter().map(|id| (id, amount)));
+        crate::damage::scripted::start_effect::<TRACE, R>(
+            state, ctx, targets.into_iter().map(|id| (id, amount)),
+            crate::damage::scripted::Return::Settlement, registry, trace,
+        );
     }
 }
 

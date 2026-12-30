@@ -301,7 +301,11 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) -> bool {
     let ctx = magic.context();
-    let Some(sources) = magic_sources(state, ctx, magic.single_declared_minion()) else { return false };
+    let chosen = magic.single_declared_minion().or_else(|| {
+        let [id] = crate::casting::costs::locked_targets(state, ctx.controller, ctx.source_card) else { return None };
+        crate::casting::costs::assigned_actor(state, ctx.controller, ctx.source_card, 0).map(|_| *id)
+    });
+    let Some(sources) = magic_sources(state, ctx, chosen) else { return false };
     sources.start::<TRACE, R>(state, ctx.controller, Payment::Magic(magic, owner), registry, trace);
     true
 }
@@ -318,6 +322,28 @@ pub(crate) fn combat_sources(
 
 fn magic_sources(
     state: &mut GameState,
+    ctx: crate::effects::EffectCtx,
+    declared_minion: Option<u16>,
+) -> Option<Sources> {
+    let sources = available_magic_sources(state, ctx, declared_minion)?;
+    crate::catalog::orb::commit(state, &sources.orbs);
+    Some(sources)
+}
+
+/// A choice can be folded into the cast only if nothing can intervene.
+/// A Book that depends on the choice itself is handled when that ally is chosen.
+pub(crate) fn interrupts_choice(state: &GameState, origin: &Unit, spell: CardId) -> bool {
+    let ctx = crate::effects::EffectCtx {
+        source_card: spell,
+        source_unit: state.unit_index(origin.id).map(|_| origin.id),
+        ..crate::effects::EffectCtx::from_unit(origin)
+    };
+    forms::magic_can_animate(state, ctx.controller)
+        || available_magic_sources(state, ctx, None).is_some()
+}
+
+fn available_magic_sources(
+    state: &GameState,
     ctx: crate::effects::EffectCtx,
     declared_minion: Option<u16>,
 ) -> Option<Sources> {
@@ -639,10 +665,14 @@ impl Cast {
             if let Some(extra) = crate::casting::costs::extra(card) {
                 let caster = crate::casting::permanent::caster_at_artifact(state, self.player, orb);
                 let sites = extra.domain == crate::casting::costs::ExtraDomain::OrderedSites;
-                if sites || !self.copy_targets.is_empty() {
-                    let (first, chosen) = if sites { (None, &self.copy_targets[..]) }
+                let assigned = extra.domain == crate::casting::costs::ExtraDomain::AboveBurrowed;
+                if sites || assigned || !self.copy_targets.is_empty() {
+                    let (first, chosen) = if assigned {
+                        let actor = crate::casting::costs::assigned_actor(state, self.player, card, self.copy_targets.len());
+                        (actor, &self.copy_targets[..])
+                    } else if sites { (None, &self.copy_targets[..]) }
                         else { (Some(self.copy_targets[0]), &self.copy_targets[1..]) };
-                    for id in extra.choices(state, &caster, first, chosen) {
+                    for id in extra.choices(state, &caster, card, first, chosen) {
                         choices.push(Action::ChooseCast {
                             declaration: CastDeclaration::New {
                                 origin: None,
@@ -1031,16 +1061,17 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             let card = magic.context().source_card;
             if let Some(extra) = crate::casting::costs::extra(card) {
                 let sites = extra.domain == crate::casting::costs::ExtraDomain::OrderedSites;
+                let primary = !sites && extra.domain != crate::casting::costs::ExtraDomain::AboveBurrowed;
                 let count = crate::casting::costs::locked_targets(state, payload.player, card).len();
                 if let Some(crate::engine::CastTarget::Magic { target_sq, target_unit }) = target {
                     let chosen = if sites { target_sq.map(u16::from) } else { target_unit };
                     if let Some(chosen) = chosen {
                         payload.copy_targets.push(chosen);
-                        if payload.copy_targets.len() < count + usize::from(!sites) {
+                        if payload.copy_targets.len() < count + usize::from(primary) {
                             pending.wait(state);
                             return Ok(());
                         }
-                        target = if sites { None } else {
+                        target = if !primary { None } else {
                             Some(crate::engine::CastTarget::Magic { target_unit: Some(payload.copy_targets.remove(0)), target_sq: None })
                         };
                     }

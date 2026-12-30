@@ -487,8 +487,20 @@ fn a_shark_fights_both_the_mount_and_its_passenger_on_entry() {
     let riders = selection(&state, soldier);
     act(&mut state, pickup(horse, riders, 0));
     act(&mut state, Action::MoveUnit { unit_id: horse, dest: surface(7) });
-    assert_eq!(unit(&state, shark).sq, 7);
-    assert!(state.unit_index(horse).is_none());
-    assert!(state.unit_index(soldier).is_none());
-    validate_world(View::new(&state)).unwrap();
+    // Both entered together. The Shark's controller orders the fights
+    // before the Shark moves, even if killing the mount drops the rider.
+    assert_eq!(unit(&state, horse).sq, 7);
+    assert_eq!(unit(&state, soldier).sq, 7);
+    assert_eq!(unit(&state, shark).sq, 8);
+    assert_eq!(state.action_player(), 1);
+    assert_eq!(state.actions(1).len(), 2);
+    for unit_id in [horse, soldier] {
+        let mut branch = state.clone();
+        act_as(&mut branch, 1, Action::ChooseUnit { unit_id });
+        assert_eq!(unit(&branch, shark).sq, 7);
+        assert!(branch.unit_index(horse).is_none());
+        assert!(branch.unit_index(soldier).is_none());
+        assert!(!branch.has_pending_response());
+        validate_world(View::new(&branch)).unwrap();
+    }
 }

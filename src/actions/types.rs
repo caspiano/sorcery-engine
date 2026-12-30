@@ -485,12 +485,18 @@ pub enum ChoicePurpose {
     CastRevealedSpell,
     /// Specify costs and extra targets before paying for the cast.
     DeclareCost,
+    /// Select or decline a spell target for this acting ally.
+    AssignTarget { unit_id: u16 },
     /// Offer one of your entities of this type, or skip the type.
     OfferSacrifice { kind: SacrificeKind },
     /// Choose an entity matching the other player's sacrifice.
     MatchSacrifice { kind: SacrificeKind },
     /// Choose which of several units that arrived together this hunter pursues next.
     OrderPursuit { source_id: u16 },
+    /// Choose which hunter pursues the given arrival next.
+    OrderHunters { target_id: u16 },
+    /// Select the occupied location from which a projectile leaves.
+    ProjectileOrigin,
 }
 
 /// One legal decision in the current game position.
@@ -523,6 +529,8 @@ pub enum Action {
     ShootRanged { unit_id: u16, direction: CardinalDirection },
     PathShot { direction: Option<CardinalDirection> },
     Pursue { source_id: u16, path: MovePath },
+    /// Order a specific hunt when several hunters and entrants compete.
+    OrderPursuit { source_id: u16, target_id: u16 },
     /// Apply the selected signed power modifier to an offered unit.
     ChoosePower { unit_id: u16, delta: i16 },
     ChooseWard { bearer: Option<WardBearer> },
@@ -626,6 +634,7 @@ pub enum Action {
     PlaceOversized { anchor_sq: u8 },
     /// Retain the given original portion squares and place their surviving anchor.
     ShrinkAvatar { unit_id: u16, keep: u32, dest: Loc },
+    /// Use a square for a unique origin, or ChooseEntityAt if multiple regions are occupied.
     ChooseProjectileOrigin { sq: u8 },
     TransformSite { sq: u8 },
     SummonEvil { source_id: u16, hand_idx: usize, dest: Loc },

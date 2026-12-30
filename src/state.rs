@@ -674,10 +674,6 @@ impl Unit {
     }
 }
 
-pub(crate) fn burrowed_root_spider(unit: &Unit) -> bool {
-    unit.region == Region::Underground && unit.card.disables_above_when_burrowed()
-}
-
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub struct Artifact {
@@ -1985,6 +1981,18 @@ impl GameState {
         &self, unit: &Unit, mut terrain: TerrainMasks, steps: u8,
         links: &mut crate::catalog::zone_choices::LinkReach, anchor_only: bool,
     ) -> [u32; 4] {
+        // A pseudopod can start at any portion. Test each origin against
+        // its own borders and ground restrictions before combining them.
+        if !anchor_only && crate::ecs::geometry::expands(unit) {
+            let mut reachable = [0; 4];
+            for at in crate::ecs::geometry::locations(self, unit) {
+                let mut part = *unit;
+                crate::ecs::geometry::anchor_on(&mut part, at);
+                let choices = self.movement_from(&part, terrain, steps, links, true);
+                for (mask, extra) in reachable.iter_mut().zip(choices) { *mask |= extra; }
+            }
+            return reachable;
+        }
         if crate::catalog::minion_conditions::movement_terrain_wrap(self, unit) && !self.edge_crossings_forbidden() {
             terrain.wrap = true;
         }
@@ -2006,19 +2014,7 @@ impl GameState {
                 0
             },
         };
-        let mut masks = if crate::ecs::geometry::expands(unit) {
-            let mut reachable = [0; 4];
-            for at in crate::ecs::geometry::locations(self, unit) {
-                if anchor_only && (at.sq, at.region) != (unit.sq, unit.region) { continue; }
-                let mut local = terrain;
-                if power_restricted { local.exclude_entries(crate::ecs::geometry::occupied_squares(unit)); }
-                let steps_from = reachable_masks_with_rules(local, at, keywords, false, steps, rules);
-                for (mask, extra) in reachable.iter_mut().zip(steps_from) { *mask |= extra; }
-            }
-            // Megamoeba can step to a location already occupied by
-            // another part of its body, e.g. to move a carried artifact.
-            reachable
-        } else if unit.footprint.is_some() {
+        let mut masks = if unit.footprint.is_some() && !anchor_only {
             crate::ecs::geometry::footprint_reachability(
                 unit, terrain, keywords, rules, steps, power_restricted,
             )
@@ -2026,7 +2022,7 @@ impl GameState {
             if power_restricted {
                 // A blocked site remains a site, so removing it from land or water
                 // must not make it a Voidwalk destination.
-                terrain.exclude_entries(bit(unit.sq));
+                terrain.exclude_entries(crate::ecs::geometry::occupied_squares(unit));
             }
             reachable_masks_with_rules(
                 terrain,
@@ -2040,8 +2036,10 @@ impl GameState {
         crate::catalog::minion_conditions::apply_movement_rules(self, unit, terrain, keywords, &mut masks);
         crate::catalog::minion_combat::apply_movement_rules(self, unit, &mut masks);
         crate::catalog::minion_restrictions::apply_movement_rules(self, unit, &mut masks);
-        crate::catalog::artifacts_avatars::filter_reachability(self, unit, keywords, &mut masks);
-        crate::catalog::site_triggers::filter_reachability(self, unit, keywords, steps, &mut masks);
+        if steps == 1 {
+            crate::catalog::site_triggers::add_connections(self, unit, &mut masks);
+        }
+        crate::ecs::geometry::filter_entries(self, unit, keywords, terrain, steps, &mut masks);
         crate::catalog::zone_choices::apply_movement_rules(self, unit, terrain, &mut masks, steps, links);
         crate::catalog::minion_drags::apply_movement_rules(self, unit, &mut masks);
         // Last, because the rules above can add linked squares.

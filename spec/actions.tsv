@@ -16,6 +16,7 @@ ChooseProjectileHit	projectile	{ unit_id: u16 }
 ShootRanged	projectile	{ unit_id: u16, direction: CardinalDirection }
 PathShot	movement/shot	{ direction: Option<CardinalDirection> }
 Pursue	movement/pursuit	{ source_id: u16, path: MovePath }
+OrderPursuit	movement/pursuit	{ source_id: u16, target_id: u16 }
 ChoosePower	selection	{ unit_id: u16, delta: i16 }
 ChooseWard	selection	{ bearer: Option<WardBearer> }
 ChooseDamage	damage	{ origin: DamageOrigin, deal: bool }
@@ -91,7 +92,7 @@ CastCemeteryMagic	magic	{ cemetery_idx: usize, caster_id: u16 }
 ChooseUnitStep	movement	{ unit_id: u16, dest: Loc }
 ChooseUnit	selection	{ unit_id: u16 }
 ChooseUnitEffect	selection	{ unit_id: u16, effect: UnitEffect }
-ChooseEntityAt	selection	{ entity_id: u16, at: Loc }
+ChooseEntityAt	selection,projectile	{ entity_id: u16, at: Loc }
 ChooseEntity	selection	{ entity_id: Option<u16> }
 ChooseArtifact	selection	{ artifact_id: Option<u16> }
 OrderPassiveEntry	magic	{ unit_id: u16 }

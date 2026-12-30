@@ -131,6 +131,14 @@ fn eligible(state: &GameState, player: PlayerId, spell: Spell) -> impl Iterator<
         Spell::Permanent(p) => p.reserves_unit(),
         _ => false,
     });
+    eligible_with_reserve(state, player, reserve)
+}
+
+pub(crate) fn magic_can_animate(state: &GameState, player: PlayerId) -> bool {
+    !state.auras.is_empty() && eligible_with_reserve(state, player, 0).next().is_some()
+}
+
+fn eligible_with_reserve(state: &GameState, player: PlayerId, reserve: usize) -> impl Iterator<Item = u16> + '_ {
     let targetable = animation_source(state, player).map(|index| &state.units[index]);
     animation_targets(state, targetable, reserve)
 }

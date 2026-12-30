@@ -592,7 +592,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             teleport_source::<TRACE, R>(state, ctx, outcome, registry, trace);
         }
         Continuation::MutateSource(ctx) => mutate_source(state, ctx, outcome),
-        Continuation::CatalogD6(ctx) => crate::catalog::minion_entry::finish_d6(state, ctx, outcome),
+        Continuation::CatalogD6(ctx) => crate::catalog::minion_entry::finish_d6::<TRACE, R>(state, ctx, outcome, registry, trace),
         Continuation::Effect { ctx, outcome: kind } => {
             let effect = effect.expect("random IR effect retained its instructions");
             let selected = if let EffectOutcome::Discard { victim } = kind {

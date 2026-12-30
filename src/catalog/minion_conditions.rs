@@ -39,10 +39,9 @@ pub(crate) struct Effects {
     /// Healing owed for the damage being dealt now.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     pub healing_after_damage: Vec<(PlayerId, i16)>,
-    /// Weapon, unit and amount to splash once the strike being resolved is over.
-    /// The first two fields name the strike.
+    /// The current non-combat strike owns these batches until it lands.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
-    pub splash_after_strike: Vec<(u16, u16, CardId, u16, i16)>,
+    pub splash_after_strike: Vec<crate::damage::splash::Splash>,
 }
 
 #[cfg(feature = "ecs-replay")]
@@ -259,7 +258,10 @@ pub(crate) fn apply_movement_rules(
             {
                 let sq1 = sq_of(x1 as usize, y1 as usize);
                 let sq2 = sq_of(x2 as usize, y2 as usize);
-                if sited & bit(sq1) != 0 && can_enter_region(terrain, sq2, Region::Surface, kw) {
+                if sited & bit(sq1) != 0
+                    && can_enter_region(terrain, sq2, Region::Surface, kw)
+                    && geometry::legal_placement(state, unit, Loc { sq: sq2, region: Region::Surface }, terrain)
+                {
                     masks[Region::Surface as usize] |= bit(sq2);
                 }
             }

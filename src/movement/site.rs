@@ -7,12 +7,7 @@ use crate::state::{GameState, PlayerId, Site};
 
 pub(crate) fn site_can_move(state: &GameState, site: &Site) -> bool {
     !site.card.immutable_site()
-        && !state.units.iter().any(|unit| {
-            unit.sq == site.sq
-                && unit.card.protects_own_site()
-                && !unit.silenced
-                && !unit.is_disabled()
-        })
+        && !crate::catalog::minion_combat::site_protected_by_minion(state, site.sq)
 }
 
 /// Test the final arrangement, including void locations carried by moving sites.

@@ -36,7 +36,7 @@ pub(crate) struct Effects {
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) enum AfterStrike {
-    Entry(crate::summon::EntryBatch),
+    Fight(Box<crate::combat::Battle>),
     Damage(crate::damage::scripted::Return, Vec<crate::catalog::rack::Stretch>),
     Ranged(crate::combat::projectile::Projectile, Vec<crate::catalog::rack::Stretch>),
 }
@@ -79,10 +79,39 @@ pub(crate) fn cancel(state: &mut GameState) {
     state.area_effects.prompt = None;
     state.area_effects.owed.clear();
     if let Some(after) = state.area_effects.after.take() {
-        match *after {
-            AfterStrike::Entry(batch) => batch.finish_canceled(state),
-            AfterStrike::Damage(tail, _) => tail.cancel(state),
-            AfterStrike::Ranged(_, _) => {} // A ranged ability has no physical spell.
+        after.cancel(state);
+    }
+}
+
+impl AfterStrike {
+    pub(crate) fn cancel(self, state: &mut GameState) {
+        if let Self::Damage(tail, _) = self {
+            tail.cancel(state);
+        }
+    }
+
+    pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
+        self, state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
+    ) {
+        if !matches!(self, Self::Fight(_)) && interrupt::<TRACE>(state, trace) {
+            suspend(state, self);
+        } else {
+            self.finish::<TRACE, R>(state, registry, trace);
+        }
+    }
+
+    fn finish<const TRACE: bool, R: ScriptRegistry>(
+        self, state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
+    ) {
+        match self {
+            Self::Fight(battle) => battle.after_splash::<TRACE, R>(state, registry, trace),
+            Self::Damage(tail, stretches) => tail.finish::<TRACE, R>(state, stretches, registry, trace),
+            Self::Ranged(projectile, stretches) => {
+                assert!(state.projectile.is_none());
+                state.projectile = Some(projectile);
+                crate::combat::projectile::finish_impact::<TRACE, R>(state, stretches, registry, trace);
+                crate::combat::projectile::resume::<TRACE, R>(state, registry, trace);
+            }
         }
     }
 }
@@ -103,19 +132,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         return Ok(());
     }
     if let Some(after) = state.area_effects.after.take() {
-        match *after {
-            AfterStrike::Entry(batch) => {
-                check_state_based_with::<TRACE, R>(state, registry, trace);
-                batch.resume::<TRACE, R>(state, registry, trace);
-            }
-            AfterStrike::Damage(tail, stretches) => tail.finish::<TRACE, R>(state, stretches, registry, trace),
-            AfterStrike::Ranged(projectile, stretches) => {
-                assert!(state.projectile.is_none());
-                state.projectile = Some(projectile);
-                crate::combat::projectile::finish_impact::<TRACE, R>(state, stretches, registry, trace);
-                crate::combat::projectile::resume::<TRACE, R>(state, registry, trace);
-            }
-        }
+        after.finish::<TRACE, R>(state, registry, trace);
     } else {
         check_state_based_with::<TRACE, R>(state, registry, trace);
     }

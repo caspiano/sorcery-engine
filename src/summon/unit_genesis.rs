@@ -1,7 +1,7 @@
 use crate::cards::{CardId, CardType, Keywords};
 use crate::catalog::minion_conditions::{add_silencing_snow, set_unit_controller};
 use crate::effects::{
-    EffectCtx, HookKind, ScriptRegistry, TraceHit, bounce_unit, deal_damage_from_effect,
+    EffectCtx, HookKind, ScriptRegistry, TraceHit, bounce_unit,
     draw_bottom_spellbook, kill_minion, lose_life_from_effect, mill_spellbook,
     summon_token, teleport_all_dragons,
 };
@@ -54,18 +54,21 @@ pub(crate) fn begin<const TRACE: bool>(state: &mut GameState, ctx: &EffectCtx, t
 pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: &EffectCtx,
-    _: &R,
+    registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
     let Some(rule) = ctx.source_card.unit_genesis() else {
         return false;
     };
     begin::<TRACE>(state, ctx, trace);
-    apply_rule(state, ctx, rule);
+    apply_rule::<TRACE, R>(state, ctx, rule, registry, trace);
     true
 }
 
-pub(crate) fn apply_rule(state: &mut GameState, ctx: &EffectCtx, rule: UnitGenesis) {
+fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, ctx: &EffectCtx, rule: UnitGenesis,
+    registry: &R, trace: &mut Vec<TraceHit>,
+) {
     match rule {
         UnitGenesis::LoseLifePerEvilMinion {
             include_cemetery,
@@ -116,7 +119,8 @@ pub(crate) fn apply_rule(state: &mut GameState, ctx: &EffectCtx, rule: UnitGenes
                 })
                 .map(|u| u.id)
                 .collect();
-            crate::engine::strike_each(state, source_id, &enemies);
+            let strikes = crate::engine::strike_units_together(state, source_id, &enemies);
+            crate::damage::scripted::start_group::<TRACE, R>(state, strikes, None, registry, trace);
         }
         UnitGenesis::KillOtherMinions => {
             let targets: Vec<u16> = state
@@ -139,12 +143,14 @@ pub(crate) fn apply_rule(state: &mut GameState, ctx: &EffectCtx, rule: UnitGenes
                 .iter()
                 .filter(|u| {
                     Some(u.id) != ctx.source_unit
-                        && u.region == ctx.region
-                        && (nearby & bit(u.sq)) != 0
+                        && crate::ecs::geometry::locations(state, u)
+                            .any(|at| at.region == ctx.region && nearby & bit(at.sq) != 0)
                 })
                 .map(|u| (u.id, amount))
                 .collect();
-            deal_damage_from_effect(state, ctx, targets);
+            crate::damage::scripted::start_effect::<TRACE, R>(
+                state, *ctx, targets, crate::damage::scripted::Return::Caller, registry, trace,
+            );
         }
         UnitGenesis::SummonTokenEachAdjacentSite { token: card } => {
             let mut adj = adjacent_mask(ctx.sq, state.edges_connected());
@@ -235,6 +241,10 @@ mod tests {
     use crate::cards::named;
     use super::*;
     use crate::cards::card_by_name;
+
+    fn apply_rule(state: &mut GameState, ctx: &EffectCtx, rule: UnitGenesis) {
+        super::apply_rule::<false, _>(state, ctx, rule, &crate::effects::NoopRegistry, &mut vec![]);
+    }
 
     fn test_state() -> GameState {
         crate::hooks::test_realm(&[6, 7, 8])

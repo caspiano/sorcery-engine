@@ -304,7 +304,7 @@ pub fn capture_death_parity(state: &GameState) -> Value {
         "vault_order",
         "draw_flow",
         "cemetery_prompt",
-        "overpower",
+        "recipient",
         "enduring_faith",
         "replication",
         "displace",

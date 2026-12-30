@@ -4,16 +4,17 @@ use crate::cards::{CardId, Rarity};
 use crate::ecs::geometry;
 use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_at};
 use crate::effects::{
-    EffectCtx, HookKind, TraceHit, bounce_minion, burrow_minion, consume_ward, deal_damage_from_effect,
+    EffectCtx, HookKind, TraceHit, bounce_minion, burrow_minion, consume_ward, disable_until_next_turn, ScriptRegistry,
     kill_unit_id,
 };
 use crate::catalog::cage::Landed;
 use crate::catalog::forced_travel::AfterMove;
-use crate::engine::{Action, strike_unit};
+use crate::engine::Action;
+use crate::damage::scripted::{self, Return};
 use crate::movement::forced::{ForcedMovement, Leg, Tail};
 use crate::generated_cards::{DEMON_MINION_TYPE, GIANT_MINION_TYPE, UNDEAD_MINION_TYPE};
 use crate::grid::{Loc, TerrainMasks, adjacent_area, adjacent_mask, bit, nearby_mask};
-use crate::state::{GameState, PlayerId, Unit};
+use crate::state::{GameState, Unit};
 use crate::generated_rule_permissions::{EntryConstraint,entry_choice::{Outcome,Reach,Subject,PromptedGenesis}};
 use smallvec::SmallVec;
 
@@ -189,25 +190,10 @@ pub(crate) fn genesis_choices(state: &GameState, ctx: &EffectCtx) -> Option<Choi
     Some(choices)
 }
 
-fn disable_until_next_turn(state: &mut GameState, player: PlayerId, ids: &[u16]) {
-    let mut changed = false;
-    for &id in ids {
-        if let Some(index) = state.unit_index(id)
-            && !state.units[index].is_avatar
-            && !state.unit_cannot_be_modified(&state.units[index])
-        {
-            let unit = &mut state.units[index];
-            unit.disable_until_start = Some(unit.disable_until_start.unwrap_or(0) | (1 << player));
-            changed = true;
-        }
-    }
-    if changed {
-        state.refresh_ongoing_effects();
-    }
-}
-
 /// Resolve a validated Genesis declaration.
-pub(crate) fn resolve_genesis(state: &mut GameState, ctx: &EffectCtx, action: Action) {
+pub(crate) fn resolve_genesis<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, ctx: &EffectCtx, action: Action, registry: &R, trace: &mut Vec<TraceHit>,
+) {
     let Action::ChooseGenesisTarget { id, at } = action else {
         return;
     };
@@ -222,7 +208,7 @@ pub(crate) fn resolve_genesis(state: &mut GameState, ctx: &EffectCtx, action: Ac
     }
     if let Some(PromptedGenesis::MoveWeakerHere {may_strike,..})=ctx.source_card.prompted_genesis() {
         if let Some(target) = id {
-            pull_then_strike(state, ctx, target, may_strike && at.is_some());
+            pull_then_strike::<TRACE, R>(state, ctx, target, may_strike && at.is_some(), registry, trace);
         }
         return;
     }
@@ -234,8 +220,12 @@ pub(crate) fn resolve_genesis(state: &mut GameState, ctx: &EffectCtx, action: Ac
             .filter(|unit| !unit.is_avatar && unit.is_alive() && geometry::occupies(state, unit, at))
             .map(|unit| unit.id)
             .collect();
-        deal_damage_from_effect(state, ctx, ids.iter().map(|&id| (id, damage)));
-        if disable {disable_until_next_turn(state, ctx.controller, &ids);}
+        let after = if disable {
+            Return::Disable { controller: ctx.controller, units: ids.to_vec() }
+        } else {
+            Return::Caller
+        };
+        scripted::start_effect::<TRACE, R>(state, *ctx, ids.into_iter().map(|id| (id, damage)), after, registry, trace);
         return;
     }
     let Some(index) = id.and_then(|id| state.unit_index(id)) else {
@@ -254,7 +244,7 @@ pub(crate) fn resolve_genesis(state: &mut GameState, ctx: &EffectCtx, action: Ac
         Outcome::Ward => crate::effects::grant_ward(state, target.id),
         Outcome::Strike => {
             if let Some(source) = ctx.source_unit.filter(|&id| state.unit_index(id).is_some()) {
-                strike_unit(state, source, target.id);
+                scripted::start_strike::<TRACE, R>(state, source, target.id, Return::Caller, registry, trace);
             }
         }
         Outcome::ReturnToHand => bounce_minion(state, target.id),
@@ -400,7 +390,9 @@ fn pull_units(state: &mut GameState, ctx: &EffectCtx, target: u16) -> Option<(Un
 }
 
 /// Move a targeted unit into the source's location; optionally strike it once it is there.
-fn pull_then_strike(state: &mut GameState, ctx: &EffectCtx, target: u16, strike: bool) {
+fn pull_then_strike<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, ctx: &EffectCtx, target: u16, strike: bool, registry: &R, trace: &mut Vec<TraceHit>,
+) {
     let Some((source, unit)) = pull_units(state, ctx, target) else {
         return;
     };
@@ -413,7 +405,7 @@ fn pull_then_strike(state: &mut GameState, ctx: &EffectCtx, target: u16, strike:
         let then = strike.then_some(Landed::Strike { source: source.id, target });
         crate::catalog::forced_travel::queue_landing(state, target, dest, then);
     } else if strike {
-        strike_unit(state, source.id, target);
+        scripted::start_strike::<TRACE, R>(state, source.id, target, Return::Caller, registry, trace);
     }
 }
 

@@ -1034,9 +1034,7 @@ fn a_shark_that_interrupts_an_entry_loses_nothing_that_follows() {
     for sq in [1, 2, 6, 7] {
         site(&mut state, "Pond", sq);
     }
-    for _ in 0..2 {
-        put(&mut state, "Giant Shark", 1, 7, Region::Surface);
-    }
+    let sharks = [0, 1].map(|_| put(&mut state, "Giant Shark", 1, 7, Region::Surface));
     let army = put(&mut state, "Army of the Dead", 0, 2, Region::Surface);
     conjure_artifact_for(&mut state, "False Idol", 0, 2, Region::Surface, Some(army));
     state.players[1].spellbook.push(card("Foot Soldier"));
@@ -1044,7 +1042,12 @@ fn a_shark_that_interrupts_an_entry_loses_nothing_that_follows() {
     let soldier = put(&mut state, "Foot Soldier", 0, 4, Region::Surface);
     act(&mut state, 0, Action::MoveUnit { unit_id: soldier, dest: surface(9) });
     act(&mut state, 0, Action::MoveUnit { unit_id: army, dest: surface(1) });
-    assert!(actions(&state, 1).iter().any(|a| matches!(a, Action::Pursue { .. })));
+    // RB26.10 p. 31. The opponent orders both hunts before specifying a route.
+    for unit_id in sharks {
+        assert!(actions(&state, 1).contains(&Action::ChooseUnit { unit_id }));
+    }
+    act(&mut state, 1, Action::ChooseUnit { unit_id: sharks[1] });
+    assert!(actions(&state, 1).iter().any(|a| matches!(a, Action::Pursue { source_id, .. } if *source_id == sharks[1])));
     for _ in 0..10 {
         let player = state.action_player();
         let Some(next) = actions(&state, player).into_iter().find(|a| matches!(a,

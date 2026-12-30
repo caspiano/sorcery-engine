@@ -129,7 +129,7 @@ pub(crate) enum Window {
     Blink,
     Warp,
     ArtifactAllocation,
-    Overpower,
+    Recipient,
     EnduringFaith,
     Replication,
     Detonation,

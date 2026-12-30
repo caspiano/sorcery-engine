@@ -428,7 +428,7 @@ fn roll<const TRACE: bool, R: ScriptRegistry>(
     let step = Loc { sq: next, region: wheel.region };
     if let Some(leg) = Leg::along(state, source, &[step]) {
         ForcedMovement::new(wheel.controller, [leg], Tail::MinionFlight(AfterMove::Rolled { wheel: source, left }))
-            .run::<TRACE, R>(state, registry, trace);
+            .after_strike::<TRACE, R>(state, registry, trace);
     }
 }
 
@@ -444,17 +444,10 @@ fn strike_then_roll<const TRACE: bool, R: ScriptRegistry>(
     match hotwheel_victims(state, source).as_slice() {
         [] => roll::<TRACE, R>(state, source, left - 1, registry, trace),
         [only] => {
-            let only = *only;
-            strike(state, source, only);
+            crate::damage::scripted::start_ability_strikes::<TRACE, R>(state, source, &[*only], registry, trace);
             roll::<TRACE, R>(state, source, left - 1, registry, trace);
         }
         _ => open(state, Prompt::HotwheelStrike { player: wheel.controller, source, left }),
-    }
-}
-
-fn strike(state: &mut GameState, source: u16, target: u16) {
-    if state.unit_index(source).is_some() && state.live_unit(target).is_some() {
-        crate::engine::strike_unit(state, source, target);
     }
 }
 
@@ -522,12 +515,13 @@ fn eye_groups(state: &GameState, source: &Unit, direction: CardinalDirection) ->
         .collect()
 }
 
-pub(crate) fn start_volley<const TRACE: bool>(
+pub(crate) fn start_volley<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
     slot: usize,
     direction: CardinalDirection,
     damage: i16,
+    registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
     let source = state.units[slot];
@@ -535,12 +529,14 @@ pub(crate) fn start_volley<const TRACE: bool>(
     debug_assert!(!groups.is_empty(), "accepted volley must have targets");
     state.kill_credit.record(crate::ecs::credit::Cause::Ability, Some(source.id), None);
     state.minion_flights.eye = Some(Box::new(Volley { damage, player, source: source.id, groups, picks: Vec::new() }));
-    volley_next::<TRACE>(state, trace);
+    volley_next::<TRACE, R>(state, registry, trace);
     state.refresh_ongoing_effects();
 }
 
 /// Settle singleton groups, then ask about the next contested location or strike.
-fn volley_next<const TRACE: bool>(state: &mut GameState, _trace: &mut Vec<TraceHit>) {
+fn volley_next<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
+) {
     loop {
         let Some(volley) = state.minion_flights.eye.as_mut() else { return };
         match volley.groups.first() {
@@ -570,7 +566,10 @@ fn volley_next<const TRACE: bool>(state: &mut GameState, _trace: &mut Vec<TraceH
         target_unit: None,
         target_sq: None,
     };
-    crate::effects::deal_damage_from_effect(state, &ctx, volley.picks.iter().map(|&id| (id, volley.damage)));
+    crate::damage::scripted::start_effect::<TRACE, R>(
+        state, ctx, volley.picks.into_iter().map(|id| (id, volley.damage)),
+        crate::damage::scripted::Return::Settlement, registry, trace,
+    );
 }
 
 // --- Lady Iseult ---
@@ -859,11 +858,12 @@ pub(crate) fn offer_abilities(state: &GameState, player: PlayerId, out: &mut Vec
     }
 }
 
-pub(crate) fn activate_ability<const TRACE: bool>(
+pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
     source_id: u16,
     ability: Activation,
+    registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
     let slot = state.unit_index(source_id).ok_or("missing unit")?;
@@ -884,7 +884,7 @@ pub(crate) fn activate_ability<const TRACE: bool>(
     } else if let Activation::ThrowArtifact { artifact_id, target_id } = ability {
         let artifact = state.artifacts.iter().position(|a| a.id == artifact_id).expect("offered artifact");
         state.units[slot].tapped = true;
-        throw_artifact(state, player, &source, artifact, target_id);
+        throw_artifact::<TRACE, R>(state, player, &source, artifact, target_id, registry, trace);
     } else {
         unreachable!("validated flight activation");
     }
@@ -933,7 +933,10 @@ fn break_everything_here<const TRACE: bool>(state: &mut GameState, player: Playe
 }
 
 /// Far East Assassin: the thrown artifact lands uncarried at the target and hurts it for its mana cost.
-fn throw_artifact(state: &mut GameState, player: PlayerId, source: &Unit, slot: usize, target: u16) {
+fn throw_artifact<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, player: PlayerId, source: &Unit, slot: usize, target: u16,
+    registry: &R, trace: &mut Vec<TraceHit>,
+) {
     let (Some(artifact), Some(victim)) = (state.artifacts.get(slot).copied(), state.live_unit(target)) else { return };
     let cost = i16::from(artifact.card.def().cost.unwrap_or(0));
     let held = &mut state.artifacts[slot];
@@ -949,7 +952,9 @@ fn throw_artifact(state: &mut GameState, player: PlayerId, source: &Unit, slot: 
         target_unit: Some(target),
         target_sq: None,
     };
-    crate::effects::deal_damage_from_effect(state, &ctx, [(target, cost)]);
+    crate::damage::scripted::start_effect::<TRACE, R>(
+        state, ctx, [(target, cost)], crate::damage::scripted::Return::Settlement, registry, trace,
+    );
 }
 
 // --- Movement tails ---
@@ -1089,7 +1094,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         (Prompt::HotwheelStrike { source, left, .. }, Action::ChooseEntity { entity_id: Some(id) }) => {
-            strike(state, source, id);
+            crate::damage::scripted::start_ability_strikes::<TRACE, R>(state, source, &[id], registry, trace);
             roll::<TRACE, R>(state, source, left - 1, registry, trace);
         }
         (Prompt::Haunt { player, at, .. }, Action::ChooseCemeteryCard { card: Some(card) }) => {
@@ -1102,7 +1107,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                     volley.picks.push(id);
                 }
             }
-            volley_next::<TRACE>(state, trace);
+            volley_next::<TRACE, R>(state, registry, trace);
         }
         (Prompt::Snatch { source, .. }, Action::ChooseEntity { entity_id: Some(id) }) => snatch(state, source, id),
         (Prompt::Haunt { .. }, Action::ChooseCemeteryCard { card: None })

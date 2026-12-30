@@ -558,18 +558,17 @@ pub(crate) fn pulled_into_void(state: &GameState, unit: &Unit, void: u8) -> Opti
     let origin = Loc { sq: unit.sq, region: unit.region };
     let occupied = occupied_squares(unit);
     let bans = if state.meets_entry_limit(unit) { terrain.three_power_entry_bans & !occupied } else { 0 };
-    let airborne = state.unit_keywords(unit).has(Keywords::AIRBORNE);
+    let permits = entry_check(state, unit, state.unit_keywords(unit), true);
     let can_go = |sq: u8| part_squares(unit.sq, unit.footprint).all(|from| {
         let to = translated_square(unit.sq, sq, from);
-        if to == void {
+        if to == void || occupied & bit(to) != 0 {
             return true;
         }
         let part = at_anchor(unit, portion_location(from, origin, terrain));
         let region = portion_location(to, origin, terrain).region;
         bans & bit(to) == 0
             && crate::movement::blocked_border_moves(state, &part, region, terrain) & bit(to) == 0
-            && (region != Region::Surface
-                || !crate::catalog::site_triggers::surface_entry_blocked(state, &part, to, true, || airborne))
+            && permits(Loc { sq: from, region: part.region }, Loc { sq: to, region })
     });
     squares(occupied & crate::grid::adjacent_area(void, terrain.wrap))
         .filter(|&part| part != void)
@@ -1205,23 +1204,60 @@ pub(crate) fn legal_footprint_placement(
             || !state.meets_entry_limit(unit))
 }
 
+/// Collect passive entry restrictions once for all destinations of a step.
+/// A linked step enters a location but does not traverse a physical border.
+pub(crate) fn entry_check<'a>(
+    state: &'a GameState, unit: &'a Unit, keywords: Keywords, crosses_edge: bool,
+) -> impl Fn(Loc, Loc) -> bool + 'a {
+    let occupied = occupied_squares(unit);
+    let sites = crate::catalog::minion_restrictions::blocked_entry_sites(state, unit.controller, Some(unit.id))
+        & !occupied;
+    let (locations, ground) = crate::catalog::artifacts_avatars::movement_bans(state, unit, keywords);
+    move |from, to| {
+        let dest = bit(to.sq);
+        // Codex, Oversized Units. Overlapping portions neither enter
+        // that location nor traverse the already straddled border.
+        if occupied & dest != 0 && occupies(state, unit, to) {
+            return true;
+        }
+        let blocked = locations[to.region as usize] | if to.region == Region::Void { 0 } else { sites };
+        blocked & dest == 0 && (to.region != Region::Surface
+            || ((from.region != Region::Surface || ground & dest == 0)
+                && !crate::catalog::site_triggers::surface_entry_blocked(
+                    state, unit, from, to.sq, crosses_edge, keywords.has(Keywords::AIRBORNE),
+                )))
+    }
+}
+
+pub(crate) fn filter_entries(
+    state: &GameState, unit: &Unit, keywords: Keywords, terrain: TerrainMasks, steps: u8, masks: &mut [u32; 4],
+) {
+    let permits = entry_check(state, unit, keywords, steps == 1);
+    let from = Loc { sq: unit.sq, region: unit.region };
+    for (region, mask) in REGIONS.into_iter().zip(masks) {
+        for sq in squares(*mask) {
+            let to = Loc { sq, region };
+            let allowed = if unit.footprint.is_none() || expands(unit) {
+                permits(from, to)
+            } else {
+                translated_parts(unit, to, terrain).all(|(a, b)| permits(a, b))
+            };
+            if !allowed { *mask &= !bit(sq); }
+        }
+    }
+}
+
 pub(crate) fn may_force_to(state: &GameState, unit: &Unit, to: Loc, terrain: TerrainMasks) -> bool {
     if !legal_placement(state, unit, to, terrain) {
         return false;
     }
+    let permits = entry_check(state, unit, state.unit_keywords(unit), true);
     translated_parts(unit, to, terrain)
         .all(|(before, after)| {
-            let b = after.sq;
             let part = at_anchor(unit, before);
-            if after.region == Region::Surface
-                && crate::catalog::site_triggers::surface_entry_blocked(
-                    state, &part, b, true, || state.unit_keywords(unit).has(Keywords::AIRBORNE),
-                )
-            {
-                return false;
-            }
-            occupied_squares(unit) & bit(b) != 0
-                || crate::movement::blocked_border_moves(state, &part, after.region, terrain) & bit(b) == 0
+            permits(before, after)
+                && (occupied_squares(unit) & bit(after.sq) != 0
+                    || crate::movement::blocked_border_moves(state, &part, after.region, terrain) & bit(after.sq) == 0)
         })
 }
 

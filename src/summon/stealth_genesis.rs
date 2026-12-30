@@ -160,7 +160,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             state.prohibited_spells.push(ban);
         }
     } else if catalog {
-        crate::catalog::minion_genesis::resolve_genesis(state, &ctx, action);
+        crate::catalog::minion_genesis::resolve_genesis::<TRACE, R>(state, &ctx, action, registry, trace);
         crate::catalog::forced_travel::run_queued::<TRACE, R>(state, registry, trace);
     } else if let Some(index) = unit_id.and_then(|id| state.unit_index(id))
         && !state.units[index].is_disabled()

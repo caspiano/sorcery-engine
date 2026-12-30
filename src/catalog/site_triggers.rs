@@ -7,7 +7,7 @@ use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
 use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_at};
 use crate::effects::{
-    EffectCtx, HookKind, ScriptRegistry, TraceHit, deal_damage_from, summon_token,
+    EffectCtx, HookKind, ScriptRegistry, TraceHit, summon_token,
 };
 use crate::engine::{Action, PromptReply, Activation, CardinalDirection, CemeteryCard, HandChoice, SearchPick, SiteTarget};
 use crate::generated_cards::{BEAST_MINION_TYPE, FAERIE_MINION_TYPE, UNDEAD_MINION_TYPE};
@@ -535,14 +535,14 @@ fn occupied_entry_blocked(state: &GameState, unit: &Unit, to_sq: u8) -> bool {
         })
 }
 
-fn hostile_top_border(state: &GameState, unit: &Unit, to_sq: u8) -> bool {
-    let (fx, fy) = xy_of(unit.sq);
+fn hostile_top_border(state: &GameState, unit: &Unit, from_sq: u8, to_sq: u8) -> bool {
+    let (fx, fy) = xy_of(from_sq);
     let (tx, ty) = xy_of(to_sq);
     if fx != tx || fy.abs_diff(ty) != 1 {
         return false;
     }
     // Only the two sites sharing this border can have it as their top edge.
-    let (south, north) = if fy < ty { (unit.sq, to_sq) } else { (to_sq, unit.sq) };
+    let (south, north) = if fy < ty { (from_sq, to_sq) } else { (to_sq, from_sq) };
     let enemy = 1 - unit.controller;
     let sq = if enemy == 0 { south } else { north };
     state.sites[usize::from(sq)].as_ref().is_some_and(|site| {
@@ -555,13 +555,12 @@ fn hostile_top_border(state: &GameState, unit: &Unit, to_sq: u8) -> bool {
 /// Ground crossings include forced movement between site surfaces. Summoning
 /// and teleportation validate placement without crossing the intervening edge.
 pub(crate) fn surface_entry_blocked(
-    state: &GameState, unit: &Unit, to_sq: u8, crosses_edge: bool, airborne: impl FnOnce() -> bool,
+    state: &GameState, unit: &Unit, from: Loc, to_sq: u8, crosses_edge: bool, airborne: bool,
 ) -> bool {
-    let blocked = endless_fence_blocks_void_entry(state, unit.region, to_sq)
-        || (unit.region == Region::Surface && unit.sq != to_sq
+    let blocked = endless_fence_blocks_void_entry(state, from.region, to_sq)
+        || (from.region == Region::Surface && from.sq != to_sq && !airborne
             && (occupied_entry_blocked(state, unit, to_sq)
-                || (crosses_edge && hostile_top_border(state, unit, to_sq)))
-            && !airborne());
+                || (crosses_edge && hostile_top_border(state, unit, from.sq, to_sq))));
     blocked && !state.unit_ignores_site_abilities(unit)
 }
 
@@ -641,6 +640,7 @@ pub(crate) fn updraft_ridge_in(state: &GameState, unit: &Unit, area: u32) -> boo
                 && site_active(state, s)
         })
         && state.unit_keywords(unit).has(crate::cards::Keywords::AIRBORNE)
+        && !state.unit_ignores_site_abilities(unit)
 }
 
 /// Updraft Ridge: an Airborne minion atop it spends no movement on the step away.
@@ -653,6 +653,7 @@ pub(crate) fn updraft_ridge_step_is_free(state: &GameState, unit: &Unit, from: L
                 && site_active(state, &s)
         })
         && state.unit_keywords(unit).has(crate::cards::Keywords::AIRBORNE)
+        && !state.unit_ignores_site_abilities(unit)
 }
 
 pub(crate) fn heirloom_lost_squares(state: &GameState, card: CardId) -> u32 {
@@ -668,49 +669,30 @@ pub(crate) fn heirloom_lost_squares(state: &GameState, card: CardId) -> u32 {
     mask
 }
 
-pub(crate) fn filter_reachability(
+pub(crate) fn add_connections(
     state: &GameState,
     unit: &Unit,
-    keywords: crate::cards::Keywords,
-    steps: u8,
     masks: &mut [u32; 4],
 ) {
-    if steps == 0 {
-        return;
-    }
     let from = Loc {
         sq: unit.sq,
         region: unit.region,
     };
-    if steps == 1 {
-        let mut astral = astral_alcazar_void_squares(state, from);
-        if unit.footprint.is_some() && !geometry::expands(unit) {
-            // Every part of an oversized unit has to fit, so Jormungand can't go anywhere.
-            let terrain = state.terrain_masks();
-            let region = if from.region == Region::Void { Region::Surface } else { Region::Void };
-            astral = geometry::squares(astral)
-                .filter(|&sq| geometry::legal_placement(state, unit, Loc { sq, region }, terrain))
-                .fold(0, |mask, sq| mask | bit(sq));
-        }
-        if from.region == Region::Void {
-            masks[Region::Surface as usize] |= astral;
-        } else if !unit.is_avatar {
-            masks[Region::Void as usize] |= astral;
-        }
-        masks[Region::Underground as usize] |= secret_tunnel_squares(state, unit);
+    let mut astral = astral_alcazar_void_squares(state, from);
+    if unit.footprint.is_some() && !geometry::expands(unit) {
+        // Every part of an oversized unit has to fit, so Jormungand can't go anywhere.
+        let terrain = state.terrain_masks();
+        let region = if from.region == Region::Void { Region::Surface } else { Region::Void };
+        astral = geometry::squares(astral)
+            .filter(|&sq| geometry::legal_placement(state, unit, Loc { sq, region }, terrain))
+            .fold(0, |mask, sq| mask | bit(sq));
     }
-
-    let airborne = keywords.has(crate::cards::Keywords::AIRBORNE);
-    let mut surf = masks[Region::Surface as usize];
-    let mut m = surf;
-    while m != 0 {
-        let to_sq = m.trailing_zeros() as u8;
-        m &= m - 1;
-        if surface_entry_blocked(state, unit, to_sq, steps == 1, || airborne) {
-            surf &= !bit(to_sq);
-        }
+    if from.region == Region::Void {
+        masks[Region::Surface as usize] |= astral;
+    } else if !unit.is_avatar {
+        masks[Region::Void as usize] |= astral;
     }
-    masks[Region::Surface as usize] = surf;
+    masks[Region::Underground as usize] |= secret_tunnel_squares(state, unit);
 }
 
 // ---------------------------------------------------------------------------
@@ -1065,6 +1047,7 @@ pub(crate) fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
+    use crate::damage::scripted::{self, Return};
     match (payload, action) {
         (SitePrompt::Flee { player, dest, .. }, Action::MoveByPath { path, .. }) => {
             flee::<TRACE, R>(state, player, dest, path, registry, trace);
@@ -1284,7 +1267,7 @@ pub(crate) fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
                 })
                 .map(|u| (u.id, 1))
                 .collect();
-            deal_damage_from(state, card, victims);
+            scripted::start_card::<TRACE, R>(state, card, victims, Return::Settlement, registry, trace);
         }
         (
             SitePrompt::Undertow {
@@ -1333,7 +1316,9 @@ pub(crate) fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
                 let card = state.players[usize::from(chooser)].remove_hand_card(hand_idx);
                 state.put_in_cemetery(chooser, card);
             }
-            HandChoice::DeclineDiscard => deal_damage_from(state, source_card, [(unit_id, damage)]),
+            HandChoice::DeclineDiscard => scripted::start_card::<TRACE, R>(
+                state, source_card, [(unit_id, damage)], Return::Settlement, registry, trace,
+            ),
             _ => unreachable!("validated hand reply"),
         },
         _ => {}

@@ -127,13 +127,16 @@ pub(crate) fn artifact_summon_bans(state: &GameState, summoner: Option<PlayerId>
         .fold(0, |mask, artifact| mask | bit(artifact.sq))
 }
 
-pub(crate) fn filter_reachability(state: &GameState, unit: &Unit, keywords: Keywords, masks: &mut [u32; 4]) {
-    if state.artifacts.is_empty() { return; }
+/// Bans on entering locations and on ground movement specifically.
+pub(crate) fn movement_bans(state: &GameState, unit: &Unit, keywords: Keywords) -> ([u32; 4], u32) {
+    let mut locations = [0; 4];
+    let mut ground = 0;
+    if state.artifacts.is_empty() { return (locations, ground); }
     // This limits a move made now, so it uses the player who controls the unit now.
     let controller = unit.controller;
 
     // Bailey: Enemies can't move to here on the ground.
-    if unit.region == Region::Surface && !keywords.has(Keywords::AIRBORNE) {
+    if !keywords.has(Keywords::AIRBORNE) {
         for bailey in state.artifacts.iter().filter(|a| {
             a.card.permanent_static_rule() == Some(PermanentStaticRule::BlockEnemyGroundMovement)
                 && !state.artifact_silenced_by_acid_rain(a)
@@ -141,7 +144,7 @@ pub(crate) fn filter_reachability(state: &GameState, unit: &Unit, keywords: Keyw
             if bailey.region == Region::Surface
                 && state.artifact_controller(bailey) != Some(controller)
             {
-                masks[Region::Surface as usize] &= !bit(bailey.sq);
+                ground |= bit(bailey.sq);
             }
         }
     }
@@ -150,9 +153,10 @@ pub(crate) fn filter_reachability(state: &GameState, unit: &Unit, keywords: Keyw
         for blocker in entry_blockers(state, keywords.has(Keywords::AIRBORNE), || {
             state.treats_as_evil(unit, controller)
         }) {
-            masks[blocker.region as usize] &= !bit(blocker.sq);
+            locations[blocker.region as usize] |= bit(blocker.sq);
         }
     }
+    (locations, ground)
 }
 
 pub(crate) fn undead_in_arcade_row(state: &GameState, unit: &Unit) -> bool {
@@ -249,24 +253,33 @@ pub(crate) fn splash_sources(state: &GameState, unit: &Unit) -> smallvec::SmallV
         .collect()
 }
 
-/// Units that a strike on `struck` also splashes, with the weapon that does it.
-/// The strike's own target must be an enemy (FAQ, Flaming Sword).
-pub(crate) fn splashes(state: &GameState, striker: u16, struck: u16) -> smallvec::SmallVec<[(CardId, u16); 4]> {
+/// Flaming Sword FAQ. Each weapon deals damage once to all other enemies
+/// at the struck enemy's location. A strike against an ally never splashes.
+pub(crate) fn splashes(
+    state: &GameState, striker: u16, struck: u16, amount: i16,
+) -> Vec<crate::damage::splash::Splash> {
+    use crate::damage::splash::Splash;
     let unit = |id| state.unit_index(id).map(|slot| &state.units[slot]);
-    let (Some(striker), Some(struck)) = (unit(striker), unit(struck)) else { return smallvec::SmallVec::new() };
-    if striker.controller == struck.controller {
-        return smallvec::SmallVec::new();
+    let (Some(striker), Some(struck)) = (unit(striker), unit(struck)) else { return Vec::new() };
+    if amount <= 0 || striker.controller == struck.controller {
+        return Vec::new();
     }
     let weapons = splash_sources(state, striker);
-    let mut enemies: smallvec::SmallVec<[u16; 4]> = state.units.iter()
-        .filter(|other| {
-            !weapons.is_empty() && other.id != struck.id && other.controller != striker.controller
-                && crate::ecs::geometry::units_share_location(state, other, struck)
-        })
+    if weapons.is_empty() {
+        return Vec::new();
+    }
+    let mut recipients: smallvec::SmallVec<[u16; 4]> = state.units.iter()
+        .filter(|other| other.id != struck.id && other.controller != striker.controller
+            && crate::ecs::geometry::units_share_location(state, other, struck))
         .map(|other| other.id)
         .collect();
-    enemies.sort_unstable();
-    enemies.into_iter().flat_map(|enemy| weapons.iter().map(move |&weapon| (weapon, enemy)).collect::<smallvec::SmallVec<[_; 2]>>()).collect()
+    if recipients.is_empty() {
+        return Vec::new();
+    }
+    recipients.sort_unstable();
+    weapons.into_iter().map(|weapon| Splash {
+        source: striker.id, weapon, recipients: recipients.clone(), amount,
+    }).collect()
 }
 
 pub(crate) fn attack_draw(state:&GameState,unit:&Unit)->Option<(CardId,usize,bool)>{
@@ -554,7 +567,7 @@ pub(crate) fn activate_artifact_ability<const TRACE: bool>(
             state.units[bi].tapped = true;
             state.units[bi].begin_interaction();
             crate::resolution::draw::reveal_for_damage::<TRACE>(
-                state, artifact.card, player, bearer_id, 1, trace,
+                state, artifact.card, player, bearer_id, 1, None, trace,
             );
         }
         Relic::Discount { .. } | Relic::GrantSpellcaster => {

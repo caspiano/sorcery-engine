@@ -201,6 +201,10 @@ impl Redirect {
             .into_iter()
             .map(|(recipient, amount)| Hit::direct(recipient, amount))
             .collect();
+        Self::new(state, after, hits).advance::<TRACE, R>(state, registry, trace);
+    }
+
+    fn new(state: &GameState, after: After, hits: Vec<Hit>) -> Self {
         Self {
             after,
             hits,
@@ -210,7 +214,23 @@ impl Redirect {
             applied: smallvec::SmallVec::new(),
             declined: false,
         }
-        .advance::<TRACE, R>(state, registry, trace);
+    }
+
+    fn uncredited(state: &GameState, source: crate::damage::scripted::Source, hits: Vec<Hit>) -> Self {
+        Self::new(state, After::Scripted { source, after: crate::damage::scripted::Return::Caller }, hits)
+    }
+
+    /// A non-unit source can continue its own sequence until a player must decide.
+    pub(super) fn card_hits(
+        state: &mut GameState, source: crate::damage::scripted::Source, hits: Vec<Hit>,
+    ) -> Option<Vec<Hit>> {
+        let mut pending = Self::uncredited(state, source, hits);
+        if pending.run(state) {
+            Some(pending.hits)
+        } else {
+            state.damage_redirect = Some(Box::new(pending));
+            None
+        }
     }
 
     /// Redirect and modify hits for a caller that cannot wait for a choice. What
@@ -219,15 +239,7 @@ impl Redirect {
     pub(crate) fn immediately(
         state: &GameState, source: crate::damage::scripted::Source, hits: Vec<Hit>,
     ) -> Vec<Hit> {
-        let mut pending = Self {
-            after: After::Scripted { source, after: crate::damage::scripted::Return::Caller },
-            hits,
-            cursor: 0,
-            chooser: state.active_player,
-            used: smallvec::SmallVec::new(),
-            applied: smallvec::SmallVec::new(),
-            declined: false,
-        };
+        let mut pending = Self::uncredited(state, source, hits);
         while !pending.run(state) {
             let forced = pending.candidates(state)
                 .filter(|candidate| !candidate.optional)

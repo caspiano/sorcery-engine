@@ -476,19 +476,23 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             if let Some(roll) = crate::random::determine(
                 state, ctx.controller, &crate::random::D6, crate::random::Continuation::CatalogD6(ctx),
             ) {
-                finish_d6(state, ctx, roll);
+                finish_d6::<TRACE, R>(state, ctx, roll, registry, trace);
             }
         }
     }
 }
 
 /// Tusslin' Trolls strike after the d6 is rolled.
-pub(crate) fn finish_d6(state: &mut GameState, ctx: EffectCtx, roll: u16) {
+pub(crate) fn finish_d6<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, ctx: EffectCtx, roll: u16, registry: &R, trace: &mut Vec<TraceHit>,
+) {
     let (Some(source), Some(target)) = (ctx.source_unit, ctx.target_unit) else { return };
     if source_unit(state, &ctx).is_none() || live_unit(state, target).is_none() {
         return;
     }
-    crate::engine::strike_unit_for(state, source, target, roll as i16);
+    if let Some(strike) = crate::engine::PreparedStrike::begin_for(state, source, target, Some(roll as i16)) {
+        crate::damage::scripted::start_group::<TRACE, R>(state, vec![strike], None, registry, trace);
+    }
 }
 
 fn drop_everything(state: &mut GameState, carrier: u16) {
@@ -496,10 +500,7 @@ fn drop_everything(state: &mut GameState, carrier: u16) {
     let mut artifacts = 0u16;
     for (slot, artifact) in state.artifacts.iter().enumerate() {
         if artifact.carried_by == Some(carrier)
-            && (!artifact.card.def().keywords.has(Keywords::CANT_DROP)
-                || state.artifact_silenced_by_acid_rain(artifact))
-            && !crate::catalog::equipment_rules::artifact_blocks_drop(state, artifact)
-            && !crate::catalog::sites_auras::cursed_iron_blocks_drop(state, artifact)
+            && crate::catalog::equipment_rules::can_drop_artifact(state, &state.units[index], artifact)
         {
             artifacts |= 1 << slot;
         }
@@ -603,10 +604,11 @@ pub(crate) fn on_minion_summoned(state: &mut GameState, id: u16) {
     }
 }
 
-pub(crate) fn tracks_attack_kill(unit: &Unit) -> bool {
-    !unit.silenced
-        && !unit.is_disabled()
-        && unit.card.minion_entry_rule() == Some(MinionEntryRule::UntapOnAttackKill)
+pub(crate) fn tracks_attack_kill(state: &GameState, unit: &Unit) -> bool {
+    crate::abilities_layer::has_active_rule(state, unit, |card| {
+        card.minion_entry_rule() == Some(MinionEntryRule::UntapOnAttackKill)
+            || matches!(card.plunder_rule(), Some(crate::generated_rule_permissions::PlunderRule::OnEnemyAttackKill { .. }))
+    })
 }
 
 /// Kill triggers. `attack_kill` is set when the killer struck the unit as the attacker of a fight.
@@ -618,22 +620,20 @@ pub(crate) fn on_unit_died(state: &mut GameState, dead: &Unit, killer: Option<u1
     if killer.controller == dead.controller {
         return;
     }
-    if !killer.silenced
-        && !killer.is_disabled()
-        && let Some(MinionEntryRule::SummonOnKill(token)) = killer.card.minion_entry_rule()
-    {
-        let token = crate::effects::summon_token(state, token, killer.controller, dead.sq, dead.region);
-        if let Some(token) = token {
-            crate::movement::pursuit::enter(state, token, Loc { sq: dead.sq, region: dead.region });
+    for source in crate::abilities_layer::trigger_sources(state, &killer) {
+        match source.minion_entry_rule() {
+            Some(MinionEntryRule::SummonOnKill(token)) => {
+                if let Some(id) = crate::effects::summon_token(state, token, killer.controller, dead.sq, dead.region) {
+                    crate::movement::pursuit::enter(state, id, Loc { sq: dead.sq, region: dead.region });
+                }
+            }
+            Some(MinionEntryRule::UntapOnAttackKill) if attack_kill && !dead.is_avatar => {
+                if let Some(slot) = state.unit_index(killer.id) {
+                    state.untap_at(slot);
+                }
+            }
+            _ => {}
         }
-    }
-    if attack_kill
-        && !dead.is_avatar
-        && !killer.silenced
-        && !killer.is_disabled()
-        && killer.card.minion_entry_rule() == Some(MinionEntryRule::UntapOnAttackKill)
-    {
-        state.untap_at(index);
     }
 }
 

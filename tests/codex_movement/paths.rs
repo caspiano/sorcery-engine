@@ -202,7 +202,7 @@ fn a_printed_step_and_mad_dash_stack_on_rimland_nomads() {
     let id = put(&mut state, "Rimland Nomads", 0, surface(5));
     assert_eq!(state.movement_range(unit(&state, id)), 2);
     assert!(!moves(&state, id).contains(&surface(8)));
-    cast_on(&mut state, "Mad Dash", id);
+    cast_spell(&mut state, "Mad Dash");
     act(&mut state, 0, Action::DeclareDrawSplit { sites: 0 });
     act(
         &mut state,
@@ -211,6 +211,8 @@ fn a_printed_step_and_mad_dash_stack_on_rimland_nomads() {
             deck: DeckChoice::Spellbook,
         },
     );
+    assert_eq!(state.movement_range(unit(&state, id)), 2);
+    act(&mut state, 0, Action::ChooseUnit { unit_id: id });
     assert_eq!(state.movement_range(unit(&state, id)), 3);
     assert!(moves(&state, id).contains(&surface(8)));
     assert!(!moves(&state, id).contains(&surface(9)));

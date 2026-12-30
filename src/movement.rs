@@ -321,14 +321,15 @@ pub(crate) fn destinations(state: &GameState, unit: &Unit, terrain: TerrainMasks
     masks
 }
 
-/// A printed movement ability can disappear or come back when the mover
-/// crosses a silence boundary. Re-evaluate ongoing effects at hypothetical
+/// A movement ability can disappear or come back when a mover crosses
+/// a silence or disable boundary. Re-evaluate ongoing effects at hypothetical
 /// positions without firing arrival triggers or mutating the actual game.
 fn changing_abilities(state: &GameState, unit: &Unit) -> bool {
     !unit.is_avatar && (unit.ongoing_silence
         || state.auras.iter().any(|a| a.card.silences_area())
         || state.site_modifiers.area_mask(crate::sites::rules::NearbySiteEffect::SilenceMinionsAtop) != 0
-        || state.units.iter().any(|u| u.card.silences_by_timestamp()))
+        || state.units.iter().any(|u| u.card.silences_by_timestamp())
+        || state.movement_may_disable(unit))
 }
 
 fn projected(state: &GameState, unit: Unit, changing: bool) -> Unit {
@@ -336,8 +337,15 @@ fn projected(state: &GameState, unit: Unit, changing: bool) -> Unit {
     let Some(slot) = state.unit_index(unit.id) else { return unit };
     let mut preview = state.clone();
     preview.units[slot] = unit;
+    crate::resting::mark(&mut preview, unit.id);
     preview.refresh_ongoing_effects();
     preview.units[slot]
+}
+
+/// A disabling location is a legal endpoint. The next voluntary step
+/// requires the mover to be able to continue, even when that step is free.
+fn voluntary_steps(state: &GameState, unit: &Unit, terrain: TerrainMasks) -> impl Iterator<Item = Loc> {
+    (!unit.is_disabled()).then(|| steps_from(state, unit, terrain)).into_iter().flatten()
 }
 
 fn step_cost(state: &GameState, unit: &Unit, dest: Loc) -> u8 {
@@ -367,7 +375,7 @@ fn explore(state: &GameState, unit: &Unit, terrain: TerrainMasks, mut visit: imp
         if spent >= range && !free_steps {
             continue;
         }
-        for step in steps_from(state, &unit_here, terrain) {
+        for step in voluntary_steps(state, &unit_here, terrain) {
             let cost = usize::from(step_cost(state, &unit_here, step));
             let next_spent = spent + cost;
             let key = location_key(step);
@@ -413,7 +421,7 @@ pub(crate) fn offer_paths(
         let (limit, steps) = edges[key].get_or_insert_with(|| {
             let mut placed = projected(state, along_path(unit, from, path), changing && !path.is_empty());
             if !path.is_empty() { placed.carried_by = None; }
-            let mut choices: Edges = steps_from(state, &placed, terrain)
+            let mut choices: Edges = voluntary_steps(state, &placed, terrain)
                 .map(|step| (step, step_cost(state, &placed, step)))
                 .collect();
             // Break ties from the mover's side. Mirroring the board must
@@ -469,7 +477,7 @@ fn project_path(state: &GameState, unit: &Unit, path: MovePath, mut spent: u8) -
     let terrain = state.terrain_masks();
     let mut placed = *unit;
     for step in path.steps() {
-        if !steps_from(state, &placed, terrain).any(|option| option == step) {
+        if !voluntary_steps(state, &placed, terrain).any(|option| option == step) {
             return None;
         }
         spent = spent.checked_add(step_cost(state, &placed, step))?;
@@ -490,7 +498,7 @@ impl GameState {
         if prefix.len() == MovePath::CAPACITY { return Vec::new(); }
         let Some((placed, spent)) = prefix_state(self, &unit, prefix) else { return Vec::new() };
         let limit = self.movement_range(&placed);
-        steps_from(self, &placed, self.terrain_masks())
+        voluntary_steps(self, &placed, self.terrain_masks())
             .filter(|&step| spent + step_cost(self, &placed, step) <= limit
                 && !prefix.used_step(at(&unit), at(&placed), step))
             .filter_map(|step| prefix.append(step))
@@ -557,7 +565,8 @@ pub(crate) fn fire_printed_site_movement<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) -> PrintedSiteMovement {
     let (site_acts, watchers_act) = (acting != Acting::Watchers, acting != Acting::Site);
-    if watchers_act && site.sq == to.sq && from.is_none_or(|f| f.sq != to.sq) {
+    // Summons have already captured the hunts in their entry order.
+    if watchers_act && site.sq == to.sq && from.is_some_and(|f| f.sq != to.sq) {
         pursuit::enter(state, id, to);
     }
     if state.phase == Phase::Over
@@ -812,11 +821,10 @@ impl Walk {
                 if state.phase == Phase::Over {
                     return Some(false);
                 }
-                if let Some(index) = state.unit_index(id).filter(|&i| at(&state.units[i]) == to) {
-                    if ordinary_callbacks
+                if state.unit_index(id).is_some_and(|i| at(&state.units[i]) == to) {
+                    if (ordinary_callbacks || self.defending)
                         && from.region == Region::Surface
                         && to.region == Region::Underwater
-                        && state.units[index].card.movement_rules().contains(&MovementRule::DragOnSubmerge)
                     {
                         self.pending_submerge = Some((from, to));
                     }
@@ -857,7 +865,12 @@ impl Walk {
                 && let Some(slot) = state.unit_index(id)
             {
                 let mover = &state.units[slot];
-                if let Some(crate::generated_rule_permissions::Interaction::RangedDuringBasicMove{include_origin})=mover.card.interaction() && (include_origin || self.last_move.is_some()) && !mover.silenced && mover.is_alive()
+                if mover.is_alive()
+                    && crate::abilities_layer::has_active_rule(state, mover, |card| {
+                        matches!(card.interaction(), Some(
+                            crate::generated_rule_permissions::Interaction::RangedDuringBasicMove { include_origin }
+                        ) if include_origin || self.last_move.is_some())
+                    })
                     && crate::combat::projectile::ranged_range(state, mover) > 0
                     && (self.last_move.is_some() || valid_path(state, mover, self.remaining))
                 {
@@ -954,7 +967,7 @@ impl Walk {
             && let Some((from, to)) = self.last_move.take()
         {
             crate::catalog::vaults::stopped::<TRACE>(state, id, from, to, trace);
-            if ordinary_callbacks
+            if (ordinary_callbacks || self.defending)
                 && let Some(index) = state.unit_index(id)
                 && let Some(choice) = crate::movement::subsurface::adtonitum_stop(
                     state, geometry::at_anchor(&state.units[index], from), to,
@@ -1290,12 +1303,14 @@ pub(crate) enum MovementRule {
     DamageOtherOnStop(i16),
 }
 
+pub(crate) fn has_movement_rule(state: &GameState, unit: &Unit, rule: MovementRule) -> bool {
+    crate::abilities_layer::has_active_rule(state, unit, |card| card.movement_rules().contains(&rule))
+}
+
 pub(crate) fn nearby_protection(state: &GameState, unit: &Unit, action: Displacement) -> bool {
     state.units.iter().any(|source| {
         source.controller == unit.controller
-            && source.card.movement_rules().contains(&MovementRule::ProtectNearby(action))
-            && !source.is_disabled()
-            && !source.silenced
+            && has_movement_rule(state, source, MovementRule::ProtectNearby(action))
             && geometry::in_proximity(state, source, unit, true)
     })
 }
@@ -1417,6 +1432,7 @@ pub(crate) fn trace_step(trace: &mut Vec<TraceHit>, unit: Unit, to: Loc, own_ste
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 enum RelocationHook {
+    Departure(u8),
     Site { sq: u8, from: Option<Loc>, to: Loc, lone: Option<u16> },
     Printed { source: crate::ecs::site_genesis::Occurrence, from: Option<Loc>, to: Loc, lone: Option<u16> },
     Ambush { from: Loc, to: Loc },
@@ -1460,7 +1476,7 @@ impl RelocationHooks {
     }
 
     fn new(state: &mut GameState, before: Unit, entrant: Unit, to: Loc, final_step: bool, grouped: Option<u32>) -> Self {
-        use RelocationHook::{Ambush, Site};
+        use RelocationHook::{Ambush, Departure, Site};
         let mut hooks = Self {
             id: entrant.id,
             controller: entrant.controller,
@@ -1484,6 +1500,7 @@ impl RelocationHooks {
         };
         if entrant.footprint.is_none() {
             if from.sq != to.sq {
+                hooks.remaining.push(Departure(from.sq));
                 hooks.remaining.push(Site { sq: from.sq, from: Some(from), to, lone: None });
                 hooks.remaining.push(Site { sq: to.sq, from: Some(from), to, lone: lone_at(to.sq) });
             }
@@ -1494,6 +1511,9 @@ impl RelocationHooks {
         let current: smallvec::SmallVec<[Loc; 4]> = geometry::locations(state, &entrant).collect();
         for &departed in previous.iter().filter(|at| !current.contains(at)) {
             let destination = current.iter().copied().find(|at| at.sq == departed.sq).unwrap_or(to);
+            if !current.iter().any(|at| at.sq == departed.sq) {
+                hooks.remaining.push(Departure(departed.sq));
+            }
             hooks.remaining.push(Site { sq: departed.sq, from: Some(departed), to: destination, lone: None });
         }
         for &arrived in current.iter().filter(|at| !previous.contains(at)) {
@@ -1535,13 +1555,15 @@ impl RelocationHooks {
             };
         while !self.remaining.is_empty() && state.phase != Phase::Over {
             match self.remaining.remove(0) {
-                RelocationHook::Site { sq, from, to, lone } => {
-                    if from.is_some_and(|f| f.sq == sq) {
-                        crate::catalog::minion_restrictions::on_unit_departed_site(state, self.id, sq);
-                        if state.death_flow.is_some() {
-                            return true;
-                        }
+                RelocationHook::Departure(sq) => {
+                    crate::catalog::minion_restrictions::on_unit_departed_site::<TRACE, R>(
+                        state, self.id, sq, registry, trace,
+                    );
+                    if state.death_flow.is_some() || crate::damage::scripted::wait_for_choice(state) {
+                        return true;
                     }
+                }
+                RelocationHook::Site { sq, from, to, lone } => {
                     let Some(site) = state.sites[sq as usize].filter(|site| !site.is_rubble) else {
                         continue;
                     };

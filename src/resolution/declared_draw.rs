@@ -14,7 +14,7 @@ pub(crate) enum Stage {
     Complete,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 #[cfg_attr(feature = "ecs-replay", serde(tag = "variant", content = "fields"))]
 pub(crate) enum Completion {
@@ -23,7 +23,7 @@ pub(crate) enum Completion {
     TeleportArtifact { id: u16 },
     ResolveSpell { owner: PlayerId },
     Resume,
-    GrantMovement { unit_id: u16, steps: i8 },
+    ChooseRecipient(Box<crate::unit_magic::Recipient>),
 }
 
 #[derive(Clone, Debug)]
@@ -419,14 +419,8 @@ pub(crate) fn complete<const TRACE: bool, R: ScriptRegistry>(
             *skipped = skipped.saturating_add(1);
         }
         Completion::Resume | Completion::AddArtifactLevel { .. } | Completion::TeleportArtifact { .. } => {}
-        Completion::GrantMovement { unit_id, steps } => {
-            if let Some(idx) = state.unit_index(unit_id)
-                && !state.unit_cannot_be_modified(&state.units[idx])
-            {
-                let unit = &mut state.units[idx];
-                unit.temp_movement = unit.temp_movement.saturating_add(steps);
-                state.refresh_ongoing_effects();
-            }
+        Completion::ChooseRecipient(spell) => {
+            spell.choose::<TRACE, R>(state, registry, trace);
         }
         Completion::ResolveSpell { owner } => {
             state.put_in_cemetery(owner, draw.source)
@@ -454,8 +448,10 @@ pub(crate) fn complete<const TRACE: bool, R: ScriptRegistry>(
 
 impl DeclaredDraw {
     pub(crate) fn finish_canceled(&self, state: &mut GameState) {
-        if let Completion::ResolveSpell { owner } = self.completion {
-            state.put_in_cemetery(owner, self.source);
+        match &self.completion {
+            Completion::ResolveSpell { owner } => state.put_in_cemetery(*owner, self.source),
+            Completion::ChooseRecipient(spell) => spell.cancel(state),
+            _ => {}
         }
         if let Some(caller) = self.caller() {
             caller.finish_canceled(state);

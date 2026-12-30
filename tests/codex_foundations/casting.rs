@@ -190,6 +190,216 @@ fn the_ring_resolves_before_an_untargeted_power_spells_recipient_is_chosen() {
     }
 }
 
+// The Book wards the chosen minion whether the cast and choice can be
+// combined or a Ring interrupts between payment and the choice.
+#[test]
+fn the_book_wards_the_same_chosen_minion_with_and_without_an_interrupt() {
+    use sorcery_engine::effects::conjure_artifact_for;
+    for interrupted in [false, true] {
+        for (name, ally, redeemed, can_ward) in [
+            ("Gift of the Wolf", "Foot Soldier", false, true),
+            ("Necropotence", "Skeleton", true, true),
+            ("Necropotence", "Skeleton", false, false),
+        ] {
+            let mut state = realm(0);
+            let caster_id = state.players[0].avatar_unit_id;
+            for artifact in ["Book of Blessings", "Ring of Morrigan"] {
+                if interrupted || artifact == "Book of Blessings" {
+                    conjure_artifact_for(
+                        &mut state,
+                        artifact,
+                        0,
+                        2,
+                        Region::Surface,
+                        Some(caster_id),
+                    );
+                }
+            }
+            let chosen = put(&mut state, ally, 0, 6);
+            let other = put(&mut state, ally, 0, 7);
+            if redeemed {
+                // An ordinary Undead cannot receive a Ward (Codex, Ward).
+                put(&mut state, "Saint of Redemption", 0, 15);
+            }
+            let before = state.unit_attack(unit(&state, chosen));
+            hand(&mut state, 0, name);
+            let shortcut = Action::CastMagic {
+                hand_idx: 0,
+                caster_id,
+                target_sq: None,
+                target_unit: Some(chosen),
+            };
+            if interrupted {
+                refused(&state, 0, shortcut);
+                play(&mut state, untargeted(caster_id));
+                play(&mut state, Action::ChooseTarget { target_id: None });
+                assert!(!unit(&state, chosen).ward);
+                play(&mut state, Action::ChooseUnit { unit_id: chosen });
+            } else {
+                assert!(!offers(&state, 0).contains(&untargeted(caster_id)));
+                play(&mut state, shortcut);
+            }
+            assert!(state.unit_attack(unit(&state, chosen)) > before);
+            assert_eq!(unit(&state, chosen).ward, can_ward, "{name}, interrupted={interrupted}");
+            assert!(!unit(&state, other).ward);
+        }
+    }
+}
+
+#[test]
+fn a_deferred_ally_can_act_at_each_occupied_site_from_either_hand_encoding() {
+    use sorcery_engine::ecs::observation::{observe, observe_for_policy};
+    use sorcery_engine::effects::conjure_artifact_for;
+    use sorcery_engine::engine::{CastSource, CastTarget};
+    for slot in [0, 256] {
+        let mut state = realm(0);
+        let caster_id = state.players[0].avatar_unit_id;
+        conjure_artifact_for(
+            &mut state,
+            "Ring of Morrigan",
+            0,
+            2,
+            Region::Surface,
+            Some(caster_id),
+        );
+        let giant = put(&mut state, "Mountain Giant", 0, 6);
+        state.players[0].hand = vec![card("Valley"); slot];
+        state.players[0].hand.push(card("Consecrate"));
+        let cast = if slot == 0 {
+            untargeted(caster_id)
+        } else {
+            Action::CastSpell {
+                source: CastSource::Hand(slot),
+                caster_id,
+                target: CastTarget::Magic {
+                    target_sq: None,
+                    target_unit: None,
+                },
+            }
+        };
+        play(&mut state, cast);
+        play(&mut state, Action::ChooseTarget { target_id: None });
+        let player = 0.try_into().unwrap();
+        let recorded = observe(&state, player, &*REGISTRY);
+        let live = observe_for_policy(&state, player, &*REGISTRY);
+        let occupied = [6, 7, 11, 12];
+        for sq in occupied {
+            let action = Action::ChooseEntityAt {
+                entity_id: giant,
+                at: surface(sq),
+            };
+            assert!(live.visible_choices.contains(&action));
+            assert!(recorded.visible_choices.contains(&action));
+            #[cfg(feature = "ecs-replay")]
+            for step in [cast, action] {
+                let encoded = serde_json::to_value(step).unwrap();
+                assert_eq!(serde_json::from_value::<Action>(encoded).unwrap(), step);
+            }
+            let mut branch = state.clone();
+            play(&mut branch, action);
+            for at in occupied {
+                assert_eq!(branch.sites[at as usize].unwrap().ward, at == sq);
+            }
+        }
+    }
+}
+
+// Codex, Copy. Orb of Ba'al Berith copies the paid spell. Each instance
+// chooses on resolution and only the original leaves a physical card.
+#[test]
+fn the_orb_and_original_choose_allies_independently_and_only_once_per_unit() {
+    use sorcery_engine::effects::conjure_artifact_for;
+    for controller in [0, 1] {
+        let mut state = realm(0);
+        let caster = state.players[0].avatar_unit_id;
+        let giant = put(&mut state, "Mountain Giant", 0, 6);
+        let troll = put(&mut state, "Bosk Troll", 0, 5);
+        conjure_artifact_for(
+            &mut state,
+            "Orb of Ba'al Berith",
+            controller,
+            3,
+            Region::Surface,
+            None,
+        );
+        hand(&mut state, 0, "Gigantism");
+        let before = state.available_mana(0);
+        play(&mut state, untargeted(caster));
+        for id in [giant, troll] {
+            assert!(state.players[0].cemetery.is_empty());
+            let choices = offers(&state, 0);
+            assert_eq!(choices.len(), 3, "{choices:?}");
+            for ally in [caster, giant, troll] {
+                assert!(choices.contains(&Action::ChooseUnit { unit_id: ally }));
+            }
+            play(&mut state, Action::ChooseUnit { unit_id: id });
+            assert_eq!(unit(&state, id).temp_power, 6);
+        }
+        assert_eq!(state.players[0].cemetery.as_slice(), [card("Gigantism")]);
+        assert_eq!(state.available_mana(0), before - 4);
+        assert!(state.players.iter().all(|p| p.banished.is_empty()));
+        // The Orb is spent for the turn. A quiet cast needs no second choice.
+        hand(&mut state, 0, "Gigantism");
+        let casts: Vec<_> = offers(&state, 0)
+            .into_iter()
+            .filter(|a| matches!(a, Action::CastMagic { .. }))
+            .collect();
+        assert_eq!(casts.len(), 3, "{casts:?}");
+    }
+}
+
+// "An Evil ally strikes its site." Megamoeba is a Monster. Its first
+// step leaves it occupying both its original and destination sites.
+#[test]
+fn desecrate_can_strike_either_site_occupied_by_megamoeba() {
+    use sorcery_engine::effects::conjure_artifact_for;
+    for interrupted in [false, true] {
+        let mut state = realm(0);
+        let caster = state.players[0].avatar_unit_id;
+        let amoeba = put(&mut state, "Megamoeba", 0, 6);
+        play(&mut state, Action::MoveUnit { unit_id: amoeba, dest: surface(7) });
+        if interrupted {
+            conjure_artifact_for(
+                &mut state,
+                "Ring of Morrigan",
+                0,
+                2,
+                Region::Surface,
+                Some(caster),
+            );
+        }
+        hand(&mut state, 0, "Desecrate");
+        let occupied = [6, 7];
+        for sq in occupied {
+            state.sites[sq].as_mut().unwrap().ward = true;
+        }
+        for sq in occupied {
+            let mut branch = state.clone();
+            if interrupted {
+                play(&mut branch, untargeted(caster));
+                play(&mut branch, Action::ChooseTarget { target_id: None });
+                play(
+                    &mut branch,
+                    Action::ChooseEntityAt { entity_id: amoeba, at: surface(sq as u8) },
+                );
+            } else {
+                play(
+                    &mut branch,
+                    Action::CastMagic {
+                        hand_idx: 0,
+                        caster_id: caster,
+                        target_sq: Some(sq as u8),
+                        target_unit: Some(amoeba),
+                    },
+                );
+            }
+            for at in occupied {
+                assert_eq!(branch.sites[at].unwrap().ward, at != sq);
+            }
+        }
+    }
+}
+
 // A spell with no targets may be cast without any allied minions. The
 // independent "Draw a spell" instruction still has a spell to draw.
 #[test]
