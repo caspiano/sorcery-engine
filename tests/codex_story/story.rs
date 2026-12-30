@@ -1124,8 +1124,13 @@ fn a_goblins_steps_are_resolved_before_the_turn_can_end() {
             conjure_artifact_for(&mut s, "Torrid Omphalos", player, 6, Region::Surface, None);
         }
         let id = sorcery_engine::effects::summon_token(
-            &mut s, card("Loot Goblin"), player, 12, Region::Surface,
-        ).unwrap();
+            &mut s,
+            card("Loot Goblin"),
+            player,
+            12,
+            Region::Surface,
+        )
+        .unwrap();
         unit_mut(&mut s, id).tapped = true;
         sorcery_engine::engine::check_state_based_with::<false, _>(
             &mut s,
@@ -1143,7 +1148,13 @@ fn a_goblins_steps_are_resolved_before_the_turn_can_end() {
             play(&mut s, Action::ChooseSquare { sq: Some(sq) });
         }
         assert_eq!(unit(&s, id).sq, 19);
-        assert_eq!(s.artifacts.iter().filter(|a| a.card == card("Treasure")).count(), 5);
+        assert_eq!(
+            s.artifacts
+                .iter()
+                .filter(|a| a.card == card("Treasure"))
+                .count(),
+            5
+        );
         play(&mut s, Action::EndTurn);
         let choices = s.actions(player);
         assert_eq!(choices.len(), 2, "{choices:?}");
@@ -1161,14 +1172,26 @@ fn two_goblins_finish_their_steps_in_the_declared_order() {
     for first in [0, 1] {
         let mut s = realm();
         let ids = [6, 13].map(|sq| {
-            sorcery_engine::effects::summon_token(&mut s, card("Loot Goblin"), 0, sq, Region::Surface).unwrap()
+            sorcery_engine::effects::summon_token(
+                &mut s,
+                card("Loot Goblin"),
+                0,
+                sq,
+                Region::Surface,
+            )
+            .unwrap()
         });
         sorcery_engine::engine::check_state_based_with::<false, _>(
             &mut s,
             &StaticScriptRegistry::build(),
             &mut vec![],
         );
-        play(&mut s, Action::OrderGenesis { unit_id: ids[first] });
+        play(
+            &mut s,
+            Action::OrderGenesis {
+                unit_id: ids[first],
+            },
+        );
         for index in [first, 1 - first] {
             let steps = [[5, 0, 1, 2, 3], [14, 19, 18, 17, 16]][index];
             for sq in steps {
@@ -1180,14 +1203,19 @@ fn two_goblins_finish_their_steps_in_the_declared_order() {
             assert_eq!(unit(&s, ids[index]).sq, steps[4]);
         }
         assert!(!s.has_pending_response());
-        assert_eq!(s.artifacts.iter().filter(|a| a.card == card("Treasure")).count(), 10);
+        assert_eq!(
+            s.artifacts
+                .iter()
+                .filter(|a| a.card == card("Treasure"))
+                .count(),
+            10
+        );
     }
 }
 
 fn begin_goblin(s: &mut GameState) -> u16 {
-    let id = sorcery_engine::effects::summon_token(
-        s, card("Loot Goblin"), 0, 12, Region::Surface,
-    ).unwrap();
+    let id = sorcery_engine::effects::summon_token(s, card("Loot Goblin"), 0, 12, Region::Surface)
+        .unwrap();
     sorcery_engine::engine::check_state_based_with::<false, _>(
         s,
         &StaticScriptRegistry::build(),
@@ -1197,7 +1225,11 @@ fn begin_goblin(s: &mut GameState) -> u16 {
 }
 
 fn treasure_trail(s: &GameState) -> Vec<u8> {
-    s.artifacts.iter().filter(|a| a.card == card("Treasure")).map(|a| a.sq).collect()
+    s.artifacts
+        .iter()
+        .filter(|a| a.card == card("Treasure"))
+        .map(|a| a.sq)
+        .collect()
 }
 
 // Codex, Path and Movement on the Storyline. A reverse edge is legal.
@@ -1219,10 +1251,13 @@ fn the_goblin_cannot_repeat_a_directed_step_in_one_declaration() {
     }
     assert!(treasure_trail(&s).is_empty());
     let trace = traced(&mut s, choose(9));
-    let steps: Vec<_> = trace.iter().filter_map(|hit| match hit.hook_kind {
-        HookKind::MovementStep { mover, to } if mover == id => Some(to.sq),
-        _ => None,
-    }).collect();
+    let steps: Vec<_> = trace
+        .iter()
+        .filter_map(|hit| match hit.hook_kind {
+            HookKind::MovementStep { mover, to } if mover == id => Some(to.sq),
+            _ => None,
+        })
+        .collect();
     assert_eq!(steps, [7, 12, 13, 8, 9]);
     assert_eq!(treasure_trail(&s), [12, 7, 12, 13, 8]);
     assert!(!s.has_pending_response());
@@ -1242,5 +1277,65 @@ fn a_pit_interrupts_the_goblins_walk_after_the_whole_route_is_declared() {
     }
     assert!(s.unit_index(id).is_none());
     assert_eq!(treasure_trail(&s), [12]);
+    assert!(!s.has_pending_response());
+}
+
+// Codex, Path. In an isolated pair the only route goes out and back.
+// No unused edge remains, so the impossible suffix grants no treasure.
+#[test]
+fn a_goblin_at_a_dead_end_leaves_treasure_only_for_steps_taken() {
+    let mut s = realm();
+    for sq in [7, 8, 11, 14, 17, 18] {
+        s.sites[sq] = None;
+    }
+    let id = begin_goblin(&mut s);
+    for sq in [13, 12] {
+        let choice = Action::ChooseSquare { sq: Some(sq) };
+        assert_eq!(s.actions(1), [choice]);
+        assert_eq!(unit(&s, id).sq, 12);
+        assert!(treasure_trail(&s).is_empty());
+        play(&mut s, choice);
+    }
+    assert!(!s.has_pending_response());
+    assert_eq!(unit(&s, id).sq, 12);
+    assert_eq!(treasure_trail(&s), [12, 13]);
+}
+
+// Codex, New Events Interrupt the Storyline. Both answers to the toll
+// belong to the mover's controller, after the opponent commits the path.
+#[test]
+fn a_bridge_pauses_the_goblins_declared_route_and_resumes_the_exact_suffix() {
+    use sorcery_engine::engine::HandChoice;
+    let mut s = realm();
+    site(&mut s, "Troll Bridge", 1, 7);
+    s.players[0].hand.push(card("Zap!"));
+    let id = begin_goblin(&mut s);
+    for sq in [7, 8, 13, 14, 19] {
+        assert_eq!(s.action_player(), 1);
+        play(&mut s, Action::ChooseSquare { sq: Some(sq) });
+    }
+    assert_eq!(s.action_player(), 0);
+    assert_eq!(unit(&s, id).sq, 7);
+    assert_eq!(treasure_trail(&s), [12]);
+    let mut refused = s.clone();
+    play(
+        &mut refused,
+        Action::ChooseHandCard {
+            choice: HandChoice::DeclineDiscard,
+        },
+    );
+    assert!(refused.unit_index(id).is_none());
+    assert_eq!(treasure_trail(&refused), [12]);
+    assert!(!refused.has_pending_response());
+
+    play(
+        &mut s,
+        Action::ChooseHandCard {
+            choice: HandChoice::Discard { hand_idx: 0 },
+        },
+    );
+    assert_eq!(unit(&s, id).sq, 19);
+    assert_eq!(treasure_trail(&s), [12, 7, 8, 13, 14]);
+    assert!(s.players[0].hand.is_empty());
     assert!(!s.has_pending_response());
 }
