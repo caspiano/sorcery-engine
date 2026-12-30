@@ -63,8 +63,7 @@ jobs:
       - name: Verify codegen and catalogue tables
         run: |
           cargo run --locked --example codegen -- --check
-          # This comparison needs Lean, so the release workflow runs it instead.
-          cargo test --locked --example codegen -- --skip compiled_power_control_trace
+          cargo test --locked --example codegen
           python3 -B codegen/tests/compile_fail.py
           sh codegen/tests/composition.sh
       - name: Run verification unit tests

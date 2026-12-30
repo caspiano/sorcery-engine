@@ -31,9 +31,10 @@ newest-active Pied Piper selection
 zero or two fixed points, whereas the ordered rule has a unique result.
 
 The [compiler check](../codegen/analysis/interactions/power_control.rs) extracts
-allied power and power-limited control grants from typed terms and passes them
-to [PowerControlTrace](traces/PowerControlTrace.lean), reproducing the 54 rows
-in [power-control.txt](fixtures/power-control.txt) tested by Rust in both entry
+allied power and power-limited control grants from typed terms and requires the
+bonus and threshold that [PowerControlTrace](traces/PowerControlTrace.lean) uses.
+That trace reproduces the 54 rows in
+[power-control.txt](fixtures/power-control.txt) tested by Rust in both entry
 orders. [PowerRemovalTrace](traces/PowerRemovalTrace.lean) and
 [power-removal.txt](fixtures/power-removal.txt) check all source-removal orders
 (326 prefixes per row) against storage compaction; Rust separately tests

@@ -242,6 +242,7 @@ macro_rules! fixtures {
 
 fixtures! {
     frozen_selection_rows: "FrozenSelectionTrace.lean", "frozen-selection.txt";
+    power_control_rows: "PowerControlTrace.lean", "power-control.txt";
     power_removal_rows: "PowerRemovalTrace.lean", "power-removal.txt";
     declared_draw_rows: "DeclaredDrawTrace.lean", "declared-draw.txt";
     first_turn_rows: "StartTrace.lean", "start.txt";
