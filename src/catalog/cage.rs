@@ -255,9 +255,10 @@ pub(crate) struct Arrivals {
 }
 
 /// What an effect does after the unit it moved has landed.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Landed {
+    Damage { ctx: crate::effects::EffectCtx, hits: Vec<(u16, i16)>, after: Box<crate::damage::scripted::Return> },
     Strike { source: u16, target: u16 },
     Burrow { player: PlayerId, target: u16 },
     TapOthers { id: u16, at: Loc },
@@ -268,6 +269,9 @@ impl Landed {
         self, state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
     ) {
         match self {
+            Self::Damage { ctx, hits, after } => {
+                crate::damage::scripted::start_effect::<TRACE, R>(state, ctx, hits, *after, registry, trace);
+            }
             Self::Strike { source, target } => {
                 if let (Some(actor), Some(victim)) = (state.live_unit(source), state.live_unit(target))
                     && geometry::units_share_location(state, &actor, &victim)
@@ -312,9 +316,17 @@ impl Arrivals {
         self
     }
 
+    pub(crate) fn then(mut self, then: Landed) -> Self {
+        self.then = Some(then);
+        self
+    }
+
     pub(crate) fn finish_canceled(&self, state: &mut GameState) {
         if let Some(zone) = self.spell {
             zone.transfer(state);
+        }
+        if let Some(Landed::Damage { after, .. }) = &self.then {
+            after.as_ref().clone().cancel(state);
         }
     }
 
@@ -401,12 +413,6 @@ impl Arrivals {
             self.relocation = RelocationHooks::for_relocation(state, unit, to, true, self.grouped);
         }
         false
-    }
-}
-
-pub(crate) fn teleport_unit(state: &mut GameState, index: usize, dest: Loc) {
-    if unlock_for_teleport(state, index, dest) {
-        state.relocate_unit(index, dest.sq, dest.region, false);
     }
 }
 

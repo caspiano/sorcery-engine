@@ -493,7 +493,7 @@ fn commit_artifact_removal(
         crate::catalog::cage::release(world, artifact.id);
     }
     discard_private_spells(world, artifact.id);
-    crate::catalog::permanent_actions::artifact_left(world, &artifact);
+    crate::catalog::permanent_actions::artifact_left(world, artifact.id);
     let owner = usize::from(artifact.owner);
     match destination {
         ArtifactDestination::Cemetery => {
@@ -838,6 +838,8 @@ fn detach_unit(world: &mut GameState, index: usize) -> Unit {
     }
     world.remove_unit_components(unit.id);
     crate::catalog::stitch::cancel_for(world, unit.id);
+    // An animated artifact is stored as a unit.
+    crate::catalog::permanent_actions::artifact_left(world, unit.id);
     crate::catalog::equipment_rules::on_equipped_unit_departure(world, unit.id);
     crate::ecs::forms::remove_aura_form(world, unit.id);
     discard_private_spells(world, unit.id);

@@ -192,6 +192,18 @@ pub(crate) fn prepare_effect_contribution(
     packet
 }
 
+/// Whether an effect's damage reaches this unit in full with nothing for a player to choose.
+pub(crate) fn lands_in_full(state: &mut GameState, index: usize, source: CardId, amount: i16) -> bool {
+    let id = state.units[index].id;
+    if crate::damage::redirect::may_replace(state, id, amount) {
+        return false;
+    }
+    let mut group = DamageGroup::default();
+    let packet = prepare_contribution_from(state, index, Some(source), amount, None, &mut group);
+    group.barriers.is_empty() && packet.reduced == amount
+        && Impact::new(state, id, packet).is_some_and(|impact| impact.prevention.is_none())
+}
+
 /// Prevent one settled non-strike packet at its final recipient before combining hits.
 pub(crate) fn prepare_effect_in_group(
     state: &mut GameState,

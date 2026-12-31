@@ -1252,8 +1252,8 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         Action::ActivateAbility {
             source_id, ability: Activation::SacrificeToSummon { from: SummonSource::Cemetery, index },
         } => {
-            crate::catalog::minion_conditions::resolve_skeleton_sacrifice_summon(
-                state, player, source_id, index,
+            crate::catalog::minion_conditions::resolve_skeleton_sacrifice_summon::<TRACE, R>(
+                state, player, source_id, index, registry, trace,
             )?;
             check_state_based_with::<TRACE, R>(state, registry, trace);
         }

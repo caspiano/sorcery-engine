@@ -493,21 +493,18 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         Rule::SummonCollectionPair { first, second } => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
             if let Some(sq) = ctx.target_sq {
+                let player = ctx.controller;
+                let mut entries = smallvec::SmallVec::<[summon::EffectEntry; 2]>::new();
                 for target in [first, second] {
-                    if crate::collection::take_copy(state, ctx.controller, target) {
-                        let dest = Loc {
-                            sq,
-                            region: site_summon_region(state, target, sq, ctx.region),
-                        };
-                        let _ = summon::enter(
-                            state,
-                            target,
-                            ctx.controller,
-                            ctx.controller,
-                            dest,
-                        );
+                    if crate::collection::take_copy(state, player, target) {
+                        let dest = Loc { sq, region: site_summon_region(state, target, sq, ctx.region) };
+                        entries.push(summon::EffectEntry::new(
+                            state, summon::Origin::Collection, target, player, player, dest,
+                        ));
                     }
                 }
+                summon::EffectEntries::new(summon::EntrySource::Effect(ctx), entries)
+                    .resume::<TRACE, R>(state, registry, trace);
             }
             finish_immediate::<TRACE, R>(state, registry, trace)
         }
@@ -655,7 +652,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
     }
 }
 
-/// Chaos Twister: put the target on `sq`, then deal its power to each unit there.
+/// Chaos Twister: put the target on `sq`, then deal the power it landed with to each unit there.
 pub(crate) fn land<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
@@ -666,6 +663,7 @@ pub(crate) fn land<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     let mut hits = Vec::new();
+    let mut moves = crate::movement::ForcedMoves::new();
     if let Some((id, index)) = ctx.target_unit.and_then(|id| Some((id, state.unit_index(id)?))) {
         let terrain = state.terrain_masks();
         let void = terrain.void & bit(sq) != 0;
@@ -679,7 +677,7 @@ pub(crate) fn land<const TRACE: bool, R: ScriptRegistry>(
         if void && !state.unit_keywords(unit).has(Keywords::VOIDWALK) {
             banish_minion(state, id, false);
         } else if let Ok(plan) = plan_unit_relocation(state, index, dest, Relocation::Forced) {
-            plan.commit();
+            moves = plan.commit_with_moves();
             if !void && geometry::occupies(state, &state.units[index], at) {
                 let power = state.unit_power(&state.units[index]);
                 hits = state.units.iter()
@@ -689,7 +687,8 @@ pub(crate) fn land<const TRACE: bool, R: ScriptRegistry>(
             }
         }
     }
-    crate::damage::scripted::start_effect::<TRACE, R>(state, ctx, hits, after, registry, trace);
+    let then = crate::catalog::cage::Landed::Damage { ctx, hits, after: Box::new(after) };
+    crate::catalog::cage::Arrivals::new(moves).then(then).resume::<TRACE, R>(state, registry, trace);
 }
 
 /// A summon "to a site" may use either of its locations. The caster's region

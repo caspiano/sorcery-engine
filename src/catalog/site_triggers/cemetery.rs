@@ -66,7 +66,7 @@ pub(crate) fn conjure_broken_artifact(
     index: usize,
     at: Loc,
 ) -> bool {
-    use crate::ecs::lifecycle::{NewEntity, SpawnPlan};
+    use crate::ecs::lifecycle::{NewEntity, SpawnPlan, Spawned};
     let Some(&card) = state.players[usize::from(owner)].cemetery.get(index) else {
         return false;
     };
@@ -88,8 +88,9 @@ pub(crate) fn conjure_broken_artifact(
         return false;
     };
     state.players[usize::from(owner)].remove_cemetery_card(index);
-    plan.commit(state);
+    let Spawned::Artifact(id) = plan.commit(state) else { unreachable!("prepared artifact entry") };
     state.refresh_ongoing_effects();
+    crate::catalog::forced_travel::queue_artifact(state, id.into());
     true
 }
 

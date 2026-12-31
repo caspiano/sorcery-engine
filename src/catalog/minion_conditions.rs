@@ -485,11 +485,13 @@ pub(crate) fn skeleton_sacrifice_choices(
     }
 }
 
-pub(crate) fn resolve_skeleton_sacrifice_summon(
+pub(crate) fn resolve_skeleton_sacrifice_summon<const TRACE: bool, R: crate::effects::ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
     skeleton_id: u16,
     idx: usize,
+    registry: &R,
+    trace: &mut Vec<crate::effects::TraceHit>,
 ) -> Result<(), ActionError> {
     let Some(si) = state.unit_index(skeleton_id) else {
         return Err(ActionError::RuleViolation("missing Skeleton"));
@@ -520,15 +522,10 @@ pub(crate) fn resolve_skeleton_sacrifice_summon(
         return Err(ActionError::InsufficientResources("insufficient mana"));
     }
     crate::effects::sacrifice_minion(state, skeleton.id);
-    let summoned = state.players[usize::from(owner)].remove_cemetery_card(idx);
     let dest = Loc { sq: skeleton.sq, region };
-    crate::summon::enter(
-        state,
-        summoned,
-        owner,
-        player,
-        dest,
-    );
+    let entry = crate::cemetery::entry(state, owner, idx, player, dest);
+    let source = crate::summon::EntrySource::Effect(crate::effects::EffectCtx::from_unit(&skeleton));
+    crate::summon::EffectEntries::new(source, [entry]).resume::<TRACE, R>(state, registry, trace);
     Ok(())
 }
 

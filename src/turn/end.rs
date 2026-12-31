@@ -264,6 +264,10 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
             });
         }
     }
+    // A soul's turns pass while its Egg is a minion too, whoever controls that minion.
+    for (source_id, card) in crate::catalog::permanent_actions::animated_eggs(state, active) {
+        triggers.orders[active as usize].push(Trigger { source_id, card, artifact: true, delayed_death: None, extra: None });
+    }
     for aura in &state.auras {
         if crate::generated_cards::aura_duration(aura.card).is_some()
             && crate::turn::aura::active(state, aura, active)

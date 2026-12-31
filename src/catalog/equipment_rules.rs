@@ -325,7 +325,7 @@ pub(crate) fn on_unit_damaged(state: &mut GameState, unit_id: u16, amount: i16, 
         && !unit.silenced && !unit.is_disabled()
     {
         // "Damage it takes is dealt to you as well", so it can be a death blow.
-        return crate::effects::damage_controller(state, unit.controller, amount, dealer);
+        return crate::effects::damage_controller(state, &unit, amount, dealer);
     }
     0
 }

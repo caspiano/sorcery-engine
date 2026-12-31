@@ -87,10 +87,8 @@ pub(crate) fn avatar_arrived(state: &mut GameState, id: u16) {
         .collect();
     for follower in followers {
         if let Some(slot) = state.unit_index(follower) {
-            let unit = &state.units[slot];
-            if geometry::legal_placement(state, unit, to, state.terrain_masks()) {
-                crate::effects::move_unit_to(state, follower, to.sq, to.region);
-            }
+            let moves = crate::catalog::cage::teleport_unit_with_moves(state, slot, to);
+            crate::catalog::forced_travel::queue_arrivals(state, moves);
         }
     }
 }

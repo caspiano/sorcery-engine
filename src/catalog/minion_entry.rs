@@ -350,10 +350,11 @@ fn summon_protected(state: &mut GameState, ctx: &EffectCtx, minion: CardId, coun
     let blocked = crate::summon::order_banishes(state, minion, ctx.controller, dest);
     for _ in 0..count {
         if !crate::collection::take_copy(state, ctx.controller, minion) { break; }
-        if let Some(id) = crate::summon::enter_in_batch(state, minion, ctx.controller, dest, blocked)
-            && let Some(damion) = ctx.source_unit
-        {
-            state.minion_entry.damion_ghouls.push((damion, id));
+        if let Some(id) = crate::summon::enter_in_batch(state, minion, ctx.controller, dest, blocked) {
+            crate::catalog::forced_travel::queue_entry(state, id);
+            if let Some(damion) = ctx.source_unit {
+                state.minion_entry.damion_ghouls.push((damion, id));
+            }
         }
     }
 }

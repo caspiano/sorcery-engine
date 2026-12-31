@@ -10,7 +10,7 @@ use crate::generated_rule_permissions::PermanentRule as Rule;
 use crate::grid::{Loc, Region, adjacent_mask, bit, nearby_mask};
 use crate::movement::MovePath;
 use crate::movement::forced::{ForcedMovement, Leg, Tail};
-use crate::state::{Artifact, GameState, PlayerId, Unit};
+use crate::state::{GameState, PlayerId, Unit};
 use smallvec::SmallVec;
 
 
@@ -353,15 +353,16 @@ pub(crate) fn end_of_turn<const TRACE: bool>(
     if !has_end_trigger(card) {
         return false;
     }
+    // The hidden soul keeps count, even while the Egg is a minion.
+    if let Some(Rule::HideSoul { turns }) = card.permanent_rule() {
+        egg_turn_ends::<TRACE>(state, artifact_id, card, turns, trace);
+        return true;
+    }
     if !state
         .artifacts
         .iter()
         .any(|artifact| artifact.id == artifact_id)
     {
-        return true;
-    }
-    if let Some(Rule::HideSoul { turns }) = card.permanent_rule() {
-        egg_turn_ends::<TRACE>(state, artifact_id, card, turns, trace);
         return true;
     }
     TraceHit::record::<TRACE>(trace, card, controller, HookKind::EndOfTurn);
@@ -640,6 +641,13 @@ fn egg_genesis<const TRACE: bool>(
     state.permanent_actions.souls.push(soul);
 }
 
+/// Eggs that are minions now and hide this player's soul.
+pub(crate) fn animated_eggs(state: &GameState, player: PlayerId) -> impl Iterator<Item = (u16, CardId)> + '_ {
+    state.permanent_actions.souls.iter()
+        .filter(move |soul| soul.player == player)
+        .filter_map(|soul| state.live_unit(soul.artifact).map(|egg| (egg.id, egg.card)))
+}
+
 /// One of the owner's turns has passed. After the third, the soul's owner loses.
 fn egg_turn_ends<const TRACE: bool>(
     state: &mut GameState,
@@ -676,7 +684,7 @@ pub(crate) fn lose(state: &mut GameState, player: PlayerId) {
 }
 
 /// "If the Egg leaves the realm, you lose."
-pub(crate) fn artifact_left(state: &mut GameState, artifact: &Artifact) {
+pub(crate) fn artifact_left(state: &mut GameState, artifact: u16) {
     if state.permanent_actions.souls.is_empty() {
         return;
     }
@@ -684,7 +692,7 @@ pub(crate) fn artifact_left(state: &mut GameState, artifact: &Artifact) {
         .permanent_actions
         .souls
         .iter()
-        .position(|soul| soul.artifact == artifact.id)
+        .position(|soul| soul.artifact == artifact)
     else {
         return;
     };

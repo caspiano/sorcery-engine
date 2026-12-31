@@ -1045,9 +1045,13 @@ pub fn teleport_all_dragons(state: &mut GameState, sq: u8, region: Region) {
         .filter(|u| !u.is_avatar && state.belongs_to(u, crate::generated_cards::DRAGON_MINION_TYPE))
         .map(|u| u.id)
         .collect();
+    let mut moves = crate::movement::ForcedMoves::new();
     for id in ids {
-        move_unit_to(state, id, sq, region);
+        if let Some(index) = state.unit_index(id) {
+            moves.extend(crate::catalog::cage::teleport_unit_with_moves(state, index, Loc { sq, region }));
+        }
     }
+    crate::catalog::forced_travel::queue_arrivals(state, moves);
 }
 
 pub fn bounce_unit(state: &mut GameState, unit_id: u16) -> bool {
@@ -1253,9 +1257,14 @@ pub(crate) fn apply_damage_by(state: &mut GameState, index: usize, amount: i16, 
     apply_damage(state, index, wound, amount, dealer)
 }
 
-/// Damage a player's Avatar takes along with one of that player's units.
-pub(crate) fn damage_controller(state: &mut GameState, player: PlayerId, amount: i16, dealer: PlayerId) -> u8 {
-    let Some(index) = state.avatar_of(player).and_then(|avatar| state.unit_index(avatar.id)) else { return 0 };
+/// Damage a player's Avatar takes along with one of that player's units. If it can be redirected
+/// or prevented, it is dealt once the unit's own damage settles.
+pub(crate) fn damage_controller(state: &mut GameState, source: &Unit, amount: i16, dealer: PlayerId) -> u8 {
+    let Some(index) = state.avatar_of(source.controller).and_then(|avatar| state.unit_index(avatar.id)) else { return 0 };
+    if !crate::damage::prevention::lands_in_full(state, index, source.card, amount) {
+        crate::catalog::forced_travel::queue_damage(state, EffectCtx::from_unit(source), state.units[index].id, amount);
+        return 0;
+    }
     apply_damage(state, index, amount, amount, dealer)
 }
 

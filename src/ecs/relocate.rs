@@ -130,6 +130,7 @@ impl<'a> Overlay<'a> {
     fn commit_moves(mut self, moved: &ForcedMoves) {
         self.original.take();
         settle_departures(self.world, moved);
+        units_moved(self.world, moved);
         self.world.refresh_ongoing_effects();
     }
 
@@ -201,6 +202,17 @@ enum Change {
 
 fn departure_mask(unit: &Unit) -> u32 {
     if unit.is_avatar || unit.region == Region::Void { 0 } else { super::geometry::occupied_squares(unit) }
+}
+
+/// Tell each unit's own rules that it has moved, in a fixed order.
+fn units_moved(state: &mut GameState, moved: &ForcedMoves) {
+    let mut origins: smallvec::SmallVec<[_; 4]> = moved.iter()
+        .map(|(unit, _)| (unit.id, Loc { sq: unit.sq, region: unit.region }))
+        .collect();
+    origins.sort_unstable_by_key(|&(id, _)| id);
+    for (id, from) in origins {
+        crate::catalog::minion_conditions::on_unit_moved(state, id, from);
+    }
 }
 
 fn settle_departures(state: &mut GameState, moved: &ForcedMoves) {
@@ -605,6 +617,7 @@ impl DisplacementPlan<'_> {
             settle_departures(self.world, &self.moved);
             debug_assert_eq!(validate_world(View::new(self.world)), Ok(()));
         }
+        units_moved(self.world, &self.moved);
         for (unit, _) in &self.moved {
             if unit.is_avatar {
                 crate::movement::following::avatar_arrived(self.world, unit.id);

@@ -450,6 +450,12 @@ impl Continuation {
     }
 }
 
+/// The battle resolves the evading unit's own arrival. Those it carries arrive once it settles.
+fn queue_passengers(state: &mut GameState, evader: u16, mut moves: crate::movement::ForcedMoves) {
+    moves.retain(|(unit, _)| unit.id != evader);
+    crate::catalog::forced_travel::queue_arrivals(state, moves);
+}
+
 /// A movement trigger can finish a death after the optional attack opened.
 /// Only the move decision depends on the mover still being present.
 pub(crate) fn close_missing_mover(state: &mut GameState) {
@@ -1432,7 +1438,11 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 let terrain = state.terrain_masks();
                 crate::movement::detach_riders_at_border(state, &unit, dest, terrain);
                 let walls = crate::movement::CrossingWalls::capture(state, terrain.wrap);
-                state.relocate_unit(index, dest.sq, dest.region, false);
+                let to = dest.try_into().expect("offered evasion destination");
+                let moves = crate::ecs::relocate::plan_unit_relocation(state, index, to, crate::ecs::relocate::Relocation::Forced)
+                    .expect("evasion must preserve world invariants")
+                    .commit_with_moves();
+                queue_passengers(state, unit.id, moves);
                 if TRACE {
                     trace.push(TraceHit { card: unit.card, controller: player, hook_kind: HookKind::ForcedMove { mover: unit.id, to: dest } });
                 }
@@ -1455,7 +1465,8 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                     return Err(ActionError::InvalidChoice("illegal Wisp destination"));
                 }
                 let battle = take_response(state);
-                crate::catalog::cage::teleport_unit(state, index, dest);
+                let moves = crate::catalog::cage::teleport_unit_with_moves(state, index, dest);
+                queue_passengers(state, id, moves);
                 if TRACE {
                     trace.push(TraceHit { card: unit.card, controller: player, hook_kind: HookKind::Teleport { mover: id, to: dest } });
                 }

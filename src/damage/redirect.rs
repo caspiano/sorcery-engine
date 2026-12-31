@@ -125,6 +125,17 @@ pub(crate) fn has_replacements(state: &GameState) -> bool {
     })
 }
 
+/// Whether a unit could take this damage instead, or an effect could change its amount.
+pub(crate) fn may_replace(state: &GameState, recipient: u16, amount: i16) -> bool {
+    amount > 0 && (modify::may_need_order(state) || state.unit_index(recipient).is_some_and(|index| {
+        let victim = &state.units[index];
+        state.units.iter().any(|unit| {
+            unit.id != recipient && !unit.is_disabled() && !unit.marked_for_death
+                && (printed_redirect(state, unit, victim).is_some() || faith_applies(state, unit, victim))
+        })
+    }))
+}
+
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum After {

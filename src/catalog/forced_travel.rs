@@ -10,7 +10,7 @@ use crate::effects::{EffectCtx, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, Activation};
 use crate::movement::forced::{ForcedMovement, Leg, Outcome, Tail};
 use crate::grid::{GRID_H, GRID_W, Loc, sq_of, xy_of};
-use crate::state::{Artifact, GameState, Phase, PlayerId};
+use crate::state::{Artifact, GameState, Phase, PlayerId, Unit};
 use crate::unit_magic::FinalZone;
 
 /// Prompt and queue state for movement cards.
@@ -25,6 +25,15 @@ pub(crate) struct Effects {
     /// Tokens summoned by a callback, whose entries the engine resolves next.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
     entering: smallvec::SmallVec<[u16; 4]>,
+    /// Units a callback moved, whose arrivals the engine resolves next.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    arriving: Vec<(Unit, Loc)>,
+    /// Damage to an Avatar that a player may still redirect or prevent.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    passed_on: Vec<(EffectCtx, u16, i16)>,
+    /// Artifacts a callback conjured, whose Genesis the engine resolves next.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
+    conjured: smallvec::SmallVec<[u16; 4]>,
     /// Units Blaze was cast on, with the turn it lasts for.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     blazing: Vec<Blaze>,
@@ -35,6 +44,9 @@ impl Effects {
         prompt: None,
         queued: None,
         entering: smallvec::SmallVec::new_const(),
+        arriving: Vec::new(),
+        passed_on: Vec::new(),
+        conjured: smallvec::SmallVec::new_const(),
         blazing: Vec::new(),
     };
 }
@@ -49,7 +61,8 @@ enum Queued {
 impl Effects {
     #[cfg(feature = "serde")]
     pub(crate) fn is_empty(&self) -> bool {
-        self.prompt.is_none() && self.queued.is_none() && self.entering.is_empty() && self.blazing.is_empty()
+        self.prompt.is_none() && self.queued.is_none() && self.entering.is_empty() && self.arriving.is_empty()
+            && self.passed_on.is_empty() && self.conjured.is_empty() && self.blazing.is_empty()
     }
 }
 
@@ -126,6 +139,9 @@ pub(crate) fn cancel(state: &mut GameState) {
     }
     state.forced_travel.queued = None;
     state.forced_travel.entering.clear();
+    state.forced_travel.arriving.clear();
+    state.forced_travel.passed_on.clear();
+    state.forced_travel.conjured.clear();
 }
 
 /// Hold the entry of a token until the effect that summoned it settles.
@@ -133,13 +149,50 @@ pub(crate) fn queue_entry(state: &mut GameState, id: u16) {
     state.forced_travel.entering.push(id);
 }
 
-/// Tokens summoned together enter together.
+/// Hold the arrivals of units that have moved until the effect that moved them settles.
+pub(crate) fn queue_arrivals(state: &mut GameState, moves: crate::movement::ForcedMoves) {
+    if !moves.is_empty() {
+        state.forced_travel.arriving.extend(moves);
+    }
+}
+
+/// Hold damage a unit passes on to an Avatar until the damage that caused it settles.
+pub(crate) fn queue_damage(state: &mut GameState, source: EffectCtx, avatar: u16, amount: i16) {
+    state.forced_travel.passed_on.push((source, avatar, amount));
+}
+
+/// Hold the entry of an artifact until the effect that conjured it settles.
+pub(crate) fn queue_artifact(state: &mut GameState, id: u16) {
+    state.forced_travel.conjured.push(id);
+}
+
+/// Units moved together arrive together, and tokens summoned together enter together.
 pub(crate) fn enter_queued<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
 ) {
-    if state.forced_travel.entering.is_empty() || state.phase == Phase::Over
-        || state.death_flow.is_some() || state.has_pending_response()
-    {
+    let waits = |state: &GameState| {
+        state.phase == Phase::Over || state.death_flow.is_some() || state.has_pending_response()
+    };
+    if waits(state) {
+        return;
+    }
+    while !state.forced_travel.passed_on.is_empty() && !waits(state) {
+        let (source, avatar, amount) = state.forced_travel.passed_on.remove(0);
+        crate::damage::scripted::start_effect::<TRACE, R>(
+            state, source, [(avatar, amount)], crate::damage::scripted::Return::Settlement, registry, trace,
+        );
+    }
+    if !state.forced_travel.arriving.is_empty() && !waits(state) {
+        let moves = std::mem::take(&mut state.forced_travel.arriving);
+        crate::catalog::cage::Arrivals::new(moves.into()).resume::<TRACE, R>(state, registry, trace);
+    }
+    while !state.forced_travel.conjured.is_empty() && !waits(state) {
+        let id = state.forced_travel.conjured.remove(0);
+        if let Some(artifact) = state.artifacts.iter().find(|artifact| artifact.id == id).copied() {
+            crate::casting::artifact::finish_copy::<TRACE, R>(state, artifact, registry, trace);
+        }
+    }
+    if state.forced_travel.entering.is_empty() || waits(state) {
         return;
     }
     let mut batch = crate::summon::EntryBatch::default();

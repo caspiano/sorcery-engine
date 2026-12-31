@@ -433,7 +433,8 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                     && let Ok(to) = Location::try_from(to)
                     && let Ok(plan) = plan_unit_relocation(state, idx, to, Relocation::Forced)
                 {
-                    plan.commit();
+                    let moves = plan.commit_with_moves();
+                    crate::catalog::forced_travel::queue_arrivals(state, moves);
                 }
             }
         }
