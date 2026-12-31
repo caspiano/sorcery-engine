@@ -367,7 +367,7 @@ impl serde::Serialize for ReplayUnits<'_> {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct ArchivedUnit<T = Unit> {
     #[cfg_attr(feature = "ecs-replay", serde(flatten))]
@@ -434,7 +434,7 @@ impl Realm {
         ArchivedUnit {
             unit,
             prevention: self.usage(id),
-            parts: self.stitches.get(id).copied(),
+            parts: self.stitches.get(id).cloned(),
             faith_grants: self.redirect_counts(id),
         }
     }
