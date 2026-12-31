@@ -9,9 +9,24 @@ pub use crate::engine::{DeckSpec, offered_spell};
 pub use crate::session::{GameConfig, SetupError};
 pub use crate::ecs::world::Player;
 pub use crate::state::{GameFormat, GameState, Phase, TournamentRules};
+/// The rows and values that [GameState] and [Action] hold.
+pub use crate::state::{
+    Artifact, Aura, Foundation, HandBacks, KnownDeckEnds, Mutation, PlayerId, PlayerState, Site, Unit,
+};
+pub use crate::ecs::world::{ArtifactId, AuraId, Entity, EntityId, Location, Realm, Square, UnitId};
+pub use crate::stackvec::{StackVec, StackVecError};
 
-use crate::state::PlayerId;
 use crate::{RULES, actions, engine};
+
+/// What a custom [ScriptRegistry] returns and receives.
+pub mod hooks {
+    pub use crate::effects::{
+        AbilityChoices, ArtifactHookFn, CatalogAbility, EffectCtx, HookFn, HookKind, NativeCast, NativeDeathrite, NativeEndOfTurn,
+        NoopRegistry, ScriptRegistry, SiteMovementDamage, SiteMovementHook, TraceHit, TrapAbility,
+        TrapChoices, TrapDamage, TrapEffect, TrapLocationEffect, TrapLocations, UnitAbility,
+    };
+    pub use crate::generated_rule_permissions::MovementTrap;
+}
 
 /// A refusal from the trusted API. Diagnostics may reveal private information.
 /// Match the variant for control flow and use Display for the full diagnostic.

@@ -5,16 +5,23 @@
 //! Use [session::GameConfig::deal] for trusted local play and [simulation]
 //! for policy experiments with full information.
 //!
-//! [prelude] imports the usual local game types. [game] owns trusted play.
-//! Low-level [engine] and [actions] functions require a registry or explicitly
-//! omit hooks. The optional `analysis` API reads compiler reports.
+//! [prelude] imports the usual local game types. [game] owns trusted play and
+//! names every type that a position, an action or a custom hook registry uses.
+//! The optional `analysis` API reads compiler reports.
 //!
-//! [ecs] exposes privileged storage, queries and replay machinery.
+//! The modules that hold the engine's internals (`engine`, `actions`, `effects`,
+//! `state`, `ecs` and others) are hidden from these pages. They stay public for
+//! this repository's tests, benchmarks and tools, and carry no stability
+//! promise: any release may change or remove them. Import a type from a module
+//! listed here if one exports it.
+//!
 //! Generated tables and numeric card IDs depend on the exact build.
 //! The `serde` feature adds serialization and private session recovery.
 //! The `copy-profile` feature instruments state copying.
 
+#[doc(hidden)]
 pub mod abilities_layer;
+#[doc(hidden)]
 pub mod actions;
 mod archive;
 mod artifact_activation;
@@ -23,6 +30,7 @@ mod aura_expiry;
 pub mod cards;
 mod casting;
 /// Advanced native rule helpers. Ordinary play uses [game].
+#[doc(hidden)]
 pub mod catalog;
 #[cfg(feature = "catalogue")]
 mod catalogue;
@@ -32,20 +40,27 @@ mod combat;
 mod courts;
 mod damage;
 pub mod deck;
+#[doc(hidden)]
 pub mod ecs;
+#[doc(hidden)]
 pub mod effects;
+#[doc(hidden)]
 pub mod engine;
 #[path = "generated/artifact_subtypes.rs"]
 mod generated_artifact_subtypes;
 #[path = "generated/cards.rs"]
+#[doc(hidden)]
 pub mod generated_cards;
 #[path = "generated/effects.rs"]
+#[doc(hidden)]
 pub mod generated_effects;
 #[path = "generated/rule_permissions.rs"]
 mod generated_rule_permissions;
 pub mod grid;
 mod hooks;
+#[doc(hidden)]
 pub mod movement;
+#[doc(hidden)]
 pub mod ongoing;
 mod random;
 mod replication;
@@ -56,7 +71,9 @@ mod search;
 pub mod session;
 pub mod simulation;
 mod sites;
+#[doc(hidden)]
 pub mod stackvec;
+#[doc(hidden)]
 pub mod state;
 mod summon;
 mod traps;

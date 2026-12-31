@@ -3,7 +3,7 @@
 [Integration guide](integration.md) · [Overview](../README.md)
 
 This reference documents the card-specific `Action` variants, prompt inputs,
-and activation operands exposed in `sorcery_engine::actions`
+and activation operands exposed in `sorcery_engine::game`
 ([src/actions/types.rs](../src/actions/types.rs)).
 
 ## Labelling shared choices
@@ -83,13 +83,12 @@ for that player. Refresh the decision before showing any search results.
 
 ## Shared actions
 
-The [action vocabulary](../src/actions/types.rs) lives in
-`sorcery_engine::actions` alongside legal move generation. The existing
-`sorcery_engine::engine` imports remain available.
+Import the [action vocabulary](../src/actions/types.rs) from
+`sorcery_engine::game`.
 
 Match the operation and its source. For example, `Action::PullApart` identifies
 a partial row or column by the square where the gap opens and the direction
-the occupied run moves. Import `PullApartSource` from `sorcery_engine::engine`.
+the occupied run moves. Import `PullApartSource` from `sorcery_engine::game`.
 
 | Source | What happens at the gap |
 | --- | --- |
@@ -164,5 +163,5 @@ choice, prevention and deathrite.
 Combat spells use `CastResponse { source, caster_id, target }`
 (`ResponseTarget::AttackedAlly` before defence, `Defender(unit_id)` after),
 with `Evade { dest }` (`None` to decline). For trusted analysis, call
-`engine::offered_spell(state, seat, action)` to identify an offered response
+`game::offered_spell(state, seat, action)` to identify an offered response
 spell.

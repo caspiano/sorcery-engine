@@ -223,7 +223,7 @@ card comes from hand or cemetery. A payment can restrict the available zones.
 Read `auras[i].tapped` independently of its animation (an absent `tapped`
 field in JSON means false). For opponent hands, `players[opponent].revealed_hand`
 lists faces known to this viewer, and `players[i].hand_backs` gives back-grouped
-totals without disclosing order; use `ecs::observation::public_hands` for a
+totals without disclosing order; use `session::public_hands` for a
 public display. Public top-of-deck reveals appear in
 `players[seat].revealed_spellbook_top`; private peeks appear in `known_spellbook`
 or `looked_deck` (ordered according to `bottom_first` and indexed by
@@ -376,9 +376,9 @@ reply before acknowledging if crash recovery is required.
 
 ## Trusted play
 
-The [action vocabulary](../src/actions/types.rs) lives in
-`sorcery_engine::actions` alongside legal move generation (with
-`sorcery_engine::engine` re-exports preserved). See the
+Import the [action vocabulary](../src/actions/types.rs) from
+`sorcery_engine::game`. It also names the types that a position holds, and
+`game::hooks` names those that a custom registry uses. See the
 [action and operand reference](actions.md) for card-specific operands
 (`PullApart`, `ActivateAbility`, `ActivateSite`, prevention, volleys, and
 `CastResponse`).
@@ -388,6 +388,10 @@ The [action vocabulary](../src/actions/types.rs) lives in
 `pending_decisions()` yields a `PendingDecision` for each player who must act.
 It borrows the full state, unlike `session::Decision`, which holds a redacted
 view for a remote player. A simulation policy receives a `PolicyInput`.
+
+Modules such as `engine`, `actions`, `effects`, `state` and `ecs` stay public
+for this repository's tests and tools but are hidden from the API pages. They
+carry no stability promise, so prefer the paths above.
 
 Import `sorcery_engine::prelude::*` for local play or use `game` for explicit
 imports. Start with a checked deal as in the [opening example](../examples/opening.rs).
@@ -455,6 +459,8 @@ position immediately before execution. With custom hooks, pair
 any mutation, including a reorder of the same units.
 
 ### Standalone damage and strikes
+
+These helpers live in hidden modules and can change in any release.
 
 `engine::strike_unit` and `effects::deal_damage_from` can pause for redirection,
 modifier order, or prevention. Start a hit only with no decision pending,
@@ -560,11 +566,11 @@ log. Keep the original ordered decks and treat the log as secret. For crash
 recovery, test a restore between a blind Atlas commitment and placement as
 well as after ordinary actions. See the [log implementation](../src/session/replay.rs).
 
-For debugging, enable the `serde` feature and call `ecs::snapshot::attempt` once
+For debugging, enable the `serde` feature and call `replay::snapshot::attempt` once
 in place of the normal apply call; it returns a privileged JSON record
 (including refused attempts, hidden zones, randomness and observations).
-For throughput use `engine::apply_action_with::<false, _>`, or pass `<true, _>`
-with a reusable `Vec<effects::TraceHit>` for lightweight hook counts. Run the
+For throughput use `apply_with`, or `apply_traced` with a reusable
+`Vec<game::TraceHit>` for lightweight hook counts. Run the
 [telemetry example](../examples/telemetry.rs) to inspect the JSONL envelope:
 
 ```sh

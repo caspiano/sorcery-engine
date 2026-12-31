@@ -31,14 +31,23 @@
 
 pub use crate::cards::{CardId, UnknownCardName, card_by_name};
 pub use crate::deck::{DeckEntry, DeckViolation, DeckZone, validate_entries};
-pub use crate::ecs::observation::{StolenCast, StolenCastChoice};
+pub use crate::ecs::observation::{StolenCast, StolenCastChoice, public_hands};
 pub use crate::ecs::{
     observation::Observation,
     world::{OutOfBounds, Player},
 };
 pub use crate::engine::{Action, DeckChoice, DeckSpec};
 pub use crate::movement::MovePath;
-pub use crate::state::{GameFormat, GameState, Phase, TournamentRules};
+pub use crate::state::{GameFormat, GameState, HandBacks, KnownDeckEnds, Phase, TournamentRules};
+
+/// The rows and nested values of an [Observation].
+pub mod view {
+    pub use crate::ecs::observation::{
+        Artifact, Aura, DamageRedirectChoice, LookedDeck, PrivateSpells, ProjectileChoice,
+        RandomDecision, RandomOption, RandomSelection, Seat, Site, StolenSpells, Unit,
+    };
+    pub use crate::state::Mutation;
+}
 
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
