@@ -2606,7 +2606,12 @@ fn advance_pass<const TRACE: bool, R: ScriptRegistry>(
         let prev_damage = state.units[target].damage;
         let defence = state.unit_defence(&state.units[target]);
         let excess = (prev_damage.saturating_add(hit.amount) - defence).max(0);
-        let dealer = if Some(hit.unit_id) == attacker { 1 - battle.attacker_player } else { battle.attacker_player };
+        // An effect can make two minions of one player fight each other.
+        let striker = pass.outcomes.iter().find(|outcome| outcome.credit_to == Some(hit.unit_id));
+        let dealer = striker.and_then(|outcome| state.unit_index(outcome.source)).map_or_else(
+            || if Some(hit.unit_id) == attacker { 1 - battle.attacker_player } else { battle.attacker_player },
+            |index| state.units[index].controller,
+        );
         death_blows |= crate::effects::apply_damage_by(state, target, hit.amount, hit.lethal, dealer);
         if hit.draw_on_death {
             state.kill_credit.record_redirect_death_draw(hit.unit_id);

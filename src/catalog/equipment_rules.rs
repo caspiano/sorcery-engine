@@ -293,11 +293,12 @@ pub(crate) fn allied_damage_barrier(state: &GameState, target: &Unit) -> Option<
     contributions(state, |rule| match rule {
         Rule::PreventAlliedDamage { break_at, .. } => Some(break_at),
         _ => None,
-    }).find_map(|(artifact, threshold)| {
+    }).filter_map(|(artifact, threshold)| {
         let loc = Loc { sq: artifact.sq, region: artifact.region };
         (state.artifact_controller(artifact) == Some(target.controller)
             && geometry::occupies(state, target, loc)).then_some((artifact.id, threshold))
-    })
+    // Of several, the oldest prevents it, whatever their storage.
+    }).min()
 }
 
 pub(crate) fn break_damage_barrier(state: &mut GameState, artifact_id: u16) {

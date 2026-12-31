@@ -940,3 +940,37 @@ fn a_vesper_swarm_over_a_giant_has_nowhere_to_fly() {
         assert_eq!(abilities(&state, swarm).len(), routes);
     }
 }
+
+#[test]
+fn the_oldest_barricade_prevents_damage_whatever_the_storage_order() {
+    for reversed in [false, true] {
+        let mut state = realm();
+        let troll = put(&mut state, "Cave Trolls", 1, 7, SURFACE);
+        let barricades = [(); 2].map(|()| artifact(&mut state, "Makeshift Barricade", 7, SURFACE, None));
+        for id in barricades { state.artifacts.iter_mut().find(|a| a.id == id).unwrap().controller = 1; }
+        if reversed { state.artifacts.as_mut_slice().swap(0, 1); }
+        sorcery_engine::effects::deal_damage_to_unit_id(&mut state, troll, 3);
+        assert_eq!(unit(&state, troll).damage, 0);
+        let left: Vec<u16> = state.artifacts.iter().map(|a| a.id).collect();
+        assert_eq!(left, [barricades[1]]);
+    }
+}
+
+#[test]
+fn a_minion_divides_its_strike_even_against_an_ally() {
+    // Instigator Imp makes the Abomination and its ally fight each other.
+    for giant_first in [true, false] {
+        let mut state = realm();
+        if giant_first { put(&mut state, "Mountain Giant", 1, 7, SURFACE); }
+        state.players[0].cemetery = [card("Cave Trolls"), card("Bosk Troll")].into_iter().collect();
+        let host = summon(&mut state, "Stitched Abomination", 7, SURFACE);
+        while state.has_pending_response() {
+            choose(&mut state, |a| matches!(a, Action::Stitch { card: Some(_), .. }));
+        }
+        unit_mut(&mut state, host).controller = 1;
+        if !giant_first { put(&mut state, "Mountain Giant", 1, 7, SURFACE); }
+        summon(&mut state, "Instigator Imp", 6, SURFACE);
+        assert!(actions(&state).iter().any(|a| matches!(a, Action::DamagePart { .. })), "{:?}", actions(&state));
+        assert_eq!(state.action_player(), 1);
+    }
+}
