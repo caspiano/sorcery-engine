@@ -615,8 +615,9 @@ pub(crate) fn on_minion_summoned(state: &mut GameState, id: u16) {
             })
             && geometry::in_proximity(state, nymph, &entrant, true)
     });
-    if taps {
+    if taps && !state.units[index].tapped {
         state.units[index].tapped = true;
+        crate::catalog::permanent_actions::note_arrival_tapped(state, index);
     }
 }
 

@@ -470,6 +470,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                 state.artifacts[art_idx].sq = caster_loc.0;
                 state.artifacts[art_idx].region = caster_loc.1;
                 state.refresh_ongoing_effects();
+                super::equipment_rules::on_artifacts_picked_up(state, ctx.controller, 1 << art_idx);
             }
         }
         ImmediateMagicRule::SubmergeTargetMinion => {

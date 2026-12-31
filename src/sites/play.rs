@@ -288,7 +288,7 @@ pub(crate) fn hand_site_squares(
     if let Some(SiteStack::Crown { group, .. }) = site_card.site_stack() {
         let squares = ordinary | filter_squares(ALL_SQUARES_MASK, |sq| state.sites[sq].is_some_and(|base|
             base.card.site_stack() == Some(SiteStack::Foundation { group }) && !base.is_rubble && !state.site_is_silenced(sq as u8)));
-        return edge_safe_squares(state, site_card, squares);
+        return playable_squares(state, site_card, squares);
     }
     let squares = match site_card.placement() {
         Some(SitePlacement::ReturnOwned) => {
@@ -311,7 +311,7 @@ pub(crate) fn hand_site_squares(
         Some(SitePlacement::ReplaceEliteOrUnique) => ordinary | crate::catalog::site_triggers::heirloom_lost_squares(state, site_card),
         _ => ordinary,
     };
-    edge_safe_squares(state, site_card, squares)
+    playable_squares(state, site_card, squares)
 }
 
 pub(crate) fn requires_void(state: &GameState, site: &Site) -> bool {
@@ -336,6 +336,13 @@ fn reserved_voids(state: &GameState) -> u32 {
         }
     }
     reserved
+}
+
+/// Squares where the site can be played, however the player came by it. Salt the Earth forbids any play.
+fn playable_squares(state: &GameState, card: CardId, squares: u32) -> u32 {
+    filter_squares(edge_safe_squares(state, card, squares), |sq| {
+        !crate::catalog::site_modifiers::salt_the_earth_blocks_site_play(state, sq as u8)
+    })
 }
 
 fn edge_safe_squares(state: &GameState, card: CardId, mut squares: u32) -> u32 {
@@ -1034,11 +1041,12 @@ fn atlas_squares_for(state: &GameState, player: PlayerId, avatar: &Unit, site_ca
     }
     let candidates = adjacent_area(avatar.sq, state.edges_connected());
     let squares = if avatar.card.plays_only_from_atlas() {
-        filter_squares(pathfinder_range(state, player, avatar), |sq| {
+        let open = filter_squares(pathfinder_range(state, player, avatar), |sq| {
             state.sites[sq].is_none_or(|site| {
                 site.replaceable_rubble() || mirage_replaces(site, player, site_card)
             })
-        })
+        });
+        return playable_squares(state, site_card, open);
     } else if avatar.card.replaces_rubble_from_atlas() {
         filter_squares(candidates, |sq| {
             state.sites[sq].is_some_and(|site| site.replaceable_rubble())

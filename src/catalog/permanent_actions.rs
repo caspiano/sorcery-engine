@@ -528,6 +528,24 @@ pub(crate) fn note_tap_before_leaving(state: &mut GameState, index: usize) {
     }
 }
 
+/// Another card tapped a minion that has just entered, so no look has seen it untapped.
+pub(crate) fn note_arrival_tapped(state: &mut GameState, index: usize) {
+    let unit = state.units[index];
+    if state.permanent_actions.tapped.iter().any(|(id, ..)| *id == unit.id) {
+        return;
+    }
+    let wrap = state.edges_connected();
+    let draws: SmallVec<[usize; 2]> = state.artifacts.iter()
+        .filter(|idol| !state.artifact_silenced_by_acid_rain(idol) && idol.region == unit.region
+            && nearby_mask(idol.sq, wrap) & geometry::occupied_squares(&unit) != 0)
+        .filter_map(|idol| match idol.card.permanent_rule() {
+            Some(Rule::OpponentDrawsOnNearbyTap { spells }) => Some(spells),
+            _ => None,
+        })
+        .collect();
+    state.permanent_actions.owed.extend(draws.into_iter().map(|spells| (1 - unit.controller, spells)));
+}
+
 /// "Whenever a nearby minion taps, its opponent draws a spell." Taps are found by comparing each
 /// minion's tapped state with the last look, so a minion that enters tapped (FAQ) is not a tap.
 pub(crate) fn after_action<const TRACE: bool>(state: &mut GameState, trace: &mut Vec<TraceHit>) {

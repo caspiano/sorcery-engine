@@ -86,7 +86,9 @@ pub(crate) fn sow<const TRACE: bool, R: ScriptRegistry>(
     let Some(&top) = state.players[usize::from(player)].atlas.last() else {
         return;
     };
-    if !crate::sites::play::preserves_void(state, top, sq) {
+    if !crate::sites::play::preserves_void(state, top, sq)
+        || crate::catalog::site_modifiers::salt_the_earth_blocks_site_play(state, sq)
+    {
         return;
     }
     let mut copy = None;
