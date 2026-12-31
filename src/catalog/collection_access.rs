@@ -142,8 +142,9 @@ pub(crate) fn on_units_stopped<const TRACE: bool>(
     }
     let moved: smallvec::SmallVec<[u16; 2]> = active_drains(state)
         .filter(|flame| {
-            flame.carried_by.is_some_and(|bearer| {
-                stops.iter().any(|&(id, to)| id == bearer && (flame.sq, flame.region) == (to.sq, to.region))
+            // A larger bearer can hold the flame on any of its squares.
+            flame.carried_by.and_then(|bearer| state.live_unit(bearer)).is_some_and(|bearer| {
+                stops.iter().any(|&(id, to)| id == bearer.id && (bearer.sq, bearer.region) == (to.sq, to.region))
             })
         })
         .map(|flame| flame.id)
