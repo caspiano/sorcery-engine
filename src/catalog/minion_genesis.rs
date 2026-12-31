@@ -2,7 +2,6 @@
 
 use crate::cards::{CardId, Rarity};
 use crate::ecs::geometry;
-use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_at};
 use crate::effects::{
     EffectCtx, HookKind, TraceHit, bounce_minion, burrow_minion, consume_ward, disable_until_next_turn, ScriptRegistry,
     kill_unit_id,
@@ -312,11 +311,7 @@ pub fn destroy_nearby(state: &mut GameState, ctx: &EffectCtx, destroys_artifacts
         })
         .map(|unit| unit.id)
         .collect();
-    for id in artifacts {
-        if let Some(index) = state.artifacts.iter().position(|artifact| artifact.id == id) {
-            let _ = remove_artifact_at(state, index, ArtifactDestination::Cemetery, ArtifactOrder::KeepOrder);
-        }
-    }
+    crate::ecs::lifecycle::destroy_every_artifact(state, &artifacts);
     for id in minions {
         kill_unit_id(state, id);
     }

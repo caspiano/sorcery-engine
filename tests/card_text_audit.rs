@@ -974,3 +974,42 @@ fn a_minion_divides_its_strike_even_against_an_ally() {
         assert_eq!(state.action_player(), 1);
     }
 }
+
+#[test]
+fn a_crematory_treats_artifacts_destroyed_together_alike() {
+    // The Shrine supplies the fourth fire. Blightstone silences the Crematory.
+    for (names, fires, banished) in [
+        (["Shrine of the Dragonlord", "Gilded Aegis"], 2, 2),
+        (["Blightstone", "Gilded Aegis"], 3, 0),
+    ] {
+        for reversed in [false, true] {
+            let mut state = realm();
+            for sq in 0..20 { site(&mut state, sq, "Valley"); }
+            for sq in 0..fires { site(&mut state, sq, "Arid Desert"); }
+            site(&mut state, 7, "Kor Crematory");
+            for name in names { artifact(&mut state, name, 7, SURFACE, None); }
+            if reversed { state.artifacts.as_mut_slice().swap(0, 1); }
+            let wraith = put(&mut state, "Aria Wraith", 0, 6, SURFACE);
+            unit_mut(&mut state, wraith).stealth = true;
+            choose(&mut state, |a| matches!(a, Action::ActivateAbility { source_id, .. } if *source_id == wraith));
+            assert!(state.artifacts.is_empty());
+            let piles = (state.players[0].banished.len(), state.players[0].cemetery.len());
+            assert_eq!(piles, (banished, 2 - banished), "{names:?}");
+        }
+    }
+}
+
+#[test]
+fn a_giant_carries_the_flame_on_any_of_its_squares() {
+    for held_at in [6, 7, 11, 12] {
+        let mut state = realm();
+        let giant = put(&mut state, "Mountain Giant", 1, 6, SURFACE);
+        artifact(&mut state, "Flame of the First Ones", held_at, SURFACE, Some(giant));
+        let life = state.units.iter().find(|u| u.is_avatar && u.controller == 0).unwrap().life;
+        summon(&mut state, "Mesmer Demon", 13, SURFACE);
+        while state.has_pending_response() { choose(&mut state, |_| true); }
+        assert_eq!(unit(&state, giant).sq, 7);
+        let after = state.units.iter().find(|u| u.is_avatar && u.controller == 0).unwrap().life;
+        assert_eq!(after, life - 1, "held at {held_at}");
+    }
+}

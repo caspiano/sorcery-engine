@@ -788,16 +788,7 @@ fn destroy_artifacts_where(
         .filter(|a| pred(state, a))
         .map(|a| a.id)
         .collect();
-    for id in ids {
-        if let Some(idx) = state.artifacts.iter().position(|a| a.id == id) {
-            let _ = remove_artifact_at(
-                state,
-                idx,
-                ArtifactDestination::Cemetery,
-                ArtifactOrder::KeepOrder,
-            );
-        }
-    }
+    crate::ecs::lifecycle::destroy_every_artifact(state, &ids);
 }
 
 fn dispel_auras_where(state: &mut GameState, pred: impl Fn(&crate::state::Aura) -> bool) {
