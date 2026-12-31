@@ -1591,9 +1591,13 @@ pub(crate) fn push_units(
 pub(crate) fn relocate_together(
     state: &mut GameState, destinations: &PushDestinations, selected: u64, eligible: u64,
 ) -> ForcedMoves {
-    plan_displacement(state, destinations, selected, eligible)
+    let mut moves = plan_displacement(state, destinations, selected, eligible)
         .expect("displacement must preserve world invariants")
-        .commit()
+        .commit();
+    // A site that leaves after the first arrival ignores the others, so the
+    // order must not depend on how units are stored.
+    moves.sort_by_key(|(unit, _)| unit.id);
+    moves
 }
 
 pub(crate) fn trace_step(trace: &mut Vec<TraceHit>, unit: Unit, to: Loc, own_step: bool) {

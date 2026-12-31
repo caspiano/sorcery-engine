@@ -2348,6 +2348,7 @@ impl PendingDamage {
         let mut totals = [crate::damage::prevention::DamageAmount::default(); crate::state::UNIT_CAPACITY];
         let mut recipients = StackVec::<usize, { 2 * crate::state::UNIT_CAPACITY }>::new();
         let mut group = crate::damage::prevention::DamageGroup::default();
+        let mut retaliations = self.retaliation_count;
         for (index, strike) in self.strikes.iter_mut().enumerate() {
             let mut hit = redirected.map_or_else(
                 || crate::damage::redirect::Hit::direct(strike.recipient, strike.amount),
@@ -2356,7 +2357,11 @@ impl PendingDamage {
             hit.settle(state, crate::damage::modify::Origin { unit: strike.source_id, strike: Some(strike.modifiers) });
             // Splash repeats the full damage of the modified strike.
             strike.amount = hit.amount;
-            let slot = state.unit_index(hit.recipient).expect("strike recipient remained in the realm");
+            // It can leave the realm while a player answers a redirect.
+            let Some(slot) = state.unit_index(hit.recipient) else {
+                retaliations -= usize::from(index < self.retaliation_count);
+                continue;
+            };
             let mut amount = crate::damage::prevention::prepare_strike_in_group(
                 state, slot, strike.source_card, hit.amount,
                 strike.source_id.map(|id| crate::damage::prevention::UnitSource::new(id, false)), &mut group,
@@ -2383,7 +2388,7 @@ impl PendingDamage {
         group.finish(state);
         // Retain attack-before-retaliation offer order even though the
         // contributions were collected beginning with retaliation.
-        let (retaliation, attack) = recipients.split_at(self.retaliation_count);
+        let (retaliation, attack) = recipients.split_at(retaliations);
         for &slot in attack.iter().chain(retaliation) {
             let amount = std::mem::take(&mut totals[slot]);
             if let Some(hit) = Impact::strike(state, state.units[slot].id, amount) {
