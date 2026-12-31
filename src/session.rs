@@ -37,6 +37,7 @@ pub use crate::ecs::{
     world::{OutOfBounds, Player},
 };
 pub use crate::engine::{Action, DeckChoice, DeckSpec};
+pub use crate::grid::CardinalDirection;
 pub use crate::movement::MovePath;
 pub use crate::state::{GameFormat, GameState, HandBacks, KnownDeckEnds, Phase, TournamentRules};
 

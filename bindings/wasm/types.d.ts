@@ -10,12 +10,22 @@ export type Region =
   | { variant: "Underground" }
   | { variant: "Underwater" }
   | { variant: "Void" };
+/**
+ * A direction on the board, the same for both seats. East is `sq + 1`, West `sq - 1`,
+ * North `sq + 5` and South `sq - 5`. Seat 0 faces North and seat 1 faces South.
+ */
+export type CardinalDirection =
+  | { variant: "East" }
+  | { variant: "West" }
+  | { variant: "North" }
+  | { variant: "South" };
 export type DeckChoice = { variant: "Spellbook" } | { variant: "Atlas" };
 
 /** A catalogue ID. A copy with a game serial or registration mark is `[id, serial, mark]`. */
 export type Card = number | [id: number, serial: number, mark: number];
 
 export interface Loc {
+  /** `row * 5 + column`, from 0 to 19. Row 0 is the south edge, where seat 0 starts. */
   sq: number;
   region: Region;
 }

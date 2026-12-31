@@ -288,6 +288,28 @@ During defense, submit each `ChooseDefender` and refresh before reusing any
 `Defend` bitmask. See the [action reference](actions.md#declaring-a-spell)
 for resolution-time choices.
 
+### Board orientation
+
+The board has 5 columns and 4 rows. Squares are numbered from 0 to 19 as
+`sq = row * 5 + column`. Drawn with north at the top:
+
+| | West | | | | East |
+| --- | --- | --- | --- | --- | --- |
+| **North** | 15 | 16 | **17** | 18 | 19 |
+| | 10 | 11 | 12 | 13 | 14 |
+| | 5 | 6 | 7 | 8 | 9 |
+| **South** | 0 | 1 | **2** | 3 | 4 |
+
+`CardinalDirection` is fixed to the board and never relative to a player.
+East adds one column and North adds one row. Seat 0's Avatar starts on
+square 2 and faces North. Seat 1's starts on square 17 and faces South. To
+show the board from seat 1's side, turn it by half a turn, so that East is on
+the left. Keep sending the engine's own squares and directions.
+
+`grid::sq_of(column, row)` and `grid::xy_of(sq)` convert between the two. A
+step off an edge has no destination unless a card joins the edges, as Magellan
+Globe does. JSON writes a direction as `{ "variant": "East" }`.
+
 ### Choosing a movement route
 
 A flying minion with Seven-League Boots can reach the same site along many

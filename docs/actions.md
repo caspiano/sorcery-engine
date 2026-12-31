@@ -27,6 +27,10 @@ optional and can gain new variants. Keep a fallback for the underlying input.
 | `ChooseRandomOutcome` and `ChooseRandomDiscardKind` | Render `Observation::random` for the chooser. Match each option by its action to the visible list. |
 | `ChooseCaster` and `ChooseCast` | The player can choose a caster before a random spell is revealed. Refresh `pending_random_spell` after the first reply. A copied spell may offer `CastDeclaration::KeepTargets`. |
 
+`CardinalDirection` operands name board directions, not directions relative to
+the player. East is `sq + 1` and North is `sq + 5`. Seat 0 faces North and
+seat 1 faces South. See [board orientation](integration.md#board-orientation).
+
 The player choosing a random outcome may differ from the effect’s controller.
 For example, Black Cat can choose a die face on another player’s turn.
 `RandomSelection::DieFace` includes the number of sides. Offer only the listed

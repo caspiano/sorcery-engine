@@ -8,13 +8,32 @@ pub const GRID_H: usize = 4;
 pub const NUM_SQUARES: usize = GRID_W * GRID_H; // 20
 pub const ALL_SQUARES_MASK: u32 = (1 << NUM_SQUARES) - 1;
 
+/// A direction on the board, the same for both players.
+///
+/// Squares count from the southwest corner, five to a row: `sq = row * 5 + column`.
+/// Seat 0 starts on the south edge and faces north. Seat 1 starts on the north
+/// edge and faces south.
+///
+/// ```
+/// use sorcery_engine::grid::CardinalDirection;
+/// // Seat 0's Avatar starts on square 2.
+/// let from_home = |direction: CardinalDirection| direction.adjacent(2, false);
+/// assert_eq!(from_home(CardinalDirection::East), Some(3));
+/// assert_eq!(from_home(CardinalDirection::West), Some(1));
+/// assert_eq!(from_home(CardinalDirection::North), Some(7));
+/// assert_eq!(from_home(CardinalDirection::South), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 pub enum CardinalDirection {
+    /// One column over, `sq + 1`.
     East,
+    /// One column back, `sq - 1`.
     West,
+    /// One row over, `sq + 5`. Seat 0 faces this way.
     North,
+    /// One row back, `sq - 5`. Seat 1 faces this way.
     South,
 }
 

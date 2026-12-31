@@ -123,7 +123,7 @@ pub mod prelude {
         Action, ActionError, DeckChoice, DeckSpec, GameConfig, GameFormat, GameState,
         PendingDecision, Phase, SetupError, StaticScriptRegistry, TournamentRules,
     };
-    pub use crate::grid::{Loc, Region};
+    pub use crate::grid::{CardinalDirection, Loc, Region};
 }
 
 static RULES: std::sync::LazyLock<StaticScriptRegistry> =

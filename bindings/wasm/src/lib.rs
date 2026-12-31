@@ -548,6 +548,14 @@ mod tests {
     }
 
     #[test]
+    fn directions_are_written_as_types_d_ts_says() {
+        use sorcery_engine::session::CardinalDirection;
+        for (direction, name) in CardinalDirection::ALL.into_iter().zip(["East", "West", "North", "South"]) {
+            assert_eq!(serde_json::to_value(direction).unwrap(), json!({ "variant": name }));
+        }
+    }
+
+    #[test]
     fn choice_sources_accept_every_documented_form() {
         for deck in [json!({ "variant": "Atlas" }), json!("Atlas"), json!("atlas")] {
             let source = json!({ "type": "deck", "deck": deck });
