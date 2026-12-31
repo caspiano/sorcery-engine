@@ -6,6 +6,7 @@ use crate::engine::FootprintRotation;
 use crate::effects::{HookKind, TraceHit};
 use crate::grid::{Border, CardinalDirection, Loc, Region, TerrainMasks, bit};
 use crate::movement::{ForcedMoves, PushDestinations};
+use crate::resolution::death::subsurface_for_terrain;
 use crate::stackvec::StackVec;
 use crate::state::{ARTIFACT_CAPACITY, AURA_CAPACITY, Artifact, Aura, GameState, UNIT_CAPACITY, Unit};
 use super::attachment::SwapCarrier;
@@ -310,6 +311,7 @@ impl MovePlan<'_> {
                     let carrier = world.units[bearer(world, slot)];
                     relocate_artifact(world, slot, start, &carrier);
                 }
+                settle_cargo(world);
             }
             Change::Overlay(rows) => {
                 world.units = rows.units;
@@ -568,6 +570,7 @@ fn relocate_with_entry_checks(
         }
     }
     carry_prisoners(world, left);
+    settle_cargo(world);
     super::forms::sync_auras(world);
     world.refresh_ongoing_effects();
 }
@@ -613,6 +616,7 @@ impl DisplacementPlan<'_> {
             let prisoners = carry_prisoners(self.world, self.moved.iter()
                 .map(|(unit, _)| (unit.id, Loc { sq: unit.sq, region: unit.region })));
             self.moved.extend_from_slice(&prisoners);
+            settle_cargo(self.world);
             super::forms::sync_auras(self.world);
             settle_departures(self.world, &self.moved);
             debug_assert_eq!(validate_world(View::new(self.world)), Ok(()));
@@ -627,6 +631,33 @@ impl DisplacementPlan<'_> {
         // the order must not depend on how units are stored.
         self.moved.sort_by_key(|(unit, _)| unit.id);
         self.moved
+    }
+}
+
+/// A move can turn the ground it enters into water, or back: Blightstone stops disabling its site once it's below the
+/// surface. The parts of a large unit follow at once, so whatever carries it or is carried with it does too.
+fn settle_cargo(world: &mut GameState) {
+    let below = |region| matches!(region, Region::Underground | Region::Underwater);
+    if !world.units.iter().any(|unit| unit.footprint.is_some() && below(unit.region)) {
+        return;
+    }
+    let terrain = world.terrain_masks();
+    let mut linked = 0u64;
+    for (index, unit) in world.units.iter().enumerate() {
+        if let Some(carrier) = unit.carried_by.and_then(|id| world.unit_index(id)) {
+            linked |= 1 << index | 1 << carrier;
+        }
+    }
+    for index in 0..world.artifacts.len() {
+        let Some(carrier) = world.artifacts[index].carried_by.and_then(|id| world.unit_index(id)) else { continue };
+        linked |= 1 << carrier;
+        let artifact = &mut world.artifacts[index];
+        artifact.region = subsurface_for_terrain(artifact.region, artifact.sq, terrain);
+    }
+    for (index, unit) in world.units.iter_mut().enumerate() {
+        if linked & (1 << index) != 0 {
+            unit.region = subsurface_for_terrain(unit.region, unit.sq, terrain);
+        }
     }
 }
 
@@ -927,6 +958,7 @@ fn apply_teleport_rows(
             border.direction = rotation.direction(border.direction);
         }
     }
+    settle_cargo(state);
     super::forms::sync_auras(state);
     for (unit, _) in &moved {
         if unit.is_avatar {

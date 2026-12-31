@@ -7,6 +7,8 @@ use sorcery_engine::ecs::{
     geometry::occupied_squares,
     observation::observe_for_policy,
     query::{View, validate_world},
+    relocate::{Relocation, plan_move},
+    world::Location,
 };
 use sorcery_engine::effects::{HookKind, TraceHit, summon_token_at};
 use sorcery_engine::engine::{
@@ -232,4 +234,79 @@ fn earthquake_can_bury_without_moving_sites_and_preserves_void_and_anchored_site
             .any(|event| matches!(event.hook_kind, HookKind::SiteShift { .. }))
     );
     assert_eq!(state.players[0].cemetery.as_slice(), [card("Earthquake")]);
+}
+
+/// A Keening Banshee and a Mountain Giant at the same site, one of them carrying the other and one holding Blightstone.
+fn blighted_pair(giant_rides: bool, giant_holds: bool) -> (GameState, [u16; 2]) {
+    let mut state = realm();
+    state.sites[12] = Some(Site::played(card("Pond"), 0, 12));
+    let banshee = add_minion(&mut state, "Keening Banshee", 0, 11);
+    let giant = add_minion(&mut state, "Mountain Giant", 0, 11);
+    let (rider, carrier) = if giant_rides { (giant, banshee) } else { (banshee, giant) };
+    let slot = state.unit_index(rider).unwrap();
+    state.units[slot].carried_by = Some(carrier);
+    let id = state.alloc_id();
+    state.artifacts.push(Artifact {
+        id,
+        card: card("Blightstone"),
+        owner: 0,
+        controller: 0,
+        sq: 11,
+        region: Region::Surface,
+        carried_by: Some(if giant_holds { giant } else { banshee }),
+        facing: 0,
+        tapped: false,
+    });
+    assert_eq!(validate_world(View::new(&state)), Ok(()));
+    (state, [banshee, giant])
+}
+
+/// Blightstone stops disabling its site once it's below the surface. A pond moved there is water again as soon as the
+/// stone is buried, and everything buried with a large minion must follow.
+#[test]
+fn burying_blightstone_with_a_large_minion_uncovers_the_water() {
+    let registry = StaticScriptRegistry::build();
+    for (giant_rides, giant_holds) in [(true, true), (true, false), (false, true), (false, false)] {
+        let (mut state, _) = blighted_pair(giant_rides, giant_holds);
+        let spell = cast(&state);
+        act(&mut state, spell);
+        let mut drowned = 0;
+        for reply in expand_actions_with(&state, 0, &registry) {
+            let mut next = state.clone();
+            act(&mut next, reply);
+            assert_eq!(validate_world(View::new(&next)), Ok(()), "{reply:?}");
+            let stone = next.artifacts[0];
+            // Neither minion can live underwater, so the stone is left there.
+            if stone.region == Region::Underwater {
+                assert_eq!((next.units.len(), stone.carried_by), (2, None), "{reply:?}");
+                drowned += 1;
+            }
+        }
+        // Large minions stay where they are with everything they carry. A Banshee on its own feet moves with
+        // its site, and takes the stone it holds away from the pond.
+        assert_eq!(drowned > 0, giant_holds || !giant_rides, "giant rides {giant_rides}, holds {giant_holds}");
+    }
+}
+
+/// The same holds when a minion goes below on its own instead of with everything else at the site.
+#[test]
+fn a_large_minion_and_its_cargo_reach_the_same_side_of_the_waterline() {
+    for (giant_rides, giant_holds) in [(true, true), (true, false), (false, true), (false, false)] {
+        for alone in [false, true] {
+            let (mut state, [banshee, giant]) = blighted_pair(giant_rides, giant_holds);
+            state.sites.swap(11, 12);
+            for sq in [11, 12] { state.sites[sq].as_mut().unwrap().sq = sq as u8; }
+            let mover = if giant_rides { banshee } else { giant };
+            if alone {
+                // Without a rider the move takes a shorter path.
+                for unit in state.units.iter_mut() { unit.carried_by = None; }
+                state.artifacts[0].carried_by = Some(giant);
+            }
+            let mover = if alone { giant } else { mover };
+            let below = Location { square: 11.try_into().unwrap(), region: Region::Underground };
+            plan_move(&mut state, mover.try_into().unwrap(), below, Relocation::Forced).unwrap().commit();
+            assert_eq!(validate_world(View::new(&state)), Ok(()));
+            assert_eq!((state.artifacts[0].region, state.artifacts[0].carried_by.is_some()), (Region::Underwater, true));
+        }
+    }
 }

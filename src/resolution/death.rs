@@ -1334,7 +1334,7 @@ fn cannot_survive(state: &GameState, unit: &Unit, terrain: TerrainMasks) -> bool
     }
 }
 
-fn subsurface_for_terrain(region: Region, sq: u8, terrain: TerrainMasks) -> Region {
+pub(crate) fn subsurface_for_terrain(region: Region, sq: u8, terrain: TerrainMasks) -> Region {
     match region {
         Region::Underground if terrain.water & bit(sq) != 0 => Region::Underwater,
         Region::Underwater if terrain.land & bit(sq) != 0 => Region::Underground,
