@@ -22,7 +22,7 @@ fn main() {
     println!("Unit:         {:>6} (x40 = {})", size_of::<Unit>(), 40 * size_of::<Unit>());
     println!("Site:         {:>6} (Option x20 = {})", size_of::<Site>(), 20 * size_of::<Option<Site>>());
     println!("Artifact:     {:>6} (x16 = {})", size_of::<Artifact>(), 16 * size_of::<Artifact>());
-    println!("Aura:         {:>6} (x8  = {})", size_of::<Aura>(), 8 * size_of::<Aura>());
+    println!("Aura:         {:>6} (x8 inline = {})", size_of::<Aura>(), 8 * size_of::<Aura>());
     println!(
         "GameState overhead outside Realm+Players: {:>6}",
         size_of::<GameState>() - size_of::<Realm>() - 2 * size_of::<PlayerState>()

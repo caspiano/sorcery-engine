@@ -108,7 +108,7 @@ fn capacities(world: &GameState) -> [usize; 3] {
     [
         world.units.remaining_capacity(),
         world.remaining_artifact_slots(),
-        world.auras.remaining_capacity(),
+        usize::MAX, // The realm holds any number of Auras.
     ]
 }
 

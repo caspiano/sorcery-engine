@@ -34,7 +34,8 @@ impl SleepId {
 /// Hosts name players with [crate::ecs::world::Player].
 pub type PlayerId = u8;
 pub(crate) const UNIT_CAPACITY: usize = 40;
-pub(crate) const AURA_CAPACITY: usize = 8;
+/// Auras stored in place. The realm holds any number, and more than this use the heap.
+pub(crate) const INLINE_AURAS: usize = 8;
 pub(crate) const ARTIFACT_CAPACITY: usize = 16;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

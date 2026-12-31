@@ -1189,7 +1189,7 @@ struct CrossingHit {
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct CrossingDamage(std::collections::VecDeque<CrossingHit>);
 
-type WallOrder = crate::turn::order::TriggerOrder<u16, { crate::state::AURA_CAPACITY }>;
+type WallOrder = crate::turn::order::TriggerOrder<u16, { crate::state::INLINE_AURAS }>;
 
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -1361,7 +1361,7 @@ impl CrossingDamage {
 }
 
 pub(crate) struct CrossingWalls {
-    walls: StackVec<(Aura, WallDamage), 8>,
+    walls: smallvec::SmallVec<[(Aura, WallDamage); crate::state::INLINE_AURAS]>,
     airborne: StackVec<u16, 40>,
     origins: StackVec<(u16, Loc), 40>,
 }
@@ -1379,7 +1379,7 @@ impl CrossingWalls {
 
     /// Capture the original edges and movement abilities before any relocation.
     pub(crate) fn capture(state: &GameState, wrap: bool) -> Self {
-        let mut walls = StackVec::new();
+        let mut walls = smallvec::SmallVec::<[(Aura, WallDamage); crate::state::INLINE_AURAS]>::new();
         let mut has_brambles = false;
         for (&aura, damage) in crate::sites::rules::damaging_walls(state, wrap) {
             let mut wall = aura;

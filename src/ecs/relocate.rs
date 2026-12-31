@@ -8,7 +8,7 @@ use crate::grid::{Border, CardinalDirection, Loc, Region, TerrainMasks, bit};
 use crate::movement::{ForcedMoves, PushDestinations};
 use crate::resolution::death::subsurface_for_terrain;
 use crate::stackvec::StackVec;
-use crate::state::{ARTIFACT_CAPACITY, AURA_CAPACITY, Artifact, Aura, GameState, UNIT_CAPACITY, Unit};
+use crate::state::{ARTIFACT_CAPACITY, Artifact, Aura, GameState, INLINE_AURAS, UNIT_CAPACITY, Unit};
 use super::attachment::SwapCarrier;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -81,7 +81,7 @@ impl AuraShift {
 struct Rows {
     units: StackVec<Unit, UNIT_CAPACITY>,
     artifacts: StackVec<Artifact, ARTIFACT_CAPACITY>,
-    auras: StackVec<crate::state::Aura, AURA_CAPACITY>,
+    auras: smallvec::SmallVec<[Aura; INLINE_AURAS]>,
 }
 
 impl Rows {

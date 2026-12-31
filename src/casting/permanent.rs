@@ -869,7 +869,7 @@ fn offer_permanent_targets(
                 }
             });
         }
-        CardType::Aura if !state.auras.is_full() && affordable => {
+        CardType::Aura if affordable => {
             let wrap = state.edges_connected();
             if crate::sites::rules::uses_border_placement(card) {
                 let mut sites = state.site_owner_mask(player);
@@ -1471,9 +1471,6 @@ fn quote_permanent(
                 (anchor_sq, aura_mask_2x2(anchor_sq, wrap), None)
             };
             let cost = price.map_or(Ok(0), |price| price.require(price.priced(state, player, card, price.base, None)))?;
-            if state.auras.is_full() {
-                return Err("aura capacity reached");
-            }
             if state.next_id == 0 {
                 return Err("entity IDs exhausted");
             }

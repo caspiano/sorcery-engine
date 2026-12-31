@@ -232,7 +232,7 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
                 // An animation shares its physical card with the aura row.
                 // Reserve both rows before returning a card from another zone.
                 if aura_slot(s, c).is_none() {
-                    if s.auras.is_full() || (!a.tokens.contains(&u.id) && !retrieve(s, c)) {
+                    if !a.tokens.contains(&u.id) && !retrieve(s, c) {
                         continue;
                     }
                     s.auras.push(*aura);
@@ -288,8 +288,7 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
             }
             s.take_aura_tap(prior.id);
             s.auras[i] = aura
-        } else if !s.auras.is_full()
-            && (aura.animation.is_some() || a.tokens.contains(&aura.id) || retrieve(s, c))
+        } else if aura.animation.is_some() || a.tokens.contains(&aura.id) || retrieve(s, c)
         {
             s.auras.push(aura)
         } else {

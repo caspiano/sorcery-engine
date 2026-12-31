@@ -177,12 +177,6 @@ impl EffectEntries {
             .any(|entry| entry.artifact == Some(id))
     }
 
-    pub(crate) fn aura_slots_reserved(self) -> usize {
-        self.entries[..self.next].iter().flatten()
-            .filter(|entry| matches!(entry.copy, Some(EffectCopy::Aura { .. })))
-            .count()
-    }
-
     pub(crate) fn choose<const TRACE: bool, R: ScriptRegistry>(
         mut self,
         artifact: Option<u16>,

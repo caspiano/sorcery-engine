@@ -282,8 +282,7 @@ impl EntryCopy {
             (!unit.is_avatar
                 && !unit.marked_for_death
                 && (unit.card.def().card_type != CardType::Aura
-                    || (self.effect.is_none_or(|effect| effect.aura_slots_reserved() < state.auras.remaining_capacity())
-                        && crate::ecs::forms::can_copy(state,unit.id,self.dest)))
+                    || crate::ecs::forms::can_copy(state,unit.id,self.dest))
                 && (!crate::casting::artifact::copied_as_artifact(unit.card)
                     || (state.remaining_artifact_slots() > 0 && state.next_id != 0))
                 && crate::casting::minion::can_summon_at(state, self.player, unit.card, self.dest)

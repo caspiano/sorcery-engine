@@ -5,8 +5,9 @@ use crate::damage::prevention::PreventionKind;
 use crate::generated_cards::CARDS;
 use crate::grid::{ALL_SQUARES_MASK, NUM_SQUARES, Region};
 use crate::stackvec::StackVec;
+use smallvec::SmallVec;
 use crate::state::{
-    ARTIFACT_CAPACITY, AURA_CAPACITY, Artifact, Aura, PlayerId, Site, UNIT_CAPACITY, Unit,
+    ARTIFACT_CAPACITY, Artifact, Aura, INLINE_AURAS, PlayerId, Site, UNIT_CAPACITY, Unit,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -198,7 +199,7 @@ pub struct Realm {
     pub(crate) animated_artifacts: Vec<crate::ecs::animation::Form>,
     pub(crate) artifact_entry_turns: Vec<(u16, u16)>,
     pub(crate) copied_tokens: Vec<u16>,
-    pub auras: StackVec<Aura, AURA_CAPACITY>,
+    pub auras: SmallVec<[Aura; INLINE_AURAS]>,
     pub(crate) aura_turn_counters: Vec<(u16, u8)>,
     /// Only deanimated auras. An animated aura keeps its tap on the unit row.
     pub(crate) tapped_auras: Vec<u16>,
@@ -261,7 +262,7 @@ impl Default for Realm {
             prevention: Vec::new(),
             stitches: Default::default(),
             artifacts: StackVec::new(),
-            auras: StackVec::new(),
+            auras: SmallVec::new(),
             artifact_counters: Vec::new(),
             artifact_copies: Vec::new(),
             artifact_originals: Vec::new(),

@@ -435,7 +435,7 @@ pub(crate) fn remove_aura_form(state: &mut GameState, id: u16) {
 }
 
 pub(crate) fn copy_anchors(state: &GameState, id: u16, dest: Loc) -> u32 {
-    if state.auras.remaining_capacity() == 0 || state.next_id == 0 || dest.region != Region::Surface {
+    if state.next_id == 0 || dest.region != Region::Surface {
         return 0;
     }
     let Some(i) = state.unit_index(id) else {
