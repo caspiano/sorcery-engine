@@ -18,6 +18,22 @@ pub fn offered_actions_can_be_played(game: &Scenario) -> Verdict {
     })
 }
 
+/// Stale actions from earlier in the game stand in for a client that is behind.
+pub fn a_refused_action_changes_nothing(game: &Scenario) -> Verdict {
+    let mut earlier: Vec<Action> = Vec::new();
+    game.play(|state| {
+        let before = format!("{state:?}");
+        for &action in &earlier {
+            let mut state = state.clone();
+            if act(&mut state, action).is_err() && format!("{state:?}") != before {
+                return Err(format!("{action:?} was refused but changed the game"));
+            }
+        }
+        earlier.extend(game.sample(offers(state, state.action_player())).into_iter().take(4));
+        Ok(())
+    })
+}
+
 pub fn somebody_can_always_act(game: &Scenario) -> Verdict {
     game.play(|state| {
         let stuck = offers(state, state.action_player()).is_empty();

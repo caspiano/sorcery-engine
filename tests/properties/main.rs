@@ -37,6 +37,7 @@ rules! {
     disabled_minions_and_avatars_cannot_keep_forbidden_marks,
     submerged_units_stay_on_water_sites,
     offered_actions_can_be_played,
+    a_refused_action_changes_nothing,
     storage_order_changes_nothing,
     swapping_the_players_mirrors_the_game,
     a_player_never_has_too_many_choices,

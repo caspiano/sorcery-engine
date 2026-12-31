@@ -420,8 +420,10 @@ between moves. Only use the low-level `*_without_hooks` functions in
 fixtures that deliberately omit scripts.
 
 Match `ActionError` variants to handle refusals. Log the diagnostic privately.
-A rejected local action can mutate the position. Discard the failed branch
-or use `Session` for transactional submission.
+A refused local action leaves the position unchanged if you reached it only
+through these methods. The engine tests this but keeps no copy to roll back
+to. If you edit the state's fields or use your own hook registry, discard
+the branch after an error, or use `Session`, which works on a copy.
 
 For an external catalogue index, use `CardId::try_from(index)` with a
 `usize` or `u16`. Check an existing ID with `try_def()`. Use

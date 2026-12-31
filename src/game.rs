@@ -212,8 +212,15 @@ impl GameState {
         actions::expand_actions_into_with(self, player.into(), registry, out)
     }
 
-    /// Apply an offered action using built-in hooks. Trusted callers own rollback
-    /// on error for all local apply methods. [crate::session::Session] handles it for hosts.
+    /// Apply an offered action using built-in hooks.
+    ///
+    /// A refused action leaves a position reached through this API unchanged, so
+    /// a search can try the next action on the same state. That is tested, not
+    /// enforced: no copy is kept to roll back to, because that would slow every
+    /// action. After an error, discard the state if you edited its fields yourself,
+    /// if you used your own hook registry, or if the action panicked.
+    /// [`Session`](crate::session::Session) works on a copy and always keeps the
+    /// old position when it refuses. The same holds for every local apply method.
     pub fn apply(&mut self, player: Player, action: Action) -> Result<(), ActionError> {
         self.apply_with(player, action, &*RULES)
     }

@@ -1207,9 +1207,10 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         .find(|choice| choice.action == action)
         .copied()
         .ok_or(ActionError::InvalidChoice("illegal cost declaration"))?;
+    let asked = prompt.clone();
     prompt.accept(player, &chosen).map_err(|_| "illegal cost declaration")?;
     let mut pending = state.cast_costs.pending.take().expect("accepted cost declaration").finish();
-    match chosen.change {
+    let result = match chosen.change {
         Change::Done => finish::<TRACE, R>(state, pending, registry, trace),
         Change::Alternative => {
             pending.declared.alternative = true;
@@ -1219,5 +1220,11 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             pending.declared.items.push(item);
             advance::<TRACE, R>(state, pending, registry, trace)
         }
+    };
+    // The caller may have edited the position since the offer, so that the cast
+    // can no longer be paid for. Leave the question open instead of losing it.
+    if result.is_err() {
+        state.cast_costs.pending = Some(asked);
     }
+    result
 }

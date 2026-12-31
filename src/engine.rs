@@ -698,9 +698,15 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         match route {
             Cemetery => crate::cemetery::respond(state, reply)?,
             CollectionAccess => {
+                let asked = state.collection_access.prompt.clone();
                 if let Some(cast) = crate::catalog::collection_access::respond::<TRACE>(state, player, action, trace)? {
                     let result = apply_action_inner::<TRACE, R>(state, player, cast, registry, trace);
-                    crate::catalog::collection_access::finish_forwarded_cast(state, player);
+                    if result.is_ok() {
+                        crate::catalog::collection_access::finish_forwarded_cast(state, player);
+                    } else {
+                        // A refused cast leaves the choice open.
+                        state.collection_access.prompt = asked;
+                    }
                     return result;
                 }
             }

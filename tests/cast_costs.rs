@@ -156,6 +156,19 @@ fn aramos_alternative_discards_a_random_card_and_pays_no_mana() {
 }
 
 #[test]
+fn a_refused_cost_reply_leaves_the_declaration_open() {
+    let mut state = realm(&["Aramos Mercenaries", "Zap!"]);
+    let cast = summon_at(&state, 0).unwrap();
+    apply(&mut state, 0, cast).unwrap();
+    assert!(legal(&state, 0, DONE));
+    // A caller that edits the position can make an offered reply unaffordable.
+    spend_all_mana(&mut state);
+    let before = format!("{state:?}");
+    assert!(apply(&mut state, 0, DONE).is_err());
+    assert_eq!(format!("{state:?}"), before);
+}
+
+#[test]
 fn aramos_can_still_be_cast_for_mana_with_the_hand_untouched() {
     let mut state = realm(&["Aramos Mercenaries", "Zap!"]);
     let before = state.available_mana(0);

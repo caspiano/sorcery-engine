@@ -333,6 +333,25 @@ fn toolbox_sacrifices_so_a_non_spellcaster_bearer_casts_an_ordinary_collection_s
 }
 
 #[test]
+fn a_refused_collection_cast_leaves_the_choice_open() {
+    let (mut state, bearer, toolbox) = toolbox_realm("Toolbox");
+    activate(&mut state, toolbox);
+    act(&mut state, 0, Action::DrawFromCollection { card: card("Bosk Troll") });
+    let cast = collection_casts(&state, bearer)[0];
+    // A caller that edits the position can make an offered cast unaffordable.
+    let mana = state.available_mana(0);
+    assert!(state.pay_mana(0, mana as u8));
+    let before = format!("{state:?}");
+    let refused = apply_action_with::<false, _>(
+        &mut state, 0, cast, &StaticScriptRegistry::build(), &mut Vec::new(),
+    );
+    assert!(refused.is_err());
+    assert_eq!(format!("{state:?}"), before);
+    act(&mut state, 0, Action::DeclineCollectionCast);
+    assert!(state.players[0].collection.contains(&card("Bosk Troll")));
+}
+
+#[test]
 fn silver_bullet_taps_and_sacrifices_for_an_exceptional_collection_spell() {
     let (mut state, bearer, bullet) = toolbox_realm("Silver Bullet");
     let mut tapped = state.clone();

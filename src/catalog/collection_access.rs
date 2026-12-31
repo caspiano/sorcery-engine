@@ -366,7 +366,7 @@ pub(crate) fn respond<const TRACE: bool>(
     }
 }
 
-/// After a forwarded collection cast, the bearer's permission ends. An
+/// After a completed collection cast, the bearer's permission ends. An
 /// uncast spell goes back to the collection.
 pub(crate) fn finish_forwarded_cast(state: &mut GameState, player: PlayerId) {
     if let Some((bearer, card)) = state.collection_access.collection_grant {
