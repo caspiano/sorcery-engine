@@ -6,9 +6,10 @@ use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::ecs::geometry::occupied_squares;
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
-    Action, Activation, DeckChoice, DeckSpec, WardBearer, apply_action_with, create_game_in_format,
+    Action, Activation, CastSource, CastTarget, CostChoice, DeckChoice, DeckSpec, MovementTarget, Placement,
+    SiteTarget, WardBearer, apply_action_with, create_game_in_format,
 };
-use sorcery_engine::grid::{Loc, Region};
+use sorcery_engine::grid::{CardinalDirection, Loc, Region};
 use sorcery_engine::state::{Artifact, Aura, GameFormat, GameState, Phase, Site, Unit};
 
 fn card(name: &str) -> CardId {
@@ -1441,4 +1442,566 @@ fn a_megamoeba_keeps_a_planar_gates_voidwalk_while_part_of_it_is_in_the_void() {
         unit_mut(&mut state, soldier).tapped = false;
     }
     assert!(!actions(&state).iter().any(|action| matches!(action, Action::MoveUnit { unit_id, dest } if *unit_id == soldier && dest.sq == 8)));
+}
+
+/// Bottomless Pit kills each minion without Airborne that enters it.
+#[test]
+fn minions_summoned_for_a_skeleton_enter_its_site() {
+    for (name, sq, survives) in [
+        ("Barrow Wight", 6, false), ("Bone Jumble", 6, false), ("Zombie Bruiser", 6, false),
+        ("Fowl Bones", 6, true), ("Bone Jumble", 7, true),
+    ] {
+        let mut state = realm();
+        site(&mut state, 6, "Bottomless Pit");
+        state.players[0].cemetery.push(card(name));
+        let skeleton = put(&mut state, "Skeleton", 0, sq, SURFACE);
+        let ability = abilities(&state, skeleton)[0];
+        act(&mut state, Action::ActivateAbility { source_id: skeleton, ability });
+        assert_eq!(state.units.iter().any(|u| u.card == card(name)), survives, "{name} on {sq}");
+        assert_eq!(state.players[0].cemetery.contains(&card(name)), !survives, "{name} on {sq}");
+        assert!(actions(&state).contains(&Action::EndTurn), "nothing is left to choose");
+    }
+}
+
+#[test]
+fn ghouls_young_master_damion_summons_enter_their_site() {
+    let mut state = realm();
+    // An Undead that enters it pushes another away. Damion entered alone.
+    site(&mut state, 6, "Sold-out Cemetery");
+    state.players[0].collection = vec![card("Ghoul"); 2];
+    summon(&mut state, "Young Master Damion", 6, SURFACE);
+    assert!(state.has_pending_response());
+}
+
+#[test]
+fn harvest_festival_townsfolk_enter_their_site() {
+    let mut state = realm();
+    site(&mut state, 6, "Bottomless Pit");
+    let pair = [card("Eltham Townsfolk"), card("Serava Townsfolk")];
+    state.players[0].collection.extend(pair);
+    cast(&mut state, "Harvest Festival", Some(6), None);
+    while let Some(order) = actions(&state).into_iter().find(|a| matches!(a, Action::OrderSummonSite { .. })) {
+        act(&mut state, order);
+    }
+    assert!(!state.units.iter().any(|u| pair.contains(&u.card)));
+    assert!(pair.iter().all(|c| state.players[0].cemetery.contains(c)));
+    assert!(actions(&state).contains(&Action::EndTurn), "nothing is left to choose");
+}
+
+fn count(state: &GameState, name: &str, sq: u8) -> usize {
+    state.units.iter().filter(|u| u.card == card(name) && u.sq == sq).count()
+}
+
+#[test]
+fn a_minion_a_chaos_twister_lands_enters_the_site() {
+    let mut state = fated_realm();
+    let beneath = put(&mut state, "The Green Knight", 1, 13, SURFACE);
+    site(&mut state, 13, "Bottomless Pit");
+    // Its power of 5 doesn't kill a unit with 7 defence, itself included.
+    let knight = put(&mut state, "The Green Knight", 1, 7, SURFACE);
+    cast(&mut state, "Chaos Twister", None, Some(knight));
+    assert_eq!(fate(&mut state, 13), 20);
+    assert!(!alive(&state, knight));
+    assert_eq!(unit(&state, beneath).damage, 5);
+}
+
+#[test]
+fn dragons_a_shrine_teleports_enter_its_site() {
+    let mut state = realm();
+    site(&mut state, 1, "Bottomless Pit");
+    let grounded = put(&mut state, "Colicky Dragonettes", 0, 8, SURFACE);
+    let flying = put(&mut state, "Ancient Dragon", 0, 8, SURFACE);
+    state.players[0].hand = vec![card("Shrine of the Dragonlord")];
+    act(&mut state, Action::CastArtifact { hand_idx: 0, sq: 1, region: SURFACE });
+    assert_eq!(unit(&state, flying).sq, 1);
+    assert!(!alive(&state, grounded));
+}
+
+#[test]
+fn a_minion_that_follows_its_avatar_enters_the_site() {
+    let mut state = realm();
+    site(&mut state, 1, "Bottomless Pit");
+    let dog = put(&mut state, "Cerberus in Chains", 0, 0, SURFACE);
+    let master = avatar(&state, 0);
+    act(&mut state, Action::MoveUnit { unit_id: master, dest: Loc { sq: 1, region: SURFACE } });
+    assert_eq!(unit(&state, master).sq, 1);
+    assert!(!alive(&state, dog));
+}
+
+#[test]
+fn an_army_that_is_pushed_or_swapped_has_moved() {
+    let mut state = realm();
+    let army = put(&mut state, "Army of the Dead", 0, 7, SURFACE);
+    state.players[0].hand = vec![card("Windblast")];
+    choose(&mut state, |a| matches!(a, Action::CastSpell {
+        target: CastTarget::Movement(MovementTarget::Direction(CardinalDirection::East)), ..
+    }));
+    assert_eq!((unit(&state, army).sq, count(&state, "Skeleton", 7)), (8, 1));
+
+    let mut state = realm();
+    let army = put(&mut state, "Army of the Dead", 0, 7, SURFACE);
+    let other = put(&mut state, "Foot Soldier", 0, 12, SURFACE);
+    state.players[0].hand = vec![card("Swap")];
+    choose(&mut state, |a| matches!(a, Action::CastSpell { target: CastTarget::Swap { .. }, .. }));
+    assert_eq!((unit(&state, army).sq, unit(&state, other).sq, count(&state, "Skeleton", 7)), (12, 7, 1));
+}
+
+#[test]
+fn a_minion_pulled_into_the_abyss_enters_the_void() {
+    let mut state = realm();
+    state.sites[6] = None;
+    let assassin = put(&mut state, "Phase Assassin", 0, 7, SURFACE);
+    unit_mut(&mut state, assassin).stealth = false;
+    cast(&mut state, "Into the Abyss", Some(6), Some(assassin));
+    assert_eq!(unit(&state, assassin).region, Region::Void);
+    assert!(unit(&state, assassin).stealth);
+
+    let mut state = realm();
+    state.sites[6] = None;
+    let varistus = put(&mut state, "Varistus the Evictor", 0, 7, SURFACE);
+    let enemy = put(&mut state, "Phase Assassin", 1, 6, Region::Void);
+    cast(&mut state, "Into the Abyss", Some(6), Some(varistus));
+    assert!(!alive(&state, enemy));
+}
+
+#[test]
+fn an_animated_egg_that_leaves_takes_the_soul_with_it() {
+    let mut state = realm();
+    let own = avatar(&state, 0);
+    state.players[0].hand = vec![card("Koschei's Egg")];
+    act(&mut state, Action::CastCarriedArtifact { hand_idx: 0, unit_id: own });
+    let egg = state.artifacts[0].id;
+    let ghost = put(&mut state, "Grösse Poltergeist", 0, 1, SURFACE);
+    let ability = Activation::Printed { slot: 0, target_sq: None, target_unit: Some(egg) };
+    act(&mut state, Action::ActivateAbility { source_id: ghost, ability });
+    assert!(alive(&state, egg));
+    let registry = StaticScriptRegistry::build();
+    sorcery_engine::effects::kill_unit_id(&mut state, egg);
+    sorcery_engine::engine::finish_action::<false, _>(&mut state, &registry, &mut Vec::new());
+    assert_eq!((state.phase, state.winner), (Phase::Over, Some(1)));
+}
+
+#[test]
+fn an_animated_egg_still_counts_its_owners_turns() {
+    let mut state = realm();
+    let own = avatar(&state, 0);
+    state.players[0].hand = vec![card("Koschei's Egg")];
+    act(&mut state, Action::CastCarriedArtifact { hand_idx: 0, unit_id: own });
+    let egg = state.artifacts[0].id;
+    let ghost = put(&mut state, "Grösse Poltergeist", 0, 1, SURFACE);
+    let ability = Activation::Printed { slot: 0, target_sq: None, target_unit: Some(egg) };
+    act(&mut state, Action::ActivateAbility { source_id: ghost, ability });
+    for turns in 1..=3 {
+        assert!(alive(&state, egg));
+        act(&mut state, Action::EndTurn);
+        assert_eq!(state.phase == Phase::Over, turns == 3);
+        if turns < 3 {
+            act(&mut state, Action::DrawChoice { deck: DeckChoice::Atlas });
+            act(&mut state, Action::EndTurn);
+            act(&mut state, Action::DrawChoice { deck: DeckChoice::Atlas });
+        }
+    }
+    assert_eq!(state.winner, Some(1));
+}
+
+#[test]
+fn a_rider_enters_the_site_its_carrier_rolls_to() {
+    let mut state = realm();
+    for sq in 1..4 { site(&mut state, sq, "Pond"); state.sites[usize::from(sq)].as_mut().unwrap().controller = 1; }
+    // Player 1's units are enemies of player 0's Briar Patch.
+    for sq in [6, 8, 12] { site(&mut state, sq, "Briar Patch"); }
+    let horse = put(&mut state, "War Horse", 1, 7, SURFACE);
+    let rider = put(&mut state, "Foot Soldier", 1, 7, SURFACE);
+    unit_mut(&mut state, rider).carried_by = Some(horse);
+    let attacker = put(&mut state, "Bosk Troll", 0, 7, SURFACE);
+    state.players[1].hand = vec![card("Dodge Roll")];
+    act(&mut state, Action::AttackUnit { attacker_id: attacker, target_id: horse });
+    choose(&mut state, |a| matches!(a, Action::CastResponse { .. }));
+    choose(&mut state, |a| matches!(a, Action::Evade { dest: Some(at) } if [6, 8, 12].contains(&at.sq)));
+    // They enter together, so the site's controller orders its two triggers.
+    choose(&mut state, |a| matches!(a, Action::OrderSummonSite { .. }));
+    assert_eq!(unit(&state, horse).damage, 1);
+    assert!(!alive(&state, rider));
+}
+
+/// Kills a unit as an effect would, then settles what follows.
+fn kill(state: &mut GameState, id: u16) {
+    sorcery_engine::effects::kill_unit_id(state, id);
+    settle(state);
+}
+
+fn settle(state: &mut GameState) {
+    sorcery_engine::engine::finish_action::<false, _>(state, &StaticScriptRegistry::build(), &mut Vec::new());
+}
+
+/// Gives the turn away and back, so that nothing has been drawn on it yet.
+fn fresh_turn(state: &mut GameState) {
+    for _ in 0..2 {
+        act(state, Action::EndTurn);
+        act(state, Action::DrawChoice { deck: DeckChoice::Atlas });
+    }
+    state.players[0].hand.clear();
+}
+
+/// The offer to draw for Queen of Midland, which only she makes in these cases.
+fn queen_offers(state: &GameState) -> bool {
+    actions(state).contains(&Action::ChooseDeck { deck: None })
+}
+
+/// Puts The Immortal Throne in play and plays cards that cost 0, 1, 2 and so on, until its
+/// counters equal the named card's cost.
+fn throne_at_the_cost_of(state: &mut GameState, name: &str) {
+    artifact(state, "The Immortal Throne", 18, SURFACE, None);
+    state.sites[1] = None;
+    state.players[0].hand = vec![card("Valley")];
+    act(state, Action::AvatarPlaySite { hand_idx: 0, sq: 1 });
+    let own = avatar(state, 0);
+    unit_mut(state, own).tapped = false;
+    let plain = ["Snow Leopard", "Bosk Troll", "Ghoul", "Brown Bears", "Amazon Warriors"].map(card);
+    for level in 0..card(name).def().cost.unwrap() {
+        if level > 0 {
+            state.players[0].hand = vec![plain[usize::from(level) - 1]];
+            act(state, Action::CastMinion { hand_idx: 0, sq: 12, region: SURFACE });
+        }
+        act(state, Action::DeclareDrawSplit { sites: 0 });
+        act(state, Action::DrawChoice { deck: DeckChoice::Spellbook });
+        assert!(!state.has_pending_response());
+    }
+    state.players[0].hand.clear();
+}
+
+fn throne_draws(state: &GameState) -> bool {
+    actions(state).iter().any(|a| matches!(a, Action::DeclareDrawSplit { .. }))
+}
+
+#[test]
+fn a_sacrifice_to_elder_ruins_is_a_death_nearby() {
+    let mut state = realm();
+    site(&mut state, 3, "Elder Ruins");
+    state.players[0].collection.push(card("Shoggoth"));
+    let mass = put(&mut state, "Squirming Mass", 0, 2, SURFACE);
+    let pigs = put(&mut state, "Muddy Pigs", 0, 3, SURFACE);
+    act(&mut state, Action::ActivateSite { sq: 3, target: SiteTarget::Offering(pigs) });
+    choose(&mut state, |a| matches!(a, Action::CastSpell { source: CastSource::Collection(_), .. }));
+    assert!(!alive(&state, pigs));
+    assert_eq!(state.unit_power(&unit(&state, mass)), 2);
+}
+
+#[test]
+fn lord_of_destruction_destroys_the_site_he_strikes_for_ground_slam() {
+    let mut state = realm();
+    state.sites[6].as_mut().unwrap().controller = 1;
+    let lord = put(&mut state, "Lord of Destruction", 0, 6, SURFACE);
+    // It has more defence than the 2 damage the spell deals to other units.
+    let other = put(&mut state, "Bosk Troll", 1, 6, SURFACE);
+    cast(&mut state, "Ground Slam", None, Some(lord));
+    assert!(state.sites[6].is_none_or(|site| site.is_rubble));
+    assert!(!alive(&state, other));
+}
+
+#[test]
+fn a_falling_star_strikes_each_unit_where_it_lands() {
+    let mut state = realm();
+    state.players[0].hand = vec![card("Falling Star")];
+    act(&mut state, Action::CastAura { hand_idx: 0, anchor_sq: 6 });
+    // The star falls at the end of its owner's third turn.
+    for _ in 0..4 {
+        act(&mut state, Action::EndTurn);
+        act(&mut state, Action::DrawChoice { deck: DeckChoice::Spellbook });
+    }
+    assert_eq!(state.active_player, 0);
+    let shades = [0, 1].map(|_| put(&mut state, "Phantasmal Shade", 1, 6, SURFACE));
+    state.players[0].hand = vec![card("Bosk Troll")];
+    act(&mut state, Action::EndTurn);
+    choose(&mut state, |a| matches!(a, Action::ChoosePlacement { placement: Some(Placement::Hand { sq: 6, .. }) }));
+    while state.has_pending_response() && shades.iter().all(|&id| alive(&state, id)) {
+        let first = actions(&state)[0];
+        act(&mut state, first);
+    }
+    assert_eq!(shades.map(|id| alive(&state, id)), [false, false]);
+}
+
+#[test]
+fn a_golden_harp_limits_the_life_a_nearby_deathrite_takes() {
+    let mut state = realm();
+    let maiden = put(&mut state, "Maiden, Mother, Crone", 0, 7, SURFACE);
+    artifact(&mut state, "Golden Harp", 7, SURFACE, None);
+    let before = state.avatar_of(1).unwrap().life;
+    kill(&mut state, maiden);
+    assert_eq!(state.avatar_of(1).unwrap().life, before - 2);
+}
+
+#[test]
+fn a_protected_avatar_ignores_the_rack() {
+    let mut state = realm();
+    state.sites[5] = None;
+    let own = avatar(&state, 0);
+    state.players[0].hand = vec![card("Humming Hummocks")];
+    act(&mut state, Action::AvatarPlaySite { hand_idx: 0, sq: 5 });
+    act(&mut state, Action::EndTurn);
+    act(&mut state, Action::DrawChoice { deck: DeckChoice::Spellbook });
+    let bearer = put(&mut state, "Foot Soldier", 1, 0, SURFACE);
+    artifact(&mut state, "The Rack", 0, SURFACE, Some(bearer));
+    let before = unit(&state, own).life;
+    act(&mut state, Action::AttackUnit { attacker_id: bearer, target_id: own });
+    while state.has_pending_response() {
+        let next = actions(&state)[0];
+        act(&mut state, next);
+    }
+    // Hummocks lets units through, so the strike still deals its 1 damage.
+    assert_eq!((unit(&state, own).life, occupied_squares(&unit(&state, own)).count_ones()), (before - 1, 1));
+}
+
+#[test]
+fn a_royal_bodyguard_may_take_the_damage_hemogolem_passes_on() {
+    let mut state = realm();
+    // The guard stands near the Avatar and the golem, which isn't royalty itself.
+    put(&mut state, "Royal Bodyguard", 0, 1, SURFACE);
+    let golem = put(&mut state, "Hemogolem", 0, 2, SURFACE);
+    cast(&mut state, "Zap!", None, Some(golem));
+    assert_eq!(unit(&state, golem).damage, 1);
+    assert!(state.has_pending_response());
+}
+
+#[test]
+fn a_conjured_broken_artifact_has_its_genesis() {
+    let mut state = realm();
+    let evil = put(&mut state, "Ghoul", 1, 7, SURFACE);
+    state.players[0].cemetery.push(card("Crucifix"));
+    summon(&mut state, "Scavenging Fiend", 7, SURFACE);
+    choose(&mut state, |a| matches!(a, Action::ChooseCemeteryCard { card: Some(_) }));
+    assert_eq!(state.artifacts.len(), 1);
+    assert!(!alive(&state, evil));
+}
+
+#[test]
+fn telekinesis_picks_up_the_treasures() {
+    let mut state = realm();
+    let treasures = artifact(&mut state, "13 Treasures of Britain", 1, SURFACE, None);
+    cast(&mut state, "Telekinesis", None, Some(treasures));
+    while state.has_pending_response() {
+        choose(&mut state, |a| matches!(a, Action::DrawChoice { deck: DeckChoice::Spellbook } | Action::DeclareDrawSplit { sites: 0 }));
+    }
+    assert_eq!(state.players[0].hand.len(), 1);
+    assert_eq!(state.artifacts[0].carried_by, None);
+}
+
+#[test]
+fn salted_earth_takes_no_site_from_an_atlas_or_a_corner() {
+    for salted in [false, true] {
+        let mut state = realm();
+        let own = avatar(&state, 0);
+        unit_mut(&mut state, own).card = card("Pathfinder");
+        state.sites[1] = Some(Site { is_rubble: true, ..Site::played(card("Rubble"), 0, 1) });
+        state.sites[4] = Some(Site { is_rubble: true, ..Site::played(card("Rubble"), 0, 4) });
+        if salted {
+            aura(&mut state, "Salt the Earth", 1 << 1);
+            aura(&mut state, "Salt the Earth", 1 << 4);
+            settle(&mut state);
+        }
+        assert_eq!(actions(&state).contains(&Action::AvatarPlayAtlasSite { sq: 1 }), !salted, "from the atlas");
+        unit_mut(&mut state, own).card = card("Sorcerer");
+        state.players[0].hand = vec![card("Cornerstone")];
+        assert_eq!(actions(&state).contains(&Action::AvatarPlaySite { hand_idx: 0, sq: 4 }), !salted, "in a corner");
+    }
+}
+
+#[test]
+fn false_idol_sees_a_winter_nymph_tap_an_arrival() {
+    let mut state = realm();
+    artifact(&mut state, "False Idol", 7, SURFACE, None);
+    put(&mut state, "Winter Nymph", 1, 7, SURFACE);
+    settle(&mut state);
+    let before = state.players[1].hand.len();
+    let arrival = summon(&mut state, "Bosk Troll", 7, SURFACE);
+    assert!(unit(&state, arrival).tapped);
+    assert_eq!(state.players[1].hand.len(), before + 1);
+}
+
+#[test]
+fn a_draw_from_the_collection_is_a_draw() {
+    let mut state = realm();
+    put(&mut state, "Queen of Midland", 1, 12, SURFACE);
+    state.players[0].collection.push(card("Blink"));
+    let own = avatar(&state, 0);
+    let curiosa = artifact(&mut state, "Erik's Curiosa", 0, SURFACE, Some(own));
+    let ability = Activation::Printed { slot: 0, target_sq: None, target_unit: None };
+    act(&mut state, Action::ActivateAbility { source_id: curiosa, ability });
+    act(&mut state, Action::DrawFromCollection { card: card("Blink") });
+    assert!(queen_offers(&state));
+    let view = sorcery_engine::ecs::observation::observe(&state, 1.try_into().unwrap(), &StaticScriptRegistry::build());
+    assert!(view.players[0].revealed_hand.is_empty());
+}
+
+#[test]
+fn queen_of_midland_sees_a_minion_draw_its_own_spell() {
+    let mut state = realm();
+    put(&mut state, "Queen of Midland", 1, 12, SURFACE);
+    state.players[0].hand = vec![card("Foot Soldier"), card("Runeling")];
+    act(&mut state, Action::CastMinion { hand_idx: 1, sq: 1, region: SURFACE });
+    assert!(queen_offers(&state));
+}
+
+#[test]
+fn queen_of_midland_compares_hands_after_both_players_have_drawn() {
+    for queen in [0, 1] {
+        let mut state = realm();
+        put(&mut state, "Queen of Midland", queen, 12, SURFACE);
+        put(&mut state, "Seelie Court", 1, 13, SURFACE);
+        act(&mut state, Action::EndTurn);
+        assert_eq!([0, 1].map(|p: usize| state.players[p].hand.len()), [1, 1]);
+        assert!(!queen_offers(&state), "both drew one spell; the Queen is player {queen}'s");
+    }
+}
+
+#[test]
+fn the_immortal_throne_counts_casts_from_every_zone() {
+    // From the collection.
+    let mut state = realm();
+    site(&mut state, 3, "Elder Ruins");
+    state.players[0].collection.push(card("Shoggoth"));
+    throne_at_the_cost_of(&mut state, "Shoggoth");
+    let pigs = put(&mut state, "Foot Soldier", 0, 3, SURFACE);
+    act(&mut state, Action::ActivateSite { sq: 3, target: SiteTarget::Offering(pigs) });
+    choose(&mut state, |a| matches!(a, Action::CastSpell { source: CastSource::Collection(_), .. }));
+    assert!(throne_draws(&state), "collection");
+
+    // From a cemetery.
+    let mut state = realm();
+    state.players[0].cemetery.push(card("Zap!"));
+    throne_at_the_cost_of(&mut state, "Zap!");
+    summon(&mut state, "Skeleton Mage", 1, SURFACE);
+    choose(&mut state, |a| matches!(a, Action::CastBuriedMagic { .. }));
+    assert!(throne_draws(&state), "cemetery");
+
+    // As a copy.
+    let mut state = realm();
+    let soldier = put(&mut state, "Foot Soldier", 0, 1, SURFACE);
+    throne_at_the_cost_of(&mut state, "Selfsame Simulacrum");
+    state.players[0].hand = vec![card("Selfsame Simulacrum")];
+    act(&mut state, Action::CastMinion { hand_idx: 0, sq: 1, region: SURFACE });
+    act(&mut state, Action::ChooseEntity { entity_id: Some(soldier) });
+    assert!(throne_draws(&state), "copy");
+}
+
+#[test]
+fn black_mass_draws_one_spell_in_the_garden_of_eden() {
+    let mut state = realm();
+    fresh_turn(&mut state);
+    site(&mut state, 5, "Garden of Eden");
+    state.players[0].spellbook = ["Blink", "Bone Rabble", "Barrow Wight", "Ghoul"].map(card).to_vec().into();
+    cast(&mut state, "Black Mass", None, None);
+    for _ in 0..3 {
+        choose(&mut state, |a| matches!(a, Action::ChooseCard { card: Some(_) }));
+    }
+    while state.has_pending_response() {
+        let next = actions(&state)[0];
+        act(&mut state, next);
+    }
+    assert_eq!(state.players[0].hand.len(), 1);
+    // The rest go to the bottom of the spellbook, with the chosen spells that weren't drawn.
+    assert_eq!(state.players[0].spellbook.len(), 3);
+    let view = sorcery_engine::ecs::observation::observe(&state, 1.try_into().unwrap(), &StaticScriptRegistry::build());
+    assert_eq!(view.players[0].revealed_hand, state.players[0].hand.as_slice());
+}
+
+#[test]
+fn a_mermaid_that_cannot_draw_leaves_the_spellbook_alone() {
+    let mut state = realm();
+    fresh_turn(&mut state);
+    site(&mut state, 5, "Garden of Eden");
+    state.players[0].spellbook = ["Blink", "Ghoul", "Zap!"].map(card).to_vec().into();
+    sorcery_engine::engine::draw_spellbook(&mut state, 0, 1);
+    let before = format!("{:?}", state.players[0].spellbook);
+    summon(&mut state, "Deep-Sea Mermaids", 1, SURFACE);
+    assert_eq!(format!("{:?}", state.players[0].spellbook), before);
+}
+
+#[test]
+fn wind_sylph_may_push_after_each_kind_of_magic() {
+    for name in ["Lightning Bolt", "Chain Lightning", "Whirling Blades", "Tactical Move", "Flanking Maneuver"] {
+        let mut state = realm();
+        let sylph = put(&mut state, "Wind Sylph", 0, 7, SURFACE);
+        let enemy = put(&mut state, "Bosk Troll", 1, 7, SURFACE);
+        put(&mut state, "Foot Soldier", 0, 6, SURFACE);
+        state.players[0].hand = vec![card(name)];
+        choose(&mut state, |a| match a {
+            Action::CastMagic { caster_id, target_unit, .. } => *caster_id == sylph && *target_unit != Some(sylph),
+            Action::CastSpell { caster_id, .. } => *caster_id == sylph,
+            _ => false,
+        });
+        let push = |a: &Action| matches!(a, Action::ChooseUnitStep { unit_id, .. } if *unit_id == enemy);
+        let mut answers = 0;
+        while state.has_pending_response() && !actions(&state).iter().any(push) && answers < 40 {
+            let offered = actions(&state);
+            let next = offered.iter().find(|a| matches!(a, Action::ChooseCost { choice: CostChoice::Finish })).unwrap_or(offered.last().unwrap());
+            act(&mut state, *next);
+            answers += 1;
+        }
+        assert!(actions(&state).iter().any(push), "{name}");
+    }
+}
+
+#[test]
+fn lord_of_destruction_destroys_a_site_that_defends_itself() {
+    let mut state = realm();
+    site(&mut state, 6, "Free City");
+    state.sites[6].as_mut().unwrap().controller = 1;
+    let lord = put(&mut state, "Lord of Destruction", 0, 6, SURFACE);
+    act(&mut state, Action::AttackSite { attacker_id: lord, sq: 6 });
+    choose(&mut state, |a| matches!(a, Action::DefendWithSite));
+    while state.action_player() == 1 { choose(&mut state, |a| matches!(a, Action::Defend { units: 0 })); }
+    assert!(state.sites[6].is_none_or(|site| site.is_rubble));
+}
+
+#[test]
+fn merlins_staff_counts_a_copy_its_bearer_casts() {
+    let mut state = realm();
+    let own = avatar(&state, 0);
+    unit_mut(&mut state, own).card = card("Archimago");
+    artifact(&mut state, "Merlin's Staff", 0, SURFACE, Some(own));
+    let target = put(&mut state, "Bosk Troll", 1, 1, SURFACE);
+    state.players[0].cemetery.extend(["Zap!", "Zap!", "Zap!"].map(card));
+    let before = state.unit_power(&unit(&state, own));
+    act(&mut state, Action::CopyFromCemetery { source_id: own });
+    while state.unit_index(target).is_some_and(|at| state.units[at].damage == 0) && state.has_pending_response() {
+        let next = actions(&state)[0];
+        act(&mut state, next);
+    }
+    assert_eq!(state.unit_power(&unit(&state, own)), before + 1);
+}
+
+#[test]
+fn sow_the_earth_plays_no_site_on_salted_ground() {
+    let mut state = realm();
+    state.sites[7] = None;
+    aura(&mut state, "Salt the Earth", 1 << 7);
+    state.players[0].hand = vec![card("Sow the Earth")];
+    let atlas = state.players[0].atlas.len();
+    act(&mut state, Action::CastAura { hand_idx: 0, anchor_sq: 7 });
+    assert!(state.sites[7].is_none());
+    assert_eq!(state.players[0].atlas.len(), atlas);
+}
+
+#[test]
+fn sir_perceval_draws_when_he_is_pushed_onto_the_chosen_site() {
+    let mut state = realm();
+    let perceval = summon(&mut state, "Sir Perceval", 7, SURFACE);
+    act(&mut state, Action::ChooseSquare { sq: Some(8) });
+    state.players[0].hand = vec![card("Windblast")];
+    choose(&mut state, |a| matches!(a, Action::CastSpell {
+        target: CastTarget::Movement(MovementTarget::Direction(CardinalDirection::East)), ..
+    }));
+    assert_eq!(unit(&state, perceval).sq, 8);
+    assert!(actions(&state).contains(&Action::ChooseDeck { deck: Some(DeckChoice::Spellbook) }));
+}
+
+#[test]
+fn a_shrine_on_gnome_hollows_teleports_no_strong_dragon() {
+    let mut state = realm();
+    site(&mut state, 1, "Gnome Hollows");
+    let dragon = put(&mut state, "Ancient Dragon", 0, 8, SURFACE);
+    state.players[0].hand = vec![card("Shrine of the Dragonlord")];
+    act(&mut state, Action::CastArtifact { hand_idx: 0, sq: 1, region: SURFACE });
+    assert_eq!(unit(&state, dragon).sq, 8);
 }
