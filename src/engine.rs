@@ -1764,7 +1764,7 @@ impl PreparedStrike {
             modifiers: crate::damage::modify::Strike::unit(state, unit.controller, lance_bonus > 0),
             keeps_stealth: false,
             ranged: false,
-            healing_player: crate::combat::strike_modifiers::healing_player(&unit),
+            healing_player: crate::combat::strike_modifiers::healing_player(state, &unit),
             next_strike_healing: [0; 2],
         })
     }

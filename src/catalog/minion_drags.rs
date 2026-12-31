@@ -1653,7 +1653,7 @@ fn ultimate_horror_search<const TRACE: bool, R: ScriptRegistry>(
 ) {
     let player = ctx.controller;
     let mut queue = Vec::new();
-    for owner in 0..2u8 {
+    for owner in [player, 1 - player] {
         if crate::catalog::site_triggers::cemetery_protected_from_opponent(state, owner, player) {
             continue;
         }

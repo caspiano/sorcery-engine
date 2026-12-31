@@ -273,6 +273,8 @@ pub fn every_way_of_striking_does_the_same(game: &Scenario) -> Verdict {
     state.units[slot].disabled = true;
     settle(&mut state);
     let Some(striker) = state.units.iter().filter(|unit| !unit.is_avatar).min_by_key(|unit| unit.id).copied() else { return Ok(()) };
+    // Its excess damage goes to its site only while it attacks.
+    if striker.card.def().name == "Stomping Mammoth" { return Ok(()); }
     let attack = Action::AttackUnit { attacker_id: striker.id, target_id: target };
     if state.has_pending_response() || !offers(&state, player).contains(&attack) { return Ok(()); }
     let support = supporting_strikes(&state, striker.id, target);
@@ -326,6 +328,13 @@ pub fn every_way_of_striking_does_the_same(game: &Scenario) -> Verdict {
         if !struck.has_pending_response() { settle(&mut struck); }
     }
     sorcery_engine::engine::finish_action::<false, _>(&mut struck, &*crate::table::CARDS, &mut vec![]);
+    // Battlemage may draw for a kill in combat. The dead leave the realm after that.
+    while state.has_pending_response()
+        && let Some(decline) = offers(&state, state.action_player()).into_iter()
+            .find(|reply| matches!(reply, Action::ChooseKillDraw { draw: false, .. }))
+    {
+        act(&mut state, decline)?;
+    }
     let (combat, effect) = (damage_choices(&state), damage_choices(&struck));
     if combat != effect {
         return Err(format!("unmatched damage choices in combat {combat:?} and by effect {effect:?}"));

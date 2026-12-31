@@ -548,6 +548,17 @@ pub(crate) fn rotated_teleport_anchor(
     .then_some(anchor)
 }
 
+/// The anchor that brings any part of `unit` to `goal` after one step.
+pub(crate) fn step_onto(state: &GameState, unit: &Unit, goal: Loc) -> Option<Loc> {
+    if unit.footprint.is_none() || expands(unit) {
+        return Some(goal);
+    }
+    let wrap = state.edges_connected();
+    squares(crate::grid::adjacent_mask(unit.sq, wrap))
+        .find(|&sq| fits(sq, unit.footprint, wrap) && square_mask(unit.footprint, sq) & bit(goal.sq) != 0)
+        .map(|sq| Loc { sq, region: unit.region })
+}
+
 /// The anchor that puts a part of `unit` in `void` after 1 step in a single direction. The other parts move with it.
 /// None if no part is next to that void, or another part can't go that way.
 pub(crate) fn pulled_into_void(state: &GameState, unit: &Unit, void: u8) -> Option<Loc> {

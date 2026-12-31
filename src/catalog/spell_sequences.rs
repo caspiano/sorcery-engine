@@ -324,7 +324,11 @@ pub(crate) fn tapped_victims(
 /// Where the mover can be pushed one step so that it shares a location with the victim.
 fn contact_steps(state: &GameState, actor: PlayerId, mover: &Unit, victim: &Unit) -> Vec<Loc> {
     let wanted = locations(state, victim);
-    forced_steps(state, actor, mover).into_iter().filter(|step| wanted.contains(step)).collect()
+    forced_steps(state, actor, mover).into_iter().filter(|&step| {
+        // A larger mover can make contact with any of its squares.
+        wanted.contains(&step) || !geometry::expands(mover)
+            && share_location(state, &Unit { sq: step.sq, region: step.region, ..*mover }, victim)
+    }).collect()
 }
 
 static TAPPED_VICTIM: CostRule = CostRule {

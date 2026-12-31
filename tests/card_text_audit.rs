@@ -2,7 +2,8 @@
 //! the card where the departure showed.
 use sorcery_engine::StaticScriptRegistry;
 use sorcery_engine::actions::expand_actions_with;
-use sorcery_engine::cards::{CardId, card_by_name};
+use sorcery_engine::cards::{CardId, Keywords, card_by_name};
+use sorcery_engine::ecs::geometry::occupied_squares;
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
     Action, Activation, DeckChoice, DeckSpec, WardBearer, apply_action_with, create_game_in_format,
@@ -561,4 +562,226 @@ fn a_silenced_animated_flood_stops_flooding() {
     put(&mut state, "Cave Trolls", 1, 4, SURFACE); // Settles the new Aura.
     assert!(unit(&state, flood).silenced);
     assert_eq!(flooded(&state), 0);
+}
+
+// --- Second pass ---
+
+#[test]
+fn endless_fence_keeps_minions_in_the_void_out_of_both_levels() {
+    // Square 4 is a site apart from the fence's span of land.
+    for fence in [false, true] {
+        let mut state = realm();
+        for sq in [8, 9, 12, 14, 18] { state.sites[sq] = None; }
+        if fence { site(&mut state, 7, "Endless Fence"); }
+        let mole = put(&mut state, "Dormant Monstrosity", 0, 8, Region::Void);
+        unit_mut(&mut state, mole).extra_keywords.0 |= Keywords::BURROWING;
+        let mut into: Vec<Region> = actions(&state).into_iter().filter_map(|a| match a {
+            Action::MoveUnit { unit_id, dest } if unit_id == mole && dest.sq == 7 => Some(dest.region),
+            _ => None,
+        }).collect();
+        into.sort_by_key(|region| *region as u8);
+        assert_eq!(into, if fence { vec![] } else { vec![SURFACE, BELOW] });
+    }
+}
+
+#[test]
+fn hellmouth_grants_nothing_in_the_void() {
+    let mut state = realm();
+    site(&mut state, 7, "Hellmouth");
+    state.sites[6] = None;
+    let near = put(&mut state, "Vile Imp", 0, 8, SURFACE);
+    let lost = put(&mut state, "Vile Imp", 0, 6, Region::Void);
+    let burrows = |id| state.unit_keywords(&unit(&state, id)).has(Keywords::BURROWING);
+    assert_eq!([near, lost].map(burrows), [true, false]);
+}
+
+#[test]
+fn smoldering_hollow_adds_nothing_to_damage_in_the_void() {
+    for (region, more) in [(SURFACE, 1), (Region::Void, 0)] {
+        let mut state = realm();
+        let caster = avatar(&state, 0);
+        unit_mut(&mut state, caster).sq = 2;
+        state.sites[6] = None;
+        state.players[0].hand = vec![card("Smoldering Hollow")];
+        act(&mut state, Action::AvatarPlaySite { hand_idx: 0, sq: 6 });
+        if region == Region::Void { state.sites[2] = None; }
+        unit_mut(&mut state, caster).region = region;
+        let victim = put(&mut state, "Dormant Monstrosity", 1, 2, region);
+        cast(&mut state, "Zap!", None, Some(victim));
+        assert_eq!(unit(&state, victim).damage, 1 + more, "{region:?}");
+    }
+}
+
+#[test]
+fn altar_of_malachai_works_once_even_after_it_moves() {
+    let mut state = realm();
+    state.sites[7] = Some(Site { entered_at: 9, ..Site::played(card("Altar of Malachai"), 0, 7) });
+    let doom = |state: &mut GameState| {
+        let own = avatar(state, 0);
+        let own = unit_mut(state, own);
+        (own.life, own.deaths_door, own.door_turn) = (0, true, 1);
+        cast(state, "Zap!", None, Some(avatar(state, 0)));
+    };
+    let first = put(&mut state, "Foot Soldier", 0, 7, SURFACE);
+    doom(&mut state);
+    choose(&mut state, |a| *a == Action::ChooseEntity { entity_id: Some(first) });
+    assert!(!alive(&state, first) && state.phase != Phase::Over);
+    summon(&mut state, "Atlas Wanderers", 7, SURFACE);
+    choose(&mut state, |a| *a == Action::ChooseSiteGenesisTarget { source_sq: 7, target_sq: 8 });
+    assert_eq!(state.sites[8].unwrap().card, card("Altar of Malachai"));
+    put(&mut state, "Foot Soldier", 0, 8, SURFACE);
+    doom(&mut state);
+    assert_eq!((state.phase, state.winner), (Phase::Over, Some(1)));
+}
+
+#[test]
+fn abyssal_assault_needs_a_monster_that_can_deal_damage() {
+    for disabled in [false, true] {
+        let mut state = realm();
+        let monster = put(&mut state, "Dormant Monstrosity", 0, 1, SURFACE);
+        put(&mut state, "Cave Trolls", 1, 2, SURFACE);
+        unit_mut(&mut state, monster).disabled = disabled;
+        cast(&mut state, "Abyssal Assault", None, None);
+        assert_eq!(state.has_pending_response(), !disabled);
+    }
+}
+
+#[test]
+fn an_oversized_minion_discounts_from_each_of_its_squares() {
+    let mut state = realm();
+    state.sites[4] = None;
+    let mana = state.available_mana(0);
+    // Over squares 2, 3, 7 and 8. Only 3 is adjacent to the corner.
+    put(&mut state, "Mountain Giant", 1, 2, SURFACE);
+    state.players[0].hand = vec![card("Dormant Monstrosity")];
+    act(&mut state, Action::CastMinion { hand_idx: 0, sq: 4, region: Region::Void });
+    assert_eq!(mana - state.available_mana(0), 5);
+}
+
+#[test]
+fn terraform_leaves_rubble_alone() {
+    let mut state = realm();
+    state.sites[7].as_mut().unwrap().is_rubble = true;
+    let own = avatar(&state, 0);
+    unit_mut(&mut state, own).sq = 2;
+    cast(&mut state, "Terraform", None, None);
+    while state.has_pending_response() { choose(&mut state, |_| true); }
+    assert!(state.sites[7].unwrap().is_rubble);
+}
+
+#[test]
+fn an_oversized_minion_can_fish_from_any_of_its_squares() {
+    let mut state = realm();
+    site(&mut state, 13, "Stream");
+    put(&mut state, "Salmon of Knowledge", 1, 13, Region::Underwater);
+    let giant = giant(&mut state, 0);
+    assert!(abilities(&state, giant).iter().any(|a| matches!(a, Activation::TapForRoll { .. })));
+}
+
+#[test]
+fn bluecap_knockers_keep_their_site_from_being_modified() {
+    let covered = 0b110_0011 << 6;
+    let mut state = realm();
+    aura(&mut state, "Flood", covered);
+    aura(&mut state, "Abundance", covered);
+    let mana = state.source_mana(0);
+    put(&mut state, "Bluecap Knockers", 0, 7, SURFACE);
+    assert_eq!(state.terrain_masks().water & covered, covered & !(1 << 7));
+    assert_eq!(mana - state.source_mana(0), 1);
+}
+
+#[test]
+fn a_price_on_any_site_an_oversized_minion_will_occupy_applies() {
+    for (name, at) in [("Major City", 8), ("Major City", 13)] {
+        let mut state = realm();
+        site(&mut state, at, name);
+        let mana = state.available_mana(0);
+        summon(&mut state, "Mountain Giant", 7, SURFACE);
+        assert_eq!(mana - state.available_mana(0), 7, "{name} at {at}");
+    }
+}
+
+#[test]
+fn an_oversized_minion_backstabs_with_any_of_its_squares() {
+    // The giant covers 7, 8, 12 and 13. Moving west it reaches 6, moving east 9.
+    for victim_at in [6, 11, 9, 14] {
+        let mut state = realm();
+        let caster = avatar(&state, 0);
+        unit_mut(&mut state, caster).sq = 7;
+        let giant = giant(&mut state, 0);
+        let victim = put(&mut state, "Cave Trolls", 1, victim_at, SURFACE);
+        unit_mut(&mut state, victim).tapped = true;
+        assert!(targets(&mut state, "Backstab").contains(&(None, Some(giant))), "{victim_at}");
+    }
+}
+
+#[test]
+fn gloam_toads_can_stretch_the_avatar_they_drag_in() {
+    let mut state = realm();
+    let toads = put(&mut state, "Gloam Toads", 0, 7, SURFACE);
+    artifact(&mut state, "The Rack", 7, SURFACE, Some(toads));
+    let victim = avatar(&state, 1);
+    unit_mut(&mut state, victim).sq = 8;
+    // The last form of the ability strikes.
+    let ability = *abilities(&state, toads).last().unwrap();
+    act(&mut state, Action::ActivateAbility { source_id: toads, ability });
+    while state.has_pending_response() { choose(&mut state, |_| true); }
+    assert_eq!(occupied_squares(&unit(&state, victim)).count_ones(), 2);
+}
+
+#[test]
+fn a_giant_submerges_only_when_all_its_sites_are_water() {
+    for all_water in [false, true] {
+        let mut state = realm();
+        let squares = [2, 3, 7, 8];
+        for sq in squares { site(&mut state, sq, if all_water || sq == 2 { "Stream" } else { "Arid Desert" }); }
+        let giant = put(&mut state, "Mountain Giant", 1, 2, SURFACE);
+        state.players[0].hand = vec![card("Into the Abyss")];
+        let offered = actions(&state).into_iter().any(|a| matches!(a,
+            Action::CastMagic { target_unit: Some(id), .. } if id == giant));
+        assert_eq!(offered, all_water);
+    }
+}
+
+#[test]
+fn a_giant_beside_the_caster_steps_closer_or_away_as_a_whole() {
+    for (name, near) in [("Mesmer Demon", true), ("Screamer", false)] {
+        // The giant's anchor is on the far side, then on the near side.
+        for (at, anchor) in [(6, 7), (9, 7)] {
+            let mut state = realm();
+            let giant = put(&mut state, "Mountain Giant", 1, anchor, SURFACE);
+            state.players[0].hand = vec![card(name)];
+            let region = SURFACE;
+            choose(&mut state, |a| matches!(a, Action::CastMinion { sq, region: r, .. } if *sq == at && *r == region));
+            while state.has_pending_response() {
+                choose(&mut state, |a| !matches!(a, Action::ChooseEntity { entity_id: None }));
+            }
+            let squares = occupied_squares(&unit(&state, giant));
+            assert!(unit(&state, giant).tapped, "{name} at {at}");
+            assert_eq!(squares & (1 << at) != 0, near, "{name} at {at}: {squares:b}");
+            if !near { assert_ne!(unit(&state, giant).sq, anchor, "{name} at {at}"); }
+        }
+    }
+}
+
+#[test]
+fn an_animated_ice_age_disables_itself_and_stays_in_effect() {
+    let mut state = realm();
+    let own = avatar(&state, 0);
+    unit_mut(&mut state, own).card = card("Enchantress");
+    let troll = put(&mut state, "Cave Trolls", 1, 7, SURFACE);
+    state.players[0].hand = vec![card("Man-made Ice Age")];
+    choose(&mut state, |a| matches!(a, Action::CastAura { .. }));
+    state.players[0].hand = vec![card("Bosk Troll")];
+    choose(&mut state, |a| matches!(a, Action::CastMinion { sq: 18, .. }));
+    while state.has_pending_response() {
+        choose(&mut state, |a| !matches!(a, Action::AnimateAura { aura_id: None }));
+    }
+    let form = state.auras[0].id;
+    for _ in 0..3 {
+        assert!(unit(&state, form).is_disabled());
+        let covered = occupied_squares(&unit(&state, form)) & (1 << 7) != 0;
+        assert_eq!(unit(&state, troll).is_disabled(), covered);
+        sorcery_engine::engine::check_state_based_with::<false, _>(&mut state, &sorcery_engine::StaticScriptRegistry::build(), &mut vec![]);
+    }
 }

@@ -2488,7 +2488,7 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
                     amount: power,
                     lethal: keywords.has(Keywords::LETHAL)
                         || crate::catalog::minion_combat::is_lethal_against(state, &unit, &attacker),
-                    healing_player: crate::combat::strike_modifiers::healing_player(&unit),
+                    healing_player: crate::combat::strike_modifiers::healing_player(state, &unit),
                     next_strike_healing,
                 });
             }
@@ -2516,7 +2516,7 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
         }
         struck[usize::from(attacker.controller)] |= !fighters.is_empty();
         let base_lethal = state.unit_keywords(&attacker).has(Keywords::LETHAL);
-        let healing_player = crate::combat::strike_modifiers::healing_player(&attacker);
+        let healing_player = crate::combat::strike_modifiers::healing_player(state, &attacker);
         let next_strike_healing = if fighters.is_empty() {
             [0; 2]
         } else {

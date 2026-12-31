@@ -2452,7 +2452,7 @@ impl GameState {
                     }
                     provided += crate::catalog::site_modifiers::site_extra_mana(self, site, player, silenced);
                     for aura in &self.auras {
-                        if aura.sq_mask & square != 0 && !site.card.immutable_site()
+                        if aura.sq_mask & square != 0 && !crate::sites::rules::site_is_fixed(self, site)
                             && !crate::ecs::forms::aura_abilities_suppressed(self, aura)
                         {
                             provided += u16::from(CARD_IR[aura.card.0 as usize].aura_extra_mana);

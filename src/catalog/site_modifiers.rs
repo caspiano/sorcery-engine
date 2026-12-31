@@ -211,7 +211,7 @@ pub(crate) fn site_extra_mana(
 }
 
 pub(crate) fn doubles_income(state: &GameState, site: &Site) -> bool {
-    !site.card.immutable_site()
+    !crate::sites::rules::site_is_fixed(state, site)
         && active_aura_at(state, site.sq, TerrainRule::PlayAtlasTopAndDoubleIncome)
 }
 
