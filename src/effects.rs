@@ -1345,10 +1345,15 @@ pub fn summon_token_at(
     sq: u8,
     region: Region,
 ) -> Option<u16> {
-    place_token(state, crate::cards::card_by_name(token_name)?, controller, sq, region)
+    let id = place_token(state, crate::cards::card_by_name(token_name)?, controller, sq, region)?;
+    // Callers set up a position with this. Nothing enters.
+    #[cfg(debug_assertions)]
+    crate::catalog::forced_travel::note_entered(state, &[id]);
+    Some(id)
 }
 
 /// Summon a token during an effect. What its entry triggers follows once the effect settles.
+#[cfg_attr(debug_assertions, track_caller)]
 pub fn summon_token(
     state: &mut GameState,
     card: CardId,
@@ -1362,6 +1367,7 @@ pub fn summon_token(
 }
 
 /// Put a token in the realm. The caller resolves its entry.
+#[cfg_attr(debug_assertions, track_caller)]
 pub(crate) fn place_token(
     state: &mut GameState,
     card: CardId,

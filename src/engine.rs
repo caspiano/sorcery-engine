@@ -368,6 +368,8 @@ pub(crate) fn resolve_action<const TRACE: bool, R: ScriptRegistry>(
     }
     crate::combat::close_missing_mover(state);
     finish_action::<TRACE, R>(state, registry, trace);
+    #[cfg(debug_assertions)]
+    crate::catalog::forced_travel::assert_all_entered(state);
     Ok(())
 }
 

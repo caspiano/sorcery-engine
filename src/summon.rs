@@ -39,12 +39,14 @@ pub(crate) fn order_banishes(state: &GameState, card: CardId, player: PlayerId, 
     blocked_by_order(state, &entry_unit(state, card, player, player, dest))
 }
 
+#[cfg_attr(debug_assertions, track_caller)]
 pub(crate) fn enter(
     state: &mut GameState, card: CardId, owner: PlayerId, controller: PlayerId, dest: Loc,
 ) -> Option<u16> {
     MinionEntry::prepare(state, card, owner, controller, dest).ok()?.enter(state)
 }
 
+#[cfg_attr(debug_assertions, track_caller)]
 pub(crate) fn enter_in_batch(
     state: &mut GameState, card: CardId, player: PlayerId, dest: Loc, blocked: bool,
 ) -> Option<u16> {
@@ -633,14 +635,17 @@ impl MinionEntry {
         blocked_by_order(state, &unit)
     }
 
+    #[cfg_attr(debug_assertions, track_caller)]
     pub(crate) fn enter(self, state: &mut GameState) -> Option<u16> {
         self.enter_in_batch(state, self.blocked(state))
     }
 
+    #[cfg_attr(debug_assertions, track_caller)]
     pub(crate) fn enter_in_batch(self, state: &mut GameState, blocked: bool) -> Option<u16> {
         self.enter_with_marks(state, blocked, false, false, false)
     }
 
+    #[cfg_attr(debug_assertions, track_caller)]
     pub(crate) fn enter_cast(self, state: &mut GameState, blocked: bool, copy: bool, replace_avatar: bool) -> Option<u16> {
         use crate::ecs::geometry::{occupied_squares, squares};
         let NewEntity::Unit(unit) = self.0.entry() else { unreachable!("prepared minion entry") };
@@ -651,6 +656,7 @@ impl MinionEntry {
         self.enter_with_marks(state, blocked, copy, replace_avatar, stealth)
     }
 
+    #[cfg_attr(debug_assertions, track_caller)]
     fn enter_with_marks(
         self, state: &mut GameState, blocked: bool, copy: bool, replace_avatar: bool, stealth: bool,
     ) -> Option<u16> {
@@ -712,6 +718,8 @@ impl MinionEntry {
         crate::catalog::lance::on_entry(state, unit);
         crate::catalog::minion_conditions::record_castle_haunt_summon(state, id.into(), unit.sq);
         crate::catalog::minion_entry::on_minion_summoned(state, id.into());
+        #[cfg(debug_assertions)]
+        crate::catalog::forced_travel::note_summoned(state, id.into(), card, std::panic::Location::caller());
         Some(id.into())
     }
 }
@@ -1052,6 +1060,8 @@ impl EntryBatch {
     ) {
         if !self.sites_captured {
             self.sites_captured = true;
+            #[cfg(debug_assertions)]
+            crate::catalog::forced_travel::note_entered(state, &self.pending);
             let entrants: smallvec::SmallVec<[(u16, u32); 8]> = self.pending.iter()
                 .filter_map(|&id| Some((id, crate::ecs::geometry::occupied_squares(&state.units[state.unit_index(id)?]))))
                 .collect();

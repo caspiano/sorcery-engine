@@ -34,6 +34,10 @@ pub(crate) struct Effects {
     /// Artifacts a callback conjured, whose Genesis the engine resolves next.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
     conjured: smallvec::SmallVec<[u16; 4]>,
+    /// Minions that were summoned and haven't entered yet, with the code that placed them.
+    #[cfg(debug_assertions)]
+    #[cfg_attr(feature = "serde", serde(skip))]
+    unentered: Vec<(u16, CardId, &'static std::panic::Location<'static>)>,
     /// Units Blaze was cast on, with the turn it lasts for.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     blazing: Vec<Blaze>,
@@ -47,6 +51,8 @@ impl Effects {
         arriving: Vec::new(),
         passed_on: Vec::new(),
         conjured: smallvec::SmallVec::new_const(),
+        #[cfg(debug_assertions)]
+        unentered: Vec::new(),
         blazing: Vec::new(),
     };
 }
@@ -147,6 +153,29 @@ pub(crate) fn cancel(state: &mut GameState) {
 /// Hold the entry of a token until the effect that summoned it settles.
 pub(crate) fn queue_entry(state: &mut GameState, id: u16) {
     state.forced_travel.entering.push(id);
+}
+
+/// Remember a summoned minion until its entry is resolved.
+#[cfg(debug_assertions)]
+pub(crate) fn note_summoned(state: &mut GameState, id: u16, card: CardId, at: &'static std::panic::Location<'static>) {
+    state.forced_travel.unentered.push((id, card, at));
+}
+
+#[cfg(debug_assertions)]
+pub(crate) fn note_entered(state: &mut GameState, ids: &[u16]) {
+    state.forced_travel.unentered.retain(|(id, ..)| !ids.contains(id));
+}
+
+/// Every minion summoned by an action enters before the next one: its site and the other
+/// permanents see it arrive, whichever effect summoned it.
+#[cfg(debug_assertions)]
+pub(crate) fn assert_all_entered(state: &mut GameState) {
+    if state.phase == Phase::Over || state.has_pending_response() {
+        return;
+    }
+    for (id, card, at) in std::mem::take(&mut state.forced_travel.unentered) {
+        assert!(state.unit_index(id).is_none(), "{} was summoned at {at} but never entered", card.def().name);
+    }
 }
 
 /// Hold the arrivals of units that have moved until the effect that moved them settles.
