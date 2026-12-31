@@ -400,9 +400,8 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 .position(|&candidate| candidate == card)
                 .ok_or(ActionError::InvalidChoice("card not in collection"))?;
             AccessPrompt::complete(&mut state.collection_prompt, player, action, "card not in collection")?;
-            let p = &mut state.players[player as usize];
-            let card = p.collection.remove(slot);
-            p.reveal_back_into_hand(card);
+            let card = state.players[usize::from(player)].collection.remove(slot);
+            crate::resolution::draw::collected::<TRACE>(state, player, card, trace);
         }
         _ => return Err(ActionError::InvalidChoice("resolve the collection ability first")),
     }

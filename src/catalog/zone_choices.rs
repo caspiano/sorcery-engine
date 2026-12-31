@@ -962,19 +962,22 @@ fn take_black_mass<const TRACE: bool>(
 
 /// Black Mass: reveal the chosen minions on top of the spellbook and draw them.
 fn draw_chosen<const TRACE: bool>(state: &mut GameState, ctx: EffectCtx, trace: &mut Vec<TraceHit>) {
-    let chosen: SmallVec<[CardId; 3]> = state.zone_choices.picks.iter().map(|&(card, _)| CardId(card)).collect();
+    let mut chosen: SmallVec<[CardId; 3]> = state.zone_choices.picks.iter().map(|&(card, _)| CardId(card)).collect();
     if chosen.is_empty() {
         return;
     }
     let me = ctx.controller;
+    // Chosen spells that Garden of Eden keeps from being drawn go to the bottom with the rest.
+    let drawn = crate::catalog::site_modifiers::spell_draws_left(state, me).min(chosen.len());
     let seat = &mut state.players[usize::from(me)];
+    for card in chosen.drain(drawn..) {
+        seat.spellbook.insert(0, card);
+    }
     seat.spellbook.extend(chosen.iter().copied());
     seat.forget_spellbook_order();
-    if !crate::catalog::site_modifiers::garden_of_eden_blocks_spell_draw(state, me) {
-        // Revealed as they are drawn, even if a draw trigger delays the last of them.
-        for &card in &chosen {
-            state.players[usize::from(me)].reveal_hand_card(card);
-        }
+    // Revealed as they are drawn, even if a draw trigger delays the last of them.
+    for &card in &chosen {
+        seat.reveal_hand_card(card);
     }
     crate::resolution::draw::cards::<TRACE>(state, me, DeckChoice::Spellbook, chosen.len(), trace);
 }

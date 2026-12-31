@@ -878,6 +878,9 @@ pub fn mill_spellbook(state: &mut GameState, player: PlayerId, count: usize) {
 }
 
 pub fn draw_bottom_spellbook(state: &mut GameState, player: PlayerId) {
+    if crate::catalog::site_modifiers::garden_of_eden_blocks_spell_draw(state, player) {
+        return;
+    }
     let p = &mut state.players[usize::from(player)];
     if p.spellbook.len() > 1 {
         let bottom = p.spellbook.remove(0);

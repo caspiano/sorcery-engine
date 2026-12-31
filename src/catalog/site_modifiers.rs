@@ -845,8 +845,16 @@ pub(crate) fn rest_in_peace_burrow(state: &mut GameState) -> bool {
 // ---------------------------------------------------------------------------
 
 pub(crate) fn garden_of_eden_blocks_spell_draw(state: &GameState, player: PlayerId) -> bool {
+    spell_draws_left(state, player) == 0
+}
+
+/// How many more spells Garden of Eden lets the player draw this turn.
+pub(crate) fn spell_draws_left(state: &GameState, player: PlayerId) -> usize {
     let drawn = state.site_modifiers.spells_drawn_this_turn[usize::from(player)];
-    state.sites.iter().flatten().any(|site|matches!(site.card.terrain_rule(), Some(TerrainRule::SpellDrawLimit(n)) if drawn>=u16::from(n) && site_active(state,site)))
+    state.sites.iter().flatten().filter_map(|site| match site.card.terrain_rule() {
+        Some(TerrainRule::SpellDrawLimit(n)) if site_active(state, site) => Some(usize::from(u16::from(n).saturating_sub(drawn))),
+        _ => None,
+    }).min().unwrap_or(usize::MAX)
 }
 
 pub(crate) fn salt_the_earth_blocks_site_play(state: &GameState, sq: u8) -> bool {

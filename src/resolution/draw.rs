@@ -21,6 +21,8 @@ enum DrawJob {
         remaining: usize,
     },
     DealtSpell { player: PlayerId, card: CardId },
+    /// A card already taken from the player's collection.
+    Collected { player: PlayerId, card: CardId },
     RevealForDamage {
         source: CardId,
         #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
@@ -355,6 +357,13 @@ pub(crate) fn reveal_for_damage<const TRACE: bool>(
     );
 }
 
+/// Draw a card the player has chosen from their collection.
+pub(crate) fn collected<const TRACE: bool>(
+    state: &mut GameState, player: PlayerId, card: CardId, trace: &mut Vec<TraceHit>,
+) {
+    enqueue::<TRACE>(state, DrawJob::Collected { player, card }, trace);
+}
+
 pub(crate) fn private<const TRACE: bool>(
     state: &mut GameState,
     player: PlayerId,
@@ -594,6 +603,20 @@ fn advance<const TRACE: bool>(
                 });
                 add_triggers(state, &mut flow, player);
             }
+            DrawJob::Collected { player, card } => {
+                let deck = if card.def().card_type == crate::cards::CardType::Site { DeckChoice::Atlas } else { DeckChoice::Spellbook };
+                if deck == DeckChoice::Spellbook
+                    && crate::catalog::site_modifiers::garden_of_eden_blocks_spell_draw(state, player)
+                {
+                    state.players[usize::from(player)].collection.push(card);
+                    continue;
+                }
+                // The opponent sees which kind of card it is, but not its face.
+                crate::engine::count_draw(state, player, deck);
+                state.players[usize::from(player)].reveal_back_into_hand(card);
+                crate::catalog::minion_drags::after_draw(state, player);
+                add_triggers(state, &mut flow, player);
+            }
             DrawJob::Private { player, caster, remaining } => {
                 if crate::catalog::site_modifiers::garden_of_eden_blocks_spell_draw(state, player) {
                     continue;
@@ -604,10 +627,7 @@ fn advance<const TRACE: bool>(
                     state.decked_out = true;
                     break;
                 };
-                let count = &mut state.drawn_this_turn[player as usize];
-                *count = count.saturating_add(1);
-                let spells = &mut state.site_modifiers.spells_drawn_this_turn[usize::from(player)];
-                *spells = spells.saturating_add(1);
+                crate::engine::count_draw(state, player, DeckChoice::Spellbook);
                 if state.unit_index(caster).is_some() || state.artifacts.iter().any(|artifact| artifact.id == caster) {
                     state.private_spells.push(crate::casting::permanent::PrivateSpell { caster, owner: player, card });
                 } else {
@@ -616,6 +636,7 @@ fn advance<const TRACE: bool>(
                 if remaining > 1 {
                     flow.jobs.insert(0, DrawJob::Private { player, caster, remaining: remaining - 1 });
                 }
+                crate::catalog::minion_drags::after_draw(state, player);
                 add_triggers(state, &mut flow, player);
             }
             DrawJob::BothSpellbooks { source, remaining } => {
@@ -623,7 +644,7 @@ fn advance<const TRACE: bool>(
                     crate::catalog::site_modifiers::garden_of_eden_blocks_spell_draw(state, player)
                 });
                 let drawn = [0, 1].map(|player| {
-                    if blocked[usize::from(player)] { None } else { draw_one(state, player, DeckChoice::Spellbook) }
+                    if blocked[usize::from(player)] { None } else { crate::engine::take_draw(state, player, DeckChoice::Spellbook) }
                 });
                 if TRACE {
                     for (player, card) in drawn.into_iter().enumerate() {
@@ -661,7 +682,11 @@ fn advance<const TRACE: bool>(
                         },
                     );
                 }
+                // Both have drawn before anyone compares hands.
                 for player in [state.active_player, 1 - state.active_player] {
+                    if drawn[usize::from(player)].is_some() {
+                        crate::catalog::minion_drags::after_draw(state, player);
+                    }
                     add_triggers(state, &mut flow, player);
                 }
             }
@@ -682,6 +707,7 @@ pub(crate) fn cancel_flow(state: &mut GameState, flow: DrawFlow) {
     for job in flow.jobs {
         match job {
             DrawJob::DealtSpell { player, card } => state.players[usize::from(player)].banished.push(card),
+            DrawJob::Collected { player, card } => state.players[usize::from(player)].collection.push(card),
             DrawJob::RevealForDamage { zone: Some(zone), .. } => zone.transfer(state),
             _ => {}
         }

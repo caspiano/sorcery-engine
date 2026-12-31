@@ -253,6 +253,13 @@ fn draw_cards(state: &mut GameState, player: PlayerId, deck: DeckChoice, n: usiz
 }
 
 pub(crate) fn draw_one(state: &mut GameState, player: PlayerId, deck: DeckChoice) -> Option<CardId> {
+    let card = take_draw(state, player, deck)?;
+    crate::catalog::minion_drags::after_draw(state, player);
+    Some(card)
+}
+
+/// Draw a card without answering it yet, for players who draw at the same time.
+pub(crate) fn take_draw(state: &mut GameState, player: PlayerId, deck: DeckChoice) -> Option<CardId> {
     let p = &mut state.players[player as usize];
     let (card, revealed) = match deck {
         DeckChoice::Spellbook => {
@@ -262,8 +269,19 @@ pub(crate) fn draw_one(state: &mut GameState, player: PlayerId, deck: DeckChoice
         }
         DeckChoice::Atlas => p.take_atlas_top()?,
     };
-    receive_draw(state, player, deck, card, revealed);
+    count_draw(state, player, deck);
+    state.players[usize::from(player)].receive_card(card, revealed);
     Some(card)
+}
+
+/// Count a card the player draws this turn, wherever it goes.
+pub(crate) fn count_draw(state: &mut GameState, player: PlayerId, deck: DeckChoice) {
+    let count = &mut state.drawn_this_turn[usize::from(player)];
+    *count = count.saturating_add(1);
+    if deck == DeckChoice::Spellbook {
+        let spells = &mut state.site_modifiers.spells_drawn_this_turn[usize::from(player)];
+        *spells = spells.saturating_add(1);
+    }
 }
 
 /// Receive a card already taken from its pile, including a face-up deal.
@@ -274,18 +292,8 @@ pub(crate) fn receive_draw(
     card: CardId,
     revealed: bool,
 ) {
-    let p = &mut state.players[player as usize];
-    let count = &mut state.drawn_this_turn[player as usize];
-    *count = count.saturating_add(1);
-    if deck == DeckChoice::Spellbook {
-        let sc = &mut state.site_modifiers.spells_drawn_this_turn[usize::from(player)];
-        *sc = sc.saturating_add(1);
-    }
-    if revealed {
-        p.reveal_into_hand(card);
-    } else {
-        p.hand.push(card);
-    }
+    count_draw(state, player, deck);
+    state.players[usize::from(player)].receive_card(card, revealed);
     crate::catalog::minion_drags::after_draw(state, player);
 }
 

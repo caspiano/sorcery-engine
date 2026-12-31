@@ -925,6 +925,14 @@ impl PlayerState {
     }
 
     /// Note that an already drawn card was revealed.
+    pub(crate) fn receive_card(&mut self, card: CardId, revealed: bool) {
+        if revealed {
+            self.reveal_into_hand(card);
+        } else {
+            self.hand.push(card);
+        }
+    }
+
     pub(crate) fn reveal_hand_card(&mut self, card: CardId) {
         for hand in self.reveals.get_or_insert_with(Default::default).hands_mut() {
             hand.faces.push(card);
