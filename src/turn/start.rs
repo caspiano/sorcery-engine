@@ -968,7 +968,7 @@ fn hunt<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) -> smallvec::SmallVec<[crate::grid::Loc; 4]> {
     use crate::grid::Loc;
-    use crate::movement::{Walk, shortest_path};
+    use crate::movement::shortest_path;
     let start = Loc {
         sq: unit.sq,
         region: unit.region,
@@ -1018,16 +1018,52 @@ fn hunt<const TRACE: bool, R: ScriptRegistry>(
     if attacks.is_empty() {
         return steps;
     }
-    attacks.sort_unstable_by_key(|&(target, _)| target);
-    let (target, path) = attacks[crate::random::sample(state, attacks.len())];
-    if let Some(path) = path {
-        let dest = path.destination().expect("non-empty path to prey");
-        crate::engine::MoveAttack::hunt(Walk::new(unit.id, path), dest, target)
-            .resume::<TRACE, R>(state, registry, trace);
-    } else {
-        crate::combat::hunt_attack::<TRACE, R>(state, unit.id, target, registry, trace);
+    let prey: smallvec::SmallVec<[u16; 8]> = attacks.into_iter().map(|(target, _)| target).collect();
+    let ctx = EffectCtx {
+        source_card: unit.card,
+        source_unit: Some(unit.id),
+        controller: unit.controller,
+        sq: unit.sq,
+        region: unit.region,
+        target_unit: None,
+        target_sq: None,
+    };
+    if let Some(target) = crate::random::determine(state, unit.controller, &prey, crate::random::Continuation::Hunt(ctx)) {
+        hunt_down::<TRACE, R>(state, unit, target, registry, trace);
     }
     smallvec::SmallVec::new()
+}
+
+/// Attack the chosen minion, from where the hunter is if it can.
+pub(crate) fn hunt_down<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    unit: Unit,
+    target: u16,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) {
+    use crate::grid::Loc;
+    use crate::movement::{Walk, shortest_path};
+    let Some(prey) = state.live_unit(target) else { return };
+    let start = Loc { sq: unit.sq, region: unit.region };
+    let mut path = None;
+    for at in geometry::locations(state, &prey) {
+        if !crate::combat::attack_permitted(state, &unit, at, &prey, true) {
+            continue;
+        }
+        if start == at {
+            crate::combat::hunt_attack::<TRACE, R>(state, unit.id, target, registry, trace);
+            return;
+        }
+        path = shortest_path(state, &unit, at);
+        if path.is_some() {
+            break;
+        }
+    }
+    let Some(path) = path else { return };
+    let dest = path.destination().expect("non-empty path to prey");
+    crate::engine::MoveAttack::hunt(Walk::new(unit.id, path), dest, target)
+        .resume::<TRACE, R>(state, registry, trace);
 }
 
 fn trace_trigger<const TRACE: bool>(trace: &mut Vec<TraceHit>, ctx: &EffectCtx) {

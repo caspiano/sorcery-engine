@@ -613,6 +613,9 @@ impl DisplacementPlan<'_> {
                 crate::movement::following::avatar_arrived(self.world, unit.id);
             }
         }
+        // The first arrival can spend a site's ability or remove the site, so
+        // the order must not depend on how units are stored.
+        self.moved.sort_by_key(|(unit, _)| unit.id);
         self.moved
     }
 }

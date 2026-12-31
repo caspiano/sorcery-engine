@@ -882,7 +882,9 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (Step::Morph { .. }, Action::ChooseCard { card: None }) => None,
         (Step::PullAdjacent { site, .. }, Action::ChooseGenesisTarget { id: Some(id), .. }) => {
-            let leg = Leg::along(state, id, &[Loc { sq: site, region: Region::Surface }]);
+            let goal = Loc { sq: site, region: Region::Surface };
+            let leg = state.live_unit(id).and_then(|unit| geometry::step_onto(state, &unit, goal))
+                .and_then(|step| Leg::along(state, id, &[step]));
             ForcedMovement::new(me, leg, Tail::DrawAfterPull(ctx)).run::<TRACE, R>(state, registry, trace);
             return Ok(());
         }
@@ -1091,11 +1093,15 @@ fn continuation(ctx: EffectCtx) -> Option<ZoneContinuation> {
 
 fn pullable(state: &GameState, caster: PlayerId, site: u8, subject: PullSubject) -> impl Iterator<Item = u16> + '_ {
     let near = adjacent_mask(site, state.edges_connected());
+    let goal = Loc { sq: site, region: Region::Surface };
     state.units.iter().filter(move |unit| {
+        let occupied = geometry::occupied_squares(unit);
         unit.region == Region::Surface
-            && unit.footprint.is_none()
             && !unit.marked_for_death
-            && near & bit(unit.sq) != 0
+            && near & occupied != 0
+            && occupied & bit(site) == 0
+            && !geometry::expands(unit)
+            && geometry::step_onto(state, unit, goal).is_some()
             && (subject != PullSubject::SurfaceMinion || !unit.is_avatar)
             && !crate::movement::protected_from_forced_move(state, caster, unit)
     }).map(|unit| unit.id)

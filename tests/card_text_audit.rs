@@ -785,3 +785,158 @@ fn an_animated_ice_age_disables_itself_and_stays_in_effect() {
         sorcery_engine::engine::check_state_based_with::<false, _>(&mut state, &sorcery_engine::StaticScriptRegistry::build(), &mut vec![]);
     }
 }
+
+/// Player 1 bears Kythera Mechanism, so player 1 determines each random outcome.
+fn fated_realm() -> GameState {
+    let mut state = realm();
+    let rival = avatar(&state, 1);
+    artifact(&mut state, "Kythera Mechanism", 19, SURFACE, Some(rival));
+    state
+}
+
+fn fate(state: &mut GameState, outcome: u16) -> usize {
+    assert_eq!(state.action_player(), 1);
+    let offered = actions(state);
+    assert!(offered.iter().all(|a| matches!(a, Action::ChooseRandomOutcome { .. })), "{offered:?}");
+    act(state, Action::ChooseRandomOutcome { outcome });
+    offered.len()
+}
+
+#[test]
+fn kythera_mechanism_lands_the_treasures() {
+    let mut state = fated_realm();
+    let own = avatar(&state, 0);
+    let treasures = artifact(&mut state, "13 Treasures of Britain", 0, SURFACE, None);
+    act(&mut state, Action::PickUp { unit_id: own, artifact_id: treasures });
+    while state.action_player() == 0 && state.has_pending_response() { choose(&mut state, |_| true); }
+    assert_eq!(fate(&mut state, 13), 20);
+    let at = state.artifacts.iter().find(|a| a.id == treasures).unwrap();
+    assert_eq!((at.sq, at.carried_by), (13, None));
+    assert!(!state.has_pending_response());
+}
+
+#[test]
+fn kythera_mechanism_lands_the_minion_from_a_chaos_twister() {
+    let mut state = fated_realm();
+    let troll = put(&mut state, "Cave Trolls", 1, 7, SURFACE);
+    let bystander = put(&mut state, "Mountain Giant", 1, 12, SURFACE);
+    let power = state.unit_power(&unit(&state, troll));
+    cast(&mut state, "Chaos Twister", None, Some(troll));
+    assert!(state.players[0].cemetery.is_empty());
+    assert_eq!(fate(&mut state, 13), 20);
+    assert_eq!(unit(&state, bystander).damage, power);
+    assert!(state.players[0].cemetery.contains(&card("Chaos Twister")));
+    assert!(!state.has_pending_response());
+}
+
+#[test]
+fn kythera_mechanism_picks_the_unit_a_nimbus_jinn_damages() {
+    let mut state = fated_realm();
+    let jinn = put(&mut state, "Nimbus Jinn", 0, 7, SURFACE);
+    let [first, second] = [(); 2].map(|()| put(&mut state, "Mountain Giant", 1, 7, SURFACE));
+    state.players[0].hand = vec![card("Bone Spear")];
+    let ability = abilities(&state, jinn)[0];
+    act(&mut state, Action::ActivateAbility { source_id: jinn, ability });
+    assert_eq!(fate(&mut state, second), 2);
+    assert_eq!([first, second].map(|id| unit(&state, id).damage), [0, 3]);
+    assert!(!state.has_pending_response());
+}
+
+#[test]
+fn kythera_mechanism_picks_the_minion_a_crave_golem_attacks() {
+    let mut state = fated_realm();
+    let golem = put(&mut state, "Crave Golem", 0, 7, SURFACE);
+    let [near, far] = [7, 8].map(|sq| put(&mut state, "Mountain Giant", 0, sq, SURFACE));
+    act(&mut state, Action::EndTurn);
+    assert_eq!(fate(&mut state, far), 2);
+    while state.has_pending_response() { choose(&mut state, |_| true); }
+    assert_eq!(unit(&state, near).damage, 0);
+    assert!(unit(&state, far).damage > 0, "{golem}");
+    assert_eq!(state.active_player, 1);
+}
+
+// --- Larger units count with every square ---
+
+#[test]
+fn an_omphalos_summons_a_giant_over_it() {
+    let mut state = realm();
+    artifact(&mut state, "Algor Omphalos", 7, SURFACE, None);
+    let omphalos = state.artifacts[0].id;
+    state.players[0].hand = vec![card("Mountain Giant")];
+    let mut anchors: Vec<_> = actions(&state).into_iter().filter_map(|a| match a {
+        Action::CastMinionWithCaster { caster_id, sq, .. } if caster_id == omphalos => Some(sq),
+        _ => None,
+    }).collect();
+    anchors.sort_unstable();
+    assert_eq!(anchors, [1, 2, 6, 7]);
+}
+
+#[test]
+fn a_willing_tribute_untaps_jormungand_beside_it() {
+    let mut state = realm();
+    let tribute = put(&mut state, "Willing Tribute", 0, 11, SURFACE);
+    let ally = put(&mut state, "Jormungand", 0, 0, SURFACE);
+    unit_mut(&mut state, ally).tapped = true;
+    let ability = abilities(&state, tribute)[0];
+    act(&mut state, Action::ActivateAbility { source_id: tribute, ability });
+    assert!(!unit(&state, ally).tapped && !alive(&state, tribute));
+}
+
+#[test]
+fn riptide_pulls_in_a_giant() {
+    let mut state = realm();
+    site(&mut state, 9, "Stream");
+    let giant = put(&mut state, "Mountain Giant", 1, 7, SURFACE);
+    state.players[0].spellbook = [card("Foot Soldier")].into_iter().collect();
+    cast(&mut state, "Riptide", Some(9), None);
+    while state.has_pending_response() {
+        choose(&mut state, |a| *a == Action::ChooseGenesisTarget { id: Some(giant), at: None }
+            || matches!(a, Action::DrawChoice { .. } | Action::DeclareDrawSplit { .. }));
+    }
+    assert_eq!(unit(&state, giant).sq, 8);
+}
+
+#[test]
+fn a_wave_carries_a_giant_away() {
+    use sorcery_engine::engine::{CardinalDirection, CastSource, CastTarget, MovementTarget};
+    let mut state = realm();
+    site(&mut state, 6, "Stream");
+    // Its anchor is on square 5, beside the wave.
+    let giant = put(&mut state, "Mountain Giant", 1, 5, SURFACE);
+    state.players[0].hand = vec![card("Wave of Eviction")];
+    let caster_id = avatar(&state, 0);
+    let target = CastTarget::Movement(MovementTarget::Line { origin: 6, direction: CardinalDirection::East });
+    act(&mut state, Action::CastSpell { source: CastSource::Hand(0), caster_id, target });
+    assert_eq!(unit(&state, giant).sq, 8);
+}
+
+#[test]
+fn a_dark_alley_hides_the_first_of_two_minions_that_arrive_together() {
+    for reversed in [false, true] {
+        let mut state = realm();
+        site(&mut state, 7, "Dark Alley");
+        artifact(&mut state, "Red Rock of Ravannis", 7, SURFACE, None);
+        let bearers = [(); 2].map(|()| {
+            let bearer = put(&mut state, "Cave Trolls", 0, 8, SURFACE);
+            artifact(&mut state, "Lucky Charm", 8, SURFACE, Some(bearer));
+            bearer
+        });
+        if reversed {
+            let slots = bearers.map(|id| state.unit_index(id).unwrap());
+            state.units.as_mut_slice().swap(slots[0], slots[1]);
+        }
+        act(&mut state, Action::EndTurn);
+        assert_eq!(bearers.map(|id| (unit(&state, id).sq, unit(&state, id).stealth)), [(7, true), (7, false)]);
+    }
+}
+
+#[test]
+fn a_vesper_swarm_over_a_giant_has_nowhere_to_fly() {
+    for (at, routes) in [(12, 0), (14, 1)] {
+        let mut state = realm();
+        let swarm = put(&mut state, "Vesper Swarm", 0, at, SURFACE);
+        let giant = put(&mut state, "Mountain Giant", 1, 7, SURFACE);
+        unit_mut(&mut state, giant).damage = 1;
+        assert_eq!(abilities(&state, swarm).len(), routes);
+    }
+}

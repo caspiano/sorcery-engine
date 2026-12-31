@@ -613,56 +613,12 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             use crate::damage::scripted::{self, Return};
             ctx.begin_cast::<TRACE>(state, trace);
             super::magic::record_magic_credit(state, &ctx);
-            let zone = crate::unit_magic::FinalZone::resolved(ctx.source_card, owner, copied);
-            let mut hits = Vec::new();
-            if let Some((id, index)) = unblocked_target(state, &ctx) {
-                let sq = crate::random::sample(state, crate::grid::NUM_SQUARES) as u8;
-                let terrain = state.terrain_masks();
-                let void = terrain.void & bit(sq) != 0;
-                let region = if void { Region::Void } else { Region::Surface };
-                let dest = Location {
-                    square: Square::try_from(sq).unwrap(),
-                    region,
-                };
-                let unit = &state.units[index];
-                if unit.cage().is_some()
-                    || (!void
-                        && !crate::ecs::geometry::legal_placement(
-                            state,
-                            unit,
-                            Loc { sq, region },
-                            terrain,
-                        ))
-                {
-                    Return::Spell(zone).finish::<TRACE, R>(state, Vec::new(), registry, trace);
-                    return true;
-                }
-                if void
-                    && !state
-                        .unit_keywords(unit)
-                        .has(crate::cards::Keywords::VOIDWALK)
-                {
-                    banish_minion(state, id, false);
-                } else if let Ok(plan) =
-                    plan_unit_relocation(state, index, dest, Relocation::Forced)
-                {
-                    plan.commit();
-                    let at = Loc { sq, region };
-                    if !void && crate::ecs::geometry::occupies(state, &state.units[index], at) {
-                        let power = state.unit_power(&state.units[index]);
-                        hits = state
-                            .units
-                            .iter()
-                            .filter(|u| {
-                                (include_self || u.id != id)
-                                    && crate::ecs::geometry::occupies(state, u, at)
-                            })
-                            .map(|u| (u.id, power))
-                            .collect();
-                    }
-                }
+            let after = Return::Spell(crate::unit_magic::FinalZone::resolved(ctx.source_card, owner, copied));
+            if unblocked_target(state, &ctx).is_some() {
+                crate::random::landing::<TRACE, R>(state, ctx, include_self, after, registry, trace);
+            } else {
+                scripted::start_effect::<TRACE, R>(state, ctx, Vec::new(), after, registry, trace);
             }
-            scripted::start_effect::<TRACE, R>(state, ctx, hits, Return::Spell(zone), registry, trace);
             true
         }
         Rule::SummonAdjacent { token, count } => {
@@ -690,6 +646,44 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         }
     }
 }
+
+/// Chaos Twister: put the target on `sq`, then deal its power to each unit there.
+pub(crate) fn land<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    ctx: EffectCtx,
+    sq: u8,
+    include_self: bool,
+    after: crate::damage::scripted::Return,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) {
+    let mut hits = Vec::new();
+    if let Some((id, index)) = ctx.target_unit.and_then(|id| Some((id, state.unit_index(id)?))) {
+        let terrain = state.terrain_masks();
+        let void = terrain.void & bit(sq) != 0;
+        let at = Loc { sq, region: if void { Region::Void } else { Region::Surface } };
+        let dest = Location { square: Square::try_from(sq).unwrap(), region: at.region };
+        let unit = &state.units[index];
+        if unit.cage().is_some() || (!void && !geometry::legal_placement(state, unit, at, terrain)) {
+            after.finish::<TRACE, R>(state, Vec::new(), registry, trace);
+            return;
+        }
+        if void && !state.unit_keywords(unit).has(Keywords::VOIDWALK) {
+            banish_minion(state, id, false);
+        } else if let Ok(plan) = plan_unit_relocation(state, index, dest, Relocation::Forced) {
+            plan.commit();
+            if !void && geometry::occupies(state, &state.units[index], at) {
+                let power = state.unit_power(&state.units[index]);
+                hits = state.units.iter()
+                    .filter(|unit| (include_self || unit.id != id) && geometry::occupies(state, unit, at))
+                    .map(|unit| (unit.id, power))
+                    .collect();
+            }
+        }
+    }
+    crate::damage::scripted::start_effect::<TRACE, R>(state, ctx, hits, after, registry, trace);
+}
+
 /// A summon "to a site" may use either of its locations. The caster's region
 /// decides if the minion can live there, and the surface otherwise.
 fn site_summon_region(state: &GameState, card: CardId, sq: u8, region: Region) -> Region {

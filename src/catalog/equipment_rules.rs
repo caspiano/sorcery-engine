@@ -441,9 +441,25 @@ pub(crate) fn on_artifacts_picked_up(state: &mut GameState, player: PlayerId, pi
     }
 }
 
-pub(crate) fn teleport_artifact(state: &mut GameState, id: u16) {
+pub(crate) fn teleport_artifact(state: &mut GameState, id: u16, player: PlayerId) {
+    let Some(item) = state.artifacts.iter().find(|a| a.id == id) else { return };
+    let ctx = crate::effects::EffectCtx {
+        source_card: item.card,
+        source_unit: None,
+        controller: player,
+        sq: item.sq,
+        region: item.region,
+        target_unit: None,
+        target_sq: None,
+    };
+    let landing = crate::random::Continuation::TeleportArtifact { ctx, id };
+    if let Some(sq) = crate::random::determine(state, player, &crate::random::SQUARES, landing) {
+        land_artifact(state, id, sq as u8);
+    }
+}
+
+pub(crate) fn land_artifact(state: &mut GameState, id: u16, sq: u8) {
     let Some(slot) = state.artifacts.iter().position(|a| a.id == id) else { return };
-    let sq = (state.next_rand() as usize % NUM_SQUARES) as u8;
     let region = if state.sites[usize::from(sq)].is_none() { Region::Void } else { Region::Surface };
     let item = &mut state.artifacts[slot];
     item.carried_by = None;
