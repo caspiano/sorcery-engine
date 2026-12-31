@@ -546,7 +546,7 @@ pub(crate) fn prune_voidwalk(state: &mut GameState) {
     let mut grants = std::mem::take(&mut state.special_actions.voidwalk_until_exit);
     grants.retain(|&id| state.unit_index(id).is_some_and(|index| {
         let unit = &state.units[index];
-        partly_in_void(state, &unit)
+        partly_in_void(state, unit)
     }));
     state.special_actions.voidwalk_until_exit = grants;
 }
