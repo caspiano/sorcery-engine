@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { WasmSession, type JsGameConfig } from "../../bindings/wasm/pkg/sorcery_engine_wasm.js";
+import { cardId } from "./cards";
 import { Playback } from "./playback";
 
 type Move = { viewer: number; choice: { Visible?: number } };
@@ -68,7 +69,7 @@ export class History {
     return this.all().map(({ config, steps, ...game }) => ({
       ...game,
       moves: steps.length,
-      avatars: config.decks.map((deck) => names[deck.avatar]?.name ?? "Avatar"),
+      avatars: config.decks.map((deck) => names[cardId(deck.avatar)]?.name ?? "Avatar"),
     }));
   }
 }

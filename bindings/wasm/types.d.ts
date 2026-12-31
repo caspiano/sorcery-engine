@@ -21,7 +21,10 @@ export type CardinalDirection =
   | { variant: "South" };
 export type DeckChoice = { variant: "Spellbook" } | { variant: "Atlas" };
 
-/** A catalogue ID. A copy with a game serial or registration mark is `[id, serial, mark]`. */
+/**
+ * A catalogue ID. A copy with a game serial or registration mark is `[id, serial, mark]`.
+ * `resolveCard` returns this form, and deck piles accept it with a serial of 0.
+ */
 export type Card = number | [id: number, serial: number, mark: number];
 
 export interface Loc {

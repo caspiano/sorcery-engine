@@ -1,10 +1,13 @@
-import { cardByName } from "../../bindings/wasm/pkg/sorcery_engine_wasm.js";
+import { cardByName, type JsCard } from "../../bindings/wasm/pkg/sorcery_engine_wasm.js";
 import type { Card } from "./agents";
 import { readFileSync } from "node:fs";
 
 export const catalogue: Card[] = JSON.parse(
   readFileSync(new URL("../../cards/catalogue.json", import.meta.url), "utf8"),
 );
+
+/** The catalogue ID, without a pre-game mark. */
+export const cardId = (card: JsCard) => (typeof card === "number" ? card : card[0]);
 
 // IDs belong to the loaded build. Resolve them after WASM initialization.
 const cards = new Map<number, Card>();

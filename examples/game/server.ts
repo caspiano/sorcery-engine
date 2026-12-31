@@ -10,6 +10,7 @@ import { resolve } from "node:path";
 import init, {
   WasmSession,
   cardByName,
+  resolveCard,
   validateDeck,
   type JsDeckSpec,
   type JsGameConfig,
@@ -62,16 +63,16 @@ function resolveDeck(deck: Deck): JsDeckSpec {
   const { avatar, spellbook, atlas, collection = [] } = deck;
   const violations = violationsFor(deck);
   if (violations.length) throw Error(violations.join(", "));
-  const id = (name: string) => {
-    const value = cardByName(name);
+  const card = (name: string) => {
+    const value = resolveCard(name);
     if (value == null) throw Error("Unknown card: " + name);
     return value;
   };
   return {
-    avatar: id(avatar),
-    spellbook: spellbook.map(id),
-    atlas: atlas.map(id),
-    collection: collection.map(id),
+    avatar: card(avatar),
+    spellbook: spellbook.map(card),
+    atlas: atlas.map(card),
+    collection: collection.map(card),
   };
 }
 

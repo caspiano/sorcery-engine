@@ -62,7 +62,7 @@ The host stores completed generations in `.history/evolution/series.json` and th
 
 | Interaction | Engine API |
 | --- | --- |
-| Build and validate decks | `cardByName`, `validateDeck`, `new WasmSession` |
+| Build and validate decks | `resolveCard`, `validateDeck`, `new WasmSession` |
 | Select the next player | `revision`, `pendingPlayers`, `observeJson`, `decisionJson` |
 | Filter options by hand slot, entity, deck or prompt | `choicesFrom` |
 | Preview one move on a copy | `forkForStudy`, `submitWithReceiptJson`, `free` |

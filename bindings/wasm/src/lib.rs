@@ -68,29 +68,35 @@ pub struct JsDeckRow {
     pub quantity: usize,
 }
 
+/// A catalogue ID, or `[id, serial, mark]` for a card with a pre-game mark.
+/// `resolveCard` returns this form. The session constructor refuses a mark the
+/// card does not take, and any serial: only a running game assigns those.
+#[cfg(feature = "deck")]
+#[derive(Clone, Copy, Tsify, Serialize, Deserialize)]
+#[tsify(into_wasm_abi, from_wasm_abi)]
+#[serde(transparent)]
+pub struct JsCard(
+    #[tsify(type = "number | [id: number, serial: number, mark: number]")] CardId,
+);
+
 #[cfg(feature = "deck")]
 #[derive(Tsify, Serialize, Deserialize)]
 #[tsify(into_wasm_abi, from_wasm_abi)]
 pub struct JsDeckSpec {
-    pub avatar: u16,
-    pub spellbook: Vec<u16>,
-    pub atlas: Vec<u16>,
-    pub collection: Vec<u16>,
-}
-
-#[cfg(feature = "deck")]
-fn card_id(raw: u16) -> CardId {
-    CardId(raw)
+    pub avatar: JsCard,
+    pub spellbook: Vec<JsCard>,
+    pub atlas: Vec<JsCard>,
+    pub collection: Vec<JsCard>,
 }
 
 #[cfg(feature = "deck")]
 impl From<JsDeckSpec> for DeckSpec {
     fn from(d: JsDeckSpec) -> Self {
         DeckSpec {
-            avatar: card_id(d.avatar),
-            spellbook: d.spellbook.into_iter().map(card_id).collect(),
-            atlas: d.atlas.into_iter().map(card_id).collect(),
-            collection: d.collection.into_iter().map(card_id).collect(),
+            avatar: d.avatar.0,
+            spellbook: d.spellbook.into_iter().map(|card| card.0).collect(),
+            atlas: d.atlas.into_iter().map(|card| card.0).collect(),
+            collection: d.collection.into_iter().map(|card| card.0).collect(),
         }
     }
 }
@@ -101,7 +107,7 @@ impl From<JsDeckSpec> for DeckSpec {
 pub struct JsGameConfig {
     pub decks: [JsDeckSpec; 2],
     #[serde(default)]
-    pub references: [Option<u16>; 2],
+    pub references: [Option<JsCard>; 2],
     pub seed: u32,
     pub first_player: u8,
     pub format: JsGameFormat,
@@ -114,7 +120,7 @@ impl TryFrom<JsGameConfig> for GameConfig {
     fn try_from(config: JsGameConfig) -> Result<Self, OutOfBounds> {
         Ok(GameConfig {
             decks: config.decks.map(Into::into),
-            references: config.references.map(|card| card.map(card_id)),
+            references: config.references.map(|card| card.map(|card| card.0)),
             seed: config.seed,
             first_player: config.first_player.try_into()?,
             format: config.format.into(),
@@ -160,11 +166,20 @@ pub enum JsChoiceSource {
     Prompt,
 }
 
-/// Resolve a card name (including pre-game marks) and return its build-local ID, or `undefined`.
+/// Resolve a card name and return its build-local ID, or `undefined`.
+/// The ID drops a pre-game mark. Build decks with `resolveCard`.
 #[cfg(feature = "deck")]
 #[wasm_bindgen(js_name = cardByName)]
 pub fn card_by_name_js(name: &str) -> Option<u16> {
     card_by_name(name).map(|id| id.0)
+}
+
+/// Resolve a card name for a deck pile, or return `undefined`. Keeps a pre-game
+/// mark such as `Treasure Map [X=B2]`.
+#[cfg(feature = "deck")]
+#[wasm_bindgen(js_name = resolveCard)]
+pub fn resolve_card(name: &str) -> Option<JsCard> {
+    card_by_name(name).map(JsCard)
 }
 
 /// Validate typed `{ zone, name, quantity }` deck rows against `format`.
@@ -434,7 +449,7 @@ mod tests {
     };
 
     fn config() -> JsGameConfig {
-        let id = |name| card_by_name(name).unwrap().0;
+        let id = |name| resolve_card(name).unwrap();
         let deck = || JsDeckSpec {
             avatar: id("Magician"),
             spellbook: vec![id("Grey Wolves"); 60],
@@ -545,6 +560,66 @@ mod tests {
         };
         assert!(riders[..2].iter().all(held));
         assert!(!riders[2..].iter().any(held));
+    }
+
+    fn deal(config: &JsGameConfig) -> Result<GameConfig, String> {
+        let wire = serde_json::to_value(config).unwrap();
+        let config = serde_json::from_value::<JsGameConfig>(wire).map_err(|e| e.to_string())?;
+        let config = GameConfig::try_from(config).map_err(|e| e.to_string())?;
+        Session::new(config.clone()).map(|_| config).map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn a_marked_card_keeps_its_mark_in_every_deck_field() {
+        let map = resolve_card("Treasure Map [X=B2]").unwrap();
+        let id = card_by_name_js("Treasure Map [X=B2]").unwrap();
+        let wire = serde_json::to_value(map).unwrap();
+        assert_eq!((&wire[0], &wire[1]), (&json!(id), &json!(0)));
+        assert_eq!(serde_json::to_value(resolve_card("Grey Wolves")).unwrap(), json!(card_by_name_js("Grey Wolves")));
+
+        let mut marked = config();
+        marked.decks[0].spellbook[59] = map;
+        let dealt = deal(&marked).unwrap();
+        assert_eq!(dealt.decks[0].spellbook[59].registered().to_string(), "Treasure Map [X=B2]");
+    }
+
+    #[test]
+    fn a_card_state_that_rust_refuses_is_refused_from_javascript() {
+        let dragonlord = || {
+            let mut config = config();
+            config.decks[0].avatar = resolve_card("Dragonlord").unwrap();
+            config.decks[0].atlas = [
+                "Autumn Bloom", "Blessed Village", "Common Village", "Hillside Chapel",
+                "Humble Village", "Hunter's Lodge", "Valley", "Simple Village",
+            ].iter().cycle().take(30).map(|name| resolve_card(name).unwrap()).collect();
+            config.references[0] = resolve_card("Ignis Rex");
+            config
+        };
+        deal(&dragonlord()).unwrap();
+        let dragon = card_by_name_js("Ignis Rex").unwrap();
+        for state in [json!([dragon, 1, 0]), json!([dragon, 0, 7])] {
+            let mut config = dragonlord();
+            config.references[0] = Some(serde_json::from_value(state).unwrap());
+            assert!(deal(&config).unwrap_err().contains("cannot carry marks"));
+        }
+        let map = card_by_name_js("Treasure Map").unwrap();
+        let wolves = card_by_name_js("Grey Wolves").unwrap();
+        let mark = serde_json::to_value(resolve_card("Treasure Map [X=B2]")).unwrap()[2].clone();
+        for card in [json!(map), json!([map, 1, mark]), json!([wolves, 0, mark]), json!([wolves, 1, 0]), json!(u16::MAX)] {
+            let card = serde_json::from_value::<JsCard>(card).unwrap();
+            let mut in_pile = config();
+            in_pile.decks[0].spellbook[59] = card;
+            assert!(deal(&in_pile).is_err());
+            let mut as_avatar = config();
+            as_avatar.decks[1].avatar = card;
+            assert!(deal(&as_avatar).is_err());
+            let mut as_reference = dragonlord();
+            as_reference.references[0] = Some(card);
+            assert!(deal(&as_reference).is_err());
+        }
+        for malformed in [json!([map, 0, 21]), json!([map, 0]), json!([map, 0, 1, 1]), json!(-1), json!("Treasure Map")] {
+            assert!(serde_json::from_value::<JsCard>(malformed).is_err());
+        }
     }
 
     #[test]

@@ -109,7 +109,7 @@ impl serde::Serialize for CardRef {
 impl<'de> serde::Deserialize<'de> for CardRef {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         #[derive(serde::Deserialize)]
-        #[serde(untagged)]
+        #[serde(untagged, expecting = "a card is an ID or [id, serial, mark]")]
         enum Wire { Plain(u16), Copy(u16, u16, u8) }
         match <Wire as serde::Deserialize>::deserialize(d)? {
             Wire::Plain(id) => Ok(CardId(id)),

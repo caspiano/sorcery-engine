@@ -56,6 +56,35 @@ function start(config: JsGameConfig) {
 }
 ```
 
+## Build a deck from names
+
+`resolveCard` returns what a deck pile takes: a numeric ID, or
+`[id, serial, mark]` for a card with a pre-game mark.
+
+```ts
+import { resolveCard, type JsDeckSpec } from "./pkg/sorcery_engine_wasm";
+
+function pile(names: string[]) {
+  return names.map((name) => {
+    const card = resolveCard(name);
+    if (card === undefined) throw new Error(`unknown card: ${name}`);
+    return card;
+  });
+}
+
+const [avatar] = pile(["Magician"]);
+const deck: JsDeckSpec = {
+  avatar,
+  spellbook: pile(["Treasure Map [X=B2]", ...Array(59).fill("Grey Wolves")]),
+  atlas: [],
+  collection: [],
+};
+```
+
+`cardByName` returns the ID alone and drops the mark, so a deck with a
+Treasure Map needs `resolveCard`. The session refuses a mark that the card
+does not take, and any serial other than 0.
+
 ## Preview a choice and record its effects
 
 Use `forkForStudy()` on the host to preview one reply at the current revision.

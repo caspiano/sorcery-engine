@@ -2,9 +2,11 @@ import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync } from "
 import { join } from "node:path";
 import {
   validateDeck,
+  type JsCard,
   type JsDeckSpec,
   type JsGameConfig,
 } from "../../bindings/wasm/pkg/sorcery_engine_wasm.js";
+import { cardId } from "./cards";
 import { ask, modelPlayer, usage, type Usage } from "./agents";
 import { trial, combine, type Metrics, type Cards, type Trial } from "./trial";
 import type { History, RecordGame } from "./history";
@@ -57,12 +59,12 @@ export function promote(control: Result, candidate: Result, duel: Result) {
 
 export function replace(deck: JsDeckSpec, swap: Swap): JsDeckSpec {
   let remaining = swap.copies;
-  const spellbook = deck.spellbook.map((id) => {
-    if (id === swap.out && remaining > 0) {
+  const spellbook = deck.spellbook.map((card) => {
+    if (cardId(card) === swap.out && remaining > 0) {
       remaining--;
       return swap.into;
     }
-    return id;
+    return card;
   });
   if (remaining || swap.copies < 1 || swap.out === swap.into) throw Error("Invalid substitution");
   return { ...deck, spellbook };
@@ -83,8 +85,13 @@ function lineage(source: RecordGame, series: Series) {
 }
 
 function checkDeck(deck: JsDeckSpec, cards: Cards) {
-  const names = (ids: number[], zone: "Avatar" | "Spellbook" | "Atlas" | "Collection") =>
-    ids.map((id) => ({ zone, name: cards.get(id)!.name, quantity: 1 }));
+  const name = (card: JsCard) => {
+    const mark = typeof card === "number" ? 0 : card[2];
+    const square = "ABCDE"[(mark - 1) % 5] + Math.ceil(mark / 5);
+    return cards.get(cardId(card))!.name + (mark ? ` [X=${square}]` : "");
+  };
+  const names = (pile: JsCard[], zone: "Avatar" | "Spellbook" | "Atlas" | "Collection") =>
+    pile.map((card) => ({ zone, name: name(card), quantity: 1 }));
   const errors = validateDeck("Constructed", [
     ...names([deck.avatar], "Avatar"),
     ...names(deck.spellbook, "Spellbook"),
@@ -104,9 +111,10 @@ async function propose(
   signal: AbortSignal,
   meter: Usage,
 ): Promise<Swap> {
-  const current = [...new Set(deck.spellbook)];
+  const spells = deck.spellbook.map(cardId);
+  const current = [...new Set(spells)];
   const elements = new Set(
-    (deck.atlas.length ? deck.atlas : deck.spellbook).flatMap((id) => cards.get(id)?.elements ?? []),
+    (deck.atlas.length ? deck.atlas.map(cardId) : spells).flatMap((id) => cards.get(id)?.elements ?? []),
   );
   const pool = [...cards.keys()].filter((id) => {
     const c = cards.get(id)!;
@@ -155,13 +163,13 @@ async function propose(
     const describe = (id: number) => ({
       id,
       ...cards.get(id),
-      copies: deck.spellbook.filter((c) => c === id).length,
+      copies: spells.filter((c) => c === id).length,
       opportunities: stats.cards[id],
     });
     const reply = await ask(
       "You are designing one Sorcery deck. Review its performance and select one untested swap from the supplied list. held and playable count own turns; played counts casts. Avoid unsupported conclusions. Return one brief sentence each for the observation and testable hypothesis. Pick a zero-based swap index.",
       {
-        avatar: cards.get(deck.avatar)?.name,
+        avatar: cards.get(cardId(deck.avatar))?.name,
         turns: stats.turns,
         spent: stats.spent,
         unused: stats.unused,
@@ -198,7 +206,7 @@ async function propose(
   const swap = {
     out,
     into,
-    copies: Math.min(4, deck.spellbook.filter((c) => c === out).length),
+    copies: Math.min(4, spells.filter((c) => c === out).length),
     hypothesis,
     review,
   };
