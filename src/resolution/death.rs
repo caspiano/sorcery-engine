@@ -1285,6 +1285,10 @@ fn mark_wave<const TRACE: bool, R: ScriptRegistry>(
             }
         }
     }
+    // A dying Hillock Basilisk disables no one, and Deathrites must see that.
+    if newly_marked.iter().any(|unit| crate::resting::watches_rest(state, unit)) {
+        state.refresh_ongoing_effects();
+    }
     (changed, wave.pending())
 }
 

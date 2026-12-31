@@ -1033,3 +1033,18 @@ fn a_unit_dies_when_its_site_dries_before_the_first_choice_of_the_turn() {
     assert!(state.unit_index(gargoyle).is_some() && state.has_pending_response());
     assert!(state.unit_index(drowned).is_none());
 }
+
+#[test]
+fn deathrites_no_longer_see_the_disable_of_a_basilisk_that_dies_with_them() {
+    let mut state = realm();
+    let saint = put(&mut state, "Saint of Redemption", 0, 6, SURFACE);
+    let basilisk = put(&mut state, "Hillock Basilisk", 1, 6, SURFACE);
+    let army = put(&mut state, "Midland Army", 0, 12, SURFACE);
+    sorcery_engine::engine::check_state_based_with::<false, _>(&mut state, &StaticScriptRegistry::build(), &mut Vec::new());
+    assert!(unit(&state, saint).is_disabled());
+    sorcery_engine::effects::deal_damage_simultaneously(&mut state, &[basilisk, army], 20);
+    sorcery_engine::engine::check_state_based_with::<false, _>(&mut state, &StaticScriptRegistry::build(), &mut Vec::new());
+    let soldiers: Vec<_> = state.units.iter().filter(|unit| unit.card == card("Foot Soldier")).collect();
+    assert_eq!(soldiers.len(), 5, "its own location is adjacent too");
+    assert!(soldiers.iter().all(|soldier| soldier.tapped));
+}
