@@ -1013,3 +1013,23 @@ fn a_giant_carries_the_flame_on_any_of_its_squares() {
         assert_eq!(after, life - 1, "held at {held_at}");
     }
 }
+
+#[test]
+fn a_unit_dies_when_its_site_dries_before_the_first_choice_of_the_turn() {
+    let mut state = realm();
+    for sq in [7, 11, 12, 13] { site(&mut state, sq, "Valley"); }
+    site(&mut state, 8, "The Colour Out of Space");
+    // Snow silences the site, so it provides water until player 0's next turn.
+    summon(&mut state, "Full-tilt Goliaths", 12, SURFACE);
+    let drowned = put(&mut state, "Drowned", 1, 8, Region::Underwater);
+    let gargoyle = put(&mut state, "Monastery Gargoyle", 0, 11, SURFACE);
+    for _ in 0..12 {
+        if state.active_player == 0 && state.phase == Phase::Start { break; }
+        assert!(state.unit_index(drowned).is_some());
+        let offered = actions(&state);
+        let action = offered.iter().find(|a| matches!(a, Action::EndTurn)).unwrap_or(&offered[0]);
+        act(&mut state, *action);
+    }
+    assert!(state.unit_index(gargoyle).is_some() && state.has_pending_response());
+    assert!(state.unit_index(drowned).is_none());
+}

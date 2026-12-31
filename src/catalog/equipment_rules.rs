@@ -470,7 +470,7 @@ pub(crate) fn land_artifact(state: &mut GameState, id: u16, sq: u8) {
 
 pub(crate) fn sync_opponent_turn_artifacts(state: &mut GameState, active_player: PlayerId) {
     // Revert before animating to free slots for the other side.
-    let to_revert: Vec<u16> = state
+    let mut to_revert: Vec<u16> = state
         .units
         .iter()
         .filter(|u| {
@@ -481,6 +481,7 @@ pub(crate) fn sync_opponent_turn_artifacts(state: &mut GameState, active_player:
         })
         .map(|u| u.id)
         .collect();
+    to_revert.sort_unstable();
     for uid in to_revert {
         if let Some(ui) = state.unit_index(uid) {
             let unit = state.units[ui];

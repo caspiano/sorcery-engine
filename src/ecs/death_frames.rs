@@ -295,7 +295,7 @@ impl DeathFrames {
             | Continuation::WaterTeleport(_) | Continuation::RackExpansion
             | Continuation::ForcedMovement(_) => Payload::Movement(continuation),
             Continuation::DeclaredDraw(_) => Payload::DrawCompletion(continuation),
-            Continuation::AfterTurn | Continuation::AdvanceTurn => Payload::Turn(continuation),
+            Continuation::AfterTurn | Continuation::AdvanceTurn | Continuation::StartTurn => Payload::Turn(continuation),
             Continuation::Combat(_) => Payload::Combat(continuation),
             Continuation::Pact(_) => Payload::Pact(continuation),
             Continuation::Program(_) => Payload::Program(continuation),
@@ -364,7 +364,7 @@ impl DeathFrames {
             Payload::Turn(Continuation::EndTriggers(pending)) => {
                 Continuation::EndTriggers(Box::new(pending.restore(caller)))
             }
-            Payload::Turn(step @ (Continuation::AfterTurn | Continuation::AdvanceTurn)) => step,
+            Payload::Turn(step @ (Continuation::AfterTurn | Continuation::AdvanceTurn | Continuation::StartTurn)) => step,
             Payload::Projectile(flow) => Continuation::Projectile { id: caller, flow },
             _ => unreachable!("settlement caller payload"),
         };

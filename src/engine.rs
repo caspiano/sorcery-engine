@@ -1983,6 +1983,22 @@ fn begin_turn<const TRACE: bool, R: ScriptRegistry>(
     }
 
     state.phase = Phase::Start;
+    // What has just expired can leave a unit where it can't be. It dies before
+    // any trigger offers a choice.
+    check_state_based_with::<TRACE, R>(state, registry, trace);
+    if state.death_flow.is_some() {
+        crate::resolution::death::attach_caller(state, None, crate::resolution::death::Continuation::StartTurn);
+        return;
+    }
+    start_turn::<TRACE, R>(state, registry, trace);
+}
+
+pub(crate) fn start_turn<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    if state.phase == Phase::Over {
+        return;
+    }
     crate::turn::start::start::<TRACE, R>(state, registry, trace);
     if state.phase != Phase::Over && state.start_triggers.is_none() && crate::resolution::draw::pending(state).is_none() {
         check_state_based_with::<TRACE, R>(state, registry, trace);
