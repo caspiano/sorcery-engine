@@ -31,6 +31,20 @@ pub(crate) fn entry_allowed(state: &GameState, player: PlayerId, terrain: &Terra
         && (power < crate::generated_rule_permissions::ENTRY_POWER || terrain.three_power_entry_bans & square == 0)
 }
 
+/// The player's own sites, and those another card opens to a minion with this power.
+fn cast_sites(state: &GameState, player: PlayerId, card: CardId, power: i16) -> u32 {
+    let any = if crate::catalog::site_modifiers::casts_to_any_site(state, player, power) {
+        state.sites.iter().flatten().filter(|site| !site.is_rubble).fold(0, |mask, site| mask | bit(site.sq))
+    } else {
+        0
+    };
+    state.site_owner_mask(player)
+        | any
+        | crate::catalog::sites_auras::summon_sites(state, player, card)
+        | crate::catalog::sites_auras::open_cast_sites(state)
+        | crate::catalog::minion_restrictions::extra_cast_sites(state, player)
+}
+
 struct Caster {
     fixed_dest: Option<Loc>,
     price: CastPrice,
@@ -89,7 +103,7 @@ impl Caster {
         };
         let power = power.checked_mul(power_per_cost(state, player)?)?;
         if !entry_allowed(state, player, terrain, dest, power)
-            || !self.permits_destination(state.site_owner_mask(player), terrain, dest)
+            || !self.permits_destination(cast_sites(state, player, card, power), terrain, dest)
         {
             return None;
         }
@@ -97,9 +111,9 @@ impl Caster {
         (cost <= state.available_mana(player)).then_some((power, cost))
     }
 
-    fn permits_destination(&self, own_sites: u32, terrain: &TerrainMasks, dest: Loc) -> bool {
+    fn permits_destination(&self, sites: u32, terrain: &TerrainMasks, dest: Loc) -> bool {
         self.fixed_dest.is_none_or(|at| at == dest)
-            && own_sites & bit(dest.sq) != 0
+            && sites & bit(dest.sq) != 0
             && (dest.region == Region::Surface
                 || (dest.region == Region::Underground && terrain.all_minions_burrow))
     }
@@ -113,7 +127,6 @@ impl Caster {
     ) {
         let terrain = state.terrain_masks();
         let mana = state.available_mana(player);
-        let own_sites = state.site_owner_mask(player);
         let mut offer_at = |dest| {
             if card.def().cost.is_some() {
                 if self
@@ -140,7 +153,8 @@ impl Caster {
             if region == Region::Underground && !terrain.all_minions_burrow {
                 continue;
             }
-            for sq in crate::ecs::geometry::squares(own_sites & terrain.locations(region)) {
+            // The quote for each square checks the power as well.
+            for sq in crate::ecs::geometry::squares(cast_sites(state, player, card, 0) & terrain.locations(region)) {
                 offer_at(Loc { sq, region });
             }
         }

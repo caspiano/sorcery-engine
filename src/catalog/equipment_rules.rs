@@ -564,30 +564,23 @@ fn banishes_other_equipment(card: CardId) -> bool {
         == Some(crate::sites::rules::ArtifactAbility::CastOntoCarriedArtifactToBanish)
 }
 
-pub(crate) fn on_equipped_cast(
-    state: &mut GameState,
-    card: CardId,
-    bearer_id: u16,
-    keep_artifact_id: u16,
-) {
-    if !banishes_other_equipment(card) {
-        return;
-    }
-    let to_banish: Vec<u16> = state
-        .artifacts
-        .iter()
-        .filter(|a| a.carried_by == Some(bearer_id) && a.id != keep_artifact_id)
-        .map(|a| a.id)
-        .collect();
-    for id in to_banish {
-        if let Some(slot) = state.artifacts.iter().position(|a| a.id == id) {
-            let _ = remove_artifact_at(
-                state,
-                slot,
-                ArtifactDestination::Banished,
-                ArtifactOrder::KeepOrder,
-            );
-        }
+/// The artifacts that Just a Rock can banish from its new bearer.
+pub(crate) fn artifacts_beside(state: &GameState, rock: u16) -> smallvec::SmallVec<[u16; 4]> {
+    let Some(bearer) = state.artifacts.iter()
+        .find(|artifact| artifact.id == rock && banishes_other_equipment(artifact.card))
+        .and_then(|artifact| artifact.carried_by)
+    else {
+        return smallvec::SmallVec::new();
+    };
+    state.artifacts.iter()
+        .filter(|artifact| artifact.carried_by == Some(bearer) && artifact.id != rock)
+        .map(|artifact| artifact.id)
+        .collect()
+}
+
+pub(crate) fn banish_artifact(state: &mut GameState, id: u16) {
+    if let Some(slot) = state.artifacts.iter().position(|artifact| artifact.id == id) {
+        let _ = remove_artifact_at(state, slot, ArtifactDestination::Banished, ArtifactOrder::KeepOrder);
     }
 }
 

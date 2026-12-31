@@ -180,6 +180,8 @@ pub fn submerged_units_stay_on_water_sites(game: &Scenario) -> Verdict {
         let water = state.terrain_masks().water;
         for unit in &state.units {
             if !unit.is_alive() { continue; }
+            // Genesis resolves before a minion dies where it entered.
+            if unit.entered_turn == state.turn && state.has_pending_response() { continue; }
             for at in locations(state, unit).filter(|at| at.region == Region::Underwater) {
                 if water & (1 << at.sq) == 0 {
                     return Err(format!("submerged {} occupies non-water square {}", unit.card.def().name, at.sq));

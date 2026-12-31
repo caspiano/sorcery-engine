@@ -564,13 +564,17 @@ pub(crate) fn grants_stealthed_cast(state: &GameState, site: &Site, player: Play
     site_active(state, site) && state.thresholds_of(site.controller).requires(element)
 }
 
+/// Whether `player` can cast a minion with this power to any site this turn.
+pub(crate) fn casts_to_any_site(state: &GameState, player: PlayerId, power: i16) -> bool {
+    state.site_modifiers.max_cast_power[usize::from(player)].is_some_and(|limit| power <= i16::from(limit))
+}
+
 pub(crate) fn site_cast_locations(state: &GameState, player: PlayerId, card: CardId) -> u32 {
     if card.def().cast_type() != CardType::Minion {
         return 0;
     }
     let mut mask = 0u32;
-    let spore = state.site_modifiers.max_cast_power[usize::from(player)]
-        .is_some_and(|limit| i16::from(card.def().attack.unwrap_or(0)) <= i16::from(limit));
+    let spore = casts_to_any_site(state, player, i16::from(card.def().attack.unwrap_or(0)));
     let is_spirit = crate::generated_cards::MINION_TYPES[card.0 as usize] & SPIRIT_MINION_TYPE != 0;
 
     for site in state.sites.iter().flatten() {

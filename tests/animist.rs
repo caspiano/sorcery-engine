@@ -293,3 +293,26 @@ fn boneyard_preserves_both_cemetery_occurrences_when_selfsame_copies_a_spirit() 
     );
     assert!(!state.has_pending_response());
 }
+
+#[test]
+fn a_spirit_can_be_cast_wherever_another_card_lets_minions_go() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.players[0].hand.push(card("Craterize"));
+    let offers = |state: &GameState, sq| expand_actions_with(state, 0, &registry).contains(&declare(state, sq, None));
+    assert!(!offers(&state, 19));
+
+    let mut owl = state.clone();
+    summon_token_at(&mut owl, "Ominous Owl", 0, 19, Region::Surface).unwrap();
+    assert!(offers(&owl, 19));
+    let action = declare(&owl, 19, None);
+    play(&mut owl, action, &registry);
+    assert!(owl.units.iter().any(|unit| unit.card == card("Craterize") && unit.sq == 19));
+
+    let id = state.alloc_id();
+    state.auras.push(sorcery_engine::state::Aura {
+        animation: None, copied_from: None, mesmerism: None, owner: 0, id, card: card("Summoning Sphere"),
+        controller: 0, sq_mask: 1 << 19, entered_turn: 1, entered_at: u32::from(id), border: None,
+    });
+    assert!(offers(&state, 19));
+}

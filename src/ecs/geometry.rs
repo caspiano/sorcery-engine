@@ -548,6 +548,19 @@ pub(crate) fn rotated_teleport_anchor(
     .then_some(anchor)
 }
 
+/// Where `unit` stands after a teleport that takes its part at `from` to `dest`, without turning.
+pub(crate) fn teleport_anchor(state: &GameState, unit: &Unit, from: Loc, dest: Loc, terrain: TerrainMasks) -> Option<Loc> {
+    let Some(shape) = unit.footprint else {
+        return legal_placement(state, unit, dest, terrain).then_some(dest);
+    };
+    if matches!(shape, Footprint::Expanding { .. } | Footprint::OuterRing | Footprint::EveryLocation) || from.region != dest.region {
+        return None;
+    }
+    let sq = translated_square(from.sq, dest.sq, unit.sq);
+    let anchor = portion_location(sq, Loc { sq: unit.sq, region: unit.region }, terrain);
+    (legal_placement(state, unit, anchor, terrain) && translation_retains_regions(unit, anchor, terrain)).then_some(anchor)
+}
+
 /// The anchor that brings any part of `unit` to `goal` after one step.
 pub(crate) fn step_onto(state: &GameState, unit: &Unit, goal: Loc) -> Option<Loc> {
     if unit.footprint.is_none() || expands(unit) {

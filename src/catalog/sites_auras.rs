@@ -80,6 +80,11 @@ pub(crate) fn aura_summon_sites(state: &GameState, player: PlayerId, card: CardI
     if card.def().cast_type() != CardType::Minion {
         return 0;
     }
+    summon_sites(state, player, card)
+}
+
+/// The same for a card already known to be cast as a minion.
+pub(crate) fn summon_sites(state: &GameState, player: PlayerId, card: CardId) -> u32 {
     let elements = card.def().elements;
     let is_evil = state.evil_in_hand(player, card);
     let mut extra = 0u32;
@@ -546,6 +551,14 @@ pub(crate) fn adjust_healing(state: &GameState, recipient: &Unit, amount: i16) -
         }
     }
     healed
+}
+
+/// Sites that every player can cast any minion to.
+pub(crate) fn open_cast_sites(state: &GameState) -> u32 {
+    state.sites.iter().flatten()
+        .filter(|site| site.card.site_static_rule() == Some(crate::sites::rules::SiteStaticRule::CastMinionDiscountOne)
+            && site_active(state, site))
+        .fold(0, |mask, site| mask | bit(site.sq))
 }
 
 pub(crate) fn site_cast_locations(state: &GameState, card: CardId) -> u32 {

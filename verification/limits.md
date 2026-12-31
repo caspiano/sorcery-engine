@@ -43,12 +43,13 @@ catalogue.
 
 - Kythera Mechanism and Lucky Charm don't affect a random discard that pays a
   cost or follows a strike.
-- Just a Rock banishes every other artifact the unit carries. Its caster
-  should pick one.
 - Minions that arrive at or leave a site together do so in a fixed order.
   When the order matters, as at Old Mortimer's Den, a player should choose it.
-- Flanking Maneuver doesn't move units that occupy several squares.
-- Animist can cast a Magic as a Spirit only to their own sites, even when
-  another card lets them summon elsewhere.
-- Heirloom Lost and Apex of Babel can't be placed by their own rule as a
-  player's first site.
+- Animist can cast a Magic as a Spirit to a site that another card opens to
+  minions, but not through a Harbinger's mark, a card that only opens sites to
+  Spirits or one that gives the minion Stealth.
+- Dozmary Pool can't submerge Sentinel Trap, which would need a facing.
+- The Empyrean also sees an Angel or Ward below a nearby site, and Infusion
+  Factory doesn't reach artifacts below the surface.
+- Bureau of Occult Control doesn't tax the cemetery that Stitched Abomination
+  uses.

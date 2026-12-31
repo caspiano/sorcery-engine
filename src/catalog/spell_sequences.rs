@@ -1333,7 +1333,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             let terrain = state.terrain_masks();
             let units: Vec<u16> = teleport_movers(state, controller, src)
                 .into_iter()
-                .filter(|unit| geometry::legal_placement(state, unit, dest, terrain))
+                .filter(|unit| geometry::teleport_anchor(state, unit, src, dest, terrain).is_some())
                 .map(|unit| unit.id)
                 .collect();
             run.path = vec![dest];
@@ -1349,17 +1349,18 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
                 state.live_unit(id).is_none_or(|u| {
                     u.controller != controller
                         || u.carried_by.is_some()
-                        || u.footprint.is_some()
                         || !geometry::occupies(state, &u, src)
-                        || !geometry::legal_placement(state, &u, dest, terrain)
+                        || geometry::teleport_anchor(state, &u, src, dest, terrain).is_none()
                 })
             }) {
                 return Flow::Done;
             }
             let mut moves = ForcedMoves::new();
             for &id in &run.chosen {
-                if let Some(index) = state.unit_index(id) {
-                    moves.extend_from_slice(&crate::catalog::cage::teleport_unit_with_moves(state, index, dest));
+                if let Some(index) = state.unit_index(id)
+                    && let Some(anchor) = geometry::teleport_anchor(state, &state.units[index], src, dest, terrain)
+                {
+                    moves.extend_from_slice(&crate::catalog::cage::teleport_unit_with_moves(state, index, anchor));
                 }
             }
             if !moves.is_empty() {
@@ -1721,10 +1722,10 @@ fn leaper_squares(sq: u8, wrap: bool, offset: [u8; 2]) -> Vec<u8> {
     out
 }
 
-/// Allies at `src` that can be teleported. Oversized allies are left out.
+/// Allies at `src` that can be teleported. A carried ally goes with its carrier.
 fn teleport_movers(state: &GameState, controller: PlayerId, src: Loc) -> Vec<Unit> {
     allies(state, controller)
-        .filter(|unit| unit.carried_by.is_none() && unit.footprint.is_none() && geometry::occupies(state, unit, src))
+        .filter(|unit| unit.carried_by.is_none() && geometry::occupies(state, unit, src))
         .copied()
         .collect()
 }
@@ -1736,7 +1737,7 @@ fn teleport_dests(state: &GameState, controller: PlayerId, offset: [u8; 2], src:
     for sq in leaper_squares(src.sq, terrain.wrap, offset) {
         for region in REGIONS {
             let dest = Loc { sq, region };
-            if movers.iter().any(|unit| geometry::legal_placement(state, unit, dest, terrain)) {
+            if movers.iter().any(|unit| geometry::teleport_anchor(state, unit, src, dest, terrain).is_some()) {
                 out.push(dest);
             }
         }

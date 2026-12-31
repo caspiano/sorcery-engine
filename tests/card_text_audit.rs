@@ -1048,3 +1048,76 @@ fn deathrites_no_longer_see_the_disable_of_a_basilisk_that_dies_with_them() {
     assert_eq!(soldiers.len(), 5, "its own location is adjacent too");
     assert!(soldiers.iter().all(|soldier| soldier.tapped));
 }
+
+#[test]
+fn an_angler_pulls_a_larger_minion_by_any_of_its_squares() {
+    let mut state = realm();
+    site(&mut state, 7, "Stream");
+    put(&mut state, "Unland Angler", 0, 7, Region::Underwater);
+    let giant = put(&mut state, "Mountain Giant", 1, 8, SURFACE);
+    let beyond = put(&mut state, "Mountain Giant", 1, 1, SURFACE);
+    act(&mut state, Action::EndTurn);
+    for _ in 0..8 {
+        if state.active_player == 0 { break; }
+        choose(&mut state, |action| matches!(action, Action::DrawChoice { .. } | Action::EndTurn));
+    }
+    assert_eq!(state.active_player, 0);
+    assert_eq!(unit(&state, giant).sq, 7);
+    assert_eq!(unit(&state, beyond).sq, 1, "it is here already");
+}
+
+#[test]
+fn flanking_maneuver_teleports_a_larger_ally() {
+    let mut state = realm();
+    let giant = put(&mut state, "Mountain Giant", 0, 5, SURFACE);
+    let companion = put(&mut state, "Foot Soldier", 0, 6, SURFACE);
+    cast(&mut state, "Flanking Maneuver", None, None);
+    for sq in [6, 13] {
+        act(&mut state, Action::ChooseDestination { dest: Loc { sq, region: SURFACE } });
+    }
+    for unit_id in [giant, companion] {
+        act(&mut state, Action::ChooseUnit { unit_id });
+    }
+    assert_eq!(occupied_squares(&unit(&state, giant)), [12, 13, 17, 18].iter().fold(0, |mask, sq| mask | 1 << sq));
+    assert_eq!(unit(&state, companion).sq, 13);
+}
+
+#[test]
+fn just_a_rock_banishes_the_one_artifact_its_caster_picks() {
+    let mut state = realm();
+    let bearer = put(&mut state, "Foot Soldier", 1, 6, SURFACE);
+    let sword = artifact(&mut state, "Flaming Sword", 6, SURFACE, Some(bearer));
+    let shield = artifact(&mut state, "Sword and Shield", 6, SURFACE, Some(bearer));
+    state.players[0].hand = vec![card("Just a Rock")];
+    act(&mut state, Action::CastCarriedArtifact { hand_idx: 0, unit_id: bearer });
+    let entity = |id| Action::ChooseEntity { entity_id: Some(id) };
+    let offered = actions(&state);
+    assert_eq!(offered.len(), 2, "{offered:?}");
+    assert!(offered.contains(&entity(sword)) && offered.contains(&entity(shield)));
+    act(&mut state, entity(sword));
+    assert!(state.players[1].banished.contains(&card("Flaming Sword")));
+    assert_eq!(state.artifacts.iter().filter(|artifact| artifact.carried_by == Some(bearer)).count(), 2);
+    assert!(!state.has_pending_response());
+}
+
+#[test]
+fn a_first_site_goes_under_its_avatar_whatever_its_own_text() {
+    for (name, below) in [("Heirloom Lost", "The Empyrean"), ("The Apex of Babel", "The Base of Babel")] {
+        let mut state = realm();
+        for site in state.sites.iter_mut().flatten() { site.controller = 1; }
+        site(&mut state, 6, below);
+        state.sites[6].as_mut().unwrap().controller = 1;
+        state.sites[0] = None;
+        state.turn = 2;
+        state.players[0].hand = vec![card(name)];
+        let squares = |state: &GameState| -> Vec<u8> {
+            actions(state).into_iter().filter_map(|action| match action {
+                Action::AvatarPlaySite { sq, .. } => Some(sq),
+                _ => None,
+            }).collect()
+        };
+        assert_eq!(squares(&state), [0], "{name}");
+        state.sites[0] = Some(Site::played(card("Valley"), 0, 0));
+        assert!(squares(&state).contains(&6), "{name}");
+    }
+}

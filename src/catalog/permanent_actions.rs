@@ -117,12 +117,14 @@ pub(crate) enum Prompt {
     Goblin { player: PlayerId, id: u16, path: MovePath, steps: u8 },
     /// Buried and Sunken Treasure: the opponent picks the allied site it lies under (`ChooseSquare`).
     Treasure { player: PlayerId, artifact: u16 },
+    /// Just a Rock: its caster picks which of the bearer's other artifacts to banish (`ChooseEntity`).
+    Displace { player: PlayerId, artifact: u16 },
 }
 
 impl AccessPayload for Prompt {
     fn source(self, state: &GameState) -> Option<CardId> {
         match self {
-            Self::Pendulum { artifact, .. } | Self::Treasure { artifact, .. } => state
+            Self::Pendulum { artifact, .. } | Self::Treasure { artifact, .. } | Self::Displace { artifact, .. } => state
                 .artifacts
                 .iter()
                 .find(|a| a.id == artifact)
@@ -140,7 +142,8 @@ impl AccessPayload for Prompt {
             | Self::Engine { player, .. }
             | Self::Pirates { player, .. }
             | Self::Goblin { player, .. }
-            | Self::Treasure { player, .. } => player,
+            | Self::Treasure { player, .. }
+            | Self::Displace { player, .. } => player,
         }
     }
 
@@ -185,6 +188,11 @@ impl AccessPayload for Prompt {
                     offer(Action::ChooseSquare { sq: Some(sq) });
                 }
             }
+            Self::Displace { artifact, .. } => {
+                for id in crate::catalog::equipment_rules::artifacts_beside(state, artifact) {
+                    offer(Action::ChooseEntity { entity_id: Some(id) });
+                }
+            }
         }
     }
 }
@@ -197,6 +205,10 @@ pub(crate) fn cancel(state: &mut GameState) {
 
 fn open(state: &mut GameState, prompt: Prompt) {
     state.permanent_actions.prompt = Some(AccessPrompt::new(state, prompt));
+}
+
+pub(crate) fn choose_displaced(state: &mut GameState, player: PlayerId, artifact: u16) {
+    open(state, Prompt::Displace { player, artifact });
 }
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
@@ -234,6 +246,9 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (Prompt::Treasure { artifact, .. }, Action::ChooseSquare { sq: Some(sq) }) => {
             bury_treasure(state, artifact, sq);
+        }
+        (Prompt::Displace { .. }, Action::ChooseEntity { entity_id: Some(id) }) => {
+            crate::catalog::equipment_rules::banish_artifact(state, id);
         }
         _ => unreachable!("validated choice"),
     }

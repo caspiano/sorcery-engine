@@ -1490,6 +1490,7 @@ fn pull_targets(state: &GameState, angler: &Unit, require_submerged: bool) -> Sm
         return SmallVec::new();
     }
     let adjacent = adjacent_mask(angler.sq, state.terrain_masks().wrap);
+    let goal = Loc { sq: angler.sq, region: Region::Surface };
     state
         .units
         .iter()
@@ -1498,8 +1499,10 @@ fn pull_targets(state: &GameState, angler: &Unit, require_submerged: bool) -> Sm
                 && unit.is_alive()
                 && unit.controller != angler.controller
                 && unit.region == Region::Surface
-                && unit.footprint.is_none()
-                && bit(unit.sq) & adjacent != 0
+                && !geometry::expands(unit)
+                && geometry::occupied_squares(unit) & adjacent != 0
+                && geometry::occupied_squares(unit) & bit(goal.sq) == 0
+                && geometry::step_onto(state, unit, goal).is_some()
         })
         .map(|unit| unit.id)
         .collect()
@@ -1552,8 +1555,11 @@ fn resolve_turn<const TRACE: bool, R: ScriptRegistry>(
             let victims = pull_targets(state, &unit, require_submerged);
             if victims.is_empty() { return }
             TraceHit::record::<TRACE>(trace, ctx.source_card, player, hook);
-            let step = Loc { sq: unit.sq, region: Region::Surface };
-            let legs = victims.iter().filter_map(|&id| Leg::along(state, id, &[step])).map(Leg::lure);
+            let goal = Loc { sq: unit.sq, region: Region::Surface };
+            let legs = victims.iter().filter_map(|&id| {
+                let step = geometry::step_onto(state, &state.live_unit(id)?, goal)?;
+                Leg::along(state, id, &[step])
+            }).map(Leg::lure);
             ForcedMovement::new(player, legs, Tail::None).run::<TRACE, R>(state, registry, trace);
         }
         TurnAction::MayTransferWard { reach, include_sites: sites } => {

@@ -192,8 +192,9 @@ pub(crate) fn enter<const TRACE: bool, R: ScriptRegistry>(
     let Spawned::Artifact(id) = entry.commit(state) else {
         unreachable!("prepared artifact entry")
     };
-    if let Some(bearer_id) = artifact.carried_by {
-        crate::catalog::equipment_rules::on_equipped_cast(state, artifact.card, bearer_id, id.into());
+    let displaced = crate::catalog::equipment_rules::artifacts_beside(state, id.into());
+    if let [only] = displaced[..] {
+        crate::catalog::equipment_rules::banish_artifact(state, only);
     }
     let ctx = EffectCtx {
         source_card: artifact.card,
@@ -205,6 +206,9 @@ pub(crate) fn enter<const TRACE: bool, R: ScriptRegistry>(
         target_sq: None,
     };
     finish_entry::<TRACE, R>(state, id.into(), &ctx, registry, trace);
+    if displaced.len() > 1 {
+        crate::catalog::permanent_actions::choose_displaced(state, artifact.controller, id.into());
+    }
 }
 
 fn finish_entry<const TRACE: bool, R: ScriptRegistry>(
