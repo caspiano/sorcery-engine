@@ -19,9 +19,9 @@ pub(crate) struct Stretch {
 }
 
 pub(crate) fn capture(state: &GameState, striker: u16, victim: u16, out: &mut Vec<Stretch>) {
-    if !state
-        .unit_index(victim)
-        .is_some_and(|index| state.units[index].is_avatar)
+    // The strike comes from a unit, but the stretch and the life loss come from the artifact.
+    if !state.unit_index(victim).map(|index| &state.units[index])
+        .is_some_and(|unit| unit.is_avatar && !state.avatar_protected_from_non_unit(unit.controller))
     {
         return;
     }

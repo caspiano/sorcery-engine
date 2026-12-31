@@ -2599,6 +2599,7 @@ fn advance_pass<const TRACE: bool, R: ScriptRegistry>(
         return;
     }
 
+    let site_strikers: smallvec::SmallVec<[u16; 4]> = pass.site_damage.iter().filter_map(|(source, _)| source.source_unit).collect();
     for (source, amount) in pass.site_damage.drain(..) {
         let kind = if battle.declared_attack && source.source_unit == battle.attacker {
             crate::effects::SiteDamage::Attack
@@ -2667,6 +2668,9 @@ fn advance_pass<const TRACE: bool, R: ScriptRegistry>(
         if let Some(index) = state.unit_index(id) {
             state.units[index].interact();
         }
+    }
+    for &striker in &site_strikers {
+        crate::catalog::minion_flights::after_site_strike::<TRACE>(state, striker, battle.at.sq, trace);
     }
     crate::effects::finish_death_blows(state, death_blows);
     pass.credit = credit;

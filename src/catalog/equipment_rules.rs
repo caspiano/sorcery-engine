@@ -240,6 +240,24 @@ pub(crate) fn strike_caps<'a>(state: &'a GameState, source: &'a Unit) -> impl It
     })
 }
 
+/// Golden Harp covers life loss from a unit's own abilities too. A unit that has died caused
+/// the loss from where it was.
+pub(crate) fn cap_life_loss(state: &GameState, ctx: &crate::effects::EffectCtx, amount: i16) -> i16 {
+    if ctx.is_non_unit_source(state) {
+        return amount;
+    }
+    if let Some(unit) = ctx.source_unit.and_then(|id| state.live_unit(id)) {
+        return cap_strike_amount(state, &unit, amount);
+    }
+    let wrap = state.edges_connected();
+    contributions(state, |rule| match rule {
+        Rule::CapNearbyStrikes { amount, .. } => Some(amount),
+        _ => None,
+    })
+    .filter(|(harp, _)| harp.region == ctx.region && nearby_mask(harp.sq, wrap) & bit(ctx.sq) != 0)
+    .fold(amount, |amount, (_, cap)| amount.min(cap))
+}
+
 /// Life loss from an undefended site strike uses the same source range as unit damage.
 pub(crate) fn cap_strike_amount(state: &GameState, source: &Unit, amount: i16) -> i16 {
     strike_caps(state, source).fold(amount, |amount, (_, cap)| amount.min(cap))

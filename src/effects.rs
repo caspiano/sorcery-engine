@@ -264,7 +264,7 @@ impl EffectCtx {
         }).map(|id| crate::damage::prevention::UnitSource::new(id, false))
     }
 
-    fn is_non_unit_source(&self, state: &GameState) -> bool {
+    pub(crate) fn is_non_unit_source(&self, state: &GameState) -> bool {
         !matches!(self.source_card.def().cast_type(), CardType::Avatar | CardType::Minion)
             && !self.is_animated_unit_source(state)
     }
@@ -864,6 +864,7 @@ pub(crate) fn gain_avatar_life(state: &mut GameState, player: PlayerId, amount: 
 
 pub fn lose_life_from_effect(state: &mut GameState, ctx: &EffectCtx, player: PlayerId, amount: i16) {
     if !ctx.avatar_is_protected(state, player) {
+        let amount = crate::catalog::equipment_rules::cap_life_loss(state, ctx, amount);
         lose_avatar_life(state, player, amount);
     }
 }
@@ -1808,12 +1809,10 @@ pub(crate) fn apply_hook_instruction<const TRACE: bool>(
                     Who::Opponent => player != ctx.controller,
                     Who::Both => true,
                 };
-                if recipient && !ctx.avatar_is_protected(state, player) {
-                    if matches!(op, EffectOp::GainLife { .. }) {
-                        gain_avatar_life(state, player, amount);
-                    } else {
-                        lose_avatar_life(state, player, amount);
-                    }
+                if recipient && matches!(op, EffectOp::LoseLife { .. }) {
+                    lose_life_from_effect(state, ctx, player, amount);
+                } else if recipient && !ctx.avatar_is_protected(state, player) {
+                    gain_avatar_life(state, player, amount);
                 }
             }
         }

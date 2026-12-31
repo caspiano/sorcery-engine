@@ -687,6 +687,7 @@ pub(crate) fn activate_site_sacrifice<const TRACE: bool, R: ScriptRegistry>(
     let wave = crate::resolution::death::DeathWave::capture_escrowed_sacrifice(state, state.units[index], registry);
     let removed = extract_unit_at(state, index, UnitDestination::Escrow)
         .map_err(|_| "could not remove Elder Ruins offering")?;
+    crate::resolution::death::note_sacrifice(state, &removed);
     let continuation = ElderRuins {
         player,
         source,

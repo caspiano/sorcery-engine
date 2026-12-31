@@ -799,7 +799,7 @@ pub(crate) fn on_mana_reset(state: &mut GameState, player: PlayerId) {
 
 // --- Lord of Destruction ---
 
-/// The Lord struck an undefended site: it is destroyed along with every other minion there.
+/// The Lord struck a site: it is destroyed along with every other minion there.
 pub(crate) fn after_site_strike<const TRACE: bool>(state: &mut GameState, attacker: u16, sq: u8, trace: &mut Vec<TraceHit>) {
     let Some(lord) = state.live_unit(attacker) else { return };
     let Some(other_minions) = crate::abilities_layer::active_rule(state, &lord, |card| {

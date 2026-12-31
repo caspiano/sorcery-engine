@@ -230,12 +230,15 @@ fn has_submerging_ally(state: &GameState, player: PlayerId, victim: &Unit) -> bo
 }
 
 /// A strike granted by a spell still interacts even if Ward prevents the damage.
-fn strike_ally_site(state: &mut GameState, ctx: &EffectCtx) -> Option<(u16, u8)> {
+fn strike_ally_site<const TRACE: bool>(
+    state: &mut GameState, ctx: &EffectCtx, trace: &mut Vec<TraceHit>,
+) -> Option<(u16, u8)> {
     let (index, at) = super::magic::acting_ally_at_site(state, ctx)?;
     let unit = state.units[index];
     let power = crate::catalog::equipment_rules::site_strike_damage(state, &unit, state.unit_attack(&unit));
     damage_site_from(state, at.sq, power, &EffectCtx::from_unit(&unit), SiteDamage::Strike);
     state.units[index].interact();
+    super::minion_flights::after_site_strike::<TRACE>(state, unit.id, at.sq, trace);
     Some((unit.id, at.sq))
 }
 
@@ -337,7 +340,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
             *slot = slot.saturating_add(stacks);
         }
         ImmediateMagicRule::StrikeAndTransformSite { form } => {
-            if let Some((_, sq)) = strike_ally_site(state, &ctx) {
+            if let Some((_, sq)) = strike_ally_site::<TRACE>(state, &ctx, trace) {
                 crate::collection::offer_site_form(state, ctx.controller, card, sq, form);
             }
         }
@@ -369,7 +372,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         ImmediateMagicRule::StrikeSiteAndDamageNearby { damage } => {
-            if let Some((id, sq)) = strike_ally_site(state, &ctx) {
+            if let Some((id, sq)) = strike_ally_site::<TRACE>(state, &ctx, trace) {
                 use crate::damage::scripted::{self, Return};
                 let nearby_sites = nearby_mask(sq, state.edges_connected());
                 let hits: Vec<_> = state.units.iter()

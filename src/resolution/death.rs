@@ -137,8 +137,18 @@ pub(crate) fn loss_per_site<const TRACE: bool>(
         });
     }
     for (player, loss) in losses.into_iter().enumerate() {
+        let loss = crate::catalog::equipment_rules::cap_strike_amount(state, &unit, loss);
         lose_avatar_life(state, player as PlayerId, loss);
     }
+}
+
+/// Minions that watch for a death see a sacrificed unit die, whichever effect paid with it.
+pub(crate) fn note_sacrifice(state: &mut GameState, unit: &Unit) {
+    if !unit.is_avatar {
+        crate::catalog::minion_restrictions::on_minion_died(state, unit);
+    }
+    crate::catalog::minion_conditions::on_unit_died(state, unit, &[]);
+    crate::catalog::minion_drags::on_unit_died(state, unit, &[]);
 }
 
 #[derive(Clone, Debug)]

@@ -914,7 +914,7 @@ pub(crate) fn undefended_life_lost(state: &mut GameState, victim: PlayerId, sq: 
         return;
     }
     let near = nearby_mask(sq, state.terrain_masks().wrap);
-    let druids = state
+    let losses: SmallVec<[i16; 2]> = state
         .units
         .iter()
         .filter(|unit| {
@@ -924,9 +924,10 @@ pub(crate) fn undefended_life_lost(state: &mut GameState, victim: PlayerId, sq: 
                 && unit.is_alive()
                 && geometry::occupied_squares(unit) & near != 0
         })
-        .count();
-    for _ in 0..druids {
-        crate::effects::lose_avatar_life(state, attacker, lost);
+        .map(|druid| crate::catalog::equipment_rules::cap_strike_amount(state, druid, lost))
+        .collect();
+    for loss in losses {
+        crate::effects::lose_avatar_life(state, attacker, loss);
     }
 }
 

@@ -55,7 +55,7 @@ pub(crate) enum Return {
     Movement(Box<crate::movement::spell::AfterFire>),
     SiteGenesis(Box<crate::ecs::site_genesis::SiteGenesis>),
     Sentinel(u16),
-    AuraExpiry { aura: u16, striker: u16, targets: smallvec::SmallVec<[u16; 4]> },
+    AuraExpiry { aura: u16, strikes: Vec<PreparedStrike> },
     RiteOfEruption { aura_id: u16, sq: u8, controller: PlayerId },
 }
 
@@ -468,7 +468,7 @@ pub(crate) fn start_strikes<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    let mut strikes: smallvec::SmallVec<[PreparedStrike; 4]> = targets
+    let mut strikes: Vec<PreparedStrike> = targets
         .iter()
         .filter_map(|&target| PreparedStrike::prepare(state, striker, target))
         .collect();
@@ -491,11 +491,13 @@ pub(crate) fn start_strikes<const TRACE: bool, R: ScriptRegistry>(
         unit_source: None,
     };
     for &target in &targets {
+        crate::catalog::identity_control::note_strike(state, striker, target);
         crate::catalog::area_effects::note_strike(state, striker, target);
     }
+    let hits: smallvec::SmallVec<[_; 4]> = strikes.iter().copied().map(PreparedStrike::damage).collect();
     start::<TRACE, R>(
-        state, source, strikes.into_iter().map(PreparedStrike::damage),
-        Return::AuraExpiry { aura, striker, targets }, registry, trace,
+        state, source, hits,
+        Return::AuraExpiry { aura, strikes }, registry, trace,
     );
 }
 
@@ -612,7 +614,7 @@ impl ScriptedDamage {
         }
         let strike = self.damage.strike();
         let group = match &self.after {
-            Return::StrikeGroup { strikes, .. } => strikes.as_slice(),
+            Return::StrikeGroup { strikes, .. } | Return::AuraExpiry { strikes, .. } => strikes.as_slice(),
             _ => &[],
         };
         let mut fatal_hits = 0usize;
@@ -646,13 +648,7 @@ impl ScriptedDamage {
                 crate::effects::summon_token(state, token, player, at.sq, at.region);
             }
         }
-        let stretches = if let Return::AuraExpiry { striker, targets, .. } = &self.after {
-            let mut stretches = Vec::new();
-            for &target in targets {
-                crate::catalog::rack::capture(state, *striker, target, &mut stretches);
-            }
-            stretches
-        } else if !group.is_empty() {
+        let stretches = if !group.is_empty() {
             group.iter().flat_map(|s| s.rack_triggers(state)).collect()
         } else {
             strike.map_or_else(Vec::new, |strike| strike.rack_triggers(state))
