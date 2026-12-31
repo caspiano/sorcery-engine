@@ -1744,9 +1744,7 @@ impl GameState {
         }
         if let Some(m) = self.immediate_magic.as_mut() { m.expire_start(player); }
         let permafrost = crate::catalog::site_triggers::permafrost_mask(self);
-        if let Some(m) = self.equipment_rules.as_mut() {
-            m.expire_start(&mut self.realm.units, player, permafrost);
-        }
+        if let Some(m) = self.equipment_rules.as_mut() { m.expire_start(player); }
         self.nearby_protection.retain(|protection| protection.controller != player);
         if let Some(w) = self.witch_curses.as_mut() { w.begin_turn(player); }
         crate::courts::expire(self, player);

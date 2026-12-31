@@ -312,6 +312,9 @@ pub(crate) fn water_auras(state: &GameState) -> WaterAuras {
         let Some(rule) = aura.card.water_aura_rule() else {
             continue;
         };
+        if crate::ecs::forms::aura_abilities_suppressed(state, aura) {
+            continue;
+        }
         let affected = water_aura_sites_for_rule(state, aura.sq_mask, rule, aura.entered_at);
         match rule {
             WaterAuraRule::Drought => {

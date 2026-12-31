@@ -603,6 +603,7 @@ pub(crate) fn on_minion_summoned(state: &mut GameState, id: u16) {
         return;
     }
     crate::catalog::minion_restrictions::on_unit_entered_void(state, id);
+    crate::catalog::minion_restrictions::on_corner_entered(state, id);
     let taps = state.units.iter().any(|nymph| {
         nymph.id != id
             && crate::abilities_layer::has_active_rule(state, nymph, |card| {

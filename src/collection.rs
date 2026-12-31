@@ -180,7 +180,7 @@ impl AccessPayload for CollectionPrompt {
 
 pub(crate) fn rip_available(state: &GameState, player: PlayerId, artifact: &Artifact) -> bool {
     matches!(artifact.card.collection_access(),Some(RipToDraw {require_control}) if !require_control || state.artifact_controller(artifact)==Some(player))
-        && !state.acid_rain_at(artifact.sq)
+        && !state.artifact_silenced_by_acid_rain(artifact)
 }
 
 pub(crate) fn activate_rip<const TRACE: bool>(

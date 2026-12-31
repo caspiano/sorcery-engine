@@ -1132,10 +1132,8 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
         cast.reserve_cemetery(state, owner, registry)?;
         declaration.remove_card(state, player);
         cast.cast::<TRACE, R>(state, owner, registry, trace);
-        if matches!(declaration.source, CastSource::Hand(_) | CastSource::Stolen(_)) {
-            crate::catalog::equipment_rules::record_bearer_magic_cast(state, declaration.caster_id);
-            crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, physical);
-        }
+        crate::catalog::equipment_rules::record_bearer_magic_cast(state, declaration.caster_id);
+        crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, physical);
         return Ok(());
     }
 

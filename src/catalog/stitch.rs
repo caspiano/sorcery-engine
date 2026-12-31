@@ -95,13 +95,13 @@ pub(crate) fn parts_power(state: &GameState, u: &Unit) -> Option<i16> {
 }
 fn candidates(
     s: &GameState,
+    actor: PlayerId,
     owner: Option<PlayerId>,
 ) -> impl Iterator<Item = (PlayerId, usize)> + '_ {
-    (0..2u8)
-        .filter(move |&p| owner.is_none_or(|o| o == p))
-        .flat_map(|p| {
-            s.players[p as usize]
-                .cemetery
+    s.accessible_cemeteries(actor, true)
+        .filter(move |&(p, _)| owner.is_none_or(|o| o == p))
+        .flat_map(|(p, cemetery)| {
+            cemetery
                 .iter()
                 .enumerate()
                 .filter(|(_, c)| c.def().cast_type() == CardType::Minion)
@@ -109,7 +109,7 @@ fn candidates(
         })
 }
 pub(crate) fn start(s: &mut GameState, id: u16, player: PlayerId) {
-    if candidates(s, None).next().is_some() {
+    if candidates(s, player, None).next().is_some() {
         s.stitching.push_back(Decision {
             id,
             player,
@@ -122,7 +122,7 @@ pub(crate) fn player(s: &GameState) -> Option<PlayerId> {
     s.stitching.front().map(|d| d.player)
 }
 pub(crate) fn offer(s: &GameState, out: &mut Vec<Action>) {
-    let Some(&Decision { id, choice, .. }) = s.stitching.front() else {
+    let Some(&Decision { id, player, choice, .. }) = s.stitching.front() else {
         return;
     };
     match choice {
@@ -131,7 +131,7 @@ pub(crate) fn offer(s: &GameState, out: &mut Vec<Action>) {
                 unit_id: id,
                 card: None,
             });
-            out.extend(candidates(s, owner).map(|card| Action::Stitch {
+            out.extend(candidates(s, player, owner).map(|card| Action::Stitch {
                 unit_id: id,
                 card: Some(card),
             }));
@@ -210,7 +210,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         ) => {
             let card = crate::catalog::minion_conditions::banish_cemetery_card(s, owner, index).unwrap();
             let slot = s.stitches.add(d.id, card);
-            if let Some(crate::generated_rule_permissions::EntryChoice::StitchFromOneCemetery{limit})=s.units[i].card.entry_choice() && slot+1 < usize::from(limit).min(Parts::default().len()) && candidates(s, Some(owner)).next().is_some() {
+            if let Some(crate::generated_rule_permissions::EntryChoice::StitchFromOneCemetery{limit})=s.units[i].card.entry_choice() && slot+1 < usize::from(limit).min(Parts::default().len()) && candidates(s, d.player, Some(owner)).next().is_some() {
                 d.choice = Choice::Add { owner: Some(owner) };
                 s.stitching.push_front(d);
                 return Ok(());

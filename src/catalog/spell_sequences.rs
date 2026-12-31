@@ -1433,7 +1433,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             Flow::Again
         }
         Op::DamageSites(amount, audience) => {
-            let region = run.ctx.region;
+            // A site's "there" covers its surface and its subsurface.
             let mut hits: Vec<(u16, i16)> = Vec::new();
             for &(sq, card, _) in &run.dealt {
                 let power = match amount {
@@ -1442,7 +1442,6 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
                         (i16::from(card.def().attack.unwrap_or(0)) + i16::from(card.def().defence.unwrap_or(0))) / 2
                     }
                 };
-                let here = Loc { sq, region };
                 hits.extend(
                     state
                         .units
@@ -1450,7 +1449,8 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
                         .filter(|unit| {
                             unit.is_alive()
                                 && audience.includes(controller, unit.controller)
-                                && geometry::occupies(state, unit, here)
+                                && geometry::locations(state, unit)
+                                    .any(|at| at.sq == sq && at.region != Region::Void)
                         })
                         .map(|unit| (unit.id, power.max(0))),
                 );

@@ -1397,6 +1397,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             let origin = cast.origin();
             let mut battle = take_response(state);
             let spell = cast.commit::<TRACE>(state, trace);
+            crate::catalog::equipment_rules::record_bearer_magic_cast(state, caster_id);
             crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, spell.card);
             battle.response = Response::DodgeRoll { wisp, spell };
             if let Some(reactions) = crate::casting::reactions::combat_sources(state, origin, None) {
@@ -1570,6 +1571,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             let origin = cast.origin();
             let mut battle = take_response(state);
             let spell = cast.commit::<TRACE>(state, trace);
+            crate::catalog::equipment_rules::record_bearer_magic_cast(state, caster_id);
             crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, spell.card);
             battle.response = Response::CastingValor { defender_id, spell };
             if let Some(reactions) = crate::casting::reactions::combat_sources(state, origin, Some(defender_id)) {

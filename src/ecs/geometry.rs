@@ -920,18 +920,22 @@ pub fn overlaps_area(state: &GameState, unit: &Unit, origin: Loc, area: u32) -> 
     locations(state, unit).any(|at| area & bit(at.sq) != 0 && regions & regions_at(state, at) != 0)
 }
 
-pub(crate) fn units_near_site(state: &GameState, sq: u8) -> impl Iterator<Item = &Unit> {
+/// The two regions a site occupies: "here" covers its surface and its subsurface.
+pub(crate) fn site_regions(state: &GameState, sq: u8) -> [Region; 2] {
+    let water = state.terrain_masks().water & bit(sq) != 0;
+    [Region::Surface, if water { Region::Underwater } else { Region::Underground }]
+}
+
+/// Whether a location is near a site, in one of the site's regions.
+pub(crate) fn near_site(state: &GameState, sq: u8) -> impl Fn(Loc) -> bool + Copy + use<> {
     let area = nearby_mask(sq, state.edges_connected());
-    let subsurface = if state.terrain_masks().water & bit(sq) != 0 {
-        Region::Underwater
-    } else {
-        Region::Underground
-    };
-    state.units.iter().filter(move |unit| {
-        locations(state, unit).any(|at| {
-            area & bit(at.sq) != 0 && (at.region == Region::Surface || at.region == subsurface)
-        })
-    })
+    let regions = site_regions(state, sq);
+    move |at| area & bit(at.sq) != 0 && regions.contains(&at.region)
+}
+
+pub(crate) fn units_near_site(state: &GameState, sq: u8) -> impl Iterator<Item = &Unit> {
+    let near = near_site(state, sq);
+    state.units.iter().filter(move |unit| locations(state, unit).any(near))
 }
 
 pub(crate) fn in_proximity(state: &GameState, source: &Unit, target: &Unit, nearby: bool) -> bool {
@@ -1196,7 +1200,10 @@ pub(crate) fn entry_check<'a>(
             return true;
         }
         let blocked = locations[to.region as usize] | if to.region == Region::Void { 0 } else { sites };
-        blocked & dest == 0 && (to.region != Region::Surface
+        blocked & dest == 0
+            && !(to.region != Region::Void
+                && crate::catalog::site_triggers::endless_fence_blocks_void_entry(state, unit, from.region, to.sq))
+            && (to.region != Region::Surface
             || ((entry == Entry::Placement || from.region != Region::Surface || ground & dest == 0)
                 && !crate::catalog::site_triggers::surface_entry_blocked(
                     state, unit, from, to.sq, entry == Entry::Step,

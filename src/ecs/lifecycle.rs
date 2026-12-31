@@ -634,10 +634,18 @@ pub(crate) fn banish_aura(world: &mut GameState, index: usize) {
     world.refresh_ongoing_effects();
 }
 
+/// Destroy every Aura and artifact at a location, including Automatons.
 pub(crate) fn dispel_at(world: &mut GameState, at: Loc) -> Result<(), RemoveFault> {
     let plan = DispelPlan::prepare(world, at, None)?;
     plan.reserve(world)?;
+    let regions = super::geometry::regions_at(world, at);
+    let automatons = crate::catalog::zone_choices::automatons_where(world, |other| {
+        other.sq == at.sq && super::geometry::regions_at(world, other) & regions != 0
+    });
     plan.commit(world);
+    for id in automatons {
+        crate::effects::kill_unit_id(world, id);
+    }
     Ok(())
 }
 

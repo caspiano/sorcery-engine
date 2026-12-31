@@ -122,7 +122,7 @@ pub(crate) fn magic_choices(
             }
             for unit in &state.units {
                 if !unit.is_avatar
-                    && unit.is_disabled()
+                    && (unit.is_disabled() || super::zone_choices::is_automaton(state, unit))
                     && geometry::in_proximity(state, caster, unit, true)
                     && super::magic::can_target_unit(state, caster, spell, unit)
                 {
@@ -460,7 +460,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         } => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
             let loc = match at {
-                SummonAt::Square => ctx.target_sq.map(|sq| (sq, ctx.region)),
+                SummonAt::Square => ctx.target_sq.map(|sq| (sq, site_summon_region(state, token, sq, ctx.region))),
                 SummonAt::Unit => ctx
                     .target_unit
                     .and_then(|id| state.unit_index(id))
@@ -492,7 +492,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     if crate::collection::take_copy(state, ctx.controller, target) {
                         let dest = Loc {
                             sq,
-                            region: ctx.region,
+                            region: site_summon_region(state, target, sq, ctx.region),
                         };
                         let _ = summon::enter(
                             state,
@@ -551,7 +551,11 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 // Raze refers to the site, so it reaches artifacts on both levels.
                 let artifacts: smallvec::SmallVec<[u16; 4]> = state.artifacts.iter()
                     .filter(|artifact| artifact.sq == sq).map(|artifact| artifact.id).collect();
+                let automatons = super::zone_choices::automatons_where(state, |at| at.sq == sq);
                 crate::ecs::lifecycle::destroy_artifacts(state, &artifacts);
+                for id in automatons {
+                    crate::effects::kill_unit_id(state, id);
+                }
                 destroy_site::<TRACE>(state, sq, ctx.controller, trace);
             }
             finish_immediate::<TRACE, R>(state, registry, trace)
@@ -582,11 +586,12 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         }
         Rule::DestroyArtifactOrDisabledMinion => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
-            if let (None, Some(id)) = (ctx.target_sq, ctx.target_unit)
-                && let Some(idx) = state.unit_index(id)
-                && state.units[idx].is_disabled()
-            {
-                state.units[idx].request_destruction();
+            if ctx.target_sq.is_none() {
+                if let Some((_, idx)) = unblocked_target(state, &ctx)
+                    && (state.units[idx].is_disabled() || super::zone_choices::is_automaton(state, &state.units[idx]))
+                {
+                    state.units[idx].request_destruction();
+                }
             } else if let (Some(sq), Some(id)) = (ctx.target_sq, ctx.target_unit)
                 && let Some(art_idx) = state.artifacts.iter().position(|a| a.id == id && a.sq == sq)
             {
@@ -685,6 +690,17 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         }
     }
 }
+/// A summon "to a site" may use either of its locations. The caster's region
+/// decides if the minion can live there, and the surface otherwise.
+fn site_summon_region(state: &GameState, card: CardId, sq: u8, region: Region) -> Region {
+    let lives = match region {
+        Region::Underground => card.def().keywords.has(Keywords::BURROWING),
+        Region::Underwater => card.def().keywords.has(Keywords::SUBMERGE),
+        Region::Surface | Region::Void => false,
+    };
+    if lives && state.terrain_masks().locations(region) & bit(sq) != 0 { region } else { Region::Surface }
+}
+
 fn unit_at_loc(state: &GameState, unit: &Unit, loc: Loc) -> bool {
     geometry::occupies(state, unit, loc)
 }

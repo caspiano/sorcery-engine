@@ -304,7 +304,7 @@ pub(crate) fn pending(state: &GameState) -> Option<Pending<'_>> {
 
 fn controller_override(state: &GameState, natural: PlayerId) -> Option<PlayerId> {
     let machines = state.artifacts.iter().filter_map(|artifact| {
-        if artifact.card.controls_all_random() && !state.acid_rain_at(artifact.sq) {
+        if artifact.card.controls_all_random() && !state.artifact_silenced_by_acid_rain(artifact) {
             state
                 .artifact_controller(artifact)
                 .map(|controller| (artifact.id, controller))
@@ -335,7 +335,7 @@ fn extra_rolls(state: &GameState, player: PlayerId) -> usize {
         .iter()
         .filter_map(|artifact| {
             let RandomEvent::BearerExtraRolls{extra}=artifact.card.random_event()? else{return None};
-            (!state.acid_rain_at(artifact.sq) && state.artifact_controller(artifact)==Some(player)).then_some(usize::from(extra))
+            (!state.artifact_silenced_by_acid_rain(artifact) && state.artifact_controller(artifact)==Some(player)).then_some(usize::from(extra))
         })
         .sum()
 }
@@ -666,11 +666,15 @@ pub(crate) fn fishing_actions(state: &GameState, player: PlayerId, out: &mut Vec
         .filter(|unit| grants_fishing(state, unit))
     {
         for fisher in state.units.iter().filter(|unit| {
-            unit.sq == salmon.sq && unit.id != salmon.id && can_fish(state, unit, player)
+            shares_site(unit, salmon) && unit.id != salmon.id && can_fish(state, unit, player)
         }) {
             out.push(Action::activate(fisher.id, Activation::TapForRoll { grantor_id: salmon.id }));
         }
     }
+}
+
+fn shares_site(fisher: &Unit, salmon: &Unit) -> bool {
+    crate::ecs::geometry::occupied_squares(fisher) & bit(salmon.sq) != 0
 }
 
 fn grants_fishing(state: &GameState, unit: &Unit) -> bool {
@@ -696,7 +700,7 @@ pub(crate) fn fish<const TRACE: bool, R: ScriptRegistry>(
     let fisher = state.unit_index(fisher).ok_or("no fishing unit")?;
     let salmon = state.units[state.unit_index(salmon).ok_or("no Salmon of Knowledge")?];
     let unit = state.units[fisher];
-    if unit.sq != salmon.sq
+    if !shares_site(&unit, &salmon)
         || unit.id == salmon.id
         || !can_fish(state, &unit, player)
         || !grants_fishing(state, &salmon)

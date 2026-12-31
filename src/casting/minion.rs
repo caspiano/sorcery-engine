@@ -405,11 +405,11 @@ fn intrinsic_location_cost(
     let count = match population {
         Population::HereOrAdjacent => {
             let area = adjacent_area(at.sq, terrain.wrap);
-            state.units.iter().filter(|unit| area & bit(unit.sq) != 0).count()
+            state.units.iter().filter(|unit| area & crate::ecs::geometry::occupied_squares(unit) != 0).count()
         }
         Population::EnemiesInWaterBody => {
             let body = crate::catalog::minion_combat::water_body_mask(at.sq, *terrain);
-            state.units.iter().filter(|u| u.controller != player && body & bit(u.sq) != 0).count()
+            state.units.iter().filter(|u| u.controller != player && body & crate::ecs::geometry::occupied_squares(u) != 0).count()
         }
     };
     cost.saturating_sub(amount.saturating_mul(count as u16))

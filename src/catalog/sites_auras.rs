@@ -691,10 +691,10 @@ pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
                     hook_kind: HookKind::Genesis,
                 });
             }
-            let near = nearby_mask(site.sq, state.edges_connected());
+            let near = geometry::near_site(state, site.sq);
             for player in [0, 1] {
                 if let Some(avatar) = state.avatar_of(player)
-                    && geometry::occupied_squares(avatar) & near != 0
+                    && geometry::locations(state, avatar).any(near)
                     && !state.avatar_protected_from_site(player)
                 {
                     crate::effects::gain_avatar_life(state, player, 3);

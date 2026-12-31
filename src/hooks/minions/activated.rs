@@ -204,7 +204,10 @@ pub(crate) fn choices_for(
         }
         UnitActivated::UntapAlliedMinion => {
             for target in &state.units {
-                if !target.is_avatar && target.controller == unit.controller && target.tapped {
+                if !target.is_avatar && target.controller == unit.controller && target.tapped
+                    && (target.id == unit.id || state.can_target_unit(unit, target)
+                        && geometry::shares_region(state, Loc { sq: unit.sq, region: unit.region }, target))
+                {
                     add(None, Some(target.id));
                 }
             }
@@ -348,7 +351,7 @@ pub(crate) fn resolve_input(
             if !state.units[ti].is_avatar && state.pay_mana(ctx.controller, mana_cost)
                 && !unit_ward_blocks(&mut state.units[ti], ctx.controller)
             {
-                state.units[ti].disabled = true;
+                state.units[ti].add_disable_until_start(1 << ctx.controller);
                 state.encase_in_ice(tid, ctx.controller);
             }
         }

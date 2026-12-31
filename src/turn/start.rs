@@ -631,7 +631,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             let mut pending = *state.start_triggers.take().unwrap();
             if let Some(slot) = tap_slot { state.units[slot].tapped = true; }
             let lure = pending.0.payload_mut().lure_step.take().expect("pending lure step");
-            if let Some(leg) = crate::movement::forced::Leg::along(state, lure.target_id, &[dest]) {
+            if let Some(leg) = crate::movement::forced::Leg::along(state, lure.target_id, &[dest]).map(crate::movement::forced::Leg::lure) {
                 state.start_triggers = Some(Box::new(pending));
                 crate::movement::forced::ForcedMovement::new(
                     state.active_player,
@@ -861,7 +861,9 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                             .filter(|loc| loc.region == state.units[index].region)
                             .collect();
                     if steps.len() == 1 {
-                        if let Some(leg) = crate::movement::forced::Leg::along(state, target, &[steps[0]]) {
+                        if let Some(leg) = crate::movement::forced::Leg::along(state, target, &[steps[0]])
+                            .map(crate::movement::forced::Leg::lure)
+                        {
                             state.start_triggers = Some(Box::new(pending));
                             crate::movement::forced::ForcedMovement::new(
                                 state.active_player,

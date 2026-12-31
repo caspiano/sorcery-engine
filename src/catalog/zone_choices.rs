@@ -1186,8 +1186,19 @@ const SACRIFICE_KINDS: [SacrificeKind; 3] = [
     SacrificeKind::Minion, SacrificeKind::Artifact, SacrificeKind::Aura,
 ];
 
-fn is_automaton(state: &GameState, unit: &Unit) -> bool {
-    state.unit_keywords(unit).has(Keywords::AUTOMATON)
+/// "Automatons are artifacts that are minions" (Codex, Automaton). Silence
+/// leaves a printed type.
+pub(crate) fn is_automaton(state: &GameState, unit: &Unit) -> bool {
+    !unit.is_avatar && (unit.card.def().keywords.has(Keywords::AUTOMATON)
+        || state.unit_keywords(unit).has(Keywords::AUTOMATON))
+}
+
+/// Every Automaton with a location that `at` accepts.
+pub(crate) fn automatons_where(state: &GameState, at: impl Fn(crate::grid::Loc) -> bool) -> SmallVec<[u16; 4]> {
+    state.units.iter()
+        .filter(|unit| is_automaton(state, unit) && geometry::locations(state, unit).any(&at))
+        .map(|unit| unit.id)
+        .collect()
 }
 
 fn is_animated_aura(state: &GameState, id: u16) -> bool {

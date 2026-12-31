@@ -205,7 +205,7 @@ fn flames_stopped<const TRACE: bool>(state: &mut GameState, flames: &[u16], trac
     }
     let mut triggered = smallvec::SmallVec::<[(u16, PlayerId, crate::cards::CardId); 2]>::new();
     for flame in active_drains(state).filter(|flame| flames.contains(&flame.id)) {
-        let Some(site) = state.sites[usize::from(flame.sq)].filter(|site| !site.is_rubble) else {
+        let Some(site) = state.sites[usize::from(flame.sq)] else {
             continue;
         };
         if state
