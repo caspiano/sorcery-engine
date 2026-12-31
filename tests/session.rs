@@ -23,6 +23,13 @@ fn config() -> GameConfig {
 }
 
 #[test]
+fn debug_output_does_not_give_the_deal_away() {
+    let text = format!("{:?}", config().seed(987_654_321));
+    assert!(text.contains("Sorcerer") && text.contains("atlas: 30") && text.contains("spellbook: 60"), "{text}");
+    assert!(!text.contains("987654321") && !text.contains("Grey Wolves"), "{text}");
+}
+
+#[test]
 fn reject_malformed_deals_before_spawn() {
     assert!(Player::try_from(2).is_err());
     for avatar in [CardId(u16::MAX), card_by_name("Valley").unwrap()] {

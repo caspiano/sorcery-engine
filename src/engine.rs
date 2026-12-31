@@ -18,13 +18,26 @@ use crate::sites::play::{self as site_play, SiteFollowUp};
 use crate::stackvec::StackVec;
 use crate::state::{GameFormat, GameState, Phase, PlayerId, Unit};
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DeckSpec {
     pub avatar: CardId,
     pub atlas: Vec<CardId>,
     pub spellbook: Vec<CardId>,
     pub collection: Vec<CardId>,
+}
+
+/// Prints the size of each pile, not its cards. Their order and the seed
+/// determine the deal, so neither belongs in a log.
+impl std::fmt::Debug for DeckSpec {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DeckSpec")
+            .field("avatar", &self.avatar)
+            .field("atlas", &self.atlas.len())
+            .field("spellbook", &self.spellbook.len())
+            .field("collection", &self.collection.len())
+            .finish()
+    }
 }
 
 pub fn create_game(decks: [DeckSpec; 2], seed: u32) -> GameState {

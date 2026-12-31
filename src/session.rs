@@ -50,7 +50,7 @@ pub mod view {
     pub use crate::state::Mutation;
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Ordered input for one deterministic deal. Keep private.
 pub struct GameConfig {
@@ -69,6 +69,19 @@ pub struct GameConfig {
     /// Optional event rules. The default is the standard rules.
     #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "TournamentRules::is_standard"))]
     pub tournament: TournamentRules,
+}
+
+/// Leaves out the seed, which determines the deal.
+impl std::fmt::Debug for GameConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GameConfig")
+            .field("decks", &self.decks)
+            .field("references", &self.references)
+            .field("first_player", &self.first_player)
+            .field("format", &self.format)
+            .field("tournament", &self.tournament)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
