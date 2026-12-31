@@ -383,6 +383,22 @@ pub(crate) fn respond_entry_copy<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
+    let cast = state.entry_copy.as_ref().map(|prompt| prompt.payload()).filter(|copy| copy.effect.is_none());
+    enter_copy::<TRACE, R>(state, player, action, registry, trace)?;
+    // The card was played, whatever it entered as.
+    if let Some(copy) = cast {
+        crate::catalog::equipment_rules::level_artifacts_matching_cost(state, copy.player, copy.card);
+    }
+    Ok(())
+}
+
+fn enter_copy<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    player: PlayerId,
+    action: Action,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) -> Result<(), &'static str> {
     let copy = state
         .entry_copy
         .as_ref()

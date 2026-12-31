@@ -146,22 +146,22 @@ impl FinalZone {
         (!self.copied).then_some((self.card, self.owner))
     }
 
-    /// A paid spell that goes to its owner's cemetery once it has resolved.
-    pub(crate) fn spell(card: CardId, owner: PlayerId) -> Self {
-        Self { card, owner, banish: false, copied: false, caster: None }
-    }
-
     /// A spell on the storyline: a paid card, or a copy that leaves nothing behind.
     pub(crate) fn resolved(card: CardId, owner: PlayerId, copied: bool) -> Self {
         Self { card, owner, banish: false, copied, caster: None }
     }
 
+    /// Name the unit that cast the spell.
+    pub(crate) fn by(self, caster: Option<u16>) -> Self {
+        Self { caster, ..self }
+    }
+
     pub(crate) fn transfer(self, state: &mut GameState) {
-        if self.copied {
-            return;
-        }
         if let Some(caster) = self.caster {
             crate::catalog::minion_drags::after_cast(state, caster);
+        }
+        if self.copied {
+            return;
         }
         if self.banish {
             state.players[usize::from(self.owner)].banished.push(self.card);
@@ -180,7 +180,7 @@ impl FinalZone {
     }
 
     pub(crate) fn after_deaths(self, state: &mut GameState) {
-        if self.copied {
+        if self.copied && self.caster.is_none() {
             return;
         }
         if state.death_flow.is_some() {

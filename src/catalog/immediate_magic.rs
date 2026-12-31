@@ -287,7 +287,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
         ImmediateMagicRule::TargetDrawsAndTakesMaxCost { draw } => {
             ctx.begin_cast::<TRACE>(state, trace);
             super::magic::record_magic_credit(state, &ctx);
-            let zone = crate::unit_magic::FinalZone::resolved(card, owner, copied);
+            let zone = crate::unit_magic::FinalZone::resolved(card, owner, copied).by(ctx.source_unit);
             if let Some((id, idx)) = unblocked_target(state, &ctx) {
                 crate::resolution::draw::reveal_for_damage::<TRACE>(
                     state, card, state.units[idx].controller, id, draw, Some(zone), trace,

@@ -45,6 +45,7 @@ impl Spell {
                 source,
                 offering,
             } => {
+                let card = entry.card();
                 let entered = if let Some(renewed) = entry.renew(state) {
                     renewed.enter(state)
                 } else {
@@ -60,6 +61,7 @@ impl Spell {
                 }
                 if let Some(unit_id) = entered {
                     crate::engine::finish_minion_entry::<TRACE, R>(state, unit_id, registry, trace);
+                    crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, card);
                 }
                 crate::collection::bury_offering(state, offering);
             }

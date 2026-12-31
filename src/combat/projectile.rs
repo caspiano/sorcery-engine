@@ -203,7 +203,7 @@ pub(crate) fn queue_unit_shot(
         state,
         ProjectileFlow {
             player,
-            zone: spell.map(|s| FinalZone::resolved(s.card, s.owner, s.copied)),
+            zone: spell.map(|s| FinalZone::resolved(s.card, s.owner, s.copied).by(s.caster)),
             card: spell.map_or(origin.card, |spell| spell.card),
             caster: spell.map_or(Some(origin.id), |spell| spell.caster),
             origin: Loc { sq: origin.sq, region: origin.region },

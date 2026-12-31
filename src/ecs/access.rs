@@ -521,7 +521,7 @@ mod tests {
                 crate::grid::Region::Surface).unwrap();
             let quake = card("Earthquake");
             crate::catalog::earthquake::start::<false, _>(&mut state, quake, other,
-                FinalZone::spell(quake, other), &NoopRegistry, &mut Vec::new());
+                FinalZone::resolved(quake, other, false), &NoopRegistry, &mut Vec::new());
             let parent = expand_actions_without_hooks(&state, other);
             assert!(!parent.is_empty());
 
@@ -587,7 +587,7 @@ mod tests {
             sq: 7, region: Region::Surface, target_unit: None, target_sq: None,
         };
         crate::catalog::enduring_faith::EnduringFaith::start::<false>(&mut state, ctx,
-            FinalZone::spell(ctx.source_card, 0), Default::default(), &mut Vec::new());
+            FinalZone::resolved(ctx.source_card, 0, false), Default::default(), &mut Vec::new());
         let child = Action::ChooseUnit { unit_id: caster };
         assert_eq!(Window::pending(&state), Some(Window::EnduringFaith));
         assert_eq!(expand_actions_without_hooks(&state, 0), [child]);
@@ -625,10 +625,10 @@ mod tests {
                 source_unit: None, sq: 17, region: Region::Surface, target_unit: None, target_sq: None,
             };
             crate::catalog::enduring_faith::EnduringFaith::start::<false>(&mut state, ctx,
-                FinalZone::spell(ctx.source_card, other), Default::default(), &mut Vec::new());
+                FinalZone::resolved(ctx.source_card, other, false), Default::default(), &mut Vec::new());
             let warp = card("Warp Spasm");
             crate::catalog::warp::start::<false>(&mut state, player, warp,
-                FinalZone::spell(warp, player), Default::default(), &mut Vec::new());
+                FinalZone::resolved(warp, player, false), Default::default(), &mut Vec::new());
             let parent = Action::ChooseUnit { unit_id: enemy };
             let child = Action::ChooseUnit { unit_id: ally };
             assert_eq!(Window::pending(&state), Some(Window::Warp));

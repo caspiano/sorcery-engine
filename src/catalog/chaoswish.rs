@@ -243,6 +243,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             cast.reserve_cemetery(state, player, registry)?;
             finish_prompt(state, player, action);
             cast.cast::<TRACE, R>(state, player, registry, trace);
+            crate::catalog::equipment_rules::record_bearer_magic_cast(state, caster);
         }
         (
             Decision::Spell(Spellcaster::Entity(caster), card),

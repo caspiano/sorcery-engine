@@ -523,6 +523,10 @@ impl MinionEntry {
             .map(Self)
             .map_err(|_| "invalid entry")
     }
+    pub(crate) fn card(self) -> CardId {
+        self.0.entry().card()
+    }
+
     pub(crate) fn has_cast_effect(self) -> bool {
         matches!(self.0.entry(),NewEntity::Unit(u) if u.cast_effect.is_some())
     }

@@ -31,9 +31,9 @@ use crate::state::{GameState, Phase, PlayerId, Unit};
 pub(crate) struct DamageAllocation {
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
-    /// Paid physical card held until its prompts finish.
+    /// The spell held until its prompts finish.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    physical: Option<(CardId, PlayerId)>,
+    spell: Option<crate::unit_magic::FinalZone>,
     /// Units or damage contributions chosen so far by the open prompt.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     picks: Vec<(u16, i16)>,
@@ -42,7 +42,7 @@ pub(crate) struct DamageAllocation {
 impl DamageAllocation {
     pub(crate) const EMPTY: Self = Self {
         prompt: None,
-        physical: None,
+        spell: None,
         picks: Vec::new(),
     };
 }
@@ -50,7 +50,7 @@ impl DamageAllocation {
 impl DamageAllocation {
     #[cfg(feature = "serde")]
     pub(crate) fn is_empty(&self) -> bool {
-        self.prompt.is_none() && self.physical.is_none() && self.picks.is_empty()
+        self.prompt.is_none() && self.spell.is_none() && self.picks.is_empty()
     }
 }
 
@@ -291,7 +291,7 @@ pub(crate) fn begin<const TRACE: bool>(
 ) {
     let card = ctx.source_card;
     ctx.begin_cast::<TRACE>(state, trace);
-    state.damage_allocation.physical = (!copied).then_some((card, owner));
+    state.damage_allocation.spell = Some(crate::unit_magic::FinalZone::resolved(card, owner, copied).by(ctx.source_unit));
     state.damage_allocation.picks.clear();
     state.kill_credit.record(crate::ecs::credit::Cause::Magic, ctx.source_unit, None);
 }
@@ -375,19 +375,20 @@ fn finish<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    if let Some((card, owner)) = state.damage_allocation.physical.take() {
-        state.put_resolved_card(owner, card);
-    }
+    let spell = state.damage_allocation.spell.take();
     state.damage_allocation.picks.clear();
     if state.phase != Phase::Over {
         check_state_based_with::<TRACE, R>(state, registry, trace);
+    }
+    if let Some(zone) = spell {
+        zone.after_deaths(state);
     }
 }
 
 pub(crate) fn cancel(state: &mut GameState) {
     state.damage_allocation.prompt = None;
-    if let Some((card, owner)) = state.damage_allocation.physical.take() {
-        state.put_resolved_card(owner, card);
+    if let Some(zone) = state.damage_allocation.spell.take() {
+        zone.transfer(state);
     }
     state.damage_allocation.picks.clear();
 }
@@ -557,8 +558,8 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
 
 /// Carrionette's entry owns settlement; the spell card is already resolved.
 fn hold_physical_for_entry(state: &mut GameState) {
-    if let Some((card, owner)) = state.damage_allocation.physical.take() {
-        state.put_resolved_card(owner, card);
+    if let Some(zone) = state.damage_allocation.spell.take() {
+        zone.transfer(state);
     }
 }
 
@@ -854,10 +855,8 @@ fn spin_at<const TRACE: bool, R: ScriptRegistry>(
         .filter(|u| u.controller == enemy && geometry::occupies(state, u, at))
         .map(|u| u.id).collect();
     let strikes = crate::engine::strike_units_together(state, id, &targets);
-    let paid = state.damage_allocation.physical.take();
-    let spell = crate::unit_magic::FinalZone::resolved(
-        ctx.source_card, paid.map_or(ctx.controller, |(_, owner)| owner), paid.is_none(),
-    );
+    let spell = state.damage_allocation.spell.take()
+        .unwrap_or_else(|| crate::unit_magic::FinalZone::resolved(ctx.source_card, ctx.controller, true));
     crate::damage::scripted::start_group::<TRACE, R>(state, strikes, Some(spell), registry, trace);
 }
 
@@ -891,7 +890,7 @@ fn recall_allies<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     let chosen = std::mem::take(&mut state.damage_allocation.picks);
-    let zone = state.damage_allocation.physical.take().map(|(card, owner)| crate::unit_magic::FinalZone::spell(card, owner));
+    let zone = state.damage_allocation.spell.take();
     // Resolve every selection against the same board before moving any
     // of the allies. No state changes occur during the picking sequence.
     let placements: Vec<_> = chosen.into_iter().filter_map(|(id, choice)| {
@@ -1249,10 +1248,8 @@ fn boost_site_damage<const TRACE: bool, R: ScriptRegistry>(
         .filter(|&id| state.unit_index(id).is_some_and(|index| !state.units[index].is_avatar))
         .map(|id| (id, damage))
         .collect();
-    let after = match state.damage_allocation.physical.take() {
-        Some((card, owner)) => crate::damage::scripted::Return::Spell(crate::unit_magic::FinalZone::spell(card, owner)),
-        None => crate::damage::scripted::Return::Settlement,
-    };
+    let after = state.damage_allocation.spell.take()
+        .map_or(crate::damage::scripted::Return::Settlement, crate::damage::scripted::Return::Spell);
     crate::damage::scripted::start_effect::<TRACE, R>(state, ctx, hits, after, registry, trace);
 }
 

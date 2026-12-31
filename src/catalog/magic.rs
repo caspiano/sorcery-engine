@@ -343,7 +343,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
                     let hits = shielded_hits(state, &ctx);
                     freeze_units_where(state, &ctx, |s, u| !u.is_avatar && unit_at_loc(s, u, here));
                     record_magic_credit(state, &ctx);
-                    let zone = crate::unit_magic::FinalZone::resolved(ctx.source_card, owner, copied);
+                    let zone = crate::unit_magic::FinalZone::resolved(ctx.source_card, owner, copied).by(ctx.source_unit);
                     crate::damage::scripted::start_effect::<TRACE, R>(
                         state, ctx, hits, crate::damage::scripted::Return::Spell(zone), registry, trace,
                     );

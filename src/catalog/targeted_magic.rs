@@ -615,7 +615,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             use crate::damage::scripted::{self, Return};
             ctx.begin_cast::<TRACE>(state, trace);
             super::magic::record_magic_credit(state, &ctx);
-            let after = Return::Spell(crate::unit_magic::FinalZone::resolved(ctx.source_card, owner, copied));
+            let after = Return::Spell(crate::unit_magic::FinalZone::resolved(ctx.source_card, owner, copied).by(ctx.source_unit));
             if unblocked_target(state, &ctx).is_some() {
                 crate::random::landing::<TRACE, R>(state, ctx, include_self, after, registry, trace);
             } else {

@@ -501,7 +501,7 @@ pub(crate) fn execute<const TRACE: bool, R: ScriptRegistry>(
     let Some(kind) = card.sequence() else { return false };
     ctx.begin_cast::<TRACE>(state, trace);
     state.kill_credit.record(crate::ecs::credit::Cause::Magic, ctx.source_unit, None);
-    let mut run = new_run(ctx, kind, Some(FinalZone::resolved(card, owner, copied)), owner, copied);
+    let mut run = new_run(ctx, kind, Some(FinalZone::resolved(card, owner, copied).by(ctx.source_unit)), owner, copied);
     if kind.initial() == Op::CheckCastPair {
         run.target = ctx.target_unit.unwrap_or(0);
         if let Some(&victim) = crate::casting::costs::take_targets(state, ctx.controller, card).first() {
