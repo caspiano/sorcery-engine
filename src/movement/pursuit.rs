@@ -150,7 +150,7 @@ impl Trigger {
 /// Return true when the site's abilities joined the order. Each entering
 /// portion or rider can supply a different source for the same step.
 pub(crate) fn enter<R: ScriptRegistry>(
-    s: &mut GameState, site: crate::state::Site, visit: super::SiteVisit, registry: &R,
+    s: &mut GameState, site: crate::state::Site, visit: super::SiteVisit, together: bool, registry: &R,
 ) -> bool {
     let Some(index) = s.unit_index(visit.id) else { return false };
     let unit = &s.units[index];
@@ -158,7 +158,7 @@ pub(crate) fn enter<R: ScriptRegistry>(
     let auras: smallvec::SmallVec<[_; 2]> = crate::catalog::site_modifiers::entry_auras(
         s, unit, crate::grid::bit(visit.to.sq), false,
     ).collect();
-    let shared = unit.footprint.is_some() || unit.carried_by.is_some()
+    let shared = together || unit.footprint.is_some() || unit.carried_by.is_some()
         || s.units.iter().any(|other| other.carried_by == Some(unit.id));
     let granted = crate::catalog::druid::site_entry_damage(s, site, unit.id, visit.from, visit.to);
     if !shared && hunts.is_empty() && auras.is_empty() && granted.is_none() { return false; }
@@ -198,6 +198,12 @@ pub(crate) fn enter<R: ScriptRegistry>(
         batch.orders[usize::from(site.controller)].push(Arrival::Moved { source: site.into(), visit });
     }
     site_acts || granted.is_some()
+}
+
+/// Several minions left this site in one move. Its controller orders what it does.
+pub(crate) fn left_together(state: &mut GameState, site: crate::state::Site, unit_id: u16) {
+    state.pursuit.get_or_insert_with(Default::default).orders[usize::from(site.controller)]
+        .push(Arrival::Left { source: site.into(), unit_id });
 }
 
 impl Pursuit {

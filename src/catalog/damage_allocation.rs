@@ -899,16 +899,19 @@ fn recall_allies<const TRACE: bool, R: ScriptRegistry>(
         let position = recall_positions(state, ctx, &state.units[index]).get(choice as usize).copied()?;
         Some((index, position))
     }).collect();
-    let mut moves = crate::movement::ForcedMoves::new();
-    for (index, position) in placements {
-        let moved = if let Some(turn) = position.rotation {
-            crate::ecs::relocate::teleport_rotated_unit(state, index, position.anchor, turn)
-                .unwrap_or_default()
-        } else {
-            crate::catalog::cage::teleport_unit_with_moves(state, index, position.anchor)
-        };
-        moves.extend_from_slice(&moved);
-    }
+    let moves = crate::catalog::site_triggers::leave_together(state, |state| {
+        let mut moves = crate::movement::ForcedMoves::new();
+        for (index, position) in placements {
+            let moved = if let Some(turn) = position.rotation {
+                crate::ecs::relocate::teleport_rotated_unit(state, index, position.anchor, turn)
+                    .unwrap_or_default()
+            } else {
+                crate::catalog::cage::teleport_unit_with_moves(state, index, position.anchor)
+            };
+            moves.extend_from_slice(&moved);
+        }
+        moves
+    });
     let arrivals = crate::catalog::cage::Arrivals::new(moves);
     match zone {
         Some(zone) => arrivals.with_spell(zone),

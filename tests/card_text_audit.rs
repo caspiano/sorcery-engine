@@ -926,7 +926,12 @@ fn a_dark_alley_hides_the_first_of_two_minions_that_arrive_together() {
             state.units.as_mut_slice().swap(slots[0], slots[1]);
         }
         act(&mut state, Action::EndTurn);
-        assert_eq!(bearers.map(|id| (unit(&state, id).sq, unit(&state, id).stealth)), [(7, true), (7, false)]);
+        // Neither the order they were stored in nor their age decides. The Alley's controller does.
+        for pick in [0, 1] {
+            let mut state = state.clone();
+            choose(&mut state, |a| matches!(a, Action::OrderSummonSite { unit_id, sq: 7, .. } if *unit_id == bearers[pick]));
+            assert_eq!(bearers.map(|id| (unit(&state, id).sq, unit(&state, id).stealth)), [(7, pick == 0), (7, pick == 1)]);
+        }
     }
 }
 
@@ -1120,4 +1125,320 @@ fn a_first_site_goes_under_its_avatar_whatever_its_own_text() {
         state.sites[0] = Some(Site::played(card("Valley"), 0, 0));
         assert!(squares(&state).contains(&6), "{name}");
     }
+}
+
+/// The minions that a player must put in order, now.
+fn ordering(state: &GameState, sq: u8) -> Vec<u16> {
+    actions(state).into_iter().filter_map(|action| match action {
+        Action::OrderSummonSite { unit_id, sq: at, .. } if at == sq => Some(unit_id),
+        _ => None,
+    }).collect()
+}
+
+/// Two Foot Soldiers teleport together from square 6 to square 13. The spell's draw is still to come.
+fn flank_together(from: &str, to: &str) -> (GameState, [u16; 2]) {
+    let mut state = realm();
+    site(&mut state, 6, from);
+    site(&mut state, 13, to);
+    state.sites[6].as_mut().unwrap().ward = from == "Pilgrim's Shrine";
+    let pair = [(); 2].map(|()| put(&mut state, "Foot Soldier", 0, 6, SURFACE));
+    cast(&mut state, "Flanking Maneuver", None, None);
+    for sq in [6, 13] {
+        act(&mut state, Action::ChooseDestination { dest: Loc { sq, region: SURFACE } });
+    }
+    for unit_id in pair {
+        act(&mut state, Action::ChooseUnit { unit_id });
+    }
+    (state, pair)
+}
+
+#[test]
+fn a_player_orders_minions_that_arrive_together() {
+    for pick in [0, 1] {
+        let (mut state, pair) = flank_together("Valley", "Old Mortimer's Den");
+        assert_eq!(ordering(&state, 13), pair);
+        choose(&mut state, |a| matches!(a, Action::OrderSummonSite { unit_id, .. } if *unit_id == pair[pick]));
+        assert_eq!(pair.map(|id| alive(&state, id)), [pick != 0, pick != 1], "the Den kills one and leaves");
+        assert!(state.sites[13].unwrap().is_rubble && state.players[0].hand.contains(&card("Old Mortimer's Den")));
+        assert!(ordering(&state, 13).is_empty());
+
+        let (mut state, pair) = flank_together("Valley", "Dark Alley");
+        assert_eq!(ordering(&state, 13), pair);
+        choose(&mut state, |a| matches!(a, Action::OrderSummonSite { unit_id, .. } if *unit_id == pair[pick]));
+        assert_eq!(pair.map(|id| unit(&state, id).stealth), [pick == 0, pick == 1], "only one is first");
+        assert!(ordering(&state, 13).is_empty());
+    }
+}
+
+#[test]
+fn a_rider_and_its_carrier_enter_a_dark_alley_together() {
+    for pick in [0, 1] {
+        let mut state = realm();
+        site(&mut state, 7, "Dark Alley");
+        let horse = put(&mut state, "War Horse", 0, 6, SURFACE);
+        let rider = put(&mut state, "Foot Soldier", 0, 6, SURFACE);
+        unit_mut(&mut state, rider).carried_by = Some(horse);
+        act(&mut state, Action::MoveUnit { unit_id: horse, dest: Loc { sq: 7, region: SURFACE } });
+        let pair = [horse, rider];
+        assert_eq!(ordering(&state, 7), pair);
+        choose(&mut state, |a| matches!(a, Action::OrderSummonSite { unit_id, .. } if *unit_id == pair[pick]));
+        assert_eq!(pair.map(|id| unit(&state, id).stealth), [pick == 0, pick == 1]);
+    }
+}
+
+#[test]
+fn a_player_orders_minions_that_leave_together() {
+    for pick in [0, 1] {
+        let (mut state, pair) = flank_together("Pilgrim's Shrine", "Valley");
+        assert_eq!(ordering(&state, 6), pair);
+        choose(&mut state, |a| matches!(a, Action::OrderSummonSite { unit_id, .. } if *unit_id == pair[pick]));
+        assert_eq!(pair.map(|id| unit(&state, id).ward), [pick == 0, pick == 1]);
+        assert!(!state.sites[6].unwrap().ward && ordering(&state, 6).is_empty());
+    }
+    // The Shrine has nothing to give without its Ward.
+    let mut state = realm();
+    site(&mut state, 6, "Pilgrim's Shrine");
+    state.sites[6].as_mut().unwrap().ward = false;
+    let pair = [(); 2].map(|()| put(&mut state, "Foot Soldier", 0, 6, SURFACE));
+    cast(&mut state, "Flanking Maneuver", None, None);
+    for sq in [6, 13] {
+        act(&mut state, Action::ChooseDestination { dest: Loc { sq, region: SURFACE } });
+    }
+    for unit_id in pair {
+        act(&mut state, Action::ChooseUnit { unit_id });
+    }
+    assert!(ordering(&state, 6).is_empty() && pair.iter().all(|&id| !unit(&state, id).ward));
+}
+
+#[test]
+fn infusion_factory_animates_artifacts_beside_it_below_the_surface() {
+    for (factory, buried) in [("Valley", Region::Underground), ("Stream", Region::Underwater)] {
+        let mut state = realm();
+        site(&mut state, 7, "Infusion Factory");
+        site(&mut state, 6, factory);
+        let below = artifact(&mut state, "Gilded Aegis", 6, buried, None);
+        let far = artifact(&mut state, "Gilded Aegis", 9, SURFACE, None);
+        let factory_region = if state.terrain_masks().water & 1 << 7 != 0 { Region::Underwater } else { Region::Underground };
+        // Any action lets the board settle. An Automaton that can't live there dies.
+        act(&mut state, Action::EndTurn);
+        assert_eq!(state.artifacts.iter().any(|a| a.id == below), buried != factory_region, "{factory}");
+        assert!(state.artifacts.iter().any(|a| a.id == far));
+    }
+}
+
+#[test]
+fn the_empyrean_sees_a_ward_only_in_its_own_regions() {
+    let air = |region, below: &str, flooded: bool| {
+        let mut state = realm();
+        for sq in 0..20 { site(&mut state, sq, "Valley"); }
+        site(&mut state, 7, "The Empyrean");
+        site(&mut state, 6, below);
+        if flooded { aura(&mut state, "Flood", 1 << 7); }
+        let id = put(&mut state, "Foot Soldier", 0, 6, SURFACE);
+        let unit = unit_mut(&mut state, id);
+        unit.ward = true;
+        unit.region = region;
+        state.thresholds_of(0).air
+    };
+    assert_eq!(air(SURFACE, "Valley", false), 1);
+    assert_eq!(air(Region::Underground, "Valley", false), 1);
+    assert_eq!(air(Region::Underwater, "Stream", false), 0, "The Empyrean is land without its own ability");
+    assert_eq!(air(Region::Underwater, "Stream", true), 1);
+    assert_eq!(air(Region::Underground, "Valley", true), 0);
+}
+
+#[test]
+fn stitched_abomination_pays_once_to_use_a_cemetery_under_the_bureau() {
+    let abomination = |bureaus: &[u8]| {
+        let mut state = realm();
+        for &sq in bureaus {
+            state.sites[usize::from(sq)] = Some(Site::played(card("Bureau of Occult Control"), 1, sq));
+        }
+        state.players[1].cemetery.extend([card("Foot Soldier"); 3]);
+        for sq in [0, 1] { site(&mut state, sq, "Spire"); }
+        summon(&mut state, "Stitched Abomination", 7, SURFACE);
+        state
+    };
+    let stitch = |state: &mut GameState| choose(state, |a| matches!(a, Action::Stitch { card: Some(_), .. }));
+    let mut state = abomination(&[8]);
+    let mana = state.available_mana(0);
+    let mut declined = state.clone();
+    for _ in 0..3 { stitch(&mut state); }
+    assert_eq!(state.available_mana(0), mana - 2, "one payment covers all three");
+    choose(&mut declined, |a| matches!(a, Action::Stitch { card: None, .. }));
+    assert_eq!(declined.available_mana(0), mana);
+    // 16 Bureaus ask for 32.
+    let poor = abomination(&[2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+    assert!((1..32).contains(&poor.available_mana(0)));
+    assert!(!poor.has_pending_response());
+}
+
+#[test]
+fn dozmary_pool_submerges_a_sentinel_trap_facing_any_way() {
+    use sorcery_engine::grid::CardinalDirection;
+    use CardinalDirection::{East, North, South, West};
+    for (index, direction) in [North, East, South, West].into_iter().enumerate() {
+        let mut state = realm();
+        for sq in [1, 2, 3] { site(&mut state, sq, "Stream"); }
+        state.sites[6] = None;
+        state.players[0].hand = vec![card("Dozmary Pool"), card("Sentinel Trap")];
+        choose(&mut state, |a| matches!(a, Action::AvatarPlaySite { sq: 6, .. }));
+        act(&mut state, Action::ChooseCard { card: Some(card("Sentinel Trap")) });
+        assert_eq!(actions(&state).len(), 4);
+        assert!(state.players[0].hand.contains(&card("Sentinel Trap")));
+        act(&mut state, Action::ChooseDirection { direction });
+        let trap = state.artifacts.iter().find(|a| a.card == card("Sentinel Trap")).unwrap();
+        assert_eq!((trap.sq, trap.region, usize::from(trap.facing)), (6, Region::Underwater, index));
+        assert!(state.players[0].hand.is_empty() && !state.has_pending_response());
+    }
+}
+
+/// Player 0's Men of Leng are beside the rival Avatar, whose player holds a site and 2 spells.
+fn leng_beside_the_rival(state: &mut GameState) -> u16 {
+    state.players[1].hand = vec![card("Valley"), card("Foot Soldier"), card("Blink")];
+    put(state, "Men of Leng", 0, 19, SURFACE)
+}
+
+#[test]
+fn men_of_leng_discard_what_the_player_in_control_of_fate_decides() {
+    // The victim controls fate, and picks the card.
+    let mut state = fated_realm();
+    let rival = avatar(&state, 1);
+    let leng = leng_beside_the_rival(&mut state);
+    let life = unit(&state, rival).life;
+    act(&mut state, Action::AttackUnit { attacker_id: leng, target_id: rival });
+    while state.action_player() == 1 && !matches!(actions(&state)[0], Action::ChooseRandomOutcome { .. }) {
+        choose(&mut state, |a| matches!(a, Action::PassAttackResponses | Action::PassDefenseResponses));
+    }
+    assert_eq!(fate(&mut state, 1), 3);
+    assert_eq!(state.players[1].cemetery[..], [card("Foot Soldier")]);
+    assert_eq!(state.players[1].hand.len(), 2);
+    assert!(unit(&state, rival).life < life && !state.has_pending_response());
+    assert!(unit(&state, leng).tapped);
+
+    // The striker controls fate, and only picks between the kinds of card.
+    let mut state = realm();
+    let rival = avatar(&state, 1);
+    let own = avatar(&state, 0);
+    artifact(&mut state, "Kythera Mechanism", 0, SURFACE, Some(own));
+    let leng = leng_beside_the_rival(&mut state);
+    act(&mut state, Action::AttackUnit { attacker_id: leng, target_id: rival });
+    while state.action_player() == 1 { choose(&mut state, |_| true); }
+    act(&mut state, Action::ChooseRandomDiscardKind { site: true });
+    assert_eq!(state.players[1].cemetery[..], [card("Valley")]);
+    assert!(!state.has_pending_response());
+}
+
+#[test]
+fn men_of_leng_discard_waits_outside_a_fight_too() {
+    let mut state = fated_realm();
+    let rival = avatar(&state, 1);
+    let leng = leng_beside_the_rival(&mut state);
+    sorcery_engine::engine::strike_unit(&mut state, leng, rival);
+    // The strike has no action of its own here, so the next one finds the discard.
+    if !state.has_pending_response() { act(&mut state, Action::EndTurn); }
+    assert_eq!(fate(&mut state, 2), 3);
+    assert_eq!(state.players[1].cemetery[..], [card("Blink")]);
+}
+
+#[test]
+fn aramos_mercenaries_discard_what_the_player_in_control_of_fate_decides() {
+    let declare = |state: &mut GameState| {
+        state.players[0].hand = vec![card("Valley"), card("Aramos Mercenaries"), card("Blink"), card("Foot Soldier")];
+        choose(state, |a| matches!(a, Action::CastMinion { hand_idx: 1, sq: 7, .. }));
+        choose(state, |a| matches!(a, Action::ChooseCost { choice: sorcery_engine::engine::CostChoice::DiscardRandom }));
+    };
+    let entered = |state: &GameState| state.units.iter().any(|unit| unit.card == card("Aramos Mercenaries"));
+    // The caster controls fate. The card being cast is not a candidate.
+    let mut state = realm();
+    let own = avatar(&state, 0);
+    artifact(&mut state, "Kythera Mechanism", 0, SURFACE, Some(own));
+    let mana = state.available_mana(0);
+    declare(&mut state);
+    let outcomes: Vec<_> = [0, 2, 3].map(|outcome| Action::ChooseRandomOutcome { outcome }).into();
+    assert_eq!(actions(&state), outcomes);
+    assert!(!entered(&state), "nothing is paid yet");
+    act(&mut state, outcomes[1]);
+    assert_eq!(state.players[0].cemetery[..], [card("Blink")]);
+    assert_eq!(state.players[0].hand[..], [card("Valley"), card("Foot Soldier")]);
+    assert!(entered(&state) && state.available_mana(0) == mana && !state.has_pending_response());
+
+    // The opponent controls fate and sees only the kinds.
+    for site in [true, false] {
+        let mut state = fated_realm();
+        declare(&mut state);
+        assert_eq!(state.action_player(), 1);
+        assert_eq!(actions(&state).len(), 2);
+        act(&mut state, Action::ChooseRandomDiscardKind { site });
+        assert_eq!(state.players[0].cemetery.len(), 1);
+        assert_eq!(state.players[0].cemetery[0] == card("Valley"), site);
+        assert!(entered(&state) && !state.has_pending_response());
+    }
+}
+
+#[test]
+fn lucky_charm_chooses_between_two_random_discards() {
+    let mut asked = 0;
+    for seed in 0..8 {
+        let mut state = realm();
+        for _ in 0..seed { state.next_rand(); }
+        let rival = avatar(&state, 1);
+        artifact(&mut state, "Lucky Charm", 19, SURFACE, Some(rival));
+        let leng = leng_beside_the_rival(&mut state);
+        act(&mut state, Action::AttackUnit { attacker_id: leng, target_id: rival });
+        while state.action_player() == 1 && !matches!(actions(&state)[0], Action::ChooseRandomOutcome { .. }) {
+            choose(&mut state, |a| matches!(a, Action::PassAttackResponses | Action::PassDefenseResponses));
+        }
+        if state.action_player() == 1 {
+            assert_eq!(actions(&state).len(), 2);
+            choose(&mut state, |_| true);
+            asked += 1;
+        }
+        assert_eq!(state.players[1].cemetery.len(), 1);
+        assert!(!state.has_pending_response());
+    }
+    assert!(asked > 0, "two rolls of three cards usually differ");
+}
+
+#[test]
+fn a_golem_that_steps_into_a_sharks_water_at_the_start_of_a_turn_is_hunted() {
+    let mut state = realm();
+    for sq in [12, 13] { site(&mut state, sq, "Stream"); }
+    let shark = put(&mut state, "Giant Shark", 0, 12, SURFACE);
+    let golem = put(&mut state, "Crave Golem", 1, 14, SURFACE);
+    act(&mut state, Action::EndTurn);
+    // They fight as soon as the step ends, and the turn goes on.
+    let find = |id| state.units.iter().find(|unit| unit.id == id);
+    assert!(find(shark).is_none_or(|unit| unit.sq == 13));
+    assert!([shark, golem].iter().any(|&id| find(id).is_none_or(|unit| unit.damage > 0)));
+    assert!(!actions(&state).is_empty());
+}
+
+#[test]
+fn a_megamoeba_keeps_a_planar_gates_voidwalk_while_part_of_it_is_in_the_void() {
+    const VOID: Region = Region::Void;
+    for (name, steps) in [("Megamoeba", 1), ("Megamoeba", 2), ("Megamoeba", 3), ("Foot Soldier", 1), ("Foot Soldier", 2), ("Foot Soldier", 3)] {
+        let mut state = realm();
+        site(&mut state, 7, "Planar Gate");
+        for sq in [8, 13] { state.sites[sq] = None; }
+        let id = put(&mut state, name, 0, 7, SURFACE);
+        for (sq, region) in [(8, VOID), (13, VOID), (14, SURFACE)].into_iter().take(steps) {
+            act(&mut state, Action::MoveUnit { unit_id: id, dest: Loc { sq, region } });
+            unit_mut(&mut state, id).tapped = false;
+        }
+        // The Gate is gone, but the minion keeps the Voidwalk until it leaves the void.
+        site(&mut state, 7, "Spire");
+        sorcery_engine::engine::check_state_based(&mut state);
+        assert!(state.units.iter().any(|unit| unit.id == id), "{name} after {steps} steps");
+    }
+    // Once a normal minion is out, it can't go back.
+    let mut state = realm();
+    site(&mut state, 7, "Planar Gate");
+    state.sites[8] = None;
+    let soldier = put(&mut state, "Foot Soldier", 0, 7, SURFACE);
+    for (sq, region) in [(8, VOID), (9, SURFACE)] {
+        act(&mut state, Action::MoveUnit { unit_id: soldier, dest: Loc { sq, region } });
+        unit_mut(&mut state, soldier).tapped = false;
+    }
+    assert!(!actions(&state).iter().any(|action| matches!(action, Action::MoveUnit { unit_id, dest } if *unit_id == soldier && dest.sq == 8)));
 }

@@ -243,7 +243,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct Arrivals {
     moves: ForcedMoves,
-    grouped: u32,
+    grouped: crate::resolution::arrival_order::Together,
     next: usize,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     relocation: Option<RelocationHooks>,
@@ -304,7 +304,7 @@ pub(crate) fn land<const TRACE: bool, R: ScriptRegistry>(
 
 impl Arrivals {
     pub(crate) fn new(moves: ForcedMoves) -> Self {
-        Self { moves, grouped: 0, next: 0, relocation: None, spell: None, then: None }
+        Self { moves, grouped: Default::default(), next: 0, relocation: None, spell: None, then: None }
     }
 
     pub(crate) fn with_spell(mut self, zone: FinalZone) -> Self {

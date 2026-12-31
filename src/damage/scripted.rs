@@ -558,7 +558,8 @@ pub(crate) fn pending_return(state: &mut GameState) -> Option<&mut Return> {
 /// A parent that has more work can park it behind the same settlement
 /// whether the damage stopped for a replacement or for prevention.
 pub(crate) fn wait_for_choice(state: &mut GameState) -> bool {
-    (pending_return(state).is_some() || state.area_effects.prompt.is_some() || state.rack.is_some())
+    (pending_return(state).is_some() || state.area_effects.prompt.is_some() || state.rack.is_some()
+        || crate::random::awaits_strike_discard(state))
         && (crate::resolution::death::executing_wave(state)
             || crate::resolution::death::wait_for_arrival(state))
 }

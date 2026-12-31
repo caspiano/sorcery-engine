@@ -231,7 +231,7 @@ fn finish_batch<const TRACE: bool, R: ScriptRegistry>(
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct AfterFire {
     pub(super) moves: ForcedMoves,
-    grouped: u32,
+    grouped: crate::resolution::arrival_order::Together,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "CrossingDamage::is_empty"))]
     crossings: CrossingDamage,
     next: usize,
@@ -300,7 +300,7 @@ impl AfterFire {
     pub(crate) fn step_callback() -> Self {
         Self {
             moves: ForcedMoves::new(),
-            grouped: 0,
+            grouped: Default::default(),
             crossings: CrossingDamage::default(),
             next: 0,
             relocation: None,

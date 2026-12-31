@@ -226,11 +226,15 @@ pub(crate) struct Declared {
     hand_slot: Option<usize>,
     items: SmallVec<[Item; 8]>,
     pub(crate) alternative: bool,
+    /// The card to discard for the alternative cost, if a player determined it. Its place in the hand includes
+    /// the card being cast.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    discard: Option<u16>,
 }
 
 impl Declared {
     fn new(card: CardId, hand_slot: Option<usize>) -> Self {
-        Self { card, hand_slot, items: SmallVec::new(), alternative: false }
+        Self { card, hand_slot, items: SmallVec::new(), alternative: false, discard: None }
     }
 
     /// The extra targets, in the order they were declared.
@@ -288,6 +292,9 @@ pub(crate) struct CastCosts {
     // Freeze the legal domain and its continuation together. Re-reading a
     // decision must never replay candidate casts on cloned game states.
     pending: Option<Box<PromptFrame<Pending, Choice>>>,
+    /// A complete declaration that waits for a random discard to be determined.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    discarding: Option<Box<Pending>>,
     /// Set only while the declared cast is being applied.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) declared: Option<Declared>,
@@ -304,6 +311,7 @@ pub(crate) struct CastCosts {
 impl CastCosts {
     pub(crate) const EMPTY: Self = Self {
         pending: None,
+        discarding: None,
         declared: None,
         locked: Vec::new(),
         blood_mana: [0; 2],
@@ -790,7 +798,15 @@ pub(crate) fn commit(state: &mut GameState, player: PlayerId, card: CardId) {
         }
     }
     if declared.alternative {
-        crate::random::discard_random_direct(state, player);
+        match declared.discard {
+            Some(index) => {
+                // The cast card has left the hand.
+                let index = usize::from(index);
+                let gone = declared.hand_slot.is_some_and(|slot| slot < index);
+                crate::effects::discard_at(state, player, index - usize::from(gone));
+            }
+            None => crate::random::discard_random_direct(state, player),
+        }
     }
     let targets: SmallVec<[u16; 8]> = declared.targets().collect();
     if rule.extra_targets.is_some() {
@@ -1046,6 +1062,7 @@ pub(crate) fn offer(state: &GameState, player: PlayerId, out: &mut Vec<Action>) 
 
 pub(crate) fn cancel(state: &mut GameState) {
     state.cast_costs.pending = None;
+    state.cast_costs.discarding = None;
     state.cast_costs.declared = None;
     state.cast_costs.locked.clear();
 }
@@ -1130,14 +1147,51 @@ fn advance<const TRACE: bool, R: ScriptRegistry>(
 
 fn finish<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    pending: Pending,
+    mut pending: Pending,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), ActionError> {
+    if pending.declared.alternative && pending.declared.discard.is_none()
+        && !crate::random::is_plain(state, pending.player)
+    {
+        // Determine the discard while the whole cast can still wait. Nothing is paid yet.
+        pending.declared.discard = determine_discard(state, &pending);
+        if state.random_prompt.is_some() {
+            state.cast_costs.discarding = Some(Box::new(pending));
+            return Ok(());
+        }
+    }
     state.cast_costs.declared = Some(pending.declared);
     let result = crate::engine::apply_action_inner::<TRACE, R>(state, pending.player, pending.action, registry, trace);
     state.cast_costs.declared = None;
     result
+}
+
+fn determine_discard(state: &mut GameState, pending: &Pending) -> Option<u16> {
+    let player = pending.player;
+    let casting = pending.declared.hand_slot.map(|slot| slot as u16);
+    let candidates: SmallVec<[u16; 8]> = (0..state.players[usize::from(player)].hand.len() as u16)
+        .filter(|&index| Some(index) != casting).collect();
+    let at = pending.facts.caster.and_then(|id| state.live_unit(id)).or_else(|| state.avatar_of(player).copied())?;
+    let ctx = crate::effects::EffectCtx {
+        source_card: pending.declared.card,
+        source_unit: None,
+        controller: player,
+        sq: at.sq,
+        region: at.region,
+        target_unit: None,
+        target_sq: None,
+    };
+    crate::random::determine(state, player, &candidates, crate::random::Continuation::CostDiscard { ctx, casting })
+}
+
+/// The discard is known, so the cast that waited for it goes ahead.
+pub(crate) fn pay_with_discard<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, index: u16, registry: &R, trace: &mut Vec<TraceHit>,
+) -> Result<(), &'static str> {
+    let mut pending = state.cast_costs.discarding.take().ok_or("no cast waits for a discard")?;
+    pending.declared.discard = Some(index);
+    finish::<TRACE, R>(state, *pending, registry, trace).map_err(|_| "the cast cannot be completed")
 }
 
 /// Apply a reply to the open declaration.

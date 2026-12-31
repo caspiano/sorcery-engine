@@ -200,7 +200,6 @@ pub(crate) enum Tail {
     MinionFlight(crate::catalog::minion_flights::AfterMove),
     SpellMove(crate::catalog::spell_sequences::AfterMove),
     DrawAfterPull(crate::effects::EffectCtx),
-    TurnStart,
     KillOthersOnArrival { mover: u16, dest: Loc },
     Constrict { source_id: u16, target_id: u16, at: Loc },
 }
@@ -430,9 +429,7 @@ impl ForcedMovement {
                     state.kill_credit.record(crate::ecs::credit::Cause::Ability, Some(mover), None);
                     crate::hooks::permanents::start_of_turn::kill_other_minions(state, mover, dest);
                 }
-                crate::turn::start::resume_after_movement::<TRACE, R>(state, registry, trace);
             }
-            Tail::TurnStart => crate::turn::start::resume_after_movement::<TRACE, R>(state, registry, trace),
         }
     }
 }

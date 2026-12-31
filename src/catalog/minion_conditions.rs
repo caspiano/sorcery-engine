@@ -330,7 +330,7 @@ pub(crate) fn on_strike_finish(state: &mut GameState, source_id: u16, target_id:
     let source = state.units[si];
     let target = state.units[ti];
     if let Some(MinionRule::DiscardOnAvatarStrike { count }) = source.active_minion_rule() && target.is_avatar {
-        for _ in 0..count { crate::random::discard_random_direct(state, target.controller); }
+        for _ in 0..count { crate::catalog::area_effects::strike_discard(state, &source, target.controller); }
     }
 }
 

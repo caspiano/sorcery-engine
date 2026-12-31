@@ -53,6 +53,10 @@ pub(crate) enum Continuation {
     TeleportArtifact { ctx: EffectCtx, id: u16 },
     Hunt(EffectCtx),
     Landing { ctx: EffectCtx, include_self: bool },
+    /// Men of Leng: the struck Avatar's player discards before the strike settles.
+    StrikeDiscard { ctx: EffectCtx, victim: PlayerId },
+    /// Aramos Mercenaries: the cast waits, and `casting` is its card's own place in the hand.
+    CostDiscard { ctx: EffectCtx, casting: Option<u16> },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -79,6 +83,8 @@ impl Continuation {
             | Self::TeleportArtifact { ctx, .. }
             | Self::Hunt(ctx)
             | Self::Landing { ctx, .. }
+            | Self::StrikeDiscard { ctx, .. }
+            | Self::CostDiscard { ctx, .. }
             | Self::Effect { ctx, .. } => ctx,
         }
     }
@@ -87,10 +93,20 @@ impl Continuation {
         match self {
             Self::Jester { victim, .. } => Some(victim),
             Self::Pookas(ctx) => Some(discard_victim(&ctx)),
+            Self::StrikeDiscard { victim, .. } => Some(victim),
+            Self::CostDiscard { ctx, .. } => Some(ctx.controller),
             Self::Effect {
                 outcome: EffectOutcome::Discard { victim },
                 ..
             } => Some(victim),
+            _ => None,
+        }
+    }
+
+    /// The card in the victim's hand that can't be discarded, because it's being cast.
+    fn casting(self) -> Option<u16> {
+        match self {
+            Self::CostDiscard { casting, .. } => casting,
             _ => None,
         }
     }
@@ -317,6 +333,11 @@ pub(crate) fn pending(state: &GameState) -> Option<Pending<'_>> {
     Some(Pending::Death(flow, flow.random()?))
 }
 
+/// A discard that holds up the strike it follows.
+pub(crate) fn awaits_strike_discard(state: &GameState) -> bool {
+    state.random_prompt.as_ref().is_some_and(|prompt| matches!(prompt.continuation(), Continuation::StrikeDiscard { .. }))
+}
+
 fn controller_override(state: &GameState, natural: PlayerId) -> Option<PlayerId> {
     let machines = state.artifacts.iter().filter_map(|artifact| {
         if artifact.card.controls_all_random() && !state.artifact_silenced_by_acid_rain(artifact) {
@@ -389,18 +410,14 @@ pub(crate) fn determine(
             && chooser != victim
         {
             for site in [true, false] {
-                if state.players[victim as usize]
-                    .hand
-                    .iter()
-                    .any(|card| (card.def().card_type == CardType::Site) == site)
-                {
+                if discards_of_kind(state, victim, site, continuation.casting()).next().is_some() {
                     choices.push(RandomChoice::DiscardKind(site));
                 }
             }
             if choices.len() == 1
                 && let RandomChoice::DiscardKind(site) = choices[0]
             {
-                return Some(discard_index_of_kind(state, victim, site));
+                return Some(discard_index_of_kind(state, victim, site, continuation.casting()));
             }
         } else {
             for &candidate in candidates {
@@ -525,19 +542,19 @@ fn mutate_source(state: &mut GameState, ctx: EffectCtx, outcome: u16) {
     }
 }
 
-fn discard_index_of_kind(state: &mut GameState, victim: PlayerId, site: bool) -> u16 {
-    let hand = &state.players[victim as usize].hand;
-    let matching = |card: crate::cards::CardId| (card.def().card_type == CardType::Site) == site;
-    let count = hand.iter().filter(|&&card| matching(card)).count();
+fn discards_of_kind(
+    state: &GameState, victim: PlayerId, site: bool, casting: Option<u16>,
+) -> impl Iterator<Item = u16> + '_ {
+    state.players[victim as usize].hand.iter().enumerate()
+        .filter(move |&(_, card)| (card.def().card_type == CardType::Site) == site)
+        .map(|(index, _)| index as u16)
+        .filter(move |&index| Some(index) != casting)
+}
+
+fn discard_index_of_kind(state: &mut GameState, victim: PlayerId, site: bool, casting: Option<u16>) -> u16 {
+    let count = discards_of_kind(state, victim, site, casting).count();
     let ordinal = sample(state, count);
-    state.players[victim as usize]
-        .hand
-        .iter()
-        .enumerate()
-        .filter(|&(_, &card)| matching(card))
-        .nth(ordinal)
-        .expect("validated discard kind")
-        .0 as u16
+    discards_of_kind(state, victim, site, casting).nth(ordinal).expect("validated discard kind")
 }
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
@@ -575,7 +592,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             let victim = continuation
                 .discard_victim()
                 .expect("validated discard choice");
-            discard_index_of_kind(state, victim, site)
+            discard_index_of_kind(state, victim, site, continuation.casting())
         }
     };
     match continuation {
@@ -635,6 +652,12 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             state, ctx, outcome as u8, include_self,
             damage_return.expect("a landing spell returns to its zone"), registry, trace,
         ),
+        Continuation::StrikeDiscard { victim, .. } => {
+            discard_chosen::<TRACE>(state, victim, outcome, trace);
+            crate::catalog::area_effects::after_discard::<TRACE, R>(state, registry, trace);
+        }
+        Continuation::CostDiscard { .. } =>
+            crate::casting::costs::pay_with_discard::<TRACE, R>(state, outcome, registry, trace)?,
         Continuation::Effect { ctx, outcome: kind } => {
             let effect = effect.expect("random IR effect retained its instructions");
             let selected = if let EffectOutcome::Discard { victim } = kind {
@@ -835,6 +858,12 @@ pub(crate) fn determine_discard(
     determine(state, victim, &candidates, continuation)
 }
 
+/// Whether nobody can change a random outcome that `natural` determines.
+pub(crate) fn is_plain(state: &GameState, natural: PlayerId) -> bool {
+    controller_override(state, natural).is_none() && extra_rolls(state, natural) == 0
+}
+
+/// A discard that nobody can change. Check [is_plain] first.
 pub(crate) fn discard_random_direct(state: &mut GameState, victim: PlayerId) {
     let len = state.players[victim as usize].hand.len();
     if len == 0 {

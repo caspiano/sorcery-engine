@@ -197,6 +197,8 @@ enum Response {
     PreventDamage { chooser: PlayerId },
     /// Interrogator: the struck player may pay 3 life instead of a draw.
     Interrogate { payer: PlayerId, life:i16 },
+    /// Men of Leng: the fight waits for a random discard, which has its own prompt.
+    AwaitDiscard { victim: PlayerId },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -557,6 +559,7 @@ impl Battle {
             | Response::Allocate { .. } | Response::AssignLance { .. } => self.attacker_player,
             Response::PreventDamage { chooser } => chooser,
             Response::Interrogate { payer, .. } => payer,
+            Response::AwaitDiscard { victim } => victim,
         }
     }
 
@@ -1343,6 +1346,8 @@ pub(crate) fn response_actions(state: &GameState, player: PlayerId, out: &mut Ve
             }
             out.push(Action::ChoosePayment { pay: false });
         }
+        // The random prompt has the offers.
+        Response::AwaitDiscard { .. } => {}
         Response::PreventDamage { chooser } => {
             let pass = battle.strike_pass.as_ref().expect("pending strike damage");
             for choice in prevention_choices(&pass.hits, chooser) {
@@ -2256,9 +2261,9 @@ struct StrikePass {
     healing: smallvec::SmallVec<[StrikeHealing; 4]>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     splash: Vec<crate::damage::splash::Splash>,
-    /// Interrogator draws owed for strikes on enemy Avatars, by drawing player.
+    /// Interrogator's draws and Men of Leng's discards for strikes on Avatars.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
-    interrogations: smallvec::SmallVec<[(PlayerId,i16); 2]>,
+    interrogations: smallvec::SmallVec<[crate::catalog::area_effects::Owed; 2]>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     credit: Option<crate::catalog::warp::StrikeCredit>,
 }
@@ -2401,7 +2406,7 @@ impl PendingDamage {
             if let Some(drawer) =
                 crate::catalog::collection_access::interrogator_drawer(state, source_id, strike.recipient)
             {
-                self.pass.interrogations.push(drawer);
+                self.pass.interrogations.push(crate::catalog::area_effects::Owed::Interrogation(drawer.0, drawer.1));
             }
         }
         for strike in &self.strikes {
@@ -2646,6 +2651,7 @@ fn advance_pass<const TRACE: bool, R: ScriptRegistry>(
     for strike in &pass.outcomes {
         strike_modifiers::finish(state, strike.source, strike.target);
     }
+    pass.interrogations.insert_many(0, crate::catalog::area_effects::take_discards(state));
     for &id in &pass.stealthed_strikers {
         if let Some(index) = state.unit_index(id) {
             state.units[index].interact();
@@ -2682,7 +2688,20 @@ impl Battle {
     }
 }
 
-/// Interrogator's choices follow the strike and precede the death scan.
+/// Returns whether a fight was waiting for Men of Leng's discard.
+pub(crate) fn after_discard<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
+) -> bool {
+    if !state.battle.as_ref().is_some_and(|battle| matches!(battle.response, Response::AwaitDiscard { .. })) {
+        return false;
+    }
+    let mut battle = take_response(state);
+    let pass = battle.strike_pass.take().expect("pending strike pass");
+    interrogate_then_settle::<TRACE, R>(state, battle, *pass, registry, trace);
+    true
+}
+
+/// These choices follow the strike and precede the death scan.
 fn interrogate_then_settle<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     mut battle: Battle,
@@ -2691,7 +2710,19 @@ fn interrogate_then_settle<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     while state.phase != Phase::Over && !pass.interrogations.is_empty() {
-        let (drawer,life) = pass.interrogations.remove(0);
+        use crate::catalog::area_effects::Owed;
+        let (drawer, life) = match pass.interrogations.remove(0) {
+            Owed::Interrogation(drawer, life) => (drawer, life),
+            Owed::Discard { ctx, victim } => {
+                if crate::catalog::area_effects::discard::<TRACE>(state, ctx, victim, trace) {
+                    battle.response = Response::AwaitDiscard { victim };
+                    battle.strike_pass = Some(Box::new(pass));
+                    publish(state, battle);
+                    return;
+                }
+                continue;
+            }
+        };
         let payer = 1 - drawer;
         if crate::catalog::collection_access::can_pay_interrogator(state, payer, life) {
             battle.response = Response::Interrogate { payer, life };

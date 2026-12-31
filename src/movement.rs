@@ -16,6 +16,7 @@ use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::ecs::relocate::plan_displacement;
 use crate::engine::{Action, check_state_based_with};
 use crate::grid::{Loc, NUM_SQUARES, Region, TerrainMasks, bit};
+use crate::resolution::arrival_order::Together;
 use crate::stackvec::StackVec;
 use crate::state::{Aura, GameState, Phase, PlayerId, Unit};
 
@@ -773,12 +774,20 @@ impl Step {
         Self { id: before.id, from: at(before), to, shape: before.footprint }
     }
 
-    fn hooks(self, state: &mut GameState, final_step: bool) -> Option<RelocationHooks> {
+    fn placed(self, state: &GameState) -> Option<(Unit, Unit)> {
         let entrant = state.units[state.unit_index(self.id)?];
-        if at(&entrant) != self.to {
-            return None;
-        }
-        let before = Unit { footprint: self.shape, ..geometry::at_anchor(&entrant, self.from) };
+        (at(&entrant) == self.to)
+            .then(|| (Unit { footprint: self.shape, ..geometry::at_anchor(&entrant, self.from) }, entrant))
+    }
+
+    /// The squares it wasn't on before this step.
+    fn entered(self, state: &GameState) -> Option<u32> {
+        let (before, entrant) = self.placed(state)?;
+        Some(geometry::occupied_squares(&entrant) & !geometry::occupied_squares(&before))
+    }
+
+    fn hooks(self, state: &mut GameState, final_step: bool) -> Option<RelocationHooks> {
+        let (before, entrant) = self.placed(state)?;
         Some(RelocationHooks::new(state, before, entrant, self.to, final_step, None))
     }
 }
@@ -975,6 +984,12 @@ impl Walk {
                         && to.region == Region::Underwater
                     {
                         self.pending_submerge = Some((from, to));
+                    }
+                    if !self.riders.is_empty() {
+                        // Riders enter in the same step. Which of them is first is up to the site's controller.
+                        let entered: smallvec::SmallVec<[(u16, u32); 4]> = std::iter::once(&step).chain(&self.riders)
+                            .filter_map(|step| Some((step.id, step.entered(state)?))).collect();
+                        crate::catalog::site_modifiers::note_first_entrants(state, entered);
                     }
                     self.relocation_hooks = step.hooks(state, self.remaining.is_empty());
                     self.last_move = Some((from, to));
@@ -1613,7 +1628,8 @@ pub(crate) fn trace_step(trace: &mut Vec<TraceHit>, unit: Unit, to: Loc, own_ste
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 enum RelocationHook {
     Departure(u8),
-    Site { sq: u8, from: Option<Loc>, to: Loc, lone: Option<u16> },
+    /// `together` is set when other minions entered this site in the same move.
+    Site { sq: u8, from: Option<Loc>, to: Loc, lone: Option<u16>, together: bool },
     Printed { source: crate::ecs::site_genesis::Occurrence, from: Option<Loc>, to: Loc, lone: Option<u16> },
     Ambush { from: Loc, to: Loc },
 }
@@ -1635,7 +1651,7 @@ impl RelocationHooks {
         Some(Self::new(state, before, entrant, to, final_step, None))
     }
 
-    pub(crate) fn for_relocation(state: &mut GameState, before: Unit, to: Loc, final_step: bool, grouped: u32) -> Option<Self> {
+    pub(crate) fn for_relocation(state: &mut GameState, before: Unit, to: Loc, final_step: bool, grouped: Together) -> Option<Self> {
         let entrant = state.units[state.unit_index(before.id)?];
         if at(&entrant) != to { return None; }
         Some(Self::new(state, before, entrant, to, final_step, Some(grouped)))
@@ -1651,11 +1667,11 @@ impl RelocationHooks {
             controller: entrant.controller,
             anchor: at(entrant),
             final_step: false,
-            remaining: smallvec::smallvec![RelocationHook::Site { sq: to.sq, from: None, to, lone: Some(id) }],
+            remaining: smallvec::smallvec![RelocationHook::Site { sq: to.sq, from: None, to, lone: Some(id), together: false }],
         })
     }
 
-    fn new(state: &mut GameState, before: Unit, entrant: Unit, to: Loc, final_step: bool, grouped: Option<u32>) -> Self {
+    fn new(state: &mut GameState, before: Unit, entrant: Unit, to: Loc, final_step: bool, grouped: Option<Together>) -> Self {
         use RelocationHook::{Ambush, Departure, Site};
         let mut hooks = Self {
             id: entrant.id,
@@ -1677,14 +1693,15 @@ impl RelocationHooks {
             return hooks;
         }
         let lone_at = |sq| match grouped {
-            Some(mask) => (mask & crate::grid::bit(sq) == 0).then_some(entrant.id),
+            Some(group) => (group.enemies & crate::grid::bit(sq) == 0).then_some(entrant.id),
             None => crate::catalog::site_triggers::lone_step_enemy(state, &entrant, sq),
         };
+        let together_at = |sq| grouped.is_some_and(|group| group.minions & crate::grid::bit(sq) != 0);
         if entrant.footprint.is_none() {
             if from.sq != to.sq {
                 hooks.remaining.push(Departure(from.sq));
-                hooks.remaining.push(Site { sq: from.sq, from: Some(from), to, lone: None });
-                hooks.remaining.push(Site { sq: to.sq, from: Some(from), to, lone: lone_at(to.sq) });
+                hooks.remaining.push(Site { sq: from.sq, from: Some(from), to, lone: None, together: false });
+                hooks.remaining.push(Site { sq: to.sq, from: Some(from), to, lone: lone_at(to.sq), together: together_at(to.sq) });
             }
             hooks.remaining.push(Ambush { from, to });
             return hooks;
@@ -1696,12 +1713,14 @@ impl RelocationHooks {
             if !current.iter().any(|at| at.sq == departed.sq) {
                 hooks.remaining.push(Departure(departed.sq));
             }
-            hooks.remaining.push(Site { sq: departed.sq, from: Some(departed), to: destination, lone: None });
+            hooks.remaining.push(Site { sq: departed.sq, from: Some(departed), to: destination, lone: None, together: false });
         }
         for &arrived in current.iter().filter(|at| !previous.contains(at)) {
             let origin = previous.iter().copied().find(|at| at.sq == arrived.sq).unwrap_or(from);
             if origin.sq != arrived.sq {
-                hooks.remaining.push(Site { sq: arrived.sq, from: Some(origin), to: arrived, lone: lone_at(arrived.sq) });
+                hooks.remaining.push(Site {
+                    sq: arrived.sq, from: Some(origin), to: arrived, lone: lone_at(arrived.sq), together: together_at(arrived.sq),
+                });
             }
             hooks.remaining.push(Ambush { from: origin, to: arrived });
         }
@@ -1745,7 +1764,7 @@ impl RelocationHooks {
                         return true;
                     }
                 }
-                RelocationHook::Site { sq, from, to, lone } => {
+                RelocationHook::Site { sq, from, to, lone, together } => {
                     let Some(site) = state.sites[sq as usize].filter(|site| !site.is_rubble) else {
                         continue;
                     };
@@ -1753,7 +1772,7 @@ impl RelocationHooks {
                     // Capture either before a different source can act.
                     let visit = SiteVisit { id, from, to, final_step, lone, acting: Acting::Everyone };
                     if site.sq == to.sq && from.is_some_and(|at| at.sq != to.sq)
-                        && pursuit::enter(state, site, visit, registry)
+                        && pursuit::enter(state, site, visit, together, registry)
                     {
                         fire_printed_site_movement::<TRACE, R>(
                             state, site, visit.only(Acting::Watchers), registry, trace,

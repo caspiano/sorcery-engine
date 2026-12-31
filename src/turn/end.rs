@@ -477,6 +477,10 @@ pub(crate) fn advance<const TRACE: bool, R: ScriptRegistry>(
         if state.phase == Phase::Over {
             return;
         }
+        // What the last trigger moved arrives before the next trigger, and before the turn passes.
+        if state.death_flow.is_none() {
+            crate::movement::pursuit::resume::<TRACE, R>(state, registry, trace);
+        }
         // A Treasure that just surfaced draws now, before the next trigger can ask for a choice.
         crate::catalog::permanent_actions::surfaced_treasures::<TRACE>(state, trace);
         if state.death_flow.is_none() && let Some(window) = Window::pending(state) {

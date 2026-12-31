@@ -569,6 +569,27 @@ pub(crate) fn casts_to_any_site(state: &GameState, player: PlayerId, power: i16)
     state.site_modifiers.max_cast_power[usize::from(player)].is_some_and(|limit| power <= i16::from(limit))
 }
 
+/// Evil Presence: the sites that `player` may summon Spirits to.
+pub(crate) fn spirit_cast_sites(state: &GameState, player: PlayerId) -> u32 {
+    let mut mask = 0;
+    for aura in &state.auras {
+        if aura.card.terrain_rule() == Some(TerrainRule::SummonSpiritWithChargeAndReturn)
+            && !crate::ecs::forms::aura_abilities_suppressed(state, aura)
+            && crate::ecs::forms::aura_controller(state, aura) == player
+        {
+            let mut m = aura.sq_mask;
+            while m != 0 {
+                let sq = m.trailing_zeros() as usize;
+                m &= m - 1;
+                if state.sites[sq].is_some() {
+                    mask |= bit(sq as u8);
+                }
+            }
+        }
+    }
+    mask
+}
+
 pub(crate) fn site_cast_locations(state: &GameState, player: PlayerId, card: CardId) -> u32 {
     if card.def().cast_type() != CardType::Minion {
         return 0;
@@ -589,21 +610,7 @@ pub(crate) fn site_cast_locations(state: &GameState, player: PlayerId, card: Car
         }
     }
     if is_spirit {
-        for aura in &state.auras {
-            if aura.card.terrain_rule() == Some(TerrainRule::SummonSpiritWithChargeAndReturn)
-                && !crate::ecs::forms::aura_abilities_suppressed(state, aura)
-                && crate::ecs::forms::aura_controller(state, aura) == player
-            {
-                let mut m = aura.sq_mask;
-                while m != 0 {
-                    let sq = m.trailing_zeros() as usize;
-                    m &= m - 1;
-                    if state.sites[sq].is_some() {
-                        mask |= bit(sq as u8);
-                    }
-                }
-            }
-        }
+        mask |= spirit_cast_sites(state, player);
     }
     mask
 }
@@ -646,6 +653,7 @@ pub(crate) fn act_without_entrant(state: &mut GameState, site: Site) {
 }
 
 /// Dark Alley: remember who came to these squares first, before an event on the way brings anyone else.
+/// Minions that enter together are all first. The Alley's controller orders its ability, and it acts once.
 pub(crate) fn note_first_entrants(state: &mut GameState, entrants: impl IntoIterator<Item = (u16, u32)>) {
     let mut first = Vec::new();
     for (id, squares) in entrants {

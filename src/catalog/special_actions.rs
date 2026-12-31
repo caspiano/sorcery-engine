@@ -526,6 +526,11 @@ pub(crate) fn on_cast_entry(state: &mut GameState, id: u16, card: CardId, player
     }
 }
 
+/// Megamoeba leaves the void only when no part of it is there.
+fn partly_in_void(state: &GameState, unit: &Unit) -> bool {
+    geometry::locations(state, unit).any(|at| at.region == Region::Void || geometry::is_void_site(state, at.sq))
+}
+
 pub(crate) fn grant_voidwalk_until_exit(state: &mut GameState, id: u16) {
     if !state.special_actions.voidwalk_until_exit.contains(&id) {
         state.special_actions.voidwalk_until_exit.push(id);
@@ -534,14 +539,14 @@ pub(crate) fn grant_voidwalk_until_exit(state: &mut GameState, id: u16) {
 
 pub(crate) fn temporary_voidwalk(state: &GameState, unit: &Unit) -> bool {
     state.special_actions.voidwalk_until_exit.contains(&unit.id)
-        && (unit.region == Region::Void || geometry::is_void_site(state, unit.sq))
+        && partly_in_void(state, unit)
 }
 
 pub(crate) fn prune_voidwalk(state: &mut GameState) {
     let mut grants = std::mem::take(&mut state.special_actions.voidwalk_until_exit);
     grants.retain(|&id| state.unit_index(id).is_some_and(|index| {
         let unit = &state.units[index];
-        unit.region == Region::Void || geometry::is_void_site(state, unit.sq)
+        partly_in_void(state, &unit)
     }));
     state.special_actions.voidwalk_until_exit = grants;
 }
@@ -726,17 +731,15 @@ pub(crate) fn pick_up_enemies<const TRACE: bool, R: ScriptRegistry>(
     // The Bogeyman is not at rest until everything is picked up. A Hillock
     // Basilisk arrives disabled, before it could disable him.
     crate::resting::mark(state, unit_id);
-    let mut moves = crate::movement::ForcedMoves::new();
-    let mut pending = units;
-    while pending != 0 {
-        let slot = pending.trailing_zeros() as usize;
-        pending &= pending - 1;
-        if !geometry::units_share_location(state, &state.units[slot], &carrier) {
-            for &moved in &crate::catalog::cage::teleport_unit_with_moves(state, slot, here) {
-                moves.push(moved);
+    let moves = crate::catalog::site_triggers::leave_together(state, |state| {
+        let mut moves = crate::movement::ForcedMoves::new();
+        for slot in (0..state.units.len()).filter(|slot| units & (1 << slot) != 0) {
+            if !geometry::units_share_location(state, &state.units[slot], &carrier) {
+                moves.extend_from_slice(&crate::catalog::cage::teleport_unit_with_moves(state, slot, here));
             }
         }
-    }
+        moves
+    });
     crate::ecs::attachment::plan_cargo(state, index, artifacts, units, true)
         .map_err(|_| "invalid cargo attachment")?
         .commit();

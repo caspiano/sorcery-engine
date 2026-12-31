@@ -18,20 +18,41 @@ pub(crate) struct Form {
 use crate::generated_rule_permissions::AnimationRule::*;
 
 // A bounded location lookup keeps artifact synchronization linear in the board and cargo.
-fn factory_area(state:&GameState)->(u32,[i16;crate::grid::NUM_SQUARES]){
-    let mut area=0;
+fn factory_area(state:&GameState)->(Reach,[i16;crate::grid::NUM_SQUARES]){
+    let mut area=Reach::default();
     let mut powers=[0;crate::grid::NUM_SQUARES];
     for site in state.sites.iter().flatten() {
         let Some(AnimateAdjacentArtifacts {power})=site.card.animation_rule() else {continue};
         if site.is_rubble || state.site_is_silenced(site.sq) || crate::courts::site_is_disabled(state,site) {continue;}
         let adjacent=adjacent_area(site.sq,state.edges_connected());
-        area |= adjacent;
+        for region in geometry::site_regions(state,site.sq) {*area.mask(region)|=adjacent;}
         for sq in geometry::squares(adjacent){powers[sq as usize]=power;}
     }
     (area,powers)
 }
-fn in_area(area: u32, sq: u8, region: Region) -> bool {
-    region == Region::Surface && area & bit(sq) != 0
+/// The squares beside a Factory, for each region that a Factory is in.
+#[derive(Clone, Copy, Default)]
+struct Reach {
+    surface: u32,
+    underground: u32,
+    underwater: u32,
+    /// No site is in the void.
+    void: u32,
+}
+
+impl Reach {
+    fn mask(&mut self, region: Region) -> &mut u32 {
+        match region {
+            Region::Surface => &mut self.surface,
+            Region::Underground => &mut self.underground,
+            Region::Underwater => &mut self.underwater,
+            Region::Void => &mut self.void,
+        }
+    }
+
+    fn covers(mut self, sq: u8, region: Region) -> bool {
+        *self.mask(region) & bit(sq) != 0
+    }
 }
 
 pub(crate) fn form(state: &GameState, id: u16) -> Option<&Form> {
@@ -112,7 +133,7 @@ pub(crate) fn sync(state: &mut GameState) {
         f.factory_power=powers[u.sq as usize];
         state.animated_artifacts[i] = f;
         if f.control.is_some()
-            || in_area(area, u.sq, u.region)
+            || area.covers(u.sq, u.region)
             || u.marked_for_death
             || u.death_request.is_some()
         {
@@ -129,7 +150,8 @@ pub(crate) fn sync(state: &mut GameState) {
         state.realm.release_cargo(id, |_, _| false);
         state.artifacts.push(f.artifact);
     }
-    if area == 0 {
+    // Every Factory is on the surface.
+    if area.surface == 0 {
         return;
     }
     for slot in (0..state.artifacts.len()).rev() {
@@ -137,7 +159,7 @@ pub(crate) fn sync(state: &mut GameState) {
             break;
         }
         let a = state.artifacts[slot];
-        if in_area(area, a.sq, a.region) {
+        if area.covers(a.sq, a.region) {
             animate(state, slot, None,powers[a.sq as usize]);
         }
     }

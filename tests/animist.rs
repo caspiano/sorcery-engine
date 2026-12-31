@@ -316,3 +316,33 @@ fn a_spirit_can_be_cast_wherever_another_card_lets_minions_go() {
     });
     assert!(offers(&state, 19));
 }
+
+#[test]
+fn a_spirit_can_be_cast_to_sites_that_give_it_stealth_or_charge() {
+    let registry = StaticScriptRegistry::build();
+    let mut base = realm();
+    base.players[0].hand.push(card("Craterize"));
+    let offers = |state: &GameState, sq| expand_actions_with(state, 0, &registry).contains(&declare(state, sq, None));
+    let spirit = |state: &GameState| *state.units.iter().find(|unit| unit.card == card("Craterize")).unwrap();
+
+    // City of Traitors: "your opponent can cast minions to this site Stealthed."
+    let mut state = base.clone();
+    state.sites[18] = Some(Site::played(card("City of Traitors"), 1, 18));
+    assert!(offers(&state, 18));
+    let action = declare(&state, 18, None);
+    play(&mut state, action, &registry);
+    assert!(spirit(&state).stealth);
+
+    // Evil Presence: "You may summon Spirits to affected sites."
+    let mut state = base;
+    let id = state.alloc_id();
+    state.auras.push(sorcery_engine::state::Aura {
+        animation: None, copied_from: None, mesmerism: None, owner: 0, id, card: card("Evil Presence"),
+        controller: 0, sq_mask: 1 << 19, entered_turn: 1, entered_at: u32::from(id), border: None,
+    });
+    assert!(offers(&state, 19));
+    let action = declare(&state, 19, None);
+    play(&mut state, action, &registry);
+    assert!(state.unit_keywords(&spirit(&state)).has(Keywords::CHARGE));
+    assert!(state.auras.is_empty() && state.players[0].hand.contains(&card("Evil Presence")));
+}

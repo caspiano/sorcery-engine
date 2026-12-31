@@ -434,11 +434,19 @@ fn cage_genesis_waits_for_an_arrival_draw_before_the_next_arrival() {
             .iter()
             .any(|hit| matches!(hit.hook_kind, HookKind::Teleport { mover, .. } if mover == id))
     };
-    assert!(arrived(&trace, first));
-    assert!(!arrived(&trace, giant), "Frames: {trace:?}");
+    // Both arrive at once, so the site's controller first orders what it does.
+    assert!(arrived(&trace, first) && arrived(&trace, giant));
+    let order = [first, giant].map(|unit_id| Action::OrderSummonSite { unit_id, sq: 6, granted: false });
+    assert_eq!(expand_actions_with(&state, 0, &registry), order);
+    let reactions = |trace: &[TraceHit]| trace.iter().filter(|hit| matches!(hit.hook_kind, HookKind::SiteMovement)).count();
+    let none = reactions(&trace);
+    apply_action_with::<true, _>(&mut state, 0, order[0], &registry, &mut trace).unwrap();
+    let one = reactions(&trace);
+    assert!(one > none);
     assert_eq!(
         expand_actions_with(&state, 0, &registry),
-        ties.map(|unit_id| Action::ChooseUnit { unit_id })
+        ties.map(|unit_id| Action::ChooseUnit { unit_id }),
+        "the draw comes before the giant's arrival is settled",
     );
     let before = format!("{state:?}");
     assert!(apply_action_with::<true, _>(&mut state, 0, turn, &registry, &mut trace).is_err());
@@ -454,7 +462,6 @@ fn cage_genesis_waits_for_an_arrival_draw_before_the_next_arrival() {
             &mut after,
         )
         .unwrap();
-        assert!(arrived(&after, giant));
         assert_eq!(after.iter().filter(|hit| matches!(hit.hook_kind, HookKind::Teleport { mover, .. } if mover == giant)).count(), 1);
         assert!(unit(&branch, chosen).tapped);
         assert!(!branch.has_pending_response());

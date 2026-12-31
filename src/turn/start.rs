@@ -281,6 +281,10 @@ impl StartTriggers {
     fn settle<const TRACE: bool, R: ScriptRegistry>(
         self, state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
     ) -> Option<Self> {
+        if state.death_flow.is_none() {
+            // What the last trigger moved arrives before the next trigger.
+            crate::movement::pursuit::resume::<TRACE, R>(state, registry, trace);
+        }
         if state.death_flow.is_some() {
             self.wait_for_deaths(state);
             return None;
@@ -607,7 +611,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         {
             use crate::generated_rule_permissions::TurnEvent;
             let step = payload.lure_step.as_ref().unwrap();
-            let mut tail = crate::movement::forced::Tail::TurnStart;
+            let mut tail = crate::movement::forced::Tail::None;
             let mut tap_slot = None;
             if let Some((card, origin)) = step.sweep {
                 let slot = state.unit_index(step.target_id).ok_or("missing mover")?;
@@ -632,13 +636,8 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             if let Some(slot) = tap_slot { state.units[slot].tapped = true; }
             let lure = pending.0.payload_mut().lure_step.take().expect("pending lure step");
             if let Some(leg) = crate::movement::forced::Leg::along(state, lure.target_id, &[dest]).map(crate::movement::forced::Leg::lure) {
-                state.start_triggers = Some(Box::new(pending));
-                crate::movement::forced::ForcedMovement::new(
-                    state.active_player,
-                    [leg],
-                    tail,
-                )
-                .run::<TRACE, R>(state, registry, trace);
+                let movement = crate::movement::forced::ForcedMovement::new(state.active_player, [leg], tail);
+                pending.after_move::<TRACE, R>(movement, state, registry, trace);
             } else {
                 resolve::<TRACE, R>(state, pending, registry, trace);
             }
@@ -864,13 +863,10 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                         if let Some(leg) = crate::movement::forced::Leg::along(state, target, &[steps[0]])
                             .map(crate::movement::forced::Leg::lure)
                         {
-                            state.start_triggers = Some(Box::new(pending));
-                            crate::movement::forced::ForcedMovement::new(
-                                state.active_player,
-                                [leg],
-                                crate::movement::forced::Tail::TurnStart,
-                            )
-                            .run::<TRACE, R>(state, registry, trace);
+                            let movement = crate::movement::forced::ForcedMovement::new(
+                                state.active_player, [leg], crate::movement::forced::Tail::None,
+                            );
+                            pending.after_move::<TRACE, R>(movement, state, registry, trace);
                             return;
                         }
                     } else if steps.len() > 1 {
@@ -925,9 +921,10 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 }
                 if let Some(&step)=steps.first()
                     && let Some(leg)=crate::movement::forced::Leg::along(state,uid,&[step]) {
-                    state.start_triggers=Some(Box::new(pending));
-                    crate::movement::forced::ForcedMovement::new(unit.controller,[leg],crate::movement::forced::Tail::TurnStart)
-                        .run::<TRACE,R>(state,registry,trace);
+                    let movement = crate::movement::forced::ForcedMovement::new(
+                        unit.controller, [leg], crate::movement::forced::Tail::None,
+                    );
+                    pending.after_move::<TRACE, R>(movement, state, registry, trace);
                     return;
                 }
             }
@@ -1084,16 +1081,6 @@ fn count_faeries(state: &GameState) -> usize {
         .count()
 }
 
-pub(crate) fn resume_after_movement<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
-) {
-    if let Some(pending) = state.start_triggers.take() {
-        pending.after_child::<TRACE, R>(state, registry, trace);
-    }
-}
-
 pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId, action: Action,
@@ -1110,9 +1097,22 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
 }
 
 impl StartTriggers {
+    /// Run a move, then the rest of the turn's start. The triggers stay out of the state meanwhile, or they
+    /// would count as a pending choice and hold up a hunt that the move sets off.
+    fn after_move<const TRACE: bool, R: ScriptRegistry>(
+        self, movement: crate::movement::forced::ForcedMovement,
+        state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
+    ) {
+        movement.run::<TRACE, R>(state, registry, trace);
+        Box::new(self).after_child::<TRACE, R>(state, registry, trace);
+    }
+
     pub(crate) fn after_child<const TRACE: bool, R: ScriptRegistry>(
         mut self: Box<Self>, state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
     ) {
+        if state.death_flow.is_none() {
+            crate::movement::pursuit::resume::<TRACE, R>(state, registry, trace);
+        }
         if state.death_flow.is_none() && let Some(window) = Window::pending(state) {
             self.0 = self.0.suspend(state, window);
             state.start_triggers = Some(self);

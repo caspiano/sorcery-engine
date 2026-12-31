@@ -48,6 +48,8 @@ pub(crate) enum Ask {
     Pair,
     Card,
     CemeteryMinion,
+    /// Which way an artifact faces, such as Sentinel Trap.
+    Facing,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -372,6 +374,8 @@ impl AccessPayload for Prompt {
                 run.pairs.iter().for_each(|&(id, at)| offer(Action::ChooseGenesisTarget { id: Some(id), at: Some(at) }))
             }
             Ask::Card => run.cards.iter().for_each(|&card| offer(Action::ChooseCard { card: Some(card) })),
+            Ask::Facing => crate::grid::CardinalDirection::ALL.into_iter()
+                .for_each(|direction| offer(Action::ChooseDirection { direction })),
             Ask::CemeteryMinion => {
                 for (source, _) in crate::cemetery::dead_minions(state, player) {
                     offer(Action::ChooseCemeteryCard { card: Some(source) });
@@ -510,10 +514,12 @@ pub(crate) fn copy_pending(state: &GameState) -> bool {
     state.spell_sequences.run.as_ref().is_some_and(|run| run.copied)
 }
 
-fn ready(state: &GameState) -> bool {
+pub(crate) fn ready(state: &GameState) -> bool {
     state.phase != Phase::Over
         && state.death_flow.is_none()
         && crate::ecs::interrupt::Window::pending(state).is_none()
+        // What a move set off comes before the next instruction.
+        && !crate::movement::pursuit::ordering_arrivals(state)
         && state.spell_sequences.run.as_ref().is_some_and(|run| !run.moving && !run.fighting)
 }
 
@@ -854,7 +860,6 @@ fn choose_hand(state: &GameState, run: &mut Run, filter: HandFilter) -> Flow {
             let mut cards: Vec<CardId> = Vec::new();
             for &card in &state.players[usize::from(controller)].hand {
                 if card.def().card_type == crate::cards::CardType::Artifact
-                    && !crate::casting::artifact::uses_facing(card)
                     && !cards.contains(&card)
                 {
                     cards.push(card);
@@ -1355,14 +1360,17 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             }) {
                 return Flow::Done;
             }
-            let mut moves = ForcedMoves::new();
-            for &id in &run.chosen {
-                if let Some(index) = state.unit_index(id)
-                    && let Some(anchor) = geometry::teleport_anchor(state, &state.units[index], src, dest, terrain)
-                {
-                    moves.extend_from_slice(&crate::catalog::cage::teleport_unit_with_moves(state, index, anchor));
+            let moves = crate::catalog::site_triggers::leave_together(state, |state| {
+                let mut moves = ForcedMoves::new();
+                for &id in &run.chosen {
+                    if let Some(index) = state.unit_index(id)
+                        && let Some(anchor) = geometry::teleport_anchor(state, &state.units[index], src, dest, terrain)
+                    {
+                        moves.extend_from_slice(&crate::catalog::cage::teleport_unit_with_moves(state, index, anchor));
+                    }
                 }
-            }
+                moves
+            });
             if !moves.is_empty() {
                 crate::catalog::cage::Arrivals::new(moves).resume::<TRACE, R>(state, registry, trace);
             }
@@ -1498,9 +1506,23 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
                 return Flow::Done;
             }
             let here = Loc { sq: run.ctx.sq, region: Region::Underwater };
-            let Some(Action::ChooseCard { card: Some(card) }) = run.answer.take() else { return Flow::Done };
+            let (card, facing) = match run.answer.take() {
+                Some(Action::ChooseCard { card: Some(card) }) => (card, None),
+                Some(Action::ChooseDirection { direction }) => {
+                    let [card] = run.cards[..] else { return Flow::Done };
+                    (card, Some(crate::casting::artifact::facing_index(direction)))
+                }
+                _ => return Flow::Done,
+            };
             if card.def().cast_type() == crate::cards::CardType::Minion && run.cards.contains(&card) {
                 return Flow::Enter { card, dest: here };
+            }
+            if facing.is_none() && crate::casting::artifact::uses_facing(card) && run.cards.contains(&card) {
+                // Its facing is part of the same choice, so this operation runs again with the answer.
+                run.cards = vec![card];
+                run.allow_done = false;
+                run.stage -= 1;
+                return Flow::Ask(Ask::Facing);
             }
             let seat = &mut state.players[usize::from(controller)];
             let Some(slot) = seat.hand.iter().position(|&held| held == card).filter(|_| run.cards.contains(&card))
@@ -1516,7 +1538,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
                 sq: here.sq,
                 region: here.region,
                 carried_by: None,
-                facing: 0,
+                facing: facing.unwrap_or(0),
                 tapped: false,
             };
             match crate::ecs::lifecycle::SpawnPlan::prepare(state, crate::ecs::lifecycle::NewEntity::Artifact(row)) {

@@ -207,9 +207,7 @@ fn settle_departures(state: &mut GameState, moved: &ForcedMoves) {
     // Minions that leave together leave in a fixed order, whatever their storage.
     let mut departures: smallvec::SmallVec<[_; 4]> = moved.iter().map(|(unit, _)| (unit.id, departure_mask(unit))).collect();
     departures.sort_unstable();
-    for (id, old) in departures {
-        crate::catalog::site_triggers::settle_departure(state, id, old);
-    }
+    crate::catalog::site_triggers::settle_departures(state, &departures);
 }
 
 impl MovePlan<'_> {
@@ -318,9 +316,8 @@ impl MovePlan<'_> {
             departures.push((unit.id, Loc { sq: unit.sq, region: unit.region }, departure_mask(&unit)));
         }
         departures.sort_by_key(|&(id, ..)| id);
-        for &(id, _, old) in &departures {
-            crate::catalog::site_triggers::settle_departure(world, id, old);
-        }
+        let left: smallvec::SmallVec<[(u16, u32); 3]> = departures.iter().map(|&(id, _, old)| (id, old)).collect();
+        crate::catalog::site_triggers::settle_departures(world, &left);
         if changed {
             world.refresh_ongoing_effects();
             debug_assert_eq!(validate_world(View::new(world)), Ok(()));

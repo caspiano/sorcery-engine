@@ -425,6 +425,7 @@ pub(crate) fn site_affinity_override(
     site: &Site,
     mut affinity: Thresholds,
     silenced: bool,
+    flooded: bool,
 ) -> Thresholds {
     if !site_provides_printed_mana_and_affinity(state, site, silenced)
     {
@@ -432,19 +433,26 @@ pub(crate) fn site_affinity_override(
     }
     if !silenced
         && let Some(crate::generated_rule_permissions::SiteEvent::NearbyAngelOrWardAffinity{air,earth,fire,water})=site.card.site_event()
-        && empyrean_active(state, site)
+        && empyrean_active(state, site, flooded)
     {
         affinity = Thresholds {air,earth,fire,water};
     }
     affinity
 }
 
-fn empyrean_active(state: &GameState, site: &Site) -> bool {
+/// `flooded` is whether The Empyrean is a water site without its own ability. That ability makes it one, so the
+/// depth it reaches can't depend on the answer.
+fn empyrean_active(state: &GameState, site: &Site, flooded: bool) -> bool {
     let near = nearby_mask(site.sq, state.edges_connected());
+    let below = if flooded { Region::Underwater } else { Region::Underground };
+    let shares_depth = |unit: &Unit| matches!(unit.region, Region::Surface | Region::Void)
+        || unit.region == below
+        || geometry::occupied_squares(unit) & bit(site.sq) != 0;
     let has_angel_or_warded_unit = state.units.iter().any(|unit| {
         unit.controller == site.controller
             // The effective type lookup checks artifact protection. That needs
             // this site's terrain, so use the Angel grant from the type layer.
+            && shares_depth(unit)
             && (unit.ward || (!unit.is_avatar && (unit.minion_types() & ANGEL_MINION_TYPE != 0 || unit.granted_angel)))
             // `geometry::locations` needs the terrain, and the terrain can need this site's affinity.
             && if unit.footprint.is_none() {

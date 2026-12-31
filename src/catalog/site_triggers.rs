@@ -383,6 +383,9 @@ pub(crate) struct Effects {
     // Later hits in a batch must generate choices after earlier payments have compacted the pile.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(crate) deferred: Vec<SitePrompt>,
+    /// The squares that units have left, while one teleport moves them one by one. See [leave_together].
+    #[cfg_attr(feature = "ecs-replay", serde(skip))]
+    leaving: Option<Vec<(u16, u32)>>,
 }
 
 impl Effects {
@@ -393,6 +396,7 @@ impl Effects {
         one_step_origin: None,
         prompt: None,
         deferred: Vec::new(),
+        leaving: None,
     };
 }
 
@@ -405,6 +409,7 @@ impl Effects {
             && self.one_step_origin.is_none()
             && self.prompt.is_none()
             && self.deferred.is_empty()
+            && self.leaving.is_none()
     }
 
     pub(crate) fn expire_end(&mut self) {
@@ -1661,9 +1666,56 @@ fn ask_on_entry(state: &mut GameState, prompt: SitePrompt) -> bool {
     true
 }
 
+/// Settle what one move left behind. Minions that leave Pilgrim's Shrine together all want its only Ward, so
+/// the Shrine's controller orders them.
+pub(crate) fn settle_departures(state: &mut GameState, departures: &[(u16, u32)]) {
+    use crate::generated_rule_permissions::Departure::TransferWard;
+    if state.site_triggers.leaving.is_some() {
+        state.site_triggers.leaving.as_mut().unwrap().extend_from_slice(departures);
+        return;
+    }
+    let mut contested = 0;
+    if departures.len() > 1 {
+        for site in state.sites.iter().flatten() {
+            if site.ward
+                && matches!(site.card.site_trigger(), Some(crate::sites::rules::SiteTrigger::Departure(TransferWard)))
+                && site_active(state, site)
+                && departures.iter().filter(|&&(id, old)| old & bit(site.sq) != 0 && wants_ward(state, id, site.sq)).count() > 1
+            {
+                contested |= bit(site.sq);
+            }
+        }
+    }
+    for &(id, old) in departures {
+        for sq in crate::ecs::geometry::squares(old & contested) {
+            if wants_ward(state, id, sq) && let Some(site) = state.sites[usize::from(sq)] {
+                crate::movement::pursuit::left_together(state, site, id);
+            }
+        }
+        settle_departure(state, id, old & !contested);
+    }
+}
+
+/// Every unit that `relocate` moves leaves at the same time.
+pub(crate) fn leave_together<T>(state: &mut GameState, relocate: impl FnOnce(&mut GameState) -> T) -> T {
+    let outer = state.site_triggers.leaving.replace(Vec::new());
+    let result = relocate(state);
+    let mut left = std::mem::replace(&mut state.site_triggers.leaving, outer).expect("a teleport in progress");
+    left.sort_unstable();
+    settle_departures(state, &left);
+    result
+}
+
+fn wants_ward(state: &GameState, id: u16, left: u8) -> bool {
+    state.live_unit(id).is_some_and(|unit| {
+        !unit.is_avatar && state.can_gain_ward(&unit)
+            && (unit.region == Region::Void || crate::ecs::geometry::occupied_squares(&unit) & bit(left) == 0)
+    })
+}
+
 /// A committed placement invalidates only portions no longer covered. Resolve
 /// against the final footprint, including rotations and transported passengers.
-pub(crate) fn settle_departure(state: &mut GameState, id: u16, old: u32) {
+fn settle_departure(state: &mut GameState, id: u16, old: u32) {
     let Some(index) = state.unit_index(id) else { return };
     let unit = &state.units[index];
     if unit.is_avatar { return; }
@@ -1673,7 +1725,7 @@ pub(crate) fn settle_departure(state: &mut GameState, id: u16, old: u32) {
     }
 }
 
-fn on_minion_left_site(state: &mut GameState, unit_id: u16, from_sq: u8) {
+pub(crate) fn on_minion_left_site(state: &mut GameState, unit_id: u16, from_sq: u8) {
     let Some(idx) = state.unit_index(unit_id) else {
         return;
     };

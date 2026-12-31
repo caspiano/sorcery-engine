@@ -837,11 +837,13 @@ impl GameState {
         // Elemental affinity in the site frame is a characteristic.
         let square = bit(s.sq);
         let silenced = *silence.get_or_insert_with(|| self.site_silence_mask()) & square != 0;
+        let flooded = auras.dried & square == 0 && (auras.flooded & square != 0 || s.latest_flood().is_some());
         let mut affinity = crate::catalog::sites_auras::site_affinity_override(
             self,
             s,
             s.affinity(),
             silenced,
+            flooded,
         );
         if auras.fate & square != 0 {
             affinity = Thresholds {

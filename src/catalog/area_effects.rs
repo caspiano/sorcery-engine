@@ -26,9 +26,9 @@ use smallvec::SmallVec;
 pub(crate) struct Effects {
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
-    /// Interrogator draws owed for strikes outside a fight, by drawing player.
+    /// What strikes outside a fight still have to do. A fight moves its own to its strike pass.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "SmallVec::is_empty"))]
-    owed: SmallVec<[(PlayerId,i16); 2]>,
+    owed: SmallVec<[Owed; 2]>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     after: Option<Box<AfterStrike>>,
 }
@@ -39,6 +39,16 @@ impl Effects {
         owed: SmallVec::new_const(),
         after: None,
     };
+}
+
+/// A choice that follows a strike and precedes the deaths it causes.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+pub(crate) enum Owed {
+    /// Interrogator: the player who draws, and the life that the other player may pay instead.
+    Interrogation(PlayerId, i16),
+    /// Men of Leng: a random discard that a player can change.
+    Discard { ctx: crate::effects::EffectCtx, victim: PlayerId },
 }
 
 #[derive(Clone, Debug)]
@@ -136,15 +146,73 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         unreachable!("validated Interrogator choice");
     };
     crate::catalog::collection_access::resolve_interrogation::<TRACE>(state, payer, life, pay, trace);
+    resume::<TRACE, R>(state, registry, trace);
+    Ok(())
+}
+
+fn resume<const TRACE: bool, R: ScriptRegistry>(state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>) {
     if interrupt::<TRACE>(state, trace) {
-        return Ok(());
+        return;
     }
     if let Some(after) = state.area_effects.after.take() {
         after.finish::<TRACE, R>(state, registry, trace);
     } else {
         check_state_based_with::<TRACE, R>(state, registry, trace);
     }
-    Ok(())
+}
+
+/// Continue the strike that Men of Leng's discard interrupted.
+pub(crate) fn after_discard<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    if !crate::combat::after_discard::<TRACE, R>(state, registry, trace) {
+        resume::<TRACE, R>(state, registry, trace);
+    }
+}
+
+/// Men of Leng's random discard. It waits for a choice only if somebody can change its outcome.
+pub(crate) fn strike_discard(state: &mut GameState, source: &Unit, victim: PlayerId) {
+    if crate::random::is_plain(state, victim) {
+        crate::random::discard_random_direct(state, victim);
+        return;
+    }
+    let ctx = crate::effects::EffectCtx {
+        source_card: source.card,
+        source_unit: Some(source.id),
+        controller: source.controller,
+        sq: source.sq,
+        region: source.region,
+        target_unit: None,
+        target_sq: None,
+    };
+    state.area_effects.owed.push(Owed::Discard { ctx, victim });
+}
+
+/// The discards that the strikes of a fight have just added, for its strike pass.
+pub(crate) fn take_discards(state: &mut GameState) -> SmallVec<[Owed; 2]> {
+    let mut discards = SmallVec::new();
+    if state.area_effects.owed.is_empty() {
+        return discards;
+    }
+    state.area_effects.owed.retain(|owed| {
+        let discard = matches!(owed, Owed::Discard { .. });
+        if discard { discards.push(*owed); }
+        !discard
+    });
+    discards
+}
+
+/// Returns whether a player now has to determine the outcome.
+pub(crate) fn discard<const TRACE: bool>(
+    state: &mut GameState, ctx: crate::effects::EffectCtx, victim: PlayerId, trace: &mut Vec<TraceHit>,
+) -> bool {
+    if state.players[usize::from(victim)].hand.is_empty() {
+        return false;
+    }
+    let continuation = crate::random::Continuation::StrikeDiscard { ctx, victim };
+    let Some(index) = crate::random::determine_discard(state, victim, continuation) else { return true };
+    crate::random::discard_chosen::<TRACE>(state, victim, index, trace);
+    false
 }
 
 // ---------------------------------------------------------------------------
@@ -156,14 +224,22 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
 /// controller pays. Fights queue the same choice on their own strike pass.
 pub(crate) fn note_strike(state: &mut GameState, striker: u16, struck: u16) {
     if let Some(drawer) = crate::catalog::collection_access::interrogator_drawer(state, striker, struck) {
-        state.area_effects.owed.push(drawer);
+        state.area_effects.owed.push(Owed::Interrogation(drawer.0, drawer.1));
     }
 }
 
 /// Drain mandatory draws and stop before settlement if the payer can choose.
 pub(crate) fn interrupt<const TRACE: bool>(state: &mut GameState, trace: &mut Vec<TraceHit>) -> bool {
     while !state.area_effects.owed.is_empty() && state.phase != Phase::Over {
-        let (drawer,life) = state.area_effects.owed.remove(0);
+        let (drawer, life) = match state.area_effects.owed.remove(0) {
+            Owed::Interrogation(drawer, life) => (drawer, life),
+            Owed::Discard { ctx, victim } => {
+                if discard::<TRACE>(state, ctx, victim, trace) {
+                    return true;
+                }
+                continue;
+            }
+        };
         let payer=1-drawer;
         if crate::catalog::collection_access::can_pay_interrogator(state, payer, life) {
             let prompt = Prompt::Interrogate { payer, life };
@@ -177,7 +253,8 @@ pub(crate) fn interrupt<const TRACE: bool>(state: &mut GameState, trace: &mut Ve
 }
 
 pub(crate) fn suspend(state: &mut GameState, after: AfterStrike) {
-    assert!(state.area_effects.prompt.is_some() && state.area_effects.after.is_none());
+    assert!(state.area_effects.prompt.is_some() || state.random_prompt.is_some());
+    assert!(state.area_effects.after.is_none());
     state.area_effects.after = Some(Box::new(after));
 }
 

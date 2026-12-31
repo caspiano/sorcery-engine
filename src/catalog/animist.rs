@@ -33,13 +33,14 @@ pub(crate) fn entry_allowed(state: &GameState, player: PlayerId, terrain: &Terra
 
 /// The player's own sites, and those another card opens to a minion with this power.
 fn cast_sites(state: &GameState, player: PlayerId, card: CardId, power: i16) -> u32 {
-    let any = if crate::catalog::site_modifiers::casts_to_any_site(state, player, power) {
-        state.sites.iter().flatten().filter(|site| !site.is_rubble).fold(0, |mask, site| mask | bit(site.sq))
-    } else {
-        0
-    };
+    use crate::catalog::site_modifiers::{casts_to_any_site, grants_stealthed_cast, spirit_cast_sites};
+    let any = casts_to_any_site(state, player, power);
+    let open = state.sites.iter().flatten()
+        .filter(|site| !site.is_rubble && (any || grants_stealthed_cast(state, site, player)))
+        .fold(0, |mask, site| mask | bit(site.sq));
     state.site_owner_mask(player)
-        | any
+        | open
+        | spirit_cast_sites(state, player)
         | crate::catalog::sites_auras::summon_sites(state, player, card)
         | crate::catalog::sites_auras::open_cast_sites(state)
         | crate::catalog::minion_restrictions::extra_cast_sites(state, player)

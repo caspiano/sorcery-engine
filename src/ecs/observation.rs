@@ -816,6 +816,8 @@ fn project_random_decision(
             RandomChoice::Outcome(outcome) => match continuation {
                 Continuation::Jester { .. }
                 | Continuation::Pookas(_)
+                | Continuation::StrikeDiscard { .. }
+                | Continuation::CostDiscard { .. }
                 | Continuation::Effect { outcome: EffectOutcome::Discard { .. }, .. } => {
                     if continuation.discard_victim()? != player {
                         return None;

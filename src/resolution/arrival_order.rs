@@ -29,6 +29,8 @@ pub(crate) enum Trigger {
     },
     Aura(crate::catalog::site_modifiers::EntryAura),
     Moved { source: Occurrence, visit: crate::movement::SiteVisit },
+    /// One of several minions that left the site together.
+    Left { source: Occurrence, unit_id: u16 },
     Site {
         unit_id: u16, source: Occurrence, region: Region, granted: Option<i16>, acting: Acting,
         #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
@@ -53,6 +55,8 @@ impl Trigger {
             Self::Aura(event) => event.action(),
             Self::Moved { source, visit } =>
                 Action::OrderSummonSite { unit_id: visit.id, sq: source.sq, granted: false },
+            Self::Left { source, unit_id } =>
+                Action::OrderSummonSite { unit_id, sq: source.sq, granted: false },
             Self::Site { unit_id, source, granted, .. } =>
                 Action::OrderSummonSite { unit_id, sq: source.sq, granted: granted.is_some() },
         }
@@ -100,6 +104,12 @@ impl Trigger {
                 crate::movement::fire_printed_site_movement::<TRACE, R>(
                     state, site, visit.only(Acting::Site), registry, trace,
                 ) == PrintedSiteMovement::Damage
+            }
+            Self::Left { source, unit_id } => {
+                if let Some(site) = source.find(state) {
+                    crate::catalog::site_triggers::on_minion_left_site(state, unit_id, site.sq);
+                }
+                false
             }
             Self::Site { unit_id, source, region, granted, acting, binding } => {
                 let Some(site) = source.find(state).filter(|site| !site.is_rubble) else { return false };
@@ -175,11 +185,21 @@ fn grouped_enemies(state: &GameState, units: &[u16]) -> u32 {
     }))
 }
 
+/// The squares that several units of one move entered together.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+pub(crate) struct Together {
+    /// Sites that several enemies entered.
+    pub(crate) enemies: u32,
+    /// Squares that several minions entered. The site's controller orders what it does to them.
+    pub(crate) minions: u32,
+}
+
 /// Read the committed footprint, including rotation, before resolving any
 /// arrival. A portion that stayed on the site is not a new entrant.
-pub(crate) fn grouped_moves(state: &GameState, moves: &crate::movement::ForcedMoves) -> u32 {
-    if moves.len() < 2 { return 0; }
-    grouped_sites(state, moves.iter().map(|(before, to)| {
+pub(crate) fn grouped_moves(state: &mut GameState, moves: &crate::movement::ForcedMoves) -> Together {
+    if moves.len() < 2 { return Together::default(); }
+    let entered: smallvec::SmallVec<[(Unit, u32); 4]> = moves.iter().map(|(before, to)| {
         let occupied = if before.footprint.is_none() {
             crate::grid::bit(to.sq)
         } else {
@@ -188,8 +208,15 @@ pub(crate) fn grouped_moves(state: &GameState, moves: &crate::movement::ForcedMo
                 |i| geometry::occupied_squares(&state.units[i]),
             )
         };
-        (before.controller, occupied & !geometry::occupied_squares(before))
-    }))
+        (*before, occupied & !geometry::occupied_squares(before))
+    }).collect();
+    crate::catalog::site_modifiers::note_first_entrants(state, entered.iter().map(|(unit, squares)| (unit.id, *squares)));
+    let (mut seen, mut minions) = (0, 0);
+    for (_, squares) in entered.iter().filter(|(unit, _)| !unit.is_avatar) {
+        minions |= seen & squares;
+        seen |= squares;
+    }
+    Together { enemies: grouped_sites(state, entered.iter().map(|(unit, squares)| (unit.controller, *squares))), minions }
 }
 
 /// The player whose card, other than the site itself, watches `unit` enter `site`:
@@ -507,6 +534,7 @@ mod tests {
                                 &mut branch, &NoopRegistry, &mut trace,
                             ),
                         }
+                        crate::movement::pursuit::resume::<false, _>(&mut branch, &NoopRegistry, &mut trace);
                         // At most two declarations followed by two discard decisions.
                         for _ in 0..4 {
                             if !branch.has_pending_response() { break; }

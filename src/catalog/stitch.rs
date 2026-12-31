@@ -111,7 +111,9 @@ fn candidates(
         })
 }
 pub(crate) fn start(s: &mut GameState, id: u16, player: PlayerId) {
-    if candidates(s, player, None).next().is_some() {
+    if candidates(s, player, None).next().is_some()
+        && s.cemetery_access(player) != crate::cemetery::Access::Unavailable
+    {
         s.stitching.push_back(Decision {
             id,
             player,
@@ -210,6 +212,11 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 ..
             },
         ) => {
+            // Bureau of Occult Control: 1 payment covers every card. Declining all of them pays nothing.
+            if taken == 0 {
+                let cost = u16::from(crate::collection::access_cost(s));
+                s.record_mana_spent(d.player, cost);
+            }
             let card = crate::catalog::minion_conditions::banish_cemetery_card(s, owner, index).unwrap();
             s.stitches.add(d.id, card);
             let taken = taken + 1;
