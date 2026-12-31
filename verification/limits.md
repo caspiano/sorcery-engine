@@ -38,18 +38,3 @@ The split follows Ramos and Soria's Lean model of the Pokémon card game
 
 Damage patterns that are printed only in the art can't be compared with the
 catalogue.
-
-## Known gaps in the rules
-
-- Kythera Mechanism and Lucky Charm don't affect a random discard that pays a
-  cost or follows a strike.
-- Minions that arrive at or leave a site together do so in a fixed order.
-  When the order matters, as at Old Mortimer's Den, a player should choose it.
-- Animist can cast a Magic as a Spirit to a site that another card opens to
-  minions, but not through a Harbinger's mark, a card that only opens sites to
-  Spirits or one that gives the minion Stealth.
-- Dozmary Pool can't submerge Sentinel Trap, which would need a facing.
-- The Empyrean also sees an Angel or Ward below a nearby site, and Infusion
-  Factory doesn't reach artifacts below the surface.
-- Bureau of Occult Control doesn't tax the cemetery that Stitched Abomination
-  uses.
