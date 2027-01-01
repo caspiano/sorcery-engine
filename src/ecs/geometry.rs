@@ -1135,7 +1135,7 @@ pub(crate) fn footprint_reachability(
                 anchor_terrain.air_borders.exclude_internal(occupied);
                 let passable = anchor_terrain.passable(wrap, power_restricted.then_some(occupied));
                 let start_part = portion_location(sq, from, terrain);
-                let anchor_choices = reachable_masks_with_rules(
+                let mut anchor_choices = reachable_masks_with_rules(
                     passable,
                     start_part,
                     keywords,
@@ -1143,6 +1143,12 @@ pub(crate) fn footprint_reachability(
                     1,
                     rules,
                 );
+                // With the anchor over a void, the rest can still go above or below.
+                let rigid = !matches!(unit.footprint, Some(Footprint::Expanding { .. }));
+                anchor_choices[Region::Underground as usize] |= squares(anchor_choices[Region::Void as usize])
+                    .filter(|_| rigid)
+                    .filter(|&sq| square_mask(unit.footprint, sq) & (terrain.land | terrain.water) != 0)
+                    .fold(0, |mask, sq| mask | bit(sq));
                 for (region, destinations) in REGIONS.into_iter().zip(anchor_choices) {
                     for destination in squares(destinations & !visited[region as usize]) {
                         let to = Loc {

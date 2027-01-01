@@ -1901,9 +1901,15 @@ pub(crate) fn reacts_on_the_way<R: ScriptRegistry>(
             // An Avatar that is carried stays behind where its carrier goes below or into the void.
             || (unit.is_avatar && unit.id != mover.id && below | voids != 0)
             // A borrowed ability may not last the whole way, and its loss is fatal below.
-            || (!unit.is_avatar && [(Region::Underground, Keywords::BURROWING), (Region::Underwater, Keywords::SUBMERGE)]
-                .into_iter().any(|(region, needed)| geometry::squares(reach[region as usize])
-                    .any(|sq| !state.unit_keywords(&geometry::at_anchor(unit, Loc { sq, region })).has(needed))))
+            || (!unit.is_avatar && locations().filter(|at| geometry::is_below(at.region)).any(|at| {
+                let there = geometry::at_anchor(unit, at);
+                let keywords = state.unit_keywords(&there);
+                geometry::locations(state, &there).any(|part| match part.region {
+                    Region::Underground => !keywords.has(Keywords::BURROWING),
+                    Region::Underwater => !keywords.has(Keywords::SUBMERGE),
+                    Region::Surface | Region::Void => false,
+                })
+            }))
             || (crate::catalog::minion_flights::haunts(unit) && (voids != 0 || mover.region == Region::Void))
             || crate::catalog::minion_restrictions::damages_on_departure(state, unit)
             || crate::catalog::minion_conditions::leaves_trail(unit)

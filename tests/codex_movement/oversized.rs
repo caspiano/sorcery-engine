@@ -1143,12 +1143,40 @@ fn a_stretched_avatar_chooses_its_orientation_when_teleporting_to_a_flooded_site
     }
 }
 
+fn below_ground(sq: u8) -> Loc {
+    Loc { sq, region: Underground }
+}
+
 fn parts(s: &GameState, id: u16) -> BTreeSet<(u8, u8)> {
     locations(s, unit(s, id)).map(|at| (at.sq, at.region as u8)).collect()
 }
 
 fn body<const N: usize>(at: [(u8, sorcery_engine::grid::Region); N]) -> BTreeSet<(u8, u8)> {
     at.into_iter().map(|(sq, region)| (sq, region as u8)).collect()
+}
+
+/// Codex, Oversized Units: "An oversized unit could simultaneously occupy both land and water sites, as well as void
+/// squares if it had voidwalk." A buried Giant once couldn't step to where its anchor would be over a void.
+#[test]
+fn a_buried_giant_can_step_partly_under_the_void_and_back() {
+    let mut s = realm();
+    for (sq, name) in [(7, "Valley"), (8, "Valley"), (11, "Pond"), (12, "Valley"), (13, "Valley")] { site(&mut s, sq, 0, name); }
+    let giant = put(&mut s, "Mountain Giant", 0, surface(7));
+    artifact(&mut s, "All-terrain Vestments", 0, below_ground(8), Some(giant));
+    let dagger = artifact(&mut s, "Poisonous Dagger", 0, below_ground(12), Some(giant));
+    unit_mut(&mut s, giant).region = Underground;
+    s.sites[6] = None;
+    settle(&mut s);
+    let west = body([(6, Void), (7, Underground), (11, Underwater), (12, Underground)]);
+    let east = body([(7, Underground), (8, Underground), (12, Underground), (13, Underground)]);
+    for (anchor, body, held) in [(6, west, (11, Underwater)), (7, east, (12, Underground))] {
+        unit_mut(&mut s, giant).tapped = false;
+        act(&mut s, 0, Action::MoveUnit { unit_id: giant, dest: below_ground(anchor) });
+        assert!(!s.has_pending_response());
+        assert_eq!(parts(&s, giant), body);
+        let dagger = s.artifacts.iter().find(|artifact| artifact.id == dagger).unwrap();
+        assert_eq!((dagger.carried_by, (dagger.sq, dagger.region)), (Some(giant), held));
+    }
 }
 
 /// Codex, Oversized Units: it "cannot occupy the surface and subsurface simultaneously". Losing the site over one part of

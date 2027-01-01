@@ -74,6 +74,11 @@ trigger multiple abilities reuse `OrderSummonSite` and `OrderSummonAura`
 Multi-step route declarations (such as Loot Goblin's Genesis) use
 `ChooseSquare` (surface) or `ChooseStep` (other regions) before movement begins.
 
+The anchor of an oversized unit can be over a void while its other parts are at
+sites. Its step then ends in `Void` if those parts are on the surface, and in
+`Underground` if they are below it, even below water. `Unit::region` says the
+same.
+
 ## Wake choices
 
 Read sleep status with `unit.is_asleep()`. Trusted state builders can call
