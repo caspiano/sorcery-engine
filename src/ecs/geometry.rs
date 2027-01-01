@@ -1236,12 +1236,17 @@ pub(crate) fn legal_footprint_placement(
         square_mask(footprint, to.sq)
     };
     let mut allowed = terrain.locations(to.region);
-    if unit.footprint.is_some() && unit.allows_region(Region::Void) && state.unit_keywords(unit).has(Keywords::VOIDWALK) {
-        allowed |= terrain.void;
-    }
-    if unit.footprint.is_some() && matches!(to.region, Region::Underground | Region::Underwater) {
+    if unit.footprint.is_some() {
         let keywords = state.unit_keywords(unit);
-        if keywords.has(Keywords::BURROWING) && keywords.has(Keywords::SUBMERGE) {
+        if unit.allows_region(Region::Void) && keywords.has(Keywords::VOIDWALK) {
+            allowed |= terrain.void;
+        }
+        // Below land and water at once, a unit needs both abilities.
+        let mixed = occupied & terrain.land != 0 && occupied & terrain.water != 0;
+        let both = keywords.has(Keywords::BURROWING) && keywords.has(Keywords::SUBMERGE);
+        // An anchor over a void doesn't say which kind of site the other parts are on or under.
+        let over_void = terrain.void & bit(to.sq) != 0;
+        if (is_below(to.region) && (both || (over_void && !mixed))) || (to.region == Region::Void && over_void) {
             allowed |= terrain.land | terrain.water;
         }
     }
@@ -1392,6 +1397,28 @@ mod tests {
             assert_eq!(world.units[world.unit_index(id).unwrap()].sq, 0, "{name}");
         }
     }
+
+    /// The anchor names the level of the whole unit only where its own square is a void.
+    #[test]
+    fn a_giant_is_only_placed_in_a_region_that_its_anchor_square_has() {
+        let mut world = realm();
+        let pond = crate::cards::card_by_name("Pond").unwrap();
+        // Columns 0 and 1 are land, 2 and 3 are water, and square 0 is a void.
+        for sq in [2, 3, 7, 8] { world.sites[sq] = Some(Site::played(pond, 0, sq as u8)); }
+        let id = crate::effects::summon_token_at(&mut world, "Mountain Giant", 0, 10, Region::Surface).unwrap();
+        world.sites[0] = None;
+        let slot = world.unit_index(id).unwrap();
+        world.units[slot].extra_keywords.0 |= Keywords::BURROWING | Keywords::VOIDWALK;
+        let giant = world.units[slot];
+        let legal = |sq| REGIONS.into_iter()
+            .filter(|&region| legal_placement(&world, &giant, Loc { sq, region }, world.terrain_masks()))
+            .collect::<Vec<_>>();
+        assert!(legal(0).contains(&Region::Void) && legal(0).contains(&Region::Underground), "over the void: {:?}", legal(0));
+        assert_eq!(legal(10), [Region::Surface, Region::Underground], "on land");
+        assert_eq!(legal(2), [Region::Surface, Region::Underwater], "on water");
+        assert_eq!(legal(1), [Region::Surface], "on land and water");
+    }
+
     #[test]
     fn dynamic_avatar_uses_every_board_location_and_preserves_standard_shapes() {
         let mut world = realm();
