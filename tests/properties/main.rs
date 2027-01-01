@@ -7,6 +7,7 @@
 //!
 //! `SURVEY=60 cargo test --release --test properties storage -- --nocapture`
 //! lists every game it can find in a minute instead of stopping at the first.
+mod anchors;
 mod interactions;
 mod rules;
 mod table;
