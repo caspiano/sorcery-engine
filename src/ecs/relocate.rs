@@ -5,7 +5,7 @@ use crate::ecs::world::{Location, OutOfBounds, Square, UnitId};
 use crate::engine::FootprintRotation;
 use crate::effects::{HookKind, TraceHit};
 use crate::grid::{Border, CardinalDirection, Loc, Region, TerrainMasks, bit};
-use crate::movement::{ForcedMoves, PushDestinations};
+use crate::movement::ForcedMoves;
 use crate::resolution::death::subsurface_for_terrain;
 use crate::slots::Slots;
 use crate::state::{Artifact, Aura, GameState, INLINE_AURAS, PerArtifact, PerUnit, Unit};
@@ -972,13 +972,13 @@ pub(crate) fn relocate_cage_prisoners(
 /// writing any rows. The caller settles location effects after the commit.
 pub(crate) fn plan_displacement<'a>(
     world: &'a mut GameState,
-    destinations: &PushDestinations,
+    destination: impl Fn(&Unit) -> Option<u8>,
     selected: &Slots,
     eligible: &Slots,
 ) -> Result<DisplacementPlan<'a>, MoveFault> {
     plan_displacement_with(world, selected, eligible, |_, unit| {
         let id = UnitId::try_from(unit.id).expect("validated unit ID");
-        let sq: Square = destinations[usize::from(unit.sq)]
+        let sq: Square = destination(unit)
             .ok_or(MoveFault::MissingDestination(id))?
             .try_into()
             .map_err(MoveFault::InvalidDestination)?;
@@ -1092,6 +1092,7 @@ fn plan_displacement_with<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::movement::PushDestinations;
     use crate::cards::{CardId, card_by_name};
     use crate::effects::summon_token_at;
     use crate::engine::{DeckSpec, create_game_with_first};
@@ -1282,7 +1283,7 @@ mod tests {
                     let mut destinations = PushDestinations::default();
                     destinations[3] = Some(4);
                     let eligible = movers.into_iter().collect();
-                    plan_displacement(&mut state, &destinations, &Slots::from_iter([movers[0]]), &eligible).unwrap().commit();
+                    plan_displacement(&mut state, |unit| destinations[usize::from(unit.sq)], &Slots::from_iter([movers[0]]), &eligible).unwrap().commit();
                 }
                 _ => {
                     let mut teleport = Teleport::new(&state);
@@ -1363,7 +1364,7 @@ mod tests {
                 }
 
                 let mut checked = state.clone();
-                let actual = plan_displacement(&mut checked, &destinations, &selected, &eligible)
+                let actual = plan_displacement(&mut checked, |unit| destinations[usize::from(unit.sq)], &selected, &eligible)
                     .unwrap()
                     .commit();
                 assert_eq!(format!("{actual:?}"), format!("{entries:?}"));
@@ -1384,7 +1385,7 @@ mod tests {
         destinations[3] = Some(4);
         destinations[4] = Some(3);
 
-        let moved = plan_displacement(&mut state, &destinations, &selected, &eligible)
+        let moved = plan_displacement(&mut state, |unit| destinations[usize::from(unit.sq)], &selected, &eligible)
             .unwrap()
             .commit();
 
@@ -1418,13 +1419,13 @@ mod tests {
         let mut destinations = PushDestinations::default();
         destinations[3] = Some(4);
         assert!(matches!(
-            plan_displacement(&mut state, &destinations, &selected, &selected),
+            plan_displacement(&mut state, |unit| destinations[usize::from(unit.sq)], &selected, &selected),
             Err(MoveFault::MissingDestination(unit)) if unit == id
         ));
         assert_eq!(format!("{state:?}"), before);
         destinations[4] = Some(u8::MAX);
         assert!(matches!(
-            plan_displacement(&mut state, &destinations, &selected, &selected),
+            plan_displacement(&mut state, |unit| destinations[usize::from(unit.sq)], &selected, &selected),
             Err(MoveFault::InvalidDestination(_))
         ));
         assert_eq!(format!("{state:?}"), before);

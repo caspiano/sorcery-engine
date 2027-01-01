@@ -105,7 +105,7 @@ impl Sweep {
         let destinations =
             std::array::from_fn::<_, NUM_SQUARES, _>(|sq| self.direction.step(sq as u8, 1));
         let walls = CrossingWalls::capture(state, state.edges_connected());
-        let moved = push_units(state, PushSource::Site(self.controller), &destinations, selected);
+        let moved = push_units(state, PushSource::Site(self.controller), |unit| destinations[usize::from(unit.sq)], selected);
         let crossings = walls.batch(&moved);
         AfterFire::crossed::<TRACE, R>(
             moved,

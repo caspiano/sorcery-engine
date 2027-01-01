@@ -6,7 +6,7 @@
 use super::oversized::{below_ground, body, giant_at, parts};
 use super::*;
 use sorcery_engine::cards::Keywords;
-use sorcery_engine::engine::{Activation, CastSource, CastTarget, ResponseTarget, SiteTarget};
+use sorcery_engine::engine::{Activation, CastSource, CastTarget, MovementTarget, ResponseTarget, SiteTarget};
 use sorcery_engine::grid::Region::{Underground, Void};
 
 /// A Giant on squares 6, 7, 11 and 12, with Voidwalk and a void under one of its corners.
@@ -113,6 +113,27 @@ fn dodge_roll_moves_a_giant_while_each_part_stays_in_its_region() {
             let voids = |s: &GameState, unit: &Unit| sorcery_engine::ecs::geometry::locations(s, unit).filter(|at| at.region == Void).count();
             assert_eq!(voids(&next, &next.units[slot]), 1, "{hole}: {dest:?}");
         }
+    }
+}
+
+/// Whirlwind pushes what is "atop sites in a two-by-two area", and the part that it pushes decides the direction.
+#[test]
+fn whirlwind_pushes_a_giant_that_has_only_one_corner_in_the_area() {
+    let mut s = realm();
+    let giant = put(&mut s, "Mountain Giant", 1, surface(6));
+    s.players[0].hand = vec![card("Whirlwind")];
+    // The area is 12, 13, 17 and 18, and only the corner at 12 is in it.
+    let caster_id = s.players[0].avatar_unit_id;
+    let anchors = [(true, 11), (false, 7)];
+    for (clockwise, anchor) in anchors {
+        let mut s = s.clone();
+        act(&mut s, 0, Action::CastSpell {
+            source: CastSource::Hand(0),
+            caster_id,
+            target: CastTarget::Movement(MovementTarget::Rotation { anchor: 12, clockwise }),
+        });
+        assert!(!s.has_pending_response(), "only one part can be pushed");
+        assert_eq!(unit(&s, giant).sq, anchor, "clockwise {clockwise}");
     }
 }
 

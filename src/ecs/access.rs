@@ -137,6 +137,9 @@ pub(crate) struct SpellPrompts {
     pub(crate) detonate: Option<AccessPrompt<crate::catalog::detonate::Detonate>>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) displace: Option<AccessPrompt<crate::catalog::displace::Displace>>,
+    /// Where a push takes the corner of each larger unit, while the spell waits for the next choice.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    pub(crate) pushed: Vec<(u16, u8)>,
     /// Spells that have taken effect and wait for the choices they opened.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(crate) resolving: Vec<crate::unit_magic::Resolving>,

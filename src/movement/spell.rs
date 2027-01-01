@@ -28,10 +28,25 @@ impl Push {
             Self::Spell { .. } => PushSource::Magic(player),
             Self::Column { .. } => PushSource::Site(player),
         };
-        if !geometry::expands(unit) || !source.can_move(state, unit) {
+        if !source.can_move(state, unit) {
             return;
         }
         let terrain = state.terrain_masks();
+        if !geometry::expands(unit) {
+            // The spell can push the parts of a rigid body in different directions. It moves as one of them does.
+            let mut seen = 0;
+            for from in geometry::locations(state, unit).filter(|at| at.region == Region::Surface) {
+                let Some(sq) = destinations[usize::from(from.sq)] else { continue };
+                let anchor = geometry::translated_square(from.sq, sq, unit.sq);
+                if seen & bit(anchor) == 0
+                    && super::forced::step_from_anchor(state, unit, Loc { sq: anchor, region: unit.region }, terrain)
+                {
+                    seen |= bit(anchor);
+                    offer(from, Loc { sq, region: from.region });
+                }
+            }
+            return;
+        }
         for from in geometry::locations(state, unit) {
             let applies = match self {
                 Self::Spell { .. } => from.region == Region::Surface,
@@ -53,7 +68,10 @@ impl Push {
     ) -> bool {
         use crate::ecs::{access::AccessPrompt, forms::Choice, geometry};
         let mut movers: smallvec::SmallVec<[u16; 2]> = state.units.iter()
-            .filter(|u| geometry::expands(u) && after.is_none_or(|last| u.id > last))
+            .filter(|u| match self {
+                Self::Spell { .. } => u.footprint.is_some(),
+                Self::Column { .. } => geometry::expands(u),
+            } && after.is_none_or(|last| u.id > last))
             .map(|u| u.id).collect();
         movers.sort_unstable();
         for id in movers {
@@ -62,7 +80,7 @@ impl Push {
             self.choices(state, player, &state.units[slot], destinations, |from, _| origins.push(from));
             match origins.as_slice() {
                 [] => {}
-                [only] => geometry::anchor_on(&mut state.units[slot], *only),
+                &[only] => chosen(state, slot, only, destinations),
                 _ => {
                     let choice = Choice::PushOrigin { player, id, effect: self, destinations: *destinations };
                     state.form_choice = Some(AccessPrompt::new(state, choice));
@@ -82,6 +100,18 @@ impl Push {
                 state, player, col, east, Some(id), registry, trace,
             ),
         }
+    }
+}
+
+/// Push the unit from its part at `from`. A rigid body keeps its corner, so note where that one goes.
+pub(crate) fn chosen(state: &mut GameState, slot: usize, from: Loc, destinations: &super::PushDestinations) {
+    use crate::ecs::geometry;
+    let unit = &mut state.units[slot];
+    if geometry::expands(unit) {
+        geometry::anchor_on(unit, from);
+    } else if let Some(to) = destinations[usize::from(from.sq)] {
+        let pushed = (unit.id, geometry::translated_square(from.sq, to, unit.sq));
+        state.spell_prompts.pushed.push(pushed);
     }
 }
 
@@ -167,9 +197,13 @@ impl MovementTarget {
         if (Push::Spell { card, target: self, zone }).declare(state, player, &destinations, after) {
             return;
         }
-        let selected = Slots::of(&state.units, |unit| unit.region == Region::Surface);
+        let selected = Slots::of(&state.units, |unit| crate::ecs::geometry::sites_atop(state, unit) != 0);
         let walls = CrossingWalls::capture(state, terrain.wrap);
-        let mut moves = push_units(state, PushSource::Magic(player), &destinations, selected);
+        let bodies = std::mem::take(&mut state.spell_prompts.pushed);
+        let mut moves = push_units(state, PushSource::Magic(player), |unit| {
+            if unit.footprint.is_none() || crate::ecs::geometry::expands(unit) { return destinations[usize::from(unit.sq)]; }
+            bodies.iter().find(|&&(id, _)| id == unit.id).map(|&(_, anchor)| anchor)
+        }, selected);
 
         for index in 0..state.artifacts.len() {
             let artifact = state.artifacts[index];

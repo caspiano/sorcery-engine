@@ -649,9 +649,9 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         (Choice::WaterStep { id, plan, .. }, Action::ChooseStepOrigin { from, .. }) => {
             plan.choose::<TRACE, R>(state, id, from, registry, trace);
         }
-        (Choice::PushOrigin { id, effect, .. }, Action::ChooseStepOrigin { from, .. }) => {
+        (Choice::PushOrigin { id, effect, destinations, .. }, Action::ChooseStepOrigin { from, .. }) => {
             let slot = state.unit_index(id).expect("pushed unit awaiting step origin");
-            geometry::anchor_on(&mut state.units[slot], from);
+            crate::movement::spell::chosen(state, slot, from, &destinations);
             effect.resume::<TRACE, R>(state, player, id, registry, trace);
         }
         (Choice::StepOrigin { id, .. }, Action::ChooseStepOrigin { from, .. }) => {

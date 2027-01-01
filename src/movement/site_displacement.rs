@@ -85,7 +85,7 @@ pub(crate) fn push_together<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     let walls = CrossingWalls::capture(state, state.edges_connected());
-    let moves = push_units(state, PushSource::Site(actor), destinations, selected);
+    let moves = push_units(state, PushSource::Site(actor), |unit| destinations[usize::from(unit.sq)], selected);
     AfterFire::pushed::<TRACE, R>(moves, walls, None, state, registry, trace);
 }
 

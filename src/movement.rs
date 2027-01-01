@@ -1598,7 +1598,7 @@ impl PushSource {
 }
 
 pub(crate) fn push_units(
-    state: &mut GameState, source: PushSource, destinations: &PushDestinations,
+    state: &mut GameState, source: PushSource, destination: impl Fn(&Unit) -> Option<u8>,
     mut selected: Slots,
 ) -> ForcedMoves {
     if selected.is_empty() {
@@ -1607,7 +1607,7 @@ pub(crate) fn push_units(
     let terrain = state.terrain_masks();
     let mut eligible = Slots::default();
     for (index, unit) in state.units.iter().enumerate() {
-        let Some(to) = destinations[unit.sq as usize] else { continue };
+        let Some(to) = destination(unit) else { continue };
         if !forced::step_from_anchor(state, unit, Loc { sq: to, region: unit.region }, terrain)
             || !source.can_carry(state, unit)
         {
@@ -1619,13 +1619,13 @@ pub(crate) fn push_units(
         }
     }
 
-    relocate_together(state, destinations, &selected, &eligible)
+    relocate_together(state, destination, &selected, &eligible)
 }
 
 pub(crate) fn relocate_together(
-    state: &mut GameState, destinations: &PushDestinations, selected: &Slots, eligible: &Slots,
+    state: &mut GameState, destination: impl Fn(&Unit) -> Option<u8>, selected: &Slots, eligible: &Slots,
 ) -> ForcedMoves {
-    plan_displacement(state, destinations, selected, eligible)
+    plan_displacement(state, destination, selected, eligible)
         .expect("displacement must preserve world invariants")
         .commit()
 }

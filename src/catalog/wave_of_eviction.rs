@@ -140,7 +140,7 @@ impl Wave {
                         destinations[usize::from(unit.sq)] = Some(geometry::translated_square(sq, to, unit.sq));
                     }
                 }
-                push_units(state, PushSource::Magic(player), &destinations, enemies)
+                push_units(state, PushSource::Magic(player), |unit| destinations[usize::from(unit.sq)], enemies)
             } else {
                 ForcedMoves::new()
             };
