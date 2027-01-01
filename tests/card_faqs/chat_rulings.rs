@@ -137,6 +137,55 @@ fn a_declined_inquisition_is_not_offered_again_while_the_scout_still_reveals_it(
     }
 }
 
+/// Codex, Adjacent: "the middle square has 5 adjacent squares - itself and four others." Codex, Range of Motion, example 6,
+/// has a card whose Genesis chose the card itself: "it's a Bog, having targeted itself". Cards that leave themselves out say
+/// "another" or "other".
+#[test]
+fn a_genesis_can_target_the_minion_it_belongs_to() {
+    // Corruptor makes the Priest an Undead, so it is Evil.
+    for name in ["Frost Elemental", "Vile Imp", "Lava Elemental", "Town Priest"] {
+        let mut state = realm_for("Corruptor", "Sorcerer");
+        put(&mut state, "Vile Imp", 1, at(8, Surface));
+        put(&mut state, "Vile Imp", 1, at(6, Surface));
+        let id = cast_minion(&mut state, name, at(7, Surface));
+        let itself = [Action::ChooseEntity { entity_id: Some(id) }, Action::ChooseGenesisTarget { id: Some(id), at: None }];
+        assert!(offers(&state, 0).iter().any(|action| itself.contains(action)), "{name}");
+    }
+}
+
+/// Gabriel: "Choose another allied minion." Mesmer Demon: "Tap target adjacent enemy minion and make it step closer."
+#[test]
+fn a_genesis_for_another_or_an_enemy_minion_leaves_its_own_minion_out() {
+    for name in ["Archangel Gabriel", "Mesmer Demon"] {
+        let mut state = realm();
+        // Gabriel needs more Air than these sites give.
+        for sq in 8..11 { site(&mut state, sq, 0, "Spire"); }
+        let id = cast_minion(&mut state, name, at(7, Surface));
+        assert!(!state.has_pending_response(), "{name}");
+        assert!(!unit(&state, id).tapped && state.private_spell_at(id, 0, 0).is_none(), "{name}");
+    }
+}
+
+/// Card text: Town Priest returns an Evil minion to hand, and Town makes it cost nothing there, so Corruptor can cast it
+/// again and again.
+#[test]
+fn town_priest_returns_itself_under_corruptor() {
+    let mut state = realm_for("Corruptor", "Sorcerer");
+    site(&mut state, 7, 0, "Town");
+    let mana = state.available_mana(0);
+    for _ in 0..3 {
+        // With no other choice, the engine may return it without asking.
+        hold(&mut state, 0, "Town Priest");
+        act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 7, region: Surface });
+        if state.has_pending_response() {
+            let priest = named(&state, "Town Priest");
+            act(&mut state, 0, Action::ChooseEntity { entity_id: Some(priest) });
+        }
+        assert_eq!(state.players[0].hand.as_slice(), [card("Town Priest")]);
+        assert_eq!(state.available_mana(0), mana);
+    }
+}
+
 /// FAQ, Pathfinder, on Mirage: its "ability can modify the play restrictions on Pathfinder". Heirloom Lost: "You may play this
 /// to replace any player's Elite or Unique site, under their control." Pathfinder still needs an adjacent square.
 #[test]

@@ -160,7 +160,7 @@ fn vile_imp_may_deal_two_damage_to_a_visible_adjacent_unit() {
     assert!(offers.contains(&choose(None)), "the damage is optional");
     assert!(!offers.contains(&choose(Some(far))), "not adjacent");
     assert!(!offers.contains(&choose(Some(hidden))), "Stealth blocks targeting");
-    assert!(!offers.contains(&choose(Some(imp))), "the Imp is not its own target");
+    assert!(offers.contains(&choose(Some(imp))), "the Imp's own square is adjacent");
     act(&mut state, 0, choose(Some(toads)));
     assert_eq!(unit(&state, toads).damage, 2);
     assert_eq!(unit(&state, ally).damage, 0);
@@ -168,7 +168,7 @@ fn vile_imp_may_deal_two_damage_to_a_visible_adjacent_unit() {
 }
 
 #[test]
-fn vile_imp_can_decline_and_does_nothing_without_a_target() {
+fn vile_imp_can_decline_even_when_it_is_the_only_target() {
     let mut state = realm();
     let toads = put(&mut state, "Gloam Toads", 1, 7, Region::Surface);
     cast_minion(&mut state, 0, "Vile Imp", 6);
@@ -177,8 +177,10 @@ fn vile_imp_can_decline_and_does_nothing_without_a_target() {
     assert!(!state.has_pending_response());
 
     let mut lonely = realm();
-    cast_minion(&mut lonely, 0, "Vile Imp", 6);
-    assert!(!lonely.has_pending_response(), "no unit to offer, so no choice");
+    let imp = cast_minion(&mut lonely, 0, "Vile Imp", 6);
+    assert_eq!(actions(&lonely, 0), [choose(Some(imp)), choose(None)]);
+    act(&mut lonely, 0, choose(None));
+    assert_eq!(unit(&lonely, imp).damage, 0);
 }
 
 #[test]

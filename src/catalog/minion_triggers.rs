@@ -228,12 +228,13 @@ fn unit_candidates(state: &GameState, rule: UnitRule, source: u16) -> SmallVec<[
     state
         .units
         .iter()
-        .filter(|unit| unit.id != source.id && unit.is_alive())
+        .filter(|unit| unit.is_alive())
         .filter(|unit| match rule {
+            // Its own square is adjacent, so the source can target itself.
             UnitRule::MayDamageAdjacent { .. } => {
                 geometry::in_proximity(state, &source, unit, false) && state.can_target_unit(&source, unit)
             }
-            UnitRule::Gabriel => unit.controller == source.controller && !unit.is_avatar,
+            UnitRule::Gabriel => unit.id != source.id && unit.controller == source.controller && !unit.is_avatar,
             UnitRule::GreenKnight => {
                 unit.controller != source.controller
                     && geometry::in_proximity(state, &source, unit, true)

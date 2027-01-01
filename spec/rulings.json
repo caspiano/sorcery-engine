@@ -2668,5 +2668,31 @@
         "card_faqs::magellan_globe::a_day_of_judgment_can_be_placed_across_the_edges"
       ]
     ]
+  },
+  "units_choose_themselves": {
+    "source": "https://sorcerytcg.com/codex/1d3363e4-3b12-46fb-99d9-f4319967f484",
+    "section": "Adjacent. Compare Range of Motion, example 6, where a card targets itself.",
+    "reviewed": "2027-01-02",
+    "decision": "A unit's own square is adjacent to it and nearby, so a unit can choose itself. A card that leaves itself out says \"another\" or \"other\".",
+    "examples": [
+      [
+        "Vile Imp",
+        "Genesis",
+        0,
+        "card_faqs::chat_rulings::a_genesis_can_target_the_minion_it_belongs_to"
+      ],
+      [
+        "Town Priest",
+        "Genesis",
+        0,
+        "card_faqs::chat_rulings::town_priest_returns_itself_under_corruptor"
+      ],
+      [
+        "Archangel Gabriel",
+        "Genesis",
+        0,
+        "card_faqs::chat_rulings::a_genesis_for_another_or_an_enemy_minion_leaves_its_own_minion_out"
+      ]
+    ]
   }
 }

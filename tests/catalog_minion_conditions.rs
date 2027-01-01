@@ -1047,7 +1047,9 @@ fn ordinary_minion_targets_cannot_select_a_protected_minion() {
         assert!(state.unit_index(id).is_some(), "destroyed by {name}");
         let target = unit(&state, id);
         assert!(!target.tapped && target.damage == 0 && target.sq == 8, "{name}");
-        assert!(!state.has_pending_response(), "unexpected target offered by {name}");
+        // The Imp's own square is adjacent, so it can still target itself.
+        assert_eq!(state.has_pending_response(), name == "Vile Imp", "unexpected target offered by {name}");
+        assert!(!actions_for(&state, 0).contains(&Action::ChooseEntity { entity_id: Some(id) }), "{name}");
     }
 }
 

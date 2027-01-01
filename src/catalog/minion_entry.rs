@@ -208,7 +208,6 @@ pub(crate) fn choices(state: &GameState, ctx: &EffectCtx, step: Step) -> SmallVe
         Step::ReturnEvilMinion => {
             for unit in &state.units {
                 if !unit.is_avatar
-                    && Some(unit.id) != ctx.source_unit
                     && !unit.marked_for_death
                     && state.treats_as_evil(unit, ctx.controller)
                     && targetable(unit, false)

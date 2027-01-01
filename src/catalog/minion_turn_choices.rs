@@ -320,14 +320,13 @@ impl AccessPayload for Prompt {
     }
 }
 
+/// The units adjacent to or nearby `source`. It is one of them, and no rule that looks here says "another" or "other".
 fn units_near(state: &GameState, source: &Unit, nearby: bool) -> impl Iterator<Item = Unit> {
     let source = *source;
     let units: SmallVec<[Unit; 8]> = state
         .units
         .iter()
-        .filter(|unit| {
-            unit.id != source.id && unit.is_alive() && geometry::in_proximity(state, &source, unit, nearby)
-        })
+        .filter(|unit| unit.is_alive() && geometry::in_proximity(state, &source, unit, nearby))
         .copied()
         .collect();
     units.into_iter()

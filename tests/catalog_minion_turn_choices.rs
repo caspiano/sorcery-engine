@@ -171,7 +171,7 @@ fn lava_elemental_damages_a_chosen_adjacent_unit_but_not_a_hidden_enemy() {
     unit_mut(&mut state, hidden).stealth = true;
     let far = token(&mut state, "Foot Soldier", 1, 9);
     let lava = cast_minion(&mut state, 0, "Lava Elemental", 7);
-    assert_eq!(unit_choices(&state, 0), vec![enemy, ally]);
+    assert_eq!(unit_choices(&state, 0), vec![enemy, ally, lava]);
     apply(&mut state, 0, Action::ChooseEntity { entity_id: Some(enemy) }).unwrap();
     assert!(!alive(&state, enemy), "2 damage kills a 1-power minion");
     assert!(alive(&state, ally) && alive(&state, hidden) && alive(&state, far));
@@ -184,6 +184,7 @@ fn targeting_breaks_ward_before_damage_prevention_is_needed() {
     let target = token(&mut state, "Tufted Turtles", 1, 8);
     unit_mut(&mut state, target).ward = true;
     cast_minion(&mut state, 0, "Lava Elemental", 7);
+    apply(&mut state, 0, Action::ChooseEntity { entity_id: Some(target) }).unwrap();
     assert!(!state.has_pending_response(), "a stopped target never reaches the prevention queue");
     assert!(!unit(&state, target).ward);
     assert_eq!(unit(&state, target).damage, 0);
