@@ -263,6 +263,47 @@ fn a_sword_splash_that_kills_candlemas_monks_ends_the_turn_and_clears_damage() {
 }
 
 #[test]
+fn false_idol_answers_the_tap_of_an_attack_and_not_a_strike() {
+    use sorcery_engine::{effects::summon_token_at, engine::{Action, strike_unit}, grid::Region};
+    for (player, attacks) in [(0, false), (0, true), (1, false), (1, true)] {
+        let case = Scenario {
+            active: player,
+            ..Scenario::plain(vec![piece("Bosk Troll", player, 7), piece("Bosk Troll", player, 12), piece("False Idol", player, 11)])
+        };
+        let mut s = case.build();
+        let [troll, other] = [7, 12].map(|sq| s.units.iter().find(|u| !u.is_avatar && u.sq == sq).unwrap().id);
+        let target = summon_token_at(&mut s, "Ten-tonne Slug", 1 - player, 7, Region::Surface).unwrap();
+        let slot = s.unit_index(target).unwrap();
+        s.units[slot].disabled = true;
+        table::settle(&mut s);
+        // False Idol looks for new taps as each action ends.
+        let stay = |s: &mut sorcery_engine::state::GameState, unit_id| {
+            table::act(s, Action::MoveByPath { unit_id, path: Default::default(), attack: None }).unwrap();
+            let decline = Action::ChooseMoveAttack { attacker_id: unit_id, target: None };
+            if table::offers(s, s.action_player()).contains(&decline) { table::act(s, decline).unwrap(); }
+        };
+        let avatar = s.players[usize::from(player)].avatar_unit_id;
+        stay(&mut s, avatar);
+        let drawn = |s: &sorcery_engine::state::GameState| [0, 1].map(|seat: usize| s.players[seat].hand.len());
+        assert_eq!(drawn(&s), [0, 0]);
+        if attacks {
+            table::act(&mut s, Action::AttackUnit { attacker_id: troll, target_id: target }).unwrap();
+            let pass = Action::Defend { units: 0 };
+            if table::offers(&s, s.action_player()).contains(&pass) { table::act(&mut s, pass).unwrap(); }
+        } else {
+            strike_unit(&mut s, troll, target);
+            table::settle(&mut s);
+        }
+        assert_eq!(s.units[s.unit_index(target).unwrap()].damage, 3, "both ways strike");
+        // Another Troll taps, so the Idol looks again whichever way the first one struck.
+        stay(&mut s, other);
+        let mut expected = [0, 0];
+        expected[usize::from(1 - player)] = 1 + usize::from(attacks);
+        assert_eq!(drawn(&s), expected);
+    }
+}
+
+#[test]
 fn a_strike_finishes_with_the_same_disabled_bystanders_at_rest() {
     let case = Scenario::plain(vec![piece("Stone-gaze Gorgons", 0, 7), piece("Malakhim", 0, 8)]);
     let (s, _, _) = attack_the_slug(&case, false);

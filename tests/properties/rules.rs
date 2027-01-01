@@ -274,6 +274,9 @@ pub fn every_way_of_striking_does_the_same(game: &Scenario) -> Verdict {
     let mut game = game.clone();
     game.hands = [vec![], vec![]];
     game.pieces.iter_mut().for_each(|piece| piece.dying = false);
+    // Its one ability draws when a minion taps. An attack costs a tap and a strike by effect doesn't,
+    // as `false_idol_answers_the_tap_of_an_attack_and_not_a_strike` shows.
+    game.pieces.retain(|piece| piece.card.def().name != "False Idol");
     let Some(striker) = game.pieces.iter_mut().find(|piece| is_minion(piece)) else { return Ok(()) };
     striker.tapped = false;
     striker.fresh = false;
