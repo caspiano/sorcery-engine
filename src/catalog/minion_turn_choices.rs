@@ -5,6 +5,7 @@ use crate::access_fee::Fee;
 use crate::cards::{CardId, CardType, Keywords};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
+use crate::ecs::{observation::LookedCollection, world::Player};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, DeckChoice, check_state_based_with, CemeteryCard, Activation, SearchPick};
 use crate::grid::{Loc, Region, nearby_mask};
@@ -82,6 +83,8 @@ pub(crate) enum Prompt {
     Regurgitator { player: PlayerId, source: u16 },
     ChoosePile { rule: &'static BanishPlan, player: PlayerId },
     Banish(BanishWindow),
+    /// Legion of Gall without access: choose a collection, then look until `ChooseFoundCard { card: None }`.
+    Look { source: CardId, player: PlayerId, owner: Option<PlayerId> },
     /// Riddle Sphinx, in order: its controller may bottom the looked-at top spell
     /// (`ChooseBottom`), the opponent may exchange the top and bottom spells
     /// (`ChooseBottom { bottom: true }` exchanges), then its controller draws (`DrawChoice`).
@@ -247,6 +250,7 @@ impl AccessPayload for Prompt {
             Self::Unit { player, .. }
             | Self::Locusts { player, .. }
             | Self::Regurgitator { player, .. }
+            | Self::Look { player, .. }
             | Self::ChoosePile { player, .. } => player,
             Self::Banish(window) => window.player,
             Self::Deck { player, remaining: [DeckOp::OpponentMayExchange, ..] } => 1 - player,
@@ -291,7 +295,8 @@ impl AccessPayload for Prompt {
                 offer(Action::ChooseBottom { bottom: false });
                 offer(Action::ChooseBottom { bottom: true });
             }
-            Self::ChoosePile { .. } => {
+            Self::Look { owner: Some(_), .. } => offer(Action::ChooseFoundCard { card: None }),
+            Self::ChoosePile { .. } | Self::Look { owner: None, .. } => {
                 for owner in 0..2u8 {
                     offer(Action::ChoosePlayer { player: owner });
                 }
@@ -509,6 +514,20 @@ pub(crate) fn take_cards(state: &mut GameState, ctx: &EffectCtx) -> bool {
     true
 }
 
+/// Resolve what is left of an ability that may not take cards. Looking is free, so Legion of Gall still looks.
+pub(crate) fn without_access(state: &mut GameState, ctx: &EffectCtx) {
+    if let Some(Program::Banish(BanishPlan { access: PileAccess::LookAtCollection, .. })) = ctx.source_card.genesis_program() {
+        open(state, Prompt::Look { source: ctx.source_card, player: ctx.controller, owner: None });
+    }
+}
+
+/// The collection that `viewer` is looking at without taking from it.
+pub(crate) fn looked_collection(state: &GameState, viewer: PlayerId) -> Option<LookedCollection> {
+    let prompt = state.minion_turn_choices.prompt.as_ref().filter(|p| p.player() == viewer)?;
+    let Prompt::Look { source, owner: Some(owner), .. } = prompt.payload() else { return None };
+    Some(LookedCollection { source, owner: Player::seated(owner), cards: state.players[usize::from(owner)].collection.to_vec() })
+}
+
 fn eat(state: &mut GameState, regurgitator: u16, owner: PlayerId, index: usize) {
     let card = state.players[usize::from(owner)].remove_cemetery_card(index, Fee::PAID);
     state.players[usize::from(owner)].banished.push(card);
@@ -614,6 +633,12 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         ) => eat(state, source, owner, index),
         (Prompt::ChoosePile { rule, player }, Action::ChoosePlayer { player: owner }) =>
             BanishWindow::start(state, rule, player, owner),
+        (Prompt::Look { source, player, owner: None }, Action::ChoosePlayer { player: owner }) => {
+            if !state.players[usize::from(owner)].collection.is_empty() {
+                open(state, Prompt::Look { source, player, owner: Some(owner) });
+            }
+        }
+        (Prompt::Look { owner: Some(_), .. }, Action::ChooseFoundCard { card: None }) => {}
         (Prompt::Banish(window), Action::ChooseFoundCard { card }) => window.take(state, card),
         (Prompt::Deck { player, remaining: [op, rest @ ..] }, Action::ChooseBottom { bottom }) => {
             let spells = state.players[usize::from(player)].spellbook.len();

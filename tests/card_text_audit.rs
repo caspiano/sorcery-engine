@@ -2435,7 +2435,7 @@ fn a_genesis_pays_for_the_bureau_that_stood_when_it_was_declared() {
         let mana = state.available_mana(0);
         act(&mut state, Action::ChoosePayment { pay });
         assert!(state.sites[0].is_none_or(|site| site.is_rubble));
-        if pay { act(&mut state, Action::ChoosePlayer { player: 1 }); }
+        act(&mut state, Action::ChoosePlayer { player: 1 });
         answer(&mut state, true);
         assert_eq!(state.players[1].banished.len(), usize::from(pay));
         // The Bureau's own mana left with it.
@@ -2514,7 +2514,7 @@ fn a_geistwood_genesis_is_paid_for_with_the_other_deathrites() {
             assert_eq!(state.players[0].collection.len(), 1, "nothing has resolved");
             act(&mut state, Action::ChoosePayment { pay });
         }
-        if pays[1] { act(&mut state, Action::ChoosePlayer { player: 1 }); }
+        act(&mut state, Action::ChoosePlayer { player: 1 });
         answer(&mut state, true);
         assert_eq!(state.players[0].collection.is_empty(), pays[0]);
         assert_eq!(state.players[1].banished.len(), usize::from(pays[1]));
@@ -2561,6 +2561,115 @@ fn a_start_of_turn_trigger_pays_for_the_bureau_that_stood_when_it_was_declared()
         let form = Action::ChooseCard { card: Some(card("Horrible Hybrids")) };
         assert_eq!(actions(&state).contains(&form), pay);
     }
+}
+
+// Legion of Gall: "Look at a collection and banish three cards from it." The Bureau's FAQ: "You may
+// choose not to pay the (2) and resolve the rest of the effect", so the look is free.
+
+const STOP_LOOKING: Action = Action::ChooseFoundCard { card: None };
+
+#[test]
+fn legion_of_gall_still_looks_when_the_bureau_is_not_paid() {
+    for mana in [7, 6] {
+        let mut state = bureau(true);
+        state.players[1].collection = vec![card("Blink"), card("Zap!")];
+        set_mana(&mut state, mana);
+        summon(&mut state, "Legion of Gall", 7, SURFACE);
+        if mana == 7 { act(&mut state, Action::ChoosePayment { pay: false }); }
+        assert_eq!(actions(&state), [0, 1].map(|player| Action::ChoosePlayer { player }));
+        act(&mut state, Action::ChoosePlayer { player: 1 });
+        assert_eq!(actions(&state), [STOP_LOOKING]);
+        act(&mut state, STOP_LOOKING);
+        assert!(!state.has_pending_response());
+        assert_eq!(state.players[1].collection, [card("Blink"), card("Zap!")]);
+        assert!(state.players[1].banished.is_empty());
+        assert_eq!(state.available_mana(0), mana - 5);
+    }
+}
+
+#[test]
+fn only_legion_of_galls_controller_sees_the_collection_it_looks_at() {
+    use sorcery_engine::ecs::observation::observe_for_policy;
+    use sorcery_engine::session::Session;
+    let view = |state: &GameState, seat| observe_for_policy(state, seat, &StaticScriptRegistry::build());
+    let looking = |owner: u8, names: [&str; 2]| {
+        let mut state = bureau(true);
+        state.players[usize::from(owner)].collection = names.map(card).to_vec();
+        summon(&mut state, "Legion of Gall", 7, SURFACE);
+        act(&mut state, Action::ChoosePayment { pay: false });
+        assert!(view(&state, Player::P0).looked_collection.is_none(), "no collection is chosen yet");
+        act(&mut state, Action::ChoosePlayer { player: owner });
+        state
+    };
+    for owner in [0, 1] {
+        let mut state = looking(owner, ["Blink", "Zap!"]);
+        let own = view(&state, Player::P0);
+        let seen = own.looked_collection.as_ref().expect("a look");
+        assert_eq!((seen.source, u8::from(seen.owner)), (card("Legion of Gall"), owner));
+        assert_eq!(seen.cards, [card("Blink"), card("Zap!")]);
+        assert_eq!(own.visible_choices, [STOP_LOOKING]);
+        let other = view(&state, Player::P1);
+        assert!(other.looked_collection.is_none() && other.visible_choices.is_empty());
+        let session = Session::from_study_state(state.clone());
+        assert_eq!(session.decision(Player::P0).unwrap().observation(), &own);
+        assert!(session.decision(Player::P1).is_none());
+        // Different cards in the collection change nothing that a spectator, or a player who doesn't own it, sees.
+        let changed = looking(owner, ["Lash", "Firebolts"]);
+        assert_eq!(session.observe_spectator(), Session::from_study_state(changed.clone()).observe_spectator());
+        if owner == 0 { assert_eq!(other, view(&changed, Player::P1)); }
+        act(&mut state, STOP_LOOKING);
+        assert!(view(&state, Player::P0).looked_collection.is_none(), "the look is over");
+    }
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn a_replay_restores_legion_of_galls_look() {
+    use sorcery_engine::session::{Choice, GameConfig, Replay, Session};
+    use sorcery_engine::cards::{CardType, Rarity};
+    let times = |name: &str, copies| vec![card(name); copies];
+    // Four copies of each Ordinary fills a legal deck.
+    let filler = |kind: CardType, count: usize| sorcery_engine::generated_cards::CARDS.iter()
+        .filter(move |c| !c.is_token && c.card_type == kind && c.rarity == Rarity::Ordinary && c.name != "Spire")
+        .flat_map(|c| [CardId(c.id); 4]).take(count).collect::<Vec<_>>();
+    let deck = DeckSpec {
+        avatar: card("Sorcerer"),
+        atlas: [times("Bureau of Occult Control", 2), times("Spire", 4), times("Mountain Peaks", 3),
+            times("Lighthouse", 3), times("Windmill", 3), filler(CardType::Site, 15)].concat(),
+        spellbook: [times("Legion of Gall", 2), filler(CardType::Magic, 58)].concat(),
+        collection: vec![card("King Krakalak"), card("Estranged Loner")],
+    };
+    let mut game = Session::recording(GameConfig::new([deck.clone(), deck]).seed(3), "look").unwrap();
+    let looking = |game: &Session| [Player::P0, Player::P1].into_iter()
+        .find(|&seat| game.observe(seat).looked_collection.is_some());
+    for _ in 0..600 {
+        if looking(&game).is_some() { break; }
+        let seat = game.pending_players().next().unwrap();
+        let decision = game.decision(seat).unwrap();
+        let view = decision.observation();
+        let sites = view.sites.iter().flatten().filter(|site| site.controller == seat).count();
+        let wants = |a: &Action| match *a {
+            Action::KeepHand | Action::ChoosePayment { pay: false } | Action::ChoosePlayer { .. } => 0,
+            Action::CastMinion { hand_idx, .. } if view.hand[usize::from(hand_idx)] == card("Legion of Gall") => 1,
+            Action::AvatarPlaySite { .. } => 2,
+            Action::DrawChoice { deck } if (deck == DeckChoice::Atlas) == (sites < 9) => 3,
+            Action::EndTurn => 4,
+            _ => 5,
+        };
+        let choices = &view.visible_choices;
+        let pick = (0..choices.len()).min_by_key(|&index| wants(&choices[index])).unwrap();
+        game.submit(seat, &decision, Choice::Visible(pick)).unwrap();
+    }
+    let seat = looking(&game).expect("a Legion of Gall looked at a collection");
+    let stored = serde_json::to_value(game.replay().unwrap()).unwrap();
+    let mut restored = serde_json::from_value::<Replay>(stored).unwrap().restore("look").unwrap();
+    for viewer in [Player::P0, Player::P1] { assert_eq!(restored.observe(viewer), game.observe(viewer)); }
+    for game in [&mut game, &mut restored] {
+        let decision = game.decision(seat).unwrap();
+        game.submit(seat, &decision, Choice::Visible(0)).unwrap();
+        assert!(looking(game).is_none());
+    }
+    assert_eq!(format!("{:?}", restored.state()), format!("{:?}", game.state()));
 }
 
 /// Two Ghouls that can't die while Damion is near survive lethal damage with just the damage it dealt.

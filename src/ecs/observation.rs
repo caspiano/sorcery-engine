@@ -95,6 +95,9 @@ pub struct Observation {
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     /// Cards made available by a current look effect.
     pub looked_deck: Option<LookedDeck>,
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    /// The collection that a current effect lets the viewer look at without taking from it.
+    pub looked_collection: Option<LookedCollection>,
     /// The offered unit targets select an allied Spellcaster to put to sleep.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub choosing_sleeper: bool,
@@ -106,6 +109,14 @@ pub struct LookedDeck {
     pub source: CardId,
     pub deck: DeckChoice,
     pub bottom_first: bool,
+    pub cards: Vec<CardId>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub struct LookedCollection {
+    pub source: CardId,
+    pub owner: Player,
     pub cards: Vec<CardId>,
 }
 
@@ -1230,6 +1241,7 @@ fn project(state: &GameState, viewer: Player, visible_choices: Vec<Action>) -> O
         looked_deck: state.river_look.as_ref().and_then(|look| look.seen(player))
             .or_else(|| crate::catalog::zone_choices::looked_deck(state, player))
             .or_else(|| crate::catalog::minion_drags::looked_deck(state, player)),
+        looked_collection: crate::catalog::minion_turn_choices::looked_collection(state, player),
     }
 }
 

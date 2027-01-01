@@ -462,7 +462,7 @@ pub(crate) fn begin_access<const TRACE: bool, R: ScriptRegistry>(
     match state.resolving_access(ctx.controller) {
         crate::cemetery::Access::Free => resolve_access::<TRACE, R>(state, ctx, registry, trace),
         crate::cemetery::Access::Offer(cost) => open(state, Prompt::Access { ctx, cost }),
-        crate::cemetery::Access::Unavailable => {}
+        crate::cemetery::Access::Unavailable => super::minion_turn_choices::without_access(state, &ctx),
     }
 }
 
@@ -747,6 +747,8 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             if pay {
                 state.record_mana_spent(player, u16::from(cost));
                 resolve_access::<TRACE, R>(state, ctx, registry, trace);
+            } else {
+                super::minion_turn_choices::without_access(state, &ctx);
             }
         }
         (Prompt::Workers { .. }, Action::ChooseCemeteryCard { card: Some(CemeteryCard { index, owner }) }) => {

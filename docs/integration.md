@@ -227,7 +227,9 @@ totals without disclosing order; use `session::public_hands` for a
 public display. Public top-of-deck reveals appear in
 `players[seat].revealed_spellbook_top`; private peeks appear in `known_spellbook`
 or `looked_deck` (ordered according to `bottom_first` and indexed by
-`ChooseLookedDeckCard` / `ChooseDeckOrder`). A spectator must never receive
+`ChooseLookedDeckCard` / `ChooseDeckOrder`). When an effect looks at a
+collection and may take nothing from it, its controller sees the cards in
+`looked_collection` until they submit `ChooseFoundCard { card: None }`. A spectator must never receive
 a seat's observation.
 
 The [special choices](../src/session/offers.rs) preserve private information.

@@ -44,7 +44,7 @@ pub use crate::state::{GameFormat, GameState, HandBacks, KnownDeckEnds, Phase, T
 /// The rows and nested values of an [Observation].
 pub mod view {
     pub use crate::ecs::observation::{
-        Artifact, Aura, DamageRedirectChoice, LookedDeck, PrivateSpells, ProjectileChoice,
+        Artifact, Aura, DamageRedirectChoice, LookedCollection, LookedDeck, PrivateSpells, ProjectileChoice,
         RandomDecision, RandomOption, RandomSelection, Seat, Site, StolenSpells, Unit,
     };
     pub use crate::state::Mutation;
@@ -490,6 +490,7 @@ impl Session {
         view.known_atlas = None;
         view.known_spellbook = None;
         view.looked_deck = None;
+        view.looked_collection = None;
         view.choosing_sleeper = false;
         view
     }
