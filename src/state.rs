@@ -1402,6 +1402,9 @@ pub struct GameState {
     /// Kor Crematory was at work when the destruction still settling began.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(crate) cremating: bool,
+    /// What the minions destroyed together with a departed card would have triggered with it there.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    pub(crate) last_rites: Vec<crate::resolution::death::LastRites>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "crate::ecs::credit::Credit::is_empty"))]
     pub(crate) kill_credit: crate::ecs::credit::Credit,
     /// The ban expires when the declaring controller next begins a turn.
@@ -1631,6 +1634,7 @@ impl Clone for GameState {
             battle: self.battle.clone(),
             settling_deaths: self.settling_deaths,
             cremating: self.cremating,
+            last_rites: self.last_rites.clone(),
             kill_credit: self.kill_credit.clone(),
             prohibited_spells: self.prohibited_spells.clone(),
             death_flow: self.death_flow.clone(),
@@ -1762,6 +1766,7 @@ impl Clone for GameState {
         self.battle.clone_from(&source.battle);
         self.settling_deaths = source.settling_deaths;
         self.cremating = source.cremating;
+        self.last_rites.clone_from(&source.last_rites);
         self.kill_credit.clone_from(&source.kill_credit);
         self.prohibited_spells.clone_from(&source.prohibited_spells);
         self.death_flow.clone_from(&source.death_flow);

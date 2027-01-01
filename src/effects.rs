@@ -1438,6 +1438,7 @@ pub(crate) fn apply_flood_sites(
 /// Take a site away and put Rubble in its place. The caller gives the physical card its destination.
 /// A site that leaves isn't destroyed by that, so nothing here can prevent it or react to it.
 pub(crate) fn leave_rubble(state: &mut GameState, site: &Site) -> (CardId, PlayerId) {
+    crate::resolution::death::keep_last_rites(state);
     if let Some((card,owner)) = site.foundation.and_then(|base|base.physical) { state.put_in_cemetery(owner, card); }
     crate::sites::play::create_rubble(state, site.owner, site.sq);
     (site.physical_card(), site.owner)

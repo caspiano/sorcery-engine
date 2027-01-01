@@ -2197,3 +2197,71 @@ fn a_lethal_mammoth_needs_one_damage_for_a_minion_and_its_site_takes_the_rest() 
     };
     assert_eq!([false, true].map(lost), [1, 3]);
 }
+
+/// FAQ, The Geistwood ygoDG8fb7HS97qCW69iEn5: "Since the destruction is simultaneous (e.g. Roots of
+/// Ygdrassil), all Deathrites will resolve before cards are moved to the cemetery."
+#[test]
+fn a_minion_destroyed_together_with_a_site_or_artifact_still_gets_its_deathrite() {
+    let armageddon: fn(&mut GameState) = |state| cast(state, "Armageddon", None, None);
+    let roots: fn(&mut GameState) = |state| {
+        site(state, 4, "Roots of Yggdrasil");
+        let ally = put(state, "Foot Soldier", 0, 4, SURFACE);
+        cast(state, "Raze", None, Some(ally));
+    };
+    let scorched: fn(&mut GameState) = |state| {
+        state.players[0].hand = vec![card("Scorched Earth")];
+        choose(state, |action| matches!(action, Action::CastMagic { .. }));
+        act(state, Action::ChooseSquare { sq: Some(6) });
+        act(state, Action::ChooseSquare { sq: None });
+    };
+    let asmodeus: fn(&mut GameState) = |state| {
+        let source_id = put(state, "Asmodeus", 0, 6, SURFACE);
+        act(state, Action::ActivateAbility { source_id, ability: Activation::BreakStealth });
+    };
+    for (name, destroy) in [("Armageddon", armageddon), ("Roots", roots), ("Scorched Earth", scorched), ("Asmodeus", asmodeus)] {
+        let mut state = realm();
+        site(&mut state, 6, "The Geistwood");
+        let wizard = put(&mut state, "Apprentice Wizard", 0, 6, SURFACE);
+        let library = state.players[0].spellbook.len();
+        destroy(&mut state);
+        assert!(!alive(&state, wizard) && state.sites[6].unwrap().is_rubble, "{name}");
+        assert_eq!(state.players[0].spellbook.len(), library - 1, "{name}: the Wizard's Genesis draws as it dies");
+
+        // An Evil minion dies beside Purgatory, and a minion beside a carried Bleeding Skull.
+        let mut state = realm();
+        site(&mut state, 6, "Purgatory");
+        put(&mut state, "Ghoul", 1, 6, SURFACE);
+        let bearer = put(&mut state, "Foot Soldier", 0, 6, SURFACE);
+        artifact(&mut state, "Bleeding Skull", 6, SURFACE, Some(bearer));
+        let before = state.avatar_of(1).unwrap().life;
+        destroy(&mut state);
+        assert!(state.artifacts.is_empty() && state.sites[6].unwrap().is_rubble, "{name}");
+        // Purgatory takes 1 for the Ghoul. The Skull takes 1 for each of the minions.
+        while state.has_pending_response() {
+            let next = actions(&state)[0];
+            act(&mut state, next);
+        }
+        assert_eq!(before - state.avatar_of(1).unwrap().life, 3, "{name}");
+    }
+    // These Auras destroy the site and its minions as their controller's turn starts.
+    for name in ["Castle's Ablaze!", "Year of the Blaze", "Rite of Eruption"] {
+        let hand = |here: &str| {
+            let mut state = realm();
+            site(&mut state, 6, here);
+            let wizard = put(&mut state, "Apprentice Wizard", 0, 6, SURFACE);
+            // Rite of Eruption deals its damage first.
+            unit_mut(&mut state, wizard).power_mod = 10;
+            aura(&mut state, name, 1 << 6);
+            for player in [1, 0] {
+                act(&mut state, Action::EndTurn);
+                while state.active_player != player || state.phase != Phase::Main {
+                    let next = actions(&state)[0];
+                    act(&mut state, next);
+                }
+            }
+            assert!(!alive(&state, wizard) && state.sites[6].unwrap().is_rubble, "{name}");
+            state.players[0].hand.len()
+        };
+        assert_eq!(hand("The Geistwood"), hand("Valley") + 1, "{name}");
+    }
+}

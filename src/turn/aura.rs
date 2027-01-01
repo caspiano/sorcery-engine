@@ -328,15 +328,6 @@ pub(crate) fn destroy_rite_square<const TRACE: bool, R: ScriptRegistry>(
 ) {
     state.begin_destruction();
     let cremating = state.cremating;
-    crate::effects::destroy_site::<TRACE>(state, sq, controller, trace);
-    while let Some(index) = state
-        .auras
-        .iter()
-        .position(|aura| aura.id == aura_id || aura.sq_mask & bit(sq) != 0)
-    {
-        lifecycle::dispel_aura(state, index)
-            .expect("dispelled aura must fit in its owner's cemetery");
-    }
     let target_ids: smallvec::SmallVec<[u16; 8]> = state
         .units
         .iter()
@@ -352,6 +343,15 @@ pub(crate) fn destroy_rite_square<const TRACE: bool, R: ScriptRegistry>(
         if let Some(index) = state.unit_index(id) {
             state.units[index].request_destruction();
         }
+    }
+    crate::effects::destroy_site::<TRACE>(state, sq, controller, trace);
+    while let Some(index) = state
+        .auras
+        .iter()
+        .position(|aura| aura.id == aura_id || aura.sq_mask & bit(sq) != 0)
+    {
+        lifecycle::dispel_aura(state, index)
+            .expect("dispelled aura must fit in its owner's cemetery");
     }
     crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);
     // The artifacts here were destroyed along with the minions.

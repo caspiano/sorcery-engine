@@ -512,15 +512,6 @@ pub(crate) fn destroy_everything<const TRACE: bool>(
     state: &mut GameState, acting_player: PlayerId, trace: &mut Vec<TraceHit>,
 ) {
     state.begin_destruction();
-    for sq in 0..NUM_SQUARES {
-        if let Some(site) = state.sites[sq]
-            && !site.card.immutable_site()
-            && let Some((card, owner)) =
-                take_site_as_rubble::<TRACE>(state, sq as u8, acting_player, false, trace)
-        {
-            state.put_in_cemetery(owner, card);
-        }
-    }
     for index in 0..state.units.len() {
         let unit = &state.units[index];
         if !unit.is_avatar && !state.unit_ignores_site_abilities(unit) {
@@ -530,6 +521,15 @@ pub(crate) fn destroy_everything<const TRACE: bool>(
                 crate::effects::consume_ward(&mut state.units[index]);
             }
             state.units[index].request_destruction();
+        }
+    }
+    for sq in 0..NUM_SQUARES {
+        if let Some(site) = state.sites[sq]
+            && !site.card.immutable_site()
+            && let Some((card, owner)) =
+                take_site_as_rubble::<TRACE>(state, sq as u8, acting_player, false, trace)
+        {
+            state.put_in_cemetery(owner, card);
         }
     }
     for idx in (0..state.artifacts.len()).rev() {

@@ -554,10 +554,10 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 let artifacts: smallvec::SmallVec<[u16; 4]> = state.artifacts.iter()
                     .filter(|artifact| artifact.sq == sq).map(|artifact| artifact.id).collect();
                 let automatons = super::zone_choices::automatons_where(state, |at| at.sq == sq);
-                crate::ecs::lifecycle::destroy_artifacts(state, &artifacts);
                 for id in automatons {
                     crate::effects::kill_unit_id(state, id);
                 }
+                crate::ecs::lifecycle::destroy_artifacts(state, &artifacts);
                 destroy_site::<TRACE>(state, sq, ctx.controller, trace);
             }
             finish_immediate::<TRACE, R>(state, registry, trace)

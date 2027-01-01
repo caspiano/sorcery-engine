@@ -91,7 +91,10 @@ pub(crate) struct ArtifactDeath {
     pub(crate) artifact_id: u16,
     pub(crate) victim_id: u16,
     pub(crate) controller: PlayerId,
-    card: CardId,
+    pub(crate) card: CardId,
+    /// The artifact may be gone, because it was destroyed together with the victim.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
+    pub(crate) last_rite: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -119,6 +122,7 @@ impl ArtifactDeath {
                 victim_id: victim.id,
                 controller,
                 card: artifact.card,
+                last_rite: false,
             })
         })
     }
@@ -128,11 +132,7 @@ impl ArtifactDeath {
         state: &mut GameState,
         trace: &mut Vec<TraceHit>,
     ) {
-        if !state
-            .artifacts
-            .iter()
-            .any(|artifact| artifact.id == self.artifact_id)
-        {
+        if !self.last_rite && !state.artifacts.iter().any(|artifact| artifact.id == self.artifact_id) {
             return;
         }
         let Some(rule) = self.card.death_life_rule() else {

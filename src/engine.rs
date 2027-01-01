@@ -70,6 +70,7 @@ pub fn create_game_in_format(
         summon_sites: None,
         settling_deaths: false,
         cremating: false,
+        last_rites: Vec::new(),
         kill_credit: Default::default(),
         prohibited_spells: Vec::new(),
         death_flow: None,

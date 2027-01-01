@@ -479,6 +479,7 @@ fn commit_artifact_removal(
     order: ArtifactOrder,
     cemetery: crate::cemetery::Destination,
 ) -> Artifact {
+    crate::resolution::death::keep_last_rites(world);
     let artifact = match order {
         ArtifactOrder::KeepOrder => world.artifacts.remove(index),
         ArtifactOrder::Swap => world.artifacts.swap_remove(index),
@@ -597,6 +598,7 @@ impl DispelPlan {
 }
 
 pub(crate) fn take_aura(world: &mut GameState, index: usize) -> Aura {
+    crate::resolution::death::keep_last_rites(world);
     let aura = world.auras.remove(index);
     world.take_aura_tap(aura.id);
     world.aura_turn_counters.retain(|&(id, _)| id != aura.id);

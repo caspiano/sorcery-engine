@@ -52,6 +52,10 @@ pub(crate) struct SiteDeath {
     victim_controller: PlayerId,
     /// The Geistwood: the victim's Genesis resolves as a Deathrite.
     geistwood_victim: Option<Unit>,
+    card: CardId,
+    /// The site may be gone, because it was destroyed together with the victim.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
+    last_rite: bool,
 }
 
 impl SiteDeath {
@@ -62,6 +66,8 @@ impl SiteDeath {
             controller: victim.controller,
             victim_controller: victim.controller,
             geistwood_victim: Some(victim),
+            card: site.card,
+            last_rite: false,
         });
         geistwood.into_iter().chain(Self::capture_purgatory(state, victim))
     }
@@ -87,6 +93,8 @@ impl SiteDeath {
                     controller: site.controller,
                     victim_controller: victim.controller,
                     geistwood_victim: None,
+                    card: site.card,
+                    last_rite: false,
                 })
         })
     }
@@ -94,13 +102,16 @@ impl SiteDeath {
     fn resolve<const TRACE: bool, R: ScriptRegistry>(
         self, state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
     ) {
-        let Some(site) = self.source.find(state).filter(|site| !site.is_rubble) else {
+        let site = self.source.find(state).filter(|site| !site.is_rubble);
+        if site.is_none() && !self.last_rite {
             return;
-        };
+        }
         if TRACE {
             trace.push(TraceHit {
-                card: site.card, controller: self.controller,
-                hook_kind: HookKind::SiteDeathTrigger { sq: site.sq, victim_id: self.victim_id },
+                card: self.card, controller: self.controller,
+                hook_kind: HookKind::SiteDeathTrigger {
+                    sq: site.map_or(self.source.sq, |site| site.sq), victim_id: self.victim_id,
+                },
             });
         }
         if let Some(victim) = self.geistwood_victim {
@@ -109,7 +120,7 @@ impl SiteDeath {
         }
         if !state.avatar_protected_from_site(self.victim_controller)
             && let Some(crate::generated_rule_permissions::Mortality::OnNearbyEvilDeath { life }) =
-                site.card.mortality()
+                self.card.mortality()
         {
             lose_avatar_life(state, self.victim_controller, life);
         }
@@ -151,6 +162,37 @@ pub(crate) fn note_sacrifice(state: &mut GameState, unit: &Unit) {
     crate::catalog::minion_drags::on_unit_died(state, unit, &[]);
 }
 
+/// The abilities and triggers a doomed minion had before the cards destroyed with it left.
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub(crate) struct LastRites {
+    unit: Unit,
+    abilities: SmallVec<[CardId; 2]>,
+    artifacts: SmallVec<[crate::artifact_life::ArtifactDeath; 1]>,
+    sites: SmallVec<[SiteDeath; 1]>,
+}
+
+/// A site, artifact or aura is about to leave. Minions already marked to die do so while it is still
+/// in the realm (FAQ, The Geistwood; Codex, Die), but the death scan comes only after it has left.
+pub(crate) fn keep_last_rites(state: &mut GameState) {
+    for index in 0..state.units.len() {
+        let unit = state.units[index];
+        if unit.death_request.is_none() || unit.marked_for_death
+            || state.last_rites.iter().any(|rites| rites.unit.id == unit.id)
+        {
+            continue;
+        }
+        let rites = LastRites {
+            unit,
+            abilities: crate::abilities_layer::active_cards(state, &unit).into_iter().collect(),
+            artifacts: crate::artifact_life::ArtifactDeath::capture(state, unit)
+                .map(|effect| crate::artifact_life::ArtifactDeath { last_rite: true, ..effect }).collect(),
+            sites: SiteDeath::capture(state, unit).map(|effect| SiteDeath { last_rite: true, ..effect }).collect(),
+        };
+        state.last_rites.push(rites);
+    }
+}
+
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct DeathWave {
@@ -164,11 +206,19 @@ impl DeathWave {
 
     fn capture_passive(&mut self, state: &GameState, victim: Unit) {
         for effect in crate::artifact_life::ArtifactDeath::capture(state, victim) {
-            self.orders[usize::from(effect.controller)].push(DeathTrigger::Artifact(effect));
+            self.push_artifact(effect);
         }
         for effect in SiteDeath::capture(state, victim) {
-            self.orders[usize::from(effect.controller)].push(DeathTrigger::Site(effect));
+            self.push_site(effect);
         }
+    }
+
+    fn push_artifact(&mut self, effect: crate::artifact_life::ArtifactDeath) {
+        self.orders[usize::from(effect.controller)].push(DeathTrigger::Artifact(effect));
+    }
+
+    fn push_site(&mut self, effect: SiteDeath) {
+        self.orders[usize::from(effect.controller)].push(DeathTrigger::Site(effect));
     }
 
     fn pending(self) -> Option<Self> {
@@ -1120,6 +1170,7 @@ fn mark_wave<const TRACE: bool, R: ScriptRegistry>(
     let mut order: SmallVec<[usize; 16]> = (0..state.units.len()).collect();
     order.sort_unstable_by_key(|&index| state.units[index].id);
     let fates: SmallVec<[Fate; 8]> = order.into_iter().filter_map(|index| judge(state, index, terrain)).collect();
+    let last_rites = std::mem::take(&mut state.last_rites);
 
     let mut newly_marked = StackVec::<Unit, 40>::new();
     let mut lost = SmallVec::<[u16; 4]>::new();
@@ -1252,12 +1303,18 @@ fn mark_wave<const TRACE: bool, R: ScriptRegistry>(
         for &killer in &credited {
             crate::catalog::minion_entry::on_unit_died(state, &unit, Some(killer), striker == Some(killer));
         }
+        let rites = last_rites.iter().find(|rites| rites.unit.id == unit.id);
+        let unit = rites.map_or(unit, |rites| rites.unit);
         if !unit.silenced && !unit.is_disabled()
             && killers.has_redirect_death_draw(unit.id)
         {
             wave.orders[unit.controller as usize].push(DeathTrigger::RedirectDraw(unit));
         } else {
-            for card in crate::abilities_layer::active_cards(state, &unit) {
+            let abilities = rites.map_or_else(
+                || crate::abilities_layer::active_cards(state, &unit).into_iter().collect(),
+                |rites| rites.abilities.clone(),
+            );
+            for card in abilities {
                 // A silenced bearer can still have an external Deathrite.
                 let ability = Unit { card, silenced: false, ..unit };
                 if has_deathrite(state, ability, registry) {
@@ -1265,7 +1322,12 @@ fn mark_wave<const TRACE: bool, R: ScriptRegistry>(
                 }
             }
         }
-        wave.capture_passive(state, unit);
+        if let Some(rites) = rites {
+            rites.artifacts.iter().for_each(|&effect| wave.push_artifact(effect));
+            rites.sites.iter().for_each(|&effect| wave.push_site(effect));
+        } else {
+            wave.capture_passive(state, unit);
+        }
         if let Some(strike) = credit.filter(|strike| strike.damaged.contains(&unit.id)) {
             if let Some(source) = state.unit_index(strike.attacker).map(|slot| state.units[slot])
             {
