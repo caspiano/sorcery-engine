@@ -755,6 +755,14 @@ impl EntryAura {
         let Some(slot) = state.auras.iter().position(|aura| aura.id == self.aura_id) else { return };
         let affected = state.live_unit(self.unit_id)
             .is_some_and(|unit| aura_affects(state, &unit, state.auras[slot].card));
+        // An animated aura can be what entered. It returns only if it lives (FAQ eXfZjLHocReFQIApZdOnpM, Mariner's Curse).
+        if affected && self.unit_id == self.aura_id && matches!(self.effect, EntryEffect::Submerge) {
+            crate::movement::subsurface::submerge_on_entry(state, self.player, self.unit_id);
+            if crate::resolution::death::survives(state, self.unit_id) {
+                crate::ecs::lifecycle::return_aura_to_hand(state, slot);
+            }
+            return;
+        }
         crate::ecs::lifecycle::return_aura_to_hand(state, slot);
         if !affected {
             return;

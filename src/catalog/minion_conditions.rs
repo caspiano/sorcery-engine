@@ -25,7 +25,7 @@ pub(crate) struct Effects {
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub gnarled_untapped_this_turn: Vec<u16>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    pub castle_haunt_sites: Vec<(u16, u8)>,
+    pub castle_haunt_sites: Vec<SummoningSite>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub hollow_one_enabled: Vec<u16>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
@@ -60,6 +60,15 @@ impl Effects {
         healing_after_damage: Vec::new(),
         splash_after_strike: Vec::new(),
     };
+}
+
+/// The site a Castle Haunt was summoned to, and whether the Haunt was there when the realm last settled.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub(crate) struct SummoningSite {
+    pub(super) unit_id: u16,
+    pub(crate) sq: u8,
+    there: bool,
 }
 
 #[cfg(feature = "serde")]
@@ -193,31 +202,35 @@ pub(crate) fn elite_or_unique_cast_sites(state: &GameState, card: CardId) -> u32
         .fold(0, |mask, site| mask | bit(site.sq))
 }
 
+/// A Haunt summoned to a void has no summoning site (FAQ 3dbfe226-5eaf-4909-9f79-f92092ee6274).
 pub(crate) fn record_castle_haunt_summon(state: &mut GameState, unit_id: u16, sq: u8) {
-    if let Some(unit) = state.unit_index(unit_id).map(|i| &state.units[i])
+    if state.sites[usize::from(sq)].is_some()
+        && let Some(unit) = state.unit_index(unit_id).map(|i| &state.units[i])
         && unit.card.minion_condition() == Some(crate::sites::rules::MinionCondition::CastEliteOrUniqueDiesIfLeaves)
-        && !state.minion_conditions.castle_haunt_sites.iter().any(|&(id, _)| id == unit_id)
+        && !state.minion_conditions.castle_haunt_sites.iter().any(|home| home.unit_id == unit_id)
     {
-        state.minion_conditions.castle_haunt_sites.push((unit_id, sq));
+        state.minion_conditions.castle_haunt_sites.push(SummoningSite { unit_id, sq, there: true });
     }
 }
 
-pub(crate) fn castle_haunt_left_site(state: &GameState, unit: &Unit) -> bool {
-    if unit.card.minion_condition() != Some(crate::sites::rules::MinionCondition::CastEliteOrUniqueDiesIfLeaves)
-        || unit.silenced
-        || unit.is_disabled()
-    {
-        return false;
+/// Castle Haunt: "Dies if it leaves its summoning site." A Haunt that outlives the move is free until it returns there
+/// and leaves again (FAQ 4df67fec-ca09-4de3-b4fc-39200487bd2d). A card that Kairos returns hasn't moved.
+pub(crate) fn settle_castle_haunts(state: &mut GameState, moved: bool) {
+    let mut homes = std::mem::take(&mut state.minion_conditions.castle_haunt_sites);
+    // Without its site there is nothing to leave.
+    homes.retain(|home| state.sites[usize::from(home.sq)].is_some());
+    for home in &mut homes {
+        let Some(index) = state.unit_index(home.unit_id) else { continue };
+        let unit = &mut state.units[index];
+        let there = unit.sq == home.sq;
+        if moved && home.there && !there && !unit.silenced && !unit.is_disabled()
+            && unit.card.minion_condition() == Some(crate::sites::rules::MinionCondition::CastEliteOrUniqueDiesIfLeaves)
+        {
+            unit.request_destruction();
+        }
+        home.there = there;
     }
-    let Some(&(_, summoning_sq)) = state
-        .minion_conditions
-        .castle_haunt_sites
-        .iter()
-        .find(|&&(id, _)| id == unit.id)
-    else {
-        return false;
-    };
-    unit.sq != summoning_sq || unit.region == Region::Void
+    state.minion_conditions.castle_haunt_sites = homes;
 }
 
 // --- Movement ---

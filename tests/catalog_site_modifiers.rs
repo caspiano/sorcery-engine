@@ -1293,6 +1293,36 @@ fn mariners_curse_returns_when_a_submerged_minion_enters() {
     assert!(state.players[0].hand.contains(&card("Mariner's Curse")));
 }
 
+/// FAQ eXfZjLHocReFQIApZdOnpM (Mariner's Curse): animated, "it will submerge itself (if possible) and die (assuming it
+/// doesn't have Submerge). If it hasn't died, it will then return itself to its owner's hand."
+#[test]
+fn an_animated_mariners_curse_drowns_before_it_can_return() {
+    let registry = StaticScriptRegistry::build();
+    for submerges in [false, true] {
+        let mut state = realm();
+        let slot = state.unit_index(state.players[0].avatar_unit_id).unwrap();
+        state.units[slot].card = card("Enchantress");
+        for sq in [6u8, 7, 8, 11, 12, 13] {
+            state.sites[usize::from(sq)] = Some(Site::played(card("Pond"), 0, sq));
+        }
+        let curse = place_aura(&mut state, &registry, "Mariner's Curse", 0, 6);
+        state.players[0].hand = vec![card("Bosk Troll")];
+        state.gain_mana(0, 10);
+        act(&mut state, &registry, 0, Action::CastMinion { hand_idx: 0, sq: 4, region: Region::Surface });
+        act(&mut state, &registry, 0, Action::AnimateAura { aura_id: Some(curse) });
+        let slot = state.unit_index(curse).unwrap();
+        state.units[slot].entered_turn = 0;
+        if submerges {
+            state.units[slot].extra_keywords.0 |= Keywords::SUBMERGE;
+        }
+        act(&mut state, &registry, 0, Action::MoveUnit { unit_id: curse, dest: sorcery_engine::grid::Loc { sq: 7, region: Region::Surface } });
+        assert!(state.auras.is_empty() && state.unit_index(curse).is_none());
+        let (zone, other) = (&state.players[0].cemetery, &state.players[0].hand);
+        assert_eq!(zone.contains(&card("Mariner's Curse")), !submerges);
+        assert_eq!(other.contains(&card("Mariner's Curse")), submerges);
+    }
+}
+
 // "You may pay (1) to summon a Foot Soldier token here." The site Sow the Earth plays has its
 // Genesis like any other, so its choice comes up and the game goes on afterwards.
 #[test]

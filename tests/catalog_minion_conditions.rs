@@ -514,6 +514,70 @@ fn castle_haunt_casts_to_elite_site_and_dies_if_it_leaves() {
     assert!(state.unit_index(haunt).is_none());
 }
 
+/// A Castle Haunt summoned to an Elite site on square 10, and the action that moves it.
+fn haunt_at_home() -> (GameState, u16) {
+    let mut state = realm();
+    state.sites[10] = Some(Site::played(card("Observatory"), 1, 10));
+    let haunt = cast_minion(&mut state, 0, "Castle Haunt", 10);
+    (state, haunt)
+}
+
+fn walk(state: &mut GameState, unit_id: u16, sq: u8) {
+    let unit = unit_mut(state, unit_id);
+    (unit.entered_turn, unit.tapped) = (1, false);
+    apply(state, 0, Action::MoveUnit { unit_id, dest: sorcery_engine::grid::Loc { sq, region: Region::Surface } }).unwrap();
+    // Decline to attack on arrival.
+    if let Some(stay) = actions_for(state, 0).into_iter().find(|a| matches!(a, Action::ChooseMoveAttack { target: None, .. })) {
+        apply(state, 0, stay).unwrap();
+    }
+}
+
+/// FAQ 4df67fec-ca09-4de3-b4fc-39200487bd2d (Castle Haunt): a Haunt that leaves and doesn't die is "free to roam",
+/// because it was silenced or disabled as it left, or because its Ward broke. Once it returns home, leaving kills it.
+#[test]
+fn castle_haunt_is_free_once_it_survives_leaving() {
+    for saved_by in ["Ward", "silence", "disable"] {
+        let (mut state, haunt) = haunt_at_home();
+        match saved_by {
+            "Ward" => unit_mut(&mut state, haunt).ward = true,
+            "silence" => unit_mut(&mut state, haunt).silenced = true,
+            _ => unit_mut(&mut state, haunt).disabled = true,
+        }
+        if saved_by == "disable" {
+            sorcery_engine::effects::move_unit_to(&mut state, haunt, 11, Region::Surface);
+            check_state_based_with::<false, _>(&mut state, &StaticScriptRegistry::build(), &mut vec![]);
+        } else {
+            walk(&mut state, haunt, 11);
+        }
+        assert!(state.unit_index(haunt).is_some() && !unit(&state, haunt).ward, "{saved_by}");
+        let unit = unit_mut(&mut state, haunt);
+        (unit.silenced, unit.disabled) = (false, false);
+        for sq in [12, 11, 10] {
+            walk(&mut state, haunt, sq);
+            assert!(state.unit_index(haunt).is_some(), "{saved_by}: free to roam to {sq}");
+        }
+        walk(&mut state, haunt, 11);
+        assert!(state.unit_index(haunt).is_none(), "{saved_by}: it came home and left again");
+    }
+}
+
+/// FAQ 3dbfe226-5eaf-4909-9f79-f92092ee6274 (Castle Haunt): summoned to a void, "it was never summoned to a site, so
+/// it's free to roam", "unless it was summoned to The Void site".
+#[test]
+fn castle_haunt_summoned_to_a_void_has_no_home() {
+    for void_site in [false, true] {
+        let mut state = realm();
+        state.sites[12] = void_site.then(|| Site::played(card("The Void"), 0, 12));
+        let region = if void_site { Region::Surface } else { Region::Void };
+        summon_token_at(&mut state, "Lucid Dreamers", 0, 12, region).unwrap();
+        state.players[0].hand = vec![card("Castle Haunt")];
+        apply(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 12, region }).unwrap();
+        let haunt = state.units.iter().find(|u| u.card == card("Castle Haunt")).expect("it lives in the void").id;
+        walk(&mut state, haunt, 11);
+        assert_eq!(state.unit_index(haunt).is_some(), !void_site);
+    }
+}
+
 #[test]
 fn hollow_one_disabled_until_mortal_or_beast_dies_nearby() {
     let mut state = realm();

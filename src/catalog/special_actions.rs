@@ -511,11 +511,12 @@ pub(crate) fn dreamer_voids(state: &GameState, player: PlayerId) -> u32 {
         .fold(0, |mask, unit| mask | bit(unit.sq))
 }
 
-/// A minion cast to a Dreamers void will be granted Voidwalk as it enters.
+/// A minion cast to a Dreamers void will be granted Voidwalk as it enters. The Void is a site that is also void.
 pub(crate) fn note_minion_cast(state: &mut GameState, player: PlayerId, card: CardId, dest: Loc) {
-    let dreamed = dest.region == Region::Void
+    let in_void = |at: Loc| at.region == Region::Void || geometry::is_void_site(state, at.sq);
+    let dreamed = in_void(dest)
         && !card.def().keywords.has(Keywords::VOIDWALK)
-        && state.units.iter().any(|u|u.controller==player && u.region==Region::Void && u.sq==dest.sq && is_active_dreamers(u) && matches!(u.card.special_action(),Some(Special::CastMinionsToThisVoid{grant_voidwalk:true})));
+        && state.units.iter().any(|u|u.controller==player && u.region==dest.region && u.sq==dest.sq && is_active_dreamers(u) && matches!(u.card.special_action(),Some(Special::CastMinionsToThisVoid{grant_voidwalk:true})));
     state.special_actions.dream_cast = dreamed.then_some((card, player, dest));
 }
 

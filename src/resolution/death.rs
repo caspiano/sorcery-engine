@@ -1048,6 +1048,13 @@ enum Outcome {
     Dies,
 }
 
+/// Whether a unit would live if the realm settled now.
+pub(crate) fn survives(state: &GameState, id: u16) -> bool {
+    state.unit_index(id).is_some_and(|index| {
+        judge(state, index, state.terrain_masks()).is_none_or(|fate| matches!(fate.outcome, Outcome::Stays))
+    })
+}
+
 /// Decide a unit's fate without changing the board.
 fn judge(state: &GameState, index: usize, terrain: TerrainMasks) -> Option<Fate> {
     let unit = state.units[index];
@@ -1056,8 +1063,7 @@ fn judge(state: &GameState, index: usize, terrain: TerrainMasks) -> Option<Fate>
     }
     let mut fate = Fate { unit, spends_ward: false, aegises: SmallVec::new(), outcome: Outcome::Stays };
     let bad_region = cannot_survive(state, &unit, terrain)
-        || crate::catalog::sites_auras::sea_of_ash_kills(state, &unit)
-        || crate::catalog::minion_conditions::castle_haunt_left_site(state, &unit);
+        || crate::catalog::sites_auras::sea_of_ash_kills(state, &unit);
     if unit.region == Region::Void && bad_region {
         fate.outcome = Outcome::Lost;
         return Some(fate);
@@ -1163,6 +1169,10 @@ fn mark_wave<const TRACE: bool, R: ScriptRegistry>(
     if dropped {
         // Some units are only disabled while they are carried.
         state.refresh_ongoing_effects();
+    }
+
+    if !state.minion_conditions.castle_haunt_sites.is_empty() {
+        crate::catalog::minion_conditions::settle_castle_haunts(state, true);
     }
 
     // Everyone is judged on the board as it stands. Only then does anyone leave,

@@ -316,6 +316,7 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
     // A card that isn't in the picture stays while the site below it leaves or another arrives (FAQ
     // 7pueunOd2UocdnJawmr5Rc, Kairos the Archivist).
     crate::ecs::geometry::settle_levels(s);
+    crate::catalog::minion_conditions::settle_castle_haunts(s, false);
     s.archive = Some(a);
     if banish_source {crate::effects::banish_minion(s, source, false);}
 }

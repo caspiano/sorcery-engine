@@ -115,7 +115,7 @@ card_memory! {
     infiltrators: (u16, PlayerId, u16) = immediate_magic.control_while_stealthed, |row| row.0;
     heal_on_strike: (u16, PlayerId) = immediate_magic.heal_on_strike, |row| row.0;
     voidwalkers: u16 = special_actions.voidwalk_until_exit, |id| *id;
-    castle_haunts: (u16, u8) = minion_conditions.castle_haunt_sites, |row| row.0;
+    castle_haunts: super::minion_conditions::SummoningSite = minion_conditions.castle_haunt_sites, |home| home.unit_id;
     hollow_ones: u16 = minion_conditions.hollow_one_enabled, |id| *id;
     gnarled: u16 = minion_conditions.gnarled_untapped_this_turn, |id| *id;
     road_to_perdition: (u16, i16) = site_triggers.road_to_perdition_mods, |row| row.0;
