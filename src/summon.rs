@@ -476,6 +476,7 @@ pub(crate) enum CastEffect {
 
 /// A declared effect belongs to the cast. It survives loss of the entering
 /// unit's abilities, but only resolves after entry settlement leaves it alive.
+/// A disabled minion can't act on it (FAQ, Jack the Ripper).
 pub(crate) fn resolve_cast_effects<const TRACE: bool, R: ScriptRegistry>(
     s: &mut GameState,
     r: &R,
@@ -494,7 +495,7 @@ pub(crate) fn resolve_cast_effects<const TRACE: bool, R: ScriptRegistry>(
             return;
         };
         s.units[i].cast_effect = None;
-        if let Some(v) = s.unit_index(id) {
+        if !s.units[i].is_disabled() && let Some(v) = s.unit_index(id) {
             if silence_first {
                 s.units[v].ongoing_silence = false;
                 s.units[v].silenced = true;

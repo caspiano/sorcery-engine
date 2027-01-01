@@ -396,7 +396,7 @@ eXfZjLHocReFQIApZdO4NI	island_leviathan	2025-02-20	2027-01-01	1835868e6947c5a307
 ygoDG8fb7HS97qCW69iYSG	island_leviathan	2025-02-20	2027-01-01	5726cda6e3bea4b0e4f265a610999e50a27b2a206693f1b22eaf01e8598849a1	open	
 ygoDG8fb7HS97qCW69sX8n	island_leviathan	2025-07-06	2027-01-01	fc01db68b4659bc24385a8bbd83c743aed1966a3605278281e972588fa704dc4	tested	card_identity::leviathan_keeps_the_same_card_and_water_affinity_after_becoming_a_minion
 3303f336-264b-4aa4-9471-89b0272849cf	jack_the_ripper	2026-03-25	2027-01-01	d78d4d4d7318356ac341c7ccf6b7805cd713787e45daca4565173e420f17737d	open	
-3eb05390-4570-48f6-bb4f-ddb7cea9121a	jack_the_ripper	2026-03-25	2027-01-01	4984bd45acd5e5319101f59301408d2e339d3ec319021c9eca983f383690fef7	open	
+3eb05390-4570-48f6-bb4f-ddb7cea9121a	jack_the_ripper	2026-03-25	2027-01-01	4984bd45acd5e5319101f59301408d2e339d3ec319021c9eca983f383690fef7	tested	card_text_audit::jack_the_ripper_kills_nobody_if_he_enters_disabled
 764c3cba-ede6-4507-b4ae-1296494ab352	jack_the_ripper	2026-02-10	2027-01-01	57951f8a9feac3791b36cb07bc2866687733f4fb5a517d8f2e1039f84b734b18	open	
 7b09fb3c-7add-4acb-a5aa-ad11cd1ae762	jack_the_ripper	2026-02-10	2027-01-01	f40204839666c73b583a4b12c65aff391f588ef92ca15c8a43e9b8d24738cd7b	open	
 eXfZjLHocReFQIApZdKaMi	jihad	2025-07-06	2027-01-01	1eeffc2b7cde0ad84cac5d35f8b53fc320d4ebbe46aa169b6944f0fe187a3ab1	open	

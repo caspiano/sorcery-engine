@@ -2025,3 +2025,28 @@ fn a_minion_that_dies_during_blasphemy_chooses_no_artifact() {
     let left = pairs.map(|id| state.artifacts.iter().any(|artifact| artifact.id == id));
     assert_eq!(left.iter().filter(|left| **left).count(), 3, "only the living minion destroyed one: {left:?}");
 }
+
+/// FAQ, Jack the Ripper 3eb05390: "being disabled prevents a minion from taking any actions granted by an
+/// effect." Silenced, he loses Stealth but still kills.
+#[test]
+fn jack_the_ripper_kills_nobody_if_he_enters_disabled() {
+    for (cover, stealth, disabled) in [
+        (None, true, false), (Some("Silence"), false, false),
+        (Some("Man-made Ice Age"), false, true), (Some("A Midsummer Night's Dream"), false, true),
+    ] {
+        let mut state = realm();
+        let victim = put(&mut state, "Foot Soldier", 1, 12, SURFACE);
+        // Midsummer Night's Dream only lasts while a Fairy is there.
+        if disabled { put(&mut state, "Sling Pixies", 0, 12, SURFACE); }
+        if let Some(name) = cover {
+            aura(&mut state, name, 1 << 6 | 1 << 7 | 1 << 11 | 1 << 12);
+            settle(&mut state);
+        }
+        state.players[0].hand = vec![card("Jack the Ripper")];
+        choose(&mut state, |action| matches!(action,
+            Action::CastSpell { target: CastTarget::AtMortal { victim: id, .. }, .. } if *id == victim));
+        let jack = *state.units.iter().find(|unit| unit.card == card("Jack the Ripper")).unwrap();
+        assert_eq!((jack.is_disabled(), jack.stealth), (disabled, stealth), "{cover:?}");
+        assert_eq!(alive(&state, victim), disabled, "{cover:?}");
+    }
+}
