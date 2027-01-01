@@ -216,7 +216,16 @@ impl Redirect {
         Self::new(state, after, hits).advance::<TRACE, R>(state, registry, trace);
     }
 
-    fn new(state: &GameState, after: After, hits: Vec<Hit>) -> Self {
+    fn new(state: &GameState, after: After, mut hits: Vec<Hit>) -> Self {
+        // The active player's Avatar is asked about first, whoever sits where. Combat counts its hits by place.
+        if !matches!(after, After::Combat(_)) {
+            let own = |hit: &Hit| state.unit_index(hit.recipient).map(|slot| &state.units[slot])
+                .filter(|unit| unit.is_avatar).map(|unit| unit.controller == state.active_player);
+            let places: smallvec::SmallVec<[usize; 2]> = (0..hits.len()).filter(|&place| own(&hits[place]).is_some()).collect();
+            let mut avatars: smallvec::SmallVec<[Hit; 2]> = places.iter().map(|&place| hits[place]).collect();
+            avatars.sort_by_key(|hit| own(hit) != Some(true));
+            for (place, hit) in places.into_iter().zip(avatars) { hits[place] = hit; }
+        }
         Self {
             after,
             hits,

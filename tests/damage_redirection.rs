@@ -465,3 +465,35 @@ fn bruin_takes_searing_truth_and_a_strike_made_by_an_ability() {
         assert_eq!(hurt(&state), if disabled { (3, 0) } else { (0, 3) }, "a strike outside a fight");
     }
 }
+
+// Two Avatars hit at once are asked about in the same order from either seat.
+#[test]
+fn a_blast_on_both_avatars_asks_about_the_active_players_first() {
+    let registry = StaticScriptRegistry::build();
+    for active in [0, 1] {
+        let mut state = realm();
+        state.active_player = active;
+        for (sq, site) in state.sites.iter_mut().enumerate() {
+            *site = Some(Site::played(card("Active Volcano"), active, sq as u8));
+        }
+        state.gain_mana(active, 9);
+        let avatars = [0, 1].map(|player| state.players[player].avatar_unit_id);
+        for id in avatars {
+            let slot = state.unit_index(id).unwrap();
+            state.units[slot].sq = 7;
+        }
+        let guard = summon(&mut state, "Royal Bodyguard", active, 6);
+        let [own, other] = [usize::from(active), usize::from(1 - active)].map(|player| avatars[player]);
+        state.players[usize::from(active)].hand.push(card("Minor Explosion"));
+        let offered = expand_actions_with(&state, active, &registry);
+        let blast = offered.iter().copied().find(|action| {
+            matches!(action, Action::CastMagic { caster_id, target_sq: Some(7), .. } if *caster_id == own)
+        }).unwrap_or_else(|| panic!("{offered:?}"));
+        act(&mut state, &registry, active, blast);
+        for id in [own, other] {
+            assert_eq!(expand_actions_with(&state, active, &registry), [redirect(id, Some(guard)), redirect(id, None)]);
+            act(&mut state, &registry, active, redirect(id, None));
+        }
+        assert_eq!([own, other].map(|id| unit(&state, id).life), [17, 17]);
+    }
+}
