@@ -1212,7 +1212,9 @@ impl GameState {
             || has_rule(self, unit, |card| {
                 card.requires_disable_check() || card.requires_adjacent_spellcaster()
             })
-            || crate::catalog::artifacts_avatars::has_cold_iron_rod(self);
+            || crate::catalog::artifacts_avatars::has_cold_iron_rod(self)
+            // Protection from sites can end where the unit goes.
+            || crate::catalog::site_modifiers::bower_of_bliss_active(self);
         if complex {
             return MovementProjection::Full;
         }
@@ -1231,7 +1233,6 @@ impl GameState {
             || crate::abilities_layer::may_borrow(self, unit)
             || self.unit_affects_terrain(unit)
             || self.units.iter().any(|u| crate::resting::watches_rest(self, u))
-            || crate::catalog::site_modifiers::bower_of_bliss_active(self)
         {
             return MovementProjection::Full;
         }

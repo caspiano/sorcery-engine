@@ -5,8 +5,8 @@ use sorcery_engine::StaticScriptRegistry;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::effects::summon_token_at;
-use sorcery_engine::engine::{Action, DeckSpec, create_game_in_format};
-use sorcery_engine::grid::{Loc, Region};
+use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_in_format};
+use sorcery_engine::grid::{Border, CardinalDirection, Loc, Region};
 use sorcery_engine::state::{Artifact, Aura, GameFormat, GameState, Phase, Site};
 
 fn card(name: &str) -> CardId {
@@ -214,4 +214,105 @@ fn a_burrowing_mount_chooses_where_it_leaves_its_avatar() {
     let slot = state.unit_index(avatar).unwrap();
     (state.units[slot].sq, state.units[slot].carried_by) = (6, Some(mount));
     assert!(chooses_route_to(&state, mount, below), "the Avatar stays at 6 or at 7");
+}
+
+#[test]
+fn a_mount_chooses_a_way_that_its_rider_can_follow() {
+    let scene = |rider: &str| {
+        let mut state = realm();
+        let mount = put(&mut state, "Snallygaster", 0, 6, Region::Surface);
+        let rider = put(&mut state, rider, 0, 6, Region::Surface);
+        let slot = state.unit_index(rider).unwrap();
+        state.units[slot].carried_by = Some(mount);
+        (state, mount)
+    };
+    for (rider, matters) in [("Foot Soldier", false), ("Skeleton", true)] {
+        let (mut state, mount) = scene(rider);
+        assert!(!chooses_route(&state, mount, 12));
+        let id = state.alloc_id();
+        state.artifacts.push(Artifact {
+            id, card: card("Crucifix"), owner: 1, controller: 1, sq: 7, region: Region::Surface,
+            carried_by: None, tapped: false, facing: 0,
+        });
+        assert_eq!(chooses_route(&state, mount, 12), matters, "no Evil minion can enter 7: {rider}");
+    }
+    for (rider, matters) in [("Foot Soldier", true), ("Bosk Troll", false)] {
+        let (mut state, mount) = scene(rider);
+        let id = state.alloc_id();
+        let border = Border { square: 6, direction: CardinalDirection::East };
+        state.auras.push(Aura {
+            id, card: card("Wall of Air"), owner: 1, controller: 1, sq_mask: 1 << 6 | 1 << 7, entered_turn: 1,
+            entered_at: 1, animation: None, copied_from: None, mesmerism: None, border: Some(border),
+        });
+        assert_eq!(chooses_route(&state, mount, 12), matters, "the Wall only stops the weak: {rider}");
+    }
+}
+
+/// A mount at 6 with its rider, which both belong to player 0.
+fn ridden(mount: &str, rider: &str) -> (GameState, u16, u16) {
+    let mut state = realm();
+    let [mount, rider] = [mount, rider].map(|name| put(&mut state, name, 0, 6, Region::Surface));
+    let slot = state.unit_index(rider).unwrap();
+    state.units[slot].carried_by = Some(mount);
+    (state, mount, rider)
+}
+
+// What a rider does or loses on the way counts as much as what happens to its mount.
+#[test]
+fn a_rider_that_changes_on_the_way_makes_the_route_a_choice() {
+    for (rider, matters) in [("Foot Soldier", false), ("Aethermoeba", true)] {
+        let (state, mount, _) = ridden("Snallygaster", rider);
+        assert_eq!(chooses_route(&state, mount, 12), matters, "it grows over the sites that it passes: {rider}");
+    }
+    for (rider, matters) in [("Foot Soldier", false), ("Scent Hounds", true)] {
+        let (mut state, mount, _) = ridden("Snallygaster", rider);
+        let hidden = put(&mut state, "Foot Soldier", 1, 3, Region::Surface);
+        let slot = state.unit_index(hidden).unwrap();
+        state.units[slot].stealth = true;
+        assert_eq!(chooses_route(&state, mount, 12), matters, "only 7 is near the hidden enemy: {rider}");
+    }
+    for (rider, matters) in [("Foot Soldier", false), ("Giant Shark", true)] {
+        let (mut state, mount, _) = ridden("Snallygaster", rider);
+        for sq in [6, 7, 12] { put_site(&mut state, "Stream", sq); }
+        assert_eq!(chooses_route(&state, mount, 12), matters, "its mount moves in the Shark's water: {rider}");
+    }
+}
+
+// Humming Hummocks: "Until your next turn, nearby allies are Protected from all but units." Boots don't help there.
+#[test]
+fn a_place_that_ends_a_movement_bonus_makes_the_route_a_choice() {
+    let registry = StaticScriptRegistry::build();
+    for (site, matters) in [("Valley", false), ("Humming Hummocks", true)] {
+        let mut state = realm();
+        state.sites[3].as_mut().unwrap().controller = 0;
+        state.sites[8] = None;
+        state.players[0].hand = vec![card(site)];
+        apply_action_with::<false, _>(&mut state, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 8 }, &registry, &mut vec![]).unwrap();
+        let bearer = put(&mut state, "Foot Soldier", 0, 10, Region::Surface);
+        let id = state.alloc_id();
+        state.artifacts.push(Artifact {
+            id, card: card("Seven-League Boots"), owner: 0, controller: 0, sq: 10, region: Region::Surface,
+            carried_by: Some(bearer), tapped: false, facing: 0,
+        });
+        assert_eq!(chooses_route(&state, bearer, 16), matters, "the bearer may pass 12: {site}");
+    }
+}
+
+// Bower of Bliss: "Mortals in the realm become Beasts and are silenced." Highgate Guide protects nearby allies from sites.
+#[test]
+fn a_mover_that_leaves_its_protection_is_offered_only_what_it_can_reach() {
+    for (bower, reaches) in [(false, true), (true, false)] {
+        let mut state = realm();
+        if bower { put_site(&mut state, "Bower of Bliss", 4); }
+        put(&mut state, "Highgate Guide", 0, 5, Region::Surface);
+        let ship = put(&mut state, "Zephyranne Airship", 0, 5, Region::Surface);
+        let offered = expand_actions_with(&state, 0, &StaticScriptRegistry::build());
+        let goes = |sq| offered.iter().any(|action| match *action {
+            Action::MoveUnit { unit_id, dest } => (unit_id, dest.sq) == (ship, sq),
+            Action::MoveByPath { unit_id, path, .. } => unit_id == ship && path.steps().last().is_some_and(|to| to.sq == sq),
+            _ => false,
+        });
+        assert!(goes(7), "the Guide protects it until its second step");
+        assert_eq!(goes(8), reaches, "silenced at 7, it has no Movement left: {bower}");
+    }
 }

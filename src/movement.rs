@@ -1884,7 +1884,12 @@ pub(crate) fn reacts_on_the_way<R: ScriptRegistry>(
     let inhabited = state.units.iter().any(|unit| {
         matches!(unit.region, Region::Underground | Region::Underwater) && geometry::occupied_squares(unit) & squares != 0
     });
-    state.units.iter().filter(|unit| unit.id == mover.id || unit.carried_by == Some(mover.id)).any(|unit| {
+    if (state.units.iter().any(|unit| unit.bearer() == Some(mover.id))
+            || state.movement_projection(mover) == crate::ecs::layers::MovementProjection::Full)
+        && leaves_traces(state, mover, squares, locations()) {
+        return true;
+    }
+    state.units.iter().filter(|unit| unit.id == mover.id || rides(state, unit, mover.id)).any(|unit| {
         let visited = state.sites.iter().flatten().filter(|site| passed & bit(site.sq) != 0).any(|site| {
             let to = Loc { sq: site.sq, region: Region::Surface };
             let visit = SiteVisit { lone: Some(unit.id), from: Some(Loc { sq: u8::MAX, ..to }), ..SiteVisit::entry(unit.id, to, true) };
@@ -1893,7 +1898,7 @@ pub(crate) fn reacts_on_the_way<R: ScriptRegistry>(
                 || (site.ward && !unit.is_avatar && matches!(site.card.site_trigger(), Some(SiteTrigger::Departure(_))))
         });
         visited
-            || crate::catalog::site_modifiers::entry_auras(state, unit, squares, false).next().is_some()
+            || crate::catalog::site_modifiers::entry_auras(state, unit, passed, false).next().is_some()
             || crate::catalog::site_modifiers::buries(state, unit, reach[Region::Surface as usize])
             || (voids != 0 && !unit.is_avatar && (crate::catalog::site_modifiers::void_gate(state)
                 || !state.unit_keywords(unit).has(Keywords::VOIDWALK)))
@@ -1915,29 +1920,98 @@ pub(crate) fn reacts_on_the_way<R: ScriptRegistry>(
             || (inhabited && state.unit_affects_terrain(unit))
             || state.loses_mark_at(unit, locations())
             || changes_at(state, unit, locations())
+            // A bonus can end on the way, and leave too few steps for the longer routes.
+            || (unit.id == mover.id
+                && locations().any(|to| state.movement_range(&geometry::at_anchor(unit, to)) < state.movement_range(unit)))
             || match unit.card.minion_passive() {
                 Some(MinionPassive::GainStealthOnVoidEntry | MinionPassive::KillEnemiesOnVoidEntry) => voids != 0,
                 Some(MinionPassive::DrawOnFirstCornerEntry) => true,
                 _ => false,
             }
-            || locations().any(|to| {
-                pursuit::triggers(state, unit.id, to).next().is_some()
-                    || crate::catalog::special_actions::serpents(state, unit, to).next().is_some()
-                    || ambushers(state, unit.controller, to).next().is_some()
-            })
+            // A route may also leave the place where the move starts and come back.
+            || locations().chain([at(unit)]).any(|to| meets(state, unit, to))
     })
 }
 
-/// Whether any of these places disables the unit or silences an artifact it carries. Either can end its move there.
+/// Whether another unit reacts when this one arrives there.
+fn meets(state: &GameState, unit: &Unit, to: Loc) -> bool {
+    pursuit::triggers(state, unit.id, to).next().is_some()
+        || crate::catalog::special_actions::serpents(state, unit, to).next().is_some()
+        || ambushers(state, unit.controller, to).next().is_some()
+}
+
+/// Whether the unit carries this one, or carries what carries it.
+fn rides(state: &GameState, unit: &Unit, carrier: u16) -> bool {
+    std::iter::successors(unit.bearer(), |&id| state.unit_index(id).and_then(|slot| state.units[slot].bearer()))
+        .any(|id| id == carrier)
+}
+
+/// Whether a unit and all it carries would change anything by going to one of these places and back: a passenger can
+/// stay behind, grow, drop its artifact or lose its marks, and another unit can lose what it needs to live.
+fn leaves_traces(state: &GameState, mover: &Unit, squares: u32, places: impl Iterator<Item = Loc>) -> bool {
+    let places: smallvec::SmallVec<[Loc; 16]> = places.collect();
+    let terrain = state.terrain_masks();
+    let riders = || state.units.iter().filter(|unit| rides(state, unit, mover.id));
+    let held_back = |rider: &Unit, to: Loc| {
+        let there = geometry::at_anchor(rider, geometry::rider_destination(rider, mover, to, terrain));
+        blocked_border_moves(state, &there, there.region, terrain) & squares != 0
+    };
+    if riders().any(|rider| geometry::expands(rider) || held_back(rider, at(mover))) {
+        return true;
+    }
+    let mut here = state.clone();
+    crate::resting::mark(&mut here, mover.id);
+    here.refresh_ongoing_effects();
+    let doomed = |state: &GameState| -> Vec<u16> {
+        let terrain = state.terrain_masks();
+        state.units.iter().filter(|unit| crate::resolution::death::cannot_survive(state, unit, terrain)).map(|unit| unit.id).collect()
+    };
+    let traces = |state: &GameState| {
+        let units: Vec<_> = state.units.iter()
+            .map(|unit| (at(unit), unit.footprint, unit.bearer(), unit.controller, unit.ward, unit.stealth, unit.is_disabled())).collect();
+        let artifacts: Vec<_> = state.artifacts.iter().map(|artifact| (artifact.sq, artifact.region, artifact.carried_by)).collect();
+        let warded: Vec<_> = state.sites.iter().flatten().filter(|site| site.ward).map(|site| site.sq).collect();
+        (units, artifacts, warded)
+    };
+    let before = (traces(&here), doomed(&here));
+    places.iter().any(|&to| {
+        if riders().any(|rider| held_back(rider, to)) { return true; }
+        let mut trip = here.clone();
+        let go = |trip: &mut GameState, to: Loc| {
+            if let Some(slot) = trip.unit_index(mover.id) { trip.relocate_unit(slot, to.sq, to.region, true); }
+        };
+        go(&mut trip, to);
+        // Protection near one place can let a passenger into another that it can't enter from elsewhere.
+        let refused = trip.live_unit(mover.id).is_some_and(|carrier| {
+            trip.units.iter().filter(|unit| rides(&trip, unit, mover.id)).any(|rider| places.iter().any(|&next| {
+                next != at(&carrier) && !geometry::legal_placement(
+                    &trip, rider, geometry::rider_destination(rider, &carrier, next, terrain), terrain,
+                )
+            }))
+        });
+        // A passenger comes along with what it does when another unit arrives.
+        let met = trip.units.iter().filter(|unit| unit.id == mover.id || rides(&trip, unit, mover.id))
+            .any(|unit| meets(&trip, unit, at(unit)));
+        // It may lose the ability that lets it go on.
+        let pace = |state: &GameState| state.live_unit(mover.id).map(|unit| (unit.silenced, unit.is_disabled(), state.movement_range(&unit)));
+        let slowed = pace(&trip) != pace(&here);
+        let dies = doomed(&trip) != before.1;
+        let taken = !trip.units.iter().map(|unit| (unit.id, unit.controller)).eq(here.units.iter().map(|unit| (unit.id, unit.controller)));
+        go(&mut trip, at(mover));
+        refused || slowed || met || dies || taken || traces(&trip) != before.0
+    })
+}
+
+/// Whether any of these places disables the unit, or turns an artifact that it carries on or off. Each can end its move there.
 fn changes_at(state: &GameState, unit: &Unit, mut places: impl Iterator<Item = Loc>) -> bool {
-    let equipment: smallvec::SmallVec<[_; 4]> = state.artifacts.iter()
-        .filter(|artifact| artifact.carried_by == Some(unit.id) && !state.artifact_silenced_by_acid_rain(artifact)).collect();
+    let equipment: smallvec::SmallVec<[_; 4]> = state.artifacts.iter().filter(|artifact| artifact.carried_by == Some(unit.id))
+        .map(|artifact| (artifact, state.artifact_silenced_by_acid_rain(artifact))).collect();
     places.any(|at| {
         let there = geometry::at_anchor(unit, at);
         (!unit.is_disabled() && (crate::catalog::sites_auras::aura_disables_unit(state, &there)
             || crate::catalog::site_modifiers::unit_disabled_by_site(state, &there)))
-            || equipment.iter().any(|artifact| {
-                state.artifact_silenced_by_acid_rain(&crate::state::Artifact { sq: at.sq, region: at.region, ..**artifact })
+            || equipment.iter().any(|&(artifact, silenced)| {
+                silenced != state.artifact_silenced_by_acid_rain(&crate::state::Artifact { sq: at.sq, region: at.region, ..*artifact })
             })
     })
 }
@@ -2005,24 +2079,22 @@ mod route_choice {
         let arrives = state.has_pending_response() || state.unit_index(unit_id).is_some_and(|slot| {
             (state.units[slot].sq, state.units[slot].region) == (dest.sq, dest.region)
         });
-        let mut state = serde_json::to_value(&state).unwrap();
-        forget_walked(&mut state);
-        Ok((state, arrives))
-    }
-
-    /// Nothing reads how far a walk has come once it has ended.
-    fn forget_walked(value: &mut serde_json::Value) {
-        match value {
-            serde_json::Value::Object(fields) => {
-                let over = serde_json::to_value(MovePath::default()).unwrap();
-                if let Some(walk) = fields.get_mut("walk").filter(|walk| walk.get("remaining") == Some(&over) && walk.get("continuation").is_none()) {
-                    walk["spent"].take();
-                }
-                fields.values_mut().for_each(forget_walked);
-            }
-            serde_json::Value::Array(items) => items.iter_mut().for_each(forget_walked),
-            _ => {}
+        // A paused move still knows its route. What counts is what it asks, and how it ends.
+        let mut asked = Vec::new();
+        for reply in 0..50 {
+            if !state.has_pending_response() || state.phase == Phase::Over { break; }
+            let (player, action) = {
+                let decision = state.pending_decisions().next().unwrap();
+                asked.push(serde_json::to_value(decision.actions()).unwrap());
+                (decision.player(), decision.actions()[reply * 7 % decision.actions().len()])
+            };
+            state.apply(player, action).map_err(|error| error.to_string())?;
         }
+        let mut state = serde_json::to_value(&state).unwrap();
+        // Questions are numbered, also those the engine answers itself.
+        state.as_object_mut().unwrap().remove("death_frame_ids");
+        state["asked"] = asked.into();
+        Ok((state, arrives))
     }
 
     /// A route that leads somewhere else than `MoveUnit` does.
@@ -2057,5 +2129,72 @@ mod route_choice {
                 panic!("game {seed}, turn {}: {name} gets to {dest:?} another way by {steps:?}", game.turn);
             }
         });
+    }
+
+    /// The same for a minion that carries others, among random cards. Few games have one.
+    #[test]
+    fn a_carrier_offered_no_routes_ends_the_same_by_any_route() {
+        use crate::cards::{CardDef, CardType};
+        use crate::list_order::{enter, enter_at};
+        let all: Vec<_> = crate::generated_cards::CARDS.iter().filter(|card| card.card_type != CardType::Avatar).collect();
+        let minions: Vec<_> = all.iter().copied().filter(|card| card.card_type == CardType::Minion).collect();
+        let board = |game: &GameState, riders: &[&CardDef], carrier: &CardDef, dice: &mut crate::random_games::Dice| {
+            let mut game = game.clone();
+            let squares: Vec<u8> = game.sites.iter().flatten().map(|site| site.sq).collect();
+            let at = Loc { sq: squares[dice.roll(squares.len())], region: Region::Surface };
+            let player = game.active_player;
+            let first = game.next_id;
+            for card in std::iter::once(carrier).chain(riders.iter().copied()) { enter_at(&mut game, card, player, at, dice); }
+            for unit in game.units.iter_mut().filter(|unit| unit.id >= first) { unit.entered_turn = 1; }
+            (game, first)
+        };
+        let settle = |game: &mut GameState| {
+            game.refresh_ongoing_effects();
+            crate::engine::check_state_based_with::<false, _>(game, &*crate::RULES, &mut Vec::new());
+            game.phase != Phase::Over && !game.has_pending_response()
+        };
+        let pickups = |game: &GameState, id: u16| -> Vec<Action> {
+            game.pending_decisions().next().unwrap().actions().iter().copied()
+                .filter(|action| matches!(action, Action::PickUpCargo { unit_id, .. } if *unit_id == id)).collect()
+        };
+        let plain = crate::cards::card_by_name("Foot Soldier").unwrap().def();
+        let (mut carriers, mut counted): (Vec<&CardDef>, _) = (Vec::new(), None);
+        let (mut scenes, mut broken) = (0, Vec::new());
+        crate::random_games::play(30, |seed, game, offered, dice| {
+            if game.turn < 6 || !offered.contains(&Action::EndTurn) || game.sites.iter().flatten().count() < 6 { return; }
+            // Each game has its own dice here, so that it can be played again by itself.
+            if counted.replace(seed) != Some(seed) {
+                let mut dice = crate::random_games::Dice::new(u64::from(seed));
+                carriers = minions.iter().copied().filter(|card| {
+                    let (mut game, id) = board(game, &[plain], card, &mut dice);
+                    settle(&mut game) && !pickups(&game, id).is_empty()
+                }).collect();
+            }
+            let riders: Vec<_> = (0..1 + dice.roll(2)).map(|_| minions[dice.roll(minions.len())]).collect();
+            let (mut game, id) = board(game, &riders, carriers[dice.roll(carriers.len())], dice);
+            for _ in 0..6 + dice.roll(8) { enter(&mut game, all[dice.roll(all.len())], dice); }
+            if !settle(&mut game) { return; }
+            let loads = pickups(&game, id);
+            if loads.is_empty() { return; }
+            let player = game.pending_decisions().next().unwrap().player();
+            game.apply(player, loads[dice.roll(loads.len())]).unwrap();
+            if game.has_pending_response() || game.phase == Phase::Over { return; }
+            let offered = game.pending_decisions().next().unwrap().actions().to_vec();
+            scenes += usize::from(offered.iter().any(|action| matches!(action, Action::MoveUnit { unit_id, .. } if *unit_id == id)));
+            let found = offered.iter().find_map(|action| match *action {
+                Action::MoveUnit { unit_id, dest } if unit_id == id => another(&game, id, dest).map(|path| (dest, path)),
+                _ => None,
+            });
+            if let Some((dest, path)) = found {
+                let [one, other] = [Action::MoveUnit { unit_id: id, dest }, Action::MoveByPath { unit_id: id, path, attack: None }]
+                    .map(|action| after(&game, action, id, dest).map_or_else(serde_json::Value::from, |(state, _)| state));
+                let differs = crate::list_order::difference(&one, &other).unwrap_or_default();
+                let names: Vec<_> = game.units.iter().filter(|unit| unit.id == id || rides(&game, unit, id)).map(|unit| unit.card.def().name).collect();
+                let steps: Vec<_> = path.steps().map(|at| (at.sq, at.region, game.sites[usize::from(at.sq)].map(|site| site.card.def().name))).collect();
+                broken.push(format!("game {seed}, turn {}: {names:?} get to {dest:?} another way by {steps:?}: {}", game.turn, &differs[..differs.floor_char_boundary(300)]));
+            }
+        });
+        println!("{scenes} scenes");
+        assert!(scenes > 0 && broken.is_empty(), "{} of {scenes} scenes\n{}", broken.len(), broken.join("\n"));
     }
 }

@@ -98,11 +98,13 @@ fn contents(game: &GameState) -> Value {
 }
 
 /// The first part of 2 values that isn't the same.
-fn difference(here: &Value, there: &Value) -> Option<String> {
+pub(crate) fn difference(here: &Value, there: &Value) -> Option<String> {
     match (here, there) {
         _ if here == there => None,
         (Value::Object(a), Value::Object(b)) if a.keys().eq(b.keys()) =>
             a.iter().find_map(|(name, a)| Some(format!("{name} {}", difference(a, &b[name])?))),
+        (Value::Object(a), Value::Object(b)) => Some(format!("only one has {:?}",
+            a.keys().filter(|key| !b.contains_key(*key)).chain(b.keys().filter(|key| !a.contains_key(*key))).collect::<Vec<_>>())),
         (Value::Array(a), Value::Array(b)) if a.len() == b.len() => a.iter().zip(b).find_map(|(a, b)| difference(a, b)),
         _ => Some(format!("{here} or {there}")),
     }
@@ -143,10 +145,15 @@ fn play_both(mut here: GameState, mut there: GameState, name: &str, dice: &mut D
     difference(&contents(&here), &contents(&there)).map(|found| format!("{}: {found}", played.join(", ")))
 }
 
-fn enter(game: &mut GameState, card: &CardDef, dice: &mut Dice) {
+/// Put a card somewhere at random.
+pub(crate) fn enter(game: &mut GameState, card: &CardDef, dice: &mut Dice) {
     let squares: Vec<u8> = game.sites.iter().flatten().map(|site| site.sq).collect();
     let at = Loc { sq: squares[dice.roll(squares.len())], region: Region::Surface };
     let owner = dice.roll(2) as u8;
+    enter_at(game, card, owner, at, dice);
+}
+
+pub(crate) fn enter_at(game: &mut GameState, card: &CardDef, owner: u8, at: Loc, dice: &mut Dice) {
     let id = crate::cards::card_by_name(card.name).unwrap();
     let entry = match card.cast_type() {
         CardType::Minion => NewEntity::Unit(crate::summon::entry_unit(game, id, owner, owner, at)),
