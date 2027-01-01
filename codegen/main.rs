@@ -144,10 +144,12 @@ fn main() {
             query_error("analysis queries must run separately");
         }
     }
+    let catalog = catalog::emit_cards(&cards, &ids, &bindings);
+    let ledger = app.as_deref().map(|app| review::ledger(app, &catalog));
     // Verify the external ledger before publishing reports with a divergent checkpoint.
     let review = (check || app.is_some()) && input == catalogue && !cards_only && !effects_only;
     if query.is_some() || review {
-        let report = analysis::compile(&root, &cards, &bindings, &evidence, app.as_deref());
+        let report = analysis::compile(&root, &cards, &bindings, &evidence, ledger.as_deref());
         if let Some(query) = query {
             if let Err(error) = query.run(&report, &cards, &bindings) {
                 query_error(error);
@@ -155,21 +157,20 @@ fn main() {
             return;
         }
     }
-    let catalog = catalog::emit_cards(&cards, &ids, &bindings);
-    if let Some(app) = app {
+    if let (Some(app), Some(ledger)) = (app, ledger) {
         assert_eq!(
             app.join("../sorcery-engine").canonicalize().expect("missing sibling engine"),
             root.canonicalize().unwrap(),
             "application evidence must refer to this engine checkout",
         );
-        let index = review::generate(&app, &catalog, &owners);
-        let ledger = fs::read_to_string(app.join("reports/ecs/clauses.tsv")).unwrap();
+        let index = review::generate(&ledger, &catalog, &owners);
         let (pilot, semantics, audit) = catalog::review_and_analysis(&cards, &bindings, &ledger, &index, &evidence);
         let tokens: Vec<_> = cards.iter().filter(|card| declarations::token(card))
             .map(|card| &card.name).collect();
         for (name, content) in [
             ("crates/sorcery-discovery/src/generated_profiles.rs", profiles::generate(&cards)),
             ("src/generated-tokens.json", serde_json::to_string_pretty(&tokens).unwrap() + "\n"),
+            (review::LEDGER, ledger),
             ("reports/ecs/authoring-pilot.tsv", pilot),
             ("reports/ecs/semantics.jsonl", semantics),
             ("reports/ecs/projection-audit.tsv", audit),

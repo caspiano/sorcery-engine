@@ -35,4 +35,4 @@ cargo run --locked --example codegen -- --app ../sorcery
 cargo run --locked --example codegen -- --app ../sorcery --check
 ```
 
-The second command also checks catalogue reordering, renamed instructions, repeated handlers and operation coverage against the application ledger. The ledger supplies review evidence only. It is never loaded for engine-only generation.
+The first command also updates the catalogue digest, handlers, source files and source digests in the application ledger to match [clauses.tsv](../spec/clauses.tsv). It stops if the text, checkpoint or route of a clause differs, because those need a review. The second command also checks catalogue reordering, renamed instructions, repeated handlers and operation coverage against the ledger. The ledger supplies review evidence only. It is never loaded for engine-only generation.

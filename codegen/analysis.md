@@ -101,7 +101,7 @@ A submerge on water entry is another movement event. Mariner's Curse emits Move 
 
 The versioned JSON snapshot contains an occurrence map and four inverse indexes. A diff returns added and removed keys and both versions of changed records. It compares terms including numeric operands, summaries, binding, checkpoint, route and printed metadata carried by the ability. Source moves and renamed tests alone are ignored. Handler implementation changes that leave projections unchanged need runtime tests.
 
-Run `cargo run --locked --example codegen -- --check` before committing. Active routes need a binding, known terms and more than a listener or standard payment. Inert clauses and characteristic-only cards have no terms. The full application check also compares printed fragments, checkpoints, routes and handlers with the application ledger.
+Run `cargo run --locked --example codegen -- --check` before committing. Active routes need a binding, known terms and more than a listener or standard payment. Inert clauses and characteristic-only cards have no terms. The full application check also compares printed fragments, checkpoints and routes with the application ledger.
 
 When changing the catalogue, review the selector for each affected occurrence. `TEXT` selects the full instruction and `LINE_1` the first line. A range such as `0..12` selects UTF-8 bytes with an exclusive end. A leading `=` preserves the ledger spelling when a reviewed fragment differs from the printing. Recheck ranges after any text edit.
 

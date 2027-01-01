@@ -267,7 +267,7 @@ pub(crate) fn compile(
     cards: &[Card],
     slots: &[catalog::Slots],
     ev: &[ProgramEvidence],
-    app: Option<&Path>,
+    app: Option<&str>,
 ) -> Report {
     let printed: BTreeMap<_, _> = cards
         .iter()
@@ -283,10 +283,9 @@ pub(crate) fn compile(
             "duplicate selector {line}"
         );
     }
-    let external = app.map(|p| fs::read_to_string(p.join("reports/ecs/clauses.tsv")).unwrap());
-    let mut reference: BTreeMap<_, _> = external
-        .iter()
-        .flat_map(|s| catalog::app_clauses(s))
+    let mut reference: BTreeMap<_, _> = app
+        .into_iter()
+        .flat_map(catalog::app_clauses)
         .map(|c| ((c.card, c.hook, c.ordinal), c))
         .collect();
     // Different consumers may implement separate parts of the same printed line.
@@ -330,13 +329,13 @@ pub(crate) fn compile(
                 r[4]
             );
         }
-        if external.is_some() {
+        if app.is_some() {
             let other = reference
                 .remove(&(card, hook, ordinal))
                 .unwrap_or_else(|| panic!("missing application occurrence {key}"));
             assert_eq!(
-                (clause, checkpoint, r[3], r[6]),
-                (other.clause, other.checkpoint, other.route, other.handler),
+                (clause, checkpoint, r[3]),
+                (other.clause, other.checkpoint, other.route),
                 "occurrence drift {key}"
             );
         }

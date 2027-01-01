@@ -16,7 +16,7 @@ const MILL_HANDLER: &str = "EffectOp::MillSpellbook";
 const EFFECTS_SOURCE: &str = "../sorcery-engine/src/effects.rs";
 const GENERATED_EFFECTS_SOURCE: &str = "../sorcery-engine/src/generated/effects.rs";
 const TURN_END_SOURCE: &str = "../sorcery-engine/src/turn/end.rs";
-const LEDGER: &str = "reports/ecs/clauses.tsv";
+pub const LEDGER: &str = "reports/ecs/clauses.tsv";
 const HEADER: &str = "catalog_sha256\tcard\thook\tordinal\tprinted_clause\tcard_sha256\truling_refs\truling_sha256\tsource\tsource_sha256\troute\thandler\ttarget_policy\twindow\tscenarios\tproof_scope\tgap";
 
 pub enum OwnerKind {
@@ -192,9 +192,43 @@ fn sha(bytes: &str) -> String {
     format!("{:x}", Sha256::digest(bytes.as_bytes()))
 }
 
-pub fn generate(root: &Path, catalog: &str, owners: &[Owner]) -> String {
+/// Brings the columns that locate engine code up to date with `spec`, the engine's clauses.
+/// The rest is the application's own review, including the text, route and checkpoint.
+fn relocate(ledger: &str, spec: &str, catalog: &str) -> String {
+    let engine: HashMap<_, _> = spec.lines().skip(1).map(|line| {
+        let fields: Vec<_> = line.split('\t').collect();
+        ((fields[0], fields[1], fields[2]), (fields[4], fields[5], fields[6]))
+    }).collect();
+    let mut lines = ledger.lines();
+    assert_eq!(lines.next(), Some(HEADER), "unsupported clause ledger schema");
+    let mut out = format!("{HEADER}\n");
+    for line in lines {
+        let mut fields: Vec<_> = line.split('\t').collect();
+        let located = engine.get(&(fields[1], fields[2], fields[3]));
+        let source = located.filter(|(source, ..)| *source != "-")
+            .map(|(source, ..)| format!("../sorcery-engine/{source}"));
+        fields[0] = catalog;
+        if let (Some(source), Some((_, digest, handler))) = (&source, located) {
+            (fields[8], fields[9], fields[11]) = (source, digest, handler);
+        }
+        out.push_str(&fields.join("\t"));
+        out.push('\n');
+    }
+    out
+}
+
+/// The application's ledger for this engine checkout.
+pub fn ledger(app: &Path, catalog: &str) -> String {
+    let spec = Path::new(env!("CARGO_MANIFEST_DIR")).join("spec/clauses.tsv");
+    relocate(
+        &fs::read_to_string(app.join(LEDGER)).expect("read clause ledger"),
+        &fs::read_to_string(spec).expect("read engine clauses"),
+        &sha(catalog),
+    )
+}
+
+pub fn generate(ledger: &str, catalog: &str, owners: &[Owner]) -> String {
     let engine = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let ledger = fs::read_to_string(root.join(LEDGER)).expect("read clause ledger");
     let effects = fs::read_to_string(engine.join(EFFECTS_SOURCE.strip_prefix("../sorcery-engine/").unwrap())).expect("read operation handler");
     let generated_effects =
         fs::read_to_string(engine.join(GENERATED_EFFECTS_SOURCE.strip_prefix("../sorcery-engine/").unwrap())).expect("read generated effects");
@@ -202,7 +236,7 @@ pub fn generate(root: &Path, catalog: &str, owners: &[Owner]) -> String {
     index(
         &sha(catalog),
         owners,
-        &ledger,
+        ledger,
         &Sources {
             effects: &effects,
             generated_effects: &generated_effects,
@@ -476,6 +510,22 @@ mod tests {
             ));
         }
         s
+    }
+
+    #[test]
+    fn engine_locations_replace_stale_ones_and_leave_the_review_alone() {
+        let row = |catalog, source, digest, handler| format!(
+            "{catalog}\tSeer\tStartOfTurn\t0\tLook.\tcard\tref\truling\t{source}\t{digest}\tNative\t{handler}\tpolicy\tBeforePhaseDraw\ttest\tscope\tgap\n"
+        );
+        let spec = "header\nSeer\tStartOfTurn\t0\tProgram\tsrc/new.rs\tnew\trespond_to_look\tother\t\tother\n\
+            Cave\tStatic\t0\tInert\t-\t\t-\t\t\t\n";
+        let inert = |catalog| format!("{catalog}\tCave\tStatic\t0\tDark.\tcard\t\t\t-\t\tInert\t-\t-\t-\t\tscope\t-\n");
+        let unknown = |catalog| row(catalog, "old.rs", "old", "old").replace("Seer", "Unknown");
+        let ledger = |catalog, seer: String| [format!("{HEADER}\n"), seer, inert(catalog), unknown(catalog)].concat();
+        let stale = ledger("before", row("before", "../sorcery-engine/src/old.rs", "old", "respond_to_seer"));
+        let fresh = ledger("after", row("after", "../sorcery-engine/src/new.rs", "new", "respond_to_look"));
+        assert_eq!(relocate(&stale, spec, "after"), fresh);
+        assert_eq!(relocate(&fresh, spec, "after"), fresh);
     }
 
     #[test]
