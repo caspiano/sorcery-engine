@@ -203,6 +203,8 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
     for row in a.units.iter().filter(|row| row.unit.id != source).cloned() {
         let mut u = row.unit;
         let c = u.physical_card();
+        // A card that left and came back is another unit.
+        u.retain_storyline(s.units.iter().find(|live| live.id == u.id));
         if let Some(i) = s.units.iter().position(|x| x.physical_card().1 == c.1) {
             if u.is_avatar {
                 u.retain_player_life(&s.units[i]);

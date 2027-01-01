@@ -616,6 +616,18 @@ impl Unit {
         self.door_turn = live.door_turn;
     }
 
+    /// "The Storyline isn't archived" (FAQ, Kairos the Archivist). A unit that returns to an earlier
+    /// state is still dying, or about to lose Stealth, if what is resolving now says so. Nothing that
+    /// was resolving when the archive was made comes back. `live` is this same unit, if it's here.
+    pub(crate) fn retain_storyline(&mut self, live: Option<&Self>) {
+        self.death_request = live.and_then(|unit| unit.death_request);
+        self.lethally_damaged = live.is_some_and(|unit| unit.lethally_damaged);
+        self.marked_for_death = live.is_some_and(|unit| unit.marked_for_death);
+        self.defer_death_retry = live.is_some_and(|unit| unit.defer_death_retry);
+        self.pending_stealth_loss = live.is_some_and(|unit| unit.pending_stealth_loss);
+        self.resolving_flights = live.and_then(|unit| unit.resolving_flights);
+    }
+
     /// Codex, Wounded. Avatars track lost life. Minions track damage
     /// marks, which are cleared at the end of the turn.
     pub fn is_wounded(&self) -> bool {

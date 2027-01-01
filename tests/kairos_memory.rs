@@ -250,3 +250,61 @@ fn kairos_wakes_a_spellcaster_that_is_not_a_unit_or_puts_it_back_to_sleep() {
         assert_eq!(book - state.players[0].spellbook.len(), usize::from(site), "an Omphalos recorded asleep draws nothing");
     }
 }
+
+// FAQ: "The Storyline isn't archived." What is dying when his Deathrite resolves still dies.
+#[test]
+fn kairos_does_not_save_what_dies_with_him() {
+    for unharmed in [false, true] {
+        let mut state = realm();
+        let beast = put(&mut state, "Colicky Dragonettes", 1, 6);
+        let kairos = cast_kairos(&mut state);
+        unit_mut(&mut state, beast).sq = 7;
+        kill_unit_id(&mut state, kairos);
+        if !unharmed {
+            kill_unit_id(&mut state, beast);
+        }
+        settle(&mut state);
+        assert!(state.players[0].banished.contains(&card(KAIROS)));
+        assert_eq!(state.unit_index(beast).is_some(), unharmed);
+        assert_eq!(state.players[1].cemetery.contains(&card("Colicky Dragonettes")), !unharmed);
+        if unharmed {
+            assert_eq!(unit(&state, beast).sq, 6);
+        }
+    }
+}
+
+// The dying unit is a new one. The card that Kairos recorded returns as the unit it was then.
+#[test]
+fn kairos_returns_a_card_whose_later_unit_dies_with_him() {
+    let mut state = realm();
+    let soldier = put(&mut state, "Foot Soldier", 1, 6);
+    let kairos = cast_kairos(&mut state);
+    let later = state.alloc_id();
+    let recast = unit_mut(&mut state, soldier);
+    (recast.id, recast.sq) = (later, 7);
+    kill_unit_id(&mut state, kairos);
+    kill_unit_id(&mut state, later);
+    settle(&mut state);
+    assert!(state.unit_index(later).is_none());
+    assert_eq!(unit(&state, soldier).sq, 6);
+    assert!(state.players[1].cemetery.is_empty());
+}
+
+// Codex, Stealth: an ability costs Stealth when the storyline empties. Casting Kairos put that on the storyline, and
+// the recorded caster still had Stealth.
+#[test]
+fn kairos_returns_stealth_that_the_recorded_storyline_was_about_to_end() {
+    let mut state = realm();
+    let witch = put(&mut state, "Sea Witch", 0, 7);
+    unit_mut(&mut state, witch).stealth = true;
+    state.players[0].hand.insert(0, card(KAIROS));
+    let cast = actions(&state).into_iter().find(|action| {
+        matches!(action, Action::CastMinionWithCaster { hand_idx: 0, caster_id, .. } if *caster_id == witch)
+    });
+    act(&mut state, cast.expect("the witch casts Kairos"));
+    let kairos = state.units.iter().find(|unit| unit.card == card(KAIROS)).unwrap().id;
+    assert!(!unit(&state, witch).stealth);
+    restore(&mut state, kairos);
+    sorcery_engine::engine::finish_action::<false, _>(&mut state, &StaticScriptRegistry::build(), &mut Vec::new());
+    assert!(unit(&state, witch).stealth);
+}
