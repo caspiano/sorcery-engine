@@ -516,7 +516,7 @@ pub(crate) fn dreamer_voids(state: &GameState, player: PlayerId) -> u32 {
 pub(crate) fn note_minion_cast(state: &mut GameState, player: PlayerId, card: CardId, dest: Loc) {
     let in_void = |at: Loc| at.region == Region::Void || geometry::is_void_site(state, at.sq);
     let dreamed = in_void(dest)
-        && !card.def().keywords.has(Keywords::VOIDWALK)
+        && !crate::catalog::borrowed_abilities::printed_keywords(state, card).has(Keywords::VOIDWALK)
         && state.units.iter().any(|u|u.controller==player && u.region==dest.region && u.sq==dest.sq && is_active_dreamers(u) && matches!(u.card.special_action(),Some(Special::CastMinionsToThisVoid{grant_voidwalk:true})));
     state.special_actions.dream_cast = dreamed.then_some((card, player, dest));
 }

@@ -23,7 +23,7 @@ fn marks(state: &GameState, id: u16) -> Option<HeldMarks> {
     if unit.is_avatar || unit.silenced || unit.controller != state.active_player {
         return None;
     }
-    let printed = unit.card.def().keywords;
+    let printed = crate::catalog::borrowed_abilities::printed_keywords(state, unit.card);
     let held = HeldMarks {
         unit: id,
         stealth: unit.stealth && printed.entry_marks().stealth,

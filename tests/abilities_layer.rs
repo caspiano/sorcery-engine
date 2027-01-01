@@ -1370,3 +1370,80 @@ fn an_imposter_that_flips_as_the_druid_loses() {
     act(&mut state, 0, Action::activate(av, Activation::SummonCompanion));
     assert_eq!((state.phase, state.winner), (Phase::Over, Some(1)));
 }
+
+// Vivien the Enchantress FAQ 81e3547c-f898-4c59-b351-fbb462f35b12: "She summons Bruin and then flips. As a flipped card
+// with nothing on the back, she has no game text [...] She is no longer a minion, has no card type or abilities, etc. The
+// flipped card can exist in the void, and technically she could turn off Pristine Paradise, and would be destroyed by
+// Roots of Yggdrasil."
+#[test]
+fn vivien_summons_bruin_with_the_druids_ability_and_is_then_a_blank_card() {
+    let mut state = realm();
+    let druid = avatar(&state, 0);
+    unit_mut(&mut state, druid).card = card("Druid");
+    state.sites[7] = Some(Site::played(card("Pristine Paradise"), 0, 7));
+    let empty = state.available_mana(0);
+    let vivien = put(&mut state, "Vivien the Enchantress", 0, 7, Region::Surface);
+    let summon = |source_id| Action::ActivateAbility { source_id, ability: Activation::SummonCompanion };
+    assert!(actions(&state, 0).contains(&summon(druid)));
+    let mut sick = state.clone();
+    unit_mut(&mut sick, vivien).entered_turn = sick.turn;
+    assert!(!actions(&sick, 0).contains(&summon(vivien)), "a minion can't tap on the turn it enters");
+
+    act(&mut state, 0, summon(vivien));
+    assert!(state.unit_index(vivien).is_none(), "she's no longer a minion");
+    assert!(!unit(&state, druid).flipped);
+    let bruin = state.units.iter().find(|u| u.card == card("Bruin")).unwrap().id;
+    assert_eq!(unit(&state, bruin).sq, 7);
+    let flipped = |state: &GameState| {
+        sorcery_engine::ecs::observation::observe(state, Player::P1, &registry()).flipped_cards.iter()
+            .map(|flipped| (flipped.card, flipped.at.sq)).collect::<Vec<_>>()
+    };
+    assert_eq!(flipped(&state), [(card("Vivien the Enchantress"), 7)]);
+    assert!(state.players[0].cemetery.is_empty() && state.players[0].banished.is_empty());
+
+    sorcery_engine::effects::banish_minion(&mut state, bruin, false);
+    assert_eq!(state.available_mana(0), empty - 1, "Pristine Paradise isn't empty");
+    state.sites[6] = Some(Site::played(card("Roots of Yggdrasil"), 0, 6));
+    state.players[0].hand = vec![card("Craterize"), card("Valley")];
+    act(&mut state, 0, Action::CastMagic { hand_idx: 0, caster_id: druid, target_sq: Some(6), target_unit: None });
+    assert!(flipped(&state).is_empty());
+    assert!(state.players[0].cemetery.contains(&card("Vivien the Enchantress")));
+}
+
+// Vivien the Enchantress FAQ eXfZjLHocReFQIApZdNLOa, "wherever she is": "Anywhere! The realm, your hand, and cemetery, and
+// even while in the middle of your spellbook."
+#[test]
+fn vivien_has_the_copied_abilities_outside_the_realm_too() {
+    let mut state = realm();
+    set_mana(&mut state, 0, 20);
+    state.sites[7] = Some(Site::played(card("Autumn River"), 0, 7));
+    state.players[0].hand = vec![card("Vivien the Enchantress"), card("Sea Witch")];
+    let casts = |state: &GameState, hand: u8, at: Region| actions(state, 0).into_iter().filter_map(|a| match a {
+        Action::CastMinion { hand_idx, sq, region } if hand_idx == hand && region == at => Some(sq),
+        _ => None,
+    }).collect::<Vec<_>>();
+    assert!(casts(&state, 0, Region::Underwater).is_empty());
+    put(&mut state, "Sea Witch", 1, 3, Region::Surface);
+    assert!(casts(&state, 1, Region::Underwater).contains(&7));
+    assert_eq!(casts(&state, 0, Region::Underwater), casts(&state, 1, Region::Underwater));
+    // Her printed marks come with her as she enters.
+    put(&mut state, "Paladins of Bazia", 1, 4, Region::Surface);
+    act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 7, region: Region::Underwater });
+    let vivien = state.units.iter().find(|u| u.card == card("Vivien the Enchantress")).unwrap();
+    assert!(vivien.ward && vivien.region == Region::Underwater);
+
+    // Grigori Rasputin: "Banish an Evil ally, then cast Rasputin from your cemetery to there."
+    let mut state = realm();
+    set_mana(&mut state, 0, 20);
+    state.sites[7] = Some(Site::played(card("Autumn River"), 0, 7));
+    let ally = put(&mut state, "Hellhounds", 0, 8, Region::Surface);
+    state.players[0].cemetery.push(card("Vivien the Enchantress"));
+    let rises = |state: &GameState| actions(state, 0).into_iter().find(|a| matches!(a, Action::CastByBanishment { ally: id, .. } if *id == ally));
+    assert_eq!(rises(&state), None);
+    put(&mut state, "Grigori Rasputin", 1, 3, Region::Surface);
+    let rise = rises(&state).expect("she has Rasputin's ability in the cemetery");
+    act(&mut state, 0, rise);
+    let vivien = state.units.iter().find(|u| u.card == card("Vivien the Enchantress")).unwrap();
+    assert_eq!((vivien.sq, vivien.region), (8, Region::Surface));
+    assert!(state.unit_index(ally).is_none());
+}

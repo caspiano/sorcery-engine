@@ -1583,6 +1583,8 @@ pub struct GameState {
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(crate) private_spells: Vec<crate::casting::permanent::PrivateSpell>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    pub(crate) flipped_cards: Vec<crate::ecs::observation::FlippedCard>,
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(crate) warps: Vec<crate::catalog::warp::Effect>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) form_choice: Option<crate::ecs::access::AccessPrompt<crate::ecs::forms::Choice>>,
@@ -1742,6 +1744,7 @@ impl Clone for GameState {
             mix_buffs: self.mix_buffs.clone(),
             pending_entry_copy: self.pending_entry_copy,
             private_spells: self.private_spells.clone(),
+            flipped_cards: self.flipped_cards.clone(),
             warps: self.warps.clone(),
             form_choice: self.form_choice.clone(),
             cast_reactions: self.cast_reactions.clone(),
@@ -1886,6 +1889,7 @@ impl Clone for GameState {
         #[cfg(feature = "copy-profile")]
         let copy_pending = std::time::Instant::now();
         self.private_spells.clone_from(&source.private_spells);
+        self.flipped_cards.clone_from(&source.flipped_cards);
         self.warps.clone_from(&source.warps);
         self.form_choice.clone_from(&source.form_choice);
         self.cast_reactions.clone_from(&source.cast_reactions);

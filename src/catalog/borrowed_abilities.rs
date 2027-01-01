@@ -306,7 +306,7 @@ pub(crate) fn derived_grants(state: &GameState, unit: &Unit, out: &mut CardList)
         out.extend(bust_cards(state, unit, false));
     }
     if !unit.silenced && is_vivien(unit) {
-        out.extend(vivien_cards(state, unit));
+        out.extend(vivien_cards(state, unit.card, Some(unit.id)));
     }
 }
 
@@ -675,18 +675,29 @@ fn is_vivien(unit: &Unit) -> bool {
 }
 
 /// Cards of the other Avatars and printed Spellcasters in the realm, wherever Vivien is, 1 for each unit.
-fn vivien_cards(state: &GameState, vivien: &Unit) -> CardList {
+fn vivien_cards(state: &GameState, vivien: CardId, id: Option<u16>) -> CardList {
     let mut out = CardList::new();
-    let Some(PrintedInRealm { avatars, spellcasters }) = vivien.card.borrowing() else { return out };
+    let Some(PrintedInRealm { avatars, spellcasters }) = vivien.borrowing() else { return out };
     // Ability slots follow this list, so it must not depend on storage.
     let mut others: smallvec::SmallVec<[&Unit; 16]> = state.units.iter().collect();
     others.sort_unstable_by_key(|other| other.id);
     for other in others {
         let card = other.card;
         let printed_spellcaster = card.def().keywords.has(crate::cards::Keywords::SPELLCASTER);
-        if other.id != vivien.id && !is_vivien(other) && ((avatars && other.is_avatar) || (spellcasters && printed_spellcaster)) {
+        if Some(other.id) != id && !is_vivien(other) && ((avatars && other.is_avatar) || (spellcasters && printed_spellcaster)) {
             out.push(card);
         }
     }
     out
+}
+
+/// The printed keywords of a card outside the realm, with those Vivien copies "wherever she is".
+pub(crate) fn printed_keywords(state: &GameState, card: CardId) -> crate::cards::Keywords {
+    let copied = vivien_cards(state, card, None).iter().fold(0, |all, other| all | other.def().keywords.0);
+    crate::cards::Keywords(card.def().keywords.0 | copied)
+}
+
+/// The first printed rule on a card outside the realm, or on a card that Vivien copies there.
+pub(crate) fn printed_rule<T>(state: &GameState, card: CardId, find: impl Fn(CardId) -> Option<T>) -> Option<T> {
+    find(card).or_else(|| vivien_cards(state, card, None).into_iter().find_map(find))
 }

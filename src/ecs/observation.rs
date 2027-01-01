@@ -47,6 +47,9 @@ pub struct Observation {
     pub artifacts: Vec<Artifact>,
     /// Aura identities and their affected square masks.
     pub auras: Vec<Aura>,
+    /// Face-down cards with no back. They only take up space.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    pub flipped_cards: Vec<FlippedCard>,
     /// The viewer's hand in action-index order.
     pub hand: Vec<CardId>,
     /// The viewer's collection in action-index order.
@@ -101,6 +104,15 @@ pub struct Observation {
     /// The offered unit targets select an allied Spellcaster to put to sleep.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub choosing_sleeper: bool,
+}
+
+/// A card in the realm that lies face down with nothing on its back. Nothing but its place matters.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub struct FlippedCard {
+    pub card: crate::cards::CardId,
+    pub owner: crate::state::PlayerId,
+    pub at: Loc,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -1214,6 +1226,7 @@ fn project(state: &GameState, viewer: Player, visible_choices: Vec<Action>) -> O
         collection: seat.collection.clone(),
         stolen_spells,
         private_spells,
+        flipped_cards: state.flipped_cards.clone(),
         choice_purpose: visible_choices.first().and_then(|&action| state.choice_purpose(action)),
         visible_choices,
         magic_copies: state.magic_copies(player),

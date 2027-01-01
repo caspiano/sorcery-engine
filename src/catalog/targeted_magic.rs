@@ -713,9 +713,10 @@ pub(crate) fn land<const TRACE: bool, R: ScriptRegistry>(
 /// A summon "to a site" may use either of its locations. The caster's region
 /// decides if the minion can live there, and the surface otherwise.
 fn site_summon_region(state: &GameState, card: CardId, sq: u8, region: Region) -> Region {
+    let keywords = crate::catalog::borrowed_abilities::printed_keywords(state, card);
     let lives = match region {
-        Region::Underground => card.def().keywords.has(Keywords::BURROWING),
-        Region::Underwater => card.def().keywords.has(Keywords::SUBMERGE),
+        Region::Underground => keywords.has(Keywords::BURROWING),
+        Region::Underwater => keywords.has(Keywords::SUBMERGE),
         Region::Surface | Region::Void => false,
     };
     if lives && state.terrain_masks().locations(region) & bit(sq) != 0 { region } else { Region::Surface }

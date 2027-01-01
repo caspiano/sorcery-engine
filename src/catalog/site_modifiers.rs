@@ -558,6 +558,9 @@ pub(crate) fn destroy_everything<const TRACE: bool>(
     for idx in (0..state.auras.len()).rev() {
         let _ = dispel_aura(state, idx);
     }
+    for flipped in std::mem::take(&mut state.flipped_cards) {
+        state.put_in_cemetery(flipped.owner, flipped.card);
+    }
 }
 
 // ---------------------------------------------------------------------------

@@ -386,6 +386,7 @@ pub(crate) fn site_is_empty(state: &GameState, sq: u8) -> bool {
     !state.units.iter().any(|u| geometry::occupied_squares(u) & square != 0)
         && !state.artifacts.iter().any(|a| a.sq == sq)
         && !state.auras.iter().any(|a| a.sq_mask & square != 0)
+        && !state.flipped_cards.iter().any(|flipped| flipped.at.sq == sq)
 }
 
 pub(crate) fn site_provides_printed_mana_and_affinity(

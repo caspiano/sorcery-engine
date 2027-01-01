@@ -167,6 +167,7 @@ pub fn create_game_in_format(
         mix_buffs: Vec::new(),
         pending_entry_copy: None,
         private_spells: Vec::new(),
+        flipped_cards: Vec::new(),
         warps: Vec::new(),
         form_choice: None,
         cast_reactions: None,

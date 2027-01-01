@@ -11,12 +11,22 @@ fn is_druid(unit: &Unit) -> bool {
     unit.is_avatar && unit.card.companion_rule().is_some()
 }
 
-fn can_activate(unit: &Unit) -> bool {
-    is_druid(unit) && !unit.flipped && !unit.tapped && !unit.silenced && !unit.is_disabled()
+/// The Druid, or a minion that has its abilities, such as Vivien the Enchantress.
+fn can_activate(state: &GameState, unit: &Unit) -> bool {
+    unit.card.companion_rule().is_some() && !unit.flipped && !unit.silenced && state.can_pay_tap_cost(unit)
+}
+
+/// A minion with no back that flips has no card type and no abilities, so it's no longer a unit. The card stays there.
+pub(crate) fn flip_minion(state: &mut GameState, id: u16) {
+    let Some(index) = state.unit_index(id) else { return };
+    let Ok(unit) = crate::ecs::lifecycle::remove_unit_at(state, index) else { return };
+    state.flipped_cards.push(crate::ecs::observation::FlippedCard {
+        card: unit.physical_card(), owner: unit.owner, at: Loc { sq: unit.sq, region: unit.region },
+    });
 }
 
 pub(crate) fn offer(state: &GameState, unit: &Unit, out: &mut Vec<Action>) {
-    if state.phase == Phase::Main && can_activate(unit) {
+    if state.phase == Phase::Main && can_activate(state, unit) {
         out.push(Action::activate(unit.id, Activation::SummonCompanion));
     }
 }
@@ -30,7 +40,7 @@ pub(crate) fn activate<const TRACE: bool, R: ScriptRegistry>(
 ) -> Result<(), &'static str> {
     let index = state.unit_index(source_id).ok_or("missing companion source")?;
     let druid = state.units[index];
-    if state.phase != Phase::Main || druid.controller != player || !can_activate(&druid) {
+    if state.phase != Phase::Main || druid.controller != player || !can_activate(state, &druid) {
         return Err("illegal companion summon");
     }
     let CompanionRule::SummonThenFlip { tap, .. } = druid.card.companion_rule().ok_or("no companion")?;

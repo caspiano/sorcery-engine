@@ -11,6 +11,11 @@ use crate::{
     summon::MinionEntry,
 };
 
+/// Grigori Rasputin's ability, also while Vivien the Enchantress has it in the cemetery.
+fn inheritance(s: &GameState, card: crate::cards::CardId) -> Option<crate::generated_rule_permissions::Inheritance> {
+    crate::catalog::borrowed_abilities::printed_rule(s, card, crate::cards::CardId::inheritance)
+}
+
 fn prepare(
     s: &GameState,
     p: PlayerId,
@@ -29,7 +34,7 @@ fn prepare(
     let card = *s.controlled_cemetery(p)
         .get(cemetery_idx)
         .ok_or("invalid cemetery index")?;
-    let crate::generated_rule_permissions::Inheritance::BanishAllyToCastHereWithPowerAndAbilities {evil_only}=card.inheritance().ok_or("illegal cemetery spell")?;
+    let crate::generated_rule_permissions::Inheritance::BanishAllyToCastHereWithPowerAndAbilities {evil_only}=inheritance(s, card).ok_or("illegal cemetery spell")?;
     if s.spell_prohibited(card) {
         return Err(ActionError::RuleViolation("illegal cemetery spell"));
     }
@@ -91,7 +96,7 @@ fn prepare(
 
 pub(crate) fn offer(s: &GameState, p: PlayerId, out: &mut Vec<Action>) {
     for (cemetery_idx, &card) in s.controlled_cemetery(p).iter().enumerate() {
-        let Some(crate::generated_rule_permissions::Inheritance::BanishAllyToCastHereWithPowerAndAbilities {evil_only})=card.inheritance() else {continue};
+        let Some(crate::generated_rule_permissions::Inheritance::BanishAllyToCastHereWithPowerAndAbilities {evil_only})=inheritance(s, card) else {continue};
         for caster in minion_cast::hand_casters(s, p) {
             for origin in cast_origins(s, caster, card) {
                 for u in s

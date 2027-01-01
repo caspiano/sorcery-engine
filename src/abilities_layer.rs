@@ -265,6 +265,7 @@ fn offers<R: ScriptRegistry>(state: &GameState, player: PlayerId, host: &Unit, r
     {
         out.push(Action::activate(host.id, Activation::PlayOrDrawSite));
     }
+    if !host.is_avatar { crate::catalog::druid::offer(state, host, out); }
     crate::actions::offer_unit(state, host, registry, out);
     crate::catalog::archimago::offer(state, player, host, out);
     crate::catalog::site_triggers::offer_discard_blast(state, player, host, out);

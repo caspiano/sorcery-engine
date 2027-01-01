@@ -127,6 +127,10 @@ impl AfterEntry {
             Self::Banish(id) => banish_pending_entry_copy(state, id),
             Self::Flip(id) => {
                 if let Some(i) = state.unit_index(id) {
+                    if !state.units[i].is_avatar {
+                        crate::catalog::druid::flip_minion(state, id);
+                        return false;
+                    }
                     state.units[i].flipped = true;
                     let unit = state.units[i];
                     // Only the Druid has a back. Any other Avatar that flips is no longer an Avatar.
@@ -720,8 +724,7 @@ impl MinionEntry {
 }
 
 pub(crate) fn entry_unit(state: &GameState, card: CardId, owner: PlayerId, controller: PlayerId, dest: Loc) -> Unit {
-    let def = card.def();
-    let marks = def.keywords.entry_marks();
+    let marks = crate::catalog::borrowed_abilities::printed_keywords(state, card).entry_marks();
     let mut unit = Unit {
         // "All enter the realm tapped" includes the minion with the ability (FAQ, Saint of Redemption).
         tapped: card.removes_evil() || state.saint_redeems_minions(),

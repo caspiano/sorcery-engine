@@ -26,6 +26,7 @@ pub(crate) fn effect_locations(
 ) -> [u32; 4] {
     let allowed = summon_permissions(state, player, card, terrain);
     let shape = geometry::Footprint::for_entry(card);
+    let keywords = crate::catalog::borrowed_abilities::printed_keywords(state, card);
     REGIONS.map(|region| {
         let mut available = terrain.locations(region) & allowed[region as usize];
         let Some(footprint) = shape else { return available };
@@ -33,7 +34,7 @@ pub(crate) fn effect_locations(
         if region == Region::Surface {
             let safe = matches!(footprint, geometry::Footprint::OuterRing | geometry::Footprint::EveryLocation);
             let voids = terrain.void & allowed[Region::Void as usize];
-            if safe || card.def().keywords.has(Keywords::VOIDWALK) {
+            if safe || keywords.has(Keywords::VOIDWALK) {
                 available |= voids;
             }
             // A body that covers its area safely can have an anchor in the void.
@@ -190,8 +191,8 @@ pub(crate) fn locations(
     }
     let required = required_cast_region(card);
     let mut legal = effect_locations(state, player, card, terrain);
-    let def = card.def();
-    if !def.keywords.has(Keywords::BURROWING) && !terrain.all_minions_burrow && !matches!(card.summon_modifier(), Some(crate::generated_rule_permissions::SummonModifier::UndergroundAmbush { .. })) {
+    let keywords = crate::catalog::borrowed_abilities::printed_keywords(state, card);
+    if !keywords.has(Keywords::BURROWING) && !terrain.all_minions_burrow && !matches!(card.summon_modifier(), Some(crate::generated_rule_permissions::SummonModifier::UndergroundAmbush { .. })) {
         let grants = if state.evil_in_hand(player, card)
             && !crate::catalog::permanent_actions::card_ignores_sites(card)
         {
@@ -203,10 +204,10 @@ pub(crate) fn locations(
         };
         legal[Region::Underground as usize] &= grants;
     }
-    if !def.keywords.has(Keywords::SUBMERGE) {
+    if !keywords.has(Keywords::SUBMERGE) {
         legal[Region::Underwater as usize] = 0;
     }
-    if !def.keywords.has(Keywords::VOIDWALK) {
+    if !keywords.has(Keywords::VOIDWALK) {
         legal[Region::Void as usize] &= crate::catalog::special_actions::dreamer_voids(state, player);
     }
     if let Some(override_sites) = crate::catalog::minion_modifiers::cast_site_override(state, player, card, own_sites)
@@ -248,7 +249,7 @@ pub(crate) fn locations(
         } else {
             own_sites
                 | extra_sites
-                | if region == Region::Surface && card.def().keywords.has(Keywords::VOIDWALK) {
+                | if region == Region::Surface && keywords.has(Keywords::VOIDWALK) {
                     terrain.void_overlap
                 } else { 0 }
         };
