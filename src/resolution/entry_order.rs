@@ -134,6 +134,8 @@ fn finish_deal<const TRACE: bool, R: ScriptRegistry>(
         }
     }
     if !bottom.is_empty() {
+        // Which card was dealt where says nothing about the order they end up in.
+        bottom.sort_unstable_by_key(|card| card.0);
         state.shuffle(&mut bottom);
         let seat = &mut state.players[controller as usize];
         seat.forget_spellbook_order();
