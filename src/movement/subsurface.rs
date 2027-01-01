@@ -91,6 +91,12 @@ fn trace_depth<const TRACE: bool>(moves: &ForcedMoves, trace: &mut Vec<TraceHit>
     }
 }
 
+/// What waits for a unit to submerge reacts once the effect that moved it settles.
+fn gone_below<const TRACE: bool>(state: &mut GameState, moves: ForcedMoves, trace: &mut Vec<TraceHit>) {
+    trace_depth::<TRACE>(&moves, trace);
+    crate::catalog::forced_travel::queue_arrivals(state, moves);
+}
+
 pub(crate) fn cast_depth<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: &EffectCtx,
@@ -506,7 +512,7 @@ pub(crate) fn target_card<const TRACE: bool>(
 ) {
     let mut moves = ForcedMoves::new();
     move_target(state, ctx, region, &mut moves);
-    trace_depth::<TRACE>(&moves, trace);
+    gone_below::<TRACE>(state, moves, trace);
 }
 
 fn move_target(state: &mut GameState, ctx: &EffectCtx, region: Region, moves: &mut ForcedMoves) {
@@ -589,7 +595,7 @@ pub(crate) fn target_site<const TRACE: bool>(
 ) {
     let mut moves = ForcedMoves::new();
     move_site(state, ctx, region, &mut moves);
-    trace_depth::<TRACE>(&moves, trace);
+    gone_below::<TRACE>(state, moves, trace);
 }
 
 fn move_site(state: &mut GameState, ctx: &EffectCtx, region: Region, moves: &mut ForcedMoves) {
@@ -616,7 +622,7 @@ pub(crate) fn occupants<const TRACE: bool>(
     let mut moves = ForcedMoves::new();
     let spared = spared | protected_units(state);
     move_occupants(state, actor, sites, region, spared, &mut moves);
-    trace_depth::<TRACE>(&moves, trace);
+    gone_below::<TRACE>(state, moves, trace);
 }
 
 /// A unit's ability bypasses protection from non-unit cards.
@@ -628,7 +634,7 @@ pub(crate) fn submerge_from_unit<const TRACE: bool>(
 ) {
     let mut moves = ForcedMoves::new();
     move_occupants(state, actor, sites, Region::Underwater, 0, &mut moves);
-    trace_depth::<TRACE>(&moves, trace);
+    gone_below::<TRACE>(state, moves, trace);
 }
 
 /// A site can submerge minions including their cargo, but a protected
@@ -642,7 +648,7 @@ pub(crate) fn submerge_selected<const TRACE: bool>(
     let moves = change_depth(state, Region::Underwater, !affected, |s, _, unit| {
         can_move_below(s, actor, unit, Region::Underwater)
     });
-    trace_depth::<TRACE>(&moves, trace);
+    gone_below::<TRACE>(state, moves, trace);
 }
 
 fn change_artifact_depth(state: &mut GameState, index: usize, region: Region, moves: &mut ForcedMoves) {
@@ -758,7 +764,7 @@ pub(crate) fn sink_unit<const TRACE: bool>(
     let Some(index) = state.unit_index(id) else { return false };
     let mut moves = ForcedMoves::new();
     let moved = move_below(state, actor, index, Region::Underwater, &mut moves);
-    trace_depth::<TRACE>(&moves, trace);
+    gone_below::<TRACE>(state, moves, trace);
     moved
 }
 

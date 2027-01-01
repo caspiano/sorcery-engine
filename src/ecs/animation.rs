@@ -117,7 +117,8 @@ fn animate(state: &mut GameState, slot: usize, control: Option<Possession>,facto
     if state.artifact_copies.contains(&artifact.id) {
         state.copied_tokens.push(artifact.id);
     }
-    state.units.push(unit);
+    // The minion starts where the artifact is. It doesn't move there.
+    crate::causes::quietly(state, |state| state.units.push(unit));
     state.animated_artifacts.push(Form { artifact, control,factory_power });
 }
 
@@ -156,7 +157,7 @@ pub(crate) fn sync(state: &mut GameState) {
             continue;
         }
         state.animated_artifacts.swap_remove(i);
-        state.units.swap_remove(slot);
+        crate::causes::quietly(state, |state| state.units.swap_remove(slot));
         state.remove_unit_components(id);
         state.copied_tokens.retain(|&a| a != id);
         state.realm.release_cargo(id, |_, _| false);

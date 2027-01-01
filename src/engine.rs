@@ -332,14 +332,16 @@ pub(crate) fn resolve_action<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), crate::game::ActionError> {
     #[cfg(debug_assertions)]
-    let began = crate::catalog::forced_travel::start(state);
-    resolve_reply::<TRACE, R>(state, player, action, registry, trace)?;
+    crate::causes::begin(state);
+    let result = resolve_reply::<TRACE, R>(state, player, action, registry, trace);
     #[cfg(debug_assertions)]
     {
-        crate::catalog::forced_travel::assert_all_entered(state);
-        crate::catalog::forced_travel::assert_all_arrived(state, began, action);
+        if result.is_ok() {
+            crate::catalog::forced_travel::assert_all_entered(state);
+        }
+        crate::causes::end(state, action, result.is_ok());
     }
-    Ok(())
+    result
 }
 
 fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
@@ -2402,7 +2404,7 @@ pub(crate) fn fire_deathrite<const TRACE: bool, R: ScriptRegistry>(
         if TRACE {
             trace.push(TraceHit { card: u.card, controller: u.controller, hook_kind: HookKind::Deathrite });
         }
-        crate::catalog::forced_travel::without_moving(state, |state| crate::archive::restore(state, u.id, banish_source));
+        crate::causes::put_back(state, |state| crate::archive::restore(state, u.id, banish_source));
         return true;
     }
     if let Some(rule) = registry.native_deathrite(u.card) {

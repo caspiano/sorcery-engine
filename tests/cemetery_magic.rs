@@ -211,9 +211,7 @@ impl ScriptRegistry for InspectDeathrite {
             let crows = card("Murder of Crows");
             assert!(!state.players[0].cemetery.contains(&crows));
             assert!(!state.players[0].banished.contains(&crows));
-            let avatar = state.players[usize::from(ctx.controller)].avatar_unit_id;
-            let index = state.unit_index(avatar).unwrap();
-            state.units[index].life -= 1;
+            sorcery_engine::effects::lose_life_from_effect(state, ctx, ctx.controller, 1);
         }
         (source == card("Foot Soldier")).then_some(inspect)
     }

@@ -685,8 +685,8 @@ fn advance<const TRACE: bool>(
                 for player in [state.active_player, 1 - state.active_player] {
                     if drawn[usize::from(player)].is_some() {
                         crate::catalog::minion_drags::after_draw(state, player);
+                        add_triggers(state, &mut flow, player);
                     }
-                    add_triggers(state, &mut flow, player);
                 }
             }
         }
@@ -1003,6 +1003,20 @@ mod tests {
             player: 0, action: decline, registry: &NoopRegistry, trace: &mut trace,
         }).is_err());
         assert_eq!(state.players[0].hand.len(), 1);
+    }
+
+    /// Nobody draws the second spell in the Garden of Eden, so nothing answers it.
+    #[test]
+    fn a_draw_that_the_garden_of_eden_stops_taps_nobody() {
+        let card = |name| card_by_name(name).unwrap();
+        let (mut state, _) = draw_tie();
+        state.sites[9] = Some(crate::state::Site::played(card("Garden of Eden"), 0, 9));
+        state.site_modifiers.spells_drawn_this_turn = [1; 2];
+        let hands = [0, 1].map(|player: usize| state.players[player].hand.len());
+        both_spellbooks::<true>(&mut state, card("Seelie Court"), 1, &mut Vec::new());
+        assert_eq!([0, 1].map(|player: usize| state.players[player].hand.len()), hands);
+        assert!(state.draw_flow.is_none());
+        assert!(state.units.iter().all(|unit| !unit.tapped));
     }
 
     #[test]

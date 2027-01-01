@@ -1281,6 +1281,7 @@ fn apply_damage(state: &mut GameState, index: usize, amount: i16, lethal: bool, 
     let unit = state.units[index];
     if amount > 0 {
         crate::abilities_layer::on_damaged(state, unit.id);
+        crate::causes::tell(state, crate::causes::Fact::Damage(unit.id, unit.damage.saturating_add(amount)));
     }
     if !unit.is_avatar {
         let mut death_blows = 0;

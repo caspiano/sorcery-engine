@@ -6,6 +6,7 @@ use crate::engine::SummonSource;
 use crate::engine::Activation;
 use crate::generated_rule_permissions::MinionRule;
 use crate::cards::{CardId, Keywords, Rarity};
+use crate::causes::{Fact, tell};
 use crate::ecs::geometry;
 use crate::generated_cards::{BEAST_MINION_TYPE, GIANT_MINION_TYPE, MORTAL_MINION_TYPE};
 use crate::grid::{GRID_H, GRID_W, Loc, Region, TerrainMasks, bit, sq_of, xy_of};
@@ -369,6 +370,9 @@ pub(crate) fn on_unit_damaged(state: &mut GameState, index: usize) {
 }
 
 pub(crate) fn on_avatar_life_lost(state: &mut GameState, player: PlayerId) {
+    if let Some(avatar) = state.avatar_of(player) {
+        tell(state, Fact::Life(player, avatar.life));
+    }
     state.minion_conditions.life_lost_this_turn[usize::from(player)] = true;
 }
 
@@ -391,6 +395,7 @@ pub(crate) fn on_unit_moved(state: &mut GameState, unit_id: u16, from: Loc) {
 
 /// Units that share a kill each made it, so `killers` holds every one of them.
 pub(crate) fn on_unit_died(state: &mut GameState, unit: &Unit, killers: &[u16]) {
+    tell(state, Fact::Dead(unit.id, unit.card));
     let types = if unit.is_avatar { 0 } else { state.effective_minion_types(unit) };
     state.minion_conditions.ally_died_this_turn[usize::from(unit.controller)] = true;
     if let Some(MinionRule::KillKillersOtherAllies { nearby }) = unit.active_minion_rule()
@@ -560,7 +565,7 @@ pub fn set_avatar_max_life(state: &mut GameState, player: PlayerId, max_life: i1
     let cap = max_life.max(0);
     avatar.max_life = Some(cap);
     if avatar.life > cap {
-        crate::effects::set_avatar_life(state, player, cap);
+        crate::causes::quietly(state, |state| crate::effects::set_avatar_life(state, player, cap));
     }
 }
 

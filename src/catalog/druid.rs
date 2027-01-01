@@ -19,7 +19,7 @@ fn can_activate(state: &GameState, unit: &Unit) -> bool {
 /// A minion with no back that flips has no card type and no abilities, so it's no longer a unit. The card stays there.
 pub(crate) fn flip_minion(state: &mut GameState, id: u16) {
     let Some(index) = state.unit_index(id) else { return };
-    let Ok(unit) = crate::ecs::lifecycle::remove_unit_at(state, index) else { return };
+    let Ok(unit) = crate::causes::quietly(state, |state| crate::ecs::lifecycle::remove_unit_at(state, index)) else { return };
     state.flipped_cards.push(crate::ecs::observation::FlippedCard {
         card: unit.physical_card(), owner: unit.owner, at: Loc { sq: unit.sq, region: unit.region },
     });

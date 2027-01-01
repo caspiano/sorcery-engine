@@ -955,9 +955,7 @@ fn break_everything_here<const TRACE: bool>(state: &mut GameState, player: Playe
         }
     }
     if at == geometry::aura_location(state, at.sq) {
-        while let Some(index) = state.auras.iter().position(|aura| aura.sq_mask & bit(at.sq) != 0) {
-            if crate::ecs::lifecycle::dispel_aura(state, index).is_err() { break; }
-        }
+        crate::catalog::magic::dispel_auras_where(state, |aura| aura.sq_mask & bit(at.sq) != 0);
     }
     if site && at.region == Region::Surface && state.sites[usize::from(at.sq)].is_some() {
         crate::effects::destroy_site::<TRACE>(state, at.sq, player, trace);

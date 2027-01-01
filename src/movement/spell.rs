@@ -287,6 +287,7 @@ impl AfterFire {
 
     pub(crate) fn entry_depth(state: &mut GameState, moves: ForcedMoves) {
         for (index, &(unit, to)) in moves.iter().enumerate() {
+            crate::causes::tell(state, crate::causes::Fact::At(unit.id, to));
             if let Some(choice) = super::subsurface::eel_drag(state, unit, to) {
                 let mut pending = Self::step_callback();
                 pending.next = index + 1;
@@ -295,6 +296,10 @@ impl AfterFire {
                 return;
             }
         }
+    }
+
+    pub(crate) fn gone_below(state: &mut GameState, moves: ForcedMoves) -> Self {
+        Self { grouped: crate::resolution::arrival_order::grouped_moves(state, &moves), moves, ..Self::step_callback() }
     }
 
     pub(crate) fn step_callback() -> Self {

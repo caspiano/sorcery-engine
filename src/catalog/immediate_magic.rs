@@ -485,7 +485,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                 && let [Some(left), Some(right)] = [0, 1].map(|p| state.avatar_of(p).map(|u| u.life))
             {
                 for (p, life) in [(0, right), (1, left)] {
-                    crate::effects::set_avatar_life(state, p, life);
+                    crate::causes::quietly(state, |state| crate::effects::set_avatar_life(state, p, life));
                 }
             }
         }

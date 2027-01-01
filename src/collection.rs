@@ -58,7 +58,7 @@ pub(crate) enum CollectionPrompt {
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(untagged))]
 pub(crate) enum Offering {
-    Card(CardId, PlayerId),
+    Minion(Unit),
     Token {},
 }
 
@@ -682,7 +682,7 @@ pub(crate) fn activate_site_sacrifice<const TRACE: bool, R: ScriptRegistry>(
         offering: if copied_token {
             Offering::Token {}
         } else {
-            Offering::Card(removed.physical_card(), removed.owner)
+            Offering::Minion(removed)
         },
     };
     if TRACE {
@@ -697,9 +697,10 @@ pub(crate) fn activate_site_sacrifice<const TRACE: bool, R: ScriptRegistry>(
 }
 
 pub(crate) fn bury_offering(state: &mut GameState, offering: Option<Offering>) {
-    if let Some(Offering::Card(card, owner)) = offering
-        && !card.def().is_token
+    if let Some(Offering::Minion(unit)) = offering
+        && !state.unit_is_token(&unit)
     {
-        state.put_in_cemetery(owner, card);
+        let dest = state.cemetery_destination();
+        crate::ecs::lifecycle::bury(state, &unit, dest);
     }
 }

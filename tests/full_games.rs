@@ -3,8 +3,8 @@
 //! The other properties set up a board and take a few actions. Interactions that need many turns
 //! to come together only show here. Each game checks that:
 //! - an offered action is accepted, and somebody can always act;
-//! - nothing panics. Debug builds assert more after every action: each summoned minion has entered
-//!   and each unit that is somewhere else has arrived there (`catalog::forced_travel`).
+//! - nothing panics. Debug builds assert more after every action: each summoned minion has entered,
+//!   and the cards were told of everything that changed (`src/causes.rs`).
 //!
 //! `GAMES=5000 cargo test --release --config profile.release.debug-assertions=true --test full_games`
 //! plays more of them.

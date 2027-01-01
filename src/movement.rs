@@ -1708,8 +1708,7 @@ impl RelocationHooks {
         if at(&entrant) != to {
             return hooks;
         }
-        #[cfg(debug_assertions)]
-        crate::catalog::forced_travel::note_arrived(state, entrant.id, to);
+        crate::causes::tell(state, crate::causes::Fact::At(entrant.id, to));
         crate::catalog::site_modifiers::note_first_entrants(state, [(entrant.id, entered)]);
         if crate::catalog::site_modifiers::gate_voidwalk_at(state, &before, to, false) {
             crate::catalog::special_actions::grant_voidwalk_until_exit(state, before.id);

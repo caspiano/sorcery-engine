@@ -589,7 +589,7 @@ pub(crate) fn transform_site(
         ..Site::rubble(site.owner, sq)
     };
     state.sites[usize::from(sq)] = Some(rubble);
-    plan.commit(state);
+    crate::causes::quietly(state, |state| plan.commit(state));
     state.refresh_ongoing_effects();
     Ok(site.card)
 }

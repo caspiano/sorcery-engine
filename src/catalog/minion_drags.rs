@@ -10,6 +10,7 @@ use smallvec::SmallVec;
 
 use crate::generated_rule_permissions::EncounterRule as Rule;
 use crate::cards::{CardId, CardType, Keywords};
+use crate::causes::{Fact, tell};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit, consume_ward};
@@ -779,6 +780,7 @@ fn draw_chosen<const TRACE: bool>(
 /// A card was drawn by `drawer`. Each opposing Queen of Midland may draw back while the drawer
 /// holds more cards.
 pub(crate) fn after_draw(state: &mut GameState, drawer: PlayerId) {
+    tell(state, Fact::Drawn(drawer, state.drawn_this_turn[usize::from(drawer)]));
     let queens: SmallVec<[PlayerId; 2]> = state
         .units
         .iter()

@@ -607,7 +607,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
             if let Some(avatar) = state.avatar_of_mut(ctx.controller) {
                 avatar.deaths_door = false;
                 avatar.door_turn = 0;
-                crate::effects::set_avatar_life(state, ctx.controller, life);
+                crate::causes::quietly(state, |state| crate::effects::set_avatar_life(state, ctx.controller, life));
             }
         }
         MagicRule::GainManaPerAlliedSpellcasterHere { mana_per_caster } => {
@@ -777,7 +777,7 @@ fn destroy_artifacts_where(
     crate::ecs::lifecycle::destroy_every_artifact(state, &ids);
 }
 
-fn dispel_auras_where(state: &mut GameState, pred: impl Fn(&crate::state::Aura) -> bool) {
+pub(crate) fn dispel_auras_where(state: &mut GameState, pred: impl Fn(&crate::state::Aura) -> bool) {
     let ids: Vec<u16> = state
         .auras
         .iter()

@@ -345,14 +345,7 @@ pub(crate) fn destroy_rite_square<const TRACE: bool, R: ScriptRegistry>(
         }
     }
     crate::effects::destroy_site::<TRACE>(state, sq, controller, trace);
-    while let Some(index) = state
-        .auras
-        .iter()
-        .position(|aura| aura.id == aura_id || aura.sq_mask & bit(sq) != 0)
-    {
-        lifecycle::dispel_aura(state, index)
-            .expect("dispelled aura must fit in its owner's cemetery");
-    }
+    crate::catalog::magic::dispel_auras_where(state, |aura| aura.id == aura_id || aura.sq_mask & bit(sq) != 0);
     crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);
     // The artifacts here were destroyed along with the minions.
     let settling = state.cremating;

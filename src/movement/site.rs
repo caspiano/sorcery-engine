@@ -209,7 +209,7 @@ pub(crate) fn shift_occupants(
     filled: Option<u8>,
     vacated: Option<u8>,
 ) {
-    crate::catalog::forced_travel::without_moving(state, |state| carry_occupants(state, destinations, filled, vacated));
+    crate::causes::quietly(state, |state| carry_occupants(state, destinations, filled, vacated));
 }
 
 fn carry_occupants(

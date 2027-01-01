@@ -149,6 +149,7 @@ impl GameState {
             self.kill_credit
                 .record(Cause::Ability, Some(id), Some(victim.id));
         } else {
+            crate::catalog::permanent_actions::note_untap(self, index);
             self.units[index].tapped = false;
         }
     }

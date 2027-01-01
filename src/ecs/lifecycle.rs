@@ -2,6 +2,7 @@
 //! and choose the destination of extracted cards.
 
 use crate::cards::{CardId, CardType};
+use crate::causes::{Fact, tell};
 use crate::ecs::query::{InvariantError, View, validate_world};
 use crate::ecs::world::{ArtifactId, AuraId, CatalogId, Mask, Player, Square, UnitId};
 use crate::grid::{Loc, bit};
@@ -389,7 +390,7 @@ impl ArtifactTransform {
         assert_eq!(world.artifacts[self.index].id, self.unit.id, "stale artifact transform plan");
         let cemetery = world.cemetery_destination();
         commit_artifact_removal(world, self.index, ArtifactDestination::Banished, ArtifactOrder::KeepOrder, cemetery);
-        world.units.push(self.unit);
+        crate::causes::quietly(world, |world| world.units.push(self.unit));
         if self.copied_token {
             world.copied_tokens.push(self.unit.id);
         }
@@ -585,12 +586,12 @@ impl DispelPlan {
         if self.auras {
             let mut index = 0;
             while index < world.auras.len() {
+                let count = world.auras.len();
                 if self.matches_aura(&world.auras[index]) {
                     // Keep the remaining auras in timestamp order.
                     commit_aura_dispel(world, index);
-                } else {
-                    index += 1;
                 }
+                index += usize::from(world.auras.len() == count);
             }
         }
         world.refresh_ongoing_effects();
@@ -610,7 +611,8 @@ fn extract_aura_card(world: &mut GameState, index: usize) -> Option<(crate::stat
     let aura = take_aura(world, index);
     let is_token = world.aura_is_token(&aura);
     if aura.animation.is_some() && let Some(slot) = world.unit_index(aura.id) {
-        commit_unit_removal(world, slot);
+        let unit = commit_unit_removal(world, slot);
+        tell(world, Fact::Gone(unit.id, unit.card));
     } else {
         world.forget_copied_token(aura.id);
     }
@@ -618,7 +620,12 @@ fn extract_aura_card(world: &mut GameState, index: usize) -> Option<(crate::stat
 }
 
 fn commit_aura_dispel(world: &mut GameState, index: usize) {
-    if let Some((owner, card)) = extract_aura_card(world, index) {
+    let aura = &world.auras[index];
+    if aura.animation.is_some() {
+        // It is a minion too, and dies as one. Its card leaves with the other dead.
+        let id = aura.id;
+        crate::effects::kill_unit_id(world, id);
+    } else if let Some((owner, card)) = extract_aura_card(world, index) {
         world.put_in_cemetery(owner, card);
     }
 }
@@ -711,6 +718,7 @@ pub(crate) fn shuffle_unit_into_spellbook(world: &mut GameState, index: usize) -
     if extract_unit_at(world, index, UnitDestination::Escrow).is_err() {
         return false;
     }
+    tell(world, Fact::Gone(unit.id, unit.card));
     if !token {
         world.players[usize::from(unit.owner)].spellbook.push(card);
         crate::search::shuffle(world, unit.owner);
@@ -733,6 +741,8 @@ pub(crate) fn extract_unit_at(
     let card = unit.physical_card();
     CatalogId::try_from(card).map_err(|error| RemoveFault::InvalidWorld(error.into()))?;
     let mut hand_additions = [0; 2];
+    // The caller says what becomes of a unit in escrow.
+    let escrow = matches!(destination, UnitDestination::Escrow);
     let destination = if world.unit_is_token(&unit) {
         UnitDestination::Escrow
     } else {
@@ -747,6 +757,9 @@ pub(crate) fn extract_unit_at(
     }
     reserve_stolen_returns(world, &[unit.id], hand_additions)?;
     let row = commit_unit_removal(world, index);
+    if !escrow {
+        tell(world, Fact::Gone(unit.id, unit.card));
+    }
     match destination {
         UnitDestination::Escrow => {}
         UnitDestination::Hand => world.players[owner].hand.push(card),
@@ -765,6 +778,7 @@ pub(crate) fn replace_avatar(world: &mut GameState, player: crate::state::Player
     let index = world.unit_index(old.id).expect("previous Avatar");
     let is_token = world.unit_is_token(&old);
     commit_unit_removal(world, index);
+    tell(world, Fact::Gone(old.id, old.card));
     if !is_token {
         world.players[usize::from(old.owner)].banished.push(old.physical_card());
     }
@@ -811,6 +825,7 @@ pub(crate) fn extract_units_together(
     for &(id, destination) in &leaving {
         let index = world.unit_index(id).expect("unit still leaving");
         let unit = detach_unit(world, index);
+        tell(world, Fact::Gone(unit.id, unit.card));
         let seat = &mut world.players[usize::from(unit.owner)];
         match destination {
             UnitDestination::Escrow => {}
@@ -941,22 +956,8 @@ pub(crate) fn settle_marked_deaths_except(
         let index = world.unit_index(id).expect("marked unit");
         let is_token = world.unit_is_token(&world.units[index]);
         let unit = detach_unit(world, index);
-        let card = unit.physical_card();
-        if is_token {
-            continue;
-        }
-        if unit.cast_effect == Some(crate::summon::CastEffect::Undead) {
-            world.players[usize::from(unit.owner)].banished.push(card);
-        } else if let Some(pos) = world.minion_conditions.blunderbore_banish.iter().position(|&id| id == unit.id) {
-            world.minion_conditions.blunderbore_banish.swap_remove(pos);
-            world.players[usize::from(unit.owner)].banished.push(card);
-        } else if !crate::catalog::permanent_actions::escapes_to_spellbook(world, &unit, card) {
-            let seat = &mut world.players[usize::from(unit.owner)];
-            if let Some(slot) = dest.place(seat, card)
-                && card.def().cast_type() == crate::cards::CardType::Minion
-            {
-                seat.died_this_turn.push(slot);
-            }
+        if !is_token {
+            bury(world, &unit, dest);
         }
     }
     if !removed.is_empty() {
@@ -964,6 +965,24 @@ pub(crate) fn settle_marked_deaths_except(
     }
     debug_assert_eq!(validate_world(View::new(world)), Ok(()));
     Ok(())
+}
+
+/// The card of a dead unit goes to the cemetery, unless something sends it elsewhere.
+pub(crate) fn bury(world: &mut GameState, unit: &Unit, dest: crate::cemetery::Destination) {
+    let card = unit.physical_card();
+    if unit.cast_effect == Some(crate::summon::CastEffect::Undead) {
+        world.players[usize::from(unit.owner)].banished.push(card);
+    } else if let Some(pos) = world.minion_conditions.blunderbore_banish.iter().position(|&id| id == unit.id) {
+        world.minion_conditions.blunderbore_banish.swap_remove(pos);
+        world.players[usize::from(unit.owner)].banished.push(card);
+    } else if !crate::catalog::permanent_actions::escapes_to_spellbook(world, unit, card) {
+        let seat = &mut world.players[usize::from(unit.owner)];
+        if let Some(slot) = dest.place(seat, card)
+            && card.def().cast_type() == crate::cards::CardType::Minion
+        {
+            seat.died_this_turn.push(slot);
+        }
+    }
 }
 
 /// Banish a minion and, when requested, its direct unit and artifact cargo.
@@ -1018,6 +1037,7 @@ pub fn banish_unit(world: &mut GameState, id: UnitId, with_cargo: bool) -> Resul
         let slot = world.unit_index(id).expect("validated banishment target");
         let is_token = world.unit_is_token(&world.units[slot]);
         let unit = commit_unit_removal(world, slot);
+        tell(world, Fact::Gone(unit.id, unit.card));
         let card = unit.physical_card();
         if !is_token {
             world.players[usize::from(unit.owner)]
@@ -1266,6 +1286,7 @@ mod tests {
         );
         let mut dispelled = world.clone();
         dispel_at(&mut dispelled, loc).unwrap();
+        crate::engine::check_state_based_with::<false, _>(&mut dispelled, &NoopRegistry, &mut vec![]);
         assert!(dispelled.auras.is_empty());
         assert!(dispelled.unit_index(id).is_none());
         assert!(dispelled.players[0].cemetery.is_empty());
@@ -1376,6 +1397,7 @@ mod tests {
         );
         assert!(world.copied_tokens.contains(&copied.id));
         dispel_at(&mut world, at).unwrap();
+        crate::engine::check_state_based_with::<false, _>(&mut world, &NoopRegistry, &mut vec![]);
         assert!(world.copied_tokens.is_empty());
         assert_eq!(world.players[0].cemetery.as_slice(), [silence]);
     }

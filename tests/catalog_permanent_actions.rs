@@ -909,6 +909,37 @@ fn false_idol_sees_the_tap_of_a_minion_that_dies_attacking() {
     }
 }
 
+// Tvinnax Berserker taps to attack and untaps when it kills, before the Idol looks again.
+#[test]
+fn false_idol_sees_each_tap_of_a_minion_that_untaps_at_once() {
+    let mut state = realm(0);
+    put_artifact(&mut state, "False Idol", 0, 7, Region::Surface);
+    let berserker = put(&mut state, "Tvinnax Berserker", 0, 7, Region::Surface);
+    act(&mut state, 0, Action::EndTurn);
+    draw_if_asked(&mut state);
+    act(&mut state, 1, Action::EndTurn);
+    draw_if_asked(&mut state);
+    let victims = [0, 1].map(|_| put(&mut state, "Foot Soldier", 1, 8, Region::Surface));
+    let theirs = spells_in_hand(&state, 1);
+    for (kills, victim) in (1..).zip(victims) {
+        let dest = Loc { sq: 8, region: Region::Surface };
+        if unit(&state, berserker).sq != 8 {
+            act(&mut state, 0, Action::MoveUnit { unit_id: berserker, dest });
+            act(&mut state, 0, Action::ChooseMoveAttack {
+                attacker_id: berserker, target: Some(sorcery_engine::engine::AttackTarget::Unit(victim)),
+            });
+        } else {
+            act(&mut state, 0, Action::AttackUnit { attacker_id: berserker, target_id: victim });
+        }
+        while state.has_pending_response() {
+            act(&mut state, 1, Action::Defend { units: 0 });
+        }
+        assert!(state.unit_index(victim).is_none());
+        assert!(!unit(&state, berserker).tapped);
+        assert_eq!(spells_in_hand(&state, 1), theirs + kills);
+    }
+}
+
 #[test]
 fn false_idol_ignores_minions_that_enter_tapped_and_draws_for_either_side() {
     let mut state = realm(0);

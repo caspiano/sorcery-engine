@@ -172,10 +172,13 @@ fn assign(s: &mut GameState, i: usize, slot: usize, amount: i16) {
         parts[slot] = None;
     }
     u.damage = parts.iter().flatten().map(|p| p.damage).sum();
+    // Whoever waits for this damage was told when it was dealt.
+    let wounds = crate::causes::Fact::Damage(u.id, u.damage);
     if parts.iter().all(Option::is_none) {
         u.request_destruction();
         s.realm.stitches.remove(u.id);
     }
+    crate::causes::tell(s, wounds);
 }
 
 /// Return whether the host's parts took over damage assignment. Lethal damage kills them all.

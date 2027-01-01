@@ -2088,6 +2088,67 @@ fn a_sacrifice_to_elder_ruins_is_a_death_nearby() {
 }
 
 #[test]
+fn a_minion_sacrificed_to_elder_ruins_has_died_like_any_other() {
+    let sacrifice = |name: &str| {
+        let mut state = realm();
+        site(&mut state, 3, "Elder Ruins");
+        state.players[0].collection.push(card("Shoggoth"));
+        let offering = put(&mut state, name, 0, 3, SURFACE);
+        act(&mut state, Action::ActivateSite { sq: 3, target: SiteTarget::Offering(offering) });
+        choose(&mut state, |a| matches!(a, Action::CastSpell { source: CastSource::Collection(_), .. }));
+        state
+    };
+    // Miracle Workers return a minion that died this turn.
+    let mut state = sacrifice("Muddy Pigs");
+    summon(&mut state, "Miracle Workers", 1, SURFACE);
+    choose(&mut state, |a| matches!(a, Action::ChooseCemeteryCard { card: Some(_) }));
+    assert_eq!(state.players[0].hand, [card("Muddy Pigs")]);
+    // Sindbad's Deathrite takes him to the spellbook.
+    let state = sacrifice("Sindbad");
+    assert!(state.players[0].cemetery.is_empty());
+    assert!(state.players[0].spellbook.contains(&card("Sindbad")));
+}
+
+#[test]
+fn an_animated_aura_dies_when_it_is_dispelled() {
+    let mut state = realm();
+    let own = avatar(&state, 0);
+    unit_mut(&mut state, own).card = card("Enchantress");
+    let flood = aura(&mut state, "Flood", 0b110_0011 << 1);
+    let bearer = put(&mut state, "Bosk Troll", 0, 8, SURFACE);
+    artifact(&mut state, "Bleeding Skull", 8, SURFACE, Some(bearer));
+    let victim = put(&mut state, "Cave Trolls", 1, 12, SURFACE);
+    cast(&mut state, "Zap!", None, Some(victim));
+    choose(&mut state, |a| *a == Action::AnimateAura { aura_id: Some(flood) });
+    let life = |state: &GameState| state.avatar_of(1).unwrap().life;
+    let before = life(&state);
+    cast(&mut state, "Dispel", Some(6), None);
+    if state.has_pending_response() {
+        act(&mut state, Action::AnimateAura { aura_id: None });
+    }
+    assert!(!alive(&state, flood) && state.auras.is_empty());
+    assert!(state.players[0].cemetery.contains(&card("Flood")));
+    assert_eq!(life(&state), before - 1);
+}
+
+#[test]
+fn unland_eel_drags_a_minion_down_whatever_submerges_it() {
+    let mut state = realm();
+    for sq in [1, 2] { site(&mut state, sq, "Stream"); }
+    let eel = put(&mut state, "Unland Eel", 0, 7, SURFACE);
+    let pigs = put(&mut state, "Muddy Pigs", 0, 7, SURFACE);
+    // The Flood spares one Beast.
+    cast(&mut state, "The Flood", None, None);
+    act(&mut state, Action::ChooseUnit { unit_id: pigs });
+    assert_eq!(unit(&state, eel).region, Region::Underwater);
+    assert_eq!(unit(&state, pigs).region, SURFACE);
+    act(&mut state, Action::ChooseDrag { source_id: eel, unit_id: Some(pigs) });
+    // It can't live down there.
+    assert!(!alive(&state, pigs));
+    assert!(!state.has_pending_response());
+}
+
+#[test]
 fn lord_of_destruction_destroys_the_site_he_strikes_for_ground_slam() {
     let mut state = realm();
     state.sites[6].as_mut().unwrap().controller = 1;

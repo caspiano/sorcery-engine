@@ -35,6 +35,7 @@ mod casting;
 pub mod catalog;
 #[cfg(feature = "catalogue")]
 mod catalogue;
+mod causes;
 mod cemetery;
 mod collection;
 mod combat;

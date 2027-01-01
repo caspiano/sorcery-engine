@@ -394,6 +394,7 @@ pub(crate) fn resummon<const TRACE: bool, R: ScriptRegistry>(
     if extract_unit_at(state, index, UnitDestination::Escrow).is_err() {
         return;
     }
+    crate::causes::tell(state, crate::causes::Fact::Gone(original.id, original.card));
     let entry = EffectEntry::new(state, Origin::Realm, card, original.owner, ctx.controller, dest);
     let mut batch = EffectEntries::new(EntrySource::Effect(ctx), [entry]);
     batch.placement = placement;

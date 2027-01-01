@@ -524,6 +524,33 @@ pub(crate) fn note_tap_before_leaving(state: &mut GameState, index: usize) {
     }
 }
 
+/// A minion can untap again before the next look, and that look would miss its tap.
+pub(crate) fn note_untap(state: &mut GameState, index: usize) {
+    if state.permanent_actions.tapped.is_empty() {
+        return;
+    }
+    note_tap_before_leaving(state, index);
+    let unit = state.units[index];
+    let idols = idols_near(state, &unit);
+    if let Some(looked) = state.permanent_actions.tapped.iter_mut().find(|(id, ..)| *id == unit.id) {
+        *looked = (unit.id, false, idols);
+    }
+}
+
+fn idols_near(state: &GameState, unit: &Unit) -> SmallVec<[u16; 2]> {
+    let near = geometry::occupied_squares(unit);
+    let wrap = state.edges_connected();
+    state.artifact_sources()
+        .filter(|idol| {
+            is_false_idol(idol.card)
+                && !state.artifact_silenced_by_acid_rain(idol)
+                && idol.region == unit.region
+                && nearby_mask(idol.sq, wrap) & near != 0
+        })
+        .map(|idol| idol.id)
+        .collect()
+}
+
 /// Another card tapped a minion that has just entered, so no look has seen it untapped.
 pub(crate) fn note_arrival_tapped(state: &mut GameState, index: usize) {
     let unit = state.units[index];
@@ -591,25 +618,11 @@ fn idol_draws<const TRACE: bool>(
     trace: &mut Vec<TraceHit>,
 ) -> SmallVec<[(PlayerId, usize); 4]> {
     let before = std::mem::take(&mut state.permanent_actions.tapped);
-    let wrap = state.edges_connected();
     let mut now: Vec<(u16, bool, SmallVec<[u16; 2]>)> = state
         .units
         .iter()
         .filter(|unit| !unit.is_avatar)
-        .map(|unit| {
-            let squares = geometry::occupied_squares(unit);
-            let idols = state
-                .artifact_sources()
-                .filter(|idol| {
-                    is_false_idol(idol.card)
-                        && !state.artifact_silenced_by_acid_rain(idol)
-                        && idol.region == unit.region
-                        && nearby_mask(idol.sq, wrap) & squares != 0
-                })
-                .map(|idol| idol.id)
-                .collect();
-            (unit.id, unit.tapped, idols)
-        })
+        .map(|unit| (unit.id, unit.tapped, idols_near(state, unit)))
         .collect();
     let mut draws: SmallVec<[(PlayerId, usize); 4]> = std::mem::take(&mut state.permanent_actions.owed).into_iter().collect();
     now.sort_unstable_by_key(|(id, ..)| *id);

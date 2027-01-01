@@ -3,7 +3,7 @@ use super::access::{AccessPayload, AccessPrompt};
 use super::geometry::{self, Footprint, squares};
 use super::lifecycle::{NewEntity, SpawnPlan};
 use crate::cards::CardId;
-use crate::catalog::forced_travel::without_moving;
+use crate::causes::quietly;
 use crate::effects::{ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply};
 use crate::grid::{
@@ -348,7 +348,7 @@ fn animate(state: &mut GameState, player: PlayerId, id: u16) {
     u.footprint = footprint;
     u.copied_from = a.copied_from;
     u.mesmerism = a.mesmerism;
-    state.units.push(u);
+    quietly(state, |state| state.units.push(u));
     state.refresh_ongoing_effects();
 }
 
@@ -419,7 +419,7 @@ pub(crate) fn expire(state: &mut GameState, player: PlayerId) {
                 if state.units[i].tapped {
                     state.tapped_auras.push(id);
                 }
-                super::lifecycle::commit_unit_removal(state, i);
+                quietly(state, |state| super::lifecycle::commit_unit_removal(state, i));
             }
         }
     }
@@ -634,7 +634,7 @@ pub(crate) fn settle_edges(state: &mut GameState) -> bool {
 
 /// A unit that no longer fits across the edges is laid down where it does. It doesn't move there.
 fn lay_again(state: &mut GameState, index: usize, sq: u8, region: Region) {
-    without_moving(state, |state| state.relocate_unit(index, sq, region, false));
+    quietly(state, |state| state.relocate_unit(index, sq, region, false));
 }
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
@@ -683,7 +683,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 .into_iter()
                 .find(|plan| (plan.keep, plan.dest) == (keep, dest))
                 .expect("accepted Avatar shrink");
-            without_moving(state, |state| super::relocate::shrink_avatar(state, index, plan));
+            quietly(state, |state| super::relocate::shrink_avatar(state, index, plan));
             crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);
         }
         _ => unreachable!(),
