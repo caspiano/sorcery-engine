@@ -535,6 +535,23 @@ impl Scoped {
     }
 }
 
+/// Codex, Target: a choice is a target only if the card says so.
+const fn says_target(text: Text) -> bool {
+    let (text, word) = (text.as_bytes(), b"target");
+    let mut start = 0;
+    while start + word.len() <= text.len() {
+        let mut matched = 0;
+        while matched < word.len() && text[start + matched].to_ascii_lowercase() == word[matched] {
+            matched += 1;
+        }
+        if matched == word.len() {
+            return true;
+        }
+        start += 1;
+    }
+    false
+}
+
 pub(crate) struct PrintedInstruction(Text);
 pub(crate) const fn instruction(text: Text) -> PrintedInstruction {
     assert!(!text.is_empty(), "empty instruction");
@@ -544,61 +561,56 @@ impl PrintedInstruction {
     pub(crate) const fn apply<T>(self, op: T) -> (Text, T) {
         (self.0, op)
     }
-    pub(crate) const fn target(self, target: Target) -> Targeted {
+    pub(crate) const fn target(self, target: Target) -> Picked {
         assert!(!matches!(target, Target::None), "target requires a subject, use .untargeted()");
-        Targeted(self.0, target)
+        assert!(says_target(self.0), "the card never says target, use .choose()");
+        Picked(self.0, Selection::Target(target))
     }
-    pub(crate) const fn choose(self, subject: Target) -> Chosen {
+    pub(crate) const fn choose(self, subject: Target) -> Picked {
         assert!(!matches!(subject, Target::None), "choose requires a subject, use .untargeted()");
-        Chosen(self.0, subject)
+        assert!(!says_target(self.0), "the card says target, use .target()");
+        Picked(self.0, Selection::Choose(subject))
     }
     pub(crate) const fn untargeted(self) -> Untargeted {
         Untargeted(self.0)
     }
 }
-pub(crate) struct Targeted(Text, Target);
 pub(crate) struct Untargeted(Text);
-pub(crate) struct Chosen(Text, Target);
-impl Chosen {
-    pub(crate) const fn apply<T>(self, op: T) -> (Text, Option<Selection<Target>>, T) {
-        (self.0, Some(Selection::Choose(self.1)), op)
-    }
-}
-pub(crate) struct CastBy<C>(Text, Target, C);
-impl Targeted {
+pub(crate) struct Picked(Text, Selection<Target>);
+pub(crate) struct CastBy<C>(Text, Option<Selection<Target>>, C);
+impl Picked {
     pub(crate) const fn immediate(
         self,
         op: crate::declarations::ImmediateMagicRuleSpec,
-    ) -> (Text, Target, crate::declarations::ImmediateMagicRuleSpec) {
-        (self.0, self.1, op)
+    ) -> (Text, Option<Selection<Target>>, crate::declarations::ImmediateMagicRuleSpec) {
+        self.apply(op)
     }
 
-    pub(crate) const fn apply<T>(self, op: T) -> (Text, Option<Selection<Target>>, T) {
-        (self.0, Some(Selection::Target(self.1)), op)
+    pub(crate) const fn apply<T: Copy>(self, op: T) -> (Text, Option<Selection<Target>>, T) {
+        (self.0, Some(self.1), op)
     }
     pub(crate) const fn cast_by<C>(self, caster: C) -> CastBy<C> {
-        CastBy(self.0, self.1, caster)
+        CastBy(self.0, Some(self.1), caster)
     }
 }
 impl Untargeted {
-    // Immediate and caster-specific tables encode absence with a sentinel.
     pub(crate) const fn immediate(
         self,
         op: crate::declarations::ImmediateMagicRuleSpec,
-    ) -> (Text, Target, crate::declarations::ImmediateMagicRuleSpec) {
-        (self.0, Target::None, op)
+    ) -> (Text, Option<Selection<Target>>, crate::declarations::ImmediateMagicRuleSpec) {
+        self.apply(op)
     }
 
     pub(crate) const fn cast_by<C>(self, caster: C) -> CastBy<C> {
-        CastBy(self.0, Target::None, caster)
+        CastBy(self.0, None, caster)
     }
 
-    pub(crate) const fn apply<T>(self, op: T) -> (Text, Option<Selection<Target>>, T) {
+    pub(crate) const fn apply<T: Copy>(self, op: T) -> (Text, Option<Selection<Target>>, T) {
         (self.0, None, op)
     }
 }
 impl<C: Copy> CastBy<C> {
-    pub(crate) const fn apply<T>(self, op: T) -> (Text, Target, C, T) {
+    pub(crate) const fn apply<T>(self, op: T) -> (Text, Option<Selection<Target>>, C, T) {
         (self.0, self.1, self.2, op)
     }
 }
@@ -615,11 +627,11 @@ mod tests {
         assert_eq!(instruction(text).untargeted().apply(effect), (text, None, effect));
         assert_eq!(
             instruction(text).untargeted().immediate(effect),
-            (text, Target::None, effect)
+            (text, None, effect)
         );
         assert_eq!(
             instruction(text).untargeted().cast_by(1).apply(effect),
-            (text, Target::None, 1, effect)
+            (text, None, 1, effect)
         );
     }
 
@@ -633,6 +645,16 @@ mod tests {
     #[should_panic(expected = "choose requires a subject")]
     fn choice_cannot_be_absent() {
         instruction("Draw.").choose(Target::None);
+    }
+
+    #[test]
+    fn a_choice_is_a_target_only_if_the_card_says_so() {
+        for text in ["Kill target minion.", "Target a nearby site.", "It targets a unit."] {
+            assert!(says_target(text), "{text}");
+        }
+        for text in ["", "targe", "Transform a Mortal into a Foot Soldier token."] {
+            assert!(!says_target(text), "{text}");
+        }
     }
 
     #[test]

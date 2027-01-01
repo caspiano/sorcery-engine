@@ -99,7 +99,7 @@ printings! { Magic;
     },
     /// Ward a nearby minion or site.
     Bless {
-        targeted: instruction.target(Target::Bless)
+        targeted: instruction.choose(Target::Bless)
         .cast_by(Normal) => WardTarget;
     },
     /// An ally teleports to a location it’s nearby. Draw a card.
@@ -185,7 +185,7 @@ printings! { Magic;
     },
     /// Give an ally Charge this turn.
     Charge {
-        targeted: instruction.target(Target::AllyUnit)
+        targeted: instruction.choose(Target::AllyUnit)
         .cast_by(Normal) => Boost {
             keyword: GrantCharge,
             power: 0,
@@ -207,7 +207,7 @@ printings! { Magic;
     },
     /// An ally Wards its site, then may transform it into a Consecrated Ground from your collection.
     Consecrate {
-        immediate_magic.target(Target::AllyUnit) => WardAndTransformSite { form: book::ConsecratedGround::NAME };
+        immediate_magic.choose(Target::AllyUnit) => WardAndTransformSite { form: book::ConsecratedGround::NAME };
     },
     /// Deal a dead minion to each site in a two-by-two area. Deal damage equal to each corpse's power to units there, then banish the corpses.
     CorpseExplosion {
@@ -245,7 +245,7 @@ printings! { Magic;
     },
     /// Transform a Mortal into a Foot Soldier token.
     Degradation {
-        targeted: instruction.target(Target::MortalMinion)
+        targeted: instruction.choose(Target::MortalMinion)
         .cast_by(Normal) => Transform { form: Soldier };
     },
     /// Banish all nearby Evil.
@@ -264,7 +264,7 @@ printings! { Magic;
     },
     /// An Evil ally strikes its site, then may transform it into a Desecrated Ground from your collection.
     Desecrate {
-        immediate_magic.target(Target::EvilAllyUnit) => StrikeAndTransformSite { form: book::DesecratedGround::NAME };
+        immediate_magic.choose(Target::EvilAllyUnit) => StrikeAndTransformSite { form: book::DesecratedGround::NAME };
     },
     /// Destroy a minion or artifact you own or control. It explodes, dealing 3 damage to each unit at its location.
     Detonate {
@@ -378,7 +378,7 @@ printings! { Magic;
     },
     /// Give an allied minion Stealth. If it occupies an enemy site, draw a card.
     Fade {
-        targeted: instruction.target(Target::AllyMinion)
+        targeted: instruction.choose(Target::AllyMinion)
         .cast_by(Normal) => Stealth {
             draw_on_enemy_site: true,
         };
@@ -394,7 +394,7 @@ printings! { Magic;
     },
     /// Trigger an allied minion's Deathrite. It gains Stealth. Draw a spell.
     FeignDeath {
-        immediate_magic.target(Target::AllyMinion) => TriggerDeathriteStealthAndDraw { draw: 1 };
+        immediate_magic.choose(Target::AllyMinion) => TriggerDeathriteStealthAndDraw { draw: 1 };
     },
     /// Deal 1 damage to target minion above or below an adjacent Water site and pull it to the caster's location. Draw a card.
     FireHarpoons {
@@ -437,7 +437,7 @@ printings! { Magic;
     },
     /// Summon four Frog tokens to an allied site.
     FourFatFrogs {
-        targeted: instruction.target(Target::AlliedSite)
+        targeted: instruction.choose(Target::AlliedSite)
         .cast_by(Normal) => Summon {
             at: Square,
             token: Frog,
@@ -466,7 +466,7 @@ printings! { Magic;
     },
     /// Summon a Frog token to an allied minion. Draw a spell.
     GiftOfTheFrog {
-        targeted: instruction.target(Target::AllyMinion)
+        targeted: instruction.choose(Target::AllyMinion)
         .cast_by(Normal) => Summon {
             at: Unit,
             token: Frog,
@@ -476,11 +476,11 @@ printings! { Magic;
     },
     /// Choose an allied minion. The next time they strike a unit this turn, the damage heals you. Draw a spell.
     GiftOfTheRaven {
-        immediate_magic.target(Target::AllyMinion) => NextStrikeHealsAndDraw { draw: 1 };
+        immediate_magic.choose(Target::AllyMinion) => NextStrikeHealsAndDraw { draw: 1 };
     },
     /// Give an allied minion Lethal this turn. Draw a spell.
     GiftOfTheSerpent {
-        targeted: instruction.target(Target::AllyMinion)
+        targeted: instruction.choose(Target::AllyMinion)
         .cast_by(Normal) => Boost {
             keyword: GrantLethal,
             power: 0,
@@ -490,7 +490,7 @@ printings! { Magic;
     },
     /// Give an allied minion +2 power this turn. Draw a spell.
     GiftOfTheWolf {
-        targeted: instruction.target(Target::AllyMinion)
+        targeted: instruction.choose(Target::AllyMinion)
         .cast_by(Normal) => Boost {
             keyword: NoKeyword,
             power: 2,
@@ -500,7 +500,7 @@ printings! { Magic;
     },
     /// Give an allied unit +6 power this turn.
     Gigantism {
-        targeted: instruction.target(Target::AllyUnit)
+        targeted: instruction.choose(Target::AllyUnit)
         .cast_by(Normal) => Boost {
             keyword: NoKeyword,
             power: 6,
@@ -550,7 +550,7 @@ printings! { Magic;
     },
     /// Summon Eltham and Serava Townsfolk from your collection to an allied site.
     HarvestFestival {
-        targeted: instruction.target(Target::AlliedSite)
+        targeted: instruction.choose(Target::AlliedSite)
         .cast_by(Normal) => SummonCollectionPair {
             first: Eltham,
             second: Serava,
@@ -610,7 +610,7 @@ printings! { Magic;
     },
     /// An ally gains +3 power this turn and you heal 3.
     Invigorate {
-        targeted: instruction.target(Target::AllyUnit)
+        targeted: instruction.choose(Target::AllyUnit)
         .cast_by(Normal) => Boost {
             keyword: NoKeyword,
             power: 3,
@@ -699,7 +699,7 @@ printings! { Magic;
     },
     /// Draw a card, then give an ally Movement +1 this turn.
     MadDash {
-        targeted: instruction.target(Target::AllyUnit)
+        targeted: instruction.choose(Target::AllyUnit)
         .cast_by(Normal) => MovementAndDraw { steps: 1 };
     },
     /// Shoot three projectiles in the same direction, one at a time. Each deals 1 damage.
@@ -761,7 +761,7 @@ printings! { Magic;
     },
     /// Give a nearby allied Undead +3 power this turn.
     Necropotence {
-        targeted: instruction.target(Target::NearbyAlliedUndead)
+        targeted: instruction.choose(Target::NearbyAlliedUndead)
         .cast_by(Normal) => Boost {
             keyword: NoKeyword,
             power: 3,
@@ -819,7 +819,7 @@ printings! { Magic;
     },
     /// Give an allied minion Airborne until your next turn. Draw a spell.
     PowerOfFlight {
-        targeted: instruction.target(Target::AllyMinion)
+        targeted: instruction.choose(Target::AllyMinion)
         .cast_by(Normal) => AirborneUntilStart { draw: 1 };
     },
     /// Each Avatar sacrifices all of their minions, permanently gaining +1 power for each.
@@ -852,7 +852,7 @@ printings! { Magic;
     },
     /// An ally destroys its site and all artifacts there.
     Raze {
-        targeted: instruction.target(Target::AllyUnit)
+        targeted: instruction.choose(Target::AllyUnit)
         .cast_by(Normal) => DestroyOccupiedSiteAndArtifacts;
     },
     /// Teleport any number of allied minions to the caster’s location.
@@ -875,7 +875,7 @@ printings! { Magic;
     },
     /// Return a minion from your cemetery to your hand.
     Rescue {
-        targeted: instruction.target(Target::CemeteryMinion)
+        targeted: instruction.choose(Target::CemeteryMinion)
         .cast_by(Normal) => RecoverDeadMinion;
     },
     /// Return up to three cards from a cemetery to the bottom of their decks. Draw a spell.
@@ -960,7 +960,7 @@ printings! { Magic;
     },
     /// An ally strikes each enemy at its location.
     SpinAttack {
-        immediate_magic.target(Target::AllyUnit) => AllyStrikesEachEnemyHere;
+        immediate_magic.choose(Target::AllyUnit) => AllyStrikesEachEnemyHere;
     },
     /// Fill up to thirteen voids with Rubble.
     StarSeedsOfUhr {
@@ -1119,7 +1119,7 @@ printings! { Magic;
     },
     /// An ally strikes its site. Deal 2 damage to other units at nearby sites.
     GroundSlam {
-        immediate_magic.target(Target::AllyUnit) => StrikeSiteAndDamageNearby { damage: 2 };
+        immediate_magic.choose(Target::AllyUnit) => StrikeSiteAndDamageNearby { damage: 2 };
     },
     /// Destroy a nearby target artifact or disabled minion.
     Shatter {
@@ -1132,7 +1132,7 @@ printings! { Magic;
     },
     /// Sacrifice a site to draw three sites.
     AshOfEffort {
-        targeted: instruction.target(Target::AlliedSite)
+        targeted: instruction.choose(Target::AlliedSite)
         .cast_by(Normal) => SacrificeSite { draw_sites: 3 };
     },
     /// Draw two sites.

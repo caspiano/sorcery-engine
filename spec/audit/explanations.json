@@ -171,8 +171,7 @@
         "does": [
           {
             "role": "Ally",
-            "step": 8,
-            "targeted": true,
+            "step": 7,
             "verb": "Disable"
           }
         ],
@@ -195,7 +194,6 @@
           "reads": [
             "Existence",
             "Keyword",
-            "Targetable",
             "Mana",
             "Threshold",
             "CastThreshold"

@@ -595,6 +595,24 @@ mod tests {
         assert!(checked > 0);
     }
 
+    /// Codex, Target: a choice is a target only if the card says so.
+    #[test]
+    fn only_a_clause_that_says_target_can_be_stopped_by_ward() {
+        let (_, report) = catalogue_report();
+        let mut checked = 0;
+        for (id, clause) in &report.instructions {
+            let targets = report.occurrences[id].ability.terms.iter().any(|t| {
+                t.op == Op::Read(Resource::Targetable, Need::Present)
+                    || t.op == Op::Write(Resource::Ward, Change::Clear) && t.branch == Branch::Alternative
+            });
+            if targets {
+                assert!(clause.to_lowercase().contains("target"), "{id} chooses without targeting: {clause}");
+                checked += 1;
+            }
+        }
+        assert!(checked > 0);
+    }
+
     #[test]
     fn catalogue_projects_actual_consumers_and_movement_dependencies() {
         let (cards, report) = catalogue_report();

@@ -305,7 +305,7 @@ fn declared_target(
 ) -> Option<Target> {
     use crate::catalog::{core_plans, payments};
     slots.zone_plan().and_then(|plan| plan.target())
-        .or_else(|| slots.targeted().map(|v| v.0))
+        .or_else(|| slots.targeted().map(|v| Target::of(v.0)))
         .or_else(|| slots.magic().and_then(|v| v.0.map(|selection| selection.subject())))
         .or_else(|| payments::target(c))
         .or_else(|| core_plans::travel_target(c))

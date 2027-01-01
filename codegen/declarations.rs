@@ -95,6 +95,12 @@ pub enum Target {
     CardinalDirection,
     WoundedMinion,
 }
+impl Target {
+    /// What an instruction acts on, whether it chooses or targets it.
+    pub(crate) fn of(selection: Option<crate::dsl::selection::Selection<Self>>) -> Self {
+        selection.map_or(Self::None, |selection| selection.subject())
+    }
+}
 
 // Reviewed cast records keep target, payload, and caster permission together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

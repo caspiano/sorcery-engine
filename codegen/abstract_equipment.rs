@@ -569,7 +569,7 @@ fn activation(terms: &mut Vec<Term>, rule: ArtifactActivationSpec, key: &str) ->
             }));
         }
         TeleportAndKill => {
-            select(terms, Selected);
+            choose(terms, Selected);
             terms.push(
                 read(Selected, R::Type, Present)
                     .at(Scope::Realm)

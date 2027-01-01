@@ -3,5 +3,5 @@ use super::*;
 use crate::dsl::printed::*;
 
 cards::register! {
-    pub(crate) RULES: (&str, Target, Caster, Rule) => targeted;
+    pub(crate) RULES: (&str, Option<Selection<Target>>, Caster, Rule) => targeted;
 }

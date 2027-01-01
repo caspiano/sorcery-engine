@@ -36,6 +36,12 @@ const CASES: &[[&str; 4]] = &[
     ],
     [
         "magic",
+        "instruction.choose(Target::MortalMinion)",
+        "instruction.target(Target::MortalMinion)",
+        "the card never says target",
+    ],
+    [
+        "magic",
         "spell().look(YourSpellbook, 7)",
         "spell().look(YourHand, 7)",
         "expected `YourSpellbook`, found `YourHand`",

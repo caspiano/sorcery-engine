@@ -289,6 +289,10 @@ fn select(t: &mut Vec<Term>, r: Role) {
         choice(Controller),
     ]);
 }
+/// Codex, Target: a choice is a target only if the card says so.
+fn choose(t: &mut Vec<Term>, r: Role) {
+    t.extend([read(r, R::Existence, Present), choice(Controller)]);
+}
 fn random(t: &mut Vec<Term>) {
     random_for(t, Controller);
 }
@@ -1258,9 +1262,12 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
         "payment" => return super::payments::analyse(c, key, t),
         "targeted" => {
             use super::targeted::ops::Rule::*;
-            let Some(&Bound::Targeted((domain, caster, op), part)) = source else {
+            let Some(&Bound::Targeted((selection, caster, op), part)) = source else {
                 return false;
             };
+            let domain = crate::declarations::Target::of(selection);
+            let targeted = selection.is_some_and(|selection| selection.targeted());
+            let pick = if targeted { select } else { choose };
             use super::targeted::Part;
             match part {
                 Part::Permission => {
@@ -1274,7 +1281,7 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
             }
             // Ward only blocks a hostile target, not an independent
             // continuation. Disabled minions and artifacts have no Ward.
-            if matches!(op, ControlThisTurn { .. } | KillTarget | BurrowTarget
+            if targeted && matches!(op, ControlThisTurn { .. } | KillTarget | BurrowTarget
                 | Banish { .. } | Transform { .. } | SilenceThisTurn { .. }
                 | SummonAdjacent { .. } | KillTribeAndTarget { .. } | RandomLanding { .. })
             {
@@ -1282,29 +1289,29 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
             }
             match op {
                 DamageUnit { amount, untap } => {
-                    select(t, Selected);
+                    pick(t, Selected);
                     t.extend(damage(Selected, amount.into()));
                     if untap {
                         t.push(write(Selected, R::Tapped, Clear))
                     }
                 }
                 ControlThisTurn { untap } => {
-                    select(t, Selected);
+                    pick(t, Selected);
                     t.push(write(Selected, R::Control, Replace).until(Lifetime::Turn));
                     if untap {
                         t.push(write(Selected, R::Tapped, Clear))
                     }
                 }
                 WardTarget => {
-                    select(t, Selected);
+                    pick(t, Selected);
                     t.push(write(Selected, R::Ward, Set))
                 }
                 KillTarget => {
-                    select(t, Selected);
+                    pick(t, Selected);
                     kill(t, Selected)
                 }
                 BurrowTarget => {
-                    select(t, Selected);
+                    pick(t, Selected);
                     t.push(write(Selected, R::Region, Replace).when("underground"))
                 }
                 Banish { include_carried } => t.push(
@@ -1390,7 +1397,7 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
                 }
                 RecoverDeadMinion => t.push(transfer(Controller, R::Cemetery, R::Hand, 1)),
                 DamageSurface { base, per_site } => {
-                    select(t, Location);
+                    pick(t, Location);
                     t.extend([
                         read(Controller, R::Hand, Observe).when("count sites"),
                         read(Each, R::Region, Present).when("surface of target site"),
@@ -1420,7 +1427,7 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
                     }
                 }
                 FloodAndDraw { airborne } => {
-                    select(t, Location);
+                    pick(t, Location);
                     t.extend([
                         read(Location, R::Ward, Observe),
                         write(Location, R::Ward, Clear).when("enemy Ward replaces flood"),
@@ -1479,7 +1486,7 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
                     write(Each, R::Life, Set).when("clamp to lower maximum"),
                 ]),
                 SurfaceAll { from, token, count } => {
-                    select(t, Location);
+                    pick(t, Location);
                     t.extend([
                         read(Each, R::Region, Observe).when(format!("from {from:?}")),
                         write(Each, R::Region, Replace)
@@ -1532,13 +1539,13 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
                     spells::destroy_nonunits(t, Scope::AtDestination, "ally's site and artifacts there");
                 }
                 KillTribeAndTarget { tribe } => {
-                    select(t, Selected);
+                    pick(t, Selected);
                     t.push(read(Selected, R::Type, Absent).when(format!("outside {tribe:?}")));
                     spells::remove(t, Scope::Realm, &format!("all {tribe:?}"), R::Cemetery);
                     kill(t, Selected);
                 }
                 DestroyArtifactOrDisabledMinion => {
-                    select(t, Selected);
+                    pick(t, Selected);
                     t.push(read(Selected, R::Disabled, Present).when("if minion"));
                     spells::destroy_chosen(t, Scope::Nearby, "one targeted artifact or disabled minion");
                 }
@@ -1561,7 +1568,7 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
                     ]);
                 }
                 RandomLanding { include_self } => {
-                    select(t, Selected);
+                    pick(t, Selected);
                     random(t);
                     t.extend([
                         read(Location, R::Site, Observe).when("uniform square"),
@@ -1661,8 +1668,8 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
             let Some(&Bound::Immediate(id)) = source else {
                 return false;
             };
-            let (_, target, op) = crate::declarations::IMMEDIATE_MAGIC_RULES[id];
-            spells::immediate(t, target, op);
+            let (_, selection, op) = crate::declarations::IMMEDIATE_MAGIC_RULES[id];
+            spells::immediate(t, crate::declarations::Target::of(selection), op);
         }
         "magic_rule" => {
             let Some(&Bound::Magic((target, rule))) = source else {
@@ -2115,7 +2122,7 @@ fn project_sleep(
     use super::flow::Step;
     match program.step(key) {
         Some(Step::Sleep(program)) => {
-            select(t, Ally);
+            choose(t, Ally);
             match program.choose {
                 super::delayed::ops::Sleeper::AlliedSpellcaster => {
                     t.push(read(Ally, R::Keyword, Present).when("Spellcaster eligible for disable"))

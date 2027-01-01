@@ -271,22 +271,18 @@ pub(super) fn describe(instruction: &super::rule::Instruction<'_>) -> Option<Flo
     if let Some(op) = instruction.step {
         return Some(op.describe());
     }
-    let target = match (instruction.source?, instruction.binding) {
-        (Bound::Magic((selection, _)), "magic_rule") => {
-            return selection.map(|s| Flow::new(Some(s)));
-        }
-        (Bound::Targeted((target, _, _), Part::Cast | Part::Effect), "targeted") => *target,
+    let selection = match (instruction.source?, instruction.binding) {
+        (Bound::Magic((selection, _)), "magic_rule") => *selection,
+        (Bound::Targeted((selection, _, _), Part::Cast | Part::Effect), "targeted") => *selection,
         (Bound::Immediate(id), "immediate_magic") => {
             crate::declarations::IMMEDIATE_MAGIC_RULES[*id].1
         }
         (Bound::Aim(_), "aim") => {
-            return Some(Flow::new(Some(Selection::Choose(
-                Target::CardinalDirection,
-            ))));
+            Some(Selection::Choose(Target::CardinalDirection))
         }
         _ => return None,
     };
-    (target != Target::None).then(|| Flow::new(Some(Selection::Target(target))))
+    selection.map(|selection| Flow::new(Some(selection)))
 }
 
 #[test]

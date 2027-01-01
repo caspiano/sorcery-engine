@@ -45,8 +45,8 @@ pub(crate) fn cast_route(c: &Card, immediate: Option<usize>) -> Option<CastRoute
         return None;
     }
     let mut route = immediate.map(|id| {
-        let (_, target, rule) = IMMEDIATE_MAGIC_RULES[id];
-        CastRoute::Immediate(target, rule)
+        let (_, selection, rule) = IMMEDIATE_MAGIC_RULES[id];
+        CastRoute::Immediate(Target::of(selection), rule)
     });
     for &(kind, line, op) in UNIT_PROJECTILE_RULES {
         if kind == c.kind
@@ -113,10 +113,10 @@ mod tests {
 
     #[test]
     fn handlers_follow_the_instruction_and_reject_other_kinds() {
-        for &(text, target, op) in IMMEDIATE_MAGIC_RULES {
+        for &(text, selection, op) in IMMEDIATE_MAGIC_RULES {
             assert_eq!(
                 cast(&card("Magic", text)),
-                Some(CastRoute::Immediate(target, op))
+                Some(CastRoute::Immediate(Target::of(selection), op))
             );
             assert_eq!(cast(&card("Site", text)), None);
             assert_eq!(cast(&card("Magic", &format!("{text} Draw."))), None);

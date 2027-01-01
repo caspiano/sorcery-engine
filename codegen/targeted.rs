@@ -1,5 +1,5 @@
 use super::Slots;
-use crate::{Card, declarations::Target};
+use crate::{Card, declarations::Target, dsl::selection::Selection};
 use std::fmt::Write;
 #[allow(dead_code)]
 pub(crate) mod ops {
@@ -17,7 +17,7 @@ use ops::{SummonAt::*, Below::*, Caster, Caster::*, KeywordEffect::*, Rule, Rule
 #[path = "dsl/families/targeted.rs"]
 mod targeted_rules;
 use targeted_rules::RULES;
-pub(crate) type Plan = (Target, Caster, Rule);
+pub(crate) type Plan = (Option<Selection<Target>>, Caster, Rule);
 
 /// A separate casting permission contributes facts without executing the effect twice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,7 +28,8 @@ pub(super) enum Part {
 }
 
 impl Part {
-    pub(super) fn describe(self, (target, caster, rule): Plan) -> String {
+    pub(super) fn describe(self, (selection, caster, rule): Plan) -> String {
+        let target = Target::of(selection);
         match self {
             Self::Cast => format!("{caster:?} → {target:?} → {rule:?}"),
             Self::Permission => format!("Additional caster: {caster:?}"),
@@ -42,7 +43,7 @@ pub(super) fn bind(c: &Card) -> Option<Plan> {
 }
 /// Derive the excluded tribe from the destruction operation itself.
 pub(crate) fn other_minion(plan: Option<Plan>) -> String {
-    let Some((Target::OtherMinion, _, KillTribeAndTarget { tribe })) = plan else {
+    let Some((Some(Selection::Target(Target::OtherMinion)), _, KillTribeAndTarget { tribe })) = plan else {
         panic!("additional victim requires a tribe effect");
     };
     format!(
@@ -70,9 +71,10 @@ pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[Slots]) {
 
 #[test]
 fn renamed_magic_keeps_its_policy_and_rejects_other_card_types() {
-    for &(text, target, caster, rule) in RULES {
+    for &(text, selection, caster, rule) in RULES {
+        let target = Target::of(selection);
         let mut c = crate::fixture_card("Renamed", "Magic", text);
-        assert_eq!(bind(&c), Some((target, caster, rule)));
+        assert_eq!(bind(&c), Some((selection, caster, rule)));
         let (generated, slots) = super::check_magic_emission(&c, rule, emit);
         let cards = std::slice::from_ref(&c);
         let rows = text

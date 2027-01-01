@@ -30,7 +30,7 @@ pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
                 draw: cards,
             } => {
                 if key == "Cast/0" {
-                    select(t, Ally);
+                    choose(t, Ally);
                     t.push(choice(Controller).when("destination"));
                     t.extend(
                         movement(Ally)
@@ -244,7 +244,7 @@ fn travel(t: &mut Vec<Term>, op: Travel, key: &str) {
             damage: amount,
         } => match key {
             "Cast/0" => {
-                select(t, Ally);
+                choose(t, Ally);
                 t.push(
                     write(Ally, R::Movement, Add)
                         .n(movement)
@@ -296,7 +296,7 @@ fn travel(t: &mut Vec<Term>, op: Travel, key: &str) {
                             write(Bearer, R::Tapped, Set),
                         ]);
                     } else {
-                        select(t, actor);
+                        choose(t, actor);
                     }
                     t.extend([
                         choice(Controller).when("projectile direction"),
