@@ -72,11 +72,11 @@ impl Form {
     }
 }
 
+/// As a minion, an artifact belongs to whoever conjured it. Nothing bears it any longer.
 fn animate(state: &mut GameState, slot: usize, control: Option<(u16, PlayerId)>,factory_power:i16) {
     let mut artifact = state.artifacts.remove(slot);
     let controller = control
         .map(|(_, p)| p)
-        .or_else(|| state.artifact_controller(&artifact))
         .unwrap_or(artifact.controller);
     let mut unit = crate::summon::entry_unit(
         state,

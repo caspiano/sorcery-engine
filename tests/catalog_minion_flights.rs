@@ -848,7 +848,7 @@ fn greed_snatches_an_artifact_from_anywhere_at_the_end_of_its_controllers_turn()
     let row = artifact_row(&state, lone);
     assert_eq!(row.carried_by, Some(greed), "taken into his hands from across the realm");
     assert_eq!((row.sq, row.region), (6, Region::Surface));
-    assert_eq!(row.controller, 0);
+    assert_eq!(state.realm.controller(lone.try_into().unwrap()), Some(0), "his side controls what he carries");
 }
 
 #[test]

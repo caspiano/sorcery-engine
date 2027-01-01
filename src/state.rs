@@ -776,6 +776,8 @@ pub struct Artifact {
     pub id: u16,
     pub card: CardId,
     pub owner: PlayerId,
+    /// Who conjured it. They control a Monument, or an artifact that becomes a minion.
+    /// Whoever carries an artifact controls it instead, see `World::artifact_controller`.
     pub controller: PlayerId,
     pub sq: u8,
     pub region: Region,

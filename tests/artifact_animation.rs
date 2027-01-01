@@ -1,10 +1,11 @@
 use sorcery_engine::engine::Activation;
 use sorcery_engine::{
+    StaticScriptRegistry,
     actions::expand_actions_without_hooks,
     cards::{Keywords, card_by_name},
     ecs::query::{View, validate_world},
     effects::{banish_minion, move_unit_to, summon_token_at},
-    engine::{Action, DeckSpec, apply_action_without_hooks, check_state_based, create_game_with_first},
+    engine::{Action, DeckSpec, apply_action_with, apply_action_without_hooks, check_state_based, create_game_with_first},
     grid::Region,
     state::{Artifact, GameState, Phase, Site},
 };
@@ -119,4 +120,32 @@ fn realm_tracks_one_primary_form_per_branch() {
     assert!(matches!(branch.realm.entity(id), Some(Entity::Artifact(_))));
     assert_eq!(branch.realm.controller(id), None);
     validate_world(View::new(&branch)).unwrap();
+}
+
+/// Whoever carried an artifact controlled it only as its bearer. As a minion it has no bearer.
+#[test]
+fn an_animated_artifact_belongs_to_its_conjurer_whoever_carried_it() {
+    for conjurer in [0, 1] {
+        for taken in ["picked up", "snatched"] {
+            let (mut s, id) = setup();
+            s.artifacts[0].controller = conjurer;
+            s.active_player = 0;
+            let thief = if taken == "picked up" { "Foot Soldier" } else { "Lord of Greed" };
+            let bearer = summon_token_at(&mut s, thief, 0, 6, Region::Surface).unwrap();
+            if taken == "picked up" {
+                apply_action_without_hooks(&mut s, 0, Action::PickUp { unit_id: bearer, artifact_id: id }).unwrap();
+            } else {
+                for player in 0..2 {
+                    s.players[player].spellbook = vec![card("Foot Soldier"); 5].into();
+                }
+                apply_action_with::<false, _>(&mut s, 0, Action::EndTurn, &StaticScriptRegistry::build(), &mut vec![]).unwrap();
+            }
+            assert_eq!(s.artifacts[0].carried_by, Some(bearer), "{taken}");
+            assert_eq!(s.realm.controller(id.try_into().unwrap()), Some(0), "its bearer's side controls it");
+            s.sites[5] = Some(Site::played(card("Infusion Factory"), 0, 5));
+            check_state_based(&mut s);
+            let u = &s.units[s.unit_index(id).unwrap()];
+            assert_eq!((u.owner, u.controller, u.carried_by), (1, conjurer, None), "{taken}");
+        }
+    }
 }

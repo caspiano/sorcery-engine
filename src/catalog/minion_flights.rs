@@ -639,7 +639,6 @@ fn snatch(state: &mut GameState, source: u16, artifact: u16) {
     held.carried_by = Some(lord.id);
     held.sq = lord.sq;
     held.region = lord.region;
-    held.controller = lord.controller;
     state.refresh_ongoing_effects();
 }
 

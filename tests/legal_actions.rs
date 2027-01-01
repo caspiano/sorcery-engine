@@ -366,7 +366,9 @@ fn mixed_cargo_commits_pickup_and_drop_and_refuses_invalid_subsets_atomically() 
         }
         let artifact = state.artifacts[0];
         assert_eq!(artifact.carried_by, picking_up.then_some(carrier));
-        assert_eq!((artifact.owner, artifact.controller, artifact.sq), (1, 0, 2));
+        assert_eq!((artifact.owner, artifact.sq), (1, 2));
+        let controller = state.realm.controller(artifact.id.try_into().unwrap());
+        assert_eq!(controller, picking_up.then_some(0), "its bearer's side, or nobody");
         let repeat = if picking_up {
             Action::PickUp { unit_id: carrier, artifact_id: still_loose }
         } else {
@@ -392,7 +394,8 @@ fn thieving_magpie_transfers_control_without_changing_artifact_ownership() {
     assert!(expand_actions_without_hooks(&state, 0).contains(&action));
     apply_action_without_hooks(&mut state, 0, action).unwrap();
     let artifact = state.artifacts[0];
-    assert_eq!((artifact.owner, artifact.controller, artifact.carried_by), (1, 0, Some(unit_id)));
+    assert_eq!((artifact.owner, artifact.carried_by), (1, Some(unit_id)));
+    assert_eq!(state.realm.controller(artifact_id.try_into().unwrap()), Some(0));
 }
 
 #[test]

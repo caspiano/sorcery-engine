@@ -425,18 +425,18 @@ fn swap_exchanges_artifact_bearers_even_at_the_same_location() {
     assert_eq!(
         (
             artifact(&state, whip).owner,
-            artifact(&state, whip).controller,
+            state.realm.controller(whip.try_into().unwrap()),
             artifact(&state, whip).carried_by
         ),
-        (0, 1, Some(second))
+        (0, Some(1), Some(second))
     );
     assert_eq!(
         (
             artifact(&state, bow).owner,
-            artifact(&state, bow).controller,
+            state.realm.controller(bow.try_into().unwrap()),
             artifact(&state, bow).carried_by
         ),
-        (1, 0, Some(first))
+        (1, Some(0), Some(first))
     );
     assert_eq!(state.players[0].cemetery.as_slice(), [card("Swap")]);
 }
