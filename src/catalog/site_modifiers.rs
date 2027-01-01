@@ -831,7 +831,9 @@ pub(crate) fn on_minion_entered_site(
         return changed;
     }
     // Rest in Peace: Whenever a Spirit or Undead minion occupies affected land sites, burrow it.
-    rest_in_peace_burrow(state);
+    // A minion that arrives together with this one enters first.
+    let entered = state.units[u_idx].id;
+    rest_in_peace_burrow(state, |unit| unit.id == entered);
     changed
 }
 
@@ -850,7 +852,7 @@ pub(crate) fn buries(state: &GameState, unit: &Unit, atop: u32) -> bool {
 }
 
 /// Whether it burrowed anything.
-pub(crate) fn rest_in_peace_burrow(state: &mut GameState) -> bool {
+pub(crate) fn rest_in_peace_burrow(state: &mut GameState, minions: impl Fn(&Unit) -> bool) -> bool {
     let mut burrowed = false;
     for index in 0..state.auras.len() {
         let aura = state.auras[index];
@@ -862,7 +864,7 @@ pub(crate) fn rest_in_peace_burrow(state: &mut GameState) -> bool {
         let actor = crate::ecs::forms::aura_controller(state, &aura);
         for index in 0..state.units.len() {
             let unit = &state.units[index];
-            if unit.region == Region::Surface && rests_in_peace(state, &aura, unit, geometry::occupied_squares(unit)) {
+            if unit.region == Region::Surface && minions(unit) && rests_in_peace(state, &aura, unit, geometry::occupied_squares(unit)) {
                 crate::movement::subsurface::burrow_unit(state, actor, index);
                 burrowed |= state.units[index].region == Region::Underground;
             }

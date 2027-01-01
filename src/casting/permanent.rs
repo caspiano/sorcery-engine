@@ -1714,7 +1714,7 @@ pub(crate) fn finish_aura<const TRACE: bool, R: ScriptRegistry>(
         target_sq: Some(anchor_sq),
     };
     if card.terrain_rule() == Some(crate::generated_rule_permissions::TerrainRule::BurrowSpiritOrUndeadOnLand) {
-        crate::catalog::site_modifiers::rest_in_peace_burrow(state);
+        crate::catalog::site_modifiers::rest_in_peace_burrow(state, |_| true);
         check_state_based_with::<TRACE, R>(state, registry, trace);
         return;
     }

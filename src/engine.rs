@@ -387,7 +387,7 @@ fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
         finish_terminal::<TRACE, R>(state, registry, trace);
     }
     // Land can appear under a minion that Rest in Peace affects. Minions that entered were asked first.
-    if !state.has_pending_response() && state.phase != Phase::Over && crate::catalog::site_modifiers::rest_in_peace_burrow(state) {
+    if !state.has_pending_response() && state.phase != Phase::Over && crate::catalog::site_modifiers::rest_in_peace_burrow(state, |_| true) {
         check_state_based_with::<TRACE, R>(state, registry, trace);
     }
     crate::combat::close_missing_mover(state);

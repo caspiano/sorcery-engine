@@ -1276,6 +1276,29 @@ fn rest_in_peace_waits_until_a_skeleton_has_entered_its_site() {
     assert!(state.players[0].hand.contains(&card("Old Mortimer's Den")), "{:?}", state.sites[1]);
 }
 
+// Briar Patch: "Whenever an enemy unit enters or leaves this site, it takes 1 damage." A rider enters it too, and only
+// then does Rest in Peace bury it.
+#[test]
+fn rest_in_peace_waits_until_a_rider_has_entered_the_site() {
+    let mut state = realm();
+    site(&mut state, "Briar Patch", 7);
+    state.sites[7].as_mut().unwrap().controller = 1;
+    let id = state.alloc_id();
+    state.auras.push(Aura {
+        id, card: card("Rest in Peace"), owner: 1, controller: 1, sq_mask: 1 << 7, entered_turn: 1,
+        entered_at: 0, border: None, mesmerism: None, animation: None, copied_from: None,
+    });
+    let [mount, rider] = ["War Horse", "Barrow Wight"].map(|name| put(&mut state, name, 0, 2, Region::Surface));
+    let slot = state.unit_index(rider).unwrap();
+    state.units[slot].carried_by = Some(mount);
+    act(&mut state, 0, Action::MoveUnit { unit_id: mount, dest: surface(7) });
+    println!("{:?} {:?} {:?}", actions(&state, 0), actions(&state, 1), state.units.iter().map(|u| (u.sq, u.region, u.damage)).collect::<Vec<_>>());
+    settle_orders(&mut state);
+    let (mount, rider) = (unit(&state, mount), unit(&state, rider));
+    assert_eq!((mount.region, mount.damage), (Region::Surface, 1));
+    assert_eq!((rider.region, rider.damage), (Region::Underground, 1));
+}
+
 // Both players' auras see the entry. The other player goes first, so the Elemental is below before its Genesis.
 #[test]
 fn rest_in_peace_of_both_players_acts_for_the_other_player_first() {
