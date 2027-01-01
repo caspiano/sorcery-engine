@@ -7,7 +7,7 @@ use super::oversized::{below_ground, body, giant_at, parts};
 use super::*;
 use sorcery_engine::cards::Keywords;
 use sorcery_engine::ecs::geometry::occupied_squares;
-use sorcery_engine::engine::{Activation, CastSource, CastTarget, MovementTarget, ResponseTarget, SiteTarget};
+use sorcery_engine::engine::{Activation, AttackTarget, CastSource, CastTarget, MovementTarget, ResponseTarget, SiteTarget};
 use sorcery_engine::grid::Region::{Underground, Void};
 
 /// A Giant on squares 6, 7, 11 and 12, with Voidwalk and a void under one of its corners.
@@ -114,6 +114,31 @@ fn dodge_roll_moves_a_giant_while_each_part_stays_in_its_region() {
             let voids = |s: &GameState, unit: &Unit| sorcery_engine::ecs::geometry::locations(s, unit).filter(|at| at.region == Void).count();
             assert_eq!(voids(&next, &next.units[slot]), 1, "{hole}: {dest:?}");
         }
+    }
+}
+
+/// Putrid Presence: "The subsurface of nearby sites can be attacked."
+#[test]
+fn putrid_presence_lets_a_buried_giant_attack_every_site_it_is_under() {
+    for hole in giant_at(6) {
+        let mut s = realm();
+        for sq in 0..20 { site(&mut s, sq, 0, "Valley"); }
+        let giant = put(&mut s, "Mountain Giant", 0, surface(5));
+        unit_mut(&mut s, giant).extra_keywords.0 |= Keywords::VOIDWALK | Keywords::BURROWING | Keywords::SUBMERGE;
+        unit_mut(&mut s, giant).region = Underground;
+        put(&mut s, "Putrid Presence", 0, below_ground(13));
+        for (sq, name) in [(7, "Valley"), (12, "Pond")] { site(&mut s, sq, 1, name); }
+        s.sites[usize::from(hole)] = None;
+        settle(&mut s);
+        act(&mut s, 0, Action::MoveUnit { unit_id: giant, dest: below_ground(6) });
+        // The attack was offered in a site's subsurface and then refused when it had another kind of ground.
+        let attacked: Vec<u8> = s.actions(Player::P0).into_iter().filter_map(|action| {
+            let Action::ChooseMoveAttack { target: Some(AttackTarget::SiteAt(sq)), .. } = action else { return None };
+            act(&mut s.clone(), 0, action);
+            Some(sq)
+        }).collect();
+        let expected: Vec<u8> = [7, 12].into_iter().filter(|&sq| sq != hole).collect();
+        assert_eq!(attacked, expected, "{hole}");
     }
 }
 

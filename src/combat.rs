@@ -120,16 +120,10 @@ pub(crate) fn attack_location(
                 AttackTarget::SiteAt(sq) => sq,
                 _ => anchor.sq,
             };
-            let surface = Loc { sq, region: Region::Surface };
-            if geometry::occupies(state, &placed, surface) && site_target_allowed(state, attacker, surface) {
-                Some(surface)
-            } else if matches!(placed.region, Region::Underground | Region::Underwater) {
-                let sub = Loc { sq, region: placed.region };
-                (geometry::occupies(state, &placed, sub) && site_target_allowed(state, attacker, sub))
-                    .then_some(sub)
-            } else {
-                None
-            }
+            // Each part of a larger attacker has the region of its own square.
+            geometry::locations(state, &placed)
+                .filter(|at| at.sq == sq && site_target_allowed(state, attacker, *at))
+                .min_by_key(|at| at.region != Region::Surface)
         }
     }
 }
