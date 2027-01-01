@@ -449,7 +449,10 @@ fn plan_validated_move(
 
     let protected = protected_riders(world);
     let overlay = Overlay::new(world);
+    let active = overlay.world.active_units.len();
     relocate_with_entry_checks(overlay.world, index, destination, kind, &protected);
+    // Nobody has moved until the plan is committed.
+    overlay.world.active_units.truncate(active);
     validate_world(View::new(overlay.world)).map_err(MoveFault::InvalidWorld)?;
     let rows = overlay.staged();
     Ok(MovePlan {
@@ -519,6 +522,8 @@ fn relocate_with_entry_checks(
             }
         }
     }
+    // None of them is at rest when they arrive.
+    for &(id, _) in &left { crate::resting::mark(world, id); }
     carry_prisoners(world, left);
     settle_cargo(world);
     super::forms::sync_auras(world);

@@ -887,6 +887,27 @@ fn permafrost_keeps_a_frozen_minion_disabled_after_the_legion_leaves() {
     assert!(!unit(&state, loose).is_disabled(), "thawed with the Legion");
 }
 
+/// Stone-gaze Gorgons: "Other minions at rest at adjacent locations are disabled." A moving minion is not at rest.
+#[test]
+fn a_mount_that_steps_onto_permafrost_beside_the_gorgons_may_still_attack() {
+    for ridden in [false, true] {
+        let mut state = realm();
+        permafrost(&mut state, 7);
+        put(&mut state, "Stone-gaze Gorgons", 1, 12, Region::Surface);
+        put(&mut state, "Foot Soldier", 1, 7, Region::Surface);
+        let steed = put(&mut state, "Phantom Steed", 0, 8, Region::Surface);
+        unit_mut(&mut state, steed).entered_turn = 1;
+        if ridden {
+            let rider = put(&mut state, "Foot Soldier", 0, 8, Region::Surface);
+            unit_mut(&mut state, rider).carried_by = Some(steed);
+        }
+        let dest = sorcery_engine::grid::Loc { sq: 7, region: Region::Surface };
+        act(&mut state, 0, Action::MoveUnit { unit_id: steed, dest });
+        assert!(!unit(&state, steed).is_disabled(), "{ridden}");
+        assert!(state.has_pending_response(), "it may attack the Foot Soldier: {ridden}");
+    }
+}
+
 /// Player 0 plays Babbling Brook next to square 6: "Until your next turn, minions are disabled while atop nearby sites."
 fn play_brook(state: &mut GameState) {
     state.sites[5] = None;
