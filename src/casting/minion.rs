@@ -485,7 +485,7 @@ pub(crate) fn cast_cost_with_base(
 ) -> Option<u16> {
     let private;
     let caster = if matches!(source, Some(CastSource::Private(_))) {
-        private = caster.for_private_cast();
+        private = caster.for_private_cast(state, card);
         &private
     } else {
         caster

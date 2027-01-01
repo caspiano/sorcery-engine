@@ -356,7 +356,7 @@ pub(crate) fn resolve_unit<const TRACE: bool, R: ScriptRegistry>(
                 );
             }
         }
-        UnitRule::Gabriel => crate::resolution::draw::private::<TRACE>(state, player, target, 1, trace),
+        UnitRule::Gabriel => crate::resolution::draw::private::<TRACE>(state, player, target, 1, true, trace),
         UnitRule::GreenKnight => {
             let strikes = crate::engine::strike_units_together(state, source, &[target]);
             crate::damage::scripted::start_group::<TRACE, R>(state, strikes, None, registry, trace);

@@ -507,7 +507,7 @@ fn a_spell_is_offered_from_no_source_while_its_additional_cost_cannot_be_paid() 
         s.players[0].hand.push(spell);
         s.players[0].spellbook.push(spell);
         s.pith_spells.push(crate::catalog::pith_imp::StolenSpell { imp: caster, owner: 1, card: spell });
-        s.private_spells.push(super::permanent::PrivateSpell { caster, owner: 0, card: spell });
+        s.private_spells.push(super::permanent::PrivateSpell { caster, owner: 0, card: spell, lends_spellcaster: true });
         s.players[1].cemetery.push(spell);
         s.players[1].plundered_cemetery.push(0);
         // Merlin is a Mortal, so the Avatar could offer him up. He can't be the cost of his own spell.

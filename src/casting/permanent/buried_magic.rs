@@ -103,6 +103,7 @@ fn enumerate(state:&GameState,player:PlayerId,caster:u16,either_cemetery:bool,re
                 owner,
                 card,
                 caster,
+                lends_spellcaster: false,
             };
             magic_declarations(
                 state,

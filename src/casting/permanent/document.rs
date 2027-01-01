@@ -144,6 +144,7 @@ pub(super) fn offer<R: ScriptRegistry>(s: &GameState, p: PlayerId, r: &R, out: &
                         caster: u.id,
                         owner: p,
                         card,
+                        lends_spellcaster: false,
                     },
                     MagicPayment::Document,
                     r,

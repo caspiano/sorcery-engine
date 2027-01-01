@@ -948,3 +948,30 @@ fn a_private_craterize_needs_a_site_to_discard() {
         }
     }
 }
+
+/// FAQ 4040ae41-c53f-457d-ad90-c31f7b2ebf3c (Morgana le Fay): transformed, "the hand will continue to exist", but a form
+/// that can't cast spells "will not be able to cast them, but if she becomes a spellcaster again she will still have
+/// access to her hand". FAQ c6f4c2d1-2deb-4cc5-9353-d34bfddbfd29 says the same while she is silenced or disabled.
+#[test]
+fn morgana_casts_her_hand_only_while_she_is_a_spellcaster() {
+    let mut state = realm("Avatar of Earth");
+    state.players[0].spellbook.extend([card("Toolbox"); 3]);
+    state.players[0].hand.push(card("Morgana le Fay"));
+    apply(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 3, region: Region::Surface }).unwrap();
+    let id = state.units.iter().find(|unit| unit.card == card("Morgana le Fay")).unwrap().id;
+    let private = spell(CastSource::Private(0), id, CastTarget::Artifact(surface(2)));
+    let morgana = |state: &mut GameState, change: fn(&mut sorcery_engine::state::Unit)| {
+        change(state.units.iter_mut().find(|unit| unit.id == id).unwrap());
+    };
+    assert!(offered(&state, private));
+    morgana(&mut state, |unit| unit.card = card("Frog"));
+    assert!(!offered(&state, private) && apply(&mut state.clone(), 0, private).is_err(), "a Frog can't cast spells");
+    assert_eq!(state.private_spell_at(id, 0, 0), Some(card("Toolbox")), "her hand still exists");
+    morgana(&mut state, |unit| unit.card = card("Apprentice Wizard"));
+    assert!(offered(&state, private), "another Spellcaster can");
+    morgana(&mut state, |unit| (unit.card, unit.silenced) = (card("Morgana le Fay"), true));
+    assert!(!offered(&state, private));
+    assert_eq!(state.private_spell_at(id, 0, 0), Some(card("Toolbox")));
+    morgana(&mut state, |unit| unit.silenced = false);
+    apply(&mut state, 0, private).unwrap();
+}

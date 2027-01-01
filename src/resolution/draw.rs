@@ -36,6 +36,7 @@ enum DrawJob {
         player: PlayerId,
         caster: u16,
         remaining: usize,
+        lends_spellcaster: bool,
     },
     BothSpellbooks {
         source: CardId,
@@ -369,12 +370,13 @@ pub(crate) fn private<const TRACE: bool>(
     player: PlayerId,
     caster: u16,
     remaining: usize,
+    lends_spellcaster: bool,
     trace: &mut Vec<TraceHit>,
 ) {
     if remaining == 0 || state.phase == Phase::Over {
         return;
     }
-    enqueue::<TRACE>(state, DrawJob::Private { player, caster, remaining }, trace);
+    enqueue::<TRACE>(state, DrawJob::Private { player, caster, remaining, lends_spellcaster }, trace);
 }
 
 fn enqueue<const TRACE: bool>(state: &mut GameState, job: DrawJob, trace: &mut Vec<TraceHit>) {
@@ -614,7 +616,7 @@ fn advance<const TRACE: bool>(
                 crate::catalog::minion_drags::after_draw(state, player);
                 add_triggers(state, &mut flow, player);
             }
-            DrawJob::Private { player, caster, remaining } => {
+            DrawJob::Private { player, caster, remaining, lends_spellcaster } => {
                 if crate::catalog::site_modifiers::garden_of_eden_blocks_spell_draw(state, player) {
                     continue;
                 }
@@ -626,12 +628,12 @@ fn advance<const TRACE: bool>(
                 };
                 crate::engine::count_draw(state, player, DeckChoice::Spellbook);
                 if state.unit_index(caster).is_some() || state.artifacts.iter().any(|artifact| artifact.id == caster) {
-                    state.private_spells.push(crate::casting::permanent::PrivateSpell { caster, owner: player, card });
+                    state.private_spells.push(crate::casting::permanent::PrivateSpell { caster, owner: player, card, lends_spellcaster });
                 } else {
                     state.put_in_cemetery(player, card);
                 }
                 if remaining > 1 {
-                    flow.jobs.insert(0, DrawJob::Private { player, caster, remaining: remaining - 1 });
+                    flow.jobs.insert(0, DrawJob::Private { player, caster, remaining: remaining - 1, lends_spellcaster });
                 }
                 crate::catalog::minion_drags::after_draw(state, player);
                 add_triggers(state, &mut flow, player);

@@ -26,6 +26,8 @@ pub(crate) struct PrivateSpell {
     pub(crate) caster: u16,
     pub(crate) owner: PlayerId,
     pub(crate) card: CardId,
+    /// Whether the effect that drew it also makes its caster a Spellcaster, as Archangel Gabriel's does.
+    pub(crate) lends_spellcaster: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -242,9 +244,13 @@ impl GameState {
 /// Codex, Only It Can Cast. Grant Spellcaster on the local caster view
 /// for this declaration only. The source has already identified the caster
 /// and card, so an identical card in hand receives no extra permission.
+/// A hand that a Spellcaster drew for itself grants nothing: "If Morgana's new form does not have the ability
+/// to cast spells, she will not be able to cast them" (FAQ 4040ae41-c53f-457d-ad90-c31f7b2ebf3c).
 impl crate::state::Unit {
-    pub(crate) fn for_private_cast(mut self) -> Self {
-        self.extra_keywords.0 |= crate::cards::Keywords::SPELLCASTER;
+    pub(crate) fn for_private_cast(mut self, state: &GameState, card: CardId) -> Self {
+        if private_spells(state, self.id).any(|(_, spell)| spell.card == card && spell.lends_spellcaster) {
+            self.extra_keywords.0 |= crate::cards::Keywords::SPELLCASTER;
+        }
         self
     }
 }
@@ -395,6 +401,7 @@ pub(crate) fn offer_artifact_casters<R: ScriptRegistry>(
                 owner: player,
                 caster: artifact.id,
                 card,
+                lends_spellcaster: false,
             };
             offer_magic(state, player, spell, source, registry, out);
         } else {
@@ -472,7 +479,7 @@ pub(crate) fn offer_alternatives<R: ScriptRegistry>(
     if state.phase==crate::state::Phase::Main && let Some(&card)=state.players[player as usize].spellbook.last()
         && card.def().card_type==CardType::Magic && !crate::generated_effects::is_combat_spell(card) {
         for caster in state.units.iter().filter(|u|permission::top_reader(state,player,u)){
-            offer_magic(state,player,PrivateSpell{caster:caster.id,owner:player,card},
+            offer_magic(state,player,PrivateSpell{caster:caster.id,owner:player,card, lends_spellcaster: false },
                 CastSource::SpellbookTop(TopCast::Card(card)),registry,out);
         }
     }
@@ -538,7 +545,7 @@ pub(crate) fn offer_alternatives<R: ScriptRegistry>(
                 .filter(|&id| artifact_caster(state, player, id, card).is_some()))
         {
             if card.def().card_type == CardType::Magic {
-                offer_magic(state, player, PrivateSpell { owner: 1 - player, caster: caster_id, card }, source, registry, out);
+                offer_magic(state, player, PrivateSpell { owner: 1 - player, caster: caster_id, card, lends_spellcaster: false }, source, registry, out);
             } else {
                 offer_permanent(state, player, card, source, caster_id, out);
             }
@@ -550,6 +557,7 @@ pub(crate) fn offer_alternatives<R: ScriptRegistry>(
             CardType::Magic if !crate::generated_effects::is_combat_spell(spell.card) => offer_magic(
                 state, player, PrivateSpell {
                     owner: spell.owner, caster: spell.imp, card: spell.card,
+                    lends_spellcaster: false,
                 }, source, registry, out,
             ),
             CardType::Magic => {}
@@ -613,7 +621,7 @@ fn alternate_minion_cost(
     let index = state.unit_index(caster_id)?;
     let private;
     let caster = if matches!(source, CastSource::Private(_)) {
-        private = state.units[index].for_private_cast();
+        private = state.units[index].for_private_cast(state, card);
         &private
     } else {
         &state.units[index]
@@ -984,7 +992,7 @@ pub(crate) fn offer_magic_copy<R: ScriptRegistry>(
     registry: &R,
     out: &mut Vec<Action>,
 ) {
-    let spell = PrivateSpell { caster, owner: player, card };
+    let spell = PrivateSpell { caster, owner: player, card, lends_spellcaster: false };
     magic_declarations(state, player, spell, MagicPayment::PaidCopy, registry, |origin, target| {
         out.push(Action::CastCopiedMagic { index, caster_id: caster, origin, target });
     });

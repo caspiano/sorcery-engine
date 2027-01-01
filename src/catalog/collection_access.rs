@@ -350,7 +350,7 @@ pub(crate) fn respond<const TRACE: bool>(
             if TRACE {
                 trace.push(TraceHit { card, controller: player, hook_kind: HookKind::CollectionCast });
             }
-            state.private_spells.push(PrivateSpell { caster: bearer, owner: player, card });
+            state.private_spells.push(PrivateSpell { caster: bearer, owner: player, card, lends_spellcaster: true });
             state.collection_access.collection_grant = Some((bearer, card));
             open_prompt(state, CollectionPrompt::CollectionCast { player, bearer, card });
             Ok(None)

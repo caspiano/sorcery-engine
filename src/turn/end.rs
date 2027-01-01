@@ -827,7 +827,7 @@ fn resolve<const TRACE: bool, R: ScriptRegistry>(
             })
             {
                 record::<TRACE>(trace, card, controller);
-                crate::resolution::draw::private::<TRACE>(state, controller, source_id, 1, trace);
+                crate::resolution::draw::private::<TRACE>(state, controller, source_id, 1, true, trace);
             }
             return;
         }

@@ -244,6 +244,7 @@ fn free<R: ScriptRegistry>(s: &GameState, p: u8, cards: &[CardId], r: &R, out: &
                         caster: caster_id,
                         owner: p,
                         card,
+                        lends_spellcaster: false,
                     },
                     MagicPayment::FreeCard,
                     r,

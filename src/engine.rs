@@ -2305,7 +2305,7 @@ pub(crate) fn fire_genesis<const TRACE: bool, R: ScriptRegistry>(
         if TRACE {
             trace.push(TraceHit { card: ctx.source_card, controller: ctx.controller, hook_kind: HookKind::Genesis });
         }
-        crate::resolution::draw::private::<TRACE>(state, ctx.controller, caster, spells.into(), trace);
+        crate::resolution::draw::private::<TRACE>(state, ctx.controller, caster, spells.into(), false, trace);
         return;
     }
     if matches!(ctx.source_card.entry_choice(),Some(crate::generated_rule_permissions::EntryChoice::StealRandomSpellUntilDeparture{..})) {

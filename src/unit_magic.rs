@@ -647,7 +647,7 @@ impl PreparedMagic {
                 return Err(ActionError::RuleViolation("illegal caster"));
             }
             if payment == MagicPayment::Private {
-                view = unit.for_private_cast();
+                view = unit.for_private_cast(state, card);
                 &view
             } else {
                 unit

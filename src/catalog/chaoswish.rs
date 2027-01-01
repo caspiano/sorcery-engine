@@ -143,6 +143,7 @@ pub(crate) fn sampled<R: ScriptRegistry>(
                 caster,
                 owner: player,
                 card,
+                lends_spellcaster: false,
             };
             permanent_cast::magic_declarations(state, player, spell, MagicPayment::FreeCopy, registry, add);
         }

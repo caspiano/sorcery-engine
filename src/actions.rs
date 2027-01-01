@@ -805,7 +805,7 @@ fn expand_without_priority<'a, R: ScriptRegistry>(
                         && !crate::combat::projectile::is_projectile_spell(card);
                     let Some(hand_idx) = u8::try_from(idx).ok().filter(|_| !explicit) else {
                         crate::casting::permanent::offer_magic(
-                            state, player, crate::casting::permanent::PrivateSpell { caster: caster.id, owner: player, card },
+                            state, player, crate::casting::permanent::PrivateSpell { caster: caster.id, owner: player, card, lends_spellcaster: false },
                             crate::engine::CastSource::Hand(idx), registry, out,
                         );
                         continue;

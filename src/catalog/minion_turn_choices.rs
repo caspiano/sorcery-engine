@@ -486,7 +486,7 @@ pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
     }
     TraceHit::record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Genesis);
     if let Some(id) = ctx.source_unit {
-        crate::resolution::draw::private::<TRACE>(state, ctx.controller, id, 1, trace);
+        crate::resolution::draw::private::<TRACE>(state, ctx.controller, id, 1, false, trace);
     }
     true
 }
