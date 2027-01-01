@@ -7,6 +7,24 @@ use crate::engine::Action;
 use crate::state::{GameState, Unit};
 use std::ops::RangeInclusive;
 
+/// How much damage kills `target`. Anything beyond it is excess.
+pub(super) fn damage_to_kill(state: &GameState, target: &Unit, lethal: bool) -> i16 {
+    if crate::damage::prevention::is_lethal(state, target, lethal) {
+        1
+    } else {
+        state.unit_defence(target).saturating_sub(target.damage)
+    }
+}
+
+/// The least share of the attacker's strike that kills a defending minion.
+fn damage_needed(state: &GameState, attacker: &Unit, target: &Unit) -> i16 {
+    let lethal = state.unit_keywords(attacker).has(crate::cards::Keywords::LETHAL)
+        || crate::catalog::minion_combat::is_lethal_against(state, attacker, target);
+    damage_to_kill(state, target, lethal)
+        .saturating_sub(super::strike_modifiers::bonus_against_unit(state, attacker, target))
+        .max(1)
+}
+
 impl Battle {
     /// Count the bonuses still owed to units directly. The combined power
     /// can saturate, so subtracting base power from it loses information.
@@ -30,14 +48,44 @@ impl Battle {
     pub(super) fn allocation_amounts(
         &self,
         state: &GameState,
-        fighters: usize,
+        fighters: &[u16],
+        target: u16,
         remaining: i16,
     ) -> RangeInclusive<i16> {
         let mut min = 1;
-        if fighters == self.assignments.len() + 1 {
+        if fighters.len() == self.assignments.len() + 1 {
             min = min.max(self.reserved_for_units(state).unwrap_or(0));
         }
-        min..=remaining
+        let Some(attacker) = self.spills_excess(state) else { return min..=remaining };
+        // Each defending minion gets enough to die before any damage is excess (FAQ, Stomping
+        // Mammoth). An Avatar or a defending site can take any amount.
+        let minion = |id: u16| state.unit_index(id).map(|i| &state.units[i]).filter(|unit| !unit.is_avatar);
+        let needed = |id: u16| minion(id).map_or(0, |unit| damage_needed(state, attacker, unit));
+        let short = self.assignments.iter().any(|&(id, amount)| amount < needed(id));
+        let mut others = 0i16;
+        let mut open_ended = self.combat_site.is_some();
+        for &id in fighters {
+            if id != target && !self.assignments.iter().any(|&(assigned, _)| assigned == id) {
+                others = others.saturating_add(needed(id));
+                open_ended |= minion(id).is_none();
+            }
+        }
+        let spare = remaining.saturating_sub(others);
+        let mut max = remaining;
+        if minion(target).is_some() {
+            let need = needed(target);
+            if !open_ended { min = min.max(spare.min(need)); }
+            max = if short { need } else { need.max(spare) };
+        } else if short && !open_ended {
+            min = min.max(spare);
+        }
+        min..=max.min(remaining).max(min)
+    }
+
+    /// The attacker, when its excess damage goes to its site.
+    pub(super) fn spills_excess<'a>(&self, state: &'a GameState) -> Option<&'a Unit> {
+        let attacker = &state.units[state.unit_index(self.attacker?)?];
+        (self.declared_attack && crate::catalog::minion_restrictions::deals_excess_to_site(attacker)).then_some(attacker)
     }
 
     pub(super) fn lance_choices(&self, artifact_id: u16) -> impl Iterator<Item = Action> {

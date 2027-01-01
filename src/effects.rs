@@ -931,7 +931,7 @@ pub fn unit_is_alive(state: &GameState, unit_id: u16) -> bool {
 pub fn unit_is_fatally_damaged(state: &GameState, unit_id: u16) -> bool {
     state.unit_index(unit_id).is_none_or(|i| {
         let u = &state.units[i];
-        !u.is_alive() || u.damage >= state.unit_defence(u)
+        !u.is_alive() || u.lethally_damaged || u.damage >= state.unit_defence(u)
     })
 }
 
@@ -1261,13 +1261,8 @@ pub(crate) fn apply_resolved_damage(
 }
 
 pub(crate) fn apply_damage_by(state: &mut GameState, index: usize, amount: i16, lethal: bool, dealer: PlayerId) -> u8 {
-    let unit = state.units[index];
-    let wound = if crate::damage::prevention::is_lethal(state, &unit, lethal) {
-        amount.max(state.unit_defence(&unit).saturating_sub(unit.damage))
-    } else {
-        amount
-    };
-    apply_damage(state, index, wound, amount, dealer)
+    let lethal = crate::damage::prevention::is_lethal(state, &state.units[index], lethal);
+    apply_damage(state, index, amount, lethal, dealer)
 }
 
 /// Damage a player's Avatar takes along with one of that player's units. If it can be redirected
@@ -1278,12 +1273,11 @@ pub(crate) fn damage_controller(state: &mut GameState, source: &Unit, amount: i1
         crate::catalog::forced_travel::queue_damage(state, EffectCtx::from_unit(source), state.units[index].id, amount);
         return 0;
     }
-    apply_damage(state, index, amount, amount, dealer)
+    apply_damage(state, index, amount, false, dealer)
 }
 
 /// Apply positive damage. A set bit indicates an Avatar that took a death blow.
-/// Lethal damage wounds a minion by more than was `dealt`.
-fn apply_damage(state: &mut GameState, index: usize, amount: i16, dealt: i16, dealer: PlayerId) -> u8 {
+fn apply_damage(state: &mut GameState, index: usize, amount: i16, lethal: bool, dealer: PlayerId) -> u8 {
     let unit = state.units[index];
     if amount > 0 {
         crate::abilities_layer::on_damaged(state, unit.id);
@@ -1296,15 +1290,19 @@ fn apply_damage(state: &mut GameState, index: usize, amount: i16, dealt: i16, de
             }
             crate::catalog::minion_combat::on_unit_damaged(state, &unit);
             crate::catalog::minion_conditions::on_unit_damaged(state, index);
-            death_blows = crate::catalog::equipment_rules::on_unit_damaged(state, unit.id, dealt, dealer);
+            death_blows = crate::catalog::equipment_rules::on_unit_damaged(state, unit.id, amount, dealer);
         }
+        let lethal = amount > 0 && lethal;
+        state.units[index].lethally_damaged |= lethal;
         if amount > 0 && crate::catalog::stitch::damage(state, index, amount, dealer) {
             return death_blows;
         }
         let damage = unit.damage.saturating_add(amount);
-        state.units[index].damage = if (matches!(unit.card.mortality(),Some(crate::generated_rule_permissions::Mortality::HealSurvivingDamage{..}))
-            && !unit.silenced && !unit.is_disabled() && damage < state.unit_defence(&unit))
-            || (damage < state.unit_defence(&unit) && crate::catalog::minion_modifiers::sawbones_heals(state, &unit))
+        let survives = !state.units[index].lethally_damaged && damage < state.unit_defence(&unit);
+        state.units[index].damage = if survives
+            && ((matches!(unit.card.mortality(),Some(crate::generated_rule_permissions::Mortality::HealSurvivingDamage{..}))
+                && !unit.silenced && !unit.is_disabled())
+                || crate::catalog::minion_modifiers::sawbones_heals(state, &unit))
         {
             match unit.card.mortality() {
                 Some(crate::generated_rule_permissions::Mortality::HealSurvivingDamage {fully:false})=>unit.damage,

@@ -307,12 +307,15 @@ pub(crate) fn on_fight(state: &mut GameState, id: u16) {
     }
 }
 
+pub(crate) fn deals_excess_to_site(unit: &Unit) -> bool {
+    !unit.silenced && !unit.is_disabled() && unit.region != Region::Void
+        && unit.card.minion_passive() == Some(crate::sites::rules::MinionPassive::AttackExcessDamageToSite)
+}
+
 pub(crate) fn on_attack_excess(state: &mut GameState, id: u16, excess: i16) {
     let Some(index) = state.unit_index(id) else { return };
     let unit = state.units[index];
-    if !unit.silenced && !unit.is_disabled() && unit.region != Region::Void
-        && unit.card.minion_passive() == Some(crate::sites::rules::MinionPassive::AttackExcessDamageToSite)
-    {
+    if deals_excess_to_site(&unit) {
         crate::effects::damage_site(state, unit.sq, excess, &crate::effects::EffectCtx::from_unit(&unit));
     }
 }

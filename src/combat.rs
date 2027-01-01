@@ -1336,10 +1336,9 @@ pub(crate) fn response_actions(state: &GameState, player: PlayerId, out: &mut Ve
                 out.push(Action::StrikeDefendingSite);
             }
             let fighters = battle.fighters(state);
-            let amounts = battle.allocation_amounts(state, fighters.len(), remaining);
             for &target_id in &fighters {
                 if !battle.assignments.iter().any(|&(id, _)| id == target_id) {
-                    for amount in amounts.clone() {
+                    for amount in battle.allocation_amounts(state, &fighters, target_id, remaining) {
                         out.push(Action::AllocateDamage { target_id, amount });
                     }
                 }
@@ -1658,9 +1657,9 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             Action::AllocateDamage { target_id, amount },
         ) => {
             let fighters = battle.fighters(state);
-            if !battle.allocation_amounts(state, fighters.len(), remaining).contains(&amount)
-                || !fighters.contains(&target_id)
+            if !fighters.contains(&target_id)
                 || battle.assignments.iter().any(|&(id, _)| id == target_id)
+                || !battle.allocation_amounts(state, &fighters, target_id, remaining).contains(&amount)
             {
                 return Err(ActionError::InvalidChoice("illegal combat damage assignment"));
             }
@@ -2620,9 +2619,11 @@ fn advance_pass<const TRACE: bool, R: ScriptRegistry>(
         .map(|attacker| crate::catalog::warp::StrikeCredit { attacker, ..Default::default() });
     for hit in pass.hits.iter().flatten().filter(|hit| hit.amount > 0) {
         let Some(target) = state.unit_index(hit.unit_id) else { continue };
-        let prev_damage = state.units[target].damage;
-        let defence = state.unit_defence(&state.units[target]);
-        let excess = (prev_damage.saturating_add(hit.amount) - defence).max(0);
+        let excess = if battle.spills_excess(state).is_some() {
+            hit.amount.saturating_sub(split::damage_to_kill(state, &state.units[target], hit.lethal))
+        } else {
+            0
+        };
         // An effect can make two minions of one player fight each other.
         let striker = pass.outcomes.iter().find(|outcome| outcome.credit_to == Some(hit.unit_id));
         let dealer = striker.and_then(|outcome| state.unit_index(outcome.source)).map_or_else(
@@ -2640,7 +2641,7 @@ fn advance_pass<const TRACE: bool, R: ScriptRegistry>(
                 continue;
             }
             state.kill_credit.record(crate::ecs::credit::Cause::Damage, Some(source), Some(recipient));
-            if battle.declared_attack && Some(source) == attacker && excess > 0 {
+            if Some(source) == attacker && excess > 0 {
                 crate::catalog::minion_restrictions::on_attack_excess(state, source, excess);
             }
             if Some(source) == attacker

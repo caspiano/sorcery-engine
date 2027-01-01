@@ -2078,3 +2078,122 @@ fn an_attack_one_step_out_of_dread_thicket_cannot_be_defended_after_a_longer_mov
     assert!(!thicket_attack_is_defended("Mountain Giant", 6, &[7]));
     assert!(thicket_attack_is_defended("Mountain Giant", 5, &[6]), "still on the Thicket");
 }
+
+/// Two Ghouls that can't die while Damion is near survive lethal damage with just the damage it dealt.
+#[test]
+fn lethal_damage_leaves_a_saved_minion_with_the_damage_it_was_dealt() {
+    // FAQ, Young Master Damion 4e005d98.
+    for warded in [false, true] {
+        let mut state = realm();
+        state.players[0].collection = vec![card("Ghoul"); 2];
+        let damion = summon(&mut state, "Young Master Damion", 6, SURFACE);
+        unit_mut(&mut state, damion).ward = warded;
+        let ghouls: Vec<u16> = state.units.iter().filter(|unit| unit.card == card("Ghoul")).map(|unit| unit.id).collect();
+        assert_eq!(ghouls.len(), 2);
+        cast(&mut state, "Poison Nova", None, None);
+        assert_eq!(alive(&state, damion), warded);
+        for &ghoul in &ghouls {
+            assert!(alive(&state, ghoul));
+            assert_eq!(unit(&state, ghoul).damage, 1);
+        }
+        // Nothing lethal is left over once Damion is gone.
+        settle(&mut state);
+        assert!(ghouls.iter().all(|&ghoul| alive(&state, ghoul)));
+    }
+}
+
+/// Blaze of Glory: "It doesn't die until it's done", and then lethal damage still kills it.
+#[test]
+fn a_blaze_of_glory_ally_dies_of_lethal_damage_after_its_fights() {
+    let mut state = realm();
+    let ally = put(&mut state, "Ten-tonne Slug", 0, 7, SURFACE);
+    let deadly = put(&mut state, "Foot Soldier", 1, 7, SURFACE);
+    unit_mut(&mut state, deadly).extra_keywords.0 |= Keywords::LETHAL;
+    let other = put(&mut state, "Foot Soldier", 1, 8, SURFACE);
+    state.players[0].hand = vec![card("Blaze of Glory")];
+    choose(&mut state, |action| matches!(action, Action::CastMagic { .. }));
+    choose(&mut state, |action| *action == Action::ChooseUnit { unit_id: ally });
+    choose(&mut state, |action| *action == Action::ChooseTarget { target_id: Some(deadly) });
+    assert!(!alive(&state, other), "the Slug fought on");
+    assert!(!alive(&state, ally));
+}
+
+/// "Immediately heals from damage that doesn't kill it." Lethal damage kills.
+#[test]
+fn seirawan_hydra_does_not_heal_lethal_damage() {
+    let mut state = realm();
+    let hydra = put(&mut state, "Seirawan Hydra", 1, 6, SURFACE);
+    cast(&mut state, "Poison Nova", None, None);
+    assert!(!alive(&state, hydra));
+}
+
+/// FAQ, Stitched Abomination 6e430e14: "including taking Lethal damage, all of its parts are killed".
+#[test]
+fn lethal_damage_kills_every_part_of_a_stitched_abomination() {
+    let mut state = realm();
+    state.players[0].cemetery.extend(["Amazon Warriors", "Brown Bears", "Ghoul"].map(card));
+    let host = summon(&mut state, "Stitched Abomination", 6, SURFACE);
+    for _ in 0..3 { act(&mut state, Action::Stitch { unit_id: host, card: Some((0, 0)) }); }
+    assert_eq!(state.unit_attack(&unit(&state, host)), 12);
+    cast(&mut state, "Poison Nova", None, None);
+    assert!(!state.has_pending_response() && state.unit_index(host).is_none());
+}
+
+/// Every way a Mammoth at `sq` can split its strike between two defenders, as
+/// (share of the first, life its site's controller loses).
+fn stampede(site_controller: u8, second: &str) -> Vec<(i16, i16)> {
+    let mut state = realm();
+    state.sites[7].as_mut().unwrap().controller = site_controller;
+    let mammoth = put(&mut state, "Stomping Mammoth", 0, 7, SURFACE);
+    let small = put(&mut state, "Foot Soldier", 1, 7, SURFACE);
+    let other = put(&mut state, second, 1, 7, SURFACE);
+    let life = |state: &GameState| state.avatar_of(site_controller).unwrap().life;
+    let before = life(&state);
+    act(&mut state, Action::AttackUnit { attacker_id: mammoth, target_id: small });
+    let units = 1 << state.unit_index(other).unwrap();
+    act(&mut state, Action::Defend { units });
+    let shares = |state: &GameState| -> Vec<Action> {
+        actions(state).into_iter().filter(|action| matches!(action, Action::AllocateDamage { .. })).collect()
+    };
+    while shares(&state).is_empty() {
+        choose(&mut state, |action| matches!(action,
+            Action::Defend { units: 0 } | Action::PassDefenseResponses | Action::StayInFight { stay: true }));
+    }
+    shares(&state).into_iter().map(|share| {
+        let Action::AllocateDamage { amount, .. } = share else { unreachable!() };
+        let mut state = state.clone();
+        act(&mut state, share);
+        while let Some(&share) = shares(&state).last() { act(&mut state, share); }
+        (amount, before - life(&state))
+    }).collect()
+}
+
+/// FAQ, Stomping Mammoth 462115c5: assign damage "to each defending minion until they would die.
+/// Then, any remaining damage is dealt to the Mammoth's site." b68c25c0: even if that site is yours.
+#[test]
+fn stomping_mammoth_kills_every_defender_before_its_site_takes_damage() {
+    for controller in [0, 1] {
+        // 1 and 3 use up all 4 damage, so the site never takes any.
+        let split = stampede(controller, "Ghoul");
+        assert!(!split.is_empty() && split.iter().all(|&(_, lost)| lost == 0), "{split:?}");
+        let split = stampede(controller, "Foot Soldier");
+        assert!(!split.is_empty() && split.iter().all(|&(_, lost)| lost == 2), "{split:?}");
+    }
+}
+
+/// "Any strictly positive amount" of Lethal damage kills a minion (rulebook), so the rest is excess.
+#[test]
+fn a_lethal_mammoth_needs_one_damage_for_a_minion_and_its_site_takes_the_rest() {
+    let lost = |lethal: bool| {
+        let mut state = realm();
+        state.sites[7].as_mut().unwrap().controller = 1;
+        let mammoth = put(&mut state, "Stomping Mammoth", 0, 7, SURFACE);
+        if lethal { unit_mut(&mut state, mammoth).extra_keywords.0 |= Keywords::LETHAL; }
+        let target_id = put(&mut state, "Ghoul", 1, 7, SURFACE);
+        let before = state.avatar_of(1).unwrap().life;
+        act(&mut state, Action::AttackUnit { attacker_id: mammoth, target_id });
+        while state.has_pending_response() { choose(&mut state, |action| matches!(action, Action::Defend { units: 0 })); }
+        before - state.avatar_of(1).unwrap().life
+    };
+    assert_eq!([false, true].map(lost), [1, 3]);
+}

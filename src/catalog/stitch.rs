@@ -172,9 +172,14 @@ fn assign(s: &mut GameState, i: usize, slot: usize, amount: i16) {
     }
 }
 
-/// Return whether the host's parts took over damage assignment.
+/// Return whether the host's parts took over damage assignment. Lethal damage kills them all.
 pub(crate) fn damage(s: &mut GameState, i: usize, amount: i16, player: PlayerId) -> bool {
     let u = &s.realm.units[i];
+    if u.lethally_damaged {
+        // A hit dealt at the same moment has nothing left to divide.
+        s.stitching.retain(|d| d.id != u.id || d.entry.is_some() || !matches!(d.choice, Choice::Damage { .. }));
+        return false;
+    }
     let Some(parts) = s.realm.stitches.get_mut(u.id) else { return false };
     if u.damage == 0 {
         for p in parts.iter_mut().flatten() {

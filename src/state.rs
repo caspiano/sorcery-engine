@@ -428,6 +428,9 @@ pub struct Unit {
     pub(crate) lives_spent: u8,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) death_request: Option<DeathRequest>,
+    /// Lethal damage landed since the last death scan. Its amount is only what was dealt.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
+    pub(crate) lethally_damaged: bool,
     pub(crate) marked_for_death: bool,
     pub(crate) defer_death_retry: bool,
     pub carried_by: Option<u16>,
@@ -555,6 +558,7 @@ impl Unit {
             suppress_disables: false,
             lives_spent: 0,
             death_request: None,
+            lethally_damaged: false,
             marked_for_death: false,
             defer_death_retry: false,
             carried_by: None,

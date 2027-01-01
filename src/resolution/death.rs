@@ -1030,7 +1030,7 @@ fn judge(state: &GameState, index: usize, terrain: TerrainMasks) -> Option<Fate>
         destroyed = false;
     }
     let defence = state.unit_defence(&unit);
-    if !destroyed && !bad_region && (unit.damage <= 0 || unit.damage < defence) {
+    if !destroyed && !bad_region && !unit.lethally_damaged && (unit.damage <= 0 || unit.damage < defence) {
         return Some(fate);
     }
     if sacrificed {
@@ -1127,6 +1127,10 @@ fn mark_wave<const TRACE: bool, R: ScriptRegistry>(
     for fate in &fates {
         let index = state.unit_index(fate.unit.id).expect("judged unit");
         state.units[index].death_request = None;
+        if fate.unit.lethally_damaged {
+            // Lethal applies once (FAQ, Young Master Damion). A Blaze of Glory ally's death is only postponed.
+            state.units[index].lethally_damaged = crate::catalog::special_actions::cannot_die(state, &fate.unit);
+        }
         state.units[index].ward &= !fate.spends_ward;
         changed |= !fate.aegises.is_empty() || !matches!(fate.outcome, Outcome::Stays);
         for &id in &fate.aegises {
