@@ -159,7 +159,7 @@ fn sacrifice_to_destroy<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     let (card, owner) =
-        crate::effects::take_site_as_rubble::<TRACE>(state, sq, player, true, trace)
+        crate::effects::take_site_as_rubble::<TRACE>(state, sq, player, trace)
             .expect("validated site");
     if TRACE {
         trace.push(TraceHit {

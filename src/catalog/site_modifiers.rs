@@ -7,7 +7,7 @@ use crate::catalog::sites_auras::site_active;
 use crate::ecs::geometry;
 use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, dispel_aura, remove_artifact_at};
 use crate::effects::{
-    EffectCtx, HookKind, ScriptRegistry, TraceHit, destroy_site, leave_rubble,
+    EffectCtx, HookKind, ScriptRegistry, TraceHit, destroy_site, destroy_sites, leave_rubble,
     take_site_as_rubble,
 };
 use crate::engine::Action;
@@ -15,7 +15,7 @@ use crate::generated_cards::{
     BEAST_MINION_TYPE, MORTAL_MINION_TYPE, SPIRIT_MINION_TYPE, UNDEAD_MINION_TYPE,
 };
 use crate::generated_rule_permissions::TerrainRule;
-use crate::grid::{GRID_H, NUM_SQUARES, Region, adjacent_mask, bit, nearby_mask, xy_of};
+use crate::grid::{GRID_H, Region, adjacent_mask, bit, nearby_mask, xy_of};
 use crate::sites::rules::NearbySiteEffect;
 use crate::state::{Aura, GameState, PlayerId, Site, Unit};
 use crate::turn::end::AuraFollowUp;
@@ -538,15 +538,7 @@ pub(crate) fn destroy_everything<const TRACE: bool>(
             state.units[index].request_destruction();
         }
     }
-    for sq in 0..NUM_SQUARES {
-        if let Some(site) = state.sites[sq]
-            && !site.card.immutable_site()
-            && let Some((card, owner)) =
-                take_site_as_rubble::<TRACE>(state, sq as u8, acting_player, false, trace)
-        {
-            state.put_in_cemetery(owner, card);
-        }
-    }
+    destroy_sites::<TRACE>(state, crate::grid::ALL_SQUARES_MASK, acting_player, trace);
     for idx in (0..state.artifacts.len()).rev() {
         let _ = remove_artifact_at(
             state,
@@ -1275,7 +1267,7 @@ pub(crate) fn resolve_site_activation_with<const TRACE: bool>(
         (DestroyAndDamageNearby { damage }, SiteTarget::None) => {
             commit_site_activation(state, player, sq, act);
             let near = nearby_mask(sq, state.edges_connected());
-            let (card, owner) = take_site_as_rubble::<TRACE>(state, sq, player, true, trace)
+            let (card, owner) = take_site_as_rubble::<TRACE>(state, sq, player, trace)
                 .ok_or("missing site to sacrifice")?;
             let hits: Vec<(u16, i16)> = state
                 .units

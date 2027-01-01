@@ -413,7 +413,7 @@ pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
         return true;
     }
     let cremated = crate::catalog::site_triggers::banish_instead_of_cemetery(state);
-    let Some((mut site, owner)) = crate::effects::take_site_as_rubble::<TRACE>(state, ctx.sq, ctx.controller, true, trace)
+    let Some((mut site, owner)) = crate::effects::take_site_as_rubble::<TRACE>(state, ctx.sq, ctx.controller, trace)
     else {
         return true;
     };

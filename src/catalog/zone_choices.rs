@@ -1192,9 +1192,7 @@ fn scorch<const TRACE: bool>(state: &mut GameState, ctx: EffectCtx, trace: &mut 
             let _ = dispel_aura(state, slot);
         }
     }
-    for sq in squares(chosen) {
-        crate::effects::destroy_site::<TRACE>(state, sq, ctx.controller, trace);
-    }
+    crate::effects::destroy_sites::<TRACE>(state, chosen, ctx.controller, trace);
     state.refresh_ongoing_effects();
 }
 

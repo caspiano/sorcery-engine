@@ -1444,44 +1444,83 @@ pub(crate) fn leave_rubble(state: &mut GameState, site: &Site) -> (CardId, Playe
     (site.physical_card(), site.owner)
 }
 
-/// Destroy or sacrifice a site. Only destruction can be prevented. What follows a destruction follows both.
+/// Sacrifice a site. Nothing prevents that, but what follows a destruction follows this too.
 pub(crate) fn take_site_as_rubble<const TRACE: bool>(
-    state: &mut GameState,
-    sq: u8,
-    acting_player: PlayerId,
-    sacrifice: bool,
-    trace: &mut Vec<TraceHit>,
+    state: &mut GameState, sq: u8, player: PlayerId, trace: &mut Vec<TraceHit>,
 ) -> Option<(CardId, PlayerId)> {
-    let site = state.sites.get(sq as usize).copied().flatten().filter(|site| !sacrifice || !site.is_rubble)?;
-    if !sacrifice {
-        if site.card.immutable_site()
-            || crate::catalog::minion_combat::protects_from_destruction(state, sq, acting_player)
-        {
-            return None;
-        }
-        if site.ward {
-            state.sites[sq as usize].as_mut().unwrap().ward = false;
-            return None;
-        }
-    }
-    // Destroyed Rubble is replaced by new Rubble, so a flood on it and control of it are lost.
-    let reactions = crate::sites::rules::vindictive_reactions(state, acting_player, bit(sq));
-    let destroys_everything = crate::catalog::site_modifiers::destroys_everything(state, &site);
+    let site = state.sites.get(usize::from(sq)).copied().flatten().filter(|site| !site.is_rubble)?;
+    let fallen = Fallen::new(state, bit(sq), player);
     let physical = leave_rubble(state, &site);
-    crate::sites::rules::resolve_vindictive::<TRACE>(
-        state, acting_player, &reactions, 7, HookKind::SiteDestroyed, trace,
-    );
-    if destroys_everything {
-        crate::catalog::site_modifiers::destroy_everything::<TRACE>(state, acting_player, trace);
+    fallen.react::<TRACE>(state, player, trace);
+    Some(physical)
+}
+
+/// What sees sites leave, as it was before they did.
+struct Fallen {
+    vindictive: crate::stackvec::StackVec<(Site, i16), { crate::grid::NUM_SQUARES }>,
+    roots: usize,
+}
+
+impl Fallen {
+    fn new(state: &GameState, squares: u32, player: PlayerId) -> Self {
+        Self {
+            vindictive: crate::sites::rules::vindictive_reactions(state, player, squares),
+            roots: state.sites.iter().flatten().filter(|site| {
+                squares & bit(site.sq) != 0 && crate::catalog::site_modifiers::destroys_everything(state, site)
+            }).count(),
+        }
     }
-    // Destroyed Rubble has no card to move.
-    (sacrifice || !site.is_rubble_token()).then_some(physical)
+
+    fn react<const TRACE: bool>(self, state: &mut GameState, player: PlayerId, trace: &mut Vec<TraceHit>) {
+        crate::sites::rules::resolve_vindictive::<TRACE>(
+            state, player, &self.vindictive, 7, HookKind::SiteDestroyed, trace,
+        );
+        for _ in 0..self.roots {
+            crate::catalog::site_modifiers::destroy_everything::<TRACE>(state, player, trace);
+        }
+    }
+}
+
+/// The sites that this would destroy. The others are protected, or spend their Ward.
+fn doomed_sites(state: &mut GameState, squares: u32, acting_player: PlayerId) -> u32 {
+    let mut doomed = crate::ecs::geometry::squares(squares).filter(|&sq| {
+        state.sites[usize::from(sq)].is_some_and(|site| !site.card.immutable_site())
+            && !crate::catalog::minion_combat::protects_from_destruction(state, sq, acting_player)
+    }).fold(0, |mask, sq| mask | bit(sq));
+    for site in state.sites.iter_mut().flatten() {
+        if doomed & bit(site.sq) != 0 && std::mem::take(&mut site.ward) {
+            doomed &= !bit(site.sq);
+        }
+    }
+    doomed
+}
+
+/// Destroy sites at the same time. Each of them sees the others go, so their order can't matter.
+pub(crate) fn destroy_sites<const TRACE: bool>(
+    state: &mut GameState, squares: u32, acting_player: PlayerId, trace: &mut Vec<TraceHit>,
+) {
+    let doomed = doomed_sites(state, squares, acting_player);
+    let fallen = Fallen::new(state, doomed, acting_player);
+    let cremated = crate::catalog::site_triggers::banish_instead_of_cemetery(state);
+    let cards: smallvec::SmallVec<[_; 4]> = crate::ecs::geometry::squares(doomed).filter_map(|sq| {
+        // Destroyed Rubble is replaced by new Rubble, so a flood on it and control of it are lost.
+        // It has no card to move.
+        let site = state.sites[usize::from(sq)]?;
+        let physical = leave_rubble(state, &site);
+        (!site.is_rubble_token()).then_some(physical)
+    }).collect();
+    // Only a Crematory that stopped with these sites has to be remembered.
+    state.cremating |= cremated && !crate::catalog::site_triggers::banish_instead_of_cemetery(state);
+    for (card, owner) in cards {
+        state.put_in_cemetery(owner, card);
+    }
+    fallen.react::<TRACE>(state, acting_player, trace);
 }
 
 pub(crate) fn destroy_site<const TRACE: bool>(
     state: &mut GameState, sq: u8, acting_player: PlayerId, trace: &mut Vec<TraceHit>,
 ) {
-    destroy_or_sacrifice_site::<TRACE>(state, sq, acting_player, false, trace);
+    destroy_sites::<TRACE>(state, bit(sq), acting_player, trace);
 }
 
 /// A site sacrificed by an effect still triggers destruction, but ignores
@@ -1490,16 +1529,11 @@ pub(crate) fn destroy_site<const TRACE: bool>(
 pub(crate) fn sacrifice_site<const TRACE: bool>(
     state: &mut GameState, sq: u8, player: PlayerId, trace: &mut Vec<TraceHit>,
 ) -> bool {
-    state.sites[usize::from(sq)].is_some_and(|site| site.controller == player)
-        && destroy_or_sacrifice_site::<TRACE>(state, sq, player, true, trace)
-}
-
-fn destroy_or_sacrifice_site<const TRACE: bool>(
-    state: &mut GameState, sq: u8, acting_player: PlayerId, sacrifice: bool, trace: &mut Vec<TraceHit>,
-) -> bool {
+    if state.sites[usize::from(sq)].is_none_or(|site| site.controller != player) {
+        return false;
+    }
     let cremated = crate::catalog::site_triggers::banish_instead_of_cemetery(state);
-    let Some((card, owner)) = take_site_as_rubble::<TRACE>(state, sq, acting_player, sacrifice, trace)
-        else { return false };
+    let Some((card, owner)) = take_site_as_rubble::<TRACE>(state, sq, player, trace) else { return false };
     // Only a Crematory that stopped with this site has to be remembered.
     state.cremating |= cremated && !crate::catalog::site_triggers::banish_instead_of_cemetery(state);
     state.put_in_cemetery(owner, card);

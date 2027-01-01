@@ -182,7 +182,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         true => {
             if let Some(caster) = pact.site_caster {
                 if let Some((card, owner)) = crate::effects::take_site_as_rubble::<TRACE>(
-                    state, caster.sq, player, true, trace,
+                    state, caster.sq, player, trace,
                 ) {
                     state.put_in_cemetery(owner, card);
                 }

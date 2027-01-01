@@ -435,6 +435,29 @@ fn ablaze_and_great_drowning_auras_resolve_at_start_of_turn() {
     assert!(state.auras.is_empty());
 }
 
+// "Destroy affected sites" destroys them together, so a Vindictive Nation among them counts them all.
+#[test]
+fn a_site_sees_the_others_that_are_destroyed_with_it_wherever_it_lies() {
+    let registry = StaticScriptRegistry::build();
+    for name in ["The Great Drowning of Men", "Year of the Blaze"] {
+        for (nation, valley) in [(6u8, 12u8), (12, 6)] {
+            let mut state = realm();
+            for sq in [0, 1, 2, 3, 7, 11] {
+                state.sites[sq] = Some(Site::played(card("Oasis"), 0, sq as u8));
+            }
+            for (sq, site) in [(nation, "Vindictive Nation"), (valley, "Valley")] {
+                state.sites[usize::from(sq)] = Some(Site::played(card(site), 1, sq));
+            }
+            place_aura(&mut state, &registry, name, 0, 6);
+            let life = state.avatar_of(0).unwrap().life;
+            pass_to_player_main(&mut state, &registry);
+            act(&mut state, &registry, 1, Action::EndTurn);
+            assert!([6, 7, 11, 12].iter().all(|&sq: &usize| state.sites[sq].unwrap().is_rubble));
+            assert_eq!(life - state.avatar_of(0).unwrap().life, 14, "{name}, with the Nation at {nation}");
+        }
+    }
+}
+
 #[test]
 fn cursed_iron_blocks_dropping_and_damages_bearers_at_turn_end() {
     let registry = StaticScriptRegistry::build();

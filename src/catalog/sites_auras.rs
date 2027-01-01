@@ -5,7 +5,7 @@ use crate::ecs::geometry;
 use crate::ecs::lifecycle;
 use crate::ecs::{forms, site_genesis::Occurrence};
 use crate::effects::{
-    Duration, EffectCtx, HookKind, ScriptRegistry, TraceHit, destroy_site,
+    Duration, EffectCtx, HookKind, ScriptRegistry, TraceHit, destroy_sites,
     flood_sites, lose_avatar_life,
 };
 use crate::generated_cards::{
@@ -298,9 +298,9 @@ pub(crate) fn resolve_ablaze_or_drowning<const TRACE: bool, R: ScriptRegistry>(
             for index in victims {
                 state.units[index].request_destruction();
             }
-            for sq in geometry::squares(mask) {
-                destroy_site::<TRACE>(state, sq, controller, trace);
-                if everything_here {
+            destroy_sites::<TRACE>(state, mask, controller, trace);
+            if everything_here {
+                for sq in geometry::squares(mask) {
                     let at = geometry::aura_location(state, sq);
                     lifecycle::dispel_at(state, at)
                         .expect("destroyed artifacts and auras must fit their owners' cemeteries");
@@ -312,8 +312,8 @@ pub(crate) fn resolve_ablaze_or_drowning<const TRACE: bool, R: ScriptRegistry>(
         }
         crate::sites::rules::StartDestroyAura::DestroyFloodSubmerge => {
             let mut rubble = 0;
+            destroy_sites::<TRACE>(state, mask, controller, trace);
             for sq in geometry::squares(mask) {
-                destroy_site::<TRACE>(state, sq, controller, trace);
                 if state.sites[usize::from(sq)].is_some_and(|site| site.is_rubble_token()) {
                     rubble |= bit(sq);
                 }
@@ -643,14 +643,19 @@ pub(crate) fn sea_of_ash_kills(state: &GameState, unit: &Unit) -> bool {
     {
         return false;
     }
-    let wrap = state.edges_connected();
     let below = geometry::locations(state, unit)
         .filter(|at| matches!(at.region, Region::Underground | Region::Underwater))
         .fold(0, |mask, at| mask | bit(at.sq));
-    below != 0 && state.sites.iter().flatten().any(|site| {
+    kills_below(state, below)
+}
+
+/// Whether minions below any of these squares die.
+pub(crate) fn kills_below(state: &GameState, squares: u32) -> bool {
+    let wrap = state.edges_connected();
+    squares != 0 && state.sites.iter().flatten().any(|site| {
         site.card.site_static_rule() == Some(crate::sites::rules::SiteStaticRule::KillBelowNearby)
             && site_active(state, site)
-            && nearby_mask(site.sq, wrap) & below != 0
+            && nearby_mask(site.sq, wrap) & squares != 0
     })
 }
 

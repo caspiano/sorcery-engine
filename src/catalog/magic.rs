@@ -11,7 +11,7 @@ use crate::ecs::lifecycle::{
 };
 use crate::effects::{
     AreaHits, EffectCtx, Healing, ScriptRegistry, TargetSpec, TraceHit, banish_minion,
-    destroy_site, heal_unit, unit_ward_blocks,
+    destroy_sites, heal_unit, unit_ward_blocks,
 };
 use crate::engine::{DeckChoice, check_state_based_with};
 use crate::generated_cards::{
@@ -520,9 +520,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
             mark_minions_where(state, |_, _| true);
             destroy_artifacts_where(state, |_, _| true);
             dispel_auras_where(state, |_| true);
-            for sq in 0..state.sites.len() as u8 {
-                destroy_site::<TRACE>(state, sq, ctx.controller, trace);
-            }
+            destroy_sites::<TRACE>(state, crate::grid::ALL_SQUARES_MASK, ctx.controller, trace);
         }
         MagicRule::DestroyUniqueOrElite => {
             state.begin_destruction();
@@ -530,13 +528,10 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
             mark_minions_where(state, |_, u| is_unique_or_elite(u.card.def().rarity));
             destroy_artifacts_where(state, |_, a| is_unique_or_elite(a.card.def().rarity));
             dispel_auras_where(state, |a| is_unique_or_elite(a.card.def().rarity));
-            for sq in 0..state.sites.len() as u8 {
-                if state.sites[usize::from(sq)]
-                    .is_some_and(|s| !s.is_rubble && is_unique_or_elite(s.card.def().rarity))
-                {
-                    destroy_site::<TRACE>(state, sq, ctx.controller, trace);
-                }
-            }
+            let sites = state.sites.iter().flatten()
+                .filter(|site| !site.is_rubble && is_unique_or_elite(site.card.def().rarity))
+                .fold(0, |mask, site| mask | bit(site.sq));
+            destroy_sites::<TRACE>(state, sites, ctx.controller, trace);
         }
         MagicRule::BanishNearbyEvil => {
             let origin = Loc {
