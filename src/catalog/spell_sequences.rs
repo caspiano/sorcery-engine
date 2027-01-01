@@ -783,6 +783,9 @@ fn step<const TRACE: bool, R: ScriptRegistry>(
 
 // Use the same predicate for existential actor checks, ordered offers and a single commit.
 fn related(state: &GameState, controller: PlayerId, ally: &Unit, unit: &Unit, relation: Relation) -> bool {
+    if !crate::catalog::magic::ally_can_act(controller, ally) {
+        return false;
+    }
     match relation {
         Relation::AdjacentEnemy | Relation::AdjacentDisjointEnemy => {
             unit.controller != controller

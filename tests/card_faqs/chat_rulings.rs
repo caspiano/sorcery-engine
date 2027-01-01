@@ -7,6 +7,25 @@ fn life(state: &GameState, player: u8) -> i16 {
     unit(state, avatar(state, player)).life
 }
 
+fn asked(state: &GameState) -> u8 {
+    u8::from(offers(state, 0).is_empty())
+}
+
+/// How the board can look after every way to answer what the engine asks.
+fn outcomes(state: &GameState, look: &impl Fn(&GameState) -> String, found: &mut Vec<String>) {
+    if !state.has_pending_response() {
+        let end = look(state);
+        if !found.contains(&end) { found.push(end); }
+        return;
+    }
+    let player = asked(state);
+    for answer in offers(state, player) {
+        let mut next = state.clone();
+        act(&mut next, player, answer);
+        outcomes(&next, look, found);
+    }
+}
+
 /// Codex, Moving to a Specific Location Via a Special Ability or Magic: "the controller of the effect must specify a path that is
 /// the fewest possible steps to the destination." FAQ, Pathfinder: he can play the site "even if you know you cannot move to it".
 #[test]
@@ -205,6 +224,43 @@ fn pathfinder_plays_heirloom_lost_over_an_adjacent_elite_site() {
     let played = state.sites[7].unwrap();
     assert_eq!((played.card, played.controller), (card("Heirloom Lost"), 1), "under their control");
     assert_eq!(unit(&state, avatar(&state, 0)).sq, 7);
+}
+
+/// What can change when player 0 casts `name` and the only ally in reach is on 12. One enemy is there too, and one on the
+/// Pond at 13 bears an artifact.
+fn changes(name: &str, disabled: bool) -> Vec<String> {
+    let mut state = realm();
+    let me = avatar(&state, 0);
+    unit_mut(&mut state, me).sq = 0;
+    let ally = put(&mut state, "Ten-tonne Slug", 0, at(12, Surface));
+    let here = put(&mut state, "Bosk Troll", 1, at(12, Surface));
+    let beside = put(&mut state, "Bosk Troll", 1, at(13, Surface));
+    let sword = artifact(&mut state, "Sword and Shield", 1, at(13, Surface), Some(beside));
+    unit_mut(&mut state, ally).disabled = disabled;
+    hold(&mut state, 0, name);
+    let look = |state: &GameState| {
+        let units = [ally, here, beside].map(|id| state.unit_index(id).map(|i| (state.units[i].sq, state.units[i].region, state.units[i].damage)));
+        format!("{units:?}, its artifact {}", state.artifacts.iter().any(|item| item.id == sword))
+    };
+    let before = look(&state);
+    let mut found = vec![];
+    for cast in offers(&state, 0).into_iter().filter(|action| matches!(action, Action::CastMagic { .. })) {
+        let mut after = state.clone();
+        act(&mut after, 0, cast);
+        outcomes(&after, &look, &mut found);
+    }
+    found.retain(|end| *end != before);
+    found
+}
+
+/// Codex, Disabled: "They also cannot take any action granted by another card or effect (e.g. Raze, Trial by Water)". The ally
+/// is the one that tempts, or that targets an enemy.
+#[test]
+fn a_disabled_ally_cannot_act_for_a_spell() {
+    for name in ["Lure", "Joust!", "Shatter Strike"] {
+        assert!(!changes(name, false).is_empty(), "{name}");
+        assert_eq!(changes(name, true), [""; 0], "{name} with a disabled ally");
+    }
 }
 
 /// Codex, When Exactly is After: "Stealth will be lost before Deathrites resolve." FAQ, Infiltrate: "Once the infiltrated minion no
