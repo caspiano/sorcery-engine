@@ -297,8 +297,10 @@ pub(crate) fn plan_cargo<'a>(
     let riders = || cargo.iter().filter_map(|&id| world.unit_index(id)).map(|index| &world.units[index]);
     if picking_up && riders().next().is_some() {
         let permission = UnitTransport::of(world, row).ok_or(AttachmentFault::InvalidSelection)?;
+        // The Bogeyman's cargo was chosen before he pulled it to him, and the pull can change who controls it.
+        let chosen_earlier = matches!(permission, UnitTransport::AdjacentEnemies { .. });
         if !permission.has_room(world, row, riders().count())
-            || riders().any(|rider| !permission.allows_in_state(world, row, rider))
+            || !chosen_earlier && riders().any(|rider| !permission.allows_in_state(world, row, rider))
         {
             return Err(AttachmentFault::InvalidSelection);
         }

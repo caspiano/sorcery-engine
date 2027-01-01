@@ -92,6 +92,7 @@ fn mended_boards_stay_mended() {
         vec![piece("Sir Gawain", 0, 8), piece("Sindbad", 1, 12)],
         vec![piece("Deep Sea", 0, 7), piece("Foot Soldier 2", 0, 7), carried(piece("Giant Shark", 0, 11))],
         vec![piece("Red Rock of Ravannis", 0, 6), piece("Goswhit Helmet", 0, 12), piece("Amethyst Core", 0, 12)],
+        vec![piece("Bodach Bogeyman", 0, 6), piece("Megamoeba", 0, 7), piece("Pied Piper of Hameln", 1, 12)],
         vec![piece("Stitched Abomination", 0, 12), piece("Clamor of Harpies", 0, 7), dying(piece("Search Party", 0, 12))],
     ];
     let hands = [
