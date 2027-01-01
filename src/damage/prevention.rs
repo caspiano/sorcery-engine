@@ -130,12 +130,18 @@ pub(crate) struct DamageAmount {
     after_active: i16,
     pub(crate) reduced: i16,
     immunities: u8,
+    /// How many separate times this is dealt. Each is a time the unit takes damage.
+    times: u8,
     pub(crate) redirected: bool,
     pub(crate) draw_on_death: bool,
     pub(crate) lethal: bool,
 }
 
 impl DamageAmount {
+    pub(crate) fn times(self) -> u8 {
+        self.times
+    }
+
     /// The damage before prevention.
     pub(crate) fn incoming(self) -> i16 {
         self.incoming
@@ -146,6 +152,7 @@ impl DamageAmount {
         self.after_active = self.after_active.saturating_add(other.after_active);
         self.reduced = self.reduced.saturating_add(other.reduced);
         self.immunities |= other.immunities;
+        self.times = self.times.saturating_add(other.times);
         self.redirected |= other.redirected;
         self.draw_on_death |= other.draw_on_death;
         self.lethal |= other.lethal;
@@ -349,11 +356,13 @@ fn prepare_contribution_from(
         }
     };
     let after_active = remaining_after(state.active_player, amount);
+    let reduced = remaining_after(1 - state.active_player, after_active);
     DamageAmount {
         incoming: amount,
         after_active,
-        reduced: remaining_after(1 - state.active_player, after_active),
+        reduced,
         immunities,
+        times: u8::from(reduced > 0),
         ..DamageAmount::default()
     }
 }
@@ -571,6 +580,9 @@ const MAX_RECIPIENTS: usize = if crate::grid::GRID_W > crate::grid::GRID_H {
 pub(crate) struct Impact {
     pub(crate) unit_id: u16,
     pub(crate) amount: i16,
+    /// How many separate times this is dealt.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "once"))]
+    pub(crate) times: u8,
     prevention: Option<PreventionChoice>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(crate) redirected: bool,
@@ -578,6 +590,11 @@ pub(crate) struct Impact {
     pub(crate) draw_on_death: bool,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(crate) lethal: bool,
+}
+
+#[cfg(feature = "serde")]
+fn once(times: &u8) -> bool {
+    *times == 1
 }
 
 impl Impact {
@@ -617,6 +634,7 @@ impl Impact {
             } else {
                 amount.reduced
             },
+            times: amount.times.max(1),
             prevention,
             redirected: amount.redirected,
             draw_on_death: amount.draw_on_death,
@@ -861,7 +879,7 @@ impl<const N: usize> DamageBatch<N> {
                     .or_else(|| self.strike.map(|strike| strike.unit_source().id()))
                     .and_then(|id| state.unit_index(id))
                     .map_or(state.active_player, |i| state.units[i].controller);
-                death_blows |= crate::effects::apply_damage_by(state, index, hit.amount, lethal, dealer);
+                death_blows |= crate::effects::apply_damage_by(state, index, hit.amount, hit.times, lethal, dealer);
                 damage_dealt = damage_dealt.saturating_add(hit.amount);
                 on_damage(state, hit.unit_id, hit.amount);
                 if let Some((cause, source)) = credit {

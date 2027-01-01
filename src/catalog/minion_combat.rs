@@ -190,10 +190,12 @@ pub(crate) fn projectiles_fly_over(state: &GameState, unit: &Unit) -> bool {
 
 // --- Damage Triggers ---
 
-pub(crate) fn on_unit_damaged(state: &mut GameState, unit: &Unit) {
+/// Damage dealt `times` separate times at the same moment triggers that often (FAQ, Flagellant on Abyssal Assault).
+pub(crate) fn on_unit_damaged(state: &mut GameState, unit: &Unit, times: u8) {
     for source in trigger_sources(state, unit) {
         if let Some(CombatRule::HealControllerOnDamage { amount }) = source.combat_rule() {
-            state.minion_conditions.healing_after_damage.push((unit.controller, amount));
+            let heals = std::iter::repeat_n((unit.controller, amount), usize::from(times));
+            state.minion_conditions.healing_after_damage.extend(heals);
         }
     }
 }

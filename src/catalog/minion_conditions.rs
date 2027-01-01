@@ -356,7 +356,7 @@ pub(crate) fn on_strike_finish(state: &mut GameState, source_id: u16, target_id:
 
 // --- Damage, Movement, Death & Turn Lifecycle ---
 
-pub(crate) fn on_unit_damaged(state: &mut GameState, index: usize) {
+pub(crate) fn on_unit_damaged(state: &mut GameState, index: usize, times: u8) {
     let unit = state.units[index];
     if unit.active_minion_rule() == Some(MinionRule::UntapOnFirstDamage)
         && !state.minion_conditions.gnarled_untapped_this_turn.contains(&unit.id)
@@ -365,7 +365,9 @@ pub(crate) fn on_unit_damaged(state: &mut GameState, index: usize) {
         state.minion_conditions.gnarled_untapped_this_turn.push(unit.id);
     }
     if let Some(MinionRule::LeaveToken { token, on_damage: true, .. }) = unit.active_minion_rule() {
-        crate::effects::summon_token(state, token, unit.controller, unit.sq, unit.region);
+        for _ in 0..times {
+            crate::effects::summon_token(state, token, unit.controller, unit.sq, unit.region);
+        }
     }
 }
 

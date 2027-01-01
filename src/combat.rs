@@ -2650,7 +2650,7 @@ fn advance_pass<const TRACE: bool, R: ScriptRegistry>(
             || if Some(hit.unit_id) == attacker { 1 - battle.attacker_player } else { battle.attacker_player },
             |index| state.units[index].controller,
         );
-        death_blows |= crate::effects::apply_damage_by(state, target, hit.amount, hit.lethal, dealer);
+        death_blows |= crate::effects::apply_damage_by(state, target, hit.amount, hit.times, hit.lethal, dealer);
         if hit.draw_on_death {
             state.kill_credit.record_redirect_death_draw(hit.unit_id);
         }

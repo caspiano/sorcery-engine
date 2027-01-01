@@ -603,7 +603,7 @@ fn apply_damage(state: &mut GameState, source: CardId, hits: &[Option<Impact>]) 
             if hit.draw_on_death {
                 state.kill_credit.record_redirect_death_draw(hit.unit_id);
             }
-            death_blows |= crate::effects::apply_resolved_damage(state, index, hit.amount, lethal);
+            death_blows |= crate::effects::apply_resolved_damage(state, index, hit.amount, hit.times, lethal);
         }
     }
     crate::effects::finish_death_blows(state, death_blows);

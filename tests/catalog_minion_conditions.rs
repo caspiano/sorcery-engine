@@ -1080,3 +1080,19 @@ fn targeted_entry_cannot_bypass_stealth_or_spend_ward_and_still_resolve() {
         }
     }
 }
+
+/// FAQ, Flagellant: each point of Abyssal Assault is separate damage, so the Army leaves a Skeleton for each.
+#[test]
+fn army_of_the_dead_leaves_a_skeleton_for_each_separate_damage() {
+    let mut state = realm();
+    let army = summon_token_at(&mut state, "Army of the Dead", 1, 6, Region::Surface).unwrap();
+    unit_mut(&mut state, army).power_mod = 20;
+    let ctx = EffectCtx {
+        source_card: card("Abyssal Assault"), source_unit: None, controller: 0, sq: 6, region: Region::Surface,
+        target_unit: None, target_sq: None,
+    };
+    deal_damage_from_effect(&mut state, &ctx, [(army, 1); 3]);
+    assert_eq!((unit_mut(&mut state, army).damage, skeletons(&state)), (3, vec![6; 3]));
+    deal_damage_from_effect(&mut state, &ctx, [(army, 3)]);
+    assert_eq!((unit_mut(&mut state, army).damage, skeletons(&state)), (6, vec![6; 4]));
+}

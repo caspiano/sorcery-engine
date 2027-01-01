@@ -1209,7 +1209,7 @@ fn deal_damage_batch(
         {
             continue;
         }
-        death_blows |= apply_damage_by(state, index, damage.reduced, lethal, state.active_player);
+        death_blows |= apply_damage_by(state, index, damage.reduced, damage.times(), lethal, state.active_player);
     }
     if let Some(unit) = unit_source && totals.iter().any(|amount| amount.incoming() > 0) {
         unit.finish_damage(state);
@@ -1255,14 +1255,18 @@ pub(crate) fn apply_resolved_damage(
     state: &mut GameState,
     index: usize,
     amount: i16,
+    times: u8,
     lethal: bool,
 ) -> u8 {
-    apply_damage_by(state, index, amount, lethal, state.active_player)
+    apply_damage_by(state, index, amount, times, lethal, state.active_player)
 }
 
-pub(crate) fn apply_damage_by(state: &mut GameState, index: usize, amount: i16, lethal: bool, dealer: PlayerId) -> u8 {
+/// `amount` is the total of damage dealt at the same moment, and `times` how many separate times the unit takes damage.
+pub(crate) fn apply_damage_by(
+    state: &mut GameState, index: usize, amount: i16, times: u8, lethal: bool, dealer: PlayerId,
+) -> u8 {
     let lethal = crate::damage::prevention::is_lethal(state, &state.units[index], lethal);
-    apply_damage(state, index, amount, lethal, dealer)
+    apply_damage(state, index, amount, times, lethal, dealer)
 }
 
 /// Damage a player's Avatar takes along with one of that player's units. If it can be redirected
@@ -1273,11 +1277,11 @@ pub(crate) fn damage_controller(state: &mut GameState, source: &Unit, amount: i1
         crate::catalog::forced_travel::queue_damage(state, EffectCtx::from_unit(source), state.units[index].id, amount);
         return 0;
     }
-    apply_damage(state, index, amount, false, dealer)
+    apply_damage(state, index, amount, 1, false, dealer)
 }
 
 /// Apply positive damage. A set bit indicates an Avatar that took a death blow.
-fn apply_damage(state: &mut GameState, index: usize, amount: i16, lethal: bool, dealer: PlayerId) -> u8 {
+fn apply_damage(state: &mut GameState, index: usize, amount: i16, times: u8, lethal: bool, dealer: PlayerId) -> u8 {
     let unit = state.units[index];
     if amount > 0 {
         crate::abilities_layer::on_damaged(state, unit.id);
@@ -1289,8 +1293,8 @@ fn apply_damage(state: &mut GameState, index: usize, amount: i16, lethal: bool, 
             if !state.holds_disable(&unit) {
                 state.units[index].wake();
             }
-            crate::catalog::minion_combat::on_unit_damaged(state, &unit);
-            crate::catalog::minion_conditions::on_unit_damaged(state, index);
+            crate::catalog::minion_combat::on_unit_damaged(state, &unit, times);
+            crate::catalog::minion_conditions::on_unit_damaged(state, index, times);
             death_blows = crate::catalog::equipment_rules::on_unit_damaged(state, unit.id, amount, dealer);
         }
         let lethal = amount > 0 && lethal;
