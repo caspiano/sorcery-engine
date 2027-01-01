@@ -12,7 +12,7 @@ from . import table
 BASE = "https://sorcerytcg.com/codex/"
 
 
-def documents(html):
+def documents(html, kind="codex"):
     """Reassemble streamed Next.js chunks before decoding individual documents."""
     chunks = re.findall(r'self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)', html)
     stream = "".join(map(json.loads, chunks))
@@ -33,11 +33,11 @@ def documents(html):
             doc, _ = decoder.raw_decode(stream, match.start())
         except ValueError:
             continue  # Other streamed objects may contain non-JSON references.
-        if doc.get("_type") == "codex":
+        if doc.get("_type") == kind:
             if docs.setdefault(doc["_id"], doc) != doc:
-                raise ValueError(f"Conflicting Codex documents for {doc['_id']}")
+                raise ValueError(f"Conflicting {kind} documents for {doc['_id']}")
     if not docs:
-        raise ValueError("No Codex documents found")
+        raise ValueError(f"No {kind} documents found")
 
     return docs
 

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import ROOT, table
 from .codex import check_codex, check_review
+from .faqs import check_faqs
 from .decisions import check_decisions
 from .official import load_rulings
 
@@ -189,6 +190,7 @@ def main():
     run.add_argument("--run-issue-1", action="store_true", help="run the issue 1 and fork regression scenarios")
     parser.add_argument("--codex-gaps", action="store_true", help="list unlinked publisher blocks")
     parser.add_argument("--require-codex", action="store_true", help="fail on any unlinked block")
+    parser.add_argument("--faq-gaps", action="store_true", help="list card FAQs that still need a review or a fix")
     parser.add_argument("--engine-gaps", action="store_true", help="list unresolved rule blocks and explicit publisher overrides")
     parser.add_argument("--require-engine", action="store_true", help="fail on a partial, failing or untested rule block")
     args = parser.parse_args()
@@ -210,6 +212,7 @@ def main():
     sections = table("codex.tsv")
     missing_blocks = check_codex(sections, links, rules, cases, gaps=args.codex_gaps)
     open_blocks = check_review(sections, links, table("codex-review.tsv"), gaps=args.engine_gaps, rules=rules)
+    check_faqs(table("faqs.tsv"), rules, cases, gaps=args.faq_gaps)
     linked = codex_cases(links, rules)
     if args.require_engine or args.require_codex:
         check_codex_suites(cases, linked)
