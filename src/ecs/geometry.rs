@@ -769,10 +769,23 @@ fn portion_region(anchor: Region, is_void: bool, is_water: impl FnOnce() -> bool
     }
 }
 
+pub(crate) fn is_below(region: Region) -> bool {
+    matches!(region, Region::Underground | Region::Underwater)
+}
 
 /// Every square with a site, Rubble included. Codex, Rubble: "treated the same as any other site".
 pub(crate) fn site_squares(state: &GameState) -> u32 {
     state.sites.iter().flatten().fold(0, |mask, site| mask | bit(site.sq))
+}
+
+/// Correct the region of a unit that may have lost the site at its anchor. A void has no surface or subsurface, but an
+/// oversized unit stays below while any part of it is under a site. Each part of a growing unit has its own level.
+pub(crate) fn settle_over_void(unit: &mut Unit, sites: u32) {
+    if sites & bit(unit.sq) != 0 { return; }
+    let stays = is_below(unit.region) && occupied_squares(unit) & sites != 0
+        && !matches!(unit.footprint, Some(Footprint::Expanding { .. }));
+    unit.region = if stays { Region::Underground } else { Region::Void };
+    unit.burrowed_safely &= stays;
 }
 pub(crate) fn at_anchor(unit: &Unit, anchor: Loc) -> Unit {
     Unit {
@@ -1030,7 +1043,8 @@ pub(crate) fn settle_levels(state: &mut GameState) {
         }
     };
     for unit in state.units.iter_mut() {
-        settle(unit.sq, &mut unit.region);
+        if sites & bit(unit.sq) != 0 { settle(unit.sq, &mut unit.region); }
+        settle_over_void(unit, sites);
         // An Avatar is never in the void of a site that has one, such as The Void.
         if unit.is_avatar && sites & bit(unit.sq) != 0 {
             unit.region = Region::Surface;

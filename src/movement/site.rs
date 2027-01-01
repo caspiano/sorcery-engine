@@ -235,6 +235,7 @@ fn carry_occupants(
             mask | (u64::from(!crate::ecs::geometry::rides_site(unit)) << index)
         });
     // Oversized units keep their footprint, including anything they carry.
+    let sites = crate::ecs::geometry::site_squares(state);
     let live = (1u64 << state.units.len()) - 1;
     let anchored = state.realm.with_riders(oversized, live);
     for (index, unit) in state.units.iter_mut().enumerate() {
@@ -251,9 +252,8 @@ fn carry_occupants(
             && let Some(to) = destinations[usize::from(unit.sq)]
         {
             unit.sq = to;
-        } else if Some(unit.sq) == vacated {
-            unit.region = Region::Void;
-            unit.burrowed_safely = false;
+        } else if vacated.is_some_and(|sq| crate::ecs::geometry::occupied_squares(unit) & bit(sq) != 0) {
+            crate::ecs::geometry::settle_over_void(unit, sites);
         }
     }
     if oversized != 0 {

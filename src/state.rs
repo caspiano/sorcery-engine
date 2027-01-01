@@ -396,6 +396,8 @@ pub struct Unit {
     pub owner: PlayerId,
     pub controller: PlayerId,
     pub sq: u8,
+    /// The region at `sq`. An oversized unit that is below says so here even when `sq` is a void.
+    /// [`locations`](crate::ecs::geometry::locations) has the region of every part.
     pub region: Region,
     pub is_avatar: bool,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]

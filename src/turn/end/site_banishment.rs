@@ -37,10 +37,10 @@ pub(super) fn resolve(state: &mut GameState, sq: u8) {
         .banished
         .push(site.physical_card());
 
-    // A void has a single location. Settlement banishes minions without Voidwalk.
-    for unit in state.units.iter_mut().filter(|unit| unit.sq == sq) {
-        unit.region = crate::grid::Region::Void;
-        unit.burrowed_safely = false;
+    // Settlement banishes minions without Voidwalk.
+    let sites = crate::ecs::geometry::site_squares(state);
+    for unit in state.units.iter_mut().filter(|unit| occupied_squares(unit) & bit(sq) != 0) {
+        crate::ecs::geometry::settle_over_void(unit, sites);
     }
     for artifact in state.artifacts.iter_mut().filter(|artifact| artifact.sq == sq) {
         artifact.region = crate::grid::Region::Void;

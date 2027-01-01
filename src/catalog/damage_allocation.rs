@@ -1072,12 +1072,12 @@ fn shift_realm<const TRACE: bool>(
     crate::movement::site::shift_occupants(state, &destinations, None, None);
     // Cards in the void stay put; a site arriving above them puts them on its surface.
     // Oversized units stay put too; a site leaving puts that part, and what it carries, in the void.
-    for index in 0..state.units.len() {
-        let unit = state.units[index];
+    let sites = geometry::site_squares(state);
+    for unit in &mut state.units {
         if unit.region == Region::Void && filled & bit(unit.sq) != 0 {
-            state.units[index].region = Region::Surface;
-        } else if !has_site(state, unit.sq) {
-            state.units[index].region = Region::Void;
+            unit.region = Region::Surface;
+        } else {
+            geometry::settle_over_void(unit, sites);
         }
     }
     for index in 0..state.artifacts.len() {

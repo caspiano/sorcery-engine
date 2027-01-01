@@ -2,9 +2,9 @@ use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::cards::Keywords;
 use sorcery_engine::ecs::geometry::{locations, occupied_squares, overlaps_area};
-use sorcery_engine::engine::{CardinalDirection, FootprintRotation};
+use sorcery_engine::engine::{CardinalDirection, FootprintRotation, SiteTarget};
 use sorcery_engine::grid::{
-    Region::{Underground, Underwater},
+    Region::{Underground, Underwater, Void},
     adjacent_area, nearby_mask,
 };
 use std::collections::BTreeSet;
@@ -1139,6 +1139,54 @@ fn a_stretched_avatar_chooses_its_orientation_when_teleporting_to_a_flooded_site
             assert_ne!(occupied_squares(unit(&after, id)) & (1 << landing), 0);
             assert_eq!(after.players[0].cemetery, s.players[0].cemetery);
             assert!(after.actions(Player::P0).contains(&Action::EndTurn));
+        }
+    }
+}
+
+fn parts(s: &GameState, id: u16) -> BTreeSet<(u8, u8)> {
+    locations(s, unit(s, id)).map(|at| (at.sq, at.region as u8)).collect()
+}
+
+fn body<const N: usize>(at: [(u8, sorcery_engine::grid::Region); N]) -> BTreeSet<(u8, u8)> {
+    at.into_iter().map(|(sq, region)| (sq, region as u8)).collect()
+}
+
+/// Codex, Oversized Units: it "cannot occupy the surface and subsurface simultaneously". Losing the site over one part of
+/// a buried Giant once brought all of it to the surface.
+#[test]
+fn a_buried_giant_stays_below_when_the_site_over_its_anchor_leaves() {
+    for leaves in ["Lord of the Void", "Cloud City", "Polar Shift"] {
+        for voidwalk in [true, false] {
+            let mut s = realm();
+            let caster = s.players[0].avatar_unit_id;
+            unit_mut(&mut s, caster).sq = 9;
+            let giant = put(&mut s, "Mountain Giant", 1, surface(6));
+            unit_mut(&mut s, giant).region = Underground;
+            unit_mut(&mut s, giant).extra_keywords.0 |= Keywords::BURROWING | if voidwalk { Keywords::VOIDWALK } else { 0 };
+            match leaves {
+                "Lord of the Void" => {
+                    put(&mut s, leaves, 0, surface(5));
+                    act(&mut s, 0, Action::EndTurn);
+                    act(&mut s, 0, Action::ChooseSquare { sq: Some(6) });
+                }
+                "Cloud City" => {
+                    site(&mut s, 6, 0, leaves);
+                    s.sites[1] = None;
+                    act(&mut s, 0, Action::ActivateSite { sq: 6, target: SiteTarget::Destination(1) });
+                }
+                _ => {
+                    // The sites move north one square, and nothing comes from square 1 to fill square 6.
+                    s.sites[1] = None;
+                    cast_spell(&mut s, leaves);
+                    act(&mut s, 0, Action::ChooseDirection { direction: CardinalDirection::North });
+                }
+            }
+            assert!(s.sites[6].is_none(), "{leaves}");
+            assert_eq!(s.unit_index(giant).is_some(), voidwalk, "{leaves}: the void banishes a minion without Voidwalk");
+            if voidwalk {
+                let below = body([(6, Void), (7, Underground), (11, Underground), (12, Underground)]);
+                assert_eq!(parts(&s, giant), below, "{leaves}");
+            }
         }
     }
 }
