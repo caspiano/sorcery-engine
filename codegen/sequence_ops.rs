@@ -103,6 +103,7 @@ pub enum Op {
     Drag(Ward),
     ChooseArea,
     BindSites,
+    ChooseCorpseSite,
     ChooseDeadMinion,
     HoldForSite,
     DamageSites(Damage, Audience),

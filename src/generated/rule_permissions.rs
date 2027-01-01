@@ -204,6 +204,7 @@ pub enum Op {
     Drag(Ward),
     ChooseArea,
     BindSites,
+    ChooseCorpseSite,
     ChooseDeadMinion,
     HoldForSite,
     DamageSites(Damage, Audience),
@@ -222,7 +223,7 @@ use self::{Actors::*, Actor::*, Audience::*, Damage::*, HandFilter::*, Relation:
 pub struct Program { pub replay: &'static str, pub ops: &'static [Op], pub draw: u8 }
 pub static PROGRAMS: &[Program] = &[
     Program { replay: "Backstab", ops: &[CheckCastPair, ChooseContact, PushToContact, Strike(Together, DeclaredMover)], draw: 0 },
-    Program { replay: "Corpse", ops: &[ChooseArea, BindSites, ChooseDeadMinion, HoldForSite, DamageSites(PrintedPower, Everyone)], draw: 0 },
+    Program { replay: "Corpse", ops: &[ChooseArea, BindSites, ChooseCorpseSite, ChooseDeadMinion, HoldForSite, DamageSites(PrintedPower, Everyone)], draw: 0 },
     Program { replay: "Flanking", ops: &[ChooseOrigin([1, 2]), ChooseDestination([1, 2]), SelectFits, TeleportTogether], draw: 1 },
     Program { replay: "Grasping", ops: &[FreezeBurrowed, ChooseAbove, Drag(CheckWard)], draw: 0 },
     Program { replay: "Harpyon", ops: &[ChooseAlly(With(WeakerMinion)), ChooseRelative(WeakerMinion, CheckWard), GrantFlight, Approach, FlyStep, Strike(Together, AllyActor)], draw: 0 },

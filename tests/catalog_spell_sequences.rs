@@ -1074,12 +1074,14 @@ fn corpse_explosion_deals_the_chosen_corpses_to_each_site_and_banishes_them() {
     bury(&mut state, 1, "Foot Soldier");
     cast_spell(&mut state, "Corpse Explosion");
     act(&mut state, 0, Action::ChooseDestination { dest: surface(6) });
-    let offered = actions(&state, 0);
-    assert_eq!(offered, [dead(0, 0), dead(1, 0)]);
+    // FAQ 0952f32e-df25-4a75-8c17-a9f9bc93909e: "You choose which minions you deal to each site." Two go without.
+    assert_eq!(actions(&state, 0), [&squares[..]].concat().into_iter().rev().map(go).collect::<Vec<_>>());
+    act(&mut state, 0, go(squares[2]));
+    assert_eq!(actions(&state, 0), [dead(0, 0), dead(1, 0)]);
     act(&mut state, 0, dead(0, 0));
-    assert_eq!(damage_at(&state, victims[0]), 5, "the first site takes the chosen corpse's power");
-    assert_eq!(damage_at(&state, victims[1]), 1, "the last corpse goes to the next site");
-    assert_eq!(damage_at(&state, victims[2]), 0, "a site with no corpse is unharmed");
+    act(&mut state, 0, go(squares[0]));
+    let damage: Vec<i16> = victims.iter().map(|&id| damage_at(&state, id)).collect();
+    assert_eq!(damage, [1, 0, 5, 0], "each corpse hurts only the site it was dealt to");
     assert_eq!(damage_at(&state, outside), 0);
     assert!(in_banished(&state, 0, "Pudge Butcher") && in_banished(&state, 1, "Foot Soldier"));
     assert!(!state.players[0].cemetery.contains(&card("Pudge Butcher")));
@@ -1125,6 +1127,7 @@ fn corpse_explosion_uses_only_unprotected_cemeteries() {
     bury(&mut state, 0, "Foot Soldier");
     cast_spell(&mut state, "Corpse Explosion");
     act(&mut state, 0, go(6));
+    act(&mut state, 0, go(7));
     assert!(in_banished(&state, 0, "Foot Soldier"));
     assert!(in_cemetery(&state, 1, "Bosk Troll"));
     assert!(!pending(&state));
@@ -1139,7 +1142,8 @@ fn corpse_explosion_hurts_every_unit_at_the_site_including_allies_and_the_caster
     let enemy = put(&mut state, "Sir Galahad", 1, 0, Region::Surface);
     bury(&mut state, 0, "Foot Soldier");
     cast_spell(&mut state, "Corpse Explosion");
-    act(&mut state, 0, Action::ChooseDestination { dest: surface(0) });
+    act(&mut state, 0, go(0));
+    act(&mut state, 0, go(0));
     assert_eq!(damage_at(&state, ally), 1);
     assert_eq!(damage_at(&state, enemy), 1);
     assert_eq!(unit(&state, me).life, life - 1, "the caster standing there is hit too");
@@ -1649,8 +1653,10 @@ fn duplicate_corpses_wait_for_prevention_then_banish_once_per_owner() {
     }
     cast_spell(&mut s, "Corpse Explosion");
     act(&mut s, 0, go(6));
+    act(&mut s, 0, go(6));
     assert_eq!(actions(&s, 0), [dead(0, 0), dead(1, 0)]);
     act(&mut s, 0, dead(1, 0));
+    act(&mut s, 0, go(7));
     let prevent = |effect| Action::ChooseDamagePrevention { unit_id: victim, effect };
     let ward = prevent(DamagePrevention::Ward);
     assert_eq!(actions(&s, 1), [prevent(DamagePrevention::Spend(PreventionKind::Printed)), ward]);

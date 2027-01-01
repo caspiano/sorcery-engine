@@ -230,6 +230,7 @@ impl Definition {
                 DealDeadMinions => ops.extend([
                     O::ChooseArea,
                     O::BindSites,
+                    O::ChooseCorpseSite,
                     O::ChooseDeadMinion,
                     O::HoldForSite,
                 ]),

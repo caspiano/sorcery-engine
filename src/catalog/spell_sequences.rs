@@ -1452,7 +1452,22 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             run.locs = sites.into_iter().map(|sq| Loc { sq, region: crate::grid::Region::Surface }).collect();
             Flow::Again
         }
+        Op::ChooseCorpseSite => {
+            // FAQ 0952f32e-df25-4a75-8c17-a9f9bc93909e: "You choose which minions you deal to each site." With fewer
+            // corpses than sites, that includes which sites go without one.
+            let corpses = crate::cemetery::dead_minions(state, controller).count();
+            let owes = run.dealt.is_empty() && state.cemetery_access(controller) == Access::Unavailable;
+            if corpses == 0 || corpses >= run.locs.len() || owes {
+                return Flow::Again;
+            }
+            run.allow_done = false;
+            Flow::Ask(Ask::Loc)
+        }
         Op::ChooseDeadMinion => {
+            if let Some(dest) = picked_loc(run) {
+                run.locs.retain(|site| *site != dest);
+                run.locs.push(dest);
+            }
             let Some(site) = run.locs.last().copied() else {
                 run.stage += 1;
 
@@ -1478,7 +1493,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
                 let card = state.players[usize::from(source.owner)].remove_cemetery_card(source.index, fee);
                 run.dealt.push((site.sq, card, source.owner));
                 run.locs.pop();
-                run.stage -= 2;
+                run.stage -= 3;
             }
             Flow::Again
         }

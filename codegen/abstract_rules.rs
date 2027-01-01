@@ -557,7 +557,7 @@ fn sequence(t: &mut Vec<Term>, ops: &[SequenceOp]) -> bool {
             | ChooseEquipment | Approach | FlyStep | ChooseCloser | ChooseContact
             | ChoosePush | PushOne | CollectMore | CommonStep | ChooseDestination(_)
             | SelectFits | TeleportTogether | FreezeBurrowed | ChooseAbove | BindSites
-            | ChooseDeadMinion | HoldForSite | EqualRarity | PlayAdjacent => {}
+            | ChooseCorpseSite | ChooseDeadMinion | HoldForSite | EqualRarity | PlayAdjacent => {}
             ChooseSummonLocation(_) => t.push(choice(Controller)),
             SummonTokens(token, count) => t.extend(
                 summon(Controller).map(|x| x.n(*count).when(format!("{token:?} at the chosen location"))),
