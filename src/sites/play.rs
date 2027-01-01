@@ -475,30 +475,31 @@ pub(crate) fn can_draw_site(state: &GameState, player: PlayerId, avatar: &Unit) 
         && avatar.card.avatar_site_action().is_some_and(|a| a.draw_from_atlas)
 }
 
-/// The square of an avatar in the void. Codex, Mandatory Actions: its controller may and must use
-/// its ability to play a site there, ignoring normal site adjacency. An avatar that has yet to
-/// play its first site stands on the surface of a square with no site, which is also a void.
-pub(crate) fn void_under_avatar(state: &GameState, player: PlayerId) -> Option<u8> {
-    state.avatar_of(player)
-        .filter(|avatar| avatar.region == Region::Void
-            || (avatar.region == Region::Surface && state.sites[usize::from(avatar.sq)].is_none()))
-        .map(|avatar| avatar.sq)
+/// The squares where an avatar is in the void. Codex, Mandatory Actions: its controller may and must
+/// use its ability to play a site there, ignoring normal site adjacency. An avatar that has yet to
+/// play its first site stands on the surface of a square with no site, which is also a void. One that
+/// is oversized can be partly in the void (FAQ, Cloud City and The Rack).
+pub(crate) fn voids_under_avatar(state: &GameState, player: PlayerId) -> u32 {
+    let occupied = state.avatar_of(player).map_or(0, crate::ecs::geometry::occupied_squares);
+    crate::ecs::geometry::squares(occupied)
+        .filter(|&sq| state.sites[usize::from(sq)].is_none())
+        .fold(0, |mask, sq| mask | bit(sq))
 }
 
 /// Where the avatar's own ability can play a site with no placement rule of its own.
 pub(crate) fn avatar_site_mask(state: &GameState, player: PlayerId) -> u32 {
-    let under = void_under_avatar(state, player)
-        .filter(|&sq| !crate::catalog::site_modifiers::salt_the_earth_blocks_site_play(state, sq));
-    state.legal_site_mask(player) | under.map_or(0, bit)
+    crate::ecs::geometry::squares(voids_under_avatar(state, player))
+        .filter(|&sq| !crate::catalog::site_modifiers::salt_the_earth_blocks_site_play(state, sq))
+        .fold(state.legal_site_mask(player), |mask, sq| mask | bit(sq))
 }
 
-/// Whether the action is the avatar's ability playing a site to this square.
-pub(crate) fn plays_site_at(action: &Action, square: u8) -> bool {
+/// Whether the action is the avatar's ability playing a site to one of these squares.
+pub(crate) fn plays_site_at(action: &Action, squares: u32) -> bool {
     match *action {
         Action::AvatarPlaySite { sq, .. }
         | Action::AvatarPlayAtlasSite { sq }
         | Action::PlaySiteCopy { sq, .. }
-        | Action::PullApart { source: PullApartSource::Site { .. }, sq, .. } => sq == square,
+        | Action::PullApart { source: PullApartSource::Site { .. }, sq, .. } => squares & bit(sq) != 0,
         _ => false,
     }
 }

@@ -285,7 +285,10 @@ pub fn validate_world(view: View<'_>) -> Result<(), InvariantError> {
         for (index, player) in state.players.iter().enumerate() {
             let exists = view
                 .unit(UnitId::try_from(player.avatar_unit_id)?)
-                .is_some_and(|row| row.is_avatar && row.allows_region(row.region) && usize::from(row.controller) == index);
+                .is_some_and(|row| row.is_avatar && usize::from(row.controller) == index
+                    // It can't enter the void, but the site below it can leave.
+                    && (row.allows_region(row.region)
+                        || (row.region == crate::grid::Region::Void && state.sites[usize::from(row.sq)].is_none())));
             if !exists {
                 return Err(InvariantError::Avatar(index as u8));
             }

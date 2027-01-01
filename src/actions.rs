@@ -434,7 +434,7 @@ pub fn direct_combat_actions<R: ScriptRegistry>(
     let mut out = Vec::new();
     if state.turn_controlled || crate::abilities_layer::any_active(state)
         || crate::catalog::minion_triggers::has_attack_obligations(state)
-        || site_play::void_under_avatar(state, player).is_some()
+        || site_play::voids_under_avatar(state, player) != 0
     {
         adaptive(state, player, registry, &mut out);
     } else {

@@ -1003,7 +1003,7 @@ pub(crate) fn banish_void_entry(state: &mut GameState, id: u16, entered: u32) ->
 }
 
 /// Put every card on a level its square has, after sites came or went without movement. A square without a site is a
-/// void, which has no surface or subsurface. An Avatar stays on the surface even there.
+/// void, which has no surface or subsurface.
 pub(crate) fn settle_levels(state: &mut GameState) {
     let all = |test: &dyn Fn(u8) -> bool| (0..NUM_SQUARES as u8).filter(|&sq| test(sq)).fold(0, |mask, sq| mask | bit(sq));
     let sites = all(&|sq| state.sites[usize::from(sq)].is_some());
@@ -1015,8 +1015,12 @@ pub(crate) fn settle_levels(state: &mut GameState) {
             *region = Region::Surface;
         }
     };
-    for unit in state.units.iter_mut().filter(|unit| !unit.is_avatar) {
+    for unit in state.units.iter_mut() {
         settle(unit.sq, &mut unit.region);
+        // An Avatar is never in the void of a site that has one, such as The Void.
+        if unit.is_avatar && sites & bit(unit.sq) != 0 {
+            unit.region = Region::Surface;
+        }
         unit.burrowed_safely &= unit.region == Region::Underground;
     }
     for artifact in &mut state.artifacts {

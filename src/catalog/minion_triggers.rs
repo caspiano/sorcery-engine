@@ -940,8 +940,8 @@ pub(crate) fn has_attack_obligations(state: &GameState) -> bool {
 /// they're resolved during the main phase before doing anything else, 1 at a time in any order. So
 /// while such an action is possible, nothing else is offered. Returns whether one is.
 pub(crate) fn enforce_mandatory(state: &GameState, player: PlayerId, out: &mut Vec<Action>) -> bool {
-    let foundation = crate::sites::play::void_under_avatar(state, player);
-    let founds = |action: &Action| foundation.is_some_and(|sq| crate::sites::play::plays_site_at(action, sq));
+    let voids = crate::sites::play::voids_under_avatar(state, player);
+    let founds = |action: &Action| crate::sites::play::plays_site_at(action, voids);
     let obliged: SmallVec<[u16; 4]> = if has_attack_obligations(state) {
         out.iter()
             .filter_map(|action| complies(state, action))
@@ -967,7 +967,7 @@ pub(crate) fn enforce_mandatory(state: &GameState, player: PlayerId, out: &mut V
 pub(crate) fn permits_main_action(
     state: &GameState, player: PlayerId, action: Action, registry: &impl ScriptRegistry,
 ) -> bool {
-    if crate::sites::play::void_under_avatar(state, state.active_player).is_none()
+    if crate::sites::play::voids_under_avatar(state, state.active_player) == 0
         && !has_attack_obligations(state)
     {
         return true;
