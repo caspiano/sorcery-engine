@@ -201,6 +201,14 @@ of prompts open.
   FAQ names the other card. See `the_rack_cannot_stretch_an_avatar_out_of_the_sphere`
   in the [ruling tests](../tests/card_faqs/chat_rulings.rs).
 
+- **Fights for a spell by a disabled ally.** A [disabled](https://sorcerytcg.com/codex/08fff20b-76c1-45c3-b13f-989202cdacf0)
+  minion can't take an action granted by another card, such as Raze. We read
+  the fights of [Duel](https://sorcerytcg.com/cards/duel) and
+  [Blaze of Glory](https://sorcerytcg.com/cards/blaze_of_glory) as such actions.
+  A disabled minion can still be in a fight when it is attacked, so a judge
+  may decide otherwise. See `a_disabled_ally_cannot_fight_for_a_spell` in the
+  [ruling tests](../tests/card_faqs/chat_rulings.rs).
+
 ## <a id="layers"></a>LAYERS · Conditional effects and timestamps
 
 Erik’s Curiosa, [The Codex, Ordering Ongoing Effects – The Layer System](https://sorcerytcg.com/codex/aa624e74-7c3e-4622-8471-03e05b576c52),

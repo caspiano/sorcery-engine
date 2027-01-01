@@ -286,6 +286,15 @@ fn a_disabled_ally_cannot_act_for_a_spell() {
     }
 }
 
+/// The same sentence of the Codex. Here the action is a fight.
+#[test]
+fn a_disabled_ally_cannot_fight_for_a_spell() {
+    for name in ["Duel", "Blaze of Glory"] {
+        assert!(!changes(name, false).is_empty(), "{name}");
+        assert_eq!(changes(name, true), [""; 0], "{name} with a disabled ally");
+    }
+}
+
 /// FAQ, Windblast: "artifacts that are carried get pushed as well", and they stay with their bearers "Since all of the movement
 /// is simultaneous". Scatter pushes "everything at target location one step, one at a time."
 #[test]

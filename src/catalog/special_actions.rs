@@ -3,6 +3,7 @@
 use crate::game::ActionError;
 use crate::generated_rule_permissions::SpecialAction as Special;
 use crate::cards::{CardId, Keywords};
+use crate::catalog::magic::ally_can_act;
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TargetSpec, TraceHit};
@@ -113,7 +114,7 @@ impl AccessPayload for Prompt {
         }
         match self.step {
             Step::BlazeAlly => {
-                for unit in live_units(state).filter(|unit| unit.controller == self.ctx.controller) {
+                for unit in live_units(state).filter(|unit| ally_can_act(self.ctx.controller, unit)) {
                     offer(Action::ChooseUnit { unit_id: unit.id });
                 }
             }
@@ -182,7 +183,7 @@ fn duel_allies(state: &GameState, controller: PlayerId, target: u16) -> Vec<u16>
     let Some(target) = live(state, target) else { return Vec::new() };
     live_units(state)
         .filter(|ally| {
-            ally.controller == controller
+            ally_can_act(controller, ally)
                 && ally.id != target.id
                 && geometry::in_proximity(state, ally, &target, false)
         })
@@ -190,9 +191,9 @@ fn duel_allies(state: &GameState, controller: PlayerId, target: u16) -> Vec<u16>
         .collect()
 }
 
-/// Enemies near the ally that it has not yet fought.
+/// Enemies near the ally that it has not yet fought. A fight can disable the ally, which ends the spell.
 fn unfought(state: &GameState, fights: &Fights) -> Vec<u16> {
-    let Some(ally) = live(state, fights.ally) else { return Vec::new() };
+    let Some(ally) = live(state, fights.ally).filter(|ally| !ally.is_disabled()) else { return Vec::new() };
     live_units(state)
         .filter(|enemy| {
             enemy.controller != ally.controller
