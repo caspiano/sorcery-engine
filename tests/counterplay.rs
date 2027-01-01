@@ -2773,7 +2773,8 @@ fn atlantean_fate_modifies_each_eligible_site_once_and_submerges_on_ordinary_wat
     assert!(expand_actions_without_hooks(&state, 0).contains(&cast));
     apply(&mut state, cast).unwrap();
 
-    assert_eq!(state.avatar_of(0).unwrap().life, life - 2);
+    // FAQ 771cae50-07a1-4ac9-abd4-b0efeb048d4b: "One life." Both the Nation and a site near it are flooded.
+    assert_eq!(state.avatar_of(0).unwrap().life, life - 1);
     let after = state.thresholds_of(1);
     assert_eq!((after.fire, after.earth, after.water), (before.fire - 1, before.earth - 1, 2));
     assert!(state.site_is_silenced(2));

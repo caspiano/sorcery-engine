@@ -534,6 +534,9 @@ pub(crate) fn resolve_vindictive<const TRACE: bool>(
 ) {
     for &(site, count) in reactions {
         record::<TRACE>(trace, site, hook);
+        // FAQ 771cae50-07a1-4ac9-abd4-b0efeb048d4b: "Since these all come from a single effect on the storyline,
+        // Vindictive Nation sees it as a single modification", whichever nearby allied sites it affects.
+        let count = if hook == HookKind::SiteModified { 1 } else { count };
         if !state.avatar_protected_from_site(actor) {
             lose_avatar_life(state, actor, count * loss);
         }

@@ -807,6 +807,8 @@ fn vindictive_nation_charges_for_a_site_acid_rain_silences() {
     for (sites, already, charged) in [
         (&[(8u8, "Vindictive Nation", 1u8)][..], None, 1),
         (&[(6, "Vindictive Nation", 1), (7, "Valley", 1)], None, 1),
+        // FAQ 771cae50: one effect is one modification.
+        (&[(6, "Vindictive Nation", 1), (7, "Valley", 1), (12, "Valley", 1)], None, 1),
         (&[(6, "Vindictive Nation", 1), (7, "Valley", 0)], None, 0),
         (&[(6, "Vindictive Nation", 1), (7, "Valley", 1)], Some(7), 0),
         (&[(0, "Vindictive Nation", 1), (7, "Valley", 1)], None, 0),
@@ -846,7 +848,7 @@ fn vindictive_nation_charges_for_the_sites_leadworks_silences() {
     state.units[0].sq = 2;
     play_site(&mut state, &registry, "Leadworks", 3);
     assert!(state.site_is_silenced(7) && state.site_is_silenced(8));
-    assert_eq!(life - state.avatar_of(0).unwrap().life, 2);
+    assert_eq!(life - state.avatar_of(0).unwrap().life, 1, "one effect is one modification (FAQ 771cae50)");
 }
 
 fn kill(state: &mut GameState, id: u16) {
