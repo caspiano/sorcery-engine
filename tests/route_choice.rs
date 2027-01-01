@@ -492,3 +492,15 @@ fn an_outback_strider_finishes_every_route_that_it_is_offered() {
         assert_eq!((unit.sq, unit.region), (dest.sq, dest.region), "{:?}", path.steps().collect::<Vec<_>>());
     }
 }
+
+// Blightstone: "This site is disabled." The Briar Patch wakes up once its visitor takes the stone away.
+#[test]
+fn a_unit_that_takes_away_what_silences_a_site_chooses_whether_it_passes_there_again() {
+    for (site, matters) in [("Valley", false), ("Briar Patch", true)] {
+        let mut state = realm();
+        put_site(&mut state, site, 6);
+        let unit = put(&mut state, "Zephyranne Airship", 0, 6, Region::Surface);
+        sorcery_engine::effects::conjure_artifact_for(&mut state, "Blightstone", 0, 6, Region::Surface, Some(unit));
+        assert_eq!(chooses_route(&state, unit, 7), matters, "{site}");
+    }
+}

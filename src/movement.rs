@@ -1999,6 +1999,7 @@ fn leaves_traces<R: ScriptRegistry>(
     };
     let before = (traces(&here), doomed(&here));
     let mut pace = None;
+    let asleep = here.site_silence_mask() & (squares | geometry::occupied_squares(mover));
     places.iter().any(|&to| {
         if riders().any(|rider| held_back(rider, to)) { return true; }
         let mut trip = here.clone();
@@ -2028,13 +2029,22 @@ fn leaves_traces<R: ScriptRegistry>(
                         || SiteVisit { from: Some(at(mover)), ..SiteVisit::entry(unit.id, here, true) }
                             .reaction(&trip, *site, unit, registry) == PrintedSiteMovement::Immediate)
             }));
+        // The unit may take along what silences a site. That site then acts on whoever passes it again.
+        let woken = asleep & !trip.site_silence_mask();
+        let wakes = trip.sites.iter().flatten().filter(|site| woken & bit(site.sq) != 0).any(|site| {
+            let here = Loc { sq: site.sq, region: Region::Surface };
+            trip.units.iter().filter(|unit| unit.id == mover.id || rides(&trip, unit, mover.id)).any(|unit| {
+                SiteVisit { from: Some(Loc { sq: u8::MAX, ..here }), ..SiteVisit::entry(unit.id, here, true) }
+                    .reaction(&trip, *site, unit, registry) != PrintedSiteMovement::None
+            })
+        });
         // It may lose the ability that lets it go on in one place, and not in another.
         let there = trip.live_unit(mover.id).map(|unit| (unit.silenced, unit.is_disabled(), trip.movement_range(&unit)));
         let slowed = *pace.get_or_insert(there) != there;
         let dies = doomed(&trip) != before.1 || crate::catalog::sites_auras::without_faeries(&trip).next().is_some();
         let taken = !trip.units.iter().map(|unit| (unit.id, unit.controller)).eq(here.units.iter().map(|unit| (unit.id, unit.controller)));
         go(&mut trip, at(mover));
-        refused || slowed || met || dies || taken || traces(&trip) != before.0
+        refused || slowed || met || wakes || dies || taken || traces(&trip) != before.0
     })
 }
 
