@@ -187,6 +187,28 @@ fn avenging_angel_gains_charge_and_lethal_after_ally_died_on_opponents_last_turn
     assert!(kw.has(Keywords::LETHAL));
 }
 
+/// Codex, End Phase: first "effects that last for your turn now end", and then "your turn is now over".
+/// Whoever only lived by such an effect dies in between, on the turn that ends.
+#[test]
+fn what_dies_as_the_turn_ends_died_on_that_turn() {
+    let mut state = realm();
+    let angel = summon_token_at(&mut state, "Avenging Angel", 1, 18, Region::Surface).unwrap();
+    let digger = summon_token_at(&mut state, "Foot Soldier", 1, 12, Region::Underground).unwrap();
+    unit_mut(&mut state, digger).temp_keywords = Keywords(Keywords::BURROWING);
+    apply(&mut state, 0, Action::EndTurn).unwrap();
+    assert!(state.unit_index(digger).is_none());
+    assert!(state.unit_keywords(unit(&state, angel)).has(Keywords::CHARGE), "an ally died on the last turn");
+
+    while state.phase != Phase::Main {
+        let draw = actions_for(&state, 1)[0];
+        apply(&mut state, 1, draw).unwrap();
+    }
+    state.players[1].hand = [card("Keening Banshee")].into_iter().collect();
+    set_mana(&mut state, 1, 0);
+    let free = actions_for(&state, 1).iter().any(|action| matches!(action, Action::CastMinion { .. }));
+    assert!(!free, "no Mortal has died on this turn");
+}
+
 #[test]
 fn finwife_provides_two_mana_per_nearby_enemy_avatar() {
     let mut state = realm();

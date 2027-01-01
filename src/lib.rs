@@ -65,6 +65,8 @@ pub mod movement;
 #[doc(hidden)]
 pub mod ongoing;
 mod random;
+#[cfg(all(test, feature = "serde"))]
+mod random_games;
 mod replication;
 mod resolution;
 mod resting;

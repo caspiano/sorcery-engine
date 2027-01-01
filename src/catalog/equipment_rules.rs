@@ -78,12 +78,7 @@ impl Effects {
     }
 
     pub(crate) fn expire_end(&mut self) {
-        self.bearer_magic_casts.clear();
         self.bladedancer_first_attack_turn.clear();
-    }
-
-    pub(crate) fn expire_start(&mut self, player: PlayerId) {
-        self.encased_units.retain(|&(_, caster)| caster != player);
     }
 }
 

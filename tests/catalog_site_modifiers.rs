@@ -527,6 +527,33 @@ fn roots_of_yggdrasil_follow_the_effect_that_destroyed_them() {
 }
 
 #[test]
+fn garden_of_eden_does_not_count_the_opening_hand() {
+    let deck = || DeckSpec::new("Sorcerer").unwrap().spellbook(40, "Blink").unwrap().atlas(20, "Garden of Eden").unwrap();
+    let mut state = create_game_in_format([deck(), deck()], 7, 0, GameFormat::Casual);
+    let registry = StaticScriptRegistry::build();
+    for player in 0..2 {
+        act(&mut state, &registry, player, Action::KeepHand);
+    }
+    let site = state.players[0].hand.iter().position(|&held| held == card("Garden of Eden")).unwrap();
+    act(&mut state, &registry, 0, Action::AvatarPlaySite { hand_idx: site, sq: 2 });
+    state.sites[3] = Some(Site::played(card("Spire"), 0, 3));
+    state.gain_mana(0, 4);
+    for drawn in [1, 0] {
+        let spells = state.players[0].spellbook.len();
+        let blink = expand_actions_with(&state, 0, &registry).into_iter().find(|action| matches!(action, Action::CastMagic { .. }));
+        act(&mut state, &registry, 0, blink.unwrap());
+        while state.has_pending_response() {
+            let replies = expand_actions_with(&state, 0, &registry);
+            let spell = Action::DrawChoice { deck: DeckChoice::Spellbook };
+            let reply = if replies.contains(&spell) { spell } else { replies[0] };
+            act(&mut state, &registry, 0, reply);
+        }
+        // Without a spell to draw, the card is a site.
+        assert_eq!(state.players[0].spellbook.len(), spells - drawn);
+    }
+}
+
+#[test]
 fn garden_of_eden_and_iceberg() {
     let registry = StaticScriptRegistry::build();
     let mut state = realm();

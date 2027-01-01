@@ -86,9 +86,7 @@ impl ImmediateMagic {
 
     pub(crate) fn expire_end(&mut self) {
         self.strike_doublings = [0, 0];
-        self.heal_on_strike.clear();
         self.empowerment = [0, 0];
-        self.draw_on_attack.clear();
     }
 
     pub(crate) fn expire_start(&mut self, player: PlayerId) {

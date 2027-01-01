@@ -1005,10 +1005,6 @@ pub(crate) fn track_return(state: &mut GameState, id: u16) {
     state.minion_drags.returned.push(id);
 }
 
-pub(crate) fn on_turn_start(state: &mut GameState) {
-    state.minion_drags.returned.clear();
-}
-
 /// Killers of the allies that died last turn that stand on a site adjacent to Megalurker's.
 fn lurker_targets(state: &GameState, source: u16) -> SmallVec<[u16; 4]> {
     let Some(lurker) = state.live_unit(source) else { return SmallVec::new() };

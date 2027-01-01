@@ -1550,18 +1550,6 @@ pub(crate) fn finish_end_turn<const TRACE: bool, R: ScriptRegistry>(
         return;
     }
     state.expire_end_effects();
-    if state.minion_conditions.is_allocated() {
-        crate::catalog::minion_conditions::on_turn_end(state, state.active_player);
-    }
-    if state.minion_entry.is_allocated() {
-        crate::catalog::minion_entry::on_turn_end(state, state.active_player);
-    }
-    if state.minion_turn_choices.is_allocated() {
-        crate::catalog::minion_turn_choices::on_turn_end(state);
-    }
-    if state.cast_costs.is_allocated() {
-        crate::casting::costs::on_turn_end(state);
-    }
     check_state_based_with::<TRACE, R>(state, registry, trace);
     if state.death_flow.is_some() {
         crate::resolution::death::attach_caller(state, owner, crate::resolution::death::Continuation::AfterTurn);
@@ -1590,31 +1578,26 @@ pub(crate) fn advance_turn<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
 ) {
     if state.phase != Phase::Over {
-        for seat in &mut state.players {
-            seat.plundered_cemetery.clear();
-            seat.died_this_turn.clear();
-        }
-        state.persecutor_used = false;
-        state.persecutor_brand = None;
-        state.active_player = 1 - state.active_player;
-        while state.skipped_turns[state.active_player as usize] > 0 {
-            state.skipped_turns[state.active_player as usize] -= 1;
-            state.active_player = 1 - state.active_player;
-        }
-        state.turn += 1;
-        let seat = 1 << state.active_player;
-        state.turn_controlled = state.pending_control & seat != 0;
-        state.pending_control &= !seat;
-        state.prohibited_spells.retain(|&(until, _)| until != state.active_player);
-        for unit in &mut state.units {
-            unit.killed_for_last_turn = std::mem::take(&mut unit.killed_for_this_turn);
-        }
-        state.drawn_this_turn = [0; 2];
-        state.non_fire_casts = [false; 2];
-        state.air_thresholds_cast_this_turn = [0; 2];
-        state.mix_buffs.clear();
+        pass_turn(state);
         begin_turn::<TRACE, R>(state, state.active_player, registry, trace);
     }
+}
+
+/// The turn is over, and the next one is about to begin.
+pub(crate) fn pass_turn(state: &mut GameState) {
+    state.forget_turn();
+    state.persecutor_used = false;
+    state.persecutor_brand = None;
+    state.active_player = 1 - state.active_player;
+    while state.skipped_turns[state.active_player as usize] > 0 {
+        state.skipped_turns[state.active_player as usize] -= 1;
+        state.active_player = 1 - state.active_player;
+    }
+    state.turn += 1;
+    let seat = 1 << state.active_player;
+    state.turn_controlled = state.pending_control & seat != 0;
+    state.pending_control &= !seat;
+    state.prohibited_spells.retain(|&(until, _)| until != state.active_player);
 }
 
 pub(crate) fn move_and_attack<const TRACE: bool, R: ScriptRegistry>(
@@ -1997,15 +1980,16 @@ pub(crate) fn begin_first_turn<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
 ) {
     state.turn = 1;
+    // The opening hands weren't drawn on this turn.
+    state.forget_turn();
     begin_turn::<TRACE, R>(state, state.first_player, registry, trace);
 }
 
-fn begin_turn<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState,
-    player: PlayerId,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
-) {
+/// The Start Phase before anything triggers: "until next turn" ends and the player's cards untap.
+pub(crate) fn start_phase(state: &mut GameState, player: PlayerId) {
+    if state.identity_control.is_allocated() {
+        crate::catalog::identity_control::on_turn_start(state, player);
+    }
     state.expire_start_effects(player);
     if state.minion_conditions.is_allocated() {
         crate::catalog::minion_conditions::on_turn_start(state, player);
@@ -2013,13 +1997,7 @@ fn begin_turn<const TRACE: bool, R: ScriptRegistry>(
     if state.minion_entry.is_allocated() {
         crate::catalog::minion_entry::on_turn_start(state, player);
     }
-    if state.identity_control.is_allocated() {
-        crate::catalog::identity_control::on_turn_start(state, player);
-    }
-    if state.minion_drags.is_allocated() {
-        crate::catalog::minion_drags::on_turn_start(state);
-    }
-    crate::catalog::equipment_rules::sync_opponent_turn_artifacts(state, player);
+    crate::causes::quietly(state, |state| crate::catalog::equipment_rules::sync_opponent_turn_artifacts(state, player));
     for index in 0..state.units.len() {
         let unit = &mut state.units[index];
         unit.cast_elements = 0;
@@ -2048,7 +2026,15 @@ fn begin_turn<const TRACE: bool, R: ScriptRegistry>(
     if state.minion_flights.is_allocated() {
         crate::catalog::minion_flights::on_mana_reset(state, player);
     }
+}
 
+fn begin_turn<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    player: PlayerId,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) {
+    start_phase(state, player);
     state.phase = Phase::Start;
     // What has just expired can leave a unit where it can't be. It dies before
     // any trigger offers a choice.

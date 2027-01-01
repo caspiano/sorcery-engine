@@ -1746,11 +1746,37 @@ impl GameState {
         tied
     }
 
+    /// Nothing that was done on this turn was done "this turn" any more. Whoever only lived by an
+    /// effect that lasted for the turn has died by now, and that still happened on it.
+    pub(crate) fn forget_turn(&mut self) {
+        crate::catalog::card_memory::CardMemory::turn_over(self);
+        for seat in &mut self.players {
+            seat.plundered_cemetery.clear();
+            seat.died_this_turn.clear();
+        }
+        for site in self.sites.iter_mut().flatten() {
+            site.activated_this_turn = false;
+            site.triggered_this_turn = false;
+        }
+        for unit in &mut self.units {
+            unit.turn_actions = 0;
+            unit.killed_for_last_turn = std::mem::take(&mut unit.killed_for_this_turn);
+        }
+        if let Some(modifiers) = self.site_modifiers.as_mut() { modifiers.turn_over(); }
+        if let Some(choices) = self.minion_turn_choices.as_mut() { choices.turn_over(); }
+        if self.minion_conditions.is_allocated() {
+            crate::catalog::minion_conditions::turn_over(self);
+        }
+        self.drawn_this_turn = [0; 2];
+        self.non_fire_casts = [false; 2];
+        self.air_thresholds_cast_this_turn = [0; 2];
+    }
+
     pub(crate) fn expire_end_effects(&mut self) {
         if self.minion_drags.is_allocated() {
             crate::catalog::minion_drags::expire_end(self);
         }
-        self.warps.clear();
+        crate::catalog::card_memory::CardMemory::effects_end(self);
         self.destination_cast_grants.clear();
         if let Some(m) = self.site_modifiers.as_mut() { m.expire_end(); }
         if let Some(m) = self.immediate_magic.as_mut() { m.expire_end(); }
@@ -1758,12 +1784,14 @@ impl GameState {
         if let Some(m) = self.site_triggers.as_mut() { m.expire_end(); }
         if let Some(m) = self.collection_access.as_mut() { m.expire_end(); }
         if let Some(m) = self.zone_choices.as_mut() { m.expire_end(); }
+        if self.minion_conditions.is_allocated() { crate::catalog::minion_conditions::on_turn_end(self); }
+        if self.minion_entry.is_allocated() { crate::catalog::minion_entry::on_turn_end(self, self.active_player); }
+        if self.minion_turn_choices.is_allocated() { crate::catalog::minion_turn_choices::on_turn_end(self); }
+        if self.cast_costs.is_allocated() { crate::casting::costs::on_turn_end(self); }
         // Clear damage before expiring power bonuses or resolving after-turn hooks.
         for site in self.sites.iter_mut().flatten() {
             site.temporary_affinity = Thresholds::default();
             site.temporary_flood_at = None;
-            site.activated_this_turn = false;
-            site.triggered_this_turn = false;
         }
         let mut returned = false;
         for unit in &mut self.units {
@@ -1779,7 +1807,6 @@ impl GameState {
             returned |= unit.temp_control.take().is_some();
             unit.mutation = None;
             unit.suppress_disables = false;
-            unit.turn_actions = 0;
         }
         if returned {
             self.refresh_ongoing_effects();
@@ -1797,7 +1824,7 @@ impl GameState {
             avatar.door_turn = 0;
         }
         if let Some(m) = self.immediate_magic.as_mut() { m.expire_start(player); }
-        if let Some(m) = self.equipment_rules.as_mut() { m.expire_start(player); }
+        crate::catalog::card_memory::CardMemory::turn_starts(self, player);
         self.nearby_protection.retain(|protection| protection.controller != player);
         if let Some(w) = self.witch_curses.as_mut() { w.begin_turn(player); }
         crate::courts::expire(self, player);

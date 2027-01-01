@@ -464,16 +464,18 @@ pub(crate) fn on_turn_start(state: &mut GameState, player: PlayerId) {
     state.minion_conditions.silencing_snow.retain(|&(_, p)| p != player);
 }
 
-pub(crate) fn on_turn_end(state: &mut GameState, ending_player: PlayerId) {
-    let opp = 1 - ending_player;
+pub(crate) fn on_turn_end(state: &mut GameState) {
+    state.minion_conditions.proceed_to_end_phase = false;
+    state.minion_conditions.in_end_phase = false;
+}
+
+pub(crate) fn turn_over(state: &mut GameState) {
+    let opp = 1 - state.active_player;
     state.minion_conditions.ally_died_last_turn[usize::from(opp)] =
         state.minion_conditions.ally_died_this_turn[usize::from(opp)];
     state.minion_conditions.ally_died_this_turn = [false; 2];
     state.minion_conditions.life_lost_this_turn = [false; 2];
     state.minion_conditions.mortal_died_this_turn = [false; 2];
-    state.minion_conditions.gnarled_untapped_this_turn.clear();
-    state.minion_conditions.proceed_to_end_phase = false;
-    state.minion_conditions.in_end_phase = false;
 }
 
 // --- Skeleton Sacrifice Cemetery Summons (Barrow Wight, Bone Jumble, Fowl Bones) ---

@@ -76,7 +76,7 @@ pub(super) struct Becoming {
     form: CardId,
     original: CardId,
     prev_copy: Option<CardId>,
-    until: PlayerId,
+    pub(super) until: PlayerId,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -397,7 +397,6 @@ pub(crate) fn on_turn_start(state: &mut GameState, player: PlayerId) {
         return;
     }
     let ended: Vec<Becoming> = state.identity_control.becomings.iter().copied().filter(|b| b.until == player).collect();
-    state.identity_control.becomings.retain(|b| b.until != player);
     for b in ended {
         if let Some(index) = state.unit_index(b.unit)
             && state.units[index].card == b.form

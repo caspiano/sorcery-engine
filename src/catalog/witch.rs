@@ -23,12 +23,11 @@ impl Curses {
 pub(super) struct PowerCurse {
     penalty:i16,
     pub(super) target: u16,
-    expires_for: PlayerId,
+    pub(super) expires_for: PlayerId,
 }
 
 impl Curses {
     pub(crate) fn begin_turn(&mut self, player: PlayerId) {
-        self.power.retain(|curse| curse.expires_for != player);
         self.active_tax = [0; 2];
         self.active_tax[player as usize] = std::mem::take(&mut self.pending_tax[player as usize]);
     }

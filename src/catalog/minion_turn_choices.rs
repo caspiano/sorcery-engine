@@ -56,6 +56,10 @@ impl Effects {
 }
 
 impl Effects {
+    pub(crate) fn turn_over(&mut self) {
+        self.locusts_copied.clear();
+    }
+
     #[allow(dead_code)]
     pub(crate) fn is_empty(&self) -> bool {
         self.prompt.is_none()
@@ -707,8 +711,6 @@ pub(crate) fn cancel(state: &mut GameState) {
 
 pub(crate) fn on_turn_end(state: &mut GameState) {
     let effects = &mut state.minion_turn_choices;
-    effects.locusts_copied.clear();
-    effects.movers_used.clear();
     let units = &state.realm.units;
     effects.frozen.retain(|&(legion, _)| units.iter().any(|unit| unit.id == legion));
     effects.bellies.retain(|&(regurgitator, _)| units.iter().any(|unit| unit.id == regurgitator));

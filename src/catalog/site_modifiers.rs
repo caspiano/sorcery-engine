@@ -114,9 +114,12 @@ impl SiteModifiers {
     pub(crate) fn expire_end(&mut self) {
         self.areas.retain(|g| matches!(g.effect, AreaEffect::Nearby(_) | AreaEffect::AtopUntilNextTurn(..)));
         self.max_cast_power = [None; 2];
+        self.gained_affinity = Default::default();
+    }
+
+    pub(crate) fn turn_over(&mut self) {
         self.dark_alley_first.clear();
         self.spells_drawn_this_turn = [0, 0];
-        self.gained_affinity = Default::default();
     }
 
     pub(crate) fn expire_start(&mut self, player: PlayerId) -> bool {
@@ -1380,7 +1383,7 @@ mod tests {
                 &mut state, original, neighbor, 0, &mut Vec::new(),
             );
             assert!(!trigger(&mut state, 7), "{name}");
-            state.expire_end_effects();
+            state.forget_turn();
             assert!(trigger(&mut state, 7), "{name}");
             state.sites[7] = Some(Site::played(original.card, 1, 7));
             assert!(trigger(&mut state, 7), "{name}");
@@ -1403,14 +1406,14 @@ mod tests {
         }
         crate::archive::capture(&mut state);
         state.sites[6].as_mut().unwrap().first_entry_spent = false;
-        state.expire_end_effects();
+        state.forget_turn();
         state.turn += 1;
         crate::archive::restore(&mut state, 0, false);
         assert_eq!(state.sites[7].unwrap().flight_turn, Some(state.turn));
         for sq in [8, 9] {
             assert!(state.sites[sq].unwrap().triggered_this_turn);
         }
-        state.expire_end_effects();
+        state.forget_turn();
         assert!(state.sites[6].unwrap().first_entry_spent);
         for sq in [8, 9] {
             assert!(!state.sites[sq].unwrap().triggered_this_turn);

@@ -444,7 +444,6 @@ impl Effects {
     }
 
     pub(crate) fn expire_end(&mut self) {
-        self.road_to_perdition_mods.clear();
         self.stepped_out_of = None;
     }
 }
