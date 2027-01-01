@@ -2550,5 +2550,51 @@
         "kairos_memory::kairos_returns_an_artifact_whose_bearer_is_another_card_now"
       ]
     ]
+  },
+  "permafrost_any_disable": {
+    "source": "https://sorcerytcg.com/cards/permafrost",
+    "section": "Permafrost (Frost Mage vs. Lavamancer), FAQ 96ed6992-6fa8-4899-8178-ce2ed4fdaab8, applied to every other cause of a disable.",
+    "reviewed": "2027-01-01",
+    "decision": "Permafrost replaces the normal end condition of every disable on a minion there, including one from an area, an Aura or the minion itself. All of them end when it leaves. While Permafrost is silenced or disabled it holds nothing new, but keeps what it held.",
+    "examples": [
+      [
+        "Permafrost",
+        "Static",
+        0,
+        "catalog_area_effects::permafrost_keeps_a_disable_that_comes_from_an_area"
+      ],
+      [
+        "Permafrost",
+        "Static",
+        0,
+        "catalog_area_effects::permafrost_outlasts_every_usual_end_and_leaving_ends_them_all"
+      ],
+      [
+        "Permafrost",
+        "Static",
+        0,
+        "catalog_area_effects::a_silenced_permafrost_keeps_only_what_it_already_held"
+      ]
+    ]
+  },
+  "army_trail_order": {
+    "source": "https://sorcerytcg.com/news/sorcery-contested-realm-october-2026-rules-update",
+    "section": "Standard rulebook RB26.10 p. 31, Triggered Abilities.",
+    "reviewed": "2027-01-01",
+    "decision": "The Skeleton that Army of the Dead leaves is a triggered event like the ability of the site it enters. The other player's event comes first, and a player orders their own. An Army that has left the realm leaves nothing.",
+    "examples": [
+      [
+        "Army of the Dead",
+        "Trigger",
+        0,
+        "catalog_minion_conditions::army_of_the_dead_leaves_nothing_if_an_enemy_site_kills_it_first"
+      ],
+      [
+        "Army of the Dead",
+        "Trigger",
+        0,
+        "catalog_minion_conditions::army_of_the_dead_orders_its_skeleton_with_its_own_players_site"
+      ]
+    ]
   }
 }
