@@ -379,7 +379,7 @@ pub fn run(args: &[&str]) -> Result<()> {
     let options = Options::parse(args)?;
     let strict = options.require_engine || options.require_codex;
 
-    let inventory = ["run", "--quiet", "--locked", "--example", "ecs_inventory"];
+    let inventory = ["run", "--quiet", "--locked", "--example", "catalogue"];
     let (output, built) = stdout(&mut cargo(&inventory))?;
     ensure!(built, "Could not build catalogue");
     let rows: Vec<Card> = parse(&output)?;

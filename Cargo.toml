@@ -48,7 +48,7 @@ name = "telemetry"
 required-features = ["serde"]
 
 [[example]]
-name = "catalogue"
+name = "card_metadata"
 required-features = ["catalogue"]
 
 [[example]]
