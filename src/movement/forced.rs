@@ -210,6 +210,8 @@ pub(crate) enum Tail {
     DrawAfterPull(crate::effects::EffectCtx),
     KillOthersOnArrival { mover: u16, dest: Loc },
     Constrict { source_id: u16, target_id: u16, at: Loc },
+    /// Nightmare asks about the next minion.
+    NextPush { source: u16, allow_void: bool },
 }
 
 /// Where each leg ended, passed to the tail once every leg has run.
@@ -430,6 +432,7 @@ impl ForcedMovement {
             }
             Tail::SpellMove(after) => after.run::<TRACE, R>(state, &outcome, registry, trace),
             Tail::DrawAfterPull(ctx) => crate::catalog::zone_choices::draw_after_pull::<TRACE, R>(state, ctx, registry, trace),
+            Tail::NextPush { source, allow_void } => crate::catalog::minion_drags::next_push(state, self.actor, source, allow_void),
             Tail::Pursue(t) => crate::movement::pursuit::fight::<TRACE,R>(state, t, registry, trace),
             Tail::Constrict { source_id, target_id, at } => crate::movement::constrict::bind::<TRACE,R>(state,source_id,target_id,at,registry,trace),
             Tail::KillOthersOnArrival { mover, dest } => {

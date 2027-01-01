@@ -109,6 +109,9 @@ struct HorrorSearch {
     source: Option<u16>,
     sq: u8,
     queue: Vec<(PlayerId, CardId)>,
+    /// Whether the first in the queue was chosen, and only its place is open.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
+    picked: bool,
 }
 
 /// A "draw a card" owed to `player`, and what follows it.
@@ -280,9 +283,12 @@ impl AccessPayload for Prompt {
                 }
             }
             Self::Horror { .. } => {
-                if let Some(search) = state.minion_drags.horror.last()
-                    && let Some(&(_, card)) = search.queue.first()
-                {
+                let Some(search) = state.minion_drags.horror.last() else { return };
+                if !search.picked {
+                    for (owner, index, _) in search.waiting(state) {
+                        offer(Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner, index }) });
+                    }
+                } else if let Some(&(_, card)) = search.queue.first() {
                     for dest in horror_destinations(state, search.player, search.sq, card) {
                         offer(Action::ChooseDestination { dest });
                     }
@@ -433,15 +439,29 @@ fn push_one<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
+    push_then::<TRACE, R>(state, actor, victim, to, Tail::None, registry, trace);
+}
+
+/// Push, and do `then` once the step is over. It can wait for a choice. False if there was no step.
+fn push_then<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    actor: PlayerId,
+    victim: u16,
+    to: Loc,
+    then: Tail,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) -> bool {
     if to.region == Region::Void {
         // The void is not a step the unit can take: it is placed there and banished unless it has Voidwalk.
         if state.live_unit(victim).is_some_and(|unit| !crate::movement::protected_from_forced_move(state, actor, &unit)) {
             crate::catalog::cage::land::<TRACE, R>(state, victim, to, None, registry, trace);
         }
-        return;
+        return false;
     }
-    let Some(leg) = Leg::along(state, victim, &[to]) else { return };
-    ForcedMovement::new(actor, [leg], Tail::None).run::<TRACE, R>(state, registry, trace);
+    let Some(leg) = Leg::along(state, victim, &[to]) else { return false };
+    ForcedMovement::new(actor, [leg], then).run::<TRACE, R>(state, registry, trace);
+    true
 }
 
 // --- Thing in the Ice ---
@@ -603,7 +623,7 @@ fn push_choices(state: &GameState, player: PlayerId, victim: u16, allow_void: bo
 }
 
 /// Queue the next enemy minion at Nightmare's location that still has somewhere to be pushed.
-fn next_push(state: &mut GameState, player: PlayerId, source: u16, allow_void: bool) {
+pub(crate) fn next_push(state: &mut GameState, player: PlayerId, source: u16, allow_void: bool) {
     while let Some(victim) = state.minion_drags.pushes.pop() {
         let (Some(nightmare), Some(target)) = (state.live_unit(source), state.live_unit(victim)) else { continue };
         if target.controller != player && geometry::units_share_location(state, &nightmare, &target)
@@ -1292,6 +1312,14 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             let search = state.minion_drags.deployment.take().expect("held search window");
             search.respond::<TRACE, R>(state, action, registry, trace);
         }
+        (Prompt::Horror { .. }, Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner, index }) }) => {
+            let card = state.players[usize::from(owner)].cemetery[index];
+            let search = state.minion_drags.horror.last_mut().expect("search");
+            let first = search.queue.iter().position(|&entry| entry == (owner, card)).expect("offered minion");
+            search.queue[..=first].rotate_right(1);
+            search.picked = true;
+            advance_horror::<TRACE, R>(state, registry, trace);
+        }
         (Prompt::Horror { .. }, Action::ChooseDestination { dest }) => {
             horror_summon::<TRACE, R>(state, dest, registry, trace);
             if state.phase!=Phase::Over && state.death_flow.is_none() && crate::ecs::interrupt::Window::pending(state).is_none() {
@@ -1351,14 +1379,14 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (Prompt::Transfer { .. }, _) => {}
         (Prompt::Push { player, source, victim, allow_void }, Action::ChooseUnitStep { dest, .. }) => {
-            if let (Some(actor), Some(target)) = (state.live_unit(source), state.live_unit(victim))
-                && target.controller != player
-                && geometry::units_share_location(state, &actor, &target)
-                && push_options(state, player, &target, allow_void).contains(&dest)
-            {
-                push_one::<TRACE, R>(state, player, victim, dest, registry, trace);
+            let then = Tail::NextPush { source, allow_void };
+            let legal = matches!((state.live_unit(source), state.live_unit(victim)), (Some(actor), Some(target))
+                if target.controller != player
+                    && geometry::units_share_location(state, &actor, &target)
+                    && push_options(state, player, &target, allow_void).contains(&dest));
+            if !legal || !push_then::<TRACE, R>(state, player, victim, dest, then, registry, trace) {
+                next_push(state, player, source, allow_void);
             }
-            next_push(state, player, source, allow_void);
         }
         (Prompt::Push { player, source, allow_void, .. }, _) => next_push(state, player, source, allow_void),
         (Prompt::Lady { player, source }, Action::ChooseCemeteryCard { card: Some(CemeteryCard { index, .. }) }) => {
@@ -1691,6 +1719,24 @@ fn horror_queue(state: &GameState, player: PlayerId) -> Vec<(PlayerId, CardId)> 
     queue
 }
 
+impl HorrorSearch {
+    /// Those that can still enter, with the place of each in its cemetery. Copies of a card are one choice.
+    fn waiting(&self, state: &GameState) -> SmallVec<[(PlayerId, usize, CardId); 4]> {
+        let mut found: SmallVec<[_; 4]> = SmallVec::new();
+        for &(owner, card) in &self.queue {
+            let Some(index) = state.players[usize::from(owner)].cemetery.iter().position(|&dead| dead == card) else { continue };
+            if found.iter().any(|&(pile, _, known)| (pile, known) == (owner, card))
+                || crate::catalog::site_triggers::cemetery_protected_from_opponent(state, owner, self.player)
+                || horror_destinations(state, self.player, self.sq, card).is_empty()
+            {
+                continue;
+            }
+            found.push((owner, index, card));
+        }
+        found
+    }
+}
+
 fn ultimate_horror_search<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
@@ -1699,23 +1745,31 @@ fn ultimate_horror_search<const TRACE: bool, R: ScriptRegistry>(
 ) {
     let player = ctx.controller;
     let queue = horror_queue(state, player);
-    state.minion_drags.horror.push(HorrorSearch { definition:ctx.source_card, player, source: ctx.source_unit, sq: ctx.sq, queue });
+    state.minion_drags.horror.push(HorrorSearch { definition:ctx.source_card, player, source: ctx.source_unit, sq: ctx.sq, queue, picked: false });
     advance_horror::<TRACE, R>(state, registry, trace);
 }
 
 fn advance_horror<const TRACE: bool, R: ScriptRegistry>(state: &mut GameState, _registry: &R, _trace: &mut Vec<TraceHit>) {
     loop {
         let Some(search) = state.minion_drags.horror.last() else { return };
-        let Some(&(owner, card)) = search.queue.first() else {
+        let waiting = search.waiting(state);
+        let (player, picked) = (search.player, search.picked);
+        // Its controller chooses which of them enters next.
+        let choice = match waiting[..] {
+            _ if state.next_id == 0 => None,
+            [] => None,
+            [(owner, _, card)] => Some((owner, card)),
+            [..] if picked => search.queue.first().copied(),
+            [..] => { open(state, Prompt::Horror { player }); return; }
+        };
+        let Some(choice) = choice else {
             state.minion_drags.horror.pop();
             continue;
         };
-        let alive = state.players[usize::from(owner)].cemetery.contains(&card);
-        if !alive || crate::catalog::site_triggers::cemetery_protected_from_opponent(state,owner,search.player) || state.next_id == 0 || horror_destinations(state, search.player, search.sq, card).is_empty() {
-            state.minion_drags.horror.last_mut().expect("search").queue.remove(0);
-            continue;
-        }
-        let player = search.player;
+        let search = state.minion_drags.horror.last_mut().expect("search");
+        let first = search.queue.iter().position(|&entry| entry == choice).expect("waiting minion");
+        search.queue[..=first].rotate_right(1);
+        search.picked = true;
         open(state, Prompt::Horror { player });
         return;
     }
@@ -1730,6 +1784,7 @@ fn horror_summon<const TRACE: bool, R: ScriptRegistry>(
     let Some(search) = state.minion_drags.horror.last_mut() else { return };
     let (player, source, sq,horror) = (search.player, search.source, search.sq,search.definition);
     let (owner, card) = search.queue.remove(0);
+    search.picked = false;
     let Some(index) = state.players[usize::from(owner)].cemetery.iter().position(|&dead| dead == card) else { return };
     if !crate::casting::minion::can_summon_at(state, player, card, at) {
         return;

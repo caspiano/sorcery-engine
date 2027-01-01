@@ -1310,6 +1310,28 @@ fn nightmare_may_push_each_enemy_minion_here_to_an_adjacent_location_or_the_void
 }
 
 #[test]
+fn nightmare_asks_about_the_next_minion_after_an_aethermoeba_has_moved() {
+    let mut state = realm();
+    put(&mut state, "Nightmare", 0, 8, Region::Surface);
+    let moeba = put(&mut state, "Aethermoeba", 1, 7, Region::Surface);
+    for sq in [8, 3] {
+        sorcery_engine::effects::move_unit_to(&mut state, moeba, sq, Region::Surface);
+    }
+    let soldier = put(&mut state, "Foot Soldier", 1, 8, Region::Surface);
+    act(&mut state, 0, Action::EndTurn);
+
+    // It is at 7, 8 and 3. Both 7 and 3 are next to 2.
+    let at = |sq| Loc { sq, region: Region::Surface };
+    choose(&mut state, Action::ChooseUnitStep { unit_id: moeba, dest: at(2) });
+    let from = |sq| Action::ChooseStepOrigin { unit_id: moeba, from: at(sq), dest: at(2) };
+    assert!(actions(&state, 0).contains(&from(3)));
+    choose(&mut state, from(7));
+    choose(&mut state, Action::ChooseUnitStep { unit_id: soldier, dest: at(9) });
+    assert_eq!(square(&state, soldier), 9);
+    assert_eq!(state.active_player, 1, "and the turn ends");
+}
+
+#[test]
 fn nightmare_banishes_a_minion_without_voidwalk_pushed_into_the_void() {
     let mut state = realm();
     state.sites[9] = None;
@@ -1935,6 +1957,16 @@ fn horror_realm() -> GameState {
 fn ultimate_horror_summons_each_dead_voidwalk_minion_to_a_nearby_site_of_the_players_choice() {
     let mut state = horror_realm();
     cast_minion(&mut state, "Ultimate Horror", 7);
+    let dead = |owner| Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner, index: 0 }) };
+    assert_eq!(actions(&state, 0), [dead(0), dead(1)], "its controller also chooses who enters first");
+    for first in [0, 1] {
+        let mut state = state.clone();
+        choose(&mut state, dead(first));
+        choose(&mut state, site_pick_loc(8, Region::Surface));
+        let entered = ["Phantom Steed", "Lucid Dreamers"].map(|name| state.units.iter().any(|unit| unit.card == card(name)));
+        assert_eq!(entered, [first == 0, first == 1]);
+    }
+    choose(&mut state, dead(0));
     let offered = actions(&state, 0);
     assert!(offered.contains(&site_pick_loc(8, Region::Surface)) && offered.contains(&site_pick_loc(1, Region::Surface)));
     assert!(!offered.contains(&site_pick_loc(19, Region::Surface)), "nearby only");
@@ -2436,7 +2468,10 @@ fn nested_voidwalk_resurrection_preserves_parent_and_consumes_each_card_once() {
     let mut state=horror_realm();
     state.players[0].cemetery=vec![card("Ultimate Horror"),card("Phantom Steed")].into();
     cast_minion(&mut state,"Ultimate Horror",7);
+    let first = Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner: 0, index: 0 }) };
+    choose(&mut state, first);
     choose(&mut state,site_pick_loc(8, Region::Surface));
+    choose(&mut state, first);
     choose(&mut state,site_pick_loc(9, Region::Surface));
     choose(&mut state,site_pick_loc(7, Region::Surface));
     assert!(!state.has_pending_response());
