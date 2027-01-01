@@ -2176,6 +2176,7 @@ mod route_choice {
     }
 
     /// The same for a minion that carries others, among random cards. Few games have one.
+    /// It tries a hundred boards in a game, so it plays few games by default. `GAMES=200` makes a long search.
     #[test]
     fn a_carrier_offered_no_routes_ends_the_same_by_any_route() {
         use crate::cards::{CardDef, CardType};
@@ -2204,7 +2205,7 @@ mod route_choice {
         let plain = crate::cards::card_by_name("Foot Soldier").unwrap().def();
         let (mut carriers, mut counted): (Vec<&CardDef>, _) = (Vec::new(), None);
         let (mut scenes, mut broken) = (0, Vec::new());
-        crate::random_games::play(30, |seed, game, offered, dice| {
+        crate::random_games::play(4, |seed, game, offered, dice| {
             if game.turn < 6 || !offered.contains(&Action::EndTurn) || game.sites.iter().flatten().count() < 6 { return; }
             // Each game has its own dice here, so that it can be played again by itself.
             if counted.replace(seed) != Some(seed) {
