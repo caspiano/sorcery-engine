@@ -682,10 +682,10 @@ fn demonic_contract_pays_four_life_and_searches_up_to_the_demons_rarity() {
     assert!(legal(&state, 0, PAY_LIFE), "life or a sacrifice");
     choose(&mut state, 0, PAY_LIFE);
     assert_eq!(avatar_life(&state, 0), life - 4);
-    // An Exceptional Demon allows Exceptional and Ordinary spells, never Unique ones or sites.
+    // An Exceptional Demon allows Exceptional and Ordinary spells, never Unique ones.
     let found = |name: &str| Action::ChooseCard { card: Some(card(name)) };
     assert!(legal(&state, 0, found("Chain Lightning")) && legal(&state, 0, found("Zap!")));
-    assert!(!legal(&state, 0, found("Blood Mana")) && !legal(&state, 0, found("Valley")));
+    assert!(!legal(&state, 0, found("Blood Mana")));
     choose(&mut state, 0, found("Chain Lightning"));
     assert!(state.players[0].hand.contains(&card("Chain Lightning")));
     assert!(state.players[0].cemetery.contains(&card("Demonic Contract")));

@@ -1,6 +1,6 @@
 //! Rulings that no other test covers. The expected results come from the official Codex, FAQs and card text.
 use crate::support::*;
-use sorcery_engine::actions::{CastTarget, DisplaceTarget, ResponseTarget, SiteTarget};
+use sorcery_engine::actions::{CastTarget, CostChoice, DisplaceTarget, ResponseTarget, SiteTarget};
 use sorcery_engine::grid::CardinalDirection;
 
 fn life(state: &GameState, player: u8) -> i16 {
@@ -65,6 +65,39 @@ fn pathfinder_walks_from_where_undertow_left_him() {
         act(&mut state, 0, route);
     }
     assert_eq!(unit(&state, me).sq, 8);
+}
+
+/// Codex, Spell: "Every card in your spellbook is a spell!" FAQ, Magician: "All cards in your spellbook are considered spells while
+/// in your spellbook, so you can draw it normally."
+#[test]
+fn magician_finds_a_site_with_demonic_contract() {
+    for (demon, unique) in [("Corruptor Freak", false), ("Asmodeus", true)] {
+        let mut state = realm_for("Magician", "Sorcerer");
+        put(&mut state, demon, 0, at(7, Surface));
+        state.players[0].spellbook = ["Valley", "Roots of Yggdrasil", "Zap!", "Chain Lightning"].into_iter().map(card).collect();
+        cast_magic(&mut state, "Demonic Contract", None, None);
+        let pay = Action::ChooseCost { choice: CostChoice::PayLife { amount: 4 } };
+        if offers(&state, 0).contains(&pay) { act(&mut state, 0, pay); }
+        let found = |name| Action::ChooseCard { card: Some(card(name)) };
+        let offered = offers(&state, 0);
+        for (name, can) in [("Zap!", true), ("Chain Lightning", true), ("Valley", true), ("Roots of Yggdrasil", unique)] {
+            assert_eq!(offered.contains(&found(name)), can, "{name} with {demon}");
+        }
+        act(&mut state, 0, found("Valley"));
+        assert!(state.players[0].hand.contains(&card("Valley")));
+    }
+}
+
+/// The same FAQ. Common Sense: "Search your spellbook for an Ordinary card".
+#[test]
+fn magician_finds_an_ordinary_site_with_common_sense() {
+    let mut state = realm_for("Magician", "Sorcerer");
+    state.players[0].spellbook = ["Valley", "Roots of Yggdrasil", "Zap!"].into_iter().map(card).collect();
+    cast_magic(&mut state, "Common Sense", None, None);
+    let offered = offers(&state, 0);
+    for (name, can) in [("Valley", true), ("Zap!", true), ("Roots of Yggdrasil", false)] {
+        assert_eq!(offered.contains(&Action::ChooseCard { card: Some(card(name)) }), can, "{name}");
+    }
 }
 
 /// FAQ, Pathfinder, on Mirage: its "ability can modify the play restrictions on Pathfinder". Heirloom Lost: "You may play this

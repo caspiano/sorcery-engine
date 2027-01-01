@@ -37,9 +37,8 @@ impl Filter {
                 minions().matching(Beast).accepts_printed(card)
                     && u16::from(def.cost.unwrap_or(0)) <= remaining
             }
-            Self::AtMostRarity(rank) => {
-                def.card_type != CardType::Site && crate::catalog::cast_costs::rarity_rank(def.rarity) <= rank
-            }
+            // Every card in a spellbook is a spell, and Magician's can hold sites.
+            Self::AtMostRarity(rank) => crate::catalog::cast_costs::rarity_rank(def.rarity) <= rank,
         }
     }
 }
