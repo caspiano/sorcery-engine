@@ -1064,7 +1064,11 @@ fn judge(state: &GameState, index: usize, terrain: TerrainMasks) -> Option<Fate>
     let mut fate = Fate { unit, spends_ward: false, aegises: SmallVec::new(), outcome: Outcome::Stays };
     let bad_region = cannot_survive(state, &unit, terrain)
         || crate::catalog::sites_auras::sea_of_ash_kills(state, &unit);
-    if unit.region == Region::Void && bad_region {
+    // The void banishes. Anything else that ends a voidwalker's life kills it.
+    if unit.region == Region::Void
+        && bad_region
+        && (terrain.void & bit(unit.sq) == 0 || !state.unit_keywords(&unit).has(Keywords::VOIDWALK))
+    {
         fate.outcome = Outcome::Lost;
         return Some(fate);
     }
@@ -1391,22 +1395,23 @@ pub(crate) fn has_deathrite<R: ScriptRegistry>(state: &GameState, unit: Unit, re
             || matches!(unit.card.mortality(),Some(crate::generated_rule_permissions::Mortality::LifeLossPerNearbySite{..})))
 }
 
+/// Whether any part of a unit is where it can't live (FAQ ygoDG8fb7HS97qCW69tRTS, Megamoeba). A growing unit can have
+/// parts at different depths. Jormungand and Yog-Sothoth occupy their other locations safely.
 fn cannot_survive(state: &GameState, unit: &Unit, terrain: TerrainMasks) -> bool {
-    let square = bit(unit.sq);
-    match unit.region {
-        Region::Surface => terrain.void & square != 0 && !state.unit_keywords(unit).has(Keywords::VOIDWALK),
-        Region::Void => terrain.void & square == 0 || !state.unit_keywords(unit).has(Keywords::VOIDWALK),
-        Region::Underground | Region::Underwater => {
-            if terrain.locations(unit.region) & square == 0 {
-                return true;
-            }
-            // Each subsurface portion follows the terrain above it, even when
-            // a change at a different portion leaves the anchor untouched.
-            let occupied = crate::ecs::geometry::occupied_squares(unit);
-            let keywords = state.unit_keywords(unit);
-            (terrain.land & occupied != 0 && !keywords.has(Keywords::BURROWING))
-                || (terrain.water & occupied != 0 && !keywords.has(Keywords::SUBMERGE))
+    use crate::ecs::geometry::Footprint;
+    let fails = |at: Loc| {
+        let square = bit(at.sq);
+        let lacks = |keyword| !state.unit_keywords(unit).has(keyword);
+        match at.region {
+            Region::Surface => terrain.void & square != 0 && lacks(Keywords::VOIDWALK),
+            Region::Void => terrain.void & square == 0 || lacks(Keywords::VOIDWALK),
+            Region::Underground => terrain.locations(at.region) & square == 0 || lacks(Keywords::BURROWING),
+            Region::Underwater => terrain.locations(at.region) & square == 0 || lacks(Keywords::SUBMERGE),
         }
+    };
+    match unit.footprint {
+        Some(Footprint::OuterRing | Footprint::EveryLocation) => fails(Loc { sq: unit.sq, region: unit.region }),
+        _ => crate::ecs::geometry::locations(state, unit).any(fails),
     }
 }
 

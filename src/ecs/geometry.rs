@@ -976,6 +976,13 @@ pub(crate) fn in_proximity(state: &GameState, source: &Unit, target: &Unit, near
     })
 }
 
+/// Whether a location is near a unit, in a region they share.
+pub(crate) fn is_nearby(state: &GameState, source: &Unit, at: Loc) -> bool {
+    let near = nearby_mask(at.sq, state.edges_connected());
+    let regions = regions_at(state, at);
+    locations(state, source).any(|from| near & bit(from.sq) != 0 && regions_at(state, from) & regions != 0)
+}
+
 pub(crate) fn banish_void_entry(state: &mut GameState, id: u16, entered: u32) -> bool {
     let Some(index) = state.unit_index(id) else {
         return false;

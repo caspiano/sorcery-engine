@@ -3,14 +3,14 @@ use crate::engine::CastDeclaration;
 use crate::cards::CardId;
 use crate::combat::Battle;
 use crate::ecs::forms;
-use crate::ecs::geometry::{at_anchor, in_proximity, locations, regions_at};
+use crate::ecs::geometry::{expands, in_proximity, is_nearby, locations, regions_at, translated_parts};
 use crate::ecs::interrupt::Window;
 use crate::ecs::turn::{Choice, TurnProgress};
 use crate::effects::{ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply};
 use crate::generated_rule_permissions::CastReaction::*;
 use crate::grid::{Loc, Region, TerrainMasks, bit, nearby_mask};
-use crate::movement::{MovePath, steps_from, walk};
+use crate::movement::{MovePath, each_location, position, steps_from, walk};
 use crate::state::{GameState, Phase, PlayerId, Unit};
 use crate::turn::order::TriggerOrder;
 use crate::unit_magic::PreparedMagic;
@@ -904,56 +904,120 @@ fn anchor(unit: &Unit) -> Loc {
     }
 }
 
-pub(crate) fn distance(
-    state: &GameState,
-    source: &Unit,
-    target: &Unit,
-    terrain: TerrainMasks,
-    start: Loc,
-) -> Option<u8> {
+/// The squares of `target`'s locations, by region.
+pub(crate) fn goals(state: &GameState, target: &Unit) -> [u32; 4] {
     let mut goals = [0; 4];
     for location in locations(state, target) {
+        let regions = regions_at(state, location);
         for (region, mask) in goals.iter_mut().enumerate() {
-            if regions_at(state, location) & (1 << region) != 0 {
+            if regions & (1 << region) != 0 {
                 *mask |= bit(location.sq);
             }
         }
     }
-    let mut visited = [0; 4];
-    visited[start.region as usize] = bit(start.sq);
-    let mut queue = VecDeque::from([(start, 0)]);
-    while let Some((location, steps)) = queue.pop_front() {
-        let part = at_anchor(source, location);
-        if locations(state, &part).any(|at| goals[at.region as usize] & bit(at.sq) != 0) {
-            return Some(steps);
+    goals
+}
+
+/// One location of a unit that takes its own steps. The rest of an oversized unit moves with it, and a growing unit
+/// extends from it.
+struct Part<'a> {
+    unit: &'a Unit,
+    at: Loc,
+}
+
+impl<'a> Part<'a> {
+    fn of(state: &GameState, unit: &'a Unit, terrain: TerrainMasks) -> SmallVec<[Self; 4]> {
+        let part = |at| Self { unit, at };
+        if unit.footprint.is_none() || expands(unit) {
+            locations(state, unit).map(part).collect()
+        } else {
+            translated_parts(unit, anchor(unit), terrain).map(|(at, _)| part(at)).collect()
         }
-        for next in steps_from(state, &part, terrain) {
-            let seen = &mut visited[next.region as usize];
-            if *seen & bit(next.sq) == 0 {
-                *seen |= bit(next.sq);
-                queue.push_back((next, steps + 1));
+    }
+
+    /// Where the unit's anchor is before it steps.
+    fn start(&self) -> Loc {
+        if expands(self.unit) { self.at } else { anchor(self.unit) }
+    }
+
+    /// Where this part is once the anchor is at `to`.
+    fn moved(&self, to: Loc, terrain: TerrainMasks) -> Option<Loc> {
+        if self.unit.footprint.is_none() || expands(self.unit) {
+            return Some(to);
+        }
+        translated_parts(self.unit, to, terrain).find(|&(from, _)| from == self.at).map(|(_, to)| to)
+    }
+
+    fn steps(&self, state: &GameState, from: Loc, terrain: TerrainMasks) -> impl Iterator<Item = Loc> + use<> {
+        let unit = position(self.unit, from);
+        let masks = if expands(&unit) { state.step_from_portion(&unit, terrain) } else { state.reachable_by(&unit, terrain, 1) };
+        each_location(masks)
+    }
+
+    fn distance(&self, state: &GameState, start: Loc, goals: &[u32; 4], terrain: TerrainMasks) -> Option<u8> {
+        let mut visited = [0; 4];
+        visited[start.region as usize] = bit(start.sq);
+        let mut queue = VecDeque::from([(start, 0)]);
+        while let Some((location, steps)) = queue.pop_front() {
+            if self.moved(location, terrain).is_some_and(|at| goals[at.region as usize] & bit(at.sq) != 0) {
+                return Some(steps);
+            }
+            for next in self.steps(state, location, terrain) {
+                let seen = &mut visited[next.region as usize];
+                if *seen & bit(next.sq) == 0 {
+                    *seen |= bit(next.sq);
+                    queue.push_back((next, steps + 1));
+                }
+            }
+        }
+        None
+    }
+}
+
+/// The fewest of `source`'s own steps that bring a part of it to `target`.
+pub(crate) fn distance(state: &GameState, source: &Unit, target: &Unit, terrain: TerrainMasks) -> Option<u8> {
+    let goals = goals(state, target);
+    Part::of(state, source, terrain).iter().filter_map(|part| part.distance(state, part.start(), &goals, terrain)).min()
+}
+
+/// Where `source` can step to get closer to `target`, by distance in its own steps.
+pub(crate) fn closer_steps(state: &GameState, source: &Unit, target: &Unit) -> SmallVec<[Loc; 4]> {
+    closer_steps_from(state, source, &goals(state, target), |_| true)
+}
+
+/// Where a nearby `unit` can step to get closer to the `source` that draws it.
+pub(crate) fn nearby_closer_steps(state: &GameState, unit: &Unit, source: &Unit) -> SmallVec<[Loc; 4]> {
+    closer_steps_from(state, unit, &goals(state, source), |part| is_nearby(state, source, part))
+}
+
+/// Where `unit` can step to get closer to `goals`. An oversized unit gets closer with one of its parts that meets the
+/// effect's requirement (FAQ eXfZjLHocReFQIApZdNkUO, Guile Sirens). Choosing a part that is already there moves nothing,
+/// which is offered as the unit's own location if another part could step.
+pub(crate) fn closer_steps_from(
+    state: &GameState, unit: &Unit, goals: &[u32; 4], eligible: impl Fn(Loc) -> bool,
+) -> SmallVec<[Loc; 4]> {
+    let terrain = state.terrain_masks();
+    let mut closer = SmallVec::new();
+    let mut arrived = false;
+    if steps_from(state, unit, terrain).next().is_none() {
+        return closer;
+    }
+    for part in Part::of(state, unit, terrain).iter().filter(|part| eligible(part.at)) {
+        let Some(remaining) = part.distance(state, part.start(), goals, terrain) else { continue };
+        if remaining == 0 {
+            arrived = true;
+            continue;
+        }
+        for step in part.steps(state, part.start(), terrain) {
+            if !closer.contains(&step) && part.distance(state, step, goals, terrain).is_some_and(|steps| steps + 1 == remaining) {
+                closer.push(step);
             }
         }
     }
-    None
-}
-
-pub(crate) fn closer_steps(state: &GameState, source: &Unit, caster: &Unit) -> SmallVec<[Loc; 4]> {
-    let terrain = state.terrain_masks();
-    let candidates: SmallVec<[Loc; 4]> = steps_from(state, source, terrain).collect();
-    if candidates.is_empty() {
-        return candidates;
+    if arrived && !closer.is_empty() {
+        closer.push(anchor(unit));
     }
-    let Some(remaining) = distance(state, source, caster, terrain, anchor(source)) else {
-        return SmallVec::new();
-    };
-    candidates
-        .into_iter()
-        .filter(|&step| {
-            distance(state, source, caster, terrain, step)
-                .is_some_and(|steps| steps + 1 == remaining)
-        })
-        .collect()
+    closer
 }
 
 fn step<const TRACE: bool, R: ScriptRegistry>(

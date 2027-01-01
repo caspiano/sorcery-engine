@@ -132,7 +132,6 @@ fn guile_sirens_targets<'a>(state: &'a GameState, source: &'a Unit) -> impl Iter
             !target.is_avatar
                 && target.controller != state.active_player
                 && !target.marked_for_death
-                && target.region == source.region
                 && state.can_see_unit(source, target)
                 && geometry::in_proximity(state, source, target, true)
         })
@@ -635,7 +634,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             let mut pending = *state.start_triggers.take().unwrap();
             if let Some(slot) = tap_slot { state.units[slot].tapped = true; }
             let lure = pending.0.payload_mut().lure_step.take().expect("pending lure step");
-            if let Some(leg) = crate::movement::forced::Leg::along(state, lure.target_id, &[dest]).map(crate::movement::forced::Leg::lure) {
+            if let Some(leg) = crate::movement::forced::Leg::lure_to(state, lure.target_id, dest) {
                 let movement = crate::movement::forced::ForcedMovement::new(state.active_player, [leg], tail);
                 pending.after_move::<TRACE, R>(movement, state, registry, trace);
             } else {
@@ -854,15 +853,9 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     if crate::effects::consume_ward(&mut state.units[index]) {
                         continue;
                     }
-                    let steps: smallvec::SmallVec<[crate::grid::Loc; 4]> =
-                        crate::casting::reactions::closer_steps(state, &state.units[index], &unit)
-                            .into_iter()
-                            .filter(|loc| loc.region == state.units[index].region)
-                            .collect();
+                    let steps = crate::casting::reactions::nearby_closer_steps(state, &state.units[index], &unit);
                     if steps.len() == 1 {
-                        if let Some(leg) = crate::movement::forced::Leg::along(state, target, &[steps[0]])
-                            .map(crate::movement::forced::Leg::lure)
-                        {
+                        if let Some(leg) = crate::movement::forced::Leg::lure_to(state, target, steps[0]) {
                             let movement = crate::movement::forced::ForcedMovement::new(
                                 state.active_player, [leg], crate::movement::forced::Tail::None,
                             );
@@ -998,7 +991,7 @@ fn hunt<const TRACE: bool, R: ScriptRegistry>(
             continue;
         }
         if let Some(distance) =
-            crate::casting::reactions::distance(state, &unit, target, terrain, start)
+            crate::casting::reactions::distance(state, &unit, target, terrain)
             && distance <= best
         {
             if distance < best {

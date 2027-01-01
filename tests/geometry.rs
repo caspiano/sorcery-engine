@@ -2063,6 +2063,56 @@ fn megamoeba_chooses_which_adjacent_portion_carries_its_artifact() {
     }
 }
 
+/// A Megamoeba on square 6 that grew into both levels of its square and returned its body to `anchor`.
+fn megamoeba_on_two_levels(anchor: Region) -> (GameState, StaticScriptRegistry, u16, u16) {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let id = minion(&mut state, "Megamoeba", 0, surface(6));
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "All-terrain Vestments", 0, 6, Region::Surface, Some(id));
+    let vestments = state.artifacts[0].id;
+    let path = [Region::Underground, Region::Surface];
+    for region in path.into_iter().take(if anchor == Region::Surface { 2 } else { 1 }) {
+        let index = state.unit_index(id).unwrap();
+        state.units[index].tapped = false;
+        let to = Loc { sq: 6, region };
+        act(&mut state, &registry, move_to(id, to));
+        while let Some(next) = expand_actions_with(&state, 0, &registry).into_iter().find(|action| match *action {
+            Action::ChooseStepOrigin { dest, .. } => dest == to,
+            Action::ChooseMoveAttack { target, .. } => target.is_none(),
+            _ => false,
+        }) {
+            act(&mut state, &registry, next);
+        }
+    }
+    assert_eq!(unit(&state, id).region, anchor);
+    assert_eq!(geometry::locations(&state, unit(&state, id)).count(), 2, "one part above and one below");
+    (state, registry, id, vestments)
+}
+
+/// FAQ ygoDG8fb7HS97qCW69tRTS (Megamoeba): it dies when any part of it can't stay where it is.
+#[test]
+fn a_growing_minion_dies_when_any_part_loses_the_ability_to_stay_below() {
+    for anchor in [Region::Surface, Region::Underground] {
+        let (mut state, registry, id, artifact_id) = megamoeba_on_two_levels(anchor);
+        act(&mut state, &registry, Action::Drop { unit_id: id, artifact_id });
+        assert!(state.unit_index(id).is_none(), "{anchor:?}");
+        assert!(state.players[0].cemetery.contains(&card("Megamoeba")));
+    }
+}
+
+/// Sea of Ash: "Minions occupying this and nearby subsurface locations die."
+#[test]
+fn sea_of_ash_kills_a_growing_minion_by_the_part_below() {
+    let (mut state, registry, id, _) = megamoeba_on_two_levels(Region::Surface);
+    state.sites[8] = Some(Site::played(card("Sea of Ash"), 1, 8));
+    sorcery_engine::engine::check_state_based_with::<false, _>(&mut state, &registry, &mut vec![]);
+    assert!(state.unit_index(id).is_some(), "square 6 isn't near square 8");
+    state.sites[8] = Some(Site::played(card("Fertile Earth"), 1, 8));
+    state.sites[7] = Some(Site::played(card("Sea of Ash"), 1, 7));
+    sorcery_engine::engine::check_state_based_with::<false, _>(&mut state, &registry, &mut vec![]);
+    assert!(state.unit_index(id).is_none());
+}
+
 /// Cloud City flies from square 3 to square 9 after the picture, then `newcomer` and a Guisarme arrive there.
 fn kairos_returns_a_site_from_under(newcomer: &str) -> (GameState, u16) {
     let registry = StaticScriptRegistry::build();

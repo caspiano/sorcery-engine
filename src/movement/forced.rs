@@ -181,6 +181,14 @@ impl Leg {
         Some(Self { id, path: MovePath::from_steps(steps), dest, own_step: false })
     }
 
+    /// A unit's own step to `dest`, or no movement if the part chosen to be drawn is already there.
+    pub(crate) fn lure_to(state: &GameState, id: u16, dest: Loc) -> Option<Self> {
+        if dest == at(&state.units[state.unit_index(id)?]) {
+            return Some(Self { id, path: None, dest, own_step: true });
+        }
+        Self::along(state, id, &[dest]).map(Self::lure)
+    }
+
     pub(crate) fn lure(mut self) -> Self {
         self.own_step = true;
         self

@@ -2265,3 +2265,32 @@ fn a_minion_destroyed_together_with_a_site_or_artifact_still_gets_its_deathrite(
         assert_eq!(hand("The Geistwood"), hand("Valley") + 1, "{name}");
     }
 }
+
+/// A giant on squares 7, 8, 12 and 13 attacks a minion at 7, which evades to `to`. Does it survive?
+fn evades_a_giant(name: &str, hand: &[&str], to: u8) -> bool {
+    let mut state = realm();
+    // Dodge Roll needs two Streams.
+    for sq in [7, 9, 15] { state.sites[sq].as_mut().unwrap().controller = 1; }
+    let giant = put(&mut state, "Mountain Giant", 0, 7, SURFACE);
+    let target = put(&mut state, name, 1, 7, SURFACE);
+    assert_eq!(occupied_squares(&unit(&state, giant)), 1 << 7 | 1 << 8 | 1 << 12 | 1 << 13);
+    state.players[1].hand = hand.iter().map(|name| card(name)).collect();
+    choose(&mut state, |action| matches!(action,
+        Action::AttackUnit { target_id, .. } | Action::AttackUnitAt { target_id, .. } if *target_id == target));
+    let evade = Action::Evade { dest: Some(Loc { sq: to, region: SURFACE }) };
+    while !actions(&state).contains(&evade) { choose(&mut state, |action| matches!(action, Action::CastResponse { .. })); }
+    act(&mut state, evade);
+    while state.has_pending_response() {
+        choose(&mut state, |action| matches!(action, Action::Defend { units: 0 } | Action::PassDefenseResponses));
+    }
+    alive(&state, target)
+}
+
+/// FAQ, Wills-o'-the-Wisp eXfZjLHocReFQIApZdIFEK: "they must teleport to a location that the attacker doesn't occupy."
+#[test]
+fn an_oversized_attacker_follows_a_target_that_stays_within_its_squares() {
+    for (name, hand) in [("Wills-o'-the-Wisp", &[][..]), ("Foot Soldier", &["Dodge Roll"][..])] {
+        assert!(!evades_a_giant(name, hand, 8), "{name} is still attacked");
+        assert!(evades_a_giant(name, hand, 6), "{name} got away");
+    }
+}

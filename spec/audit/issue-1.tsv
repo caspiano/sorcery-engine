@@ -79,7 +79,7 @@ follow-up-35	0d7133e	A link can't take an avatar out of Sphere of Animosity	cata
 follow-up-36	859ac00	Astral Alcazar doesn't let an avatar step into a void	catalog_site_triggers::movement_and_combat_sites_alcazar_fence_wall_pass_tunnel_updraft_dread
 follow-up-37	6996bec	A disabled Megamoeba on 1 square moves with its site	catalog_damage_allocation::polar_shift_leaves_an_oversized_unit_and_its_artifact_over_the_new_void catalog_damage_allocation::polar_shift_moves_a_disabled_megamoeba_with_its_site
 follow-up-38	1c9da7e	A Cage of Sidrak that's burrowed or raised takes its prisoners along	cage::a_cage_that_undertaker_engine_burrows_brings_its_prisoners
-follow-up-39	db6e02f	What a disabled Megamoeba holds underground stays there when sites move	catalog_damage_allocation::polar_shift_keeps_a_disabled_megamoebas_buried_artifact_underground
+follow-up-39	db6e02f	What a disabled Megamoeba holds underground stays there when sites move	catalog_damage_allocation::polar_shift_keeps_a_rigid_megamoebas_buried_artifact_underground
 follow-up-40	2c0728d	An oversized prisoner that shrinks away from its Cage goes free	cage::a_transformed_giant_stays_locked_only_where_the_cage_is
 follow-up-41	c1e7fe2	Astral Alcazar doesn't move Jormungand	catalog_site_triggers::movement_and_combat_sites_alcazar_fence_wall_pass_tunnel_updraft_dread
 ruling-1	d34ad50	Abaddon Succubus heals when the lured minion dies as it arrives	forced_movement::abaddon_succubus_heals_when_the_lured_unit_dies_as_it_arrives

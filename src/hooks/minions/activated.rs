@@ -157,11 +157,10 @@ pub(crate) fn choices_for(
         UnitActivated::PullNearbyEnemyAndTap => {
             for target in &state.units {
                 if target.controller != unit.controller
-                    && !geometry::units_share_location(state, unit, target)
                     && geometry::in_proximity(state, unit, target, true)
                     && state.can_see_unit(unit, target)
                 {
-                    let steps = crate::casting::reactions::closer_steps(state, target, unit);
+                    let steps = crate::casting::reactions::nearby_closer_steps(state, target, unit);
                     if steps.len() > 1 {
                         for step in steps {
                             add(Some(step.sq), Some(target.id));
@@ -401,14 +400,14 @@ pub(crate) fn resolve_input(
             }
             let target = state.units[ti];
             let step = ctx.source_unit.and_then(|id| state.live_unit(id)).and_then(|source| {
-                crate::casting::reactions::closer_steps(state, &target, &source)
+                crate::casting::reactions::nearby_closer_steps(state, &target, &source)
                     .into_iter()
                     .find(|step| ctx.target_sq.is_none_or(|sq| sq == step.sq))
             });
             tap_unit_id(state, tid);
-            if let Some(leg) = step.and_then(|step| Leg::along(state, tid, &[step])) {
+            if let Some(leg) = step.and_then(|step| Leg::lure_to(state, tid, step)) {
                 crate::catalog::forced_travel::queue(
-                    state, ForcedMovement::new(ctx.controller, [leg.lure()], Tail::None),
+                    state, ForcedMovement::new(ctx.controller, [leg], Tail::None),
                 );
             }
         }

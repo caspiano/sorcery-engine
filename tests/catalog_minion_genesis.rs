@@ -428,6 +428,15 @@ fn abaddon_succubus_heals_even_when_the_lured_enemy_shares_her_location_and_is_w
 }
 
 #[test]
+fn abaddon_succubus_lures_a_giant_by_the_part_beside_her() {
+    let mut state = realm();
+    let succubus = token(&mut state, "Abaddon Succubus", 0, 8);
+    let giant = token(&mut state, "Mountain Giant", 1, 6);
+    activate(&mut state, succubus, Some(giant)).unwrap();
+    assert_eq!((unit(&state, giant).sq, unit(&state, giant).damage), (7, 2));
+}
+
+#[test]
 fn frog_tokens_submerge_in_water() {
     let mut state = realm();
     for name in ["Frog (Blue)", "Frog (Green)", "Frog (Red)"] {

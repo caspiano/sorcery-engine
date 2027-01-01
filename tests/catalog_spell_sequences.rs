@@ -483,6 +483,35 @@ fn lure_cannot_draw_an_immobile_enemy_or_one_that_is_not_at_a_site() {
     assert!(in_cemetery(&state, 0, "Lure"));
 }
 
+#[test]
+fn lure_reaches_enemies_above_and_below_a_nearby_site() {
+    // FAQ 7deaa843-bdf1-4026-be43-f04865043469: the enemy only has to occupy a nearby site. It never steps into a region
+    // that it can't move into.
+    let below = |sq| Loc { sq, region: Region::Underground };
+    for (ally, enemy, steps) in [
+        (("Bosk Troll", surface(7)), ("Cave Trolls", below(8)), vec![surface(8), below(7)]),
+        (("Cave Trolls", below(7)), ("Bosk Troll", surface(8)), vec![surface(7)]),
+        (("Cave Trolls", below(7)), ("Bosk Troll", surface(7)), vec![]),
+    ] {
+        let mut state = realm();
+        for sq in [2, 6, 7, 8, 12] {
+            state.sites[sq] = Some(Site::played(card("Valley"), 0, sq as u8));
+        }
+        put(&mut state, ally.0, 0, ally.1.sq, ally.1.region);
+        let id = put(&mut state, enemy.0, 1, enemy.1.sq, enemy.1.region);
+        cast_spell(&mut state, "Lure");
+        let offered: Vec<Loc> = actions(&state, 0).into_iter().filter_map(|action| match action {
+            Action::ChooseDestination { dest } => Some(dest),
+            _ => None,
+        }).collect();
+        if let [only] = steps[..] {
+            assert_eq!((unit(&state, id).sq, unit(&state, id).region), (only.sq, only.region));
+        } else {
+            assert_eq!(offered, steps, "{ally:?} {enemy:?}");
+        }
+    }
+}
+
 // --- Scatter ---
 
 #[test]

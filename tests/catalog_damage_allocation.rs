@@ -584,21 +584,28 @@ fn polar_shift_moves_a_disabled_megamoeba_with_its_site() {
     }
 }
 
-// A disabled Megamoeba on several squares is oversized, so it stays. What it holds underground stays there too.
+// A silenced Megamoeba on several squares is oversized, so it stays. What it holds underground stays there too. A
+// disabled one has no Burrowing. FAQ: "If any part of unit occupies an inhospitable location, it dies."
 #[test]
-fn polar_shift_keeps_a_disabled_megamoebas_buried_artifact_underground() {
-    let mut state = realm("Polar Shift");
-    let amoeba = spawn(&mut state, "Megamoeba", 0, 7);
-    for (sq, region) in [(8, Region::Underground), (7, Region::Surface)] {
-        sorcery_engine::effects::move_unit_to(&mut state, amoeba, sq, region);
+fn polar_shift_keeps_a_rigid_megamoebas_buried_artifact_underground() {
+    for disabled in [false, true] {
+        let mut state = realm("Polar Shift");
+        // "Allied minions occupying nearby sites have Burrowing."
+        spawn(&mut state, "Dwarven Digging Team", 0, 12);
+        let amoeba = spawn(&mut state, "Megamoeba", 0, 7);
+        for (sq, region) in [(8, Region::Underground), (7, Region::Surface)] {
+            sorcery_engine::effects::move_unit_to(&mut state, amoeba, sq, region);
+        }
+        sorcery_engine::effects::conjure_artifact_for(&mut state, "Meat Hook", 0, 8, Region::Underground, Some(amoeba));
+        let slot = state.unit_index(amoeba).unwrap();
+        state.units[slot].disabled = disabled;
+        state.units[slot].silenced = !disabled;
+        cast(&mut state, None, None);
+        choose(&mut state, direction(CardinalDirection::South));
+        assert_eq!(state.unit_index(amoeba).is_none(), disabled);
+        let hook = state.artifacts[0];
+        assert_eq!((hook.sq, hook.region, hook.carried_by), (8, Region::Underground, (!disabled).then_some(amoeba)));
     }
-    sorcery_engine::effects::conjure_artifact_for(&mut state, "Meat Hook", 0, 8, Region::Underground, Some(amoeba));
-    let slot = state.unit_index(amoeba).unwrap();
-    state.units[slot].disabled = true;
-    cast(&mut state, None, None);
-    choose(&mut state, direction(CardinalDirection::South));
-    let hook = state.artifacts[0];
-    assert_eq!((hook.sq, hook.region, hook.carried_by), (8, Region::Underground, Some(amoeba)));
 }
 
 #[test]

@@ -398,7 +398,7 @@ impl Continuation {
                 Self::evade(state, battle, EvasionReturn::DodgeRoll { wisp, spell }, from, dest)
                     .resume::<TRACE, R>(state, registry, trace);
             }
-            Self::EvasionArrival { battle, after, dest, mut relocation } => {
+            Self::EvasionArrival { mut battle, after, dest, mut relocation } => {
                 let owner = battle.suspended_frame();
                 if let Some(hooks) = relocation.as_mut() {
                     if hooks.advance::<TRACE, R>(state, registry, trace) {
@@ -415,11 +415,14 @@ impl Continuation {
                     EvasionReturn::DodgeRoll { wisp, spell } => {
                         Self::FinishDodgeRoll { battle, wisp, spell, moved: Some(dest) }
                     }
-                    EvasionReturn::Wisp => Self::FinishAttackTriggers { battle },
+                    EvasionReturn::Wisp => {
+                        battle.follow_target(state);
+                        Self::FinishAttackTriggers { battle }
+                    }
                 };
                 next.settle_then_resume::<TRACE, R>(owner, state, registry, trace);
             }
-            Self::FinishDodgeRoll { battle, wisp, spell, moved } => {
+            Self::FinishDodgeRoll { mut battle, wisp, spell, moved } => {
                 if let Some(dest) = moved
                     && let Some(id) = battle.target_unit()
                 {
@@ -431,6 +434,7 @@ impl Continuation {
                         return;
                     }
                 }
+                battle.follow_target(state);
                 spell.finish(state);
                 // The paid Dodge Roll still owns the attack continuation.
                 if spell.copy_caster.is_none() {
@@ -608,6 +612,19 @@ impl Battle {
                 attacker.is_some_and(|unit| site_target_allowed(state, unit, self.at))
             }
             None => false,
+        }
+    }
+
+    /// A target evades only by leaving every location the attacker occupies
+    /// (FAQ, Wills-o'-the-Wisp). Until then the attack continues where it went.
+    fn follow_target(&mut self, state: &GameState) {
+        let unit = |id| state.unit_index(id).map(|slot| &state.units[slot]);
+        let (Some(attacker), Some(target)) = (self.attacker.and_then(unit), self.target_unit().and_then(unit)) else { return };
+        if !geometry::occupies(state, target, self.at)
+            && let Some(at) = geometry::locations(state, attacker)
+                .find(|&at| attack_permitted(state, attacker, at, target, self.allied_target))
+        {
+            self.at = at;
         }
     }
 
@@ -2060,6 +2077,7 @@ fn start_fight<const TRACE: bool, R: ScriptRegistry>(
             let Some(index) = battle.attacker.and_then(|id| state.unit_index(id)) else { return };
             battle.multiple = Some(m);
             battle.target = Some(AttackTarget::Unit(id));
+            battle.follow_target(state);
             battle.target_stays = true;
             battle.retention_decided = false;
             battle.defenders.clear();

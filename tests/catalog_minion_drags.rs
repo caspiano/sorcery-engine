@@ -642,6 +642,28 @@ fn unland_angler_does_not_pull_avatars_or_enemy_minions_that_are_not_atop_a_site
     assert_eq!(square(&state, burrowed), 12, "only minions atop sites are pulled");
 }
 
+/// FAQ ygoDG8fb7HS97qCW69tLJe, Megamoeba pulled or pushed: "Choose a specific location it occupies and pull / push a
+/// single pseudopod from there."
+#[test]
+fn unland_angler_draws_a_pseudopod_from_a_megamoeba_atop_an_adjacent_site() {
+    for (grown, pulled) in [(&[8][..], true), (&[9], false), (&[9, 8], true), (&[8, 9], true), (&[8, 7], false)] {
+        let mut state = realm();
+        set_site(&mut state, 7, "Stream");
+        put(&mut state, "Unland Angler", 0, 7, Region::Underwater);
+        let amoeba = put(&mut state, "Megamoeba", 1, grown[0], Region::Surface);
+        for &sq in &grown[1..] {
+            sorcery_engine::effects::move_unit_to(&mut state, amoeba, sq, Region::Surface);
+        }
+        let held = state.unit_power(&unit(&state, amoeba));
+        end_turn(&mut state);
+        take_draw(&mut state);
+        end_turn(&mut state);
+        let now = unit(&state, amoeba);
+        assert_eq!(state.unit_power(&now), held + i16::from(pulled), "{grown:?}");
+        assert!(!pulled || sorcery_engine::ecs::geometry::occupies(&state, &now, Loc { sq: 7, region: Region::Surface }), "{grown:?}");
+    }
+}
+
 // --- Moon Clan Werewolf ---
 
 #[test]

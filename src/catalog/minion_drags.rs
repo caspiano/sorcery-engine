@@ -1499,9 +1499,7 @@ fn pull_targets(state: &GameState, angler: &Unit, require_submerged: bool) -> Sm
             !unit.is_avatar
                 && unit.is_alive()
                 && unit.controller != angler.controller
-                && unit.region == Region::Surface
-                && !geometry::expands(unit)
-                && geometry::occupied_squares(unit) & adjacent != 0
+                && geometry::locations(state, unit).any(|at| at.region == Region::Surface && adjacent & bit(at.sq) != 0)
                 && geometry::occupied_squares(unit) & bit(goal.sq) == 0
                 && geometry::step_onto(state, unit, goal).is_some()
         })

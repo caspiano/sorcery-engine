@@ -795,11 +795,20 @@ fn related(state: &GameState, controller: PlayerId, ally: &Unit, unit: &Unit, re
             unit.controller != ally.controller
                 && !unit.is_avatar
                 && unit.is_alive()
-                && state.sites[usize::from(unit.sq)].is_some()
-                && geometry::in_proximity(state, ally, unit, true)
-                && !crate::casting::reactions::closer_steps(state, unit, ally).is_empty()
+                && !tempting_steps(state, ally, unit).is_empty()
         }
     }
+}
+
+/// Where `ally` can tempt a unit at a nearby site to step. They can be in different regions (FAQ
+/// 7deaa843-bdf1-4026-be43-f04865043469, Lure). A unit that can't reach the ally's region gets as close as it can: above
+/// or below the ally.
+fn tempting_steps(state: &GameState, ally: &Unit, unit: &Unit) -> SmallVec<[Loc; 4]> {
+    let near = geometry::surrounding_squares(geometry::occupied_squares(ally), state.edges_connected(), true);
+    let at_site = |part: Loc| near & bit(part.sq) != 0 && state.sites[usize::from(part.sq)].is_some();
+    let closer = |goals| crate::casting::reactions::closer_steps_from(state, unit, &goals, at_site);
+    let steps = closer(crate::casting::reactions::goals(state, ally));
+    if steps.is_empty() { closer([geometry::occupied_squares(ally); 4]) } else { steps }
 }
 
 fn collect_more(run: &mut Run) -> bool {
@@ -1161,7 +1170,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             let (Some(ally), Some(enemy)) = (state.live_unit(run.ally), state.live_unit(run.target)) else {
                 return Flow::Done;
             };
-            let steps: Vec<Loc> = crate::casting::reactions::closer_steps(state, &enemy, &ally).into_iter().collect();
+            let steps: Vec<Loc> = tempting_steps(state, &ally, &enemy).into_iter().collect();
             ask_locs(run, steps, false)
         }
         Op::StepTarget => match picked_loc(run) {

@@ -637,17 +637,19 @@ pub(crate) fn dome_protects_unit(state: &GameState, target: &Unit) -> bool {
 
 pub(crate) fn sea_of_ash_kills(state: &GameState, unit: &Unit) -> bool {
     if unit.is_avatar
-        || !matches!(unit.region, Region::Underground | Region::Underwater)
+        || (unit.footprint.is_none() && !matches!(unit.region, Region::Underground | Region::Underwater))
         || state.unit_ignores_site_abilities(unit)
     {
         return false;
     }
     let wrap = state.edges_connected();
-    let occupied = geometry::occupied_squares(unit);
-    state.sites.iter().flatten().any(|site| {
+    let below = geometry::locations(state, unit)
+        .filter(|at| matches!(at.region, Region::Underground | Region::Underwater))
+        .fold(0, |mask, at| mask | bit(at.sq));
+    below != 0 && state.sites.iter().flatten().any(|site| {
         site.card.site_static_rule() == Some(crate::sites::rules::SiteStaticRule::KillBelowNearby)
             && site_active(state, site)
-            && nearby_mask(site.sq, wrap) & occupied != 0
+            && nearby_mask(site.sq, wrap) & below != 0
     })
 }
 

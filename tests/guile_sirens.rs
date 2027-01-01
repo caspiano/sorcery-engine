@@ -222,3 +222,52 @@ fn guile_sirens_oversized_enemy_step_choice_movement_keywords_and_no_displacemen
     .unwrap();
     assert_eq!(unit(&here_state, giant_here).sq, 0);
 }
+
+/// The start of the Sirens' controller's turn, with their ability used on `target`.
+fn call(state: &mut GameState, source_id: u16, target_id: u16) -> Vec<Loc> {
+    let reg = StaticScriptRegistry::build();
+    apply_action_with::<false, _>(state, 0, Action::EndTurn, &reg, &mut vec![]).unwrap();
+    let order = Action::OrderStartTargetedTrigger { source_id, target_id };
+    apply_action_with::<false, _>(state, 1, order, &reg, &mut vec![]).unwrap();
+    expand_actions_with(state, 1, &reg).into_iter().filter_map(|action| match action {
+        Action::ChooseDestination { dest } => Some(dest),
+        _ => None,
+    }).collect()
+}
+
+#[test]
+fn guile_sirens_draw_an_oversized_enemy_by_the_part_their_controller_chooses() {
+    // FAQ eXfZjLHocReFQIApZdNkUO: the Giant is on 1, 2, 6 and 7, and the Sirens are on 7. By its part on 2 it goes
+    // north, by its part on 6 it goes east, and by its part on 7 it stays.
+    let reg = StaticScriptRegistry::build();
+    for dest in [6, 2, 1] {
+        let mut state = realm();
+        let sirens = summon_token_at(&mut state, "Guile Sirens", 1, 7, Region::Surface).unwrap();
+        let giant = summon_token_at(&mut state, "Mountain Giant", 0, 1, Region::Surface).unwrap();
+        let mut choices = call(&mut state, sirens, giant);
+        choices.sort_by_key(|at| at.sq);
+        assert_eq!(choices, [surface(1), surface(2), surface(6)]);
+        let action = Action::ChooseDestination { dest: surface(dest) };
+        apply_action_with::<false, _>(&mut state, 1, action, &reg, &mut vec![]).unwrap();
+        assert_eq!(unit(&state, giant).sq, dest);
+        assert!(expand_actions_with(&state, 1, &reg).iter().any(|a| matches!(a, Action::DrawChoice { .. })));
+    }
+}
+
+#[test]
+fn guile_sirens_draw_a_voidwalker_through_the_void() {
+    // FAQ eXfZjLHocReFQIApZdNkCK: a unit that takes a step uses its own movement abilities.
+    for (name, choices) in [
+        ("Spectral Stalker", vec![Loc { sq: 7, region: Region::Void }, Loc { sq: 11, region: Region::Void }]),
+        ("Bosk Troll", vec![]),
+    ] {
+        let mut state = realm();
+        for sq in [7, 11, 13, 17] {
+            state.sites[sq] = None;
+        }
+        let sirens = summon_token_at(&mut state, "Guile Sirens", 1, 6, Region::Surface).unwrap();
+        let enemy = summon_token_at(&mut state, name, 0, 12, Region::Surface).unwrap();
+        assert_eq!(call(&mut state, sirens, enemy), choices, "{name}");
+        assert_eq!(unit(&state, enemy).sq, 12);
+    }
+}

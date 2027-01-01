@@ -12,7 +12,7 @@ use crate::engine::Action;
 use crate::damage::scripted::{self, Return};
 use crate::movement::forced::{ForcedMovement, Leg, Tail};
 use crate::generated_cards::{DEMON_MINION_TYPE, GIANT_MINION_TYPE, UNDEAD_MINION_TYPE};
-use crate::grid::{Loc, TerrainMasks, adjacent_area, adjacent_mask, bit, nearby_mask};
+use crate::grid::{Loc, TerrainMasks, adjacent_area, adjacent_mask, bit};
 use crate::state::{GameState, Unit};
 use crate::generated_rule_permissions::{EntryConstraint,entry_choice::{Outcome,Reach,Subject,PromptedGenesis}};
 use smallvec::SmallVec;
@@ -281,14 +281,6 @@ fn artifact_location(state: &GameState, artifact: &crate::state::Artifact) -> Lo
         })
 }
 
-fn loc_nearby(state: &GameState, source: &Unit, at: Loc) -> bool {
-    let wrap = state.edges_connected();
-    geometry::locations(state, source).any(|from| {
-        nearby_mask(from.sq, wrap) & bit(at.sq) != 0
-            && geometry::regions_at(state, from) & geometry::regions_at(state, at) != 0
-    })
-}
-
 /// Aria Wraith: destroy all nearby artifacts and nearby disabled minions.
 pub fn destroy_nearby(state: &mut GameState, ctx: &EffectCtx, destroys_artifacts: bool, disabled_minions: bool) {
     let Some(source) = ability_ctx_source(state, ctx) else {
@@ -297,7 +289,7 @@ pub fn destroy_nearby(state: &mut GameState, ctx: &EffectCtx, destroys_artifacts
     let artifacts: SmallVec<[u16; 8]> = state
         .artifacts
         .iter()
-        .filter(|artifact| destroys_artifacts && loc_nearby(state, &source, artifact_location(state, artifact)))
+        .filter(|artifact| destroys_artifacts && geometry::is_nearby(state, &source, artifact_location(state, artifact)))
         .map(|artifact| artifact.id)
         .collect();
     let minions: SmallVec<[u16; 8]> = state
@@ -371,10 +363,12 @@ pub fn lure_enemy(state: &mut GameState, ctx: &EffectCtx, damage:i16, heal:i16) 
         return;
     }
     let target = state.units[index];
-    let step = Loc { sq: source.sq, region: source.region };
-    let lure = (!geometry::units_share_location(state, &source, &target))
-        .then(|| Leg::along(state, target.id, &[step]).map(Leg::lure))
-        .flatten();
+    let lure = if geometry::units_share_location(state, &source, &target) {
+        None
+    } else {
+        geometry::step_onto(state, &target, Loc { sq: source.sq, region: source.region })
+            .and_then(|step| Leg::lure_to(state, target.id, step))
+    };
     crate::catalog::forced_travel::queue(
         state,
         ForcedMovement::new(ctx.controller, lure, Tail::Travel(AfterMove::DamageAndHeal { ctx: *ctx,damage,heal })),

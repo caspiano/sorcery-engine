@@ -345,6 +345,27 @@ fn coy_nixie_pulls_nearby_enemy_and_taps_it() {
 }
 
 #[test]
+fn coy_nixie_draws_an_oversized_enemy_by_any_part_and_taps_one_already_with_her() {
+    // Like Guile Sirens (FAQ eXfZjLHocReFQIApZdNkUO). "Nearby" includes her own location (Codex, Nearby).
+    let mut state = realm();
+    let nixie = put(&mut state, "Coy Nixie", 0, 7, Region::Surface);
+    let giant = put(&mut state, "Mountain Giant", 1, 1, Region::Surface);
+    let here = put(&mut state, "Bosk Troll", 1, 7, Region::Surface);
+    let draw = |target, target_sq| Action::ActivateAbility {
+        source_id: nixie,
+        ability: Activation::Printed { slot: 0, target_sq, target_unit: Some(target) },
+    };
+    for (action, target, sq) in [
+        (draw(giant, Some(6)), giant, 6), (draw(giant, Some(2)), giant, 2), (draw(giant, Some(1)), giant, 1),
+        (draw(here, None), here, 7),
+    ] {
+        let mut state = state.clone();
+        act(&mut state, 0, action);
+        assert_eq!((unit(&state, target).sq, unit(&state, target).tapped), (sq, true));
+    }
+}
+
+#[test]
 fn bull_demons_of_adum_moves_three_steps_and_strikes_untapped_units() {
     let mut state = realm();
     let demons = put(&mut state, "Bull Demons of Adum", 0, 5, Region::Surface);

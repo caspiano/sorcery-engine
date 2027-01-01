@@ -216,7 +216,7 @@ fn at(unit: &Unit) -> Loc {
     }
 }
 
-fn position(unit: &Unit, loc: Loc) -> Unit {
+pub(crate) fn position(unit: &Unit, loc: Loc) -> Unit {
     let mut placed = *unit;
     if loc != at(unit) {
         geometry::retain_location(&mut placed, loc);
@@ -237,7 +237,11 @@ pub(crate) fn along_path(unit: &Unit, dest: Loc, path: MovePath) -> Unit {
 }
 
 pub(crate) fn steps_from(state: &GameState, unit: &Unit, terrain: TerrainMasks) -> impl Iterator<Item = Loc> {
-    let masks = state.reachable_by(unit, terrain, 1);
+    each_location(state.reachable_by(unit, terrain, 1))
+}
+
+/// The locations in one square mask for each region.
+pub(crate) fn each_location(masks: [u32; 4]) -> impl Iterator<Item = Loc> {
     REGIONS
         .into_iter()
         .zip(masks)
