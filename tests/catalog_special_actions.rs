@@ -838,6 +838,7 @@ fn jormungand_can_be_cast_when_the_corner_or_other_outer_squares_are_void() {
         act(&mut state, 0, cast);
         let id = jormungand_id(&state).expect("safe over a void");
         assert_eq!(occupied_squares(&unit(&state, id)), ring());
+        assert_eq!(unit(&state, id).region, Region::Void, "the corner has no surface");
     }
 }
 

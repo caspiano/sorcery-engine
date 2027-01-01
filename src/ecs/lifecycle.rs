@@ -5,7 +5,7 @@ use crate::cards::{CardId, CardType};
 use crate::causes::{Fact, tell};
 use crate::ecs::query::{InvariantError, View, validate_world};
 use crate::ecs::world::{ArtifactId, AuraId, CatalogId, Mask, Player, Square, UnitId};
-use crate::grid::{Loc, bit};
+use crate::grid::{Loc, Region, bit};
 use crate::state::{Artifact, Aura, GameState, PerArtifact, PerUnit, Phase, Unit};
 use smallvec::SmallVec;
 
@@ -83,6 +83,10 @@ fn append(world: &mut GameState, entry: NewEntity, id: u16) -> Spawned {
     match entry {
         NewEntity::Unit(mut row) => {
             row.id = id;
+            // Jormungand may lie with his corner over a void, which has no surface.
+            if row.footprint.is_some() && row.region == Region::Surface && world.sites[usize::from(row.sq)].is_none() {
+                row.region = Region::Void;
+            }
             world.units.push(row);
             crate::resting::mark(world,id);
             crate::catalog::equipment_rules::on_unit_summoned(world, id);
