@@ -2643,6 +2643,7 @@ impl GameState {
     pub(crate) fn artifact_silenced_by_acid_rain(&self, artifact: &Artifact) -> bool {
         Self::artifact_silence_reaches(self.area_silence_mask(true), Loc { sq: artifact.sq, region: artifact.region })
             || crate::catalog::sites_auras::aura_disables_artifact(self, artifact)
+            || crate::catalog::zone_choices::artifact_sleeps(self, artifact.id)
     }
 
     pub(crate) fn has_truesight(&self, bearer: u16) -> bool {

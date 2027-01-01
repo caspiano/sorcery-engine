@@ -212,3 +212,41 @@ fn kairos_returns_an_artifact_whose_bearer_is_another_card_now() {
     assert_eq!((toolbox.sq, toolbox.carried_by), (7, None));
     assert_eq!(unit(&state, soldier).sq, 8);
 }
+
+// FAQ AYzs1yzagvbEjpvZ5FmdZX: "The test for inclusion in the archive is if the effect is currently applying to a
+// card in the realm." Dream-Quest can put an Omphalos or a site to sleep, and neither is a unit (FAQ dadbf02c).
+#[test]
+fn kairos_wakes_a_spellcaster_that_is_not_a_unit_or_puts_it_back_to_sleep() {
+    for site in [false, true] {
+        let mut state = realm();
+        let omphalos = artifact(&mut state, "Char Omphalos", 6, None);
+        state.sites[7] = Some(Site { entered_at: 7, ..Site::played(card("River of Flame"), 0, 7) });
+        state.sites[8] = Some(Site::played(card("Observatory"), 0, 8));
+        let dream = |state: &mut GameState| {
+            state.players[0].hand.insert(0, card("Dream-Quest"));
+            let cast = actions(state).into_iter().find(|action| matches!(action, Action::CastMagic { hand_idx: 0, .. }));
+            act(state, cast.expect("Dream-Quest"));
+            act(state, if site { Action::ChooseSquare { sq: Some(7) } } else { Action::ChooseArtifact { artifact_id: Some(omphalos) } });
+        };
+        let mut later = state.clone();
+        let kairos = cast_kairos(&mut later);
+        dream(&mut later);
+        assert_eq!(later.scheduled_wake_searches(0), 1);
+        restore(&mut later, kairos);
+        assert_eq!(later.scheduled_wake_searches(0), 0, "it was recorded awake");
+
+        dream(&mut state);
+        let fire = state.thresholds_of(0).fire;
+        let kairos = cast_kairos(&mut state);
+        let river = state.sites[7].take().unwrap().card;
+        let slot = state.artifacts.iter().position(|artifact| artifact.id == omphalos).unwrap();
+        let char_omphalos = state.artifacts.remove(slot).card;
+        state.players[0].cemetery.extend([river, char_omphalos]);
+        settle(&mut state);
+        restore(&mut state, kairos);
+        assert_eq!(state.thresholds_of(0).fire, fire, "a site recorded asleep gives no threshold");
+        let book = state.players[0].spellbook.len();
+        end_turn(&mut state);
+        assert_eq!(book - state.players[0].spellbook.len(), usize::from(site), "an Omphalos recorded asleep draws nothing");
+    }
+}

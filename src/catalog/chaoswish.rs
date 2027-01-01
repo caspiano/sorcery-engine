@@ -10,7 +10,7 @@ use crate::cards::{CardId, CardType};
 use crate::ecs::{interrupt::Window, prompt::PromptFrame};
 use crate::effects::{EffectCtx, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, CastTarget, Spellcaster};
-use crate::casting::permanent::{self as permanent_cast, PrivateSpell};
+use crate::casting::{Fixture, permanent::{self as permanent_cast, PrivateSpell}};
 use crate::state::{GameState, Phase, PlayerId};
 use crate::unit_magic::{FinalZone, MagicPayment, MagicRequest, PreparedMagic};
 
@@ -81,25 +81,10 @@ fn offer_casters(state: &mut GameState, player: PlayerId) {
         .iter()
         .filter(|unit| !unit.marked_for_death && state.can_cast_spells(player, unit))
         .map(|unit| Spellcaster::Entity(unit.id))
-        .chain(
-            state
-                .artifacts
-                .iter()
-                .filter(|artifact| {
-                    permanent_cast::omphalos_elements(artifact.card) != 0
-                        && state.artifact_controller(artifact) == Some(player)
-                        && !state.artifact_silenced_by_acid_rain(artifact)
-                })
-                .map(|artifact| Spellcaster::Entity(artifact.id)),
-        )
-        .chain(
-            state
-                .sites
-                .iter()
-                .flatten()
-                .filter(|site| crate::casting::site_spellcaster::site_caster_for(state, player, site.sq).is_some())
-                .map(|site| Spellcaster::Site(site.sq)),
-        )
+        .chain(crate::casting::fixtures(state, player).map(|(caster, at)| match caster {
+            Fixture::Artifact(id) => Spellcaster::Entity(id),
+            Fixture::Site(_) => Spellcaster::Site(at.sq),
+        }))
         .map(|caster| Action::ChooseCaster { caster })
         .collect();
     if !choices.is_empty() {

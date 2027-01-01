@@ -89,7 +89,7 @@ impl StartTrigger {
             | Self::AblazeOrDrowning { aura_id } => {
                 (Some(Choice::StartAura(aura_id)), None)
             }
-            Self::Delayed(effect) => (Some(Choice::Start(effect.unit)), None),
+            Self::Delayed(effect) => (Some(effect.order(state)), None),
             Self::ToothFaeries { source_id, .. } | Self::GuileSirens { source_id, .. } => {
                 (None, state.unit_index(source_id))
             }

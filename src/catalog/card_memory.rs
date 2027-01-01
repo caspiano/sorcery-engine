@@ -104,6 +104,10 @@ card_memory! {
     blades: super::borrowed_abilities::Blade = borrowed_abilities.blades, |blade| blade.unit, used |blade| &mut blade.turn;
     blazes: super::forced_travel::Blaze = forced_travel.blazing, |blaze| blaze.unit, used |blaze| &mut blaze.turn;
     bound: u16 = zone_choices.bound, |id| *id;
+    dormant: crate::casting::Fixture = zone_choices.dormant, |sleeper| match *sleeper {
+        crate::casting::Fixture::Artifact(id) => About::Card(id),
+        crate::casting::Fixture::Site(site) => About::Site(site.entered_at),
+    };
     cocooned: u16 = minion_flights.cocooned, |id| *id;
     encased: (u16, PlayerId) = equipment_rules.encased_units, |row| row.0;
     ice: (u16, u8) = minion_drags.ice, |row| row.0;

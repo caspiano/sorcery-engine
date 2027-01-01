@@ -1493,6 +1493,15 @@ fn dream_quest_puts_an_allied_spellcaster_to_sleep_and_wakes_it_to_search_the_sp
     assert_eq!(state.players[0].spellbook.len(), 3, "one card left the spellbook");
 }
 
+/// An Omphalos on 5 and a River of Flame on 7, neither of which is a unit.
+fn spellcasters_that_are_not_units(spell: &str) -> (GameState, u16) {
+    let mut state = realm(spell);
+    conjure_artifact_for(&mut state, "Char Omphalos", 0, 5, Region::Surface, None);
+    state.sites[7] = Some(Site { entered_at: 7, ..Site::played(card("River of Flame"), 0, 7) });
+    state.players[0].spellbook = vec![card("Zap!"); 4].into();
+    (state.clone(), state.artifacts.last().unwrap().id)
+}
+
 #[test]
 fn dream_quest_sleeper_that_is_left_alone_stays_asleep() {
     let mut state = realm("Dream-Quest");
@@ -1810,4 +1819,81 @@ fn wrong_chooser_and_invalid_reply_have_distinct_errors() {
     assert!(matches!(state.apply(Player::P0, Action::KeepHand), Err(ActionError::InvalidChoice(_))));
     state.apply(Player::P0, pull(id)).unwrap();
     assert!(state.actions(Player::P0).contains(&draw_spellbook()));
+}
+
+// Dream-Quest FAQ dadbf02c-ff9f-4d39-9b16-9a32a4da010c: an Omphalos can't be hurt and draws no spell while
+// disabled, a site provides no threshold or mana while disabled, and both can be woken.
+#[test]
+fn dream_quest_puts_an_omphalos_or_a_site_to_sleep_until_it_is_woken() {
+    for site in [false, true] {
+        let (mut state, omphalos) = spellcasters_that_are_not_units("Dream-Quest");
+        let pick = |chosen: bool| if site {
+            Action::ChooseSquare { sq: chosen.then_some(7) }
+        } else {
+            Action::ChooseArtifact { artifact_id: chosen.then_some(omphalos) }
+        };
+        let fire = state.thresholds_of(0).fire;
+        cast(&mut state);
+        let mana = state.available_mana(0);
+        choose(&mut state, 0, pick(true));
+        assert_eq!(state.thresholds_of(0).fire, fire - u8::from(site));
+        assert_eq!(state.available_mana(0), mana - u16::from(site));
+        assert_eq!(state.scheduled_wake_searches(0), 1);
+        let book = state.players[0].spellbook.len();
+        next_turn_of_player_zero(&mut state);
+        assert_eq!(state.players[0].spellbook.len(), book - usize::from(site), "only an Omphalos that is awake draws");
+        let mut left = state.clone();
+        choose(&mut left, 0, pick(false));
+        assert_eq!(left.thresholds_of(0).fire, fire - u8::from(site), "still asleep");
+        assert_eq!(left.scheduled_wake_searches(0), 0);
+        choose(&mut state, 0, pick(true));
+        assert_eq!(state.thresholds_of(0).fire, fire);
+        choose(&mut state, 0, Action::ChooseCard { card: Some(card("Zap!")) });
+        assert_eq!(state.players[0].hand, [card("Zap!")]);
+    }
+}
+
+// The same FAQ: an Omphalos can be hurt while it is animated. Animation doesn't wake it.
+#[test]
+fn a_sleeping_omphalos_stays_asleep_as_it_becomes_a_unit_and_stops_being_one() {
+    for hurt in [false, true] {
+        let (mut state, omphalos) = spellcasters_that_are_not_units("Dream-Quest");
+        cast(&mut state);
+        choose(&mut state, 0, Action::ChooseArtifact { artifact_id: Some(omphalos) });
+        state.sites[5] = Some(Site::played(card("Infusion Factory"), 0, 5));
+        sorcery_engine::engine::check_state_based(&mut state);
+        assert!(disabled(&state, omphalos));
+        if hurt {
+            sorcery_engine::effects::deal_damage_simultaneously(&mut state, &[omphalos], 1);
+            assert!(!disabled(&state, omphalos));
+        }
+        state.sites[5] = Some(Site::played(card("Observatory"), 0, 5));
+        sorcery_engine::engine::check_state_based(&mut state);
+        assert!(state.unit_index(omphalos).is_none());
+        assert_eq!(state.scheduled_wake_searches(0), usize::from(!hurt));
+        next_turn_of_player_zero(&mut state);
+        assert_eq!(legal(&state, 0, Action::ChooseArtifact { artifact_id: Some(omphalos) }), !hurt);
+    }
+}
+
+// Shackled Demon FAQ 19ce43b2-3650-41f8-ba2d-803ec2e2ff17 and Dream-Quest FAQ dadbf02c: an artifact or a site
+// can be a Spellcaster.
+#[test]
+fn a_spellcaster_that_is_not_a_unit_counts_wherever_a_card_looks_for_one() {
+    for controller in [0, 1] {
+        let (mut state, omphalos) = spellcasters_that_are_not_units("Occult Ritual");
+        let slot = state.artifacts.iter().position(|a| a.id == omphalos).unwrap();
+        state.artifacts[slot].controller = controller;
+        state.sites[7].as_mut().unwrap().controller = controller;
+        let spirits = [6, 8, 17].map(|sq| spawn(&mut state, "Bound Spirit", 0, sq));
+        let enemy = controller == 1;
+        assert_eq!(spirits.map(|id| disabled(&state, id)), [enemy, enemy, true], "beside one, and beside none");
+        for (sq, casters) in [(5, 1 + u16::from(!enemy)), (7, 1 + u16::from(!enemy)), (17, 1)] {
+            let mut state = state.clone();
+            place(&mut state, 0, sq);
+            let mana = state.available_mana(0);
+            cast(&mut state);
+            assert_eq!(state.available_mana(0), mana - 2 + 2 * casters, "at {sq}, controller {controller}");
+        }
+    }
 }

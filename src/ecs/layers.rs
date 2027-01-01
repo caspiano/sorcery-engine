@@ -1238,6 +1238,11 @@ impl GameState {
                     && !ally.independently_disabled()
                     && ((!ally.silenced && ally.is_avatar)
                         || self.granted_keywords(ally).has(Keywords::SPELLCASTER))
+            }) && !crate::casting::fixtures(self, spirit.controller).any(|(caster, at)| {
+                geometry::locations(self, spirit).any(|from| {
+                    crate::grid::adjacent_area(from.sq, self.edges_connected()) & bit(at.sq) != 0
+                        && caster.shares_region(self, at, from)
+                })
             }) {
                 disabled |= 1 << index;
             }

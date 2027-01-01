@@ -22,7 +22,9 @@ fn blighted_squares(state: &GameState) -> u32 {
 
 pub(crate) fn disabled_sites(state: &GameState) -> u32 {
     let mut mask = blighted_squares(state);
-    if !state.court_disables.is_empty() || crate::catalog::minion_turn_choices::has_frozen_targets(state) {
+    if !state.court_disables.is_empty() || crate::catalog::minion_turn_choices::has_frozen_targets(state)
+        || crate::catalog::zone_choices::has_sleeping_site(state)
+    {
         for site in state.sites.iter().flatten() {
             if disabled_by_effect(state, site) {
                 mask |= bit(site.sq);
@@ -37,7 +39,7 @@ pub(crate) fn site_is_disabled(state: &GameState, site: &Site) -> bool {
 }
 
 fn disabled_by_effect(state: &GameState, site: &Site) -> bool {
-    if crate::catalog::minion_turn_choices::site_frozen(state, site) {
+    if crate::catalog::minion_turn_choices::site_frozen(state, site) || crate::catalog::zone_choices::site_sleeps(state, site) {
         return true;
     }
     !state.court_disables.is_empty()

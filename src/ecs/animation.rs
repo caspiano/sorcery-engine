@@ -96,6 +96,9 @@ fn animate(state: &mut GameState, slot: usize, control: Option<(u16, PlayerId)>,
         .find_map(|&(id, turn)| (id == artifact.id).then_some(turn))
         .unwrap_or(0);
     unit.tapped = artifact.tapped;
+    if crate::catalog::zone_choices::artifact_sleeps(state, artifact.id) {
+        unit.fall_asleep();
+    }
     artifact.carried_by = None;
     if state.artifact_copies.contains(&artifact.id) {
         state.copied_tokens.push(artifact.id);
@@ -148,6 +151,7 @@ pub(crate) fn sync(state: &mut GameState) {
         state.remove_unit_components(id);
         state.copied_tokens.retain(|&a| a != id);
         state.realm.release_cargo(id, |_, _| false);
+        crate::catalog::zone_choices::keep_artifact_sleep(state, id, u.is_asleep());
         state.artifacts.push(f.artifact);
     }
     // Every Factory is on the surface.

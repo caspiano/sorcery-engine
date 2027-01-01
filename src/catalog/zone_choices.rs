@@ -7,6 +7,7 @@ use crate::engine::HandChoice;
 use smallvec::SmallVec;
 
 use crate::cards::{CardId, CardType, Keywords, Rarity};
+use crate::casting::Fixture;
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
 use crate::ecs::identity::transform_from_zone;
@@ -72,6 +73,9 @@ pub(crate) struct Effects {
     /// Effects waiting for the start of their caster's next turn.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     starts: Vec<StartEffect>,
+    /// Spellcasters that are asleep and aren't units.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    pub(super) dormant: Vec<Fixture>,
     /// The open prompt belongs to a start-of-turn trigger, whose caller settles afterwards.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     turn_start: bool,
@@ -91,10 +95,70 @@ impl Effects {
         links: Vec::new(),
         bound: Vec::new(),
         starts: Vec::new(),
+        dormant: Vec::new(),
         turn_start: false,
         pull_after_damage: None,
         draw_after_pursuit: None,
     };
+}
+
+/// A unit keeps its own sleep. An artifact that is a unit for now keeps both (see `animation`).
+impl Fixture {
+    fn at(self, state: &GameState) -> Option<Loc> {
+        match self {
+            Self::Site(site) => site.find(state).map(|site| Loc { sq: site.sq, region: Region::Surface }),
+            Self::Artifact(id) => state.artifacts.iter().find(|a| a.id == id).map(|a| Loc { sq: a.sq, region: a.region })
+                .or_else(|| state.unit_index(id).map(|i| &state.units[i]).filter(|unit| unit.is_asleep())
+                    .map(|unit| Loc { sq: unit.sq, region: unit.region })),
+        }
+    }
+
+    fn asleep(self, state: &GameState) -> bool {
+        state.zone_choices.dormant.contains(&self) && self.at(state).is_some()
+    }
+
+    fn choice(self, state: &GameState, chosen: bool) -> Option<Action> {
+        Some(match self {
+            Self::Artifact(id) => Action::ChooseArtifact { artifact_id: chosen.then_some(id) },
+            Self::Site(_) => Action::ChooseSquare { sq: if chosen { Some(self.at(state)?.sq) } else { None } },
+        })
+    }
+
+    fn sleep(self, state: &mut GameState, ctx: EffectCtx) {
+        state.zone_choices.dormant.push(self);
+        if ctx.source_card.delayed_program().is_some_and(|p| p.next_start.is_some()) {
+            schedule_start(state, ctx, u16::MAX, Continuation::WakeDormant(self));
+        }
+        state.refresh_ongoing_effects();
+    }
+
+    fn wake(self, state: &mut GameState) {
+        state.zone_choices.dormant.retain(|&other| other != self);
+        if let Self::Artifact(id) = self && let Some(index) = state.unit_index(id) {
+            state.units[index].wake();
+        }
+        state.refresh_ongoing_effects();
+    }
+}
+
+pub(crate) fn artifact_sleeps(state: &GameState, id: u16) -> bool {
+    state.zone_choices.dormant.contains(&Fixture::Artifact(id))
+}
+
+/// The artifact stopped being a unit, asleep or not.
+pub(crate) fn keep_artifact_sleep(state: &mut GameState, id: u16, asleep: bool) {
+    if asleep != artifact_sleeps(state, id) {
+        let dormant = &mut state.zone_choices.dormant;
+        if asleep { dormant.push(Fixture::Artifact(id)) } else { dormant.retain(|&other| other != Fixture::Artifact(id)) }
+    }
+}
+
+pub(crate) fn has_sleeping_site(state: &GameState) -> bool {
+    state.zone_choices.dormant.iter().any(|sleeper| matches!(sleeper, Fixture::Site(_)))
+}
+
+pub(crate) fn site_sleeps(state: &GameState, site: &crate::state::Site) -> bool {
+    state.zone_choices.dormant.iter().any(|sleeper| matches!(sleeper, Fixture::Site(entry) if entry.matches(site)))
 }
 
 /// An effect that acts on a minion at the start of its caster's next turn.
@@ -122,7 +186,28 @@ impl StartEffect {
 enum Continuation {
     #[cfg_attr(feature = "serde", serde(rename = "MayWakeToSearch"))]
     WakeIfAsleep(crate::state::SleepId),
+    WakeDormant(Fixture),
     MayTransform,
+}
+
+impl StartEffect {
+    /// What is asleep but is not a unit now. An animated artifact may have returned to being only an artifact.
+    fn dormant(self, state: &GameState) -> Option<Fixture> {
+        match self.continuation {
+            Continuation::WakeDormant(sleeper) => Some(sleeper),
+            Continuation::WakeIfAsleep(_) if state.unit_index(self.unit).is_none() => Some(Fixture::Artifact(self.unit)),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn order(self, state: &GameState) -> crate::ecs::turn::Choice {
+        use crate::ecs::turn::Choice;
+        match self.dormant(state) {
+            Some(Fixture::Artifact(id)) => Choice::StartArtifact(id),
+            Some(Fixture::Site(site)) => Choice::StartSite(site.find(state).map_or(site.sq, |site| site.sq)),
+            None => Choice::Start(self.unit),
+        }
+    }
 }
 
 impl GameState {
@@ -131,10 +216,15 @@ impl GameState {
     /// are exposed, and a later sleep cannot satisfy an earlier continuation.
     pub fn scheduled_wake_searches(&self, player: PlayerId) -> usize {
         self.zone_choices.starts.iter().filter(|effect| {
-            let Continuation::WakeIfAsleep(sleep) = effect.continuation else { return false };
             effect.player == player
                 && effect.card.delayed_program().and_then(|p| p.search()).is_some()
-                && self.unit_index(effect.unit).is_some_and(|i| self.units[i].still_asleep(sleep))
+                && match (effect.dormant(self), effect.continuation) {
+                    (Some(sleeper), _) => sleeper.asleep(self),
+                    (None, Continuation::WakeIfAsleep(sleep)) => {
+                        self.unit_index(effect.unit).is_some_and(|i| self.units[i].still_asleep(sleep))
+                    }
+                    _ => false,
+                }
         }).count()
     }
 }
@@ -148,6 +238,7 @@ impl Effects {
             && self.links.is_empty()
             && self.bound.is_empty()
             && self.starts.is_empty()
+            && self.dormant.is_empty()
             && !self.turn_start
     }
 
@@ -238,6 +329,8 @@ enum Step {
     ChooseSleeper,
     /// Offer the caster a choice to wake a sleeping unit.
     MayWake { unit: u16, sleep: crate::state::SleepId },
+    /// The same choice for a sleeping artifact or site.
+    MayWakeDormant { sleeper: Fixture },
     /// Search the allowed spellbook suffix after waking.
     SearchSpellbook,
     /// Monstermorphosis, at the start of the next turn: transform the disabled minion.
@@ -443,6 +536,17 @@ impl AccessPayload for Prompt {
                     if eligible {
                         offer(Action::ChooseGenesisTarget { id: Some(unit.id), at: None });
                     }
+                }
+                if program.choose == Sleeper::AlliedSpellcaster {
+                    for (sleeper, _) in crate::casting::fixtures(state, ctx.controller) {
+                        sleeper.choice(state, true).map(&mut offer);
+                    }
+                }
+            }
+            Step::MayWakeDormant { sleeper } => {
+                sleeper.choice(state, false).map(&mut offer);
+                if sleeper.asleep(state) {
+                    sleeper.choice(state, true).map(&mut offer);
                 }
             }
             Step::MayWake { unit, sleep } => {
@@ -859,6 +963,20 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         (Step::ChooseSleeper, Action::ChooseGenesisTarget { id: Some(id), .. }) => {
             put_to_sleep(state, ctx, id);
             None
+        }
+        (Step::ChooseSleeper, Action::ChooseArtifact { .. } | Action::ChooseSquare { .. }) => {
+            let sleeper = crate::casting::fixtures(state, me).map(|(sleeper, _)| sleeper)
+                .find(|sleeper| sleeper.choice(state, true) == Some(action)).expect("validated sleeper");
+            sleeper.sleep(state, ctx);
+            None
+        }
+        (Step::MayWakeDormant { sleeper }, Action::ChooseArtifact { .. } | Action::ChooseSquare { .. }) => {
+            if Some(action) == sleeper.choice(state, true) {
+                sleeper.wake(state);
+                ctx.source_card.delayed_program().and_then(|p| p.search()).map(|_| Step::SearchSpellbook)
+            } else {
+                None
+            }
         }
         (Step::MayWake { unit, .. }, Action::ChooseWake { wake, .. }) => {
             if wake {
@@ -1447,8 +1565,11 @@ fn schedule_start(state: &mut GameState, ctx: EffectCtx, unit: u16, continuation
 /// Effects registered during resolution belong to the following turn.
 pub(crate) fn capture_start(state: &mut GameState, mut enqueue: impl FnMut(StartEffect)) {
     let player = state.active_player;
-    for effect in state.zone_choices.starts.extract_if(.., |e| e.player == player) {
-        if state.realm.unit_index(effect.unit).is_some() {
+    let (due, later) = std::mem::take(&mut state.zone_choices.starts).into_iter().partition(|e| e.player == player);
+    state.zone_choices.starts = later;
+    let due: Vec<StartEffect> = due;
+    for effect in due {
+        if effect.dormant(state).map_or_else(|| state.unit_index(effect.unit).is_some(), |sleeper| sleeper.asleep(state)) {
             enqueue(effect);
         }
     }
@@ -1456,24 +1577,30 @@ pub(crate) fn capture_start(state: &mut GameState, mut enqueue: impl FnMut(Start
 
 pub(crate) fn start_trigger<const TRACE: bool>(state: &mut GameState, effect: StartEffect, trace: &mut Vec<TraceHit>) {
     let StartEffect { unit, player, continuation, paid, .. } = effect;
-    let Some(index) = state.unit_index(unit) else {
-        return;
-    };
-    let target = &state.units[index];
-    let step = match continuation {
-        Continuation::WakeIfAsleep(sleep) if target.still_asleep(sleep) => Step::MayWake { unit, sleep },
-        Continuation::WakeIfAsleep(_) => return,
-        Continuation::MayTransform => Step::Morph { unit, paid },
+    let (step, at, source_unit) = if let Some(sleeper) = effect.dormant(state) {
+        let Some(at) = sleeper.at(state).filter(|_| sleeper.asleep(state)) else { return };
+        (Step::MayWakeDormant { sleeper }, at, None)
+    } else {
+        let Some(index) = state.unit_index(unit) else {
+            return;
+        };
+        let target = &state.units[index];
+        let step = match continuation {
+            Continuation::WakeIfAsleep(sleep) if target.still_asleep(sleep) => Step::MayWake { unit, sleep },
+            Continuation::WakeIfAsleep(_) | Continuation::WakeDormant(_) => return,
+            Continuation::MayTransform => Step::Morph { unit, paid },
+        };
+        (step, Loc { sq: target.sq, region: target.region }, Some(unit))
     };
     if TRACE {
         trace.push(TraceHit { card: effect.card, controller: player, hook_kind: HookKind::StartOfTurn });
     }
     let ctx = EffectCtx {
         source_card: effect.card,
-        source_unit: Some(unit),
+        source_unit,
         controller: player,
-        sq: target.sq,
-        region: target.region,
+        sq: at.sq,
+        region: at.region,
         target_unit: None,
         target_sq: None,
     };

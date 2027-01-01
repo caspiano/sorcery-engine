@@ -648,7 +648,10 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
                         && unit_at_loc(state, u, here)
                         && (u.is_avatar || state.unit_keywords(u).has(Keywords::SPELLCASTER))
                 })
-                .count();
+                .count()
+                + crate::casting::fixtures(state, ctx.controller)
+                    .filter(|&(caster, at)| at.sq == here.sq && caster.shares_region(state, at, here))
+                    .count();
             let gain = (count * mana_per_caster).min(u8::MAX as usize) as u8;
             if gain > 0 {
                 state.gain_mana(ctx.controller, gain);
