@@ -1238,3 +1238,34 @@ fn flat_realm_society_prevents_ainos_optional_edge_step() {
     let unit = unit_mut(&mut state, aino);
     assert_eq!((unit.sq, unit.stealth), (1, false));
 }
+
+// Codex, Activating Abilities asks only for control of the card, your main phase, an empty storyline and the cost.
+// Only a "target" has to exist. Seasoned Sellsword FAQ: you can discard for her even if you already control her.
+#[test]
+fn abilities_can_be_paid_for_when_their_effect_would_do_nothing() {
+    for (name, payment) in [("Yokai Kappas", "Pond"), ("Nimbus Jinn", "Foot Soldier")] {
+        let mut state = realm();
+        let source = summon_token_at(&mut state, name, 0, 6, Region::Surface).unwrap();
+        state.players[0].hand = vec![card(payment)];
+        let discard = Action::activate(source, Activation::Discard { hand_idx: 0 });
+        assert!(state.actions(Player::P0).contains(&discard), "{name}");
+        apply(&mut state, 0, discard).unwrap();
+        assert!(!state.has_pending_response(), "{name}");
+        assert_eq!(state.players[0].cemetery.as_slice(), [card(payment)], "{name}");
+        assert_eq!((unit_mut(&mut state, source).damage, unit_mut(&mut state, source).tapped), (0, false), "{name}");
+    }
+
+    // Willing Tribute untaps "an adjacent Evil ally". It chooses one if it can, even one that is untapped.
+    for evil in [false, true] {
+        let mut state = realm();
+        let tribute = summon_token_at(&mut state, "Willing Tribute", 0, 6, Region::Surface).unwrap();
+        let ally = summon_token_at(&mut state, if evil { "Skeleton" } else { "Foot Soldier" }, 0, 7, Region::Surface).unwrap();
+        let sacrifice = |target_unit| Action::activate(tribute, Activation::Printed { slot: 0, target_sq: None, target_unit });
+        let offers = state.actions(Player::P0);
+        assert_eq!(offers.contains(&sacrifice(None)), !evil);
+        assert_eq!(offers.contains(&sacrifice(Some(ally))), evil);
+        apply(&mut state, 0, sacrifice(evil.then_some(ally))).unwrap();
+        assert!(state.unit_index(tribute).is_none());
+        assert!(!unit_mut(&mut state, ally).tapped);
+    }
+}

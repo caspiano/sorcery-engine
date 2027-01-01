@@ -213,15 +213,19 @@ pub(crate) fn choices_for(
             }
         }
         UnitActivated::SacrificeUntapAdjacentEvilAlly => {
+            let mut any = false;
             for target in &state.units {
                 if target.id != unit.id
                     && target.controller == unit.controller
-                    && target.tapped
                     && geometry::in_proximity(state, unit, target, false)
                     && state.treats_as_evil(target, unit.controller)
                 {
+                    any = true;
                     add(None, Some(target.id));
                 }
+            }
+            if !any {
+                add(None, None);
             }
         }
         UnitActivated::AcquireArtifact(_) => {
@@ -251,9 +255,6 @@ pub(crate) fn choices_for(
         }
         UnitActivated::DiscardWaterSiteUntapSelf | UnitActivated::DiscardSpellDamageRandomOtherHere { .. } => {
             let water = effect == UnitActivated::DiscardWaterSiteUntapSelf;
-            if (water && !unit.tapped) || (!water && others_here(state, unit).next().is_none()) {
-                return;
-            }
             for (hand_idx, card) in state.players[usize::from(unit.controller)].hand.iter().enumerate() {
                 let def = card.def();
                 let eligible = if water {
