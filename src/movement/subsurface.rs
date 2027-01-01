@@ -63,8 +63,9 @@ fn move_below(
     true
 }
 
+/// No card waits for this. Its site can still flood before the action ends.
 pub(crate) fn burrow_unit(state: &mut GameState, actor: PlayerId, index: usize) {
-    move_below(state, actor, index, Region::Underground, &mut ForcedMoves::new());
+    crate::causes::quietly(state, |state| move_below(state, actor, index, Region::Underground, &mut ForcedMoves::new()));
 }
 
 /// Entry into water may cause a second, vertical relocation. Preserve its
