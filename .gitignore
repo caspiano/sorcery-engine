@@ -4,6 +4,9 @@
 **/__pycache__/
 bindings/wasm/pkg/
 bindings/wasm/target/
+bindings/wasm/docs-check.ts
+examples/game/node_modules/
 examples/cloudflare-do/node_modules/
 examples/cloudflare-do/.wrangler/
 examples/cloudflare-do/ui.html
+examples/cloudflare-do/match-config.json

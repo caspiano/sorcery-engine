@@ -22,8 +22,13 @@ cd bindings/wasm
 wasm-pack build --target bundler --release
 ```
 
-For a browser build without a bundler, pass `--target web`. For Node.js, pass
-`--target nodejs`.
+For a browser build without a bundler, or for Cloudflare Workers, pass
+`--target web` and initialize the module before you use it. The
+[Cloudflare example](../examples/cloudflare-do/src/match_room.ts) shows how.
+For Node.js, pass `--target nodejs`.
+
+After you change the bindings, run `bindings/wasm/check.sh`. It builds the
+package, typechecks the snippets on this page and runs both examples.
 
 ## Tree-shaking and binary size
 

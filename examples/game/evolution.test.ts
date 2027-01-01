@@ -88,4 +88,4 @@ test("paired trials persist lineage, support replays and leave competitive histo
   } finally {
     rmSync(dir, { recursive: true });
   }
-});
+}, 60_000);

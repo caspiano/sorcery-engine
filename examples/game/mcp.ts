@@ -73,6 +73,7 @@ export const tools = [
 
 export function catalogueTools(cards: Map<number, Card>) {
   const definitions = Array.from(cards, ([id, card]) => ({ id, ...card }));
+  const byId = new Map(definitions.map((c) => [c.id, c]));
   const byName = new Map(definitions.map((c) => [c.name, c]));
   return {
     search({ type, rarity, element, query = "", offset = 0, limit = 20 }: Record<string, any>) {
@@ -98,9 +99,9 @@ export function catalogueTools(cards: Map<number, Card>) {
       if (!keys.length || keys.length > 50) throw Error("Supply 1–50 card ids or names");
       return {
         cards: keys.map((key) => {
-          const card = typeof key === "number" ? cards.get(key) : byName.get(key);
+          const card = typeof key === "number" ? byId.get(key) : byName.get(key);
           if (!card) throw Error("Unknown card: " + key);
-          return typeof key === "number" ? { id: key, ...card } : card;
+          return card;
         }),
       };
     },
