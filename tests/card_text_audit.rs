@@ -270,6 +270,109 @@ fn effects_that_destroy_artifacts_destroy_automatons() {
     assert!(!alive(&state, golem) && alive(&state, wraith), "Aria Wraith");
 }
 
+/// An artifact that Infusion Factory makes an Automaton.
+fn animated(state: &mut GameState, name: &str, sq: u8, factory: u8) -> u16 {
+    site(state, factory, "Infusion Factory");
+    let id = artifact(state, name, sq, SURFACE, None);
+    sorcery_engine::engine::check_state_based(state);
+    assert!(state.unit_index(id).is_some(), "{name} is an Automaton");
+    id
+}
+
+/// Codex, Disabled: a disabled minion "has no abilities". Being an artifact isn't one.
+#[test]
+fn a_disabled_automaton_is_still_an_artifact() {
+    for (name, sq) in [
+        ("Raze", None), ("Disenchant", Some(1)), ("Unravel", Some(1)), ("Blasphemy", None), ("Vandal Imp", None),
+    ] {
+        let mut state = realm();
+        let at = sq.unwrap_or(0);
+        let sword = animated(&mut state, "Sword and Shield", at, if at == 0 { 5 } else { 6 });
+        let troll = put(&mut state, "Cave Trolls", 1, at, SURFACE);
+        cast(&mut state, "Freeze", None, Some(sword));
+        assert!(unit(&state, sword).is_disabled());
+        if name == "Vandal Imp" {
+            summon(&mut state, name, 13, SURFACE);
+        } else {
+            cast(&mut state, name, sq, None);
+        }
+        assert_eq!((alive(&state, sword), alive(&state, troll)), (false, true), "{name}");
+    }
+}
+
+/// Acid Rain: "Silence affected sites and artifacts there."
+#[test]
+fn acid_rain_silences_automatons() {
+    let mut state = realm();
+    let [wet, dry] = [6, 1].map(|sq| put(&mut state, "Wicker Manikin", 0, sq, SURFACE));
+    let mage = put(&mut state, "Apprentice Wizard", 0, 6, SURFACE);
+    let casts = |state: &GameState, id| state.unit_keywords(&unit(state, id)).has(Keywords::SPELLCASTER);
+    aura(&mut state, "Acid Rain", 0b11 << 6 | 0b11 << 11);
+    sorcery_engine::engine::check_state_based(&mut state);
+    assert_eq!([wet, dry, mage].map(|id| unit(&state, id).silenced), [true, false, false]);
+    assert_eq!([wet, dry, mage].map(|id| casts(&state, id)), [false, true, true]);
+    cast(&mut state, "Disenchant", Some(6), None);
+    assert!(!alive(&state, wet) && state.auras.is_empty(), "a silenced Automaton is still an artifact");
+    let back = put(&mut state, "Wicker Manikin", 0, 6, SURFACE);
+    sorcery_engine::engine::check_state_based(&mut state);
+    assert!(casts(&state, back));
+}
+
+/// An animated card is a minion "in addition to its other types" (Codex, Animate), so an animated
+/// Weapon, Monument, Instrument or Document is still one.
+#[test]
+fn an_animated_artifact_keeps_its_subtypes() {
+    let mut state = realm();
+    let sword = animated(&mut state, "Sword and Shield", 7, 12);
+    state.sites[6] = None;
+    state.players[0].hand = vec![card("Bonfire")];
+    act(&mut state, Action::AvatarPlaySite { hand_idx: 0, sq: 6 });
+    choose(&mut state, |a| *a == Action::ChoosePayment { pay: true });
+    assert!(!alive(&state, sword), "Bonfire");
+
+    for ward in [false, true] {
+        let mut state = realm();
+        let throne = animated(&mut state, "The Immortal Throne", 7, 12);
+        unit_mut(&mut state, throne).controller = 1;
+        unit_mut(&mut state, throne).ward = ward;
+        let ram = artifact(&mut state, "Battering Ram", 6, SURFACE, None);
+        let soldier = put(&mut state, "Foot Soldier", 0, 6, SURFACE);
+        let ability = Activation::WithUnit { unit_id: soldier, target_id: throne };
+        assert_eq!(abilities(&state, ram), [ability]);
+        act(&mut state, Action::ActivateAbility { source_id: ram, ability });
+        assert_eq!(alive(&state, throne), ward, "Battering Ram");
+    }
+
+    let mut state = realm();
+    animated(&mut state, "Golden Harp", 1, 2);
+    cast(&mut state, "Necronomiconcert", None, None);
+    assert_eq!(actions(&state), [0, 1].map(|sites| Action::DeclareDrawSplit { sites }), "Necronomiconcert");
+
+    let mut state = realm();
+    let deed = animated(&mut state, "Land Deed", 7, 12);
+    let burners = put(&mut state, "Book Burners", 0, 13, SURFACE);
+    let ability = abilities(&state, burners)[0];
+    act(&mut state, Action::ActivateAbility { source_id: burners, ability });
+    assert!(!alive(&state, deed) && state.players[0].banished == [card("Land Deed")], "Book Burners");
+}
+
+/// "Monuments are an artifact subtype" (Codex, Monument), and the Codex changelog calls the
+/// Gargoyle's Monument form its "artifact form".
+#[test]
+fn a_monastery_gargoyle_is_an_artifact_only_as_a_monument() {
+    for monument in [false, true] {
+        let mut state = realm();
+        let gargoyle = put(&mut state, "Monastery Gargoyle", 0, 1, SURFACE);
+        for _ in 0..2 {
+            act(&mut state, Action::EndTurn);
+            choose(&mut state, |a| *a == Action::ChooseEntity { entity_id: (!monument).then_some(gargoyle) });
+            act(&mut state, Action::DrawChoice { deck: DeckChoice::Spellbook });
+        }
+        cast(&mut state, "Unravel", Some(1), None);
+        assert_eq!(alive(&state, gargoyle), !monument);
+    }
+}
+
 // --- Wards ---
 
 #[test]

@@ -123,7 +123,7 @@ pub(crate) fn magic_choices(
             }
             for unit in &state.units {
                 if !unit.is_avatar
-                    && (unit.is_disabled() || super::zone_choices::is_automaton(state, unit))
+                    && (unit.is_disabled() || super::zone_choices::is_artifact(state, unit))
                     && geometry::in_proximity(state, caster, unit, true)
                     && super::magic::can_target_unit(state, caster, spell, unit)
                 {
@@ -576,7 +576,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 // Raze refers to the site, so it reaches artifacts on both levels.
                 let artifacts: smallvec::SmallVec<[u16; 4]> = state.artifacts.iter()
                     .filter(|artifact| artifact.sq == sq).map(|artifact| artifact.id).collect();
-                let automatons = super::zone_choices::automatons_where(state, |at| at.sq == sq);
+                let automatons = super::zone_choices::artifact_units_where(state, |at| at.sq == sq);
                 for id in automatons {
                     crate::effects::kill_unit_id(state, id);
                 }
@@ -607,7 +607,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
             if ctx.target_sq.is_none() {
                 if let Some((_, idx)) = unblocked_target(state, &ctx)
-                    && (state.units[idx].is_disabled() || super::zone_choices::is_automaton(state, &state.units[idx]))
+                    && (state.units[idx].is_disabled() || super::zone_choices::is_artifact(state, &state.units[idx]))
                 {
                     state.units[idx].request_destruction();
                 }

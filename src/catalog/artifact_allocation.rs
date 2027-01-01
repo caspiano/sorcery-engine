@@ -94,7 +94,7 @@ impl Allocation {
                     )
             })
             .map(|a| a.id)
-            .chain(crate::catalog::zone_choices::automatons_where(state, |at| geometry::occupies(state, minion, at))
+            .chain(crate::catalog::zone_choices::artifact_units_where(state, |at| geometry::occupies(state, minion, at))
                 .into_iter().filter(|id| !self.selected.contains(id)))
             .collect()
     }

@@ -654,7 +654,7 @@ pub(crate) fn dispel_at(world: &mut GameState, at: Loc) -> Result<(), RemoveFaul
     let plan = DispelPlan::prepare(world, at, None)?;
     plan.reserve(world)?;
     let regions = super::geometry::regions_at(world, at);
-    let automatons = crate::catalog::zone_choices::automatons_where(world, |other| {
+    let automatons = crate::catalog::zone_choices::artifact_units_where(world, |other| {
         other.sq == at.sq && super::geometry::regions_at(world, other) & regions != 0
     });
     plan.commit(world);

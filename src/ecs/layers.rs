@@ -137,6 +137,11 @@ enum SilenceSource {
     Aura(usize),
 }
 
+fn silences_artifacts(aura: &Aura) -> bool {
+    use crate::generated_rule_permissions::AreaSilence;
+    matches!(aura.card.area_silence(), Some(AreaSilence::Affected { artifacts: true, .. }))
+}
+
 fn ward_benefits(state: &GameState, unit: &Unit) -> impl Iterator<Item = WardBenefit> {
     active_cards(state, unit).into_iter().filter_map(crate::generated_cards::ward_benefit)
 }
@@ -477,7 +482,7 @@ impl GameState {
             grants.apply(&mut self.realm.units[slot]);
         }
         if removal
-            || self.auras.iter().any(|aura| aura.card.silences_area())
+            || self.auras.iter().any(|aura| aura.card.silences_area() || silences_artifacts(aura))
             || self
                 .artifacts
                 .iter()
@@ -582,7 +587,7 @@ impl GameState {
                     if geometry::in_proximity(self, &self.units[*index], &self.units[form], true))
             }));
         let auras: SmallVec<[_; 2]> = self.auras.iter().enumerate()
-            .filter(|(_, aura)| aura.card.silences_area())
+            .filter(|(_, aura)| aura.card.silences_area() || silences_artifacts(aura))
             .map(|(index, aura)| (if reached(aura) { aura.id } else { 0 }, SilenceSource::Aura(index)))
             .collect();
         sources.extend(auras);
@@ -615,6 +620,14 @@ impl GameState {
                                 || self.disabled_before(unit)
                         }
                     {
+                        continue;
+                    }
+                    // Acid Rain names artifacts, and an Automaton is one.
+                    if silences_artifacts(&aura) {
+                        self.silence_units(|state, target| {
+                            target.card.def().card_type == crate::cards::CardType::Artifact
+                                && geometry::locations(state, target).any(|at| Self::artifact_silence_reaches(aura.sq_mask, at))
+                        });
                         continue;
                     }
                     // The aura checks whether it can apply before including its

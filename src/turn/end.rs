@@ -166,7 +166,7 @@ impl EndTriggers {
         }
         if let Some(id) = self.0.payload().attach_from { return attachment_choices(state, id); }
         if let Some(pull) = &self.0.payload().pull {
-            return next_pull(state, pull.rock, &pull.chosen).map(|(_, steps)| steps).unwrap_or_default();
+            return next_pull(state, pull.rock, pull.controller, &pull.chosen).map(|(_, steps)| steps).unwrap_or_default();
         }
         if let Some(id)=self.0.payload().banish_from {
             return site_banishment::choices(state,id);
@@ -445,7 +445,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         Choice::Reply(Action::ChooseStep { dest: Some(dest) }) if pending.0.payload().pull.is_some() => {
             let mut pull = pending.0.payload_mut().pull.take().expect("validated pull");
             pull.chosen.push((pull.item, dest.sq));
-            if let Some((item, steps)) = next_pull(state, pull.rock, &pull.chosen) {
+            if let Some((item, steps)) = next_pull(state, pull.rock, pull.controller, &pull.chosen) {
                 pull.item = item;
                 pending.0.payload_mut().pull = Some(pull);
                 pending.0 = pending.0.ask(state, player, steps);
@@ -603,7 +603,7 @@ pub(crate) fn advance<const TRACE: bool, R: ScriptRegistry>(
                 continue;
             }
             if trigger.artifact && trigger.extra.is_none()
-                && let Some((item, steps)) = next_pull(state, trigger.source_id, &[]) {
+                && let Some((item, steps)) = next_pull(state, trigger.source_id, controller, &[]) {
                 pending.0.payload_mut().pull = Some(Box::new(Pull {
                     rock: trigger.source_id, card: trigger.card, controller, item, chosen: Vec::new(),
                 }));
@@ -720,9 +720,11 @@ fn pulling_rock(state: &GameState, id: u16) -> Option<(crate::state::Artifact, c
 }
 
 /// The next step its controller has to pick, and the artifact it is for.
-fn next_pull(state: &GameState, rock: u16, chosen: &[(u16, u8)]) -> Option<(u16, smallvec::SmallVec<[Choice; 4]>)> {
+fn next_pull(
+    state: &GameState, rock: u16, controller: PlayerId, chosen: &[(u16, u8)],
+) -> Option<(u16, smallvec::SmallVec<[Choice; 4]>)> {
     let (rock, rule) = pulling_rock(state, rock)?;
-    crate::hooks::permanents::artifact_end_of_turn::next_pull_choice(state, &rock, rule, chosen)
+    crate::hooks::permanents::artifact_end_of_turn::next_pull_choice(state, &rock, rule, controller, chosen)
 }
 
 fn finish_pull<const TRACE: bool, R: ScriptRegistry>(

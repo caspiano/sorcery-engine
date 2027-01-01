@@ -1563,7 +1563,7 @@ pub(crate) fn apply_hook_instruction<const TRACE: bool>(
                 .filter(|&(_, site)| site.is_some_and(|s| !s.is_rubble && s.controller != ctx.controller))
                 .map(|(sq, _)| sq as u16).collect(),
             EffectOutcome::Artifact => state.artifacts.iter().map(|artifact| artifact.id)
-                .chain(crate::catalog::zone_choices::automatons_where(state, |_| true)).collect(),
+                .chain(crate::catalog::zone_choices::artifact_units_where(state, |_| true)).collect(),
             EffectOutcome::Discard { .. } => unreachable!("separate discard instruction"),
         };
         if candidates.is_empty() {

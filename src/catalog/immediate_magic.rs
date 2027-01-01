@@ -517,16 +517,13 @@ fn count_necronomiconcert_band(state: &GameState, ctx: EffectCtx) -> u8 {
             }
         }
     }
-    for artifact in &state.artifacts {
-        let name = artifact.card.0;
-        if artifact.card.is_instrument()
-            && area & bit(artifact.sq) != 0
-            && geometry::regions_at(state, origin)
-                & geometry::regions_at(state, Loc { sq: artifact.sq, region: artifact.region })
-                != 0
-            && !seen.contains(&name)
+    for (_, card, at) in super::zone_choices::every_artifact(state) {
+        if card.is_instrument()
+            && area & bit(at.sq) != 0
+            && geometry::regions_at(state, origin) & geometry::regions_at(state, at) != 0
+            && !seen.contains(&card.0)
         {
-            seen.push(name);
+            seen.push(card.0);
         }
     }
     seen.len().min(u8::MAX as usize) as u8

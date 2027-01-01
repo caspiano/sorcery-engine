@@ -4,6 +4,7 @@ use crate::generated_rule_permissions::SitePlacement;
 use crate::access_fee::Fee;
 use crate::cards::{CardId, CardType, Elements, Rarity};
 use crate::catalog::sites_auras::site_active;
+use crate::catalog::zone_choices::every_artifact;
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
 use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_at};
@@ -1162,18 +1163,13 @@ pub(crate) fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
         }
         (SitePrompt::BonfireDestroy { player, sq }, Action::ChoosePayment { pay: true }) => {
             let near = geometry::near_site(state, sq);
-            let mut i = state.artifacts.len();
-            while i > 0 {
-                i -= 1;
-                let a = state.artifacts[i];
-                if near(Loc { sq: a.sq, region: a.region }) && a.card.is_weapon_or_armor() {
-                    let _ = remove_artifact_at(
-                        state,
-                        i,
-                        ArtifactDestination::Cemetery,
-                        ArtifactOrder::KeepOrder,
-                    );
-                }
+            let ids: SmallVec<[u16; 8]> = every_artifact(state)
+                .filter(|&(_, card, at)| near(at) && card.is_weapon_or_armor())
+                .map(|(id, ..)| id)
+                .collect();
+            crate::ecs::lifecycle::destroy_every_artifact(state, &ids);
+            for id in ids {
+                crate::effects::kill_unit_id(state, id);
             }
             let _ = player;
         }
@@ -1444,11 +1440,7 @@ pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
         Some(crate::sites::rules::SiteTriggerGenesis::MayDestroyNearbyEquipment) => {
             record(trace);
             let near = geometry::near_site(state, sq);
-            if state
-                .artifacts
-                .iter()
-                .any(|a| near(Loc { sq: a.sq, region: a.region }) && a.card.is_weapon_or_armor())
-            {
+            if every_artifact(state).any(|(_, card, at)| near(at) && card.is_weapon_or_armor()) {
                 open_prompt(
                     state,
                     SitePrompt::BonfireDestroy {

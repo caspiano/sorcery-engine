@@ -233,10 +233,8 @@ pub(crate) fn choices_for(
         }
         UnitActivated::BanishDocumentOrCemeteryMagic | UnitActivated::BanishDeadMinionPeekTopSpell => {
             let kind = if effect == UnitActivated::BanishDocumentOrCemeteryMagic {
-                for artifact in &state.artifacts {
-                    if artifact.card.is_document() {
-                        add(None, Some(artifact.id));
-                    }
+                for (id, ..) in crate::catalog::zone_choices::every_artifact(state).filter(|(_, card, _)| card.is_document()) {
+                    add(None, Some(id));
                 }
                 CardType::Magic
             } else {
@@ -470,7 +468,9 @@ pub(crate) fn resolve_input(
         }
         UnitActivated::BanishDocumentOrCemeteryMagic => match input {
             Activation::Printed { target_unit: Some(artifact_id), .. } => {
-                banish_artifact_id(state, artifact_id);
+                if !banish_artifact_id(state, artifact_id) {
+                    crate::effects::banish_minion(state, artifact_id, false);
+                }
             }
             Activation::BanishFromCemetery { owner, index } => {
                 let Some(fee) = state.pay_access(ctx.controller) else { return };

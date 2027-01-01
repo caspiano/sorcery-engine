@@ -341,14 +341,21 @@ pub(crate) fn artifact_used_this_turn(state: &GameState, artifact_id: u16) -> bo
     state.artifact_used_turn.contains(&(artifact_id, state.turn))
 }
 
-fn adjacent_structures(state: &GameState, at: Loc) -> impl Iterator<Item = u16> + '_ {
+/// Walls and Monuments adjacent to a Battering Ram. `player` must be able to target one that's a minion.
+fn adjacent_structures<'a>(state: &'a GameState, player: PlayerId, ram: &Artifact) -> impl Iterator<Item = u16> + 'a {
+    let (ram, at) = (ram.id, Loc { sq: ram.sq, region: ram.region });
     let adjacent = adjacent_area(at.sq, state.edges_connected());
     let walls = state.auras.iter()
         .filter(move |a| a.card.wall_rule().is_some() && a.sq_mask & adjacent != 0)
         .map(|a| a.id);
-    let monuments = state.artifacts.iter()
-        .filter(move |a| a.card.def().is_monument && a.region == at.region && bit(a.sq) & adjacent != 0)
-        .map(|a| a.id);
+    let monuments = super::zone_choices::every_artifact(state)
+        .filter(move |&(id, card, to)| to.region == at.region && bit(to.sq) & adjacent != 0
+            && match state.unit_index(id).map(|index| &state.units[index]) {
+                Some(unit) => (card.def().is_monument || super::minion_drags::monument_form(state, unit))
+                    && state.can_see_unit_from(ram, player, unit),
+                None => card.def().is_monument,
+            })
+        .map(|(id, ..)| id);
     walls.chain(monuments)
 }
 
@@ -421,7 +428,7 @@ pub(crate) fn offer_artifact_abilities(
         let helpers = state.units.iter().filter(|u| {
             u.controller == player && state.can_pay_tap_cost(u) && geometry::occupies(state, u, here)
         }).map(|u| u.id);
-        helper_choices(artifact.id, helpers, adjacent_structures(state, here), selected, emit);
+        helper_choices(artifact.id, helpers, adjacent_structures(state, player, artifact), selected, emit);
         return;
     }
 
@@ -521,8 +528,15 @@ pub(crate) fn activate_artifact_ability<const TRACE: bool>(
             let ui = state.unit_index(unit_id).ok_or("missing unit")?;
             state.units[ui].tapped = true;
             state.units[ui].begin_interaction();
+            if let Some(index) = state.unit_index(target_id)
+                && crate::effects::unit_ward_blocks(&mut state.units[index], player)
+            {
+                return Ok(None);
+            }
             if let Some(index) = state.auras.iter().position(|a| a.id == target_id) {
                 dispel_aura(state, index).map_err(|_| "unable to remove wall")?;
+            } else if state.unit_index(target_id).is_some() {
+                crate::effects::kill_unit_id(state, target_id);
             } else {
                 let index = state.artifacts.iter().position(|a| a.id == target_id)
                     .ok_or("missing monument")?;

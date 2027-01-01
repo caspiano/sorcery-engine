@@ -298,7 +298,7 @@ pub fn destroy_nearby(state: &mut GameState, ctx: &EffectCtx, destroys_artifacts
         .filter(|unit| {
             !unit.is_avatar && unit.id != source.id
                 && (disabled_minions && unit.is_disabled()
-                    || destroys_artifacts && crate::catalog::zone_choices::is_automaton(state, unit))
+                    || destroys_artifacts && crate::catalog::zone_choices::is_artifact(state, unit))
                 && geometry::in_proximity(state, &source, unit, true)
         })
         .map(|unit| unit.id)

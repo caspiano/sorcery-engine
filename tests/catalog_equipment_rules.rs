@@ -917,6 +917,66 @@ fn red_rocks_controller_picks_between_equally_near_steps() {
     }
 }
 
+// "Pull each artifact one step", and "Automatons are artifacts that are minions" (Codex, Automaton).
+#[test]
+fn red_rock_pulls_automatons_that_can_be_moved_by_force() {
+    for (name, frozen, to) in [
+        ("Clay Golem", false, 8), ("Clay Golem", true, 8), ("Iron Man Talus", false, 9), ("Foot Soldier", false, 9),
+    ] {
+        let mut state = realm();
+        put_artifact(&mut state, "Red Rock of Ravannis", 0, 7, None);
+        let id = put(&mut state, name, 1, 9, Region::Surface);
+        let slot = state.unit_index(id).unwrap();
+        state.units[slot].disabled = frozen;
+        act(&mut state, 0, Action::EndTurn);
+        assert_eq!(unit(&state, id).sq, to, "{name}, disabled: {frozen}");
+    }
+    let mut state = realm();
+    put_artifact(&mut state, "Red Rock of Ravannis", 0, 8, None);
+    state.sites[5] = Some(Site::played(card("Infusion Factory"), 0, 5));
+    let sword = put_artifact(&mut state, "Sword and Shield", 0, 6, None);
+    sorcery_engine::engine::check_state_based(&mut state);
+    assert_eq!(unit(&state, sword).sq, 6);
+    act(&mut state, 0, Action::EndTurn);
+    assert_eq!(state.artifacts.iter().find(|a| a.id == sword).unwrap().sq, 7);
+}
+
+#[test]
+fn red_rock_pulls_an_automaton_and_what_it_carries_as_one() {
+    let step = |sq| Action::ChooseStep { dest: Some(Loc { sq, region: Region::Surface }) };
+    for to in [1, 5] {
+        let mut state = realm();
+        put_artifact(&mut state, "Red Rock of Ravannis", 0, 7, None);
+        // The sword's ID comes first, so neither order may split the pair.
+        let sword = put_artifact(&mut state, "Sword and Shield", 0, 0, None);
+        let golem = put(&mut state, "Clay Golem", 0, 0, Region::Surface);
+        let whip = put_artifact(&mut state, "Bull Whip", 0, 0, Some(golem));
+        state.artifacts[1].carried_by = Some(golem);
+        act(&mut state, 0, Action::EndTurn);
+        assert_eq!(expand_actions_with(&state, 0, &StaticScriptRegistry::build()), vec![step(1), step(5)]);
+        act(&mut state, 0, step(to));
+        assert!(!state.has_pending_response());
+        assert_eq!(unit(&state, golem).sq, to);
+        for id in [sword, whip] {
+            let item = state.artifacts.iter().find(|a| a.id == id).unwrap();
+            assert_eq!((item.sq, item.carried_by), (to, Some(golem)));
+        }
+    }
+}
+
+// "It does not have a bearer even if it's being carried (e.g. War Horse)" (Codex, Bearer).
+#[test]
+fn red_rock_pulls_an_automaton_off_its_mount() {
+    let mut state = realm();
+    put_artifact(&mut state, "Red Rock of Ravannis", 0, 7, None);
+    let horse = put(&mut state, "War Horse", 0, 9, Region::Surface);
+    let golem = put(&mut state, "Clay Golem", 0, 9, Region::Surface);
+    let slot = state.unit_index(golem).unwrap();
+    act(&mut state, 0, Action::PickUpCargo { unit_id: horse, artifacts: 0, units: 1 << slot });
+    act(&mut state, 0, Action::EndTurn);
+    assert_eq!((unit(&state, horse).sq, unit(&state, golem).sq, unit(&state, golem).carried_by), (9, 8, None));
+}
+
 #[test]
 fn red_rock_applies_tied_steps_to_the_same_artifacts_in_any_storage_order() {
     let mut base = realm();

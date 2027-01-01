@@ -1207,17 +1207,27 @@ const SACRIFICE_KINDS: [SacrificeKind; 3] = [
     SacrificeKind::Minion, SacrificeKind::Artifact, SacrificeKind::Aura,
 ];
 
-/// "Automatons are artifacts that are minions" (Codex, Automaton). Silence
-/// leaves a printed type.
-pub(crate) fn is_automaton(state: &GameState, unit: &Unit) -> bool {
-    !unit.is_avatar && (unit.card.def().keywords.has(Keywords::AUTOMATON)
-        || state.unit_keywords(unit).has(Keywords::AUTOMATON))
+/// "Automatons are artifacts that are minions" (Codex, Automaton). A type isn't an ability, so this
+/// never asks the unit's keywords: a disabled or silenced Automaton is still an artifact. So is a
+/// Monastery Gargoyle in its Monument form, since "Monuments are an artifact subtype".
+pub(crate) fn is_artifact(state: &GameState, unit: &Unit) -> bool {
+    !unit.is_avatar && (unit.card.def().card_type == CardType::Artifact
+        || super::minion_drags::monument_form(state, unit))
 }
 
-/// Every Automaton with a location that `at` accepts.
-pub(crate) fn automatons_where(state: &GameState, at: impl Fn(crate::grid::Loc) -> bool) -> SmallVec<[u16; 4]> {
+/// Every artifact in the realm, with its card and location. `GameState::artifacts` has only those that
+/// aren't minions, so use it alone just for what a minion can't be, such as equipment.
+pub(crate) fn every_artifact(state: &GameState) -> impl Iterator<Item = (u16, CardId, crate::grid::Loc)> + '_ {
+    use crate::grid::Loc;
+    let loose = state.artifacts.iter().map(|a| (a.id, a.card, Loc { sq: a.sq, region: a.region }));
+    loose.chain(state.units.iter().filter(|unit| is_artifact(state, unit))
+        .map(|unit| (unit.id, unit.card, Loc { sq: unit.sq, region: unit.region })))
+}
+
+/// Every artifact stored as a unit with a location that `at` accepts.
+pub(crate) fn artifact_units_where(state: &GameState, at: impl Fn(crate::grid::Loc) -> bool) -> SmallVec<[u16; 4]> {
     state.units.iter()
-        .filter(|unit| is_automaton(state, unit) && geometry::locations(state, unit).any(&at))
+        .filter(|unit| is_artifact(state, unit) && geometry::locations(state, unit).any(&at))
         .map(|unit| unit.id)
         .collect()
 }
@@ -1255,7 +1265,7 @@ fn sacrificable(
                     .iter()
                     .filter(|unit| {
                         !unit.is_avatar && unit.controller == player && !unit.marked_for_death
-                            && unit.death_request.is_none() && is_automaton(state, unit)
+                            && unit.death_request.is_none() && is_artifact(state, unit)
                     })
                     .map(|unit| unit.id),
             );
@@ -1276,7 +1286,7 @@ fn sacrificable(
 /// minions and auras.
 fn card_kinds(state: &GameState, id: u16, slot: SacrificeKind) -> SmallVec<[SacrificeKind; 2]> {
     use SacrificeKind::*;
-    if state.unit_index(id).is_some_and(|index| is_automaton(state, &state.units[index])) {
+    if state.unit_index(id).is_some_and(|index| is_artifact(state, &state.units[index])) {
         SmallVec::from_slice(&[Minion, Artifact])
     } else if is_animated_aura(state, id) && state.unit_index(id).is_some() {
         SmallVec::from_slice(&[Minion, Aura])

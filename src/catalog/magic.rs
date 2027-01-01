@@ -449,7 +449,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
                 };
                 let matches = |s: &GameState, u: &Unit| {
                     unit_at_loc(s, u, target) && (s.effective_minion_types(u) & tribe.mask() != 0
-                        || destroy_artifacts && super::zone_choices::is_automaton(s, u))
+                        || destroy_artifacts && super::zone_choices::is_artifact(s, u))
                 };
                 if banish {
                     banish_minions_where(state, matches);

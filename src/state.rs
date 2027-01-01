@@ -2635,8 +2635,13 @@ impl GameState {
         self.archimago.as_ref()?.copies(viewer)
     }
 
+    /// Whether a silence on `squares` that names artifacts reaches one at this location.
+    pub(crate) fn artifact_silence_reaches(squares: u32, at: Loc) -> bool {
+        matches!(at.region, Region::Surface | Region::Void) && squares & bit(at.sq) != 0
+    }
+
     pub(crate) fn artifact_silenced_by_acid_rain(&self, artifact: &Artifact) -> bool {
-        (matches!(artifact.region, Region::Surface | Region::Void) && self.area_silence_mask(true) & bit(artifact.sq) != 0)
+        Self::artifact_silence_reaches(self.area_silence_mask(true), Loc { sq: artifact.sq, region: artifact.region })
             || crate::catalog::sites_auras::aura_disables_artifact(self, artifact)
     }
 
