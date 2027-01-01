@@ -23,6 +23,10 @@ fn surface(sq: u8) -> Loc {
 }
 
 fn realm() -> GameState {
+    led_by("Animist", "Sorcerer")
+}
+
+fn led_by(first: &str, second: &str) -> GameState {
     let deck = |avatar| DeckSpec {
         avatar: card(avatar),
         collection: vec![],
@@ -30,7 +34,7 @@ fn realm() -> GameState {
         atlas: vec![],
     };
     let mut state = create_game_in_format(
-        [deck("Animist"), deck("Sorcerer")],
+        [deck(first), deck(second)],
         1,
         0,
         GameFormat::Constructed,
@@ -345,4 +349,35 @@ fn a_spirit_can_be_cast_to_sites_that_give_it_stealth_or_charge() {
     play(&mut state, action, &registry);
     assert!(state.unit_keywords(&spirit(&state)).has(Keywords::CHARGE));
     assert!(state.auras.is_empty() && state.players[0].hand.contains(&card("Evil Presence")));
+}
+
+// Vivien the Enchantress "has the other printed abilities of all Avatars", so her controller is the "you" of an enemy
+// Animist's "You may cast magics in your hand as Spirits".
+#[test]
+fn vivien_lets_her_controller_cast_spirits_while_an_animist_is_in_the_realm() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = led_by("Sorcerer", "Animist");
+    state.players[0].hand = vec![card("Craterize")];
+    let cast = declare(&state, 5, None);
+    let offered = |state: &GameState| expand_actions_with(state, 0, &registry).contains(&cast);
+    assert!(!offered(&state));
+    let vivien = summon_token_at(&mut state, "Vivien the Enchantress", 0, 13, Region::Surface).unwrap();
+    assert!(offered(&state));
+
+    let slot = state.unit_index(vivien).unwrap();
+    for spoil in [
+        (|unit| unit.silenced = true) as fn(&mut sorcery_engine::state::Unit),
+        |unit| unit.disabled = true,
+        |unit| unit.controller = 1,
+    ] {
+        let mut without = state.clone();
+        spoil(&mut without.units[slot]);
+        assert!(!offered(&without));
+        assert!(apply_action_with::<true, _>(&mut without, 0, cast, &registry, &mut Vec::new()).is_err());
+    }
+
+    play(&mut state, cast, &registry);
+    let spirit = state.units.iter().find(|unit| unit.card == card("Craterize")).unwrap();
+    assert_eq!((spirit.controller, spirit.sq), (0, 5));
+    assert_eq!(state.unit_attack(spirit), i16::from(card("Craterize").def().cost.unwrap()));
 }

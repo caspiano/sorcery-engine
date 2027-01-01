@@ -93,17 +93,14 @@ impl CardId {
 }
 
 pub(crate) fn movement(s: &GameState, u: &Unit) -> u8 {
-    let Some(MarkedDocuments {movement,..})=s.avatar_of(u.controller)
-        .filter(|a| !a.is_disabled() && !a.silenced).and_then(|a|a.card.map_bonus()) else {return 0};
-    movement.saturating_mul(
-    s.artifacts
-        .iter()
-        .filter(|a| {
-            a.carried_by == Some(u.id)
-                && a.card.marked_square().is_some()
-                && !s.artifact_silenced_by_acid_rain(a)
-        })
-        .count() as u8)
+    let maps = s.artifacts.iter()
+        .filter(|a| a.carried_by == Some(u.id) && a.card.marked_square().is_some() && !s.artifact_silenced_by_acid_rain(a))
+        .count() as u8;
+    if maps == 0 {
+        return 0;
+    }
+    crate::abilities_layer::player_rule(s, u.controller, CardId::map_bonus)
+        .map_or(0, |MarkedDocuments { movement, .. }| movement.saturating_mul(maps))
 }
 fn ready(s: &GameState, p: PlayerId, a: &Artifact) -> bool {
     let Some(mark) = a.card.marked_square() else {

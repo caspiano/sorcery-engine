@@ -210,6 +210,12 @@ pub(crate) fn active_rule<T>(state: &GameState, unit: &Unit, find: impl Fn(CardI
     unsilenced_rule(state, unit, find)
 }
 
+/// A rule that an ability gives its controller, such as "You may cast". Any of the player's units can
+/// have it: Vivien the Enchantress has the abilities of an enemy Avatar.
+pub(crate) fn player_rule<T>(state: &GameState, player: PlayerId, find: impl Fn(CardId) -> Option<T>) -> Option<T> {
+    state.units.iter().filter(|unit| unit.controller == player).find_map(|unit| active_rule(state, unit, &find))
+}
+
 /// Conditions that disable their own host must still be checked while it is disabled.
 #[inline]
 pub(crate) fn unsilenced_rule<T>(state: &GameState, unit: &Unit, find: impl Fn(CardId) -> Option<T>) -> Option<T> {

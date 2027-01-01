@@ -5,11 +5,10 @@ use crate::grid::{Loc, NUM_SQUARES, Region, TerrainMasks, bit};
 use crate::state::{GameState, PlayerId};
 use crate::summon::MinionEntry;
 
-/// The power a Spirit has for each mana its spell costs, while the Avatar can cast magics as Spirits.
+/// The power a Spirit has for each mana its spell costs, while the player can cast magics as Spirits.
 fn power_per_cost(state: &GameState, player: PlayerId) -> Option<i16> {
     use crate::generated_rule_permissions::AvatarCastMode::HandMagicAsSpirit;
-    let avatar = state.avatar_of(player).filter(|avatar| !avatar.silenced && !avatar.is_disabled())?;
-    crate::abilities_layer::rule(state, avatar, |card| match card.avatar_cast_mode() {
+    crate::abilities_layer::player_rule(state, player, |card| match card.avatar_cast_mode() {
         Some(HandMagicAsSpirit { power_per_cost }) => Some(power_per_cost),
         _ => None,
     })

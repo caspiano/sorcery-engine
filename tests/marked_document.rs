@@ -100,3 +100,27 @@ fn carried_maps_stack_transfer_and_banish_once_at_the_owners_x() {
     );
     assert!(expand_actions_without_hooks(&s, 0).contains(&Action::AvatarDrawSite));
 }
+
+// Seeker: each map "gives the bearer Movement +1". Vivien the Enchantress has that ability for her own side.
+#[test]
+fn vivien_gives_her_side_the_movement_of_an_enemy_seekers_maps() {
+    let mut s = create_game_with_first([deck("Sorcerer"), deck("Seeker")], 42, 0);
+    s.phase = Phase::Main;
+    s.turn = 4;
+    for sq in 0..20 {
+        s.sites[sq] = Some(Site::played(card("Windmill"), 0, sq as u8));
+    }
+    let soldier = summon_token_at(&mut s, "Foot Soldier", 0, 6, Region::Surface).unwrap();
+    let id = s.alloc_id();
+    s.artifacts.push(Artifact {
+        id, card: card("Treasure Map [X=B2]"), owner: 1, controller: 1, sq: 6, region: Region::Surface,
+        carried_by: Some(soldier), tapped: false, facing: 0,
+    });
+    let speed = |s: &sorcery_engine::state::GameState| s.movement_range(&s.units[s.unit_index(soldier).unwrap()]);
+    assert_eq!(speed(&s), 1, "the Seeker is an enemy");
+    let vivien = summon_token_at(&mut s, "Vivien the Enchantress", 0, 7, Region::Surface).unwrap();
+    assert_eq!(speed(&s), 2);
+    let slot = s.unit_index(vivien).unwrap();
+    s.units[slot].silenced = true;
+    assert_eq!(speed(&s), 1);
+}
