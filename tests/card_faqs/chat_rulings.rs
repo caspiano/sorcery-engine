@@ -67,6 +67,27 @@ fn pathfinder_walks_from_where_undertow_left_him() {
     assert_eq!(unit(&state, me).sq, 8);
 }
 
+/// FAQ, Pathfinder, on Mirage: its "ability can modify the play restrictions on Pathfinder". Heirloom Lost: "You may play this
+/// to replace any player's Elite or Unique site, under their control." Pathfinder still needs an adjacent square.
+#[test]
+fn pathfinder_plays_heirloom_lost_over_an_adjacent_elite_site() {
+    let mut state = realm_for("Pathfinder", "Sorcerer");
+    // Of the squares next to Pathfinder on 2, only 7 has an Elite or Unique site.
+    for (sq, name, player) in [(3, "Gnome Hollows", 1), (7, "Dread Thicket", 1), (12, "Dread Thicket", 0), (19, "City of Glass", 1)] {
+        site(&mut state, sq, player, name);
+    }
+    state.players[0].atlas.push(card("Heirloom Lost"));
+    let squares: Vec<u8> = offers(&state, 0).into_iter().filter_map(|action| match action {
+        Action::AvatarPlayAtlasSite { sq } => Some(sq),
+        _ => None,
+    }).collect();
+    assert_eq!(squares, [7]);
+    act(&mut state, 0, Action::AvatarPlayAtlasSite { sq: 7 });
+    let played = state.sites[7].unwrap();
+    assert_eq!((played.card, played.controller), (card("Heirloom Lost"), 1), "under their control");
+    assert_eq!(unit(&state, avatar(&state, 0)).sq, 7);
+}
+
 /// Codex, When Exactly is After: "Stealth will be lost before Deathrites resolve." FAQ, Infiltrate: "Once the infiltrated minion no
 /// longer has stealth, you lose control of it."
 #[test]

@@ -1055,10 +1055,12 @@ fn atlas_squares_for(state: &GameState, player: PlayerId, avatar: &Unit, site_ca
     }
     let candidates = adjacent_area(avatar.sq, state.edges_connected());
     let squares = if avatar.card.plays_only_from_atlas() {
+        let heirloom = crate::catalog::site_triggers::heirloom_lost_squares(state, site_card);
         let open = filter_squares(pathfinder_range(state, player, avatar), |sq| {
-            state.sites[sq].is_none_or(|site| {
-                site.replaceable_rubble() || mirage_replaces(site, player, site_card)
-            })
+            heirloom & bit(sq as u8) != 0
+                || state.sites[sq].is_none_or(|site| {
+                    site.replaceable_rubble() || mirage_replaces(site, player, site_card)
+                })
         });
         return playable_squares(state, site_card, open);
     } else if avatar.card.replaces_rubble_from_atlas() {
