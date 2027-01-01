@@ -966,7 +966,8 @@ mod tests {
         assert_eq!(continuation["fields"]["pc"], 2);
         assert!(state.pending_search.is_none());
         assert_eq!(state.players[0].hand, [selected]);
-        assert_eq!(state.players[0].cemetery.as_slice(), &[spell]);
+        // The spell is still resolving.
+        assert!(state.players[0].cemetery.is_empty());
         let waiting = capture(&state);
         let stale = attempt(&mut state, 2, 0, find, &FloodDeaths);
         assert_eq!(stale["result"]["variant"], "Refused");
@@ -977,6 +978,7 @@ mod tests {
         assert_eq!(completed["result"]["variant"], "Advanced");
         assert_eq!(completed["random"], json!([]));
         assert_eq!(state.players[0].hand, [selected]);
+        assert_eq!(state.players[0].cemetery.as_slice(), &[spell]);
         assert!(!state.has_pending_response());
     }
 

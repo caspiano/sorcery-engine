@@ -12,7 +12,7 @@ use crate::state::{GameState, Phase, PlayerId, Site};
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Terraform {
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    spell: Option<(CardId, PlayerId)>,
+    spell: Option<crate::unit_magic::FinalZone>,
     first_side: PlayerId,
     column: usize,
     next_row: usize,
@@ -35,8 +35,8 @@ impl Terraform {
     }
 
     fn finish(self, state: &mut GameState) {
-        if let Some((card, owner)) = self.spell {
-            state.put_in_cemetery(owner, card);
+        if let Some(spell) = self.spell {
+            spell.transfer(state);
         }
     }
 }
@@ -44,7 +44,7 @@ impl Terraform {
 pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
-    spell: Option<(CardId, PlayerId)>,
+    spell: crate::unit_magic::FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
@@ -56,7 +56,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
         });
     }
     state.terraform = Some(Box::new(Terraform {
-        spell,
+        spell: Some(spell),
         first_side: match ctx.source_card.atlas_replacement() {
             Some(crate::generated_rule_permissions::AtlasReplacement::ColumnFromControllers { start_at_home }) => ctx.controller ^ u8::from(!start_at_home),
             None => return,

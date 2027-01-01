@@ -243,11 +243,11 @@ fn strike_ally_site<const TRACE: bool>(
 }
 
 /// Shared tail of immediate-resolution spells.
-fn end_immediate<const TRACE: bool, R: ScriptRegistry>(
+fn settle_immediate<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     registry: &R,
     trace: &mut Vec<TraceHit>,
-) -> bool {
+) {
     if state.collection_prompt.is_none()
         && state.flood_choice.is_none()
         && crate::random::pending(state).is_none()
@@ -257,7 +257,6 @@ fn end_immediate<const TRACE: bool, R: ScriptRegistry>(
     {
         check_state_based_with::<TRACE, R>(state, registry, trace);
     }
-    true
 }
 
 pub(crate) use crate::generated_rule_permissions::immediate::ImmediateMagicRule;
@@ -265,22 +264,20 @@ pub(crate) use crate::generated_rule_permissions::immediate::ImmediateMagicRule;
 pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
     let Some(rule) = ctx.source_card.immediate_magic_rule() else {
         return false;
     };
-    apply_rule::<TRACE, R>(state, ctx, owner, copied, registry, trace, rule)
+    apply_rule::<TRACE, R>(state, ctx, spell, registry, trace, rule)
 }
 
 pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
     rule: ImmediateMagicRule,
@@ -290,19 +287,19 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
         ImmediateMagicRule::TargetDrawsAndTakesMaxCost { draw } => {
             ctx.begin_cast::<TRACE>(state, trace);
             super::magic::record_magic_credit(state, &ctx);
-            let zone = crate::unit_magic::FinalZone::resolved(card, owner, copied).by(ctx.source_unit);
             if let Some((id, idx)) = unblocked_target(state, &ctx) {
                 crate::resolution::draw::reveal_for_damage::<TRACE>(
-                    state, card, state.units[idx].controller, id, draw, Some(zone), trace,
+                    state, card, state.units[idx].controller, id, draw, Some(spell), trace,
                 );
             } else {
-                zone.transfer(state);
+                spell.transfer(state);
             }
-            return end_immediate::<TRACE, R>(state, registry, trace);
+            settle_immediate::<TRACE, R>(state, registry, trace);
+            return true;
         }
         ImmediateMagicRule::DamagePullAndDraw { damage, .. } => {
             use crate::damage::scripted::{self, Return};
-            super::zone_choices::begin::<TRACE>(state, ctx, owner, copied, trace);
+            super::zone_choices::begin::<TRACE>(state, ctx, spell, trace);
             if let Some((id, _)) = unblocked_target(state, &ctx) {
                 scripted::start_effect::<TRACE, R>(
                     state, ctx, [(id, damage)], Return::Pull(ctx), registry, trace,
@@ -316,16 +313,16 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
             ctx.begin_cast::<TRACE>(state, trace);
             let count = count_necronomiconcert_band(state, ctx);
             return super::magic::declared_draw_or_finish::<TRACE, R>(
-                state, ctx, owner, copied, count, registry, trace,
+                state, ctx, spell, count, registry, trace,
             );
         }
         ImmediateMagicRule::AllyStrikesEachEnemyHere => {
-            return super::damage_allocation::spin::<TRACE, R>(state, ctx, owner, copied, registry, trace);
+            return super::damage_allocation::spin::<TRACE, R>(state, ctx, spell, registry, trace);
         }
         _ => {}
     }
 
-    begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+    let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
     match rule {
         ImmediateMagicRule::WardAndTransformSite { form } => {
             if let Some((_, at)) = super::magic::acting_ally_at_site(state, &ctx)
@@ -382,7 +379,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                     })
                     .map(|u| (u.id, damage))
                     .collect();
-                scripted::start_effect::<TRACE, R>(state, ctx, hits, Return::Settlement, registry, trace);
+                scripted::start_effect::<TRACE, R>(state, ctx, hits, Return::Spell(spell.into_zone()), registry, trace);
                 return true;
             }
         }
@@ -497,7 +494,9 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
         | ImmediateMagicRule::TargetDrawsAndTakesMaxCost { .. }
         | ImmediateMagicRule::DrawPerDistinctNearbyUndeadOrInstrument => unreachable!(),
     }
-    end_immediate::<TRACE, R>(state, registry, trace)
+    settle_immediate::<TRACE, R>(state, registry, trace);
+    spell.end(state);
+    true
 }
 
 fn count_necronomiconcert_band(state: &GameState, ctx: EffectCtx) -> u8 {

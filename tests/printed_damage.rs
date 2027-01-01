@@ -228,7 +228,7 @@ fn rain_of_arrows_waits_for_prevention_then_hits_both_sides_atop_sites() {
         let snapshot = sorcery_engine::ecs::snapshot::capture(&state);
         let frame = &snapshot["program_damage"]["frame"];
         assert_eq!(frame["pc"], 1);
-        assert_eq!(frame["final_owner"], 0);
+        assert_eq!(frame["spell"]["owner"], 0);
         assert!(
             frame["id"]
                 .as_str()

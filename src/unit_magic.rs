@@ -151,10 +151,6 @@ pub(crate) struct FinalZone {
 impl FinalZone {
     pub(crate) fn card(self) -> CardId { self.card }
 
-    pub(crate) fn physical(self) -> Option<(CardId, PlayerId)> {
-        (!self.copied).then_some((self.card, self.owner))
-    }
-
     /// A spell on the storyline: a paid card, or a copy that leaves nothing behind.
     pub(crate) fn resolved(card: CardId, owner: PlayerId, copied: bool) -> Self {
         Self { card, owner, banish: false, copied, caster: None }
@@ -175,7 +171,7 @@ impl FinalZone {
         if self.banish {
             state.players[usize::from(self.owner)].banished.push(self.card);
         } else {
-            state.put_in_cemetery(self.owner, self.card);
+            state.put_resolved_card(self.owner, self.card);
         }
     }
 
@@ -202,6 +198,55 @@ impl FinalZone {
         } else {
             self.transfer(state);
         }
+    }
+}
+
+/// A Magic spell that is taking effect. "Once they've resolved", they go to the cemetery (Codex,
+/// Magic), so the card is in no zone until `end`.
+#[must_use = "the spell stays on the storyline until it ends"]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub(crate) struct Resolving {
+    zone: FinalZone,
+    /// The choice that was already open when the spell began, if another effect cast it.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    during: Option<crate::ecs::interrupt::Window>,
+}
+
+impl Resolving {
+    pub(crate) fn begin(state: &GameState, zone: FinalZone) -> Self {
+        Self { zone, during: crate::ecs::interrupt::Window::pending(state) }
+    }
+
+    /// Hand the spell to a continuation that puts it away itself.
+    pub(crate) fn into_zone(self) -> FinalZone { self.zone }
+
+    /// Put the spell away, after the deaths and the choices that it set off.
+    pub(crate) fn end(self, state: &mut GameState) {
+        if state.death_flow.is_some() {
+            self.zone.after_deaths(state);
+        } else if self.waits(state) {
+            state.spell_prompts.resolving.push(self);
+        } else {
+            self.zone.transfer(state);
+        }
+    }
+
+    fn waits(self, state: &GameState) -> bool {
+        let open = crate::ecs::interrupt::Window::pending(state);
+        state.death_flow.is_some() || open.is_some() && open != self.during
+            || crate::random::pending(state).is_some()
+    }
+}
+
+/// End the spells whose own choices have all been made.
+pub(crate) fn finish_resolving(state: &mut GameState) {
+    while let Some(spell) = state.spell_prompts.resolving.pop() {
+        if state.phase != Phase::Over && spell.waits(state) {
+            state.spell_prompts.resolving.push(spell);
+            return;
+        }
+        spell.zone.transfer(state);
     }
 }
 
@@ -937,7 +982,7 @@ impl PreparedMagic {
         match self.resolution {
             Resolution::ReleaseHounds => {
                 crate::collection::cast_release_the_hounds::<TRACE, R>(
-                    state, player, card, owner, self.copied, registry, trace,
+                    state, player, card, self.final_zone(owner), registry, trace,
                 );
             }
             Resolution::Displacement(displacement) => {
@@ -1094,7 +1139,7 @@ impl PreparedMagic {
                         }
                     }
                     (Some(CastRule::Pact), Some(artifact)) => {
-                        crate::catalog::pact::start_with_artifact(state, self.ctx, owner, artifact, self.copied);
+                        crate::catalog::pact::start_with_artifact(state, self.ctx, self.final_zone(owner), artifact);
                     }
                     (Some(CastRule::CallToWar), _) => {
                         #[cfg(feature = "serde")]

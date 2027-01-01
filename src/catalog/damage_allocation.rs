@@ -290,17 +290,15 @@ pub(crate) fn permits_special_caster(state: &GameState, caster: &Unit, spell: Ca
     })
 }
 
-/// Shared cast preamble: trace, replay diagnostic, held physical card and kill credit.
+/// Shared cast preamble: trace, replay diagnostic, held spell and kill credit.
 pub(crate) fn begin<const TRACE: bool>(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     trace: &mut Vec<TraceHit>,
 ) {
-    let card = ctx.source_card;
     ctx.begin_cast::<TRACE>(state, trace);
-    state.damage_allocation.spell = Some(crate::unit_magic::FinalZone::resolved(card, owner, copied).by(ctx.source_unit));
+    state.damage_allocation.spell = Some(spell);
     state.damage_allocation.picks.clear();
     state.kill_credit.record(crate::ecs::credit::Cause::Magic, ctx.source_unit, None);
 }
@@ -322,11 +320,11 @@ fn settle<const TRACE: bool, R: ScriptRegistry>(
 /// Enter the shared decision system once. The immutable plan supplies
 /// both the declaration domain and the parameters used after each window.
 pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState, ctx: EffectCtx, owner: PlayerId, copied: bool,
+    state: &mut GameState, ctx: EffectCtx, spell: crate::unit_magic::FinalZone,
     registry: &R, trace: &mut Vec<TraceHit>,
 ) -> bool {
     let Some(&rule) = ctx.source_card.allocation() else { return false };
-    begin::<TRACE>(state, ctx, owner, copied, trace);
+    begin::<TRACE>(state, ctx, spell, trace);
     let next = match rule {
         Plan::Directional => Some(Step::Direction { first: None }),
         Plan::Grid { aim: Aim::PlaceAndRotate, .. } => Some(Step::CrossCentre),
@@ -481,13 +479,13 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (Step::UndeadDestination { owner, index }, Action::ChooseStep { dest: Some(dest) }) => {
             let entry = crate::cemetery::entry(state, owner, usize::from(index), ctx.controller, dest, Fee::PAID);
-            hold_physical_for_entry(state);
             crate::summon::EffectEntries::new(crate::summon::EntrySource::Effect(ctx), [entry])
+                .finishing(state.damage_allocation.spell.take())
                 .resume::<TRACE, R>(state, registry, trace);
             None
         }
         (Step::SpinLocation { unit }, Action::ChooseEntityAt { at, .. }) => {
-            spin_at::<TRACE, R>(state, ctx, unit, at, registry, trace);
+            spin_at::<TRACE, R>(state, unit, at, registry, trace);
             return Ok(());
         }
         (Step::RecallAlly, Action::ChooseTarget { target_id: Some(id) }) => {
@@ -589,13 +587,6 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         finish::<TRACE, R>(state, registry, trace);
     }
     Ok(())
-}
-
-/// Carrionette's entry owns settlement; the spell card is already resolved.
-fn hold_physical_for_entry(state: &mut GameState) {
-    if let Some(zone) = state.damage_allocation.spell.take() {
-        zone.transfer(state);
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -867,10 +858,10 @@ fn undead_destinations(state: &GameState, ctx: EffectCtx, owner: PlayerId, index
 /// The ally is already fixed at declaration. An oversized ally chooses
 /// which of its locations the strikes are made at while the spell resolves.
 pub(crate) fn spin<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState, ctx: EffectCtx, owner: PlayerId, copied: bool,
+    state: &mut GameState, ctx: EffectCtx, spell: crate::unit_magic::FinalZone,
     registry: &R, trace: &mut Vec<TraceHit>,
 ) -> bool {
-    begin::<TRACE>(state, ctx, owner, copied, trace);
+    begin::<TRACE>(state, ctx, spell, trace);
     let Some(ally) = ctx.target_unit.and_then(|id| state.live_unit(id)) else {
         return settle::<TRACE, R>(state, ctx, None, registry, trace);
     };
@@ -878,21 +869,20 @@ pub(crate) fn spin<const TRACE: bool, R: ScriptRegistry>(
         return settle::<TRACE, R>(state, ctx, Some(Step::SpinLocation { unit: ally.id }), registry, trace);
     }
     let at = Loc { sq: ally.sq, region: ally.region };
-    spin_at::<TRACE, R>(state, ctx, ally.id, at, registry, trace);
+    spin_at::<TRACE, R>(state, ally.id, at, registry, trace);
     true
 }
 
 fn spin_at<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState, ctx: EffectCtx, id: u16, at: Loc, registry: &R, trace: &mut Vec<TraceHit>,
+    state: &mut GameState, id: u16, at: Loc, registry: &R, trace: &mut Vec<TraceHit>,
 ) {
     let enemy = 1 - state.live_unit(id).expect("active striker").controller;
     let targets: Vec<_> = state.units.iter()
         .filter(|u| u.controller == enemy && geometry::occupies(state, u, at))
         .map(|u| u.id).collect();
     let strikes = crate::engine::strike_units_together(state, id, &targets);
-    let spell = state.damage_allocation.spell.take()
-        .unwrap_or_else(|| crate::unit_magic::FinalZone::resolved(ctx.source_card, ctx.controller, true));
-    crate::damage::scripted::start_group::<TRACE, R>(state, strikes, Some(spell), registry, trace);
+    let spell = state.damage_allocation.spell.take();
+    crate::damage::scripted::start_group::<TRACE, R>(state, strikes, spell, registry, trace);
 }
 
 fn recall_action(position: geometry::TeleportPosition, ctx: EffectCtx, unit_id: u16) -> Action {

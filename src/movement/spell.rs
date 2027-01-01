@@ -317,10 +317,7 @@ impl AfterFire {
 
     pub(crate) fn finish_spell(&self, state: &mut GameState) {
         match self.tail {
-            Some(AfterFireTail::Raise { source: Raise::Spell { physical: Some((card, owner)), .. }, .. }) => {
-                state.put_in_cemetery(owner, card);
-            }
-            Some(AfterFireTail::Push(zone) | AfterFireTail::Depth { spell: Some(zone) }
+            Some(AfterFireTail::Raise { source: Raise::Spell { zone, .. }, .. } | AfterFireTail::Push(zone) | AfterFireTail::Depth { spell: Some(zone) }
                 | AfterFireTail::CallOfTheSea { zone, .. }) => zone.transfer(state),
             Some(AfterFireTail::Wave(wave)) => wave.finish_canceled(state),
             _ => {}
@@ -544,7 +541,8 @@ impl AfterFire {
                     let mut tokens = crate::summon::EntryBatch::default();
                     if let Some(AfterFireTail::Raise { actor, sq, source }) = self.tail {
                         match source {
-                            Raise::Spell { token, count, .. } => {
+                            Raise::Spell { zone, token, count } => {
+                                tokens = tokens.finishing(Some(zone));
                                 crate::catalog::targeted_magic::summon_tokens_at(
                                     state, &mut tokens, token, actor, sq, Region::Surface, count,
                                 );
@@ -553,8 +551,9 @@ impl AfterFire {
                             Raise::Engine { .. } => crate::catalog::permanent_actions::continue_engine(state, actor, sq),
                             Raise::Site => {}
                         }
+                    } else {
+                        self.finish_spell(state);
                     }
-                    self.finish_spell(state);
                     tokens.resume::<TRACE, R>(state, registry, trace);
                     if let Some(movement) = self.move_attack.take() {
                         movement.resume::<TRACE, R>(state, registry, trace);

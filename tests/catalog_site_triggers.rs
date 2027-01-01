@@ -1368,9 +1368,9 @@ fn kor_crematory_banishes_itself_and_what_is_destroyed_with_it() {
     }
     cast_at(&mut state, "Armageddon", None);
     assert!(state.sites[12].unwrap().is_rubble);
-    for player in &state.players {
-        assert!(player.cemetery.is_empty(), "{:?}", player.cemetery);
-    }
+    // The spell gets there after resolving, when the Crematory has gone.
+    assert_eq!(state.players[0].cemetery.as_slice(), [card("Armageddon")]);
+    assert!(state.players[1].cemetery.is_empty(), "{:?}", state.players[1].cemetery);
     for name in ["Kor Crematory", "Field Laborers", "Arid Desert", "Valley"] {
         assert!(state.players[1].banished.contains(&card(name)), "{name}");
     }

@@ -9,9 +9,7 @@ use smallvec::SmallVec;
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Pact {
     pub(crate) player: PlayerId,
-    owner: PlayerId,
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     ctx: EffectCtx,
     site_caster: Option<crate::casting::site_spellcaster::SiteCaster>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
@@ -58,14 +56,12 @@ impl serde::Serialize for PactPrompt {
 pub(crate) fn start(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
+    spell: crate::unit_magic::FinalZone,
     site_caster: Option<crate::casting::site_spellcaster::SiteCaster>,
-    copied: bool,
 ) {
     let pact = Pact {
         player: ctx.controller,
-        owner,
-        copied,
+        spell,
         ctx,
         site_caster,
         artifact_caster: None,
@@ -75,10 +71,10 @@ pub(crate) fn start(
 }
 
 pub(crate) fn start_with_artifact(
-    state: &mut GameState, ctx: EffectCtx, owner: PlayerId, artifact: u16, copied: bool,
+    state: &mut GameState, ctx: EffectCtx, spell: crate::unit_magic::FinalZone, artifact: u16,
 ) {
     open(state, Pact {
-        player: ctx.controller, owner, copied, ctx, site_caster: None,
+        player: ctx.controller, spell, ctx, site_caster: None,
         artifact_caster: Some(artifact), frame: None,
     });
 }
@@ -98,9 +94,7 @@ fn open(state: &mut GameState, pact: Pact) {
 
 impl Pact {
     pub(crate) fn finish_spell(self, state: &mut GameState) {
-        if !self.copied {
-            state.put_in_cemetery(self.owner, self.ctx.source_card);
-        }
+        self.spell.transfer(state);
     }
 
     fn can_sacrifice(self, state: &GameState) -> bool {
@@ -132,7 +126,7 @@ impl Pact {
             self.player,
             self.ctx.source_card,
             draw,
-            if self.copied { Completion::Resume } else { Completion::ResolveSpell { owner: self.owner } },
+            Completion::ResolveSpell(self.spell),
             self.frame,
         );
     }

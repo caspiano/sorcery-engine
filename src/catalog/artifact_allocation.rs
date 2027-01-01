@@ -14,6 +14,7 @@ type Choices = SmallVec<[Action; 4]>;
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Allocation {
+    spell: crate::unit_magic::Resolving,
     pub(crate) source: CardId,
     remaining: Ids,
     selected: Ids,
@@ -26,6 +27,7 @@ pub(crate) type Prompt = PromptFrame<Allocation, Action>;
 impl Allocation {
     pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
         state: &mut GameState,
+        spell: crate::unit_magic::Resolving,
         source: CardId,
         amount: i16,
         skip_untap: bool,
@@ -65,6 +67,7 @@ impl Allocation {
             );
         }
         Self {
+            spell,
             source,
             remaining,
             selected: Ids::new(),
@@ -181,6 +184,7 @@ impl Allocation {
         }
         state.refresh_ongoing_effects();
         check_state_based_with::<TRACE, R>(state, registry, trace);
+        self.spell.end(state);
     }
 
     pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(

@@ -2,7 +2,7 @@
 
 use super::selection::squares;
 use super::magic::{
-    begin_immediate, cast_preamble, finish_immediate, site_mask, offer_sites,
+    begin_immediate, finish_immediate, site_mask, offer_sites,
     region_sites, resolve_group_damage, unblocked_target,
 };
 use crate::actions::locations_within_two_steps;
@@ -200,13 +200,14 @@ pub(crate) fn damage_repeats(state: &GameState, ctx: &EffectCtx) -> usize {
 
 fn finish_with_draw<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
+    spell: crate::unit_magic::Resolving,
     player: PlayerId,
     draw: usize,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
     crate::resolution::draw::cards::<TRACE>(state, player, DeckChoice::Spellbook, draw, trace);
-    finish_immediate::<TRACE, R>(state, registry, trace)
+    finish_immediate::<TRACE, R>(state, spell, registry, trace)
 }
 
 /// Continue Harvest Festival or Rescue once its access is settled.
@@ -244,8 +245,7 @@ pub(crate) fn take_cards<const TRACE: bool, R: ScriptRegistry>(
 pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
@@ -262,7 +262,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             {
                 state.untap_at(idx);
             }
-            resolve_group_damage::<TRACE, R>(state, ctx, owner, copied, registry, trace)
+            resolve_group_damage::<TRACE, R>(state, ctx, spell, registry, trace)
         }
         Rule::Stealth { draw_on_enemy_site } => {
             ctx.begin_cast::<TRACE>(state, trace);
@@ -283,7 +283,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 }
             }
             super::magic::declared_draw_or_finish::<TRACE, R>(
-                state, ctx, owner, copied, u8::from(drew), registry, trace,
+                state, ctx, spell, u8::from(drew), registry, trace,
             )
         }
         Rule::FloodAndDraw { airborne } => {
@@ -310,12 +310,12 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 }
             }
             super::magic::declared_draw_or_finish::<TRACE, R>(
-                state, ctx, owner, copied, 1, registry, trace,
+                state, ctx, spell, 1, registry, trace,
             )
         }
         Rule::MovementAndDraw { steps } => {
             // The declared draw has completed before choosing this ally.
-            cast_preamble::<TRACE>(state, &ctx, owner, copied, trace);
+            ctx.begin_cast::<TRACE>(state, trace);
             if let Some(idx) = ctx.target_unit.and_then(|id| state.unit_index(id))
                 && !state.unit_cannot_be_modified(&state.units[idx])
             {
@@ -323,10 +323,11 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 unit.temp_movement = unit.temp_movement.saturating_add(steps);
                 state.refresh_ongoing_effects();
             }
+            spell.transfer(state);
             true
         }
         Rule::SacrificeSite { draw_sites } => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             if let Some(sq) = ctx.target_sq
                 && crate::effects::sacrifice_site::<TRACE>(state, sq, ctx.controller, trace)
             {
@@ -338,10 +339,10 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     trace,
                 );
             }
-            finish_immediate::<TRACE, R>(state, registry, trace)
+            finish_immediate::<TRACE, R>(state, spell, registry, trace)
         }
         Rule::DisarmEnemies { strike_first } => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             let enemy = 1 - ctx.controller;
             for i in 0..state.artifacts.len() {
                 let Some(bearer_id) = state.artifacts[i].carried_by else {
@@ -371,10 +372,10 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             if modified {
                 state.refresh_ongoing_effects();
             }
-            finish_immediate::<TRACE, R>(state, registry, trace)
+            finish_immediate::<TRACE, R>(state, spell, registry, trace)
         }
         Rule::ControlThisTurn { untap } => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             if let Some((_, idx)) = unblocked_target(state, &ctx)
                 && !state.units[idx].is_avatar
                     && state.units[idx].controller != ctx.controller
@@ -387,17 +388,17 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     }
                     state.refresh_ongoing_effects();
                 }
-            finish_immediate::<TRACE, R>(state, registry, trace)
+            finish_immediate::<TRACE, R>(state, spell, registry, trace)
         }
         Rule::MinionsDamageSites { amount, skip_untap } => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             super::artifact_allocation::Allocation::start::<TRACE, R>(
-                state, ctx.source_card, amount, skip_untap, registry, trace,
+                state, spell, ctx.source_card, amount, skip_untap, registry, trace,
             );
             true
         }
         Rule::WardTarget => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             if let Some(sq) = ctx.target_sq {
                 if let Some(site) = state.sites[usize::from(sq)].as_mut() {
                     site.ward = true;
@@ -405,27 +406,27 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             } else if let Some(id) = ctx.target_unit {
                 crate::effects::grant_ward(state, id);
             }
-            finish_immediate::<TRACE, R>(state, registry, trace)
+            finish_immediate::<TRACE, R>(state, spell, registry, trace)
         }
         Rule::BurrowTarget => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             if let Some((_, idx)) = unblocked_target(state, &ctx) {
                 crate::movement::subsurface::burrow_unit(state, ctx.controller, idx);
             }
-            finish_immediate::<TRACE, R>(state, registry, trace)
+            finish_immediate::<TRACE, R>(state, spell, registry, trace)
         }
         Rule::DivideMaxLife { divisor } => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             for p in 0..2 {
                 if let Some(avatar) = state.avatar_of(p) {
                     let half = avatar.max_life() / divisor;
                     crate::catalog::minion_conditions::set_avatar_max_life(state, p, half);
                 }
             }
-            finish_immediate::<TRACE, R>(state, registry, trace)
+            finish_immediate::<TRACE, R>(state, spell, registry, trace)
         }
         Rule::Transform { form } => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             let subject = if super::magic::target_spec(ctx.source_card) == TargetSpec::MortalMinion {
                 ctx.target_unit.filter(|&id| state.unit_index(id)
                     .is_some_and(|index| !state.unit_protected_from_non_unit(&state.units[index])))
@@ -435,35 +436,34 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             if let Some(id) = subject {
                 crate::ecs::identity::transform_minion(state, ctx.controller, id, form);
             }
-            finish_immediate::<TRACE, R>(state, registry, trace)
+            finish_immediate::<TRACE, R>(state, spell, registry, trace)
         }
         Rule::Banish { include_carried } => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             if let Some((id, _)) = unblocked_target(state, &ctx) {
                 banish_minion(state, id, include_carried);
             }
-            finish_immediate::<TRACE, R>(state, registry, trace)
+            finish_immediate::<TRACE, R>(state, spell, registry, trace)
         }
         Rule::SurfaceAll { from, token, count } => {
             if let Some(sq) = ctx.target_sq {
                 ctx.begin_cast::<TRACE>(state, trace);
                 super::magic::record_magic_credit(state, &ctx);
-                let physical = (!copied).then_some((ctx.source_card, owner));
                 let at = Loc { sq, region: from.region() };
-                crate::movement::subsurface::Raise::Spell { physical, token, count }
+                crate::movement::subsurface::Raise::Spell { zone: spell, token, count }
                     .at::<TRACE, R>(state, ctx.controller, at, registry, trace);
                 true
             } else {
-                begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
-                finish_immediate::<TRACE, R>(state, registry, trace)
+                let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
+                finish_immediate::<TRACE, R>(state, spell, registry, trace)
             }
         }
         Rule::KillTarget => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             if let Some((_, idx)) = unblocked_target(state, &ctx) {
                 state.units[idx].request_destruction();
             }
-            finish_immediate::<TRACE, R>(state, registry, trace)
+            finish_immediate::<TRACE, R>(state, spell, registry, trace)
         }
         Rule::Boost {
             keyword,
@@ -471,7 +471,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             heal,
             draw,
         } => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             match keyword {
                 KeywordEffect::GrantCharge => grant_temp_keyword(state, ctx.target_unit, Keywords::CHARGE),
                 KeywordEffect::GrantLethal => grant_temp_keyword(state, ctx.target_unit, Keywords::LETHAL),
@@ -483,7 +483,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             if heal > 0 && !ctx.avatar_is_protected(state, ctx.controller) {
                 gain_avatar_life(state, ctx.controller, heal);
             }
-            finish_with_draw::<TRACE, R>(state, ctx.controller, draw, registry, trace)
+            finish_with_draw::<TRACE, R>(state, spell, ctx.controller, draw, registry, trace)
         }
         Rule::Summon {
             at,
@@ -491,7 +491,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             count,
             draw,
         } => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             let loc = match at {
                 SummonAt::Square => ctx.target_sq.map(|sq| (sq, site_summon_region(state, token, sq, ctx.region))),
                 SummonAt::Unit => ctx
@@ -506,11 +506,11 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             if draw > 0 {
                 batch.draw_after_entry(ctx.controller, draw as u8);
             }
-            batch.settle::<TRACE, R>(state, registry, trace);
+            batch.finishing(Some(spell.into_zone())).settle::<TRACE, R>(state, registry, trace);
             true
         }
         Rule::SilenceThisTurn { tap, draw } => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             if let Some((_, idx)) = unblocked_target(state, &ctx)
                 && !state.unit_cannot_be_modified(&state.units[idx])
             {
@@ -521,18 +521,18 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 }
                 state.refresh_ongoing_effects();
             }
-            finish_with_draw::<TRACE, R>(state, ctx.controller, draw, registry, trace)
+            finish_with_draw::<TRACE, R>(state, spell, ctx.controller, draw, registry, trace)
         }
         Rule::SummonCollectionPair { first, second } => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             let held = &state.players[usize::from(ctx.controller)].collection;
             if [first, second].iter().any(|card| held.contains(card)) {
                 crate::cemetery::begin_access::<TRACE, R>(state, ctx, registry, trace);
             }
-            finish_immediate::<TRACE, R>(state, registry, trace)
+            finish_immediate::<TRACE, R>(state, spell, registry, trace)
         }
         Rule::AirborneUntilStart { draw } => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             if let Some(id) = ctx.target_unit
                 && let Some(idx) = state.unit_index(id)
                 && !state.unit_cannot_be_modified(&state.units[idx])
@@ -544,10 +544,10 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 state.units[idx].airborne_until_start = std::num::NonZeroU8::new(mask);
                 state.refresh_ongoing_effects();
             }
-            finish_with_draw::<TRACE, R>(state, ctx.controller, draw, registry, trace)
+            finish_with_draw::<TRACE, R>(state, spell, ctx.controller, draw, registry, trace)
         }
         Rule::SacrificeMinions { power_each } => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             let mut counts = [0i8; 2];
             for i in 0..state.units.len() {
                 if !state.units[i].is_avatar {
@@ -567,10 +567,10 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 }
             }
             state.refresh_ongoing_effects();
-            finish_immediate::<TRACE, R>(state, registry, trace)
+            finish_immediate::<TRACE, R>(state, spell, registry, trace)
         }
         Rule::DestroyOccupiedSiteAndArtifacts => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             if let Some((_, Loc { sq, .. })) = super::magic::acting_ally_at_site(state, &ctx) {
                 state.begin_destruction();
                 // Raze refers to the site, so it reaches artifacts on both levels.
@@ -583,17 +583,17 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 crate::ecs::lifecycle::destroy_artifacts(state, &artifacts);
                 destroy_site::<TRACE>(state, sq, ctx.controller, trace);
             }
-            finish_immediate::<TRACE, R>(state, registry, trace)
+            finish_immediate::<TRACE, R>(state, spell, registry, trace)
         }
         Rule::RecoverDeadMinion => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             if ctx.target_unit.is_some() {
                 crate::cemetery::begin_access::<TRACE, R>(state, ctx, registry, trace);
             }
-            finish_immediate::<TRACE, R>(state, registry, trace)
+            finish_immediate::<TRACE, R>(state, spell, registry, trace)
         }
         Rule::KillTribeAndTarget { tribe } => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             // Ward only blocks destruction of the chosen target, not the tribe.
             if let Some((_, idx)) = unblocked_target(state, &ctx) {
                 state.units[idx].request_destruction();
@@ -601,10 +601,10 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             super::magic::mark_minions_where(state, |state, unit| {
                 state.effective_minion_types(unit) & tribe.mask() != 0
             });
-            finish_immediate::<TRACE, R>(state, registry, trace)
+            finish_immediate::<TRACE, R>(state, spell, registry, trace)
         }
         Rule::DestroyArtifactOrDisabledMinion => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             // The target can stop or start being a minion before this resolves, so ask what it is now.
             if ctx.target_unit.is_some_and(|id| state.unit_index(id).is_some()) {
                 if let Some((_, idx)) = unblocked_target(state, &ctx)
@@ -623,18 +623,18 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     ArtifactOrder::KeepOrder,
                 );
             }
-            finish_immediate::<TRACE, R>(state, registry, trace)
+            finish_immediate::<TRACE, R>(state, spell, registry, trace)
         }
         Rule::TapAlliesToRevealAndCast => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             crate::revelation::chants(state, ctx);
-            finish_immediate::<TRACE, R>(state, registry, trace)
+            finish_immediate::<TRACE, R>(state, spell, registry, trace)
         }
         Rule::RandomLanding { include_self } => {
             use crate::damage::scripted::{self, Return};
             ctx.begin_cast::<TRACE>(state, trace);
             super::magic::record_magic_credit(state, &ctx);
-            let after = Return::Spell(crate::unit_magic::FinalZone::resolved(ctx.source_card, owner, copied).by(ctx.source_unit));
+            let after = Return::Spell(spell);
             if unblocked_target(state, &ctx).is_some() {
                 crate::random::landing::<TRACE, R>(state, ctx, include_self, after, registry, trace);
             } else {
@@ -643,7 +643,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             true
         }
         Rule::SummonAdjacent { token, count } => {
-            begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
             let mut batch = summon::EntryBatch::default();
             if let Some((_, idx)) = unblocked_target(state, &ctx) {
                 let wrap = state.edges_connected();
@@ -665,7 +665,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     );
                 }
             }
-            batch.settle::<TRACE, R>(state, registry, trace);
+            batch.finishing(Some(spell.into_zone())).settle::<TRACE, R>(state, registry, trace);
             true
         }
     }

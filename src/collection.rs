@@ -19,10 +19,7 @@ pub(crate) enum AccessEffect {
     Rip { artifact: u16 },
     ReleaseHounds {
         spell: CardId,
-        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-        owner: Option<PlayerId>,
-        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
-        copied: bool,
+        zone: crate::unit_magic::FinalZone,
     },
 }
 
@@ -332,10 +329,10 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                     pay_access(state, player, action, cost, pay)?;
                     rip::<TRACE>(state, player, artifact, pay, trace);
                 }
-                AccessEffect::ReleaseHounds { spell, owner, copied } => {
+                AccessEffect::ReleaseHounds { spell, zone } => {
                     pay_access(state, player, action, cost, pay)?;
                     resolve_release_the_hounds::<TRACE, R>(
-                        state, player, (spell, owner.unwrap_or(player)), copied, pay, registry, trace,
+                        state, player, spell, zone, pay, registry, trace,
                     );
                 }
             }
@@ -431,8 +428,7 @@ pub(crate) fn cast_release_the_hounds<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
     spell: CardId,
-    owner: PlayerId,
-    copied: bool,
+    zone: crate::unit_magic::FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
@@ -443,15 +439,15 @@ pub(crate) fn cast_release_the_hounds<const TRACE: bool, R: ScriptRegistry>(
     if can_summon && cost > 0 && state.available_mana(player) >= u16::from(cost) {
         open(state, CollectionPrompt::Access {
             player,
-            effect: AccessEffect::ReleaseHounds { spell, owner: (owner != player).then_some(owner), copied },
+            effect: AccessEffect::ReleaseHounds { spell, zone },
             cost,
         });
     } else {
         resolve_release_the_hounds::<TRACE, R>(
             state,
             player,
-            (spell, owner),
-            copied,
+            spell,
+            zone,
             can_summon && cost == 0,
             registry,
             trace,
@@ -462,21 +458,21 @@ pub(crate) fn cast_release_the_hounds<const TRACE: bool, R: ScriptRegistry>(
 fn resolve_release_the_hounds<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
-    spell: (CardId, PlayerId),
-    copied: bool,
+    spell: CardId,
+    zone: crate::unit_magic::FinalZone,
     access: bool,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
     if TRACE {
         trace.push(TraceHit {
-            card: spell.0,
+            card: spell,
             controller: player,
             hook_kind: HookKind::Cast,
         });
     }
-    let Some(SummonAtAvatar { minion: hounds, count, charge }) = spell.0.collection_access() else {return};
-    let mut entries = EntryBatch::for_spell((!copied).then_some(spell));
+    let Some(SummonAtAvatar { minion: hounds, count, charge }) = spell.collection_access() else {return};
+    let mut entries = EntryBatch::default().finishing(Some(zone));
     if access && let Some(sq) = hounds_destination(state, player, hounds) {
         let dest = Loc { sq, region: Region::Surface };
         let blocked = order_banishes(state, hounds, player, dest);

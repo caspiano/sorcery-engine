@@ -75,8 +75,6 @@ struct Run {
     #[cfg_attr(feature = "serde", serde(serialize_with = "serialize_kind"))]
     kind: ProgramId,
     zone: Option<FinalZone>,
-    owner: PlayerId,
-    copied: bool,
     /// A site Genesis: the site play it came from continues once it ends.
     site: bool,
     // The printing and square are already in ctx.
@@ -469,13 +467,11 @@ pub(crate) fn fight_done<const TRACE: bool, R: ScriptRegistry>(
 
 // --- Casting ---
 
-fn new_run(ctx: EffectCtx, kind: ProgramId, zone: Option<FinalZone>, owner: PlayerId, copied: bool) -> Run {
+fn new_run(ctx: EffectCtx, kind: ProgramId, zone: Option<FinalZone>) -> Run {
     Run {
         ctx,
         kind,
         zone,
-        owner,
-        copied,
         site: false,
         site_entry: 0,
         asker: ctx.controller,
@@ -503,8 +499,7 @@ fn new_run(ctx: EffectCtx, kind: ProgramId, zone: Option<FinalZone>, owner: Play
 pub(crate) fn execute<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     _registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
@@ -512,7 +507,7 @@ pub(crate) fn execute<const TRACE: bool, R: ScriptRegistry>(
     let Some(kind) = card.sequence() else { return false };
     ctx.begin_cast::<TRACE>(state, trace);
     state.kill_credit.record(crate::ecs::credit::Cause::Magic, ctx.source_unit, None);
-    let mut run = new_run(ctx, kind, Some(FinalZone::resolved(card, owner, copied).by(ctx.source_unit)), owner, copied);
+    let mut run = new_run(ctx, kind, Some(spell));
     if kind.initial() == Op::CheckCastPair {
         run.target = ctx.target_unit.unwrap_or(0);
         if let Some(&victim) = crate::casting::costs::take_targets(state, ctx.controller, card).first() {
@@ -524,7 +519,7 @@ pub(crate) fn execute<const TRACE: bool, R: ScriptRegistry>(
 }
 
 pub(crate) fn copy_pending(state: &GameState) -> bool {
-    state.spell_sequences.run.as_ref().is_some_and(|run| run.copied)
+    state.spell_sequences.run.as_ref().and_then(|run| run.zone).is_some_and(|spell| spell.copied)
 }
 
 pub(crate) fn ready(state: &GameState) -> bool {
@@ -618,8 +613,7 @@ pub(crate) fn after_action<const TRACE: bool, R: ScriptRegistry>(
                 crate::combat::spell_fight::<TRACE, R>(state, ally, target, at, registry, trace);
             }
             Flow::Tokens(batch) => {
-                let spell = (!run.copied).then_some((run.ctx.source_card, run.owner));
-                batch.finishing(spell).settle::<TRACE, R>(state, registry, trace);
+                batch.finishing(run.zone).settle::<TRACE, R>(state, registry, trace);
                 return;
             }
             Flow::Enter { card, dest } => {
@@ -628,8 +622,7 @@ pub(crate) fn after_action<const TRACE: bool, R: ScriptRegistry>(
                 if let Some(slot) = seat.hand.iter().position(|&held| held == card) {
                     seat.remove_hand_card(slot);
                 }
-                let mut batch =
-                    crate::summon::EntryBatch::for_spell((!run.copied).then_some((run.ctx.source_card, run.owner)));
+                let mut batch = crate::summon::EntryBatch::default().finishing(run.zone);
                 match crate::summon::MinionEntry::prepare(state, card, player, player, dest) {
                     Ok(plan) => {
                         if let Some(id) = plan.enter(state) {
@@ -1884,7 +1877,7 @@ pub(crate) fn site_genesis<const TRACE: bool, R: ScriptRegistry>(
     let Some(site) = state.sites[usize::from(ctx.sq)].filter(|s| !s.is_rubble && s.card == card) else {
         return false;
     };
-    let mut run = new_run(*ctx, kind, None, ctx.controller, false);
+    let mut run = new_run(*ctx, kind, None);
     run.site = true;
     run.site_entry = site.entered_at;
     state.spell_sequences.run = Some(run);

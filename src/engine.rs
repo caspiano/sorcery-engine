@@ -402,10 +402,12 @@ pub fn finish_action<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     crate::resting::settle(state);
+    crate::unit_magic::finish_resolving(state);
     if state.phase == Phase::Over || state.has_pending_response() {
         return;
     }
     check_state_based_with::<TRACE, R>(state, registry, trace);
+    crate::unit_magic::finish_resolving(state);
     // Include any Deathrites and their choices before a cast or activation
     // breaks Stealth. Losing the mark can itself end Infiltrate.
     if !state.has_pending_response() && state.phase != Phase::Over {
@@ -453,6 +455,7 @@ fn dispatch_reply<const TRACE: bool, R: ScriptRegistry>(
         }
         crate::catalog::rack::resume::<TRACE, R>(state, registry, trace);
         crate::catalog::chaoswish::resume(state);
+        crate::unit_magic::finish_resolving(state);
         parent.end_local_callback(state);
         parent.returned::<TRACE, R>(state, player, action, registry, trace);
         crate::casting::reactions::resume::<TRACE, R>(state, registry, trace);
@@ -624,6 +627,7 @@ fn finish_terminal<const TRACE: bool, R: ScriptRegistry>(
     state.site_follow_up = None;
     state.overflow_choice = None;
     state.spell_prompts.artifact_allocation = None;
+    crate::unit_magic::finish_resolving(state);
     if let Some(prompt) = state.spell_prompts.recipient.take() {
         prompt.payload().cancel(state);
     }
@@ -2077,20 +2081,18 @@ pub(crate) fn resolve_magic<const TRACE: bool, R: ScriptRegistry>(
     let ctx = magic.context();
     let card = ctx.source_card;
     let zone = magic.final_zone(owner);
-    let copied = zone.copied;
-    let physical = zone.physical();
     if crate::movement::subsurface::cast_depth::<TRACE, R>(state, &ctx, zone, registry, trace) {
         return;
     }
     if let Some(handler) = crate::generated_effects::spell_handler::<TRACE, R>(card)
-        && handler(state, ctx, owner, copied, registry, trace)
+        && handler(state, ctx, zone, registry, trace)
     {
         return;
     }
-    if crate::catalog::spell_sequences::execute::<TRACE, R>(state, ctx, owner, copied, registry, trace) {
+    if crate::catalog::spell_sequences::execute::<TRACE, R>(state, ctx, zone, registry, trace) {
         return;
     }
-    if crate::ecs::program::execute_damage_cast::<TRACE, R>(state, ctx, physical, registry, trace) {
+    if crate::ecs::program::execute_damage_cast::<TRACE, R>(state, ctx, zone, registry, trace) {
         return;
     }
     if let Some(spell) = card.shot_rule() {
@@ -2111,16 +2113,16 @@ pub(crate) fn resolve_magic<const TRACE: bool, R: ScriptRegistry>(
         _ if card.atlas_replacement().is_some() => {
             #[cfg(feature = "serde")]
             crate::ecs::snapshot::cast_route(card, "Native", "terraform::resume");
-            crate::catalog::terraform::start::<TRACE, R>(state, ctx, physical, registry, trace);
+            crate::catalog::terraform::start::<TRACE, R>(state, ctx, zone, registry, trace);
             return;
         }
         _ if card.atlas_spell().is_some() && registry.on_cast(card).is_none() => {
             #[cfg(feature = "serde")]
             crate::ecs::snapshot::cast_route(card, "Native", "OverflowSpell::cast");
-            site_play::OverflowSpell::cast::<TRACE, R>(state, ctx, owner, copied, registry, trace);
+            site_play::OverflowSpell::cast::<TRACE, R>(state, ctx, zone, registry, trace);
             return;
         }
-        Some(CastRule::Pact) => crate::catalog::pact::start(state, ctx, owner, magic.site_caster(), copied),
+        Some(CastRule::Pact) => crate::catalog::pact::start(state, ctx, zone, magic.site_caster()),
         Some(CastRule::Travel) => crate::catalog::forced_travel::cast(state, ctx, zone, magic.blessings),
         _ if card.entry_spell().is_some() => {
             use crate::generated_rule_permissions::EntrySpell::*;
@@ -2131,21 +2133,19 @@ pub(crate) fn resolve_magic<const TRACE: bool, R: ScriptRegistry>(
                 DealMinionsToRow { back, charge_at_deaths_door } => {
                     #[cfg(feature = "serde")]
                     crate::ecs::snapshot::cast_route(card, "Native", "golden_dawn");
-                    crate::resolution::entry_order::golden_dawn::<TRACE, R>(back, charge_at_deaths_door, state, ctx.controller, physical, registry, trace);
+                    crate::resolution::entry_order::golden_dawn::<TRACE, R>(back, charge_at_deaths_door, state, ctx.controller, zone, registry, trace);
                 }
                 TokensAtBorders { token, diagonal } => {
                     let sites = crate::summon::sites_bordering_enemy(state, ctx.controller, diagonal);
                     crate::summon::summon_tokens_at_sites::<TRACE, R>(
-                        state, ctx, sites, token, physical, registry, trace,
+                        state, ctx, sites, token, zone, registry, trace,
                     );
                 }
             }
             return;
         }
         _ => {
-            if let Some((card, owner)) = physical {
-                state.put_in_cemetery(owner, card);
-            }
+            let spell = crate::unit_magic::Resolving::begin(state, zone);
             state.kill_credit.record(crate::ecs::credit::Cause::Magic, ctx.source_unit, None);
             let owns_settlement = fire_on_cast::<TRACE, R>(state, &ctx, registry, trace);
             if !owns_settlement
@@ -2156,6 +2156,7 @@ pub(crate) fn resolve_magic<const TRACE: bool, R: ScriptRegistry>(
             {
                 check_state_based_with::<TRACE, R>(state, registry, trace);
             }
+            spell.end(state);
             return;
         }
     }

@@ -498,10 +498,10 @@ mod tests {
         let mut movement = ForcedMovement::new(0, [], Tail::MinionFlight(
             crate::catalog::minion_flights::AfterMove::Rolled { wheel: 2, left: 1 },
         ));
-        movement.flight_entry = Some(Box::new((EntryBatch::for_spell(Some((inner, 0))), None)));
+        movement.flight_entry = Some(Box::new((EntryBatch::default().finishing(Some(crate::unit_magic::FinalZone::resolved(inner, 0, false))), None)));
         death::wait_for_crossing_order(&mut state);
         death::suspend_step(&mut state, Continuation::ForcedMovement(Box::new(movement)));
-        death::suspend_step(&mut state, Continuation::SummonEntries(EntryBatch::for_spell(Some((outer, 1)))));
+        death::suspend_step(&mut state, Continuation::SummonEntries(EntryBatch::default().finishing(Some(crate::unit_magic::FinalZone::resolved(outer, 1, false)))));
         state.phase = Phase::Over;
         for _ in 0..2 {
             death::resume::<true, _>(&mut state, &NoopRegistry, &mut Vec::new());

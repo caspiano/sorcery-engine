@@ -210,36 +210,26 @@ pub(super) fn record_magic_credit(state: &mut GameState, ctx: &EffectCtx) {
         .record(crate::ecs::credit::Cause::Magic, ctx.source_unit, None);
 }
 
-/// Physical spells move to the cemetery before their effect, copies have no card to move.
-pub(super) fn cast_preamble<const TRACE: bool>(
-    state: &mut GameState,
-    ctx: &EffectCtx,
-    owner: PlayerId,
-    copied: bool,
-    trace: &mut Vec<TraceHit>,
-) {
-    ctx.begin_cast::<TRACE>(state, trace);
-    finish_physical(state, (!copied).then_some((ctx.source_card, owner)));
-}
-
 pub(super) fn begin_immediate<const TRACE: bool>(
     state: &mut GameState,
     ctx: &EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     trace: &mut Vec<TraceHit>,
-) {
-    cast_preamble::<TRACE>(state, ctx, owner, copied, trace);
+) -> crate::unit_magic::Resolving {
+    ctx.begin_cast::<TRACE>(state, trace);
     record_magic_credit(state, ctx);
+    crate::unit_magic::Resolving::begin(state, spell)
 }
 
 /// Shared tail of immediate-resolution spells.
 pub(super) fn finish_immediate<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
+    spell: crate::unit_magic::Resolving,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
     check_state_based_with::<TRACE, R>(state, registry, trace);
+    spell.end(state);
     true
 }
 
@@ -247,8 +237,7 @@ pub(super) fn finish_immediate<const TRACE: bool, R: ScriptRegistry>(
 pub(super) fn resolve_group_damage<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
@@ -256,7 +245,7 @@ pub(super) fn resolve_group_damage<const TRACE: bool, R: ScriptRegistry>(
     crate::ecs::program::resolve_declared_damage::<TRACE, R>(
         state,
         ctx,
-        (!copied).then_some((ctx.source_card, owner)),
+        Some(spell),
         registry,
         trace,
     );
@@ -267,23 +256,17 @@ pub(super) fn resolve_group_damage<const TRACE: bool, R: ScriptRegistry>(
 pub(super) fn declared_draw_or_finish<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     count: u8,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
     let card = ctx.source_card;
     if count > 0 {
-        let completion = if copied {
-            Completion::Resume
-        } else {
-            Completion::ResolveSpell { owner }
-        };
-        declared_draw::start(state, ctx.controller, card, count, completion);
+        declared_draw::start(state, ctx.controller, card, count, Completion::ResolveSpell(spell));
         declared_draw::resume::<TRACE, R>(state, registry, trace);
     } else {
-        finish_physical(state, (!copied).then_some((card, owner)));
+        spell.transfer(state);
         check_state_based_with::<TRACE, R>(state, registry, trace);
     }
     true
@@ -337,8 +320,7 @@ fn shielded_hits(state: &GameState, ctx: &EffectCtx) -> Vec<(u16, i16)> {
 pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
@@ -357,9 +339,8 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
                     let hits = shielded_hits(state, &ctx);
                     freeze_units_where(state, &ctx, |s, u| !u.is_avatar && unit_at_loc(s, u, here));
                     record_magic_credit(state, &ctx);
-                    let zone = crate::unit_magic::FinalZone::resolved(ctx.source_card, owner, copied).by(ctx.source_unit);
                     crate::damage::scripted::start_effect::<TRACE, R>(
-                        state, ctx, hits, crate::damage::scripted::Return::Spell(zone), registry, trace,
+                        state, ctx, hits, crate::damage::scripted::Return::Spell(spell), registry, trace,
                     );
                     return true;
                 }
@@ -367,16 +348,15 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
                 Prelude::NoChange => {}
             }
             return resolve_group_damage::<TRACE, R>(
-                state, ctx, owner, copied, registry, trace,
+                state, ctx, spell, registry, trace,
             );
         }
         MagicRule::Summon { token, sites } => {
             ctx.begin_cast::<TRACE>(state, trace);
-            let physical = (!copied).then_some((ctx.source_card, owner));
             let sites = match sites {
                 Sites::NearAvatar => {
                     let Some(avatar) = state.avatar_of(ctx.controller) else {
-                        finish_physical(state, physical);
+                        spell.transfer(state);
                         check_state_based_with::<TRACE, R>(state, registry, trace);
                         return true;
                     };
@@ -391,7 +371,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
                 ctx,
                 sites,
                 token,
-                physical,
+                spell,
                 registry,
                 trace,
             );
@@ -406,7 +386,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
                 .count()
                 .min(u8::MAX as usize) as u8;
             return declared_draw_or_finish::<TRACE, R>(
-                state, ctx, owner, copied, count, registry, trace,
+                state, ctx, spell, count, registry, trace,
             );
         }
         MagicRule::DrawPerAlliedMinionRarity => {
@@ -424,13 +404,13 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
             }
             let count = mask.count_ones() as u8;
             return declared_draw_or_finish::<TRACE, R>(
-                state, ctx, owner, copied, count, registry, trace,
+                state, ctx, spell, count, registry, trace,
             );
         }
         _ => {}
     }
 
-    begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+    let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
     match rule {
         MagicRule::WardAlliesAtTargetSite => {
             if let Some(sq) = ctx.target_sq {
@@ -702,7 +682,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
         | MagicRule::DrawPerUniqueAlly
         | MagicRule::DrawPerAlliedMinionRarity => unreachable!(),
     }
-    finish_immediate::<TRACE, R>(state, registry, trace)
+    finish_immediate::<TRACE, R>(state, spell, registry, trace)
 }
 
 pub(crate) fn damage_hits(state: &GameState, ctx: &EffectCtx, area: DamageArea, amount: i16) -> AreaHits {
@@ -741,12 +721,6 @@ pub(crate) fn damage_hits(state: &GameState, ctx: &EffectCtx, area: DamageArea, 
         }
     }
     hits
-}
-
-fn finish_physical(state: &mut GameState, physical: Option<(CardId, PlayerId)>) {
-    if let Some((card, owner)) = physical {
-        state.put_in_cemetery(owner, card);
-    }
 }
 
 fn unit_at_loc(state: &GameState, unit: &Unit, target: Loc) -> bool {

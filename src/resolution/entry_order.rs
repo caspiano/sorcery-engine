@@ -6,14 +6,14 @@ use crate::effects::{ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply};
 use crate::grid::{GRID_W, Loc, NUM_SQUARES, Region};
 use crate::state::{GameState, PlayerId};
+use crate::unit_magic::FinalZone;
 use crate::summon::{EffectEntries, EffectEntry, EntryBatch, EntrySource};
 
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Order {
     controller: PlayerId,
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    spell: Option<(CardId, PlayerId)>,
+    spell: FinalZone,
     charge_at_deaths_door: bool,
     ids: [u16; GRID_W],
     len: usize,
@@ -37,7 +37,7 @@ impl AccessPayload for Order {
         self.controller
     }
     fn source(self, _: &GameState) -> Option<CardId> {
-        self.deal.and(self.spell).map(|(card, _)| card)
+        self.deal.map(|_| self.spell.card())
     }
     fn actions(self, _: &GameState, _: PlayerId, mut offer: impl FnMut(Action)) {
         if let Some(deal) = self.deal {
@@ -73,9 +73,7 @@ pub(crate) fn cancel(state: &mut GameState) {
             seat.spellbook.push(card);
         }
     }
-    if let Some((card, owner)) = order.spell {
-        state.put_resolved_card(owner, card);
-    }
+    order.spell.transfer(state);
 }
 
 impl Deal {
@@ -93,7 +91,7 @@ pub(crate) fn golden_dawn<const TRACE: bool, R: ScriptRegistry>(
     back:bool, charge_at_deaths_door:bool,
     state: &mut GameState,
     controller: PlayerId,
-    spell: Option<(CardId, PlayerId)>,
+    spell: FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
@@ -165,7 +163,7 @@ impl Order {
     pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
         state: &mut GameState,
         controller: PlayerId,
-        spell: Option<(CardId, PlayerId)>,
+        spell: FinalZone,
         charge_at_deaths_door: bool,
         ids: &[u16],
         registry: &R,
@@ -236,7 +234,7 @@ impl Order {
     fn finish<const TRACE: bool, R: ScriptRegistry>(
         self, state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
     ) {
-        let mut batch = EntryBatch::for_spell(self.spell);
+        let mut batch = EntryBatch::default().finishing(Some(self.spell));
         for &id in &self.ids[..self.len] {
             batch.push(id);
         }

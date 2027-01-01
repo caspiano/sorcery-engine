@@ -1254,7 +1254,7 @@ pub fn native_group_cast(card: CardId) -> Option<crate::effects::NativeCast> {
     card.area_damage().map(|_| crate::effects::NativeCast::AreaDamage)
 }
 
-pub(crate) type SpellHandler<const TRACE: bool, R> = fn(&mut crate::state::GameState, crate::effects::EffectCtx, crate::state::PlayerId, bool, &R, &mut Vec<crate::effects::TraceHit>) -> bool;
+pub(crate) type SpellHandler<const TRACE: bool, R> = fn(&mut crate::state::GameState, crate::effects::EffectCtx, crate::unit_magic::FinalZone, &R, &mut Vec<crate::effects::TraceHit>) -> bool;
 
 pub(crate) fn spell_handler<const TRACE: bool, R: crate::effects::ScriptRegistry>(card: CardId) -> Option<SpellHandler<TRACE, R>> {
     let handler: SpellHandler<TRACE, R> = match card.0 {

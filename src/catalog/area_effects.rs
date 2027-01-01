@@ -353,13 +353,12 @@ pub(crate) fn magic_choices(state: &GameState, caster: &Unit, add: impl FnMut(Op
 pub(crate) fn craterize<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
     let Some(Burst::DiscardSiteForBlast{grid,destroy})=ctx.source_card.burst() else {return false};
-    begin::<TRACE>(state, ctx, owner, copied, trace);
+    begin::<TRACE>(state, ctx, spell, trace);
     let mut hits = Vec::new();
     if let Some(sq) = ctx.target_sq.filter(|&sq| state.sites[usize::from(sq)].is_some()) {
         if destroy {crate::effects::destroy_site::<TRACE>(state, sq, ctx.controller, trace);}
@@ -373,13 +372,12 @@ pub(crate) fn craterize<const TRACE: bool, R: ScriptRegistry>(
 pub(crate) fn damage_ordered_sites<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
     grids:&[Grid],
 ) -> bool {
-    begin::<TRACE>(state, ctx, owner, copied, trace);
+    begin::<TRACE>(state, ctx, spell, trace);
     let sites = crate::casting::costs::take_targets(state, ctx.controller, ctx.source_card);
     let mut cells = Vec::new();
     for (sq,area) in sites.into_iter().map(|sq|sq as u8).zip(grids) {

@@ -237,7 +237,7 @@ fn stolen_dispel_reserves_space_in_the_original_owners_cemetery() {
         };
         assert!(expand_actions_without_hooks(&state, 0).contains(&action));
         respond(&mut state).unwrap();
-        assert_eq!(&state.players[1].cemetery[64..], &[dispel, flood]);
+        assert_eq!(&state.players[1].cemetery[64..], &[flood, dispel], "a Magic goes there once it has resolved");
         assert_eq!(state.players[0].cemetery.as_slice(), &[filler; 64]);
         assert!(state.auras.is_empty());
         (state.players[1].cemetery.to_vec(), state.available_mana(0))

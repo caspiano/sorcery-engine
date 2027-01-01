@@ -710,7 +710,7 @@ pub(crate) enum Raise {
     Site,
     Engine { unit: u16 },
     Spell {
-        physical: Option<(crate::cards::CardId, PlayerId)>,
+        zone: FinalZone,
         token: crate::cards::CardId,
         count: u8,
     },

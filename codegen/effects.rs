@@ -693,7 +693,7 @@ pub fn emit_with_evidence(
         (
             "spell_handler",
             "SpellHandler",
-            "crate::effects::EffectCtx, crate::state::PlayerId, bool",
+            "crate::effects::EffectCtx, crate::unit_magic::FinalZone",
             Some(bindings),
         ),
         (

@@ -90,7 +90,7 @@ pub(crate) enum EffectCopy {
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum EntrySource {
     Effect(EffectCtx),
-    RowDeal { controller: PlayerId, charge_at_deaths_door:bool, spell: Option<(CardId, PlayerId)> },
+    RowDeal { controller: PlayerId, charge_at_deaths_door:bool, spell: crate::unit_magic::FinalZone },
     AuraExpiry(crate::aura_expiry::Landing),
 }
 
@@ -158,6 +158,8 @@ pub(crate) struct EffectEntries {
     placement: Option<Placement>,
     entries: [Option<EffectEntry>; GRID_W],
     next: usize,
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    spell: Option<crate::unit_magic::FinalZone>,
 }
 
 impl EffectEntries {
@@ -166,11 +168,17 @@ impl EffectEntries {
         for (index, entry) in entries.into_iter().enumerate() {
             slots[index] = Some(entry);
         }
-        Self { source, entries: slots, next: 0, placement: None }
+        Self { source, entries: slots, next: 0, placement: None, spell: None }
     }
 
     pub(crate) fn on_placement(mut self, effect: Placement) -> Self {
         self.placement = Some(effect);
+        self
+    }
+
+    /// Put the spell away once every entry has finished.
+    pub(crate) fn finishing(mut self, spell: Option<crate::unit_magic::FinalZone>) -> Self {
+        self.spell = spell;
         self
     }
 
@@ -306,7 +314,7 @@ impl EffectEntries {
         match self.source {
             EntrySource::Effect(_) => {
                 state.simultaneous_passives(ids.as_slice());
-                let mut batch = EntryBatch::default();
+                let mut batch = EntryBatch::default().finishing(self.spell);
                 if let Some(Placement::ContinueGenesis(effect)) = self.placement {
                     if let Some(outer) = crate::catalog::minion_drags::take_entry(state) {
                         batch = batch.then_resume(outer);
@@ -352,8 +360,9 @@ impl EffectEntries {
         for entry in self.entries.into_iter().flatten().filter(EffectEntry::detached) {
             state.players[usize::from(entry.owner)].banished.push(entry.card);
         }
-        if let EntrySource::RowDeal { spell: Some((card, owner)), .. } = self.source {
-            state.put_in_cemetery(owner, card);
+        let dealt = if let EntrySource::RowDeal { spell, .. } = self.source { Some(spell) } else { None };
+        if let Some(spell) = dealt.or(self.spell) {
+            spell.transfer(state);
         }
     }
 }
@@ -760,7 +769,7 @@ pub(crate) struct EntryBatch {
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     arrival: Option<Arrival>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    spell: Option<(CardId, PlayerId)>,
+    spell: Option<crate::unit_magic::FinalZone>,
     #[cfg_attr(feature = "serde", serde(skip))]
     frame: Option<FrameId>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
@@ -869,8 +878,8 @@ impl EntryBatch {
     }
 
     pub(crate) fn finish_canceled(&self, state: &mut GameState) {
-        if let Some((card, owner)) = self.spell {
-            state.put_in_cemetery(owner, card);
+        if let Some(spell) = self.spell {
+            spell.transfer(state);
         }
         if let Some(outer) = &self.after {
             outer.0.finish_canceled(state);
@@ -888,13 +897,9 @@ impl EntryBatch {
     }
 
     /// Put the spell in its cemetery once every entry has finished.
-    pub(crate) fn finishing(mut self, spell: Option<(CardId, PlayerId)>) -> Self {
+    pub(crate) fn finishing(mut self, spell: Option<crate::unit_magic::FinalZone>) -> Self {
         self.spell = spell;
         self
-    }
-
-    pub(crate) fn for_spell(spell: Option<(CardId, PlayerId)>) -> Self {
-        Self { spell, ..Self::default() }
     }
 
     pub(crate) fn flip_after_entry(&mut self, id: u16) {
@@ -1194,8 +1199,8 @@ impl EntryBatch {
                         }
                     }
                 }
-                if let Some((card, owner)) = self.spell.take() {
-                    state.put_in_cemetery(owner, card);
+                if let Some(spell) = self.spell.take() {
+                    spell.transfer(state);
                 }
                 if let Some((landing, id)) = self.aura_expiry.take() {
                     landing.after_entry::<TRACE, R>(state, Some(id), registry, trace);
@@ -1234,8 +1239,7 @@ pub(crate) struct SummonSitesChoice {
     destinations: u32,
     count: u32,
     token: CardId,
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    spell: Option<(CardId, PlayerId)>,
+    spell: crate::unit_magic::FinalZone,
     frame: SummonSitesFrame,
 }
 
@@ -1278,7 +1282,7 @@ impl SummonSitesChoice {
     fn into_batch(self) -> EntryBatch {
         let SummonSitesFrame { id, decision: _accepted } = self.frame;
         EntryBatch {
-            spell: self.spell,
+            spell: Some(self.spell),
             frame: Some(id),
             ..EntryBatch::default()
         }
@@ -1303,7 +1307,7 @@ pub(crate) fn summon_tokens_at_sites<const TRACE: bool, R: ScriptRegistry>(
     ctx: EffectCtx,
     mut borders: u32,
     token: CardId,
-    spell: Option<(CardId, PlayerId)>,
+    spell: crate::unit_magic::FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
@@ -1351,7 +1355,7 @@ pub(crate) fn summon_tokens_at_sites<const TRACE: bool, R: ScriptRegistry>(
             frame,
         });
     } else {
-        let batch = EntryBatch { spell, ..EntryBatch::default() };
+        let batch = EntryBatch::default().finishing(Some(spell));
         let sites = if count == total { destinations } else { 0 };
         place_tokens::<TRACE, R>(state, player, sites, token, batch, registry, trace);
     }
@@ -1421,7 +1425,7 @@ fn sacrifice_resumes_queued_entries_once_or_releases_custody_on_cancel() {
     };
     let mut s = crate::engine::create_game([deck(), deck()], 1);
     s.phase = Phase::Main;
-    let mut batch = EntryBatch::for_spell(Some((card("Knighthood"), 0)));
+    let mut batch = EntryBatch::default().finishing(Some(crate::unit_magic::FinalZone::resolved(card("Knighthood"), 0, false)));
     for sq in [6, 13] {
         s.sites[sq] = Some(crate::state::Site::played(card("Valley"), 0, sq as u8));
         batch.push(summon_token_at(&mut s, "King Krakalak", 0, sq as u8, Region::Surface).unwrap());

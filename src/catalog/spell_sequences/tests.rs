@@ -31,7 +31,7 @@ fn fixture() -> (GameState, Run) {
 
     let enemy = state.unit_index(state.players[1].avatar_unit_id).unwrap();
     state.units[enemy].sq = 1;
-    (state, new_run(ctx, kind, None, 0, false))
+    (state, new_run(ctx, kind, None))
 }
 
 fn execute(state: &mut GameState, run: &mut Run, ops: &[Op]) -> Flow {
@@ -106,9 +106,8 @@ fn untargeted_relative_selection_and_strike_guard_are_independent() {
         Op::Strike(StrikeGuard::Together, Striker::AllyActor),
     ];
     // A copy without its original caster keeps the resolving player and bound actor.
-    run.copied = true;
+    run.zone = Some(FinalZone::resolved(run.ctx.source_card, 1, true));
     run.ctx.source_unit = None;
-    run.owner = 1;
     assert!(matches!(execute(&mut state, &mut run, &ops), Flow::Ask(Ask::Unit)));
     assert_eq!(run.units, [actor]);
     run.answer = Some(Action::ChooseUnit { unit_id: actor });

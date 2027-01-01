@@ -8,7 +8,7 @@ use crate::casting::costs::{Candidate, CostSubject, Facts};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::generated_cards::MORTAL_MINION_TYPE;
 use crate::grid::Loc;
-use crate::state::{GameState, PlayerId};
+use crate::state::GameState;
 use smallvec::SmallVec;
 
 /// Ordinary is 1 and Unique is 4. Zero is below every card.
@@ -88,8 +88,7 @@ pub(crate) fn chain_targets(
 fn begin<const TRACE: bool>(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     trace: &mut Vec<TraceHit>,
 ) -> crate::unit_magic::FinalZone {
     let card = ctx.source_card;
@@ -102,7 +101,7 @@ fn begin<const TRACE: bool>(
     }
     #[cfg(feature = "serde")]
     crate::ecs::snapshot::cast_route(card, "Native", card.def().name);
-    let zone = crate::unit_magic::FinalZone::resolved(card, owner, copied).by(ctx.source_unit);
+    let zone = spell;
     state
         .kill_credit
         .record(crate::ecs::credit::Cause::Magic, ctx.source_unit, None);
@@ -112,8 +111,7 @@ fn begin<const TRACE: bool>(
 pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
@@ -123,10 +121,10 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
     };
     if let AtopSites(grids) = outcome {
         return crate::catalog::area_effects::damage_ordered_sites::<TRACE, R>(
-            state, ctx, owner, copied, registry, trace, grids,
+            state, ctx, spell, registry, trace, grids,
         );
     }
-    let zone = begin::<TRACE>(state, ctx, owner, copied, trace);
+    let zone = begin::<TRACE>(state, ctx, spell, trace);
     match outcome {
         NextSpellLife(rate) => {
             crate::casting::costs::arm_blood_mana(state, ctx.controller, rate);

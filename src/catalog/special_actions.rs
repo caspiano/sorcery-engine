@@ -16,9 +16,9 @@ use crate::state::{GameState, Phase, PlayerId, Unit};
 pub(crate) struct SpecialActions {
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
-    /// Paid physical spell held until its fights finish.
+    /// The spell, held until its fights finish.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    physical: Option<(CardId, PlayerId)>,
+    spell: Option<crate::unit_magic::FinalZone>,
     /// The spell-started fights in progress.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     fights: Option<Fights>,
@@ -36,7 +36,7 @@ pub(crate) struct SpecialActions {
 impl SpecialActions {
     pub(crate) const EMPTY: Self = Self {
         prompt: None,
-        physical: None,
+        spell: None,
         fights: None,
         dream_cast: None,
         voidwalk_until_exit: Vec::new(),
@@ -48,7 +48,7 @@ impl SpecialActions {
     #[cfg(feature = "serde")]
     pub(crate) fn is_empty(&self) -> bool {
         self.prompt.is_none()
-            && self.physical.is_none()
+            && self.spell.is_none()
             && self.fights.is_none()
             && self.dream_cast.is_none()
             && self.voidwalk_until_exit.is_empty()
@@ -203,28 +203,25 @@ fn unfought(state: &GameState, fights: &Fights) -> Vec<u16> {
         .collect()
 }
 
-/// Shared cast preamble: trace, replay diagnostic and held physical card.
+/// Shared cast preamble: trace, replay diagnostic and held spell.
 fn begin<const TRACE: bool>(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     trace: &mut Vec<TraceHit>,
 ) {
-    let card = ctx.source_card;
     ctx.begin_cast::<TRACE>(state, trace);
-    state.special_actions.physical = (!copied).then_some((card, owner));
+    state.special_actions.spell = Some(spell);
 }
 
 pub(crate) fn start_fights<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
-    begin::<TRACE>(state, ctx, owner, copied, trace);
+    begin::<TRACE>(state, ctx, spell, trace);
     if matches!(ctx.source_card.special_action(),Some(Special::Fight{each_nearby:true,..})) {
         open_or_pick::<TRACE, R>(state, ctx, Step::BlazeAlly, registry, trace);
         return true;
@@ -361,8 +358,8 @@ fn finish<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     let fights = state.special_actions.fights.take();
-    if let Some((card, owner)) = state.special_actions.physical.take() {
-        state.put_in_cemetery(owner, card);
+    if let Some(spell) = state.special_actions.spell.take() {
+        spell.transfer(state);
     }
     if let Some(fights) = fights
         && fights.deferred_blow != 0
@@ -402,8 +399,8 @@ pub(crate) fn defer_death_blows(state: &mut GameState, death_blows: u8) -> u8 {
 pub(crate) fn cancel(state: &mut GameState) {
     state.special_actions.prompt = None;
     state.special_actions.fights = None;
-    if let Some((card, owner)) = state.special_actions.physical.take() {
-        state.put_in_cemetery(owner, card);
+    if let Some(spell) = state.special_actions.spell.take() {
+        spell.transfer(state);
     }
 }
 

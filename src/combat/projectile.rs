@@ -160,9 +160,8 @@ pub(crate) struct UnitShot {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SpellShot {
     pub card: CardId,
-    pub owner: PlayerId,
-    pub copied: bool,
     pub caster: Option<u16>,
+    pub zone: FinalZone,
 }
 
 impl UnitShot {
@@ -203,7 +202,7 @@ pub(crate) fn queue_unit_shot(
         state,
         ProjectileFlow {
             player,
-            zone: spell.map(|s| FinalZone::resolved(s.card, s.owner, s.copied).by(s.caster)),
+            zone: spell.map(|spell| spell.zone),
             card: spell.map_or(origin.card, |spell| spell.card),
             caster: spell.map_or(Some(origin.id), |spell| spell.caster),
             origin: Loc { sq: origin.sq, region: origin.region },
@@ -1059,7 +1058,7 @@ fn hit<const TRACE: bool, R: ScriptRegistry>(
             sq: impact.sq, region: impact.region, target_unit: None, target_sq: None,
         };
         crate::ecs::program::resolve_declared_damage::<TRACE, R>(
-            state, ctx, spell.zone.and_then(FinalZone::physical), registry, trace,
+            state, ctx, spell.zone, registry, trace,
         );
         return;
     }

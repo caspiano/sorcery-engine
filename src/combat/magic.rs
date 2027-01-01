@@ -25,14 +25,15 @@ pub(crate) struct PaidResponse {
     /// The copied effect shares the combat cursor and has no physical card to bury.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) copy_caster: Option<u16>,
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    caster: Option<u16>,
 }
 
 impl PaidResponse {
     pub(crate) fn finish(self, state: &mut GameState) {
-        if self.copy_caster.is_some() {
-            return;
-        }
-        state.put_in_cemetery(self.owner, self.card);
+        crate::unit_magic::FinalZone::resolved(self.card, self.owner, self.copy_caster.is_some())
+            .by(self.copy_caster.or(self.caster))
+            .transfer(state);
     }
 }
 
@@ -114,6 +115,7 @@ pub(crate) fn response_choices<'a>(
                 card: spell.card,
                 owner: spell.owner,
                 copy_caster: None,
+                caster: None,
             };
             prepare(state, player, CastSource::Private(index), caster_id, card).ok()?;
             let slot = state.private_spells[..index]
@@ -174,6 +176,7 @@ pub(crate) fn plan_response(
                         card,
                         owner: player,
                         copy_caster: None,
+                        caster: None,
                     },
                 )
             }
@@ -189,6 +192,7 @@ pub(crate) fn plan_response(
                         card: spell.card,
                         owner: spell.owner,
                         copy_caster: None,
+                        caster: None,
                     },
                 )
             }
@@ -202,12 +206,13 @@ pub(crate) fn plan_response(
                         card: spell.card,
                         owner: spell.owner,
                         copy_caster: None,
+                        caster: None,
                     },
                 )
             }
             CastSource::SpellbookTop(TopCast::Card(card)) if state.players[player as usize].spellbook.last()==Some(&card)
                 && state.unit_index(caster_id).is_some_and(|i|crate::casting::permanent::top_reader(state,player,&state.units[i])) =>
-                (source,PaidResponse{card,owner:player,copy_caster:None}),
+                (source,PaidResponse{card,owner:player,copy_caster:None,caster:None}),
             _ => return Err("invalid combat spell source"),
         };
         if window(spell.card) != Some(required) {
@@ -304,6 +309,6 @@ impl CastPlan {
                 hook_kind: HookKind::Cast,
             });
         }
-        self.spell
+        PaidResponse { caster: self.caster.map(|_| self.caster_id), ..self.spell }
     }
 }

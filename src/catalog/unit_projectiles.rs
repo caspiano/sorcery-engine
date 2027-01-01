@@ -27,8 +27,7 @@ pub(crate) fn sacrificable_undead(state: &GameState, unit: &Unit, player: Player
 pub(crate) fn bone_spear<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
@@ -44,16 +43,14 @@ pub(crate) fn bone_spear<const TRACE: bool, R: ScriptRegistry>(
         .map(|index| state.units[index])
         .filter(|unit| sacrificable_undead(state, unit, ctx.controller));
     let Some(victim) = victim else {
-        if !copied {
-            state.put_in_cemetery(owner, ctx.source_card);
-        }
+        spell.transfer(state);
         check_state_based_with::<TRACE, R>(state, registry, trace);
         return true;
     };
     let shot = UnitShot {
         damage,
         direction: None,
-        spell: Some(SpellShot { card: ctx.source_card, owner, copied, caster: ctx.source_unit }),
+        spell: Some(SpellShot { card: ctx.source_card, caster: ctx.source_unit, zone: spell }),
         sacrifice: true,
     };
     shoot_from_unit::<TRACE, R>(state, ctx.controller, &victim, shot, registry, trace);

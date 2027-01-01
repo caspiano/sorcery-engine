@@ -165,9 +165,7 @@ pub(crate) struct ProgramFrame {
     source: EffectCtx,
     chosen_unit: Option<UnitId>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    final_owner: Option<PlayerId>,
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    original: Option<CardId>,
+    spell: Option<crate::unit_magic::FinalZone>,
 }
 
 /// Advance one instruction at a time. A suspended child owns its continuation,
@@ -250,30 +248,22 @@ impl ProgramFrame {
             pc: 0,
             source,
             chosen_unit: chosen_unit(&source),
-            final_owner: None,
-            original: None,
+            spell: None,
         }
     }
 
     #[cfg(feature = "serde")]
     pub(crate) fn is_returning(&self) -> bool {
-        self.final_owner.is_none()
+        self.spell.is_none()
             && matches!(
                 self.program.instructions[self.pc as usize],
                 Instruction::Return
             )
     }
 
-    fn hold_payment(&mut self, physical: Option<(CardId, PlayerId)>) {
-        if let Some((card, owner)) = physical {
-            self.final_owner = Some(owner);
-            self.original = (card != self.source.source_card).then_some(card);
-        }
-    }
-
     pub(crate) fn finish(&self, state: &mut GameState) {
-        if let Some(owner) = self.final_owner {
-            state.put_in_cemetery(owner, self.original.unwrap_or(self.source.source_card));
+        if let Some(spell) = self.spell {
+            spell.transfer(state);
         }
     }
 
@@ -623,7 +613,7 @@ fn apply_damage(state: &mut GameState, source: CardId, hits: &[Option<Impact>]) 
 pub(crate) fn execute_damage_cast<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
-    physical: Option<(CardId, PlayerId)>,
+    spell: crate::unit_magic::FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
@@ -660,7 +650,7 @@ pub(crate) fn execute_damage_cast<const TRACE: bool, R: ScriptRegistry>(
     };
     cast_trace::<TRACE>(&ctx, trace);
     let mut frame = ProgramFrame::start(state, program, ctx);
-    frame.hold_payment(physical);
+    frame.spell = Some(spell);
     frame.resume::<TRACE, R>(state, registry, trace);
     true
 }
@@ -668,7 +658,7 @@ pub(crate) fn execute_damage_cast<const TRACE: bool, R: ScriptRegistry>(
 pub(crate) fn resolve_declared_damage<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
-    physical: Option<(CardId, PlayerId)>,
+    spell: Option<crate::unit_magic::FinalZone>,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
@@ -683,7 +673,7 @@ pub(crate) fn resolve_declared_damage<const TRACE: bool, R: ScriptRegistry>(
     let count = (1 + crate::catalog::targeted_magic::damage_repeats(state, &ctx)).min(MOST_IMPACTS);
     let program = CastProgram::new(u32::from(ctx.source_card.0), &IMPACTS[MOST_IMPACTS - count..]);
     let mut frame = ProgramFrame::start(state, program, ctx);
-    frame.hold_payment(physical);
+    frame.spell = spell;
     frame.resume::<TRACE, R>(state, registry, trace);
 }
 

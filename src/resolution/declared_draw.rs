@@ -21,7 +21,7 @@ pub(crate) enum Completion {
     SkipTurn,
     AddArtifactLevel { id: u16 },
     TeleportArtifact { id: u16 },
-    ResolveSpell { owner: PlayerId },
+    ResolveSpell(crate::unit_magic::FinalZone),
     Resume,
     ChooseRecipient(Box<crate::unit_magic::Recipient>),
 }
@@ -423,9 +423,7 @@ pub(crate) fn complete<const TRACE: bool, R: ScriptRegistry>(
         Completion::ChooseRecipient(spell) => {
             spell.choose::<TRACE, R>(state, registry, trace);
         }
-        Completion::ResolveSpell { owner } => {
-            state.put_in_cemetery(owner, draw.source)
-        }
+        Completion::ResolveSpell(spell) => spell.transfer(state),
     }
     if !state.declared_draw_queue.is_empty() {
         let next = state.declared_draw_queue.remove(0);
@@ -450,7 +448,7 @@ pub(crate) fn complete<const TRACE: bool, R: ScriptRegistry>(
 impl DeclaredDraw {
     pub(crate) fn finish_canceled(&self, state: &mut GameState) {
         match &self.completion {
-            Completion::ResolveSpell { owner } => state.put_in_cemetery(*owner, self.source),
+            Completion::ResolveSpell(spell) => spell.transfer(state),
             Completion::ChooseRecipient(spell) => spell.cancel(state),
             _ => {}
         }

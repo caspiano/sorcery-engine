@@ -30,10 +30,8 @@ pub(crate) enum SiteFollowUp {
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct OverflowSpell {
     player: PlayerId,
-    owner: PlayerId,
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
-    copied: bool,
     card: CardId,
+    zone: crate::unit_magic::FinalZone,
 }
 
 #[derive(Clone, Debug)]
@@ -47,17 +45,15 @@ impl OverflowSpell {
     pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
         state: &mut GameState,
         ctx: EffectCtx,
-        owner: PlayerId,
-        copied: bool,
+        zone: crate::unit_magic::FinalZone,
         registry: &R,
         trace: &mut Vec<TraceHit>,
     ) {
         let Some(AtlasSpell::DrawThenMayPlay { draw, .. }) = ctx.source_card.atlas_spell() else { return };
         let spell = Self {
             player: ctx.controller,
-            owner,
-            copied,
             card: ctx.source_card,
+            zone,
         };
         state.site_follow_up = Some(SiteFollowUp::OverflowAfterDraw(spell));
         if TRACE {
@@ -78,9 +74,7 @@ impl OverflowSpell {
     }
 
     fn complete(self, state: &mut GameState) {
-        if !self.copied {
-            state.put_in_cemetery(self.owner, self.card);
-        }
+        self.zone.transfer(state);
     }
 
     fn offer(self, state: &mut GameState) {

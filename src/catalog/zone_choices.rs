@@ -58,9 +58,9 @@ impl Link {
 pub(crate) struct Effects {
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
-    /// Paid physical card held until the prompts finish.
+    /// The spell, held until the prompts finish.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    physical: Option<(CardId, PlayerId)>,
+    spell: Option<crate::unit_magic::FinalZone>,
     /// Choices made so far by the open prompt: (value, aux).
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     picks: Vec<(u16, i16)>,
@@ -90,7 +90,7 @@ pub(crate) struct Effects {
 impl Effects {
     pub(crate) const EMPTY: Self = Self {
         prompt: None,
-        physical: None,
+        spell: None,
         picks: Vec::new(),
         links: Vec::new(),
         bound: Vec::new(),
@@ -233,7 +233,7 @@ impl Effects {
     #[cfg(any(test, feature = "serde"))]
     pub(crate) fn is_empty(&self) -> bool {
         self.prompt.is_none()
-            && self.physical.is_none()
+            && self.spell.is_none()
             && self.picks.is_empty()
             && self.links.is_empty()
             && self.bound.is_empty()
@@ -632,16 +632,15 @@ fn site_mask(state: &GameState) -> u32 {
     state.sites.iter().flatten().fold(0, |mask, site| mask | bit(site.sq))
 }
 
-/// Hold the physical spell through any interruptions and subsequent choices.
+/// Hold the spell through any interruptions and subsequent choices.
 pub(super) fn begin<const TRACE: bool>(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     trace: &mut Vec<TraceHit>,
 ) {
     ctx.begin_cast::<TRACE>(state, trace);
-    state.zone_choices.physical = (!copied).then_some((ctx.source_card, owner));
+    state.zone_choices.spell = Some(spell);
     state.zone_choices.picks.clear();
     super::magic::record_magic_credit(state, &ctx);
 }
@@ -650,13 +649,12 @@ pub(super) fn begin<const TRACE: bool>(
 fn cast<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
     start: impl FnOnce(&mut GameState, &mut Vec<TraceHit>) -> Option<Step>,
 ) -> bool {
-    begin::<TRACE>(state, ctx, owner, copied, trace);
+    begin::<TRACE>(state, ctx, spell, trace);
     let step = start(state, trace);
     if !step.is_some_and(|step| open(state, ctx, step)) {
         finish::<TRACE, R>(state, registry, trace);
@@ -667,12 +665,11 @@ fn cast<const TRACE: bool, R: ScriptRegistry>(
 pub(crate) fn take_then_bottom<const TRACE: bool, R: ScriptRegistry, const COUNT: u8>(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
-    cast::<TRACE, R>(state, ctx, owner, copied, registry, trace, |state, _| {
+    cast::<TRACE, R>(state, ctx, spell, registry, trace, |state, _| {
         let looked = state.players[usize::from(ctx.controller)].spellbook.len().min(usize::from(COUNT)) as u8;
         (looked > 0).then_some(Step::BrowseTake { n: looked })
     })
@@ -681,13 +678,12 @@ pub(crate) fn take_then_bottom<const TRACE: bool, R: ScriptRegistry, const COUNT
 pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
     let Some(plan)=ctx.source_card.zone_plan() else {return false};
-    cast::<TRACE,R>(state,ctx,owner,copied,registry,trace,|state,trace| match plan {
+    cast::<TRACE,R>(state,ctx,spell,registry,trace,|state,trace| match plan {
         ZonePlan::DrawDistinctEvilMinions {top,up_to} => {
         let looked = crate::search::searchable_top(state, ctx.controller, ctx.controller, usize::from(top)) as u8;
         let any = !distinct_top(
@@ -726,12 +722,11 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
 pub(crate) fn run_delayed<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
-    owner: PlayerId,
-    copied: bool,
+    spell: crate::unit_magic::FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
-    cast::<TRACE, R>(state, ctx, owner, copied, registry, trace, |_, _| Some(Step::ChooseSleeper))
+    cast::<TRACE, R>(state, ctx, spell, registry, trace, |_, _| Some(Step::ChooseSleeper))
 }
 
 fn open(state: &mut GameState, ctx: EffectCtx, step: Step) -> bool {
@@ -741,13 +736,13 @@ fn open(state: &mut GameState, ctx: EffectCtx, step: Step) -> bool {
 }
 
 fn release_paid(state: &mut GameState) {
-    if let Some((card, owner)) = state.zone_choices.physical.take() {
-        state.put_resolved_card(owner, card);
+    if let Some(spell) = state.zone_choices.spell.take() {
+        spell.transfer(state);
     }
     state.zone_choices.picks.clear();
 }
 
-/// Move the paid card to its owner's cemetery and settle.
+/// Put the spell away and settle.
 fn finish<const TRACE: bool, R: ScriptRegistry>(state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>) {
     release_paid(state);
     if std::mem::take(&mut state.zone_choices.turn_start) {
@@ -836,10 +831,9 @@ pub(crate) fn draw_after_pull<const TRACE: bool, R: ScriptRegistry>(
     } else if let Some(super::immediate_magic::ImmediateMagicRule::DamagePullAndDraw { draw, .. })
         = ctx.source_card.immediate_magic_rule()
     {
-        let physical = state.zone_choices.physical.take();
-        let owner = physical.map_or(ctx.controller, |(_, owner)| owner);
+        let spell = state.zone_choices.spell.take().expect("the pull belongs to a spell");
         super::magic::declared_draw_or_finish::<TRACE, R>(
-            state, ctx, owner, physical.is_none(), draw, registry, trace,
+            state, ctx, spell, draw, registry, trace,
         );
     } else if !continuation(ctx).is_some_and(|then| open(state, ctx, then.into())) {
         finish::<TRACE, R>(state, registry, trace);
@@ -1953,7 +1947,7 @@ mod tests {
                 source_card: spell, source_unit: None, controller: 0, sq: 0,
                 region: Region::Surface, target_unit: None, target_sq: None,
             };
-            take_then_bottom::<false, _, 3>(&mut s, ctx, 1, copied, &NoopRegistry, &mut vec![]);
+            take_then_bottom::<false, _, 3>(&mut s, ctx, crate::unit_magic::FinalZone::resolved(ctx.source_card, 1, copied), &NoopRegistry, &mut vec![]);
             assert!(s.zone_choices.prompt.is_some());
             schedule_start(&mut s, ctx, 1, Continuation::WakeIfAsleep(Default::default()));
             s.phase = Phase::Over;
