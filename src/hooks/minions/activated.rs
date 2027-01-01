@@ -524,7 +524,7 @@ pub(crate) fn resolve_input(
                 return;
             }
             let facing = if ctx.controller == 0 { CardinalDirection::North } else { CardinalDirection::South };
-            let cells = grid.around(ctx.sq, facing);
+            let cells = grid.around(state, ctx.sq, facing);
             *hits = grid_hits(state, *ctx, &cells, Reach::SameRegion, |_| true);
         }
         UnitActivated::TapNearbyEnemySkipUntap => {

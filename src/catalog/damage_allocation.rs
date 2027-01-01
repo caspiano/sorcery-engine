@@ -135,14 +135,14 @@ impl AccessPayload for Prompt {
             }
             Step::CrossCentre => {
                 for sq in 0..NUM_SQUARES as u8 {
-                    if CardinalDirection::ALL.into_iter().any(|arm| cross_cells(ctx, sq, arm).is_some()) {
+                    if CardinalDirection::ALL.into_iter().any(|arm| cross_cells(state, ctx, sq, arm).is_some()) {
                         offer(Action::ChooseSquare { sq: Some(sq) });
                     }
                 }
             }
             Step::CrossArm { centre } => {
                 for direction in CardinalDirection::ALL {
-                    if cross_cells(ctx, centre, direction).is_some() {
+                    if cross_cells(state, ctx, centre, direction).is_some() {
                         offer(Action::ChooseDirection { direction });
                     }
                 }
@@ -655,29 +655,35 @@ fn oriented(direction: CardinalDirection, lateral: i8, forward: i8) -> (isize, i
     }
 }
 
-fn offset(sq: u8, (dx, dy): (isize, isize)) -> Option<u8> {
+fn offset(sq: u8, (dx, dy): (isize, isize), wrap: bool) -> Option<u8> {
     let (x, y) = xy_of(sq);
+    if wrap {
+        let turn = |from: usize, by: isize, size: usize| (from as isize + by).rem_euclid(size as isize) as usize;
+        return Some(sq_of(turn(x, dx, GRID_W), turn(y, dy, GRID_H)));
+    }
     let x = x.checked_add_signed(dx)?;
     let y = y.checked_add_signed(dy)?;
     (x < GRID_W && y < GRID_H).then(|| sq_of(x, y))
 }
 
-/// Grid squares in the realm. Cells outside the realm are dropped.
-pub(crate) fn directed(origin: u8, direction: CardinalDirection, cells: &Cells) -> Vec<(u8, i16)> {
-    cells
-        .iter()
-        .filter_map(|&(lat, fwd, damage)| offset(origin, oriented(direction, lat, fwd)).map(|sq| (sq, damage)))
-        .collect()
-}
-
-pub(crate) fn centred(centre: u8, cells: &Cells) -> Vec<(u8, i16)> {
-    directed(centre, CardinalDirection::North, cells)
+/// Grid squares in the realm. Cells outside it are dropped, or come in on the other side while the
+/// edges are connected. A grid that then meets itself still covers each square once.
+pub(crate) fn directed(origin: u8, direction: CardinalDirection, cells: &Cells, wrap: bool) -> Vec<(u8, i16)> {
+    let mut placed: Vec<(u8, i16)> = Vec::with_capacity(cells.len());
+    for &(lat, fwd, damage) in cells {
+        if let Some(sq) = offset(origin, oriented(direction, lat, fwd), wrap)
+            && !placed.iter().any(|&(other, _)| other == sq)
+        {
+            placed.push((sq, damage));
+        }
+    }
+    placed
 }
 
 /// The cross must lie entirely within the realm.
-fn cross_cells(ctx: EffectCtx, centre: u8, direction: CardinalDirection) -> Option<Vec<(u8, i16)>> {
+fn cross_cells(state: &GameState, ctx: EffectCtx, centre: u8, direction: CardinalDirection) -> Option<Vec<(u8, i16)>> {
     let Plan::Grid { cells, .. } = plan(ctx) else { return None };
-    let placed = directed(centre, direction, cells);
+    let placed = directed(centre, direction, cells, state.edges_connected());
     (placed.len() == cells.len()).then_some(placed)
 }
 
@@ -722,10 +728,11 @@ fn resolve_directional(
     let Some(area) = ctx.source_card.directional_area() else { return Default::default() };
     let (cells, reach) = match area.shape {
         Shape::Grid(grid) => {
-            let mut cells = directed(ctx.sq, direction, grid);
+            let wrap = state.edges_connected();
+            let mut cells = directed(ctx.sq, direction, grid, wrap);
             // Preserve packet order and multiplicity for overlapping portions.
             if let Some(first) = first {
-                cells.extend(directed(ctx.sq, first, grid));
+                cells.extend(directed(ctx.sq, first, grid, wrap));
             }
             if area.other_at_sites {
                 cells.retain(|&(sq, _)| has_site(state, sq));
@@ -781,10 +788,10 @@ pub(crate) fn after_damage<const TRACE: bool, R: ScriptRegistry>(
 fn apply_grid(state: &mut GameState, ctx: EffectCtx, centre: u8, direction: CardinalDirection) -> Vec<(u16, i16)> {
     let &Plan::Grid { aim, cells, ward_centre, banish_evil, minions_only } = plan(ctx) else { return Vec::new() };
     let (cells, reach) = if aim == Aim::PlaceAndRotate {
-        let Some(placed) = cross_cells(ctx, centre, direction) else { return Vec::new() };
+        let Some(placed) = cross_cells(state, ctx, centre, direction) else { return Vec::new() };
         (placed, Reach::Squares)
     } else {
-        (centred(centre, cells), Reach::SameRegion)
+        (directed(centre, CardinalDirection::North, cells, state.edges_connected()), Reach::SameRegion)
     };
     if ward_centre {
         let target = Loc { sq: centre, region: ctx.region };

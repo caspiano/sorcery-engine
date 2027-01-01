@@ -279,9 +279,9 @@ pub(crate) use crate::generated_rule_permissions::Grid;
 use crate::generated_rule_permissions::Burst;
 impl Grid {
     /// The squares the grid covers around `origin` with its printed top pointing `facing`,
-    /// each with its damage. Squares outside the realm drop out.
-    pub(crate) fn around(&self, origin: u8, facing: CardinalDirection) -> Vec<(u8, i16)> {
-        directed(origin, facing, self.0)
+    /// each with its damage.
+    pub(crate) fn around(&self, state: &GameState, origin: u8, facing: CardinalDirection) -> Vec<(u8, i16)> {
+        directed(origin, facing, self.0, state.edges_connected())
     }
 }
 
@@ -362,7 +362,7 @@ pub(crate) fn craterize<const TRACE: bool, R: ScriptRegistry>(
     let mut hits = Vec::new();
     if let Some(sq) = ctx.target_sq.filter(|&sq| state.sites[usize::from(sq)].is_some()) {
         if destroy {crate::effects::destroy_site::<TRACE>(state, sq, ctx.controller, trace);}
-        let cells = grid.around(sq, CardinalDirection::North);
+        let cells = grid.around(state, sq, CardinalDirection::North);
         hits = grid_hits(state, EffectCtx { sq, ..ctx }, &cells, Reach::AboveOrBelow, |_| true);
     }
     allocate::<TRACE, R>(state, ctx, hits, Vec::new(), registry, trace);
@@ -384,7 +384,7 @@ pub(crate) fn damage_ordered_sites<const TRACE: bool, R: ScriptRegistry>(
         if state.sites[usize::from(sq)].is_none() || crate::catalog::targeted_magic::site_ward_blocks(state, ctx.controller, sq) {
             continue;
         }
-        cells.extend(area.around(sq, CardinalDirection::North));
+        cells.extend(area.around(state, sq, CardinalDirection::North));
     }
     let hits = grid_hits(state, ctx, &cells, Reach::Atop, |_| true);
     allocate::<TRACE, R>(state, ctx, hits, Vec::new(), registry, trace);
@@ -423,7 +423,7 @@ pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
         site = crate::generated_rule_permissions::RUBBLE_SITE;
     }
     state.kill_credit.record(Cause::Ability, ctx.source_unit, None);
-    let cells = grid.around(ctx.sq, CardinalDirection::North);
+    let cells = grid.around(state, ctx.sq, CardinalDirection::North);
     let hits = other_units(state, *ctx, &cells);
     let after = crate::damage::scripted::Return::Sacrifice { site, owner, entry: None };
     crate::damage::scripted::start_effect::<TRACE, R>(state, *ctx, hits, after, registry, trace);
@@ -437,7 +437,7 @@ pub(crate) fn hellstar_start<const TRACE: bool, R: ScriptRegistry>(
     TraceHit::record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::StartOfTurn);
     state.kill_credit.record(Cause::Ability, ctx.source_unit, None);
     let Some(Burst::StartDamageOthers{grid})=ctx.source_card.burst() else {return};
-    let cells = grid.around(ctx.sq, CardinalDirection::North);
+    let cells = grid.around(state, ctx.sq, CardinalDirection::North);
     let hits = other_units(state, *ctx, &cells);
     crate::damage::scripted::start_effect::<TRACE, R>(
         state, *ctx, hits, crate::damage::scripted::Return::Caller, registry, trace,
@@ -469,7 +469,7 @@ pub(crate) fn lethal_area<const TRACE: bool, R: ScriptRegistry>(
         target_unit: None,
         target_sq: None,
     };
-    let cells = grid.around(source.sq, facing);
+    let cells = grid.around(state, source.sq, facing);
     let hits = other_units(state, ctx, &cells);
     crate::damage::scripted::start_lethal::<TRACE, R>(state, ctx, hits, registry, trace);
 }
