@@ -291,8 +291,11 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
         zone.after_deaths(state);
         return;
     }
+    // "Teleportation is forced movement" (Codex, Forced Movement).
+    let fixed = matches!(target, DisplaceTarget::Minion { unit_id, .. } if state.live_unit(unit_id)
+        .is_some_and(|unit| crate::movement::protected_from_forced_move(state, player, &unit)));
     let mut can_move = false;
-    if target.valid(zone.card(),state, caster, player, origin) {
+    if !fixed && target.valid(zone.card(),state, caster, player, origin) {
         target.placement_choices(state, |_| can_move = true);
     }
     if can_move {

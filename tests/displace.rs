@@ -170,6 +170,18 @@ fn displace_lets_the_teleport_controller_reface_an_enemy_sentinel_before_it_fire
     assert_eq!(state.artifacts[0].facing, 0);
 }
 
+// "Can't be disabled or moved by force." "Teleportation is forced movement" (Codex, Forced Movement).
+#[test]
+fn displace_cannot_move_iron_man_talus() {
+    let mut state = realm();
+    let talus = summon_token_at(&mut state, "Iron Man Talus", 1, 7, Region::Surface).unwrap();
+    let declare = cast(&state, DisplaceTarget::Minion { unit_id: talus, at: surface(7) });
+    act(&mut state, 0, declare, &mut Vec::new()).unwrap();
+    assert!(!state.has_pending_response());
+    assert_eq!(state.units[state.unit_index(talus).unwrap()].sq, 7);
+    assert_eq!(state.players[0].cemetery.as_slice(), &[card("Displace")]);
+}
+
 #[test]
 fn a_ward_stops_an_enemys_displace_and_breaks() {
     // Codex, Ward: the Ward protects the target as the spell resolves, and breaks.
