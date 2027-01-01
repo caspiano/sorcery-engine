@@ -3,7 +3,8 @@ use sorcery_engine::engine::{LaunchCost, PowerGain};
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::effects::summon_token_at;
-use sorcery_engine::engine::{Action, CastSource, DeckChoice, DeckSpec, Penalty, apply_action_with, create_game_in_format, ResponseTarget, Activation};
+use sorcery_engine::engine::{Action, CastSource, DeckChoice, DeckSpec, Penalty, apply_action_with, create_game_in_format, ResponseTarget, Activation, CastTarget,
+};
 use sorcery_engine::grid::{CardinalDirection, Loc, Region};
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site, Unit};
 use sorcery_engine::StaticScriptRegistry;
@@ -1887,5 +1888,86 @@ fn strikes_on_sites_limit_life_loss_from_nearby_attackers() {
             s.apply(Player::P1, Action::Defend { units: 0 }).unwrap();
         }
         assert_eq!(s.avatar_of(1).unwrap().life, before - if near { 2 } else { 5 });
+    }
+}
+
+/// Puts an unattended Throne on 18 and plays a site, then Wild Boars, so it has two counters.
+fn throne_at_two(state: &mut GameState) {
+    put_artifact(state, "The Immortal Throne", 0, 18, None);
+    state.players[0].spellbook = vec![card("Firebolts"); 9].into();
+    state.sites[1] = None;
+    state.gain_mana(0, 20);
+    for (name, sq) in [("Pond", 1), ("Wild Boars", 6)] {
+        state.players[0].hand = vec![card(name)];
+        act(state, 0, if name == "Pond" {
+            Action::AvatarPlaySite { hand_idx: 0, sq }
+        } else {
+            Action::CastMinion { hand_idx: 0, sq, region: Region::Surface }
+        });
+        act(state, 0, Action::DeclareDrawSplit { sites: 0 });
+        act(state, 0, Action::DrawChoice { deck: DeckChoice::Spellbook });
+    }
+}
+
+// The Immortal Throne FAQ FWsVZ4rxgHCtjTP73mTtTc: "alone here" means no other units at the location.
+#[test]
+fn an_avatar_wins_on_the_immortal_throne_only_with_no_other_unit_there() {
+    for (company, wins) in [(None, true), (Some(Region::Underground), true), (Some(Region::Surface), false)] {
+        let mut state = realm();
+        let home = unit(&state, state.players[0].avatar_unit_id).sq;
+        if let Some(region) = company {
+            put(&mut state, "Foot Soldier", 0, home, region);
+        }
+        state.sites[1] = None;
+        state.gain_mana(0, 60);
+        state.players[0].spellbook = vec![card("Firebolts"); 9].into();
+        put_artifact(&mut state, "The Immortal Throne", 0, home, None);
+        for name in ["Pond", "Wild Boars", "Bosk Troll", "Ogre Goons", "Brown Bears", "Amazon Warriors", "Wyvern",
+            "Highland Clansmen"] {
+            state.players[0].hand = vec![card(name)];
+            state.sites[4] = Some(Site::played(card("Active Volcano"), 0, 4));
+            state.sites[5] = Some(Site::played(card("Windmill"), 0, 5));
+            act(&mut state, 0, if name == "Pond" {
+                Action::AvatarPlaySite { hand_idx: 0, sq: 1 }
+            } else {
+                Action::CastMinion { hand_idx: 0, sq: 6, region: Region::Surface }
+            });
+            act(&mut state, 0, Action::DeclareDrawSplit { sites: 0 });
+            act(&mut state, 0, Action::DrawChoice { deck: DeckChoice::Spellbook });
+        }
+        assert_eq!(state.winner, wins.then_some(0), "{company:?}");
+    }
+}
+
+// The Immortal Throne FAQ ygoDG8fb7HS97qCW69nGl3 and Codex, Cost: X is the actual cost of a spell on the
+// storyline.
+#[test]
+fn the_immortal_throne_sees_what_x_is_while_the_spell_is_cast() {
+    for (name, spirit) in [("Assorted Animals", false), ("Arcane Barrage", false), ("Twist of Fate", false),
+        ("Assorted Animals", true)] {
+        for x in [1, 2] {
+            let mut state = realm_with_avatars(if spirit { "Animist" } else { "Sorcerer" }, "Sorcerer");
+            throne_at_two(&mut state);
+            for (sq, name) in [(2, "Spire"), (3, "Spire"), (4, "Spire"), (7, "Pond"), (8, "Pond"), (9, "Pond")] {
+                state.sites[sq] = Some(Site::played(card(name), 0, sq as u8));
+            }
+            let avatar = state.players[0].avatar_unit_id;
+            let slot = state.unit_index(avatar).unwrap();
+            state.units[slot].life -= x as i16;
+            state.players[0].hand = vec![card(name)];
+            let cast = state.actions(Player::P0).into_iter().find(|action| match *action {
+                Action::CastMagicWithX { x: declared, .. } => !spirit && declared == x,
+                Action::CastMagic { .. } => name == "Twist of Fate",
+                Action::CastSpell { target: CastTarget::Spirit { x: declared, .. }, .. } => spirit && declared == Some(x),
+                _ => false,
+            }).unwrap_or_else(|| panic!("{name} for {x}"));
+            act(&mut state, 0, cast);
+            let throne = |state: &GameState| state.actions(Player::P0).contains(&Action::DeclareDrawSplit { sites: 0 });
+            while !throne(&state) && state.has_pending_response() {
+                let next = state.actions(Player::P0)[0];
+                act(&mut state, 0, next);
+            }
+            assert_eq!(throne(&state), x == 2, "{name}, spirit {spirit}, X = {x}");
+        }
     }
 }

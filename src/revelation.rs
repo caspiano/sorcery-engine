@@ -370,9 +370,10 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             let cast = PreparedMagic::prepare(s, p, physical, req, MagicPayment::FreeCard)?;
             cast.reserve_cemetery(s, p, r)?;
             remove(s);
+            let cost = cast.cost_as_played();
             cast.cast::<TRACE, R>(s, p, r, tr);
             crate::catalog::equipment_rules::record_bearer_magic_cast(s, caster_id);
-            crate::catalog::equipment_rules::level_artifacts_matching_cost(s, p, physical);
+            crate::catalog::equipment_rules::level_artifacts_at_cost(s, p, cost);
         } else {
             let cast =
                 permanent_cast::quote_free_permanent(s, p, physical, caster_id, origin, target, from_hand)?;

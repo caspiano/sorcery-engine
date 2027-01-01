@@ -381,21 +381,26 @@ pub(crate) fn on_unit_summoned(state: &mut GameState, unit_id: u16) {
     }
 }
 
+/// A magic with X in its cost has a cost only while it is cast: see `PreparedMagic::cost_as_played`.
 pub(crate) fn level_artifacts_matching_cost(state: &mut GameState, player: PlayerId, card: CardId) {
-    // Playing a site costs 0 (FAQ).
-    let cost = match card.def() {
-        def if def.card_type == CardType::Site => 0,
-        def => match def.cost {
-            Some(cost) => cost,
-            None => return,
-        },
-    };
+    if let Some(cost) = printed_cost(card) {
+        level_artifacts_at_cost(state, player, cost);
+    }
+}
+
+/// Playing a site costs 0 (FAQ).
+pub(crate) fn printed_cost(card: CardId) -> Option<u16> {
+    let def = card.def();
+    if def.card_type == CardType::Site { Some(0) } else { def.cost.map(u16::from) }
+}
+
+pub(crate) fn level_artifacts_at_cost(state: &mut GameState, player: PlayerId, cost: u16) {
     let thrones: smallvec::SmallVec<[(Artifact, _); 2]> = contributions(state, |rule| match rule {
         Rule::LevelOnMatchingCost { draw, .. } => Some(draw),
         _ => None,
     }).collect();
     for (item, draw) in thrones {
-        if artifact_level(state, item.id) == u16::from(cost) {
+        if artifact_level(state, item.id) == cost {
             declared_draw::start(state, player, item.card, draw,
                 Completion::AddArtifactLevel { id: item.id });
         }
@@ -430,12 +435,11 @@ pub(crate) fn artifact_level_winner(state: &GameState) -> Option<PlayerId> {
             sq: throne.sq,
             region: throne.region,
         };
-        let mut avatars_here = state
-            .units
-            .iter()
-            .filter(|u| u.is_avatar && geometry::occupies(state, u, loc));
-        if let Some(first) = avatars_here.next()
-            && avatars_here.next().is_none()
+        // "Alone here" means no other units at the location (FAQ).
+        let mut here = state.units.iter().filter(|u| geometry::occupies(state, u, loc));
+        if let Some(first) = here.next()
+            && first.is_avatar
+            && here.next().is_none()
         {
             return Some(first.controller);
         }

@@ -161,8 +161,9 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     frame.choice = None;
     frame.spell = Some((owner, card));
     state.players[owner as usize].remove_cemetery_card(cemetery_idx, crate::access_fee::Fee::PAID);
+    let cost = cast.cost_as_played();
     cast.cast_held::<TRACE, R>(state, owner, registry, trace);
     crate::catalog::equipment_rules::record_bearer_magic_cast(state, caster);
-    crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, card);
+    crate::catalog::equipment_rules::level_artifacts_at_cost(state, player, cost);
     Ok(())
 }

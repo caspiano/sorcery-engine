@@ -541,6 +541,16 @@ impl PreparedMagic {
         self.final_zone(owner).transfer(state);
     }
 
+    /// The printed cost of the card this cast plays. X is the actual cost while the spell is on the
+    /// storyline (Codex, Cost), so ask before the cast resolves.
+    pub(crate) fn cost_as_played(self) -> u16 {
+        let card = self.original.unwrap_or(self.ctx.source_card);
+        crate::catalog::equipment_rules::printed_cost(card).unwrap_or(match self.resolution {
+            Resolution::Spell { x } => x,
+            _ => 0,
+        })
+    }
+
     pub(crate) fn paid_with(mut self, physical: CardId) -> Self {
         self.original = (physical != self.ctx.source_card).then_some(physical);
         self
@@ -655,6 +665,10 @@ impl PreparedMagic {
             return Err(ActionError::RuleViolation("spell has no targets"));
         }
         let variable_cost = declares_x(card);
+        // Twist of Fate says what X is, so X keeps that value even when the spell is cast for free.
+        let life_x = life_difference.then(|| {
+            state.avatar_of(0).zip(state.avatar_of(1)).map_or(0, |(a, b)| a.life.abs_diff(b.life))
+        });
         let cost = if payment.is_free() {
             match (variable_cost, x) {
                 (true, Some(0)) | (false, None) => 0,
@@ -663,15 +677,11 @@ impl PreparedMagic {
             }
         } else {
             let price = crate::courts::cast_price(state, player, def, location, index.map(|_| caster));
-            let cost = if life_difference {
+            let cost = if let Some(life_x) = life_x {
                 if x.is_some() {
                     return Err(ActionError::RuleViolation("spell has no supported variable cost"));
                 }
-                let x_diff = state
-                    .avatar_of(0)
-                    .zip(state.avatar_of(1))
-                    .map_or(0, |(a, b)| a.life.abs_diff(b.life));
-                price.with_variable(x_diff).ok_or(ActionError::InsufficientResources("not enough mana"))?
+                price.with_variable(life_x).ok_or(ActionError::InsufficientResources("not enough mana"))?
             } else {
                 match (variable_cost, x) {
                     (true, Some(x)) => price.with_variable(x).ok_or(ActionError::InsufficientResources("not enough mana"))?,
@@ -710,7 +720,7 @@ impl PreparedMagic {
         if index.is_some() && payment != MagicPayment::Document && !has_cast_permission(state, caster, card, targeting) {
             return Err(ActionError::RuleViolation("unit cannot cast spells"));
         }
-        let declared = Resolution::declared_spell(card, x.unwrap_or(0));
+        let declared = Resolution::declared_spell(card, x.or(life_x).unwrap_or(0));
         if state.next_id == 0 && matches!(declared, Resolution::WarpSpasm) {
             return Err(ActionError::RuleViolation("entity IDs exhausted"));
         }

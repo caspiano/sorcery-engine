@@ -1166,10 +1166,11 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             let cast = crate::unit_magic::PreparedMagic::from_cemetery(state, player, cemetery_idx, caster_id)?;
             let owner = state.effective_cemetery_owner(player);
             cast.reserve_cemetery(state, owner, registry)?;
-            let card = state.players[usize::from(owner)].remove_cemetery_card(cemetery_idx, crate::access_fee::Fee::PAID);
+            state.players[usize::from(owner)].remove_cemetery_card(cemetery_idx, crate::access_fee::Fee::PAID);
+            let cost = cast.cost_as_played();
             cast.cast::<TRACE, R>(state, owner, registry, trace);
             crate::catalog::equipment_rules::record_bearer_magic_cast(state, caster_id);
-            crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, card);
+            crate::catalog::equipment_rules::level_artifacts_at_cost(state, player, cost);
         }
         Action::CastMagic { hand_idx, caster_id, .. }
         | Action::CastMagicWithX { hand_idx, caster_id, .. } => {
@@ -1179,10 +1180,11 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             let request = crate::unit_magic::MagicRequest::from_action(caster_id, action);
             let cast = crate::unit_magic::PreparedMagic::new(state, player, card, request)?.paid_with(physical);
             cast.reserve_cemetery(state, player, registry)?;
-            let played_card = state.players[player as usize].remove_hand_card(idx);
+            state.players[player as usize].remove_hand_card(idx);
+            let cost = cast.cost_as_played();
             cast.cast::<TRACE, R>(state, player, registry, trace);
             crate::catalog::equipment_rules::record_bearer_magic_cast(state, caster_id);
-            crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, played_card);
+            crate::catalog::equipment_rules::level_artifacts_at_cost(state, player, cost);
         }
         Action::CastSiteMagic { hand_idx, sq, region, target_sq } => {
             crate::casting::site_spellcaster::cast::<TRACE, R>(

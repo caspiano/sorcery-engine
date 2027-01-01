@@ -1147,9 +1147,10 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
             .paid_with(physical);
         cast.reserve_cemetery(state, owner, registry)?;
         declaration.remove_card(state, player);
+        let cost = cast.cost_as_played();
         cast.cast::<TRACE, R>(state, owner, registry, trace);
         crate::catalog::equipment_rules::record_bearer_magic_cast(state, declaration.caster_id);
-        crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, physical);
+        crate::catalog::equipment_rules::level_artifacts_at_cost(state, player, cost);
         return Ok(());
     }
 
@@ -1639,7 +1640,12 @@ impl Paid {
                     } else {
                         crate::summon::finish_cast_entry::<TRACE, R>(state, id, copy && !replace_avatar, registry, trace);
                     }
-                    crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, card);
+                    // A Spirit's power is what its spell cost, which for a magic with X is known only here.
+                    let cost = crate::catalog::equipment_rules::printed_cost(card)
+                        .or_else(|| entry.animist_spirit_power()?.try_into().ok());
+                    if let Some(cost) = cost {
+                        crate::catalog::equipment_rules::level_artifacts_at_cost(state, player, cost);
+                    }
                 }
             }
             Self::Artifact(entry, _, sq, region) => {
