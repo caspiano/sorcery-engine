@@ -1018,15 +1018,16 @@ fn vivien_casts_the_cards_that_morgana_and_runeling_give_her() {
         let hers = |state: &GameState| actions(state, 0).into_iter().find(|action| matches!(action,
             Action::CastSpell { source: sorcery_engine::engine::CastSource::Private(_), caster_id, .. } if *caster_id == vivien));
         let cast = hers(&state).expect("she can cast her own card");
-        // Only It Can Cast grants Spellcaster for this private cast even
-        // after Vivien loses the other minion's printed Spellcaster.
+        // A hand drawn this way needs the Spellcaster ability (FAQ c6f4c2d1-2deb-4cc5-9353-d34bfddbfd29, Morgana le Fay),
+        // which she loses with the other minion and has again beside another.
         let mut alone = state.clone();
         sorcery_engine::effects::banish_minion(&mut alone, source, false);
-        let spellcaster = sorcery_engine::cards::Keywords::SPELLCASTER;
-        assert!(!alone.unit_keywords(&unit(&alone, vivien)).has(spellcaster));
+        assert!(!alone.unit_keywords(&unit(&alone, vivien)).has(sorcery_engine::cards::Keywords::SPELLCASTER));
+        assert_eq!(hers(&alone), None, "{caster}");
+        assert_eq!(alone.private_spell_at(vivien, 0, 0), Some(card("Toolbox")), "she keeps the cards");
+        put(&mut alone, "Apprentice Wizard", 0, 12, Region::Surface);
         act(&mut alone, 0, cast);
         assert_eq!(alone.artifacts.iter().filter(|a| a.card == card("Toolbox")).count(), 1);
-        assert!(!alone.unit_keywords(&unit(&alone, vivien)).has(spellcaster));
         act(&mut state, 0, cast);
         assert_eq!(state.artifacts.iter().filter(|a| a.card == card("Toolbox")).count(), 1);
     }
