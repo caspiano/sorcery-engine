@@ -119,14 +119,15 @@ The [damage harness](../tests/lean/damage.rs) sets Avatar life and maximum to
 - **[Observation](Sorcery/Observation.lean)** ([CollectionTrace.lean](traces/CollectionTrace.lean), [collection.rs](../tests/lean/collection.rs)): Proves anonymous hand-back lower bounds and public-view invariance across Collection draws and concealed plays.
 - **[World](Sorcery/World.lean)**, **[Effects](Sorcery/Effects.lean)**, **[RandomTape](Sorcery/RandomTape.lean)**: Prove swap-remove ID preservation, instruction/child-return discipline, and seeded tape verification.
 
+- **[Loops](Sorcery/Loops.lean)** ([LoopTrace](traces/LoopTrace.lean), [loops.rs](../tests/lean/loops.rs)): Proves that a chain of triggers ends, whatever the players choose, if each trigger uses up something that no trigger gives back. That covers False Idol with Chains of Prometheus, Queens of Midland on both sides, and Rowdy Boys beside a Mask of Mayhem while they can hurt every Undead. Also proves that two chains never end: those Boys with one Undead in ice, and Sold-out Cemeteries that lead only to one another with an Undead on each and one more. Compares every choice on 3,090 boards. Assumes that nothing else interrupts the chain and that the Boys can't die.
+
 Run the trace adapters with:
 
 ```sh
 cargo test --locked --features serde --test lean trigger_order death_waves collection_observation
 ```
 
-Eventual resumption for arbitrary card hooks remains open (requires finite
-trigger generation, answered prompts, and no cancellation/game end).
+Other cards' triggers have no proof that they end.
 
 ## Hands, targeting and piles
 
