@@ -489,3 +489,46 @@ fn combat_spellbook_response_requires_the_readers_own_turn() {
     paid.finish(&mut s);
     assert_eq!(s.players[0].cemetery.last(), Some(&dodge));
 }
+
+/// Codex, Cost: a spell's additional costs are part of its cost, whatever zone it is cast from.
+#[test]
+fn a_spell_is_offered_from_no_source_while_its_additional_cost_cannot_be_paid() {
+    for (name, pay) in [
+        ("Craterize", (|s| s.players[0].hand.insert(0, card("Valley"))) as fn(&mut GameState)),
+        ("Demonic Contract", |s| { summon_token_at(s, "Frog", 0, 7, Region::Surface).unwrap(); }),
+    ] {
+        let spell = card(name);
+        let mut s = realm();
+        s.gain_mana(0, 20);
+        s.sites[8] = Some(Site::played(card("Standing Stones"), 0, 8));
+        let caster = summon_token_at(&mut s, "Merlin", 0, 8, Region::Surface).unwrap();
+        let avatar = s.unit_index(s.players[0].avatar_unit_id).unwrap();
+        s.units[avatar].life = 3;
+        s.players[0].hand.push(spell);
+        s.players[0].spellbook.push(spell);
+        s.pith_spells.push(crate::catalog::pith_imp::StolenSpell { imp: caster, owner: 1, card: spell });
+        s.private_spells.push(super::permanent::PrivateSpell { caster, owner: 0, card: spell });
+        s.players[1].cemetery.push(spell);
+        s.players[1].plundered_cemetery.push(0);
+        // Merlin is a Mortal, so the Avatar could offer him up. He can't be the cost of his own spell.
+        let offered = |s: &GameState| {
+            let mut sources: Vec<_> = expand_actions_with(s, 0, &NoopRegistry).into_iter().filter_map(|a| match a {
+                Action::CastSpell { source, caster_id, .. } if caster_id == caster => Some(format!("{source:?}")),
+                Action::CastMagic { caster_id, .. } if caster_id == caster => Some("Hand".into()),
+                _ => None,
+            }).collect();
+            sources.sort();
+            sources.dedup();
+            sources
+        };
+        assert!(offered(&s).is_empty(), "{name}: {:?}", offered(&s));
+        pay(&mut s);
+        let sources = offered(&s);
+        assert_eq!(sources.len(), 5, "{name}: {sources:?}");
+        for action in expand_actions_with(&s, 0, &NoopRegistry) {
+            if matches!(action, Action::CastSpell { .. } | Action::CastMagic { .. }) {
+                act(&mut s.clone(), action).unwrap_or_else(|e| panic!("{name}: {action:?}: {e}"));
+            }
+        }
+    }
+}

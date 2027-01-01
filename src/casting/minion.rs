@@ -518,12 +518,8 @@ fn quote_cast(
 ) -> Option<u16> {
     let origin = crate::casting::permanent::cast_location(state, caster, origin)?;
     state.permits_cast(caster, card).then(|| {
-        let price = |base| {
-            crate::courts::cast_price_with_base(state, player, card.def(), origin, Some(caster), base)
-                .fixed()
-        };
-        let normal = price(u16::from(base));
-        crate::casting::costs::alternative_price(state, player, card, source, normal, || price(0))
+        let normal = crate::courts::cast_price_with_base(state, player, card.def(), origin, Some(caster), base.into()).fixed();
+        crate::casting::costs::alternative_price(state, player, card, source, normal)
     })
 }
 

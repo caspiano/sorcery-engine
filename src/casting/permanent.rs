@@ -920,9 +920,7 @@ fn caster_cost(
         return None;
     }
     let normal = crate::courts::cast_cost(state, player, card.def(), Some(at));
-    let cost = crate::casting::costs::alternative_price(state, player, card, source, normal, || {
-        normal.saturating_sub(u16::from(card.def().cost.unwrap_or(0)))
-    });
+    let cost = crate::casting::costs::alternative_price(state, player, card, source, normal);
     Some((None, cost))
 }
 
@@ -986,9 +984,6 @@ pub(crate) fn offer_magic_copy<R: ScriptRegistry>(
     registry: &R,
     out: &mut Vec<Action>,
 ) {
-    if !crate::casting::costs::declarable(state, player, card, None, Some(caster)) {
-        return;
-    }
     let spell = PrivateSpell { caster, owner: player, card };
     magic_declarations(state, player, spell, MagicPayment::PaidCopy, registry, |origin, target| {
         out.push(Action::CastCopiedMagic { index, caster_id: caster, origin, target });
@@ -1013,6 +1008,10 @@ pub(crate) fn magic_declarations<R: ScriptRegistry>(
     registry: &R,
     mut offer: impl FnMut(Option<Loc>, CastTarget),
 ) {
+    // Only a spell cast for free needs no way to pay its additional costs, wherever it comes from.
+    if !payment.is_free() && !crate::casting::costs::declarable(state, player, spell.card, None, Some(spell.caster)) {
+        return;
+    }
     let caster = if let Some(index) = state.unit_index(spell.caster) {
         state.units[index]
     } else if let Some(artifact) = artifact_caster(state, player, spell.caster, spell.card) {

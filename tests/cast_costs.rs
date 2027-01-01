@@ -1,5 +1,6 @@
 use sorcery_engine::session::Player;
-use sorcery_engine::engine::{Activation, CostChoice};
+use sorcery_engine::engine::{Activation, CostChoice, CastTarget,
+};
 use sorcery_engine::actions::{expand_actions_with, expand_actions_without_hooks};
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::summon_token_at;
@@ -745,19 +746,32 @@ fn demonic_contract_can_sacrifice_a_frog_a_treasure_or_a_mortal_but_not_a_map() 
 // Cost interaction
 // ---------------------------------------------------------------------------
 
+// Maddening Bells FAQ eXfZjLHocReFQIApZdMWBk: a spell with an alternate casting cost of zero, such as
+// Aramos Mercenaries, costs zero. Codex, Cost: a spell cast for (0) pays no additional costs at all.
 #[test]
-fn aramos_alternative_replaces_the_printed_cost_but_not_taxes() {
-    let mut state = realm(&["Aramos Mercenaries", "Zap!"]);
-    sorcery_engine::effects::conjure_artifact_for(&mut state, "Maddening Bells", 1, 1, Region::Surface, None);
-    set_mana(&mut state, 1);
-    assert!(summon_at(&state, 0).is_none(), "the Bells add two even to the alternative cost");
-    set_mana(&mut state, 2);
-    let cast = summon_at(&state, 0).expect("two mana for the Bells and a discard");
-    apply(&mut state, 0, cast).unwrap();
-    assert_eq!(offered(&state, 0), vec![ALTERNATIVE]);
-    choose(&mut state, 0, ALTERNATIVE);
-    assert_eq!(state.available_mana(0), 0);
-    assert!(state.players[0].hand.is_empty());
+fn aramos_alternative_costs_zero_whatever_makes_the_spell_dearer() {
+    for tax in ["Maddening Bells", "Tax Collector"] {
+        let mut state = realm(&["Aramos Mercenaries", "Zap!"]);
+        match tax {
+            "Tax Collector" => {
+                state.active_player = 1;
+                state.players[1].hand = vec![card(tax)];
+                state.gain_mana(1, 5);
+                state.sites[18].as_mut().unwrap().controller = 1;
+                choose(&mut state, 1, Action::CastMinion { hand_idx: 0, sq: 18, region: Region::Surface });
+                state.active_player = 0;
+                state.turn += 1;
+            }
+            _ => { sorcery_engine::effects::conjure_artifact_for(&mut state, tax, 1, 1, Region::Surface, None); }
+        }
+        spend_all_mana(&mut state);
+        let cast = summon_at(&state, 0).unwrap_or_else(|| panic!("a discard alone pays, {tax} or not"));
+        apply(&mut state, 0, cast).unwrap();
+        assert_eq!(offered(&state, 0), vec![ALTERNATIVE], "{tax}");
+        choose(&mut state, 0, ALTERNATIVE);
+        assert!(minion_on(&state, "Aramos Mercenaries").is_some(), "{tax}");
+        assert!(state.players[0].hand.is_empty(), "{tax}");
+    }
 }
 
 #[test]
@@ -1009,4 +1023,20 @@ fn blood_mana_covers_only_the_spell_and_cannot_replace_access_mana() {
         assert_eq!(avatar_life(&s, 0), before - cost);
         assert_eq!(s.players[0].cemetery.as_slice(), [card("Blood Mana")]);
     }
+}
+
+// De Vermis Mysteriis FAQ 47f25e59-0217-4f1e-867c-79d597c72aa6: its cost of (5) can be modified. Only an
+// alternative cost of zero escapes the Bells.
+#[test]
+fn an_alternative_cost_that_is_not_zero_still_pays_the_bells() {
+    let mut state = realm(&["Aramos Mercenaries"]);
+    let avatar = state.players[0].avatar_unit_id;
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Maddening Bells", 1, 1, Region::Surface, None);
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "De Vermis Mysteriis", 0, 0, Region::Surface, Some(avatar));
+    let by_book = |state: &GameState| offered(state, 0).into_iter()
+        .any(|a| matches!(a, Action::CastSpell { target: CastTarget::Minion { cost, .. }, .. } if cost.alternate));
+    set_mana(&mut state, 6);
+    assert!(!by_book(&state));
+    set_mana(&mut state, 7);
+    assert!(by_book(&state));
 }

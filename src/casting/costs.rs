@@ -427,28 +427,23 @@ pub(crate) fn declared_price(state: &GameState, card: CardId, price: u16) -> u16
     price.saturating_sub(reduction)
 }
 
-/// The mana price of `card` for the cast being quoted. A declared alternative cost replaces the
-/// printed price; an offer assumes the cheaper of the two when a card can be discarded.
+/// The mana price of `card` for the cast being quoted. A discard replaces the whole price: a spell
+/// that costs zero pays no additional costs (Codex, Cost). An offer assumes a discard if one is possible.
 pub(crate) fn alternative_price(
     state: &GameState,
     player: PlayerId,
     card: CardId,
     source: Option<CastSource>,
     normal: u16,
-    alternative: impl FnOnce() -> u16,
 ) -> u16 {
     let Some(source) = source else { return normal };
     if !rule_of(card).is_some_and(|rule| rule.discard_random_for_mana) {
         return normal;
     }
     if let Some(declared) = state.cast_costs.declared.as_ref().filter(|declared| declared.card == card) {
-        return if declared.alternative { alternative() } else { normal };
+        return if declared.alternative { 0 } else { normal };
     }
-    if payment_cards(state, player, source.hand_slot()).next().is_some() {
-        normal.min(alternative())
-    } else {
-        normal
-    }
+    if payment_cards(state, player, source.hand_slot()).next().is_some() { 0 } else { normal }
 }
 
 /// The price of a permanent after its declared offerings, or the best case for an offer.
