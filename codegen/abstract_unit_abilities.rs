@@ -91,14 +91,14 @@ pub(super) fn genesis(t: &mut Vec<Term>, spec: UnitGenesisSpec) -> bool {
                     .when("non-Rubble site"),
             );
 
-            t.extend(summon(Each).map(|term| {
+            t.extend(summon(Ally).map(|term| {
                 term.at(Scope::Adjacent)
                     .branch(Branch::PerItem)
                     .when(format!("{token:?} token"))
             }));
         }
         SummonTokenHere { token, count } => {
-            t.extend(summon(Each).map(|term| {
+            t.extend(summon(Ally).map(|term| {
                 term.n(count)
                     .at(Scope::Here)
                     .when(format!("{token:?} tokens"))
@@ -202,7 +202,7 @@ pub(super) fn passive(t: &mut Vec<Term>, key: &str, spec: MinionPassiveSpec) -> 
         ]),
         GenesisSummonAndBlockProjectiles if key.starts_with("Genesis/") => {
             t.extend(
-                summon(Each).map(|term| term.n(2).at(Scope::Here).when("Foot Soldier tokens")),
+                summon(Ally).map(|term| term.n(2).at(Scope::Here).when("Foot Soldier tokens")),
             );
         }
         GenesisSummonAndBlockProjectiles => t.push(
@@ -409,23 +409,11 @@ pub(super) fn activated(t: &mut Vec<Term>, spec: d::UnitActivatedSpec) -> bool {
         } => {
             t.push(write(Source, R::Stealth, Clear));
             if artifacts {
-                t.push(
-                    write(Each, R::Existence, Remove)
-                        .at(Scope::Nearby)
-                        .when("destroy nearby artifacts"),
-                );
+                spells::destroy_nonunits(t, Scope::Nearby, "artifacts");
             }
             if disabled_minions {
-                t.push(
-                    read(Each, R::Disabled, Present)
-                        .at(Scope::Nearby)
-                        .when("minions"),
-                );
-                t.push(
-                    write(Each, R::Existence, Remove)
-                        .at(Scope::Nearby)
-                        .when("destroy nearby disabled minions"),
-                );
+                t.push(read(Each, R::Disabled, Present).at(Scope::Nearby).when("minions"));
+                spells::remove(t, Scope::Nearby, "disabled minions", R::Cemetery);
             }
         }
         BreakStealthDisableNearby { other } => {
@@ -572,15 +560,16 @@ pub(super) fn activated(t: &mut Vec<Term>, spec: d::UnitActivatedSpec) -> bool {
                 choice(Controller).at(Scope::Adjacent),
                 emit(Source, E::Sacrifice),
                 write(Source, R::Existence, Remove).when("sacrificed"),
+                emit(Source, E::Death).when("sacrificed"),
                 write(Ally, R::Tapped, Clear)
                     .at(Scope::Adjacent)
                     .when("eligible Evil ally"),
             ]);
         }
         AcquireLanceToken => t.extend([
-            write(Each, R::Existence, Create).when("conjure Lance artifact token"),
+            write(Ally, R::Existence, Create).when("conjure Lance artifact token"),
             write(Source, R::Equipment, Grant).when("carry Lance token"),
-            emit(Each, E::Genesis)
+            emit(Ally, E::Genesis)
                 .branch(Branch::Success)
                 .when("token conjured"),
         ]),
@@ -759,7 +748,7 @@ pub(super) fn rules(t: &mut Vec<Term>, rule: crate::catalog::minion_rule::ops::M
             read(Each, R::Owner, Observe)
                 .at(Scope::Realm)
                 .when("units, sites, auras and monuments"),
-            write(Each, R::Control, Replace)
+            write(Each, R::Control, Prevent)
                 .at(Scope::Realm)
                 .until(Lifetime::Continuous)
                 .layer(Layer::Control)
@@ -783,14 +772,14 @@ pub(super) fn rules(t: &mut Vec<Term>, rule: crate::catalog::minion_rule::ops::M
             let name = token.name();
             if on_damage {
                 t.push(listen(Source, E::Damage).when("takes damage"));
-                t.extend(summon(Each).map(|term| {
+                t.extend(summon(Ally).map(|term| {
                     term.at(Scope::Here)
                         .when(format!("{name} at source's location after damage"))
                 }));
             }
             if on_move {
                 t.push(listen(Source, E::Move).when("square or region actually changes"));
-                t.extend(summon(Each).map(|term| {
+                t.extend(summon(Ally).map(|term| {
                     term.at(Scope::Here)
                         .when(format!("{name} at location just departed"))
                 }));

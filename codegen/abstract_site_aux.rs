@@ -74,12 +74,13 @@ fn activation(t: &mut Vec<Term>, op: d::SiteActivationSpec) {
             t.extend(damage(Each, amount.into()).map(|term| term.at(Scope::Nearby)));
         }
         SacrificeMinionHereForMana { mana } => t.extend([
-            read(Selected, R::Control, Present)
+            read(actor, R::Control, Present)
                 .at(Scope::Here)
                 .when("minion controlled by acting player"),
             choice(actor).when("minion to sacrifice"),
-            write(Selected, R::Existence, Remove).at(Scope::Here),
-            emit(Selected, E::Sacrifice),
+            write(actor, R::Existence, Remove).at(Scope::Here),
+            emit(actor, E::Sacrifice),
+            emit(actor, E::Death).at(Scope::Here),
             write(actor, R::Mana, Add).n(mana).branch(Branch::Success),
         ]),
         DamageEnemyHereAndHeal {
@@ -205,7 +206,7 @@ fn placement(t: &mut Vec<Term>, policy: d::SitePlacementSpec) {
             choice(Controller)
                 .when("site owned by the playing player")
                 .branch(Branch::Optional),
-            transfer(Owner, R::Realm, R::Hand, 1)
+            transfer(Selected, R::Realm, R::Hand, 1)
                 .when("returned site")
                 .branch(Branch::Success),
             write(Source, R::Location, Set)

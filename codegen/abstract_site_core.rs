@@ -45,10 +45,10 @@ pub(super) fn project(
                 choice(Controller),
                 write(Source, R::Existence, Remove).when("sacrifice this site"),
                 emit(Source, E::Sacrifice),
-                write(Selected, R::Existence, Remove)
+                write(Location, R::Existence, Remove)
                     .at(radius(diagonal))
                     .when("target site"),
-                emit(Selected, E::Destroy).branch(Branch::Success),
+                emit(Location, E::Destroy).branch(Branch::Success),
             ]),
         },
         "site_engagement" => match *core::occurrence(c, key, clause, core::SITE_ENGAGEMENT)? {
@@ -149,7 +149,7 @@ pub(super) fn project(
             SiteStack::BanishForCollectionSite { rarity } => t.extend([
                 read(Controller, R::Collection, Present).when(format!("{rarity:?} site")),
                 choice(Controller).branch(Branch::Optional),
-                transfer(Owner, R::Realm, R::Banished, 1)
+                transfer(Source, R::Realm, R::Banished, 1)
                     .when("this site")
                     .branch(Branch::Success),
                 transfer(Controller, R::Collection, R::Realm, 1)
@@ -396,10 +396,10 @@ pub(super) fn project(
                 write(Location, R::Site, Replace)
                     .branch(Branch::PerItem)
                     .when("return or remove prior site per replacement rules"),
-                transfer(Any, R::Atlas, R::Realm, 1)
+                transfer(Each, R::Atlas, R::Realm, 1)
                     .branch(Branch::PerItem)
                     .when("top site of each replaced site's controller"),
-                emit(Any, E::SitePlay)
+                emit(Each, E::SitePlay)
                     .branch(Branch::Success)
                     .branch(Branch::PerItem),
             ]),
@@ -414,7 +414,7 @@ pub(super) fn project(
                     } else {
                         "eligible adjacent site"
                     }),
-                transfer(Owner, R::Realm, R::Banished, 1)
+                transfer(Selected, R::Realm, R::Banished, 1)
                     .at(Scope::Adjacent)
                     .branch(Branch::Success)
                     .when("selected site"),

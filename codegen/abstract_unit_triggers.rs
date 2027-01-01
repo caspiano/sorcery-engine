@@ -87,7 +87,7 @@ fn entry_copy(t: &mut Vec<Term>, rule: d::EntryCopySpec) {
 fn transport(t: &mut Vec<Term>, spec: d::UnitTransportSpec) {
     use d::UnitTransportSpec::*;
     let role = if matches!(spec, OneAnyMinion | AnyMinions) {
-        Each
+        Selected
     } else {
         Ally
     };

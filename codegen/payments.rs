@@ -240,17 +240,19 @@ fn project(terms: Terms, key: &str, count: usize, t: &mut Vec<crate::domain::Ter
             copy,
         } => {
             if key == "Cast/0" {
+                // You sacrifice your own cards. A banished card may come from either cemetery.
+                let offered = if matches!(fate, Sacrifice) { Ally } else { Selected };
                 t.extend([
                     choice(Controller)
                         .branch(Branch::Optional)
                         .range(0, Some(limit.into())),
-                    read(Selected, R::Type, Observe).when(format!("{select:?}")),
+                    read(offered, R::Type, Observe).when(format!("{select:?}")),
                 ]);
                 if matches!(select, AtDestination) {
-                    t.push(read(Selected, R::Location, Observe).at(Scope::AtDestination));
+                    t.push(read(offered, R::Location, Observe).at(Scope::AtDestination));
                 }
                 if matches!(select, CarriedTreasure) {
-                    t.push(read(Selected, R::Equipment, Present));
+                    t.push(read(offered, R::Equipment, Present));
                 }
                 for zone in zones {
                     let src = match zone {
@@ -262,15 +264,15 @@ fn project(terms: Terms, key: &str, count: usize, t: &mut Vec<crate::domain::Ter
                     t.push(read(holder, src, Present).when(format!("eligible {zone:?}")));
                     if src == R::Realm {
                         t.extend([
-                            read(Selected, R::Control, Present),
-                            write(Selected, R::Existence, Remove).branch(Branch::PerItem),
+                            read(offered, R::Control, Present),
+                            write(offered, R::Existence, Remove).branch(Branch::PerItem),
                         ]);
                     }
                     // The executable selector matches treasure tokens only.
                     // Removing one clears its bearer link without creating a
                     // physical card in the owner's cemetery.
                     if matches!(select, CarriedTreasure) {
-                        t.push(write(Selected, R::Equipment, Clear).branch(Branch::PerItem));
+                        t.push(write(offered, R::Equipment, Clear).branch(Branch::PerItem));
                         continue;
                     }
                     let dest = match fate {
@@ -284,9 +286,9 @@ fn project(terms: Terms, key: &str, count: usize, t: &mut Vec<crate::domain::Ter
                     );
                 }
                 if matches!(fate, Sacrifice) {
-                    t.push(emit(Selected, Event::Sacrifice).branch(Branch::PerItem));
+                    t.push(emit(offered, Event::Sacrifice).branch(Branch::PerItem));
                     if !matches!(select, CarriedTreasure) {
-                        t.push(emit(Selected, Event::Death).when("sacrificed minion"));
+                        t.push(emit(offered, Event::Death).when("sacrificed minion"));
                     }
                 }
             }
@@ -322,6 +324,7 @@ fn project(terms: Terms, key: &str, count: usize, t: &mut Vec<crate::domain::Ter
                 choice(Controller),
                 Term::new(Controller, Op::Hidden),
                 Term::new(Controller, Op::Reveal).when("chosen spell"),
+                emit(Controller, Event::Reveal).when("chosen spell"),
                 transfer(Controller, R::Spellbook, R::Hand, 1).when("within rarity cap"),
                 write(Controller, R::DeckOrder, Reorder),
                 Term::new(Controller, Op::Rng),
@@ -336,11 +339,11 @@ fn project(terms: Terms, key: &str, count: usize, t: &mut Vec<crate::domain::Ter
                 write(Controller, R::Life, Spend)
                     .n(life)
                     .branch(Branch::Alternative),
-                emit(Selected, Event::Sacrifice)
+                emit(Ally, Event::Sacrifice)
                     .when(format!("{zones:?}/{select:?}"))
                     .branch(Branch::Alternative),
-                write(Selected, R::Existence, Remove).branch(Branch::Alternative),
-                emit(Selected, Event::Death)
+                write(Ally, R::Existence, Remove).branch(Branch::Alternative),
+                emit(Ally, Event::Death)
                     .when("Mortal offered")
                     .branch(Branch::Alternative),
                 transfer(Owner, R::Realm, R::Cemetery, 1).branch(Branch::Alternative),

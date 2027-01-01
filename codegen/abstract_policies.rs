@@ -219,9 +219,9 @@ pub(super) fn entry(t: &mut Vec<Term>, rule: EntryRule) {
         }
         GenesisSummonUndyingGhouls { count } => {
             t.push(transfer(Controller, R::Collection, R::Realm, count.into()).when("Ghoul"));
-            t.extend(summon(Each).map(|x| x.at(Scope::Here).branch(Branch::PerItem)));
+            t.extend(summon(Ally).map(|x| x.at(Scope::Here).branch(Branch::PerItem)));
             t.push(
-                write(Each, R::Existence, Prevent)
+                write(Ally, R::Existence, Prevent)
                     .at(Scope::Nearby)
                     .until(Lifetime::SourcePresent)
                     .when("summoned Ghoul death"),
@@ -240,7 +240,7 @@ pub(super) fn entry(t: &mut Vec<Term>, rule: EntryRule) {
             } else {
                 t.extend([
                     write(Enemy, R::Equipment, Clear),
-                    write(Each, R::Location, Replace).when("dropped cargo at enemy location"),
+                    write(Enemy, R::Cargo, Clear).when("drop at carrier location"),
                 ])
             }
         }
@@ -253,6 +253,7 @@ pub(super) fn entry(t: &mut Vec<Term>, rule: EntryRule) {
                 choice(Controller),
                 emit(Ally, E::Sacrifice),
                 write(Ally, R::Existence, Remove),
+                emit(Ally, E::Death),
             ]);
             t.extend(damage(Controller, n.into()).map(|x| x.branch(Branch::Alternative)));
         }
@@ -268,7 +269,7 @@ pub(super) fn entry(t: &mut Vec<Term>, rule: EntryRule) {
                 read(Selected, R::Type, Present)
                     .at(Scope::Adjacent)
                     .when("Evil minion"),
-                transfer(Owner, R::Realm, R::Hand, 1),
+                transfer(Selected, R::Realm, R::Hand, 1),
             ]);
         }
         EndTurnStrikeAdjacent => {
@@ -311,7 +312,7 @@ pub(super) fn entry(t: &mut Vec<Term>, rule: EntryRule) {
         ]),
         SummonSkeletonOnKill => {
             t.push(Term::new(Enemy, Op::Listen(E::Death)).when("source credited as killer"));
-            t.extend(summon(Each).map(|term| {
+            t.extend(summon(Ally).map(|term| {
                 term.at(Scope::AtDestination)
                     .when("Skeleton at death location and region")
             }));
@@ -393,6 +394,7 @@ pub(super) fn trigger(t: &mut Vec<Term>, rule: Trigger) {
             read(Ally, R::Type, Present).when("allied Mortal"),
             choice(Controller),
             Term::new(Controller, Op::Reveal).when("source occurrence"),
+            emit(Controller, E::Reveal).when("source occurrence"),
         ].into_iter().chain(transform_ally_from_hand())),
         CompelEnemyAttack | MustAttackUnit => {
             let role = if rule == CompelEnemyAttack {

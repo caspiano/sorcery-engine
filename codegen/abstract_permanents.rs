@@ -29,8 +29,8 @@ pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
                 read(Location, R::Control, Observe)
                     .at(Scope::Here)
                     .when("site's controller"),
-                read(Controller, R::Mana, Observe).when("unused mana of site controller"),
-                write(Controller, R::Life, Add)
+                read(Any, R::Mana, Observe).when("unused mana of site controller"),
+                write(Any, R::Life, Add)
                     .range(i32::MIN, Some(0))
                     .when(format!(
                         "site controller's turn ends; lose {loss_per_mana} life per unused mana"
@@ -146,7 +146,7 @@ pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
                 read(Location, R::Control, Observe)
                     .at(Scope::Here)
                     .when("site controller"),
-                write(Controller, R::Life, Add)
+                write(Any, R::Life, Add)
                     .n(amount)
                     .when("controller of source's site at end of each turn"),
             ]);
@@ -253,7 +253,7 @@ fn permanent(t: &mut Vec<Term>, rule: PermanentRule, key: &str) -> Option<()> {
             },
             "Deathrite/1",
         ) => t.extend([
-            transfer(Owner, R::Realm, R::Spellbook, 1).when("settled death returns this card"),
+            transfer(Source, R::Realm, R::Spellbook, 1).when("settled death returns this card"),
             write(Owner, R::DeckOrder, Reorder).when("shuffle owner's spellbook"),
             Term::new(Owner, Op::Rng),
         ]),
@@ -346,6 +346,7 @@ fn permanent(t: &mut Vec<Term>, rule: PermanentRule, key: &str) -> Option<()> {
             read(Ally, R::Type, Present)
                 .at(Scope::Here)
                 .when("eligible minion to sacrifice"),
+            emit(Ally, E::Sacrifice).at(Scope::Here).when("sacrifice selected minion"),
             write(Ally, R::Existence, Remove)
                 .at(Scope::Here)
                 .when("sacrifice selected minion"),

@@ -317,7 +317,7 @@ fn encounter(t: &mut Vec<Term>, key: &str, rule: EncounterRule) -> bool {
                     .branch(Branch::PerItem)
                     .when("recheck custody after each summon"),
                 read(Location, R::Region, Observe).at(Scope::Nearby),
-                write(Each, R::Control, Replace)
+                write(Ally, R::Control, Replace)
                     .branch(Branch::PerItem)
                     .when("summoning controller, owner retained"),
                 choice(Controller),
@@ -326,7 +326,7 @@ fn encounter(t: &mut Vec<Term>, key: &str, rule: EncounterRule) -> bool {
                     .at(Scope::Nearby)
                     .when("site or void"),
             ]);
-            t.extend(summon(Each).map(|x| x.branch(Branch::PerItem)));
+            t.extend(summon(Ally).map(|x| x.branch(Branch::PerItem)));
         }
         ConfineNearbyEnemies => t.extend([
             read(Source, R::Location, Observe),
@@ -341,6 +341,7 @@ fn encounter(t: &mut Vec<Term>, key: &str, rule: EncounterRule) -> bool {
             read(Source, R::Movement, Observe),
             read(Enemy, R::Location, Observe).when("Avatar in range"),
             continuous(Term::new(Opponent, Op::Reveal).when("hand visible")),
+            continuous(emit(Opponent, E::Reveal).when("hand visible")),
             continuous(read(Opponent, R::Hand, Observe)),
         ]),
         MirrorUndefendedLoss => t.extend([

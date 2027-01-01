@@ -173,11 +173,12 @@ pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
                 }
             }
             TopAccess::RevealMinionsHere { evil_only } => t.extend([
-                read(Controller, R::Spellbook, Observe).at(Scope::Top),
-                Term::new(Controller, Op::Reveal)
+                read(Each, R::Spellbook, Observe).at(Scope::Top),
+                Term::new(Each, Op::Reveal)
                     .at(Scope::Top)
                     .when("reveal eligible top spell"),
-                continuous(write(Controller, R::Spellbook, Grant), Layer::Restriction)
+                emit(Each, E::Reveal).at(Scope::Top).when("reveal eligible top spell"),
+                continuous(write(Each, R::Spellbook, Grant), Layer::Restriction)
                     .at(Scope::Top)
                     .when(if evil_only {
                         "may cast Evil minion from top here"
@@ -419,7 +420,7 @@ fn end(t: &mut Vec<Term>, rule: d::EndTurnPolicySpec) {
         ]),
         ReturnToOwnerHand => t.extend([
             listen(Each, E::End),
-            transfer(Owner, R::Realm, R::Hand, 1).when("this artifact"),
+            transfer(Source, R::Realm, R::Hand, 1).when("this artifact"),
         ]),
         DelayedDestroyTarget => t.extend([
             read(Selected, R::Existence, Present).branch(Branch::Delayed),

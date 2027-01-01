@@ -125,6 +125,7 @@ fn trigger(t: &mut Vec<Term>, policy: d::SiteTriggerSpec, first: bool, whole: bo
                 Scope::Nearby,
                 "Skeleton on surface where the enemy drowned",
             ),
+            emit(Selected, E::Summoned).branch(Branch::Success),
         ]),
         Departure(d::departure::Departure::ExpireDisables) => t.extend([
             continuous(write(Each, R::Expiry, Replace), Layer::Ability)
@@ -171,7 +172,7 @@ fn trigger(t: &mut Vec<Term>, policy: d::SiteTriggerSpec, first: bool, whole: bo
                 write(Selected, R::Tapped, Set),
             ]);
             t.extend(
-                damage(Any, amount.into())
+                damage(Selected, amount.into())
                     .map(|term| term.at(Scope::AlongPath).when("projectile hit")),
             );
         }
@@ -214,14 +215,10 @@ fn trigger(t: &mut Vec<Term>, policy: d::SiteTriggerSpec, first: bool, whole: bo
 fn genesis(t: &mut Vec<Term>, policy: d::SiteTriggerGenesisSpec) {
     use d::SiteTriggerGenesisSpec::*;
     match policy {
-        MayDestroyNearbyEquipment => t.extend([
-            choice(Controller),
-            write(Each, R::Equipment, Remove)
-                .at(Scope::Nearby)
-                .when("Weapons and Armor")
-                .branch(Branch::Optional),
-            emit(Each, E::Destroy).branch(Branch::Success),
-        ]),
+        MayDestroyNearbyEquipment => {
+            t.push(choice(Controller).branch(Branch::Optional));
+            super::spells::destroy_nonunits(t, Scope::Nearby, "Weapons and Armor");
+        }
         KeepOneMinionEach { fire_threshold } => t.extend([
             threshold("fire", fire_threshold),
             choice(Each).when("one controlled minion to keep"),
@@ -262,7 +259,8 @@ fn genesis(t: &mut Vec<Term>, policy: d::SiteTriggerGenesisSpec) {
         ]),
         RevealOpponentsHand => t.extend([
             read(Opponent, R::Hand, Observe),
-            Term::new(Controller, Op::Reveal).when("private view of opponent's hand"),
+            Term::new(Opponent, Op::Reveal).when("private view of opponent's hand"),
+            emit(Opponent, E::Reveal).when("seen by controller"),
         ]),
         SlideColumnLandUnits => {
             t.push(choice(Controller).when("left or right"));
@@ -361,6 +359,7 @@ fn modifier(t: &mut Vec<Term>, policy: d::SiteModifierGenesisSpec, first: bool, 
                     "surface Frog"
                 },
             ),
+            emit(Selected, E::Summoned).branch(Branch::Success),
         ]),
         MarkNearbyUntilNextTurn { effect } => {
             let (resource, change, selector) = match effect {

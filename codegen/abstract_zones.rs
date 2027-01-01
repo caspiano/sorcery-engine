@@ -148,8 +148,10 @@ pub(super) fn apply(t: &mut Vec<Term>, key: &str, plan: Z) {
                 read(Selected, R::Type, Present).when("different Evil minions"),
                 choice(Controller),
                 Term::new(Controller, Op::Reveal).range(0, Some(up_to.into())),
+                emit(Controller, E::Reveal).range(0, Some(up_to.into())),
                 Term::new(Controller, Op::Transfer(R::Spellbook, R::Hand))
                     .range(0, Some(up_to.into())),
+                emit(Controller, E::Draw).range(0, Some(up_to.into())),
             ]),
             "Cast/2" => t.push(write(Controller, R::DeckOrder, Reorder).when("rest to bottom")),
             _ => panic!("unexpected distinct search clause {key}"),
@@ -184,6 +186,7 @@ pub(super) fn apply(t: &mut Vec<Term>, key: &str, plan: Z) {
             "Cast/0" => t.extend([
                 read(Opponent, R::Hand, Observe),
                 Term::new(Opponent, Op::Reveal),
+                emit(Opponent, E::Reveal),
                 choice(Opponent),
                 committed_transfer(Opponent, R::Hand, R::Banished).when("nonempty hand"),
             ]),
@@ -312,25 +315,25 @@ pub(super) fn apply(t: &mut Vec<Term>, key: &str, plan: Z) {
             }
         }
         Z::MatchSacrificesByType => {
-            let (role, guard) = match key {
-                "Cast/0" => (Controller, "optional"),
-                "Cast/1" => (Opponent, "matching prior sacrifice when possible"),
+            let (player, owned, guard) = match key {
+                "Cast/0" => (Controller, Ally, "optional"),
+                "Cast/1" => (Opponent, Enemy, "matching prior sacrifice when possible"),
                 _ => panic!("unexpected reciprocal sacrifice clause {key}"),
             };
             for kind in ["minion", "artifact", "aura"] {
                 t.extend(
                     [
-                        read(Selected, R::Control, Present),
-                        read(Selected, R::Type, Observe),
-                        choice(role),
-                        emit(Selected, E::Sacrifice),
-                        write(Selected, R::Existence, Remove),
+                        read(owned, R::Control, Present),
+                        read(owned, R::Type, Observe),
+                        choice(player),
+                        emit(owned, E::Sacrifice),
+                        write(owned, R::Existence, Remove),
                         transfer(Owner, R::Realm, R::Cemetery, 1),
                     ]
                     .map(|x| x.when(kind).when(guard).branch(Branch::PerItem)),
                 );
                 if kind == "minion" {
-                    t.push(emit(Selected, E::Death).when(guard));
+                    t.push(emit(owned, E::Death).when(guard));
                 }
             }
         }

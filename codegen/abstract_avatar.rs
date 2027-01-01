@@ -56,7 +56,7 @@ pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
                 read(Source, R::Location, Present)
                     .when("map at marked square relative to its owner"),
                 transfer(Source, R::Realm, R::Banished, 1),
-                write(Each, R::Existence, Create)
+                write(Ally, R::Existence, Create)
                     .at(Scope::Here)
                     .n(count)
                     .when("conjure Treasure artifact tokens"),
@@ -173,7 +173,7 @@ fn avatar_activation(t: &mut Vec<Term>, rule: AvatarActivation) {
             if once {
                 t.push(write(Source, R::Activation, Set).until(Lifetime::Turn));
             }
-            t.extend(summon(Each).map(|term| term.at(Scope::Here).when(format!("{} token", token.name()))));
+            t.extend(summon(Ally).map(|term| term.at(Scope::Here).when(format!("{} token", token.name()))));
         }
         AvatarActivation::WardNewMinion { mana: cost } => {
             t.extend([
@@ -821,11 +821,11 @@ fn trap(t: &mut Vec<Term>, rule: TrapRule) {
                 transfer(Controller, R::Collection, R::Realm, 1)
                     .branch(Branch::Success)
                     .when("non-Limited format and boulder successfully conjured"),
-                write(Each, R::Existence, Create)
+                write(Ally, R::Existence, Create)
                     .at(Scope::Here)
                     .branch(Branch::Success)
                     .when("Rolling Boulder artifact"),
-                write(Each, R::Location, Replace)
+                write(Ally, R::Location, Replace)
                     .at(Scope::AlongPath)
                     .when("boulder moves until obstructed or returns to origin"),
                 emit(Each, E::Damage)

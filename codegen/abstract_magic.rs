@@ -14,31 +14,38 @@ pub(super) fn ward(t: &mut Vec<Term>) {
 
 /// Destruction of a site, aura or artifact does not settle a minion death.
 pub(super) fn destroy_nonunits(t: &mut Vec<Term>, scope: Scope, filter: &str) {
-    departure(t, scope, filter, R::Cemetery);
+    departure(t, Each, scope, filter, R::Cemetery);
 }
 
 pub(super) fn remove(t: &mut Vec<Term>, scope: Scope, filter: &str, destination: R) {
-    departure(t, scope, filter, destination);
+    departure(t, Each, scope, filter, destination);
     if destination == R::Cemetery {
         t.push(emit(Each, E::Death).when("minion death settles")
             .at(scope).when(filter).branch(Branch::PerItem));
     }
 }
 
-fn departure(t: &mut Vec<Term>, scope: Scope, filter: &str, destination: R) {
-    let item = |x: Term| x.at(scope).when(filter).branch(Branch::PerItem);
+/// Destroys the one card a player chose, which may be a minion.
+pub(super) fn destroy_chosen(t: &mut Vec<Term>, scope: Scope, filter: &str) {
+    departure(t, Selected, scope, filter, R::Cemetery);
+    t.push(emit(Selected, E::Death).when("minion death settles").at(scope).when(filter));
+}
+
+fn departure(t: &mut Vec<Term>, who: Role, scope: Scope, filter: &str, destination: R) {
+    let branch = if who == Each { Branch::PerItem } else { Branch::Always };
+    let item = |x: Term| x.at(scope).when(filter).branch(branch);
     t.extend(
         [
-            read(Each, R::Location, Observe),
-            read(Each, R::Type, Observe),
-            write(Each, R::Existence, Remove),
-            read(Each, R::Owner, Observe),
+            read(who, R::Location, Observe),
+            read(who, R::Type, Observe),
+            write(who, R::Existence, Remove),
+            read(who, R::Owner, Observe),
             transfer(Owner, R::Realm, destination, 1).when("non-token"),
         ]
         .map(item),
     );
     if destination == R::Cemetery {
-        t.push(item(emit(Each, E::Destroy)));
+        t.push(item(emit(who, E::Destroy)));
     }
 }
 
@@ -347,12 +354,7 @@ pub(super) fn plan(t: &mut Vec<Term>, key: &str, rule: SpellPlan) -> bool {
                 read(Selected, R::Control, Observe),
                 read(Selected, R::Location, Observe).when("last location"),
             ]);
-            remove(
-                t,
-                Scope::AtDestination,
-                "chosen owned or controlled minion or artifact",
-                R::Cemetery,
-            );
+            destroy_chosen(t, Scope::AtDestination, "chosen owned or controlled minion or artifact");
         }
         (DestroyOwnedOrControlledThenExplode { damage: n }, "Cast/1") => {
             t.extend(damage(Each, n.into()).map(|x| {
@@ -547,6 +549,7 @@ pub(super) fn immediate(t: &mut Vec<Term>, target: crate::declarations::Target, 
                 read(Location, R::Site, Absent).when("outer columns"),
                 read(Controller, R::Spellbook, Present).at(Scope::Top),
                 Term::new(Controller, Op::Reveal).at(Scope::Top).branch(Branch::PerItem),
+                emit(Controller, E::Reveal).at(Scope::Top).branch(Branch::PerItem),
                 read(Selected, R::Type, Observe),
                 read(Selected, R::Keyword, Observe),
                 transfer(Controller, R::Spellbook, R::Hand, 1)
@@ -595,7 +598,12 @@ pub(super) fn immediate(t: &mut Vec<Term>, target: crate::declarations::Target, 
                 read(Location, R::Water, Present),
                 write(Selected, R::Region, Replace).when("underwater"),
             ]);
-            t.extend(movement(Selected).map(|x| x.when("Ward passed and forced relocation legal")));
+            let relocated = |x: Term| x.when("Ward passed and forced relocation legal");
+            // Submerging keeps the minion on its square. Only the pull changes that.
+            if op == SubmergeOrPullToVoid {
+                t.push(relocated(write(Selected, R::Location, Replace)).branch(Branch::Alternative));
+            }
+            t.extend([emit(Selected, E::Move), emit(Selected, E::Entry).branch(Branch::OnArrival)].map(relocated));
         }
         AvatarUndefendableAndDrawOnAttack => {
             select(t, Selected);
@@ -639,6 +647,7 @@ pub(super) fn immediate(t: &mut Vec<Term>, target: crate::declarations::Target, 
                 Term::new(Selected, Op::Reveal)
                     .range(0, Some(count as i32))
                     .when("drawn spells only"),
+                emit(Selected, E::Reveal).range(0, Some(count as i32)),
                 emit(Selected, E::Draw).range(0, Some(count as i32)),
                 read(Secondary, R::CastCost, Observe)
                     .when("printed cost of each transferred spell"),
@@ -680,7 +689,7 @@ pub(super) fn immediate(t: &mut Vec<Term>, target: crate::declarations::Target, 
                     .when("carryable artifact")
                     .at(Scope::Nearby),
                 read(Source, R::Location, Observe),
-                write(Source, R::Equipment, Add),
+                write(Source, R::Equipment, Set),
                 write(Selected, R::Location, Replace).at(Scope::Here),
             ]);
         }

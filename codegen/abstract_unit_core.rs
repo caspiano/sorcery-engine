@@ -150,7 +150,7 @@ fn entry_spell(t: &mut Vec<Term>, key: &str, spec: EntrySpell) {
             if charge_at_deaths_door {
                 t.extend([
                     read(Controller, R::DeathsDoor, Present),
-                    write(Each, R::Keyword, Grant)
+                    write(Ally, R::Keyword, Grant)
                         .branch(Branch::PerItem)
                         .when("Charge for each successfully summoned minion from this program"),
                 ]);
@@ -175,7 +175,7 @@ fn entry_spell(t: &mut Vec<Term>, key: &str, spec: EntrySpell) {
                 write(Controller, R::DeckOrder, Reorder)
                     .when("shuffled nonminions go to bottom of spellbook"),
             ]);
-            t.extend(summon(Each).map(|term| {
+            t.extend(summon(Ally).map(|term| {
                 term.at(Scope::OuterRows)
                     .branch(Branch::PerItem)
                     .when("eligible dealt minion")
@@ -188,7 +188,7 @@ fn entry_spell(t: &mut Vec<Term>, key: &str, spec: EntrySpell) {
                     .at(reach(diagonal))
                     .when("another bordering site controlled by enemy"),
             ]);
-            t.extend(summon(Each).map(|term| {
+            t.extend(summon(Ally).map(|term| {
                 term.at(Scope::AtDestination)
                     .branch(Branch::PerItem)
                     .when(format!("one {} per qualifying site", token.name()))

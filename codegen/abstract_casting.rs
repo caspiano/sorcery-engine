@@ -89,10 +89,11 @@ pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
                 emit(Controller, E::Cast).when("declare copy using ordinary cast route"),
             ]);
             t.extend(summon(Ally).map(|term| term.when("temporary copy of banished minion")));
-            t.push(
-                write(Ally, R::Existence, Remove)
-                    .branch(Branch::Delayed)
-                    .when("temporary copy banished once entry and Genesis resolve"),
+            t.extend(
+                [write(Ally, R::Existence, Remove), transfer(Ally, R::Realm, R::Banished, 1)].map(|x| {
+                    x.branch(Branch::Delayed)
+                        .when("temporary copy banished once entry and Genesis resolve")
+                }),
             );
         }
         "depth_cast" => {
@@ -337,7 +338,7 @@ fn document(t: &mut Vec<Term>, rule: DocumentCast) {
                 write(Ally, R::Type, Replace).when("enters as Undead"),
                 emit(Ally, E::Summoned).branch(Branch::Success),
                 emit(Ally, E::Genesis).branch(Branch::Success),
-                transfer(Owner, R::Realm, R::Banished, 1)
+                transfer(Ally, R::Realm, R::Banished, 1)
                     .branch(Branch::Delayed)
                     .when("if summoned Undead dies"),
             ]);
@@ -517,11 +518,12 @@ fn access(t: &mut Vec<Term>, rule: CollectionAccessRule, key: &str) -> Option<()
                 .branch(Branch::Optional)
                 .when("pay collection access tax if due"),
             write(Controller, R::Mana, Spend).when("confirmed access tax for collection draw"),
-            transfer(Owner, R::Realm, R::Banished, 1)
+            transfer(Source, R::Realm, R::Banished, 1)
                 .when("rip source after owner and payment choice"),
             choice(Controller).when("choose card if access paid and collection nonempty"),
             transfer(Controller, R::Collection, R::Hand, 1)
                 .when("draw from collection if authorized"),
+            emit(Controller, E::Draw).n(1).when("draw from collection if authorized"),
             Term::new(Controller, Op::Hidden)
                 .when("chosen card enters hand with its card back revealed"),
         ]),

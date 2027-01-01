@@ -475,7 +475,11 @@ fn activation(terms: &mut Vec<Term>, rule: ArtifactActivationSpec, key: &str) ->
         }
         DrawAndTakeDamage => {
             artifact_tap(terms, Bearer, true);
-            terms.push(read(Controller, R::Spellbook, Observe).at(Scope::Top));
+            terms.extend([
+                read(Controller, R::Spellbook, Observe).at(Scope::Top),
+                Term::new(Controller, Op::Reveal).at(Scope::Top),
+                emit(Controller, E::Reveal).at(Scope::Top),
+            ]);
             terms.extend(draw(Controller, 1));
             variable_damage(
                 terms,
@@ -511,14 +515,14 @@ fn activation(terms: &mut Vec<Term>, rule: ArtifactActivationSpec, key: &str) ->
             terms.extend([
                 choice(Controller),
                 read(Source, R::Counter, Absent).when("goblet is empty"),
-                read(Selected, R::Power, Observe)
+                read(Ally, R::Power, Observe)
                     .at(Scope::Here)
                     .when("allied minion to sacrifice"),
-                transfer(Selected, R::Realm, R::Cemetery, 1)
+                transfer(Ally, R::Realm, R::Cemetery, 1)
                     .when("sacrificed minion, if normal death custody applies"),
-                emit(Selected, E::Sacrifice).when("if filling goblet"),
-                write(Selected, R::Existence, Remove).when("sacrificed minion"),
-                emit(Selected, E::Death).when("sacrificed minion"),
+                emit(Ally, E::Sacrifice).when("if filling goblet"),
+                write(Ally, R::Existence, Remove).when("sacrificed minion"),
+                emit(Ally, E::Death).when("sacrificed minion"),
                 write(Source, R::Counter, Set).when("store sacrificed minion's current power"),
                 read(Source, R::Counter, Observe).when("goblet is filled"),
                 write(Source, R::Counter, Clear).when("empty goblet"),
@@ -700,7 +704,10 @@ fn assisted_tap(terms: &mut Vec<Term>) {
 }
 
 fn sacrifice_artifact(terms: &mut Vec<Term>) {
-    terms.push(transfer(Source, R::Realm, R::Cemetery, 1).when("artifact sacrificed as cost"));
+    terms.extend([
+        emit(Source, E::Sacrifice),
+        transfer(Source, R::Realm, R::Cemetery, 1),
+    ].map(|x| x.when("artifact sacrificed as cost")));
 }
 
 fn once_on_turn(terms: &mut Vec<Term>) {

@@ -218,6 +218,15 @@ fn tap(t: &mut Vec<Term>) {
         emit(Source, E::Tap),
     ]);
 }
+/// A damaged site keeps no damage. Its controller loses that much life.
+fn damage_site(amount: impl Into<i32>) -> [Term; 3] {
+    let n = amount.into();
+    [
+        emit(Location, E::Damage).n(n),
+        write(Location, R::Ward, Clear).when("warded site"),
+        write(Any, R::Life, Remove).range(0, Some(n)).when("site controller"),
+    ]
+}
 fn kill(t: &mut Vec<Term>, r: Role) {
     t.extend([write(r, R::Existence, Remove), emit(r, E::Death)]);
 }
@@ -424,7 +433,7 @@ fn operand(t: &mut Vec<Term>, op: &Operand) -> bool {
         ]),
         MillSpellbook(n) => t.push(transfer(Controller, R::Spellbook, R::Cemetery, (*n).into())),
         GainMana(n) => t.push(write(Controller, R::Mana, Add).n(*n)),
-        DamageSite(n) => t.push(write(Location, R::Damage, Add).n(*n)),
+        DamageSite(n) => t.extend(damage_site(*n).map(|x| x.at(Scope::Here))),
         DiscardRandom(n, r) => {
             random(t);
             t.extend([
@@ -433,7 +442,7 @@ fn operand(t: &mut Vec<Term>, op: &Operand) -> bool {
             ])
         }
         SummonToken(name) => t.extend(
-            summon(Controller).map(|term| term.at(Scope::Here).when(format!("token {name}"))),
+            summon(Ally).map(|term| term.at(Scope::Here).when(format!("token {name}"))),
         ),
         KillUnit => kill(t, Selected),
         BanishUnit | BounceUnit => t.push(transfer(
@@ -495,6 +504,8 @@ fn operand(t: &mut Vec<Term>, op: &Operand) -> bool {
             random(t);
             t.extend([
                 write(Selected, R::Equipment, Remove),
+                write(Selected, R::Existence, Remove),
+                transfer(Owner, R::Realm, R::Cemetery, 1).when("non-token"),
                 emit(Selected, E::Destroy),
             ])
         }
@@ -570,7 +581,7 @@ fn sequence(t: &mut Vec<Term>, ops: &[SequenceOp]) -> bool {
             | ChooseCorpseSite | ChooseDeadMinion | HoldForSite | EqualRarity | PlayAdjacent => {}
             ChooseSummonLocation(_) => t.push(choice(Controller)),
             SummonTokens(token, count) => t.extend(
-                summon(Controller).map(|x| x.n(*count).when(format!("{token:?} at the chosen location"))),
+                summon(Ally).map(|x| x.n(*count).when(format!("{token:?} at the chosen location"))),
             ),
             ChooseAlly(actor) => {
                 t.push(choice(Controller));
@@ -666,7 +677,10 @@ fn sequence(t: &mut Vec<Term>, ops: &[SequenceOp]) -> bool {
                 choice(Controller),
                 read(Secondary, R::Equipment, Present),
                 write(Secondary, R::Equipment, Remove),
-                emit(Secondary, E::Destroy),
+                // The artifact breaks, not the enemy that carries it.
+                write(Selected, R::Existence, Remove).when("artifact the enemy carries"),
+                transfer(Owner, R::Realm, R::Cemetery, 1).when("non-token"),
+                emit(Selected, E::Destroy),
             ]),
             StepTarget => t.extend(movement(Secondary).map(|x| x.when("one step closer"))),
             GrantFlight => {
@@ -1119,9 +1133,8 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
             } = policy!(COMPANION_RULE);
             match key {
                 "Activated/0" => {
-                    tap(t);
-                    t.push(choice(Controller));
-                    t.extend(summon(Controller).map(|x| {
+                    units::site_action(t, true);
+                    t.extend(summon(Ally).map(|x| {
                         x.when(format!("first turn site action {first_turn_site_action:?}"))
                             .at(Scope::Here)
                     }))
@@ -1129,19 +1142,12 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
                 "Activated/1" => {
                     tap(t);
                     t.extend(
-                        summon(Controller)
+                        summon(Ally)
                             .map(|x| x.when(format!("{companion:?}")).at(Scope::Here)),
                     );
                     t.push(write(Source, R::Form, Replace))
                 }
-                "Activated/2" => {
-                    tap(t);
-                    t.extend([
-                        choice(Controller),
-                        emit(Controller, E::SitePlay),
-                        transfer(Controller, R::Atlas, R::Hand, 1).branch(Branch::Alternative),
-                    ])
-                }
+                "Activated/2" => units::site_action(t, true),
                 "Static/0" => {
                     t.push(
                         Term::new(Enemy, Op::Listen(E::Entry))
@@ -1313,6 +1319,7 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
                     emit(Location, E::Sacrifice),
                     write(Location, R::Site, Remove),
                     transfer(Controller, R::Atlas, R::Hand, draw_sites as i32),
+                    emit(Controller, E::Draw).n(draw_sites as i32),
                 ]),
                 Boost {
                     keyword,
@@ -1348,14 +1355,14 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
                     draw: n,
                 } => {
                     t.extend(
-                        summon(Controller).map(|x| x.n(count).when(format!("At{at:?}/{token:?}"))),
+                        summon(Ally).map(|x| x.n(count).when(format!("At{at:?}/{token:?}"))),
                     );
                     if n > 0 {
                         t.extend(draw(Controller, n as i32))
                     }
                 }
                 SummonAdjacent { token, count } => t.extend(
-                    summon(Controller)
+                    summon(Ally)
                         .map(|x| x.n(count).at(Scope::Adjacent).when(format!("{token:?}"))),
                 ),
                 SilenceThisTurn { tap, draw: n } => {
@@ -1433,8 +1440,8 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
                     t.extend([
                         read(Enemy, R::Equipment, Observe),
                         write(Enemy, R::Equipment, Clear).when("droppable artifacts"),
-                        write(Each, R::Cargo, Clear).when("drop at carrier location"),
-                        read(Each, R::Location, Observe).when("remain at bearer location"),
+                        write(Enemy, R::Cargo, Clear).when("drop at carrier location"),
+                        read(Enemy, R::Location, Observe).when("remain at bearer location"),
                     ]);
                     if strike_first {
                         t.push(
@@ -1449,16 +1456,16 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
                         [
                             read(Each, R::Location, Observe),
                             read(Location, R::Site, Present),
-                            emit(Location, E::Damage).n(amount),
-                            write(Location, R::Ward, Clear).when("warded site"),
-                            write(Any, R::Life, Remove)
-                                .range(0, Some(amount.into()))
-                                .when("site controller"),
+                        ]
+                        .into_iter()
+                        .chain(damage_site(amount))
+                        .chain([
                             choice(Controller).when("artifact there"),
                             emit(Selected, E::Destroy),
+                            write(Selected, R::Existence, Remove).when("artifact there"),
                             transfer(Owner, R::Realm, R::Cemetery, 1).when("artifact there"),
                             write(Each, R::Tapped, Set),
-                        ]
+                        ])
                         .map(|x| x.branch(Branch::PerItem).when("each minion")),
                     );
                     if skip_untap {
@@ -1533,12 +1540,7 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
                 DestroyArtifactOrDisabledMinion => {
                     select(t, Selected);
                     t.push(read(Selected, R::Disabled, Present).when("if minion"));
-                    spells::remove(
-                        t,
-                        Scope::Nearby,
-                        "one targeted artifact or disabled minion",
-                        R::Cemetery,
-                    );
+                    spells::destroy_chosen(t, Scope::Nearby, "one targeted artifact or disabled minion");
                 }
                 TapAlliesToRevealAndCast => {
                     t.extend([
@@ -1564,7 +1566,7 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
                     t.extend([
                         read(Location, R::Site, Observe).when("uniform square"),
                         read(Selected, R::Keyword, Observe).when("Voidwalk"),
-                        transfer(Owner, R::Realm, R::Banished, 1)
+                        transfer(Selected, R::Realm, R::Banished, 1)
                             .when("void without Voidwalk")
                             .branch(Branch::Alternative),
                         write(Selected, R::Region, Replace).when("surface or void"),
@@ -1618,6 +1620,8 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
                 t.extend([
                     choice(Controller),
                     emit(Source, E::Sacrifice),
+                    write(Source, R::Existence, Remove).when("caster sacrificed"),
+                    emit(Source, E::Death).when("caster sacrificed"),
                     transfer(Owner, R::Realm, R::Cemetery, 1).when("physical caster sacrificed"),
                     write(Controller, R::Life, Remove)
                         .when(format!("half round_up={round_up}"))

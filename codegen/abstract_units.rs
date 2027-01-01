@@ -163,7 +163,7 @@ fn unit_ability(t: &mut Vec<Term>, spec: UnitRuleAbilitySpec) -> bool {
                     .branch(Branch::PerItem)
             }));
             if let Some(token) = token_per_death {
-                t.extend(summon(Each).map(|term| {
+                t.extend(summon(Ally).map(|term| {
                     term.at(Scope::AtDestination)
                         .when(format!("one {} per fatally damaged target in source region", token.name()))
                         .branch(Branch::PerItem)
@@ -344,6 +344,7 @@ fn condition(t: &mut Vec<Term>, spec: MinionConditionSpec) -> bool {
                 write(Controller, R::Mana, Spend).n(mana_cost),
                 emit(Ally, E::Sacrifice).when("Skeleton token"),
                 write(Ally, R::Existence, Remove).when("sacrificed Skeleton token"),
+                emit(Ally, E::Death).when("sacrificed Skeleton token"),
                 transfer(Controller, R::Cemetery, R::Realm, 1).branch(Branch::Success),
                 write(Source, R::Control, Set)
                     .branch(Branch::Success)

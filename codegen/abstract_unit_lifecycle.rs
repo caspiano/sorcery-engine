@@ -8,7 +8,7 @@ pub(super) fn project(t: &mut Vec<Term>, c: &Card, slots: &Slots, clause: &str, 
                 SummonTokenHere { token } => (Scope::Here, token),
                 SummonTokenEachAdjacent { token } => (Scope::Adjacent, token),
             };
-            t.extend(summon(Each).map(|term| {
+            t.extend(summon(Ally).map(|term| {
                 term.at(scope).when(format!("{token:?} token")).branch(
                     if scope == Scope::Adjacent {
                         Branch::PerItem
@@ -133,7 +133,7 @@ fn deathrite(t: &mut Vec<Term>, rule: d::MinionDeathriteSpec) {
                     .branch(Branch::Optional)
                     .when("Horrible Hybrids"),
             ]);
-            t.extend(summon(Each).map(|term| term.at(Scope::Here).branch(Branch::Optional)));
+            t.extend(summon(Ally).map(|term| term.at(Scope::Here).branch(Branch::Optional)));
         }
         RevealAndSummon { count, target, plural } => {
             let name = format!("{target}{}", if plural { "s" } else { "" });
@@ -145,12 +145,15 @@ fn deathrite(t: &mut Vec<Term>, rule: d::MinionDeathriteSpec) {
                 Term::new(Controller, Op::Reveal)
                     .at(Scope::Top)
                     .range(0, Some(count.into())),
+                emit(Controller, E::Reveal)
+                    .at(Scope::Top)
+                    .range(0, Some(count.into())),
                 transfer(Controller, R::Spellbook, R::Realm, 1)
                     .branch(Branch::PerItem)
                     .when(chosen),
             ]);
             t.extend(
-                summon(Each).map(|term| term.at(Scope::Here).branch(Branch::PerItem).when(chosen)),
+                summon(Ally).map(|term| term.at(Scope::Here).branch(Branch::PerItem).when(chosen)),
             );
             random(t);
             t.push(
@@ -226,6 +229,7 @@ fn top_site(t: &mut Vec<Term>, dest: &str) {
     t.extend([
         read(Controller, R::Atlas, Present).at(Scope::Top),
         Term::new(Controller, Op::Reveal).at(Scope::Top),
+        emit(Controller, E::Reveal).at(Scope::Top),
         choice(Controller).at(Scope::Adjacent).when(dest),
         transfer(Controller, R::Atlas, R::Realm, 1)
             .at(Scope::Top)
@@ -269,6 +273,9 @@ fn zone(t: &mut Vec<Term>, rule: d::GenesisZoneRuleSpec) {
                     .at(Scope::Here)
                     .branch(Branch::Optional),
                 write(Ally, R::Existence, Remove)
+                    .at(Scope::Here)
+                    .branch(Branch::Optional),
+                emit(Ally, E::Death)
                     .at(Scope::Here)
                     .branch(Branch::Optional),
             ]);
@@ -321,9 +328,9 @@ fn turn(t: &mut Vec<Term>, rule: d::TurnChoiceRuleSpec) {
                 choice(Controller).at(Scope::Nearby),
                 read(Source, R::Form, Observe),
             ]);
-            t.extend(summon(Each).map(|term| term.at(Scope::Nearby).when("tapped copy of source")));
+            t.extend(summon(Ally).map(|term| term.at(Scope::Nearby).when("tapped copy of source")));
             t.push(
-                write(Each, R::Tapped, Set)
+                write(Ally, R::Tapped, Set)
                     .at(Scope::Nearby)
                     .when("copy enters tapped")
                     .branch(Branch::Success),

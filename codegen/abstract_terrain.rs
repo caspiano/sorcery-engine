@@ -77,8 +77,8 @@ fn income(t: &mut Vec<Term>, policy: super::super::SiteIncome) -> bool {
             }));
         }
         super::super::SiteIncome::Shared => t.extend([
-            continuous(write(Opponent, R::Mana, Add).n(1), Layer::Ability),
-            continuous(write(Opponent, R::Threshold, Add), Layer::Ability)
+            continuous(write(Each, R::Mana, Add).n(1), Layer::Ability),
+            continuous(write(Each, R::Threshold, Add), Layer::Ability)
                 .when("this site's effective affinity"),
         ]),
         super::super::SiteIncome::SharedWithWater => t.extend([
@@ -132,6 +132,7 @@ fn modifier(t: &mut Vec<Term>, policy: SiteModifierSpec, income: bool, drawback:
                             .layer(Layer::Replacement),
                         write(Controller, R::Life, Add)
                             .branch(Branch::Alternative)
+                            .range(i32::MIN, Some(-1))
                             .when("lose the incoming damage amount"),
                         current_input(Selected, R::Region, Observe, Layer::Replacement)
                             .when("unit outside void"),
@@ -181,19 +182,15 @@ fn modifier(t: &mut Vec<Term>, policy: SiteModifierSpec, income: bool, drawback:
             );
             return true;
         }
-        DestroyAllOnDeath => t.extend([
-            listen(Source, E::Destroy),
-            write(Each, R::Existence, Remove)
-                .at(Scope::Realm)
-                .when("non-avatar units, artifacts, auras and destructible sites"),
-            write(Each, R::Site, Replace)
-                .at(Scope::Realm)
-                .when("Rubble on formerly destructible sites"),
-            transfer(Owner, R::Realm, R::Cemetery, 1)
-                .at(Scope::Realm)
-                .branch(Branch::PerItem)
-                .when("each destroyed physical site or permanent"),
-        ]),
+        DestroyAllOnDeath => {
+            t.push(listen(Source, E::Destroy));
+            spells::remove(t, Scope::Realm, "non-avatar units, artifacts, auras and destructible sites", R::Cemetery);
+            t.push(
+                write(Location, R::Site, Replace)
+                    .at(Scope::Realm)
+                    .when("Rubble on formerly destructible sites"),
+            );
+        }
         FirstEntryStealth => t.extend([
             listen(Selected, E::Entry),
             read(Source, R::Activation, Absent).when("first entry not used"),
@@ -208,7 +205,7 @@ fn modifier(t: &mut Vec<Term>, policy: SiteModifierSpec, income: bool, drawback:
                 .at(Scope::Here)
                 .when("entering minion"),
             emit(Selected, E::Death).branch(Branch::Success),
-            transfer(Owner, R::Realm, R::Hand, 1).when("this site"),
+            transfer(Source, R::Realm, R::Hand, 1).when("this site"),
             write(Location, R::Site, Replace)
                 .at(Scope::Here)
                 .when("Rubble"),
@@ -229,7 +226,7 @@ fn terrain(t: &mut Vec<Term>, policy: terrain_rule::TerrainRule) -> bool {
                 .at(Scope::Here)
                 .when("Underwater"),
             emit(Selected, E::Move).branch(Branch::Success).when("submerges"),
-            transfer(Owner, R::Realm, R::Hand, 1).when("this aura returned on water entry"),
+            transfer(Source, R::Realm, R::Hand, 1).when("this aura returned on water entry"),
         ]),
         SummonSpiritWithChargeAndReturn => t.extend([
             current_input(Source, R::Control, Observe, Layer::Restriction),
@@ -242,7 +239,7 @@ fn terrain(t: &mut Vec<Term>, policy: terrain_rule::TerrainRule) -> bool {
                 .at(Scope::Here)
                 .when("controller's Spirit"),
             write(Selected, R::Keyword, Grant).when("Charge"),
-            transfer(Owner, R::Realm, R::Hand, 1).when("this aura returned after granting Charge"),
+            transfer(Source, R::Realm, R::Hand, 1).when("this aura returned after granting Charge"),
         ]),
         BanishDeadMinionToPreventSiteDamage => t.extend([
             listen(Location, E::Damage)

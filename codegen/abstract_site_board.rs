@@ -64,7 +64,7 @@ pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
                     ),
                 }
             } else {
-                let token = slots.paid_token?.to_string();
+                let token = slots.paid_token?;
                 t.extend([
                     read(Controller, R::Mana, AtLeast).n(1),
                     choice(Controller).branch(Branch::Optional),
@@ -74,9 +74,12 @@ pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
                     write(Controller, R::Realm, Create)
                         .n(1)
                         .at(Scope::Here)
-                        .when(token)
+                        .when(token.to_string())
                         .branch(Branch::Success),
                 ]);
+                if token != crate::dsl::printed::PaidToken::Lance {
+                    t.push(emit(Selected, E::Summoned).branch(Branch::Success));
+                }
             }
         }
         "site_end_of_turn" => {

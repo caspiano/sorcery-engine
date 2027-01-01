@@ -240,6 +240,7 @@ fn projectile(t: &mut Vec<Term>, rule: d::UnitProjectileRuleSpec) {
                 read(Ally, R::Type, Present).when("Undead minion"),
                 emit(Ally, E::Sacrifice),
                 write(Ally, R::Existence, Remove),
+                emit(Ally, E::Death),
             ]);
             damage
         }

@@ -429,7 +429,7 @@ fn project_part(t: &mut Vec<Term>, p: Program, part: Fragment) -> bool {
             if banish_on_repeat && includes(Fragment::RepeatDeath) {
                 t.extend([
                     read(Source, R::Expiry, Present).until(Lifetime::Turn),
-                    transfer(Owner, R::Realm, R::Banished, 1)
+                    transfer(Source, R::Realm, R::Banished, 1)
                         .branch(Branch::Alternative)
                         .when("repeat death this turn"),
                 ]);
