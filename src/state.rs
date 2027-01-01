@@ -423,6 +423,9 @@ pub struct Unit {
     pub disabled: bool,
     pub(crate) court_disabled: bool,
     pub(crate) location_disabled: bool,
+    /// It was disabled at Permafrost, which makes that last until it leaves.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
+    pub(crate) held_disabled: bool,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(crate) suppress_disables: bool,
     pub(crate) lives_spent: u8,
@@ -555,6 +558,7 @@ impl Unit {
             disabled: false,
             court_disabled: false,
             location_disabled: false,
+            held_disabled: false,
             suppress_disables: false,
             lives_spent: 0,
             death_request: None,

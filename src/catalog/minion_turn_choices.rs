@@ -706,18 +706,18 @@ pub(crate) fn cancel(state: &mut GameState) {
 }
 
 pub(crate) fn on_turn_end(state: &mut GameState) {
-    let permafrost = crate::catalog::site_triggers::permafrost_mask(state);
     let effects = &mut state.minion_turn_choices;
     effects.locusts_copied.clear();
     effects.movers_used.clear();
     let units = &state.realm.units;
-    effects.frozen.retain(|&(legion, thing)| {
-        units.iter().any(|unit| unit.id == legion)
-            || units.iter().any(|unit| {
-                thing == Frozen::Unit(unit.id) && crate::catalog::site_triggers::holds_disable_in(permafrost, unit)
-            })
-    });
+    effects.frozen.retain(|&(legion, _)| units.iter().any(|unit| unit.id == legion));
     effects.bellies.retain(|&(regurgitator, _)| units.iter().any(|unit| unit.id == regurgitator));
+}
+
+pub(super) fn thaw(state: &mut GameState, unit_id: u16) {
+    if has_frozen_targets(state) {
+        state.minion_turn_choices.frozen.retain(|&(_, thing)| thing != Frozen::Unit(unit_id));
+    }
 }
 
 fn legion_present(state: &GameState, legion: u16) -> bool {
@@ -735,8 +735,7 @@ pub(crate) fn minion_disables_unit(state: &GameState, unit: &Unit) -> bool {
             .frozen
             .iter()
             .any(|&(legion, thing)| {
-                thing == Frozen::Unit(unit.id)
-                    && (legion_present(state, legion) || crate::catalog::site_triggers::holds_disable(state, unit))
+                thing == Frozen::Unit(unit.id) && legion_present(state, legion)
             })
 }
 

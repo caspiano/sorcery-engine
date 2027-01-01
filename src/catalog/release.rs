@@ -98,9 +98,7 @@ pub(crate) fn activate<const TRACE: bool>(
     match restraint {
         Restraint::Binding => {
             state.zone_choices.bound.retain(|&id| id != unit_id);
-            if !super::site_triggers::holds_disable(state, &state.units[captive]) {
-                state.units[captive].disabled = false;
-            }
+            state.units[captive].disabled = false;
         }
         Restraint::Cocoon => {
             state.minion_flights.cocooned.retain(|&id| id != unit_id);

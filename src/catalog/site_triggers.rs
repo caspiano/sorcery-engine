@@ -523,25 +523,20 @@ pub(crate) fn impenetrable_copse_mask(state: &GameState) -> u32 {
     mask
 }
 
+fn expires_disables(site: CardId) -> bool {
+    site.site_trigger() == Some(crate::sites::rules::SiteTrigger::Departure(crate::generated_rule_permissions::Departure::ExpireDisables))
+}
+
 pub(crate) fn permafrost_mask(state: &GameState) -> u32 {
     let mut mask = 0;
     for s in state.sites.iter().flatten() {
-        if s.card.site_trigger() == Some(crate::sites::rules::SiteTrigger::Departure(crate::generated_rule_permissions::Departure::ExpireDisables))
+        if expires_disables(s.card)
             && site_active(state, s)
         {
             mask |= bit(s.sq);
         }
     }
     mask
-}
-
-/// Permafrost makes disable effects on `unit` last until it leaves: they skip their usual end.
-pub(crate) fn holds_disable(state: &GameState, unit: &Unit) -> bool {
-    holds_disable_in(permafrost_mask(state), unit)
-}
-
-pub(crate) fn holds_disable_in(permafrost: u32, unit: &Unit) -> bool {
-    unit.region != Region::Void && crate::ecs::geometry::occupied_squares(unit) & permafrost != 0
 }
 
 pub(crate) fn first_attack_blocks_defense(state: &mut GameState, attacker: &Unit) -> bool {
@@ -1787,6 +1782,11 @@ pub(crate) fn on_minion_left_site(state: &mut GameState, unit_id: u16, from_sq: 
     if state.units[idx].is_avatar {
         return;
     }
+    // What Permafrost held ends here, even if the site has lost its ability or has gone since.
+    let permafrost = |sq: u8| state.sites[usize::from(sq)].is_some_and(|site| expires_disables(site.card));
+    if permafrost(from_sq) || !geometry::squares(geometry::occupied_squares(&state.units[idx])).any(permafrost) {
+        state.units[idx].held_disabled = false;
+    }
     let Some(site) = state.sites[usize::from(from_sq)].filter(|s| site_active(state, s)) else {
         return;
     };
@@ -1797,9 +1797,16 @@ pub(crate) fn on_minion_left_site(state: &mut GameState, unit_id: u16, from_sq: 
             }
         }
         Some(crate::sites::rules::SiteTrigger::Departure(crate::generated_rule_permissions::Departure::ExpireDisables)) => {
-            state.units[idx].disabled = false;
-            state.units[idx].wake();
-            state.units[idx].disable_until_start = None;
+            let unit = &mut state.realm.units[idx];
+            unit.disabled = false;
+            unit.court_disabled = false;
+            unit.wake();
+            unit.disable_until_start = None;
+            if state.minion_flights.cocooned.contains(&unit_id) {
+                state.minion_flights.cocooned.retain(|&id| id != unit_id);
+            }
+            super::minion_turn_choices::thaw(state, unit_id);
+            super::minion_conditions::enable_hollow_one(state, unit_id);
         }
         _ => {}
     }

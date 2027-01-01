@@ -532,6 +532,7 @@ impl GameState {
                 }
             }
         }
+        self.hold_disables();
         for unit in &mut self.realm.units {
             if (unit.ward || unit.stealth) && !unit.is_avatar && unit.is_disabled() {
                 // Codex, Disabled: a disabled minion loses Stealth and Ward marks.
@@ -664,7 +665,7 @@ impl GameState {
     fn disabled_from_outside(&self, unit: &Unit) -> bool {
         !unit.is_avatar
             && (crate::catalog::sites_auras::aura_disables_unit(self, unit)
-                || (crate::catalog::site_modifiers::unit_disabled_by_site(self, unit)
+                || ((unit.held_disabled || crate::catalog::site_modifiers::unit_disabled_by_site(self, unit))
                     && !self.unit_ignores_site_abilities(unit))
                 || crate::catalog::artifacts_avatars::artifact_disables_unit(self, unit)
                 || crate::catalog::equipment_rules::artifact_disables_unit(self, unit)
@@ -675,6 +676,30 @@ impl GameState {
                 || crate::catalog::minion_flights::carried_disabled(self, unit))
             && !self.unit_cannot_be_modified(unit)
             && !crate::catalog::artifacts_avatars::cannot_be_disabled(unit)
+    }
+
+    /// "Disable effects on minions here are permanent, but are removed if they leave" (Permafrost).
+    /// They skip their usual end.
+    pub(crate) fn holds_disable(&self, unit: &Unit) -> bool {
+        self.held_by(crate::catalog::site_triggers::permafrost_mask(self), unit)
+    }
+
+    /// Whatever disabled a minion at Permafrost, it stays disabled there. No cause needs to know how it is held.
+    fn hold_disables(&mut self) {
+        let permafrost = crate::catalog::site_triggers::permafrost_mask(self);
+        if permafrost == 0 { return; }
+        for slot in 0..self.units.len() {
+            let unit = &self.units[slot];
+            if !unit.held_disabled && unit.is_disabled() && self.held_by(permafrost, unit) {
+                self.units[slot].held_disabled = true;
+            }
+        }
+    }
+
+    fn held_by(&self, permafrost: u32, unit: &Unit) -> bool {
+        permafrost != 0 && !unit.is_avatar && unit.region != Region::Void
+            && geometry::occupied_squares(unit) & permafrost != 0
+            && !self.unit_ignores_site_abilities(unit)
     }
 
     fn disables_above(&self, unit: &Unit) -> bool {
@@ -1190,7 +1215,7 @@ impl GameState {
         let has_bound_keywords =
             |unit: &Unit| bound_keywords(self, unit).has(Keywords::WATERBOUND | Keywords::LANDBOUND);
         if !self.units.iter().any(|unit| {
-            unit.location_disabled
+            unit.location_disabled || unit.held_disabled
                 || crate::resting::watches_rest(self, unit)
                 || has_bound_keywords(unit)
                 || self.disables_above(unit)
@@ -1772,15 +1797,12 @@ impl GameState {
             avatar.door_turn = 0;
         }
         if let Some(m) = self.immediate_magic.as_mut() { m.expire_start(player); }
-        let permafrost = crate::catalog::site_triggers::permafrost_mask(self);
         if let Some(m) = self.equipment_rules.as_mut() { m.expire_start(player); }
         self.nearby_protection.retain(|protection| protection.controller != player);
         if let Some(w) = self.witch_curses.as_mut() { w.begin_turn(player); }
         crate::courts::expire(self, player);
         for unit in &mut self.units {
-            if let Some(mask) = unit.disable_until_start
-                && !crate::catalog::site_triggers::holds_disable_in(permafrost, unit)
-            {
+            if let Some(mask) = unit.disable_until_start {
                 let remaining = mask.get() & !(1 << player);
                 unit.disable_until_start = std::num::NonZeroU8::new(remaining);
             }

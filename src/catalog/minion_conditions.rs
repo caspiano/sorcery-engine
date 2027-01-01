@@ -126,6 +126,12 @@ pub(crate) fn hollow_one_disabled(state: &GameState, unit: &Unit) -> bool {
         }).is_some()
 }
 
+pub(super) fn enable_hollow_one(state: &mut GameState, unit_id: u16) {
+    if state.live_unit(unit_id).is_some_and(|unit| hollow_one_disabled(state, &unit)) {
+        state.minion_conditions.hollow_one_enabled.push(unit_id);
+    }
+}
+
 pub(crate) fn king_arthur_active(state: &GameState) -> bool {
     state.units.iter().any(|unit| {
         has_active_rule(state, unit, |card| {
@@ -414,7 +420,6 @@ pub(crate) fn on_unit_died(state: &mut GameState, unit: &Unit, killers: &[u16]) 
         let mut to_enable = Vec::new();
         for other in &state.units {
             if hollow_one_disabled(state, other)
-                && !crate::catalog::site_triggers::holds_disable(state, other)
                 && geometry::in_proximity(state, other, unit, true)
             {
                 to_enable.push(other.id);

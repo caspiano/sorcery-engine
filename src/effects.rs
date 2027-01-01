@@ -1285,7 +1285,7 @@ fn apply_damage(state: &mut GameState, index: usize, amount: i16, lethal: bool, 
     if !unit.is_avatar {
         let mut death_blows = 0;
         if amount > 0 {
-            if !crate::catalog::site_triggers::holds_disable(state, &unit) {
+            if !state.holds_disable(&unit) {
                 state.units[index].wake();
             }
             crate::catalog::minion_combat::on_unit_damaged(state, &unit);

@@ -897,6 +897,76 @@ fn play_brook(state: &mut GameState) {
     act(state, 0, Action::AvatarPlaySite { hand_idx, sq: 5 });
 }
 
+fn relocate(state: &mut GameState, id: u16, sq: u8) {
+    sorcery_engine::effects::move_unit_to(state, id, sq, Region::Surface);
+    sorcery_engine::engine::check_state_based_with::<false, _>(state, &registry(), &mut Vec::new());
+}
+
+/// FAQ 96ed6992-6fa8-4899-8178-ce2ed4fdaab8: Permafrost "replaces the normal end condition for disable effects".
+/// A disable that comes from an area or from another card that is still there is held like any other.
+#[test]
+fn permafrost_keeps_a_disable_that_comes_from_an_area() {
+    for cause in ["Babbling Brook", "Man-made Ice Age"] {
+        let mut state = realm();
+        permafrost(&mut state, 6);
+        let held = put(&mut state, "Bosk Troll", 1, 6, Region::Surface);
+        let loose = put(&mut state, "Bosk Troll", 1, 1, Region::Surface);
+        if cause == "Babbling Brook" {
+            play_brook(&mut state);
+        } else {
+            // It covers 1, 2, 6 and 7.
+            state.players[0].hand = vec![card(cause)];
+            act(&mut state, 0, Action::CastAura { hand_idx: 0, anchor_sq: 1 });
+        }
+        assert!(unit(&state, held).is_disabled() && unit(&state, loose).is_disabled(), "{cause}");
+        turns(&mut state);
+        if cause != "Babbling Brook" {
+            state.auras.clear();
+            sorcery_engine::engine::check_state_based_with::<false, _>(&mut state, &registry(), &mut Vec::new());
+        }
+        assert!(unit(&state, held).is_disabled(), "{cause}: held until it leaves");
+        assert!(!unit(&state, loose).is_disabled(), "{cause}: over anywhere else");
+        let late = put(&mut state, "Bosk Troll", 1, 6, Region::Surface);
+        sorcery_engine::engine::check_state_based_with::<false, _>(&mut state, &registry(), &mut Vec::new());
+        assert!(!unit(&state, late).is_disabled(), "{cause}: nothing disabled this one");
+        relocate(&mut state, held, 7);
+        assert!(!unit(&state, held).is_disabled(), "{cause}: removed as it leaves");
+        relocate(&mut state, held, 6);
+        assert!(!unit(&state, held).is_disabled(), "{cause}: gone for good");
+    }
+}
+
+/// Every disable on a minion here "is permanent" and "removed if they leave", whichever effect it came from.
+#[test]
+fn permafrost_outlasts_every_usual_end_and_leaving_ends_them_all() {
+    // A Legion that is still there, and a Hollow One before any death, would otherwise keep their hold.
+    for cause in ["Hibernal Legion", "Hollow One", "Thing in the Ice"] {
+        for waits in [false, true] {
+            let mut state = realm();
+            permafrost(&mut state, 6);
+            let held = match cause {
+                // "Disabled for three of your turns."
+                "Thing in the Ice" => cast_minion(&mut state, cause, 6),
+                "Hollow One" => put(&mut state, cause, 1, 6, Region::Surface),
+                // It freezes its own site too, so it does this elsewhere.
+                _ => {
+                    put(&mut state, cause, 0, 8, Region::Surface);
+                    put(&mut state, "Foot Soldier", 1, 8, Region::Surface)
+                }
+            };
+            turns(&mut state);
+            if cause == "Hibernal Legion" { relocate(&mut state, held, 6); }
+            assert!(unit(&state, held).is_disabled(), "{cause}");
+            if waits {
+                for _ in 0..4 { turns(&mut state); }
+                assert!(unit(&state, held).is_disabled(), "{cause}: still held");
+            }
+            relocate(&mut state, held, 13);
+            assert!(!unit(&state, held).is_disabled(), "{cause}: removed as it leaves");
+        }
+    }
+}
+
 /// Onslaught: "allies [...] can't be [...] disabled". That includes one you control only for now, so it keeps its marks.
 #[test]
 fn an_ally_that_cannot_be_disabled_keeps_its_marks_whoever_owns_it() {
@@ -912,6 +982,28 @@ fn an_ally_that_cannot_be_disabled_keeps_its_marks_whoever_owns_it() {
         let troll = unit(&state, troll);
         assert!(!troll.is_disabled(), "taken: {taken}");
         assert_eq!((troll.stealth, troll.ward), (true, true), "taken: {taken}");
+    }
+}
+
+/// A silenced Permafrost holds nothing new. What it held earlier is already permanent, and still ends on leaving.
+#[test]
+fn a_silenced_permafrost_keeps_only_what_it_already_held() {
+    for silenced_first in [true, false] {
+        let mut state = realm();
+        permafrost(&mut state, 6);
+        let troll = put(&mut state, "Bosk Troll", 1, 6, Region::Surface);
+        let silence = |state: &mut GameState| {
+            state.sites[6].as_mut().unwrap().silenced = true;
+            sorcery_engine::engine::check_state_based_with::<false, _>(state, &registry(), &mut Vec::new());
+        };
+        if silenced_first { silence(&mut state); }
+        play_brook(&mut state);
+        assert!(unit(&state, troll).is_disabled());
+        if !silenced_first { silence(&mut state); }
+        turns(&mut state);
+        assert_eq!(unit(&state, troll).is_disabled(), !silenced_first);
+        relocate(&mut state, troll, 7);
+        assert!(!unit(&state, troll).is_disabled());
     }
 }
 
