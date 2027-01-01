@@ -496,7 +496,11 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 SummonAt::Unit => ctx
                     .target_unit
                     .and_then(|id| state.unit_index(id))
-                    .map(|i| (state.units[i].sq, state.units[i].region)),
+                    .and_then(|i| {
+                        let unit = &state.units[i];
+                        let chosen = |at: &Loc| ctx.target_sq.is_none_or(|sq| sq == at.sq);
+                        geometry::locations(state, unit).find(chosen).map(|at| (at.sq, at.region))
+                    }),
             };
             let mut batch = summon::EntryBatch::default();
             if let Some((sq, region)) = loc {

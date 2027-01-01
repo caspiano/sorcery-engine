@@ -149,9 +149,11 @@ pub(crate) fn choices_for(
             for target in &state.units {
                 if !target.is_avatar && target.id != unit.id && target.tapped
                     && state.can_see_unit(unit, target)
-                    && geometry::locations(state, unit).any(|at| geometry::shares_region(state, at, target))
                 {
-                    add(None, Some(target.id));
+                    // It lands at one part of a larger minion.
+                    for at in geometry::locations(state, target).filter(|&at| geometry::shares_region(state, at, unit)) {
+                        add(target.footprint.map(|_| at.sq), Some(target.id));
+                    }
                 }
             }
         }
@@ -389,7 +391,7 @@ pub(crate) fn resolve_input(
             if unit_ward_blocks(&mut state.units[ti], ctx.controller) {
                 return;
             }
-            let target_sq = state.units[ti].sq;
+            let target_sq = ctx.target_sq.unwrap_or(state.units[ti].sq);
             crate::catalog::forced_travel::queue_landing(
                 state, uid, Loc { sq: target_sq, region: Region::Surface },
                 Some(Landed::Burrow { player: ctx.controller, target: tid }),

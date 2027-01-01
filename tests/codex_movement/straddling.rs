@@ -117,6 +117,20 @@ fn dodge_roll_moves_a_giant_while_each_part_stays_in_its_region() {
     }
 }
 
+/// Codex: for an effect at a unit's location, "simply pick a single site or location they occupy".
+#[test]
+fn gift_of_the_frog_summons_to_the_chosen_part_of_a_giant() {
+    for sq in giant_at(6) {
+        let mut s = realm();
+        let giant = put(&mut s, "Mountain Giant", 0, surface(6));
+        s.players[0].hand = vec![card("Gift of the Frog")];
+        let caster_id = s.players[0].avatar_unit_id;
+        act(&mut s, 0, Action::CastMagic { hand_idx: 0, caster_id, target_sq: Some(sq), target_unit: Some(giant) });
+        let frog = s.units.iter().find(|unit| unit.card == card("Frog")).unwrap();
+        assert_eq!((frog.sq, frog.region), (sq, Surface));
+    }
+}
+
 /// Blasphemy: "Each minion deals 1 damage to its site, destroys an artifact there, then taps."
 #[test]
 fn blasphemy_destroys_an_artifact_only_at_the_site_that_the_giant_damages() {
@@ -205,6 +219,29 @@ fn gloam_toads_drag_in_the_nearest_part_of_a_giant_whose_other_corner_is_over_a_
     act(&mut s, 0, drag);
     let expected = giant_at(7).map(|sq| (sq, if sq < 9 { Void } else { Surface }));
     assert_eq!(parts(&s, giant), body(expected));
+}
+
+/// Codex: for an effect at a unit's location, "simply pick a single site or location they occupy".
+#[test]
+fn draco_corvus_lands_at_the_chosen_part_of_a_tapped_giant() {
+    for (hole, mut s, giant) in straddling(1) {
+        unit_mut(&mut s, giant).tapped = true;
+        let draco = put(&mut s, "Draco Corvus", 0, surface(3));
+        settle(&mut s);
+        let offered: Vec<_> = s.actions(Player::P0).into_iter().filter_map(|action| match action {
+            Action::ActivateAbility { source_id, ability: Activation::Printed { slot: 0, target_sq, target_unit } }
+                if source_id == draco && target_unit == Some(giant) => target_sq,
+            _ => None,
+        }).collect();
+        let sites: Vec<_> = giant_at(6).into_iter().filter(|&sq| sq != hole).collect();
+        assert_eq!(offered, sites, "{hole}");
+        for sq in sites {
+            let mut s = s.clone();
+            let ability = Activation::Printed { slot: 0, target_sq: Some(sq), target_unit: Some(giant) };
+            act(&mut s, 0, Action::ActivateAbility { source_id: draco, ability });
+            assert_eq!((unit(&s, draco).sq, unit(&s, draco).region), (sq, Surface), "{hole}");
+        }
+    }
 }
 
 /// Aria Wraith destroys "all artifacts and disabled minions nearby", and a Giant can carry an artifact at any corner.

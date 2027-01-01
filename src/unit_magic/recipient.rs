@@ -19,13 +19,14 @@ fn draws_first(card: CardId) -> bool {
     matches!(card.targeted(), Some((_, Rule::MovementAndDraw { .. })))
 }
 
-/// "Its site" takes one occupied square. A power or keyword change
+/// "Its site" takes one occupied square, and so does a token that is summoned to the unit. A power or keyword change
 /// affects the unit once, regardless of how many squares it occupies.
 fn chooses_site(card: CardId) -> bool {
     use crate::generated_rule_permissions::immediate::ImmediateMagicRule::*;
     matches!(
         card.targeted(),
-        Some((_, Rule::DestroyOccupiedSiteAndArtifacts))
+        Some((_, Rule::DestroyOccupiedSiteAndArtifacts
+            | Rule::Summon { at: crate::generated_rule_permissions::targeted::SummonAt::Unit, .. }))
     ) || matches!(
         card.immediate_magic_rule(),
         Some(
@@ -236,8 +237,10 @@ impl TargetSpec {
                 continue;
             }
             match self {
-                Self::AllyUnit | Self::EvilAllyUnit => {
-                    if self == Self::EvilAllyUnit && !state.treats_as_evil(unit, player) {
+                Self::AllyUnit | Self::EvilAllyUnit | Self::AllyMinion => {
+                    if self == Self::EvilAllyUnit && !state.treats_as_evil(unit, player)
+                        || self == Self::AllyMinion && unit.is_avatar
+                    {
                         continue;
                     }
                     if site && unit.footprint.is_some() {
@@ -260,7 +263,6 @@ impl TargetSpec {
                 {
                     offer(unit, None)
                 }
-                Self::AllyMinion if !unit.is_avatar => offer(unit, None),
                 // Overpower's native plan chooses any ally.
                 Self::None => offer(unit, None),
                 _ => {}
