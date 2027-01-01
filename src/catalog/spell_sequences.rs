@@ -1237,7 +1237,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             for &id in &run.units {
                 if let Some(unit) = state.live_unit(id) {
                     pairs.extend(forced_steps(state, controller, &unit).into_iter().map(|to| (id, to)));
-                } else if let Some(artifact) = state.artifacts.iter().find(|a| a.id == id && a.carried_by.is_none()) {
+                } else if let Some(artifact) = state.artifacts.iter().find(|a| a.id == id) {
                     let adjacent = crate::grid::adjacent_mask(artifact.sq, terrain.wrap);
                     let open = terrain.locations(artifact.region) & adjacent;
                     pairs.extend(geometry::squares(open).map(|sq| (id, Loc { sq, region: artifact.region })));
@@ -1267,8 +1267,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             if let Some(index) = state.artifacts.iter().position(|a| a.id == id) {
                 let artifact = state.artifacts[index];
                 let terrain = state.terrain_masks();
-                if artifact.carried_by.is_some()
-                    || artifact.region != dest.region
+                if artifact.region != dest.region
                     || crate::grid::adjacent_mask(artifact.sq, terrain.wrap)
                         & terrain.locations(artifact.region)
                         & bit(dest.sq)
@@ -1283,11 +1282,20 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
                         hook_kind: HookKind::ArtifactStep { from: artifact.sq, to: dest.sq },
                     });
                 }
+                // Codex, Carrying Artifacts: one that shares no location with its bearer is dropped, even if it can't drop.
+                let bearer = artifact.carried_by
+                    .filter(|&id| state.live_unit(id).is_some_and(|unit| geometry::occupies(state, &unit, dest)));
                 state.artifacts[index].sq = dest.sq;
+                state.artifacts[index].carried_by = bearer;
                 let mut moves = ForcedMoves::new();
                 crate::ecs::relocate::relocate_cage_prisoners(state, &artifact, dest, &mut moves);
+                if bearer != artifact.carried_by {
+                    state.refresh_ongoing_effects();
+                }
                 if !moves.is_empty() {
                     crate::catalog::cage::Arrivals::new(moves).resume::<TRACE, R>(state, registry, trace);
+                } else if bearer != artifact.carried_by {
+                    check_state_based_with::<TRACE, R>(state, registry, trace);
                 }
             } else if let Some(index) = state.auras.iter().position(|a| a.id == id) {
                 let Some(shift) =
@@ -1741,8 +1749,8 @@ fn picked_pair(run: &mut Run) -> Option<(u16, Loc)> {
     }
 }
 
-/// Freeze the participants once. An animated aura moves as its unit, and
-/// equipment and riders follow the carrier through the relocation system.
+/// Freeze the participants once. An animated aura moves as its unit, and riders follow their carrier through the
+/// relocation system. A carried artifact gets its own push, because the pushes are not simultaneous.
 fn push_items(state: &GameState, loc: Loc, audience: Audience, controller: PlayerId) -> impl Iterator<Item = u16> + '_ {
     let units = state
         .units
@@ -1758,9 +1766,7 @@ fn push_items(state: &GameState, loc: Loc, audience: Audience, controller: Playe
         .artifacts
         .iter()
         .filter(move |a| {
-            audience.includes(controller, a.controller)
-                && a.carried_by.is_none()
-                && (a.sq, a.region) == (loc.sq, loc.region)
+            audience.includes(controller, a.controller) && (a.sq, a.region) == (loc.sq, loc.region)
         })
         .map(|a| a.id);
     let auras = state

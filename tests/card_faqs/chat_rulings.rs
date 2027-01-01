@@ -263,6 +263,85 @@ fn a_disabled_ally_cannot_act_for_a_spell() {
     }
 }
 
+/// FAQ, Windblast: "artifacts that are carried get pushed as well", and they stay with their bearers "Since all of the movement
+/// is simultaneous". Scatter pushes "everything at target location one step, one at a time."
+#[test]
+fn scatter_pushes_a_carried_artifact_away_from_its_bearer() {
+    // Blade of Thorns "can't drop", but a push is not a drop.
+    for name in ["Sword and Shield", "Blade of Thorns"] {
+        let mut state = realm();
+        let bearer = put(&mut state, "Bosk Troll", 1, at(7, Surface));
+        let item = artifact(&mut state, name, 1, at(7, Surface), Some(bearer));
+        cast_magic(&mut state, "Scatter", Some(7), None);
+        act(&mut state, 0, Action::ChooseGenesisTarget { id: Some(item), at: Some(at(8, Surface)) });
+        let pushed = state.artifacts.iter().find(|artifact| artifact.id == item).unwrap();
+        assert_eq!((pushed.sq, pushed.carried_by), (8, None), "{name}");
+        assert_eq!(unit(&state, bearer).sq, 7, "{name}");
+    }
+}
+
+/// An artifact that its bearer has already taken along still gets its own push.
+#[test]
+fn scatter_pushes_an_artifact_after_its_bearer() {
+    let mut state = realm();
+    let bearer = put(&mut state, "Bosk Troll", 1, at(7, Surface));
+    let item = artifact(&mut state, "Sword and Shield", 1, at(7, Surface), Some(bearer));
+    let push = |id, sq| Action::ChooseGenesisTarget { id: Some(id), at: Some(at(sq, Surface)) };
+    cast_magic(&mut state, "Scatter", Some(7), None);
+    act(&mut state, 0, push(bearer, 8));
+    let place = |state: &GameState| state.artifacts.iter().find(|a| a.id == item).map(|a| (a.sq, a.carried_by)).unwrap();
+    assert_eq!(place(&state), (8, Some(bearer)));
+    act(&mut state, 0, push(item, 13));
+    assert_eq!((place(&state), unit(&state, bearer).sq), ((13, None), 8));
+    assert!(!state.has_pending_response());
+}
+
+/// Codex, Carrying Artifacts: "If they ever share no locations, the carried artifact is automatically dropped."
+#[test]
+fn scatter_leaves_an_artifact_with_a_giant_that_still_occupies_its_location() {
+    for (to, carried) in [(8, true), (6, false)] {
+        let mut state = realm();
+        // It covers 7, 8, 12 and 13.
+        let giant = put(&mut state, "Mountain Giant", 1, at(7, Surface));
+        let item = artifact(&mut state, "Sword and Shield", 1, at(7, Surface), Some(giant));
+        cast_magic(&mut state, "Scatter", Some(7), None);
+        act(&mut state, 0, Action::ChooseGenesisTarget { id: Some(item), at: Some(at(to, Surface)) });
+        let pushed = state.artifacts.iter().find(|a| a.id == item).unwrap();
+        assert_eq!((pushed.sq, pushed.carried_by.is_some()), (to, carried));
+    }
+}
+
+/// The spell was cast at 7, which is not where the Giant is stored. Only what is at 7 itself gets a push.
+#[test]
+fn scatter_pushes_a_giant_and_its_artifact_once_each() {
+    let push = |id, sq| Action::ChooseGenesisTarget { id: Some(id), at: Some(at(sq, Surface)) };
+    for (from, ends) in [(7, vec![(3, false), (7, true), (9, false), (13, true)]), (11, vec![])] {
+        let mut state = realm();
+        // It covers 6, 7, 11 and 12, then 7, 8, 12 and 13.
+        let giant = put(&mut state, "Mountain Giant", 1, at(6, Surface));
+        let item = artifact(&mut state, "Sword and Shield", 1, at(from, Surface), Some(giant));
+        cast_magic(&mut state, "Scatter", Some(7), None);
+        act(&mut state, 0, push(giant, 7));
+        let place = |state: &GameState| state.artifacts.iter().find(|a| a.id == item).map(|a| (a.sq, a.carried_by)).unwrap();
+        assert_eq!((unit(&state, giant).sq, place(&state)), (7, (from + 1, Some(giant))));
+        let mut offered = offers(&state, 0);
+        offered.sort_by_key(|action| format!("{action:?}"));
+        let mut left: Vec<_> = ends.iter().map(|&(sq, _)| push(item, sq)).collect();
+        left.sort_by_key(|action| format!("{action:?}"));
+        if ends.is_empty() {
+            assert!(!state.has_pending_response());
+        } else {
+            assert_eq!(offered, left);
+        }
+        for (sq, carried) in ends {
+            let mut state = state.clone();
+            act(&mut state, 0, push(item, sq));
+            assert_eq!((place(&state), unit(&state, giant).sq), ((sq, carried.then_some(giant)), 7));
+            assert!(!state.has_pending_response());
+        }
+    }
+}
+
 /// Codex, When Exactly is After: "Stealth will be lost before Deathrites resolve." FAQ, Infiltrate: "Once the infiltrated minion no
 /// longer has stealth, you lose control of it."
 #[test]

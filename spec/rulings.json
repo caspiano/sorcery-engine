@@ -319,7 +319,7 @@
     "source": "https://sorcerytcg.com/codex/081fc13c-49fb-4893-90c1-1ba5324e6241?sub=48346f868e2a",
     "section": "Storyline, Simultaneous Effects, both paragraphs. Compare Windblast (Beta), FAQs FWsVZ4rxgHCtjTP73mU3S0 and ygoDG8fb7HS97qCW69i88u, and Scatter (Gothic), FAQ d43f25a2.",
     "reviewed": "2026-12-20",
-    "decision": "Windblast commits its entire push together, retaining shared cargo. Scatter takes separate directions and resolves each push before choosing the next one.",
+    "decision": "Windblast commits its entire push together, retaining shared cargo. Scatter takes separate directions and resolves each push before choosing the next one. A carried artifact gets its own push.",
     "examples": [
       [
         "Windblast",
@@ -338,6 +338,12 @@
         "Cast",
         0,
         "catalog_spell_sequences::scatter_recomputes_the_remaining_steps_after_the_border_moves"
+      ],
+      [
+        "Scatter",
+        "Cast",
+        0,
+        "card_faqs::chat_rulings::scatter_pushes_a_carried_artifact_away_from_its_bearer"
       ]
     ]
   },

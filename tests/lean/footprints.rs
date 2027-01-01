@@ -5,7 +5,7 @@ use sorcery_engine::StaticScriptRegistry;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::ecs::geometry::locations;
-use sorcery_engine::effects::summon_token_at;
+use sorcery_engine::effects::{HookKind, summon_token_at};
 use sorcery_engine::engine::{Action, DeckSpec, Picks, apply_action_with, create_game_in_format};
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site};
@@ -161,6 +161,17 @@ impl Board<'_> {
         found
     }
 
+    /// Scatter pushes the artifact by a step of its own, and doesn't ask when that has one direction. Put it back, so that
+    /// its place shows where the unit's push took it. A Magellan Globe on the same square is pushed as well.
+    fn push(&self, state: &mut GameState, action: Action) {
+        let mut trace = vec![];
+        apply_action_with::<true, _>(state, self.seat, action, self.registry, &mut trace).unwrap();
+        let artifact = state.artifacts.iter_mut().find(|artifact| artifact.id == self.artifact).unwrap();
+        for hit in trace.iter().filter(|hit| hit.card == artifact.card) {
+            if let HookKind::ArtifactStep { from, .. } = hit.hook_kind { artifact.sq = from; }
+        }
+    }
+
     /// Push the unit with Scatter in every direction. `None` if the spell can't be cast here.
     fn pushes(&self, at: Loc) -> Option<BTreeSet<String>> {
         let mut state = self.start.clone();
@@ -171,7 +182,7 @@ impl Board<'_> {
         if at.region != Region::Surface || !expand_actions_with(&state, self.seat, self.registry).contains(&cast) {
             return None;
         }
-        act(&mut state, self.registry, self.seat, cast);
+        self.push(&mut state, cast);
         // With one direction to go, the spell doesn't ask.
         if self.result(&state) != self.result(&self.start) {
             return Some(BTreeSet::from([self.result(&state)]));
@@ -179,7 +190,7 @@ impl Board<'_> {
         Some(expand_actions_with(&state, self.seat, self.registry).into_iter().filter_map(|action| match action {
             Action::ChooseGenesisTarget { id: Some(id), at: Some(_) } if id == self.unit => {
                 let mut next = state.clone();
-                act(&mut next, self.registry, self.seat, action);
+                self.push(&mut next, action);
                 Some(self.result(&next))
             }
             _ => None,

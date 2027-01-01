@@ -186,6 +186,13 @@ of prompts open.
   prompts a client should expose, nor a priority order for unrelated
   suspended frames. Those remain separate review items.
 
+- **Scatter after the bearer has moved.** [Scatter](https://sorcerytcg.com/cards/scatter)
+  gives each carried artifact [its own push](#forced-movement-and-simultaneous-pushes).
+  If the bearer is pushed first, the artifact goes along and then still gets
+  that push, because the participants are fixed before the first one. No
+  publisher text covers this order. See `scatter_pushes_an_artifact_after_its_bearer`
+  in the [ruling tests](../tests/card_faqs/chat_rulings.rs).
+
 ## <a id="layers"></a>LAYERS · Conditional effects and timestamps
 
 Erik’s Curiosa, [The Codex, Ordering Ongoing Effects – The Layer System](https://sorcerytcg.com/codex/aa624e74-7c3e-4622-8471-03e05b576c52),
@@ -285,6 +292,13 @@ interpretation to the exact regression and affected clause.
   [sequence regressions](../tests/catalog_spell_sequences.rs) distinguish
   `scatter_excludes_a_skeleton_created_by_an_earlier_push_until_the_next_cast`
   from `scatter_recomputes_the_remaining_steps_after_the_border_moves`.
+- Windblast FAQ on carried artifacts, with
+  [Carrying Artifacts](https://sorcerytcg.com/codex/0071b464-5f55-4aaa-b959-f51ae80f902c).
+  A push moves carried artifacts too. Windblast leaves them with their
+  bearers only because all of its pushes are simultaneous. Scatter pushes
+  one thing at a time, so each carried artifact gets its own push. One that
+  then shares no location with its bearer is dropped, even if it "can't
+  drop". See `scatter_pushes_a_carried_artifact_away_from_its_bearer`.
 - [Forced Movement](https://sorcerytcg.com/codex/8ffdae56-1aef-44f7-b9af-cdcbc334a377),
   final paragraph, and Scatter FAQs on oversized units and changing regions.
   Apply the regional limit to each portion. A Giant's Voidwalk can permit
