@@ -43,10 +43,6 @@ pub(crate) struct Effects {
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     #[cfg_attr(feature = "serde", serde(rename = "immortal_throne_levels"))]
     pub artifact_levels: Vec<(u16, u16)>,
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    pub flame_last_site: Vec<(u16, u8)>,
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    pub bladedancer_first_attack_turn: Vec<(u16, u16)>,
 }
 
 impl Effects {
@@ -58,8 +54,6 @@ impl Effects {
         bearer_magic_casts: Vec::new(),
         control_until_bearer_leaves: Vec::new(),
         artifact_levels: Vec::new(),
-        flame_last_site: Vec::new(),
-        bladedancer_first_attack_turn: Vec::new(),
     };
 }
 
@@ -73,12 +67,6 @@ impl Effects {
             && self.bearer_magic_casts.is_empty()
             && self.control_until_bearer_leaves.is_empty()
             && self.artifact_levels.is_empty()
-            && self.flame_last_site.is_empty()
-            && self.bladedancer_first_attack_turn.is_empty()
-    }
-
-    pub(crate) fn expire_end(&mut self) {
-        self.bladedancer_first_attack_turn.clear();
     }
 }
 

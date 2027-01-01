@@ -408,8 +408,6 @@ impl AccessPayload for SitePrompt {
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effects {
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    pub permafrost_disabled: Vec<u16>,
     /// Capture the Sanctuary at the threshold crossing, then finish the damage event.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(crate) fleeing: Vec<(PlayerId, CardId, Loc)>,
@@ -430,7 +428,6 @@ pub(crate) struct Effects {
 
 impl Effects {
     pub(crate) const EMPTY: Self = Self {
-        permafrost_disabled: Vec::new(),
         fleeing: Vec::new(),
         road_to_perdition_mods: Vec::new(),
         stepped_out_of: None,
@@ -443,8 +440,7 @@ impl Effects {
 impl Effects {
     #[allow(dead_code)]
     pub(crate) fn is_empty(&self) -> bool {
-        self.permafrost_disabled.is_empty()
-            && self.fleeing.is_empty()
+        self.fleeing.is_empty()
             && self.road_to_perdition_mods.is_empty()
             && self.stepped_out_of.is_none()
             && self.prompt.is_none()

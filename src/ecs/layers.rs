@@ -1,6 +1,6 @@
 //! Ongoing effects. Resolve conditional abilities against their prerequisite
 //! layer, never against the previous pass's final controller or disabled flag.
-//! See data/kurio-rulings.json, ordering-ongoing-effects-the-layer-system.
+//! See the Codex, Ordering Ongoing Effects (spec/codex.tsv).
 use crate::cards::{CardId, Elements, Keywords, Rarity, Thresholds};
 use crate::ecs::geometry;
 use crate::grid::{GRID_H, GRID_W, Loc, Region, TerrainMasks, adjacent_mask, bit, nearby_mask};
@@ -1802,7 +1802,6 @@ impl GameState {
         self.destination_cast_grants.clear();
         if let Some(m) = self.site_modifiers.as_mut() { m.expire_end(); }
         if let Some(m) = self.immediate_magic.as_mut() { m.expire_end(); }
-        if let Some(m) = self.equipment_rules.as_mut() { m.expire_end(); }
         if let Some(m) = self.site_triggers.as_mut() { m.expire_end(); }
         if let Some(m) = self.collection_access.as_mut() { m.expire_end(); }
         if let Some(m) = self.zone_choices.as_mut() { m.expire_end(); }
