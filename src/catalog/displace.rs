@@ -138,10 +138,7 @@ impl DisplaceTarget {
                     return;
                 }
                 for sq in 0..NUM_SQUARES as u8 {
-                    let dest = Loc {
-                        sq,
-                        region: unit.region,
-                    };
+                    let dest = geometry::same_level(unit, sq, terrain);
                     if dest != from
                         && geometry::legal_placement(state, unit, dest, terrain)
                         && geometry::locations(state, &geometry::at_anchor(unit, dest))

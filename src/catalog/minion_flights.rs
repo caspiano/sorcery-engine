@@ -11,7 +11,7 @@ use crate::ecs::geometry;
 use crate::generated_rule_permissions::{EncounterGenesis::*, EndMovement::*, UnitAction::*, UnitResponse::*};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, check_state_based_with, CemeteryCard, Activation};
-use crate::movement::forced::{ForcedMovement, Leg, Tail, own_shortest_routes, shortest_routes};
+use crate::movement::forced::{ForcedMovement, Leg, Tail, own_shortest_routes_until, shortest_routes};
 use crate::generated_cards::{DEMON_MINION_TYPE, SPIRIT_MINION_TYPE};
 use crate::grid::{CardinalDirection, Loc, Region, bit, nearby_mask};
 use crate::movement::MovePath;
@@ -318,22 +318,23 @@ use crate::ecs::attachment::UnitTransport;
 /// The routes by which `source` can fly to `target`. Codex, Moving to a Specific Location: the
 /// fewest possible steps, and its controller chooses between equal routes.
 fn flights(state: &GameState, source: u16, target: u16) -> Vec<MovePath> {
-    let mut routes = unit_at(state, target)
-        .map_or_else(Vec::new, |dest| own_shortest_routes(state, source, dest, |_| true));
+    let mut routes = state.live_unit(target).map_or_else(Vec::new, |target| {
+        own_shortest_routes_until(state, source, |_| true, |unit| geometry::units_share_location(state, unit, &target))
+    });
     routes.retain(|route| !route.is_empty());
     routes
 }
 
-fn fly(player: PlayerId, source: u16, path: MovePath, dest: Loc) -> ForcedMovement {
-    ForcedMovement::new(player, [Leg { id: source, path: Some(path), dest, own_step: true }], Tail::None)
+fn fly(player: PlayerId, source: u16, path: MovePath) -> ForcedMovement {
+    let leg = path.destination().map(|dest| Leg { id: source, path: Some(path), dest, own_step: true });
+    ForcedMovement::new(player, leg, Tail::None)
 }
 
 /// Vesper Swarm: fly to a minion, by the route its controller chooses.
 pub(crate) fn fly_to(state: &mut GameState, player: PlayerId, source: u16, target: u16) {
-    let Some(dest) = unit_at(state, target) else { return };
     match flights(state, source, target)[..] {
         [] => {}
-        [route] => crate::catalog::forced_travel::queue(state, fly(player, source, route, dest)),
+        [route] => crate::catalog::forced_travel::queue(state, fly(player, source, route)),
         _ => open(state, Prompt::Fly { player, source, target }),
     }
 }
@@ -386,13 +387,15 @@ fn meet<const TRACE: bool, R: ScriptRegistry>(
         on_contact(state, source, target, rule.then);
         return;
     }
-    let (mover, dest) = match rule.travel {
+    let (mover, routes) = match rule.travel {
         Travel::AlreadyHere => return,
-        Travel::FlyTo => (source, here(&unit)),
-        Travel::PullHere => (target, here(&actor)),
+        Travel::FlyTo => (source, flights(state, source, target)),
+        Travel::PullHere => {
+            let Some(dest) = geometry::step_onto(state, &unit, here(&actor)) else { return };
+            (target, shortest_routes(state, target, dest))
+        }
     };
     let own_flight = rule.travel == Travel::FlyTo;
-    let routes = if own_flight { flights(state, source, target) } else { shortest_routes(state, mover, dest) };
     let Some(&route) = routes.first() else { return };
     if routes.len() > 1 && own_flight {
         open(state, Prompt::Route { player, source, target, rule });
@@ -1120,8 +1123,8 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         (Prompt::Fly { player, source, target }, Action::MoveByPath { path, .. }) => {
-            if let Some(dest) = unit_at(state, target) {
-                fly(player, source, path, dest).run::<TRACE, R>(state, registry, trace);
+            if state.live_unit(target).is_some() {
+                fly(player, source, path).run::<TRACE, R>(state, registry, trace);
             }
         }
         (Prompt::HotwheelStrike { source, left, .. }, Action::ChooseEntity { entity_id: Some(id) }) => {

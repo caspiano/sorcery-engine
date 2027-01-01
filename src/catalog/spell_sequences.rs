@@ -337,12 +337,13 @@ pub(crate) fn tapped_victims(
 
 /// Where the mover can be pushed one step so that it shares a location with the victim.
 fn contact_steps(state: &GameState, actor: PlayerId, mover: &Unit, victim: &Unit) -> Vec<Loc> {
-    let wanted = locations(state, victim);
-    forced_steps(state, actor, mover).into_iter().filter(|&step| {
-        // A larger mover can make contact with any of its squares.
-        wanted.contains(&step) || !geometry::expands(mover)
-            && share_location(state, &Unit { sq: step.sq, region: step.region, ..*mover }, victim)
-    }).collect()
+    forced_steps(state, actor, mover).into_iter().filter(|&step| reaches(state, mover, step, victim)).collect()
+}
+
+/// Whether the step takes any part of `mover` to a location of `victim`.
+fn reaches(state: &GameState, mover: &Unit, step: Loc, victim: &Unit) -> bool {
+    geometry::occupies(state, victim, step)
+        || !geometry::expands(mover) && share_location(state, &geometry::at_anchor(mover, step), victim)
 }
 
 static TAPPED_VICTIM: CostRule = CostRule {
@@ -1156,8 +1157,8 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
         Op::SwapSteps => {
             let target = run.target;
             let (Some(ally), Some(enemy)) = (state.live_unit(run.ally), state.live_unit(target)) else { return Flow::Done };
-            let to_enemy = own_steps(state, &ally).into_iter().find(|step| locations(state, &enemy).contains(step));
-            let to_ally = own_steps(state, &enemy).into_iter().find(|step| locations(state, &ally).contains(step));
+            let to_enemy = own_steps(state, &ally).into_iter().find(|&step| reaches(state, &ally, step, &enemy));
+            let to_ally = own_steps(state, &enemy).into_iter().find(|&step| reaches(state, &enemy, step, &ally));
             let moves: SmallVec<[(u16, Loc); 4]> =
                 to_enemy.map(|dest| (ally.id, dest)).into_iter().chain(to_ally.map(|dest| (enemy.id, dest))).collect();
             Flow::Step { moves, own: true }
@@ -1165,9 +1166,10 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
         Op::FightIfBothArrived => {
             if run.arrived.contains(&run.ally)
                 && run.arrived.contains(&run.target)
-                && let Some(enemy) = state.live_unit(run.target)
+                && let (Some(ally), Some(enemy)) = (state.live_unit(run.ally), state.live_unit(run.target))
             {
-                let at = locations(state, &enemy).first().copied().unwrap_or(self::at(&enemy));
+                let here = geometry::locations(state, &enemy);
+                let at = here.into_iter().find(|&at| geometry::occupies(state, &ally, at)).unwrap_or(self::at(&enemy));
                 return Flow::Fight { target: enemy.id, at };
             }
             Flow::Done

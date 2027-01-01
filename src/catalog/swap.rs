@@ -7,7 +7,7 @@ use crate::ecs::{
 };
 use crate::effects::{HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, CastTarget, FootprintRotation, SwapTarget, check_state_based_with};
-use crate::grid::{CardinalDirection, Loc, NUM_SQUARES, Region, TerrainMasks, bit};
+use crate::grid::{CardinalDirection, Loc, NUM_SQUARES, TerrainMasks, bit};
 use crate::stackvec::StackVec;
 use crate::state::{GameState, PerUnit, PlayerId};
 use crate::unit_magic::FinalZone;
@@ -124,19 +124,13 @@ fn destination(
         (None, None) => geometry::legal_placement(state, unit, dest, terrain).then_some(dest),
         (Some(_), Some(anchor)) if usize::from(anchor.sq) < NUM_SQUARES => {
             let cover = geometry::at_anchor(unit, anchor);
-            (terrain.locations(anchor.region) & bit(anchor.sq) != 0
-                && anchor_region_compatible(unit.region, anchor.region)
+            (anchor == geometry::same_level(unit, anchor.sq, terrain)
                 && geometry::legal_placement(state, unit, anchor, terrain)
                 && geometry::occupies(state, &cover, dest))
             .then_some(anchor)
         }
         _ => None,
     }
-}
-
-fn anchor_region_compatible(before: Region, after: Region) -> bool {
-    matches!(before, Region::Surface | Region::Void)
-        == matches!(after, Region::Surface | Region::Void)
 }
 
 fn placements(
@@ -151,10 +145,6 @@ fn placements(
         && let Some(footprint) = state.units[slot].footprint
     {
         let unit = &state.units[slot];
-        let anchor = Loc {
-            sq: unit.sq,
-            region: unit.region,
-        };
         let mut offer = |target| {
             if destination(
                 state,
@@ -175,7 +165,7 @@ fn placements(
                 offer(SwapTarget::Minion {
                     unit_id,
                     at,
-                    placement: Some(geometry::portion_location(sq, anchor, terrain)),
+                    placement: Some(geometry::same_level(unit, sq, terrain)),
                 });
             }
         }
@@ -472,6 +462,7 @@ pub(crate) fn cancel(state: &mut GameState) {
 #[cfg(all(test, feature = "serde"))]
 mod tests {
     use super::*;
+    use crate::grid::Region;
 
     #[test]
     fn swap_rotation_preserves_the_legacy_target_archive_shape() {

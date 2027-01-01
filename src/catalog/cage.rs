@@ -302,7 +302,10 @@ pub(crate) fn land<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState, id: u16, dest: Loc, then: Option<Landed>, registry: &R, trace: &mut Vec<TraceHit>,
 ) {
     let moves = state.unit_index(id)
-        .map_or_else(ForcedMoves::new, |index| teleport_unit_with_moves(state, index, dest));
+        .map_or_else(ForcedMoves::new, |index| {
+            let to = geometry::landing(state, &state.units[index], dest);
+            teleport_unit_with_moves(state, index, to)
+        });
     Arrivals { then, ..Arrivals::new(moves) }.resume::<TRACE, R>(state, registry, trace);
 }
 

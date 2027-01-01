@@ -787,17 +787,18 @@ fn pull_to_caster<const TRACE: bool, R: ScriptRegistry>(
 
     // Both harpoon effects can change regions. Only the spell draws a card.
     let draw = ctx.source_card.def().cast_type() == CardType::Magic;
-    let dest = Loc { sq: ctx.sq, region: ctx.region };
+    let goal = Loc { sq: ctx.sq, region: ctx.region };
     let terrain = state.terrain_masks();
-    let target = ctx.target_unit.and_then(|id| state.unit_index(id)).filter(|&index| {
+    let target = ctx.target_unit.and_then(|id| state.unit_index(id)).and_then(|index| {
         let unit = &state.units[index];
-        (unit.sq, unit.region) != (dest.sq, dest.region)
+        let dest = geometry::pulled_onto(state, unit, goal)?;
+        (!geometry::occupies(state, unit, goal)
             && !protected_from_forced_move(state, ctx.controller, unit)
             && !super::minion_flights::in_belly(state, unit)
-            && geometry::may_force_to(state, unit, dest, terrain)
+            && geometry::may_force_to(state, unit, dest, terrain)).then_some((index, dest))
     });
     let walls = CrossingWalls::capture(state, terrain.wrap);
-    if let Some(index) = target
+    if let Some((index, dest)) = target
         && let Ok(location) = Location::try_from(dest)
         && let Ok(plan) = plan_unit_relocation(state, index, location, Relocation::Forced)
     {

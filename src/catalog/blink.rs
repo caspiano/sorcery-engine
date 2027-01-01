@@ -210,11 +210,10 @@ impl BlinkState {
                     {
                         continue;
                     }
-                    let region = unit.region;
                     let area = geometry::locations(state, unit)
                         .fold(0, |squares, at| squares | reach(at.sq, terrain.wrap));
                     for sq in 0..crate::grid::NUM_SQUARES as u8 {
-                        let dest = Loc { sq, region };
+                        let dest = geometry::same_level(unit, sq, terrain);
                         if geometry::square_mask(unit.footprint, sq) & area != 0
                             && geometry::legal_placement(state, unit, dest, terrain)
                             && (unit.footprint.is_none()

@@ -550,7 +550,7 @@ pub(crate) fn rotated_teleport_anchor(
     let shape = unit.footprint?.rotated(rotation);
     if matches!(shape, Footprint::Expanding { .. } | Footprint::OuterRing | Footprint::EveryLocation) { return None; }
     let sq = rotated_anchor(unit, from.sq, dest.sq, rotation);
-    let anchor = portion_location(sq, Loc { sq: unit.sq, region: unit.region }, terrain);
+    let anchor = same_level(unit, sq, terrain);
     (from.region == dest.region
         && legal_footprint_placement(state, unit, Some(rotation), anchor, terrain)
         && rotation_retains_regions(unit, anchor, rotation, terrain))
@@ -566,7 +566,7 @@ pub(crate) fn teleport_anchor(state: &GameState, unit: &Unit, from: Loc, dest: L
         return None;
     }
     let sq = translated_square(from.sq, dest.sq, unit.sq);
-    let anchor = portion_location(sq, Loc { sq: unit.sq, region: unit.region }, terrain);
+    let anchor = same_level(unit, sq, terrain);
     (legal_placement(state, unit, anchor, terrain) && translation_retains_regions(unit, anchor, terrain)).then_some(anchor)
 }
 
@@ -578,7 +578,30 @@ pub(crate) fn step_onto(state: &GameState, unit: &Unit, goal: Loc) -> Option<Loc
     let wrap = state.edges_connected();
     squares(crate::grid::adjacent_mask(unit.sq, wrap))
         .find(|&sq| fits(sq, unit.footprint, wrap) && square_mask(unit.footprint, sq) & bit(goal.sq) != 0)
-        .map(|sq| Loc { sq, region: unit.region })
+        .map(|sq| same_level(unit, sq, state.terrain_masks()))
+}
+
+/// The anchor that brings any part of `unit` to `goal` from at most one step away, whichever region it comes from.
+pub(crate) fn pulled_onto(state: &GameState, unit: &Unit, goal: Loc) -> Option<Loc> {
+    if unit.footprint.is_none() || expands(unit) {
+        return Some(goal);
+    }
+    let here = occupied_squares(unit) & bit(goal.sq) != 0;
+    let sq = if here { unit.sq } else { step_onto(state, unit, goal)?.sq };
+    Some(same_level(&Unit { region: goal.region, ..*unit }, sq, state.terrain_masks()))
+}
+
+/// Where the whole of `unit` goes when an effect puts it at `dest`: no further than it must, and without turning.
+pub(crate) fn landing(state: &GameState, unit: &Unit, dest: Loc) -> Loc {
+    if unit.footprint.is_none() || expands(unit) {
+        return dest;
+    }
+    let wrap = state.edges_connected();
+    teleport_positions(state, unit, dest).into_iter()
+        .filter(|position| position.rotation.is_none())
+        .map(|position| position.anchor)
+        .min_by_key(|anchor| crate::grid::steps_between(anchor.sq, unit.sq, wrap))
+        .unwrap_or(dest)
 }
 
 /// The anchor that puts a part of `unit` in `void` after 1 step in a single direction. The other parts move with it.
@@ -610,7 +633,7 @@ pub(crate) fn pulled_into_void(state: &GameState, unit: &Unit, void: u8) -> Opti
             && fits(sq, unit.footprint, terrain.wrap)
             && square_mask(unit.footprint, sq).count_ones() == occupied.count_ones()
             && can_go(sq))
-        .map(|sq| portion_location(sq, origin, terrain))
+        .map(|sq| same_level(unit, sq, terrain))
 }
 
 /// The selected physical portion lands at a teleport's destination. A change

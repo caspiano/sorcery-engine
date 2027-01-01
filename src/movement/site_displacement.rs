@@ -159,7 +159,7 @@ pub(crate) fn fly_destinations(state: &GameState, actor: PlayerId, unit: &Unit, 
             let anchor = if geometry::expands(unit) { sq } else {
                 geometry::translated_square(site_sq, sq, unit.sq)
             };
-            let to = Loc { sq: anchor, region: Region::Surface };
+            let to = geometry::same_level(unit, anchor, terrain);
             geometry::may_fly_to(state, unit, to, terrain).then_some(anchor)
         })
         .collect()
@@ -174,6 +174,7 @@ pub(crate) fn fly_unit<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     let Some(index) = state.unit_index(unit_id) else { return };
-    let moves = crate::catalog::cage::teleport_unit_with_moves(state, index, Loc { sq: to, region: Region::Surface });
+    let to = geometry::same_level(&state.units[index], to, state.terrain_masks());
+    let moves = crate::catalog::cage::teleport_unit_with_moves(state, index, to);
     crate::catalog::cage::Arrivals::new(moves).resume::<TRACE, R>(state, registry, trace);
 }

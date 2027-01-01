@@ -88,7 +88,7 @@ pub(crate) fn own_shortest_routes(
 
 /// Search all acceptable endpoints together so ties are kept only at the
 /// shortest distance, even when both units occupy several locations.
-pub(super) fn own_shortest_routes_until(
+pub(crate) fn own_shortest_routes_until(
     state: &GameState, id: u16, allowed: impl Fn(&Unit) -> bool, reached: impl Fn(&Unit) -> bool,
 ) -> Vec<MovePath> {
     let mut routes = Vec::new();

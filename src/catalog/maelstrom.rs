@@ -81,14 +81,7 @@ impl WaterBody {
                     continue;
                 }
                 let square = geometry::translated_square(from.sq, to.sq, unit.sq);
-                let anchor = geometry::portion_location(
-                    square,
-                    Loc {
-                        sq: unit.sq,
-                        region: unit.region,
-                    },
-                    self.terrain,
-                );
+                let anchor = geometry::same_level(unit, square, self.terrain);
                 if geometry::translation_retains_regions(unit, anchor, self.terrain)
                     && geometry::may_force_to(state, unit, anchor, self.terrain)
                 {

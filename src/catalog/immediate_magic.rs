@@ -147,14 +147,12 @@ pub(crate) fn magic_choices(
                 if unit.region == Region::Surface && geometry::occupied_squares(unit) & !terrain.water == 0 {
                     add(Some(unit.sq), Some(unit.id));
                 }
-                // Option 2: Pull into an adjacent void.
+                // Option 2: Pull into an adjacent void. A larger one can already be over some.
                 let mut adj_voids = 0u32;
                 for loc in geometry::locations(state, unit) {
                     adj_voids |= adjacent_mask(loc.sq, wrap) & terrain.void;
                 }
-                while adj_voids != 0 {
-                    let sq = adj_voids.trailing_zeros() as u8;
-                    adj_voids &= adj_voids - 1;
+                for sq in geometry::squares(adj_voids & !geometry::occupied_squares(unit)) {
                     add(Some(sq), Some(unit.id));
                 }
             }

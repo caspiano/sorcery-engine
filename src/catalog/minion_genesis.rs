@@ -408,10 +408,10 @@ fn drag_then_strike(state: &mut GameState, ctx: &EffectCtx, target: u16, strike:
     let Some((source, unit)) = pull_units(state, ctx, target) else {
         return;
     };
-    let step = Loc { sq: source.sq, region: source.region };
-    let drag = (!geometry::units_share_location(state, &source, &unit))
-        .then(|| Leg::along(state, target, &[step]))
-        .flatten();
+    let drag = if geometry::units_share_location(state, &source, &unit) { None } else {
+        geometry::step_onto(state, &unit, Loc { sq: source.sq, region: source.region })
+            .and_then(|step| Leg::along(state, target, &[step]))
+    };
     let ctx = EffectCtx { target_unit: Some(target), ..*ctx };
     crate::catalog::forced_travel::queue(
         state,

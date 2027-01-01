@@ -1037,7 +1037,7 @@ fn evasion_destinations(state: &GameState, unit: &Unit, teleport: bool) -> impl 
             & !crate::movement::blocked_border_moves(state, unit, unit.region, terrain)
     } & !bit(unit.sq);
     let region_squares = terrain.locations(unit.region);
-    let area = if (!teleport && unit.cage().is_some())
+    let mut area = if (!teleport && unit.cage().is_some())
         || crate::movement::protected_from_forced_move(state, unit.controller, unit)
     {
         0
@@ -1046,6 +1046,16 @@ fn evasion_destinations(state: &GameState, unit: &Unit, teleport: bool) -> impl 
     };
     let extra_void = if teleport && unit.region != Region::Void { area & terrain.void } else { 0 };
     let mut destinations = StackVec::<Loc, 20>::new();
+    // The whole of a larger unit moves one step, and each part stays in its region.
+    if !teleport && unit.footprint.is_some() && !geometry::expands(unit) {
+        for sq in geometry::squares(if area == 0 { 0 } else { adjacent_mask(unit.sq, terrain.wrap) }) {
+            let to = geometry::same_level(unit, sq, terrain);
+            if geometry::translation_retains_regions(unit, to, terrain) && geometry::may_force_to(state, unit, to, terrain) {
+                destinations.push(to);
+            }
+        }
+        area = 0;
+    }
     for (region, squares) in [(unit.region, area & region_squares), (Region::Void, extra_void)] {
         for sq in geometry::squares(squares) {
             let to = Loc { sq, region };

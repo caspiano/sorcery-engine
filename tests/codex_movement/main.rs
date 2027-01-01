@@ -166,6 +166,8 @@ fn grapple(s: &mut GameState, unit_id: u16) {
 
 mod oversized;
 
+mod straddling;
+
 mod words;
 
 mod projectiles;

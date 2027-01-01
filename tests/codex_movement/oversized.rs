@@ -13,7 +13,7 @@ fn mask(squares: &[u8]) -> u32 {
     squares.iter().fold(0, |seen, &sq| seen | (1 << sq))
 }
 
-fn giant_at(anchor: u8) -> [u8; 4] {
+pub(super) fn giant_at(anchor: u8) -> [u8; 4] {
     [anchor, anchor + 1, anchor + 5, anchor + 6]
 }
 
@@ -1136,15 +1136,15 @@ fn a_stretched_avatar_chooses_its_orientation_when_teleporting_to_a_flooded_site
     }
 }
 
-fn below_ground(sq: u8) -> Loc {
+pub(super) fn below_ground(sq: u8) -> Loc {
     Loc { sq, region: Underground }
 }
 
-fn parts(s: &GameState, id: u16) -> BTreeSet<(u8, u8)> {
+pub(super) fn parts(s: &GameState, id: u16) -> BTreeSet<(u8, u8)> {
     locations(s, unit(s, id)).map(|at| (at.sq, at.region as u8)).collect()
 }
 
-fn body<const N: usize>(at: [(u8, sorcery_engine::grid::Region); N]) -> BTreeSet<(u8, u8)> {
+pub(super) fn body<const N: usize>(at: [(u8, sorcery_engine::grid::Region); N]) -> BTreeSet<(u8, u8)> {
     at.into_iter().map(|(sq, region)| (sq, region as u8)).collect()
 }
 
