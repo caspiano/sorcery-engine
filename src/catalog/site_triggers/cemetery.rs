@@ -72,7 +72,7 @@ pub(crate) fn conjure_broken_artifact(
     let Some(&card) = state.players[usize::from(owner)].cemetery.get(index) else {
         return false;
     };
-    if card.def().card_type != CardType::Artifact || state.remaining_artifact_slots() == 0 {
+    if card.def().card_type != CardType::Artifact || state.next_id == 0 {
         return false;
     }
     let artifact = crate::state::Artifact {
@@ -181,8 +181,7 @@ impl Selection {
     pub(super) fn begin(self, state: &mut GameState, source_card: CardId, player: PlayerId) {
         let possible = match self {
             Self::Conjure { filter, .. } => {
-                state.remaining_artifact_slots() > 0
-                    && state.next_id != 0
+                state.next_id != 0
                     && filter.choices(state, player).next().is_some()
             }
             Self::Banish { piles, remaining } => {
@@ -190,7 +189,7 @@ impl Selection {
                     && accessible_cards(state, player).any(|(slot, _)| piles.accepts(slot.owner))
             }
             Self::Summon { sq } => {
-                state.remaining_unit_slots() > 0 && candidates(state, player, sq).next().is_some()
+                state.next_id != 0 && candidates(state, player, sq).next().is_some()
             }
             Self::IdenticalSpells => paired_spells(state, player).next().is_some(),
             Self::Place { .. } | Self::Copies { .. } => {

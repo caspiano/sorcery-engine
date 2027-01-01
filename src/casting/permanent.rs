@@ -649,7 +649,7 @@ fn offer_alternate_from(
     origin: Option<Loc>,
     out: &mut Vec<Action>,
 ) {
-    if state.remaining_unit_slots() == 0 || card.def().cast_type() != CardType::Minion {
+    if state.next_id == 0 || card.def().cast_type() != CardType::Minion {
         return;
     }
     let terms = Terms::for_cast(state, player, source);
@@ -839,7 +839,7 @@ fn offer_permanent_targets(
 ) {
     let affordable = price.is_none_or(|price| price.require(price.priced(state, player, card, price.base, None)).is_ok());
     match card.def().cast_type() {
-        CardType::Minion if state.remaining_unit_slots() != 0 => {
+        CardType::Minion if state.next_id != 0 => {
             let terrain = state.terrain_masks();
             let own_sites = state.site_owner_mask(player);
             let place = summoning_place(state, caster_id);
@@ -857,7 +857,7 @@ fn offer_permanent_targets(
                 offer(minion_cast::marked_locations(state, player, card, own_sites, &terrain), true);
             }
         }
-        CardType::Artifact if state.remaining_artifact_slots() != 0 => {
+        CardType::Artifact if state.next_id != 0 => {
             let caster = super::artifact::Conjurer { id: caster_id, origin };
             super::artifact::offer(state, player, card, caster, |target| {
                 let discounted = || {
@@ -1404,9 +1404,6 @@ fn quote_permanent(
             }
             let price = price.unwrap_or(CastPrice { available: 0, base: 0, threshold_met: true, caster: 0, offer: None });
             let quote = price.for_minion(state, player, card, dest, &terrain, order.target.minion_cost().use_mark)?;
-            if state.units.is_full() {
-                return Err("realm unit capacity reached");
-            }
             if state.next_id == 0 {
                 return Err("entity IDs exhausted");
             }
@@ -1430,9 +1427,6 @@ fn quote_permanent(
                         .saturating_sub(crate::catalog::permanent_actions::forge_discount(state, card, sq, region)),
                 )
             })?;
-            if state.remaining_artifact_slots() == 0 {
-                return Err("artifact capacity reached");
-            }
             if state.next_id == 0 {
                 return Err("entity IDs exhausted");
             }
@@ -1547,9 +1541,6 @@ impl Paid {
         }
     }
 
-    pub(crate) fn reserves_unit(self) -> bool {
-        matches!(self, Self::Minion(..))
-    }
     pub(crate) fn resolve_after_reactions<const TRACE: bool, R: ScriptRegistry>(
         self,
         state: &mut GameState,

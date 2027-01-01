@@ -389,7 +389,7 @@ impl EffectEntries {
         for slot in 0..self.entries.len() {
             if let Some(entry) = self.entries[slot]
                 && entry.controller == player
-                && self.paid() < state.remaining_unit_slots()
+                && self.paid() < state.remaining_ids()
                 && let Some(offer) = entry.offer(state)
                 && chosen(offer)
                 && state.pay_mana(player, offer.cost)

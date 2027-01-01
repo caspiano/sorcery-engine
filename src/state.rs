@@ -32,13 +32,13 @@ impl SleepId {
 /// Raw seat index, 0 or 1, used by engine state and action operands.
 /// Hosts name players with [crate::ecs::world::Player].
 pub type PlayerId = u8;
-pub(crate) const UNIT_CAPACITY: usize = 40;
-/// Auras stored in place. The realm holds any number, and more than this use the heap.
+/// Cards stored in place. The realm holds any number, and more than this use the heap.
+pub(crate) const INLINE_UNITS: usize = 40;
+pub(crate) const INLINE_ARTIFACTS: usize = 16;
 pub(crate) const INLINE_AURAS: usize = 8;
-pub(crate) const ARTIFACT_CAPACITY: usize = 16;
 /// A list with about one entry for each unit or artifact in the realm.
-pub(crate) type PerUnit<T> = smallvec::SmallVec<[T; UNIT_CAPACITY]>;
-pub(crate) type PerArtifact<T> = smallvec::SmallVec<[T; ARTIFACT_CAPACITY]>;
+pub(crate) type PerUnit<T> = smallvec::SmallVec<[T; INLINE_UNITS]>;
+pub(crate) type PerArtifact<T> = smallvec::SmallVec<[T; INLINE_ARTIFACTS]>;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

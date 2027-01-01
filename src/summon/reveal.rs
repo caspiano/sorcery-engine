@@ -156,7 +156,7 @@ impl Revealed {
             region: source.region,
         };
         state.players[usize::from(self.owner)].deck_top(Spellbook) == Some(self.card)
-            && state.remaining_unit_slots() > 0
+            && state.next_id != 0
             && crate::casting::minion::can_attempt_fixed_summon(state, self.card, dest)
     }
 

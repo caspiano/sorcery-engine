@@ -6,8 +6,7 @@ use crate::causes::{Fact, tell};
 use crate::ecs::query::{InvariantError, View, validate_world};
 use crate::ecs::world::{ArtifactId, AuraId, CatalogId, Mask, Player, Square, UnitId};
 use crate::grid::{Loc, bit};
-use crate::stackvec::StackVec;
-use crate::state::{Artifact, Aura, GameState, Phase, UNIT_CAPACITY, Unit};
+use crate::state::{Artifact, Aura, GameState, PerArtifact, PerUnit, Phase, Unit};
 use smallvec::SmallVec;
 
 #[derive(Clone, Copy, Debug)]
@@ -66,16 +65,16 @@ fn reserve_ids(world: &GameState, count: usize) -> Result<(usize, usize), SpawnF
     Ok((usize::from(next), end))
 }
 
-fn validate_kind(entry: NewEntity) -> Result<usize, SpawnFault> {
+fn validate_kind(entry: NewEntity) -> Result<(), SpawnFault> {
     let card = entry.card();
     CatalogId::try_from(card).map_err(|error| SpawnFault::InvalidWorld(error.into()))?;
     match entry {
         NewEntity::Unit(row) if !row.is_avatar && (card.def().cast_type() == CardType::Minion
             || card.animates_as_flying_automaton()
             || (row.is_animist_spirit() && card.def().card_type == CardType::Magic)
-            || card.site_transform().is_some()) => Ok(0),
-        NewEntity::Artifact(_) if card.def().card_type == CardType::Artifact => Ok(1),
-        NewEntity::Aura(_) if card.def().card_type == CardType::Aura => Ok(2),
+            || card.site_transform().is_some()) => Ok(()),
+        NewEntity::Artifact(_) if card.def().card_type == CardType::Artifact => Ok(()),
+        NewEntity::Aura(_) if card.def().card_type == CardType::Aura => Ok(()),
         _ => Err(SpawnFault::InvalidKind(card)),
     }
 }
@@ -105,14 +104,6 @@ fn append(world: &mut GameState, entry: NewEntity, id: u16) -> Spawned {
     }
 }
 
-fn capacities(world: &GameState) -> [usize; 3] {
-    [
-        world.units.remaining_capacity(),
-        world.remaining_artifact_slots(),
-        usize::MAX, // The realm holds any number of Auras.
-    ]
-}
-
 /// A complete row and its reserved occurrence ID. The caller must commit
 /// before another effect inserts an entity.
 #[derive(Clone, Copy, Debug)]
@@ -126,13 +117,11 @@ pub(crate) struct SpawnPlan {
 
 impl SpawnPlan {
     pub(crate) fn prepare(world: &GameState, entry: NewEntity) -> Result<Self, SpawnFault> {
-        Self::prepare_kind(world, entry, validate_kind(entry)?)
+        validate_kind(entry)?;
+        Self::prepare_row(world, entry)
     }
 
-    fn prepare_kind(world: &GameState, entry: NewEntity, kind: usize) -> Result<Self, SpawnFault> {
-        if capacities(world)[kind] == 0 {
-            return Err(SpawnFault::Capacity);
-        }
+    fn prepare_row(world: &GameState, entry: NewEntity) -> Result<Self, SpawnFault> {
         let (id, _) = reserve_ids(world, 1)?;
         let id = id as u16;
         validate_components(View::new(world), entry, id, |parent| View::new(world).unit(parent).copied())?;
@@ -249,7 +238,7 @@ pub(crate) fn spawn_opening_avatar(world: &mut GameState, row: Unit) -> Result<(
     {
         return Err(SpawnFault::InvalidKind(row.card));
     }
-    let plan = SpawnPlan::prepare_kind(world, NewEntity::Unit(row), 0)?;
+    let plan = SpawnPlan::prepare_row(world, NewEntity::Unit(row))?;
     let Spawned::Unit(id) = plan.commit(world) else { unreachable!("avatar row is a unit") };
     world.players[owner].avatar_unit_id = id.into();
     Ok(())
@@ -263,16 +252,8 @@ pub fn spawn_batch(world: &mut GameState, batch: &[NewEntity]) -> Result<Vec<Spa
         return Ok(Vec::new());
     }
     let (next, end) = reserve_ids(world, batch.len())?;
-    let mut counts = [0; 3];
     for &entry in batch {
-        counts[validate_kind(entry)?] += 1;
-    }
-    if counts
-        .into_iter()
-        .zip(capacities(world))
-        .any(|(count, free)| count > free)
-    {
-        return Err(SpawnFault::Capacity);
+        validate_kind(entry)?;
     }
 
     let unit = |id: UnitId| -> Option<Unit> {
@@ -289,7 +270,7 @@ pub fn spawn_batch(world: &mut GameState, batch: &[NewEntity]) -> Result<Vec<Spa
         validate_components(View::new(world), entry, id as u16, unit)?;
         if let NewEntity::Unit(row) = entry {
             let mut parent = row.carried_by;
-            for _ in 0..counts[0] {
+            for _ in batch {
                 let Some(staged_parent) = parent.filter(|&value| usize::from(value) >= next) else {
                     break;
                 };
@@ -367,9 +348,6 @@ impl ArtifactTransform {
         validate_kind(entry)?;
         let view = View::new(world);
         validate_components(view, entry, artifact.id, |id| view.unit(id).copied())?;
-        if world.units.remaining_capacity() == 0 {
-            return Err(SpawnFault::Capacity);
-        }
         if !world.artifact_is_token(&artifact) {
             world.players[usize::from(artifact.owner)].banished.try_reserve(1)
                 .map_err(|_| SpawnFault::Capacity)?;
@@ -918,7 +896,7 @@ pub(crate) fn settle_marked_deaths_except(
     world: &mut GameState,
     retained: &[u16],
 ) -> Result<(), RemoveFault> {
-    let mut removed = StackVec::<u16, UNIT_CAPACITY>::new();
+    let mut removed = PerUnit::<u16>::new();
     let mut additions = [0; 2];
     for &unit in world.units.iter().filter(|unit| unit.marked_for_death && !retained.contains(&unit.id)) {
         validate_removable(world.phase, unit)?;
@@ -996,7 +974,7 @@ pub fn banish_unit(world: &mut GameState, id: UnitId, with_cargo: bool) -> Resul
     }
 
     let mut additions = [0; 2];
-    let mut removed = StackVec::<u16, UNIT_CAPACITY>::new();
+    let mut removed = PerUnit::<u16>::new();
     let riders = world.riders_of(root.id).filter(|unit| {
         with_cargo && !unit.is_avatar && !cannot_be_banished(world, unit)
     });
@@ -1006,7 +984,7 @@ pub fn banish_unit(world: &mut GameState, id: UnitId, with_cargo: bool) -> Resul
             additions[usize::from(unit.owner)] += 1;
         }
     }
-    let mut artifacts = StackVec::<usize, 16>::new();
+    let mut artifacts = PerArtifact::<usize>::new();
     if with_cargo {
         // Swap removal cannot invalidate a lower pending slot.
         for (slot, artifact) in world.equipment_slots(root.id).rev() {
@@ -1549,10 +1527,6 @@ mod tests {
     fn overflowing_or_invalid_batch_never_publishes_partial_rows_or_ids() {
         let (mut world, unit, artifact) = fixture();
         let before = format!("{world:?}");
-        let batch = vec![NewEntity::Artifact(artifact); world.artifacts.remaining_capacity() + 1];
-        assert_eq!(spawn_batch(&mut world, &batch), Err(SpawnFault::Capacity));
-        assert_eq!(format!("{world:?}"), before);
-
         let mut invalid = unit;
         invalid.carried_by = Some(u16::MAX);
         assert!(matches!(
@@ -1605,11 +1579,9 @@ mod tests {
     }
 
     #[test]
-    fn optional_treasure_at_capacity_does_not_consume_an_id() {
-        let (mut state, _, artifact) = fixture();
-        while !state.artifacts.is_full() {
-            spawn_one(&mut state, NewEntity::Artifact(artifact)).unwrap();
-        }
+    fn treasure_does_not_enter_without_a_free_id() {
+        let (mut state, ..) = fixture();
+        state.next_id = 0;
         let before = format!("{state:?}");
         crate::effects::conjure_treasure_at(&mut state, 0, 3, Region::Surface);
         assert_eq!(format!("{state:?}"), before);

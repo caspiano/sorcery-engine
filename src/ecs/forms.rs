@@ -127,22 +127,13 @@ fn shape(mask: u32) -> Option<(Option<Footprint>, u8)> {
     None
 }
 
-fn eligible<'a>(state: &'a GameState, player: PlayerId, spell: &Spell) -> impl Iterator<Item = u16> + use<'a> {
-    let reserve = usize::from(match spell {
-        Spell::Collection { .. } => true,
-        Spell::Permanent(p) => p.reserves_unit(),
-        _ => false,
-    });
-    eligible_with_reserve(state, player, reserve)
-}
-
 pub(crate) fn magic_can_animate(state: &GameState, player: PlayerId) -> bool {
-    !state.auras.is_empty() && eligible_with_reserve(state, player, 0).next().is_some()
+    !state.auras.is_empty() && eligible(state, player).next().is_some()
 }
 
-fn eligible_with_reserve(state: &GameState, player: PlayerId, reserve: usize) -> impl Iterator<Item = u16> + '_ {
+fn eligible(state: &GameState, player: PlayerId) -> impl Iterator<Item = u16> + '_ {
     let targetable = animation_source(state, player).map(|index| &state.units[index]);
-    animation_targets(state, targetable, reserve)
+    animation_targets(state, targetable)
 }
 
 pub(crate) fn animation_source(state: &GameState, player: PlayerId) -> Option<usize> {
@@ -156,7 +147,6 @@ pub(crate) fn animation_source(state: &GameState, player: PlayerId) -> Option<us
 fn animation_targets<'a>(
     state: &'a GameState,
     source: Option<&crate::state::Unit>,
-    reserve: usize,
 ) -> impl Iterator<Item = u16> + 'a {
     let targetable = source
         .map_or(0, |u| {
@@ -186,9 +176,7 @@ fn animation_targets<'a>(
         .auras
         .iter()
         .filter(move |a| {
-            a.sq_mask & targetable != 0
-                && (a.animation.is_some() || state.units.remaining_capacity() > reserve)
-                && shape(a.sq_mask).is_some()
+            a.sq_mask & targetable != 0 && shape(a.sq_mask).is_some()
         })
         .map(|a| a.id)
 }
@@ -196,11 +184,10 @@ fn animation_targets<'a>(
 pub(crate) fn cast_animation_targets(
     state: &GameState,
     source: (u16, CardId),
-    reserve: usize,
 ) -> impl Iterator<Item = u16> + '_ {
     let avatar = state.unit_index(source.0).map(|index| &state.units[index]);
     let avatar = avatar.filter(|unit| unit.physical_card() == source.1 && !unit.marked_for_death);
-    animation_targets(state, avatar, reserve)
+    animation_targets(state, avatar)
 }
 
 pub(crate) fn resolve_animation<const TRACE: bool>(
@@ -210,7 +197,7 @@ pub(crate) fn resolve_animation<const TRACE: bool>(
     aura_id: u16,
     trace: &mut Vec<TraceHit>,
 ) {
-    if cast_animation_targets(state, source, 0).any(|id| id == aura_id) {
+    if cast_animation_targets(state, source).any(|id| id == aura_id) {
         animate_with_trace::<TRACE>(state, player, aura_id, trace);
     }
 }
@@ -248,9 +235,9 @@ impl AccessPayload for Choice {
     }
     fn actions(self, state: &GameState, player: PlayerId, mut offer: impl FnMut(Action)) {
         match self {
-            Self::Animation { spell, .. } => {
+            Self::Animation { .. } => {
                 offer(Action::AnimateAura { aura_id: None });
-                for id in eligible(state, player, &spell) {
+                for id in eligible(state, player) {
                     offer(Action::AnimateAura { aura_id: Some(id) })
                 }
             }
@@ -317,7 +304,7 @@ pub(crate) fn after_cast_reactions<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    if !state.auras.is_empty() && eligible(state, player, &spell).next().is_some() {
+    if !state.auras.is_empty() && eligible(state, player).next().is_some() {
         state.form_choice = Some(AccessPrompt::new(
             state,
             Choice::Animation { player, spell },

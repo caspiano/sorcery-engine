@@ -162,10 +162,6 @@ pub(crate) fn sync(state: &mut GameState) {
         {
             continue;
         }
-        // Never discard a live unit if a malformed input lacks its return slot.
-        if state.artifacts.is_full() {
-            continue;
-        }
         state.animated_artifacts.swap_remove(i);
         crate::causes::quietly(state, |state| state.units.swap_remove(slot));
         state.remove_unit_components(id);
@@ -179,9 +175,6 @@ pub(crate) fn sync(state: &mut GameState) {
         return;
     }
     for slot in (0..state.artifacts.len()).rev() {
-        if state.remaining_unit_slots() == 0 {
-            break;
-        }
         let a = state.artifacts[slot];
         if area.covers(a.sq, a.region) {
             animate(state, slot, None,powers[a.sq as usize]);
@@ -208,7 +201,6 @@ pub(crate) fn offer(state: &GameState, player: PlayerId, out: &mut Vec<Action>) 
         for a in state
             .artifacts
             .iter()
-            .filter(|_| state.remaining_unit_slots() > 0)
             .chain(
                 state
                     .animated_artifacts

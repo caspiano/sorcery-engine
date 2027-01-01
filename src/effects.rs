@@ -1564,7 +1564,7 @@ pub(crate) fn conjure_artifact(
     region: Region,
     carried_by: Option<u16>,
 ) {
-    if state.remaining_artifact_slots() == 0 || state.next_id == 0 {
+    if state.next_id == 0 {
         return;
     }
     let _ = spawn_one(state, NewEntity::Artifact(Artifact {

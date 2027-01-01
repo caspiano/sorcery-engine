@@ -673,7 +673,7 @@ fn reveal_and_summon<const TRACE: bool, R: ScriptRegistry>(
             None => break,
         }
     }
-    let mut slots = state.remaining_unit_slots();
+    let mut slots = state.remaining_ids();
     let mut entries: SmallVec<[EffectEntry; 5]> = SmallVec::new();
     let mut bottom: SmallVec<[CardId; 5]> = SmallVec::new();
     for card in revealed {

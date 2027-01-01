@@ -3,12 +3,12 @@ use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, NewEntity, remov
 use crate::state::{Artifact, GameState, Unit};
 
 pub(crate) fn on_entry(state: &mut GameState, unit: Unit) {
-    if state.remaining_artifact_slots() == 0 || state.next_id == 0 || !state.unit_keywords(&unit).has(Keywords::LANCE) {
+    if state.next_id == 0 || !state.unit_keywords(&unit).has(Keywords::LANCE) {
         return;
     }
     let (card, count) = unit.card.lance_grant();
     for _ in 0..count {
-        if state.remaining_artifact_slots() == 0 {
+        if state.next_id == 0 {
             break;
         }
         let _ = spawn_one(state, NewEntity::Artifact(Artifact {

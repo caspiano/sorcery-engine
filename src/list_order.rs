@@ -171,13 +171,13 @@ fn enter(game: &mut GameState, card: &CardDef, dice: &mut Dice) {
     }
 }
 
-/// Play each card in a crowded realm, from the hand or after it has entered.
-#[test]
-fn the_realm_has_no_order() {
+/// Play each card among others, from the hand or after it has entered, with a number of plain
+/// minions and artifacts ahead of them in the lists.
+fn check(games: u32, minions: usize, artifacts: usize) {
     let all: Vec<_> = CARDS.iter().filter(|card| card.card_type != CardType::Avatar && !LEFT_OUT.contains(&card.name)).collect();
     let mut cards = all.iter().cycle();
     let (mut scenes, mut broken) = (0, Vec::new());
-    crate::random_games::play(24, |seed, game, offered, dice| {
+    crate::random_games::play(games, |seed, game, offered, dice| {
         if game.turn < 6 || !offered.contains(&Action::EndTurn) || game.sites.iter().flatten().next().is_none() {
             return;
         }
@@ -185,6 +185,11 @@ fn the_realm_has_no_order() {
         let mut game = game.clone();
         let player = usize::from(game.active_player);
         game.players[player].mana_gained += 20;
+        for (name, count) in [("Foot Soldier", minions), ("Bull Whip", artifacts)] {
+            for _ in 0..count {
+                enter(&mut game, crate::cards::card_by_name(name).unwrap().def(), dice);
+            }
+        }
         for _ in 0..dice.roll(4) {
             enter(&mut game, card, dice);
         }
@@ -207,4 +212,15 @@ fn the_realm_has_no_order() {
     });
     println!("{scenes} scenes");
     assert!(scenes > 0 && broken.is_empty(), "{} of {scenes} scenes\n{}", broken.len(), broken.join("\n"));
+}
+
+#[test]
+fn the_realm_has_no_order() {
+    check(24, 0, 0);
+}
+
+/// Most cards lie past the rows that the realm stores in place, and past the 64th unit.
+#[test]
+fn a_crowded_realm_has_no_order() {
+    check(4, 64, 16);
 }

@@ -850,7 +850,7 @@ fn undead_destinations(state: &GameState, ctx: EffectCtx, owner: PlayerId, index
     let Some(&card) = state.players[usize::from(owner)].cemetery.get(index) else {
         return Vec::new();
     };
-    if card.def().cast_type() != CardType::Minion || state.remaining_unit_slots() == 0 {
+    if card.def().cast_type() != CardType::Minion || state.next_id == 0 {
         return Vec::new();
     }
     let origin = Loc { sq: ctx.sq, region: ctx.region };

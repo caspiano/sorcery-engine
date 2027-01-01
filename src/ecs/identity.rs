@@ -284,7 +284,7 @@ impl EntryCopy {
                 && (unit.card.def().card_type != CardType::Aura
                     || crate::ecs::forms::can_copy(state,unit.id,self.dest))
                 && (!crate::casting::artifact::copied_as_artifact(unit.card)
-                    || (state.remaining_artifact_slots() > 0 && state.next_id != 0))
+                    || state.next_id != 0)
                 && crate::casting::minion::can_summon_at(state, self.player, unit.card, self.dest)
                 && if self.card.copies_enemy_on_entry() {
                     unit.controller != self.player
@@ -300,8 +300,7 @@ impl EntryCopy {
 fn mimic_sources(state: &GameState) -> impl Iterator<Item = (usize, &crate::state::Artifact)> {
     state.artifacts.iter().enumerate().filter(|(_, artifact)| {
         let def = artifact.card.def();
-        state.units.remaining_capacity() != 0
-            && !def.is_monument
+        !def.is_monument
             && !def.keywords.has(Keywords::AUTOMATON)
     })
 }
@@ -538,7 +537,6 @@ pub(crate) fn can_transform_site(state: &GameState, player: PlayerId, sq: u8) ->
 fn available_transform(state: &GameState, player: PlayerId, sq: u8) -> Option<(&Site, SiteTransform)> {
     if state.phase != Phase::Main
         || state.active_player != player
-        || state.units.is_full()
         || state.next_id == 0
         || state.next_effect_timestamp.checked_add(1).is_none()
     {

@@ -26,7 +26,7 @@ pub(super) struct Offers {
 impl Offers {
     /// `taken` minions already have their place in the realm, but haven't entered.
     pub(super) fn new(state: &GameState, player: PlayerId, taken: usize, minions: impl IntoIterator<Item = Offer>) -> Self {
-        let (mana, room) = (state.available_mana(player), state.remaining_unit_slots().saturating_sub(taken));
+        let (mana, room) = (state.available_mana(player), state.remaining_ids().saturating_sub(taken));
         let minions = minions.into_iter().filter(|minion| room > 0 && u16::from(minion.cost) <= mana).collect();
         Self { minions, mana, room }
     }

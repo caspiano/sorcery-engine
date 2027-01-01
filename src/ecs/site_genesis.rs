@@ -104,7 +104,7 @@ impl TokenChoice {
                 return false;
             }
             if card.def().card_type == CardType::Artifact {
-                return state.remaining_artifact_slots() != 0;
+                return true;
             }
             let keywords = card.def().keywords;
             let region_ok = match at.region {
@@ -113,7 +113,7 @@ impl TokenChoice {
                 Region::Underwater => keywords.has(Keywords::SUBMERGE),
                 Region::Void => false,
             };
-            region_ok && state.remaining_unit_slots() != 0
+            region_ok
                 && crate::casting::minion::summon_allowed(state, controller, card, at, &terrain)
         })
     }

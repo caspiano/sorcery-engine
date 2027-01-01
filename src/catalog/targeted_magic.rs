@@ -762,7 +762,7 @@ pub(crate) fn summon_tokens_at(
     let dest = Loc { sq, region };
     let ban = summon::order_banishes(state, token, controller, dest);
     for _ in 0..count {
-        if state.remaining_unit_slots() == 0 {
+        if state.next_id == 0 {
             break;
         }
         if let Some(id) = summon::enter_in_batch(state, token, controller, dest, ban) {

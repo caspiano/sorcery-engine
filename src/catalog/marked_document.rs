@@ -116,9 +116,7 @@ fn ready(s: &GameState, p: PlayerId, a: &Artifact) -> bool {
     a.sq == sq
         && s.artifact_controller(a) == Some(p)
         && !s.artifact_silenced_by_acid_rain(a)
-        && s.remaining_artifact_slots() >= usize::from(extra)
-        && s.next_id != 0
-        && s.next_id.checked_add(u16::from(extra)).is_some()
+        && s.remaining_ids() > usize::from(extra)
 }
 pub(crate) fn offer(s: &GameState, p: PlayerId, out: &mut Vec<Action>) {
     out.extend(

@@ -28,7 +28,7 @@ fn source(state: &GameState, player: PlayerId) -> Option<Source> {
 }
 
 fn can_conjure(state: &GameState, site: &Site) -> bool {
-    state.next_id != 0 && state.remaining_artifact_slots() != 0 && source(state, site.controller).is_some()
+    state.next_id != 0 && source(state, site.controller).is_some()
 }
 
 pub(crate) fn trap_access_cost(state: &GameState, site: &Site) -> u8 {

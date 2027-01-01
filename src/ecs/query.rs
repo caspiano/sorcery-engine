@@ -154,10 +154,6 @@ pub fn validate_world(view: View<'_>) -> Result<(), InvariantError> {
         Player::try_from(winner)?;
     }
 
-    if let Some(excess) = state.animated_artifacts.get(state.artifacts.remaining_capacity()) {
-        return Err(InvariantError::InvalidAnimation(excess.artifact.id));
-    }
-
     let mut seen = SmallVec::<[u16; 64]>::new();
     let mut greatest_id = 0;
     for entity in state.realm.entities() {

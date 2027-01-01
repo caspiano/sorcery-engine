@@ -5,10 +5,9 @@ use crate::damage::prevention::PreventionKind;
 use crate::generated_cards::CARDS;
 use crate::grid::{ALL_SQUARES_MASK, NUM_SQUARES, Region};
 use crate::slots::Slots;
-use crate::stackvec::StackVec;
 use smallvec::SmallVec;
 use crate::state::{
-    ARTIFACT_CAPACITY, Artifact, Aura, INLINE_AURAS, PlayerId, Site, UNIT_CAPACITY, Unit,
+    Artifact, Aura, INLINE_ARTIFACTS, INLINE_AURAS, INLINE_UNITS, PlayerId, Site, Unit,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -188,11 +187,11 @@ pub struct Realm {
     /// or erasing the control to restore when the effect ends.
     pub(crate) owner_control: bool,
     pub sites: [Option<Site>; NUM_SQUARES],
-    pub units: StackVec<Unit, UNIT_CAPACITY>,
+    pub units: SmallVec<[Unit; INLINE_UNITS]>,
     redirects: Vec<(u16, [u16; 2])>,
     prevention: Vec<(u16, PreventionUsage)>,
     pub(crate) stitches: crate::catalog::stitch::Stitches,
-    pub artifacts: StackVec<Artifact, ARTIFACT_CAPACITY>,
+    pub artifacts: SmallVec<[Artifact; INLINE_ARTIFACTS]>,
     pub(crate) artifact_counters: Vec<(u16, u8)>,
     pub(crate) artifact_copies: Vec<u16>,
     /// The printed cards of artifacts that entered as copies.
@@ -258,11 +257,11 @@ impl Default for Realm {
             next_id: 1,
             owner_control: false,
             sites: [None; NUM_SQUARES],
-            units: StackVec::new(),
+            units: SmallVec::new(),
             redirects: Vec::new(),
             prevention: Vec::new(),
             stitches: Default::default(),
-            artifacts: StackVec::new(),
+            artifacts: SmallVec::new(),
             auras: SmallVec::new(),
             artifact_counters: Vec::new(),
             artifact_copies: Vec::new(),
@@ -509,19 +508,9 @@ impl Realm {
         id
     }
 
-    /// Each animated artifact needs its row back when the effect ends.
-    /// Restoring an existing identity does not allocate a new entity ID.
-    pub(crate) fn remaining_artifact_slots(&self) -> usize {
-        self.artifacts.remaining_capacity().saturating_sub(self.animated_artifacts.len())
-    }
-
-    pub(crate) fn remaining_unit_slots(&self) -> usize {
-        if self.next_id == 0 {
-            return 0;
-        }
-        self.units
-            .remaining_capacity()
-            .min(usize::from(u16::MAX - self.next_id) + 1)
+    /// How many more cards can enter the realm in this game. An ID is never used twice.
+    pub(crate) fn remaining_ids(&self) -> usize {
+        usize::from(self.next_id.wrapping_neg())
     }
 
     /// Every artifact whose own abilities can act, as an artifact row. An artifact that an effect animates keeps its

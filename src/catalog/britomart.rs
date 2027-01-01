@@ -17,7 +17,7 @@ pub(crate) struct Rescue {
 pub(crate) fn choices(state: &GameState, attacker: Unit) -> impl Iterator<Item = Rescue> + '_ {
     let terrain = state.terrain_masks();
     let player = attacker.controller;
-    let have_space = state.remaining_unit_slots() > 0;
+    let have_space = state.next_id != 0;
     let owner = state.effective_cemetery_owner(player);
     state.players[usize::from(owner)].cemetery
         .iter()

@@ -29,7 +29,7 @@ fn destinations(state: &GameState, source: &Unit, card: CardId) -> [u32; 4] {
 }
 
 pub(crate) fn offer(state: &GameState, player: PlayerId, out: &mut Vec<Action>) {
-    if state.remaining_unit_slots() == 0 {
+    if state.next_id == 0 {
         return;
     }
     for source in state.units.iter().filter(|u| available(u, player)) {
@@ -66,7 +66,7 @@ pub(crate) fn summon<const TRACE: bool, R: ScriptRegistry>(
         .hand
         .get(hand_idx)
         .ok_or(illegal)?;
-    if state.remaining_unit_slots() == 0
+    if state.next_id == 0
         || !available(source, player)
         || dest.sq as usize >= state.sites.len()
         || destinations(state, source, card)[dest.region as usize] & bit(dest.sq) == 0

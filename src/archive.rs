@@ -197,9 +197,6 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
     };
     let sites = restore_sites(s, &a);
     let mut ids = vec![];
-    // Forms are merged after the rows. Count their claims now, before taking
-    // anything out of a private zone. Changing form keeps the same claim.
-    let mut artifact_slots = s.remaining_artifact_slots();
     for row in a.units.iter().filter(|row| row.unit.id != source).cloned() {
         let mut u = row.unit;
         let c = u.physical_card();
@@ -212,7 +209,7 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
             let prior = s.units[i].id;
             s.remove_unit_components(prior);
             s.units[i] = u;
-        } else if !s.units.is_full() && s.unit_index(u.id).is_none() {
+        } else if s.unit_index(u.id).is_none() {
             if let Some(i) = s.artifacts.iter().position(|x| s.artifact_physical_card(x).1 == c.1) {
                 s.artifacts.remove(i);
             } else if let Some(aura) = a.auras.iter().find(|aura| aura.id == u.id) {
@@ -224,15 +221,8 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
                     }
                     s.auras.push(*aura);
                 }
-            } else {
-                let animated = a.forms.iter().any(|f| f.artifact.id == u.id);
-                if animated && artifact_slots == 0 {
-                    continue;
-                }
-                if !a.tokens.contains(&u.id) && !retrieve(s, c) {
-                    continue;
-                }
-                artifact_slots -= usize::from(animated);
+            } else if !a.tokens.contains(&u.id) && !retrieve(s, c) {
+                continue;
             }
             s.units.push(u);
         } else {
@@ -246,17 +236,11 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
         if let Some(i) = s.artifacts.iter().position(|x| s.artifact_physical_card(x).1 == c.1) {
             s.artifacts[i] = item
         } else {
-            let unit = s.units.iter().position(|x| x.physical_card().1 == c.1);
-            let reserved = unit.is_some_and(|i| crate::ecs::animation::form(s, s.units[i].id).is_some());
-            if !reserved && artifact_slots == 0 {
-                continue;
-            }
-            if let Some(i) = unit {
+            if let Some(i) = s.units.iter().position(|x| x.physical_card().1 == c.1) {
                 remove_unit_form(s, i);
             } else if !a.tokens.contains(&item.id) && !retrieve(s, c) {
                 continue;
             }
-            artifact_slots -= usize::from(!reserved);
             s.artifacts.push(item);
         }
         ids.push(item.id);

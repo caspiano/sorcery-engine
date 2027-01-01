@@ -269,7 +269,7 @@ impl AccessPayload for CemeteryPrompt {
                 offer(Action::ChoosePlacement { placement: None });
             }
             Self::BoneRabble { sq,.. } => {
-                if state.remaining_unit_slots() > 0 {
+                if state.next_id != 0 {
                     for (index, &card) in state.controlled_cemetery(player).iter().enumerate()
                     {
                         if returns_here(state,card,sq) {
@@ -293,7 +293,7 @@ pub(crate) fn on_site_played(state: &mut GameState, player: PlayerId, site: crat
     if site.is_rubble
         || site.controller != player
         || state.cemetery_prompt.is_some()
-        || state.remaining_unit_slots() == 0
+        || state.next_id == 0
         || !state.can_pay_access(player, 0)
     {
         return;
@@ -333,7 +333,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
             hook_kind: hook,
         });
     }
-    if state.remaining_unit_slots() == 0 {
+    if state.next_id == 0 {
         return true;
     }
     // A mutual offer allows the second player to access their own cards
@@ -606,7 +606,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         ) => {
             let selected = match cemetery_choice(placement)? {
                 Some((index, region)) => {
-                    if region != Region::Surface || state.remaining_unit_slots() == 0 {
+                    if region != Region::Surface || state.next_id == 0 {
                         return Err(ActionError::InvalidChoice("illegal Bone Rabble choice"));
                     }
                     let card = *state.controlled_cemetery(player)
@@ -687,7 +687,7 @@ impl SiteSummons {
         }
         let Self { player,site,remaining }=self;
         let Some(sq)=site.find(state).map(|s|s.sq) else {return};
-        if state.remaining_unit_slots() > 0 && state.can_pay_access(player, 0) && state.controlled_cemetery(player)
+        if state.next_id != 0 && state.can_pay_access(player, 0) && state.controlled_cemetery(player)
             .iter().any(|&c| returns_here(state,c,sq))
         {
             open(state, CemeteryPrompt::BoneRabble { player, sq, remaining });

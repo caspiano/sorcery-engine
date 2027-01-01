@@ -69,7 +69,6 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
     ctx.trace_native_cast::<TRACE>(trace, "replication::respond");
     if let Some(caster) = ctx.source_unit
         && state.next_id != 0
-        && state.remaining_artifact_slots() != 0
         && state.realm.equipment_of(caster).next().is_some()
     {
         state.spell_prompts.replication = Some(AccessPrompt::new(

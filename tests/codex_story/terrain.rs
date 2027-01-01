@@ -302,20 +302,16 @@ fn filling_a_void_or_replacing_rubble_retains_occupants_without_entry() {
     }
 }
 
-// Codex, Site. There is no separate per-site cap below the realm capacity.
+// Codex, Site. There is no cap on the units at a site.
 #[test]
 fn a_single_site_can_hold_the_same_crowd_as_the_entire_realm() {
     let mut crowded = realm();
     let mut spread = crowded.clone();
     for i in 0u8..64 {
-        let put = |board: &mut GameState, square| {
-            summon_token_at(board, "Foot Soldier", i % 2, square, Region::Surface)
-        };
-        if put(&mut spread, i % 20).is_none() {
-            assert!(i > 20);
-            break;
+        for (board, square) in [(&mut spread, i % 20), (&mut crowded, 7)] {
+            let entered = summon_token_at(board, "Foot Soldier", i % 2, square, Region::Surface);
+            assert!(entered.is_some(), "lost occupant {i}");
         }
-        assert!(put(&mut crowded, 7).is_some(), "lost occupant {i}");
     }
     assert_eq!(crowded.units.len(), spread.units.len());
     assert!(

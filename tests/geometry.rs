@@ -1777,11 +1777,11 @@ fn archive_with_kairos(s: &mut GameState, registry: &StaticScriptRegistry) -> u1
 }
 
 #[test]
-fn archive_reserves_slots_for_animated_artifacts() {
+fn archive_returns_an_artifact_to_a_crowd_with_animated_artifacts() {
     use sorcery_engine::{effects::kill_unit_id, engine::check_state_based_with};
     let registry = StaticScriptRegistry::build();
     let settle = |s: &mut GameState| check_state_based_with::<false, _>(s, &registry, &mut vec![]);
-    for (ordinary, animated) in [(13, 1), (14, 1), (15, 1), (14, 2)] {
+    for (ordinary, animated) in [(13, 1), (15, 1), (16, 1), (20, 2)] {
         let mut s = realm();
         s.sites[7] = Some(Site::played(card("Infusion Factory"), 0, 7));
         let old = archive_bow(&mut s, 14);
@@ -1794,22 +1794,15 @@ fn archive_reserves_slots_for_animated_artifacts() {
         }
         settle(&mut s);
         assert!(newcomers.iter().all(|&id| s.unit_index(id).is_some()));
-        if ordinary + animated == 16 {
-            let mut invalid = s.clone();
-            archive_bow(&mut invalid, 14);
-            assert!(matches!(validate_world(View::new(&invalid)),
-                Err(sorcery_engine::ecs::query::InvariantError::InvalidAnimation(_))));
-        }
         kill_unit_id(&mut s, kairos);
         settle(&mut s);
-        let fits = ordinary + animated < 16;
-        assert_eq!(s.artifacts.iter().any(|a| a.id == old), fits);
-        assert_eq!(s.players[0].cemetery.contains(&saved.card), !fits);
+        assert!(s.artifacts.iter().any(|a| a.id == old));
+        assert!(!s.players[0].cemetery.contains(&saved.card));
         validate_world(View::new(&s)).unwrap();
         s.sites[7] = Some(Site::played(card("Fertile Earth"), 0, 7));
         settle(&mut s);
         validate_world(View::new(&s)).unwrap();
-        assert_eq!(s.artifacts.len(), ordinary + animated + usize::from(fits));
+        assert_eq!(s.artifacts.len(), ordinary + animated + 1);
         for id in newcomers {
             assert!(s.unit_index(id).is_none());
             assert_eq!(s.artifacts.iter().filter(|a| a.id == id).count(), 1);
@@ -1818,7 +1811,7 @@ fn archive_reserves_slots_for_animated_artifacts() {
 }
 
 #[test]
-fn archive_reuses_a_return_slot_but_never_overbooks_an_archived_form() {
+fn archive_returns_an_artifact_in_its_recorded_form_to_a_crowd() {
     use sorcery_engine::{effects::kill_unit_id, engine::check_state_based_with};
     let registry = StaticScriptRegistry::build();
     let settle = |s: &mut GameState| check_state_based_with::<false, _>(s, &registry, &mut vec![]);
@@ -1842,7 +1835,7 @@ fn archive_reuses_a_return_slot_but_never_overbooks_an_archived_form() {
             } else if !archived_as_unit {
                 s.artifacts[0].sq = 8;
             }
-            for _ in 0..15 {
+            for _ in 0..20 {
                 archive_bow(&mut s, 14);
             }
             settle(&mut s);
@@ -1852,10 +1845,10 @@ fn archive_reuses_a_return_slot_but_never_overbooks_an_archived_form() {
             kill_unit_id(&mut s, kairos);
             settle(&mut s);
             validate_world(View::new(&s)).unwrap();
-            assert_eq!(s.unit_index(old).is_some(), !replace && archived_as_unit);
-            assert_eq!(s.artifacts.iter().any(|a| a.id == old), !replace && !archived_as_unit);
-            assert_eq!(s.players[0].cemetery.contains(&card("Fail-not Bow")), replace);
-            assert_eq!(s.artifacts.len() + usize::from(s.unit_index(old).is_some()), 16);
+            assert_eq!(s.unit_index(old).is_some(), archived_as_unit);
+            assert_eq!(s.artifacts.iter().any(|a| a.id == old), !archived_as_unit);
+            assert!(!s.players[0].cemetery.contains(&card("Fail-not Bow")));
+            assert_eq!(s.artifacts.len() + usize::from(archived_as_unit), 21 + usize::from(replace));
         }
     }
 }

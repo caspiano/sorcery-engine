@@ -667,12 +667,12 @@ fn lady_choices(state: &GameState, player: PlayerId, source: u16) -> SmallVec<[u
                 && match card.def().card_type {
                     // An Automaton is a minion, so it's summoned like one.
                     CardType::Artifact if card.def().cast_type() == CardType::Minion => {
-                        state.remaining_unit_slots() > 0 && crate::casting::minion::can_attempt_fixed_summon(state, card, at)
+                        state.next_id != 0 && crate::casting::minion::can_attempt_fixed_summon(state, card, at)
                     }
-                    CardType::Artifact => state.remaining_artifact_slots() != 0,
+                    CardType::Artifact => state.next_id != 0,
                     CardType::Minion => {
                         MINION_TYPES[usize::from(card.0)] & MORTAL_MINION_TYPE != 0
-                            && state.remaining_unit_slots() > 0
+                            && state.next_id != 0
                             && crate::casting::minion::can_attempt_fixed_summon(state, card, at)
                     }
                     _ => false,
@@ -878,7 +878,7 @@ fn next_zombie(state: &mut GameState) {
     while !state.minion_drags.zombies.is_empty() {
         let (player, at, dead, zombies) = state.minion_drags.zombies.remove(0);
         if state.controlled_cemetery(player).contains(&zombies)
-            && state.remaining_unit_slots() > 0
+            && state.next_id != 0
             && crate::casting::minion::can_attempt_fixed_summon(state, zombies, at)
             && state.can_pay_access(player, 0)
         {
@@ -897,7 +897,7 @@ fn zombies_return<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     let Some(index) = state.controlled_cemetery(player).iter().position(|&c| c == zombies) else { return };
-    if state.remaining_unit_slots() == 0 || !crate::casting::minion::can_attempt_fixed_summon(state, zombies, at) { return; }
+    if state.next_id == 0 || !crate::casting::minion::can_attempt_fixed_summon(state, zombies, at) { return; }
     let Some(fee) = state.pay_access(player) else { return };
     let entry = crate::cemetery::controlled_entry(state, player, index, at, fee);
     let ctx = EffectCtx {
@@ -1043,7 +1043,7 @@ fn summon_card(state: &GameState, player: PlayerId, hand_idx: usize) -> Option<C
     let &card = hand.get(hand_idx)?;
     (card.encounter_rule() == Some(Rule::SacrificeMortalToSummonFromHand)
         && !hand[..hand_idx].contains(&card)
-        && state.remaining_unit_slots() > 0)
+        && state.next_id != 0)
         .then_some(card)
 }
 
@@ -1634,7 +1634,7 @@ pub(crate) fn take_cards<const TRACE: bool, R: ScriptRegistry>(
 
 fn can_linger(state: &GameState, ctx: &EffectCtx, minion: CardId) -> bool {
     state.players[usize::from(ctx.controller)].collection.contains(&minion)
-        && state.remaining_unit_slots() != 0
+        && state.next_id != 0
         && crate::casting::minion::can_attempt_fixed_summon(state, minion, Loc { sq: ctx.sq, region: ctx.region })
 }
 
@@ -1714,7 +1714,7 @@ fn advance_horror<const TRACE: bool, R: ScriptRegistry>(state: &mut GameState, _
             continue;
         };
         let alive = state.players[usize::from(owner)].cemetery.contains(&card);
-        if !alive || crate::catalog::site_triggers::cemetery_protected_from_opponent(state,owner,search.player) || state.remaining_unit_slots() == 0 || horror_destinations(state, search.player, search.sq, card).is_empty() {
+        if !alive || crate::catalog::site_triggers::cemetery_protected_from_opponent(state,owner,search.player) || state.next_id == 0 || horror_destinations(state, search.player, search.sq, card).is_empty() {
             state.minion_drags.horror.last_mut().expect("search").queue.remove(0);
             continue;
         }

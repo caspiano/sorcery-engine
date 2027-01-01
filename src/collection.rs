@@ -519,7 +519,7 @@ pub(crate) fn supply_minion(state: &mut GameState, player: PlayerId, card: CardI
 }
 
 fn can_supply_minion(state: &GameState, player: PlayerId, card: CardId) -> bool {
-    state.remaining_unit_slots() != 0
+    state.next_id != 0
         && (state.format == GameFormat::Limited
             || state.players[player as usize].collection.contains(&card))
 }

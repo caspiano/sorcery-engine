@@ -184,7 +184,7 @@ pub(crate) fn quote(
 }
 
 pub(crate) fn offer_hand(state: &GameState, player: PlayerId, out: &mut Vec<Action>) {
-    if power_per_cost(state, player).is_none() || state.remaining_unit_slots() == 0 {
+    if power_per_cost(state, player).is_none() || state.next_id == 0 {
         return;
     }
     let hand = &state.players[usize::from(player)].hand;

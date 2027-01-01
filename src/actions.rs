@@ -793,7 +793,7 @@ fn expand_without_priority<'a, R: ScriptRegistry>(
 
         match def.cast_type() {
             CardType::Minion => {
-                if state.remaining_unit_slots() != 0 {
+                if state.next_id != 0 {
                     crate::casting::permanent::offer_artifact_casters(
                         state, player, card, idx, registry, out,
                     );

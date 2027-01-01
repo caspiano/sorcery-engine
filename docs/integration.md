@@ -500,9 +500,8 @@ resolve replies through `state.pending_decisions()` and
 `state.apply(player, action)` while `state.has_pending_response()`, then call `engine::check_state_based_with` and
 `engine::finish_action` once settled.
 
-For checked study-state edits, use `effects::try_move_unit_to`,
-`ecs::lifecycle::spawn_batch`, and the fallible `try_push` / `try_insert` /
-`try_extend_from_slice` pool methods.
+For checked study-state edits, use `effects::try_move_unit_to` and
+`ecs::lifecycle::spawn_batch`.
 
 ## Policy simulations
 

@@ -892,7 +892,7 @@ fn tap_search_ready(state: &GameState, player: PlayerId, unit: &Unit) -> bool {
     let Some((_, rule)) = search_source(state, unit) else { return false };
     unit.controller == player
         && can_tap(state, unit)
-        && state.remaining_unit_slots() != 0
+        && state.next_id != 0
         && SearchPlan::new(player, rule, unit.id, unit.card, at).can_start(state)
 }
 

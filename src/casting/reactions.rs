@@ -256,11 +256,7 @@ impl CastReactions {
             Stage::Bind(Reaction::Animation(_)) => {
                 std::iter::once(Action::AnimateAura { aura_id: None })
                     .chain(
-                        forms::cast_animation_targets(
-                            state,
-                            cast.enchantress.unwrap(),
-                            cast.reserve_units(),
-                        )
+                        forms::cast_animation_targets(state, cast.enchantress.unwrap())
                         .map(|id| Action::AnimateAura { aura_id: Some(id) }),
                     )
                     .collect()
@@ -557,17 +553,12 @@ impl Sources {
         registry: &R,
         trace: &mut Vec<TraceHit>,
     ) {
-        let reserve = usize::from(payment.reserves_unit());
         let enchantress = forms::animation_source(state, player)
             .map(|index| {
                 let avatar = &state.units[index];
                 (avatar.id, avatar.physical_card())
             })
-            .filter(|&source| {
-                forms::cast_animation_targets(state, source, reserve)
-                    .next()
-                    .is_some()
-            });
+            .filter(|&source| forms::cast_animation_targets(state, source).next().is_some());
         let animation_first = player == crate::turn::order::storyline_order(state.active_player)[0];
         let mut own_order = TriggerOrder::default();
         if let Some((id, _)) = enchantress {
@@ -645,10 +636,6 @@ impl Cast {
         } else {
             self.sources.reactor
         }
-    }
-
-    fn reserve_units(&self) -> usize {
-        usize::from(self.payment.as_ref().is_some_and(Payment::reserves_unit))
     }
 
     fn magic(&self) -> Option<(&PreparedMagic, PlayerId)> {
@@ -735,13 +722,6 @@ impl Cast {
 }
 
 impl Payment {
-    fn reserves_unit(&self) -> bool {
-        match self {
-            Self::Permanent(paid, _) => paid.reserves_unit(),
-            Self::Collection(..) => true,
-            _ => false,
-        }
-    }
 
     fn finish<const TRACE: bool, R: ScriptRegistry>(
         self,

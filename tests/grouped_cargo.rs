@@ -154,6 +154,72 @@ fn large_pickups_do_not_require_a_subset_list() {
     assert!(group.select(&artifacts, &riders[..15]).is_none(), "one action names up to 16 cards");
 }
 
+/// A carrier under 50 allies and 2 artifacts, after an action that names 16 of the allies.
+fn open_load() -> (GameState, u16, Vec<u16>, Vec<u16>) {
+    let (mut s, carrier, riders, artifacts) = board("Beast of Burden", 50);
+    assert_eq!(s.units.len(), 53);
+    let before = s.units.clone();
+    s.apply(Player::P0, Action::PickUpCargo { unit_id: carrier, cargo: Picks::new(&riders[..16]).unwrap() }).unwrap();
+    assert_eq!(format!("{:?}", s.units), format!("{before:?}"), "nothing moves before the load is complete");
+    (s, carrier, riders, artifacts)
+}
+
+fn carried(s: &GameState, carrier: u16) -> Vec<u16> {
+    let units = s.units.iter().filter(|unit| unit.carried_by == Some(carrier)).map(|unit| unit.id);
+    let mut cargo: Vec<_> = units.chain(s.artifacts.iter().filter(|item| item.carried_by == Some(carrier)).map(|item| item.id)).collect();
+    cargo.sort_unstable();
+    cargo
+}
+
+#[test]
+fn a_full_action_leaves_the_load_open_for_the_rest_of_the_cargo() {
+    let (open, carrier, riders, artifacts) = open_load();
+    assert!(open.actions(Player::P1).is_empty());
+    let group = open.grouped_actions(Player::P0);
+    assert_eq!(group.actions, [Action::FinishSelection]);
+    let [group] = &group.cargo[..] else { panic!("one load") };
+    assert_eq!(group.passengers().collect::<Vec<_>>(), riders[16..]);
+    assert_eq!(group.artifacts().collect::<Vec<_>>(), artifacts);
+
+    let pick = |ids: &[u16]| Action::PickUpCargo { unit_id: carrier, cargo: Picks::new(ids).unwrap() };
+    for refused in [
+        Action::EndTurn, pick(&riders[..1]), pick(&[riders[20], riders[3]]), pick(&[carrier]),
+        Action::PickUpCargo { unit_id: riders[20], cargo: [riders[21]].into() },
+        Action::DropCargo { unit_id: carrier, cargo: [riders[20]].into() },
+    ] {
+        let mut s = open.clone();
+        assert!(s.apply(Player::P0, refused).is_err(), "{refused:?}");
+        assert_eq!(format!("{s:?}"), format!("{open:?}"));
+    }
+
+    let mut finished = open.clone();
+    finished.apply(Player::P0, Action::FinishSelection).unwrap();
+    assert_eq!(carried(&finished, carrier), riders[..16]);
+
+    // An action with room to spare ends the load.
+    let mut all = open.clone();
+    for part in riders[16..48].chunks(16) {
+        all.apply(Player::P0, pick(part)).unwrap();
+        assert!(carried(&all, carrier).is_empty());
+    }
+    all.apply(Player::P0, pick(&[riders[48], riders[49], artifacts[0]])).unwrap();
+    assert_eq!(carried(&all, carrier), [&riders[..], &artifacts[..1]].concat());
+    assert!(all.grouped_actions(Player::P0).actions.contains(&Action::EndTurn));
+}
+
+#[test]
+fn a_load_of_any_size_is_one_call_by_id() {
+    for count in [14, 15, 30, 50] {
+        let (mut s, carrier, riders, artifacts) = board("Beast of Burden", count);
+        let load = [&riders[..], &artifacts[..]].concat();
+        for pickup in [true, false] {
+            s.apply_cargo(Player::P0, carrier, pickup, &artifacts, &riders).unwrap();
+            assert_eq!(carried(&s, carrier), if pickup { &load[..] } else { &[] }, "{count} riders");
+            assert!(!s.has_pending_response());
+        }
+    }
+}
+
 #[test]
 fn apply_by_id_follows_reordered_passengers() {
     let (mut s, carrier, riders, artifacts) = board("Beast of Burden", 3);
@@ -174,6 +240,46 @@ fn apply_by_id_follows_reordered_passengers() {
 }
 
 #[test]
+fn hosted_large_cargo_remains_selectable_and_validated() {
+    use sorcery_engine::engine::ChoicePurpose;
+    use sorcery_engine::session::{Choice, Session, SubmitError};
+    let (s, carrier, riders, artifacts) = board("Beast of Burden", 40);
+    let candidates = s.policy_actions_with(Player::P0, &StaticScriptRegistry::build());
+    assert!(candidates.len() < 1000);
+    assert!(candidates.iter().any(|a| matches!(a, Action::PickUpCargo { cargo, .. } if cargo.is_full())));
+    let mut game = Session::from_study_state(s);
+    let p = 0.try_into().unwrap();
+    let d = game.decision(p).unwrap();
+    game.check_projection(&d).unwrap();
+    let i = d.cargo_groups().iter().position(|g| g.carrier == carrier && g.pickup).unwrap();
+    assert_eq!(d.cargo_groups()[i].passengers, riders);
+    assert!(d.cargo_choice(i, &[], &[]).is_none());
+    assert!(d.cargo_choice(i, &[], &[riders[1], riders[1]]).is_none());
+    assert!(d.cargo_choice(i, &[riders[0]], &[]).is_none());
+    assert!(d.cargo_choice(i, &[], &riders[..17]).is_none());
+    for cargo in [Picks::NONE, [carrier].into(), [u16::MAX].into(), [riders[0], u16::MAX].into()] {
+        assert_eq!(game.submit(p, &d, Choice::Cargo { group: i, cargo }), Err(SubmitError::InvalidChoice));
+    }
+    let choice = d.cargo_choice(i, &artifacts[1..], &riders[3..18]).unwrap();
+    #[cfg(feature = "serde")]
+    let choice = serde_json::from_str(&serde_json::to_string(&choice).unwrap()).unwrap();
+    game.submit(p, &d, choice).unwrap();
+    assert_eq!(game.submit(p, &d, choice), Err(SubmitError::Stale));
+
+    let rest = game.decision(p).unwrap();
+    game.check_projection(&rest).unwrap();
+    assert_eq!(rest.observation().choice_purpose, Some(ChoicePurpose::ContinueLoad { unit_id: carrier }));
+    let [menu] = rest.cargo_groups() else { panic!("the same load") };
+    assert_eq!((&menu.artifacts[..], &menu.passengers[..]), (&artifacts[..1], &[&riders[..3], &riders[18..]].concat()[..]));
+    game.submit(p, &rest, rest.cargo_choice(0, &[], &riders[18..23]).unwrap()).unwrap();
+    assert_eq!(carried(game.state(), carrier), [&riders[3..23], &artifacts[1..]].concat());
+
+    let mut state = game.state().clone();
+    state.apply_cargo(Player::P0, carrier, false, &artifacts[1..], &riders[3..23]).unwrap();
+    assert!(carried(&state, carrier).is_empty());
+}
+
+#[test]
 fn policy_keeps_full_order_through_the_flat_cargo_limit() {
     let (mut s, carrier, _, _) = board("Beast of Burden", 16);
     s.artifacts.clear();
@@ -190,4 +296,14 @@ fn policy_keeps_full_order_through_the_flat_cargo_limit() {
         s.actions(Player::P0),
         s.policy_actions_with(Player::P0, &StaticScriptRegistry::build())
     );
+}
+
+#[test]
+fn policy_finishes_or_fills_an_open_load() {
+    let (open, carrier, riders, artifacts) = open_load();
+    let candidates = open.policy_actions_with(Player::P0, &StaticScriptRegistry::build());
+    assert!(candidates.contains(&Action::FinishSelection));
+    assert!(candidates.contains(&Action::PickUp { unit_id: carrier, artifact_id: artifacts[1] }));
+    let cargo = Picks::new(&riders[16..32]).unwrap();
+    assert!(candidates.contains(&Action::PickUpCargo { unit_id: carrier, cargo }));
 }

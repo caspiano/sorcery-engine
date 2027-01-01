@@ -844,7 +844,7 @@ fn can_submerge(state: &GameState, run: &Run, water: u8) -> bool {
     site_here(state, run)
         && state.thresholds_of(run.ctx.controller).meets(wanted)
         && state.terrain_masks().locations(Region::Underwater) & bit(run.ctx.sq) != 0
-        && state.remaining_artifact_slots() != 0
+        && state.next_id != 0
 }
 
 fn open_for_site(state: &GameState, sq: u8) -> bool {
@@ -1528,7 +1528,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             _ => Flow::Done,
         },
         Op::ChooseSummonLocation(token) => {
-            let locs = if state.remaining_unit_slots() == 0 {
+            let locs = if state.next_id == 0 {
                 Vec::new()
             } else {
                 let allowed = effect_locations(state, controller, token, &state.terrain_masks());
