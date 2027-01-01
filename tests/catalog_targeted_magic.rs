@@ -888,22 +888,22 @@ fn several_minions_with_one_local_artifact_need_no_reply() {
     assert_eq!(state.players[1].cemetery.len(), 1);
 }
 
+/// A giant atop sites picks one of them, but a buried one still spans several locations.
 #[test]
 fn minions_that_share_artifacts_choose_first_in_the_order_in_which_they_entered() {
     for swapped in [false, true] {
         let mut state = realm("Blasphemy");
-        let minions = ["Mountain Giant", "Field Laborers", "Field Laborers"]
-            .map(|name| summon_token_at(&mut state, name, 0, 1, Region::Surface).unwrap());
-        for _ in 0..2 {
-            spawn_artifact(&mut state, "Sword and Shield", 1, 1, None);
+        let minions = [("Mountain Giant", 12), ("Field Laborers", 12), ("Field Laborers", 13)]
+            .map(|(name, sq)| summon_token_at(&mut state, name, 0, sq, Region::Underground).unwrap());
+        for sq in [12, 13] {
+            spawn_artifact(&mut state, "Sword and Shield", 1, sq, None);
+            state.artifacts.last_mut().unwrap().region = Region::Underground;
         }
         if swapped {
             let [giant, _, last] = minions.map(|id| state.unit_index(id).unwrap());
             state.units.swap(giant, last);
         }
         cast(&mut state, None, None);
-        let at = Loc { sq: 1, region: Region::Surface };
-        apply(&mut state, 0, Action::ChooseEntityAt { entity_id: minions[0], at }).unwrap();
         assert_eq!(expand_actions_without_hooks(&state, 0), minions.map(|unit_id| Action::ChooseUnit { unit_id }));
     }
 }
