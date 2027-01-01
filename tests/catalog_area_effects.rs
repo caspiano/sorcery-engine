@@ -887,6 +887,34 @@ fn permafrost_keeps_a_frozen_minion_disabled_after_the_legion_leaves() {
     assert!(!unit(&state, loose).is_disabled(), "thawed with the Legion");
 }
 
+/// Player 0 plays Babbling Brook next to square 6: "Until your next turn, minions are disabled while atop nearby sites."
+fn play_brook(state: &mut GameState) {
+    state.sites[5] = None;
+    state.players[0].hand.push(card("Babbling Brook"));
+    let hand_idx = state.players[0].hand.len() - 1;
+    let me = avatar(state, 0);
+    unit_mut(state, me).tapped = false;
+    act(state, 0, Action::AvatarPlaySite { hand_idx, sq: 5 });
+}
+
+/// Onslaught: "allies [...] can't be [...] disabled". That includes one you control only for now, so it keeps its marks.
+#[test]
+fn an_ally_that_cannot_be_disabled_keeps_its_marks_whoever_owns_it() {
+    for taken in [false, true] {
+        let mut state = realm();
+        let troll = put(&mut state, "Bosk Troll", u8::from(taken), 1, Region::Surface);
+        if taken { cast_from_hand(&mut state, "Mesmerism", Some(troll)); }
+        assert_eq!(unit(&state, troll).controller, 0);
+        cast_from_hand(&mut state, "Onslaught", None);
+        unit_mut(&mut state, troll).stealth = true;
+        unit_mut(&mut state, troll).ward = true;
+        play_brook(&mut state);
+        let troll = unit(&state, troll);
+        assert!(!troll.is_disabled(), "taken: {taken}");
+        assert_eq!((troll.stealth, troll.ward), (true, true), "taken: {taken}");
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Flame of the First Ones
 // ---------------------------------------------------------------------------

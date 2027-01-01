@@ -508,7 +508,6 @@ impl GameState {
         if !bound.is_empty() {
             self.refresh_disables(&bound);
         }
-        self.refresh_ward_loss();
         conditional_control.retain(|&mut (_, slot, selector, limit)| {
             active_control(self, &self.units[slot], selector, Some(limit))
         });
@@ -523,6 +522,16 @@ impl GameState {
         }
         self.refresh_deeds();
         crate::catalog::minion_conditions::apply_king_arthur_control(self);
+        // Control can change after the first pass. Keep every disable cause
+        // intact so sleep, timed and continuous effects expire independently.
+        if self.immediate_magic.empowerment != [0, 0] {
+            for unit in &mut self.realm.units {
+                unit.suppress_disables = self.immediate_magic.empowerment[usize::from(unit.before_conditional_control())] > 0;
+                if unit.suppress_disables {
+                    unit.silenced = false;
+                }
+            }
+        }
         for unit in &mut self.realm.units {
             if (unit.ward || unit.stealth) && !unit.is_avatar && unit.is_disabled() {
                 // Codex, Disabled: a disabled minion loses Stealth and Ward marks.
@@ -530,6 +539,7 @@ impl GameState {
                 unit.stealth = false;
             }
         }
+        self.refresh_ward_loss();
         self.refresh_enemy_stealth();
         if self.immediate_magic.is_allocated() && !self.immediate_magic.control_while_stealthed.is_empty() {
             let mut infiltrators = std::mem::take(&mut self.immediate_magic.control_while_stealthed);
@@ -540,16 +550,6 @@ impl GameState {
             if revealed {
                 // Losing Stealth ended a control effect. Settle again without it.
                 return self.refresh_ongoing_effects();
-            }
-        }
-        // Control can change after the first pass. Keep every disable cause
-        // intact so sleep, timed and continuous effects expire independently.
-        if self.immediate_magic.empowerment != [0, 0] {
-            for unit in &mut self.realm.units {
-                unit.suppress_disables = self.immediate_magic.empowerment[usize::from(unit.before_conditional_control())] > 0;
-                if unit.suppress_disables {
-                    unit.silenced = false;
-                }
             }
         }
     }
@@ -1262,10 +1262,6 @@ impl GameState {
         }
         for (index, unit) in self.units.iter_mut().enumerate() {
             unit.location_disabled = disabled & (1 << index) != 0;
-            if unit.location_disabled {
-                unit.ward = false;
-                unit.stealth = false;
-            }
         }
     }
 
