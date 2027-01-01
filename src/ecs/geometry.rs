@@ -787,6 +787,18 @@ pub(crate) fn settle_over_void(unit: &mut Unit, sites: u32) {
     unit.region = if stays { Region::Underground } else { Region::Void };
     unit.burrowed_safely &= stays;
 }
+
+/// The anchor of an oversized unit on square `sq`, with the unit above or below as it is now.
+pub(crate) fn same_level(unit: &Unit, sq: u8, terrain: TerrainMasks) -> Loc {
+    let here = portion_location(sq, Loc { sq, region: unit.region }, terrain);
+    let on_sites = square_mask(unit.footprint, sq) & (terrain.land | terrain.water) != 0;
+    if here.region == Region::Void && is_below(unit.region) && on_sites {
+        Loc { sq, region: Region::Underground }
+    } else {
+        here
+    }
+}
+
 pub(crate) fn at_anchor(unit: &Unit, anchor: Loc) -> Unit {
     Unit {
         sq: anchor.sq,

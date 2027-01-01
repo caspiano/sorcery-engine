@@ -579,21 +579,15 @@ pub(crate) fn settle_edges(state: &mut GameState) -> bool {
             continue;
         }
         let terrain = state.terrain_masks();
-        let region = if u.is_avatar { Region::Surface } else { u.region };
         let (x, y) = xy_of(u.sq);
         let [across_sides, across_poles] = geometry::edges_crossed(u.sq, u.footprint);
         let mut best = usize::MAX;
         let mut anchors = 0;
         for sq in squares(ALL_SQUARES_MASK) {
-            if !geometry::legal_placement(
-                state,
-                &u,
-                Loc {
-                    sq,
-                    region,
-                },
-                terrain,
-            ) {
+            let to = geometry::same_level(&u, sq, terrain);
+            if !geometry::legal_placement(state, &u, to, terrain)
+                || crate::resolution::death::cannot_survive(state, &geometry::at_anchor(&u, to), terrain)
+            {
                 continue;
             }
             let (a, b) = xy_of(sq);
@@ -616,7 +610,7 @@ pub(crate) fn settle_edges(state: &mut GameState) -> bool {
                 return true;
             }
             0 => state.units[i].request_destruction(),
-            1 => lay_again(state, i, anchors.trailing_zeros() as u8, region),
+            1 => lay_again(state, i, anchors.trailing_zeros() as u8),
             _ => {
                 state.form_choice = Some(AccessPrompt::new(
                     state,
@@ -634,8 +628,9 @@ pub(crate) fn settle_edges(state: &mut GameState) -> bool {
 }
 
 /// A unit that no longer fits across the edges is laid down where it does. It doesn't move there.
-fn lay_again(state: &mut GameState, index: usize, sq: u8, region: Region) {
-    quietly(state, |state| state.relocate_unit(index, sq, region, false));
+fn lay_again(state: &mut GameState, index: usize, sq: u8) {
+    let to = geometry::same_level(&state.units[index], sq, state.terrain_masks());
+    quietly(state, |state| state.relocate_unit(index, to.sq, to.region, false));
 }
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
@@ -661,9 +656,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (Choice::Placement { id, .. }, Action::PlaceOversized { anchor_sq }) => {
             let i = state.unit_index(id).unwrap();
-            let unit = state.units[i];
-            let region = if unit.is_avatar { Region::Surface } else { unit.region };
-            lay_again(state, i, anchor_sq, region);
+            lay_again(state, i, anchor_sq);
             settle_edges(state);
         }
         (Choice::WaterStep { id, plan, .. }, Action::ChooseStepOrigin { from, .. }) => {

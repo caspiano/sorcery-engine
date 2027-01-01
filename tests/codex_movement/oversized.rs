@@ -1249,3 +1249,44 @@ fn an_avatar_that_falls_from_the_top_edge_does_not_land_on_the_far_side_of_the_r
     assert!(!s.actions(Player::P0).iter().any(|action| matches!(action, Action::PlaceOversized { .. })));
     assert_eq!(occupied_squares(unit(&s, avatar)), mask(&[6, 11, 16]));
 }
+
+/// FAQ, Ruler of Thul: an oversized unit "falls to one side or the other. Its controller places it in the closest legal
+/// position, controller's choice if tied."
+#[test]
+fn a_giant_over_a_void_falls_only_where_it_can_live() {
+    // The Giant steps from squares 11, 12, 16 and 17 over the north edge, onto 16, 17, 1 and 2.
+    let board = |voids: &[u8], keywords: u32, region| {
+        let mut s = realm();
+        for sq in 0..20 { site(&mut s, sq, 0, "Valley"); }
+        let avatar = s.players[0].avatar_unit_id;
+        unit_mut(&mut s, avatar).sq = 9;
+        put(&mut s, "Ruler of Thul", 0, surface(8));
+        let giant = put(&mut s, "Mountain Giant", 0, surface(11));
+        unit_mut(&mut s, giant).extra_keywords.0 |= Keywords::VOIDWALK | keywords;
+        for &sq in voids { s.sites[usize::from(sq)] = None; }
+        unit_mut(&mut s, giant).region = region;
+        (s, giant)
+    };
+    let sides = [1, 11].map(|anchor_sq| Action::PlaceOversized { anchor_sq });
+
+    // Above, a Voidwalker can stand on any of these squares, whatever its anchor is over.
+    for voids in [&[16][..], &[1, 16], &[11, 16], &[1, 11, 16]] {
+        let (mut s, giant) = board(voids, 0, if voids.contains(&11) { Void } else { Surface });
+        act(&mut s, 0, Action::MoveUnit { unit_id: giant, dest: Loc { sq: 16, region: Void } });
+        assert_eq!(s.actions(Player::P0).as_slice(), sides, "{voids:?}");
+        for (side, anchor) in sides.into_iter().zip([1, 11]) {
+            let mut s = s.clone();
+            act(&mut s, 0, side);
+            let expected = giant_at(anchor).map(|sq| (sq, if voids.contains(&sq) { Void } else { Surface }));
+            assert_eq!(parts(&s, giant), body(expected), "{voids:?}");
+        }
+    }
+
+    // Below water, this one can't fall to the south side, where it would be under land.
+    let (mut s, giant) = board(&[1, 2, 11, 12, 17], Keywords::SUBMERGE, Underground);
+    site(&mut s, 16, 0, "Pond");
+    settle(&mut s);
+    act(&mut s, 0, Action::MoveUnit { unit_id: giant, dest: Loc { sq: 16, region: Underwater } });
+    assert!(!s.actions(Player::P0).iter().any(|action| matches!(action, Action::PlaceOversized { .. })));
+    assert_eq!(parts(&s, giant), body([(11, Void), (12, Void), (16, Underwater), (17, Void)]));
+}
