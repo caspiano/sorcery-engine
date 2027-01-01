@@ -1680,6 +1680,20 @@ fn sir_perceval_draws_and_reactivates_his_genesis_when_he_enters_the_chosen_site
     assert!(!state.has_pending_response());
 }
 
+#[test]
+fn a_mount_chooses_whether_it_takes_sir_perceval_through_his_site() {
+    for (chosen, matters) in [(8, true), (19, false)] {
+        let mut state = realm();
+        let perceval = cast_minion(&mut state, "Sir Perceval", 7);
+        choose(&mut state, site_pick(chosen));
+        let steed = put(&mut state, "Phantom Steed", 0, 7, Region::Surface);
+        unit_mut(&mut state, steed).entered_turn = 1;
+        unit_mut(&mut state, perceval).carried_by = Some(steed);
+        let plain = actions(&state, 0).contains(&Action::MoveUnit { unit_id: steed, dest: surface(9) });
+        assert_eq!(plain, !matters, "{chosen}");
+    }
+}
+
 // --- Witherwing Hero ---
 
 fn hero_realm() -> (GameState, u16, u16, u16) {

@@ -324,6 +324,13 @@ fn unburrow_desert_candidates(state: &GameState, card:crate::cards::CardId, sq: 
     })
 }
 
+/// Whether the unit would act if it unburrowed at one of these squares.
+pub(crate) fn acts_when_unburrowed(state: &GameState, unit: &Unit, squares: u32) -> bool {
+    crate::abilities_layer::active_rule(state, unit, |card| card.on_unburrow().map(|_| card)).is_some_and(|card| {
+        geometry::squares(squares).any(|sq| unburrow_desert_candidates(state, card, sq).next().is_some())
+    })
+}
+
 pub(crate) fn unburrow_desert(
     state: &GameState,
     unit_id: u16,

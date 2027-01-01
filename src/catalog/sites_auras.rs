@@ -228,25 +228,22 @@ pub(crate) fn sphere_blocks_defend(state: &GameState, target: &Unit) -> bool {
     sphere_of_animosity_mask(state, target).is_some()
 }
 
+/// The auras that are dispelled because no Faerie is there.
+pub(crate) fn without_faeries(state: &GameState) -> impl Iterator<Item = u16> + '_ {
+    state.auras.iter().filter(|aura| {
+        aura.card.aura_field_rule() == Some(AuraFieldRule::MidsummerFaerieMortal)
+            && !forms::aura_abilities_suppressed(state, aura)
+            && !state.units.iter().any(|unit| {
+                !unit.is_avatar
+                    && !unit.marked_for_death
+                    && state.belongs_to(unit, FAERIE_MINION_TYPE)
+                    && geometry::shares_aura_location(state, unit, aura.sq_mask)
+            })
+    }).map(|aura| aura.id)
+}
+
 pub(crate) fn midsummer_sba(state: &mut GameState) {
-    let mut dispel = smallvec::SmallVec::<[u16; 4]>::new();
-    for aura in &state.auras {
-        if aura.card.aura_field_rule()
-            != Some(AuraFieldRule::MidsummerFaerieMortal)
-            || forms::aura_abilities_suppressed(state, aura)
-        {
-            continue;
-        }
-        let has_faerie = state.units.iter().any(|unit| {
-            !unit.is_avatar
-                && !unit.marked_for_death
-                && state.belongs_to(unit, FAERIE_MINION_TYPE)
-                && geometry::shares_aura_location(state, unit, aura.sq_mask)
-        });
-        if !has_faerie {
-            dispel.push(aura.id);
-        }
-    }
+    let dispel: smallvec::SmallVec<[u16; 4]> = without_faeries(state).collect();
     for id in dispel {
         crate::turn::aura::remove(state, id);
     }

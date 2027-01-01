@@ -319,6 +319,12 @@ impl Unit {
 
 pub(crate) fn allies_protect_from_sites(state: &GameState, unit: &Unit) -> bool {
     state.units.iter().any(|guide| {
+        // The unit may be placed where it could go. It takes along what it carries.
+        let guide = if guide.id == unit.id || guide.carried_by == Some(unit.id) {
+            &geometry::at_anchor(guide, crate::grid::Loc { sq: unit.sq, region: unit.region })
+        } else {
+            guide
+        };
         guide.before_conditional_control() == unit.before_conditional_control()
             && has_active_rule(state, guide, |card| {
                 matches!(card.minion_rule(), Some(MinionRule::ProtectAlliesFromSites { nearby }) if geometry::in_proximity(state, guide, unit, nearby))

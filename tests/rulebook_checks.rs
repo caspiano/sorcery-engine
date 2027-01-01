@@ -1667,3 +1667,21 @@ fn a_coach_cannot_carry_jormungand() {
     check_state_based(&mut state);
     assert_eq!(unit(&state, worm).carried_by, None);
 }
+
+// Bottomless Pit kills a minion that enters, and Acid Rain silences it. Bluecap Knockers' site can't be modified.
+#[test]
+fn a_rider_that_wakes_a_silenced_site_falls_into_it() {
+    let mut state = realm();
+    site(&mut state, "Bottomless Pit", 7);
+    let id = state.alloc_id();
+    state.auras.push(Aura {
+        id, card: card("Acid Rain"), owner: 1, controller: 1, sq_mask: 1 << 7, entered_turn: 1,
+        entered_at: 1, animation: None, copied_from: None, mesmerism: None, border: None,
+    });
+    let steed = put(&mut state, "Phantom Steed", 0, 6, Region::Surface);
+    let offers_plain = |state: &GameState| actions(state, 0).contains(&Action::MoveUnit { unit_id: steed, dest: surface(12) });
+    assert!(offers_plain(&state), "the Pit is silenced");
+    let rider = put(&mut state, "Bluecap Knockers", 0, 6, Region::Surface);
+    unit_mut(&mut state, rider).carried_by = Some(steed);
+    assert!(!offers_plain(&state), "the Knockers would wake the Pit at 7, so the route matters");
+}

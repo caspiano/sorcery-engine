@@ -318,13 +318,20 @@ pub(crate) fn shortest_path(state: &GameState, unit: &Unit, dest: Loc) -> Option
 
 /// Every location the unit can move to, one legal step at a time.
 pub(crate) fn destinations(state: &GameState, unit: &Unit, terrain: TerrainMasks) -> [u32; 4] {
-    let mut masks = [0; 4];
-    explore(state, unit, terrain, |_, step| {
+    reach(state, unit, terrain).0
+}
+
+/// Every location the unit can move to, and whether one of them takes more than one step. The range can grow on the way,
+/// such as where a silence ends.
+pub(crate) fn reach(state: &GameState, unit: &Unit, terrain: TerrainMasks) -> ([u32; 4], bool) {
+    let (mut masks, mut long) = ([0; 4], false);
+    explore(state, unit, terrain, |path, step| {
         masks[step.region as usize] |= bit(step.sq);
+        long |= path.steps().nth(1).is_some();
         true
     });
     if !geometry::expands(unit) { masks[unit.region as usize] &= !bit(unit.sq); }
-    masks
+    (masks, long)
 }
 
 /// A movement ability can disappear or come back when a mover crosses
@@ -1040,12 +1047,7 @@ impl Walk {
             {
                 let mover = &state.units[slot];
                 if mover.is_alive()
-                    && crate::abilities_layer::has_active_rule(state, mover, |card| {
-                        matches!(card.interaction(), Some(
-                            crate::generated_rule_permissions::Interaction::RangedDuringBasicMove { include_origin }
-                        ) if include_origin || self.last_move.is_some())
-                    })
-                    && crate::combat::projectile::ranged_range(state, mover) > 0
+                    && shoots_on_the_way(state, mover, self.last_move.is_some())
                     && (self.last_move.is_some() || valid_path(state, mover, self.remaining))
                 {
                     self.awaiting_shot = true;
@@ -1873,8 +1875,16 @@ pub(crate) fn reacts_on_the_way<R: ScriptRegistry>(
     if brings_artifact && crate::ecs::animation::factory_within(state, &from_here) {
         return true;
     }
+    if shoots_on_the_way(state, mover, true) {
+        return true;
+    }
     let below = reach[Region::Underground as usize] | reach[Region::Underwater as usize];
     if crate::catalog::sites_auras::kills_below(state, below) {
+        return true;
+    }
+    // A site that is water only while it is empty dries up around whoever enters it.
+    if state.sites.iter().flatten().any(|site| reach[Region::Underwater as usize] & bit(site.sq) != 0
+        && site.card.site_modifier() == Some(crate::sites::rules::SiteModifier::ManaOnlyWhenEmpty)) {
         return true;
     }
     if crate::catalog::site_triggers::thickets(state) & passed != 0 {
@@ -1884,22 +1894,21 @@ pub(crate) fn reacts_on_the_way<R: ScriptRegistry>(
     let inhabited = state.units.iter().any(|unit| {
         matches!(unit.region, Region::Underground | Region::Underwater) && geometry::occupied_squares(unit) & squares != 0
     });
-    if (state.units.iter().any(|unit| unit.bearer() == Some(mover.id))
-            || state.movement_projection(mover) == crate::ecs::layers::MovementProjection::Full)
-        && leaves_traces(state, mover, squares, locations()) {
-        return true;
-    }
-    state.units.iter().filter(|unit| unit.id == mover.id || rides(state, unit, mover.id)).any(|unit| {
+    let reacts = state.units.iter().filter(|unit| unit.id == mover.id || rides(state, unit, mover.id)).any(|unit| {
+        // A passenger or the mover may leave what protects it from sites before it enters one.
+        let shielded = state.unit_ignores_site_abilities(unit);
+        let exposed = locations().filter(|_| shielded).map(|to| geometry::at_anchor(unit, to))
+            .find(|unit| !state.unit_ignores_site_abilities(unit)).unwrap_or(*unit);
         let visited = state.sites.iter().flatten().filter(|site| passed & bit(site.sq) != 0).any(|site| {
             let to = Loc { sq: site.sq, region: Region::Surface };
             let visit = SiteVisit { lone: Some(unit.id), from: Some(Loc { sq: u8::MAX, ..to }), ..SiteVisit::entry(unit.id, to, true) };
-            visit.reaction(state, *site, unit, registry) == PrintedSiteMovement::Immediate
+            visit.reaction(state, *site, &exposed, registry) == PrintedSiteMovement::Immediate
                 || crate::catalog::identity_control::may_be_given(unit, *site)
                 || (site.ward && !unit.is_avatar && matches!(site.card.site_trigger(), Some(SiteTrigger::Departure(_))))
         });
         visited
-            || crate::catalog::site_modifiers::entry_auras(state, unit, passed, false).next().is_some()
-            || crate::catalog::site_modifiers::buries(state, unit, reach[Region::Surface as usize])
+            || crate::catalog::site_modifiers::entry_auras(state, &exposed, passed, false).next().is_some()
+            || crate::catalog::site_modifiers::buries(state, &exposed, reach[Region::Surface as usize])
             || (voids != 0 && !unit.is_avatar && (crate::catalog::site_modifiers::void_gate(state)
                 || !state.unit_keywords(unit).has(Keywords::VOIDWALK)))
             // An Avatar that is carried stays behind where its carrier goes below or into the void.
@@ -1917,6 +1926,9 @@ pub(crate) fn reacts_on_the_way<R: ScriptRegistry>(
             || (crate::catalog::minion_flights::haunts(unit) && (voids != 0 || mover.region == Region::Void))
             || crate::catalog::minion_restrictions::damages_on_departure(state, unit)
             || crate::catalog::minion_conditions::leaves_trail(unit)
+            || crate::catalog::minion_drags::quest_within(state, unit, passed)
+            || (from_here[Region::Underground as usize] != 0
+                && subsurface::acts_when_unburrowed(state, unit, reach[Region::Surface as usize]))
             || (inhabited && state.unit_affects_terrain(unit))
             || state.loses_mark_at(unit, locations())
             || changes_at(state, unit, locations())
@@ -1930,7 +1942,17 @@ pub(crate) fn reacts_on_the_way<R: ScriptRegistry>(
             }
             // A route may also leave the place where the move starts and come back.
             || locations().chain([at(unit)]).any(|to| meets(state, unit, to))
-    })
+    });
+    reacts || leaves_traces(state, mover, squares, locations(), registry)
+}
+
+/// Whether the unit may shoot from any place on its way.
+fn shoots_on_the_way(state: &GameState, unit: &Unit, moved: bool) -> bool {
+    crate::abilities_layer::has_active_rule(state, unit, |card| {
+        matches!(card.interaction(), Some(
+            crate::generated_rule_permissions::Interaction::RangedDuringBasicMove { include_origin }
+        ) if include_origin || moved)
+    }) && crate::combat::projectile::ranged_range(state, unit) > 0
 }
 
 /// Whether another unit reacts when this one arrives there.
@@ -1948,23 +1970,24 @@ fn rides(state: &GameState, unit: &Unit, carrier: u16) -> bool {
 
 /// Whether a unit and all it carries would change anything by going to one of these places and back: a passenger can
 /// stay behind, grow, drop its artifact or lose its marks, and another unit can lose what it needs to live.
-fn leaves_traces(state: &GameState, mover: &Unit, squares: u32, places: impl Iterator<Item = Loc>) -> bool {
+fn leaves_traces<R: ScriptRegistry>(
+    state: &GameState, mover: &Unit, squares: u32, places: impl Iterator<Item = Loc>, registry: &R,
+) -> bool {
     let places: smallvec::SmallVec<[Loc; 16]> = places.collect();
     let terrain = state.terrain_masks();
     let riders = || state.units.iter().filter(|unit| rides(state, unit, mover.id));
     let held_back = |rider: &Unit, to: Loc| {
         let there = geometry::at_anchor(rider, geometry::rider_destination(rider, mover, to, terrain));
-        blocked_border_moves(state, &there, there.region, terrain) & squares != 0
+        blocked_border_moves(state, &there, there.region, terrain) & (squares | geometry::occupied_squares(mover)) != 0
     };
-    if riders().any(|rider| geometry::expands(rider) || held_back(rider, at(mover))) {
+    if riders().any(|rider| rider.footprint.is_some() || held_back(rider, at(mover))) {
         return true;
     }
     let mut here = state.clone();
     crate::resting::mark(&mut here, mover.id);
     here.refresh_ongoing_effects();
     let doomed = |state: &GameState| -> Vec<u16> {
-        let terrain = state.terrain_masks();
-        state.units.iter().filter(|unit| crate::resolution::death::cannot_survive(state, unit, terrain)).map(|unit| unit.id).collect()
+        state.units.iter().filter(|unit| !crate::resolution::death::survives(state, unit.id)).map(|unit| unit.id).collect()
     };
     let traces = |state: &GameState| {
         let units: Vec<_> = state.units.iter()
@@ -1974,6 +1997,7 @@ fn leaves_traces(state: &GameState, mover: &Unit, squares: u32, places: impl Ite
         (units, artifacts, warded)
     };
     let before = (traces(&here), doomed(&here));
+    let mut pace = None;
     places.iter().any(|&to| {
         if riders().any(|rider| held_back(rider, to)) { return true; }
         let mut trip = here.clone();
@@ -1983,19 +2007,30 @@ fn leaves_traces(state: &GameState, mover: &Unit, squares: u32, places: impl Ite
         go(&mut trip, to);
         // Protection near one place can let a passenger into another that it can't enter from elsewhere.
         let refused = trip.live_unit(mover.id).is_some_and(|carrier| {
-            trip.units.iter().filter(|unit| rides(&trip, unit, mover.id)).any(|rider| places.iter().any(|&next| {
-                next != at(&carrier) && !geometry::legal_placement(
-                    &trip, rider, geometry::rider_destination(rider, &carrier, next, terrain), terrain,
-                )
-            }))
+            let barred = |unit: &Unit, next: Loc| next != at(&carrier) && !geometry::legal_placement(&trip, unit, next, terrain);
+            places.iter().any(|&next| barred(&carrier, next))
+                || trip.units.iter().filter(|unit| rides(&trip, unit, mover.id)).any(|rider| {
+                    // It may have lost the wings that its carrier lends it.
+                    blocked_border_moves(&trip, rider, rider.region, terrain) & (squares | geometry::occupied_squares(mover)) != 0
+                        || places.iter().any(|&next| barred(rider, geometry::rider_destination(rider, &carrier, next, terrain)))
+                })
         });
         // A passenger comes along with what it does when another unit arrives.
         let met = trip.units.iter().filter(|unit| unit.id == mover.id || rides(&trip, unit, mover.id))
-            .any(|unit| meets(&trip, unit, at(unit)));
-        // It may lose the ability that lets it go on.
-        let pace = |state: &GameState| state.live_unit(mover.id).map(|unit| (unit.silenced, unit.is_disabled(), state.movement_range(&unit)));
-        let slowed = pace(&trip) != pace(&here);
-        let dies = doomed(&trip) != before.1;
+            .any(|unit| meets(&trip, unit, at(unit))
+                || crate::catalog::site_modifiers::entry_auras(&trip, unit, geometry::occupied_squares(unit), false).next().is_some()
+                || trip.sites.iter().flatten().any(|site| {
+                // The site may only act because of who is there.
+                let here = Loc { sq: site.sq, region: Region::Surface };
+                unit.region == Region::Surface && geometry::occupied_squares(unit) & bit(site.sq) != 0
+                    && (crate::catalog::druid::site_entry_damage(&trip, *site, unit.id, None, here).is_some()
+                        || SiteVisit { from: Some(at(mover)), ..SiteVisit::entry(unit.id, here, true) }
+                            .reaction(&trip, *site, unit, registry) == PrintedSiteMovement::Immediate)
+            }));
+        // It may lose the ability that lets it go on in one place, and not in another.
+        let there = trip.live_unit(mover.id).map(|unit| (unit.silenced, unit.is_disabled(), trip.movement_range(&unit)));
+        let slowed = *pace.get_or_insert(there) != there;
+        let dies = doomed(&trip) != before.1 || crate::catalog::sites_auras::without_faeries(&trip).next().is_some();
         let taken = !trip.units.iter().map(|unit| (unit.id, unit.controller)).eq(here.units.iter().map(|unit| (unit.id, unit.controller)));
         go(&mut trip, at(mover));
         refused || slowed || met || dies || taken || traces(&trip) != before.0
@@ -2112,6 +2147,14 @@ mod route_choice {
         })
     }
 
+    /// What is not the same after this route.
+    fn differs(game: &GameState, unit_id: u16, dest: Loc, path: MovePath) -> String {
+        let [one, other] = [Action::MoveUnit { unit_id, dest }, Action::MoveByPath { unit_id, path, attack: None }]
+            .map(|action| after(game, action, unit_id, dest).map_or_else(serde_json::Value::from, |(state, _)| state));
+        let found = crate::list_order::difference(&one, &other).unwrap_or_default();
+        found[..found.floor_char_boundary(300)].to_owned()
+    }
+
     /// `MoveUnit` names no route, so every route to that place must lead to the same state.
     /// Otherwise the player has to be offered the routes.
     #[test]
@@ -2126,7 +2169,7 @@ mod route_choice {
             if let Some(path) = another(game, unit_id, dest) {
                 let name = game.units[game.unit_index(unit_id).unwrap()].card.def().name;
                 let steps: Vec<_> = path.steps().map(|at| (at.sq, at.region, game.sites[usize::from(at.sq)].map(|site| site.card.def().name))).collect();
-                panic!("game {seed}, turn {}: {name} gets to {dest:?} another way by {steps:?}", game.turn);
+                panic!("game {seed}, turn {}: {name} gets to {dest:?} another way by {steps:?}: {}", game.turn, differs(game, unit_id, dest, path));
             }
         });
     }
@@ -2170,6 +2213,7 @@ mod route_choice {
                     settle(&mut game) && !pickups(&game, id).is_empty()
                 }).collect();
             }
+            if carriers.is_empty() { return; }
             let riders: Vec<_> = (0..1 + dice.roll(2)).map(|_| minions[dice.roll(minions.len())]).collect();
             let (mut game, id) = board(game, &riders, carriers[dice.roll(carriers.len())], dice);
             for _ in 0..6 + dice.roll(8) { enter(&mut game, all[dice.roll(all.len())], dice); }
@@ -2186,12 +2230,9 @@ mod route_choice {
                 _ => None,
             });
             if let Some((dest, path)) = found {
-                let [one, other] = [Action::MoveUnit { unit_id: id, dest }, Action::MoveByPath { unit_id: id, path, attack: None }]
-                    .map(|action| after(&game, action, id, dest).map_or_else(serde_json::Value::from, |(state, _)| state));
-                let differs = crate::list_order::difference(&one, &other).unwrap_or_default();
                 let names: Vec<_> = game.units.iter().filter(|unit| unit.id == id || rides(&game, unit, id)).map(|unit| unit.card.def().name).collect();
                 let steps: Vec<_> = path.steps().map(|at| (at.sq, at.region, game.sites[usize::from(at.sq)].map(|site| site.card.def().name))).collect();
-                broken.push(format!("game {seed}, turn {}: {names:?} get to {dest:?} another way by {steps:?}: {}", game.turn, &differs[..differs.floor_char_boundary(300)]));
+                broken.push(format!("game {seed}, turn {}: {names:?} get to {dest:?} another way by {steps:?}: {}", game.turn, differs(&game, id, dest, path)));
             }
         });
         println!("{scenes} scenes");

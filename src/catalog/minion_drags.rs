@@ -851,6 +851,14 @@ fn strongest_kill(state: &mut GameState, dead: &Unit, killers: &[u16]) {
     }
 }
 
+/// Whether the site that the opponent chose for Sir Perceval is on one of these squares.
+pub(crate) fn quest_within(state: &GameState, unit: &Unit, squares: u32) -> bool {
+    state.minion_drags.quests.iter().any(|&(knight, sq, entered)| {
+        knight == unit.id && state.sites.iter().flatten().any(|site| squares & bit(site.sq) != 0
+            && site.entered_at == entered && (entered != 0 || sq == site.sq))
+    }) && matches!(active(unit), Some(Rule::QuestSite { .. }))
+}
+
 /// A unit was moved: Sir Perceval entering the site the opponent chose draws a card, then his
 /// Genesis is reactivated.
 pub(crate) fn on_unit_moved(state: &mut GameState, id: u16, from: Loc) {
@@ -858,13 +866,7 @@ pub(crate) fn on_unit_moved(state: &mut GameState, id: u16, from: Loc) {
         return;
     }
     let Some(unit) = state.live_unit(id) else { return };
-    if unit.sq != from.sq
-        && state.minion_drags.quests.iter().any(|&(knight, sq, entered)| {
-            knight == id && state.sites[usize::from(unit.sq)].is_some_and(|site|
-                site.entered_at == entered && (entered != 0 || sq == unit.sq))
-        })
-        && matches!(active(&unit),Some(Rule::QuestSite{..}))
-    {
+    if unit.sq != from.sq && quest_within(state, &unit, bit(unit.sq)) {
         queue_draw(state, PendingDraw { player: unit.controller, rule: DrawRule::RepeatGenesis(id) });
     }
 }

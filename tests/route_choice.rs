@@ -203,6 +203,95 @@ fn a_minion_that_dries_up_sites_chooses_which_ones_it_crosses() {
 }
 
 #[test]
+fn a_mover_that_is_silenced_only_at_first_still_chooses_its_route() {
+    for (site, matters) in [("Valley", false), ("Troll Bridge", true)] {
+        let mut state = realm();
+        put_site(&mut state, site, 12);
+        let scout = put(&mut state, "Swiven Scout", 0, 6, Region::Surface);
+        let id = state.alloc_id();
+        state.auras.push(Aura {
+            id, card: card("Silence"), owner: 1, controller: 1, sq_mask: 1 << 6, entered_turn: 1,
+            entered_at: 1, animation: None, copied_from: None, mesmerism: None, border: None,
+        });
+        assert_eq!(chooses_route(&state, scout, 12), matters, "{site}");
+    }
+}
+
+// Highgate Guide protects nearby allies from sites, and Old Mortimer's Den kills a minion that enters.
+#[test]
+fn a_mover_that_leaves_its_guide_before_a_deadly_site_chooses_its_route() {
+    for (site, matters) in [("Valley", false), ("Old Mortimer's Den", true)] {
+        let mut state = realm();
+        put_site(&mut state, site, 8);
+        put(&mut state, "Highgate Guide", 0, 6, Region::Surface);
+        let mover = put(&mut state, "Snallygaster", 0, 7, Region::Surface);
+        assert_eq!(chooses_route(&state, mover, 13), matters, "{site}");
+    }
+}
+
+// Khamaseen Mummy: "Whenever this unburrows, you may trigger the Genesis of a nearby Desert."
+#[test]
+fn a_minion_that_acts_when_it_unburrows_chooses_where_it_does() {
+    for (site, matters) in [("Valley", false), ("Remote Desert", true)] {
+        let mut state = realm();
+        put_site(&mut state, site, 1);
+        let minion = put(&mut state, "Khamaseen Mummy", 0, 6, Region::Underground);
+        let id = state.alloc_id();
+        state.artifacts.push(Artifact {
+            id, card: card("Seven-League Boots"), owner: 0, controller: 0, sq: 6, region: Region::Underground,
+            carried_by: Some(minion), tapped: false, facing: 0,
+        });
+        assert_eq!(chooses_route(&state, minion, 7), matters, "{site}");
+    }
+}
+
+// Blightstone: "This site is disabled." Kingdom of Agartha lets all minions live underground.
+#[test]
+fn an_artifact_that_acts_where_it_goes_makes_the_route_a_choice() {
+    for (artifact, matters) in [("Ring of Morrigan", false), ("Blightstone", true)] {
+        let mut state = realm();
+        put_site(&mut state, "Kingdom of Agartha", 7);
+        put(&mut state, "Frog", 1, 12, Region::Underground);
+        let mover = put(&mut state, "Snallygaster", 0, 6, Region::Surface);
+        let id = state.alloc_id();
+        state.artifacts.push(Artifact {
+            id, card: card(artifact), owner: 0, controller: 0, sq: 6, region: Region::Surface,
+            carried_by: Some(mover), tapped: false, facing: 0,
+        });
+        assert_eq!(chooses_route(&state, mover, 12), matters, "{artifact}");
+    }
+}
+
+// Wicked Witch: "Other nearby minions have -2 power."
+#[test]
+fn a_rider_that_weakens_a_wounded_minion_makes_the_route_a_choice() {
+    for (damage, matters) in [(0, false), (1, true)] {
+        let mut state = realm();
+        let mount = put(&mut state, "Phantom Steed", 0, 5, Region::Surface);
+        let witch = put(&mut state, "Wicked Witch", 0, 5, Region::Surface);
+        let slot = state.unit_index(witch).unwrap();
+        state.units[slot].carried_by = Some(mount);
+        let wounded = put(&mut state, "Bosk Troll", 1, 12, Region::Surface);
+        let slot = state.unit_index(wounded).unwrap();
+        state.units[slot].damage = damage;
+        assert_eq!(chooses_route(&state, mount, 1), matters, "{damage}");
+    }
+}
+
+// Pristine Paradise is a water site only while it's empty.
+#[test]
+fn a_swimmer_chooses_how_it_enters_a_site_that_dries_up_around_it() {
+    for (site, matters) in [("Pond", false), ("Pristine Paradise", true)] {
+        let mut state = realm();
+        put_site(&mut state, "Pond", 6);
+        put_site(&mut state, site, 7);
+        let knight = put(&mut state, "Sir Pelleas", 0, 6, Region::Surface);
+        let below = Loc { sq: 7, region: Region::Underwater };
+        assert_eq!(chooses_route_to(&state, knight, below), matters, "{site}");
+    }
+}
+
+#[test]
 fn a_burrowing_mount_chooses_where_it_leaves_its_avatar() {
     let mut state = realm();
     let mount = put(&mut state, "Snallygaster", 0, 6, Region::Surface);
@@ -314,5 +403,57 @@ fn a_mover_that_leaves_its_protection_is_offered_only_what_it_can_reach() {
         });
         assert!(goes(7), "the Guide protects it until its second step");
         assert_eq!(goes(8), reaches, "silenced at 7, it has no Movement left: {bower}");
+    }
+}
+
+// A Midsummer Night's Dream: "Dispel if there are no Faeries here."
+#[test]
+fn a_carrier_that_can_take_the_last_faerie_out_of_the_dream_chooses_its_route() {
+    for other_faerie in [true, false] {
+        let mut state = realm();
+        let id = state.alloc_id();
+        state.auras.push(Aura {
+            id, card: card("A Midsummer Night's Dream"), owner: 0, controller: 0, sq_mask: 1 << 6 | 1 << 7 | 1 << 11 | 1 << 12,
+            entered_turn: 1, entered_at: 1, animation: None, copied_from: None, mesmerism: None, border: None,
+        });
+        if other_faerie { put(&mut state, "Ribble Boggart", 0, 11, Region::Surface); }
+        let steed = put(&mut state, "Phantom Steed", 0, 7, Region::Surface);
+        let boggart = put(&mut state, "Ribble Boggart", 0, 7, Region::Surface);
+        let index = state.unit_index(boggart).unwrap();
+        state.units[index].carried_by = Some(steed);
+        assert_eq!(chooses_route(&state, steed, 6), !other_faerie, "{other_faerie}");
+    }
+}
+
+// Skirmishers of Mu: "may perform a ranged strike from any location along their path."
+#[test]
+fn skirmishers_that_move_2_steps_choose_where_they_can_shoot_from() {
+    let mut state = realm();
+    let skirmishers = put(&mut state, "Skirmishers of Mu", 0, 9, Region::Surface);
+    let id = state.alloc_id();
+    state.artifacts.push(Artifact {
+        id, card: card("Wings of Invention"), owner: 0, controller: 0, sq: 9, region: Region::Surface,
+        carried_by: Some(skirmishers), tapped: false, facing: 0,
+    });
+    assert!(chooses_route(&state, skirmishers, 3));
+}
+
+// Updraft Ridge: "Airborne minions atop Updraft Ridge move freely away." Highgate Guide protects allies from sites.
+#[test]
+fn an_airship_that_carries_a_guide_gets_no_free_step_from_updraft_ridge() {
+    for guided in [false, true] {
+        let mut state = realm();
+        put_site(&mut state, "Updraft Ridge", 1);
+        let ship = put(&mut state, "Zephyranne Airship", 0, 4, Region::Surface);
+        let rider = put(&mut state, if guided { "Highgate Guide" } else { "Foot Soldier" }, 0, 4, Region::Surface);
+        let index = state.unit_index(rider).unwrap();
+        state.units[index].carried_by = Some(ship);
+        let far = Loc { sq: 0, region: Region::Surface };
+        let reaches = expand_actions_with(&state, 0, &StaticScriptRegistry::build()).iter().any(|action| match *action {
+            Action::MoveUnit { unit_id, dest } => unit_id == ship && dest == far,
+            Action::MoveByPath { unit_id, path, .. } => unit_id == ship && path.steps().last() == Some(far),
+            _ => false,
+        });
+        assert_eq!(reaches, !guided, "the fourth step: {guided}");
     }
 }
