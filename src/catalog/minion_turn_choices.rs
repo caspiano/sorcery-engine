@@ -244,6 +244,16 @@ impl BanishWindow {
     }
 }
 
+impl Prompt {
+    /// The unit whose ability asks for a target.
+    pub(crate) fn targeting_unit(self) -> Option<u16> {
+        match self {
+            Self::Unit { source, .. } => Some(source),
+            _ => None,
+        }
+    }
+}
+
 impl AccessPayload for Prompt {
     fn player(self) -> PlayerId {
         match self {

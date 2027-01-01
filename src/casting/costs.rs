@@ -1049,6 +1049,21 @@ pub(crate) fn source_for(state: &GameState, player: PlayerId, action: Action) ->
         .then_some(prompt.continuation_ref().facts.card)
 }
 
+/// Whether this reply adds a target. Units and cards can also be offered as a cost.
+pub(crate) fn declares_target(state: &GameState, player: PlayerId, action: Action) -> bool {
+    state.cast_costs.pending.as_ref().is_some_and(|prompt| prompt.choices(player).iter().any(|choice| {
+        choice.action == action
+            && matches!(choice.change, Change::Add(Item { what: What::Target(_) | What::Assignment { target: Some(_), .. }, .. }))
+    }))
+}
+
+/// Whether the cast can take one more target, such as Chain Lightning.
+pub(crate) fn extends_chain(state: &GameState) -> bool {
+    state.cast_costs.pending.as_ref()
+        .and_then(|prompt| extra(prompt.continuation_ref().facts.card))
+        .is_some_and(|extra| extra.domain == ExtraDomain::NearbyChain)
+}
+
 pub(crate) fn offer(state: &GameState, player: PlayerId, out: &mut Vec<Action>) {
     if let Some(prompt) = &state.cast_costs.pending {
         out.extend(prompt.choices(player).iter().map(|choice| choice.action));

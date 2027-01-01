@@ -138,6 +138,15 @@ impl Effects {
     }
 }
 
+impl Effects {
+    /// The card whose chosen ally is picking its target.
+    pub(crate) fn targeting_card(&self) -> Option<CardId> {
+        let run = self.run.as_ref()?;
+        let asked = run.kind.plan().ops.get(usize::from(run.stage).checked_sub(1)?)?;
+        matches!(asked, Op::ChooseRelative(..)).then_some(run.ctx.source_card)
+    }
+}
+
 enum Flow {
     /// Finish the spell with these tokens entering their site.
     Tokens(crate::summon::EntryBatch),

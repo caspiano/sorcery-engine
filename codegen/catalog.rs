@@ -3159,9 +3159,12 @@ pub fn emit_permissions(cards: &[Card], slots: &[Slots]) -> String {
     let bears = BEARS.iter().map(|name| minion(name).to_string()).collect::<Vec<_>>().join(" | ");
     writeln!(out, "    pub(crate) fn is_bear(self) -> bool {{ matches!(self.0, {bears}) }}").unwrap();
     out.push_str("    pub(crate) fn is_cemetery_bear(self) -> bool { self.is_bear() || matches!(self.special_action(),Some(SpecialAction::TransformMortalOrBearFromHand{..})) }\n");
-    let targeted = ids(cards, |c| c.text.lines().any(|line| line.split_once('→')
-        .is_some_and(|(_, effect)| effect.split_whitespace().any(|w| w.eq_ignore_ascii_case("target")))));
-    writeln!(out, "    pub(crate) fn has_targeted_ability(self) -> bool {{ matches!(self.0, {targeted}) }}").unwrap();
+    // Codex, Target. Another card's ability that says "targets" is about a spell or ability, not one itself.
+    let targeting = ids(cards, |c| c.text.split(|ch: char| !ch.is_alphabetic()).any(|word| {
+        word.eq_ignore_ascii_case("target") || c.kind == "Magic" && word == "targets"
+    }));
+    writeln!(out, "    /// A spell or an ability of this card prints the word \"target\".").unwrap();
+    writeln!(out, "    pub(crate) fn targets(self) -> bool {{ matches!(self.0, {targeting}) }}").unwrap();
     out.push_str("}\n");
     out.push_str("\npub(crate) struct AlphaPrinting {\n    pub cost: u8,\n    pub power_delta: i8,\n}\n");
     for (index, (phase, _)) in REVEAL_PHASES.into_iter().enumerate() {

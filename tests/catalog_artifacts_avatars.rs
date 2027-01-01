@@ -1,11 +1,14 @@
 use sorcery_engine::session::Player;
 use sorcery_engine::actions::expand_actions_with;
-use sorcery_engine::cards::{CardId, Thresholds, card_by_name};
+use sorcery_engine::cards::{CardId, Thresholds, card_by_name, CardType,
+};
 use sorcery_engine::effects::summon_token_at;
-use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_in_format, Activation};
+use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_in_format, Activation, CastTarget, CostChoice, SiteTarget, SwapTarget,
+};
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::movement::MovePath;
-use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site, Unit};
+use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site, Unit, Aura,
+};
 use sorcery_engine::StaticScriptRegistry;
 
 fn card(name: &str) -> CardId {
@@ -1027,4 +1030,321 @@ fn hostile_targeted_equipment_breaks_ward_before_prevention_and_still_pays() {
         assert_eq!(unit(&state, helper).tapped, assisted);
         assert!(!state.actions(Player::P0).contains(&hit));
     }
+}
+
+/// Where each offered choice points, by square. Declining isn't a choice of a target.
+fn pointed_at(state: &GameState, actions: &[Action]) -> Vec<u8> {
+    let entity = |id: u16| state.unit_index(id).map(|i| state.units[i].sq)
+        .or_else(|| state.artifacts.iter().find(|a| a.id == id).map(|a| a.sq));
+    let mut squares: Vec<u8> = actions.iter().filter_map(|&action| match action {
+        Action::ChooseGenesisTarget { id: None, at } => at.map(|at| at.sq),
+        Action::ChooseGenesisTarget { id, .. } | Action::ChooseEntity { entity_id: id } | Action::ChooseTarget { target_id: id } => entity(id?),
+        Action::ChooseUnit { unit_id: id } | Action::HideArtifact { artifact_id: id }
+        | Action::OrderStartTargetedTrigger { target_id: id, .. } | Action::Constrict { target_id: id, .. } => entity(id),
+        Action::ChooseSiteGenesisTarget { target_sq, .. } => Some(target_sq),
+        Action::ChooseSquare { sq } => sq,
+        Action::ChooseDestination { dest } => Some(dest.sq),
+        Action::CastMagic { target_sq, target_unit, .. } => target_unit.map_or(target_sq, entity),
+        Action::ActivateAbility { ability, .. } => match ability {
+            Activation::Printed { target_sq, target_unit, .. } => target_unit.map_or(target_sq, entity),
+            Activation::PullUnit { unit_id } => entity(unit_id),
+            Activation::BanishAt { at, .. } => Some(at.sq),
+            _ => None,
+        },
+        Action::ActivateSite { target: SiteTarget::Unit(id), .. } | Action::SpringTrap { target_unit: Some(id), .. } => entity(id),
+        Action::SpringTrapAt { target, .. } => Some(target.sq),
+        _ => None,
+    }).collect();
+    squares.sort_unstable();
+    squares.dedup();
+    squares
+}
+
+fn offers(state: &GameState) -> Vec<Action> {
+    let registry = StaticScriptRegistry::build();
+    [0, 1].into_iter().map(|player| expand_actions_with(state, player, &registry)).find(|offers| !offers.is_empty()).unwrap_or_default()
+}
+
+/// Player 0 stands at 12 between two equal groups of enemies, at 7 and at 11.
+fn two_groups(oak: bool) -> GameState {
+    let mut state = realm();
+    for (name, squares) in [("Active Volcano", [0, 1, 2]), ("Spire", [3, 4, 9]), ("Autumn River", [14, 18, 19])] {
+        for sq in squares { state.sites[usize::from(sq)] = Some(Site::played(card(name), 0, sq)); }
+    }
+    for sq in [7, 11] {
+        state.sites[usize::from(sq)] = Some(Site::played(card("Autumn River"), 1, sq));
+        for name in ["Hellhounds", "Skeleton", "Petrosian Cavalry", "Slumbering Giantess", "Merlin"] {
+            put(&mut state, name, 1, sq, Region::Surface);
+        }
+        put(&mut state, "Sea Witch", 1, sq, Region::Underwater);
+        put_artifact(&mut state, "Toolbox", 1, sq, None);
+    }
+    let avatar = state.players[0].avatar_unit_id;
+    let slot = state.unit_index(avatar).unwrap();
+    state.units[slot].sq = 12;
+    if oak {
+        put_artifact(&mut state, "Blasted Oak", 1, 7, None);
+    }
+    state.players[0].cemetery.push(card("Sly Fox"));
+    for player in &mut state.players {
+        player.atlas.extend([card("Valley"); 4]);
+        player.spellbook.extend([card("Sly Fox"); 4]);
+    }
+    state.gain_mana(0, 40);
+    state
+}
+
+// Blasted Oak: "If a spell or non-basic ability can target—in order of precedence—Blasted Oak, its site or location,
+// or anything else at its site or location, it must." FAQ FWsVZ4rxgHCtjTP73mTsBS: an ability that targets "will use the
+// word 'target'". FAQ ygoDG8fb7HS97qCW69hqZt: a random unit "at target location" makes the location the target.
+#[test]
+fn blasted_oak_binds_every_choice_that_prints_target_and_no_other() {
+    enum Use { Enter, Play, Turn, End, Ability }
+    use Use::*;
+    let targets = [
+        (Enter, &["Angry Mob", "Arjaro Exorcist", "Bitten", "Demon Hunter", "Frost Elemental", "Giant Killer", "Gravedigger",
+            "Hailstriker", "Instigator Imp", "Lava Elemental", "Mage Slayer", "Mesmer Demon", "Screamer", "Shameless Squire",
+            "Sinterfee", "Sir Mordred", "Town Priest", "Vile Imp", "Frisky Red Squirrel", "Clamor of Harpies"][..]),
+        (Play, &["Arid Desert", "Bog", "Red Desert", "Road to Perdition", "Undertow"]),
+        (Turn, &["Guile Sirens", "Tooth Faeries", "Mudflow"]),
+        (End, &["Tusslin' Trolls", "Quarrelsome Kobolds"]),
+        (Ability, &["Abaddon Succubus", "Coy Nixie", "Cranky Overseer", "Draconian Bonekite", "Golgor", "Ormund Harpooneers",
+            "Sir Tristan", "Stiff-pitch Witch", "Icicle Dome", "Combusting Busts"]),
+    ];
+    let registry = StaticScriptRegistry::build();
+    let choices = |how: &Use, name: &str, oak: bool| {
+        let mut state = two_groups(oak);
+        let site = card(name).def().card_type == CardType::Site;
+        let id = match how {
+            Enter => { state.players[0].hand = vec![card(name)]; None }
+            _ if site && matches!(how, Play) => {
+                state.players[0].hand = vec![card(name)];
+                state.sites[12] = None;
+                None
+            }
+            _ if site => { state.sites[12] = Some(Site::played(card(name), 0, 12)); None }
+            _ => Some(put(&mut state, name, 0, 12, Region::Surface)),
+        };
+        if name == "Icicle Dome" { for unit in &mut state.units { unit.disabled = !unit.is_avatar; } }
+        let play = match how {
+            Enter => Action::CastMinion { hand_idx: 0, sq: 12, region: Region::Surface },
+            Play => Action::AvatarPlaySite { hand_idx: 0, sq: 12 },
+            Turn => { state.active_player = 1; Action::EndTurn }
+            End => Action::EndTurn,
+            Ability => {
+                let own = |action: &Action| match *action {
+                    Action::ActivateAbility { source_id, .. } | Action::Constrict { source_id, .. } => Some(source_id) == id,
+                    Action::SpringTrap { .. } | Action::SpringTrapAt { .. } => site,
+                    _ => false,
+                };
+                return (pointed_at(&state, &offers(&state).into_iter().filter(own).collect::<Vec<_>>()), id, state);
+            }
+        };
+        let player = state.active_player;
+        apply_action_with::<false, _>(&mut state, player, play, &registry, &mut Vec::new())
+            .unwrap_or_else(|error| panic!("{name}: {error:?}"));
+        let own = pointed_at(&state, &offers(&state));
+        (own, id, state)
+    };
+    for (how, names) in &targets {
+        for name in *names {
+            let (free, ..) = choices(how, name, false);
+            assert!(free.contains(&7) && free.contains(&11), "{name} can choose both groups without the Oak: {free:?}");
+            let (bound, ..) = choices(how, name, true);
+            // "strike themselves or another target": only the other unit is a target.
+            let expected: &[u8] = if *name == "Quarrelsome Kobolds" { &[7, 12] } else { &[7] };
+            assert_eq!(bound, expected, "{name} with the Oak at 7");
+        }
+    }
+
+    let spells = |name: &str, oak: bool| {
+        let mut state = two_groups(oak);
+        // Craterize discards a site.
+        state.players[0].hand = vec![card(name), card("Valley")];
+        pointed_at(&state, &offers(&state).into_iter().filter(|a| matches!(a, Action::CastMagic { .. })).collect::<Vec<_>>())
+    };
+    for name in ["Immolation", "Lightning Bolt", "Arc Lightning", "Craterize", "Scatter", "Led Astray"] {
+        assert!(spells(name, false).contains(&11), "{name}: {:?}", spells(name, false));
+        assert_eq!(spells(name, true), [7], "{name}");
+    }
+    // These pick a unit without the word "target".
+    for name in ["Begone!", "Unravel"] {
+        assert!(spells(name, false).contains(&11), "{name}: {:?}", spells(name, false));
+        assert_eq!(spells(name, true), spells(name, false), "{name}");
+    }
+}
+
+// Blasted Oak FAQ ygoDG8fb7HS97qCW69hrcy: "You must target all the units you can that share Blasted Oak's site, spending
+// as much mana as needed to do so. Once you've targeted all those units, you could additionally target other units".
+#[test]
+fn chain_lightning_takes_every_unit_at_the_oak_it_can_pay_for_before_it_ends_or_leaves() {
+    let cast = |mana: u8| {
+        let mut state = realm();
+        let caster_id = state.players[0].avatar_unit_id;
+        let slot = state.unit_index(caster_id).unwrap();
+        state.units[slot].sq = 12;
+        let near = [7, 7].map(|sq| put(&mut state, "Amazon Warriors", 1, sq, Region::Surface));
+        let far = put(&mut state, "Amazon Warriors", 1, 6, Region::Surface);
+        put_artifact(&mut state, "Blasted Oak", 1, 7, None);
+        state.players[0].hand = vec![card("Chain Lightning")];
+        for site in state.sites.iter_mut().flatten() { site.controller = 1; }
+        for sq in 0..mana { state.sites[usize::from(sq)] = Some(Site::played(card("Spire"), 0, sq)); }
+        act(&mut state, 0, Action::CastMagic { hand_idx: 0, caster_id, target_sq: Some(7), target_unit: Some(near[0]) });
+        (state, near, far)
+    };
+    let finish = Action::ChooseCost { choice: CostChoice::Finish };
+    let (mut state, near, far) = cast(6);
+    assert_eq!(offers(&state), [Action::ChooseUnit { unit_id: near[1] }]);
+    let registry = StaticScriptRegistry::build();
+    assert!(apply_action_with::<false, _>(&mut state.clone(), 0, finish, &registry, &mut Vec::new()).is_err());
+    act(&mut state, 0, Action::ChooseUnit { unit_id: near[1] });
+    assert!(offers(&state).contains(&finish) && offers(&state).contains(&Action::ChooseUnit { unit_id: far }));
+    // Nothing forces a target that can't be paid for.
+    let (state, near, _) = cast(2);
+    assert!(!state.has_pending_response());
+    assert_eq!(unit(&state, near[1]).damage, 0);
+}
+
+// Blasted Oak FAQ ygoDG8fb7HS97qCW69hqzv: "When you target, you must follow Blasted Oak's restrictions, but you can still
+// choose random outcomes of your choice if you have Kythera Mechanism."
+#[test]
+fn kythera_mechanism_chooses_any_unit_at_the_location_the_oak_requires() {
+    let mut state = two_groups(true);
+    let caster_id = state.players[0].avatar_unit_id;
+    put_artifact(&mut state, "Kythera Mechanism", 0, 12, Some(caster_id));
+    state.players[0].hand = vec![card("Lightning Bolt")];
+    let bolts: Vec<_> = offers(&state).into_iter().filter(|a| matches!(a, Action::CastMagic { .. })).collect();
+    let [bolt] = bolts[..] else { panic!("{bolts:?}") };
+    act(&mut state, 0, bolt);
+    let units = state.units.iter().filter(|u| u.sq == 7 && u.region == Region::Surface).count();
+    assert!(units > 1);
+    assert_eq!(offers(&state).len(), units, "{:?}", offers(&state));
+}
+
+// Joust!: "An ally targets an enemy they're adjacent to". The ally isn't a target, and neither is the place a minion is
+// summoned to (Blasted Oak FAQ ygoDG8fb7HS97qCW69hrPx).
+#[test]
+fn blasted_oak_leaves_the_acting_ally_steps_and_summons_free() {
+    for name in ["Joust!", "Shatter Strike"] {
+        let mut state = two_groups(true);
+        let ally = put(&mut state, "Foot Soldier", 0, 12, Region::Surface);
+        let avatar = state.players[0].avatar_unit_id;
+        state.players[0].hand = vec![card(name), card("Sly Fox")];
+        assert!(offers(&state).iter().any(|a| matches!(a, Action::CastMinion { sq: 13, .. })));
+        act(&mut state, 0, Action::CastMagic { hand_idx: 0, caster_id: avatar, target_sq: None, target_unit: None });
+        for id in [ally, avatar] {
+            assert!(offers(&state).contains(&Action::ChooseUnit { unit_id: id }), "{name}");
+        }
+        act(&mut state, 0, Action::ChooseUnit { unit_id: ally });
+        assert_eq!(pointed_at(&state, &offers(&state)), [7], "{name}");
+    }
+    let mut state = two_groups(true);
+    state.players[0].hand = vec![card("Instigator Imp"), card("Screamer")];
+    let mut screamer = state.clone();
+    act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 12, region: Region::Surface });
+    assert_eq!(pointed_at(&state, &offers(&state)), [7]);
+    act(&mut screamer, 0, Action::CastMinion { hand_idx: 1, sq: 12, region: Region::Surface });
+    let victim = *offers(&screamer).iter().find(|a| matches!(a, Action::ChooseEntity { entity_id: Some(_) })).unwrap();
+    act(&mut screamer, 0, victim);
+    assert!(offers(&screamer).iter().filter(|a| matches!(a, Action::ChooseUnitStep { .. })).count() > 1);
+}
+
+// Swap: "Swap the location of target minion or artifact with another target minion or artifact." Both are targets, so the
+// Oak is one of them and the other one comes from its site.
+#[test]
+fn swap_takes_the_oak_and_something_at_its_site() {
+    let mut state = two_groups(true);
+    let oak = state.artifacts.iter().find(|a| a.card == card("Blasted Oak")).unwrap().id;
+    state.players[0].hand = vec![card("Swap")];
+    let swaps: Vec<_> = offers(&state).into_iter().filter_map(|a| match a {
+        Action::CastSpell { target: CastTarget::Swap { first, second }, .. } => Some([first, second]),
+        _ => None,
+    }).collect();
+    assert!(!swaps.is_empty());
+    for pair in swaps {
+        assert!(pair.contains(&SwapTarget::Artifact(oak)), "{pair:?}");
+        assert!(pair.iter().all(|target| match *target {
+            SwapTarget::Artifact(id) => state.artifacts.iter().any(|a| a.id == id && a.sq == 7),
+            SwapTarget::Minion { at, .. } | SwapTarget::RotatedMinion { at, .. } => at.sq == 7,
+        }), "{pair:?}");
+    }
+}
+
+// The same rule for targets that equipment, cast reactions, declarations and an ally choose.
+#[test]
+fn blasted_oak_binds_targets_chosen_by_equipment_reactions_and_allies() {
+    let avatar = |state: &GameState| state.players[0].avatar_unit_id;
+    let picks = |state: &GameState, own: &dyn Fn(&Action) -> bool| {
+        pointed_at(state, &offers(state).into_iter().filter(|a| own(a)).collect::<Vec<_>>())
+    };
+    for oak in [false, true] {
+        let expected: &[u8] = if oak { &[7] } else { &[7, 11] };
+        for name in ["Bull Whip", "Ring of Morrigan"] {
+            let mut state = two_groups(oak);
+            let bearer = avatar(&state);
+            let artifact = put_artifact(&mut state, name, 0, 12, Some(bearer));
+            if name == "Ring of Morrigan" {
+                state.players[0].hand = vec![card("Scatter")];
+                let scatter = Action::CastMagic { hand_idx: 0, caster_id: bearer, target_sq: Some(7), target_unit: None };
+                act(&mut state, 0, scatter);
+            }
+            let found = picks(&state, &|a| match *a {
+                Action::ActivateAbility { source_id, .. } => source_id == artifact,
+                _ => name == "Ring of Morrigan",
+            });
+            // The Ring may also target its bearer, who is a nearby unit.
+            let found: Vec<u8> = found.into_iter().filter(|&sq| oak || sq != 12).collect();
+            assert_eq!(found, expected, "{name}");
+        }
+
+        let mut state = two_groups(oak);
+        state.players[0].hand = vec![card("Iron Shackles")];
+        let shackled = offers(&state).into_iter().filter_map(|a| match a {
+            Action::CastCarriedArtifact { unit_id, .. } => Some(unit(&state, unit_id).sq),
+            _ => None,
+        }).collect::<std::collections::BTreeSet<_>>();
+        // A conjure to an ally has no target.
+        assert_eq!(Vec::from_iter(shackled), if oak { vec![7, 12] } else { vec![7, 11, 12] });
+
+        for name in ["Harpyon Urge", "Grasping Ground"] {
+            let mut state = two_groups(oak);
+            let giant = put(&mut state, "Ten-tonne Slug", 0, 12, Region::Surface);
+            for sq in [7, 11] { put(&mut state, "Foot Soldier", 1, sq, Region::Surface); }
+            if name == "Grasping Ground" {
+                // One burrowed ally below the Oak and one elsewhere: each has its own target.
+                state.sites[7] = Some(Site::played(card("Valley"), 1, 7));
+                let slot = state.unit_index(giant).unwrap();
+                (state.units[slot].sq, state.units[slot].region) = (7, Region::Underground);
+            }
+            state.players[0].hand = vec![card(name)];
+            let caster_id = avatar(&state);
+            act(&mut state, 0, Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None });
+            if name == "Harpyon Urge" {
+                // The Slug is the only ally that is stronger than another minion, so it flies without a choice.
+                assert_eq!(pointed_at(&state, &offers(&state)), expected, "{name}: {:?}", offers(&state));
+            } else {
+                assert_eq!(pointed_at(&state, &offers(&state)), [7], "{name}");
+            }
+        }
+    }
+    // Enchantress: "you may animate target aura".
+    let mut state = realm_with_avatars("Enchantress", "Sorcerer");
+    state.gain_mana(0, 9);
+    let auras = [6, 13].map(|sq| {
+        let id = state.alloc_id();
+        state.auras.push(Aura {
+            animation: None, copied_from: None, mesmerism: None, owner: 1, id, card: card("Entangle Terrain"), controller: 1,
+            sq_mask: 1 << sq, entered_turn: 1, entered_at: 1, border: None,
+        });
+        id
+    });
+    put_artifact(&mut state, "Blasted Oak", 1, 6, None);
+    let caster_id = state.players[0].avatar_unit_id;
+    let victim = put(&mut state, "Foot Soldier", 1, 6, Region::Surface);
+    let slot = state.unit_index(caster_id).unwrap();
+    state.units[slot].sq = 5;
+    for sq in 0..3 { state.sites[sq] = Some(Site::played(card("Active Volcano"), 0, sq as u8)); }
+    state.players[0].hand = vec![card("Immolation")];
+    act(&mut state, 0, Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: Some(victim) });
+    assert_eq!(offers(&state), [Action::AnimateAura { aura_id: None }, Action::AnimateAura { aura_id: Some(auras[0]) }]);
 }

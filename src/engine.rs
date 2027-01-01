@@ -355,11 +355,12 @@ fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
     {
         return Err(ActionError::RuleViolation("resolve a mandatory action first"));
     }
-    if crate::resolution::target_priority::applies(state,action)
+    let seat = if state.turn_controlled { state.action_seat() } else { player };
+    if crate::resolution::target_priority::applies(state, seat, action)
         && !state.policy_offers(player,registry).contains(&action) {
         return Err(ActionError::InvalidTarget("target precedence or illegal declaration"));
     }
-    let player = if state.turn_controlled { state.action_seat() } else { player };
+    let player = seat;
     if !state.prohibited_spells.is_empty()
         && offered_spell(state, player, action).is_some_and(|id| state.spell_prohibited(id)) {
         return Err(ActionError::RuleViolation("spell name prohibited"));

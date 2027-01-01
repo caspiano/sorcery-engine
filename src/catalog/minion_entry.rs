@@ -65,6 +65,13 @@ impl Prompt {
         self.frame.choices(seat).contains(&reply).then(|| self.frame.continuation().ctx.source_card)
     }
 
+    /// Whether this reply is the Kobolds' strike on themselves, which has no target.
+    pub(crate) fn strikes_itself(&self, reply: Action) -> bool {
+        let pending = self.frame.continuation();
+        pending.step == Step::EndOfTurn(crate::generated_rule_permissions::HookEndOfTurn::StrikeSelfOrAdjacent)
+            && reply == Action::ChooseEntity { entity_id: pending.ctx.source_unit }
+    }
+
     pub(crate) fn chooser(&self) -> PlayerId {
         self.frame.chooser()
     }

@@ -214,6 +214,11 @@ impl CastReactions {
         }
     }
 
+    /// The Magic spell that an Orb of Ba'al Berith copies.
+    pub(crate) fn copied_card(&self) -> Option<CardId> {
+        self.progress.payload().magic().map(|(magic, _)| magic.context().source_card)
+    }
+
     pub(crate) fn chooser(&self) -> Option<PlayerId> {
         self.waiting.then(|| self.progress.payload().chooser())
     }

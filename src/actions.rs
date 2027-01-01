@@ -419,7 +419,7 @@ fn expand<'a>(
     if !state.prohibited_spells.is_empty() {
         out.retain(|&a| !crate::engine::offered_spell(state, player, a).is_some_and(|id| state.spell_prohibited(id)));
     }
-    crate::resolution::target_priority::filter(state,out);
+    crate::resolution::target_priority::filter(state, player, out);
 }
 
 /// Direct attacks and destination moves in legal action order. Path declarations

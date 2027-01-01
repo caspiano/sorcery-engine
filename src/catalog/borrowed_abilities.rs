@@ -110,6 +110,16 @@ impl Effects {
     }
 }
 
+impl Prompt {
+    /// The unit whose ability asks for a target.
+    pub(crate) fn targeting_unit(self) -> Option<u16> {
+        match self {
+            Self::LiesFirst { lord, .. } | Self::LiesSecond { lord, .. } => Some(lord),
+            _ => None,
+        }
+    }
+}
+
 impl AccessPayload for Prompt {
     fn player(self) -> PlayerId {
         match self {

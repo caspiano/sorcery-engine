@@ -3,6 +3,7 @@
 use super::*;
 use crate::generated_rule_permissions::DocumentCast::*;
 use crate::cards::Keywords;
+use crate::casting::Fixture;
 use crate::state::{Phase, Unit};
 
 fn spellcaster(s: &GameState, u: &Unit) -> bool {
@@ -39,45 +40,35 @@ fn aims_at_enemy(
     region: Region,
 ) -> bool {
     let Some(OnceCastCollectionMagicAtEnemyCaster {location,site})=document.document_cast() else {return false};
-    let spec = crate::catalog::magic::target_spec(card);
+    use crate::catalog::magic::{target_spec, targets_ground, targets_site};
+    use crate::effects::TargetSpec;
+    use crate::engine::{DisplaceTarget, SwapTarget};
+    if !card.targets() {
+        return false;
+    }
+    // What an enemy Spellcaster is, and whether it is at a square or in one location.
+    let aims = |is: &dyn Fn(u16) -> bool, on: &dyn Fn(u8) -> bool, at: &dyn Fn(Loc) -> bool| match target {
+        CastTarget::Magic { target_unit: Some(id), .. } => is(id),
+        CastTarget::Magic { target_unit: None, target_sq: Some(sq) } if usize::from(sq) < crate::grid::NUM_SQUARES => {
+            if targets_site(card) { site && on(sq) } else { location && targets_ground(card) && at(Loc { sq, region }) }
+        }
+        CastTarget::Displace(DisplaceTarget::Minion { unit_id: id, .. } | DisplaceTarget::Artifact(id)) => is(id),
+        CastTarget::Swap { first, second } => [first, second].into_iter().any(|target| match target {
+            SwapTarget::Minion { unit_id: id, .. } | SwapTarget::RotatedMinion { unit_id: id, .. } | SwapTarget::Artifact(id) => is(id),
+        }),
+        _ => false,
+    };
     s.units.iter().any(|u| {
-        if u.controller == p || !spellcaster(s, u) {
-            return false;
-        }
-        match target {
-            CastTarget::Magic {
-                target_unit: Some(id),
-                ..
-            } => {
-                id == u.id
-                    && !matches!(
-                        spec,
-                        crate::effects::TargetSpec::Artifact
-                            | crate::effects::TargetSpec::CemeteryMinion
-                    )
-            }
-            CastTarget::Magic {
-                target_unit: None,
-                target_sq: Some(sq),
-            } => {
-                if sq as usize >= crate::grid::NUM_SQUARES { return false; }
-                use crate::effects::TargetSpec::*;
-                match spec {
-                    Site | AnySite | LandSite | WaterSite | NearbySite | SiteWithinTwoSteps => {
-                        site && crate::ecs::geometry::occupied_squares(u) & bit(sq) != 0
-                    }
-                    Square | LocationWithinTwoSteps | RandomUnitAtLocation => {
-                        location && crate::ecs::geometry::occupies(s, u, Loc { sq, region })
-                    }
-                    _ => false,
-                }
-            }
-            CastTarget::Displace(crate::engine::DisplaceTarget::Minion { unit_id, .. }) => {
-                unit_id == u.id
-            }
-            _ => false,
-        }
-    })
+        u.controller != p && spellcaster(s, u) && aims(
+            &|id| id == u.id && !matches!(target_spec(card), TargetSpec::Artifact | TargetSpec::CemeteryMinion),
+            &|sq| crate::ecs::geometry::occupied_squares(u) & bit(sq) != 0,
+            &|at| crate::ecs::geometry::occupies(s, u, at),
+        )
+    }) || crate::casting::fixtures(s, 1 - p).any(|(caster, here)| aims(
+        &|id| caster == Fixture::Artifact(id),
+        &|sq| sq == here.sq,
+        &|at| at.sq == here.sq && caster.shares_region(s, here, at),
+    ))
 }
 pub(super) fn resolve(
     s: &GameState,

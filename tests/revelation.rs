@@ -152,6 +152,40 @@ fn malleus_rechecks_bearer_and_spellcaster_target() {
     act(&mut s, &r, cast(enemy));
     assert!(s.players[0].collection.is_empty());
 }
+
+// The Malleus Maleficarum: "cast a magic from your collection that targets an enemy Spellcaster, or their location or
+// site". An Omphalos and a River of Flame are Spellcasters (Dream-Quest FAQ dadbf02c-ff9f-4d39-9b16-9a32a4da010c), and a
+// spell targets only if it uses that word (Blasted Oak FAQ FWsVZ4rxgHCtjTP73mTsBS), which Unravel doesn't.
+#[test]
+fn malleus_aims_only_targeting_spells_and_also_at_a_spellcaster_that_is_not_a_unit() {
+    let r = StaticScriptRegistry::build();
+    for controller in [0, 1] {
+        let mut s = realm();
+        air(&mut s);
+        s.gain_mana(0, 20);
+        let caster_id = minion(&mut s, "Field Laborers", 0, surface(6));
+        artifact(&mut s, "The Malleus Maleficarum", caster_id);
+        sorcery_engine::effects::conjure_artifact_for(&mut s, "Torrid Omphalos", controller, 7, Region::Surface, None);
+        let omphalos = s.artifacts.last().unwrap().id;
+        s.sites[2] = Some(Site::played(card("River of Flame"), controller, 2));
+        s.players[0].hand.push(card("Valley"));
+        let aimed = |s: &mut GameState, name: &str| {
+            s.players[0].collection = vec![card(name)].into();
+            expand_actions_with(s, 0, &r).into_iter().filter_map(|a| match a {
+                Action::CastSpell { source: CastSource::Document { .. }, target: CastTarget::Magic { target_sq, target_unit }, .. } =>
+                    Some((target_unit, target_sq)),
+                _ => None,
+            }).collect::<Vec<_>>()
+        };
+        let enemy = controller == 1;
+        assert_eq!(aimed(&mut s, "Shatter").iter().any(|t| t.0 == Some(omphalos)), enemy);
+        for sq in [2, 7] {
+            assert_eq!(aimed(&mut s, "Craterize").contains(&(None, Some(sq))), enemy, "{sq}");
+        }
+        assert!(!aimed(&mut s, "Craterize").contains(&(None, Some(8))));
+        assert!(aimed(&mut s, "Unravel").is_empty());
+    }
+}
 #[test]
 fn jack_binds_a_mortal_and_keeps_stealth() {
     let mut s = realm();

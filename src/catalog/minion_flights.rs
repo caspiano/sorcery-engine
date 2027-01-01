@@ -90,6 +90,16 @@ pub(crate) enum Prompt {
     Eye { player: PlayerId },
 }
 
+impl Prompt {
+    /// The unit whose ability asks for a target. Instigator Imp targets the location, not the fighters.
+    pub(crate) fn targeting_unit(self) -> Option<u16> {
+        match self {
+            Self::Exorcist { source, .. } | Self::ImpLocation { source, .. } | Self::Contact { source, .. } => Some(source),
+            _ => None,
+        }
+    }
+}
+
 impl AccessPayload for Prompt {
     fn player(self) -> PlayerId {
         match self {

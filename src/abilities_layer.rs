@@ -293,7 +293,7 @@ fn borrowed_actions<R: ScriptRegistry>(
         for card in definitions {
             let host = borrowed_host(unit, card);
             offers(state, player, &host, registry, &mut choices);
-            crate::resolution::target_priority::filter_as(state, &mut choices, Some((unit.id, card)));
+            crate::resolution::target_priority::filter_as(state, player, &mut choices, Some((unit.id, card)));
             for &action in &choices {
                 if !own.contains(&action) && !out.iter().any(|(a, ..)| *a == action) {
                     out.push((action, unit.id, card));

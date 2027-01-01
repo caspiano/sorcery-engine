@@ -181,6 +181,14 @@ fn tap_ward_candidates(
         .map(|unit| unit.id)
 }
 
+impl SitePrompt {
+    /// Whether the site's text calls this choice a target. Undertow's step isn't one.
+    pub(crate) fn asks_target(self) -> bool {
+        matches!(self, Self::Mudflow { .. } | Self::RoadToPerdition { .. } | Self::ShrikeOrchard { .. }
+            | Self::StingingKelp { .. } | Self::Undertow { chosen_unit: None, .. })
+    }
+}
+
 impl AccessPayload for SitePrompt {
     fn source(self, _state: &GameState) -> Option<CardId> {
         match self {
