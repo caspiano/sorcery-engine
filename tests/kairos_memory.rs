@@ -142,7 +142,7 @@ fn cast_magic_on(state: &mut GameState, name: &str, target: u16) {
 
 fn end_turn(state: &mut GameState) {
     let player = state.active_player;
-    let mut reply = |state: &mut GameState, player: u8, action| {
+    let reply = |state: &mut GameState, player: u8, action| {
         apply_action_with::<false, _>(state, player, action, &StaticScriptRegistry::build(), &mut Vec::new()).unwrap();
     };
     reply(state, player, Action::EndTurn);

@@ -66,6 +66,10 @@ pub mod movement;
 pub mod ongoing;
 mod random;
 #[cfg(all(test, feature = "serde"))]
+mod plain_minions;
+#[cfg(all(test, feature = "serde"))]
+mod lifetimes;
+#[cfg(all(test, feature = "serde"))]
 mod random_games;
 #[cfg(all(test, feature = "serde"))]
 mod list_order;
