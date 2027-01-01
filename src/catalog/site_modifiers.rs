@@ -471,17 +471,32 @@ pub(crate) fn damage_increase_count(state: &GameState) -> usize {
         .count()
 }
 
-/// Returns `true` if `Mortal Soil` prevented the site damage.
-pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8, dealer: PlayerId) -> bool {
-    let square = bit(sq);
-    if let Some(aura_idx) = state.auras.iter().position(|aura| {
+fn mortal_soil(state: &GameState, sq: u8) -> Option<usize> {
+    state.auras.iter().position(|aura| {
         aura.card.terrain_rule() == Some(TerrainRule::BanishDeadMinionToPreventSiteDamage)
-            && aura.sq_mask & square != 0
+            && aura.sq_mask & bit(sq) != 0
             && !crate::ecs::forms::aura_abilities_suppressed(state, aura)
-    }) {
+    })
+}
+
+/// Its controller won't banish a minion: the aura is dispelled and the site takes the damage.
+pub(crate) fn dispel_mortal_soil(
+    state: &mut GameState, sq: u8, amount: i16, damage: &EffectCtx, kind: crate::effects::SiteDamage,
+) {
+    if let Some(aura) = mortal_soil(state, sq) {
+        let _ = dispel_aura(state, aura);
+    }
+    crate::effects::damage_site_from(state, sq, amount, damage, kind);
+}
+
+/// Returns `true` if `Mortal Soil` prevented the site damage.
+pub(crate) fn on_site_damaged(
+    state: &mut GameState, sq: u8, amount: i16, damage: &EffectCtx, kind: crate::effects::SiteDamage,
+) -> bool {
+    if let Some(aura_idx) = mortal_soil(state, sq) {
         let controller = crate::ecs::forms::aura_controller(state, &state.auras[aura_idx]);
         let source = state.auras[aura_idx].card;
-        if crate::catalog::site_triggers::prevent_with_dead_minion(state, source, controller) {
+        if crate::catalog::site_triggers::prevent_with_dead_minion(state, source, controller, sq, amount, damage, kind) {
             return true;
         }
         let _ = dispel_aura(state, aura_idx);
@@ -498,7 +513,7 @@ pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8, dealer: PlayerId) -
         ) && site_active(state, &site)
     }) {
         let mut trace = Vec::new();
-        destroy_site::<false>(state, sq, dealer, &mut trace);
+        destroy_site::<false>(state, sq, damage.controller, &mut trace);
     }
     false
 }
@@ -1421,6 +1436,7 @@ mod tests {
     #[test]
     fn simultaneous_hits_reserve_one_card_each_and_refresh_payment_indices() {
         use crate::catalog::site_triggers::prevent_with_dead_minion;
+        use crate::effects::{EffectCtx, SiteDamage};
         use crate::engine::{Action, CemeteryCard};
 
         let mut state = test_state();
@@ -1428,10 +1444,12 @@ mod tests {
         let source = card("Mortal Soil");
         state.players[0].cemetery.extend(["Bosk Troll", "Zap!", "Foot Soldier", "Vile Imp"].map(card));
         let pick = |index| Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner: 0, index }) };
+        let damage = EffectCtx::from_unit(&state.units[0]);
+        let mut prevent = || prevent_with_dead_minion(&mut state, source, 0, 7, 1, &damage, SiteDamage::Effect);
         for _ in 0..3 {
-            assert!(prevent_with_dead_minion(&mut state, source, 0));
+            assert!(prevent());
         }
-        assert!(!prevent_with_dead_minion(&mut state, source, 0));
+        assert!(!prevent());
         assert_eq!(state.actions(Player::P0), [pick(0), pick(2), pick(3)]);
         assert_eq!(state.pending_choice_source(Player::P0, pick(2)), Some(source));
         state.apply(Player::P0, pick(0)).unwrap();

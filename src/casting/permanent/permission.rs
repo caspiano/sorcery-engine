@@ -1,4 +1,5 @@
 //! Source eligibility, payment and physical ownership at declaration and commit.
+use crate::access_fee::Fee;
 use crate::engine::{TopCast};
 use super::{Declaration, top_cast_artifacts, can_copy_cemetery_minion, private_spells, source_allows_target};
 use crate::cards::{CardId, CardType};
@@ -25,16 +26,17 @@ impl Terms {
             waive_threshold: false,
         };
         match source {
-            CastSource::Document { .. } | CastSource::Cemetery(_) | CastSource::BanishForCopy { .. } => {
+            CastSource::Document { .. } | CastSource::Cemetery(_) | CastSource::BanishForCopy { .. }
+            | CastSource::Plundered(_) => {
                 terms.access = u16::from(crate::collection::access_cost(state));
                 if matches!(source, CastSource::BanishForCopy { .. })
                     && state.avatar_of(player).is_some_and(|a| a.deaths_door)
                 {
                     terms.base = Base::Free;
                 }
+                terms.waive_threshold = matches!(source, CastSource::Plundered(_));
             }
             CastSource::SpellbookTop(TopCast::AtArtifact { .. }) => terms.base = Base::Reduced(1),
-            CastSource::Plundered(_) => terms.waive_threshold = true,
             CastSource::Collection(_)
             | CastSource::SpellbookTop(TopCast::Card(_))
             | CastSource::Hand(_)
@@ -186,9 +188,9 @@ impl Declaration {
             CastSource::Document { artifact_id, owner, index } => {
                 state.artifact_used_turn.push((artifact_id,state.turn));
                 if matches!(self.target,crate::engine::CastTarget::Minion { .. }) {
-                    state.players[owner as usize].remove_cemetery_card(index);
+                    state.players[owner as usize].remove_cemetery_card(index, Fee::PAID);
                 } else {
-                    own.collection.remove(index);
+                    own.remove_collection_card(index, Fee::PAID);
                 }
             }
             CastSource::Collection(_) => unreachable!("collection casts resolve inside their prompt"),
@@ -197,11 +199,11 @@ impl Declaration {
             }
             CastSource::Cemetery(index) => {
                 let owner = state.effective_cemetery_owner(player);
-                state.players[usize::from(owner)].remove_cemetery_card(index);
+                state.players[usize::from(owner)].remove_cemetery_card(index, Fee::PAID);
             }
             CastSource::BanishForCopy { owner, index } => {
                 let grave = &mut state.players[usize::from(owner)];
-                let card = grave.remove_cemetery_card(index);
+                let card = grave.remove_cemetery_card(index, Fee::PAID);
                 grave.banished.push(card);
                 state.cemetery_copy_used_turn[usize::from(player)] = Some(state.turn);
             }
@@ -216,7 +218,7 @@ impl Declaration {
                 state.private_spells.remove(slot);
             }
             CastSource::Plundered(index) => {
-                state.players[usize::from(1 - player)].remove_cemetery_card(index);
+                state.players[usize::from(1 - player)].remove_cemetery_card(index, Fee::PAID);
             }
             CastSource::SpellbookTop(_) => {
                 own.take_spellbook_top().expect("validated top spell");

@@ -301,13 +301,14 @@ fn offer_paid(
         return;
     }
     let mana = state.available_mana(player);
+    let access = access_fee(state, source);
     for site in state.sites.iter().flatten() {
         let sq = site.sq;
         let fire_only = site.card.is_fire_spellcaster_site();
         if (!fire_only && !granted_spellcaster(state, *site))
             || active_site(state, sq).is_none_or(|active| active.controller != player)
             || !supports(card, fire_only, registry)
-            || mana < crate::courts::site_cast_cost(state, player, card.def(), sq)
+            || mana < crate::courts::site_cast_cost(state, player, card.def(), sq).saturating_add(access)
         {
             continue;
         }
@@ -332,6 +333,10 @@ fn offer_paid(
             });
         });
     }
+}
+
+fn access_fee(state: &GameState, source: CastSource) -> u16 {
+    if matches!(source, CastSource::Plundered(_)) { crate::collection::access_cost(state).into() } else { 0 }
 }
 
 pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
@@ -365,7 +370,8 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
         return Err(ActionError::InvalidTarget("illegal spell target"));
     }
     let cost = crate::courts::site_cast_cost(state, player, card.def(), at.sq);
-    if state.available_mana(player) < cost {
+    let access = access_fee(state, source);
+    if state.available_mana(player) < cost.saturating_add(access) {
         return Err(ActionError::InsufficientResources("not enough mana"));
     }
     let ctx = EffectCtx {
@@ -377,12 +383,12 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
         target_unit: None,
         target_sq,
     };
-    let prepared = crate::unit_magic::PreparedMagic::from_site(ctx, caster, cost).paid_with(physical);
+    let prepared = crate::unit_magic::PreparedMagic::from_site(ctx, caster, cost, access).paid_with(physical);
     if let CastSource::Plundered(index) = source {
         let owner = 1 - player;
         prepared.reserve_cemetery(state, owner, registry)?;
         consume_discount(state, at.sq);
-        state.players[usize::from(owner)].remove_cemetery_card(index);
+        state.players[usize::from(owner)].remove_cemetery_card(index, crate::access_fee::Fee::PAID);
         prepared.cast::<TRACE, R>(state, owner, registry, trace);
     } else if let CastSource::Hand(index) = source {
         if !state.thresholds_of(player).meets(card.def().thresholds) {

@@ -564,7 +564,7 @@ fn take_found<const TRACE: bool>(
             seat.remove_hand_card(index);
         }
         Zone::Cemetery if seat.cemetery.get(index) == Some(&found.card) => {
-            seat.remove_cemetery_card(index);
+            seat.remove_cemetery_card(index, crate::access_fee::Fee::PAID);
         }
         Zone::SpellbookOnRequest | Zone::TopThenShuffle(_) if seat.spellbook.get(index) == Some(&found.card) => {
             // Taking the last spell skips the shuffle that normally clears deck knowledge.

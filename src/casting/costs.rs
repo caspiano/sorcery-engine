@@ -790,7 +790,7 @@ pub(crate) fn commit(state: &mut GameState, player: PlayerId, card: CardId) {
             (What::Cemetery { owner, card }, _) => {
                 let seat = &mut state.players[usize::from(owner)];
                 if let Some(index) = seat.cemetery.iter().position(|&held| held == card) {
-                    let card = seat.remove_cemetery_card(index);
+                    let card = seat.remove_cemetery_card(index, crate::access_fee::Fee::PAID);
                     seat.banished.push(card);
                 }
             }

@@ -96,7 +96,7 @@ fn choose_copy<const TRACE: bool, R: ScriptRegistry>(
     offering.sort_unstable_by(|left, right| right.cmp(left));
     let copies = offering.map(|index| seat.cemetery[index]);
     for &index in offering.iter() {
-        let card = seat.remove_cemetery_card(index);
+        let card = seat.remove_cemetery_card(index, crate::access_fee::Fee::PAID);
         seat.banished.push(card);
     }
     if TRACE {

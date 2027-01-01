@@ -1,6 +1,7 @@
 //! Minions (H–S): Genesis and end-of-turn choices and the
 //! continuous rules they leave behind.
 
+use crate::access_fee::Fee;
 use crate::cards::{CardId, CardType, Keywords};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
@@ -229,7 +230,7 @@ impl BanishWindow {
                     seat.forget_spellbook_order();
                     seat.spellbook.remove(index)
                 }
-                PileAccess::LookAtCollection => seat.collection.remove(index),
+                PileAccess::LookAtCollection => seat.remove_collection_card(index, Fee::PAID),
             };
             seat.banished.push(card);
             self.left -= 1;
@@ -450,6 +451,8 @@ pub(crate) fn resolve_genesis<const TRACE: bool, R: ScriptRegistry>(
                 crate::catalog::forced_travel::run_queued::<TRACE, R>(state, registry, trace);
             }
         }
+        Some(Program::Banish(BanishPlan { access: PileAccess::LookAtCollection, .. })) =>
+            super::minion_triggers::begin_access::<TRACE, R>(state, *ctx, registry, trace),
         Some(Program::Banish(rule)) => open(state, Prompt::ChoosePile { rule, player }),
         Some(Program::Order(ops)) => advance_deck(state, player, ops),
         _ => return false,
@@ -477,8 +480,31 @@ pub(crate) fn has_end_trigger(card: CardId) -> bool {
     card.end_reveal().is_some() || matches!(card.turn_choice_rule(), Some(TurnChoiceRule::EndTurnFreezeHere | TurnChoiceRule::EndTurnEatOrShoot | TurnChoiceRule::EndTurnCopyNearby))
 }
 
+/// Continue Legion of Gall or Regurgitator once its access is settled.
+pub(crate) fn take_cards(state: &mut GameState, ctx: &EffectCtx) -> bool {
+    let player = ctx.controller;
+    if let Some(Program::Banish(rule)) = ctx.source_card.genesis_program() {
+        open(state, Prompt::ChoosePile { rule, player });
+        return true;
+    }
+    if ctx.source_card.turn_choice_rule() != Some(TurnChoiceRule::EndTurnEatOrShoot) {
+        return false;
+    }
+    let Some(source) = ctx.source_unit else { return true };
+    let candidates = {
+        let mut cards = crate::cemetery::dead_minions(state, player);
+        (cards.next(), cards.next())
+    };
+    match candidates {
+        (None, _) => {}
+        (Some((card, _)), None) => eat(state, source, card.owner, card.index),
+        _ => open(state, Prompt::Regurgitator { player, source }),
+    }
+    true
+}
+
 fn eat(state: &mut GameState, regurgitator: u16, owner: PlayerId, index: usize) {
-    let card = state.players[usize::from(owner)].remove_cemetery_card(index);
+    let card = state.players[usize::from(owner)].remove_cemetery_card(index, Fee::PAID);
     state.players[usize::from(owner)].banished.push(card);
     let power = i16::from(card.def().attack.unwrap_or(0));
     state.minion_turn_choices.bellies.push((regurgitator, power));
@@ -508,16 +534,8 @@ pub(crate) fn end_of_turn<const TRACE: bool, R: ScriptRegistry>(
                 crate::combat::projectile::shoot_from_unit::<TRACE, R>(
                     state, ctx.controller, &source, crate::combat::projectile::UnitShot::new(power), registry, trace,
                 );
-            } else {
-                let candidates = {
-                    let mut cards = crate::cemetery::dead_minions(state, ctx.controller);
-                    (cards.next(), cards.next())
-                };
-                match candidates {
-                    (None, _) => {}
-                    (Some((card, _)), None) => eat(state, source.id, card.owner, card.index),
-                    _ => open(state, Prompt::Regurgitator { player: ctx.controller, source: source.id }),
-                }
+            } else if crate::cemetery::dead_minions(state, ctx.controller).next().is_some() {
+                super::minion_triggers::begin_access::<TRACE, R>(state, *ctx, registry, trace);
             }
         }
         TurnChoiceRule::EndTurnCopyNearby => {

@@ -282,14 +282,14 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 target_unit: None,
                 target_sq,
             };
-            PreparedMagic::from_site(ctx, site, 0).copied().reserve_cemetery(state, player, registry)?;
+            PreparedMagic::from_site(ctx, site, 0, 0).copied().reserve_cemetery(state, player, registry)?;
             finish_prompt(state, player, action);
             crate::courts::record_spell_cast(state, player, card, None);
             crate::ecs::forms::cast::<TRACE, R>(
                 state,
                 player,
                 crate::ecs::forms::Spell::Magic(
-                    crate::unit_magic::PreparedMagic::from_site(ctx, site, 0).copied(),
+                    crate::unit_magic::PreparedMagic::from_site(ctx, site, 0, 0).copied(),
                     player,
                 ),
                 registry,

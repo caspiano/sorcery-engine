@@ -2079,6 +2079,318 @@ fn an_attack_one_step_out_of_dread_thicket_cannot_be_defended_after_a_longer_mov
     assert!(thicket_attack_is_defended("Mountain Giant", 5, &[6]), "still on the Thicket");
 }
 
+// --- Bureau of Occult Control: "Players must pay (2) to access a collection or cemetery." ---
+// Its FAQ: "Access" occurs if a card would leave the collection or cemetery zone, one payment gives
+// "the entire effect access", and "You may choose not to pay the (2) and resolve the rest of the effect".
+
+/// `realm` with player 1's only site a Bureau, or not.
+fn bureau(taxed: bool) -> GameState {
+    let mut state = realm();
+    if taxed {
+        state.sites[19] = Some(Site::played(card("Bureau of Occult Control"), 1, 19));
+    }
+    state
+}
+
+fn set_mana(state: &mut GameState, amount: u16) {
+    let spare = state.available_mana(0).saturating_sub(amount);
+    assert!(state.pay_mana(0, spare as u8));
+    let short = amount - state.available_mana(0);
+    state.gain_mana(0, short as u8);
+}
+
+/// Answers every choice, taking or refusing whatever is optional.
+fn answer(state: &mut GameState, take: bool) {
+    for _ in 0..30 {
+        if !state.has_pending_response() || state.active_player != 0 { return; }
+        let offered = actions(state);
+        let refuses = |a: &Action| matches!(a,
+            Action::ChoosePayment { pay: false } | Action::ChooseEntity { entity_id: None }
+            | Action::ChooseCemeteryCard { card: None } | Action::ChooseCard { card: None }
+            | Action::ChoosePlacement { placement: None });
+        let reply = offered.iter().find(|a| refuses(a) != take).or(offered.first()).copied();
+        act(state, reply.expect("a choice"));
+    }
+    panic!("still choosing: {:?}", actions(state));
+}
+
+fn die(state: &mut GameState, name: &str) {
+    let id = put(state, name, 0, 7, SURFACE);
+    sorcery_engine::effects::kill_minion(state, id);
+    sorcery_engine::engine::check_state_based_with::<false, _>(state, &StaticScriptRegistry::build(), &mut Vec::new());
+}
+
+fn play_site(state: &mut GameState, name: &str) {
+    state.sites[6] = None;
+    state.players[0].hand.push(card(name));
+    let hand_idx = state.players[0].hand.len() - 1;
+    act(state, Action::AvatarPlaySite { hand_idx, sq: 6 });
+}
+
+/// Fills both of player 0's piles, and player 1's, with `cards`.
+fn stock(state: &mut GameState, cards: &[&str]) {
+    for seat in &mut state.players {
+        seat.cemetery.extend(cards.iter().map(|name| card(name)));
+        seat.collection.extend(cards.iter().map(|name| card(name)));
+    }
+}
+
+fn piles(state: &GameState, stocked: &[&str]) -> usize {
+    state.players.iter().flat_map(|seat| seat.cemetery.iter().chain(&seat.collection))
+        .filter(|held| stocked.contains(&held.def().name)).count()
+}
+
+#[test]
+fn every_effect_that_takes_cards_pays_the_bureau_once_or_goes_without_them() {
+    type Case = (&'static [&'static str], fn(&mut GameState));
+    let cases: &[Case] = &[
+        (&["Ogre Goons", "Blink", "Zap!", "Firebolts"], |s| { summon(s, "Legion of Gall", 7, SURFACE); }),
+        (&["Ghoul"], |s| { summon(s, "Young Master Damion", 7, SURFACE); }),
+        (&["Phantom Steed", "Lucid Dreamers"], |s| { summon(s, "Ultimate Horror", 7, SURFACE); }),
+        (&["Ghoul"], |s| die(s, "Those Who Linger")),
+        (&["Horrible Hybrids"], |s| die(s, "Estranged Loner")),
+        (&["Scourge Zombies"], |s| die(s, "Foot Soldier")),
+        (&["Merlin's Staff", "Sir Galahad"], |s| { summon(s, "The Lady of the Lake", 7, SURFACE); }),
+        (&["Ghoul"], |s| cast(s, "Carrionette", None, None)),
+        (&["Bosk Troll", "Blink"], |s| cast(s, "Return to Nature", None, None)),
+        (&["Bosk Troll", "Ogre Goons"], |s| {
+            cast(s, "Corpse Explosion", None, None);
+            act(s, Action::ChooseDestination { dest: Loc { sq: 11, region: SURFACE } });
+        }),
+        (&["Eltham Townsfolk", "Serava Townsfolk"], |s| cast(s, "Harvest Festival", Some(7), None)),
+        (&["Bosk Troll"], |s| cast(s, "Rescue", None, None)),
+        (&["Bosk Troll"], |s| play_site(s, "Pillar of Zeiros")),
+        (&["Bosk Troll", "Ogre Goons"], |s| play_site(s, "Plague Pits")),
+        (&["Bone Rabble"], |s| play_site(s, "Valley")),
+        (&["Just a Rock"], |s| {
+            s.players[0].hand.push(card("Scarecrow"));
+            play_site(s, "Trade Encampment");
+        }),
+    ];
+    let mut wrong = Vec::new();
+    for &(stocked, start) in cases {
+        let play = |taxed, take| {
+            let mut state = bureau(taxed);
+            stock(&mut state, stocked);
+            let (mana, before) = (i32::from(state.available_mana(0)), piles(&state, stocked));
+            start(&mut state);
+            answer(&mut state, take);
+            (mana - i32::from(state.available_mana(0)), before - piles(&state, stocked))
+        };
+        let (price, taken) = play(false, true);
+        assert!(taken > 0, "{stocked:?} takes nothing");
+        let taxed = (play(true, true), play(true, false));
+        if taxed != ((price + 2, taken), (price, 0)) { wrong.push((stocked, price, taken, taxed)); }
+    }
+    assert!(wrong.is_empty(), "(cards, untaxed price, cards taken, (paid, declined)): {wrong:#?}");
+}
+
+#[test]
+fn regurgitator_fills_its_belly_only_if_the_bureau_is_paid() {
+    for (mana, pay, eaten) in [(2, true, 1), (2, false, 0), (1, false, 0)] {
+        let mut state = bureau(true);
+        put(&mut state, "Regurgitator", 0, 7, SURFACE);
+        state.players[1].cemetery.push(card("Bosk Troll"));
+        set_mana(&mut state, mana);
+        act(&mut state, Action::EndTurn);
+        assert_eq!(actions(&state).contains(&Action::ChoosePayment { pay: true }), mana == 2);
+        if mana == 2 { act(&mut state, Action::ChoosePayment { pay }); }
+        assert_eq!(state.players[1].banished.len(), eaten);
+        assert_eq!(state.active_player, 1);
+    }
+}
+
+#[test]
+fn every_ability_that_takes_cards_needs_the_bureaus_fee_on_top_of_its_own_price() {
+    type Case = (&'static str, u16, fn(&mut GameState) -> u16);
+    let cases: &[Case] = &[
+        ("Arctic Fox", 1, |s| avatar(s, 0)),
+        ("Barrow Wight", 2, |s| put(s, "Skeleton", 0, 7, SURFACE)),
+        ("Bone Jumble", 1, |s| put(s, "Skeleton", 0, 7, SURFACE)),
+        ("Zombie Bruiser", 4, |s| put(s, "Skeleton", 0, 7, SURFACE)),
+        ("Zap!", 0, |s| put(s, "Book Burners", 0, 7, SURFACE)),
+        ("Bosk Troll", 0, |s| put(s, "Clairvoyant", 0, 7, SURFACE)),
+        ("Bosk Troll", 0, |s| put(s, "Stiff-pitch Witch", 0, 7, SURFACE)),
+        ("Bosk Troll", 0, |s| put(s, "Assimilator Snail", 0, 7, SURFACE)),
+        ("Bosk Troll", 0, |s| {
+            let bearer = put(s, "Foot Soldier", 0, 7, SURFACE);
+            put(s, "Foot Soldier", 0, 7, SURFACE);
+            artifact(s, "Corpse Catapult", 7, SURFACE, Some(bearer))
+        }),
+        ("Bosk Troll", 0, |s| {
+            let bearer = put(s, "Foot Soldier", 0, 7, SURFACE);
+            artifact(s, "Pile of Skulls", 7, SURFACE, Some(bearer))
+        }),
+        ("Vile Imp", 0, |s| {
+            let id = avatar(s, 0);
+            unit_mut(s, id).card = card("Flamecaller");
+            id
+        }),
+    ];
+    let takes = |ability: &Activation| matches!(ability,
+        Activation::BanishFromCemetery { .. } | Activation::SacrificeToSummon { .. } | Activation::BanishAt { .. }
+        | Activation::CopyDeadMinion { .. } | Activation::LaunchAt { .. } | Activation::Aim(_));
+    let mut free = Vec::new();
+    for &(name, price, start) in cases {
+        let mut state = bureau(true);
+        state.players[0].cemetery.push(card(name));
+        let source = start(&mut state);
+        set_mana(&mut state, price + 1);
+        if abilities(&state, source).iter().any(takes) {
+            free.push(state.artifacts.last().map_or_else(|| unit(&state, source).card, |held| held.card).def().name);
+            continue;
+        }
+        set_mana(&mut state, price + 2);
+        let ability = abilities(&state, source).into_iter().find(takes).unwrap_or_else(|| panic!("{name} can pay both"));
+        act(&mut state, Action::ActivateAbility { source_id: source, ability });
+        assert_eq!(state.available_mana(0), 0, "{name}");
+        assert!(!state.players[0].cemetery.contains(&card(name)));
+    }
+    assert!(free.is_empty(), "used without the mana for both: {free:?}");
+}
+
+#[test]
+fn simultaneous_triggers_each_ask_for_the_bureaus_fee_in_their_declared_order() {
+    use sorcery_engine::ecs::observation::observe_for_policy;
+    let pay = Action::ChoosePayment { pay: true };
+    let [ours, theirs] = [0u8, 1].map(|player| player.try_into().unwrap());
+    for first in ["Legion of Gall", "Ultimate Horror"] {
+        let mut state = bureau(true);
+        stock(&mut state, &["Phantom Steed"]);
+        state.players[0].spellbook = vec![card("Legion of Gall"), card("Ultimate Horror")].into();
+        cast(&mut state, "Golden Dawn", None, None);
+        while !actions(&state).iter().any(|a| matches!(a, Action::OrderGenesis { .. })) {
+            let next = actions(&state)[0];
+            act(&mut state, next);
+        }
+        let id = state.units.iter().find(|unit| unit.card == card(first)).unwrap().id;
+        act(&mut state, Action::OrderGenesis { unit_id: id });
+        let mana = state.available_mana(0);
+        let mut asked = Vec::new();
+        while state.has_pending_response() {
+            let offered = actions(&state);
+            let view = |viewer| observe_for_policy(&state, viewer, &StaticScriptRegistry::build()).visible_choices;
+            assert_eq!(view(ours), offered);
+            assert!(view(theirs).is_empty());
+            if offered.contains(&pay) {
+                asked.extend(state.pending_choice_source(ours, pay));
+                act(&mut state, pay);
+            } else {
+                act(&mut state, offered[0]);
+            }
+        }
+        let second = if first == "Ultimate Horror" { "Legion of Gall" } else { "Ultimate Horror" };
+        assert_eq!(asked, [first, second].map(card));
+        assert_eq!(state.available_mana(0), mana - 4);
+    }
+}
+
+#[test]
+fn a_genesis_fired_by_the_geistwood_pays_the_bureau() {
+    let mut state = bureau(true);
+    site(&mut state, 7, "The Geistwood");
+    state.players[1].collection = vec![card("Blink")];
+    let mana = state.available_mana(0);
+    die(&mut state, "Legion of Gall");
+    answer(&mut state, true);
+    assert_eq!(state.available_mana(0), mana - 2);
+}
+
+#[test]
+fn nobody_can_pay_the_bureau_on_an_opponents_turn() {
+    let mut state = bureau(true);
+    state.players[0].collection.push(card("Ghoul"));
+    state.active_player = 1;
+    die(&mut state, "Those Who Linger");
+    assert!(!state.has_pending_response());
+    assert_eq!(state.players[0].collection, [card("Ghoul")]);
+}
+
+#[test]
+fn mortal_soil_is_dispelled_unless_its_controller_pays_the_bureau() {
+    for (mana, pay) in [(2, true), (2, false), (1, false)] {
+        let mut state = bureau(true);
+        state.sites[8].as_mut().unwrap().controller = 1;
+        state.players[0].cemetery.push(card("Bosk Troll"));
+        let soil = aura(&mut state, "Mortal Soil", 1 << 8);
+        let attacker = put(&mut state, "Ogre Goons", 0, 8, SURFACE);
+        set_mana(&mut state, mana);
+        let life = state.avatar_of(1).unwrap().life;
+        act(&mut state, Action::AttackSite { attacker_id: attacker, sq: 8 });
+        assert_eq!(state.has_pending_response(), mana == 2);
+        if mana == 2 { act(&mut state, Action::ChoosePayment { pay }); }
+        assert_eq!(state.available_mana(0), if pay { 0 } else { mana });
+        assert_eq!(state.players[0].banished.len(), usize::from(pay));
+        assert_eq!(state.auras.iter().any(|a| a.id == soil), pay);
+        assert_eq!(state.avatar_of(1).unwrap().life == life, pay, "unprevented damage reaches the site");
+    }
+}
+
+#[test]
+fn grim_reaper_pays_the_bureau_only_for_the_cemetery_it_searches() {
+    for (copies, mana, pay) in [(1, 2, true), (1, 2, false), (1, 1, false), (0, 2, false)] {
+        let mut state = bureau(true);
+        let reaper = put(&mut state, "Grim Reaper", 0, 7, SURFACE);
+        let victim = put(&mut state, "Foot Soldier", 1, 7, SURFACE);
+        state.players[1].cemetery.extend(vec![card("Foot Soldier"); copies]);
+        state.players[1].spellbook = vec![card("Foot Soldier"), card("Blink")].into();
+        set_mana(&mut state, mana);
+        act(&mut state, Action::AttackUnit { attacker_id: reaper, target_id: victim });
+        let asked = actions(&state).contains(&Action::ChoosePayment { pay: true });
+        assert_eq!(asked, copies == 1 && mana == 2);
+        if asked { act(&mut state, Action::ChoosePayment { pay }); }
+        assert!(!alive(&state, victim) && !state.has_pending_response());
+        assert_eq!(state.players[1].spellbook.as_slice(), [card("Blink")], "the other zones are free");
+        assert_eq!(state.players[1].cemetery.len(), if pay { 0 } else { copies });
+        assert_eq!(state.available_mana(0), if pay { 0 } else { mana });
+    }
+}
+
+#[test]
+fn captain_baldassare_pays_the_bureau_for_each_spell_cast_from_the_other_cemetery() {
+    let plundered = |state: &GameState| actions(state).into_iter()
+        .find(|a| format!("{a:?}").contains("Plundered"));
+    let mut state = bureau(true);
+    let captain = put(&mut state, "Captain Baldassare", 0, 7, SURFACE);
+    state.sites[7].as_mut().unwrap().controller = 1;
+    state.players[1].spellbook = vec![card("Ogre Goons"); 3].into();
+    act(&mut state, Action::AttackSite { attacker_id: captain, sq: 7 });
+    let price = u16::from(card("Ogre Goons").def().cost.unwrap());
+    set_mana(&mut state, price + 1);
+    assert_eq!(plundered(&state), None);
+    set_mana(&mut state, price + 2);
+    let action = plundered(&state).expect("a plundered cast");
+    act(&mut state, action);
+    assert_eq!((state.available_mana(0), state.players[1].cemetery.len()), (0, 2));
+}
+
+#[test]
+fn collection_forms_need_the_bureaus_fee() {
+    let mut state = bureau(true);
+    for sq in [12, 13, 14] { site(&mut state, sq, "Stream"); }
+    site(&mut state, 7, "Gilman House");
+    state.players[0].collection = vec![card("Horrible Hybrids"); 2];
+    let victim = put(&mut state, "Foot Soldier", 0, 7, SURFACE);
+    let transform = Action::ActivateSite { sq: 7, target: SiteTarget::Unit(victim) };
+    set_mana(&mut state, 1);
+    assert!(!actions(&state).contains(&transform));
+    set_mana(&mut state, 2);
+    act(&mut state, transform);
+    assert_eq!((state.available_mana(0), state.players[0].collection.len()), (0, 1));
+
+    let mut state = bureau(true);
+    state.players[0].collection = vec![card("Horrible Hybrids")];
+    let victim = put(&mut state, "Foot Soldier", 1, 1, SURFACE);
+    cast(&mut state, "Monstermorphosis", None, Some(victim));
+    act(&mut state, Action::EndTurn);
+    choose(&mut state, |a| matches!(a, Action::DrawChoice { .. }));
+    act(&mut state, Action::EndTurn);
+    let mana = state.available_mana(0);
+    act(&mut state, Action::ChooseCard { card: Some(card("Horrible Hybrids")) });
+    assert_eq!(state.available_mana(0), mana - 2);
+    assert_eq!(unit(&state, victim).card, card("Horrible Hybrids"));
+}
+
 /// Two Ghouls that can't die while Damion is near survive lethal damage with just the damage it dealt.
 #[test]
 fn lethal_damage_leaves_a_saved_minion_with_the_damage_it_was_dealt() {

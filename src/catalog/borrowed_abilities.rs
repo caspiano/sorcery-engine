@@ -256,7 +256,7 @@ pub(crate) fn respond<const TRACE: bool, R: crate::effects::ScriptRegistry>(
             Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner, index }) },
         ) => {
             state.pay_mana(player, cost);
-            if let Some(card) = crate::catalog::minion_conditions::banish_cemetery_card(state, owner, index) {
+            if let Some(card) = crate::catalog::minion_conditions::banish_cemetery_card(state, owner, index, crate::access_fee::Fee::PAID) {
                 state.borrowed_abilities.busts.push((artifact, card));
                 state.refresh_ongoing_effects();
             }
@@ -405,7 +405,7 @@ pub(crate) fn activate_ability<const TRACE: bool>(
                 return Err(ActionError::RuleViolation("invalid collection choice"));
             }
             state.record_mana_spent(player, mana);
-            let mask = state.players[seat].collection.remove(index);
+            let mask = state.players[seat].remove_collection_card(index, crate::access_fee::Fee::PAID);
             state.players[seat].banished.push(mask);
             grant_abilities(state, source_id, mask, until.into());
         }

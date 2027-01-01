@@ -2,7 +2,9 @@
 
 use smallvec::SmallVec;
 
+use crate::access_fee::Fee;
 use crate::cards::{CardId, Keywords};
+use crate::cemetery::Access;
 use crate::casting::costs::{CostRule, Extra};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::{geometry, relocate::AuraShift};
@@ -884,6 +886,7 @@ fn choose_hand(state: &GameState, run: &mut Run, filter: HandFilter) -> Flow {
 
             cards
         }
+        HandFilter::TradableArtifact if !state.can_pay_access(controller, 0) => Vec::new(),
         HandFilter::TradableArtifact => {
             let seat = &state.players[usize::from(controller)];
             artifacts(&seat.hand, None)
@@ -1446,15 +1449,24 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
 
                 return Flow::Again;
             };
+            // The first corpse pays for all of them, so only it can be declined.
+            let access = state.cemetery_access(controller);
+            let owes = run.dealt.is_empty() && access != Access::Free;
+            if owes && (access == Access::Unavailable || crate::cemetery::dead_minions(state, controller).next().is_none()) {
+                run.stage += 1;
+                return Flow::Again;
+            }
             run.loc = Some(site);
-            run.allow_done = false;
+            run.allow_done = owes;
             Flow::Ask(Ask::CemeteryMinion)
         }
         Op::HoldForSite => {
             // An empty domain advances to damage. Each successful reservation
             // removes the selected copy before constructing the next domain.
             if let (Some(Action::ChooseCemeteryCard { card: Some(source) }), Some(site)) = (run.answer.take(), run.loc) {
-                let card = state.players[usize::from(source.owner)].remove_cemetery_card(source.index);
+                let fee = if run.dealt.is_empty() { state.pay_access(controller) } else { Some(Fee::PAID) };
+                let Some(fee) = fee else { return Flow::Again };
+                let card = state.players[usize::from(source.owner)].remove_cemetery_card(source.index, fee);
                 run.dealt.push((site.sq, card, source.owner));
                 run.locs.pop();
                 run.stage -= 2;
@@ -1585,17 +1597,19 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             let Some(Action::ChooseCard { card: Some(take) }) = run.answer.take() else { return Flow::Done };
             let Some(&give) = run.chosen.first() else { return Flow::Done };
             let give = CardId(give);
-            let seat = &mut state.players[usize::from(controller)];
+            let seat = &state.players[usize::from(controller)];
             let (Some(from_hand), Some(from_collection)) = (
                 seat.hand.iter().position(|&held| held == give),
                 seat.collection.iter().position(|&held| held == take),
             ) else {
                 return Flow::Done;
             };
+            let Some(fee) = state.pay_access(controller) else { return Flow::Done };
+            let seat = &mut state.players[usize::from(controller)];
             // Choices identify definitions. Move the actual copies, preserving marks
             // and archive identity, and consume the known hand occurrence.
             let given = seat.remove_hand_card(from_hand);
-            let taken = seat.collection.remove(from_collection);
+            let taken = seat.remove_collection_card(from_collection, fee);
             seat.collection.push(given);
             seat.reveal_into_hand(taken);
             Flow::Done

@@ -639,8 +639,9 @@ fn fire_site_spell_active(state: &GameState, player: PlayerId) -> bool {
 fn cemetery_choices(
     state: &GameState, player: PlayerId,
 ) -> impl Iterator<Item = (PlayerId, usize, CardId)> + Clone + '_ {
+    let affordable = state.can_pay_access(player, 0);
     [player, 1 - player].into_iter()
-        .filter(move |&owner| !crate::catalog::site_triggers::cemetery_protected_from_opponent(state, owner, player))
+        .filter(move |&owner| affordable && !crate::catalog::site_triggers::cemetery_protected_from_opponent(state, owner, player))
         .flat_map(move |owner| state.players[usize::from(owner)].cemetery.iter()
             .copied().enumerate().map(move |(index, card)| (owner, index, card)))
 }
@@ -817,7 +818,8 @@ pub(crate) fn activate_artifact_ability(
     let artifact = state.artifacts[slot];
     match (rule, ability) {
         (Equipment::BanishToSummon(token), Activation::BanishFromCemetery { owner, index }) => {
-            crate::catalog::minion_conditions::banish_cemetery_card(state, owner, index)
+            let fee = state.pay_access(player).ok_or("not enough mana for cemetery access")?;
+            crate::catalog::minion_conditions::banish_cemetery_card(state, owner, index, fee)
                 .ok_or("missing cemetery card")?;
             state.artifact_used_turn.push((artifact.id, state.turn));
             summon_token(
@@ -900,7 +902,8 @@ pub(crate) fn activate_artifact_ability(
             tap_crew(state, bearer_id, helper_id)?;
             let dmg = match cost {
                 LaunchCost::Banish { owner } => {
-                    let card = crate::catalog::minion_conditions::banish_cemetery_card(state, owner, index)
+                    let fee = state.pay_access(player).ok_or("not enough mana for cemetery access")?;
+                    let card = crate::catalog::minion_conditions::banish_cemetery_card(state, owner, index, fee)
                         .ok_or("missing dead minion")?;
                     let def = card.def();
                     ((i16::from(def.attack.unwrap_or(0)) + i16::from(def.defence.unwrap_or(0))) / 2).max(0)

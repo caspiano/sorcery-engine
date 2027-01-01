@@ -1,5 +1,6 @@
 //! Cemetery choices for site entries and relics that use the same selections.
 use super::{SitePrompt, make_ctx, open_prompt};
+use crate::access_fee::Fee;
 use crate::cards::{CardId, CardType};
 use crate::casting::minion::{REGIONS, effect_locations};
 use crate::cemetery::{Access, accessible_cards, dead_minions, entry};
@@ -65,6 +66,7 @@ pub(crate) fn conjure_broken_artifact(
     owner: PlayerId,
     index: usize,
     at: Loc,
+    fee: Fee,
 ) -> bool {
     use crate::ecs::lifecycle::{NewEntity, SpawnPlan, Spawned};
     let Some(&card) = state.players[usize::from(owner)].cemetery.get(index) else {
@@ -87,7 +89,7 @@ pub(crate) fn conjure_broken_artifact(
     let Ok(plan) = SpawnPlan::prepare(state, NewEntity::Artifact(artifact)) else {
         return false;
     };
-    state.players[usize::from(owner)].remove_cemetery_card(index);
+    state.players[usize::from(owner)].remove_cemetery_card(index, fee);
     let Spawned::Artifact(id) = plan.commit(state) else { unreachable!("prepared artifact entry") };
     state.refresh_ongoing_effects();
     crate::catalog::forced_travel::queue_artifact(state, id.into());
@@ -226,7 +228,7 @@ impl Selection {
                 choices.next().filter(|_| choices.next().is_none())
             };
             if let Some(slot) = only {
-                conjure_broken_artifact(state, player, slot.owner, slot.index, at);
+                conjure_broken_artifact(state, player, slot.owner, slot.index, at, Fee::PAID);
                 return;
             }
         }
@@ -313,7 +315,7 @@ impl Selection {
                 summon::<TRACE, R>(state, source, player, slot, at, registry, trace);
             }
             (Self::Conjure { at, .. }, Action::ChooseCemeteryCard { card: Some(slot) }) => {
-                conjure_broken_artifact(state, player, slot.owner, slot.index, at);
+                conjure_broken_artifact(state, player, slot.owner, slot.index, at, Fee::PAID);
             }
             (_, Action::ChoosePayment { pay }) if cost != 0 => {
                 if pay {
@@ -387,7 +389,7 @@ impl Selection {
 }
 
 fn banish(state: &mut GameState, slot: CemeteryCard) {
-    crate::catalog::minion_conditions::banish_cemetery_card(state, slot.owner, slot.index);
+    crate::catalog::minion_conditions::banish_cemetery_card(state, slot.owner, slot.index, Fee::PAID);
 }
 
 fn pay_pair<const TRACE: bool>(
@@ -415,7 +417,7 @@ fn summon<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    let entry = entry(state, card.owner, card.index, player, dest);
+    let entry = entry(state, card.owner, card.index, player, dest, Fee::PAID);
     let ctx = make_ctx(source, player, None, dest.sq);
     EffectEntries::new(EntrySource::Effect(ctx), [entry])
         .resume::<TRACE, R>(state, registry, trace);

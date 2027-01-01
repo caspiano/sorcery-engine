@@ -433,7 +433,7 @@ pub(crate) fn play_collection_site<const TRACE: bool, R: ScriptRegistry>(
     let cost = crate::collection::access_cost(state);
     state.pay_mana(player, cost);
     if state.format != crate::state::GameFormat::Limited {
-        state.players[player as usize].collection.remove(index);
+        state.players[player as usize].remove_collection_card(index, crate::access_fee::Fee::PAID);
     }
     let unit = state.avatar_of_mut(player).expect("validated avatar");
     unit.tapped = true;

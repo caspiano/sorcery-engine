@@ -973,7 +973,7 @@ impl PlayerState {
         }
     }
 
-    pub(crate) fn remove_cemetery_card(&mut self, index: usize) -> CardId {
+    pub(crate) fn remove_cemetery_card(&mut self, index: usize, _: crate::access_fee::Fee) -> CardId {
         fn shift(slot: &mut usize, removed: usize) -> bool {
             if *slot == removed {
                 return false;
@@ -984,6 +984,16 @@ impl PlayerState {
         self.plundered_cemetery.retain_mut(|slot| shift(slot, index));
         self.died_this_turn.retain(|slot| shift(slot, index));
         self.cemetery.remove(index)
+    }
+
+    /// Take the first physical copy of `card` and keep the order of the rest.
+    pub(crate) fn take_from_collection(&mut self, card: CardId, fee: crate::access_fee::Fee) -> Option<CardId> {
+        let index = self.collection.iter().position(|&held| held == card)?;
+        Some(self.remove_collection_card(index, fee))
+    }
+
+    pub(crate) fn remove_collection_card(&mut self, index: usize, _: crate::access_fee::Fee) -> CardId {
+        self.collection.remove(index)
     }
 
     pub(crate) fn remove_hand_card(&mut self, index: usize) -> CardId {

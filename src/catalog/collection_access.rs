@@ -346,9 +346,8 @@ pub(crate) fn respond<const TRACE: bool>(
     match (payload, action) {
         (CollectionPrompt::CollectionSpell { .. }, Action::DeclineCollectionCast) => Ok(None),
         (CollectionPrompt::CollectionSpell { player, bearer, .. }, Action::DrawFromCollection { card }) => {
-            let collection = &mut state.players[usize::from(player)].collection;
-            let slot = collection.iter().position(|&c| c == card).ok_or("card not in collection")?;
-            collection.remove(slot);
+            state.players[usize::from(player)].take_from_collection(card, crate::access_fee::Fee::PAID)
+                .ok_or("card not in collection")?;
             if TRACE {
                 trace.push(TraceHit { card, controller: player, hook_kind: HookKind::CollectionCast });
             }

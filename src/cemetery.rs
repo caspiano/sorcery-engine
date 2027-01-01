@@ -1,4 +1,5 @@
 use crate::engine::Placement;
+use crate::access_fee::Fee;
 use crate::game::ActionError;
 use crate::cards::{CardId, CardType};
 use crate::generated_rule_permissions::Resurrection::*;
@@ -47,7 +48,7 @@ impl Destination {
 impl crate::state::PlayerState {
     /// Plunder permissions and recent deaths are both in physical slot order.
     /// Compact those sparse indexes alongside the cards, including equal copies.
-    pub(crate) fn banish_cemetery_where(&mut self, mut select: impl FnMut(CardId) -> bool) -> usize {
+    pub(crate) fn banish_cemetery_where(&mut self, _: Fee, mut select: impl FnMut(CardId) -> bool) -> usize {
         let mut marks = [
             (self.plundered_cemetery.as_mut_slice(), 0, 0),
             (self.died_this_turn.as_mut_slice(), 0, 0),
@@ -118,12 +119,13 @@ impl GameState {
     pub(crate) fn banish_accessible_cemetery_cards(
         &mut self,
         actor: PlayerId,
+        fee: Fee,
         select: impl Fn(CardId) -> bool,
     ) -> usize {
         let mut total = 0;
         for owner in [0, 1] {
             if !crate::catalog::site_triggers::cemetery_protected_from_opponent(self, owner, actor) {
-                total += self.players[usize::from(owner)].banish_cemetery_where(&select);
+                total += self.players[usize::from(owner)].banish_cemetery_where(fee, &select);
             }
         }
         total
@@ -292,6 +294,7 @@ pub(crate) fn on_site_played(state: &mut GameState, player: PlayerId, site: crat
         || site.controller != player
         || state.cemetery_prompt.is_some()
         || state.remaining_unit_slots() == 0
+        || !state.can_pay_access(player, 0)
     {
         return;
     }
@@ -312,9 +315,10 @@ pub(crate) fn on_site_played(state: &mut GameState, player: PlayerId, site: crat
     }
 }
 
-pub(crate) fn start<const TRACE: bool>(
+pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: &EffectCtx,
+    registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
     let hook = match ctx.source_card.resurrection() {
@@ -340,12 +344,32 @@ pub(crate) fn start<const TRACE: bool>(
     {
         return true;
     }
+    begin_access::<TRACE, R>(state, *ctx, registry, trace);
+    true
+}
+
+/// Every site Genesis and immediate spell that must take cards from a collection or
+/// cemetery starts here. It does nothing more once access is declined or out of reach.
+pub(crate) fn begin_access<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, ctx: EffectCtx, registry: &R, trace: &mut Vec<TraceHit>,
+) {
     match state.cemetery_access(ctx.controller) {
-        Access::Free => prepare(state, *ctx),
-        Access::Offer(cost) => open(state, CemeteryPrompt::Access { ctx: *ctx, cost }),
+        Access::Free => resolve_access::<TRACE, R>(state, ctx, registry, trace),
+        Access::Offer(cost) => open(state, CemeteryPrompt::Access { ctx, cost }),
         Access::Unavailable => {}
     }
-    true
+}
+
+fn resolve_access<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, ctx: EffectCtx, registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    if ctx.source_card.resurrection().is_some() {
+        prepare(state, ctx);
+    } else if ctx.source_card.def().card_type == CardType::Site {
+        crate::catalog::sites_auras::banish_dead(state, &ctx);
+    } else {
+        crate::catalog::targeted_magic::take_cards::<TRACE, R>(state, ctx, registry, trace);
+    }
 }
 
 /// Every physical card the actor may affect, in public pile order.
@@ -452,15 +476,15 @@ fn has_boneyard_choice(state: &GameState, player: PlayerId, sq: u8) -> bool {
 
 fn banish_from_cemetery(state: &mut GameState, owner: PlayerId, index: usize) {
     let player = &mut state.players[owner as usize];
-    let card = player.remove_cemetery_card(index);
+    let card = player.remove_cemetery_card(index, Fee::PAID);
     player.banished.push(card);
 }
 
 /// A return selected by index in the controller's current cemetery.
 pub(crate) fn controlled_entry(
-    state: &GameState, player: PlayerId, index: usize, dest: Loc,
+    state: &GameState, player: PlayerId, index: usize, dest: Loc, fee: Fee,
 ) -> EffectEntry {
-    entry(state, state.effective_cemetery_owner(player), index, player, dest)
+    entry(state, state.effective_cemetery_owner(player), index, player, dest, fee)
 }
 
 pub(crate) fn entry(
@@ -469,6 +493,7 @@ pub(crate) fn entry(
     index: usize,
     controller: PlayerId,
     dest: Loc,
+    _: Fee,
 ) -> EffectEntry {
     EffectEntry::new(
         state, crate::summon::Origin::Cemetery(index),
@@ -505,7 +530,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             )?;
             if pay {
                 state.record_mana_spent(player, u16::from(cost));
-                prepare(state, ctx);
+                resolve_access::<TRACE, R>(state, ctx, registry, trace);
             }
         }
         (CemeteryPrompt::Raise { ctx, owner, index }, Action::RaiseMinion { dest }) => {
@@ -527,7 +552,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 action,
                 "illegal destination for Raise Dead",
             )?;
-            EffectEntries::new(EntrySource::Effect(ctx), [entry(state, owner, index, player, dest)])
+            EffectEntries::new(EntrySource::Effect(ctx), [entry(state, owner, index, player, dest, Fee::PAID)])
                 .resume::<TRACE, R>(state, registry, trace);
         }
         (CemeteryPrompt::Boneyard { ctx, first, .. }, Action::ChoosePlacement { placement }) => {
@@ -566,7 +591,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             };
             let entries = [other, active].into_iter().zip(selected).filter_map(|(controller, selection)| {
                 let (index, region) = selection?;
-                Some(controlled_entry(state, controller, index, Loc { sq: ctx.sq, region }))
+                Some(controlled_entry(state, controller, index, Loc { sq: ctx.sq, region }, Fee::PAID))
             });
             EffectEntries::new(EntrySource::Effect(ctx), entries)
                 .resume::<TRACE, R>(state, registry, trace);
@@ -599,7 +624,9 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 "illegal Bone Rabble choice",
             )?;
             let site=state.sites[usize::from(sq)];
-            if let Some((index, region, chosen_card)) = selected {
+            if let Some((index, region, chosen_card)) = selected
+                && let Some(fee) = state.pay_access(player)
+            {
                 let ctx = EffectCtx {
                     source_card: chosen_card,
                     source_unit: None,
@@ -618,7 +645,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 }
                 EffectEntries::new(
                     EntrySource::Effect(ctx),
-                    [controlled_entry(state, player, index, Loc { sq, region })],
+                    [controlled_entry(state, player, index, Loc { sq, region }, fee)],
                 )
                 .resume::<TRACE, R>(state, registry, trace);
             }
@@ -660,7 +687,7 @@ impl SiteSummons {
         }
         let Self { player,site,remaining }=self;
         let Some(sq)=site.find(state).map(|s|s.sq) else {return};
-        if state.remaining_unit_slots() > 0 && state.controlled_cemetery(player)
+        if state.remaining_unit_slots() > 0 && state.can_pay_access(player, 0) && state.controlled_cemetery(player)
             .iter().any(|&c| returns_here(state,c,sq))
         {
             open(state, CemeteryPrompt::BoneRabble { player, sq, remaining });

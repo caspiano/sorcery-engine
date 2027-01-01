@@ -134,6 +134,7 @@ pub(crate) fn choices_for(
             let owner = state.effective_cemetery_owner(unit.controller);
             if !state.can_pay_tap_cost(unit)
                 || !state.players[usize::from(owner)].cemetery.iter().copied().any(fire_minion)
+                || !state.can_pay_access(unit.controller, 0)
             {
                 return;
             }
@@ -241,6 +242,9 @@ pub(crate) fn choices_for(
             } else {
                 CardType::Minion
             };
+            if !state.can_pay_access(unit.controller, 0) {
+                return;
+            }
             for owner in [0u8, 1] {
                 if crate::catalog::site_triggers::cemetery_protected_from_opponent(state, owner, unit.controller) {
                     continue;
@@ -267,7 +271,7 @@ pub(crate) fn choices_for(
             }
         }
         UnitActivated::TapBanishDeadMinionDamageLocation { range, .. } => {
-            if !state.can_pay_tap_cost(unit) {
+            if !state.can_pay_tap_cost(unit) || !state.can_pay_access(unit.controller, 0) {
                 return;
             }
             let reachable = state.terrain_masks().within_steps(unit.region, geometry::occupied_squares(unit), range);
@@ -359,9 +363,10 @@ pub(crate) fn resolve_input(
             if !tap_source(state, ctx) {
                 return;
             }
+            let Some(fee) = state.pay_access(ctx.controller) else { return };
             let owner = state.effective_cemetery_owner(ctx.controller);
             let mut damage = 0i16;
-            state.players[usize::from(owner)].banish_cemetery_where(|card| {
+            state.players[usize::from(owner)].banish_cemetery_where(fee, |card| {
                 if !fire_minion(card) {
                     return false;
                 }
@@ -468,13 +473,15 @@ pub(crate) fn resolve_input(
                 banish_artifact_id(state, artifact_id);
             }
             Activation::BanishFromCemetery { owner, index } => {
-                banish_cemetery_card(state, owner, index);
+                let Some(fee) = state.pay_access(ctx.controller) else { return };
+                banish_cemetery_card(state, owner, index, fee);
             }
             _ => {}
         },
         UnitActivated::BanishDeadMinionPeekTopSpell => {
             if let Activation::BanishFromCemetery { owner, index } = input
-                && banish_cemetery_card(state, owner, index).is_some()
+                && let Some(fee) = state.pay_access(ctx.controller)
+                && banish_cemetery_card(state, owner, index, fee).is_some()
             {
                 crate::sites::river_genesis::offer_bottom(state, ctx.controller, ctx.source_card, false);
             }
@@ -498,7 +505,11 @@ pub(crate) fn resolve_input(
         }
         UnitActivated::TapBanishDeadMinionDamageLocation { damage, .. } => {
             let Activation::BanishAt { owner, index, at } = input else { return };
-            if !tap_source(state, ctx) || banish_cemetery_card(state, owner, index).is_none() {
+            if !tap_source(state, ctx) {
+                return;
+            }
+            let Some(fee) = state.pay_access(ctx.controller) else { return };
+            if banish_cemetery_card(state, owner, index, fee).is_none() {
                 return;
             }
             if crate::catalog::targeted_magic::site_ward_blocks(state, ctx.controller, at.sq) {

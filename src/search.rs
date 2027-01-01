@@ -1,3 +1,4 @@
+use crate::access_fee::Fee;
 use crate::cards::{CardId, CardType, Rarity};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, check_state_based_with};
@@ -406,15 +407,17 @@ pub(crate) fn spell_names() -> impl Iterator<Item = Action> {
         .map(|def| Action::ChooseCard { card: Some(CardId(def.id)) })
 }
 
-pub(crate) fn banish_named(state: &mut GameState, searcher: PlayerId, owner: PlayerId, named: CardId, cemetery: bool) {
+pub(crate) fn banish_named(state: &mut GameState, searcher: PlayerId, owner: PlayerId, named: CardId, cemetery: Option<Fee>) {
     let seat = &mut state.players[usize::from(owner)];
     while let Some(index) = seat.hand.iter().position(|&card| card == named) {
         let card = seat.remove_hand_card(index);
         seat.banished.push(card);
     }
     let pile = state.effective_cemetery_owner(owner);
-    if cemetery && !crate::catalog::site_triggers::cemetery_protected_from_opponent(state, pile, searcher) {
-        state.players[usize::from(pile)].banish_cemetery_where(|card| card == named);
+    if let Some(fee) = cemetery
+        && !crate::catalog::site_triggers::cemetery_protected_from_opponent(state, pile, searcher)
+    {
+        state.players[usize::from(pile)].banish_cemetery_where(fee, |card| card == named);
     }
     // Only the cards the caster may search are found: Haystack limits an opponent to the top three.
     let searched = crate::search::searchable_of(state, searcher, owner).len();

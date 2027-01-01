@@ -69,7 +69,7 @@ pub(crate) fn rescue<const TRACE: bool, R: ScriptRegistry>(
     }
     #[cfg(feature = "serde")]
     crate::ecs::snapshot::clause_route(attacker.card, "Replacement", "Native", "britomart::rescue");
-    let entry = crate::cemetery::entry(state, rescue.owner, rescue.index, player, dest);
+    let entry = crate::cemetery::entry(state, rescue.owner, rescue.index, player, dest, crate::access_fee::Fee::PAID);
     EffectEntries::new(EntrySource::Effect(ctx), [entry])
         .resume::<TRACE, R>(state, registry, trace);
 }

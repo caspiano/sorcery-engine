@@ -4,6 +4,7 @@
 //! unit (or says yes) and `ChooseEntity { entity_id: None }` declines or picks the second mode.
 
 use super::minion_genesis::genesis_source;
+use crate::access_fee::Fee;
 use crate::engine::SummonSource;
 use smallvec::SmallVec;
 
@@ -374,7 +375,11 @@ pub(crate) fn genesis<const TRACE:bool,R:ScriptRegistry>(
         }
         Some(Rule::PullAdjacentKiller)=>if !lurker_targets(state,source).is_empty(){open(state,Prompt::Lurker{player,source});},
         Some(Rule::QuestSite{opponent_chooses})=>{open_if_target(state,Prompt::Perceval{player:if opponent_chooses {1-player}else{player},source});}
-        Some(Rule::RaiseNearbyVoidwalkers)=>ultimate_horror_search::<TRACE,R>(state,*ctx,registry,trace),
+        Some(Rule::RaiseNearbyVoidwalkers)=>if horror_queue(state, player).iter()
+            .any(|&(_, card)| !horror_destinations(state, player, ctx.sq, card).is_empty())
+        {
+            super::minion_triggers::begin_access::<TRACE,R>(state,*ctx,registry,trace);
+        },
         Some(Rule::Frozen{turns})=>if let Some(index)=state.unit_index(source){
             state.units[index].disabled=true;
             state.minion_drags.ice.retain(|&(id,_)|id!=source);
@@ -648,7 +653,7 @@ pub(crate) fn power_bonus(state: &GameState, unit: &Unit) -> i16 {
 
 /// Cemetery indices of the Mortals and artifacts the Lady can bring back to her location.
 fn lady_choices(state: &GameState, player: PlayerId, source: u16) -> SmallVec<[usize; 8]> {
-    let Some(lady) = state.live_unit(source) else { return SmallVec::new() };
+    let Some(lady) = state.live_unit(source).filter(|_| state.can_pay_access(player, 0)) else { return SmallVec::new() };
     let at = here(&lady);
     let cemetery = state.controlled_cemetery(player);
     cemetery
@@ -693,12 +698,13 @@ fn lady_returns<const TRACE: bool, R: ScriptRegistry>(
     let owner = state.effective_cemetery_owner(player);
     let card = state.players[usize::from(owner)].cemetery[index];
     let finish = AfterEntry::ShuffleIntoSpellbook(source);
+    let Some(fee) = state.pay_access(player) else { return };
     if card.def().cast_type() == CardType::Artifact {
-        if crate::catalog::site_triggers::conjure_broken_artifact(state, player, owner, index, at) {
+        if crate::catalog::site_triggers::conjure_broken_artifact(state, player, owner, index, at, fee) {
             finish.apply::<TRACE>(state, trace);
         }
     } else {
-        let entry = crate::cemetery::entry(state, owner, index, player, at);
+        let entry = crate::cemetery::entry(state, owner, index, player, at, fee);
         EffectEntries::new(EntrySource::Effect(EffectCtx::from_unit(&lady)), [entry])
             .on_placement(Placement::ContinueGenesis(finish))
             .resume::<TRACE, R>(state, registry, trace);
@@ -871,6 +877,7 @@ fn next_zombie(state: &mut GameState) {
         if state.controlled_cemetery(player).contains(&zombies)
             && state.remaining_unit_slots() > 0
             && crate::casting::minion::can_attempt_fixed_summon(state, zombies, at)
+            && state.can_pay_access(player, 0)
         {
             open(state, Prompt::Zombies { player, at, dead, card: zombies });
             return;
@@ -888,7 +895,8 @@ fn zombies_return<const TRACE: bool, R: ScriptRegistry>(
 ) {
     let Some(index) = state.controlled_cemetery(player).iter().position(|&c| c == zombies) else { return };
     if state.remaining_unit_slots() == 0 || !crate::casting::minion::can_attempt_fixed_summon(state, zombies, at) { return; }
-    let entry = crate::cemetery::controlled_entry(state, player, index, at);
+    let Some(fee) = state.pay_access(player) else { return };
+    let entry = crate::cemetery::controlled_entry(state, player, index, at, fee);
     let ctx = EffectCtx {
         source_card: zombies,
         source_unit: None,
@@ -968,8 +976,10 @@ pub(crate) fn deathrite<const TRACE: bool, R: ScriptRegistry>(
     if let Some(Program::DeployAdjacent { top, eligible, .. }) = program {
         deployment::begin::<TRACE, R>(state, ctx, *top, eligible, registry, trace);
         return true;
-    } else if let Some(&Program::FromCollectionOnDeath { summon, death_token }) = program {
-        summon_with_death_token::<TRACE, R>(state, ctx, summon, death_token, registry, trace);
+    } else if let Some(&Program::FromCollectionOnDeath { summon, .. }) = program {
+        if can_linger(state, &ctx, summon) {
+            super::minion_triggers::begin_access::<TRACE, R>(state, ctx, registry, trace);
+        }
         return true;
     }
     let Some(index) = state.unit_index(id) else { return true };
@@ -1610,6 +1620,23 @@ pub(crate) fn grant_death_token(state: &mut GameState, id: u16, token: CardId) {
     state.minion_drags.lingering.push((id, token));
 }
 
+/// Continue Those Who Linger or Ultimate Horror once its access is settled.
+pub(crate) fn take_cards<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, ctx: EffectCtx, registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    if let Some(&Program::FromCollectionOnDeath { summon, death_token }) = ctx.source_card.death_program() {
+        summon_with_death_token::<TRACE, R>(state, ctx, summon, death_token, registry, trace);
+    } else {
+        ultimate_horror_search::<TRACE, R>(state, ctx, registry, trace);
+    }
+}
+
+fn can_linger(state: &GameState, ctx: &EffectCtx, minion: CardId) -> bool {
+    state.players[usize::from(ctx.controller)].collection.contains(&minion)
+        && state.remaining_unit_slots() != 0
+        && crate::casting::minion::can_attempt_fixed_summon(state, minion, Loc { sq: ctx.sq, region: ctx.region })
+}
+
 fn summon_with_death_token<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
@@ -1620,12 +1647,11 @@ fn summon_with_death_token<const TRACE: bool, R: ScriptRegistry>(
 ) {
     let player = ctx.controller;
     let at = Loc { sq: ctx.sq, region: ctx.region };
-    let collection = &mut state.players[usize::from(player)].collection;
-    let Some(slot) = collection.iter().position(|&card| card == minion_card) else { return };
-    if state.remaining_unit_slots() == 0 || !crate::casting::minion::can_attempt_fixed_summon(state, minion_card, at) {
+    if !can_linger(state, &ctx, minion_card)
+        || !crate::collection::take_copy(state, player, minion_card, Fee::PAID)
+    {
         return;
     }
-    state.players[usize::from(player)].collection.remove(slot);
     let entry = EffectEntry::new(state, crate::summon::Origin::Collection, minion_card, player, player, at);
     EffectEntries::new(EntrySource::Effect(ctx), [entry]).on_placement(Placement::DeathToken(token))
         .resume::<TRACE, R>(state, registry, trace);
@@ -1650,13 +1676,8 @@ fn horror_destinations(state: &GameState, player: PlayerId, sq: u8, card: CardId
     found
 }
 
-fn ultimate_horror_search<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState,
-    ctx: EffectCtx,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
-) {
-    let player = ctx.controller;
+/// The dead Voidwalk minions in every cemetery the player may affect.
+fn horror_queue(state: &GameState, player: PlayerId) -> Vec<(PlayerId, CardId)> {
     let mut queue = Vec::new();
     for owner in [player, 1 - player] {
         if crate::catalog::site_triggers::cemetery_protected_from_opponent(state, owner, player) {
@@ -1669,6 +1690,17 @@ fn ultimate_horror_search<const TRACE: bool, R: ScriptRegistry>(
             }
         }
     }
+    queue
+}
+
+fn ultimate_horror_search<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    ctx: EffectCtx,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) {
+    let player = ctx.controller;
+    let queue = horror_queue(state, player);
     state.minion_drags.horror.push(HorrorSearch { definition:ctx.source_card, player, source: ctx.source_unit, sq: ctx.sq, queue });
     advance_horror::<TRACE, R>(state, registry, trace);
 }
@@ -1704,7 +1736,7 @@ fn horror_summon<const TRACE: bool, R: ScriptRegistry>(
     if !crate::casting::minion::can_summon_at(state, player, card, at) {
         return;
     }
-    let entry = crate::cemetery::entry(state, owner, index, player, at);
+    let entry = crate::cemetery::entry(state, owner, index, player, at, Fee::PAID);
     let ctx = EffectCtx {
         source_card: horror,
         source_unit: source,

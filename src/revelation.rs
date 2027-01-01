@@ -529,7 +529,7 @@ mod tests {
         observe(&mut s);
         assert_eq!(player(&s), Some(0));
         s.revelations.clear();
-        crate::search::banish_named(&mut s, 1, 0, c, true);
+        crate::search::banish_named(&mut s, 1, 0, c, Some(crate::access_fee::Fee::PAID));
         observe(&mut s);
         assert_eq!(player(&s), None);
     }

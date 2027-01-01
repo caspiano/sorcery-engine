@@ -428,6 +428,7 @@ fn copy_candidates<'a>(
         || state.identity_control.snail_used.contains(&(source.id, state.turn))
         || state.unit_cannot_be_modified(source)
         || (!both_cemeteries && owner != player)
+        || !state.can_pay_access(player, 0)
         || crate::catalog::site_triggers::cemetery_protected_from_opponent(state, owner, player)
     {
         return &[];
@@ -484,7 +485,8 @@ pub(crate) fn activate_ability<const TRACE: bool>(
             if !copy_candidates(state, player, &source, owner).get(index).copied().is_some_and(can_copy) {
                 return Err("illegal copy");
             }
-            let card = crate::catalog::minion_conditions::banish_cemetery_card(state, owner, index)
+            let fee = state.pay_access(player).ok_or("not enough mana for cemetery access")?;
+            let card = crate::catalog::minion_conditions::banish_cemetery_card(state, owner, index, fee)
                 .ok_or("missing card")?;
             TraceHit::record::<TRACE>(trace, source.card, player, HookKind::Activate);
             let turn = state.turn;

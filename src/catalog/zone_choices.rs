@@ -826,7 +826,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             effect.resume(pay, continuation(ctx))
         }
         (Step::NameSpell { cemetery }, Action::ChooseCard { card: Some(card) }) => {
-            crate::search::banish_named(state, me, 1 - me, card, cemetery);
+            crate::search::banish_named(state, me, 1 - me, card, cemetery.then_some(crate::access_fee::Fee::PAID));
             None
         }
         (Step::PortalFirst, Action::ChooseSquare { sq: Some(first) }) => Some(Step::PortalSecond { first }),
@@ -871,13 +871,9 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             None
         }
         (Step::Morph { unit }, Action::ChooseCard { card: Some(card) }) => {
-            if state.format != GameFormat::Limited {
-                let collection = &mut state.players[usize::from(me)].collection;
-                if let Some(slot) = collection.iter().position(|&held| held == card) {
-                    collection.remove(slot);
-                }
+            if let Some(fee) = state.pay_access(me) && crate::collection::supply_minion(state, me, card, fee) {
+                transform_from_zone(state, me, unit, card);
             }
-            transform_from_zone(state, me, unit, card);
             None
         }
         (Step::Morph { .. }, Action::ChooseCard { card: None }) => None,
@@ -994,7 +990,7 @@ fn recycle_uniques(state: &mut GameState, ctx: EffectCtx) {
     let (mut spells, mut sites) = (false, false);
     for index in indices {
         let seat = &mut state.players[usize::from(me)];
-        let card = seat.remove_cemetery_card(index);
+        let card = seat.remove_cemetery_card(index, crate::access_fee::Fee::PAID);
         if card.def().card_type == CardType::Site {
             seat.atlas.push(card);
             sites = true;
@@ -1477,7 +1473,8 @@ fn transformable_at(state: &GameState, sq: u8) -> impl Iterator<Item = &Unit> {
 }
 
 fn available_form(state: &GameState, player: PlayerId, card: CardId) -> Option<CardId> {
-    (state.format == GameFormat::Limited || state.players[usize::from(player)].collection.contains(&card)).then_some(card)
+    ((state.format == GameFormat::Limited || state.players[usize::from(player)].collection.contains(&card))
+        && state.can_pay_access(player, 0)).then_some(card)
 }
 
 /// Mana to pay for turning `mortal` into the Evil minion `evil`: the difference in cost.
@@ -1530,11 +1527,8 @@ pub(crate) fn activate_site<const TRACE: bool>(
     };
     let form = if let Some(ZonePlan::CollectionForm { form, .. }) = site.card.zone_plan() {
         let card = available_form(state, player, form).ok_or("no Horrible Hybrids")?;
-        if state.format != GameFormat::Limited {
-            let collection = &mut state.players[usize::from(player)].collection;
-            let slot = collection.iter().position(|&held| held == card).ok_or("no Horrible Hybrids")?;
-            collection.remove(slot);
-        }
+        let fee = state.pay_access(player).ok_or("not enough mana for collection access")?;
+        crate::collection::supply_minion(state, player, card, fee);
         card
     } else {
         let SiteTarget::Transform { hand_idx: index, .. } = target else { unreachable!("validated hand card") };

@@ -1,4 +1,5 @@
 use crate::generated_rule_permissions::CollectionAccessRule::*;
+use crate::access_fee::Fee;
 use crate::game::ActionError;
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::lifecycle::{
@@ -309,7 +310,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             AccessPrompt::complete(&mut state.collection_prompt, player, action, "invalid site form")?;
             if let Some(cost) = cost {
                 state.record_mana_spent(player, u16::from(cost));
-                assert!(take_copy(state, player, form), "validated collection form");
+                assert!(take_copy(state, player, form, Fee::PAID), "validated collection form");
                 crate::ecs::identity::transform_site_from_zone(state, player, sq, form);
             }
         }
@@ -387,7 +388,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             if use_mark {
                 state.harbinger_used_turn[player as usize] = Some(state.turn);
             }
-            assert!(supply_minion(state, player, card), "validated collection copy");
+            assert!(supply_minion(state, player, card, Fee::PAID), "validated collection copy");
             crate::courts::record_spell_cast(state, player, card, Some(caster));
             crate::catalog::site_entry::record_ancient_thaw_cast(state, source, card, destination, player);
             let spell = crate::ecs::forms::Spell::Collection { entry, source, offering };
@@ -400,7 +401,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 .position(|&candidate| candidate == card)
                 .ok_or(ActionError::InvalidChoice("card not in collection"))?;
             AccessPrompt::complete(&mut state.collection_prompt, player, action, "card not in collection")?;
-            let card = state.players[usize::from(player)].collection.remove(slot);
+            let card = state.players[usize::from(player)].remove_collection_card(slot, Fee::PAID);
             crate::resolution::draw::collected::<TRACE>(state, player, card, trace);
         }
         _ => return Err(ActionError::InvalidChoice("resolve the collection ability first")),
@@ -491,7 +492,7 @@ fn resolve_release_the_hounds<const TRACE: bool, R: ScriptRegistry>(
             let Ok(entry) = MinionEntry::prepare(state, hounds, player, player, dest) else {
                 break;
             };
-            if !supply_minion(state, player, hounds) {
+            if !supply_minion(state, player, hounds, Fee::PAID) {
                 break;
             }
             let Some(id) = entry.enter_in_batch(state, blocked) else {
@@ -521,17 +522,12 @@ fn collection_minions(source: CardId) -> impl Iterator<Item = CardId> {
 }
 
 /// Consume one physical copy, preserving the order of the remaining cards.
-pub(crate) fn take_copy(state: &mut GameState, player: PlayerId, card: CardId) -> bool {
-    let collection = &mut state.players[usize::from(player)].collection;
-    let Some(slot) = collection.iter().position(|&candidate| candidate == card) else {
-        return false;
-    };
-    collection.remove(slot);
-    true
+pub(crate) fn take_copy(state: &mut GameState, player: PlayerId, card: CardId, fee: Fee) -> bool {
+    state.players[usize::from(player)].take_from_collection(card, fee).is_some()
 }
 
-fn supply_minion(state: &mut GameState, player: PlayerId, card: CardId) -> bool {
-    state.format == GameFormat::Limited || take_copy(state, player, card)
+pub(crate) fn supply_minion(state: &mut GameState, player: PlayerId, card: CardId, fee: Fee) -> bool {
+    state.format == GameFormat::Limited || take_copy(state, player, card, fee)
 }
 
 fn can_supply_minion(state: &GameState, player: PlayerId, card: CardId) -> bool {

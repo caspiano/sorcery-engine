@@ -1,5 +1,6 @@
 //! Minions: Genesis, Deathrite and ability choices.
 
+use crate::access_fee::Fee;
 use crate::catalog::equipment_rules::unit_must_attack_mask_of_mayhem;
 use super::minion_genesis::genesis_source;
 use crate::engine::HandChoice;
@@ -428,18 +429,22 @@ fn start_raphael(state: &mut GameState, player: PlayerId, source: u16) {
     }
 }
 
-/// Access is priced before a trigger can take any cards, including automatic
-/// payments. Accepted access continues without replaying Genesis or its trace.
-fn begin_cemetery(state: &mut GameState, ctx: EffectCtx) {
-    let player = ctx.controller;
-    match state.cemetery_access(player) {
-        crate::cemetery::Access::Free => resolve_cemetery(state, ctx),
+/// Every minion trigger that must take cards from a collection or cemetery starts here.
+/// Access is priced before it can take any, including automatic payments. Accepted
+/// access continues without replaying Genesis or its trace.
+pub(crate) fn begin_access<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, ctx: EffectCtx, registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    match state.cemetery_access(ctx.controller) {
+        crate::cemetery::Access::Free => resolve_access::<TRACE, R>(state, ctx, registry, trace),
         crate::cemetery::Access::Offer(cost) => open(state, Prompt::Access { ctx, cost }),
         crate::cemetery::Access::Unavailable => {}
     }
 }
 
-fn resolve_cemetery(state: &mut GameState, ctx: EffectCtx) {
+fn resolve_access<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, ctx: EffectCtx, registry: &R, trace: &mut Vec<TraceHit>,
+) {
     use MinionTriggerRule::*;
     let player = ctx.controller;
     match ctx.source_card.minion_trigger_rule() {
@@ -453,7 +458,8 @@ fn resolve_cemetery(state: &mut GameState, ctx: EffectCtx) {
         Some(EndTurnBanishTwoReturnOneFromThree) => {
             open(state, Prompt::Xeraphine { player, picked: [0; 3], count: 0 });
         }
-        _ => unreachable!("cemetery access requires a cemetery effect"),
+        _ if super::minion_turn_choices::take_cards(state, &ctx) || super::minion_entry::take_cards(state, &ctx) => {}
+        _ => super::minion_drags::take_cards::<TRACE, R>(state, ctx, registry, trace),
     }
 }
 
@@ -493,7 +499,7 @@ fn finish_xeraphine(state: &mut GameState, player: PlayerId, picked: [usize; 3],
     let owner = state.effective_cemetery_owner(player);
     let seat = &mut state.players[usize::from(owner)];
     for index in order {
-        let card = seat.remove_cemetery_card(index);
+        let card = seat.remove_cemetery_card(index, Fee::PAID);
         if index == returning {
             seat.hand.push(card);
         } else {
@@ -538,12 +544,12 @@ pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
         GenesisStrikeOrWardNearbyAvatar => start_raphael(state, player, source),
         GenesisMayReturnMinionDiedThisTurn => {
             if returnable(state, player).next().is_some() {
-                begin_cemetery(state, *ctx);
+                begin_access::<TRACE, R>(state, *ctx, registry, trace);
             }
         }
         GenesisBanishFromOneCemetery { count } | GenesisBanishBecomeDemon { count, .. } => {
             if count != 0 && crate::cemetery::accessible_cards(state, player).next().is_some() {
-                begin_cemetery(state, *ctx);
+                begin_access::<TRACE, R>(state, *ctx, registry, trace);
             }
         }
         _ => return false,
@@ -561,7 +567,7 @@ pub(crate) fn has_end_trigger(card: CardId) -> bool {
 pub(crate) fn end_of_turn<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: &EffectCtx,
-    _registry: &R,
+    registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
     if !has_end_trigger(ctx.source_card) {
@@ -572,7 +578,7 @@ pub(crate) fn end_of_turn<const TRACE: bool, R: ScriptRegistry>(
     }
     TraceHit::record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::EndOfTurn);
     if dead_own(state, ctx.controller) >= 3 {
-        begin_cemetery(state, *ctx);
+        begin_access::<TRACE, R>(state, *ctx, registry, trace);
     }
     true
 }
@@ -611,7 +617,7 @@ pub(crate) fn deathrite<const TRACE: bool, R: ScriptRegistry>(
             choose_unit::<TRACE, R>(state, UnitRule::GreenKnight, ctx.controller, source, registry, trace)
         }
         Some(crate::sites::rules::MinionDeathrite::MaySummonFromCollection(_)) => {
-            if collection_target(state, &ctx).is_some() {
+            if collection_target(state, &ctx).is_some() && state.can_pay_access(ctx.controller, 0) {
                 open(state, Prompt::SummonFromCollection(ctx));
             }
         }
@@ -671,7 +677,8 @@ fn summon_from_collection<const TRACE: bool, R: ScriptRegistry>(
     let player = ctx.controller;
     let at = Loc { sq: ctx.sq, region: ctx.region };
     let Some(minion) = collection_target(state, &ctx) else { return };
-    if !crate::collection::take_copy(state, player, minion) { return; }
+    let Some(fee) = state.pay_access(player) else { return };
+    if !crate::collection::take_copy(state, player, minion, fee) { return; }
     let entry = EffectEntry::new(state, crate::summon::Origin::Collection, minion, player, player, at);
     EffectEntries::new(EntrySource::Effect(ctx), [entry]).resume::<TRACE, R>(state, registry, trace);
 }
@@ -715,12 +722,12 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         (Prompt::Access { ctx, cost }, Action::ChoosePayment { pay }) => {
             if pay {
                 state.record_mana_spent(player, u16::from(cost));
-                resolve_cemetery(state, ctx);
+                resolve_access::<TRACE, R>(state, ctx, registry, trace);
             }
         }
         (Prompt::Workers { .. }, Action::ChooseCemeteryCard { card: Some(CemeteryCard { index, owner }) }) => {
             let seat = &mut state.players[usize::from(owner)];
-            let card = seat.remove_cemetery_card(index);
+            let card = seat.remove_cemetery_card(index, Fee::PAID);
             seat.hand.push(card);
         }
         (Prompt::Workers { .. }, Action::ChooseCemeteryCard { card: None }) => {}
@@ -732,7 +739,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             Action::ChooseCemeteryCard { card: Some(CemeteryCard { index, .. }) },
         ) => {
             let seat = &mut state.players[usize::from(owner)];
-            let card = seat.remove_cemetery_card(index);
+            let card = seat.remove_cemetery_card(index, Fee::PAID);
             seat.banished.push(card);
             advance_beetles(state, player, owner, left - 1);
         }
@@ -741,7 +748,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner, index }) },
         ) => {
             let seat = &mut state.players[usize::from(owner)];
-            let card = seat.remove_cemetery_card(index);
+            let card = seat.remove_cemetery_card(index, Fee::PAID);
             seat.banished.push(card);
             let demon = demon || state.types_off_realm(owner, card)
                 & crate::generated_cards::DEMON_MINION_TYPE != 0;
@@ -771,7 +778,10 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     if state.minion_triggers.prompt.is_none() {
         if let Some(entry) = state.minion_triggers.entry.take() {
             let (batch, arrival) = *entry;
-            batch.after_genesis::<TRACE, R>(arrival, state, registry, trace);
+            // Paid access can open the source's own choice, which keeps the entry waiting.
+            if let Some(batch) = batch.defer_after_trigger::<TRACE, R>(arrival, state, registry, trace) {
+                batch.after_genesis::<TRACE, R>(arrival, state, registry, trace);
+            }
         } else if state.death_flow.is_none() && state.phase != Phase::Over {
             check_state_based_with::<TRACE, R>(state, registry, trace);
         }

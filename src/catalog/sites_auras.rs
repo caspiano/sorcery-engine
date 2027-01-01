@@ -5,7 +5,7 @@ use crate::ecs::geometry;
 use crate::ecs::lifecycle;
 use crate::ecs::{forms, site_genesis::Occurrence};
 use crate::effects::{
-    Duration, HookKind, ScriptRegistry, TraceHit, destroy_site,
+    Duration, EffectCtx, HookKind, ScriptRegistry, TraceHit, destroy_site,
     flood_sites, lose_avatar_life,
 };
 use crate::generated_cards::{
@@ -710,11 +710,34 @@ pub(crate) fn defiler_spire_end_of_turn<const TRACE: bool>(
     }
 }
 
+fn begin_banish<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, site: Site, controller: PlayerId, registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    let ctx = EffectCtx {
+        source_card: site.card, source_unit: None, controller,
+        sq: site.sq, region: Region::Surface, target_unit: None, target_sq: None,
+    };
+    crate::cemetery::begin_access::<TRACE, R>(state, ctx, registry, trace);
+}
+
+/// Continue Pillar of Zeiros or Plague Pits once its access is settled.
+pub(crate) fn banish_dead(state: &mut GameState, ctx: &EffectCtx) {
+    let controller = ctx.controller;
+    let heals = ctx.source_card.site_genesis_rule() == Some(crate::sites::rules::SiteGenesisRule::BanishDeadMinionsHeal);
+    let banished = state.banish_accessible_cemetery_cards(controller, crate::access_fee::Fee::PAID, |card| {
+        !heals || card.def().cast_type() == CardType::Minion
+    });
+    if heals && banished > 0 && !state.avatar_protected_from_site(controller) {
+        let amount = i16::try_from(banished).unwrap_or(i16::MAX);
+        crate::effects::gain_avatar_life(state, controller, amount);
+    }
+}
+
 pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     site: Site,
     controller: PlayerId,
-    _registry: &R,
+    registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
     match site.card.site_genesis_rule() {
@@ -745,12 +768,8 @@ pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
                     hook_kind: HookKind::Genesis,
                 });
             }
-            let banished = state.banish_accessible_cemetery_cards(controller, |card| {
-                card.def().cast_type() == CardType::Minion
-            });
-            if banished > 0 && !state.avatar_protected_from_site(controller) {
-                let amount = i16::try_from(banished).unwrap_or(i16::MAX);
-                crate::effects::gain_avatar_life(state, controller, amount);
+            if crate::cemetery::dead_minions(state, controller).next().is_some() {
+                begin_banish::<TRACE, R>(state, site, controller, registry, trace);
             }
             true
         }
@@ -766,8 +785,8 @@ pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
             let enough = state.players.iter().flat_map(|p| &p.cemetery)
                 .filter(|c| c.def().cast_type() == CardType::Minion)
                 .nth(2).is_some();
-            if enough {
-                state.banish_accessible_cemetery_cards(controller, |_| true);
+            if enough && crate::cemetery::accessible_cards(state, controller).next().is_some() {
+                begin_banish::<TRACE, R>(state, site, controller, registry, trace);
             }
             true
         }

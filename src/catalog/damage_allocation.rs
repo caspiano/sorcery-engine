@@ -13,6 +13,7 @@ fn tribe_mask(tribe: Tribe) -> u32 {
         Tribe::Undead => UNDEAD_MINION_TYPE,
     }
 }
+use crate::access_fee::Fee;
 use crate::cards::{CardId, CardType};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
@@ -76,6 +77,8 @@ enum Step {
     Monster,
     /// Abyssal Assault: assign the next point of damage, or stop.
     AssaultPoint { monster: u16, left: u8 },
+    /// Carrionette and Return to Nature: pay to access the cemeteries, or do without their cards.
+    Access { cost: u8 },
     /// Carrionette: choose a dead Undead from either cemetery.
     DeadUndead,
     /// Carrionette: choose the nearby location for the chosen Undead.
@@ -256,6 +259,12 @@ impl AccessPayload for Prompt {
                     offer(Action::discard(hand_idx));
                 }
             }
+            Step::Access { cost } => {
+                if state.available_mana(player) >= u16::from(cost) {
+                    offer(Action::ChoosePayment { pay: true });
+                }
+                offer(Action::ChoosePayment { pay: false });
+            }
             Step::NatureCard => {
                 let picks = &state.damage_allocation.picks;
                 if can_return_more(ctx, picks.len()) {
@@ -329,7 +338,8 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             return true;
         }
         Plan::DividePower { .. } => Some(Step::Monster),
-        Plan::SummonNearby { .. } => Some(Step::DeadUndead),
+        Plan::SummonNearby { .. } if dead_undead(state, ctx).next().is_none() => None,
+        Plan::SummonNearby { .. } => begin_access::<TRACE>(state, ctx, trace),
         Plan::TeleportAllies { .. } => Some(Step::RecallAlly),
         Plan::FillVoids { .. } => Some(Step::Voids),
         Plan::SlideToLimit { .. } => ctx.target_unit.map(|unit| Step::SlideDirection { unit }),
@@ -352,10 +362,31 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             if state.players.iter().all(|seat| seat.cemetery.is_empty()) {
                 return_cards_to_nature::<TRACE>(state, ctx, trace);
                 None
-            } else { Some(Step::NatureCard) }
+            } else { begin_access::<TRACE>(state, ctx, trace) }
         }
     };
     settle::<TRACE, R>(state, ctx, next, registry, trace)
+}
+
+/// One payment covers every card the spell takes. The rest of it resolves either way.
+fn begin_access<const TRACE: bool>(state: &mut GameState, ctx: EffectCtx, trace: &mut Vec<TraceHit>) -> Option<Step> {
+    match state.cemetery_access(ctx.controller) {
+        crate::cemetery::Access::Offer(cost) => Some(Step::Access { cost }),
+        access => take_cards::<TRACE>(state, ctx, access == crate::cemetery::Access::Free, trace),
+    }
+}
+
+fn take_cards<const TRACE: bool>(
+    state: &mut GameState, ctx: EffectCtx, access: bool, trace: &mut Vec<TraceHit>,
+) -> Option<Step> {
+    let returns = matches!(*plan(ctx), Plan::BottomFromOneCemetery { .. });
+    if access {
+        return Some(if returns { Step::NatureCard } else { Step::DeadUndead });
+    }
+    if returns {
+        return_cards_to_nature::<TRACE>(state, ctx, trace);
+    }
+    None
 }
 
 /// Open a choice, or report that nothing remains to choose.
@@ -441,11 +472,15 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 return Ok(());
             }
         }
+        (Step::Access { .. }, Action::ChoosePayment { pay }) => {
+            let access = pay && state.pay_access(player).is_some();
+            take_cards::<TRACE>(state, ctx, access, trace)
+        }
         (Step::DeadUndead, Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner, index }) }) => {
             Some(Step::UndeadDestination { owner, index: index as u16 })
         }
         (Step::UndeadDestination { owner, index }, Action::ChooseStep { dest: Some(dest) }) => {
-            let entry = crate::cemetery::entry(state, owner, usize::from(index), ctx.controller, dest);
+            let entry = crate::cemetery::entry(state, owner, usize::from(index), ctx.controller, dest, Fee::PAID);
             hold_physical_for_entry(state);
             crate::summon::EffectEntries::new(crate::summon::EntrySource::Effect(ctx), [entry])
                 .resume::<TRACE, R>(state, registry, trace);
@@ -1272,7 +1307,7 @@ fn return_cards_to_nature<const TRACE: bool>(state: &mut GameState, ctx: EffectC
     let mut cards = Vec::new();
     for (index, owner) in picks {
         let seat = &mut state.players[owner as usize];
-        cards.push(((index, owner), seat.remove_cemetery_card(usize::from(index))));
+        cards.push(((index, owner), seat.remove_cemetery_card(usize::from(index), Fee::PAID)));
     }
     for pick in order {
         let Some(&(_, card)) = cards.iter().find(|(chosen, _)| *chosen == pick) else { continue };

@@ -443,10 +443,10 @@ impl PreparedMagic {
     }
 
     pub(crate) fn from_site(
-        ctx: EffectCtx, caster: crate::casting::site_spellcaster::SiteCaster, cost: u16,
+        ctx: EffectCtx, caster: crate::casting::site_spellcaster::SiteCaster, cost: u16, access: u16,
     ) -> Self {
         Self {
-            ctx, original: None, cost, access: 0, from_cemetery: false, caster: None, artifact_caster: None,
+            ctx, original: None, cost, access, from_cemetery: false, caster: None, artifact_caster: None,
             site_caster: Some(caster),
             resolution: if crate::catalog::magic::target_spec(ctx.source_card).chooses_recipient(ctx.source_card) {
                 Resolution::Recipient
@@ -594,7 +594,7 @@ impl PreparedMagic {
         request: MagicRequest,
         payment: MagicPayment,
     ) -> Result<Self, ActionError> {
-        let access = if matches!(payment, MagicPayment::Cemetery | MagicPayment::Document) {
+        let access = if matches!(payment, MagicPayment::Cemetery | MagicPayment::Document | MagicPayment::Plundered) {
             u16::from(crate::collection::access_cost(state))
         } else {
             0

@@ -816,7 +816,7 @@ pub(crate) fn damage_site_from(state: &mut GameState, sq: u8, amount: i16, sourc
     } else if site.is_rubble {
         // A site with no controller can take damage, but nobody loses life.
         return;
-    } else if crate::catalog::site_modifiers::on_site_damaged(state, sq, source.controller)
+    } else if crate::catalog::site_modifiers::on_site_damaged(state, sq, amount, source, kind)
         || crate::catalog::site_triggers::on_site_damaged(state, sq, amount, source, kind)
     {
     } else {

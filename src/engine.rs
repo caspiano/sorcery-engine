@@ -1166,7 +1166,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             let cast = crate::unit_magic::PreparedMagic::from_cemetery(state, player, cemetery_idx, caster_id)?;
             let owner = state.effective_cemetery_owner(player);
             cast.reserve_cemetery(state, owner, registry)?;
-            let card = state.players[usize::from(owner)].remove_cemetery_card(cemetery_idx);
+            let card = state.players[usize::from(owner)].remove_cemetery_card(cemetery_idx, crate::access_fee::Fee::PAID);
             cast.cast::<TRACE, R>(state, owner, registry, trace);
             crate::catalog::equipment_rules::record_bearer_magic_cast(state, caster_id);
             crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, card);
@@ -2161,7 +2161,7 @@ fn fire_on_cast<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> bool {
-    if crate::cemetery::start::<TRACE>(state, ctx, trace) {
+    if crate::cemetery::start::<TRACE, R>(state, ctx, registry, trace) {
         return false;
     }
     let hook = registry.on_cast(ctx.source_card);
@@ -2307,7 +2307,7 @@ pub(crate) fn fire_genesis<const TRACE: bool, R: ScriptRegistry>(
             || site_play::bloom_genesis::<TRACE>(state, ctx, trace)
             || site_play::resolve_site_arrival::<TRACE>(state, ctx, trace)
             || crate::collection::offer_genesis_cast::<TRACE>(state, ctx, trace)
-            || crate::cemetery::start::<TRACE>(state, ctx, trace)
+            || crate::cemetery::start::<TRACE, R>(state, ctx, registry, trace)
             || crate::courts::overflow::<TRACE>(state, ctx, trace)
             || state.sites[usize::from(ctx.sq)].is_some_and(|site| {
                 crate::catalog::sites_auras::site_active(state, &site)

@@ -96,7 +96,7 @@ fn retrieve(s: &mut GameState, c: CardId) -> bool {
     let same = |x: &CardId| x.1 == c.1 && *x == c;
     for p in &mut s.players {
         if let Some(i) = p.cemetery.iter().position(same) {
-            p.remove_cemetery_card(i);
+            p.remove_cemetery_card(i, crate::access_fee::Fee::NO_ACCESS);
             return true;
         }
         if let Some(i) = p.hand.iter().position(same) {
@@ -114,7 +114,7 @@ fn retrieve(s: &mut GameState, c: CardId) -> bool {
             return true;
         }
         if let Some(i) = p.collection.iter().position(same) {
-            p.collection.remove(i);
+            p.remove_collection_card(i, crate::access_fee::Fee::NO_ACCESS);
             return true;
         }
     }

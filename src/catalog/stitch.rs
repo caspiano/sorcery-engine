@@ -222,7 +222,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 let cost = u16::from(crate::collection::access_cost(s));
                 s.record_mana_spent(d.player, cost);
             }
-            let card = crate::catalog::minion_conditions::banish_cemetery_card(s, owner, index).unwrap();
+            let card = crate::catalog::minion_conditions::banish_cemetery_card(s, owner, index, crate::access_fee::Fee::PAID).unwrap();
             s.stitches.add(d.id, card);
             let taken = taken + 1;
             if let Some(crate::generated_rule_permissions::EntryChoice::StitchFromOneCemetery{limit})=s.units[i].card.entry_choice() && taken < usize::from(limit) && candidates(s, d.player, Some(owner)).next().is_some() {

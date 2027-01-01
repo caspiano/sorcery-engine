@@ -1,6 +1,7 @@
 //! Implementations for Sites, Auras, and remaining-text cards.
 use smallvec::SmallVec;
 use crate::generated_rule_permissions::SitePlacement;
+use crate::access_fee::Fee;
 use crate::cards::{CardId, CardType, Elements, Rarity};
 use crate::catalog::sites_auras::site_active;
 use crate::ecs::access::{AccessPayload, AccessPrompt};
@@ -44,6 +45,18 @@ pub(crate) enum SitePrompt {
     },
     /// A mandatory payment from the physical pile controlled at the time of the hit.
     BanishDeadMinion { source_card: CardId, player: PlayerId, owner: PlayerId },
+    /// Mortal Soil: pay to access the cemetery, or let the damage through.
+    MortalSoilAccess {
+        source_card: CardId,
+        player: PlayerId,
+        cost: u8,
+        sq: u8,
+        amount: i16,
+        source: EffectCtx,
+        kind: crate::effects::SiteDamage,
+    },
+    /// Grim Reaper: pay to banish the copies in the cemetery as well.
+    SearchCemetery { player: PlayerId, owner: PlayerId, card: CardId, cost: u8 },
     /// Enemy chooses a unit to redirect City of Souls site damage to, or None to take it normally.
     CityOfSoulsRedirect {
         card: CardId,
@@ -174,6 +187,7 @@ impl AccessPayload for SitePrompt {
             Self::CityOfSoulsRedirect { card: source_card, .. }
             | Self::Cemetery { source_card, .. }
             | Self::BanishDeadMinion { source_card, .. }
+            | Self::MortalSoilAccess { source_card, .. }
             | Self::Flee { source_card, .. }
             | Self::TrollBridge { source_card, .. }
             | Self::OrderBottom { source_card, .. }
@@ -188,6 +202,8 @@ impl AccessPayload for SitePrompt {
             | Self::FieldsOfCamlann { chooser, .. }
             | Self::TrollBridge { chooser, .. } => chooser,
             Self::BanishDeadMinion { player, .. }
+            | Self::MortalSoilAccess { player, .. }
+            | Self::SearchCemetery { player, .. }
             | Self::Cemetery { player, .. }
             | Self::BonfireDestroy { player, .. }
             | Self::Flee { player, .. }
@@ -213,6 +229,12 @@ impl AccessPayload for SitePrompt {
                 for index in dead_indices(state, owner) {
                     offer(Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner, index }) });
                 }
+            }
+            Self::MortalSoilAccess { cost, .. } | Self::SearchCemetery { cost, .. } => {
+                if state.available_mana(player) >= u16::from(cost) {
+                    offer(Action::ChoosePayment { pay: true });
+                }
+                offer(Action::ChoosePayment { pay: false });
             }
             Self::Cemetery { selection, cost, .. } => selection.actions(state, player, cost, offer),
             Self::CityOfSoulsRedirect { .. } => {
@@ -977,17 +999,48 @@ fn dead_indices(state: &GameState, owner: PlayerId) -> impl Iterator<Item = usiz
         .map(|(index, _)| index)
 }
 
-pub(crate) fn prevent_with_dead_minion(state: &mut GameState, source_card: CardId, player: PlayerId) -> bool {
+/// Banish a dead minion for Mortal Soil. Where access costs mana its controller chooses first.
+pub(crate) fn prevent_with_dead_minion(
+    state: &mut GameState, source_card: CardId, player: PlayerId,
+    sq: u8, amount: i16, source: &EffectCtx, kind: crate::effects::SiteDamage,
+) -> bool {
     let owner = state.effective_cemetery_owner(player);
     let owed = state.site_triggers.prompt.iter().map(AccessPrompt::payload)
         .chain(state.site_triggers.deferred.iter().copied())
-        .filter(|prompt| matches!(prompt, SitePrompt::BanishDeadMinion { owner: pile, .. } if *pile == owner))
+        .filter(|prompt| match *prompt {
+            SitePrompt::BanishDeadMinion { owner: pile, .. } => pile == owner,
+            SitePrompt::MortalSoilAccess { player: payer, .. } => payer == player,
+            _ => false,
+        })
         .count();
     if dead_indices(state, owner).nth(owed).is_none() {
         return false;
     }
-    open_prompt(state, SitePrompt::BanishDeadMinion { source_card, player, owner });
+    let prompt = match state.cemetery_access(player) {
+        crate::cemetery::Access::Free => SitePrompt::BanishDeadMinion { source_card, player, owner },
+        crate::cemetery::Access::Offer(cost) =>
+            SitePrompt::MortalSoilAccess { source_card, player, cost, sq, amount, source: *source, kind },
+        crate::cemetery::Access::Unavailable => return false,
+    };
+    open_prompt(state, prompt);
     true
+}
+
+/// What Grim Reaper may take from the owner's cemetery now. Where access costs mana, the
+/// player decides after the other zones have been searched.
+pub(crate) fn search_cemetery(state: &mut GameState, player: PlayerId, owner: PlayerId, card: CardId) -> Option<Fee> {
+    use crate::cemetery::Access;
+    let owner = state.effective_cemetery_owner(owner);
+    match state.cemetery_access(player) {
+        Access::Free => return Some(Fee::PAID),
+        Access::Offer(cost) if !cemetery_protected_from_opponent(state, owner, player)
+            && state.players[usize::from(owner)].cemetery.contains(&card) =>
+        {
+            open_prompt(state, SitePrompt::SearchCemetery { player, owner, card, cost });
+        }
+        _ => {}
+    }
+    None
 }
 
 fn begin_prompt(state: &mut GameState, prompt: SitePrompt) {
@@ -998,7 +1051,7 @@ fn begin_prompt(state: &mut GameState, prompt: SitePrompt) {
             eligible.next().is_none().then_some(first)
         };
         if let Some(first) = forced {
-            crate::catalog::minion_conditions::banish_cemetery_card(state, owner, first);
+            crate::catalog::minion_conditions::banish_cemetery_card(state, owner, first, Fee::PAID);
             return;
         }
     }
@@ -1052,7 +1105,20 @@ pub(crate) fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
             flee::<TRACE, R>(state, player, dest, path, registry, trace);
         }
         (SitePrompt::BanishDeadMinion { owner, .. }, Action::ChooseCemeteryCard { card: Some(payment) }) => {
-            crate::catalog::minion_conditions::banish_cemetery_card(state, owner, payment.index);
+            crate::catalog::minion_conditions::banish_cemetery_card(state, owner, payment.index, Fee::PAID);
+        }
+        (SitePrompt::MortalSoilAccess { source_card, player, sq, amount, source, kind, .. }, Action::ChoosePayment { pay }) => {
+            let owner = state.effective_cemetery_owner(player);
+            if pay && dead_indices(state, owner).next().is_some() && state.pay_access(player).is_some() {
+                open_prompt(state, SitePrompt::BanishDeadMinion { source_card, player, owner });
+            } else {
+                crate::catalog::site_modifiers::dispel_mortal_soil(state, sq, amount, &source, kind);
+            }
+        }
+        (SitePrompt::SearchCemetery { player, owner, card, .. }, Action::ChoosePayment { pay }) => {
+            if pay && let Some(fee) = state.pay_access(player) {
+                state.players[usize::from(owner)].banish_cemetery_where(fee, |held| held == card);
+            }
         }
         (
             SitePrompt::Cemetery {

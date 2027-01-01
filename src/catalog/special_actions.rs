@@ -437,7 +437,7 @@ pub(crate) fn offer_abilities(state: &GameState, player: PlayerId, out: &mut Vec
     let owner = state.effective_cemetery_owner(player);
     let cemetery = &state.players[usize::from(owner)].cemetery;
     for index in 0..cemetery.len() {
-        if cemetery_cost(cemetery, index).is_some_and(|cost| mana >= u16::from(cost)) {
+        if cemetery_cost(cemetery, index).is_some_and(|cost| mana >= u16::from(cost) && state.can_pay_access(player, cost.into())) {
             out.push(Action::activate(avatar.id, Activation::BanishFromCemetery { owner, index }));
         }
     }
@@ -458,11 +458,12 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
     let owner = state.effective_cemetery_owner(player);
     let mana = cemetery_cost(&state.players[usize::from(owner)].cemetery, index)
         .ok_or("invalid cemetery activation")?;
-    if !state.pay_mana(player, mana) {
+    if !state.can_pay_access(player, mana.into()) || !state.pay_mana(player, mana) {
         return Err(ActionError::InsufficientResources("insufficient mana"));
     }
+    let fee = state.pay_access(player).expect("checked cemetery access");
     let seat = &mut state.players[usize::from(owner)];
-    let fox = seat.remove_cemetery_card(index);
+    let fox = seat.remove_cemetery_card(index, fee);
     seat.banished.push(fox);
     if TRACE {
         trace.push(TraceHit { card: fox, controller: player, hook_kind: HookKind::Activate });

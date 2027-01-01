@@ -134,7 +134,7 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
         unreachable!()
     };
     let owner = s.effective_cemetery_owner(p);
-    let card = s.players[owner as usize].remove_cemetery_card(cemetery_idx);
+    let card = s.players[owner as usize].remove_cemetery_card(cemetery_idx, crate::access_fee::Fee::PAID);
     crate::catalog::special_actions::note_minion_cast(s, p, card, dest);
     s.record_mana_spent(p, crate::collection::access_cost(s).into());
     quote.pay_cast(s, p, card);

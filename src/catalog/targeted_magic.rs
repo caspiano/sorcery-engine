@@ -6,6 +6,7 @@ use super::magic::{
     region_sites, resolve_group_damage, unblocked_target,
 };
 use crate::actions::locations_within_two_steps;
+use crate::access_fee::Fee;
 use crate::cards::{CardId, CardType, Keywords};
 use crate::ecs::geometry;
 use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_at};
@@ -206,6 +207,38 @@ fn finish_with_draw<const TRACE: bool, R: ScriptRegistry>(
 ) -> bool {
     crate::resolution::draw::cards::<TRACE>(state, player, DeckChoice::Spellbook, draw, trace);
     finish_immediate::<TRACE, R>(state, registry, trace)
+}
+
+/// Continue Harvest Festival or Rescue once its access is settled.
+pub(crate) fn take_cards<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, ctx: EffectCtx, registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    let player = ctx.controller;
+    match ctx.source_card.targeted() {
+        Some((_, Rule::SummonCollectionPair { first, second })) => {
+            let Some(sq) = ctx.target_sq else { return };
+            let mut entries = smallvec::SmallVec::<[summon::EffectEntry; 2]>::new();
+            for target in [first, second] {
+                if crate::collection::take_copy(state, player, target, Fee::PAID) {
+                    let dest = Loc { sq, region: site_summon_region(state, target, sq, ctx.region) };
+                    entries.push(summon::EffectEntry::new(
+                        state, summon::Origin::Collection, target, player, player, dest,
+                    ));
+                }
+            }
+            summon::EffectEntries::new(summon::EntrySource::Effect(ctx), entries)
+                .resume::<TRACE, R>(state, registry, trace);
+        }
+        Some((_, Rule::RecoverDeadMinion)) => {
+            let Some(index) = ctx.target_unit.map(usize::from) else { return };
+            let pile = &mut state.players[usize::from(state.effective_cemetery_owner(player))];
+            if pile.cemetery.get(index).is_some_and(|card| card.def().cast_type() == CardType::Minion) {
+                let recovered = pile.remove_cemetery_card(index, Fee::PAID);
+                state.players[usize::from(player)].hand.push(recovered);
+            }
+        }
+        _ => unreachable!("access requires a spell that takes cards"),
+    }
 }
 
 pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
@@ -492,19 +525,9 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         }
         Rule::SummonCollectionPair { first, second } => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
-            if let Some(sq) = ctx.target_sq {
-                let player = ctx.controller;
-                let mut entries = smallvec::SmallVec::<[summon::EffectEntry; 2]>::new();
-                for target in [first, second] {
-                    if crate::collection::take_copy(state, player, target) {
-                        let dest = Loc { sq, region: site_summon_region(state, target, sq, ctx.region) };
-                        entries.push(summon::EffectEntry::new(
-                            state, summon::Origin::Collection, target, player, player, dest,
-                        ));
-                    }
-                }
-                summon::EffectEntries::new(summon::EntrySource::Effect(ctx), entries)
-                    .resume::<TRACE, R>(state, registry, trace);
+            let held = &state.players[usize::from(ctx.controller)].collection;
+            if [first, second].iter().any(|card| held.contains(card)) {
+                crate::cemetery::begin_access::<TRACE, R>(state, ctx, registry, trace);
             }
             finish_immediate::<TRACE, R>(state, registry, trace)
         }
@@ -564,14 +587,8 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         }
         Rule::RecoverDeadMinion => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
-            if let Some(slot) = ctx.target_unit {
-                let idx = usize::from(slot);
-                let pile = state.effective_cemetery_owner(ctx.controller);
-                let p = &mut state.players[usize::from(pile)];
-                if p.cemetery.get(idx).is_some_and(|card| card.def().cast_type() == CardType::Minion) {
-                    let recovered = p.remove_cemetery_card(idx);
-                    state.players[usize::from(ctx.controller)].hand.push(recovered);
-                }
+            if ctx.target_unit.is_some() {
+                crate::cemetery::begin_access::<TRACE, R>(state, ctx, registry, trace);
             }
             finish_immediate::<TRACE, R>(state, registry, trace)
         }

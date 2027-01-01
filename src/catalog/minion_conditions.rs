@@ -494,7 +494,7 @@ pub(crate) fn skeleton_sacrifice_choices(
             }) => u16::from(mana_cost),
             _ => continue,
         };
-        if mana >= cost {
+        if mana >= cost && state.can_pay_access(player, cost) {
             out.push(crate::engine::Action::activate(
                 skeleton.id,
                 Activation::SacrificeToSummon { from: SummonSource::Cemetery, index: idx },
@@ -536,12 +536,13 @@ pub(crate) fn resolve_skeleton_sacrifice_summon<const TRACE: bool, R: crate::eff
         ),
         _ => return Err(ActionError::RuleViolation("unsupported cemetery minion")),
     };
-    if !state.pay_mana(player, cost) {
+    if !state.can_pay_access(player, cost.into()) || !state.pay_mana(player, cost) {
         return Err(ActionError::InsufficientResources("insufficient mana"));
     }
+    let fee = state.pay_access(player).expect("checked cemetery access");
     crate::effects::sacrifice_minion(state, skeleton.id);
     let dest = Loc { sq: skeleton.sq, region };
-    let entry = crate::cemetery::entry(state, owner, idx, player, dest);
+    let entry = crate::cemetery::entry(state, owner, idx, player, dest, fee);
     let source = crate::summon::EntrySource::Effect(crate::effects::EffectCtx::from_unit(&skeleton));
     crate::summon::EffectEntries::new(source, [entry]).resume::<TRACE, R>(state, registry, trace);
     Ok(())
@@ -575,12 +576,14 @@ pub fn set_unit_controller(state: &mut GameState, unit_id: u16, new_controller: 
     state.refresh_ongoing_effects();
 }
 
-pub fn banish_cemetery_card(state: &mut GameState, owner: PlayerId, index: usize) -> Option<CardId> {
+pub(crate) fn banish_cemetery_card(
+    state: &mut GameState, owner: PlayerId, index: usize, fee: crate::access_fee::Fee,
+) -> Option<CardId> {
     let seat = &mut state.players[usize::from(owner)];
     if index >= seat.cemetery.len() {
         return None;
     }
-    let card = seat.remove_cemetery_card(index);
+    let card = seat.remove_cemetery_card(index, fee);
     seat.banished.push(card);
     Some(card)
 }

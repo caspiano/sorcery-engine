@@ -755,7 +755,7 @@ fn haunt<const TRACE: bool, R: ScriptRegistry>(
     let card = state.players[usize::from(owner)].cemetery[index];
     let Ok(plan) = crate::summon::MinionEntry::prepare(state, card, owner, player, at) else { return };
     state.record_mana_spent(player, u16::from(crate::collection::access_cost(state)));
-    state.players[usize::from(owner)].remove_cemetery_card(index);
+    state.players[usize::from(owner)].remove_cemetery_card(index, crate::access_fee::Fee::PAID);
     if let Some(id) = plan.enter(state) {
         crate::engine::finish_minion_entry::<TRACE, R>(state, id, registry, trace);
     }

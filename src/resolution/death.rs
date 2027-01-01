@@ -1026,7 +1026,10 @@ fn banish_copies(state: &mut GameState, card: CardId, owner: PlayerId, searcher:
     for id in copies {
         crate::effects::banish_minion(state, id, false);
     }
-    if search_owner {crate::search::banish_named(state, searcher, owner, card, true);}
+    if search_owner {
+        let cemetery = crate::catalog::site_triggers::search_cemetery(state, searcher, owner, card);
+        crate::search::banish_named(state, searcher, owner, card, cemetery);
+    }
 }
 
 /// What the current board does to one unit.

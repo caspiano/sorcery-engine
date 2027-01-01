@@ -420,7 +420,7 @@ impl EffectEntry {
 
     fn remove_from_cemetery(self, state: &mut GameState) {
         if let Origin::Cemetery(index) = self.origin {
-            let card = state.players[usize::from(self.owner)].remove_cemetery_card(index);
+            let card = state.players[usize::from(self.owner)].remove_cemetery_card(index, crate::access_fee::Fee::PAID);
             debug_assert_eq!(card, self.card);
         }
     }
@@ -918,7 +918,7 @@ impl EntryBatch {
 
     /// Hand off the rest of the entry batch to the interrupted effect.
     /// An ordered trigger already owns its arrival through the captured order.
-    fn defer_after_trigger<const TRACE: bool, R: ScriptRegistry>(
+    pub(crate) fn defer_after_trigger<const TRACE: bool, R: ScriptRegistry>(
         self,
         arrival: Option<Arrival>,
         state: &mut GameState,

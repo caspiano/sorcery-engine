@@ -329,9 +329,11 @@ pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
     let step = match rule {
         GenesisSacrificeMinionOrDamage { damage } => Step::SacrificeOrDamage { damage },
         GenesisDiscardSpellDrawSpell => Step::DiscardThenDraw,
-        GenesisSummonProtected { minion, count } => {
+        GenesisSummonProtected { minion, .. } => {
             record::<TRACE>(trace, ctx, HookKind::Genesis);
-            summon_protected(state, ctx, minion, count);
+            if state.players[usize::from(ctx.controller)].collection.contains(&minion) {
+                super::minion_triggers::begin_access::<TRACE, R>(state, *ctx, registry, trace);
+            }
             return true;
         }
         GenesisTaxOpponentSpells { amount } => {
@@ -345,11 +347,20 @@ pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
     step_genesis::<TRACE, R>(state, ctx, registry, trace, step)
 }
 
+/// Continue Young Master Damion once his access is settled.
+pub(crate) fn take_cards(state: &mut GameState, ctx: &EffectCtx) -> bool {
+    let Some(MinionEntryRule::GenesisSummonProtected { minion, count }) = ctx.source_card.minion_entry_rule() else {
+        return false;
+    };
+    summon_protected(state, ctx, minion, count);
+    true
+}
+
 fn summon_protected(state: &mut GameState, ctx: &EffectCtx, minion: CardId, count: u8) {
     let dest = Loc { sq: ctx.sq, region: ctx.region };
     let blocked = crate::summon::order_banishes(state, minion, ctx.controller, dest);
     for _ in 0..count {
-        if !crate::collection::take_copy(state, ctx.controller, minion) { break; }
+        if !crate::collection::take_copy(state, ctx.controller, minion, crate::access_fee::Fee::PAID) { break; }
         if let Some(id) = crate::summon::enter_in_batch(state, minion, ctx.controller, dest, blocked) {
             crate::catalog::forced_travel::queue_entry(state, id);
             if let Some(damion) = ctx.source_unit {

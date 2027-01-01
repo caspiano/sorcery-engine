@@ -21,6 +21,7 @@
 
 #[doc(hidden)]
 pub mod abilities_layer;
+mod access_fee;
 #[doc(hidden)]
 pub mod actions;
 mod archive;
