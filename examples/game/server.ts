@@ -10,9 +10,10 @@ import { resolve } from "node:path";
 import init, {
   Match,
   cardByName,
-  resolveCard,
+  buildDeck,
   validateDeck,
   type Deck as DeckIds,
+  type DeckRow,
   type MatchConfig,
 } from "../../bindings/wasm/pkg/sorcery_engine_wasm.js";
 
@@ -51,29 +52,13 @@ const cardCatalog: Record<number, { name: string; art: string }> = {};
   }
 }
 
-function violationsFor({ avatar, spellbook, atlas, collection = [] }: Deck) {
-  return validateDeck("Constructed", [
+function rows({ avatar, spellbook, atlas, collection = [] }: Deck): DeckRow[] {
+  return [
     { zone: "Avatar", name: avatar, quantity: 1 },
     ...spellbook.map((name) => ({ zone: "Spellbook" as const, name, quantity: 1 })),
     ...atlas.map((name) => ({ zone: "Atlas" as const, name, quantity: 1 })),
     ...collection.map((name) => ({ zone: "Collection" as const, name, quantity: 1 })),
-  ]);
-}
-function resolveDeck(deck: Deck): DeckIds {
-  const { avatar, spellbook, atlas, collection = [] } = deck;
-  const violations = violationsFor(deck);
-  if (violations.length) throw Error(violations.join(", "));
-  const card = (name: string) => {
-    const value = resolveCard(name);
-    if (value == null) throw Error("Unknown card: " + name);
-    return value;
-  };
-  return {
-    avatar: card(avatar),
-    spellbook: spellbook.map(card),
-    atlas: atlas.map(card),
-    collection: collection.map(card),
-  };
+  ];
 }
 
 const history = new History(directory);
@@ -160,11 +145,11 @@ async function handleMcp(req: Request, url: URL): Promise<Response> {
       }
       if (name === "get_cards") return text(definitions.get(args));
       if (name === "validate_deck") {
-        const violations = violationsFor(args);
+        const violations = validateDeck("Constructed", rows(args));
         return text({ valid: !violations.length, violations });
       }
       if (name === "register_deck") {
-        const deck = resolveDeck(args);
+        const deck = buildDeck("Constructed", rows(args));
         if (busy || (registeredDecks[0] && registeredDecks[1])) {
           run.abort();
           busy = false;
@@ -354,7 +339,7 @@ async function newMatch(kinds: string[], tested?: [DeckIds, DeckIds]) {
           const deck = agent.build
             ? await agent.build(catalogue, signal, previous)
             : await starter(i as 0 | 1);
-          return resolveDeck(deck);
+          return buildDeck("Constructed", rows(deck));
         }),
       ));
     signal.throwIfAborted();

@@ -1,23 +1,15 @@
 // Prints a match config. Card IDs belong to one engine build, so resolve them from names.
 import { readFileSync } from "node:fs";
-import { initSync, resolveCard } from "sorcery-engine-wasm";
+import { buildDeck, initSync } from "sorcery-engine-wasm";
 
 initSync({
   module: readFileSync(new URL(import.meta.resolve("sorcery-engine-wasm/sorcery_engine_wasm_bg.wasm"))),
 });
 
-function card(name) {
-  const id = resolveCard(name);
-  if (id === undefined) throw new Error(`unknown card: ${name}`);
-  return id;
-}
-
-const deck = {
-  avatar: card("Magician"),
-  spellbook: Array(60).fill(card("Grey Wolves")),
-  atlas: [],
-  collection: [],
-};
+const deck = buildDeck("Constructed", [
+  { zone: "Avatar", name: "Magician", quantity: 1 },
+  { zone: "Spellbook", name: "Grey Wolves", quantity: 60 },
+]);
 
 console.log(
   JSON.stringify({

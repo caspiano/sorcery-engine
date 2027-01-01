@@ -73,7 +73,7 @@ Everything that the package refuses throws an `Error` with a stable `code`:
 | Code | Meaning |
 | --- | --- |
 | `invalid_input` | An argument has the wrong shape |
-| `illegal_deck` | A deck breaks its format's rules: read `seat` and `violations` |
+| `illegal_deck` | A deck breaks its format's rules: read `violations`, and `seat` if `Match` threw it |
 | `invalid_deck` | A deck or its public reference is malformed: read `seat` |
 | `no_decision` | The seat has nothing to decide now |
 | `stale` | The reply answers an earlier revision |
@@ -92,34 +92,51 @@ function answer(match: Match, seat: Player, revision: number, index: number) {
 }
 ```
 
-## Build a deck from names
+## Show the options
 
-`resolveCard` returns what a deck pile takes: a numeric ID, or
-`[id, serial, mark]` for a card with a pre-game mark.
+`options(seat)` returns everything that the player can choose from a list. Each
+option has the `choice` to submit, the `source` that it starts from, and its
+`action`. Use the source to attach options to a card in hand, a unit or a deck.
 
 ```ts
-import { resolveCard, type Deck } from "./pkg/sorcery_engine_wasm";
-
-function pile(names: string[]) {
-  return names.map((name) => {
-    const card = resolveCard(name);
-    if (card === undefined) throw new Error(`unknown card: ${name}`);
-    return card;
-  });
+function playsFromHand(match: Match, seat: Player, index: number) {
+  return match
+    .options(seat)
+    .filter(({ source }) => source.type === "hand" && source.index === index)
+    .map(({ choice, action }) => ({ choice, label: action?.variant }));
 }
-
-const [avatar] = pile(["Magician"]);
-const deck: Deck = {
-  avatar,
-  spellbook: pile(["Treasure Map [X=B2]", ...Array(59).fill("Grey Wolves")]),
-  atlas: [],
-  collection: [],
-};
 ```
 
-`cardByName` returns the ID alone and drops the mark, so a deck with a
-Treasure Map needs `resolveCard`. The match refuses a mark that the card
-does not take, and any serial other than 0.
+An option has `stolen` or `special` instead of `action` when it casts a stolen
+spell or comes from the decision's `special` list. `choicesFrom(seat, source)`
+returns only the choices of one source. Longer routes and large loads are not
+in the list: see [below](#choose-a-route-or-a-large-load).
+
+## Build a deck from names
+
+`buildDeck` takes a deck list and returns the deck that `Match` takes:
+
+```ts
+import { buildDeck } from "./pkg/sorcery_engine_wasm";
+
+const deck = buildDeck("Constructed", [
+  { zone: "Avatar", name: "Magician", quantity: 1 },
+  { zone: "Spellbook", name: "Treasure Map [X=B2]", quantity: 1 },
+  { zone: "Spellbook", name: "Grey Wolves", quantity: 59 },
+]);
+```
+
+It throws `illegal_deck` if the list breaks the format's rules or has an unknown
+name. To show the problems while a player edits, call `validateDeck` with the
+same arguments. It returns the `violations` and does not throw.
+
+The order of the rows affects the deal. Keep it if you want the same seed to
+give the same match.
+
+To fill the piles yourself, use `resolveCard`. It returns a numeric ID, or
+`[id, serial, mark]` for a card with a pre-game mark. `cardByName` returns the
+ID alone and drops the mark. The match refuses a mark that the card does not
+take, and any serial other than 0.
 
 ## Preview a choice and record its effects
 

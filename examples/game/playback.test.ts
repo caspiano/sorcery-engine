@@ -132,7 +132,7 @@ test("damage options and timeline describe the same hit even after the target le
     pendingPlayers: () => revision ? [] : [1],
     observe: () => ({}),
     decision: () => ({ revision, view: structuredClone(view) }),
-    choicesFrom: () => [],
+    options: () => [],
     submit() {
       view.units.pop();
       return { revision: ++revision, events: [] };

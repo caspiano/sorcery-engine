@@ -15,8 +15,10 @@ use sorcery_engine::session::{
 use sorcery_engine::{
     session::{
         Choice, ChoiceSource, Decision, Event, GameConfig, MovePath, Observation, Player, Receipt,
-        Replay, ReplayError, Session, SetupError, SubmitError, Viewer,
+        Replay, ReplayError, Session, SetupError, SpecialChoice, SubmitError, Viewer,
     },
+    ecs::observation::StolenCastChoice,
+    engine::Action,
     state::TournamentRules,
 };
 
@@ -32,6 +34,15 @@ export type Viewer = Player | "spectator";
 
 /** One more legal step of a route. Pass `path` back to extend or choose it. */
 export type RouteExtension = { path: MovePath; destination: Loc };
+
+/** One choice, where it starts, and what it does: exactly one of the last three is present. */
+export type DecisionOption = {
+  choice: Choice;
+  source: ChoiceSource;
+  action?: Action;
+  stolen?: StolenCastChoice;
+  special?: SpecialChoice;
+};
 
 /** A choice and the revision of the decision that offered it. */
 export type Reply = { revision: number; choice: Choice };
@@ -49,7 +60,7 @@ const ERROR_TYPES: &str = r#"
 export type ErrorCode =
   /** An argument has the wrong shape. */
   | "invalid_input"
-  /** A deck breaks its format's rules. `seat` and `violations` say how. */
+  /** A deck breaks its format's rules. `violations` says how, and `Match` adds `seat`. */
   | "illegal_deck"
   /** A deck or its public reference is malformed. `seat` says whose. */
   | "invalid_deck"
@@ -184,7 +195,7 @@ impl From<Format> for GameFormat {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum Zone {
     Avatar,
     Spellbook,
@@ -212,7 +223,7 @@ pub struct DeckRow {
     pub quantity: usize,
 }
 
-/// A deck as card IDs. Get each one from `resolveCard`. The engine shuffles
+/// A deck as card IDs, from `buildDeck` or `resolveCard`. The engine shuffles
 /// the piles. It refuses a mark the card does not take, and any serial.
 #[derive(Tsify, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -282,6 +293,35 @@ struct Reply {
 
 #[cfg(feature = "session")]
 #[derive(Serialize)]
+struct DecisionOption<'a> {
+    choice: Choice,
+    source: ChoiceSource,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    action: Option<&'a Action>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stolen: Option<&'a StolenCastChoice>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    special: Option<&'a SpecialChoice>,
+}
+
+#[cfg(feature = "session")]
+fn options(decision: &Decision) -> Vec<DecisionOption<'_>> {
+    let view = decision.observation();
+    let describe = |(choice, source)| {
+        let mut option = DecisionOption { choice, source, action: None, stolen: None, special: None };
+        match choice {
+            Choice::Visible(i) => option.action = Some(&view.visible_choices[i]),
+            Choice::Stolen(i) => option.stolen = Some(&view.stolen_choices[i]),
+            Choice::Special(i) => option.special = Some(&decision.special_choices()[i]),
+            Choice::Route { .. } | Choice::Cargo { .. } => unreachable!("built a step at a time"),
+        }
+        option
+    };
+    decision.options().map(describe).collect()
+}
+
+#[cfg(feature = "session")]
+#[derive(Serialize)]
 struct RouteExtension {
     path: MovePath,
     destination: Option<sorcery_engine::grid::Loc>,
@@ -308,10 +348,48 @@ pub fn validate_deck(
     #[wasm_bindgen(unchecked_param_type = "Format")] format: &JsValue,
     #[wasm_bindgen(unchecked_param_type = "DeckRow[]")] rows: &JsValue,
 ) -> Result<Vec<String>, EngineError> {
-    Ok(violations(read("format", format)?, read("deck", rows)?))
+    Ok(violations(read("format", format)?, &read::<Vec<_>>("deck", rows)?))
 }
 
-fn violations(format: Format, rows: Vec<DeckRow>) -> Vec<String> {
+/// Turn a deck list into the deck that `Match` takes. Throws `illegal_deck`
+/// with the same violations that `validateDeck` returns. The order of the rows
+/// affects the deal, so keep it to reproduce a match from its seed.
+#[wasm_bindgen(js_name = buildDeck, unchecked_return_type = "Deck")]
+pub fn build_deck(
+    #[wasm_bindgen(unchecked_param_type = "Format")] format: &JsValue,
+    #[wasm_bindgen(unchecked_param_type = "DeckRow[]")] rows: &JsValue,
+) -> Result<JsValue, EngineError> {
+    Ok(write(&build(read("format", format)?, read("deck", rows)?)?))
+}
+
+fn build(format: Format, rows: Vec<DeckRow>) -> Result<Deck, EngineError> {
+    /// Far above any deck. Stops a huge quantity from exhausting memory.
+    const MOST_CARDS: usize = 10_000;
+
+    let total = rows.iter().fold(0, |total: usize, row| total.saturating_add(row.quantity));
+    if total > MOST_CARDS {
+        return Err(EngineError::input(format!("invalid deck: more than {MOST_CARDS} cards")));
+    }
+    let violations = violations(format, &rows);
+    if !violations.is_empty() {
+        let message = format!("illegal deck ({})", violations.join(") ("));
+        return Err(EngineError { violations, ..EngineError::new("illegal_deck", message) });
+    }
+    let pile = |zone: Zone| -> Vec<CardId> {
+        rows.iter()
+            .filter(|row| row.zone == zone)
+            .flat_map(|row| std::iter::repeat_n(card_by_name(&row.name).expect("a legal card"), row.quantity))
+            .collect()
+    };
+    Ok(Deck {
+        avatar: pile(Zone::Avatar)[0],
+        spellbook: pile(Zone::Spellbook),
+        atlas: pile(Zone::Atlas),
+        collection: pile(Zone::Collection),
+    })
+}
+
+fn violations(format: Format, rows: &[DeckRow]) -> Vec<String> {
     let mut entries = Vec::with_capacity(rows.len());
     let mut unknown = Vec::new();
     for row in rows {
@@ -483,6 +561,16 @@ impl Match {
         Ok(write_some(self.issue(read("seat", seat)?)))
     }
 
+    /// Every choice with its source and its action. Empty when `seat` has nothing to decide.
+    /// Add longer routes and large loads with `routeExtensions` and `cargoChoice`.
+    #[wasm_bindgen(unchecked_return_type = "DecisionOption[]")]
+    pub fn options(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Player")] seat: &JsValue,
+    ) -> Result<JsValue, EngineError> {
+        Ok(write(&self.issue(read("seat", seat)?).map(options).unwrap_or_default()))
+    }
+
     /// The choices that start from one card, entity, pile or prompt.
     #[wasm_bindgen(js_name = choicesFrom, unchecked_return_type = "Choice[]")]
     pub fn choices_from(
@@ -578,6 +666,7 @@ mod tests {
     use super::*;
     use serde_json::{from_value, json};
     use sorcery_engine::{
+        session::EntityRef,
         effects::summon_token_at,
         engine::create_game_in_format,
         grid::Region,
@@ -671,6 +760,65 @@ mod tests {
         let error = EngineError::from(Session::new(short.into()).err().unwrap());
         assert_eq!((error.code, error.seat), ("illegal_deck", Some(1)));
         assert_eq!(error.violations, ["Spellbook needs 50 more cards."]);
+    }
+
+    fn row(zone: Zone, name: &str, quantity: usize) -> DeckRow {
+        DeckRow { zone, name: name.into(), quantity }
+    }
+
+    #[test]
+    fn a_deck_list_becomes_a_deck_that_a_match_accepts() {
+        let list = || vec![
+            row(Zone::Spellbook, "Treasure Map [X=B2]", 1),
+            row(Zone::Avatar, "Magician", 1),
+            row(Zone::Spellbook, "Grey Wolves", 59),
+        ];
+        let deck = build(Format::Constructed, list()).unwrap();
+        assert_eq!(deck.avatar, card_by_name("Magician").unwrap());
+        assert_eq!(deck.spellbook.len(), 60);
+        assert_eq!(deck.spellbook[0].registered().to_string(), "Treasure Map [X=B2]");
+        assert!(deck.atlas.is_empty() && deck.collection.is_empty());
+        let mut named = config();
+        named.decks[0] = deck;
+        start(named);
+    }
+
+    #[test]
+    fn a_bad_deck_list_reports_what_validation_reports() {
+        for rows in [
+            vec![],
+            vec![row(Zone::Avatar, "Magician", 2), row(Zone::Spellbook, "Grey Wolves", 60)],
+            vec![row(Zone::Avatar, "Magician", 1), row(Zone::Spellbook, "Gray Wolves", 60)],
+        ] {
+            let expected = violations(Format::Constructed, &rows);
+            let error = build(Format::Constructed, rows).err().unwrap();
+            assert_eq!((error.code, &error.violations), ("illegal_deck", &expected));
+            assert!(!expected.is_empty());
+        }
+        for quantity in [10_001, usize::MAX] {
+            let rows = vec![row(Zone::Avatar, "Magician", 1), row(Zone::Spellbook, "Grey Wolves", quantity)];
+            assert_eq!(build(Format::Casual, rows).err().unwrap().code, "invalid_input");
+        }
+    }
+
+    #[test]
+    fn every_option_carries_the_source_that_finds_it() {
+        let (state, unit) = board("Cloud Spirit");
+        let mut game = Match::host(Session::from_study_state(state));
+        let decision = game.require(Player::P0).unwrap();
+        let offered = options(decision);
+        let view = decision.observation();
+        assert_eq!(
+            offered.len(),
+            view.visible_choices.len() + view.stolen_choices.len() + decision.special_choices().len()
+        );
+        for option in &offered {
+            assert!(decision.choices_from(option.source).contains(&option.choice));
+            let details = [option.action.is_some(), option.stolen.is_some(), option.special.is_some()];
+            assert_eq!(details.iter().filter(|&&present| present).count(), 1);
+        }
+        let entity = EntityRef::Unit(unit);
+        assert!(offered.iter().any(|option| option.source == ChoiceSource::Realm { entity }));
     }
 
     #[test]

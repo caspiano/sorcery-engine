@@ -62,9 +62,9 @@ The host stores completed generations in `.history/evolution/series.json` and th
 
 | Interaction | Engine API |
 | --- | --- |
-| Build and validate decks | `resolveCard`, `validateDeck`, `new Match` |
+| Build and validate decks | `buildDeck`, `validateDeck`, `new Match` |
 | Select the next player | `revision`, `pendingPlayers`, `observe`, `decision` |
-| Filter options by hand slot, entity, deck or prompt | `choicesFrom` |
+| Filter options by hand slot, entity, deck or prompt | `options` |
 | Preview one move on a copy | `forkForStudy`, `submit`, `free` |
 | Inspect a selected move | Public effects in **Engine data**, seat observations through `eventsSince` |
 | Scrub saved games | `submit` from an independent checkpoint |

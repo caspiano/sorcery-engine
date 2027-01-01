@@ -26,23 +26,15 @@ const visibleIndex = (choice: Choice) => ("Visible" in choice ? choice.Visible :
 function options(session: Match, seat: Player) {
   const { view } = session.decision(seat)!;
   const choices = view.visible_choices.map((_, index) => visibleChoice(view, index));
-  const sources: { source: ChoiceSource; indices: number[] }[] = [];
-  function add(source: ChoiceSource) {
-    const indices = session.choicesFrom(seat, source).flatMap((choice) => visibleIndex(choice) ?? []);
-    if (indices.length) sources.push({ source, indices });
+  const sources = new Map<string, { source: ChoiceSource; indices: number[] }>();
+  for (const { choice, source } of session.options(seat)) {
+    const index = visibleIndex(choice);
+    if (index == null) continue;
+    const key = JSON.stringify(source);
+    if (!sources.has(key)) sources.set(key, { source, indices: [] });
+    sources.get(key)!.indices.push(index);
   }
-  add({ type: "prompt" });
-  for (const variant of ["Atlas", "Spellbook"] as const) add({ type: "deck", deck: { variant } });
-  for (const index of view.hand.keys()) add({ type: "hand", index });
-  for (const { id } of view.units) add({ type: "realm", entity: { unit: id } });
-  for (const { id } of view.artifacts) add({ type: "realm", entity: { artifact: id } });
-  for (const { id } of view.auras) add({ type: "realm", entity: { aura: id } });
-  for (const [site, card] of view.sites.entries()) if (card) add({ type: "realm", entity: { site } });
-  for (const owner of [0, 1] as const)
-    for (const index of view.players[owner].cemetery.keys()) add({ type: "cemetery", owner, index });
-  for (const card of view.collection) add({ type: "collection", card });
-  for (const index of view.stolen_spells.keys()) add({ type: "stolen", index });
-  return { seat, choices, sources };
+  return { seat, choices, sources: [...sources.values()] };
 }
 
 // The local inspector keeps every accepted reply, plus one independent
