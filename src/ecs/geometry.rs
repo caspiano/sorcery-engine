@@ -614,10 +614,14 @@ pub(crate) fn teleport_footprint_to(
     rotation: Option<FootprintRotation>,
     terrain: TerrainMasks,
 ) -> Option<Loc> {
-    unit.footprint?;
+    let shape = unit.footprint?;
     if expands(unit) {
         return (rotation.is_none() && occupies(state, unit, from)
             && legal_placement(state, unit, dest, terrain)).then_some(dest);
+    }
+    // These cover the same squares whichever way they turn.
+    if rotation.is_some() && matches!(shape, Footprint::OuterRing | Footprint::EveryLocation) {
+        return None;
     }
     let origin = Loc { sq: unit.sq, region: unit.region };
     let sq = rotation.map_or_else(

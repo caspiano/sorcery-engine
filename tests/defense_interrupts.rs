@@ -248,6 +248,7 @@ fn wisp_evades_before_defense_and_captain_baldassare_still_discards() {
     let choices = expand_actions_with(&state, 1, &registry);
     assert!(choices.contains(&evade));
     assert!(choices.contains(&Action::Evade { dest: None }));
+    assert!(!choices.contains(&Action::PassAttackResponses), "staying is the only way to pass");
     assert!(!choices.iter().any(|action| matches!(action, Action::Defend { .. })));
     let too_far = Action::Evade { dest: Some(Loc { sq: 19, region: Region::Surface }) };
     assert!(apply_action_with::<false, _>(&mut state, 1, too_far, &registry, &mut Vec::new()).is_err());

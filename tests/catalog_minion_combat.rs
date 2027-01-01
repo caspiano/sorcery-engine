@@ -7,7 +7,7 @@ use sorcery_engine::engine::{
     Action, DeckSpec, apply_action_with, check_state_based, create_game_in_format,
 };
 use sorcery_engine::grid::Region;
-use sorcery_engine::state::{GameFormat, GameState, Phase, Site, Unit};
+use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site, Unit};
 use sorcery_engine::StaticScriptRegistry;
 
 fn card(name: &str) -> CardId {
@@ -678,6 +678,13 @@ fn granary_rats_suppresses_site_threshold_and_grand_old_boar_gets_charge() {
     state.sites[2] = Some(Site::played(card("Spire"), 0, 2));
     assert_eq!(state.thresholds_of(0).air, 1);
     let _rats = put(&mut state, "Granary Rats", 1, 2, Region::Surface);
+    assert_eq!(state.thresholds_of(0).air, 0);
+    // A Blightstone stops the same site. Two reasons to provide nothing don't cancel out.
+    let id = state.alloc_id();
+    state.artifacts.push(Artifact {
+        id, card: card("Blightstone"), owner: 1, controller: 1, sq: 2, region: Region::Surface,
+        carried_by: None, tapped: false, facing: 0,
+    });
     assert_eq!(state.thresholds_of(0).air, 0);
 
     let boar = put(&mut state, "Grand Old Boar", 0, 3, Region::Surface);

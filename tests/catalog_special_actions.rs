@@ -179,6 +179,19 @@ fn blaze_of_glory_ends_the_game_for_an_avatar_on_deaths_door_only_after_the_last
 }
 
 #[test]
+fn blaze_of_glory_spares_an_avatar_that_took_no_death_blow() {
+    let mut state = realm();
+    let me = avatar(&state, 0);
+    let first = put(&mut state, "Foot Soldier", 1, 1, Region::Surface);
+    let second = put(&mut state, "Foot Soldier", 1, 5, Region::Surface);
+    cast_spell(&mut state, "Blaze of Glory", None);
+    act(&mut state, 0, enemy_pick(first));
+    assert!(!alive(&state, first) && !alive(&state, second));
+    assert_ne!(state.phase, Phase::Over);
+    assert!(!unit(&state, me).deaths_door && !state.has_pending_response());
+}
+
+#[test]
 fn duel_offers_only_enemies_adjacent_to_an_ally_and_fights_one_on_one() {
     let mut state = realm();
     let ally = put(&mut state, "Foot Soldier", 0, 7, Region::Surface);

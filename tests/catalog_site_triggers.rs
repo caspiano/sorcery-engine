@@ -1436,3 +1436,19 @@ fn a_sacrificed_kor_crematory_is_banished() {
     assert_eq!(state.players[0].banished, [card("Kor Crematory")]);
     assert!(state.players[0].cemetery.is_empty());
 }
+
+#[test]
+fn fields_of_camlann_asks_only_the_player_with_minions_to_choose_between() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    for sq in 4..7u8 {
+        state.sites[usize::from(sq)] = Some(Site::played(card("Arid Desert"), 0, sq));
+    }
+    let [kept, killed] = [1, 2].map(|sq| summon_token_at(&mut state, "Skeleton", 0, sq, Region::Surface).unwrap());
+    let only = summon_token_at(&mut state, "Skeleton", 1, 12, Region::Surface).unwrap();
+    play_site(&mut state, &registry, 0, "Fields of Camlann", 3);
+    act(&mut state, &registry, 0, Action::ChooseEntity { entity_id: Some(kept) });
+    assert!(state.unit_index(kept).is_some() && state.unit_index(only).is_some());
+    assert!(state.unit_index(killed).is_none());
+    assert!(!state.has_pending_response());
+}

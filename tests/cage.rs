@@ -356,6 +356,33 @@ fn assert_prisoner_after_choices(
     assert!(!state.has_pending_response());
 }
 
+// Yog-Sothoth covers every location however it turns. Locked up it is disabled, so the voids
+// aren't safe for it any more (FAQ, Yog-Sothoth).
+#[test]
+fn cage_genesis_banishes_a_shrunken_yog_sothoth() {
+    let registry = StaticScriptRegistry::build();
+    for player in [0, 1] {
+        let mut state = realm();
+        shrink_setup(&mut state);
+        for sq in [3, 4, 8, 9, 13, 14] {
+            state.sites[sq] = None;
+        }
+        let yog = minion(&mut state, "Yog-Sothoth", player, surface(0));
+        cast_magic(&mut state, "Shrink", Some(0), Some(yog));
+        let (cage, _) = cast_cage(&mut state);
+        let choices = expand_actions_with(&state, 0, &registry);
+        assert!(choices.contains(&cage_placement(cage, yog, 6, None)));
+        for choice in choices {
+            let mut state = state.clone();
+            act(&mut state, choice);
+            assert_eq!(state.unit_index(yog), None);
+            assert!(state.players[usize::from(player)].banished.contains(&card("Yog-Sothoth")));
+            assert!(state.artifacts.iter().any(|item| item.id == cage));
+            assert!(!state.has_pending_response());
+        }
+    }
+}
+
 #[test]
 fn cage_genesis_leaves_an_oversized_minion_without_a_legal_footprint() {
     let mut state = realm();

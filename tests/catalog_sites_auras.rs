@@ -1106,3 +1106,17 @@ fn sphere_of_animosity_stops_forced_movement_out_of_it() {
     act(&mut state, &registry, 0, south);
     assert_eq!(at(&state, avatar), 2);
 }
+
+#[test]
+fn the_empyrean_wants_a_ward_its_own_player_controls() {
+    for (owner, provided) in [(0, 1), (1, 0)] {
+        let mut state = realm();
+        state.sites = [None; 20];
+        state.sites[7] = Some(Site::played(card("The Empyrean"), 0, 7));
+        // With a minion on it, the warded site provides nothing itself.
+        state.sites[8] = Some(Site { ward: true, ..Site::played(card("Pristine Paradise"), owner, 8) });
+        summon_token_at(&mut state, "Foot Soldier", owner, 8, Region::Surface).unwrap();
+        let th = state.thresholds_of(0);
+        assert_eq!([th.air, th.earth, th.fire, th.water], [provided; 4], "ward of player {owner}");
+    }
+}

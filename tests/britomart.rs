@@ -303,3 +303,20 @@ fn rescue_replaces_the_attack_with_a_mortal_from_the_swapped_pile() {
     assert_eq!(state.avatar_of(1).unwrap().life, before);
     assert!(state.players[1].cemetery.is_empty());
 }
+
+#[test]
+fn only_a_britomart_with_her_ability_offers_a_rescue() {
+    let registry = StaticScriptRegistry::build();
+    for (name, silenced, rescues) in [("Dame Britomart", false, true), ("Dame Britomart", true, false), ("Foot Soldier", false, false)] {
+        let (mut state, britomart) = realm(6);
+        let attacker = if name == "Dame Britomart" { britomart } else { unit(&mut state, name, 0, 6) };
+        let slot = state.unit_index(attacker).unwrap();
+        state.units[slot].silenced = silenced;
+        state.players[0].cemetery.push(card("Apprentice Wizard"));
+        act(&mut state, 0, Action::MoveUnit { unit_id: attacker, dest: surface(7) }, &registry);
+        let attack = Action::ChooseMoveAttack { attacker_id: attacker, target: Some(AttackTarget::Site) };
+        act(&mut state, 0, attack, &registry);
+        let offered = expand_actions_with(&state, 0, &registry).contains(&rescue(Some(0)));
+        assert_eq!(offered, rescues, "{name}, silenced: {silenced}");
+    }
+}

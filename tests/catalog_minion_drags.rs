@@ -1971,6 +1971,18 @@ fn ultimate_horror_may_summon_into_a_nearby_void() {
 }
 
 #[test]
+fn ultimate_horror_offers_each_nearby_site_and_void_once() {
+    let mut state = horror_realm();
+    state.players[1].cemetery.clear();
+    state.sites[8] = None;
+    cast_minion(&mut state, "Ultimate Horror", 7);
+    let offered: Vec<_> = actions(&state, 0).into_iter().filter(|a| matches!(a, Action::ChooseDestination { .. })).collect();
+    let places = [1, 2, 3, 6, 7, 8, 11, 12, 13].map(|sq| site_pick_loc(sq, if sq == 8 { Region::Void } else { Region::Surface }));
+    assert_eq!(offered.len(), places.len(), "{offered:?}");
+    assert!(places.iter().all(|place| offered.contains(place)), "{offered:?}");
+}
+
+#[test]
 fn ultimate_horror_does_nothing_with_no_dead_voidwalk_minion() {
     let mut state = realm();
     state.players[0].cemetery = vec![card("Foot Soldier")].into();

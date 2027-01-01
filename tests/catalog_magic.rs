@@ -431,6 +431,7 @@ fn sjaelstrom_banishes_nearby_spirits_and_auras_and_draws_spells() {
     let mut state = realm("Sjaelström");
     let before_hand = state.players[0].hand.len() - 1;
     let spirit = summon_token_at(&mut state, "Cloud Spirit", 1, 1, Region::Surface).unwrap();
+    let soldier = summon_token_at(&mut state, "Foot Soldier", 1, 1, Region::Surface).unwrap();
     let aura = card_by_name("Acid Rain").unwrap();
     let aura_id = state.alloc_id();
     state.auras.push(Aura {
@@ -450,6 +451,7 @@ fn sjaelstrom_banishes_nearby_spirits_and_auras_and_draws_spells() {
     cast_untargeted(&mut state);
 
     assert!(state.unit_index(spirit).is_none());
+    assert!(state.unit_index(soldier).is_some(), "only Spirits");
     assert!(state.auras.is_empty());
     assert_eq!(state.players[0].hand.len(), before_hand + 2);
 }

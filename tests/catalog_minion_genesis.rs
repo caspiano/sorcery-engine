@@ -494,12 +494,14 @@ fn clamor_of_harpies_teleports_a_weaker_minion_and_may_strike_it() {
     let mut state = realm();
     let weak = token(&mut state, "Foot Soldier", 1, 18);
     let equal = token(&mut state, "Hellhounds", 1, 13);
+    let below = summon_token_at(&mut state, "Foot Soldier", 1, 17, Region::Underground).unwrap();
     let harpies = cast_minion(&mut state, "Clamor of Harpies", 6);
     let here = Loc { sq: 6, region: Region::Surface };
     let choices = genesis_targets(&state);
     let strike = Action::ChooseGenesisTarget { id: Some(weak), at: Some(here) };
     assert!(choices.contains(&target_unit(weak)) && choices.contains(&strike));
     assert!(!choices.contains(&target_unit(equal)), "only weaker minions");
+    assert!(!choices.contains(&target_unit(below)), "only minions in its own region");
     assert!(!choices.contains(&DECLINE));
 
     let mut no_strike = state.clone();
