@@ -765,11 +765,17 @@ impl GameState {
         // Sort grants by entry time. A direct grant on a control source is
         // independent of that source, so apply it before reading its controller.
         // Competing Kings depend on one another and retain timestamp order.
-        enum Effect { Source(Selector), Direct(PlayerId) }
+        enum Effect { Source(Selector), Direct(PlayerId), Possession(PlayerId) }
         let mut effects = SmallVec::<[(u32, u32, usize, Effect); 4]>::new();
         for (index, controller, after) in self.direct_control() {
             let time = u32::from(after) * 2 + 1;
             effects.push((time, time, index, Effect::Direct(controller)));
+        }
+        for (id, controller, after) in super::animation::possessions(self) {
+            if let Some(index) = self.unit_index(id) {
+                let time = u32::from(after) * 2 + 1;
+                effects.push((time, time, index, Effect::Possession(controller)));
+            }
         }
         for &(index, selector) in sources {
             let unit = &self.units[index];
@@ -778,7 +784,7 @@ impl GameState {
             }
             let entry = u32::from(unit.passive_order()) * 2;
             for effect in &mut effects {
-                if effect.2 == index && matches!(effect.3, Effect::Direct(_)) {
+                if effect.2 == index && !matches!(effect.3, Effect::Source(_)) {
                     effect.0 = effect.0.min(entry.saturating_sub(1));
                 }
             }
@@ -796,6 +802,13 @@ impl GameState {
                     }
                 }
                 Effect::Direct(controller) => give(self, index, controller),
+                // The same ability makes the artifact a minion, so it takes even one that
+                // then bears itself and "can't be modified", such as Tabula Rasa.
+                Effect::Possession(controller) => {
+                    if held & (1 << index) == 0 && self.units[index].controller != controller {
+                        self.units[index].apply_control(controller);
+                    }
+                }
             }
         }
     }

@@ -12,7 +12,23 @@ use crate::{
 pub(crate) struct Form {
     pub artifact: Artifact,
     factory_power:i16,
-    control: Option<(u16, PlayerId)>,
+    control: Option<Possession>,
+}
+
+/// Grösse Poltergeist's hold on an artifact.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+struct Possession {
+    source: u16,
+    player: PlayerId,
+    /// Its place among the other changes of control.
+    after: u16,
+}
+
+/// Artifacts that an ability gave to a player, with when it did.
+pub(crate) fn possessions(state: &crate::ecs::world::Realm) -> impl Iterator<Item = (u16, PlayerId, u16)> + '_ {
+    state.animated_artifacts.iter()
+        .filter_map(|form| form.control.map(|held| (form.artifact.id, held.player, held.after)))
 }
 
 use crate::generated_rule_permissions::AnimationRule::*;
@@ -73,16 +89,14 @@ impl Form {
 }
 
 /// As a minion, an artifact belongs to whoever conjured it. Nothing bears it any longer.
-fn animate(state: &mut GameState, slot: usize, control: Option<(u16, PlayerId)>,factory_power:i16) {
+/// Any other control is an effect on that minion.
+fn animate(state: &mut GameState, slot: usize, control: Option<Possession>,factory_power:i16) {
     let mut artifact = state.artifacts.remove(slot);
-    let controller = control
-        .map(|(_, p)| p)
-        .unwrap_or(artifact.controller);
     let mut unit = crate::summon::entry_unit(
         state,
         artifact.card,
         artifact.owner,
-        controller,
+        artifact.controller,
         Loc {
             sq: artifact.sq,
             region: artifact.region,
@@ -127,12 +141,7 @@ pub(crate) fn sync(state: &mut GameState) {
         f.artifact.sq = u.sq;
         f.artifact.region = u.region;
         f.artifact.tapped = u.tapped;
-        if let Some((source, _)) = f.control
-            && state.unit_index(source).is_none()
-        {
-            f.control = None;
-            state.units[slot].controller = f.artifact.controller;
-        }
+        f.control = f.control.filter(|held| state.unit_index(held.source).is_some());
         f.factory_power=powers[u.sq as usize];
         state.animated_artifacts[i] = f;
         if f.control.is_some()
@@ -222,7 +231,7 @@ pub(crate) fn activate(
     };
     let source = state.unit_index(source_id).unwrap();
     state.units[source].tapped = true;
-    let control = Some((source_id, player));
+    let control = Some(Possession { source: source_id, player, after: state.control_timestamp() });
     if let Some(slot) = state.artifacts.iter().position(|a| a.id == id) {
         animate(state, slot, control,0);
     } else {
@@ -232,8 +241,7 @@ pub(crate) fn activate(
             .find(|f| f.artifact.id == id)
             .unwrap();
         f.control = control;
-        let slot = state.unit_index(id).unwrap();
-        state.units[slot].controller = player;
     }
+    state.refresh_ongoing_effects();
     Ok(())
 }

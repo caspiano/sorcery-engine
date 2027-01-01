@@ -112,10 +112,11 @@ fn take(state: &mut GameState, effect: &str, id: u16) {
     settle(state);
 }
 
-/// Put a card in player 0's hand with the mana and threshold to cast it.
+/// Put a card in player 0's hand with the mana and threshold to cast it. A Factory stays where it is.
 fn supply(state: &mut GameState, name: &str) -> [Option<Site>; 20] {
     let sites = state.sites;
-    for (sq, site) in state.sites.iter_mut().enumerate() {
+    let factory = card("Infusion Factory");
+    for (sq, site) in state.sites.iter_mut().enumerate().filter(|(_, site)| site.is_none_or(|site| site.card != factory)) {
         *site = Some(Site::played(card(["Spire", "Valley", "Stream", "Wasteland"][sq % 4]), 0, sq as u8));
     }
     state.gain_mana(0, 20);
@@ -471,4 +472,68 @@ fn pied_piper_does_not_take_what_a_poltergeist_animated() {
     set_power(&mut state, artifact, 5);
     put(&mut state, PIPER, 1, 18);
     assert_eq!((controller(&state, ghost), controller(&state, artifact)), (Some(1), Some(0)));
+}
+
+fn possess(state: &mut GameState, ghost: u16, artifact: u16) {
+    let player = controller(state, ghost).unwrap();
+    let active = std::mem::replace(&mut state.active_player, player);
+    let ability = Activation::Printed { slot: 0, target_sq: None, target_unit: Some(artifact) };
+    apply_action_with::<false, _>(state, player, Action::ActivateAbility { source_id: ghost, ability }, &StaticScriptRegistry::build(), &mut vec![]).unwrap();
+    state.active_player = active;
+}
+
+/// An artifact of player 1 that is a minion on square 1, and a Poltergeist of theirs beside it.
+fn automaton() -> (GameState, u16, u16) {
+    let mut state = realm(["Sorcerer", "Sorcerer"], 0);
+    let ghost = put(&mut state, "Grösse Poltergeist", 1, 6);
+    let bearer = put(&mut state, "Foot Soldier", 1, 1);
+    let artifact = carry(&mut state, "Sword and Shield", bearer);
+    state.sites[2] = Some(Site::played(card("Infusion Factory"), 0, 2));
+    settle(&mut state);
+    assert_eq!(controller(&state, artifact), Some(1), "its conjurer");
+    (state, ghost, artifact)
+}
+
+/// Codex, The Layer System: an effect from an activated ability has the time "when the ability was activated".
+#[test]
+fn the_newer_of_a_poltergeist_and_another_control_effect_wins() {
+    for effect in ["Betrayal", "Mesmerism"] {
+        for ghost_last in [false, true] {
+            let (mut state, ghost, artifact) = automaton();
+            if !ghost_last {
+                possess(&mut state, ghost, artifact);
+            }
+            take(&mut state, effect, artifact);
+            assert_eq!(controller(&state, artifact), Some(0), "{effect}");
+            if ghost_last {
+                possess(&mut state, ghost, artifact);
+            }
+            settle(&mut state);
+            assert_eq!(controller(&state, artifact), Some(u8::from(ghost_last)), "{effect}");
+            kill_unit_id(&mut state, ghost);
+            settle(&mut state);
+            assert_eq!(controller(&state, artifact), Some(0), "{effect} is what remains");
+        }
+    }
+}
+
+/// King Arthur only hides another effect. It is still there when he leaves, and it ends with the Poltergeist.
+#[test]
+fn a_poltergeist_keeps_its_artifact_when_king_arthur_leaves() {
+    let mut state = realm(["Sorcerer", "Sorcerer"], 0);
+    let ghost = put(&mut state, "Grösse Poltergeist", 1, 6);
+    let bearer = put(&mut state, "Foot Soldier", 0, 1);
+    let artifact = carry(&mut state, "Sword and Shield", bearer);
+    state.sites[2] = Some(Site::played(card("Infusion Factory"), 0, 2));
+    settle(&mut state);
+    possess(&mut state, ghost, artifact);
+    assert_eq!(controller(&state, artifact), Some(1));
+    let king = put(&mut state, "King Arthur", 0, 9);
+    assert_eq!(controller(&state, artifact), Some(0), "its owner");
+    kill_unit_id(&mut state, king);
+    settle(&mut state);
+    assert_eq!(controller(&state, artifact), Some(1));
+    kill_unit_id(&mut state, ghost);
+    settle(&mut state);
+    assert_eq!(controller(&state, artifact), Some(0), "its conjurer");
 }
