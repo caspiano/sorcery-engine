@@ -1648,3 +1648,22 @@ fn a_locust_copy_cannot_inherit_the_archived_locusts_identity() {
     assert_eq!(unit(&state, copy).sq, 12);
     assert!(!state.players[0].cemetery.contains(&card("Locusts of Illyria")));
 }
+
+// Jormungand: "Occupies all outer locations". He can't be moved, so nothing can carry him.
+#[test]
+fn a_coach_cannot_carry_jormungand() {
+    let mut state = realm();
+    let coach = put(&mut state, "Stagecoach", 0, 2, Region::Surface);
+    let worm = put(&mut state, "Jormungand", 0, 0, Region::Surface);
+    let soldier = put(&mut state, "Foot Soldier", 0, 2, Region::Surface);
+    let pick_up = |rider: u16| Action::PickUpCargo { unit_id: coach, cargo: [rider].into() };
+    let mut loaded = state.clone();
+    apply_action_with::<true, _>(&mut loaded, 0, pick_up(soldier), &StaticScriptRegistry::build(), &mut Vec::new()).unwrap();
+    assert_eq!(unit(&loaded, soldier).carried_by, Some(coach));
+    assert!(apply_action_with::<true, _>(&mut state, 0, pick_up(worm), &StaticScriptRegistry::build(), &mut Vec::new()).is_err());
+
+    // A passenger that turns into him is put down.
+    unit_mut(&mut state, worm).carried_by = Some(coach);
+    check_state_based(&mut state);
+    assert_eq!(unit(&state, worm).carried_by, None);
+}
