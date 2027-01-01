@@ -583,7 +583,13 @@ impl DisplacementPlan<'_> {
 /// surface. The parts of a large unit follow at once, so whatever carries it or is carried with it does too.
 fn settle_cargo(world: &mut GameState) {
     let below = |region| matches!(region, Region::Underground | Region::Underwater);
-    if !world.units.iter().any(|unit| unit.footprint.is_some() && below(unit.region)) {
+    // Yog-Sothoth is stored on the surface, but he also holds things below it.
+    let reaches_below = |unit: &Unit| match unit.footprint {
+        None => false,
+        Some(super::geometry::Footprint::EveryLocation) => true,
+        Some(_) => below(unit.region),
+    };
+    if !world.units.iter().any(reaches_below) {
         return;
     }
     let terrain = world.terrain_masks();

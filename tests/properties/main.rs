@@ -145,6 +145,22 @@ fn a_screamer_step_during_settlement_keeps_the_walk_and_the_entry_batch() {
     rules::replaying_an_action_gives_the_same_game(&case).unwrap();
 }
 
+/// He holds the Skull underwater at 17. Then the Rats step there, and the site stops being water.
+#[test]
+fn what_yog_sothoth_holds_below_a_site_stays_with_him_when_it_dries() {
+    let case = Scenario {
+        active: 1,
+        voids: vec![4, 5, 10, 16, 18],
+        hands: [vec![], vec![card_by_name("Bleeding Skull").unwrap()]],
+        order: 1_906_849_566_417_247_115,
+        choices: vec![53833, 64807],
+        ..Scenario::plain(vec![
+            Piece { tapped: true, ..piece("Yog-Sothoth", 1, 13) }, piece("Granary Rats", 1, 12), piece("Spear of Destiny", 0, 6),
+        ])
+    };
+    rules::objects_have_their_own_ids_and_stay_with_their_carrier(&case).unwrap();
+}
+
 #[test]
 fn a_teleport_cannot_offer_an_avatar_a_subsurface_location() {
     let case = Scenario {
