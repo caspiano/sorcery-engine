@@ -1083,7 +1083,7 @@ fn project(state: &GameState, viewer: Player, visible_choices: Vec<Action>) -> O
             atlas_count: seat.atlas.len(),
             spellbook_count: seat.spellbook.len(),
             hand_count: seat.hand.len(),
-            hand_backs: HandBacks::of(&seat.hand),
+            hand_backs: state.hand_backs(id),
             collection_count: seat.collection.len(),
             cemetery: seat.cemetery.to_vec(),
             plundered_cemetery: seat.plundered_cemetery.clone(),

@@ -2708,6 +2708,21 @@ impl GameState {
             .is_some_and(|avatar| avatar.card.uses_spellbook_for_sites())
     }
 
+    /// A deck without an atlas has one sleeve for sites and spells. A mask doesn't change a deck's sleeves.
+    pub(crate) fn sleeves_alike(&self, player: PlayerId) -> bool {
+        self.avatar_of(player)
+            .is_some_and(|avatar| avatar.physical_card().uses_spellbook_for_sites())
+    }
+
+    /// What the opponent can tell about a hand from the backs of its cards.
+    pub(crate) fn hand_backs(&self, player: PlayerId) -> HandBacks {
+        let mut backs = HandBacks::of(&self.players[usize::from(player)].hand);
+        if self.sleeves_alike(player) {
+            backs.spell += std::mem::take(&mut backs.site);
+        }
+        backs
+    }
+
     pub(crate) fn avatar_of_mut(&mut self, player: PlayerId) -> Option<&mut Unit> {
         let id = self.players[player as usize].avatar_unit_id;
         self.units.iter_mut().find(|unit| unit.id == id)

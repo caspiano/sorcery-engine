@@ -610,9 +610,13 @@ fn advance<const TRACE: bool>(
                     state.players[usize::from(player)].collection.push(card);
                     continue;
                 }
-                // The opponent sees which kind of card it is, but not its face.
                 crate::engine::count_draw(state, player, deck);
-                state.players[usize::from(player)].reveal_back_into_hand(card);
+                // The opponent sees the back of the card, but not its face.
+                if state.sleeves_alike(player) {
+                    state.players[usize::from(player)].hand.push(card);
+                } else {
+                    state.players[usize::from(player)].reveal_back_into_hand(card);
+                }
                 crate::catalog::minion_drags::after_draw(state, player);
                 add_triggers(state, &mut flow, player);
             }

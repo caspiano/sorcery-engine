@@ -361,14 +361,8 @@ impl ArtifactTransform {
         unit.entered_turn = world.artifact_entry_turns.iter()
             .find_map(|&(id, turn)| (id == artifact.id).then_some(turn))
             .unwrap_or(0);
-        unit.carried_by = artifact.carried_by.filter(|&carrier| {
-            let Some(index) = world.unit_index(carrier) else { return false };
-            let bearer = &world.units[index];
-            crate::ecs::attachment::UnitTransport::of(world, bearer).is_some_and(|transport| {
-                transport.allows(world, bearer, &unit) && transport.has_room(world, bearer, 1)
-                    && crate::ecs::geometry::units_share_location(world, bearer, &unit)
-            })
-        });
+        unit.carried_by = artifact.carried_by
+            .filter(|&carrier| crate::ecs::attachment::can_hold(world, carrier, &unit));
         let entry = NewEntity::Unit(unit);
         validate_kind(entry)?;
         let view = View::new(world);

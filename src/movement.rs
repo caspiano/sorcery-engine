@@ -1583,20 +1583,24 @@ pub(crate) enum PushSource {
 }
 
 impl PushSource {
+    /// Whether it can move the unit by itself. One in a belly only goes where its Bullfrog does.
     fn can_move(self, state: &GameState, unit: &Unit) -> bool {
+        self.can_carry(state, unit) && !crate::catalog::minion_flights::in_belly(state, unit)
+    }
+
+    fn can_carry(self, state: &GameState, unit: &Unit) -> bool {
         let (actor, protected) = match self {
             Self::Site(actor) => (actor, state.unit_ignores_site_abilities(unit)),
             // Untargeted movement ignores restrictions on damage and targeting.
             Self::Magic(actor) => (actor, state.unit_protected_from_non_unit(unit)),
         };
         !protected && !protected_from_forced_move(state, actor, unit)
-            && !crate::catalog::minion_flights::in_belly(state, unit)
     }
 }
 
 pub(crate) fn push_units(
     state: &mut GameState, source: PushSource, destinations: &PushDestinations,
-    selected: u64,
+    mut selected: u64,
 ) -> ForcedMoves {
     if selected == 0 {
         return ForcedMoves::new();
@@ -1606,11 +1610,14 @@ pub(crate) fn push_units(
     for (index, unit) in state.units.iter().enumerate() {
         let Some(to) = destinations[unit.sq as usize] else { continue };
         if !forced::step_from_anchor(state, unit, Loc { sq: to, region: unit.region }, terrain)
-            || !source.can_move(state, unit)
+            || !source.can_carry(state, unit)
         {
             continue;
         }
         eligible |= 1u64 << index;
+        if !source.can_move(state, unit) {
+            selected &= !(1u64 << index);
+        }
     }
 
     relocate_together(state, destinations, selected, eligible)

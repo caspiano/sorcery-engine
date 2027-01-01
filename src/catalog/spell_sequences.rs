@@ -1600,10 +1600,12 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             }
             run.loc = None;
             run.target = 0;
-            let seat = &state.players[usize::from(controller)];
+            let seat = &mut state.players[usize::from(controller)];
             if !seat.hand.contains(&give) {
                 return Flow::Done;
             }
+            // FAQ, Trade Encampment: both artifacts are revealed, to show that it's a fair trade.
+            seat.reveal_hand_card(give);
             run.cards = artifacts(&seat.collection, Some(give.def().rarity));
             run.chosen.clear();
             run.chosen.push(give.0);

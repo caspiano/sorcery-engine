@@ -95,7 +95,7 @@ impl Form {
     }
 }
 
-/// As a minion, an artifact belongs to whoever conjured it. Nothing bears it any longer.
+/// As a minion, an artifact belongs to whoever conjured it. Only a bearer that can carry minions keeps it.
 /// Any other control is an effect on that minion.
 fn animate(state: &mut GameState, slot: usize, control: Option<Possession>,factory_power:i16) {
     let mut artifact = state.artifacts.remove(slot);
@@ -120,7 +120,9 @@ fn animate(state: &mut GameState, slot: usize, control: Option<Possession>,facto
     if crate::catalog::zone_choices::artifact_sleeps(state, artifact.id) {
         unit.fall_asleep();
     }
-    artifact.carried_by = None;
+    let rider = Unit { controller: control.map_or(unit.controller, |held| held.player), ..unit };
+    unit.carried_by = artifact.carried_by.take()
+        .filter(|&bearer| super::attachment::can_hold(state, bearer, &rider));
     if state.artifact_copies.contains(&artifact.id) {
         state.copied_tokens.push(artifact.id);
     }
@@ -149,6 +151,7 @@ pub(crate) fn sync(state: &mut GameState) {
         f.artifact.sq = u.sq;
         f.artifact.region = u.region;
         f.artifact.tapped = u.tapped;
+        f.artifact.carried_by = u.carried_by;
         f.control = f.control.filter(|held| state.unit_index(held.source).is_some());
         f.factory_power=powers[u.sq as usize];
         state.animated_artifacts[i] = f;

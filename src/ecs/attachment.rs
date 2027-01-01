@@ -94,6 +94,16 @@ impl UnitTransport {
     }
 }
 
+/// Whether this carrier has the ability and the room to hold a minion at its location.
+pub(crate) fn can_hold(state: &GameState, carrier: u16, rider: &Unit) -> bool {
+    state.unit_index(carrier).is_some_and(|slot| {
+        let bearer = &state.units[slot];
+        UnitTransport::of(state, bearer)
+            .is_some_and(|rule| rule.allows(state, bearer, rider) && rule.has_room(state, bearer, 1))
+            && super::geometry::units_share_location(state, bearer, rider)
+    })
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Cargo {
     Unit(UnitId),
@@ -129,15 +139,8 @@ impl SwapCarrier {
         row.cage_disabled = false;
         match self {
             Self::Unit(id) => {
-                if let Some(slot) = state.unit_index(id) {
-                    let bearer = &state.units[slot];
-                    if UnitTransport::of(state, bearer).is_some_and(|rule| {
-                        rule.allows(state, bearer, &unit) && rule.has_room(state, bearer, 1)
-                    })
-                        && super::geometry::units_share_location(state, &unit, bearer)
-                    {
-                        state.units[index].carried_by = Some(id);
-                    }
+                if can_hold(state, id, &unit) {
+                    state.units[index].carried_by = Some(id);
                 }
             }
             Self::Cage(id) => {

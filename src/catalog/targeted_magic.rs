@@ -634,7 +634,9 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             ctx.begin_cast::<TRACE>(state, trace);
             super::magic::record_magic_credit(state, &ctx);
             let after = Return::Spell(spell);
-            if unblocked_target(state, &ctx).is_some() {
+            if unblocked_target(state, &ctx).is_some_and(|(_, index)| {
+                !crate::movement::protected_from_forced_move(state, ctx.controller, &state.units[index])
+            }) {
                 crate::random::landing::<TRACE, R>(state, ctx, include_self, after, registry, trace);
             } else {
                 scripted::start_effect::<TRACE, R>(state, ctx, Vec::new(), after, registry, trace);
