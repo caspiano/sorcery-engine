@@ -313,6 +313,9 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
     realm.artifact_originals.extend(a.artifact_originals.iter().filter(|(id, _)| ids.contains(id)));
     a.memory.recall(s, &Returned { ids, sites }, a.turn);
     crate::catalog::permanent_actions::note_return(s);
+    // A card that isn't in the picture stays while the site below it leaves or another arrives (FAQ
+    // 7pueunOd2UocdnJawmr5Rc, Kairos the Archivist).
+    crate::ecs::geometry::settle_levels(s);
     s.archive = Some(a);
     if banish_source {crate::effects::banish_minion(s, source, false);}
 }

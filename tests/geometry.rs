@@ -2062,3 +2062,57 @@ fn megamoeba_chooses_which_adjacent_portion_carries_its_artifact() {
         validate_world(View::new(&state)).unwrap();
     }
 }
+
+/// Cloud City flies from square 3 to square 9 after the picture, then `newcomer` and a Guisarme arrive there.
+fn kairos_returns_a_site_from_under(newcomer: &str) -> (GameState, u16) {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    for sq in [0, 1, 4] {
+        state.sites[sq] = Some(Site::played(card("Windmill"), 0, sq as u8));
+    }
+    state.sites[3] = Some(Site::played(card("Cloud City"), 0, 3));
+    state.sites[9] = None;
+    let kairos = archive_with_kairos(&mut state, &registry);
+    act(&mut state, &registry, Action::ActivateSite { sq: 3, target: SiteTarget::Destination(9) });
+    assert_eq!(state.sites[9].unwrap().card, card("Cloud City"));
+    let id = minion(&mut state, newcomer, 0, surface(9));
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Grim Guisarme", 0, 9, Region::Surface, None);
+    sorcery_engine::effects::kill_unit_id(&mut state, kairos);
+    sorcery_engine::engine::check_state_based_with::<false, _>(&mut state, &registry, &mut vec![]);
+    assert_eq!(state.sites[3].unwrap().card, card("Cloud City"));
+    assert!(state.sites[9].is_none());
+    validate_world(View::new(&state)).unwrap();
+    (state, id)
+}
+
+/// FAQ 7pueunOd2UocdnJawmr5Rc (Kairos the Archivist): the Bluecap Knockers "find themselves in the void and are
+/// banished", and there is "a Grim Guisarme in the void".
+#[test]
+fn kairos_leaves_later_cards_in_the_void_their_site_returned_from() {
+    let void = Loc { sq: 9, region: Region::Void };
+    let (state, id) = kairos_returns_a_site_from_under("Bluecap Knockers");
+    assert!(state.unit_index(id).is_none());
+    assert!(state.players[0].banished.contains(&card("Bluecap Knockers")));
+    assert!(!state.players[0].cemetery.contains(&card("Bluecap Knockers")));
+    assert_eq!((state.artifacts[0].sq, state.artifacts[0].region), (void.sq, void.region));
+
+    let (state, _) = kairos_returns_a_site_from_under("Kettletop Leprechaun");
+    assert!(state.players[0].hand.is_empty(), "a banished minion has no Deathrite");
+
+    let (state, id) = kairos_returns_a_site_from_under("Spectral Stalker");
+    assert_eq!((unit(&state, id).sq, unit(&state, id).region), (void.sq, void.region), "a voidwalker stays");
+}
+
+#[test]
+fn kairos_returns_a_site_under_later_cards_in_the_void() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let kairos = archive_with_kairos(&mut state, &registry);
+    let site = state.sites[8].take().unwrap();
+    state.sites[9] = Some(Site { sq: 9, ..site });
+    let id = minion(&mut state, "Spectral Stalker", 0, Loc { sq: 8, region: Region::Void });
+    sorcery_engine::effects::kill_unit_id(&mut state, kairos);
+    sorcery_engine::engine::check_state_based_with::<false, _>(&mut state, &registry, &mut vec![]);
+    assert!(state.sites[8].is_some());
+    assert_eq!(unit(&state, id).region, Region::Surface);
+}
