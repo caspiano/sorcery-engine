@@ -168,6 +168,17 @@ fn blasphemy_destroys_an_artifact_only_at_the_site_that_the_giant_damages() {
         assert_eq!(s.artifacts.is_empty(), sq == 12, "{sq}");
         assert!(unit(&s, giant).tapped);
     }
+    // With a single site under it, there is nothing to pick. What it carries over the void isn't at that site.
+    for carried_at in [surface(6), Loc { sq: 12, region: Void }] {
+        let mut s = realm();
+        let giant = put(&mut s, "Mountain Giant", 0, surface(6));
+        unit_mut(&mut s, giant).extra_keywords.0 |= Keywords::VOIDWALK;
+        for hole in [7, 11, 12] { s.sites[hole] = None; }
+        artifact(&mut s, "Ruby Core", 0, carried_at, Some(giant));
+        settle(&mut s);
+        cast_spell(&mut s, "Blasphemy");
+        assert_eq!(s.artifacts.is_empty(), carried_at == surface(6), "{carried_at:?}");
+    }
 }
 
 /// FAQ, Selfsame Simulacrum: a larger copy "expands to its proper size" and "must continue to occupy the location that

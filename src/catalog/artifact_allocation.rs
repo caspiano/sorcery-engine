@@ -112,9 +112,9 @@ impl Allocation {
             return Ids::new();
         };
         let minion = &state.units[index];
-        let picked = self.sites.iter().find(|(id, _)| *id == minion.id).map(|&(_, sq)| sq);
+        let site = self.site_of(state, minion);
         let there = |at: Loc| geometry::occupies(state, minion, at)
-            && picked.is_none_or(|sq| at == Loc { sq, region: Region::Surface });
+            && site.is_none_or(|sq| at == Loc { sq, region: Region::Surface });
         state
             .artifacts
             .iter()
