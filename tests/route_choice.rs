@@ -457,3 +457,38 @@ fn an_airship_that_carries_a_guide_gets_no_free_step_from_updraft_ridge() {
         assert_eq!(reaches, !guided, "the fourth step: {guided}");
     }
 }
+
+// "Dies if it leaves its summoning site." It drops what it carries where its first step takes it.
+#[test]
+fn a_castle_haunt_chooses_where_it_leaves_its_summoning_site_to() {
+    for (name, matters) in [("Foot Soldier", false), ("Castle Haunt", true)] {
+        let mut state = realm();
+        let unit = put(&mut state, name, 0, 7, Region::Surface);
+        sorcery_engine::effects::conjure_artifact_for(&mut state, "Seven-League Boots", 0, 7, Region::Surface, Some(unit));
+        assert_eq!(chooses_route(&state, unit, 13), matters, "{name}");
+    }
+}
+
+// "Moves freely between land sites not occupied by other units." Pristine Paradise is a water site only while it's empty,
+// so the Strider leaves it freely and then pays to come back.
+#[test]
+fn an_outback_strider_finishes_every_route_that_it_is_offered() {
+    let mut state = realm();
+    put_site(&mut state, "Pristine Paradise", 6);
+    // This one makes the route matter.
+    put_site(&mut state, "Dread Thicket", 0);
+    let strider = put(&mut state, "Outback Strider", 0, 6, Region::Surface);
+    put(&mut state, "Foot Soldier", 1, 8, Region::Surface);
+    let registry = StaticScriptRegistry::build();
+    let routes: Vec<_> = expand_actions_with(&state, 0, &registry).into_iter().filter_map(|action| match action {
+        Action::MoveByPath { unit_id, path, .. } if unit_id == strider => path.steps().last().map(|dest| (action, path, dest)),
+        _ => None,
+    }).collect();
+    assert!(routes.iter().any(|(_, _, dest)| dest.sq == 8), "one step onto the occupied site");
+    for (action, path, dest) in routes {
+        let mut state = state.clone();
+        apply_action_with::<false, _>(&mut state, 0, action, &registry, &mut Vec::new()).unwrap();
+        let unit = &state.units[state.unit_index(strider).unwrap()];
+        assert_eq!((unit.sq, unit.region), (dest.sq, dest.region), "{:?}", path.steps().collect::<Vec<_>>());
+    }
+}

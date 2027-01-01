@@ -1926,6 +1926,7 @@ pub(crate) fn reacts_on_the_way<R: ScriptRegistry>(
             || (crate::catalog::minion_flights::haunts(unit) && (voids != 0 || mover.region == Region::Void))
             || crate::catalog::minion_restrictions::damages_on_departure(state, unit)
             || crate::catalog::minion_conditions::leaves_trail(unit)
+            || crate::catalog::minion_conditions::home_within(state, unit, passed)
             || crate::catalog::minion_drags::quest_within(state, unit, passed)
             || (from_here[Region::Underground as usize] != 0
                 && subsurface::acts_when_unburrowed(state, unit, reach[Region::Surface as usize]))

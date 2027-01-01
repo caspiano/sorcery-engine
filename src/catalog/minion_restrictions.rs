@@ -111,6 +111,20 @@ pub(crate) fn has_free_steps(state: &GameState, unit: &Unit) -> bool {
     ))
 }
 
+/// The terrain once the unit is where a planned route has taken it. Pristine Paradise is a water site only while it's empty.
+fn terrain_on_the_way(state: &GameState, unit: &Unit) -> crate::grid::TerrainMasks {
+    let moved = state.unit_index(unit.id)
+        .filter(|&slot| (state.units[slot].sq, state.units[slot].region) != (unit.sq, unit.region));
+    let Some(slot) = moved.filter(|_| state.sites.iter().flatten().any(|site| {
+        site.card.site_modifier() == Some(crate::sites::rules::SiteModifier::ManaOnlyWhenEmpty)
+    })) else {
+        return state.terrain_masks();
+    };
+    let mut there = state.clone();
+    there.relocate_unit(slot, unit.sq, unit.region, true);
+    there.terrain_masks()
+}
+
 /// Moves Freely: a step costs nothing when both of its ends meet the printed condition.
 /// The minion still walks 1 step at a time, so it needs a route.
 pub(crate) fn own_step_is_free(state: &GameState, unit: &Unit, from: Loc, to: Loc) -> bool {
@@ -120,11 +134,11 @@ pub(crate) fn own_step_is_free(state: &GameState, unit: &Unit, from: Loc, to: Lo
             && (xy_of(from.sq).1 == xy_of(to.sq).1
                 || crate::catalog::zone_choices::linked_step(state, unit, from, to)),
         Some(MinionPassive::FreeWaterMovement) => {
-            let water = state.terrain_masks().water;
+            let water = terrain_on_the_way(state, unit).water;
             [from, to].iter().all(|at| at.region != Region::Void && water & bit(at.sq) != 0)
         }
         Some(MinionPassive::FreeUnoccupiedLandMovement) => {
-            let land = state.terrain_masks().land;
+            let land = terrain_on_the_way(state, unit).land;
             let occupied = state.units.iter()
                 .filter(|other| other.id != unit.id)
                 .fold(0, |mask, other| mask | geometry::occupied_sites(state, other));

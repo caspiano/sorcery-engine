@@ -220,6 +220,13 @@ pub(crate) fn record_castle_haunt_summon(state: &mut GameState, unit_id: u16, sq
     }
 }
 
+/// Whether the summoning site of this Castle Haunt is on one of these squares. The Haunt dies one step away from there.
+pub(crate) fn home_within(state: &GameState, unit: &Unit, squares: u32) -> bool {
+    unit.card.minion_condition() == Some(crate::sites::rules::MinionCondition::CastEliteOrUniqueDiesIfLeaves)
+        && state.minion_conditions.castle_haunt_sites.iter()
+            .any(|home| home.unit_id == unit.id && squares & bit(home.sq) != 0 && state.sites[usize::from(home.sq)].is_some())
+}
+
 /// Castle Haunt: "Dies if it leaves its summoning site." A Haunt that outlives the move is free until it returns there
 /// and leaves again (FAQ 4df67fec-ca09-4de3-b4fc-39200487bd2d). A card that Kairos returns hasn't moved.
 pub(crate) fn settle_castle_haunts(state: &mut GameState, moved: bool) {
