@@ -575,19 +575,14 @@ fn occupied_entry_blocked(state: &GameState, unit: &Unit, to_sq: u8) -> bool {
 }
 
 fn hostile_top_border(state: &GameState, unit: &Unit, from_sq: u8, to_sq: u8) -> bool {
-    let (fx, fy) = xy_of(from_sq);
-    let (tx, ty) = xy_of(to_sq);
-    if fx != tx || fy.abs_diff(ty) != 1 {
-        return false;
-    }
-    // Only the two sites sharing this border can have it as their top edge.
-    let (south, north) = if fy < ty { (from_sq, to_sq) } else { (to_sq, from_sq) };
-    let enemy = 1 - unit.controller;
-    let sq = if enemy == 0 { south } else { north };
-    state.sites[usize::from(sq)].as_ref().is_some_and(|site| {
-        site.controller == enemy
-            && site.card.site_trigger() == Some(crate::sites::rules::SiteTrigger::BlockEnemyTopBorderGround)
-            && site_active(state, site)
+    // A step or push from row 3 to row 0 crosses the realm's edge, so the top border there counts too.
+    [(from_sq, to_sq), (to_sq, from_sq)].into_iter().any(|(sq, beyond)| {
+        state.sites[usize::from(sq)].as_ref().is_some_and(|site| {
+            site.controller != unit.controller
+                && site.card.site_trigger() == Some(crate::sites::rules::SiteTrigger::BlockEnemyTopBorderGround)
+                && crate::sites::rules::top_border(site).adjacent(sq, true) == Some(beyond)
+                && site_active(state, site)
+        })
     })
 }
 

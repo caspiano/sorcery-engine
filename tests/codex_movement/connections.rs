@@ -668,3 +668,39 @@ fn a_perilous_bridge_at_the_realms_edge_stops_steps_between_the_top_and_bottom_r
         }
     }
 }
+
+/// With Magellan Globe the edges are connected, so the Great Wall's top border has enemy squares behind it there too.
+#[test]
+fn a_great_wall_at_the_realms_edge_stops_enemy_steps_and_pushes() {
+    for (wall, owner) in [(17, 0), (2, 1)] {
+        for player in [0, 1] {
+            for (from, to) in [(17, 2), (2, 17)] {
+                let label = format!("player {player} from {from} to {to}, player {owner}'s Wall on {wall}");
+                let mut s = realm();
+                s.active_player = player;
+                for site in s.sites.iter_mut().flatten() { site.controller = player; }
+                artifact(&mut s, "Magellan Globe", 0, surface(8), None);
+                site(&mut s, wall, owner, "Great Wall");
+                for (seat, sq) in [(0, 9), (1, 14)] {
+                    let avatar = s.players[seat].avatar_unit_id;
+                    unit_mut(&mut s, avatar).sq = sq;
+                }
+                let mover = put(&mut s, "Bosk Troll", player, surface(from));
+                let seat = Player::try_from(player).unwrap();
+                let across = Action::MoveUnit { unit_id: mover, dest: surface(to) };
+                assert_eq!(s.actions(seat).contains(&across), player == owner, "{label}");
+
+                s.players[usize::from(player)].hand = vec![card("Scatter")];
+                let caster_id = s.players[usize::from(player)].avatar_unit_id;
+                unit_mut(&mut s, caster_id).sq = from;
+                // Only the Troll is there to be pushed.
+                let cast = Action::CastMagic { hand_idx: 0, caster_id, target_sq: Some(from), target_unit: None };
+                act(&mut s, player, cast);
+                let pushed = s.actions(seat).into_iter().any(|action| matches!(
+                    action, Action::ChooseGenesisTarget { id: Some(id), at: Some(at) } if id == mover && at == surface(to)
+                ));
+                assert_eq!(pushed, player == owner, "{label}");
+            }
+        }
+    }
+}
