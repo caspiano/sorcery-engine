@@ -156,9 +156,15 @@ pub(crate) fn observe(s: &mut GameState) {
     if s.phase == Phase::Over {
         return;
     }
+    let public = crate::catalog::minion_drags::public_hands_in_range(s);
     for p in crate::turn::order::storyline_order(s.active_player) {
         let seat = &s.players[p as usize];
-        let hand = seat.private_hand_view().map_or_else(|| seat.revealed_hand(), |view| view.0)
+        let shown = if public[p as usize] {
+            seat.hand.as_slice()
+        } else {
+            seat.private_hand_view().map_or_else(|| seat.revealed_hand(), |view| view.0)
+        };
+        let hand = shown
             .iter()
             .filter(|c| seen(**c,false))
             .count();

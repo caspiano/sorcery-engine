@@ -100,6 +100,43 @@ fn magician_finds_an_ordinary_site_with_common_sense() {
     }
 }
 
+/// The Inquisition: "When an opponent can see this card in your hand or spellbook, you may summon it." Swiven Scout: "Enemy Avatars
+/// within Swiven Scout's range of motion play with their hands revealed."
+#[test]
+fn the_inquisition_can_be_summoned_from_a_hand_that_swiven_scout_reveals() {
+    for (name, sees) in [("Swiven Scout", true), ("Bosk Troll", false)] {
+        let mut state = realm();
+        // Two steps from the Avatar on 17.
+        put(&mut state, name, 0, at(7, Surface));
+        state.players[1].spellbook.push(card("The Inquisition"));
+        pass_turn(&mut state);
+        assert!(state.players[1].hand.contains(&card("The Inquisition")));
+        assert_eq!(offers(&state, 1).iter().any(|action| matches!(action, Action::SummonRevealed { .. })), sees, "{name}");
+    }
+}
+
+/// The engine asks once each time that the card becomes visible, as it does for other reveals. No official text says this.
+#[test]
+fn a_declined_inquisition_is_not_offered_again_while_the_scout_still_reveals_it() {
+    let mut state = realm();
+    let scout = put(&mut state, "Swiven Scout", 0, at(7, Surface));
+    hold(&mut state, 1, "The Inquisition");
+    // Each move lets the engine look at the board again.
+    let look = |state: &mut GameState| {
+        let walker = put(state, "Foot Soldier", 0, at(0, Surface));
+        act(state, 0, Action::MoveUnit { unit_id: walker, dest: at(1, Surface) });
+        offers(state, 1).iter().any(|action| matches!(action, Action::SummonRevealed { .. }))
+    };
+    assert!(look(&mut state));
+    act(&mut state, 1, Action::FinishSelection);
+    assert!(!look(&mut state), "still visible");
+    // Hide the hand, then reveal it again.
+    for (sq, sees) in [(0, false), (7, true)] {
+        unit_mut(&mut state, scout).sq = sq;
+        assert_eq!(look(&mut state), sees, "Scout on {sq}");
+    }
+}
+
 /// FAQ, Pathfinder, on Mirage: its "ability can modify the play restrictions on Pathfinder". Heirloom Lost: "You may play this
 /// to replace any player's Elite or Unique site, under their control." Pathfinder still needs an adjacent square.
 #[test]
