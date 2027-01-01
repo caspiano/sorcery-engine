@@ -1598,12 +1598,16 @@ fn specialist(t: &mut Vec<Term>, c: &Card, key: &str, binding: &str, source: Opt
                 next_player,
             } => {
                 random(t);
-                t.push(
+                t.extend([
+                    read(Selected, R::Form, Observe).when("copy source"),
                     emit(Controller, E::Cast).when(format!("free copy magic_only={magic_only}")),
-                );
+                ]);
                 if next_player {
                     t.extend([
                         choice(Opponent).branch(Branch::Optional),
+                        read(Source, R::Form, Observe)
+                            .branch(Branch::Delayed)
+                            .when("copy source"),
                         emit(Opponent, E::Cast)
                             .branch(Branch::Delayed)
                             .when("accepted offer to copy spell"),

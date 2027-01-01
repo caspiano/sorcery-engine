@@ -78,6 +78,11 @@ fn abilities_say_what_they_do() {
         ("Seer#StartOfTurn/0", "Look Atlas Controller, Look Spellbook Controller, Change DeckOrder Controller"),
         ("Forgotten Tomb#Genesis/0", "Search Controller, Discard Spellbook Controller, Change DeckOrder Controller"),
         ("Orb of Ba'al Berith#Trigger/0", "Copy Any"),
+        // A copy that is cast is both.
+        ("Archimago#Activated/1", "Banish Cemetery 3 Controller, Copy Selected, Cast Selected"),
+        // A random spell, then Chaoswish itself.
+        ("Chaoswish#Cast/0", "Copy Selected, Cast Controller, Copy Source, Cast Opponent, Change CastCost 0 Controller, Stop CastThreshold Controller"),
+        ("Deathspeaker#Static/0", "Change CastCost 0 Controller, Banish Cemetery 1 Owner, Copy Selected, Cast Controller, Summon Ally, Banish Realm 1 Ally"),
         ("Kairos the Archivist#Genesis/0", "Archive Each"),
         // Moss Troll's text takes its Stealth. Frozen Horror pays with it.
         ("Moss Troll#Triggered/0", "Take Stealth Source"),
@@ -116,14 +121,18 @@ fn only_choices_costs_and_restrictions_say_nothing() {
         let row = &report.occurrences[id];
         let says = |verbs: &[Verb]| row.does.iter().any(|act| verbs.contains(&act.verb));
         let text = text.to_lowercase();
+        let prints = |word| text.split(|c: char| !c.is_alphabetic()).any(|w| w == word);
         // Lookout shows a hand, which The Inquisition can answer.
         assert!(!text.contains("look at") || says(&[Verb::Look, Verb::Reveal]), "{id} doesn't say that it looks");
         assert!(!["reactivate", "trigger the genesis"].iter().any(|words| text.contains(words)) || says(&[Verb::Trigger]),
             "{id} doesn't say that it triggers an ability");
         // These limit a search, or only have it in their name.
         let limits = ["Demonic Contract#Cast/1", "Haystack#Static/0", "Search Party#Static/0"].contains(&id.as_str());
-        assert!(!text.split(|c: char| !c.is_alphabetic()).any(|word| word == "search") || limits || says(&[Verb::Search]),
-            "{id} doesn't say that it searches");
+        assert!(!prints("search") || limits || says(&[Verb::Search]), "{id} doesn't say that it searches");
+        // Other cards take the form of a copy, or put a token copy into the realm.
+        let becomes = row.does.iter().any(|act| (act.verb, act.resource) == (Verb::Change, Some(R::Form)));
+        let token = ["Locusts of Illyria#EndOfTurn/0", "Replication#Cast/0"].contains(&id.as_str());
+        assert_eq!(says(&[Verb::Copy]), prints("copy") && !becomes && !token, "{id} is wrong about copying a spell");
 
         assert!(!text.contains("shuffle") || has(&report, id, Op::Rng), "{id} shuffles without chance");
 

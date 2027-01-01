@@ -224,6 +224,7 @@ impl Steps<'_> {
             }
             Op::Read(R::Realm, Need::Observe) if self.has(Op::Write(R::Realm, C::Grant)) => vec![act(Verb::Archive, None)],
             Op::ResolveCopiedMagic => vec![act(Verb::Copy, None)],
+            Op::Read(R::Form, Need::Observe) if self.emits(E::Cast) => vec![act(Verb::Copy, None)],
             Op::ForceStep if !self.suffers(t.role, E::Move) => vec![act(Verb::Move, None)],
             _ => vec![],
         }

@@ -86,6 +86,7 @@ pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
                     .when("successful cast payment and cemetery access"),
                 transfer(Owner, R::Cemetery, R::Banished, 1).when("card copied by successful cast"),
                 write(Source, R::Activation, Set).until(Lifetime::Turn),
+                read(Selected, R::Form, Observe).local().when("copy source"),
                 emit(Controller, E::Cast).when("declare copy using ordinary cast route"),
             ]);
             t.extend(summon(Ally).map(|term| term.when("temporary copy of banished minion")));

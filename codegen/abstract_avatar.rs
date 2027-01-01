@@ -248,6 +248,7 @@ fn avatar_cast(t: &mut Vec<Term>, rule: AvatarCastMode) {
             transfer(Controller, R::Cemetery, R::Banished, offerings.into())
                 .branch(Branch::Success),
             choice(Controller).when("choose one eligible copied Magic and a caster"),
+            read(Selected, R::Form, Observe).when("copy source"),
             emit(Selected, E::Cast)
                 .branch(Branch::Success)
                 .when("nonphysical copy of one banished offering"),
