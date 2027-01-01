@@ -1809,17 +1809,18 @@ pub(crate) fn on_minion_left_site(state: &mut GameState, unit_id: u16, from_sq: 
     }
 }
 
-pub(crate) fn on_minion_drowned(state: &mut GameState, drowned_controller: PlayerId, sq: u8) {
+/// `water` is where it drowned. A larger minion can drown at several sites, and the token enters at one of them.
+pub(crate) fn on_minion_drowned(state: &mut GameState, drowned_controller: PlayerId, water: u32) {
     let wrap = state.edges_connected();
-    let near = nearby_mask(sq, wrap);
     let summons: Vec<_> = state.sites.iter().flatten().filter_map(|site| {
         let crate::sites::rules::SiteTrigger::SummonOnNearbyEnemyDrown(token) = site.card.site_trigger()? else {
             return None;
         };
-        (site_active(state, site) && site.controller != drowned_controller && near & bit(site.sq) != 0)
-            .then_some((site.controller, token))
+        let near = nearby_mask(site.sq, wrap) & water;
+        (site_active(state, site) && site.controller != drowned_controller && near != 0)
+            .then_some((site.controller, token, near.trailing_zeros() as u8))
     }).collect();
-    for (controller, token) in summons {
+    for (controller, token, sq) in summons {
         summon_token(state, token, controller, sq, Region::Surface);
     }
 }

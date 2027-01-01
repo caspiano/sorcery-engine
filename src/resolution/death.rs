@@ -1323,11 +1323,12 @@ fn mark_wave<const TRACE: bool, R: ScriptRegistry>(
     }
     if newly_marked.is_empty() { return (changed, None); }
     for &unit in &newly_marked {
-        if unit.region == Region::Underwater
-            && terrain.water & crate::ecs::geometry::occupied_squares(&unit) != 0
+        if matches!(unit.region, Region::Underground | Region::Underwater)
             && !state.unit_keywords(&unit).has(Keywords::SUBMERGE)
         {
-            crate::catalog::site_triggers::on_minion_drowned(state, unit.controller, unit.sq);
+            let parts = crate::ecs::geometry::locations(state, &unit);
+            let water = parts.filter(|at| at.region == Region::Underwater).fold(0, |mask, at| mask | bit(at.sq));
+            crate::catalog::site_triggers::on_minion_drowned(state, unit.controller, water & terrain.water);
         }
     }
     let mut wave = DeathWave::new();

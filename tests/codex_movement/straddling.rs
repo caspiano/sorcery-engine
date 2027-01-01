@@ -309,6 +309,27 @@ fn aria_wraith_destroys_a_carried_artifact_by_where_it_is_held() {
     }
 }
 
+/// Watery Grave: "Whenever an enemy drowns nearby, summon a Skeleton token atop that site."
+#[test]
+fn a_giant_drowns_at_the_site_that_floods_below_it() {
+    for pond in giant_at(6) {
+        let mut s = realm();
+        for sq in 0..20 { site(&mut s, sq, 0, "Valley"); }
+        site(&mut s, 13, 0, "Watery Grave");
+        let giant = put(&mut s, "Mountain Giant", 1, surface(6));
+        unit_mut(&mut s, giant).extra_keywords.0 |= Keywords::BURROWING;
+        unit_mut(&mut s, giant).region = Underground;
+        settle(&mut s);
+        assert!(s.unit_index(giant).is_some());
+        site(&mut s, pond, 0, "Pond");
+        settle(&mut s);
+        assert!(s.unit_index(giant).is_none(), "it can't submerge");
+        let tokens: Vec<u8> = s.units.iter().filter(|unit| unit.card == card("Skeleton")).map(|unit| unit.sq).collect();
+        let near: Vec<u8> = [pond].into_iter().filter(|sq| [7, 12].contains(sq)).collect();
+        assert_eq!(tokens, near);
+    }
+}
+
 /// Tide Naiads: "This site is flooded." The ground changes under a buried Giant as they arrive, and its artifact goes along.
 #[test]
 fn an_artifact_under_ground_follows_its_giant_into_a_site_that_floods() {
