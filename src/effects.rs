@@ -1261,7 +1261,7 @@ pub(crate) fn apply_resolved_damage(
     apply_damage_by(state, index, amount, times, lethal, state.active_player)
 }
 
-/// `amount` is the total of damage dealt at the same moment, and `times` how many separate times the unit takes damage.
+/// `amount` is the total of the damage that lands together, and `times` how often the unit takes damage.
 pub(crate) fn apply_damage_by(
     state: &mut GameState, index: usize, amount: i16, times: u8, lethal: bool, dealer: PlayerId,
 ) -> u8 {

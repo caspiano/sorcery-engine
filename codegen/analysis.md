@@ -39,15 +39,15 @@ cargo run --locked --example codegen -- --analysis | jq -r '.occurrences | to_en
   | select(any(.value.does[]?; .verb == "Banish" and .resource == "Cemetery")) | .key'
 ```
 
-- `verb` names the effect, such as `Damage`, `Banish` or `Raise`. `resource` is what the verb changes or the pile the card comes from, so a draw from the Atlas is `Draw` with `Atlas`. [Verbs and acts](acts.rs) are listed in one place.
+- `verb` names the effect, such as `Damage`, `Banish` or `Raise`. `resource` is what the verb changes or the pile the card comes from, so a draw from the Atlas is `Draw` with `Atlas`. See the [full list](acts.rs).
 - `role` says whom it affects, seen from the controller of the ability. `Each` is everyone affected. `Any` is one card or player, whoever that is. `Ally` and `Enemy` cover one side only.
 - `targeted` is present when the card prints "target" there.
 - `quantity` is never negative. Losing 2 life is `Lower`, `Life` and 2.
 - `step` is the index of the matching step in `terms`. Look there for the scope, duration, branch and conditions. Effects that differ there are listed one by one, so Algae Bloom has an act for each of the three elements it provides.
 
-Checks, triggers and the mana or tapping paid to use an ability are left out. So is anything that only follows from another effect, such as the deaths caused by damage. Other costs stay, because a sacrifice paid as a cost is still a sacrifice. In Rust, call `Ability::does()`. It reads the steps, so it also works on reports written before this field was added.
+Checks, triggers and the mana or tapping paid to use an ability are left out. So is anything that only follows from another effect, such as the deaths caused by damage. Other costs stay, such as a sacrifice. In Rust, call `Ability::does()`. It reads the steps, so it also works on reports written before this field was added.
 
-An occurrence without `does` has no effect of its own. The card prints no rules text, or the clause only chooses, pays, or limits how a card is cast. A test fails if any other clause says nothing.
+An occurrence without `does` only chooses, pays or limits how a card is cast, or its card prints no rules text.
 
 A key identifies one occurrence by printing, hook and ordinal. An occurrence describes a clause. Several clauses may share one execution. Never use the number of occurrences to infer how many times an effect executes.
 

@@ -130,7 +130,7 @@ pub(crate) struct DamageAmount {
     after_active: i16,
     pub(crate) reduced: i16,
     immunities: u8,
-    /// How many separate times this is dealt. Each is a time the unit takes damage.
+    /// How often the unit takes damage here. Separate damage can land at the same moment.
     times: u8,
     pub(crate) redirected: bool,
     pub(crate) draw_on_death: bool,
@@ -580,7 +580,7 @@ const MAX_RECIPIENTS: usize = if crate::grid::GRID_W > crate::grid::GRID_H {
 pub(crate) struct Impact {
     pub(crate) unit_id: u16,
     pub(crate) amount: i16,
-    /// How many separate times this is dealt.
+    /// See `DamageAmount::times`.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "once"))]
     pub(crate) times: u8,
     prevention: Option<PreventionChoice>,

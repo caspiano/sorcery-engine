@@ -190,7 +190,7 @@ pub(crate) fn projectiles_fly_over(state: &GameState, unit: &Unit) -> bool {
 
 // --- Damage Triggers ---
 
-/// Damage dealt `times` separate times at the same moment triggers that often (FAQ, Flagellant on Abyssal Assault).
+/// Triggers once for each separate damage that lands together (FAQ, Flagellant on Abyssal Assault).
 pub(crate) fn on_unit_damaged(state: &mut GameState, unit: &Unit, times: u8) {
     for source in trigger_sources(state, unit) {
         if let Some(CombatRule::HealControllerOnDamage { amount }) = source.combat_rule() {

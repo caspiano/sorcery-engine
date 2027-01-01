@@ -79,12 +79,12 @@ fn abilities_say_what_they_do() {
         ("Forgotten Tomb#Genesis/0", "Search Controller, Discard Spellbook Controller, Change DeckOrder Controller"),
         ("Orb of Ba'al Berith#Trigger/0", "Copy Any"),
         ("Kairos the Archivist#Genesis/0", "Archive Each"),
-        // Losing Stealth is an effect here, and the price of an ability there.
+        // Moss Troll's text takes its Stealth. Frozen Horror pays with it.
         ("Moss Troll#Triggered/0", "Take Stealth Source"),
         ("Frozen Horror#Activated/0", "Disable Each"),
         // The corpses were set aside by the clause before.
         ("Corpse Explosion#Cast/1", "Damage 0+ Each, Banish Cemetery 1 Owner"),
-        // Whoever it reaches.
+        // These affect both sides.
         ("Avalon#Static/0", "Raise Mana 1 Each, Raise Threshold Each"),
         ("Acid Rain#Static/0", "Silence Location, Silence Each"),
     ] {
@@ -107,7 +107,7 @@ fn abilities_say_what_they_do() {
     assert!(skeletons.len() == 2 && skeletons[0] != skeletons[1], "{skeletons:?}");
 }
 
-/// An effect that no verb covers would leave its ability silent, or say only half of what it prints.
+/// Finds effects that no verb covers.
 #[test]
 fn only_choices_costs_and_restrictions_say_nothing() {
     use {Event as E, Resource as R};
@@ -131,7 +131,7 @@ fn only_choices_costs_and_restrictions_say_nothing() {
             for term in &row.ability.terms {
                 assert!(matches!(term.op,
                     Op::Listen(_) | Op::Read(..) | Op::Choice | Op::Rng | Op::Emit(E::Random)
-                    // The price, and what the ability remembers.
+                    // Costs, and what the ability records for later.
                     | Op::Write(R::Tapped | R::Activation | R::ReferenceCard, Change::Set)
                     // Where a card goes as it is cast or set up.
                     | Op::Write(R::Location, Change::Set)
@@ -142,7 +142,7 @@ fn only_choices_costs_and_restrictions_say_nothing() {
     }
 }
 
-/// Each of these once had gaps. A query by effect finds a card only if its record is complete.
+/// A query by effect finds a card only if its record is complete.
 #[test]
 fn records_name_the_trigger_the_target_and_the_cards_affected() {
     use {Change::Remove, Event as E, Resource as R};

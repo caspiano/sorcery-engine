@@ -36,9 +36,9 @@ domain!(Verb {
     Control,
     Transform,
     Flood,
-    // Use an ability of a card that is in the realm already.
+    // Use an ability of a card that is already in the realm.
     Trigger,
-    // Of a spell.
+    // Make a copy of a spell.
     Copy,
     // Record the realm, to bring it back later.
     Archive,
@@ -72,7 +72,7 @@ pub struct Act {
 impl Ability {
     /// The effects in the order of their steps. Checks, triggers, upkeep and what follows
     /// from another effect are left out. So are the mana and tapping paid to use the ability.
-    /// Other costs stay, because cards care about them: a sacrifice is still a sacrifice.
+    /// Other costs stay, such as a sacrifice, because other cards react to them.
     pub fn does(&self) -> Vec<Act> {
         let steps = Steps { terms: &self.terms, key: &self.key };
         let mut acts = Vec::<Act>::new();
@@ -245,7 +245,7 @@ impl Steps<'_> {
         Act { verb, resource, role, targeted: self.targeted(role), quantity: t.quantity, step }
     }
 
-    /// The step that this one follows from. An ability can have several, so it is the closest one before.
+    /// The step that caused this one: the closest match before it, or else the first match after it.
     fn cause(&self, step: usize, is: impl Fn(&Term) -> bool) -> Option<usize> {
         self.terms[..step].iter().rposition(&is).or_else(|| self.terms.iter().position(&is))
     }
@@ -325,7 +325,7 @@ impl Steps<'_> {
 
     fn transfer(&self, t: &Term, from: Resource, to: Resource) -> Option<(Verb, Option<Resource>)> {
         match (from, to) {
-            // Only dead minions are set aside for all to see. An ability that is cancelled banishes them too.
+            // Escrow only holds dead minions. The alternative branch cleans up after a cancelled spell.
             (R::Escrow, R::Banished) if t.branch != Branch::Alternative => return Some((Verb::Banish, Some(R::Cemetery))),
             // Other cards that were set aside go back where the ability found them.
             (R::PrivateSpell | R::Escrow, _) => return None,
@@ -350,7 +350,7 @@ impl Steps<'_> {
     fn write(&self, t: &Term, what: Resource, change: Change) -> Option<(Verb, Option<Resource>)> {
         let role = t.role;
         let transforms = self.emits(E::Transform);
-        // Arriving or changing form settles a card's place, and says nothing about other cards.
+        // A card that arrives or changes form is placed by that, so its new place is not a move.
         let placed = transforms || self.arrives(role);
         let verb = match (what, change) {
             (R::Banished, C::Add | C::Create) => Verb::Banish,
