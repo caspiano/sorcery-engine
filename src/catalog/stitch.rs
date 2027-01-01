@@ -110,17 +110,23 @@ fn candidates(
                 .map(move |(i, _)| (p, i))
         })
 }
-pub(crate) fn start(s: &mut GameState, id: u16, player: PlayerId) {
-    if candidates(s, player, None).next().is_some()
-        && s.cemetery_access(player) != crate::cemetery::Access::Unavailable
-    {
-        s.stitching.push_back(Decision {
-            id,
-            player,
-            choice: Choice::Add { owner: None, taken: 0 },
-            entry: None,
-        })
-    }
+pub(crate) fn can_start(s: &GameState, player: PlayerId) -> bool {
+    candidates(s, player, None).next().is_some()
+}
+/// Continue Stitched Abomination once its access is settled.
+pub(crate) fn take_cards(s: &mut GameState, ctx: &crate::effects::EffectCtx) -> bool {
+    let (Some(crate::generated_rule_permissions::EntryChoice::StitchFromOneCemetery { .. }), Some(id)) =
+        (ctx.source_card.entry_choice(), ctx.source_unit)
+    else {
+        return false;
+    };
+    s.stitching.push_back(Decision {
+        id,
+        player: ctx.controller,
+        choice: Choice::Add { owner: None, taken: 0 },
+        entry: None,
+    });
+    true
 }
 pub(crate) fn player(s: &GameState) -> Option<PlayerId> {
     s.stitching.front().map(|d| d.player)
@@ -217,11 +223,6 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 ..
             },
         ) => {
-            // Bureau of Occult Control: 1 payment covers every card. Declining all of them pays nothing.
-            if taken == 0 {
-                let cost = u16::from(crate::collection::access_cost(s));
-                s.record_mana_spent(d.player, cost);
-            }
             let card = crate::catalog::minion_conditions::banish_cemetery_card(s, owner, index, crate::access_fee::Fee::PAID).unwrap();
             s.stitches.add(d.id, card);
             let taken = taken + 1;
@@ -396,7 +397,8 @@ fn a_genesis_that_happens_again_stitches_three_more_minions() {
     let host = summon_token_at(&mut state, "Stitched Abomination", 0, 6, Region::Surface).unwrap();
     // The Geistwood repeats it when the Abomination dies.
     for total in [3, 6] {
-        start(&mut state, host, 0);
+        let ctx = crate::effects::EffectCtx::from_unit(&state.units[state.unit_index(host).unwrap()]);
+        assert!(take_cards(&mut state, &ctx));
         while state.has_pending_response() {
             let choice = Action::Stitch { unit_id: host, card: Some((0, 0)) };
             assert!(expand_actions_without_hooks(&state, 0).contains(&choice));

@@ -23,12 +23,34 @@ pub(crate) enum DeathTrigger {
     Artifact(crate::artifact_life::ArtifactDeath),
     Site(SiteDeath),
     Raid { source: Unit, victim_id: u16, defender: PlayerId, spells:usize },
+    /// A Deathrite whose controller has settled the Bureau of Occult Control's fee.
+    SettledDeathrite { unit: Unit, escrowed: bool, paid: bool },
+}
+
+impl crate::access_fee::Accesses for DeathTrigger {
+    fn unanswered(&self, _: &GameState) -> Option<CardId> {
+        use crate::catalog::minion_triggers::{deathrite_accesses, genesis_accesses};
+        match *self {
+            Self::Deathrite(unit) | Self::EscrowedDeathrite { unit } => deathrite_accesses(unit.card).then_some(unit.card),
+            Self::Site(SiteDeath { geistwood_victim: Some(unit), paid: None, .. }) => genesis_accesses(unit.card).then_some(unit.card),
+            _ => None,
+        }
+    }
+
+    fn answer(&mut self, paid: bool) {
+        match self {
+            Self::Deathrite(unit) => *self = Self::SettledDeathrite { unit: *unit, escrowed: false, paid },
+            Self::EscrowedDeathrite { unit } => *self = Self::SettledDeathrite { unit: *unit, escrowed: true, paid },
+            Self::Site(effect) => effect.paid = Some(paid),
+            _ => {}
+        }
+    }
 }
 
 impl DeathTrigger {
     pub(crate) fn action(&self) -> Action {
         match *self {
-            Self::Deathrite(unit) | Self::EscrowedDeathrite { unit } | Self::RedirectDraw(unit) => Action::OrderDeathrite { unit_id: unit.id },
+            Self::Deathrite(unit) | Self::EscrowedDeathrite { unit } | Self::SettledDeathrite { unit, .. } | Self::RedirectDraw(unit) => Action::OrderDeathrite { unit_id: unit.id },
             Self::Kill { effect, victim_id } => Action::OrderKillTrigger { source_id: effect.source_id, victim_id },
             Self::AttackDraw { source, victim_id,.. }
             | Self::UntapAttacker { source, victim_id }
@@ -52,6 +74,9 @@ pub(crate) struct SiteDeath {
     victim_controller: PlayerId,
     /// The Geistwood: the victim's Genesis resolves as a Deathrite.
     geistwood_victim: Option<Unit>,
+    /// Whether the Genesis paid the Bureau of Occult Control.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    paid: Option<bool>,
     card: CardId,
     /// The site may be gone, because it was destroyed together with the victim.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
@@ -66,6 +91,7 @@ impl SiteDeath {
             controller: victim.controller,
             victim_controller: victim.controller,
             geistwood_victim: Some(victim),
+            paid: None,
             card: site.card,
             last_rite: false,
         });
@@ -93,6 +119,7 @@ impl SiteDeath {
                     controller: site.controller,
                     victim_controller: victim.controller,
                     geistwood_victim: None,
+                    paid: None,
                     card: site.card,
                     last_rite: false,
                 })
@@ -115,7 +142,9 @@ impl SiteDeath {
             });
         }
         if let Some(victim) = self.geistwood_victim {
-            crate::catalog::permanent_actions::fire_genesis_as_deathrite::<TRACE, R>(state, victim, registry, trace);
+            state.with_answer(self.paid, |state| {
+                crate::catalog::permanent_actions::fire_genesis_as_deathrite::<TRACE, R>(state, victim, registry, trace);
+            });
             return;
         }
         if !state.avatar_protected_from_site(self.victim_controller)
@@ -518,13 +547,18 @@ impl DeathFlow {
         self.frames.chooser()
     }
 
+    /// The card whose Bureau of Occult Control payment this wave is asking `player` for.
+    pub(crate) fn paying_for(&self, state: &GameState, player: PlayerId) -> Option<CardId> {
+        self.frames.paying_for(state, player)
+    }
+
     pub(crate) fn actions(&self, player: PlayerId, out: &mut Vec<Action>) {
         out.extend(self.frames.order_offers(player));
     }
 
     fn next(&mut self, state: &GameState) -> WaveStep {
         self.frames.sync_ids(state.frame_ids);
-        self.frames.next(state.active_player)
+        self.frames.next(state)
     }
 
 }
@@ -664,10 +698,13 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
-    let (Action::OrderDeathrite { .. } | Action::ChooseKillDraw { .. } | Action::OrderKillTrigger { .. } | Action::OrderArtifactDeathTrigger { .. } | Action::OrderSiteDeathTrigger { .. }) = action else { return Err("declare a Deathrite order"); };
+    let (Action::OrderDeathrite { .. } | Action::ChoosePayment { .. } | Action::ChooseKillDraw { .. } | Action::OrderKillTrigger { .. } | Action::OrderArtifactDeathTrigger { .. } | Action::OrderSiteDeathTrigger { .. }) = action else { return Err("declare a Deathrite order"); };
     let pending = state.death_flow.as_mut().expect("death order pending");
     pending.frames.choose(player, action)?;
-    let pending = *state.death_flow.take().unwrap();
+    let mut pending = *state.death_flow.take().unwrap();
+    if let Action::ChoosePayment { pay } = action {
+        pending.frames.pay(state, pay);
+    }
     advance::<TRACE, R>(state, pending, registry, trace);
     Ok(())
 }
@@ -980,8 +1017,9 @@ fn advance<const TRACE: bool, R: ScriptRegistry>(state: &mut GameState, mut flow
                 let (_, nested) = mark_wave::<TRACE, R>(state, registry, trace, None);
                 if let Some(nested) = nested { flow.push(state, nested); }
             }
-            WaveStep::Fire(trigger @ (DeathTrigger::Deathrite(unit) | DeathTrigger::EscrowedDeathrite { unit } | DeathTrigger::RedirectDraw(unit))) => {
-                if matches!(trigger, DeathTrigger::EscrowedDeathrite { .. }) || state.unit_index(unit.id).is_some() {
+            WaveStep::Fire(trigger @ (DeathTrigger::Deathrite(unit) | DeathTrigger::EscrowedDeathrite { unit }
+                | DeathTrigger::SettledDeathrite { unit, .. } | DeathTrigger::RedirectDraw(unit))) => {
+                if matches!(trigger, DeathTrigger::EscrowedDeathrite { .. } | DeathTrigger::SettledDeathrite { escrowed: true, .. }) || state.unit_index(unit.id).is_some() {
                     flow.checkpoint(state);
                     flow.begin_local_callback(state);
                     if matches!(trigger, DeathTrigger::RedirectDraw(_)) {
@@ -993,7 +1031,8 @@ fn advance<const TRACE: bool, R: ScriptRegistry>(state: &mut GameState, mut flow
                             crate::resolution::declared_draw::Completion::Resume,
                         );
                     } else {
-                        fire_deathrite::<TRACE, R>(state, unit, registry, trace);
+                        let paid = if let DeathTrigger::SettledDeathrite { paid, .. } = trigger { Some(paid) } else { None };
+                        state.with_answer(paid, |state| { fire_deathrite::<TRACE, R>(state, unit, registry, trace); });
                     }
                     flow.end_local_callback(state);
                     if state.phase == Phase::Over { continue; }

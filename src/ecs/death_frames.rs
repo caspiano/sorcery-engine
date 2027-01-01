@@ -5,7 +5,7 @@ use crate::ecs::driver::{Driver, DriverError, DriverIds};
 use crate::ecs::frame::FrameId;
 use crate::ecs::world::Player;
 use crate::random::{Continuation as RandomContinuation, RandomChoice};
-use crate::state::PlayerId;
+use crate::state::{GameState, PlayerId};
 use crate::engine::Action;
 use crate::resolution::death::DeathTrigger;
 
@@ -58,7 +58,7 @@ impl Choice {
             Action::OrderKillTrigger { source_id, victim_id } => Self::Kill { source_id, victim_id },
             Action::OrderArtifactDeathTrigger { artifact_id, victim_id } => Self::Artifact { artifact_id, victim_id },
             Action::OrderSiteDeathTrigger { sq, victim_id } => Self::Site { sq, victim_id },
-            Action::ChooseKillDraw { .. } => Self::Reply(action),
+            Action::ChooseKillDraw { .. } | Action::ChoosePayment { .. } => Self::Reply(action),
             _ => unreachable!("validated death order"),
         }
     }
@@ -425,6 +425,9 @@ impl DeathFrames {
         else {
             unreachable!("only a wave can publish Deathrite choices");
         };
+        if matches!(action, Action::ChoosePayment { .. }) {
+            return Ok(());
+        }
         let queue = &mut wave.orders[usize::from(u8::from(seat))];
         if let Action::ChooseKillDraw { draw, .. } = action {
             // The driver validated the seat and both occurrence IDs before mutation.
@@ -443,7 +446,22 @@ impl DeathFrames {
         Ok(())
     }
 
-    pub fn next(&mut self, active: PlayerId) -> WaveStep {
+    /// Charge for the trigger that an accepted payment choice was about.
+    pub fn pay(&mut self, state: &mut GameState, pay: bool) {
+        let frame = self.driver.top().expect("nonempty death stack");
+        let Ok(Payload::Wave(wave)) = self.driver.payload_mut(frame) else {
+            unreachable!("only a wave asks for a payment");
+        };
+        crate::access_fee::pay(state, crate::turn::order::declared_queues(state.active_player, &mut wave.orders), pay);
+    }
+
+    pub fn paying_for(&self, state: &GameState, seat: PlayerId) -> Option<crate::cards::CardId> {
+        let Some(Payload::Wave(wave)) = self.driver.top_payload() else { return None };
+        crate::access_fee::paying_for(state, &wave.orders[usize::from(seat)])
+    }
+
+    pub fn next(&mut self, state: &GameState) -> WaveStep {
+        let active = state.active_player;
         let frame = self.driver.top().expect("nonempty death stack");
         let Payload::Wave(wave) = self.driver.payload_mut(frame).expect("ready death frame") else {
             unreachable!("only wave frames select a Deathrite");
@@ -464,6 +482,11 @@ impl DeathFrames {
                     .expect("nonempty death decision");
                 return WaveStep::Waiting;
             }
+        }
+        if let Some((seat, _)) = crate::access_fee::ask(state, crate::turn::order::declared_queues(active, &mut wave.orders)) {
+            let choices = crate::access_fee::PAYMENTS.into_iter().map(Choice::Reply).collect();
+            self.driver.ask_choices(frame, player(seat), choices).expect("pay or decline");
+            return WaveStep::Waiting;
         }
         for seat in crate::turn::order::storyline_order(active) {
             let queue = &mut wave.orders[usize::from(seat)];

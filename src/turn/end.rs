@@ -46,6 +46,22 @@ struct Trigger {
     delayed_death: Option<u16>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     extra: Option<ExtraEndTrigger>,
+    /// Whether it paid the Bureau of Occult Control.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    paid: Option<bool>,
+}
+
+impl crate::access_fee::Accesses for Trigger {
+    fn unanswered(&self, state: &GameState) -> Option<CardId> {
+        (self.paid.is_none() && !self.artifact && self.delayed_death.is_none() && self.extra.is_none()
+            && (crate::catalog::minion_triggers::has_end_trigger(self.card)
+                || crate::catalog::minion_turn_choices::eats_at_end(state, self.source_id, self.card)))
+            .then_some(self.card)
+    }
+
+    fn answer(&mut self, paid: bool) {
+        self.paid = Some(paid);
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -114,6 +130,9 @@ impl EndTriggers {
     }
 
     pub(crate) fn source_for(&self, state: &GameState, seat: PlayerId, reply: Action) -> Option<CardId> {
+        if matches!(reply, Action::ChoosePayment { .. }) {
+            return crate::access_fee::paying_for(state, &self.0.payload().orders[usize::from(seat)]);
+        }
         if let Some((_, card)) = self.0.payload().burrow_from {
             return self.0.offers(seat)?.contains(&Choice::Reply(reply)).then_some(card);
         }
@@ -229,6 +248,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
                 artifact: false,
                 delayed_death: None,
                 extra: None,
+                paid: None,
             });
         }
         }
@@ -261,12 +281,13 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
                 artifact: true,
                 delayed_death: None,
                 extra: None,
+                paid: None,
             });
         }
     }
     // A soul's turns pass while its Egg is a minion too, whoever controls that minion.
     for (source_id, card) in crate::catalog::permanent_actions::animated_eggs(state, active) {
-        triggers.orders[active as usize].push(Trigger { source_id, card, artifact: true, delayed_death: None, extra: None });
+        triggers.orders[active as usize].push(Trigger { source_id, card, artifact: true, delayed_death: None, extra: None, paid: None });
     }
     for aura in &state.auras {
         if crate::generated_cards::aura_duration(aura.card).is_some()
@@ -278,6 +299,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
                 artifact: false,
                 delayed_death: None,
                 extra: None,
+                paid: None,
             });
         }
         if let Some(trigger) = aura.card.site_aura_end_trigger()
@@ -292,6 +314,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
                 artifact: false,
                 delayed_death: None,
                 extra: Some(ExtraEndTrigger::SiteAura(aura.id)),
+                paid: None,
             });
         }
     }
@@ -302,6 +325,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
             artifact: false,
             delayed_death: None,
             extra: Some(ExtraEndTrigger::CursedIron(aura.id, bearer_id)),
+            paid: None,
         });
     }
     let has_defiler_spire = state.sites.iter().flatten().any(|site| {
@@ -319,6 +343,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
                 artifact: false,
                 delayed_death: None,
                 extra: Some(ExtraEndTrigger::ThinIce(site.into())),
+                paid: None,
             });
         }
         if has_defiler_spire
@@ -335,6 +360,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
                 artifact: false,
                 delayed_death: None,
                 extra: Some(ExtraEndTrigger::DefilerSpire(site.into())),
+                paid: None,
             });
         }
     }
@@ -346,6 +372,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
                 artifact: false,
                 delayed_death: Some(effect.unit_id),
                 extra: None,
+                paid: None,
             });
         }
     }
@@ -366,7 +393,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     let pending = state.end_triggers.as_ref().expect("pending end-of-turn triggers");
     let choice = match action {
         Action::OrderEndTrigger { source_id } => Choice::End(source_id),
-        Action::ChooseBearer { .. } | Action::ChooseSquare { .. } | Action::ChooseUnit { .. } => Choice::Reply(action),
+        Action::ChooseBearer { .. } | Action::ChooseSquare { .. } | Action::ChooseUnit { .. } | Action::ChoosePayment { .. } => Choice::Reply(action),
         Action::ChooseStep { .. } if pending.0.payload().burrow_from.is_some()
             || pending.0.payload().pull.is_some() => Choice::Reply(action),
         Action::ChooseStep { dest } => Choice::AuraStep(dest),
@@ -375,7 +402,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     if pending.player(state.active_player) != Some(player) {
         return Err("waiting for the other player");
     }
-    if !pending.choices(state, player).contains(&choice)
+    if !(matches!(action, Action::ChoosePayment { .. }) || pending.choices(state, player).contains(&choice))
         || !state.end_triggers.as_mut().unwrap().0.accept_and_resume(player, choice)
     {
         return Err("invalid turn trigger");
@@ -386,6 +413,10 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             pending.0.payload_mut().orders[player as usize]
                 .choose(|trigger| trigger.source_id == source_id)
                 .expect("validated end trigger");
+        }
+        Choice::Reply(Action::ChoosePayment { pay }) => {
+            let queues = crate::turn::order::declared_queues(state.active_player, &mut pending.0.payload_mut().orders);
+            crate::access_fee::pay(state, queues, pay);
         }
         Choice::Reply(Action::ChooseUnit { unit_id }) => {
             let Some(AuraFollowUp::ChooseVictim(aura_id)) = pending.0.payload().aura else {
@@ -534,6 +565,13 @@ pub(crate) fn advance<const TRACE: bool, R: ScriptRegistry>(
                 pending.wait(state, player);
                 return;
             }
+            let queues = crate::turn::order::declared_queues(active, &mut pending.0.payload_mut().orders);
+            if let Some((player, _)) = crate::access_fee::ask(state, queues) {
+                let choices = crate::access_fee::PAYMENTS.into_iter().map(Choice::Reply).collect();
+                pending.0 = pending.0.ask(state, player, choices);
+                state.end_triggers = Some(Box::new(pending));
+                return;
+            }
             let Some((controller, trigger)) = crate::turn::order::storyline_order(active).into_iter().find_map(|controller| {
                 pending.0.payload_mut().orders[controller as usize].next_declared()
                     .map(|trigger| (controller, trigger))
@@ -619,7 +657,9 @@ pub(crate) fn advance<const TRACE: bool, R: ScriptRegistry>(
                     }
                 }
             } else {
-                resolve::<TRACE, R>(state, trigger, controller, registry, trace, &mut pending.0.payload_mut().aura);
+                state.with_answer(trigger.paid, |state| {
+                    resolve::<TRACE, R>(state, trigger, controller, registry, trace, &mut pending.0.payload_mut().aura);
+                });
             }
         }
         if state.death_flow.is_none() && let Some(window) = Window::pending(state) {

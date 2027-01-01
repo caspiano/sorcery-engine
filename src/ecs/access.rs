@@ -253,6 +253,12 @@ impl GameState {
             None if self.choosing_vacant_site() => crate::sites::play::rubble_source(self, seat, reply),
             Some(Window::CastReaction) => self.cast_reactions.as_ref()?.source_for(self, seat, reply),
             None if matches!(reply, Action::ChooseHandCard { .. }) => self.start_triggers.as_ref()?.discard_source(seat, reply),
+            Some(Window::PassiveEntry) if matches!(reply, Action::ChoosePayment { .. }) =>
+                self.summon_site_order.as_ref()?.continuation_ref().paying_for(self, seat),
+            None if matches!(reply, Action::ChoosePayment { .. }) && self.death_flow.is_some() =>
+                self.death_flow.as_ref()?.paying_for(self, seat),
+            None if matches!(reply, Action::ChoosePayment { .. }) && self.start_triggers.is_some() =>
+                self.start_triggers.as_ref()?.paying_for(self, seat),
             None => self.end_triggers.as_ref()?.source_for(self, seat, reply),
             _ => None,
         }

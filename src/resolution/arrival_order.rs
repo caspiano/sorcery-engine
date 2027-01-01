@@ -83,7 +83,9 @@ impl Trigger {
                 if let Some(unit) = state.live_unit(unit_id) {
                     let source = Unit { card, ..unit };
                     if deathrite {
-                        crate::engine::fire_deathrite::<TRACE, R>(state, source, registry, trace);
+                        state.with_answer(target::Binding::paid(binding), |state| {
+                            crate::engine::fire_deathrite::<TRACE, R>(state, source, registry, trace);
+                        });
                     } else {
                         target::resolve_genesis::<TRACE, R>(state, source, binding, registry, trace);
                     }

@@ -6,6 +6,17 @@ pub(crate) fn storyline_order(active: u8) -> [u8; 2] {
     [1 - active, active]
 }
 
+/// Both players' declared triggers, in the order they resolve.
+pub(crate) fn declared_queues<T: Copy, const INLINE: usize>(
+    active: u8, [first, second]: &mut [TriggerOrder<T, INLINE>; 2],
+) -> [(u8, &mut [T]); 2] {
+    let mut queues = [(0, first.declared_mut()), (1, second.declared_mut())];
+    if active == 0 {
+        queues.reverse();
+    }
+    queues
+}
+
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct TriggerOrder<T: Copy, const INLINE: usize> {
@@ -87,6 +98,10 @@ impl<T: Copy, const INLINE: usize> TriggerOrder<T, INLINE> {
 
     pub(crate) fn first_declared_mut(&mut self) -> Option<&mut T> {
         self.declared.first_mut()
+    }
+
+    pub(crate) fn declared(&self) -> &[T] {
+        &self.declared
     }
 
     /// Bind simultaneous targets without consuming the ordered events.

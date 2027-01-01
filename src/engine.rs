@@ -2242,8 +2242,10 @@ pub(crate) fn fire_genesis<const TRACE: bool, R: ScriptRegistry>(
     if ctx.source_card.archive_cycle().is_some() {
         crate::archive::capture(state);
     }
-    if let Some(crate::generated_rule_permissions::EntryChoice::StitchFromOneCemetery{limit})=ctx.source_card.entry_choice() && limit>0 && let Some(id) = ctx.source_unit {
-        crate::catalog::stitch::start(state, id, ctx.controller);
+    if let Some(crate::generated_rule_permissions::EntryChoice::StitchFromOneCemetery{limit})=ctx.source_card.entry_choice() && limit>0 && ctx.source_unit.is_some()
+        && crate::catalog::stitch::can_start(state, ctx.controller)
+    {
+        crate::catalog::minion_triggers::begin_access::<TRACE, R>(state, *ctx, registry, trace);
     }
     if let Some(crate::generated_rule_permissions::EntryChoice::CastOrdinaryMagicAndBanish{either_cemetery})=ctx.source_card.entry_choice() {
         if let Some(caster) = ctx.source_unit {

@@ -26,6 +26,9 @@ pub(crate) struct Effects {
     /// Redmane Hyenas that became Demons.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(super) demons: Vec<u16>,
+    /// The resolving ability's declared answer to the Bureau of Occult Control.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) paid: Option<bool>,
 }
 
 impl Effects {
@@ -33,13 +36,14 @@ impl Effects {
         prompt: None,
         entry: None,
         demons: Vec::new(),
+        paid: None,
     };
 }
 
 impl Effects {
     #[allow(dead_code)]
     pub(crate) fn is_empty(&self) -> bool {
-        self.prompt.is_none() && self.entry.is_none() && self.demons.is_empty()
+        self.prompt.is_none() && self.entry.is_none() && self.demons.is_empty() && self.paid.is_none()
     }
 }
 
@@ -429,13 +433,33 @@ fn start_raphael(state: &mut GameState, player: PlayerId, source: u16) {
     }
 }
 
+/// Genesis abilities that take cards from a collection or cemetery.
+pub(crate) fn genesis_accesses(card: CardId) -> bool {
+    use crate::generated_rule_permissions::{EncounterRule, EntryChoice, resolution::{BanishPlan, PileAccess, Program}};
+    use MinionTriggerRule::*;
+    matches!(card.minion_trigger_rule(), Some(GenesisMayReturnMinionDiedThisTurn
+        | GenesisBanishFromOneCemetery { .. } | GenesisBanishBecomeDemon { .. }))
+        || matches!(card.minion_entry_rule(), Some(super::minion_entry::MinionEntryRule::GenesisSummonProtected { .. }))
+        || matches!(card.genesis_program(), Some(Program::Banish(BanishPlan { access: PileAccess::LookAtCollection, .. })))
+        || matches!(card.entry_choice(), Some(EntryChoice::StitchFromOneCemetery { .. }))
+        || matches!(card.encounter_rule(), Some(EncounterRule::RaiseNearbyVoidwalkers
+            | EncounterRule::RaiseMortalOrArtifactThenShuffleSelf | EncounterRule::ConjureBrokenArtifact))
+}
+
+/// Deathrites that take cards from a collection or cemetery.
+pub(crate) fn deathrite_accesses(card: CardId) -> bool {
+    use crate::generated_rule_permissions::resolution::Program;
+    matches!(card.minion_deathrite(), Some(crate::sites::rules::MinionDeathrite::MaySummonFromCollection(_)))
+        || matches!(card.death_program(), Some(Program::FromCollectionOnDeath { .. }))
+}
+
 /// Every minion trigger that must take cards from a collection or cemetery starts here.
 /// Access is priced before it can take any, including automatic payments. Accepted
 /// access continues without replaying Genesis or its trace.
 pub(crate) fn begin_access<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState, ctx: EffectCtx, registry: &R, trace: &mut Vec<TraceHit>,
 ) {
-    match state.cemetery_access(ctx.controller) {
+    match state.resolving_access(ctx.controller) {
         crate::cemetery::Access::Free => resolve_access::<TRACE, R>(state, ctx, registry, trace),
         crate::cemetery::Access::Offer(cost) => open(state, Prompt::Access { ctx, cost }),
         crate::cemetery::Access::Unavailable => {}
@@ -458,7 +482,8 @@ fn resolve_access<const TRACE: bool, R: ScriptRegistry>(
         Some(EndTurnBanishTwoReturnOneFromThree) => {
             open(state, Prompt::Xeraphine { player, picked: [0; 3], count: 0 });
         }
-        _ if super::minion_turn_choices::take_cards(state, &ctx) || super::minion_entry::take_cards(state, &ctx) => {}
+        _ if collection_target(state, &ctx).is_some() => open(state, Prompt::SummonFromCollection(ctx)),
+        _ if super::stitch::take_cards(state, &ctx) || super::minion_turn_choices::take_cards(state, &ctx) || super::minion_entry::take_cards(state, &ctx) => {}
         _ => super::minion_drags::take_cards::<TRACE, R>(state, ctx, registry, trace),
     }
 }
@@ -617,8 +642,8 @@ pub(crate) fn deathrite<const TRACE: bool, R: ScriptRegistry>(
             choose_unit::<TRACE, R>(state, UnitRule::GreenKnight, ctx.controller, source, registry, trace)
         }
         Some(crate::sites::rules::MinionDeathrite::MaySummonFromCollection(_)) => {
-            if collection_target(state, &ctx).is_some() && state.can_pay_access(ctx.controller, 0) {
-                open(state, Prompt::SummonFromCollection(ctx));
+            if collection_target(state, &ctx).is_some() {
+                begin_access::<TRACE, R>(state, ctx, registry, trace);
             }
         }
         Some(crate::sites::rules::MinionDeathrite::RevealAndSummon { count, target }) => {
@@ -677,8 +702,7 @@ fn summon_from_collection<const TRACE: bool, R: ScriptRegistry>(
     let player = ctx.controller;
     let at = Loc { sq: ctx.sq, region: ctx.region };
     let Some(minion) = collection_target(state, &ctx) else { return };
-    let Some(fee) = state.pay_access(player) else { return };
-    if !crate::collection::take_copy(state, player, minion, fee) { return; }
+    if !crate::collection::take_copy(state, player, minion, Fee::PAID) { return; }
     let entry = EffectEntry::new(state, crate::summon::Origin::Collection, minion, player, player, at);
     EffectEntries::new(EntrySource::Effect(ctx), [entry]).resume::<TRACE, R>(state, registry, trace);
 }

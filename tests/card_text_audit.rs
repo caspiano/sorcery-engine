@@ -10,6 +10,7 @@ use sorcery_engine::engine::{
     Placement, SiteTarget, WardBearer, apply_action_with, create_game_in_format,
 };
 use sorcery_engine::grid::{CardinalDirection, Loc, Region};
+use sorcery_engine::session::Player;
 use sorcery_engine::movement::MovePath;
 use sorcery_engine::state::{Artifact, Aura, GameFormat, GameState, Phase, Site, Unit};
 
@@ -1265,9 +1266,11 @@ fn stitched_abomination_pays_once_to_use_a_cemetery_under_the_bureau() {
     let mut state = abomination(&[8]);
     let mana = state.available_mana(0);
     let mut declined = state.clone();
+    act(&mut state, PAY);
     for _ in 0..3 { stitch(&mut state); }
     assert_eq!(state.available_mana(0), mana - 2, "one payment covers all three");
-    choose(&mut declined, |a| matches!(a, Action::Stitch { card: None, .. }));
+    act(&mut declined, Action::ChoosePayment { pay: false });
+    assert!(!declined.has_pending_response());
     assert_eq!(declined.available_mana(0), mana);
     // 16 Bureaus ask for 32.
     let poor = abomination(&[2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
@@ -2389,6 +2392,175 @@ fn collection_forms_need_the_bureaus_fee() {
     act(&mut state, Action::ChooseCard { card: Some(card("Horrible Hybrids")) });
     assert_eq!(state.available_mana(0), mana - 2);
     assert_eq!(unit(&state, victim).card, card("Horrible Hybrids"));
+}
+
+// Its FAQ: "The (2) is paid when the ability which would 'access' cards is put on the storyline."
+
+/// Casts Golden Dawn and deals each minion to its square, then orders the Genesis abilities as listed.
+fn golden_dawn(state: &mut GameState, minions: &[(&str, u8)]) {
+    state.players[0].spellbook = minions.iter().rev().map(|(name, _)| card(name)).collect();
+    cast(state, "Golden Dawn", None, None);
+    for &(_, sq) in minions {
+        act(state, Action::ChooseSquare { sq: Some(sq) });
+    }
+    while let Some(entry) = actions(state).into_iter().find(|a| matches!(a, Action::OrderPassiveEntry { .. })) {
+        act(state, entry);
+    }
+    for (name, _) in minions {
+        let id = state.units.iter().find(|unit| unit.card == card(name)).expect("a dealt minion").id;
+        if actions(state).contains(&Action::OrderGenesis { unit_id: id }) {
+            act(state, Action::OrderGenesis { unit_id: id });
+        }
+    }
+}
+
+const PAY: Action = Action::ChoosePayment { pay: true };
+
+/// The card that player 0 is asked to pay for. Player 1 sees no choice.
+fn paying_for(state: &GameState) -> &'static str {
+    let [_, other] = [0, 1].map(|seat| expand_actions_with(state, seat, &StaticScriptRegistry::build()));
+    assert!(other.is_empty());
+    state.pending_choice_source(Player::P0, PAY).expect("a payment").def().name
+}
+
+#[test]
+fn a_genesis_pays_for_the_bureau_that_stood_when_it_was_declared() {
+    for pay in [true, false] {
+        let mut state = realm();
+        site(&mut state, 0, "Bureau of Occult Control");
+        state.players[1].collection = vec![card("Blink")];
+        golden_dawn(&mut state, &[("King Krakalak", 0), ("Legion of Gall", 3)]);
+        assert!(state.sites[0].is_some_and(|site| !site.is_rubble), "Krakalak waits for the declarations");
+        assert_eq!(paying_for(&state), "Legion of Gall");
+        let mana = state.available_mana(0);
+        act(&mut state, Action::ChoosePayment { pay });
+        assert!(state.sites[0].is_none_or(|site| site.is_rubble));
+        if pay { act(&mut state, Action::ChoosePlayer { player: 1 }); }
+        answer(&mut state, true);
+        assert_eq!(state.players[1].banished.len(), usize::from(pay));
+        // The Bureau's own mana left with it.
+        assert!(state.available_mana(0) + if pay { 3 } else { 1 } >= mana);
+    }
+}
+
+#[test]
+fn a_genesis_owes_nothing_to_a_bureau_played_after_it_was_declared() {
+    let mut state = realm();
+    site(&mut state, 1, "Rubble");
+    state.players[0].atlas = vec![card("Bureau of Occult Control")].into();
+    state.players[1].collection = vec![card("Blink")];
+    golden_dawn(&mut state, &[("Emberleaf Dryad", 0), ("Legion of Gall", 3)]);
+    act(&mut state, Action::ChoosePlayer { player: 1 });
+    answer(&mut state, true);
+    assert_eq!(state.sites[1].unwrap().card, card("Bureau of Occult Control"));
+    assert_eq!(state.players[1].banished, [card("Blink")]);
+}
+
+/// Kills these minions of player 0 together, and orders their Deathrites as listed.
+fn die_together(state: &mut GameState, names: &[&str]) {
+    let ids: Vec<_> = names.iter().map(|name| put(state, name, 0, 7, SURFACE)).collect();
+    for &id in &ids { sorcery_engine::effects::kill_minion(state, id); }
+    sorcery_engine::engine::check_state_based_with::<false, _>(state, &StaticScriptRegistry::build(), &mut Vec::new());
+    for unit_id in ids {
+        if actions(state).contains(&Action::OrderDeathrite { unit_id }) {
+            act(state, Action::OrderDeathrite { unit_id });
+        }
+    }
+}
+
+#[test]
+fn a_deathrite_owes_nothing_to_a_bureau_played_after_it_was_declared() {
+    let mut state = realm();
+    state.sites[6] = None;
+    state.players[0].atlas = vec![card("Bureau of Occult Control")].into();
+    state.players[0].collection = vec![card("Ghoul")];
+    die_together(&mut state, &["Clay Golem", "Those Who Linger"]);
+    while state.has_pending_response() {
+        assert!(!actions(&state).contains(&PAY));
+        let next = actions(&state)[0];
+        act(&mut state, next);
+    }
+    assert!(state.sites[6].is_some_and(|site| site.card == card("Bureau of Occult Control")));
+    assert!(state.players[0].collection.is_empty());
+}
+
+#[test]
+fn simultaneous_deathrites_are_paid_for_before_the_first_resolves() {
+    let mut state = bureau(true);
+    state.players[0].collection = vec![card("Ghoul"), card("Horrible Hybrids")];
+    let mana = state.available_mana(0);
+    die_together(&mut state, &["Those Who Linger", "Estranged Loner"]);
+    assert_eq!(paying_for(&state), "Those Who Linger");
+    act(&mut state, PAY);
+    assert_eq!(state.players[0].collection.len(), 2, "nothing has resolved");
+    assert_eq!(paying_for(&state), "Estranged Loner");
+    act(&mut state, PAY);
+    answer(&mut state, true);
+    assert!(state.players[0].collection.is_empty());
+    assert_eq!(state.available_mana(0), mana - 4);
+}
+
+#[test]
+fn a_geistwood_genesis_is_paid_for_with_the_other_deathrites() {
+    for pays in [[true, false], [false, true]] {
+        let mut state = bureau(true);
+        site(&mut state, 7, "The Geistwood");
+        state.players[0].collection = vec![card("Ghoul")];
+        state.players[1].collection = vec![card("Blink")];
+        let mana = state.available_mana(0);
+        die_together(&mut state, &["Those Who Linger", "Legion of Gall"]);
+        for (name, pay) in ["Those Who Linger", "Legion of Gall"].into_iter().zip(pays) {
+            assert_eq!(paying_for(&state), name);
+            assert_eq!(state.players[0].collection.len(), 1, "nothing has resolved");
+            act(&mut state, Action::ChoosePayment { pay });
+        }
+        if pays[1] { act(&mut state, Action::ChoosePlayer { player: 1 }); }
+        answer(&mut state, true);
+        assert_eq!(state.players[0].collection.is_empty(), pays[0]);
+        assert_eq!(state.players[1].banished.len(), usize::from(pays[1]));
+        assert_eq!(state.available_mana(0), mana - 2);
+    }
+}
+
+#[test]
+fn end_of_turn_triggers_are_paid_for_before_the_first_resolves() {
+    let mut state = bureau(true);
+    for sq in [6, 7] { put(&mut state, "Regurgitator", 0, sq, SURFACE); }
+    state.players[1].cemetery = vec![card("Bosk Troll"), card("Bosk Troll")].into();
+    act(&mut state, Action::EndTurn);
+    let first = *actions(&state).iter().find(|a| matches!(a, Action::OrderEndTrigger { .. })).expect("an order");
+    act(&mut state, first);
+    assert_eq!(paying_for(&state), "Regurgitator");
+    act(&mut state, PAY);
+    assert_eq!(state.players[1].banished.len(), 0, "nothing has resolved");
+    act(&mut state, PAY);
+    while state.active_player == 0 {
+        let next = actions(&state)[0];
+        act(&mut state, next);
+    }
+    assert_eq!(state.players[1].banished.len(), 2);
+}
+
+#[test]
+fn a_start_of_turn_trigger_pays_for_the_bureau_that_stood_when_it_was_declared() {
+    for pay in [true, false] {
+        let mut state = realm();
+        site(&mut state, 7, "Bureau of Occult Control");
+        state.players[0].collection = vec![card("Horrible Hybrids")];
+        let victim = put(&mut state, "Foot Soldier", 1, 1, SURFACE);
+        cast(&mut state, "Monstermorphosis", None, Some(victim));
+        aura(&mut state, "Year of the Blaze", 1 << 7);
+        act(&mut state, Action::EndTurn);
+        choose(&mut state, |a| matches!(a, Action::DrawChoice { .. }));
+        act(&mut state, Action::EndTurn);
+        choose(&mut state, |a| matches!(a, Action::OrderStartAuraTrigger { .. }));
+        assert!(state.sites[7].is_some_and(|site| !site.is_rubble), "the Blaze waits for the declarations");
+        assert_eq!(paying_for(&state), "Monstermorphosis");
+        act(&mut state, Action::ChoosePayment { pay });
+        assert!(state.sites[7].is_none_or(|site| site.is_rubble));
+        let form = Action::ChooseCard { card: Some(card("Horrible Hybrids")) };
+        assert_eq!(actions(&state).contains(&form), pay);
+    }
 }
 
 /// Two Ghouls that can't die while Damion is near survive lethal damage with just the damage it dealt.

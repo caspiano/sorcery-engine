@@ -480,6 +480,12 @@ pub(crate) fn has_end_trigger(card: CardId) -> bool {
     card.end_reveal().is_some() || matches!(card.turn_choice_rule(), Some(TurnChoiceRule::EndTurnFreezeHere | TurnChoiceRule::EndTurnEatOrShoot | TurnChoiceRule::EndTurnCopyNearby))
 }
 
+/// Whether Regurgitator's end-of-turn trigger will eat. With a dead minion in its belly, it shoots.
+pub(crate) fn eats_at_end(state: &GameState, source: u16, card: CardId) -> bool {
+    card.turn_choice_rule() == Some(TurnChoiceRule::EndTurnEatOrShoot)
+        && !state.minion_turn_choices.bellies.iter().any(|&(id, _)| id == source)
+}
+
 /// Continue Legion of Gall or Regurgitator once its access is settled.
 pub(crate) fn take_cards(state: &mut GameState, ctx: &EffectCtx) -> bool {
     let player = ctx.controller;

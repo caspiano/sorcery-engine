@@ -2,6 +2,7 @@
 //! unmodified realm, then check each declaration again as it resolves.
 
 use super::{Acting, Occurrence, Orders, Trigger};
+use crate::cards::CardId;
 use crate::catalog::{
     minion_entry, minion_flights, minion_genesis, minion_triggers, minion_turn_choices,
     site_triggers,
@@ -27,6 +28,8 @@ pub(crate) enum Binding {
     Unavailable,
     Reply(Action),
     Site(Occurrence),
+    /// Whether the Bureau of Occult Control was paid.
+    Access(bool),
 }
 
 impl Binding {
@@ -39,9 +42,16 @@ impl Binding {
         }
     }
 
+    pub(super) fn paid(binding: Option<Self>) -> Option<bool> {
+        match binding {
+            Some(Self::Access(paid)) => Some(paid),
+            _ => None,
+        }
+    }
+
     fn recheck(self, state: &GameState, offers: &[Action]) -> Option<Action> {
         let reply = match self {
-            Self::Unavailable => return None,
+            Self::Unavailable | Self::Access(_) => return None,
             Self::Reply(action) => action,
             Self::Site(site) => Action::ChooseSquare {
                 sq: Some(site.find(state)?.sq),
@@ -174,9 +184,14 @@ pub(super) fn resolve_genesis<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    let Some(binding) = binding else {
-        crate::engine::minion_genesis::<TRACE, R>(state, unit, registry, trace);
-        return;
+    let binding = match binding {
+        None | Some(Binding::Access(_)) => {
+            state.with_answer(Binding::paid(binding), |state| {
+                crate::engine::minion_genesis::<TRACE, R>(state, unit, registry, trace);
+            });
+            return;
+        }
+        Some(binding) => binding,
     };
     let Some(rule) = Genesis::for_unit(&unit) else {
         return;
@@ -245,6 +260,24 @@ pub(super) fn resolve_site<const TRACE: bool, R: ScriptRegistry>(
     if let Some(action) = binding.recheck(state, &actions(state, prompt)) {
         site_triggers::resolve_reply::<TRACE, R>(state, prompt, action, registry, trace)
             .expect("validated site declaration");
+    }
+}
+
+impl crate::access_fee::Accesses for Trigger {
+    fn unanswered(&self, state: &GameState) -> Option<CardId> {
+        let (unit_id, card, deathrite) = match *self {
+            Self::Genesis { unit_id, card, binding: None } => (unit_id, card, false),
+            Self::GrantedGenesis { unit_id, card, deathrite, binding: None } => (unit_id, card, deathrite),
+            _ => return None,
+        };
+        let accesses = if deathrite { minion_triggers::deathrite_accesses(card) } else { minion_triggers::genesis_accesses(card) };
+        (accesses && state.live_unit(unit_id).is_some()).then_some(card)
+    }
+
+    fn answer(&mut self, paid: bool) {
+        if let Self::Genesis { binding, .. } | Self::GrantedGenesis { binding, .. } = self {
+            *binding = Some(Binding::Access(paid));
+        }
     }
 }
 

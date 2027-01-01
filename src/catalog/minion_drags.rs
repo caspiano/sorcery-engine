@@ -387,7 +387,9 @@ pub(crate) fn genesis<const TRACE:bool,R:ScriptRegistry>(
             state.refresh_ongoing_effects();
         },
         Some(Rule::BeastCompanion{..})=>if !yvain_choices(state,player,source).is_empty(){open(state,Prompt::Yvain{player,source});},
-        Some(Rule::RaiseMortalOrArtifactThenShuffleSelf)=>if !lady_choices(state,player,source).is_empty(){open(state,Prompt::Lady{player,source});},
+        Some(Rule::RaiseMortalOrArtifactThenShuffleSelf)=>if !lady_choices(state,player,source).is_empty(){
+            super::minion_triggers::begin_access::<TRACE,R>(state,*ctx,registry,trace);
+        },
         _=>return false
     }
     true
@@ -653,7 +655,7 @@ pub(crate) fn power_bonus(state: &GameState, unit: &Unit) -> i16 {
 
 /// Cemetery indices of the Mortals and artifacts the Lady can bring back to her location.
 fn lady_choices(state: &GameState, player: PlayerId, source: u16) -> SmallVec<[usize; 8]> {
-    let Some(lady) = state.live_unit(source).filter(|_| state.can_pay_access(player, 0)) else { return SmallVec::new() };
+    let Some(lady) = state.live_unit(source) else { return SmallVec::new() };
     let at = here(&lady);
     let cemetery = state.controlled_cemetery(player);
     cemetery
@@ -698,13 +700,12 @@ fn lady_returns<const TRACE: bool, R: ScriptRegistry>(
     let owner = state.effective_cemetery_owner(player);
     let card = state.players[usize::from(owner)].cemetery[index];
     let finish = AfterEntry::ShuffleIntoSpellbook(source);
-    let Some(fee) = state.pay_access(player) else { return };
     if card.def().cast_type() == CardType::Artifact {
-        if crate::catalog::site_triggers::conjure_broken_artifact(state, player, owner, index, at, fee) {
+        if crate::catalog::site_triggers::conjure_broken_artifact(state, player, owner, index, at, Fee::PAID) {
             finish.apply::<TRACE>(state, trace);
         }
     } else {
-        let entry = crate::cemetery::entry(state, owner, index, player, at, fee);
+        let entry = crate::cemetery::entry(state, owner, index, player, at, Fee::PAID);
         EffectEntries::new(EntrySource::Effect(EffectCtx::from_unit(&lady)), [entry])
             .on_placement(Placement::ContinueGenesis(finish))
             .resume::<TRACE, R>(state, registry, trace);
@@ -1626,6 +1627,8 @@ pub(crate) fn take_cards<const TRACE: bool, R: ScriptRegistry>(
 ) {
     if let Some(&Program::FromCollectionOnDeath { summon, death_token }) = ctx.source_card.death_program() {
         summon_with_death_token::<TRACE, R>(state, ctx, summon, death_token, registry, trace);
+    } else if let (Some(Rule::RaiseMortalOrArtifactThenShuffleSelf), Some(source)) = (ctx.source_card.encounter_rule(), ctx.source_unit) {
+        open(state, Prompt::Lady { player: ctx.controller, source });
     } else {
         ultimate_horror_search::<TRACE, R>(state, ctx, registry, trace);
     }

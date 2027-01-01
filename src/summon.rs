@@ -828,6 +828,11 @@ impl Arrival {
 }
 
 impl EntryBatch {
+    /// The card whose Bureau of Occult Control payment this window is asking `player` for.
+    pub(crate) fn paying_for(&self, state: &GameState, player: PlayerId) -> Option<CardId> {
+        crate::access_fee::paying_for(state, &self.site_order.as_ref()?[usize::from(player)])
+    }
+
     pub(crate) fn pursuit_purpose(&self, player: PlayerId) -> Option<crate::engine::ChoicePurpose> {
         crate::resolution::arrival_order::pursuit_purpose(&self.site_order.as_ref()?[usize::from(player)])
     }
@@ -1013,7 +1018,9 @@ impl EntryBatch {
         batch.frame.get_or_insert(id);
         let orders = batch.site_order.as_mut().expect("declaring summon triggers");
         let order = &mut orders[usize::from(player)];
-        if order.remaining().is_empty() {
+        if let Action::ChoosePayment { pay } = action {
+            crate::access_fee::pay(state, crate::turn::order::declared_queues(state.active_player, orders), pay);
+        } else if order.remaining().is_empty() {
             crate::resolution::arrival_order::bind(state, orders, player, action);
         } else {
             let purpose = crate::resolution::arrival_order::pursuit_purpose(order);
@@ -1111,7 +1118,9 @@ impl EntryBatch {
             if let Some(orders) = self.site_order.as_mut() {
                 let active = state.active_player;
                 let decision = crate::resolution::arrival_order::order_choices(state, orders)
-                    .or_else(|| crate::resolution::arrival_order::next_targets(state, orders));
+                    .or_else(|| crate::resolution::arrival_order::next_targets(state, orders))
+                    .or_else(|| crate::access_fee::ask(state, crate::turn::order::declared_queues(active, orders))
+                        .map(|(player, _)| (player, crate::access_fee::PAYMENTS.into_iter().collect())));
                 if let Some((player, offers)) = decision {
                     state.summon_site_order = Some(Box::new(crate::ecs::prompt::PromptFrame::open(
                         state, player, self, offers,

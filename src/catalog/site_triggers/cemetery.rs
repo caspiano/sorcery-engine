@@ -200,7 +200,7 @@ impl Selection {
         if !possible {
             return;
         }
-        let cost = match state.cemetery_access(player) {
+        let cost = match state.resolving_access(player) {
             Access::Free => return self.resume(state, source_card, player),
             Access::Offer(cost) => cost,
             Access::Unavailable => return,

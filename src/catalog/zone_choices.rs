@@ -105,6 +105,16 @@ pub(crate) struct StartEffect {
     player: PlayerId,
     card: CardId,
     continuation: Continuation,
+    /// Whether it paid the Bureau of Occult Control.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub(crate) paid: Option<bool>,
+}
+
+impl StartEffect {
+    /// The card that may take a form from a collection, while nobody has answered for it.
+    pub(crate) fn unanswered(&self) -> Option<CardId> {
+        (self.paid.is_none() && matches!(self.continuation, Continuation::MayTransform)).then_some(self.card)
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -231,7 +241,11 @@ enum Step {
     /// Search the allowed spellbook suffix after waking.
     SearchSpellbook,
     /// Monstermorphosis, at the start of the next turn: transform the disabled minion.
-    Morph { unit: u16 },
+    Morph {
+        unit: u16,
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        paid: Option<bool>,
+    },
 }
 
 pub(crate) fn choosing_sleeper(state: &GameState, viewer: PlayerId) -> bool {
@@ -450,7 +464,7 @@ impl AccessPayload for Prompt {
                     }
                 }
             }
-            Step::Morph { unit } => {
+            Step::Morph { unit, paid } => {
                 if morph_target(state, unit) {
                     let hand = seat.hand.as_slice();
                     for (index, &card) in hand.iter().enumerate() {
@@ -462,6 +476,7 @@ impl AccessPayload for Prompt {
                     }
                     if let Some(ZonePlan::DisableThenMayTransformAtStart { form }) = ctx.source_card.zone_plan()
                         && let Some(card) = available_form(state, ctx.controller, form)
+                        && paid.unwrap_or_else(|| state.can_pay_access(ctx.controller, 0))
                     {
                         offer(Action::ChooseCard { card: Some(card) });
                     }
@@ -870,8 +885,9 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             transform_from_zone(state, me, unit, card);
             None
         }
-        (Step::Morph { unit }, Action::ChooseCard { card: Some(card) }) => {
-            if let Some(fee) = state.pay_access(me) && crate::collection::supply_minion(state, me, card, fee) {
+        (Step::Morph { unit, paid }, Action::ChooseCard { card: Some(card) }) => {
+            let fee = if paid.is_some() { Some(crate::access_fee::Fee::PAID) } else { state.pay_access(me) };
+            if let Some(fee) = fee && crate::collection::supply_minion(state, me, card, fee) {
                 transform_from_zone(state, me, unit, card);
             }
             None
@@ -1413,7 +1429,7 @@ fn morph_target(state: &GameState, unit: u16) -> bool {
 
 fn schedule_start(state: &mut GameState, ctx: EffectCtx, unit: u16, continuation: Continuation) {
     state.zone_choices.starts.push(StartEffect {
-        unit, player: ctx.controller, card: ctx.source_card, continuation,
+        unit, player: ctx.controller, card: ctx.source_card, continuation, paid: None,
     });
 }
 
@@ -1429,7 +1445,7 @@ pub(crate) fn capture_start(state: &mut GameState, mut enqueue: impl FnMut(Start
 }
 
 pub(crate) fn start_trigger<const TRACE: bool>(state: &mut GameState, effect: StartEffect, trace: &mut Vec<TraceHit>) {
-    let StartEffect { unit, player, continuation, .. } = effect;
+    let StartEffect { unit, player, continuation, paid, .. } = effect;
     let Some(index) = state.unit_index(unit) else {
         return;
     };
@@ -1437,7 +1453,7 @@ pub(crate) fn start_trigger<const TRACE: bool>(state: &mut GameState, effect: St
     let step = match continuation {
         Continuation::WakeIfAsleep(sleep) if target.still_asleep(sleep) => Step::MayWake { unit, sleep },
         Continuation::WakeIfAsleep(_) => return,
-        Continuation::MayTransform => Step::Morph { unit },
+        Continuation::MayTransform => Step::Morph { unit, paid },
     };
     if TRACE {
         trace.push(TraceHit { card: effect.card, controller: player, hook_kind: HookKind::StartOfTurn });
@@ -1473,8 +1489,7 @@ fn transformable_at(state: &GameState, sq: u8) -> impl Iterator<Item = &Unit> {
 }
 
 fn available_form(state: &GameState, player: PlayerId, card: CardId) -> Option<CardId> {
-    ((state.format == GameFormat::Limited || state.players[usize::from(player)].collection.contains(&card))
-        && state.can_pay_access(player, 0)).then_some(card)
+    (state.format == GameFormat::Limited || state.players[usize::from(player)].collection.contains(&card)).then_some(card)
 }
 
 /// Mana to pay for turning `mortal` into the Evil minion `evil`: the difference in cost.
@@ -1489,6 +1504,7 @@ pub(crate) fn visit_site_targets(
         if site.controller == player
             && state.thresholds_of(player).water >= water
             && available_form(state, player, form).is_some()
+            && state.can_pay_access(player, 0)
         {
             for unit in transformable_at(state, site.sq) {
                 emit(SiteTarget::Unit(unit.id));
@@ -1750,7 +1766,7 @@ mod tests {
         // Isolate the continuation guard from the cast eligibility check.
         let i = s.unit_index(unit).unwrap();
         let sleep = s.units[i].fall_asleep();
-        s.zone_choices.starts.push(StartEffect { unit, player: 0, card, continuation: Continuation::WakeIfAsleep(sleep) });
+        s.zone_choices.starts.push(StartEffect { unit, player: 0, card, continuation: Continuation::WakeIfAsleep(sleep), paid: None });
         let mut due = vec![];
         capture_start(&mut s, |effect| due.push(effect));
         s.units[i].wake();
@@ -1767,7 +1783,7 @@ mod tests {
         let deck = || DeckSpec { avatar: card, atlas: vec![], spellbook: vec![], collection: vec![] };
         let mut state = create_game([deck(), deck()], 1);
         let unit = state.players[0].avatar_unit_id;
-        let first = StartEffect { unit, player: 0, card, continuation: Continuation::MayTransform };
+        let first = StartEffect { unit, player: 0, card, continuation: Continuation::MayTransform, paid: None };
         state.zone_choices.starts.extend([
             first,
             StartEffect { player: 1, ..first },

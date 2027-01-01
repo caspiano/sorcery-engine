@@ -67,6 +67,16 @@ enum StartTrigger {
     Delayed(crate::catalog::zone_choices::StartEffect),
 }
 
+impl crate::access_fee::Accesses for StartTrigger {
+    fn unanswered(&self, _: &GameState) -> Option<CardId> {
+        if let Self::Delayed(effect) = self { effect.unanswered() } else { None }
+    }
+
+    fn answer(&mut self, paid: bool) {
+        if let Self::Delayed(effect) = self { effect.paid = Some(paid); }
+    }
+}
+
 impl StartTrigger {
     fn choices(self, state: &GameState) -> impl Iterator<Item = Choice> + '_ {
         let (ordinary, targeted) = match self {
@@ -320,6 +330,11 @@ impl StartTriggers {
         Self(self.0.restore(id))
     }
 
+    /// The card whose Bureau of Occult Control payment is being asked for.
+    pub(crate) fn paying_for(&self, state: &GameState, seat: PlayerId) -> Option<CardId> {
+        (seat == state.active_player).then(|| crate::access_fee::paying_for(state, &self.0.payload().order)).flatten()
+    }
+
     pub(crate) fn player(&self, active: PlayerId) -> PlayerId {
         self.0.chooser().unwrap_or_else(|| {
             let payload = self.0.payload();
@@ -509,6 +524,14 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     }
     let payload = pending.0.payload();
     match (&payload.discard, payload.look, action) {
+        (None, None, Action::ChoosePayment { pay }) => {
+            if !state.start_triggers.as_mut().unwrap().0.accept_and_resume(player, Choice::Reply(action)) {
+                return Err("no payment pending");
+            }
+            let mut pending = *state.start_triggers.take().unwrap();
+            crate::access_fee::pay(state, [(player, pending.0.payload_mut().order.declared_mut())], pay);
+            resolve::<TRACE, R>(state, pending, registry, trace);
+        }
         (None, None, Action::ChooseArtifactPayment { source_id, other_id }) => {
             use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_at};
             let choice = Choice::Reply(action);
@@ -692,6 +715,13 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
 ) {
     pending.0.resume();
     while state.phase != Phase::Over {
+        let player = state.active_player;
+        if crate::access_fee::ask(state, [(player, pending.0.payload_mut().order.declared_mut())]).is_some() {
+            let choices = crate::access_fee::PAYMENTS.into_iter().map(Choice::Reply).collect();
+            pending.0 = pending.0.ask(state, player, choices);
+            state.start_triggers = Some(Box::new(pending));
+            return;
+        }
         let Some(trigger) = pending.0.payload_mut().order.next_declared() else {
             break;
         };
