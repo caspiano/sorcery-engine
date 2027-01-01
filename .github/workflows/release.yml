@@ -105,8 +105,12 @@ jobs:
             exit 1
           fi
           git merge-base --is-ancestor "$VERIFIED_SHA" HEAD
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
       - name: Generate notes from commits on main
-        run: python3 verification/changelog.py "$TAG" > "$RUNNER_TEMP/notes.md"
+        run: cargo xtask changelog "$TAG" > "$RUNNER_TEMP/notes.md"
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

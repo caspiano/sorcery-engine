@@ -1,7 +1,7 @@
 /target/
+/xtask/target/
 .DS_Store
 .metadata_cache/
-**/__pycache__/
 bindings/wasm/pkg/
 bindings/wasm/target/
 bindings/wasm/docs-check.ts

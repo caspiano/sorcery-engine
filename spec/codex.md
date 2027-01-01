@@ -52,11 +52,11 @@ review. Re-run the tests to check the current implementation.
 Run from the repository root.
 
 ```sh
-python3 verification/evidence.py --engine-gaps
-python3 verification/evidence.py --codex-gaps
-python3 verification/evidence.py --run-codex --require-engine
-python3 verification/evidence.py --run --require-engine
-python3 -m unittest discover -s verification
+cargo xtask evidence --engine-gaps
+cargo xtask evidence --codex-gaps
+cargo xtask evidence --run-codex --require-engine
+cargo xtask evidence --run --require-engine
+cargo test --locked --manifest-path xtask/Cargo.toml
 ```
 
 Use `--engine-gaps` to see open rules and publisher overrides. The
@@ -80,9 +80,9 @@ Use these commands to compare the current publisher page and locate candidate im
 
 ```sh
 curl -fsSL https://sorcerytcg.com/codex -o /tmp/codex.html
-python3 verification/codex.py /tmp/codex.html /tmp/codex.tsv
+cargo xtask codex /tmp/codex.html /tmp/codex.tsv
 diff -u spec/codex.tsv /tmp/codex.tsv
-python3 verification/codex.py /tmp/codex.html /tmp/review.tsv --review
+cargo xtask codex /tmp/codex.html /tmp/review.tsv --review
 ```
 
 The review export lists each block’s position within the section, its kind,

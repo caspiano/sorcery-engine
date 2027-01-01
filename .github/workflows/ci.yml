@@ -40,6 +40,7 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target
+            xtask/target
           # No restore-keys: falling back to old caches would let target grow unbounded.
           key: rust-${{ github.job }}-${{ runner.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('**/Cargo.lock') }}
       - name: Check feature matrix
@@ -64,10 +65,10 @@ jobs:
         run: |
           cargo run --locked --example codegen -- --check
           cargo test --locked --example codegen
-          python3 -B codegen/tests/compile_fail.py
+          cargo xtask compile-fail
           sh codegen/tests/composition.sh
       - name: Run verification unit tests
-        run: python3 -B -m unittest discover -s verification
+        run: cargo test --locked --manifest-path xtask/Cargo.toml
 
   test:
     name: Test Suite
@@ -103,14 +104,10 @@ jobs:
         shell: bash
         run: |
           mapfile -t test_args < <(
-            cargo metadata --no-deps --format-version 1 | python3 -c '
-          import json, sys
-          pkg = json.load(sys.stdin)["packages"][0]
-          for t in pkg["targets"]:
-              if "test" in t["kind"] and t["name"] != "lean":
-                  print("--test")
-                  print(t["name"])
-          '
+            cargo metadata --no-deps --format-version 1 | jq -r '
+              .packages[0].targets[]
+              | select((.kind | index("test")) and .name != "lean")
+              | "--test", .name'
           )
           cargo test --locked --features serde "${test_args[@]}"
       - name: Smoke-test examples

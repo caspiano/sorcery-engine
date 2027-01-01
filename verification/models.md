@@ -156,10 +156,10 @@ SURVEY=60 WITH="Cage of Sidrak + Infusion Factory" cargo test --locked --release
 
 ## Card evidence
 
-`python3 verification/evidence.py` validates [clauses.tsv](../spec/clauses.tsv)
+`cargo xtask evidence` validates [clauses.tsv](../spec/clauses.tsv)
 against the compiled catalogue, file digests, [cases.tsv](../spec/cases.tsv),
 and [actions.tsv](../spec/actions.tsv), and flags card-name leakage in
-decision types ([decisions.py](evidence/decisions.py)). Add
+decision types ([decisions.rs](../xtask/src/decisions.rs)). Add
 `--run --require-engine` to run the replay-enabled Rust suite, require passing
 registered scenarios, and verify [codex-review.tsv](../spec/codex.md).
 
