@@ -2311,6 +2311,9 @@ impl GameState {
         crate::catalog::zone_choices::apply_movement_rules(self, unit, terrain, passable, keywords, &mut masks, steps, links);
         crate::catalog::minion_drags::apply_movement_rules(self, unit, terrain, &mut masks);
         // Last, because the rules above can add linked squares.
+        if crate::ecs::geometry::held_by_own_wall(self, unit, false) {
+            for mask in &mut masks { *mask &= bit(unit.sq); }
+        }
         if let Some(sphere) = crate::catalog::sites_auras::sphere_of_animosity_mask(self, unit) {
             for mask in &mut masks {
                 *mask &= sphere;

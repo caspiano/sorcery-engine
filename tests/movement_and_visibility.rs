@@ -1346,3 +1346,44 @@ fn arbalest_cannot_grant_jormungand_ranged_but_modifies_strike_damage() {
         assert_eq!(life - state.units[slot].life, 10 + copies);
     }
 }
+
+/// FAQ FWsVZ4rxgHCtjTP73mTobI: an animated Wall of Air "can't move (unless it gains power), since it has a Wall of Air in
+/// its middle! If it gains power (or teleports) and manages to move, the Wall of Air applies between the two squares it
+/// occupies." FAQ ygoDG8fb7HS97qCW69hja1: a Wall of Ice can't either, unless it "gains Airborne (or teleports, etc.)".
+#[test]
+fn an_animated_wall_of_air_or_ice_is_held_by_the_wall_in_its_middle() {
+    use sorcery_engine::StaticScriptRegistry;
+    use sorcery_engine::cards::Keywords;
+    use sorcery_engine::grid::{Border, CardinalDirection, Loc, Region, bit};
+    type Change = fn(&mut sorcery_engine::state::Unit);
+    let (power, fly): (Change, Change) = (|unit| unit.power_mod = 1, |unit| unit.extra_keywords.0 |= Keywords::AIRBORNE);
+    let both: Change = |unit| (unit.power_mod, unit.extra_keywords.0) = (1, unit.extra_keywords.0 | Keywords::AIRBORNE);
+    for (name, freed_by, still_held) in [("Wall of Air", power, both), ("Wall of Ice", fly, power)] {
+        let mut state = realm(["Enchantress", "Avatar of Earth"]);
+        for sq in 0..20 {
+            state.sites[sq] = Some(Site::played(card(if sq < 5 { "Pond" } else { "Observatory" }), 0, sq as u8));
+        }
+        state.players[0].hand = vec![card(name), card("Kythera Mechanism")];
+        state.gain_mana(0, 10);
+        act(&mut state, 0, Action::CastBorderAura { hand_idx: 0, border: Border { square: 6, direction: CardinalDirection::East } });
+        let wall = state.auras[0].id;
+        let avatar = state.players[0].avatar_unit_id;
+        act(&mut state, 0, Action::CastCarriedArtifact { hand_idx: 0, unit_id: avatar });
+        act(&mut state, 0, Action::AnimateAura { aura_id: Some(wall) });
+        let slot = state.unit_index(wall).unwrap();
+        state.units[slot].entered_turn = 1;
+        let moves = |state: &GameState| expand_actions_with(state, 0, &StaticScriptRegistry::build()).into_iter()
+            .filter(|action| matches!(action, Action::MoveUnit { unit_id, .. } if *unit_id == wall)).count();
+        assert_eq!(moves(&state), 0, "{name}");
+        let mut held = state.clone();
+        still_held(&mut held.units[slot]);
+        assert_eq!(moves(&held), 0, "{name}");
+        let mut silenced = state.clone();
+        silenced.units[slot].silenced = true;
+        assert_ne!(moves(&silenced), 0, "a silenced {name} blocks nothing");
+        freed_by(&mut state.units[slot]);
+        act(&mut state, 0, Action::MoveUnit { unit_id: wall, dest: Loc { sq: 7, region: Region::Surface } });
+        let footprint = sorcery_engine::ecs::geometry::occupied_squares(&state.units[state.unit_index(wall).unwrap()]);
+        assert_eq!(footprint, bit(7) | bit(8), "{name}");
+    }
+}

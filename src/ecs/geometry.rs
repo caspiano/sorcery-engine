@@ -1283,8 +1283,25 @@ pub(crate) fn filter_entries(
     }
 }
 
+/// FAQ FWsVZ4rxgHCtjTP73mTobI: an animated Wall of Air "can't move (unless it gains power), since it has a Wall of Air
+/// in its middle". FAQ ygoDG8fb7HS97qCW69hja1 says the same of a Wall of Ice that isn't Airborne. A teleport is free.
+pub(crate) fn held_by_own_wall(state: &GameState, unit: &Unit, flying: bool) -> bool {
+    use crate::generated_rule_permissions::WallRule;
+    if unit.footprint.is_none() {
+        return false;
+    }
+    let Some(aura) = state.auras.iter().find(|aura| aura.id == unit.id && aura.border.is_some()) else { return false };
+    let airborne = flying || state.unit_keywords(unit).has(Keywords::AIRBORNE);
+    let held = match aura.card.wall_rule() {
+        Some(WallRule::BlockGround) => !airborne,
+        Some(WallRule::BlockAir) => airborne || !state.has_three_power(unit),
+        _ => false,
+    };
+    held && !crate::ecs::forms::aura_abilities_suppressed(state, aura)
+}
+
 pub(crate) fn may_force_to(state: &GameState, unit: &Unit, to: Loc, terrain: TerrainMasks) -> bool {
-    if !legal_placement(state, unit, to, terrain) {
+    if !legal_placement(state, unit, to, terrain) || to.sq != unit.sq && held_by_own_wall(state, unit, false) {
         return false;
     }
     let permits = entry_check(state, unit, state.unit_keywords(unit), Entry::Step);
@@ -1299,6 +1316,7 @@ pub(crate) fn may_force_to(state: &GameState, unit: &Unit, to: Loc, terrain: Ter
 
 pub(crate) fn may_fly_to(state: &GameState, unit: &Unit, to: Loc, terrain: TerrainMasks) -> bool {
     legal_placement(state, unit, to, terrain)
+        && !(to.sq != unit.sq && held_by_own_wall(state, unit, true))
         && (unit.is_avatar
             || translated_parts(unit, to, terrain)
                 .all(|(from, to)| occupied_squares(unit) & bit(to.sq) != 0
