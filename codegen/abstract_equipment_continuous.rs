@@ -348,8 +348,10 @@ fn borrowed(t: &mut Vec<Term>, rule: borrowing::ops::Borrow, key: &str) -> Optio
         (FightOtherUnits { adjacent_only }, "Activated/0") => {
             once_on_turn(t);
             let area = if adjacent_only { Scope::Adjacent } else { Scope::Nearby };
-            target_ward(t, Selected, area, Branch::Always);
-            target_ward(t, Secondary, area, Branch::Always);
+            for target in [Selected, Secondary] {
+                t.push(read(target, R::Targetable, Present).at(area));
+                target_ward(t, target, area, Branch::Always);
+            }
             t.extend([
                 choice(Controller),
                 read(Selected, R::Location, Present).at(area)

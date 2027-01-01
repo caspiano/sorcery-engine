@@ -156,6 +156,7 @@ fn trigger(t: &mut Vec<Term>, policy: d::SiteTriggerSpec, first: bool, whole: bo
                 read(Selected, R::Site, Present)
                     .at(Scope::Nearby)
                     .when("non-Rubble"),
+                read(Selected, R::Targetable, Present).at(Scope::Nearby),
                 write(Each, R::Region, Set)
                     .at(Scope::AtDestination)
                     .when("surface minions from underground or underwater if site Ward does not block"),

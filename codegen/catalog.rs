@@ -322,6 +322,21 @@ impl Card {
     fn clause(&self, s: &str) -> bool {
         self.text.lines().any(|l| l == s)
     }
+    /// What `text` targets. Codex, Target: a choice is a target only if the card says so.
+    /// Another card's ability that says "targets" is about a spell or ability, not one itself.
+    fn target(&self, text: &str) -> Option<crate::domain::Role> {
+        use crate::domain::Role::*;
+        let mut words = text.split(|ch: char| !ch.is_alphabetic());
+        words.find(|word| {
+            word.eq_ignore_ascii_case("target") || self.kind == "Magic" && *word == "targets"
+        })?;
+        Some(words.find_map(|word| match word {
+            "location" | "site" | "sites" => Some(Location),
+            "opponent" => Some(Opponent),
+            "unit" | "units" | "minion" | "ally" | "enemy" | "aura" => Some(Selected),
+            _ => None,
+        }).unwrap_or(Selected))
+    }
 }
 // Lookup tables are derived from catalog metadata and individual printed clauses.
 fn rows(out: &mut String, cards: &[Card], mut rule: impl FnMut(&Card) -> Option<String>) {
@@ -3159,10 +3174,7 @@ pub fn emit_permissions(cards: &[Card], slots: &[Slots]) -> String {
     let bears = BEARS.iter().map(|name| minion(name).to_string()).collect::<Vec<_>>().join(" | ");
     writeln!(out, "    pub(crate) fn is_bear(self) -> bool {{ matches!(self.0, {bears}) }}").unwrap();
     out.push_str("    pub(crate) fn is_cemetery_bear(self) -> bool { self.is_bear() || matches!(self.special_action(),Some(SpecialAction::TransformMortalOrBearFromHand{..})) }\n");
-    // Codex, Target. Another card's ability that says "targets" is about a spell or ability, not one itself.
-    let targeting = ids(cards, |c| c.text.split(|ch: char| !ch.is_alphabetic()).any(|word| {
-        word.eq_ignore_ascii_case("target") || c.kind == "Magic" && word == "targets"
-    }));
+    let targeting = ids(cards, |c| c.target(&c.text).is_some());
     writeln!(out, "    /// A spell or an ability of this card prints the word \"target\".").unwrap();
     writeln!(out, "    pub(crate) fn targets(self) -> bool {{ matches!(self.0, {targeting}) }}").unwrap();
     out.push_str("}\n");

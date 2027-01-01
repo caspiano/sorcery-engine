@@ -47,6 +47,7 @@ pub(super) fn project(t: &mut Vec<Term>, input: RuleInput<'_>) -> Option<bool> {
                         t.extend([
                             choice(Controller),
                             read(Selected, R::Site, Present).at(Scope::Nearby),
+                            read(Selected, R::Targetable, Present).at(Scope::Nearby),
                         ]);
                         t.extend(damage(Each, 1).map(|term| {
                             term.at(Scope::AtDestination)

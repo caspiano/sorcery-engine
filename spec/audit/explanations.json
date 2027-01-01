@@ -383,6 +383,7 @@
           "random": false,
           "reads": [
             "Region",
+            "Targetable",
             "Mana",
             "Threshold",
             "CastThreshold",

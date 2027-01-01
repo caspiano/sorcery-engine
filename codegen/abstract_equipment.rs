@@ -444,6 +444,7 @@ fn activation(terms: &mut Vec<Term>, rule: ArtifactActivationSpec, key: &str) ->
                 read(Secondary, R::Type, Present)
                     .at(Scope::Adjacent)
                     .when("Wall or Monument"),
+                read(Secondary, R::Targetable, Present).at(Scope::Adjacent),
                 choice(Controller),
             ]);
             artifact_tap(terms, Selected, true);

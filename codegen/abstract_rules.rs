@@ -129,6 +129,12 @@ pub(super) fn record(
             interpret(&mut terms, c, slots, instruction, ev, &mut path)
         };
         let modeled = !terms.is_empty();
+        // A static ability only describes or grants the choice. Checked once, as the choice is made.
+        if !matches!(rule, super::rule::Rule::Passive) && !checks_target(&terms)
+            && let Some(role) = c.target(row.clause)
+        {
+            terms.insert(0, read(role, R::Targetable, Present).local());
+        }
         if matches!(rule, super::rule::Rule::Cast) {
             if let Some(mana) = c.cost {
                 terms.insert(
@@ -178,6 +184,10 @@ pub(super) fn record(
         ..printed
     });
     path
+}
+
+fn checks_target(terms: &[Term]) -> bool {
+    terms.iter().any(|t| t.op == Op::Read(R::Targetable, Present))
 }
 
 // A waiver changes this cast's requirement. It cannot change player supply.
