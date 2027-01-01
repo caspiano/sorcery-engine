@@ -109,6 +109,7 @@ fn mended_boards_stay_mended() {
         holding(&["Courtesan Thaïs", "Chain Lightning"], vec![piece("Bosk Troll", 1, 7)]),
         holding(&["Selfsame Simulacrum"], vec![piece("Infusion Factory", 0, 7), piece("Gilded Aegis", 0, 8)]),
         holding(&["Evil Twin"], vec![piece("Infusion Factory", 0, 7), piece("Rolling Boulder", 1, 8)]),
+        Scenario { active: 1, voids: vec![10], ..Scenario::plain(vec![piece("Mountain Giant", 0, 6), piece("Wuthering Heights", 1, 7)]) },
         holding(&["Rest in Peace"], vec![piece("Hyperparasite", 0, 7), carried(piece("Tide Naiads", 0, 7))]),
         led_by("Frost Mage", holding(&[], vec![piece("Vivien the Enchantress", 0, 12), piece("Blasted Oak", 0, 13), piece("Squeakers", 0, 13)])),
     ];

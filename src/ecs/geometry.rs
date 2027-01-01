@@ -1299,7 +1299,8 @@ pub(crate) fn legal_footprint_placement(
     let mut allowed = terrain.locations(to.region);
     if unit.footprint.is_some() {
         let keywords = state.unit_keywords(unit);
-        if unit.allows_region(Region::Void) && keywords.has(Keywords::VOIDWALK) {
+        let voidwalk = keywords.has(Keywords::VOIDWALK);
+        if unit.allows_region(Region::Void) && voidwalk {
             allowed |= terrain.void;
         }
         // Below land and water at once, a unit needs both abilities.
@@ -1307,7 +1308,7 @@ pub(crate) fn legal_footprint_placement(
         let both = keywords.has(Keywords::BURROWING) && keywords.has(Keywords::SUBMERGE);
         // An anchor over a void doesn't say which kind of site the other parts are on or under.
         let over_void = terrain.void & bit(to.sq) != 0;
-        if (is_below(to.region) && (both || (over_void && !mixed))) || (to.region == Region::Void && over_void) {
+        if (is_below(to.region) && (both || (over_void && !mixed))) || (to.region == Region::Void && over_void && voidwalk) {
             allowed |= terrain.land | terrain.water;
         }
     }
