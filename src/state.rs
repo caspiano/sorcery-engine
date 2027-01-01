@@ -2231,7 +2231,7 @@ impl GameState {
     }
 
     fn movement_from(
-        &self, unit: &Unit, mut terrain: TerrainMasks, steps: u8,
+        &self, unit: &Unit, terrain: TerrainMasks, steps: u8,
         links: &mut crate::catalog::zone_choices::LinkReach, anchor_only: bool,
     ) -> [u32; 4] {
         // A pseudopod can start at any portion. Test each origin against
@@ -2246,9 +2246,7 @@ impl GameState {
             }
             return reachable;
         }
-        if crate::catalog::minion_conditions::movement_terrain_wrap(self, unit) && !self.edge_crossings_forbidden() {
-            terrain.wrap = true;
-        }
+        let wrap = crate::catalog::minion_conditions::movement_terrain_wrap(self, unit) && !self.edge_crossings_forbidden();
         let power_restricted = terrain.three_power_entry_bans != 0 && self.meets_entry_limit(unit);
         let keywords = self.unit_keywords(unit);
         let low_power = !terrain.air_borders.is_empty()
@@ -2268,18 +2266,14 @@ impl GameState {
                 0
             },
         };
+        let passable = terrain.passable(wrap, power_restricted.then(|| crate::ecs::geometry::occupied_squares(unit)));
         let mut masks = if unit.footprint.is_some() && !anchor_only {
             crate::ecs::geometry::footprint_reachability(
-                unit, terrain, keywords, rules, steps, power_restricted,
+                unit, terrain, wrap, keywords, rules, steps, power_restricted,
             )
         } else {
-            if power_restricted {
-                // A blocked site remains a site, so removing it from land or water
-                // must not make it a Voidwalk destination.
-                terrain.exclude_entries(crate::ecs::geometry::occupied_squares(unit));
-            }
             reachable_masks_with_rules(
-                terrain,
+                passable,
                 Loc { sq: unit.sq, region: unit.region },
                 keywords,
                 unit.is_avatar,
@@ -2291,7 +2285,7 @@ impl GameState {
         crate::catalog::minion_combat::apply_movement_rules(self, unit, &mut masks);
         crate::catalog::minion_restrictions::apply_movement_rules(self, unit, &mut masks);
         crate::ecs::geometry::filter_entries(self, unit, keywords, terrain, steps, &mut masks);
-        crate::catalog::zone_choices::apply_movement_rules(self, unit, terrain, keywords, &mut masks, steps, links);
+        crate::catalog::zone_choices::apply_movement_rules(self, unit, terrain, passable, keywords, &mut masks, steps, links);
         crate::catalog::minion_drags::apply_movement_rules(self, unit, terrain, &mut masks);
         // Last, because the rules above can add linked squares.
         if let Some(sphere) = crate::catalog::sites_auras::sphere_of_animosity_mask(self, unit) {

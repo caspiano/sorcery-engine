@@ -376,8 +376,9 @@ pub(crate) struct Effects {
     pub(crate) fleeing: Vec<(PlayerId, CardId, Loc)>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub road_to_perdition_mods: Vec<(u16, i16)>,
-    #[cfg_attr(feature = "serde", serde(rename = "dread_thicket_from_sq", skip_serializing_if = "Option::is_none"))]
-    pub one_step_origin: Option<(u16, u8)>,
+    /// The squares a mover's latest step left, until it attacks (Dread Thicket).
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub stepped_out_of: Option<(u16, u32)>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub prompt: Option<AccessPrompt<SitePrompt>>,
     // Later hits in a batch must generate choices after earlier payments have compacted the pile.
@@ -393,7 +394,7 @@ impl Effects {
         permafrost_disabled: Vec::new(),
         fleeing: Vec::new(),
         road_to_perdition_mods: Vec::new(),
-        one_step_origin: None,
+        stepped_out_of: None,
         prompt: None,
         deferred: Vec::new(),
         leaving: None,
@@ -406,7 +407,7 @@ impl Effects {
         self.permafrost_disabled.is_empty()
             && self.fleeing.is_empty()
             && self.road_to_perdition_mods.is_empty()
-            && self.one_step_origin.is_none()
+            && self.stepped_out_of.is_none()
             && self.prompt.is_none()
             && self.deferred.is_empty()
             && self.leaving.is_none()
@@ -414,7 +415,7 @@ impl Effects {
 
     pub(crate) fn expire_end(&mut self) {
         self.road_to_perdition_mods.clear();
-        self.one_step_origin = None;
+        self.stepped_out_of = None;
     }
 }
 
@@ -514,22 +515,20 @@ pub(crate) fn holds_disable_in(permafrost: u32, unit: &Unit) -> bool {
 }
 
 pub(crate) fn first_attack_blocks_defense(state: &mut GameState, attacker: &Unit) -> bool {
-    let Some((uid, from_sq)) = state.site_triggers.one_step_origin.take() else {
+    let Some((_, left)) = state.site_triggers.stepped_out_of.take().filter(|&(mover, _)| mover == attacker.id) else {
         return false;
     };
-    if uid != attacker.id {
-        return false;
+    let mut blocks = false;
+    for sq in geometry::squares(left).map(usize::from) {
+        if state.sites[sq].is_some_and(|site| {
+            site.card.site_trigger() == Some(crate::sites::rules::SiteTrigger::FirstAttackUndefendable)
+                && site_active(state, &site)
+        }) {
+            let site = state.sites[sq].as_mut().unwrap();
+            blocks |= !std::mem::replace(&mut site.triggered_this_turn, true);
+        }
     }
-    let Some(site) = state.sites[usize::from(from_sq)] else {
-        return false;
-    };
-    if site.card.site_trigger() != Some(crate::sites::rules::SiteTrigger::FirstAttackUndefendable)
-        || !site_active(state, &site)
-    {
-        return false;
-    }
-    let site = state.sites[usize::from(from_sq)].as_mut().unwrap();
-    !std::mem::replace(&mut site.triggered_this_turn, true)
+    blocks
 }
 
 fn occupied_entry_blocked(state: &GameState, unit: &Unit, to_sq: u8) -> bool {

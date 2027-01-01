@@ -437,6 +437,25 @@ fn felbog_frog_men_and_outback_strider_movement() {
     assert_eq!(strider_m[Region::Surface as usize] & bit(19), 0); // occupied by P1 avatar
 }
 
+// Codex, Enter. A unit that leaps entirely over a site never moves to it, so
+// Gnome Hollows can keep a strong Frog Men out but not from passing above.
+#[test]
+fn felbog_frog_men_can_leap_over_a_site_they_cannot_enter() {
+    for power_mod in [0, 1] {
+        let mut state = realm();
+        let frog = summon_token_at(&mut state, "Felbog Frog Men", 0, 0, Region::Surface).unwrap();
+        unit_mut(&mut state, frog).power_mod = power_mod;
+        for hollows in [1, 10] {
+            state.sites[hollows] = Some(Site::played(card("Gnome Hollows"), 0, hollows as u8));
+        }
+        let reach = state.reachable_by(unit(&state, frog), state.terrain_masks(), 1)[Region::Surface as usize];
+        assert_ne!(reach & bit(2), 0, "leap over the Hollows with power {}", 2 + power_mod);
+        for hollows in [1, 10] {
+            assert_eq!(reach & bit(hollows) != 0, power_mod == 0, "enter the Hollows at {hollows}");
+        }
+    }
+}
+
 #[test]
 fn haast_eagle_carries_only_weaker_allied_minion() {
     let mut state = realm();

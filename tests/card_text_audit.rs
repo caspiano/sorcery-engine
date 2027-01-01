@@ -6,10 +6,11 @@ use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::ecs::geometry::occupied_squares;
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
-    Action, Activation, CastSource, CastTarget, CostChoice, DeckChoice, DeckSpec, MovementTarget, Placement,
-    SiteTarget, WardBearer, apply_action_with, create_game_in_format,
+    Action, Activation, AttackTarget, CastSource, CastTarget, CostChoice, DeckChoice, DeckSpec, MovementTarget,
+    Placement, SiteTarget, WardBearer, apply_action_with, create_game_in_format,
 };
 use sorcery_engine::grid::{CardinalDirection, Loc, Region};
+use sorcery_engine::movement::MovePath;
 use sorcery_engine::state::{Artifact, Aura, GameFormat, GameState, Phase, Site, Unit};
 
 fn card(name: &str) -> CardId {
@@ -2049,4 +2050,31 @@ fn jack_the_ripper_kills_nobody_if_he_enters_disabled() {
         assert_eq!((jack.is_disabled(), jack.stealth), (disabled, stealth), "{cover:?}");
         assert_eq!(alive(&state, victim), disabled, "{cover:?}");
     }
+}
+
+/// Whether an attack by `name` along `steps` from `start` can be defended, with a Dread Thicket at 6.
+fn thicket_attack_is_defended(name: &str, start: u8, steps: &[u8]) -> bool {
+    let mut state = realm();
+    site(&mut state, 6, "Dread Thicket");
+    let attacker = put(&mut state, name, 0, start, SURFACE);
+    let end = *steps.last().unwrap();
+    let target = put(&mut state, "Foot Soldier", 1, end, SURFACE);
+    put(&mut state, "Bosk Troll", 1, end, SURFACE);
+    let steps: Vec<Loc> = steps.iter().map(|&sq| Loc { sq, region: SURFACE }).collect();
+    act(&mut state, Action::MoveByPath {
+        unit_id: attacker, path: MovePath::from_steps(&steps).unwrap(), attack: Some(AttackTarget::Unit(target)),
+    });
+    actions(&state).iter().any(|action| matches!(action, Action::Defend { .. }))
+}
+
+/// FAQ, Dread Thicket 6f979ffe: "It doesn't matter if the unit took steps before entering the Dread Thicket."
+#[test]
+fn an_attack_one_step_out_of_dread_thicket_cannot_be_defended_after_a_longer_move() {
+    assert!(!thicket_attack_is_defended("Snallygaster", 6, &[7]));
+    assert!(!thicket_attack_is_defended("Snallygaster", 5, &[6, 7]));
+    assert!(thicket_attack_is_defended("Snallygaster", 6, &[7, 8]), "two steps away");
+    assert!(thicket_attack_is_defended("Snallygaster", 11, &[12, 7]), "never in the Thicket");
+    // A giant leaves with its last square, wherever its other squares are.
+    assert!(!thicket_attack_is_defended("Mountain Giant", 6, &[7]));
+    assert!(thicket_attack_is_defended("Mountain Giant", 5, &[6]), "still on the Thicket");
 }

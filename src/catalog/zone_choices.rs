@@ -15,7 +15,7 @@ use crate::ecs::site_genesis::Occurrence;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, DeckChoice, check_state_based_with, CemeteryCard, SiteTarget, SacrificeKind, ChoicePurpose};
 use crate::generated_cards::MORTAL_MINION_TYPE;
-use crate::grid::{Loc, TerrainMasks, Region, adjacent_mask, bit};
+use crate::grid::{Loc, Passable, TerrainMasks, Region, adjacent_mask, bit};
 use crate::movement::forced::{ForcedMovement, Leg, Tail};
 use crate::state::{GameFormat, GameState, KnownDeckEnds, Phase, PlayerId, Unit};
 
@@ -1557,11 +1557,8 @@ pub(crate) fn activate_site<const TRACE: bool>(
 // As-if-adjacent movement
 // ---------------------------------------------------------------------------
 
-// One query for a single unit. Hops can change location and carrier, and
-// entry restrictions can narrow the traversable terrain along the path.
-pub(crate) type LinkReach = std::collections::HashMap<
-    (u8, u8, u8, Option<u16>, u32, u32, u32, bool), [u32; 4],
->;
+// One query for a single unit. Hops can change its location and carrier.
+pub(crate) type LinkReach = std::collections::HashMap<(u8, u8, u8, Option<u16>), [u32; 4]>;
 
 /// Site abilities and spells grant adjacency to specific units. They
 /// leave the region, terrain and entry checks of a normal step intact.
@@ -1592,7 +1589,7 @@ pub(crate) fn linked_step(state: &GameState, unit: &Unit, from: Loc, to: Loc) ->
 /// A Giant can take a link only when each part has a link in the same
 /// direction. A growing pseudopod moves just its chosen part.
 fn linked_destinations(
-    state: &GameState, unit: &Unit, terrain: TerrainMasks, keywords: Keywords,
+    state: &GameState, unit: &Unit, terrain: TerrainMasks, passable: Passable, keywords: Keywords,
 ) -> [u32; 4] {
     use crate::grid::{StepRules, reachable_masks_with_rules};
     let from = Loc { sq: unit.sq, region: unit.region };
@@ -1600,7 +1597,7 @@ fn linked_destinations(
         let linked = linked_squares(state, unit, at, terrain);
         if linked == 0 { return [0; 4]; }
         let rules = StepRules { linked: Some(linked), ..Default::default() };
-        reachable_masks_with_rules(terrain, at, keywords, unit.is_avatar, 1, rules)
+        reachable_masks_with_rules(passable, at, keywords, unit.is_avatar, 1, rules)
     };
     let mut targets = reach(from);
     if targets == [0; 4] { return targets; }
@@ -1628,6 +1625,7 @@ pub(crate) fn apply_movement_rules(
     state: &GameState,
     unit: &Unit,
     terrain: TerrainMasks,
+    passable: Passable,
     keywords: Keywords,
     masks: &mut [u32; 4],
     steps: u8,
@@ -1646,14 +1644,13 @@ pub(crate) fn apply_movement_rules(
             return;
         }
     }
-    let first = linked_destinations(state, unit, terrain, keywords);
+    let first = linked_destinations(state, unit, terrain, passable, keywords);
     if steps == 1 {
         for (mask, more) in masks.iter_mut().zip(first) { *mask |= more; }
         return;
     }
     let mut reachable = |u: &Unit, remaining: u8| {
-        let key = (remaining, u.sq, u.region as u8, u.carried_by,
-                   terrain.land, terrain.water, terrain.void_overlap, terrain.wrap);
+        let key = (remaining, u.sq, u.region as u8, u.carried_by);
         if let Some(&cached) = links.get(&key) {
             return cached;
         }
@@ -1674,7 +1671,7 @@ pub(crate) fn apply_movement_rules(
                 for sq in squares(mask) {
                     let mut placed = geometry::at_anchor(unit, Loc { sq, region });
                     placed.carried_by = None;
-                    let choices = linked_destinations(state, &placed, terrain, state.unit_keywords(&placed));
+                    let choices = linked_destinations(state, &placed, terrain, passable, state.unit_keywords(&placed));
                     for (dest, more) in hops.iter_mut().zip(choices) { *dest |= more; }
                 }
             }

@@ -1347,7 +1347,7 @@ mod tests {
             let id = summon_token_at(&mut state, "Bosk Troll", 0, 6, Region::Surface).unwrap();
             let trigger = |state: &mut GameState, sq| {
                 if name == "Dread Thicket" {
-                    state.site_triggers.one_step_origin = Some((id, sq));
+                    state.site_triggers.stepped_out_of = Some((id, bit(sq)));
                     let attacker = state.units[state.unit_index(id).unwrap()];
                     first_attack_blocks_defense(state, &attacker)
                 } else {

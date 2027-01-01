@@ -799,6 +799,64 @@ fn minecart_madness_links_every_site_of_the_chosen_span_of_land() {
     assert!(!legal(&state, 0, move_to(swimmer, 19)), "the water site is outside the span");
 }
 
+/// Sites 5 to 7 form one span of land or body of water, with Gnome Hollows in the middle.
+fn row_through_gnome_hollows(spell: &str) -> GameState {
+    let water = spell == "Marine Voyage";
+    let mut state = realm(spell);
+    for sq in 0..20 {
+        let inside = (5..=7).contains(&sq);
+        state.sites[usize::from(sq)] = Some(Site::played(card(if inside == water { "Pond" } else { "Valley" }), 0, sq));
+    }
+    state.sites[6] = Some(Site::played(card("Gnome Hollows"), 0, 6));
+    if water { state.flood_site(6, 0); }
+    state
+}
+
+// Codex, Span of Land and Body of Water. The group is every site connected to the
+// chosen one. Gnome Hollows keeps strong units out but is still one of those sites.
+#[test]
+fn a_site_a_unit_cannot_enter_still_connects_the_chosen_group() {
+    for spell in ["Minecart Madness", "Marine Voyage"] {
+        for chosen in 5..=7 {
+            let mut state = row_through_gnome_hollows(spell);
+            let strong = veteran(&mut state, "Bosk Troll", 0, 5);
+            let weak = veteran(&mut state, "Foot Soldier", 0, 5);
+            assert!(!legal(&state, 0, move_to(strong, 7)));
+            cast(&mut state);
+            choose(&mut state, 0, site(chosen));
+            for (unit, enters) in [(strong, false), (weak, true)] {
+                assert!(legal(&state, 0, move_to(unit, 7)), "{spell} on {chosen}");
+                assert_eq!(legal(&state, 0, move_to(unit, 6)), enters, "{spell} on {chosen}");
+            }
+            choose(&mut state, 0, move_to(strong, 7));
+            assert_eq!(at(&state, strong), (7, Region::Surface));
+        }
+    }
+}
+
+// Codex, As If Connected. The edges are adjacent for the Puffins' own movement,
+// but "are not actually connected for other effects", such as choosing a span.
+#[test]
+fn a_units_own_edge_crossing_does_not_join_two_chosen_groups() {
+    for (spell, inside, outside) in [("Minecart Madness", "Valley", "Pond"), ("Marine Voyage", "Pond", "Valley")] {
+        for globe in [false, true] {
+            let mut state = realm(spell);
+            for sq in 0..20 {
+                let name = if [5, 6, 9].contains(&sq) { inside } else { outside };
+                state.sites[usize::from(sq)] = Some(Site::played(card(name), 0, sq));
+            }
+            if globe { conjure_artifact_for(&mut state, "Magellan Globe", 0, 0, Region::Surface, None); }
+            let puffins = veteran(&mut state, "Jussi Puffins", 0, 6);
+            cast(&mut state);
+            choose(&mut state, 0, site(5));
+            assert_eq!(legal(&state, 0, move_to(puffins, 9)), globe, "{spell}, globe {globe}");
+            let index = state.unit_index(puffins).unwrap();
+            state.units[index].sq = 5;
+            assert!(legal(&state, 0, move_to(puffins, 9)), "their own step across the edge");
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Riptide
 // ---------------------------------------------------------------------------

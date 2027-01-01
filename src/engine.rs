@@ -1476,7 +1476,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             if path.is_empty() && attack.is_none() {
                 // Codex, Move & Attack. Both parts are optional. No step means no movement
                 // effects, but declining the attack can still lead to an interception.
-                state.site_triggers.one_step_origin = None;
+                state.site_triggers.stepped_out_of = None;
                 state.units[index].tapped = true;
                 crate::combat::offer_move_attack(state, state.units[index]);
             } else {
@@ -1504,6 +1504,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             {
                 return Err(ActionError::InvalidTarget("illegal attack"));
             }
+            state.site_triggers.stepped_out_of = None;
             state.units[index].tapped = true;
             begin_attack::<TRACE, R>(state, index, target, registry, trace);
         }
@@ -1620,11 +1621,7 @@ pub(crate) fn move_and_attack<const TRACE: bool, R: ScriptRegistry>(
         return Err("illegal attack");
     }
     let index = state.unit_index(mover.id).expect("validated mover");
-    state.site_triggers.one_step_origin = if path.steps().count() == 1 {
-        Some((mover.id, mover.sq))
-    } else {
-        None
-    };
+    state.site_triggers.stepped_out_of = None;
     state.units[index].tapped = true;
     MoveAttack {
         walk: Walk::extended(mover.id, path, extra),

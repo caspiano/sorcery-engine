@@ -1090,11 +1090,6 @@ impl Walk {
                 self.remaining = next;
             }
             let unit = state.units[slot];
-            if let Some((mover, origin)) = &mut state.site_triggers.one_step_origin
-                && *mover == id && self.last_move.is_none()
-            {
-                *origin = unit.sq;
-            }
             self.extension_from = geometry::expands(&unit).then(|| at(&unit));
             detach_riders_at_border(state, &unit, step, terrain);
             let walls = CrossingWalls::capture(state, terrain.wrap);
@@ -1104,6 +1099,16 @@ impl Walk {
             let moved = plan_unit_relocation(state, slot, dest, kind)
                 .expect("legal step must preserve world invariants")
                 .commit_with_moves();
+            if ordinary_callbacks || state.site_triggers.stepped_out_of.is_some_and(|(mover, _)| mover == id) {
+                // Only the last step before an attack counts (FAQ, Dread Thicket).
+                let now = &state.units[slot];
+                let left = if geometry::expands(&unit) {
+                    bit(unit.sq) & !bit(now.sq)
+                } else {
+                    geometry::occupied_squares(&unit) & !geometry::occupied_squares(now)
+                };
+                state.site_triggers.stepped_out_of = Some((id, left));
+            }
             self.riders.clear();
             self.next_rider = 0;
             self.riders.extend(moved.iter().filter(|(before, _)| before.id != id)

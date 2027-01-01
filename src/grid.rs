@@ -321,7 +321,8 @@ impl BorderMask {
     }
 }
 
-/// Bitboard terrain snapshot for zero-allocation region-aware BFS.
+/// The board's terrain, the same for every unit. Spans, bodies of water and any
+/// other fact about the sites come from here. See `Passable` for one unit's view.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TerrainMasks {
     pub land: u32,
@@ -352,13 +353,20 @@ impl TerrainMasks {
         }
     }
 
-    pub(crate) fn exclude_entries(&mut self, occupied: u32) {
-        let blocked = self.three_power_entry_bans & !occupied;
-        self.land &= !blocked;
-        self.water &= !blocked;
-        self.void_overlap &= !blocked;
+    /// The steps open to one unit. `wrap` lets it cross the realm's edges by its own
+    /// ability. `barred_outside` applies the power limit on sites it doesn't occupy yet.
+    pub(crate) fn passable(mut self, wrap: bool, barred_outside: Option<u32>) -> Passable {
+        self.wrap |= wrap;
+        if let Some(occupied) = barred_outside {
+            // A blocked site remains a site, so removing it from land or water
+            // must not make it a Voidwalk destination.
+            let blocked = self.three_power_entry_bans & !occupied;
+            self.land &= !blocked;
+            self.water &= !blocked;
+            self.void_overlap &= !blocked;
+        }
+        Passable(self)
     }
-
 
     pub(crate) fn crossing_borders(
         self,
@@ -376,6 +384,12 @@ impl TerrainMasks {
     }
 }
 
+/// Terrain narrowed to the steps one unit may take. Only the search for those steps can
+/// read it: a site the unit can't enter still connects a span, and an edge it alone can
+/// cross connects nothing.
+#[derive(Clone, Copy)]
+pub(crate) struct Passable(TerrainMasks);
+
 /// Zero-allocation region-aware reachability BFS.
 /// Returns 4 bitmasks `[surface, underground, underwater, void]` of all locations reachable
 /// in `1..=max_steps` legal steps (respecting Airborne diagonals, ground borders,
@@ -388,7 +402,7 @@ pub fn reachable_masks(
     is_avatar: bool,
     max_steps: u8,
 ) -> [u32; 4] {
-    reachable_masks_with_rules(terrain, start, kw, is_avatar, max_steps, StepRules::default())
+    reachable_masks_with_rules(terrain.passable(false, None), start, kw, is_avatar, max_steps, StepRules::default())
 }
 
 #[derive(Clone, Copy, Default)]
@@ -401,7 +415,7 @@ pub(crate) struct StepRules {
 }
 
 pub(crate) fn reachable_masks_with_rules(
-    terrain: TerrainMasks,
+    Passable(terrain): Passable,
     start: Loc,
     kw: Keywords,
     is_avatar: bool,

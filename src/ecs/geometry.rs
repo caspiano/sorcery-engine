@@ -1064,6 +1064,7 @@ fn fits_during_step(unit: &Unit, to: Loc, wrap: bool, vertical: bool) -> bool {
 pub(crate) fn footprint_reachability(
     unit: &Unit,
     terrain: TerrainMasks,
+    wrap: bool,
     keywords: Keywords,
     rules: crate::grid::StepRules,
     max_steps: u8,
@@ -1073,6 +1074,7 @@ pub(crate) fn footprint_reachability(
         sq: unit.sq,
         region: unit.region,
     };
+    let wrap = terrain.wrap || wrap;
     let mut visited = [0; 4];
     visited[start.region as usize] = bit(start.sq);
     let mut frontier = visited;
@@ -1086,14 +1088,12 @@ pub(crate) fn footprint_reachability(
                 placed = at_anchor(&placed, from);
                 let mut anchor_terrain = terrain;
                 let occupied = occupied_squares(&placed);
-                anchor_terrain.ground_borders.exclude_internal(occupied, terrain.wrap);
-                anchor_terrain.air_borders.exclude_internal(occupied, terrain.wrap);
-                if power_restricted {
-                    anchor_terrain.exclude_entries(occupied);
-                }
+                anchor_terrain.ground_borders.exclude_internal(occupied, wrap);
+                anchor_terrain.air_borders.exclude_internal(occupied, wrap);
+                let passable = anchor_terrain.passable(wrap, power_restricted.then_some(occupied));
                 let start_part = portion_location(sq, from, terrain);
                 let anchor_choices = reachable_masks_with_rules(
-                    anchor_terrain,
+                    passable,
                     start_part,
                     keywords,
                     unit.is_avatar,
@@ -1106,11 +1106,11 @@ pub(crate) fn footprint_reachability(
                             sq: destination,
                             region,
                         };
-                        if fits_during_step(&placed, to, terrain.wrap, rules.vertical_wrap)
+                        if fits_during_step(&placed, to, wrap, rules.vertical_wrap)
                             && translated_parts(&placed, to, terrain)
                                 .all(|(before, after)| {
                                     reachable_masks_with_rules(
-                                        anchor_terrain,
+                                        passable,
                                         before,
                                         keywords,
                                         unit.is_avatar,

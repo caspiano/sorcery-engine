@@ -169,7 +169,7 @@ mod tests {
         // Cards in no zone of the realm.
         ".pith_spells", ".private_spells",
         // What has happened, and what is still to resolve.
-        ".minion_drags.deaths", ".site_triggers.dread_thicket_from_sq", ".zone_choices.starts",
+        ".minion_drags.deaths", ".site_triggers.stepped_out_of", ".zone_choices.starts",
     ];
 
     fn first_number(row: &Value) -> Option<u64> {
