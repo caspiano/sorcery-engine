@@ -1437,6 +1437,15 @@ pub(crate) fn apply_flood_sites(
     reactions
 }
 
+/// Take a site away and put Rubble in its place. The caller gives the physical card its destination.
+/// A site that leaves isn't destroyed by that, so nothing here can prevent it or react to it.
+pub(crate) fn leave_rubble(state: &mut GameState, site: &Site) -> (CardId, PlayerId) {
+    if let Some((card,owner)) = site.foundation.and_then(|base|base.physical) { state.put_in_cemetery(owner, card); }
+    crate::sites::play::create_rubble(state, site.owner, site.sq);
+    (site.physical_card(), site.owner)
+}
+
+/// Destroy or sacrifice a site. Only destruction can be prevented. What follows a destruction follows both.
 pub(crate) fn take_site_as_rubble<const TRACE: bool>(
     state: &mut GameState,
     sq: u8,
@@ -1458,13 +1467,16 @@ pub(crate) fn take_site_as_rubble<const TRACE: bool>(
     }
     // Destroyed Rubble is replaced by new Rubble, so a flood on it and control of it are lost.
     let reactions = crate::sites::rules::vindictive_reactions(state, acting_player, bit(sq));
-    if let Some((card,owner)) = site.foundation.and_then(|base|base.physical) { state.put_in_cemetery(owner, card); }
-    crate::sites::play::create_rubble(state, site.owner, sq);
+    let destroys_everything = crate::catalog::site_modifiers::destroys_everything(state, &site);
+    let physical = leave_rubble(state, &site);
     crate::sites::rules::resolve_vindictive::<TRACE>(
         state, acting_player, &reactions, 7, HookKind::SiteDestroyed, trace,
     );
+    if destroys_everything {
+        crate::catalog::site_modifiers::destroy_everything::<TRACE>(state, acting_player, trace);
+    }
     // Destroyed Rubble has no card to move.
-    (sacrifice || !site.is_rubble_token()).then_some((site.physical_card(), site.owner))
+    (sacrifice || !site.is_rubble_token()).then_some(physical)
 }
 
 pub(crate) fn destroy_site<const TRACE: bool>(
@@ -1492,7 +1504,6 @@ fn destroy_or_sacrifice_site<const TRACE: bool>(
     // Only a Crematory that stopped with this site has to be remembered.
     state.cremating |= cremated && !crate::catalog::site_triggers::banish_instead_of_cemetery(state);
     state.put_in_cemetery(owner, card);
-    crate::catalog::site_modifiers::on_site_destroyed::<TRACE>(state, card, acting_player, trace);
     true
 }
 

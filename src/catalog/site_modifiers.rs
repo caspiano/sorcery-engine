@@ -7,7 +7,7 @@ use crate::catalog::sites_auras::site_active;
 use crate::ecs::geometry;
 use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, dispel_aura, remove_artifact_at};
 use crate::effects::{
-    EffectCtx, HookKind, ScriptRegistry, TraceHit, destroy_site,
+    EffectCtx, HookKind, ScriptRegistry, TraceHit, destroy_site, leave_rubble,
     take_site_as_rubble,
 };
 use crate::engine::Action;
@@ -503,15 +503,14 @@ pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8, dealer: PlayerId) -
     false
 }
 
-pub(crate) fn on_site_destroyed<const TRACE: bool>(
-    state: &mut GameState,
-    destroyed_card: CardId,
-    acting_player: PlayerId,
-    trace: &mut Vec<TraceHit>,
+/// Roots of Yggdrasil, or a copy of them, with their ability. Ask before the site leaves.
+pub(crate) fn destroys_everything(state: &GameState, site: &Site) -> bool {
+    site.card.site_modifier() == Some(crate::sites::rules::SiteModifier::DestroyAllOnDeath) && site_active(state, site)
+}
+
+pub(crate) fn destroy_everything<const TRACE: bool>(
+    state: &mut GameState, acting_player: PlayerId, trace: &mut Vec<TraceHit>,
 ) {
-    if destroyed_card.site_modifier() != Some(crate::sites::rules::SiteModifier::DestroyAllOnDeath) {
-        return;
-    }
     state.begin_destruction();
     for sq in 0..NUM_SQUARES {
         if let Some(site) = state.sites[sq]
@@ -636,11 +635,10 @@ pub(crate) fn acts_on_entry(state: &GameState, site: Site, unit: &Unit) -> bool 
     }
 }
 
-/// Old Mortimer's Den goes back to hand, leaving Rubble behind.
+/// Old Mortimer's Den goes back to hand, leaving Rubble behind. It isn't destroyed.
 fn return_as_rubble(state: &mut GameState, site: Site) {
-    if let Some((card, owner)) = take_site_as_rubble::<false>(state, site.sq, site.controller, false, &mut Vec::new()) {
-        state.players[usize::from(owner)].hand.push(card);
-    }
+    let (card, owner) = leave_rubble(state, &site);
+    state.players[usize::from(owner)].hand.push(card);
 }
 
 /// Old Mortimer's Den still returns when its entrant died before it could act.

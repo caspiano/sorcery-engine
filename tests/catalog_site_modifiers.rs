@@ -947,7 +947,7 @@ fn an_occupied_site_with_empty_only_income_also_loses_its_threshold() {
     let mana = s.source_mana(0);
     let water = s.thresholds_of(0).water;
     let other = s.thresholds_of(1);
-    let id = summon_token_at(&mut s, "Foot Soldier", 1, 7, Region::Surface).unwrap();
+    let id = summon_token_at(&mut s, "Foot Soldier", 0, 7, Region::Surface).unwrap();
     assert_eq!(s.source_mana(0), mana - 1);
     assert_eq!(s.thresholds_of(0).water, water - 1);
     assert_eq!(s.thresholds_of(1), other);
@@ -1571,4 +1571,111 @@ fn damage_redirected_by_city_of_souls_keeps_its_source() {
     assert_eq!(redirect("Vile Imp", "Amazon Warriors"), Some(2));
     // "Can't be targeted or damaged by the Ordinary."
     assert_eq!(redirect("Pit Vipers", "Earl of the Ivory Towers"), Some(0));
+}
+
+/// A minion enters Old Mortimer's Den on square 7.
+fn enter_the_den(prepare: impl FnOnce(&mut GameState)) -> GameState {
+    let mut state = realm();
+    state.sites[7] = Some(Site::played(card("Old Mortimer's Den"), 0, 7));
+    prepare(&mut state);
+    state.players[0].hand = vec![card("Brown Bears")];
+    state.gain_mana(0, 20);
+    act(&mut state, &StaticScriptRegistry::build(), 0, Action::CastMinion { hand_idx: 0, sq: 7, region: Region::Surface });
+    assert_eq!(state.players[0].cemetery.last(), Some(&card("Brown Bears")));
+    state
+}
+
+// Codex, Leave the Realm lists dying and returning to hand apart. Order of the Sacred Oak: "Your opponent can't
+// destroy nearby sites." Bluecap Knockers: the site "can't be moved, destroyed, or modified."
+#[test]
+fn old_mortimers_den_returns_from_a_site_that_cannot_be_destroyed() {
+    for (guard, sq) in [("Order of the Sacred Oak", 8), ("Bluecap Knockers", 7)] {
+        let state = enter_the_den(|state| {
+            summon_token_at(state, guard, 1, sq, Region::Surface).unwrap();
+        });
+        assert!(state.sites[7].unwrap().is_rubble, "{guard}");
+        assert_eq!(state.players[0].hand, [card("Old Mortimer's Den")], "{guard}");
+    }
+}
+
+/// Cast a spell where Roots of Yggdrasil are on square 7. Return whether they destroyed everything else.
+fn roots_answer(roots: Site, spell: &str, prepare: impl FnOnce(&mut GameState)) -> bool {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    for (sq, name) in [(1, "Arid Desert"), (2, "Pond"), (3, "Cloud City"), (4, "Arid Desert"), (5, "Arid Desert")] {
+        state.sites[sq] = Some(Site::played(card(name), 0, sq as u8));
+    }
+    state.sites[7] = Some(roots);
+    let bystander = summon_token_at(&mut state, "Brown Bears", 1, 14, Region::Surface).unwrap();
+    let target = summon_token_at(&mut state, "Foot Soldier", 0, 7, Region::Surface).unwrap();
+    prepare(&mut state);
+    state.players[0].hand = vec![card(spell)];
+    state.gain_mana(0, 20);
+    let cast = expand_actions_with(&state, 0, &registry).into_iter().find(|action| match action {
+        Action::CastMinion { sq, region, .. } => (*sq, *region) == (7, Region::Surface),
+        Action::CastMagic { target_unit, .. } => *target_unit == Some(target),
+        _ => false,
+    }).expect(spell);
+    act(&mut state, &registry, 0, cast);
+    while state.has_pending_response() {
+        let chooser = state.action_player();
+        let next = expand_actions_with(&state, chooser, &registry)[0];
+        act(&mut state, &registry, chooser, next);
+    }
+    assert!(state.sites[7].unwrap().is_rubble, "{spell}");
+    let everything = state.unit_index(bystander).is_none();
+    assert_eq!(state.sites[17].unwrap().is_rubble, everything, "{spell}");
+    everything
+}
+
+// Codex, Die: "Cards that are sacrificed also count as being destroyed." King Krakalak sacrifices his site.
+#[test]
+fn sacrificed_roots_of_yggdrasil_destroy_everything() {
+    assert!(roots_answer(Site::played(card("Roots of Yggdrasil"), 0, 7), "King Krakalak", |_| ()));
+}
+
+// Codex, Copy: a card that entered as a copy has the characteristics and abilities of the copied card.
+#[test]
+fn a_mirror_realm_that_copies_roots_of_yggdrasil_destroys_everything() {
+    let copy = Site { copy_card: Some(card("Mirror Realm")), ..Site::played(card("Roots of Yggdrasil"), 0, 7) };
+    assert!(roots_answer(copy, "Raze", |_| ()));
+}
+
+// Codex, Silenced: "A silenced card loses its printed abilities."
+#[test]
+fn silenced_roots_of_yggdrasil_destroy_nothing_else() {
+    let roots = || Site::played(card("Roots of Yggdrasil"), 0, 7);
+    assert!(roots_answer(roots(), "Raze", |_| ()));
+    assert!(!roots_answer(roots(), "Raze", |state| {
+        state.sites[8] = Some(Site::played(card("Smokestacks of Gnaak"), 1, 8));
+        check_state_based(state);
+    }));
+}
+
+// The first Roots destroy the second, which destroy everything again. Their Wards only stop the first.
+#[test]
+fn roots_of_yggdrasil_destroyed_by_other_roots_destroy_everything_again() {
+    let warded = |other: &str| roots_answer(Site::played(card("Roots of Yggdrasil"), 0, 7), "Raze", |state| {
+        state.sites[12] = Some(Site::played(card(other), 1, 12));
+        state.sites[17].as_mut().unwrap().ward = true;
+        for unit in state.units.iter_mut().filter(|unit| unit.sq == 14) {
+            unit.ward = true;
+        }
+    });
+    assert!(!warded("Valley"));
+    assert!(warded("Roots of Yggdrasil"));
+}
+
+// Codex, Ward: it breaks if the site "would be targeted by an opponent's spell or special ability, damaged, or
+// destroyed." The Den's own ability does none of those. The card goes to its owner, whoever controls it.
+#[test]
+fn a_ward_does_not_keep_old_mortimers_den_in_the_realm() {
+    let state = enter_the_den(|state| {
+        let den = state.sites[7].as_mut().unwrap();
+        den.ward = true;
+        den.owner = 1;
+        state.players[1].hand.clear();
+    });
+    assert!(state.sites[7].unwrap().is_rubble && !state.sites[7].unwrap().ward);
+    assert_eq!(state.players[1].hand, [card("Old Mortimer's Den")]);
 }
