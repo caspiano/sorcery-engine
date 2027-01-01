@@ -626,6 +626,14 @@ fn decision_choice_source_groups_prompt_hand_and_deck_offers() {
         deck: DeckChoice::Spellbook,
     });
     assert_eq!(spell_draws.len(), 1);
+
+    // Each listed option appears once, and its source leads back to it.
+    let options: Vec<_> = d.options().collect();
+    assert_eq!(options.len(), d.observation().visible_choices.len());
+    for &(choice, source) in &options {
+        assert_eq!(d.choice_source(choice), Some(source));
+        assert!(d.choices_from(source).contains(&choice));
+    }
 }
 
 #[test]

@@ -582,32 +582,19 @@ impl Decision {
         }
     }
 
-    /// Return all legal `Visible`, `Stolen`, and `Special` choices originating from `source`.
+    /// Every `Visible`, `Stolen` and `Special` choice with its source, in offer order.
+    /// Routes and compact cargo loads are open-ended. Build those with
+    /// [Session::route_extensions] and [Decision::cargo_choice].
+    pub fn options(&self) -> impl Iterator<Item = (Choice, ChoiceSource)> + '_ {
+        let visible = (0..self.view.visible_choices.len()).map(Choice::Visible);
+        let stolen = (0..self.view.stolen_choices.len()).map(Choice::Stolen);
+        let special = (0..self.special.len()).map(Choice::Special);
+        visible.chain(stolen).chain(special)
+            .filter_map(|choice| Some((choice, self.choice_source(choice)?)))
+    }
+
+    /// The [options](Self::options) that originate from `source`.
     pub fn choices_from(&self, source: ChoiceSource) -> Vec<Choice> {
-        let mut out = Vec::new();
-        for (i, &action) in self.view.visible_choices.iter().enumerate() {
-            if action_source(action, self.seat) == source {
-                out.push(Choice::Visible(i));
-            }
-        }
-        if let ChoiceSource::Stolen { index } = source {
-            if index < self.view.stolen_choices.len() {
-                out.push(Choice::Stolen(index));
-            }
-        }
-        for (i, special) in self.special.iter().enumerate() {
-            let s = match special {
-                SpecialChoice::Cargo { carrier, .. } => ChoiceSource::Realm {
-                    entity: EntityRef::Unit(*carrier),
-                },
-                SpecialChoice::CommitAtlas { source } => ChoiceSource::Realm {
-                    entity: EntityRef::Unit(*source),
-                },
-            };
-            if s == source {
-                out.push(Choice::Special(i));
-            }
-        }
-        out
+        self.options().filter(|&(_, from)| from == source).map(|(choice, _)| choice).collect()
     }
 }
