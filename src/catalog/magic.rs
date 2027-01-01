@@ -362,7 +362,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
                     };
                     geometry::surrounding_squares(
                         geometry::occupied_squares(avatar), state.edges_connected(), true,
-                    ) & site_mask(state)
+                    ) & geometry::site_squares(state)
                 }
                 Sites::BorderingEnemy => summon::sites_bordering_enemy(state, ctx.controller, false),
             };
@@ -722,17 +722,6 @@ fn unit_at_loc(state: &GameState, unit: &Unit, target: Loc) -> bool {
     let regions = geometry::regions_at(state, target);
     geometry::locations(state, unit)
         .any(|loc| loc.sq == target.sq && regions & geometry::regions_at(state, loc) != 0)
-}
-
-/// Every site, Rubble included. Codex, Rubble: "treated the same as any other site".
-pub(super) fn site_mask(state: &GameState) -> u32 {
-    let mut mask = 0;
-    for (sq, site) in state.sites.iter().enumerate() {
-        if site.is_some() {
-            mask |= bit(sq as u8);
-        }
-    }
-    mask
 }
 
 /// Capture recipients before removing anyone. Hummocks blocks the entire

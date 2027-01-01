@@ -1,7 +1,7 @@
 //! Magic spell implementations sharing ECS lifecycle, relocation, draw, and damage primitives.
 
 use super::magic::{
-    begin_immediate, finish_immediate, site_mask, offer_sites,
+    begin_immediate, finish_immediate, offer_sites,
     region_sites, resolve_group_damage, unblocked_target,
 };
 use crate::actions::locations_within_two_steps;
@@ -655,7 +655,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     occupied |= bit(loc.sq);
                     adj |= adjacent_mask(loc.sq, wrap);
                 }
-                sites = adj & !occupied & site_mask(state);
+                sites = adj & !occupied & geometry::site_squares(state);
             }
             summon::summon_tokens_at_sites::<TRACE, R>(state, ctx, sites, token, Some(spell.into_zone()), registry, trace);
             true

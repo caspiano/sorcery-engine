@@ -760,6 +760,11 @@ fn portion_region(anchor: Region, is_void: bool, is_water: impl FnOnce() -> bool
     }
 }
 
+
+/// Every square with a site, Rubble included. Codex, Rubble: "treated the same as any other site".
+pub(crate) fn site_squares(state: &GameState) -> u32 {
+    state.sites.iter().flatten().fold(0, |mask, site| mask | bit(site.sq))
+}
 pub(crate) fn at_anchor(unit: &Unit, anchor: Loc) -> Unit {
     Unit {
         sq: anchor.sq,
@@ -1006,7 +1011,7 @@ pub(crate) fn banish_void_entry(state: &mut GameState, id: u16, entered: u32) ->
 /// void, which has no surface or subsurface.
 pub(crate) fn settle_levels(state: &mut GameState) {
     let all = |test: &dyn Fn(u8) -> bool| (0..NUM_SQUARES as u8).filter(|&sq| test(sq)).fold(0, |mask, sq| mask | bit(sq));
-    let sites = all(&|sq| state.sites[usize::from(sq)].is_some());
+    let sites = site_squares(state);
     let voids = !sites | all(&|sq| is_void_site(state, sq));
     let settle = |sq: u8, region: &mut Region| {
         if sites & bit(sq) == 0 {

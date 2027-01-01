@@ -473,19 +473,19 @@ impl AccessPayload for Prompt {
             }
             Step::NameSpell { .. } => crate::search::spell_names().for_each(offer),
             Step::PortalFirst => {
-                for sq in squares(site_mask(state)) {
+                for sq in squares(geometry::site_squares(state)) {
                     offer(Action::ChooseSquare { sq: Some(sq) });
                 }
             }
             Step::PortalSecond { first } => {
-                for sq in squares(site_mask(state) & !bit(first)) {
+                for sq in squares(geometry::site_squares(state) & !bit(first)) {
                     offer(Action::ChooseSquare { sq: Some(sq) });
                 }
             }
             Step::Body { water } => {
                 let terrain = state.terrain_masks();
                 let kind = if water { terrain.water } else { terrain.land };
-                for sq in squares(kind & site_mask(state)) {
+                for sq in squares(kind & geometry::site_squares(state)) {
                     offer(Action::ChooseSquare { sq: Some(sq) });
                 }
             }
@@ -626,10 +626,6 @@ fn take_spell(state: &mut GameState, player: PlayerId, index: usize) {
     let seat = &mut state.players[usize::from(player)];
     let card = seat.spellbook.remove(index);
     seat.hand.push(card);
-}
-
-fn site_mask(state: &GameState) -> u32 {
-    state.sites.iter().flatten().fold(0, |mask, site| mask | bit(site.sq))
 }
 
 /// Hold the spell through any interruptions and subsequent choices.
