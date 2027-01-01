@@ -696,7 +696,7 @@ pub(crate) fn damage_hits(state: &GameState, ctx: &EffectCtx, area: DamageArea, 
         }
         DamageArea::SurfaceMinions => {
             for unit in &state.units {
-                if !unit.is_avatar && unit.region == Region::Surface {
+                if !unit.is_avatar && geometry::sites_atop(state, unit) != 0 {
                     hits.push((unit.id, amount));
                 }
             }

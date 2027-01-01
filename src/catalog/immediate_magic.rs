@@ -110,14 +110,12 @@ pub(crate) fn magic_choices(
         TargetSpec::FireHarpoons => {
             let adj_water = adjacent_area(caster.sq, wrap) & terrain.water;
             for unit in &state.units {
-                if unit.is_avatar
-                    || !matches!(unit.region, Region::Surface | Region::Underwater)
-                    || !super::magic::can_target_unit(state, caster, spell, unit)
+                if unit.is_avatar || !super::magic::can_target_unit(state, caster, spell, unit)
                 {
                     continue;
                 }
                 let on_adj_water = geometry::locations(state, unit)
-                    .any(|loc| loc.region != Region::Void && adj_water & bit(loc.sq) != 0);
+                    .any(|loc| adj_water & bit(loc.sq) != 0);
                 if on_adj_water {
                     add(None, Some(unit.id));
                 }

@@ -625,8 +625,7 @@ fn elder_ruins_offering(state: &GameState, unit: &Unit, player: PlayerId, sq: u8
         && !unit.marked_for_death
         && !state.unit_ignores_site_abilities(unit)
         && unit.controller == player
-        && crate::ecs::geometry::occupied_squares(unit) & crate::grid::bit(sq) != 0
-        && unit.region != Region::Void
+        && crate::ecs::geometry::occupied_sites(state, unit) & crate::grid::bit(sq) != 0
 }
 
 pub(crate) fn offer_site_sacrifice(

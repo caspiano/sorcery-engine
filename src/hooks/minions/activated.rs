@@ -309,7 +309,7 @@ pub(crate) fn choices_for(
             for target in &state.units {
                 if !target.is_avatar
                     && target.is_wounded()
-                    && target.region != Region::Void
+                    && geometry::locations(state, target).any(|at| at.region != Region::Void)
                     && !geometry::units_share_location(state, unit, target)
                 {
                     add(Some(target.sq), Some(target.id));

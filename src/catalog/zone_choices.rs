@@ -1218,9 +1218,8 @@ fn pullable(state: &GameState, caster: PlayerId, site: u8, subject: PullSubject)
     let goal = Loc { sq: site, region: Region::Surface };
     state.units.iter().filter(move |unit| {
         let occupied = geometry::occupied_squares(unit);
-        unit.region == Region::Surface
-            && !unit.marked_for_death
-            && near & occupied != 0
+        !unit.marked_for_death
+            && near & geometry::sites_atop(state, unit) != 0
             && occupied & bit(site) == 0
             && !geometry::expands(unit)
             && geometry::step_onto(state, unit, goal).is_some()
@@ -1607,9 +1606,8 @@ fn transformable_at(state: &GameState, sq: u8) -> impl Iterator<Item = &Unit> {
         !unit.is_avatar
             && !unit.marked_for_death
             && unit.death_request.is_none()
-            && unit.region != Region::Void
             && !state.unit_ignores_site_abilities(unit)
-            && geometry::occupied_squares(unit) & bit(sq) != 0
+            && geometry::occupied_sites(state, unit) & bit(sq) != 0
             && !state.unit_cannot_be_modified(unit)
     })
 }

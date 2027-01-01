@@ -676,8 +676,7 @@ pub(crate) fn thin_ice_end_of_turn<const TRACE: bool>(
     let mut affected = Slots::default();
     for (index, unit) in state.units.iter().enumerate() {
         if !unit.is_avatar
-            && unit.region == Region::Surface
-            && geometry::occupied_squares(unit) & sq_bit != 0
+            && geometry::sites_atop(state, unit) & sq_bit != 0
         {
             total_power += i32::from(state.unit_power(unit));
             if !state.unit_ignores_site_abilities(unit) {

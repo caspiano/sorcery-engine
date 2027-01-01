@@ -6,7 +6,7 @@
 use super::oversized::{below_ground, body, giant_at, parts};
 use super::*;
 use sorcery_engine::cards::Keywords;
-use sorcery_engine::engine::{Activation, CastSource, CastTarget, ResponseTarget};
+use sorcery_engine::engine::{Activation, CastSource, CastTarget, ResponseTarget, SiteTarget};
 use sorcery_engine::grid::Region::{Underground, Void};
 
 /// A Giant on squares 6, 7, 11 and 12, with Voidwalk and a void under one of its corners.
@@ -20,6 +20,62 @@ fn straddling(owner: u8) -> impl Iterator<Item = (u8, GameState, u16)> {
         settle(&mut s);
         (hole, s, giant)
     })
+}
+
+fn play(s: &mut GameState, name: &str, sq: u8) {
+    s.sites[usize::from(sq)] = None;
+    s.players[0].hand = vec![card(name)];
+    let avatar = s.players[0].avatar_unit_id;
+    unit_mut(s, avatar).tapped = false;
+    act(s, 0, Action::AvatarPlaySite { hand_idx: 0, sq });
+}
+
+#[test]
+fn a_genesis_reaches_minions_atop_nearby_sites_whichever_corner_is_over_a_void() {
+    for (hole, board, giant) in straddling(1) {
+        let after = |name: &str| {
+            let mut s = board.clone();
+            play(&mut s, name, 13);
+            s
+        };
+        assert!(unit(&after("Silent Hills"), giant).silenced, "{hole}");
+        assert!(after("Babbling Brook").unit_index(giant).is_none(), "{hole}: the void banishes it without Voidwalk");
+        let s = after("Quagmire");
+        assert!(s.unit_keywords(unit(&s, giant)).has(Keywords::IMMOBILE), "{hole}");
+        // Beacon counts sites, and the void isn't one. The enemy Avatar stands on another.
+        let atop = 1 + [7, 12].into_iter().filter(|&sq| sq != hole).count();
+        let gained = after("Beacon").available_mana(0) - after("Valley").available_mana(0);
+        assert_eq!(usize::from(gained), atop, "{hole}");
+    }
+}
+
+#[test]
+fn damage_to_minions_above_ground_reaches_a_giant_partly_over_a_void() {
+    for (hole, board, giant) in straddling(1) {
+        for (spell, damage) in [("Murder of Crows", 1), ("Hellfire", 2)] {
+            let mut s = board.clone();
+            cast_spell(&mut s, spell);
+            assert_eq!(unit(&s, giant).damage, damage, "{spell}, {hole}");
+        }
+        for sq in giant_at(6).into_iter().filter(|&sq| sq != hole) {
+            let mut s = board.clone();
+            put(&mut s, "Root Spider", 0, below_ground(sq));
+            settle(&mut s);
+            assert!(s.unit_index(giant).is_none(), "Root Spider under {sq} disables its Voidwalk, {hole}");
+        }
+    }
+}
+
+#[test]
+fn temple_of_moloch_takes_a_giant_partly_over_a_void() {
+    for (hole, board, giant) in straddling(0) {
+        for sq in giant_at(6).into_iter().filter(|&sq| sq != hole) {
+            let mut s = board.clone();
+            site(&mut s, sq, 0, "Temple of Moloch");
+            act(&mut s, 0, Action::ActivateSite { sq, target: SiteTarget::Offering(giant) });
+            assert!(s.unit_index(giant).is_none());
+        }
+    }
 }
 
 /// Dodge Roll: "An attacked ally may move to another adjacent location to evade the attack."

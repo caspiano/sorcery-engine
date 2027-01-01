@@ -245,18 +245,18 @@ pub(crate) fn unit_silenced_by_site(state: &GameState, unit: &Unit) -> bool {
     }
     let silent_hills =
         state.site_modifiers.area_mask(NearbySiteEffect::SilenceMinionsAtop);
-    let affected = (unit.region == Region::Surface && geometry::occupied_squares(unit) & silent_hills != 0)
+    let affected = (silent_hills != 0 && geometry::sites_atop(state, unit) & silent_hills != 0)
         || (bower_of_bliss_active(state) && unit.minion_types() & MORTAL_MINION_TYPE != 0);
     affected && !state.unit_ignores_site_abilities(unit)
 }
 
 pub(crate) fn unit_disabled_by_site(state: &GameState, unit: &Unit) -> bool {
-    if unit.is_avatar || unit.region != Region::Surface {
+    if unit.is_avatar {
         return false;
     }
     let brook =
         state.site_modifiers.area_mask(NearbySiteEffect::DisableMinionsAtop);
-    geometry::occupied_squares(unit) & brook != 0
+    brook != 0 && geometry::sites_atop(state, unit) & brook != 0
 }
 
 pub(crate) fn hellmouth_area(state: &GameState, site: &Site) -> u32 {
@@ -275,18 +275,16 @@ pub(crate) fn site_granted_keywords(
     hellmouth: Option<u32>,
 ) -> Keywords {
     let mut kw = Keywords::default();
-    let occupied = geometry::occupied_squares(unit);
-    if unit.region == Region::Surface {
-        for grant in &state.site_modifiers.areas {
-            if let AreaEffect::AtopUntilNextTurn(target, keywords) = grant.effect
-                && target.find(state).is_some_and(|site| occupied & bit(site.sq) != 0)
-            {
-                kw.0 |= keywords;
-            }
+    let occupied = geometry::occupied_sites(state, unit);
+    for grant in &state.site_modifiers.areas {
+        if let AreaEffect::AtopUntilNextTurn(target, keywords) = grant.effect
+            && target.find(state).is_some_and(|site| geometry::sites_atop(state, unit) & bit(site.sq) != 0)
+        {
+            kw.0 |= keywords;
         }
     }
     let quagmire = state.site_modifiers.area_mask(NearbySiteEffect::ImmobileUnits);
-    if unit.region != Region::Void && occupied & quagmire != 0 {
+    if occupied & quagmire != 0 {
         kw.0 |= Keywords::IMMOBILE;
     }
     if kw.0 != 0 && state.unit_ignores_site_abilities(unit) {
@@ -298,8 +296,8 @@ pub(crate) fn site_granted_keywords(
     if unit_on_active_site(state, unit, TerrainRule::GrantVoidTraversal) {
         kw.0 |= Keywords::VOIDWALK;
     }
-    // Burrowing means nothing in the void or under water.
-    let near_hellmouth = matches!(unit.region, Region::Surface | Region::Underground) && match hellmouth {
+    // Burrowing means nothing in the void, or to a unit that is wholly under water.
+    let near_hellmouth = (unit.footprint.is_some() || unit.region != Region::Underwater) && match hellmouth {
         Some(area) => area & occupied != 0,
         None => state
             .sites
@@ -370,8 +368,7 @@ pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
                 if state.sites[usize::from(sq)].is_some()
                     && state.units.iter().any(|u| {
                         u.controller != controller
-                            && u.region == Region::Surface
-                            && geometry::occupied_squares(u) & bit(sq) != 0
+                            && geometry::sites_atop(state, u) & bit(sq) != 0
                     })
                 {
                     count = count.saturating_add(amount);
@@ -1219,9 +1216,8 @@ pub(crate) fn visit_targets(
             for u in &state.units {
                 if !u.is_avatar
                     && u.controller == player
-                    && u.region != Region::Void
                     && !state.unit_ignores_site_abilities(u)
-                    && geometry::occupied_squares(u) & bit(sq) != 0
+                    && geometry::occupied_sites(state, u) & bit(sq) != 0
                 {
                     emit(SiteTarget::Offering(u.id));
                 }
@@ -1230,8 +1226,7 @@ pub(crate) fn visit_targets(
         crate::sites::rules::SiteActivationEffect::DamageEnemyHereAndHeal { .. } => {
             for u in &state.units {
                 if u.controller != player
-                    && u.region != Region::Void
-                    && geometry::occupied_squares(u) & bit(sq) != 0
+                    && geometry::occupied_sites(state, u) & bit(sq) != 0
                     && !u.stealth
                     && !u.protected_from_card(state, site.card)
                     && !state.unit_ignores_site_abilities(u)
@@ -1290,7 +1285,7 @@ pub(crate) fn resolve_site_activation_with<const TRACE: bool>(
             let hits: Vec<(u16, i16)> = state
                 .units
                 .iter()
-                .filter(|u| u.region != Region::Void && geometry::occupied_squares(u) & near != 0)
+                .filter(|u| geometry::occupied_sites(state, u) & near != 0)
                 .map(|u| (u.id, damage))
                 .collect();
             let ctx = crate::effects::EffectCtx {

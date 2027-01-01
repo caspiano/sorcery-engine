@@ -739,6 +739,19 @@ pub(crate) fn occupied_sites(state: &GameState, unit: &Unit) -> u32 {
         .fold(0, |mask, sq| mask | bit(sq))
 }
 
+/// The sites that the unit is atop, with any of its parts. Which region its anchor has doesn't tell: that corner can
+/// be over a void.
+pub(crate) fn sites_atop(state: &GameState, unit: &Unit) -> u32 {
+    let parts = match unit.footprint {
+        Some(Footprint::Expanding { above, .. }) => above | if is_below(unit.region) { 0 } else { bit(unit.sq) },
+        Some(Footprint::EveryLocation) => occupied_squares(unit),
+        _ if is_below(unit.region) => 0,
+        _ => occupied_squares(unit),
+    };
+    // Nothing that is in the void alone is atop a site, even at The Void.
+    parts & occupied_sites(state, unit)
+}
+
 pub(crate) fn occupied_water_bodies(state: &GameState, unit: &Unit, terrain: TerrainMasks) -> u32 {
     crate::grid::connected_sites(terrain.water, occupied_sites(state, unit), terrain.wrap)
 }

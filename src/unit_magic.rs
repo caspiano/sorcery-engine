@@ -1039,7 +1039,7 @@ impl PreparedMagic {
                 for unit in &state.units {
                     if unit.controller != player
                         && !unit.is_avatar
-                        && unit.region == Region::Surface
+                        && crate::ecs::geometry::sites_atop(state, unit) != 0
                     {
                         hits.push((unit.id, damage));
                     }

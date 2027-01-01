@@ -162,8 +162,13 @@ fn site_target(state: &GameState, actor: PlayerId, unit: &Unit) -> bool {
 fn water_steps<'a>(
     state: &'a GameState, player: PlayerId, unit: &'a Unit, water_mask: u32,
 ) -> impl Iterator<Item = u8> + 'a {
-    crate::movement::site_displacement::push_destinations(state, player, unit, state.terrain_masks())
-        .filter(move |&sq| water_mask & bit(sq) != 0)
+    let terrain = state.terrain_masks();
+    crate::movement::site_displacement::push_destinations(state, player, unit, terrain).filter(move |&sq| {
+        // A larger unit stays in the water if one of its parts does.
+        geometry::expands(unit) && water_mask & bit(sq) != 0
+            || !geometry::expands(unit) && geometry::translated_parts(unit, Loc { sq, region: unit.region }, terrain)
+                .any(|(from, to)| water_mask & bit(from.sq) != 0 && water_mask & bit(to.sq) != 0)
+    })
 }
 
 // Original replay frames omitted the price. Keep those frames byte-identical.
@@ -359,8 +364,7 @@ impl AccessPayload for SitePrompt {
             }
             Self::Undertow { water_mask, chosen_unit: None, .. } => {
                 for unit in &state.units {
-                    if unit.region != Region::Void
-                        && geometry::occupied_squares(unit) & water_mask != 0
+                    if geometry::occupied_sites(state, unit) & water_mask != 0
                         && site_target(state, player, unit)
                         && water_steps(state, player, unit, water_mask).next().is_some()
                     {
@@ -719,8 +723,7 @@ fn can_pay_faerie_tap(state: &GameState, player: PlayerId, sq: u8, unit: &Unit) 
     unit.controller == player
         && unit.is_alive()
         && state.can_pay_tap_cost(unit)
-        && unit.region != Region::Void
-        && geometry::occupied_squares(unit) & bit(sq) != 0
+        && geometry::occupied_sites(state, unit) & bit(sq) != 0
         && state.belongs_to(unit, FAERIE_MINION_TYPE)
 }
 
@@ -1311,8 +1314,7 @@ pub(crate) fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
                 .iter()
                 .filter(|u| {
                     !u.is_avatar
-                        && u.region != Region::Void
-                        && geometry::occupied_squares(u) & bit(target_sq) != 0
+                        && geometry::occupied_sites(state, u) & bit(target_sq) != 0
                 })
                 .map(|u| (u.id, 1))
                 .collect();
@@ -1754,7 +1756,7 @@ pub(crate) fn leave_together<T>(state: &mut GameState, relocate: impl FnOnce(&mu
 fn wants_ward(state: &GameState, id: u16, left: u8) -> bool {
     state.live_unit(id).is_some_and(|unit| {
         !unit.is_avatar && state.can_gain_ward(&unit)
-            && (unit.region == Region::Void || crate::ecs::geometry::occupied_squares(&unit) & bit(left) == 0)
+            && geometry::occupied_sites(state, &unit) & bit(left) == 0
     })
 }
 
@@ -1764,7 +1766,7 @@ fn settle_departure(state: &mut GameState, id: u16, old: u32) {
     let Some(index) = state.unit_index(id) else { return };
     let unit = &state.units[index];
     if unit.is_avatar { return; }
-    let occupied = if unit.region == Region::Void { 0 } else { crate::ecs::geometry::occupied_squares(unit) };
+    let occupied = geometry::occupied_sites(state, unit);
     for sq in crate::ecs::geometry::squares(old & !occupied) {
         on_minion_left_site(state, id, sq);
     }

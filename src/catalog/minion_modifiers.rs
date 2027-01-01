@@ -4,7 +4,7 @@ use crate::cards::{CardId, CardType, Keywords};
 use crate::resolution::declared_draw::{self, Completion};
 use crate::ecs::geometry;
 use crate::generated_cards::{BEAST_MINION_TYPE, MINION_TYPES, UNDEAD_MINION_TYPE};
-use crate::grid::{Loc, Region, bit};
+use crate::grid::{Loc, bit};
 use crate::state::{GameState, PlayerId, Unit};
 
 pub(crate) fn static_power_delta(state: &GameState, unit: &Unit) -> i16 {
@@ -98,9 +98,7 @@ pub(crate) fn conditional_keywords(state: &GameState, unit: &Unit, kw: &mut Keyw
 
 fn enemy_at_site(state: &GameState, player: PlayerId, sq: u8) -> bool {
     state.units.iter().any(|u| {
-        u.controller != player
-            && u.region != Region::Void
-            && (geometry::occupied_squares(u) & bit(sq)) != 0
+        u.controller != player && geometry::occupied_sites(state, u) & bit(sq) != 0
     })
 }
 

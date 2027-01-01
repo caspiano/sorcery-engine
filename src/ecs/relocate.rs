@@ -204,7 +204,8 @@ enum Change {
 }
 
 fn departure_mask(unit: &Unit) -> u32 {
-    if unit.is_avatar || unit.region == Region::Void { 0 } else { super::geometry::occupied_squares(unit) }
+    let in_void = unit.footprint.is_none() && unit.region == Region::Void;
+    if unit.is_avatar || in_void { 0 } else { super::geometry::occupied_squares(unit) }
 }
 
 /// Tell each unit's own rules that it has moved, in a fixed order.

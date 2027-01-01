@@ -19,7 +19,7 @@ fn candidates(state: &GameState, used_types: u32) -> impl Iterator<Item = (&Unit
         .units
         .iter()
         .filter_map(move |unit| {
-            if unit.is_avatar || unit.region != Region::Surface {
+            if unit.is_avatar || crate::ecs::geometry::sites_atop(state, unit) == 0 {
                 return None;
             }
             let types = state.effective_minion_types(unit);

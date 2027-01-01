@@ -723,8 +723,8 @@ impl GameState {
     }
 
     fn held_by(&self, permafrost: u32, unit: &Unit) -> bool {
-        permafrost != 0 && !unit.is_avatar && unit.region != Region::Void
-            && geometry::occupied_squares(unit) & permafrost != 0
+        permafrost != 0 && !unit.is_avatar
+            && geometry::occupied_sites(self, unit) & permafrost != 0
             && !self.unit_ignores_site_abilities(unit)
     }
 
@@ -1278,8 +1278,7 @@ impl GameState {
         let mut disabled = Slots::of(&self.units, |unit| {
             let in_disabled_location = !unit.is_avatar
                 && (terrain.is_some_and(|terrain| bound_disabled(self, unit, terrain))
-                    || (unit.region == Region::Surface
-                        && spider_squares & geometry::occupied_squares(unit) != 0))
+                    || (spider_squares != 0 && spider_squares & geometry::sites_atop(self, unit) != 0))
                 && !self.unit_cannot_be_modified(unit)
                 && !crate::catalog::artifacts_avatars::cannot_be_disabled(unit);
             in_disabled_location || self.disabled_from_outside(unit)

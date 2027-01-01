@@ -126,8 +126,8 @@ pub(crate) fn own_step_is_free(state: &GameState, unit: &Unit, from: Loc, to: Lo
         Some(MinionPassive::FreeUnoccupiedLandMovement) => {
             let land = state.terrain_masks().land;
             let occupied = state.units.iter()
-                .filter(|other| other.id != unit.id && other.region != Region::Void)
-                .fold(0, |mask, other| mask | geometry::occupied_squares(other));
+                .filter(|other| other.id != unit.id)
+                .fold(0, |mask, other| mask | geometry::occupied_sites(state, other));
             [from, to].iter().all(|at| at.region != Region::Void && land & !occupied & bit(at.sq) != 0)
         }
         _ => false,
@@ -188,8 +188,7 @@ pub(crate) fn on_unit_departed_site<const TRACE: bool, R: ScriptRegistry>(
         .iter()
         .filter(|u| {
             u.id != unit_id
-                && u.region != Region::Void
-                && (geometry::occupied_squares(u) & bit(departed_sq)) != 0
+                && geometry::occupied_sites(state, u) & bit(departed_sq) != 0
         })
         .map(|u| u.id)
         .collect();
@@ -228,8 +227,7 @@ pub(crate) fn on_unit_entered_void(state: &mut GameState, unit_id: u16) {
                 .iter()
                 .filter(|u| {
                     u.controller != unit.controller
-                        && u.region == Region::Void
-                        && (geometry::occupied_squares(u) & bit(unit.sq)) != 0
+                        && geometry::occupies(state, u, Loc { sq: unit.sq, region: Region::Void })
                 })
                 .map(|u| u.id)
                 .collect();
