@@ -482,6 +482,30 @@ fn geistwood_lets_the_controller_order_the_printed_deathrite_and_the_genesis() {
     }
 }
 
+/// FAQ 8tvTxoeHx528yc6gES8Lpy (Kairos the Archivist): his Genesis first means the realm "return[s] to that very
+/// recently archived state"; his Deathrite first means "the printed genesis effect will not resolve".
+#[test]
+fn geistwood_repeats_an_automatons_genesis() {
+    for genesis_first in [false, true] {
+        let mut state = realm(0);
+        state.sites[6] = Some(Site::played(card("The Geistwood"), 0, 6));
+        let bystander = put(&mut state, "Bosk Troll", 0, 7, Region::Surface);
+        state.players[0].hand = vec![card("Kairos the Archivist")];
+        act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 6, region: Region::Surface });
+        let kairos = state.units.iter().find(|u| u.card.def().name == "Kairos the Archivist").unwrap().id;
+        unit_mut(&mut state, bystander).sq = 10;
+        kill(&mut state, kairos);
+        let genesis = Action::OrderSiteDeathTrigger { sq: 6, victim_id: kairos };
+        let deathrite = Action::OrderDeathrite { unit_id: kairos };
+        let offered = actions(&state, 0);
+        assert!(offered.contains(&genesis) && offered.contains(&deathrite), "{offered:?}");
+        act(&mut state, 0, if genesis_first { genesis } else { deathrite });
+        assert!(!state.has_pending_response());
+        assert_eq!(unit(&state, bystander).sq, if genesis_first { 10 } else { 7 });
+        assert!(state.players[0].banished.iter().any(|c| c.def().name == "Kairos the Archivist"));
+    }
+}
+
 #[test]
 fn geistwood_fires_genesis_abilities_the_summon_path_handles_natively() {
     let mut state = realm(0);

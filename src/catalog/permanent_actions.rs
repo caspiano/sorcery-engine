@@ -759,6 +759,10 @@ pub(crate) fn fire_genesis_as_deathrite<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
+    // Another Deathrite can take the minion out of the realm first (Codex, Source is No Longer in the Realm).
+    if state.unit_index(victim.id).is_none() {
+        return;
+    }
     let ctx = EffectCtx {
         source_card: victim.card,
         source_unit: Some(victim.id),

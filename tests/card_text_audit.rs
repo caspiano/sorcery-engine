@@ -6,8 +6,8 @@ use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::ecs::geometry::occupied_squares;
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
-    Action, Activation, AttackTarget, CastSource, CastTarget, CostChoice, DeckChoice, DeckSpec, MovementTarget,
-    Placement, SiteTarget, WardBearer, apply_action_with, create_game_in_format,
+    Action, Activation, AttackTarget, CastSource, CastTarget, CostChoice, DeckChoice, DeckSpec, DisplaceTarget, MovementTarget,
+    Placement, SiteTarget, SwapTarget, WardBearer, apply_action_with, create_game_in_format,
 };
 use sorcery_engine::grid::{CardinalDirection, Loc, Region};
 use sorcery_engine::session::Player;
@@ -354,6 +354,71 @@ fn an_animated_artifact_keeps_its_subtypes() {
     let ability = abilities(&state, burners)[0];
     act(&mut state, Action::ActivateAbility { source_id: burners, ability });
     assert!(!alive(&state, deed) && state.players[0].banished == [card("Land Deed")], "Book Burners");
+}
+
+/// An aura that Enchantress animates is a minion too (Codex, Animate), so its Ward or Stealth
+/// protects it from an opponent's targeting.
+#[test]
+fn ward_and_stealth_protect_an_animated_aura_from_arjaro_exorcist() {
+    for (ward, stealth) in [(false, false), (true, false), (false, true)] {
+        let mut state = realm();
+        let own = avatar(&state, 0);
+        unit_mut(&mut state, own).card = card("Enchantress");
+        let abundance = aura(&mut state, "Abundance", 0b11 << 7 | 0b11 << 12);
+        let victim = put(&mut state, "Cave Trolls", 1, 1, SURFACE);
+        cast(&mut state, "Zap!", None, Some(victim));
+        choose(&mut state, |a| *a == Action::AnimateAura { aura_id: Some(abundance) });
+        unit_mut(&mut state, abundance).controller = 1;
+        unit_mut(&mut state, abundance).ward = ward;
+        unit_mut(&mut state, abundance).stealth = stealth;
+        state.players[0].hand = vec![card("Arjaro Exorcist")];
+        act(&mut state, Action::CastMinion { hand_idx: 0, sq: 6, region: SURFACE });
+        act(&mut state, Action::AnimateAura { aura_id: None });
+        let stays = ward || stealth;
+        assert_eq!(state.auras.iter().any(|a| a.id == abundance), stays);
+        assert_eq!(state.unit_index(abundance).map(|slot| state.units[slot].ward), stays.then_some(false));
+    }
+}
+
+/// "The legality of the target is checked again when the effect starts to resolve" (Codex, Target).
+/// An artifact that stops being a minion by then is still the chosen object, and still an artifact.
+#[test]
+fn a_target_artifact_that_stops_being_a_minion_is_still_the_target() {
+    for name in ["Displace", "Swap", "Shatter", "Bury"] {
+        let mut state = realm();
+        let me = avatar(&state, 0);
+        artifact(&mut state, "Ring of Morrigan", 0, SURFACE, Some(me));
+        let sword = artifact(&mut state, "Sword and Shield", 6, SURFACE, None);
+        let ghost = put(&mut state, "Grösse Poltergeist", 0, 1, SURFACE);
+        let ability = Activation::Printed { slot: 0, target_sq: None, target_unit: Some(sword) };
+        act(&mut state, Action::ActivateAbility { source_id: ghost, ability });
+        assert!(state.unit_index(sword).is_some());
+        let soldier = put(&mut state, "Foot Soldier", 0, 13, SURFACE);
+        state.players[0].hand = vec![card(name)];
+        choose(&mut state, |action| match *action {
+            Action::CastSpell { target: CastTarget::Displace(DisplaceTarget::Minion { unit_id, .. }), .. } => unit_id == sword,
+            Action::CastSpell { target: CastTarget::Swap {
+                first: SwapTarget::Minion { unit_id: first, .. }, second: SwapTarget::Minion { unit_id: second, .. },
+            }, .. } => [first, second] == [sword, soldier] || [first, second] == [soldier, sword],
+            Action::CastMagic { target_unit, .. } => target_unit == Some(sword),
+            _ => false,
+        });
+        // The Ring's damage kills the Poltergeist before the spell resolves.
+        act(&mut state, Action::ChooseTarget { target_id: Some(ghost) });
+        assert!(!alive(&state, ghost) && state.unit_index(sword).is_none());
+        if name == "Displace" {
+            choose(&mut state, |a| *a == Action::ChooseDestination { dest: Loc { sq: 12, region: SURFACE } });
+        }
+        let at = state.artifacts.iter().find(|a| a.id == sword).map(|a| (a.sq, a.region));
+        let expected = match name {
+            "Displace" => Some((12, SURFACE)),
+            "Swap" => Some((13, SURFACE)),
+            "Shatter" => None,
+            _ => Some((6, Region::Underground)),
+        };
+        assert_eq!(at, expected, "{name}");
+        if name == "Swap" { assert_eq!(unit(&state, soldier).sq, 6); }
+    }
 }
 
 /// "Monuments are an artifact subtype" (Codex, Monument), and the Codex changelog calls the

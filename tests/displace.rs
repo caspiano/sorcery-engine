@@ -182,6 +182,45 @@ fn displace_cannot_move_iron_man_talus() {
     assert_eq!(state.players[0].cemetery.as_slice(), &[card("Displace")]);
 }
 
+// Enchantress animates an aura "before that spell resolves, but after targets are specified" (FAQ).
+// "It becomes a minion ... in addition to its other types" (Codex, Animate), so it's still the target.
+#[test]
+fn displace_moves_a_target_aura_that_enchantress_animates_first() {
+    let mut state = realm();
+    let mut trace = Vec::new();
+    let slot = state.unit_index(state.players[0].avatar_unit_id).unwrap();
+    state.units[slot].card = card("Enchantress");
+    let id = state.alloc_id();
+    state.auras.push(Aura {
+        id, card: card("Abundance"), sq_mask: aura_mask_2x2(6, false), controller: 0, owner: 0, entered_turn: 1,
+        entered_at: 0, border: None, mesmerism: None, animation: None, copied_from: None,
+    });
+    let declare = cast(&state, DisplaceTarget::Aura(id));
+    act(&mut state, 0, declare, &mut trace).unwrap();
+    act(&mut state, 0, Action::AnimateAura { aura_id: Some(id) }, &mut trace).unwrap();
+    let before = state.units[state.unit_index(id).unwrap()];
+    assert_eq!(occupied_squares(&before), aura_mask_2x2(6, false));
+    // Any part may take the diagonal step, so the aura can also move 1 or 2 squares in a line.
+    let mut anchors: Vec<_> = offers(&state, 0).into_iter().filter_map(|action| match action {
+        Action::ChooseDestination { dest } => Some(dest.sq),
+        _ => None,
+    }).collect();
+    anchors.sort_unstable();
+    assert_eq!(anchors, [0, 1, 2, 3, 5, 7, 8, 10, 11, 12, 13]);
+    for action in offers(&state, 0) {
+        let mut state = state.clone();
+        act(&mut state, 0, action, &mut trace).unwrap();
+        validate_world(View::new(&state)).unwrap();
+        let moved = state.units[state.unit_index(id).unwrap()];
+        let row = state.auras.iter().find(|aura| aura.id == id).unwrap();
+        assert_eq!(row.sq_mask, occupied_squares(&moved), "{action:?}");
+        if let Action::ChooseDestination { dest } = action {
+            assert_eq!(row.sq_mask, aura_mask_2x2(dest.sq, false));
+        }
+        assert_eq!(state.players[0].cemetery.as_slice(), &[card("Displace")]);
+    }
+}
+
 #[test]
 fn a_ward_stops_an_enemys_displace_and_breaks() {
     // Codex, Ward: the Ward protects the target as the spell resolves, and breaks.

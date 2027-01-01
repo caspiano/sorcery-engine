@@ -605,14 +605,16 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         }
         Rule::DestroyArtifactOrDisabledMinion => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
-            if ctx.target_sq.is_none() {
+            // The target can stop or start being a minion before this resolves, so ask what it is now.
+            if ctx.target_unit.is_some_and(|id| state.unit_index(id).is_some()) {
                 if let Some((_, idx)) = unblocked_target(state, &ctx)
                     && (state.units[idx].is_disabled() || super::zone_choices::is_artifact(state, &state.units[idx]))
                 {
                     state.units[idx].request_destruction();
                 }
-            } else if let (Some(sq), Some(id)) = (ctx.target_sq, ctx.target_unit)
-                && let Some(art_idx) = state.artifacts.iter().position(|a| a.id == id && a.sq == sq)
+            } else if let Some(id) = ctx.target_unit
+                && let Some(art_idx) = state.artifacts.iter()
+                    .position(|a| a.id == id && ctx.target_sq.is_none_or(|sq| a.sq == sq))
             {
                 let _ = remove_artifact_at(
                     state,

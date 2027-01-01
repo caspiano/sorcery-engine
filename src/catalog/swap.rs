@@ -66,6 +66,22 @@ fn locate(
     Some(Selection { target, member, at })
 }
 
+impl SwapTarget {
+    /// The declared card by the type it has now. It can gain or lose the minion type between the
+    /// cast and the resolution, and it's still the chosen object (Codex, Target and Animate).
+    fn now(self, state: &GameState) -> Self {
+        let (Self::Minion { unit_id: id, .. } | Self::RotatedMinion { unit_id: id, .. } | Self::Artifact(id)) = self;
+        match (self, state.unit_index(id)) {
+            (Self::Minion { .. }, None) if state.artifacts.iter().any(|artifact| artifact.id == id) => Self::Artifact(id),
+            (Self::Artifact(_), Some(index)) => {
+                let unit = &state.units[index];
+                Self::Minion { unit_id: id, at: Loc { sq: unit.sq, region: unit.region }, placement: None }
+            }
+            _ => self,
+        }
+    }
+}
+
 fn may_pair(first: Selection, second: Selection) -> bool {
     first.member != second.member && first.at.region == second.at.region
 }
@@ -276,11 +292,12 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     caster: u16,
     ctx: crate::effects::EffectCtx,
-    [first, second]: [SwapTarget; 2],
+    targets: [SwapTarget; 2],
     zone: FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
+    let [first, second] = targets.map(|target| target.now(state));
     let player = ctx.controller;
     let origin = Loc {
         sq: ctx.sq,

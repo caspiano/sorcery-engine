@@ -96,6 +96,20 @@ impl DisplaceTarget {
         }
     }
 
+    /// The declared card by the type it has now. It can gain or lose the minion type between the
+    /// cast and the resolution, and it's still the chosen object (Codex, Target and Animate).
+    fn now(self, state: &GameState) -> Self {
+        let (Self::Minion { unit_id: id, .. } | Self::Artifact(id) | Self::Aura(id)) = self;
+        match (self, state.unit_index(id)) {
+            (Self::Minion { .. }, None) if state.artifacts.iter().any(|artifact| artifact.id == id) => Self::Artifact(id),
+            (Self::Artifact(_) | Self::Aura(_), Some(index)) => {
+                let unit = &state.units[index];
+                Self::Minion { unit_id: id, at: Loc { sq: unit.sq, region: unit.region } }
+            }
+            _ => self,
+        }
+    }
+
     fn destinations(self, state: &GameState, mut offer: impl FnMut(Loc)) {
         let terrain = state.terrain_masks();
         let wrap = terrain.wrap;
@@ -237,6 +251,10 @@ fn diagonal_shifts(
 pub(crate) struct Displace {
     player: PlayerId,
     target: DisplaceTarget,
+    /// The squares of an aura that became a minion after the cast, if more than 1 of its parts can
+    /// be teleported. The spell named the whole aura, so its controller still has to choose.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    parts: Option<u32>,
     zone: FinalZone,
     facing_at: Option<Loc>,
 }
@@ -258,6 +276,21 @@ impl AccessPayload for Displace {
             for direction in CardinalDirection::ALL {
                 offer(Action::ChooseFacing { artifact_id, direction });
             }
+        } else if let (Some(parts), DisplaceTarget::Minion { unit_id, .. }) = (self.parts, self.target) {
+            let Some(index) = state.unit_index(unit_id) else { return };
+            let mut anchors = smallvec::SmallVec::<[Loc; 8]>::new();
+            for from in geometry::locations(state, &state.units[index]).filter(|at| parts & bit(at.sq) != 0) {
+                DisplaceTarget::Minion { unit_id, at: from }.placement_choices(state, |action| match action {
+                    Action::ChooseDestination { dest } if anchors.contains(&dest) => {}
+                    Action::ChooseDestination { dest } => {
+                        anchors.push(dest);
+                        offer(action);
+                    }
+                    Action::ChoosePlacement { placement: Some(Placement::Footprint { dest, rotation }) } =>
+                        offer(Action::TeleportFootprint { unit_id, from, dest, rotation }),
+                    _ => unreachable!("a minion's placements"),
+                });
+            }
         } else {
             self.target.placement_choices(state, offer);
         }
@@ -269,14 +302,30 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
     caster: u16,
     player: PlayerId,
     origin: Loc,
-    target: DisplaceTarget,
+    declared: DisplaceTarget,
     zone: FinalZone,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
+    let mut target = declared.now(state);
+    let mut parts = None;
+    if let (DisplaceTarget::Aura(id), DisplaceTarget::Minion { .. }) = (declared, target)
+        && let Some(index) = state.unit_index(id)
+    {
+        let legal: smallvec::SmallVec<[_; 4]> = geometry::locations(state, &state.units[index])
+            .map(|at| DisplaceTarget::Minion { unit_id: id, at })
+            .filter(|part| part.valid(zone.card(), state, caster, player, origin))
+            .collect();
+        if let Some(&first) = legal.first() { target = first; }
+        parts = (legal.len() > 1).then(|| legal.iter().fold(0, |mask, part| match part {
+            DisplaceTarget::Minion { at, .. } => mask | bit(at.sq),
+            _ => mask,
+        }));
+    }
     let choice = Displace {
         player,
         target,
+        parts,
         zone,
         facing_at: None,
     };
@@ -296,7 +345,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
         .is_some_and(|unit| crate::movement::protected_from_forced_move(state, player, &unit)));
     let mut can_move = false;
     if !fixed && target.valid(zone.card(),state, caster, player, origin) {
-        target.placement_choices(state, |_| can_move = true);
+        choice.actions(state, player, |_| can_move = true);
     }
     if can_move {
         state.spell_prompts.displace = Some(AccessPrompt::new(state, choice));
@@ -331,6 +380,10 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             choice.relocate::<TRACE>(state, dest, Some(facing), trace)
         }
         Action::ChoosePlacement { placement: Some(Placement::Footprint { dest, rotation }) } => {
+            choice.relocate_footprint(state, dest, rotation).unwrap_or_default()
+        }
+        Action::TeleportFootprint { unit_id, from, dest, rotation } => {
+            choice.target = DisplaceTarget::Minion { unit_id, at: from };
             choice.relocate_footprint(state, dest, rotation).unwrap_or_default()
         }
         _ => unreachable!("validated Displace reply"),

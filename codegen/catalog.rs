@@ -181,8 +181,9 @@ fn ids<T>(cards: &[T], matches: impl Fn(&T) -> bool) -> String {
 }
 // A combined Genesis & Deathrite already fires on death. References to
 // another card's Genesis do not grant an ability to the referring card.
+// An Automaton is an artifact that is a minion (Codex, Automaton).
 pub(super) fn has_standalone_genesis(card: &Card) -> bool {
-    card.kind == "Minion" && card.text.split(['\n', '.']).any(|line| {
+    (card.kind == "Minion" || card.subtype("Automaton")) && card.text.split(['\n', '.']).any(|line| {
         let line = line.trim_start();
         line.starts_with("Genesis →") || line.starts_with("Genesis ->")
     })

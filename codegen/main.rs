@@ -344,6 +344,7 @@ mod tests {
             ("Sir Yvain", true), ("Sinterfee", true), ("Archangel Gabriel", true),
             ("Apprentice Wizard", true), ("Hemogoblin", false), ("Sir Mordred", false),
             ("Rat King", false), ("Khamaseen Mummy", false), ("Fenvale Muse", false),
+            ("Kairos the Archivist", true), ("Clay Golem", false),
         ] {
             let card = cards.iter().find(|card| card.name == name).unwrap();
             assert_eq!(catalog::has_standalone_genesis(card), expected, "{name}");

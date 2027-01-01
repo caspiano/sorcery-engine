@@ -205,7 +205,8 @@ fn exorcist_targets(state: &GameState, source: u16,definition:CardId) -> SmallVe
     if !auras {return out;}
     let area = if diagonal {nearby_mask(exorcist.sq,wrap)} else {crate::grid::adjacent_area(exorcist.sq, wrap)};
     for aura in &state.auras {
-        if aura.sq_mask & area != 0 && !out.contains(&aura.id) {
+        let visible = state.live_unit(aura.id).is_none_or(|unit| state.can_see_unit(&exorcist, &unit));
+        if aura.sq_mask & area != 0 && visible && !out.contains(&aura.id) {
             out.push(aura.id);
         }
     }
@@ -213,11 +214,15 @@ fn exorcist_targets(state: &GameState, source: u16,definition:CardId) -> SmallVe
 }
 
 fn banish_target(state: &mut GameState, player: PlayerId, id: u16) {
+    // An animated aura is a minion too, so its Ward counts.
+    if let Some(index) = state.unit_index(id)
+        && crate::effects::unit_ward_blocks(&mut state.units[index], player)
+    {
+        return;
+    }
     if let Some(index) = state.auras.iter().position(|aura| aura.id == id) {
         crate::ecs::lifecycle::banish_aura(state, index);
-    } else if let Some(index) = state.unit_index(id)
-        && !crate::effects::unit_ward_blocks(&mut state.units[index], player)
-    {
+    } else {
         crate::effects::banish_minion(state, id, false);
     }
 }

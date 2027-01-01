@@ -172,7 +172,7 @@ impl DeckRules {
         if !plain(reference) {
             return Err("references cannot carry marks or runtime serials");
         }
-        if card.card_type != CardType::Minion || card.is_token || MINION_TYPES[id] & DRAGON_MINION_TYPE == 0 {
+        if card.cast_type() != CardType::Minion || card.is_token || MINION_TYPES[id] & DRAGON_MINION_TYPE == 0 {
             return Err("expected a Dragon minion");
         }
         if unique && card.rarity != Rarity::Unique {
@@ -246,6 +246,8 @@ mod tests {
         let id = |name| crate::cards::card_by_name(name).unwrap();
         assert!(DeckRules::requires_set_aside_dragon(id("Dragonlord")));
         assert!(!DeckRules::requires_set_aside_dragon(id("Sorcerer")));
+        // An Automaton is an artifact that is a minion.
+        DeckRules::validate_reference(id("Dragonlord"), Some(id("Kairos the Archivist"))).unwrap();
         let rules = DeckRules::constructed(Some(id("Magician")));
         assert!(rules.allows_spell(id("Valley")));
         assert_eq!(rules.atlas_min(), 0);
