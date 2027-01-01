@@ -556,7 +556,8 @@ pub(crate) fn finish_effect_aura<const TRACE: bool, R: ScriptRegistry>(
     );
 }
 
-// Distances are measured across the old seam, legality on the new board.
+/// Lay down every unit that lies across an edge where it can't stay. The distance to each place counts across the edges
+/// that the unit lies over, and no others: Ruler of Thul doesn't connect the left and right ones.
 pub(crate) fn settle_edges(state: &mut GameState) -> bool {
     if state.form_choice.is_some()
         || !state
@@ -580,6 +581,7 @@ pub(crate) fn settle_edges(state: &mut GameState) -> bool {
         let terrain = state.terrain_masks();
         let region = if u.is_avatar { Region::Surface } else { u.region };
         let (x, y) = xy_of(u.sq);
+        let [across_sides, across_poles] = geometry::edges_crossed(u.sq, u.footprint);
         let mut best = usize::MAX;
         let mut anchors = 0;
         for sq in squares(ALL_SQUARES_MASK) {
@@ -595,9 +597,8 @@ pub(crate) fn settle_edges(state: &mut GameState) -> bool {
                 continue;
             }
             let (a, b) = xy_of(sq);
-            let dx = x.abs_diff(a);
-            let dy = y.abs_diff(b);
-            let dist = dx.min(GRID_W - dx) + dy.min(GRID_H - dy);
+            let gap = |d: usize, size: usize, wraps: bool| if wraps { d.min(size - d) } else { d };
+            let dist = gap(x.abs_diff(a), GRID_W, across_sides) + gap(y.abs_diff(b), GRID_H, across_poles);
             if dist < best {
                 best = dist;
                 anchors = 0

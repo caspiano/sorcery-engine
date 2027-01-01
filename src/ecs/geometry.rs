@@ -185,22 +185,31 @@ pub(crate) fn fits(anchor: u8, footprint: Option<Footprint>, wrap: bool) -> bool
     if matches!(footprint, Some(Footprint::OuterRing | Footprint::EveryLocation)) {
         return anchor == 0;
     }
-    let (x, y) = xy_of(anchor);
-    if y >= GRID_H {
+    if usize::from(anchor) >= NUM_SQUARES {
         return false;
     }
-    if let Some(Footprint::Dynamic(offsets)) = footprint {
-        return if wrap {
-            square_mask(footprint, anchor).count_ones() == offsets.len()
-        } else {
-            offsets.iter().all(|(dx, dy)| {
-                (0..GRID_W as isize).contains(&(x as isize + dx))
-                    && (0..GRID_H as isize).contains(&(y as isize + dy))
-            })
-        };
+    match footprint {
+        _ if !wrap => edges_crossed(anchor, footprint) == [false; 2],
+        Some(Footprint::Dynamic(offsets)) => square_mask(footprint, anchor).count_ones() == offsets.len(),
+        _ => true,
     }
-    let (width, height) = dimensions(footprint);
-    wrap || (x + width <= GRID_W && y + height <= GRID_H)
+}
+
+/// Whether the unit lies across the left and right edges of the realm, and across the top and bottom ones.
+pub(crate) fn edges_crossed(anchor: u8, footprint: Option<Footprint>) -> [bool; 2] {
+    let (x, y) = xy_of(anchor);
+    match footprint {
+        Some(Footprint::Dynamic(offsets)) => [
+            offsets.iter().any(|(dx, _)| !(0..GRID_W as isize).contains(&(x as isize + dx))),
+            offsets.iter().any(|(_, dy)| !(0..GRID_H as isize).contains(&(y as isize + dy))),
+        ],
+        // These keep to squares of the realm, wherever the edges lead.
+        Some(Footprint::Expanding { .. } | Footprint::OuterRing | Footprint::EveryLocation) => [false; 2],
+        _ => {
+            let (width, height) = dimensions(footprint);
+            [x + width > GRID_W, y + height > GRID_H]
+        }
+    }
 }
 
 fn offset_square(anchor: u8, (dx, dy): (isize, isize)) -> u8 {
@@ -1357,6 +1366,18 @@ mod tests {
         world
     }
 
+    /// Jormungand has no width or height, and only one legal anchor. A random game once put it on another square.
+    #[test]
+    fn a_unit_around_the_realm_is_laid_on_its_only_anchor() {
+        for name in ["Jormungand", "Yog-Sothoth"] {
+            let mut world = realm();
+            let id = crate::effects::summon_token_at(&mut world, name, 0, 0, Region::Surface).unwrap();
+            let slot = world.unit_index(id).unwrap();
+            world.units[slot].sq = 7;
+            assert!(!crate::ecs::forms::settle_edges(&mut world), "{name}");
+            assert_eq!(world.units[world.unit_index(id).unwrap()].sq, 0, "{name}");
+        }
+    }
     #[test]
     fn dynamic_avatar_uses_every_board_location_and_preserves_standard_shapes() {
         let mut world = realm();

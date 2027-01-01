@@ -1142,3 +1142,17 @@ fn a_stretched_avatar_chooses_its_orientation_when_teleporting_to_a_flooded_site
         }
     }
 }
+
+/// Ruler of Thul doesn't connect the left and right edges, so the closest place is never counted across those.
+#[test]
+fn an_avatar_that_falls_from_the_top_edge_does_not_land_on_the_far_side_of_the_realm() {
+    // The Avatar flies north-west from squares 6, 11 and 16, and lies across the edge on 10, 15 and 0.
+    // It can't fall straight down, because 5 is a void. Column 1 is one step away, and column 4 is four.
+    let (mut s, avatar) = stretched_avatar(6, [11, 16]);
+    put(&mut s, "Ruler of Thul", 0, surface(8));
+    unit_mut(&mut s, avatar).extra_keywords.0 |= Keywords::AIRBORNE;
+    s.sites[5] = None;
+    act(&mut s, 0, Action::MoveUnit { unit_id: avatar, dest: surface(10) });
+    assert!(!s.actions(Player::P0).iter().any(|action| matches!(action, Action::PlaceOversized { .. })));
+    assert_eq!(occupied_squares(unit(&s, avatar)), mask(&[6, 11, 16]));
+}
