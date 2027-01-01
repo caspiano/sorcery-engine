@@ -1,0 +1,45 @@
+# Card explorer
+
+A search page for every card, built from the engine's own analysis of each ability. Search for what a card does (`does:draws to:opponent`), what it touches (`interacts:ward`) or one exact operation (`[reads:water scope:adjacent]`).
+
+```sh
+cd examples/card-explorer
+bun install
+bun run build
+bun test
+```
+
+The result is one file, `target/card-explorer.html`. Open it directly or put it on any static host. Use `--out` to write it elsewhere.
+
+The tests read the data out of that page. Set `EXPLORER_PAGE` to test another one. Tests that need [more data](#more-data) are skipped without it.
+
+Card images load from the publisher's image server and are not part of this repository. `art.json` holds only their file names. `--images 'art/{}.webp'` uses your own copies. Without images the page shows card names.
+
+## How it works
+
+`build.ts` joins `cards/catalogue.json` with `codegen --analysis` and `codegen --inventory`, then bundles `src/` and the data into the page. Nobody tags cards by hand, so a new card needs no work here.
+
+| Folder           | Holds                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------ |
+| `src/data`       | The card data and its types. `mechanics.ts` turns engine operations into words like `does:draws` |
+| `src/search`     | The query language: parsing, matching, suggestions and deck lists                                |
+| `src/related`    | Counters, cards with the same job, and everything that touches an idea                           |
+| `src/page`       | The parts of the page, one file each                                                             |
+| `src/styles`     | The style sheets                                                                                 |
+| `src/wording.ts` | Describes an ability in plain words                                                              |
+
+To follow one search, start at `src/page/results.ts`. It asks `rowsMatching` in `src/page/state.ts` for the cards, which uses `compile` in `src/search/compile.ts` to turn the query into a function that says whether a card matches.
+
+## More data
+
+`--extra file.json` adds what the engine cannot know:
+
+| Key                                 | Adds                                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------- |
+| `cards.<name>`                      | Fields for one card, such as `seen`, `hits` and `removes` from test games, or `owned` |
+| `related.with`                      | **Played with**, from public decks                                                    |
+| `related.similar`                   | **Similar rules**                                                                     |
+| `related.duels`, `related.matchups` | **Counters**                                                                          |
+| `meta.boards`                       | How many boards the test games used                                                   |
+
+The page hides whatever is missing.

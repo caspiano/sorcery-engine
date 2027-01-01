@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import { test } from "bun:test";
+import { fold } from "../src/data/names";
+import type { Card } from "../src/data/types";
+import { costCurve, formatDecklist, parseDecklist } from "../src/search/decklist";
+import { cards } from "./helpers";
+
+test("the cost curve keeps gaps and separates cards without a cost", () => {
+  const curve = costCurve([
+    { cost: 1, count: 2 },
+    { cost: 3, count: 1 },
+    { cost: null, count: 4 },
+  ]);
+  assert.deepEqual(curve, {
+    withoutCost: 4,
+    bars: [
+      { cost: 0, count: 0 },
+      { cost: 1, count: 2 },
+      { cost: 2, count: 0 },
+      { cost: 3, count: 1 },
+    ],
+  });
+  assert.deepEqual(costCurve([]), { withoutCost: 0, bars: [] });
+});
+
+test("deck lists survive a round trip and report what was left out", () => {
+  const cardsByKey = new Map(cards.map((card) => [fold(card.name), card]));
+  const find = (name: string) => cardsByKey.get(fold(name));
+  const list = `
+Avatar
+1 Waveshaper
+
+Atlas
+4 Stinging Kelp
+1 Maelstrom
+
+Spellbook
+2x Riptide
+13 Treasures of Britain
+Not A Card
+
+Collection
+3 Drown
+`;
+  const { copies, unknown, skipped } = parseDecklist(list, find);
+  const byName = (copies: Map<Card, number>) =>
+    Object.fromEntries([...copies].map(([card, count]) => [card.name, count]));
+  assert.deepEqual(byName(copies), {
+    Waveshaper: 1,
+    "Stinging Kelp": 4,
+    Maelström: 1,
+    Riptide: 2,
+    "13 Treasures of Britain": 1,
+  });
+  assert.deepEqual(unknown, ["Not A Card"]);
+  assert.equal(skipped, 3);
+  assert.deepEqual(byName(parseDecklist(formatDecklist(copies), find).copies), byName(copies));
+});

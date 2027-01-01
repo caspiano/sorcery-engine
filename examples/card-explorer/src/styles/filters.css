@@ -1,0 +1,175 @@
+#filters > summary {
+  display: none;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: calc(100vh - 166px);
+}
+.stack > * {
+  flex: none;
+}
+.stack > #facets {
+  flex: 0 1 auto;
+  min-height: 116px;
+  overflow: auto;
+}
+.by {
+  flex-wrap: nowrap;
+  gap: 8px;
+  white-space: nowrap;
+}
+.by .select {
+  flex: 1;
+}
+.hint {
+  font-size: 11px;
+}
+#fieldHelp:empty {
+  display: none;
+}
+#alternatives {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  margin: 4px 0;
+}
+#alternatives input {
+  flex: none;
+  margin-top: 3px;
+}
+
+/* Each value is a bar as long as its share of the most common one. */
+#facets button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 29px;
+  padding: 4px 6px;
+  background: linear-gradient(to right, var(--well) var(--n), transparent var(--n));
+  border: 0;
+  font-size: 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#facets button:hover {
+  background: var(--hover);
+}
+#facets button::before {
+  content: "";
+  flex: none;
+  width: 13px;
+  height: 13px;
+  border: 1px solid var(--edge);
+  line-height: 12px;
+  text-align: center;
+}
+#facets [data-state="included"]::before {
+  content: "✓";
+  border-color: var(--accent);
+  color: var(--accent);
+}
+#facets [data-state="excluded"]::before {
+  content: "−";
+  border-color: var(--bad);
+  color: var(--bad);
+}
+#facets [data-state="excluded"] span {
+  color: var(--bad);
+  text-decoration: line-through;
+}
+#facets b {
+  margin-left: auto;
+  font-weight: 400;
+}
+
+/* Mana curves, in the sidebar and the shortlist */
+.curve {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 2px;
+}
+.curve:empty {
+  display: none;
+}
+.curve button,
+.curve div {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 36px;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+  text-align: center;
+}
+.curve i {
+  display: block;
+  height: var(--h);
+  background: var(--bar);
+}
+.curve button[aria-pressed="true"] {
+  background: none;
+  color: var(--accent);
+}
+.curve button:hover:not(:disabled) i,
+.curve button[aria-pressed="true"] i {
+  background: var(--accent);
+}
+.curve small {
+  flex: 1 0 100%;
+  font-size: 11px;
+}
+
+/* Chips and quick filters above the results */
+#quick,
+#manaNote,
+#activeFilters:not(:empty) {
+  margin-top: 8px;
+}
+#quick button,
+#manaNote button,
+#activeFilters button {
+  min-height: 26px;
+  padding: 2px 8px;
+}
+#activeFilters button {
+  background: var(--hover);
+  border-color: var(--accent);
+}
+#activeFilters [data-state="excluded"] {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+@media (max-width: 1000px) {
+  #filters > summary {
+    display: list-item;
+    padding: 7px 10px;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    color: var(--ink);
+  }
+  .stack {
+    max-height: none;
+    margin-top: 10px;
+  }
+  .stack > #facets {
+    max-height: 232px;
+  }
+}
+@media (max-width: 760px) {
+  #quick {
+    flex-wrap: nowrap;
+    padding-bottom: 4px;
+    overflow-x: auto;
+  }
+  #quick > * {
+    flex: none;
+  }
+}

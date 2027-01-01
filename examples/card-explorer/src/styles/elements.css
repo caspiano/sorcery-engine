@@ -1,0 +1,121 @@
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font: 13px/1.55 var(--body);
+  font-variant-numeric: tabular-nums;
+}
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 400;
+}
+h1 {
+  font: clamp(24px, 2.25vw, 32px) / 1.1 var(--serif);
+}
+h2 {
+  margin: 12px 0 6px;
+  font-size: 17px;
+  line-height: 1.2;
+}
+h3 {
+  font-size: 14px;
+}
+p {
+  margin: 6px 0 10px;
+  max-width: 86ch;
+}
+small {
+  font-size: 12px;
+  color: var(--muted);
+}
+code {
+  font: inherit;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  background: var(--well);
+  border: 1px solid var(--edge);
+  border-bottom-width: 3px;
+  border-radius: 4px;
+  color: var(--ink);
+  font: 11px/1 var(--body);
+}
+
+button,
+input,
+textarea {
+  min-height: 34px;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  color: inherit;
+  font: inherit;
+}
+button {
+  padding: 4px 10px;
+  cursor: pointer;
+  letter-spacing: 0;
+}
+button:hover:not(:disabled),
+button[aria-pressed="true"] {
+  background: var(--hover);
+  border-color: var(--ink);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+input,
+textarea {
+  padding: 4px 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+input[type="checkbox"] {
+  min-height: 0;
+  accent-color: var(--ink);
+}
+input[type="search"],
+textarea {
+  width: 100%;
+}
+label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 12px;
+}
+summary {
+  padding: 5px 0;
+  color: var(--muted);
+  cursor: pointer;
+}
+summary:hover {
+  color: var(--accent);
+}
+
+/* Touch screens have no keys to press. */
+@media (hover: none) {
+  kbd {
+    display: none;
+  }
+}

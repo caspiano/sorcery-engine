@@ -1,0 +1,112 @@
+.searchbox {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding: 8px 0;
+  background: var(--paper);
+}
+#q {
+  min-height: 42px;
+  padding-right: 76px;
+  font-size: 15px;
+}
+#q::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* The key hint makes way for the Clear button once there is something to clear. */
+.searchbox > kbd,
+#reset {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.searchbox > kbd {
+  pointer-events: none;
+}
+.searchbox:focus-within > kbd,
+#q:not(:placeholder-shown) ~ kbd,
+#q:placeholder-shown ~ #reset {
+  display: none;
+}
+#reset {
+  right: 4px;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+#reset:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% - 4px);
+  left: 0;
+  width: min(100%, 680px);
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  box-shadow: var(--shadow);
+}
+.menu:has(> [hidden]) {
+  display: none;
+}
+#suggestions {
+  max-height: min(340px, 46vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#suggestions [role="option"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  padding: 5px 9px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+#suggestions [role="option"]:hover,
+#suggestions [aria-selected="true"] {
+  background: var(--hover);
+}
+#suggestions [aria-selected="true"] {
+  box-shadow: inset 2px 0 var(--accent);
+}
+#suggestions small {
+  text-align: right;
+}
+
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 7px 9px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+}
+.keys span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+@media (hover: none) {
+  .keys span:has(kbd) {
+    display: none;
+  }
+}
+
+@media (max-width: 550px) {
+  /* Phones zoom in on inputs with smaller text. */
+  #q {
+    font-size: 16px;
+  }
+  #suggestions small {
+    max-width: 52%;
+    font-size: 11px;
+  }
+}

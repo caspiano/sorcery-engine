@@ -1,0 +1,113 @@
+/* What the engine says a card does */
+.evidence {
+  font-size: 12px;
+}
+.ability {
+  margin-top: 6px;
+  padding: 8px;
+  background: var(--well);
+}
+.ability .line {
+  gap: 12px;
+}
+.does {
+  display: grid;
+  grid-template-columns: minmax(130px, 1fr) minmax(120px, 1fr) 2fr;
+  gap: 8px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+}
+.aside {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  padding: 4px 0 4px 90px;
+  border-top: 1px solid var(--line);
+}
+.aside small {
+  width: 78px;
+  margin-left: -90px;
+}
+.raw {
+  margin-top: 4px;
+}
+.term {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr;
+  gap: 5px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+}
+.does button,
+.aside button,
+.term button {
+  min-height: 20px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--link);
+  text-align: left;
+}
+.does button {
+  align-self: start;
+}
+.does button:hover,
+.aside button:hover {
+  background: none;
+  text-decoration: underline;
+}
+.term button {
+  overflow-wrap: anywhere;
+}
+
+/* One line in the ability view */
+.abilityRow {
+  border-top: 1px solid var(--hair);
+}
+.abilityRow > summary {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 3fr 1fr;
+  gap: 10px;
+  align-items: baseline;
+  padding: 8px 4px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.abilityRow > summary:hover {
+  background: var(--hover);
+}
+.abilityRow > summary span:first-child {
+  color: var(--link);
+}
+.abilityRow > summary span:first-child::before {
+  content: "▸ ";
+  color: var(--muted);
+}
+.abilityRow[open] > summary span:first-child::before {
+  content: "▾ ";
+}
+.abilityRow[open] > .actions {
+  margin-block: 6px;
+}
+.abilityRow > .actions button {
+  min-height: 26px;
+  padding: 2px 8px;
+}
+
+@media (max-width: 760px) {
+  .does {
+    grid-template-columns: 1fr 1fr;
+  }
+  .does small {
+    grid-column: 1 / -1;
+  }
+  .term {
+    grid-template-columns: 1fr 1fr;
+  }
+  .abilityRow > summary {
+    grid-template-columns: 2fr 1fr;
+  }
+  .abilityRow > summary span:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+}

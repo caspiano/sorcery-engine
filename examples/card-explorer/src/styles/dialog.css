@@ -1,0 +1,97 @@
+#zoom {
+  width: min(980px, 94vw);
+  max-height: 92vh;
+  padding: 14px;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  color: var(--ink);
+}
+#zoom::backdrop {
+  background: #000a;
+}
+#zoomBody {
+  display: grid;
+  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  gap: 18px;
+  margin-top: 10px;
+}
+#zoomBody > img {
+  width: 100%;
+}
+
+/* The card beside its image is a row of the list, without its thumbnail. */
+#zoomBody > article {
+  max-height: 447px;
+  padding: 0;
+  border: 0;
+  overflow: auto;
+}
+#zoomBody > article:hover {
+  background: none;
+}
+#zoomBody > article::-webkit-scrollbar {
+  width: 8px;
+}
+#zoomBody > article::-webkit-scrollbar-thumb {
+  background: var(--edge);
+  border-radius: 4px;
+}
+#zoomBody .card {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+#zoomBody .thumb {
+  display: none;
+}
+#zoomBody .name {
+  font-size: 18px;
+}
+#zoomBody .numbers {
+  grid-area: 1 / 2;
+}
+#zoomBody .rules {
+  grid-column: 1 / -1;
+}
+#zoomBody .rules p + p {
+  margin-top: 8px;
+}
+
+/* Related cards */
+#related {
+  grid-column: 1 / -1;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+#related .strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  align-items: start;
+  gap: 12px;
+  margin-top: 8px;
+}
+#related .strip .open {
+  display: block;
+  width: 100%;
+}
+#related .strip small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+@media (max-width: 760px) {
+  #zoomBody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #zoomBody > img {
+    max-width: 240px;
+    margin: auto;
+  }
+  #zoomBody > article {
+    max-height: none;
+  }
+  #zoomBody .tabs {
+    gap: 4px;
+  }
+}

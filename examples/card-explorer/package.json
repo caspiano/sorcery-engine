@@ -1,0 +1,14 @@
+{
+  "name": "sorcery-engine-card-explorer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build.ts",
+    "test": "bun test",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@types/bun": "1.2.19",
+    "typescript": "^5.7.0"
+  }
+}

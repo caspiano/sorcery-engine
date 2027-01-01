@@ -5,6 +5,7 @@
 bindings/wasm/pkg/
 bindings/wasm/target/
 bindings/wasm/docs-check.ts
+examples/card-explorer/node_modules/
 examples/game/node_modules/
 examples/cloudflare-do/node_modules/
 examples/cloudflare-do/.wrangler/

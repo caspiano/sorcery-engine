@@ -1,0 +1,109 @@
+.select {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.select-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 8px;
+  border-color: var(--line);
+  text-align: left;
+}
+.select-button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.select-button::after {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  color: var(--muted);
+  transform: translateY(-1px) rotate(45deg);
+}
+.select-button[aria-expanded="true"] {
+  background: var(--well);
+  border-color: var(--edge);
+}
+.select-button[aria-expanded="true"]::after {
+  transform: translateY(2px) rotate(225deg);
+}
+
+.select-menu {
+  position: fixed;
+  inset: auto;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  min-width: min(270px, 90vw);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font: 12px/1.35 var(--body);
+}
+.select-menu > input {
+  flex: none;
+  padding: 6px 9px;
+  background: var(--paper);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.select-menu :focus-visible {
+  outline-offset: -2px;
+}
+#select-options {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--edge) transparent;
+}
+.select-group {
+  position: sticky;
+  top: 0;
+  padding: 4px 9px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 10px;
+}
+.select-option {
+  display: grid;
+  grid-template-columns: 1em minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 5px 9px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+/* Clear of the heading, which stays at the top while its group scrolls. */
+[role="group"] > .select-option {
+  scroll-margin-top: 22px;
+}
+.select-option[aria-selected="true"] {
+  background: var(--well);
+}
+.select-option[data-active] {
+  background: var(--hover);
+}
+.select-check {
+  color: var(--accent);
+}
+.select-empty {
+  padding: 8px 9px;
+  color: var(--muted);
+}

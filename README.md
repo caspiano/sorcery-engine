@@ -87,7 +87,8 @@ cargo run --locked --example opening
 [Opening](examples/opening.rs) prints the number of choices for the first seat
 after both seats keep.
 
-The [game example](examples/game/) uses Bun and the WASM bindings to run
+The [card explorer](examples/card-explorer/) builds a page that searches every card by
+what the engine says it does. The [game example](examples/game/) uses Bun and the WASM bindings to run
 matches in the browser, replay decisions and compare deck revisions.
 
 ## Use the engine in your Rust project
