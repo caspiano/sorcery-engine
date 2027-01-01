@@ -309,6 +309,22 @@ fn aria_wraith_destroys_a_carried_artifact_by_where_it_is_held() {
     }
 }
 
+/// Tide Naiads: "This site is flooded." The ground changes under a buried Giant as they arrive, and its artifact goes along.
+#[test]
+fn an_artifact_under_ground_follows_its_giant_into_a_site_that_floods() {
+    let mut s = realm();
+    for sq in 0..20 { site(&mut s, sq, 0, "Valley"); }
+    let giant = put(&mut s, "Mountain Giant", 0, surface(6));
+    unit_mut(&mut s, giant).extra_keywords.0 |= Keywords::BURROWING | Keywords::SUBMERGE;
+    unit_mut(&mut s, giant).region = Underground;
+    let core = artifact(&mut s, "Ruby Core", 0, below_ground(11), Some(giant));
+    let naiads = put(&mut s, "Tide Naiads", 0, surface(10));
+    settle(&mut s);
+    act(&mut s, 0, Action::MoveUnit { unit_id: naiads, dest: surface(11) });
+    let core = s.artifacts.iter().find(|item| item.id == core).unwrap();
+    assert_eq!((core.carried_by, core.sq, core.region), (Some(giant), 11, sorcery_engine::grid::Region::Underwater));
+}
+
 /// Swap: a large unit that is below stays below, whichever square takes its stored corner.
 #[test]
 fn swap_offers_a_buried_giant_every_place_around_the_other_target() {

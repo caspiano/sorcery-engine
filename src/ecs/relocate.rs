@@ -287,13 +287,15 @@ impl MovePlan<'_> {
                 for slot in artifacts.iter() {
                     relocate_artifact(world, slot, start, &carrier);
                 }
-                settle_cargo(world);
             }
             Change::Overlay(rows) => {
                 world.units = rows.units;
                 world.artifacts = rows.artifacts;
                 world.auras = rows.auras;
             }
+        }
+        if changed {
+            settle_cargo(world);
         }
         // An overlay has already moved the prisoners.
         let prisoners = if staged {
