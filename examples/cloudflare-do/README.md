@@ -18,14 +18,15 @@ Cloudflare Durable Object with WebSocket Hibernation.
 
 ## Run locally
 
-1. Build the WASM package for bundlers:
+1. Build the WASM package. Workers load the `web` target: Wrangler supplies the
+   compiled module and `match_room.ts` passes it to `initSync`.
 
 ```sh
 cd bindings/wasm
-wasm-pack build --target bundler --release
+wasm-pack build --target web --release
 ```
 
-2. Install dependencies and start Wrangler:
+2. Install dependencies and start Wrangler, which needs Node.js 22.19 or later:
 
 ```sh
 cd ../../examples/cloudflare-do
@@ -33,9 +34,11 @@ npm install
 npm run dev
 ```
 
-3. Create a match:
+3. Create a match. `config.mjs` prints a sample config with the card IDs of
+   this build:
 
 ```sh
+node config.mjs > match-config.json
 curl -X POST http://127.0.0.1:8787/matches \
   -H "content-type: application/json" \
   -d @match-config.json
@@ -46,3 +49,6 @@ curl -X POST http://127.0.0.1:8787/matches \
 - Seat 0: `ws://127.0.0.1:8787/matches/<matchId>/ws?token=<seatTokens[0]>`
 - Seat 1: `ws://127.0.0.1:8787/matches/<matchId>/ws?token=<seatTokens[1]>`
 - Spectator: `ws://127.0.0.1:8787/matches/<matchId>/ws`
+
+`npm run smoke` plays the opening on a local Worker, restarts it and checks
+that the match recovers.

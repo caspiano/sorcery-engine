@@ -1,5 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
-import { WasmSession } from "sorcery-engine-wasm";
+import { initSync, WasmSession, type JsChoiceSource, type JsGameConfig } from "sorcery-engine-wasm";
+import wasm from "sorcery-engine-wasm/sorcery_engine_wasm_bg.wasm";
+
+initSync({ module: wasm });
 
 const SPECTATOR_SEAT = 255;
 
@@ -7,7 +10,7 @@ type SeatRole = 0 | 1 | typeof SPECTATOR_SEAT;
 
 type ClientMessage =
   | { type: "submit"; revision: number; choice: unknown }
-  | { type: "choices_from"; source: unknown }
+  | { type: "choices_from"; source: JsChoiceSource }
   | { type: "ping" };
 
 /**
@@ -34,7 +37,7 @@ export class MatchRoom extends DurableObject {
       }
       return Response.json({
         revision: Number(this.session.revision()),
-        pending: JSON.parse(this.session.pendingPlayersJson()),
+        pending: Array.from(this.session.pendingPlayers()),
       });
     }
 
@@ -58,7 +61,7 @@ export class MatchRoom extends DurableObject {
     const configJson = await request.text();
     let session: WasmSession;
     try {
-      session = new WasmSession(configJson);
+      session = new WasmSession(JSON.parse(configJson) as JsGameConfig);
     } catch (err) {
       return Response.json(
         { error: "invalid_config", message: String(err) },
@@ -78,7 +81,7 @@ export class MatchRoom extends DurableObject {
 
     return Response.json({
       revision: Number(session.revision()),
-      pending: JSON.parse(session.pendingPlayersJson()),
+      pending: Array.from(session.pendingPlayers()),
       seatTokens: tokens,
     });
   }
@@ -139,10 +142,7 @@ export class MatchRoom extends DurableObject {
       try {
         // Ensure a cached decision exists for this seat before querying choices.
         this.session.decisionJson(role);
-        const choicesJson = this.session.choicesFromJson(
-          role,
-          JSON.stringify(msg.source)
-        );
+        const choicesJson = this.session.choicesFrom(role, msg.source);
         ws.send(
           JSON.stringify({
             type: "choices",
@@ -222,7 +222,7 @@ export class MatchRoom extends DurableObject {
   private buildSyncPayload(role: SeatRole, sinceRev: number): string | null {
     if (!this.session) return null;
     const revision = Number(this.session.revision());
-    const pending: number[] = JSON.parse(this.session.pendingPlayersJson());
+    const pending: number[] = Array.from(this.session.pendingPlayers());
     const view = JSON.parse(this.session.observeJson(role));
     const events = JSON.parse(this.session.eventsSinceJson(role, BigInt(sinceRev)));
     const decisionRaw =
@@ -326,7 +326,7 @@ export class MatchRoom extends DurableObject {
           return text({
             seat,
             revision: Number(this.session.revision()),
-            pending: JSON.parse(this.session.pendingPlayersJson()),
+            pending: Array.from(this.session.pendingPlayers()),
             view: JSON.parse(this.session.observeJson(seat)),
           });
         }
@@ -335,7 +335,7 @@ export class MatchRoom extends DurableObject {
           if (!decRaw) return text({ pending: false, choices: [] });
           if (args.source) {
             const choices = JSON.parse(
-              this.session.choicesFromJson(seat, JSON.stringify(args.source))
+              this.session.choicesFrom(seat, args.source as JsChoiceSource)
             );
             return text({ pending: true, choices });
           }
@@ -391,7 +391,7 @@ export class MatchRoom extends DurableObject {
       )
       .toArray();
 
-    const restored = new WasmSession(config);
+    const restored = new WasmSession(JSON.parse(config) as JsGameConfig);
     for (const row of rows) {
       restored.decisionJson(row.seat);
       restored.submitJson(row.seat, row.choice_json);
