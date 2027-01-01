@@ -7,8 +7,8 @@ use sorcery_engine::effects::{deal_damage_from_effect, EffectCtx, summon_token_a
 use sorcery_engine::engine::{
     Action, DeckSpec, apply_action_with, check_state_based_with, create_game_in_format, strike_unit,
 };
-use sorcery_engine::grid::{Region, bit};
-use sorcery_engine::state::{GameFormat, GameState, Phase, Site, Unit};
+use sorcery_engine::grid::{Loc, Region, bit};
+use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site, Unit};
 use sorcery_engine::StaticScriptRegistry;
 
 fn card(name: &str) -> CardId {
@@ -621,6 +621,107 @@ fn army_of_the_dead_leaves_skeleton_on_move_and_damage() {
     };
     deal_damage_from_effect(&mut state, &ctx, [(army, 1)]);
     assert!(state.units.iter().any(|u| u.card == card("Skeleton") && u.sq == 6));
+}
+
+fn skeletons(state: &GameState) -> Vec<u8> {
+    let mut squares: Vec<u8> = state.units.iter().filter(|unit| unit.card == card("Skeleton")).map(|unit| unit.sq).collect();
+    squares.sort_unstable();
+    squares
+}
+
+/// The Army on square 5, next to a Bottomless Pit on square 6. Both players can take the turn.
+fn army_beside_a_pit(player: u8, pit: u8) -> (GameState, u16) {
+    let mut state = realm();
+    state.active_player = player;
+    state.sites[6] = Some(Site::played(card("Bottomless Pit"), pit, 6));
+    let army = summon_token_at(&mut state, "Army of the Dead", player, 5, Region::Surface).unwrap();
+    unit_mut(&mut state, army).entered_turn = 1;
+    (state, army)
+}
+
+fn route<const N: usize>(squares: [u8; N]) -> sorcery_engine::movement::MovePath {
+    sorcery_engine::movement::MovePath::from_steps(&squares.map(|sq| Loc { sq, region: Region::Surface })).unwrap()
+}
+
+fn march(state: &mut GameState, unit_id: u16, sq: u8) {
+    let player = state.active_player;
+    apply(state, player, Action::MoveUnit { unit_id, dest: Loc { sq, region: Region::Surface } }).unwrap();
+}
+
+/// Rulebook, Triggered Abilities: the other player's ability comes first. "If a card leaves the realm, any of its
+/// events stay on the Storyline but are unable to resolve."
+#[test]
+fn army_of_the_dead_leaves_nothing_if_an_enemy_site_kills_it_first() {
+    for player in [0, 1] {
+        let (mut state, army) = army_beside_a_pit(player, 1 - player);
+        march(&mut state, army, 6);
+        assert!(state.unit_index(army).is_none());
+        assert!(skeletons(&state).is_empty());
+    }
+}
+
+/// "If either player has multiple events of their own, they can place them in whatever order they wish."
+#[test]
+fn army_of_the_dead_orders_its_skeleton_with_its_own_players_site() {
+    for army_first in [true, false] {
+        let (mut state, army) = army_beside_a_pit(0, 0);
+        march(&mut state, army, 6);
+        let skeleton = Action::OrderPassiveEntry { unit_id: army };
+        let offers = actions_for(&state, 0);
+        assert_eq!(offers.len(), 2, "{offers:?}");
+        let choice = offers.into_iter().find(|&offer| (offer == skeleton) == army_first).unwrap();
+        apply(&mut state, 0, choice).unwrap();
+        assert!(state.unit_index(army).is_none());
+        assert_eq!(skeletons(&state), if army_first { vec![5] } else { vec![] });
+    }
+}
+
+/// FAQ cd3abe08-5b68-4ec4-a9e0-7ef0ea38ba4e: "Leave a Skeleton behind each time the Army enters a new location".
+#[test]
+fn army_of_the_dead_leaves_a_skeleton_at_each_step() {
+    let mut state = realm();
+    let army = summon_token_at(&mut state, "Army of the Dead", 0, 5, Region::Surface).unwrap();
+    unit_mut(&mut state, army).entered_turn = 1;
+    // It gives "Airborne and Movement +1".
+    let id = state.alloc_id();
+    state.artifacts.push(Artifact {
+        id, card: card("Wings of Invention"), owner: 0, controller: 0, sq: 5, region: Region::Surface,
+        carried_by: Some(army), tapped: false, facing: 0,
+    });
+    apply(&mut state, 0, Action::MoveByPath { unit_id: army, path: route([6, 7]), attack: None }).unwrap();
+    assert_eq!(unit_mut(&mut state, army).sq, 7);
+    assert_eq!(skeletons(&state), [5, 6]);
+}
+
+/// FAQ d2a9128c-4e59-4871-8b7c-e66dab5f3809, with an Arcade of Bones: A to B, B to C, C to B, B to A is legal, "for a
+/// total of 4 Skeletons". "You cannot, however, put another A to B step on the path".
+#[test]
+fn army_of_the_dead_leaves_a_skeleton_for_each_different_step_of_a_path() {
+    let mut state = realm();
+    let id = state.alloc_id();
+    state.artifacts.push(Artifact {
+        id, card: card("Arcade of Bones"), owner: 0, controller: 0, sq: 1, region: Region::Surface,
+        carried_by: None, tapped: false, facing: 0,
+    });
+    let army = summon_token_at(&mut state, "Army of the Dead", 0, 1, Region::Surface).unwrap();
+    unit_mut(&mut state, army).entered_turn = 1;
+    let again = Action::MoveByPath { unit_id: army, path: route([2, 3, 2, 1, 2]), attack: None };
+    assert!(apply(&mut state.clone(), 0, again).is_err());
+    apply(&mut state, 0, Action::MoveByPath { unit_id: army, path: route([2, 3, 2, 1]), attack: None }).unwrap();
+    assert_eq!(unit_mut(&mut state, army).sq, 1);
+    assert_eq!(skeletons(&state), [1, 2, 2, 3]);
+}
+
+/// FAQ 29c20472-c1b0-4a54-88c8-259648833243: the Skeletons "are summoned, and enter the location where they appear".
+#[test]
+fn army_of_the_dead_leaves_skeletons_that_enter_where_they_appear() {
+    let (mut state, _) = army_beside_a_pit(0, 1);
+    let army = summon_token_at(&mut state, "Army of the Dead", 0, 7, Region::Surface).unwrap();
+    let unit = unit_mut(&mut state, army);
+    (unit.entered_turn, unit.sq) = (1, 6);
+    march(&mut state, army, 7);
+    assert!(state.unit_index(army).is_some());
+    assert!(skeletons(&state).is_empty(), "the Pit destroys the Skeleton that enters it");
 }
 
 #[test]

@@ -29,6 +29,8 @@ pub(crate) enum Trigger {
     },
     Aura(crate::catalog::site_modifiers::EntryAura),
     Moved { source: Occurrence, visit: crate::movement::SiteVisit },
+    /// What a unit leaves at the location it moved from.
+    Trail { unit_id: u16, token: CardId, from: Loc },
     /// One of several minions that left the site together.
     Left { source: Occurrence, unit_id: u16 },
     Site {
@@ -55,6 +57,7 @@ impl Trigger {
             Self::Aura(event) => event.action(),
             Self::Moved { source, visit } =>
                 Action::OrderSummonSite { unit_id: visit.id, sq: source.sq, granted: false },
+            Self::Trail { unit_id, .. } => Action::OrderPassiveEntry { unit_id },
             Self::Left { source, unit_id } =>
                 Action::OrderSummonSite { unit_id, sq: source.sq, granted: false },
             Self::Site { unit_id, source, granted, .. } =>
@@ -106,6 +109,13 @@ impl Trigger {
                 crate::movement::fire_printed_site_movement::<TRACE, R>(
                     state, site, visit.only(Acting::Site), registry, trace,
                 ) == PrintedSiteMovement::Damage
+            }
+            Self::Trail { unit_id, token, from } => {
+                // "If a card leaves the realm, any of its events [...] are unable to resolve" (RB26.10 p. 31).
+                if let Some(unit) = state.live_unit(unit_id) {
+                    crate::effects::summon_token(state, token, unit.controller, from.sq, from.region);
+                }
+                false
             }
             Self::Left { source, unit_id } => {
                 if let Some(site) = source.find(state) {

@@ -159,7 +159,8 @@ pub(crate) fn enter<R: ScriptRegistry>(
         s, unit, crate::grid::bit(visit.to.sq), false,
     ).collect();
     let shared = together || unit.footprint.is_some() || unit.carried_by.is_some()
-        || s.units.iter().any(|other| other.carried_by == Some(unit.id));
+        || s.units.iter().any(|other| other.carried_by == Some(unit.id))
+        || leaves_trail(s, unit.id);
     let granted = crate::catalog::druid::site_entry_damage(s, site, unit.id, visit.from, visit.to);
     if !shared && hunts.is_empty() && auras.is_empty() && granted.is_none() { return false; }
     let site_acts = visit.reaction(s, site, unit, registry) != super::PrintedSiteMovement::None;
@@ -198,6 +199,18 @@ pub(crate) fn enter<R: ScriptRegistry>(
         batch.orders[usize::from(site.controller)].push(Arrival::Moved { source: site.into(), visit });
     }
     site_acts || granted.is_some()
+}
+
+/// The unit leaves a token at the location it has just moved from. Where it arrived can react too, so this waits for
+/// its place in the order.
+pub(crate) fn leave_trail(state: &mut GameState, unit: &crate::state::Unit, token: crate::cards::CardId, from: Loc) {
+    state.pursuit.get_or_insert_with(Default::default).orders[usize::from(unit.controller)]
+        .push(Arrival::Trail { unit_id: unit.id, token, from });
+}
+
+fn leaves_trail(state: &GameState, id: u16) -> bool {
+    state.pursuit.as_ref().is_some_and(|batch| batch.orders.iter().flat_map(|order| order.remaining())
+        .any(|trigger| matches!(trigger, Arrival::Trail { unit_id, .. } if *unit_id == id)))
 }
 
 /// Several minions left this site in one move. Its controller orders what it does.
