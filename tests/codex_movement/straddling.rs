@@ -117,6 +117,20 @@ fn dodge_roll_moves_a_giant_while_each_part_stays_in_its_region() {
     }
 }
 
+/// Blasphemy: "Each minion deals 1 damage to its site, destroys an artifact there, then taps."
+#[test]
+fn blasphemy_destroys_an_artifact_only_at_the_site_that_the_giant_damages() {
+    for sq in giant_at(6) {
+        let mut s = realm();
+        let giant = put(&mut s, "Mountain Giant", 0, surface(6));
+        artifact(&mut s, "Ruby Core", 0, surface(12), None);
+        cast_spell(&mut s, "Blasphemy");
+        act(&mut s, 0, Action::ChooseEntityAt { entity_id: giant, at: surface(sq) });
+        assert_eq!(s.artifacts.is_empty(), sq == 12, "{sq}");
+        assert!(unit(&s, giant).tapped);
+    }
+}
+
 /// FAQ, Selfsame Simulacrum: a larger copy "expands to its proper size" and "must continue to occupy the location that
 /// was specified during casting".
 #[test]

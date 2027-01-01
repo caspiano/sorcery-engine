@@ -2149,6 +2149,7 @@ Oversized Units / Cards that Refer to a Unit's Site or Location	b663e7b3f3f9	cod
 Oversized Units / Cards that Refer to a Unit's Site or Location	b663e7b3f3f9	codex_movement::oversized::recall_can_rotate_an_oversized_ally_to_land_its_cargo_on_the_caster
 Oversized Units / Cards that Refer to a Unit's Site or Location	b663e7b3f3f9	codex_movement::oversized::recall_chooses_the_portion_that_lands_here_before_moving_any_ally
 Oversized Units / Cards that Refer to a Unit's Site or Location	b663e7b3f3f9	codex_movement::oversized::spin_attack_resolves_at_one_chosen_location_of_a_giant
+Oversized Units / Cards that Refer to a Unit's Site or Location	b663e7b3f3f9	codex_movement::straddling::blasphemy_destroys_an_artifact_only_at_the_site_that_the_giant_damages
 Oversized Units / Cards that Refer to a Unit's Site or Location	b663e7b3f3f9	detonate::detonate_owns_a_single_oversized_location_and_returns_the_destroyed_artifact_to_its_owner
 Oversized Units / Oversized Units Shooting Projectiles	38af4f242555	codex_movement::connections::vantage_hills_can_extend_a_shot_from_a_different_portion
 Oversized Units / Oversized Units Shooting Projectiles	38af4f242555	codex_movement::entry_rules::a_megamoeba_can_shoot_from_either_level_of_one_square
