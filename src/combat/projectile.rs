@@ -646,6 +646,14 @@ fn flight_path(
 }
 
 impl ProjectileFlow {
+    fn start_from(&mut self, at: Loc) {
+        self.origin = at;
+        self.choose_origin = false;
+        if let ShotPattern::Ball { first, .. } = &mut self.pattern {
+            *first = at.sq;
+        }
+    }
+
     fn has_truesight(self, state: &GameState) -> bool {
         self.caster
             .is_some_and(|caster| state.has_truesight(caster))
@@ -874,18 +882,14 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         .accept(player, action)?;
     match action {
         Action::ChooseEntityAt { at, .. } => {
-            let current = state.projectile.as_mut().unwrap().payload_mut();
-            current.origin = at;
-            current.choose_origin = false;
+            state.projectile.as_mut().unwrap().payload_mut().start_from(at);
         }
         Action::ChooseProjectileOrigin { sq } => {
             let index = state.unit_index(spell.origin_unit().unwrap()).unwrap();
             let at = crate::ecs::geometry::locations(state, &state.units[index])
                 .find(|at| at.sq == sq)
                 .expect("offered origin");
-            let current = state.projectile.as_mut().unwrap().payload_mut();
-            current.origin = at;
-            current.choose_origin = false;
+            state.projectile.as_mut().unwrap().payload_mut().start_from(at);
         }
         Action::ChooseDirection { direction } => {
             let piercing = spell.pattern.pierces().then(|| spell.piercing_flight(state, direction));

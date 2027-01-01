@@ -269,6 +269,29 @@ fn draco_corvus_lands_at_the_chosen_part_of_a_tapped_giant() {
     }
 }
 
+/// Ball Lightning is safe for its caster only where it began, and a larger caster chooses that square.
+#[test]
+fn ball_lightning_spares_its_giant_caster_at_the_square_where_it_began() {
+    let hits = [6, 7, 11, 12].map(|sq| {
+        let mut s = realm();
+        for sq in 0..20 { site(&mut s, sq, 0, "Spire"); }
+        let giant = put(&mut s, "Mountain Giant", 0, surface(6));
+        unit_mut(&mut s, giant).extra_keywords.0 |= Keywords::SPELLCASTER;
+        // One enemy stands on each part of the Giant, where the ball can turn.
+        for part in giant_at(6) { put(&mut s, "Foot Soldier", 1, surface(part)); }
+        s.players[0].hand = vec![card("Ball Lightning")];
+        act(&mut s, 0, Action::CastMagic { hand_idx: 0, caster_id: giant, target_sq: None, target_unit: None });
+        act(&mut s, 0, Action::ChooseProjectileOrigin { sq });
+        let directions = s.actions(Player::P0);
+        directions.into_iter().map(|direction| {
+            let mut s = s.clone();
+            act(&mut s, 0, direction);
+            s.actions(Player::P0).contains(&Action::ChooseProjectileHit { unit_id: giant })
+        }).filter(|&hit| hit).count()
+    });
+    assert!(hits.iter().all(|&count| count == hits[0]), "{hits:?}");
+}
+
 /// Aria Wraith destroys "all artifacts and disabled minions nearby", and a Giant can carry an artifact at any corner.
 #[test]
 fn aria_wraith_destroys_a_carried_artifact_by_where_it_is_held() {
