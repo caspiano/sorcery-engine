@@ -538,6 +538,8 @@ fn mortality(t: &mut Vec<Term>, spec: core::ops::Mortality) -> bool {
                     read(Owner, R::Search, Observe).when("spellbook access limits"),
                     Term::new(Controller, Op::Hidden)
                         .when("search opposing spellbook if applicable"),
+                    Term::new(Owner, Op::Rng),
+                    emit(Owner, E::Random),
                     write(Owner, R::DeckOrder, Reorder)
                         .when("shuffle dying minion owner's spellbook"),
                 ]);

@@ -226,6 +226,7 @@ fn genesis(t: &mut Vec<Term>, policy: d::SiteTriggerGenesisSpec) {
             emit(Each, E::Death).branch(Branch::Success),
         ]),
         SearchTopDiscardMinion { look_count } => t.extend([
+            read(Controller, R::Search, Observe),
             read(Controller, R::Spellbook, Observe)
                 .range(0, Some(look_count.into()))
                 .at(Scope::Top),

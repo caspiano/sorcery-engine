@@ -65,6 +65,25 @@ fn abilities_say_what_they_do() {
         // The card that leaves, not the owner of the pile it goes to.
         ("Mirage#Static/0", "Return Realm 1 Selected"),
         ("Old Mortimer's Den#SiteMovement/0", "Kill Selected, Return Realm 1 Source, Change Site Location"),
+        // A Genesis that happens again, with nobody arriving.
+        ("Fenvale Muse#SpellCast/0", "Trigger Location"),
+        ("Khamaseen Mummy#Trigger/0", "Trigger Location"),
+        ("Shifting Sands#Genesis/0", "Trigger Ally"),
+        ("The Geistwood#Static/0", "Trigger Each"),
+        ("Sir Perceval#Triggered/0", "Draw Atlas 1 Controller, Draw Spellbook 1 Controller, Trigger Source"),
+        ("Trapper's Rest#Genesis/0", "Lower CastCost 1 Controller, Trigger Selected"),
+        // A private look is neither a search nor a reveal.
+        ("Browse#Cast/0", "Look Spellbook 0-7 Controller"),
+        ("Cradle of Etherrum#Static/0", "Look Spellbook Controller"),
+        ("Seer#StartOfTurn/0", "Look Atlas Controller, Look Spellbook Controller, Change DeckOrder Controller"),
+        ("Forgotten Tomb#Genesis/0", "Search Controller, Discard Spellbook Controller, Change DeckOrder Controller"),
+        ("Orb of Ba'al Berith#Trigger/0", "Copy Any"),
+        ("Kairos the Archivist#Genesis/0", "Archive Each"),
+        // Losing Stealth is an effect here, and the price of an ability there.
+        ("Moss Troll#Triggered/0", "Take Stealth Source"),
+        ("Frozen Horror#Activated/0", "Disable Each"),
+        // The corpses were set aside by the clause before.
+        ("Corpse Explosion#Cast/1", "Damage 0+ Each, Banish Cemetery 1 Owner"),
         // Whoever it reaches.
         ("Avalon#Static/0", "Raise Mana 1 Each, Raise Threshold Each"),
         ("Acid Rain#Static/0", "Silence Location, Silence Each"),
@@ -86,8 +105,41 @@ fn abilities_say_what_they_do() {
     assert_eq!(about("Algae Bloom#Genesis/0", Verb::Raise), ["air", "earth", "fire"]);
     let skeletons = about("Army of the Dead#Trigger/0", Verb::Summon);
     assert!(skeletons.len() == 2 && skeletons[0] != skeletons[1], "{skeletons:?}");
-    // No verb covers archiving the realm, so it reports nothing.
-    assert!(report.occurrences["Kairos the Archivist#Genesis/0"].does.is_empty());
+}
+
+/// An effect that no verb covers would leave its ability silent, or say only half of what it prints.
+#[test]
+fn only_choices_costs_and_restrictions_say_nothing() {
+    use {Event as E, Resource as R};
+    let (_, report) = catalogue_report();
+    for (id, text) in &report.instructions {
+        let row = &report.occurrences[id];
+        let says = |verbs: &[Verb]| row.does.iter().any(|act| verbs.contains(&act.verb));
+        let text = text.to_lowercase();
+        // Lookout shows a hand, which The Inquisition can answer.
+        assert!(!text.contains("look at") || says(&[Verb::Look, Verb::Reveal]), "{id} doesn't say that it looks");
+        assert!(!["reactivate", "trigger the genesis"].iter().any(|words| text.contains(words)) || says(&[Verb::Trigger]),
+            "{id} doesn't say that it triggers an ability");
+        // These limit a search, or only have it in their name.
+        let limits = ["Demonic Contract#Cast/1", "Haystack#Static/0", "Search Party#Static/0"].contains(&id.as_str());
+        assert!(!text.split(|c: char| !c.is_alphabetic()).any(|word| word == "search") || limits || says(&[Verb::Search]),
+            "{id} doesn't say that it searches");
+
+        assert!(!text.contains("shuffle") || has(&report, id, Op::Rng), "{id} shuffles without chance");
+
+        if row.does.is_empty() {
+            for term in &row.ability.terms {
+                assert!(matches!(term.op,
+                    Op::Listen(_) | Op::Read(..) | Op::Choice | Op::Rng | Op::Emit(E::Random)
+                    // The price, and what the ability remembers.
+                    | Op::Write(R::Tapped | R::Activation | R::ReferenceCard, Change::Set)
+                    // Where a card goes as it is cast or set up.
+                    | Op::Write(R::Location, Change::Set)
+                    // Dead minions wait for the next clause.
+                    | Op::Transfer(_, R::Escrow) | Op::Transfer(R::Escrow, _)), "{id} says nothing about {:?}", term.op);
+            }
+        }
+    }
 }
 
 /// Each of these once had gaps. A query by effect finds a card only if its record is complete.

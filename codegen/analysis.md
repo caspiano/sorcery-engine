@@ -47,6 +47,8 @@ cargo run --locked --example codegen -- --analysis | jq -r '.occurrences | to_en
 
 Checks, triggers and the mana or tapping paid to use an ability are left out. So is anything that only follows from another effect, such as the deaths caused by damage. Other costs stay, because a sacrifice paid as a cost is still a sacrifice. In Rust, call `Ability::does()`. It reads the steps, so it also works on reports written before this field was added.
 
+An occurrence without `does` has no effect of its own. The card prints no rules text, or the clause only chooses, pays, or limits how a card is cast. A test fails if any other clause says nothing.
+
 A key identifies one occurrence by printing, hook and ordinal. An occurrence describes a clause. Several clauses may share one execution. Never use the number of occurrences to infer how many times an effect executes.
 
 Dodge Roll's second occurrence writes Location and emits Move. Permafrost's continuous effect applies Here, listens for Move and can clear Disabled. In the Dodge Roll result, look for `Permafrost#Static/0` in both `may_invalidate.Location` and `may_trigger.Move`. In the Permafrost result, look for `Dodge Roll#AttackResponse/1` under the two reverse relationships.

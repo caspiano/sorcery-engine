@@ -19,6 +19,8 @@ domain!(Verb {
     Draw,
     Discard,
     Search,
+    // A private look. Showing a card to the other player is Reveal.
+    Look,
     Reveal,
     Summon,
     Conjure,
@@ -34,6 +36,12 @@ domain!(Verb {
     Control,
     Transform,
     Flood,
+    // Use an ability of a card that is in the realm already.
+    Trigger,
+    // Of a spell.
+    Copy,
+    // Record the realm, to bring it back later.
+    Archive,
     // The rest act on `Act::resource`, as in Give Ward, Stop Damage or Raise Power.
     Give,
     Take,
@@ -191,6 +199,12 @@ impl Steps<'_> {
         }) == Some(true)
     }
 
+    /// A player sees cards that the other player doesn't, without searching for one.
+    fn looks(&self) -> bool {
+        (self.has(Op::Hidden) || self.has(Op::Reveal)) && !self.emits(E::Reveal)
+            && !self.has(Op::Read(R::Search, Need::Observe))
+    }
+
     fn plays_site(&self) -> bool {
         self.emits(E::SitePlay) || self.arrivals().any(|(_, from)| from == R::Atlas)
     }
@@ -204,6 +218,12 @@ impl Steps<'_> {
             Op::Transfer(from, to) => self.transfer(t, from, to).map(|(v, r)| act(v, r)).into_iter().collect(),
             Op::Write(what, change) => self.write(t, what, change).map(|(v, r)| act(v, r)).into_iter().collect(),
             Op::Read(R::Search, Need::Observe) => vec![act(Verb::Search, None)],
+            Op::Read(pile @ (R::Spellbook | R::Atlas | R::Collection), Need::Observe) if self.looks() => {
+                let seen = self.terms.iter().find(|t| t.op == Op::Hidden).and_then(|t| t.quantity);
+                vec![Act { quantity: t.quantity.or(seen), ..act(Verb::Look, Some(pile)) }]
+            }
+            Op::Read(R::Realm, Need::Observe) if self.has(Op::Write(R::Realm, C::Grant)) => vec![act(Verb::Archive, None)],
+            Op::ResolveCopiedMagic => vec![act(Verb::Copy, None)],
             Op::ForceStep if !self.suffers(t.role, E::Move) => vec![act(Verb::Move, None)],
             _ => vec![],
         }
@@ -291,6 +311,8 @@ impl Steps<'_> {
                 return Some((Verb::Discard, from.or(Some(R::Hand))));
             }
             E::SitePlay => return Some((Verb::Play, Some(R::Site))),
+            // A card that arrives triggers its own Genesis.
+            E::Genesis | E::Activated if !self.enters() && !self.plays_site() && !self.arrives(role) => Verb::Trigger,
             // Submerging and burrowing are changes of region, and arriving is not a move.
             E::Move if !self.emits(E::Transform) && !self.suffers(role, E::Summoned)
                 && (resized(R::Location, [C::Set, C::Replace]) || !resized(R::Region, [C::Set, C::Replace])) => Verb::Move,
@@ -302,9 +324,12 @@ impl Steps<'_> {
     }
 
     fn transfer(&self, t: &Term, from: Resource, to: Resource) -> Option<(Verb, Option<Resource>)> {
-        // Set-aside cards go back where the ability found them.
-        if matches!(from, R::PrivateSpell | R::Escrow) {
-            return None;
+        match (from, to) {
+            // Only dead minions are set aside for all to see. An ability that is cancelled banishes them too.
+            (R::Escrow, R::Banished) if t.branch != Branch::Alternative => return Some((Verb::Banish, Some(R::Cemetery))),
+            // Other cards that were set aside go back where the ability found them.
+            (R::PrivateSpell | R::Escrow, _) => return None,
+            _ => {}
         }
         let verb = match to {
             // A card that took another form is not banished as such, nor is a spell cast from a cemetery.
@@ -379,12 +404,14 @@ impl Steps<'_> {
                 return Some((Verb::Change, Some(what)));
             }
             (R::Ward | R::Stealth, C::Clear | C::Remove) if self.affected(role) => return None,
-            // Attacking or using an ability costs a unit its own Stealth.
-            (R::Stealth, C::Clear | C::Remove) if matches!(role, Role::Source | Role::Bearer | Role::Ally) => return None,
+            // Using an ability costs a unit its own Stealth.
+            (R::Stealth, C::Clear | C::Remove) if self.has(Op::Listen(E::Activated))
+                && matches!(role, Role::Source | Role::Bearer | Role::Ally) => return None,
             (R::Equipment | R::Cargo, C::Clear | C::Remove) if self.departs(role) => return None,
             // Using an ability costs an Avatar its Drop this turn.
             (R::Cargo, C::Prevent) if t.duration == Lifetime::Turn => return None,
-            (R::DeckOrder, _) if self.has(Op::Read(R::Search, Need::Observe)) => return None,
+            // The shuffle that ends a search.
+            (R::DeckOrder, _) if self.has(Op::Read(R::Search, Need::Observe)) && self.has(Op::Rng) => return None,
             (R::Water, C::Set | C::Grant) => Verb::Flood,
             // A flood that moves dries the site it leaves.
             (R::Water, C::Clear | C::Remove) if self.has(Op::Write(what, C::Grant)) || self.has(Op::Write(what, C::Set)) => return None,

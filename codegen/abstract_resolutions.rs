@@ -79,6 +79,9 @@ fn project_part(t: &mut Vec<Term>, p: Program, part: Fragment) -> bool {
                         } else {
                             Opponent
                         };
+                        if chooser == Controller {
+                            t.push(read(Controller, R::Spellbook, Observe).at(Scope::Top).n(1));
+                        }
                         t.extend([
                             choice(chooser).branch(Branch::Optional),
                             Term::new(chooser, Op::Hidden),
