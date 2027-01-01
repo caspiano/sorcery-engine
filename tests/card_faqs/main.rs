@@ -23,6 +23,7 @@ mod candlemas_monks;
 mod chain_lightning;
 mod chaos_twister;
 mod chaoswish;
+mod chat_rulings;
 mod clamor_of_harpies;
 mod cloud_city;
 mod cone_of_flame;
