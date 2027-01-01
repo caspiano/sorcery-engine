@@ -68,6 +68,8 @@ impl Trigger {
     fn choice(&self) -> Choice {
         match self.extra {
             Some(ExtraEndTrigger::ThinIce(site) | ExtraEndTrigger::DefilerSpire(site)) => Choice::EndSite(site.sq),
+            // The artifact can have an ability of its own.
+            Some(ExtraEndTrigger::CursedIron(aura_id, _)) => Choice::EndAura { aura_id, artifact_id: self.source_id },
             _ => Choice::End(self.source_id),
         }
     }
@@ -405,6 +407,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     let choice = match action {
         Action::OrderEndTrigger { source_id } => Choice::End(source_id),
         Action::OrderEndSiteTrigger { sq } => Choice::EndSite(sq),
+        Action::OrderEndAuraTrigger { aura_id, artifact_id } => Choice::EndAura { aura_id, artifact_id },
         Action::ChooseBearer { .. } | Action::ChooseSquare { .. } | Action::ChooseUnit { .. } | Action::ChoosePayment { .. } => Choice::Reply(action),
         Action::ChooseStep { .. } if pending.0.payload().burrow_from.is_some()
             || pending.0.payload().pull.is_some() => Choice::Reply(action),
@@ -421,7 +424,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     }
     let mut pending = state.end_triggers.take().unwrap();
     match choice {
-        Choice::End(_) | Choice::EndSite(_) => {
+        Choice::End(_) | Choice::EndSite(_) | Choice::EndAura { .. } => {
             pending.0.payload_mut().orders[player as usize]
                 .choose(|trigger| trigger.choice() == choice)
                 .expect("validated end trigger");

@@ -655,6 +655,7 @@ fn policy_for_seat(
             | Action::OrderGrantedGenesis { .. }
             | Action::OrderEndTrigger { .. }
             | Action::OrderEndSiteTrigger { .. }
+            | Action::OrderEndAuraTrigger { .. }
             | Action::ChooseBearer { .. }
             | Action::ChooseHandCard { .. } => true,
             Action::ChooseCost { .. } => matches!(window, Some(Window::CastDeclaration)),

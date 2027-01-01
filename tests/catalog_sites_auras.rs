@@ -497,13 +497,29 @@ fn cursed_iron_lets_the_player_order_the_damage_of_2_artifacts() {
             sorcery_engine::effects::conjure_artifact_for(&mut state, "Bull Whip", 0, sq, Region::Surface, Some(bearer));
         }
         state.sites[10] = Some(Site::played(card("Steppe"), 1, 10));
-        place_aura(&mut state, &registry, "Cursed Iron", 1, 6);
+        let aura_id = place_aura(&mut state, &registry, "Cursed Iron", 1, 6);
         let artifacts: Vec<_> = state.artifacts.iter().map(|artifact| artifact.id).collect();
         act(&mut state, &registry, 0, Action::EndTurn);
-        act(&mut state, &registry, 0, Action::OrderEndTrigger { source_id: artifacts[first] });
+        act(&mut state, &registry, 0, Action::OrderEndAuraTrigger { aura_id, artifact_id: artifacts[first] });
         assert!(state.unit_index(bearers[first]).is_none());
         assert!(state.unit_index(bearers[1 - first]).is_none());
     }
+}
+
+// Algor Omphalos: "At the end of your turn, draw a spell." Its own ability and the Cursed Iron are 2 choices.
+#[test]
+fn cursed_iron_and_the_artifacts_own_ability_are_2_choices() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let bearer = summon_token_at(&mut state, "Foot Soldier", 0, 6, Region::Surface).unwrap();
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Algor Omphalos", 0, 6, Region::Surface, Some(bearer));
+    let artifact_id = state.artifacts[0].id;
+    state.sites[10] = Some(Site::played(card("Steppe"), 1, 10));
+    let aura_id = place_aura(&mut state, &registry, "Cursed Iron", 1, 6);
+    act(&mut state, &registry, 0, Action::EndTurn);
+    assert_eq!(expand_actions_with(&state, 0, &registry), [
+        Action::OrderEndTrigger { source_id: artifact_id }, Action::OrderEndAuraTrigger { aura_id, artifact_id },
+    ]);
 }
 
 #[test]

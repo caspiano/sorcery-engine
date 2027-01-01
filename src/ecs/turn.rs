@@ -18,6 +18,7 @@ pub(crate) enum Choice {
     StartTarget { source_id: u16, target_id: u16 },
     End(u16),
     EndSite(u8),
+    EndAura { aura_id: u16, artifact_id: u16 },
     AuraStep(Option<crate::grid::Loc>),
     Discard(usize),
 }
@@ -35,6 +36,7 @@ impl Choice {
             }
             Self::End(source_id) => Action::OrderEndTrigger { source_id },
             Self::EndSite(sq) => Action::OrderEndSiteTrigger { sq },
+            Self::EndAura { aura_id, artifact_id } => Action::OrderEndAuraTrigger { aura_id, artifact_id },
             Self::AuraStep(dest) => Action::ChooseStep { dest },
             Self::Discard(hand_idx) => Action::discard(hand_idx),
         }

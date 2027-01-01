@@ -49,6 +49,7 @@ OrderArtifactDeathTrigger	death	{ artifact_id: u16, victim_id: u16 }
 OrderSiteDeathTrigger	death	{ sq: u8, victim_id: u16 }
 OrderEndTrigger	turn_end	{ source_id: u16 }
 OrderEndSiteTrigger	turn_end	{ sq: u8 }
+OrderEndAuraTrigger	turn_end	{ aura_id: u16, artifact_id: u16 }
 ChooseStep	movement	{ dest: Option<Loc> }
 ChooseBearer	turn_end	{ artifact_id: u16, unit_id: u16 }
 ChooseRandomOutcome	random	{ outcome: u16 }

@@ -957,7 +957,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
     if state.end_triggers.is_some() {
         return crate::turn::end::respond(state, reply).map_err(ActionError::InvalidChoice);
     }
-    if matches!(action, Action::OrderEndTrigger { .. } | Action::OrderEndSiteTrigger { .. } | Action::ChooseBearer { .. } | Action::ChooseStep { .. }
+    if matches!(action, Action::OrderEndTrigger { .. } | Action::OrderEndSiteTrigger { .. } | Action::OrderEndAuraTrigger { .. } | Action::ChooseBearer { .. } | Action::ChooseStep { .. }
         | Action::ChoosePlacement { .. })
     {
         return Err(ActionError::InvalidChoice("no matching choice pending"));

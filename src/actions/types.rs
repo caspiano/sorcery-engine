@@ -614,6 +614,8 @@ pub enum Action {
     OrderEndTrigger { source_id: u16 },
     /// Choose which of your sites takes effect next at the end of a turn.
     OrderEndSiteTrigger { sq: u8 },
+    /// Choose which artifact an aura acts on next at the end of a turn (Cursed Iron).
+    OrderEndAuraTrigger { aura_id: u16, artifact_id: u16 },
     /// Step with the pending mover. None declines only when offered.
     ChooseStep { dest: Option<Loc> },
     ChooseBearer { artifact_id: u16, unit_id: u16 },
