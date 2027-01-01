@@ -732,7 +732,6 @@ fn soldout_pushes(
     state.units.iter().filter(move |u| {
         !u.is_avatar
             && u.id != entrant
-            && u.region != Region::Void
             && geometry::occupied_squares(u) & bit(sq) != 0
             && u.is_alive() && state.belongs_to(u, UNDEAD_MINION_TYPE)
     }).flat_map(move |u| {
@@ -843,7 +842,6 @@ pub(crate) fn visit_site_targets(
             let terrain = state.terrain_masks();
             for u in &state.units {
                 if !u.is_avatar
-                    && u.region != Region::Void
                     && !state.unit_ignores_site_abilities(u)
                     && geometry::occupied_squares(u) & rivers != 0
                 {

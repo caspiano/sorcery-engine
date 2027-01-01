@@ -51,11 +51,14 @@ pub(super) fn steps_to_site(
     steps
 }
 
-/// Every square `actor` can push `unit` to in one step.
+/// Every square `actor` can push `unit` to in one step. None for a unit that is wholly in the void. A growing unit
+/// is pushed from its anchor, so that one counts.
 pub(crate) fn push_destinations<'a>(
     state: &'a GameState, actor: PlayerId, unit: &'a Unit, terrain: crate::grid::TerrainMasks,
 ) -> impl Iterator<Item = u8> + 'a {
-    let adjacent = if unit.region == Region::Void || !PushSource::Site(actor).can_move(state, unit) {
+    let in_void = unit.region == Region::Void
+        && (geometry::expands(unit) || geometry::locations(state, unit).all(|at| at.region == Region::Void));
+    let adjacent = if in_void || !PushSource::Site(actor).can_move(state, unit) {
         0
     } else {
         if geometry::expands(unit) {

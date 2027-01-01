@@ -227,7 +227,8 @@ fn forced_steps(state: &GameState, actor: PlayerId, unit: &Unit) -> Vec<Loc> {
     }
     let terrain = state.terrain_masks();
     let mut steps = Vec::new();
-    for from in geometry::locations(state, unit).take(if geometry::expands(unit) { usize::MAX } else { 1 }) {
+    let parts = geometry::locations(state, unit).filter(|_| geometry::expands(unit));
+    for from in parts.chain((!geometry::expands(unit)).then(|| at(unit))) {
         for sq in geometry::squares(crate::grid::adjacent_mask(from.sq, terrain.wrap)) {
             let to = Loc { sq, region: from.region };
             if !steps.contains(&to) && step_legal(state, unit, to, terrain) {

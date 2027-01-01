@@ -1219,6 +1219,23 @@ fn a_buried_giant_stays_below_when_the_site_over_its_anchor_leaves() {
     }
 }
 
+/// Codex: "forced movement cannot cause a card to change regions". Each part keeps its own here, so the push is legal
+/// whichever half is over the void.
+#[test]
+fn river_rapids_pushes_a_giant_that_is_partly_over_the_void() {
+    for (voids, name) in [([6, 7, 8], "southern"), ([11, 12, 13], "northern")] {
+        let mut s = realm();
+        for sq in 0..20 { site(&mut s, sq, 0, "River Rapids"); }
+        let giant = put(&mut s, "Mountain Giant", 1, surface(6));
+        unit_mut(&mut s, giant).extra_keywords.0 |= Keywords::VOIDWALK;
+        for sq in voids { s.sites[sq] = None; }
+        if voids[0] == 6 { unit_mut(&mut s, giant).region = Void; }
+        act(&mut s, 0, Action::ActivateSite { sq: 1, target: SiteTarget::Move { unit_id: giant, dest: 7 } });
+        let expected = giant_at(7).map(|sq| (sq, if voids.contains(&usize::from(sq)) { Void } else { Surface }));
+        assert_eq!(parts(&s, giant), body(expected), "{name} half in the void");
+    }
+}
+
 /// Ruler of Thul doesn't connect the left and right edges, so the closest place is never counted across those.
 #[test]
 fn an_avatar_that_falls_from_the_top_edge_does_not_land_on_the_far_side_of_the_realm() {
