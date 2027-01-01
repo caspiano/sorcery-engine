@@ -224,6 +224,7 @@ fn site_choices(state: &GameState, player: PlayerId, rule: SiteRule, at: u8) -> 
     if let Some(avatar) = quoting_avatar(state, player) {
         crate::sites::play::offer_hand_sites(state, player, &avatar, state.legal_site_mask(player), &mut out);
     }
+    crate::sites::play::offer_collection_sites(state, player, &mut out);
     if !seat.atlas.is_empty() && !state.has_no_atlas(player) {
         out.push(Action::AvatarDrawSite);
     }
@@ -284,6 +285,9 @@ fn do_site_action<const TRACE: bool, R: ScriptRegistry>(
 ) {
     if action == Action::AvatarDrawSite {
         crate::resolution::draw::cards::<TRACE>(state, player, DeckChoice::Atlas, 1, trace);
+    } else if let Action::PlayCollectionSite { card, sq } = action {
+        state.genesis_zones.hold = true;
+        crate::sites::play::replace_with_collection_site::<TRACE, R>(state, player, card, sq, registry, trace);
     } else {
         state.genesis_zones.hold = true;
         play_site::<TRACE, R>(state, player, action, registry, trace);

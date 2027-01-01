@@ -291,6 +291,37 @@ fn reed_cord_draw_waits_for_a_chains_prompt_before_the_entry_resumes() {
     assert_eq!(on_board(&state, "Reed Cord Measurer").len(), 1);
 }
 
+// Ersatz Platz FAQ 3e58e4a4-8859-4518-90b4-42c44d10d2f3: "When you would use your avatar's ability (or another ability to
+// play sites without restriction), you may choose to play that site from your collection and banish Ersatz Platz."
+#[test]
+fn reed_cord_can_play_an_exceptional_site_from_the_collection_over_ersatz_platz() {
+    let play = Action::PlayCollectionSite { card: card("Cornerstone"), sq: 7 };
+    for avatar in ["Sorcerer", "Pathfinder"] {
+        let mut state = realm();
+        let id = state.players[0].avatar_unit_id;
+        unit_mut(&mut state, id).card = card(avatar);
+        // The Genesis doesn't use the Avatar, so it may be tapped.
+        unit_mut(&mut state, id).tapped = true;
+        state.sites[7] = Some(Site::played(card("Ersatz Platz"), 0, 7));
+        state.sites[8] = Some(Site::played(card("Ersatz Platz"), 1, 8));
+        state.players[0].collection = vec![card("Cornerstone"), card("Valley")].into();
+        state.players[0].hand = vec![card("Reed Cord Measurer")];
+        assert!(!actions(&state, 0).contains(&play), "{avatar}");
+        act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 6, region: Region::Surface });
+        let offered = actions(&state, 0);
+        assert!(offered.contains(&play) && offered.contains(&Action::AvatarDrawSite), "{avatar}");
+        assert_eq!(offered.iter().filter(|a| matches!(a, Action::PlayCollectionSite { .. })).count(), 1, "{avatar}");
+        let drawn = state.players[0].atlas.len();
+        act(&mut state, 0, play);
+        assert_eq!(state.sites[7].unwrap().card, card("Cornerstone"));
+        assert_eq!(state.players[0].banished.as_slice(), [card("Ersatz Platz")]);
+        assert_eq!(state.players[0].collection.as_slice(), [card("Valley")]);
+        assert_eq!(state.players[0].atlas.len(), drawn);
+        assert!(!state.has_pending_response());
+        assert_eq!(on_board(&state, "Reed Cord Measurer").len(), 1);
+    }
+}
+
 fn settlers_at(state: &mut GameState, sq: u8) -> u16 {
     put(state, "Frontier Settlers", 0, sq, Region::Surface)
 }

@@ -382,10 +382,14 @@ pub(crate) fn settle_stranded_edges<const TRACE: bool>(state: &mut GameState, tr
     }
 }
 
-fn collection_site_squares(state: &GameState, player: PlayerId, avatar: &Unit) -> u32 {
-    if avatar.tapped || avatar.is_disabled() || avatar.silenced || avatar.card.plays_only_from_atlas() || avatar.card.replaces_avatar_on_cast()
-        || state.players[player as usize].collection.is_empty()
-    {
+/// Whether the Avatar's own ability can play a site from the collection.
+fn avatar_plays_collection_site(avatar: &Unit) -> bool {
+    !(avatar.tapped || avatar.is_disabled() || avatar.silenced || avatar.card.plays_only_from_atlas() || avatar.card.replaces_avatar_on_cast())
+}
+
+/// The player's Ersatz Platz, for any ability that plays a site without restriction.
+fn collection_site_squares(state: &GameState, player: PlayerId) -> u32 {
+    if state.players[player as usize].collection.is_empty() {
         return 0;
     }
     let mut squares = 0;
@@ -408,8 +412,12 @@ fn eligible_collection_site(state:&GameState, sq:u8, card: CardId) -> bool {
     card.def().card_type == CardType::Site && matches!(site.card.site_stack(),Some(SiteStack::BanishForCollectionSite {rarity}) if rarity.matches(card.def().rarity))
 }
 
-pub(crate) fn offer_collection_sites(state: &GameState, player: PlayerId, avatar: &Unit, out: &mut Vec<Action>) {
-    let squares = collection_site_squares(state, player, avatar);
+pub(crate) fn offer_avatar_collection_sites(state: &GameState, player: PlayerId, avatar: &Unit, out: &mut Vec<Action>) {
+    if avatar_plays_collection_site(avatar) { offer_collection_sites(state, player, out); }
+}
+
+pub(crate) fn offer_collection_sites(state: &GameState, player: PlayerId, out: &mut Vec<Action>) {
+    let squares = collection_site_squares(state, player);
     if squares == 0 { return; }
     let collection = &state.players[player as usize].collection;
     for (i, &card) in collection.iter().enumerate() {
@@ -423,17 +431,13 @@ pub(crate) fn play_collection_site<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState, player: PlayerId, card: CardId, sq: u8, registry: &R, trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
     let avatar = *state.avatar_of(player).ok_or("no avatar")?;
-    let index = state.players[player as usize].collection.iter().position(|&id| id == card)
-        .ok_or("site absent from collection")?;
+    if !state.players[player as usize].collection.contains(&card) {
+        return Err("site absent from collection");
+    }
     if sq as usize >= state.sites.len() || !eligible_collection_site(state,sq,card)
-        || collection_site_squares(state, player, &avatar) & bit(sq) == 0
+        || !avatar_plays_collection_site(&avatar) || collection_site_squares(state, player) & bit(sq) == 0
     {
         return Err("illegal collection site play");
-    }
-    let cost = crate::collection::access_cost(state);
-    state.pay_mana(player, cost);
-    if state.format != crate::state::GameFormat::Limited {
-        state.players[player as usize].remove_collection_card(index, crate::access_fee::Fee::PAID);
     }
     let unit = state.avatar_of_mut(player).expect("validated avatar");
     unit.tapped = true;
@@ -442,9 +446,22 @@ pub(crate) fn play_collection_site<const TRACE: bool, R: ScriptRegistry>(
         state.site_follow_up = Some(SiteFollowUp::Geomancer { avatar: avatar.id, sq, earth });
     }
     druid_follow_up(state, &avatar, player);
+    replace_with_collection_site::<TRACE, R>(state, player, card, sq, registry, trace);
+    Ok(())
+}
+
+/// Play an offered site from the collection in place of Ersatz Platz, which is banished.
+pub(crate) fn replace_with_collection_site<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, player: PlayerId, card: CardId, sq: u8, registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    let index = state.players[player as usize].collection.iter().position(|&id| id == card).expect("offered site");
+    let cost = crate::collection::access_cost(state);
+    state.pay_mana(player, cost);
+    if state.format != crate::state::GameFormat::Limited {
+        state.players[player as usize].remove_collection_card(index, crate::access_fee::Fee::PAID);
+    }
     replace_site::<TRACE, R>(state, Site::played(card, player, sq), registry, trace);
     crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, card);
-    Ok(())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

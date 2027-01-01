@@ -549,7 +549,7 @@ pub(crate) fn offer_avatar(state: &GameState, player: PlayerId, av: &Unit, out: 
         });
     }
     site_play::offer_atlas_sites(state, player, av, out);
-    site_play::offer_collection_sites(state, player, av, out);
+    site_play::offer_avatar_collection_sites(state, player, av, out);
     if site_play::can_play_hand_site(av) {
         offer_hand_sites(state, player, av, out);
     }
