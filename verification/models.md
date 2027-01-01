@@ -11,7 +11,7 @@ the Lean library once and compares engine behavior against fresh
 | Ongoing effects | [Power and conditional control](#power-and-conditional-control), [Order of ongoing effects](#order-of-ongoing-effects), [Whole boards](#whole-boards) |
 | Generated boards | [Generated boards](#generated-boards), [Outside the models](#outside-the-models) |
 | Interruptions & piles | [Interruptions and differential traces](#interruptions-and-differential-traces), [Hands, targeting and piles](#hands-targeting-and-piles) |
-| Rust checks | [Game properties](#game-properties), [Card evidence](#card-evidence) |
+| Rust checks | [Game properties](#game-properties), [Laws of whole games](#laws-of-whole-games), [Card evidence](#card-evidence) |
 
 ## Compiled proof dependencies
 
@@ -154,6 +154,33 @@ property, edit [rules.rs](../tests/properties/rules.rs) and register it in
 ```sh
 SURVEY=60 WITH="Cage of Sidrak + Infusion Factory" cargo test --locked --release --test properties storage -- --nocapture
 ```
+
+## Laws of whole games
+
+These checks play random legal games and compare the engine with itself, so they
+need no expected result. Each one rules out a kind of error that appears only
+when cards far apart meet.
+
+| Law | Check |
+| --- | --- |
+| The order in which cards are stored decides nothing | `storage_order_changes_nothing` in [the property tests](../tests/properties/main.rs) |
+| Neither seat nor side of the realm has an advantage | [mirror_games.rs](../tests/mirror_games.rs) |
+| Every change that other cards can see is announced | [causes.rs](../src/causes.rs), in every build with debug assertions |
+| An effect ends when its time is up | [lifetimes.rs](../src/lifetimes.rs) for all games, [memories_end.rs](../tests/memories_end.rs) for each card |
+| A player chooses the route whenever routes end differently | `mod route_choice` in [movement.rs](../src/movement.rs), also for units that carry others |
+
+Three habits in the code keep the laws true: refer to cards by ID and look them up
+again after anything can change, set no limit that the rules do not set, and keep
+each shared rule in one place.
+
+Play other games with `FROM` (the first seed) and `GAMES` (the last seed):
+
+```sh
+FROM=1001 GAMES=2000 cargo test --locked --test mirror_games -- --nocapture
+FROM=1001 GAMES=1100 cargo test --locked --lib route_choice -- --nocapture
+```
+
+A failure names its seed. Set both variables to that seed to play only that game.
 
 ## Card evidence
 
