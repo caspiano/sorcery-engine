@@ -1298,6 +1298,22 @@ fn sun_wraps_westward_across_both_columns_while_magellan_globe_connects_edges() 
     assert!(state.unit_index(far).is_none());
 }
 
+// Codex, East and West: "From the First Player's point of view, [...] the West is the eight squares to the left."
+#[test]
+fn the_sun_moves_west_as_the_first_player_sees_it() {
+    let registry = StaticScriptRegistry::build();
+    for (first_player, west) in [(0, 10), (1, 12)] {
+        let mut state = realm();
+        state.first_player = first_player;
+        for sq in 0..2 {
+            state.sites[sq] = Some(Site::played(card("Active Volcano"), 0, sq as u8));
+        }
+        place_aura(&mut state, &registry, "None Survive the Sun", 0, 11);
+        act(&mut state, &registry, 0, Action::EndTurn);
+        assert_eq!(state.auras[0].sq_mask, 0b110_0011 << west, "player {first_player} went first");
+    }
+}
+
 // Mariner's Curse: "Whenever a minion enters an affected water site, submerge it and return
 // Mariner's Curse to its owner's hand." A minion that swims in under water enters the site too.
 #[test]

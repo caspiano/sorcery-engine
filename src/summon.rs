@@ -877,7 +877,7 @@ pub(crate) struct Arrival {
     pub(crate) loc: Loc,
 }
 
-pub(crate) use entry_marks::has as gained_marks;
+pub(crate) use entry_marks::{has as gained_marks, settle as settle_marks};
 
 impl Arrival {
     fn finish<const TRACE: bool, R: ScriptRegistry>(

@@ -737,6 +737,30 @@ fn crown_remembers_a_kill_before_equipping_and_excludes_prevented_or_unrelated_d
     }
 }
 
+// Codex, Lance: "if the minion is immediately disabled or silenced when entering the realm due to an
+// ongoing ability, it will not actually gain a Lance token." Ward and Stealth are gained the same way.
+#[test]
+fn minions_dealt_beside_the_sisters_gain_no_marks_on_either_side() {
+    for name in ["Kingswood Poachers", "Holy Warrior", "Blue Knight", "Sister Stefánia"] {
+        for dealt in [[name, "Sisters of Silence"], ["Sisters of Silence", name]] {
+            let mut state = realm();
+            let caster_id = state.players[0].avatar_unit_id;
+            state.players[0].hand.push(card("Golden Dawn"));
+            state.players[0].spellbook.extend(["Blink", "Shrink", "Lash", dealt[1], dealt[0]].map(card));
+            let cast = Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None };
+            apply_action_without_hooks(&mut state, 0, cast).unwrap();
+            deal(&mut state, &NoopRegistry);
+            for first in expand_actions_with(&state, 0, &NoopRegistry) {
+                let mut state = state.clone();
+                apply_action_without_hooks(&mut state, 0, first).unwrap();
+                let minion = state.units.iter().find(|unit| unit.card == card(name)).unwrap();
+                let marked = minion.stealth || minion.ward || state.artifacts.iter().any(|item| item.carried_by == Some(minion.id));
+                assert_eq!(marked, !minion.silenced, "{dealt:?} {first:?}");
+            }
+        }
+    }
+}
+
 #[test]
 fn golden_dawn_lets_the_player_order_simultaneous_sisters_without_changing_locations() {
     let mut s = realm();

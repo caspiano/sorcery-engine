@@ -156,7 +156,7 @@ pub(crate) fn observe(s: &mut GameState) {
     if s.phase == Phase::Over {
         return;
     }
-    for p in 0..2 {
+    for p in crate::turn::order::storyline_order(s.active_player) {
         let seat = &s.players[p as usize];
         let hand = seat.private_hand_view().map_or_else(|| seat.revealed_hand(), |view| view.0)
             .iter()

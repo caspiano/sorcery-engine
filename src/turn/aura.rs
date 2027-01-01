@@ -220,7 +220,9 @@ pub(crate) fn west_or_dispel<const TRACE: bool, R: ScriptRegistry>(
     let Some(index) = state.auras.iter().position(|a| a.id == id) else { return };
     let aura = &state.auras[index];
     let terrain = state.terrain_masks();
-    let west = |sq| CardinalDirection::West.adjacent(sq, terrain.wrap);
+    // Codex, East and West: as the first player sees them.
+    let west = if state.first_player == 0 { CardinalDirection::West } else { CardinalDirection::East };
+    let west = |sq| west.adjacent(sq, terrain.wrap);
     if aura.animation.is_some() {
         if let Some(unit) = state.unit_index(id)
             && let Some(sq) = west(state.units[unit].sq)

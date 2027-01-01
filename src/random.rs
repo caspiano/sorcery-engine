@@ -911,9 +911,11 @@ fn jester_discards<const TRACE: bool>(
     mut victims: u8,
     trace: &mut Vec<TraceHit>,
 ) {
-    while victims != 0 {
-        let victim = victims.trailing_zeros() as PlayerId;
-        victims &= victims - 1;
+    for victim in [state.active_player, 1 - state.active_player] {
+        if victims & 1 << victim == 0 {
+            continue;
+        }
+        victims &= !(1 << victim);
         let effect = Continuation::Jester {
             ctx,
             victim,

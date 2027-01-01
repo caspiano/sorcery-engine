@@ -418,6 +418,7 @@ impl GameState {
             }
         }
         self.refresh_ongoing_effects();
+        crate::summon::settle_marks(self, ids);
     }
 
     pub(crate) fn artifact_carrying_bans(&self) -> [u32; 4] {

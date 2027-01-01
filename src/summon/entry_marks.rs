@@ -66,3 +66,23 @@ impl HeldMarks {
         state.refresh_ongoing_effects();
     }
 }
+
+/// Minions that arrive together may silence each other. Only then is it clear who gains a mark
+/// (Codex, Lance: a minion that is silenced "immediately" as it enters doesn't).
+pub(crate) fn settle(state: &mut GameState, entrants: &[u16]) {
+    for &id in entrants {
+        let Some(index) = state.unit_index(id).filter(|&index| !state.units[index].is_avatar) else { continue };
+        let unit = &mut state.units[index];
+        let keywords = unit.card.def().keywords;
+        let printed = keywords.entry_marks();
+        if unit.silenced || unit.is_disabled() {
+            unit.stealth &= !printed.stealth;
+            unit.ward &= !printed.ward;
+            crate::catalog::lance::take_back(state, id);
+            state.refresh_ongoing_effects();
+        } else {
+            let lance = keywords.has(Keywords::LANCE) && !crate::catalog::lance::carries(state, id);
+            HeldMarks { unit: id, stealth: printed.stealth, ward: printed.ward, lance }.grant(state);
+        }
+    }
+}

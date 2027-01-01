@@ -1143,7 +1143,7 @@ fn ask_next_altar(state: &mut GameState) -> bool {
     let Some(held) = state.permanent_actions.held_blows else {
         return false;
     };
-    for player in 0..2u8 {
+    for player in [state.active_player, 1 - state.active_player] {
         let bit = 1 << player;
         if held.blows & bit != 0
             && held.asked & bit == 0

@@ -339,6 +339,25 @@ fn inquisition_opponent_can_summon_after_reveal_once() {
     assert!(s.players[0].banished.contains(&card("Field Laborers")));
     assert!(s.players[1].hand.is_empty());
 }
+/// Each is a trigger, so the non-active player decides first.
+#[test]
+fn doomsday_cult_shows_two_inquisitions_and_the_non_active_player_answers_first() {
+    let mut s = realm();
+    let r = StaticScriptRegistry::build();
+    for sq in 10..13 {
+        s.sites[sq] = Some(Site::played(card("Red Desert"), 0, sq as u8))
+    }
+    for player in &mut s.players {
+        player.spellbook.push(card("The Inquisition"));
+    }
+    play(&mut s, &r, "Doomsday Cult", 6);
+    for player in [1, 0] {
+        assert!(expand_actions_with(&s, 1 - player, &r).is_empty());
+        let offered = expand_actions_with(&s, player, &r);
+        assert!(offered.iter().any(|action| matches!(action, Action::SummonRevealed { .. })));
+        apply_action_with::<false, _>(&mut s, player, Action::FinishSelection, &r, &mut vec![]).unwrap();
+    }
+}
 /// Player 1 may summon The Inquisition from a hand player 0 has just seen.
 fn revealed_inquisition(change: impl FnOnce(&mut GameState)) -> (GameState, StaticScriptRegistry, Vec<Loc>) {
     let mut s = realm();

@@ -349,3 +349,25 @@ fn repeated_lucky_charm_rolls_consume_both_samples_without_a_choice() {
     );
     assert!(!state.has_pending_response());
 }
+
+/// Each player has a Black Cat, which chooses for the other player's Avatar.
+#[test]
+fn court_jester_makes_the_active_players_avatar_discard_first() {
+    for active in [0, 1] {
+        let mut state = realm();
+        state.active_player = active;
+        for (player, sq) in [(0, 6), (1, 8)] {
+            let avatar = state.unit_index(state.players[usize::from(player)].avatar_unit_id).unwrap();
+            state.units[avatar].sq = sq;
+            state.players[usize::from(player)].hand.extend(["Valley", "Squirming Mass"].map(card));
+            summon_token_at(&mut state, "Black Cat", player, 19, Region::Surface).unwrap();
+        }
+        summon_token_at(&mut state, "Court Jester", active, 7, Region::Surface).unwrap();
+        state.apply(active.try_into().unwrap(), Action::EndTurn).unwrap();
+        for victim in [active, 1 - active] {
+            let choice = Action::ChooseRandomDiscardKind { site: true };
+            state.apply((1 - victim).try_into().unwrap(), choice).unwrap();
+            assert_eq!(state.players[usize::from(victim)].hand, [card("Squirming Mass")]);
+        }
+    }
+}

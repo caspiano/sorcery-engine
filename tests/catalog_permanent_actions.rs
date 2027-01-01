@@ -640,6 +640,28 @@ fn altar_of_malachai_declined_lets_the_blow_land() {
     assert!(alive(&state, minion));
 }
 
+/// A replacement, like a damage modifier, so the active player decides first.
+#[test]
+fn the_active_player_answers_first_when_two_altars_could_save_both_avatars() {
+    for active in [0, 1] {
+        let (mut state, avatar, minion) = altar_realm();
+        state.active_player = active;
+        state.sites[14] = Some(Site::played(card("Altar of Malachai"), 1, 14));
+        let enemy = on_the_brink(&mut state, 1);
+        let guard = put(&mut state, "Foot Soldier", 1, 14, Region::Surface);
+        let ctx = EffectCtx {
+            source_card: card("Remote Desert"), source_unit: None, controller: active, sq: 6,
+            region: Region::Surface, target_unit: None, target_sq: None,
+        };
+        deal_damage_from_effect(&mut state, &ctx, [(avatar, 2), (enemy, 2)]);
+        for player in [active, 1 - active] {
+            assert!(actions(&state, 1 - player).is_empty());
+            act(&mut state, player, Action::ChooseEntity { entity_id: Some([minion, guard][usize::from(player)]) });
+        }
+        assert_eq!((state.phase, state.winner), (Phase::Main, None));
+    }
+}
+
 #[test]
 fn altar_of_malachai_needs_a_minion_atop_it_that_you_control() {
     let mut state = realm(0);
