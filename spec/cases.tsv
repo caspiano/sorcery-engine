@@ -3675,6 +3675,7 @@ lean	movement_destinations
 lean	ongoing_effects_on_whole_boards
 lean	opening_hands
 lean	order_of_ongoing_effects
+lean	oversized_moves
 lean	prices
 lean	shuffled_piles
 lean	simultaneous_entries

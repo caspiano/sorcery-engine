@@ -27,3 +27,4 @@ import Sorcery.Movement
 import Sorcery.Cost
 import Sorcery.EntryWindow
 import Sorcery.Board
+import Sorcery.Footprint

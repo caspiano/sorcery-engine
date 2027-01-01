@@ -20,6 +20,7 @@ mod deaths;
 mod dodge_roll;
 mod entry_window;
 mod fights;
+mod footprints;
 mod movement;
 mod mulligans;
 mod projectiles;
@@ -269,6 +270,7 @@ boards! {
     dodge_roll_replies: "DodgeRollTrace.lean", dodge_roll;
     dying_minions: "DeathReplacementTrace.lean", death_replacement;
     movement_destinations: "MovementTrace.lean", movement;
+    oversized_moves: "FootprintTrace.lean", footprints;
     prices: "CostTrace.lean", costs;
     projectile_shots: "ProjectileTrace.lean", projectiles;
     simultaneous_entries: "EntryWindowTrace.lean", entry_window;

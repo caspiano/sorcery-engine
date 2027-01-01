@@ -88,6 +88,7 @@ requires an exact match (no missing or extra results).
 | [Fight](Sorcery/Fight.lean) | First strike and Lance, split damage, Lethal, Ward, healing, Critical Strike, Gift of the Raven, leaving combat, attacked sites | 85,440 fights, 9,055,827 reply sequences |
 | [DeathReplacement](Sorcery/DeathReplacement.lean) | Ward, Aegis, Lady Iseult, minion lives, sacrifice (checks Aegis → Iseult → own lives) | 6,912 simultaneous deaths |
 | [Movement](Sorcery/Movement.lean) | Four-region steps with Airborne, Burrowing, Submerge, Voidwalk, Movement +X | 5,312 units, 424,960 destinations |
+| [Footprint](Sorcery/Footprint.lean) | Steps and pushes of oversized units and stretched Avatars over mixed terrain, connected edges, Perilous Bridge, Great Wall, and falling to one side | 6,000 random positions, 41,186 moves, 7,267 pushes |
 | [Cost](Sorcery/Cost.lean) | Additional costs, increases, reductions, affinity | 1,704 boards, 7,824 prices |
 | [Projectile](Sorcery/Projectile.lean) | Budget conservation across children, same-region flight, first-hit ties, volleys, Ranged | 83,808 shots |
 | [Attachment](Sorcery/Attachment.lean) | Acyclic pickup/drop, simultaneous displacement, cargo co-location, leaving play | 11,508 three-turn sequences |
@@ -101,7 +102,9 @@ The [damage harness](../tests/lean/damage.rs) sets Avatar life and maximum to
 ### Outside the models
 
 - Individual card text outside the effects above ([Card evidence](#card-evidence) covers those with Rust scenarios).
-- Defending-site strikes (Free City is tested in [site_combat.rs](../tests/site_combat.rs)), movement, carrying and fights of oversized units, and connected edges (except Reachability).
+- Defending-site strikes (Free City is tested in [site_combat.rs](../tests/site_combat.rs)).
+- Oversized units: fights, teleports, growing bodies (Megamoeba, Aethermoeba), Jormungand and Yog-Sothoth, Aura borders, and a second step after falling to one side.
+- Connected edges for anything but steps, pushes and Reachability. Jussi Puffins' own connection isn't modelled.
 - Turn timing for pickup/drop (the carrying comparison uses one operation per turn).
 - Damage from effects outside the [damage harness](../tests/lean/damage.rs).
 - [World](Sorcery/World.lean), [Effects](Sorcery/Effects.lean) and [RandomTape](Sorcery/RandomTape.lean) model internal storage/replay invariants (proved in Lean, exercised by Rust tests rather than generated boards).
