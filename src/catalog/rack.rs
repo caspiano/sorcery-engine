@@ -52,6 +52,7 @@ fn stretch_shape(
         || usize::from(at.sq) >= crate::grid::NUM_SQUARES
         || terrain.locations(at.region) & bit(at.sq) == 0
         || (terrain.three_power_entry_bans & bit(at.sq) != 0 && state.meets_entry_limit(unit))
+        || crate::catalog::sites_auras::sphere_blocks_entry(state, unit, bit(at.sq))
         || !geometry::locations(state, unit).any(|part| {
             part.region == at.region
                 && crate::grid::adjacent_mask(part.sq, terrain.wrap) & bit(at.sq) != 0

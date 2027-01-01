@@ -156,6 +156,29 @@ fn a_declined_inquisition_is_not_offered_again_while_the_scout_still_reveals_it(
     }
 }
 
+/// FAQ, The Rack: "The avatar has to be able to enter the location for the effect to work".
+/// FAQ, Sphere of Animosity: "Avatars currently under the Sphere of Animosity can't enter locations not occupied by the
+/// Sphere."
+#[test]
+fn the_rack_cannot_stretch_an_avatar_out_of_the_sphere() {
+    for (sphere, reach) in [(false, &[2, 6, 8, 12][..]), (true, &[8, 12])] {
+        let mut state = realm();
+        let victim = avatar(&state, 1);
+        unit_mut(&mut state, victim).sq = 7;
+        let troll = put(&mut state, "Bosk Troll", 0, at(7, Surface));
+        artifact(&mut state, "The Rack", 0, at(7, Surface), Some(troll));
+        // It covers 7, 8, 12 and 13.
+        if sphere { cast_aura(&mut state, "Sphere of Animosity", 7); }
+        act(&mut state, 0, Action::AttackUnit { attacker_id: troll, target_id: victim });
+        let mut offered: Vec<u8> = offers(&state, 0).into_iter().filter_map(|action| match action {
+            Action::ChooseEntityAt { entity_id, at } if entity_id == victim => Some(at.sq),
+            _ => None,
+        }).collect();
+        offered.sort();
+        assert_eq!(offered, reach, "under the Sphere: {sphere}");
+    }
+}
+
 /// Codex, Adjacent: "the middle square has 5 adjacent squares - itself and four others." Codex, Range of Motion, example 6,
 /// has a card whose Genesis chose the card itself: "it's a Bog, having targeted itself". Cards that leave themselves out say
 /// "another" or "other".

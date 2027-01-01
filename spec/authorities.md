@@ -193,6 +193,14 @@ of prompts open.
   publisher text covers this order. See `scatter_pushes_an_artifact_after_its_bearer`
   in the [ruling tests](../tests/card_faqs/chat_rulings.rs).
 
+- **The Rack under Sphere of Animosity.** The FAQ of [The Rack](https://sorcerytcg.com/cards/the_rack),
+  last edited on 19 May 2026, says that the Avatar must be able to enter the
+  location. The FAQ of the [Sphere](https://sorcerytcg.com/cards/sphere_of_animosity)
+  says that an Avatar under it can't enter locations outside it. We combine
+  them, so The Rack offers only locations that the Sphere occupies. Neither
+  FAQ names the other card. See `the_rack_cannot_stretch_an_avatar_out_of_the_sphere`
+  in the [ruling tests](../tests/card_faqs/chat_rulings.rs).
+
 ## <a id="layers"></a>LAYERS · Conditional effects and timestamps
 
 Erik’s Curiosa, [The Codex, Ordering Ongoing Effects – The Layer System](https://sorcerytcg.com/codex/aa624e74-7c3e-4622-8471-03e05b576c52),
