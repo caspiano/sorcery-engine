@@ -26,6 +26,10 @@ pub static CARDS: LazyLock<StaticScriptRegistry> = LazyLock::new(StaticScriptReg
 /// Pieces crowd these squares so that they affect one another.
 const SQUARES: [u8; 6] = [6, 7, 8, 11, 12, 13];
 
+/// Squares that can be a void, away from the pieces and the Avatars. What a unit
+/// that covers the realm carries is in one of the corners 0 and 19.
+const VOIDS: [u8; 10] = [1, 3, 4, 5, 9, 10, 14, 15, 16, 18];
+
 struct Catalogue {
     pieces: Vec<CardId>,
     spells: Vec<CardId>,
@@ -59,6 +63,7 @@ pub struct Scenario {
     pub avatars: [CardId; 2],
     pub active: u8,
     pub pieces: Vec<Piece>,
+    pub voids: Vec<u8>,
     pub hands: [Vec<CardId>; 2],
     pub choices: Vec<u16>,
     pub order: u64,
@@ -73,11 +78,13 @@ fn deal() -> impl Strategy<Value = Scenario> {
         },
     );
     let hand = move || prop::collection::vec(card(&CATALOGUE.spells), 0..4);
+    // Half of the realms have no void, as many cards only work with a site everywhere.
+    let voids = prop_oneof![Just(vec![]), prop::sample::subsequence(&VOIDS[..], 1..9)];
     let avatar = move || prop_oneof![Just(card_by_name("Sorcerer").unwrap()), card(&CATALOGUE.avatars)];
     (
-        [avatar(), avatar()], 0u8..2, prop::collection::vec(piece, 8..24), [hand(), hand()],
+        [avatar(), avatar()], 0u8..2, (prop::collection::vec(piece, 8..24), voids), [hand(), hand()],
         prop::collection::vec(any::<u16>(), 0..10), any::<u64>().no_shrink(),
-    ).prop_map(|(avatars, active, pieces, hands, choices, order)| Scenario { avatars, active, pieces, hands, choices, order })
+    ).prop_map(|(avatars, active, (pieces, voids), hands, choices, order)| Scenario { avatars, active, pieces, voids, hands, choices, order })
 }
 
 impl Scenario {
@@ -97,6 +104,7 @@ impl Scenario {
         for (player, avatar) in self.avatars.iter().enumerate().filter(|(_, card)| card.def().name != "Sorcerer") {
             out += &format!("\n  player {player} is {}", avatar.def().name);
         }
+        if !self.voids.is_empty() { out += &format!("\n  voids at {:?}", self.voids); }
         for piece in &self.pieces {
             let flags = [(piece.dying, "dying"), (piece.tapped, "tapped"), (piece.carried, "carried"), (piece.fresh, "summoned this turn")];
             let flags: String = flags.iter().filter(|flag| flag.0).map(|flag| format!(", {}", flag.1)).collect();
@@ -140,6 +148,9 @@ impl Scenario {
             // The realm looks the same from both sides.
             let name = ["Spire", "Valley", "Stream", "Wasteland"][usize::from(sq.min(19 - sq) % 4)];
             state.sites[usize::from(sq)] = Some(Site::played(card(name), u8::from(sq >= 10), sq));
+        }
+        for &sq in &self.voids {
+            state.sites[usize::from(if original.is_some() { 19 - sq } else { sq })] = None;
         }
         for (player, sq) in [(0u8, 2), (1, 17)] {
             let seat = usize::from(player);
@@ -381,7 +392,7 @@ impl Scenario {
     /// Two Sorcerers with these pieces, and player 0 to act.
     pub fn plain(pieces: Vec<Piece>) -> Self {
         let avatars = [card_by_name("Sorcerer").unwrap(); 2];
-        Self { avatars, active: 0, pieces, hands: [vec![], vec![]], choices: vec![], order: 0 }
+        Self { avatars, active: 0, pieces, voids: vec![], hands: [vec![], vec![]], choices: vec![], order: 0 }
     }
 
     /// The same game with these cards in play or in hand, where the first pieces were.
@@ -471,6 +482,7 @@ fn minimize(mut best: Scenario, property: &dyn Fn(&Scenario) -> Verdict) -> (Sce
             for i in 0..best.hands[player].len() { without(&|next| { next.hands[player].remove(i); }); }
         }
         for i in 0..best.pieces.len() { without(&|next| { next.pieces.remove(i); }); }
+        for i in 0..best.voids.len() { without(&|next| { next.voids.remove(i); }); }
         if !best.choices.is_empty() { without(&|next| { next.choices.pop(); }); }
         let Some((next, reason)) = smaller.into_iter().find_map(|next| attempt(next, 60)) else { break };
         (best, error) = (next, reason);
