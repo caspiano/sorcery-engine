@@ -48,25 +48,25 @@ pub(crate) struct Effects {
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
     /// (Pallid Bust artifact, the minion card it banished).
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    busts: Vec<(u16, CardId)>,
+    pub(super) busts: Vec<(u16, CardId)>,
     /// Each player's set-aside Unique Dragon.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "is_unset"))]
     pub(crate) set_aside: [Option<CardId>; 2],
     /// (Dragonlord, turn) pairs that used the ability.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    dragonlord_used: Vec<(u16, u16)>,
+    pub(super) dragonlord_used: Vec<(u16, u16)>,
     /// (Realm-Eater, sites eaten and not yet digested).
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    eaten: Vec<(u16, u8)>,
+    pub(super) eaten: Vec<(u16, u8)>,
     /// (Realm-Eater, site) strikes waiting for the attack on the site to finish resolving.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     devour: Vec<(u16, Occurrence, bool)>,
     /// Bladedancers that made their first attack this turn and have not finished the follow-up.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    blades: Vec<Blade>,
+    pub(super) blades: Vec<Blade>,
     /// (Lord of Lies, turn) pairs that used the once-per-turn fight.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    lies_used: Vec<(u16, u16)>,
+    pub(super) lies_used: Vec<(u16, u16)>,
 }
 
 impl Effects {
@@ -84,9 +84,9 @@ impl Effects {
 
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
-struct Blade {
-    unit: u16,
-    turn: u16,
+pub(super) struct Blade {
+    pub(super) unit: u16,
+    pub(super) turn: u16,
     /// False while the step is still to be offered, true once it was taken.
     stepped: bool,
 }

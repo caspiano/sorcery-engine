@@ -32,13 +32,13 @@ pub(crate) struct Effects {
     drags: Vec<Drag>,
     /// Temporary copies, reverted at the start of `until`'s turn.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    becomings: Vec<Becoming>,
+    pub(super) becomings: Vec<Becoming>,
     /// Assimilator Snails (unit, turn) that have used their ability.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    snail_used: Vec<(u16, u16)>,
+    pub(super) snail_used: Vec<(u16, u16)>,
     /// Puppet Master control, kept while the master is in the realm.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    puppets: Vec<Puppet>,
+    pub(super) puppets: Vec<Puppet>,
     /// Peace Offering truces.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     truces: Vec<Truce>,
@@ -71,8 +71,8 @@ impl Effects {
 
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
-struct Becoming {
-    unit: u16,
+pub(super) struct Becoming {
+    pub(super) unit: u16,
     form: CardId,
     original: CardId,
     prev_copy: Option<CardId>,
@@ -81,9 +81,9 @@ struct Becoming {
 
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
-struct Puppet {
+pub(super) struct Puppet {
     master: u16,
-    victim: u16,
+    pub(super) victim: u16,
     gained: PlayerId,
     /// When the effect began.
     after: u16,
@@ -402,8 +402,11 @@ pub(crate) fn on_turn_start(state: &mut GameState, player: PlayerId) {
         if let Some(index) = state.unit_index(b.unit)
             && state.units[index].card == b.form
         {
-            state.units[index].card = b.original;
-            state.units[index].copied_from = b.prev_copy;
+            // Kairos may have marked the physical card since, to find it again.
+            let unit = &mut state.units[index];
+            let physical = unit.physical_card();
+            unit.card = if b.prev_copy.is_some() { b.original } else { physical };
+            unit.copied_from = b.prev_copy.map(|_| physical);
         }
     }
     state.refresh_ongoing_effects();

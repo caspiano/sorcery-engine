@@ -12,6 +12,7 @@ pub(crate) mod book_of_blessings;
 pub mod borrowed_abilities;
 pub(crate) mod britomart;
 pub(crate) mod cage;
+pub(crate) mod card_memory;
 pub(crate) mod cast_costs;
 pub(crate) mod chaoswish;
 pub(crate) mod collection_access;

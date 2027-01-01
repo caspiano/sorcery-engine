@@ -42,7 +42,7 @@ pub(crate) struct Occurrence {
     // Only printing equality is needed here. Physical metadata stays on the site.
     card: u16,
     pub(crate) sq: u8,
-    entered_at: u32,
+    pub(crate) entered_at: u32,
 }
 
 impl From<Site> for Occurrence {

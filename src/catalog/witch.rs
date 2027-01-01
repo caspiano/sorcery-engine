@@ -7,7 +7,7 @@ use crate::state::{GameState, PlayerId, Unit};
 pub(crate) struct Curses {
     pending_tax: [u8; 2],
     active_tax: [u8; 2],
-    power: Vec<PowerCurse>,
+    pub(super) power: Vec<PowerCurse>,
 }
 
 impl Curses {
@@ -18,11 +18,11 @@ impl Curses {
     };
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
-struct PowerCurse {
+pub(super) struct PowerCurse {
     penalty:i16,
-    target: u16,
+    pub(super) target: u16,
     expires_for: PlayerId,
 }
 

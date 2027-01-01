@@ -27,7 +27,7 @@ pub(crate) struct SpecialActions {
     dream_cast: Option<(CardId, PlayerId, Loc)>,
     /// Lucid Dreamers and Planar Gate use the same exit condition.
     #[cfg_attr(feature = "serde", serde(rename = "dreamed", skip_serializing_if = "Vec::is_empty"))]
-    voidwalk_until_exit: Vec<u16>,
+    pub(super) voidwalk_until_exit: Vec<u16>,
     /// Pass-plug Serpents still to be offered the unburrow: serpent and the surface location entered.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     serpents: Vec<(u16, Loc)>,

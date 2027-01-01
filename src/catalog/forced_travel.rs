@@ -43,7 +43,7 @@ pub(crate) struct Effects {
     travels: Travels,
     /// Units Blaze was cast on, with the turn it lasts for.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    blazing: Vec<Blaze>,
+    pub(super) blazing: Vec<Blaze>,
 }
 
 /// What [assert_all_arrived] compares. It isn't part of the game, so it prints nothing.
@@ -109,9 +109,9 @@ impl Effects {
 /// One cast of Blaze on a unit. It lasts for the turn it was cast.
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
-struct Blaze {
-    unit: u16,
-    turn: u16,
+pub(super) struct Blaze {
+    pub(super) unit: u16,
+    pub(super) turn: u16,
     controller: PlayerId,
     card: CardId,
 }

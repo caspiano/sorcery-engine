@@ -448,7 +448,11 @@ impl AfterFire {
                     return;
                 }
             }
-            let Some(&(unit, to)) = self.moves.get(self.next) else { break };
+            let Some((unit, to)) = self.moves.get_mut(self.next) else { break };
+            if let Some(slot) = state.unit_index(unit.id) {
+                *to = super::landed(&state.units[slot], *to);
+            }
+            let (unit, to) = (*unit, *to);
             self.next += 1;
             if TRACE && self.batched_arrivals {
                 let own_step = matches!(self.tail, Some(AfterFireTail::CallOfTheSea { .. }));

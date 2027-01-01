@@ -22,7 +22,7 @@ pub(crate) struct Effects {
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
     /// Altars of Malachai already used, by square and entry stamp.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    altars_used: Vec<(u8, u32)>,
+    pub(super) altars_used: Vec<(u8, u32)>,
     /// Death blows held while the Altar offers are answered.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     held_blows: Option<HeldBlows>,
@@ -34,7 +34,7 @@ pub(crate) struct Effects {
     applying_blows: bool,
     /// Koschei's Eggs holding a soul.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    souls: Vec<Soul>,
+    pub(super) souls: Vec<Soul>,
     /// Minions, whether they were tapped, and the False Idols near them, at the last look.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     tapped: Vec<(u16, bool, SmallVec<[u16; 2]>)>,
@@ -49,7 +49,7 @@ pub(crate) struct Effects {
     summoned: Vec<(PlayerId, CardId)>,
     /// Dying Sindbads that escape to their owner's spellbook.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    escaping: Vec<u16>,
+    pub(super) escaping: Vec<u16>,
 }
 
 impl Effects {
@@ -70,8 +70,8 @@ impl Effects {
 /// An Avatar's soul hidden in a Koschei's Egg, with the player's turns spent so far.
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
-struct Soul {
-    artifact: u16,
+pub(super) struct Soul {
+    pub(super) artifact: u16,
     player: PlayerId,
     turns: u8,
 }
@@ -546,6 +546,16 @@ pub(crate) fn note_arrival_tapped(state: &mut GameState, index: usize) {
     state.permanent_actions.owed.extend(draws.into_iter().map(|spells| (1 - unit.controller, spells)));
 }
 
+/// A minion that returns tapped to an earlier state doesn't tap.
+pub(crate) fn note_return(state: &mut GameState) {
+    let units = &state.realm.units;
+    for (id, tapped, _) in &mut state.permanent_actions.tapped {
+        if let Some(unit) = units.iter().find(|unit| unit.id == *id) {
+            *tapped = unit.tapped;
+        }
+    }
+}
+
 /// "Whenever a nearby minion taps, its opponent draws a spell." Taps are found by comparing each
 /// minion's tapped state with the last look, so a minion that enters tapped (FAQ) is not a tap.
 pub(crate) fn after_action<const TRACE: bool>(state: &mut GameState, trace: &mut Vec<TraceHit>) {
@@ -567,7 +577,7 @@ pub(crate) fn after_action<const TRACE: bool>(state: &mut GameState, trace: &mut
     // action. A draw waiting on a choice queues its remaining jobs itself.
     while state.phase != crate::state::Phase::Over
         && state.death_flow.is_none()
-        && crate::ecs::interrupt::Window::pending(state).is_none()
+        && !state.has_pending_response()
     {
         let draws = idol_draws::<TRACE>(state, trace);
         if draws.is_empty() { break; }

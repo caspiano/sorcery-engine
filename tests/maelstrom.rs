@@ -492,3 +492,18 @@ proptest::proptest! {
         check_water_map(origin, start, water, wrap, sunk, seat);
     }
 }
+
+// Pristine Paradise provides water only while it is empty, so it dries as the Lampreys get there.
+#[test]
+fn a_minion_pulled_to_a_square_that_dries_still_arrives() {
+    let mut state = realm();
+    state.sites[7] = Some(Site::played(card("Pristine Paradise"), 1, 7));
+    for sq in [6, 8, 11, 13, 16, 17, 18] {
+        state.sites[sq] = Some(Site::played(card("Valley"), 0, sq as u8));
+    }
+    state.sites[2] = Some(Site::played(card("Pond"), 0, 2));
+    let lampreys = minion(&mut state, "Muck Lampreys", 0, 2, Region::Underwater);
+    act(&mut state, 0, Action::EndTurn);
+    act(&mut state, 1, response(true));
+    assert_eq!((unit(&state, lampreys).sq, unit(&state, lampreys).region), (7, Region::Underground));
+}

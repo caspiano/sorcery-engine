@@ -31,18 +31,18 @@ pub enum GrantDuration {
 
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
-struct Grant {
-    unit: u16,
+pub(crate) struct Grant {
+    pub(crate) unit: u16,
     card: CardId,
     duration: GrantDuration,
-    turn: u16,
+    pub(crate) turn: u16,
 }
 
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Effects {
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    grants: Vec<Grant>,
+    pub(crate) grants: Vec<Grant>,
     /// Set while a borrowed ability is expanded or applied, so the layer does not recurse.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     suspended: bool,
@@ -56,14 +56,6 @@ impl Effects {
 }
 
 impl Effects {
-    pub(crate) fn restore(&mut self, saved: &Self, ids: &[u16], then: u16, now: u16) {
-        self.grants.retain(|g| !ids.contains(&g.unit));
-        self.grants.extend(saved.grants.iter().copied().filter(|g| ids.contains(&g.unit)).map(|mut g| {
-            if g.turn == then { g.turn = now; }
-            g
-        }));
-    }
-
     #[allow(dead_code)]
     pub(crate) fn is_empty(&self) -> bool {
         self.grants.is_empty() && !self.suspended

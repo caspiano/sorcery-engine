@@ -107,10 +107,10 @@ pub(crate) struct Effects {
     hold: bool,
     /// Frontier Settlers that have used their ability.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    settlers_spent: Vec<u16>,
+    pub(super) settlers_spent: Vec<u16>,
     /// (Apostles, Angel) pairs: the Angel is banished when its Apostles leave the realm.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    angels: Vec<(u16, u16)>,
+    pub(super) angels: Vec<(u16, u16)>,
 }
 
 impl Effects {

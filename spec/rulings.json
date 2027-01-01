@@ -2506,5 +2506,49 @@
         "codex_damage::life::kairos_returns_cards_without_rewinding_the_players_life_totals"
       ]
     ]
+  },
+  "kairos_recorded_state": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Kairos the Archivist FAQ.",
+    "reviewed": "2027-01-01",
+    "decision": "The archive includes every effect that applies to a card in the realm, such as a used ability, a change of control or a choice made for it. It includes no global effects. Returning a card is neither movement nor entry, so nothing reacts to it. A card that has been banished can't return.",
+    "examples": [
+      [
+        "Kairos the Archivist",
+        "Deathrite",
+        0,
+        "kairos_memory::kairos_empties_a_hemogoblet_when_its_minion_comes_back"
+      ],
+      [
+        "Kairos the Archivist",
+        "Deathrite",
+        0,
+        "kairos_memory::kairos_disables_a_hollow_one_again"
+      ],
+      [
+        "Kairos the Archivist",
+        "Deathrite",
+        0,
+        "kairos_memory::kairos_gives_frontier_settlers_their_ability_back"
+      ],
+      [
+        "Kairos the Archivist",
+        "Deathrite",
+        0,
+        "kairos_memory::kairos_finds_an_assimilator_snail_after_its_copy_ends"
+      ],
+      [
+        "Kairos the Archivist",
+        "Deathrite",
+        0,
+        "kairos_memory::kairos_taps_no_minion_beside_a_false_idol"
+      ],
+      [
+        "Kairos the Archivist",
+        "Deathrite",
+        0,
+        "kairos_memory::kairos_returns_an_artifact_whose_bearer_is_another_card_now"
+      ]
+    ]
   }
 }

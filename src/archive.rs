@@ -1,6 +1,7 @@
 //! The last realm picture is shared. The storyline and private zones remain live.
 use crate::{
     cards::CardId,
+    catalog::card_memory::{CardMemory, Returned},
     ecs::animation::Form,
     state::{Artifact, Aura, GameState, Site},
 };
@@ -15,16 +16,8 @@ pub(crate) struct Archive {
     auras: Vec<Aura>,
     forms: Vec<Form>,
     tokens: Vec<u16>,
-    copies: Vec<u16>,
-    artifact_copies: Vec<u16>,
     artifact_originals: Vec<(u16, CardId)>,
-    grants: crate::abilities_layer::Effects,
-    uses: Vec<(u16, u16)>,
-    entries: Vec<(u16, u16)>,
-    counters: Vec<(u16, u8)>,
-    aura_counters: Vec<(u16, u8)>,
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    tapped_auras: Vec<u16>,
+    memory: CardMemory,
 }
 
 pub(crate) fn capture(s: &mut GameState) {
@@ -92,15 +85,8 @@ pub(crate) fn capture(s: &mut GameState) {
         auras: s.auras.to_vec(),
         forms: s.animated_artifacts.clone(),
         tokens,
-        copies: s.copied_tokens.clone(),
-        artifact_copies: s.artifact_copies.clone(),
         artifact_originals: s.artifact_originals.clone(),
-        grants: (*s.abilities_layer).clone(),
-        uses: s.artifact_used_turn.clone(),
-        entries: s.artifact_entry_turns.clone(),
-        counters: s.artifact_counters.clone(),
-        aura_counters: s.aura_turn_counters.clone(),
-        tapped_auras: s.tapped_auras.clone(),
+        memory: CardMemory::of(s),
     }))
 }
 
@@ -135,7 +121,8 @@ fn retrieve(s: &mut GameState, c: CardId) -> bool {
     false
 }
 
-fn restore_sites(s: &mut GameState, a: &Archive) {
+/// Returns when each of the returning sites entered.
+fn restore_sites(s: &mut GameState, a: &Archive) -> Vec<u32> {
     let mut returning = vec![];
     for &mut_site in &a.sites {
         let mut site = mut_site;
@@ -174,6 +161,7 @@ fn restore_sites(s: &mut GameState, a: &Archive) {
         }
         returning.push(site);
     }
+    let entered = returning.iter().map(|site| site.entered_at).collect();
     for site in returning {
         if let Some(old) = s.sites[site.sq as usize].replace(site)
             && !old.is_rubble
@@ -187,10 +175,7 @@ fn restore_sites(s: &mut GameState, a: &Archive) {
                 .push(old.physical_card());
         }
     }
-}
-fn merge<T: Copy>(current: &mut Vec<(u16, T)>, saved: &[(u16, T)], ids: &[u16]) {
-    current.retain(|(id, _)| !ids.contains(id));
-    current.extend(saved.iter().copied().filter(|(id, _)| ids.contains(id)));
+    entered
 }
 
 fn aura_slot(s: &GameState, physical: CardId) -> Option<usize> {
@@ -210,7 +195,7 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
         if banish_source {crate::effects::banish_minion(s, source, false);}
         return;
     };
-    restore_sites(s, &a);
+    let sites = restore_sites(s, &a);
     let mut ids = vec![];
     // Forms are merged after the rows. Count their claims now, before taking
     // anything out of a private zone. Changing form keeps the same claim.
@@ -296,10 +281,11 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
         }
         ids.push(aura.id);
     }
-    // A newcomer carried into the picture stays where it was.
+    // A newcomer carried into the picture stays where it was. A card returns on its own if its
+    // recorded carrier doesn't return with it, even if that one is in the realm as another card.
     let live: Vec<_> = s.units.iter().map(|u| u.id).collect();
     let detached =
-        |id, carrier| !live.contains(&carrier) || (!ids.contains(&id) && ids.contains(&carrier));
+        |id, carrier| !live.contains(&carrier) || ids.contains(&id) != ids.contains(&carrier);
     for u in &mut s.units {
         if u.carried_by.is_some_and(|id| detached(u.id, id)) {
             u.carried_by = None
@@ -318,15 +304,6 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
             .filter(|f| ids.contains(&f.artifact.id))
             .cloned(),
     );
-    for (now, saved) in [
-        (&mut s.realm.copied_tokens, &a.copies),
-        (&mut s.realm.artifact_copies, &a.artifact_copies),
-        (&mut s.realm.tapped_auras, &a.tapped_auras),
-    ] {
-        now.retain(|id| !ids.contains(id));
-        now.extend(saved.iter().copied().filter(|id| ids.contains(id)));
-    }
-    s.abilities_layer.restore(&a.grants, &ids, a.turn, s.turn);
     let realm = &mut s.realm;
     realm.artifact_originals.retain(|(id, _)| {
         !ids.contains(id)
@@ -334,15 +311,8 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
                 || realm.animated_artifacts.iter().any(|form| form.artifact.id == *id))
     });
     realm.artifact_originals.extend(a.artifact_originals.iter().filter(|(id, _)| ids.contains(id)));
-    merge(&mut s.artifact_used_turn, &a.uses, &ids);
-    for (id, t) in &mut s.artifact_used_turn {
-        if ids.contains(id) && *t == a.turn {
-            *t = s.turn
-        }
-    }
-    merge(&mut s.artifact_entry_turns, &a.entries, &ids);
-    merge(&mut s.artifact_counters, &a.counters, &ids);
-    merge(&mut s.aura_turn_counters, &a.aura_counters, &ids);
+    a.memory.recall(s, &Returned { ids, sites }, a.turn);
+    crate::catalog::permanent_actions::note_return(s);
     s.archive = Some(a);
     if banish_source {crate::effects::banish_minion(s, source, false);}
 }

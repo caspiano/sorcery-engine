@@ -751,6 +751,37 @@ fn step(state: &mut GameState, player: u8, id: u16, sq: u8) {
     assert!(unit(state, id).tapped, "moving taps the minion");
 }
 
+// The Court's draws make Chains of Prometheus tap a minion beside the Idol, just before the
+// Seer looks at a deck. The Idol's own draw has to wait, or neither question can be answered.
+#[test]
+fn false_idol_waits_for_a_start_of_turn_look() {
+    let mut state = realm(0);
+    let seer = state.players[1].avatar_unit_id;
+    unit_mut(&mut state, seer).card = card("Seer");
+    put_artifact(&mut state, "False Idol", 0, 7, Region::Surface);
+    put_artifact(&mut state, "Chains of Prometheus", 0, 3, Region::Surface);
+    let court = put(&mut state, "Seelie Court", 1, 7, Region::Surface);
+    for _ in 0..2 {
+        put(&mut state, "Foot Soldier", 1, 7, Region::Surface);
+        put(&mut state, "Foot Soldier", 0, 7, Region::Surface);
+    }
+    for player in &mut state.players {
+        player.spellbook = vec![card("Firebolts"); 20].into();
+        player.atlas = vec![card("Valley"); 10].into();
+    }
+    act(&mut state, 0, Action::EndTurn);
+    act(&mut state, 1, Action::OrderStartTrigger { unit_id: court });
+    for _ in 0..40 {
+        if state.phase == Phase::Main {
+            break;
+        }
+        let player = state.action_player();
+        let first = actions(&state, player)[0];
+        act(&mut state, player, first);
+    }
+    assert_eq!((state.phase, state.active_player), (Phase::Main, 1));
+}
+
 // Each forced tap is a fresh transition under the False Idol FAQ. A Chains draw can
 // cause another tap before a player has an opportunity to move a second minion.
 #[test]

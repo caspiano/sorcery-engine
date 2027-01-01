@@ -1644,6 +1644,17 @@ pub(crate) struct RelocationHooks {
     remaining: smallvec::SmallVec<[RelocationHook; 4]>,
 }
 
+/// Its square may have flooded, dried or lost its site by the time a unit gets there, for example
+/// because what kept it wet moved as well. The unit arrives all the same.
+fn landed(entrant: &Unit, to: Loc) -> Loc {
+    use Region::{Surface, Underground, Underwater, Void};
+    let same_place = entrant.sq == to.sq && matches!(
+        (to.region, entrant.region),
+        (Underground, Underwater) | (Underwater, Underground) | (Void, Surface) | (Surface | Underground | Underwater, Void)
+    );
+    if same_place { at(entrant) } else { to }
+}
+
 impl RelocationHooks {
     pub(crate) fn for_step(state: &mut GameState, id: u16, from: Loc, to: Loc, final_step: bool) -> Option<Self> {
         let entrant = state.units[state.unit_index(id)?];
@@ -1653,6 +1664,7 @@ impl RelocationHooks {
 
     pub(crate) fn for_relocation(state: &mut GameState, before: Unit, to: Loc, final_step: bool, grouped: Together) -> Option<Self> {
         let entrant = state.units[state.unit_index(before.id)?];
+        let to = landed(&entrant, to);
         if at(&entrant) != to { return None; }
         Some(Self::new(state, before, entrant, to, final_step, Some(grouped)))
     }
@@ -1681,6 +1693,8 @@ impl RelocationHooks {
             remaining: smallvec::SmallVec::new(),
         };
         let from = at(&before);
+        let to = landed(&entrant, to);
+        hooks.anchor = to;
         let entered = geometry::occupied_squares(&entrant) & !geometry::occupied_squares(&before);
         if at(&entrant) != to {
             return hooks;

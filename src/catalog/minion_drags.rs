@@ -36,10 +36,10 @@ pub(crate) struct Effects {
     deaths: Vec<Death>,
     /// Sir Yvain and the Beast he chose: (Yvain, Beast).
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    companions: Vec<(u16, u16)>,
+    pub(super) companions: Vec<(u16, u16)>,
     /// Thing in the Ice: (unit, controller turns left until the ice melts).
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    ice: Vec<(u16, u8)>,
+    pub(super) ice: Vec<(u16, u8)>,
     /// Victims still waiting on Nightmare's push choice, last first.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pushes: Vec<u16>,
@@ -48,13 +48,13 @@ pub(crate) struct Effects {
     zombies: Vec<(PlayerId, Loc, u16, CardId)>,
     /// Successful re-entries subject to repeat-death banishment this turn.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    returned: Vec<u16>,
+    pub(super) returned: Vec<u16>,
     /// Draws waiting for a deck choice.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     draws: Vec<PendingDraw>,
     /// Sir Perceval and the site the opponent chose for him. A zero timestamp denotes an unstamped setup site.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    quests: Vec<(u16, u8, u32)>,
+    pub(super) quests: Vec<(u16, u8, u32)>,
     /// Held search window until the adjacent entry batch commits.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     deployment: Option<deployment::Deployment>,
@@ -63,16 +63,16 @@ pub(crate) struct Effects {
     horror: Vec<HorrorSearch>,
     /// Ghouls summoned by Those Who Linger, which carry a Deathrite.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    lingering: Vec<(u16, CardId)>,
+    pub(super) lingering: Vec<(u16, CardId)>,
     /// Sir Agravaine strikes owed once the attack that triggered them ends: (knight, enemy).
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     strikes: Vec<(u16, u16)>,
     /// Siege Giants that already threw this turn: (giant, turn).
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    throws: Vec<(u16, u16)>,
+    pub(super) throws: Vec<(u16, u16)>,
     /// Monastery Gargoyles currently in their Monument form.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    monuments: Vec<u16>,
+    pub(super) monuments: Vec<u16>,
 }
 
 impl Effects {

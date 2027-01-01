@@ -82,7 +82,7 @@ impl Prompt {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct SiteBinding {
-    source: u16,
+    pub(super) source: u16,
     site: crate::ecs::site_genesis::Occurrence,
 }
 

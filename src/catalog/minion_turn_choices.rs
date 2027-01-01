@@ -15,7 +15,7 @@ use smallvec::SmallVec;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
-enum Frozen {
+pub(super) enum Frozen {
     Site(crate::ecs::site_genesis::Occurrence),
     Unit(u16),
 }
@@ -29,17 +29,17 @@ pub(crate) struct Effects {
     entry: Option<Box<(EntryBatch, Option<Arrival>)>>,
     /// Hibernal Legion freezes, keyed by the Legion that froze them.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    frozen: Vec<(u16, Frozen)>,
+    pub(super) frozen: Vec<(u16, Frozen)>,
     /// A copy produced by this trigger counts for all sources of the
     /// same current name under that controller, including borrowers.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     locusts_copied: Vec<(PlayerId, CardId)>,
     /// Regurgitators with a full belly and the eaten minion's power.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    bellies: Vec<(u16, i16)>,
+    pub(super) bellies: Vec<(u16, i16)>,
     /// Mover of Mountains occurrences that swapped sites this turn.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    movers_used: Vec<u16>,
+    pub(super) movers_used: Vec<u16>,
 }
 
 impl Effects {

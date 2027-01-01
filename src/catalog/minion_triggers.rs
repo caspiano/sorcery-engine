@@ -24,7 +24,7 @@ pub(crate) struct Effects {
     entry: Option<Box<(EntryBatch, Option<Arrival>)>>,
     /// Redmane Hyenas that became Demons.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
-    demons: Vec<u16>,
+    pub(super) demons: Vec<u16>,
 }
 
 impl Effects {
