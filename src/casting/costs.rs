@@ -143,7 +143,7 @@ impl Extra {
     ) -> Option<(u16, SmallVec<[u16; 8]>)> {
         if self.domain != ExtraDomain::AboveBurrowed { return None; }
         let caster = facts.caster_at_origin(state, player)?;
-        state.units.iter().find_map(|unit| {
+        state.units.iter().filter_map(|unit| {
             if unit.controller != player || declared.items.iter().any(|item| {
                 matches!(item.what, What::Assignment { actor, .. } if actor == unit.id)
             }) {
@@ -151,7 +151,7 @@ impl Extra {
             }
             let targets = self.choices(state, &caster, facts.card, Some(unit.id), &[]);
             (!targets.is_empty()).then_some((unit.id, targets))
-        })
+        }).min_by_key(|(actor, _)| *actor)
     }
 }
 

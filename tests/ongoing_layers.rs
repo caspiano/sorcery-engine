@@ -695,6 +695,56 @@ fn animated_silence_keeps_its_effect_unless_an_older_remover_applies_first() {
     }
 }
 
+// The other Silence isn't a minion, so nothing can silence it. It applies first, even if it is the younger one.
+#[test]
+fn animated_silence_has_no_effect_while_another_silence_affects_it() {
+    for anchors in [[6, 7], [7, 6]] {
+        let mut state = realm_with_avatar("Enchantress");
+        state.sites[1] = Some(Site::played(card("Pond"), 0, 1));
+        let caster = state.players[0].avatar_unit_id;
+        let caster_slot = state.unit_index(caster).unwrap();
+        state.units[caster_slot].sq = 0;
+        let soldier = minion(&mut state, "Foot Soldier", 1, 8);
+        for anchor_sq in anchors {
+            state.players[0].hand = vec![card("Silence")];
+            apply_action_without_hooks(&mut state, 0, Action::CastAura { hand_idx: 0, anchor_sq }).unwrap();
+            if state.has_pending_response() {
+                apply_action_without_hooks(&mut state, 0, Action::AnimateAura { aura_id: None }).unwrap();
+            }
+        }
+        let animated = state.auras[anchors.iter().position(|&sq| sq == 7).unwrap()].id;
+        assert!(unit(&state, soldier).silenced);
+        state.players[0].hand = vec![card("Kythera Mechanism")];
+        apply_action_without_hooks(&mut state, 0, Action::CastCarriedArtifact { hand_idx: 0, unit_id: caster }).unwrap();
+        apply_action_without_hooks(&mut state, 0, Action::AnimateAura { aura_id: Some(animated) }).unwrap();
+        check_state_based(&mut state);
+        assert!(!unit(&state, soldier).silenced, "{anchors:?}");
+    }
+}
+
+// The Sisters silence the Society, so the Globe connects the edges and is next to them.
+#[test]
+fn sisters_of_silence_reach_what_comes_near_as_they_silence_it() {
+    let mut state = realm();
+    state.sites[3] = Some(Site::played(card("Infusion Factory"), 0, 3));
+    for sq in [4, 13, 19] {
+        state.sites[sq] = Some(Site::played(card("Valley"), 0, sq as u8));
+    }
+    let id = state.alloc_id();
+    state.artifacts.push(Artifact {
+        id, card: card("Magellan Globe"), owner: 0, controller: 0, sq: 4, region: Region::Surface, carried_by: None, tapped: false, facing: 0,
+    });
+    let society = minion(&mut state, "Flat Realm Society", 0, 13);
+    check_state_based(&mut state);
+    assert!(!unit(&state, id).silenced, "an Automaton");
+    minion(&mut state, "Sisters of Silence", 0, 19);
+    for _ in 0..2 {
+        state.units.reverse();
+        check_state_based(&mut state);
+        assert!(unit(&state, society).silenced && unit(&state, id).silenced);
+    }
+}
+
 #[test]
 fn tabula_can_be_cast_on_an_enemy_and_removes_a_control_source_until_detached() {
     let mut s = realm();

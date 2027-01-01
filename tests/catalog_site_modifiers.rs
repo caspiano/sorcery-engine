@@ -967,6 +967,29 @@ fn site_damage_demands_a_dead_minion_from_the_auras_controlled_cemetery() {
     }
 }
 
+// "Whenever" makes a trigger, so the other player's aura acts first. Only one that can't pay is dispelled.
+#[test]
+fn mortal_soils_of_both_players_act_in_turn_for_the_same_damage() {
+    let registry = StaticScriptRegistry::build();
+    for swapped in [false, true] {
+        for payer in [0, 1] {
+            let mut state = realm();
+            let auras = [0, 1].map(|player| place_aura(&mut state, &registry, "Mortal Soil", player, 10));
+            if swapped { state.auras.swap(0, 1); }
+            state.players[payer].cemetery.push(card("Foot Soldier"));
+            let life = state.avatar_of(1).unwrap().life;
+            let bears = summon_token_at(&mut state, "Brown Bears", 0, 10, Region::Surface).unwrap();
+            let slot = state.unit_index(bears).unwrap();
+            state.units[slot].entered_turn = 1;
+            act(&mut state, &registry, 0, Action::AttackSite { attacker_id: bears, sq: 10 });
+            assert_eq!(state.avatar_of(1).unwrap().life, life);
+            assert_eq!(state.players[payer].banished, [card("Foot Soldier")]);
+            let left: Vec<_> = auras.into_iter().filter(|&id| state.auras.iter().any(|aura| aura.id == id)).collect();
+            assert_eq!(left, if payer == 1 { auras.to_vec() } else { vec![auras[0]] });
+        }
+    }
+}
+
 #[test]
 fn an_occupied_site_with_empty_only_income_also_loses_its_threshold() {
     let mut s = realm();

@@ -142,6 +142,12 @@ fn silences_artifacts(aura: &Aura) -> bool {
     matches!(aura.card.area_silence(), Some(AreaSilence::Affected { artifacts: true, .. }))
 }
 
+/// Whether the unit occupies a site that an aura affects.
+fn on_affected_site(state: &GameState, aura: &Aura, unit: &Unit) -> bool {
+    geometry::locations(state, unit)
+        .any(|at| at.region != Region::Void && aura.sq_mask & bit(at.sq) != 0 && state.sites[usize::from(at.sq)].is_some())
+}
+
 fn ward_benefits(state: &GameState, unit: &Unit) -> impl Iterator<Item = WardBenefit> {
     active_cards(state, unit).into_iter().filter_map(crate::generated_cards::ward_benefit)
 }
@@ -610,6 +616,8 @@ impl GameState {
             && self.unit_index(aura.id).is_some_and(|form| sources.iter().any(|(_, source)| {
                 matches!(source, SilenceSource::Sisters(index)
                     if geometry::in_proximity(self, &self.units[*index], &self.units[form], true))
+            }) || self.auras.iter().any(|other| {
+                other.id != aura.id && other.card.silences_area() && on_affected_site(self, other, &self.units[form])
             }));
         let auras: SmallVec<[_; 2]> = self.auras.iter().enumerate()
             .filter(|(_, aura)| aura.card.silences_area() || silences_artifacts(aura))
@@ -657,13 +665,7 @@ impl GameState {
                     }
                     // The aura checks whether it can apply before including its
                     // own animated form in the same set of affected minions.
-                    let sites = geometry::squares(aura.sq_mask)
-                        .filter(|&sq| self.sites[usize::from(sq)].is_some())
-                        .fold(0, |sites, sq| sites | bit(sq));
-                    self.silence_units(|state, target| {
-                        geometry::locations(state, target)
-                            .any(|at| at.region != Region::Void && sites & bit(at.sq) != 0)
-                    });
+                    self.silence_units(|state, target| on_affected_site(state, &aura, target));
                 }
             }
         }
@@ -745,15 +747,21 @@ impl GameState {
         })
     }
 
+    /// Silence all that the source reaches, together. That can bring others within its reach: edges
+    /// may connect once Flat Realm Society is silenced.
     fn silence_units(&mut self, affects: impl Fn(&Self, &Unit) -> bool) {
-        for slot in 0..self.units.len() {
-            let target = &self.units[slot];
-            if !target.is_avatar
-                && !target.silenced
-                && !target.suppress_disables
-                && !self.unit_cannot_be_modified(target)
-                && affects(self, target)
-            {
+        loop {
+            let reached: SmallVec<[usize; 8]> = self.units.iter().enumerate().filter(|(_, target)| {
+                !target.is_avatar
+                    && !target.silenced
+                    && !target.suppress_disables
+                    && !self.unit_cannot_be_modified(target)
+                    && affects(self, target)
+            }).map(|(slot, _)| slot).collect();
+            if reached.is_empty() {
+                return;
+            }
+            for slot in reached {
                 self.units[slot].ongoing_silence = true;
                 self.units[slot].silenced = true;
             }

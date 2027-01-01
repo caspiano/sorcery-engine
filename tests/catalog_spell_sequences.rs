@@ -999,6 +999,21 @@ fn grasping_ground_lets_each_burrowed_ally_drag_or_decline_in_turn() {
 }
 
 #[test]
+fn grasping_ground_asks_the_allies_in_the_order_in_which_they_entered() {
+    for swapped in [false, true] {
+        let mut state = realm();
+        let first = put(&mut state, "Cave Trolls", 0, 6, Region::Underground);
+        let second = put(&mut state, "Cave Trolls", 0, 12, Region::Underground);
+        let victim = put(&mut state, "Cave Trolls", 1, 6, Region::Surface);
+        put(&mut state, "Cave Trolls", 1, 12, Region::Surface);
+        let (a, b) = (state.unit_index(first).unwrap(), state.unit_index(second).unwrap());
+        if swapped { state.units.swap(a, b); }
+        cast_spell(&mut state, "Grasping Ground");
+        assert!(actions(&state, 0).contains(&pick(victim)));
+    }
+}
+
+#[test]
 fn grasping_ground_needs_a_burrowed_ally_and_a_target_the_caster_can_pick() {
     let mut state = realm();
     put(&mut state, "Bosk Troll", 0, 6, Region::Surface);

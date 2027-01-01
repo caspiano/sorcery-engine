@@ -246,7 +246,8 @@ fn watcher(state: &GameState, site: crate::state::Site, unit: &Unit, at: Loc) ->
     {
         return Some(unit.controller);
     }
-    state.auras.iter().find(|aura| {
+    // Of 2 auras that do the same, the one whose player goes first acts.
+    state.auras.iter().filter(|aura| {
         aura.sq_mask & crate::grid::bit(at.sq) != 0
             && !crate::ecs::forms::aura_abilities_suppressed(state, aura)
             && match aura.card.terrain_rule() {
@@ -257,7 +258,7 @@ fn watcher(state: &GameState, site: crate::state::Site, unit: &Unit, at: Loc) ->
                         && crate::catalog::site_modifiers::aura_affects(state, unit, aura.card),
                 _ => false,
             }
-    }).map(|aura| crate::ecs::forms::aura_controller(state, aura))
+    }).map(|aura| crate::ecs::forms::aura_controller(state, aura)).max_by_key(|&player| player != state.active_player)
 }
 
 /// Build one trigger window for the entry, unless only the site acts and the

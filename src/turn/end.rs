@@ -329,9 +329,9 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
             });
         }
     }
-    for (aura, bearer_id) in crate::catalog::sites_auras::cursed_iron_end_hits(state) {
+    for (aura, artifact_id, bearer_id) in crate::catalog::sites_auras::cursed_iron_end_hits(state) {
         triggers.orders[active as usize].push(Trigger {
-            source_id: aura.id,
+            source_id: artifact_id,
             card: aura.card,
             artifact: false,
             delayed_death: None,

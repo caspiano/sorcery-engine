@@ -67,6 +67,8 @@ pub mod ongoing;
 mod random;
 #[cfg(all(test, feature = "serde"))]
 mod random_games;
+#[cfg(all(test, feature = "serde"))]
+mod list_order;
 mod replication;
 mod resolution;
 mod resting;

@@ -36,12 +36,13 @@ impl Allocation {
     ) {
         // Collect every source before the first damage packet. State-based
         // processing waits until the whole effect has finished.
-        let sites: SmallVec<[EffectCtx; 8]> = state
+        let mut sites: SmallVec<[EffectCtx; 8]> = state
             .units
             .iter()
             .filter(|u| !u.is_avatar && u.region == Region::Surface)
             .map(EffectCtx::from_unit)
             .collect();
+        sites.sort_unstable_by_key(|dealer| dealer.source_unit);
         // Ward replaces the simultaneous batch, even when several
         // minions hit the same site. Other replacements see each packet.
         let mut protected = 0;
@@ -58,6 +59,7 @@ impl Allocation {
         }
         let mut remaining = Ids::new();
         for seat in [state.active_player, 1 - state.active_player] {
+            let first = remaining.len();
             remaining.extend(
                 state
                     .units
@@ -65,6 +67,7 @@ impl Allocation {
                     .filter(|u| !u.is_avatar && u.controller == seat)
                     .map(|u| u.id),
             );
+            remaining[first..].sort_unstable();
         }
         Self {
             spell,

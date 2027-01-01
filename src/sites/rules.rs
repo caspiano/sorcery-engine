@@ -317,11 +317,11 @@ pub(crate) fn water_auras(state: &GameState) -> WaterAuras {
             .fold(0, |mask, site| mask | bit(site.sq));
     }
     result.flooded |= crate::catalog::minion_modifiers::flooded_sites(state);
-    // Auras are stored in entry order, including after removal or a shift.
-    for aura in &state.auras {
-        let Some(rule) = aura.card.water_aura_rule() else {
-            continue;
-        };
+    // The last to enter decides. Kairos can bring an older one back after it.
+    let mut auras: smallvec::SmallVec<[_; 4]> = state.auras.iter()
+        .filter_map(|aura| Some((aura, aura.card.water_aura_rule()?))).collect();
+    auras.sort_by_key(|(aura, _)| aura.entered_at);
+    for (aura, rule) in auras {
         if crate::ecs::forms::aura_abilities_suppressed(state, aura) {
             continue;
         }

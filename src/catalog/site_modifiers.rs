@@ -479,20 +479,23 @@ pub(crate) fn damage_increase_count(state: &GameState) -> usize {
         .count()
 }
 
-fn mortal_soil(state: &GameState, sq: u8) -> Option<usize> {
-    state.auras.iter().position(|aura| {
+/// The Mortal Soils that protect this site, the other player's first: they act in turn.
+fn mortal_soils(state: &GameState, sq: u8) -> smallvec::SmallVec<[(PlayerId, u16, CardId); 2]> {
+    let mut soils: smallvec::SmallVec<[_; 2]> = state.auras.iter().filter(|aura| {
         aura.card.terrain_rule() == Some(TerrainRule::BanishDeadMinionToPreventSiteDamage)
             && aura.sq_mask & bit(sq) != 0
             && !crate::ecs::forms::aura_abilities_suppressed(state, aura)
-    })
+    }).map(|aura| (crate::ecs::forms::aura_controller(state, aura), aura.id, aura.card)).collect();
+    soils.sort_unstable_by_key(|&(controller, id, _)| (controller == state.active_player, id));
+    soils
 }
 
 /// Its controller won't banish a minion: the aura is dispelled and the site takes the damage.
 pub(crate) fn dispel_mortal_soil(
     state: &mut GameState, sq: u8, amount: i16, damage: &EffectCtx, kind: crate::effects::SiteDamage,
 ) {
-    if let Some(aura) = mortal_soil(state, sq) {
-        let _ = dispel_aura(state, aura);
+    if let Some(&(_, id, _)) = mortal_soils(state, sq).first() {
+        crate::turn::aura::remove(state, id);
     }
     crate::effects::damage_site_from(state, sq, amount, damage, kind);
 }
@@ -501,13 +504,11 @@ pub(crate) fn dispel_mortal_soil(
 pub(crate) fn on_site_damaged(
     state: &mut GameState, sq: u8, amount: i16, damage: &EffectCtx, kind: crate::effects::SiteDamage,
 ) -> bool {
-    if let Some(aura_idx) = mortal_soil(state, sq) {
-        let controller = crate::ecs::forms::aura_controller(state, &state.auras[aura_idx]);
-        let source = state.auras[aura_idx].card;
+    for (controller, id, source) in mortal_soils(state, sq) {
         if crate::catalog::site_triggers::prevent_with_dead_minion(state, source, controller, sq, amount, damage, kind) {
             return true;
         }
-        let _ = dispel_aura(state, aura_idx);
+        crate::turn::aura::remove(state, id);
     }
 
     if state.sites[usize::from(sq)].is_some_and(|site| {

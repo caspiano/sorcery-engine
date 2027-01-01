@@ -6,7 +6,7 @@ use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::{kill_unit_id, summon_token_at};
 use sorcery_engine::engine::{Action, Activation, DeckSpec, apply_action_with, check_state_based_with, create_game_in_format};
 use sorcery_engine::grid::Region;
-use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site, Unit};
+use sorcery_engine::state::{Artifact, Aura, GameFormat, GameState, Phase, Site, Unit};
 
 const KAIROS: &str = "Kairos the Archivist";
 
@@ -307,4 +307,24 @@ fn kairos_returns_stealth_that_the_recorded_storyline_was_about_to_end() {
     restore(&mut state, kairos);
     sorcery_engine::engine::finish_action::<false, _>(&mut state, &StaticScriptRegistry::build(), &mut Vec::new());
     assert!(unit(&state, witch).stealth);
+}
+
+// The Drought was there last, so the sites are dry in the picture. The Flood comes back after it.
+#[test]
+fn kairos_returns_a_flood_beneath_a_later_drought() {
+    let mut state = realm();
+    for (name, entered_at) in [("Flood", 1), ("Drought", 2)] {
+        let id = state.alloc_id();
+        state.auras.push(Aura {
+            id, card: card(name), owner: 0, controller: 0, sq_mask: 1 << 6 | 1 << 7 | 1 << 11 | 1 << 12, entered_turn: 1,
+            entered_at, border: None, mesmerism: None, animation: None, copied_from: None,
+        });
+    }
+    let kairos = cast_kairos(&mut state);
+    assert_eq!(state.thresholds_of(0).water, 0);
+    let flood = state.auras.remove(0);
+    state.players[0].cemetery.push(flood.card);
+    restore(&mut state, kairos);
+    assert_eq!(state.auras.len(), 2);
+    assert_eq!(state.thresholds_of(0).water, 0);
 }

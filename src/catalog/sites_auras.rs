@@ -333,7 +333,8 @@ pub(crate) fn resolve_ablaze_or_drowning<const TRACE: bool, R: ScriptRegistry>(
     }
 }
 
-pub(crate) fn cursed_iron_end_hits(state: &GameState) -> Vec<(Aura, u16)> {
+/// The aura, the artifact that deals the damage, and its bearer.
+pub(crate) fn cursed_iron_end_hits(state: &GameState) -> Vec<(Aura, u16, u16)> {
     let mut hits = Vec::new();
     for &aura in &state.auras {
         let Some(SiteAuraStaticRule::PreventArtifactDropAndDamageBearer { .. }) =
@@ -349,7 +350,7 @@ pub(crate) fn cursed_iron_end_hits(state: &GameState) -> Vec<(Aura, u16)> {
                 && aura.sq_mask & bit(artifact.sq) != 0
                 && let Some(bearer_id) = artifact.carried_by
             {
-                hits.push((aura, bearer_id));
+                hits.push((aura, artifact.id, bearer_id));
             }
         }
     }

@@ -889,6 +889,24 @@ fn several_minions_with_one_local_artifact_need_no_reply() {
 }
 
 #[test]
+fn minions_that_share_artifacts_choose_first_in_the_order_in_which_they_entered() {
+    for swapped in [false, true] {
+        let mut state = realm("Blasphemy");
+        let minions = [("Mountain Giant", 1), ("Field Laborers", 1), ("Field Laborers", 2)]
+            .map(|(name, sq)| summon_token_at(&mut state, name, 0, sq, Region::Surface).unwrap());
+        for sq in [1, 2] {
+            spawn_artifact(&mut state, "Sword and Shield", 1, sq, None);
+        }
+        if swapped {
+            let [giant, _, last] = minions.map(|id| state.unit_index(id).unwrap());
+            state.units.swap(giant, last);
+        }
+        cast(&mut state, None, None);
+        assert_eq!(expand_actions_without_hooks(&state, 0), minions.map(|unit_id| Action::ChooseUnit { unit_id }));
+    }
+}
+
+#[test]
 fn ward_cancels_only_the_target_dependent_part_of_a_spell() {
     let mut state = realm("Grievous Insult");
     let id = summon_token_at(&mut state, "Field Laborers", 1, 1, Region::Surface).unwrap();

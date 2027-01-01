@@ -786,6 +786,23 @@ fn koschei_s_egg_without_an_avatar_bearer_hides_no_soul() {
     assert_eq!((state.phase, state.winner), (Phase::Over, Some(1)), "no soul in the Egg, so no immunity");
 }
 
+#[test]
+fn koschei_s_egg_hides_the_soul_in_the_egg_that_enters() {
+    let mut state = realm(0);
+    let minion = put(&mut state, "Foot Soldier", 0, 0, Region::Surface);
+    state.players[0].hand.insert(0, card("Koschei's Egg"));
+    set_mana(&mut state, 0, 20);
+    act(&mut state, 0, Action::CastCarriedArtifact { hand_idx: 0, unit_id: minion });
+    // The Avatar takes this Egg, which hides no soul, and then another one enters.
+    state.artifacts[0].carried_by = Some(state.players[0].avatar_unit_id);
+    let empty = cast_egg_on_avatar(&mut state, 0);
+    let egg = state.artifacts.iter().map(|artifact| artifact.id).find(|&id| id != empty).unwrap();
+    assert!(sorcery_engine::catalog::minion_conditions::banish_artifact_id(&mut state, empty));
+    assert_eq!(state.phase, Phase::Main);
+    assert!(sorcery_engine::catalog::minion_conditions::banish_artifact_id(&mut state, egg));
+    assert_eq!((state.phase, state.winner), (Phase::Over, Some(1)));
+}
+
 // --- False Idol ---
 
 fn spells_in_hand(state: &GameState, player: u8) -> usize {

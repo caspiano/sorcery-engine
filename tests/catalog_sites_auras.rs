@@ -486,6 +486,26 @@ fn cursed_iron_blocks_dropping_and_damages_bearers_at_turn_end() {
     assert!(state.unit_index(bearer_id).is_none());
 }
 
+// Each artifact deals its own damage, so the player can say which goes first.
+#[test]
+fn cursed_iron_lets_the_player_order_the_damage_of_2_artifacts() {
+    for first in [0, 1] {
+        let registry = StaticScriptRegistry::build();
+        let mut state = realm();
+        let bearers = [6, 7].map(|sq| summon_token_at(&mut state, "Foot Soldier", 0, sq, Region::Surface).unwrap());
+        for (bearer, sq) in bearers.into_iter().zip([6, 7]) {
+            sorcery_engine::effects::conjure_artifact_for(&mut state, "Bull Whip", 0, sq, Region::Surface, Some(bearer));
+        }
+        state.sites[10] = Some(Site::played(card("Steppe"), 1, 10));
+        place_aura(&mut state, &registry, "Cursed Iron", 1, 6);
+        let artifacts: Vec<_> = state.artifacts.iter().map(|artifact| artifact.id).collect();
+        act(&mut state, &registry, 0, Action::EndTurn);
+        act(&mut state, &registry, 0, Action::OrderEndTrigger { source_id: artifacts[first] });
+        assert!(state.unit_index(bearers[first]).is_none());
+        assert!(state.unit_index(bearers[1 - first]).is_none());
+    }
+}
+
 #[test]
 fn back_row_and_colour_out_of_space_sites_gate_printed_mana_and_affinity() {
     let mut state = realm();

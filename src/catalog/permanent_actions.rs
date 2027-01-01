@@ -655,15 +655,15 @@ fn egg_genesis<const TRACE: bool>(
 ) {
     TraceHit::record::<TRACE>(trace, ctx.source_card, ctx.controller, HookKind::Genesis);
     let avatar = state.players[usize::from(ctx.controller)].avatar_unit_id;
-    let Some(egg) = state.artifacts.iter().find(|artifact| {
+    // The Avatar may bear an older Egg that hides no soul. The one that enters is the newest.
+    let Some(egg) = state.artifacts.iter().filter(|artifact| {
         artifact.card == ctx.source_card
-            && artifact.carried_by == Some(avatar)
             && !state
                 .permanent_actions
                 .souls
                 .iter()
                 .any(|soul| soul.artifact == artifact.id)
-    }) else {
+    }).max_by_key(|artifact| artifact.id).filter(|egg| egg.carried_by == Some(avatar)) else {
         return;
     };
     let soul = Soul {

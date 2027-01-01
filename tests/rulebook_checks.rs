@@ -10,7 +10,7 @@ use sorcery_engine::engine::{
 };
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::movement::MovePath;
-use sorcery_engine::state::{GameFormat, GameState, Phase, Site, Unit};
+use sorcery_engine::state::{Aura, GameFormat, GameState, Phase, Site, Unit};
 
 fn card(name: &str) -> CardId {
     card_by_name(name).unwrap_or_else(|| panic!("missing card {name}"))
@@ -1274,6 +1274,28 @@ fn rest_in_peace_waits_until_a_skeleton_has_entered_its_site() {
     act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 2, region: Region::Surface });
     settle_orders(&mut state);
     assert!(state.players[0].hand.contains(&card("Old Mortimer's Den")), "{:?}", state.sites[1]);
+}
+
+// Both players' auras see the entry. The other player goes first, so the Elemental is below before its Genesis.
+#[test]
+fn rest_in_peace_of_both_players_acts_for_the_other_player_first() {
+    for players in [[0, 1], [1, 0]] {
+        let mut state = realm();
+        all_elements(&mut state);
+        state.gain_mana(0, 20);
+        for player in players {
+            let id = state.alloc_id();
+            state.auras.push(Aura {
+                id, card: card("Rest in Peace"), owner: player, controller: player, sq_mask: 1 << 1, entered_turn: 1,
+                entered_at: 0, border: None, mesmerism: None, animation: None, copied_from: None,
+            });
+        }
+        put(&mut state, "Foot Soldier", 1, 2, Region::Surface);
+        state.players[0].hand = vec![card("Lava Elemental")];
+        act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
+        let offered = actions(&state, 0);
+        assert!(offered.iter().all(|action| matches!(action, Action::ChooseEntity { .. })), "{players:?}: {offered:?}");
+    }
 }
 
 // Land Deed FAQ: "You control the Rubble and your avatar will lose life if the Rubble takes damage, but the
