@@ -662,7 +662,7 @@ mod tests {
         assert!(both["plan"].get("event").is_none());
         let alias = instruction("Lavamancer", "Activate/0");
         assert_eq!(alias["plan"]["event"], "Activated");
-        assert_eq!(alias["effects"]["listens"], serde_json::json!([]));
+        assert_eq!(alias["effects"]["listens"], serde_json::json!(["Activated"]));
         assert_eq!(instruction("Rift Valley", "Ability/0")["plan"]["family"], "Policy");
         for (name, method) in [
             ("Duplicator", "requires_unique_pairs"),

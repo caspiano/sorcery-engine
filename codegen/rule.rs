@@ -11,8 +11,7 @@ use std::{borrow::Cow, collections::BTreeSet};
 #[serde(tag = "family")]
 pub(crate) enum Rule {
     Activated {
-        #[serde(skip_serializing_if = "Option::is_none")]
-        event: Option<Event>,
+        event: Event,
     },
     Passive,
     Cast,
@@ -178,11 +177,10 @@ impl Rule {
         };
         match hook {
             "Cast" => Cast,
-            "Activated" => Activated {
-                event: Some(E::Activated),
-            },
             "Ability" if binding == "site_placement" => Policy { deck: None },
-            "Activation" | "Activate" | "Ability" => Activated { event: None },
+            "Activated" | "Activation" | "Activate" | "Ability" => Activated {
+                event: E::Activated,
+            },
             "Setup" | "Trap" | "Play" => Policy { deck: None },
             "Replacement" => Replacement,
             "Static" if row.route == "Inert" => Policy {
@@ -226,10 +224,11 @@ impl Rule {
                     "Deathrite" => Some(E::Death),
                     "StartOfTurn" | "StartTrigger" => Some(E::Start),
                     "EndOfTurn" => Some(E::End),
-                    "Death" | "DeathPrevented" | "Enter" | "Summon" | "DrawTrigger"
-                    | "SiteMovement" | "SpellCast" | "AfterRangedStrike" | "Attack"
-                    | "AttackResponse" | "Strike" | "Kill" | "Triggered" | "Trigger"
-                    | "CastReaction" => None,
+                    "Summon" => Some(E::Summoned),
+                    "Enter" => Some(E::Entry),
+                    "Death" | "DeathPrevented" | "DrawTrigger" | "SiteMovement"
+                    | "SpellCast" | "AfterRangedStrike" | "Attack" | "AttackResponse"
+                    | "Strike" | "Kill" | "Triggered" | "Trigger" | "CastReaction" => None,
                     _ => panic!("unrecognized hook on {}#{key}", card.name),
                 },
                 shared_deathrite: binding == "hook_deathrite"
@@ -244,7 +243,7 @@ impl Rule {
         use Event as E;
         let (event, shared) = match self {
             Self::Cast => (E::Cast, false),
-            Self::Activated { event: Some(e) } | Self::Custom { event: Some(e), .. } => (e, false),
+            Self::Activated { event: e } | Self::Custom { event: Some(e), .. } => (e, false),
             Self::Triggered {
                 event: Some(e),
                 shared_deathrite,
@@ -551,29 +550,12 @@ impl Plan {
                 view.operand = Cow::Owned(format!("CardId::{deck}()"));
                 view.consumer = "src/deck.rs#DeckRules::constructed";
             }
-            Rule::Triggered { event, .. } | Rule::Activated { event } if event.is_none() => {
-                match effects.listens.len() {
-                    1 => *event = effects.listens.first().copied(),
-                    0 => {
-                        // Some hooks dispatch through an ability or entry handler
-                        // rather than a listener. Continuations do not dispatch again.
-                        *event = match (ability.key.as_str(), ability.binding.as_str()) {
-                            (
-                                "Ability/0",
-                                "unit_rule_ability" | "unit_activated" | "random_event",
-                            )
-                            | ("Activation/0", "site_flight")
-                            | ("Activate/0", "rift_action") => Some(Event::Activated),
-                            ("Summon/0", "entry_copy_rule" | "summon_modifier") => {
-                                Some(Event::Summoned)
-                            }
-                            ("Enter/0", "relic_event") => Some(Event::Entry),
-                            _ => None,
-                        };
-                    }
-                    _ => view.events = Some(&effects.listens),
-                }
-            }
+            Rule::Triggered { event, .. } if event.is_none() => match effects.listens.len() {
+                // A continuation does not dispatch again.
+                0 => {}
+                1 => *event = effects.listens.first().copied(),
+                _ => view.events = Some(&effects.listens),
+            },
             _ => {}
         }
         view
