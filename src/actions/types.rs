@@ -576,6 +576,8 @@ pub enum Action {
     OrderArtifactDeathTrigger { artifact_id: u16, victim_id: u16 },
     OrderSiteDeathTrigger { sq: u8, victim_id: u16 },
     OrderEndTrigger { source_id: u16 },
+    /// Choose which of your sites takes effect next at the end of a turn.
+    OrderEndSiteTrigger { sq: u8 },
     /// Step with the pending mover. None declines only when offered.
     ChooseStep { dest: Option<Loc> },
     ChooseBearer { artifact_id: u16, unit_id: u16 },

@@ -17,6 +17,7 @@ pub(crate) enum Choice {
     StartAura(u16),
     StartTarget { source_id: u16, target_id: u16 },
     End(u16),
+    EndSite(u8),
     AuraStep(Option<crate::grid::Loc>),
     Discard(usize),
 }
@@ -33,6 +34,7 @@ impl Choice {
                 Action::OrderStartTargetedTrigger { source_id, target_id }
             }
             Self::End(source_id) => Action::OrderEndTrigger { source_id },
+            Self::EndSite(sq) => Action::OrderEndSiteTrigger { sq },
             Self::AuraStep(dest) => Action::ChooseStep { dest },
             Self::Discard(hand_idx) => Action::discard(hand_idx),
         }

@@ -730,7 +730,7 @@ fn donnybrook_inn_tournament_grounds_court_of_equity_thin_ice_and_defiler_spire(
     act(&mut state, &registry, 0, Action::EndTurn);
     while state.active_player == 0 {
         let offers = expand_actions_with(&state, 0, &registry);
-        if let Some(order) = offers.iter().find(|a| matches!(a, Action::OrderEndTrigger { .. })) {
+        if let Some(order) = offers.iter().find(|a| matches!(a, Action::OrderEndSiteTrigger { .. })) {
             act(&mut state, &registry, 0, *order);
         } else {
             break;

@@ -1093,6 +1093,28 @@ fn end_choice_kobolds_offer_self_and_visible_adjacent_units_and_respect_ward() {
     }
 }
 
+// Cards and squares are numbered separately, so the same number can mean one of each.
+#[test]
+fn a_site_and_a_minion_with_the_same_number_take_effect_in_the_order_chosen() {
+    for site_first in [true, false] {
+        let mut state = realm();
+        let kobolds = at_end(&mut state, "Quarrelsome Kobolds", 0, 7);
+        at_end(&mut state, "Foot Soldier", 1, 8);
+        let sq = u8::try_from(kobolds).unwrap();
+        assert!(sq < 20 && sq != 7);
+        state.sites[usize::from(sq)] = Some(Site::played(card("Thin Ice"), 0, sq));
+        let trolls = [(); 2].map(|()| at_end(&mut state, "Bosk Troll", 0, sq));
+        apply(&mut state, 0, Action::EndTurn).unwrap();
+        let (site, minion) = (Action::OrderEndSiteTrigger { sq }, Action::OrderEndTrigger { source_id: kobolds });
+        let offered = expand_actions_with(&state, 0, &StaticScriptRegistry::build());
+        assert!(offered.contains(&site) && offered.contains(&minion), "{offered:?}");
+        apply(&mut state, 0, if site_first { site } else { minion }).unwrap();
+        for troll in trolls {
+            assert_eq!(state.unit_index(troll).is_none(), site_first);
+        }
+    }
+}
+
 #[test]
 fn end_choice_submerging_kobolds_first_cancels_their_strike() {
     for dive_first in [true, false] {

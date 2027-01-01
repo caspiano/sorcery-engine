@@ -64,6 +64,15 @@ impl crate::access_fee::Accesses for Trigger {
     }
 }
 
+impl Trigger {
+    fn choice(&self) -> Choice {
+        match self.extra {
+            Some(ExtraEndTrigger::ThinIce(site) | ExtraEndTrigger::DefilerSpire(site)) => Choice::EndSite(site.sq),
+            _ => Choice::End(self.source_id),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
@@ -186,7 +195,7 @@ impl EndTriggers {
                 .collect();
         }
         self.0.payload().orders[player as usize].remaining().iter()
-            .map(|trigger| Choice::End(trigger.source_id)).collect()
+            .map(Trigger::choice).collect()
     }
 
     pub(crate) fn actions(&self, state: &GameState, player: PlayerId, out: &mut Vec<Action>) {
@@ -395,6 +404,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     let pending = state.end_triggers.as_ref().expect("pending end-of-turn triggers");
     let choice = match action {
         Action::OrderEndTrigger { source_id } => Choice::End(source_id),
+        Action::OrderEndSiteTrigger { sq } => Choice::EndSite(sq),
         Action::ChooseBearer { .. } | Action::ChooseSquare { .. } | Action::ChooseUnit { .. } | Action::ChoosePayment { .. } => Choice::Reply(action),
         Action::ChooseStep { .. } if pending.0.payload().burrow_from.is_some()
             || pending.0.payload().pull.is_some() => Choice::Reply(action),
@@ -411,9 +421,9 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     }
     let mut pending = state.end_triggers.take().unwrap();
     match choice {
-        Choice::End(source_id) => {
+        Choice::End(_) | Choice::EndSite(_) => {
             pending.0.payload_mut().orders[player as usize]
-                .choose(|trigger| trigger.source_id == source_id)
+                .choose(|trigger| trigger.choice() == choice)
                 .expect("validated end trigger");
         }
         Choice::Reply(Action::ChoosePayment { pay }) => {

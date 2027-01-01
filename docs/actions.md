@@ -138,7 +138,8 @@ corresponding synchronous hooks remain available to direct callers.
 Keep private details out of player-facing operands.
 
 When several abilities trigger at the end of a turn, submit an offered
-`OrderEndTrigger` and refresh the decision. An ability may ask for a
+`OrderEndTrigger` and refresh the decision. For a site's ability, the choice
+is `OrderEndSiteTrigger` with the site's square. An ability may ask for a
 `ChooseUnit`, a `ChooseEntity`, or a `ChooseStep`. A missing step destination
 declines the move. For `ChooseOptional` with `OptionalEffect::Trigger`,
 `source_id` identifies the unit and `accept` applies or declines the whole
