@@ -446,6 +446,7 @@ pub(crate) fn public_cards(s: &GameState) -> Vec<CardId> {
         .copied()
         .chain(crate::resolution::draw::dealt_spells(s))
         .chain(crate::resolution::entry_order::dealt_cards(s))
+        .chain(s.summon_sites.iter().flat_map(|choice| choice.waiting_cards()))
         .collect()
 }
 pub(crate) fn cancel(s: &mut GameState) {

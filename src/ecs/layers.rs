@@ -266,26 +266,46 @@ impl GameState {
         !unit.is_avatar && self.effective_minion_types(unit) & tribe != 0
     }
 
+    fn strips_ward(source: &Unit) -> bool {
+        !source.silenced && !source.is_disabled()
+            && matches!(crate::generated_cards::mark_loss_rule(source.card), Some(MarkLoss::NearbyWard))
+    }
+
+    fn strips_stealth(&self, source: &Unit, target: &Unit) -> bool {
+        source.controller != target.controller
+            && !source.silenced
+            && !source.is_disabled()
+            && match crate::generated_cards::mark_loss_rule(source.card) {
+                Some(MarkLoss::NearbyEnemyStealth) => geometry::in_proximity(self, source, target, true),
+                Some(MarkLoss::RealmEnemyStealth) => true,
+                _ => false,
+            }
+    }
+
+    /// Whether a unit would lose its Stealth or Ward for good at any of these places.
+    pub(crate) fn loses_mark_at(&self, unit: &Unit, mut places: impl Iterator<Item = Loc>) -> bool {
+        if !unit.stealth && !unit.ward {
+            return false;
+        }
+        let watched = if unit.stealth { self.watched_squares()[usize::from(unit.controller)] } else { 0 };
+        let sources: SmallVec<[&Unit; 4]> = self.units.iter().filter(|source| source.id != unit.id
+            && crate::generated_cards::mark_loss_rule(source.card).is_some()).collect();
+        (watched != 0 || !sources.is_empty()) && places.any(|at| {
+            let there = geometry::at_anchor(unit, at);
+            (at.region == Region::Surface && watched & geometry::occupied_squares(&there) != 0)
+                || sources.iter().any(|source| (unit.stealth && self.strips_stealth(source, &there))
+                    || (unit.ward && Self::strips_ward(source) && geometry::in_proximity(self, source, &there, true)))
+        })
+    }
+
     fn refresh_enemy_stealth(&mut self) {
-        use crate::generated_cards::mark_loss_rule;
         if !self.units.iter().any(|unit| unit.stealth) {
             return;
         }
         for index in 0..self.units.len() {
             let target = &self.units[index];
             if target.stealth
-                && self.units.iter().any(|source| {
-                    source.controller != target.controller
-                        && !source.silenced
-                        && !source.is_disabled()
-                        && match mark_loss_rule(source.card) {
-                            Some(MarkLoss::NearbyEnemyStealth) => {
-                                geometry::in_proximity(self, source, target, true)
-                            }
-                            Some(MarkLoss::RealmEnemyStealth) => true,
-                            _ => false,
-                        }
-                })
+                && self.units.iter().any(|source| self.strips_stealth(source, target))
             {
                 self.units[index].stealth = false;
             }
@@ -293,11 +313,9 @@ impl GameState {
         self.refresh_watchtowers();
     }
 
-    fn refresh_watchtowers(&mut self) {
+    /// For each player, the squares where their units atop a site lose Stealth to an enemy Watchtower.
+    fn watched_squares(&self) -> [u32; 2] {
         use crate::generated_cards::mark_loss_rule;
-        if !self.units.iter().any(|unit| unit.stealth) {
-            return;
-        }
         let mut covered = [0u32; 2];
         let mut silenced = None;
         let wrap = self.edges_connected();
@@ -311,6 +329,14 @@ impl GameState {
                 covered[1 - usize::from(site.controller)] |= nearby_mask(site.sq, wrap);
             }
         }
+        covered
+    }
+
+    fn refresh_watchtowers(&mut self) {
+        if !self.units.iter().any(|unit| unit.stealth) {
+            return;
+        }
+        let covered = self.watched_squares();
         if covered == [0, 0] {
             return;
         }
@@ -329,7 +355,6 @@ impl GameState {
     }
 
     fn refresh_ward_loss(&mut self) {
-        use crate::generated_cards::mark_loss_rule;
         if !self.units.iter().any(|unit| unit.ward)
             && !self.sites.iter().flatten().any(|site| site.ward)
         {
@@ -338,9 +363,7 @@ impl GameState {
         let mut sources = SmallVec::<[usize; 4]>::new();
         for index in 0..self.units.len() {
             let unit = &self.units[index];
-            if !unit.silenced && !unit.is_disabled()
-                && matches!(mark_loss_rule(unit.card), Some(MarkLoss::NearbyWard))
-            {
+            if Self::strips_ward(unit) {
                 sources.push(index);
             }
             if unit.ward && !self.can_bear_ward(unit) {

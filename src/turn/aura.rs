@@ -5,7 +5,7 @@ use crate::grid::{CardinalDirection, Loc, NUM_SQUARES, Region, bit};
 use crate::movement::{self, MovePath};
 use crate::damage::scripted::Return;
 use crate::state::{Aura, GameState, PlayerId, Unit};
-use crate::summon::{self, EntryBatch};
+use crate::summon;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Behavior {
@@ -111,24 +111,19 @@ pub(crate) fn summon_at_empty_enemy_sites<const TRACE: bool, R: ScriptRegistry>(
         mask | geometry::occupied_squares(unit)
     });
     let destinations = aura.sq_mask & state.site_owner_mask(1 - controller) & !occupied;
-    let placements: smallvec::SmallVec<[(Loc, bool); 4]> = geometry::squares(destinations)
-        .map(|sq| {
-            let dest = Loc { sq, region: Region::Surface };
-            (dest, summon::order_banishes(state, token, controller, dest))
-        })
-        .collect();
-    let mut entrants = smallvec::SmallVec::<[u16; 4]>::new();
-    for (dest, blocked) in placements {
-        if let Some(id) = summon::enter_in_batch(state, token, controller, dest, blocked) {
-            entrants.push(id);
-        }
+    summon::summon_tokens_at_sites::<TRACE, R>(state, source(&aura, controller), destinations, token, None, registry, trace);
+}
+
+fn source(aura: &Aura, controller: PlayerId) -> EffectCtx {
+    EffectCtx {
+        source_card: aura.card,
+        source_unit: aura.animation.map(|_| aura.id),
+        controller,
+        sq: aura.sq_mask.trailing_zeros() as u8,
+        region: Region::Surface,
+        target_unit: None,
+        target_sq: None,
     }
-    state.simultaneous_passives(&entrants);
-    let mut batch = EntryBatch::default();
-    for id in entrants {
-        batch.push(id);
-    }
-    batch.resume::<TRACE, R>(state, registry, trace);
 }
 
 pub(crate) fn damage_random_unit_atop_sites<const TRACE: bool, R: ScriptRegistry>(
@@ -151,18 +146,9 @@ pub(crate) fn damage_random_unit_atop_sites<const TRACE: bool, R: ScriptRegistry
         })
         .map(|unit| unit.id)
         .collect();
-    let ctx = EffectCtx {
-        source_card: aura.card,
-        source_unit: aura.animation.map(|_| aura.id),
-        controller,
-        sq: aura.sq_mask.trailing_zeros() as u8,
-        region: Region::Surface,
-        target_unit: None,
-        target_sq: None,
-    };
     crate::random::damage_unit::<TRACE, R>(
         state,
-        ctx,
+        source(&aura, controller),
         &candidates,
         amount,
         Return::Settlement,

@@ -592,7 +592,9 @@ fn finish_terminal<const TRACE: bool, R: ScriptRegistry>(
     if let Some(damage) = state.program_damage.take() {
         damage.cancel(state);
     }
-    state.summon_sites = None;
+    if let Some(choice) = state.summon_sites.take() {
+        choice.cancel(state);
+    }
     state.cemetery_prompt = None;
     if let Some(triggers) = state.site_triggers.as_mut() {
         triggers.prompt = None;
@@ -710,6 +712,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
     if let Some((choice, _)) = state.realm_choice() {
         use crate::ecs::interrupt::RealmChoice::*;
         let finish_site = matches!(choice, Flood(_) | Affinity(_) | Site(_));
+        let summons = matches!(choice, SummonSites(_));
         match choice {
             Flood(choice) => {
                 choice.respond::<TRACE>(state, player, action, trace)?;
@@ -733,10 +736,11 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             Stealth(_) => crate::summon::stealth_genesis::respond(state, reply).map_err(ActionError::InvalidChoice)?,
             SummonSites(_) => crate::summon::SummonSitesChoice::respond(state, reply).map_err(ActionError::InvalidChoice)?,
         }
-        if finish_site {
-            site_play::finish_site_play::<TRACE, R>(state, registry, trace);
-        } else {
+        if !finish_site {
             crate::resolution::death::resume_after_interrupt::<TRACE, R>(state, registry, trace);
+        }
+        if finish_site || summons {
+            site_play::finish_site_play::<TRACE, R>(state, registry, trace);
         }
         return Ok(());
     }
@@ -2126,7 +2130,7 @@ pub(crate) fn resolve_magic<const TRACE: bool, R: ScriptRegistry>(
                 TokensAtBorders { token, diagonal } => {
                     let sites = crate::summon::sites_bordering_enemy(state, ctx.controller, diagonal);
                     crate::summon::summon_tokens_at_sites::<TRACE, R>(
-                        state, ctx, sites, token, zone, registry, trace,
+                        state, ctx, sites, token, Some(zone), registry, trace,
                     );
                 }
             }

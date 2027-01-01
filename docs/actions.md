@@ -21,7 +21,7 @@ optional and can gain new variants. Keep a fallback for the underlying input.
 | `ChooseMovement { movement }` | `ResolveSpell` selects a line with an origin and direction, or a rotation with an anchor. A direction alone uses `ChooseDirection`. |
 | `ChooseProjectileOrigin { sq }` | `ProjectileOrigin` uses this reply for each square where the shooter occupies just one region. The same prompt can offer `ChooseEntityAt` for other squares. |
 | `ChoosePlacement { placement }` | The payload specifies a hand or cemetery occurrence, an artifact copy, a footprint or a moving unit. `ReturnFromCemetery { sq }` supplies the fixed square. |
-| `ChooseSites { sites }` | `Subset` uses board squares. `Permutation` supplies a destination for each source, ordered by anchor, east, north and northeast. |
+| `ChooseSites { sites }` | `Subset` uses board squares. When an effect summons several minions and the player can't pay for all, it lists the sites whose minions enter. `Permutation` supplies a destination for each source, ordered by anchor, east, north and northeast. |
 | `ChooseCost { choice }` | Match `CostChoice` for life, a hand offering, a random discard or completion of the declaration. |
 | `ChooseHandCard { choice }` | `HandChoice` identifies a discard, decline, banishment or form change. Equal cards have distinct hand indices. |
 | `ChooseRandomOutcome` and `ChooseRandomDiscardKind` | Render `Observation::random` for the chooser. Match each option by its action to the visible list. |

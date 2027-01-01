@@ -1,6 +1,5 @@
 //! Magic spell implementations sharing ECS lifecycle, relocation, draw, and damage primitives.
 
-use super::selection::squares;
 use super::magic::{
     begin_immediate, finish_immediate, site_mask, offer_sites,
     region_sites, resolve_group_damage, unblocked_target,
@@ -643,8 +642,9 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             true
         }
         Rule::SummonAdjacent { token, count } => {
+            debug_assert_eq!(count, 1);
             let spell = begin_immediate::<TRACE>(state, &ctx, spell, trace);
-            let mut batch = summon::EntryBatch::default();
+            let mut sites = 0;
             if let Some((_, idx)) = unblocked_target(state, &ctx) {
                 let wrap = state.edges_connected();
                 let mut adj = 0u32;
@@ -653,19 +653,9 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     occupied |= bit(loc.sq);
                     adj |= adjacent_mask(loc.sq, wrap);
                 }
-                for sq in squares(adj & !occupied & site_mask(state)) {
-                    summon_tokens_at(
-                        state,
-                        &mut batch,
-                        token,
-                        ctx.controller,
-                        sq,
-                        Region::Surface,
-                        count,
-                    );
-                }
+                sites = adj & !occupied & site_mask(state);
             }
-            batch.finishing(Some(spell.into_zone())).settle::<TRACE, R>(state, registry, trace);
+            summon::summon_tokens_at_sites::<TRACE, R>(state, ctx, sites, token, Some(spell.into_zone()), registry, trace);
             true
         }
     }

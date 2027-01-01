@@ -26,7 +26,7 @@ pub(crate) enum RealmChoice<'a> {
     Stealth(&'a crate::summon::stealth_genesis::Prompt),
     Site(&'a crate::ecs::site_genesis::SiteGenesis),
     Overflow(&'a crate::sites::play::OverflowChoice),
-    SummonSites(crate::summon::SummonSitesChoice),
+    SummonSites(&'a crate::summon::SummonSitesChoice),
 }
 
 impl GameState {
@@ -66,8 +66,8 @@ impl GameState {
         if let Some(choice) = self.overflow_choice.as_deref() {
             return Some((Overflow(choice), choice.player()));
         }
-        let choice = self.summon_sites?;
-        Some((SummonSites(choice), choice.player))
+        let choice = self.summon_sites.as_deref()?;
+        Some((SummonSites(choice), choice.player()))
     }
 
     // A movement or cast can leave an older choice suspended. Use the same

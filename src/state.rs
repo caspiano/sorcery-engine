@@ -1504,7 +1504,7 @@ pub struct GameState {
     pub(crate) start_triggers: Option<Box<crate::turn::start::StartTriggers>>,
     pub(crate) court_disables: StackVec<crate::courts::CourtDisable, 4>,
     pub(crate) cemetery_prompt: Option<crate::ecs::access::AccessPrompt<crate::cemetery::CemeteryPrompt>>,
-    pub(crate) summon_sites: Option<crate::summon::SummonSitesChoice>,
+    pub(crate) summon_sites: Option<Box<crate::summon::SummonSitesChoice>>,
     pub(crate) collection_prompt: Option<crate::ecs::access::AccessPrompt<CollectionPrompt>>,
     pub(crate) site_follow_up: Option<crate::sites::play::SiteFollowUp>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
@@ -1708,7 +1708,7 @@ impl Clone for GameState {
             start_triggers: self.start_triggers.clone(),
             court_disables: self.court_disables.clone(),
             cemetery_prompt: self.cemetery_prompt.clone(),
-            summon_sites: self.summon_sites,
+            summon_sites: self.summon_sites.clone(),
             collection_prompt: self.collection_prompt.clone(),
             site_follow_up: self.site_follow_up,
             site_affinity_choice: self.site_affinity_choice,
@@ -1843,7 +1843,7 @@ impl Clone for GameState {
         self.start_triggers.clone_from(&source.start_triggers);
         self.court_disables.clone_from(&source.court_disables);
         self.cemetery_prompt.clone_from(&source.cemetery_prompt);
-        self.summon_sites = source.summon_sites;
+        self.summon_sites.clone_from(&source.summon_sites);
         self.collection_prompt.clone_from(&source.collection_prompt);
         self.site_follow_up = source.site_follow_up;
         self.site_affinity_choice = source.site_affinity_choice;

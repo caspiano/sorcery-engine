@@ -790,6 +790,26 @@ fn golden_dawn_lets_the_player_order_simultaneous_sisters_without_changing_locat
 }
 
 #[test]
+fn minions_that_enter_with_the_saint_of_redemption_enter_tapped_wherever_they_are_dealt() {
+    for spells in [["Foot Soldier", "Saint of Redemption"], ["Saint of Redemption", "Foot Soldier"]] {
+        let mut s = realm();
+        let caster_id = s.players[0].avatar_unit_id;
+        s.players[0].hand.push(card("Golden Dawn"));
+        s.players[0].spellbook.extend(["Blink", "Shrink", "Lash"].into_iter().chain(spells).map(card));
+        let cast = Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None };
+        apply_action_without_hooks(&mut s, 0, cast).unwrap();
+        deal(&mut s, &NoopRegistry);
+        while let [action, ..] = expand_actions_with(&s, 0, &NoopRegistry)[..] {
+            if !matches!(action, Action::OrderPassiveEntry { .. }) { break; }
+            assert!(s.units.iter().all(|unit| unit.is_avatar || unit.tapped), "before the order is chosen");
+            apply_action_without_hooks(&mut s, 0, action).unwrap();
+        }
+        let entered: Vec<_> = s.units.iter().filter(|unit| !unit.is_avatar).map(|unit| unit.tapped).collect();
+        assert_eq!(entered, [true, true], "{spells:?}");
+    }
+}
+
+#[test]
 fn crown_credits_the_spellcaster_and_the_retaliating_defender() {
     let mut s = realm();
     s.sites[0] = Some(Site::played(card("Spire"), 0, 0));

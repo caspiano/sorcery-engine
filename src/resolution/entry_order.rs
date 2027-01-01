@@ -180,6 +180,7 @@ impl Order {
             deal: None,
         };
         order.ids[..order.len].copy_from_slice(ids);
+        crate::summon::tap_entrants_with_saint(state, ids);
         order.advance::<TRACE, R>(state, registry, trace);
     }
 

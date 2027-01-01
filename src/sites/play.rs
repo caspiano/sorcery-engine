@@ -1453,6 +1453,7 @@ pub(crate) fn finish_site_play<const TRACE: bool, R: ScriptRegistry>(
         || state.permanent_actions.prompt.is_some()
         || state.minion_flights.prompt.is_some()
         || state.entry_copy.is_some()
+        || state.summon_sites.is_some()
         || crate::resolution::draw::pending(state).is_some()
         || state.declared_draw.is_some()
         || state.vault_order.is_some()

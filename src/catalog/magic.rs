@@ -371,7 +371,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
                 ctx,
                 sites,
                 token,
-                spell,
+                Some(spell),
                 registry,
                 trace,
             );

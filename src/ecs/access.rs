@@ -247,7 +247,7 @@ impl GameState {
             Some(Window::Maelstrom) => self.maelstrom.as_ref()?.prompt()?.source_for(self, seat, reply),
             Some(Window::Chaoswish) => self.chaoswish.as_ref()?.source_for(seat, reply),
             Some(Window::Earthquake) => self.earthquake.as_ref()?.source_for(self, seat, reply),
-            Some(Window::SummonSites) => self.summon_sites?.source_for(seat, reply),
+            Some(Window::SummonSites) => self.summon_sites.as_ref()?.source_for(seat, reply),
             Some(Window::Rack) => self.rack.as_ref()?.choice.as_ref()?.source_for(self, seat, reply),
             Some(Window::Detonation) => self.spell_prompts.detonate.as_ref()?.source_for(self, seat, reply),
             Some(Window::VaultOrder) => self.vault_order.as_ref()?.source_for(seat, reply),

@@ -125,12 +125,8 @@ pub(crate) fn apply_deathrite(state: &mut GameState, ctx: &EffectCtx, rule: Unit
             summon_token(state, token, ctx.controller, ctx.sq, ctx.region);
         }
         UnitRuleDeathrite::SummonTokenEachAdjacent { token } => {
-            let mut adj = adjacent_area(ctx.sq, state.edges_connected());
-            while adj != 0 {
-                let sq = adj.trailing_zeros() as u8;
-                adj &= adj - 1;
-                summon_token(state, token, ctx.controller, sq, ctx.region);
-            }
+            let squares = adjacent_area(ctx.sq, state.edges_connected());
+            crate::summon::queue_tokens_at_sites(state, ctx, squares, ctx.region, token);
         }
     }
 }

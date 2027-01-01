@@ -1,6 +1,7 @@
 use crate::engine::SiteSelection;
 pub(crate) mod reveal;
 mod entry_marks;
+mod offers;
 pub(crate) mod stealth_genesis;
 pub(crate) mod unit_genesis;
 
@@ -8,12 +9,14 @@ use crate::generated_rule_permissions::SummonModifier::*;
 
 use crate::cards::{CardId, CardType, Keywords};
 use crate::ecs::frame::{DecisionId, FrameId};
+use crate::ecs::geometry::squares;
 use crate::ecs::lifecycle::{NewEntity, SpawnFault, SpawnPlan, Spawned};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, begin_minion_entry, check_state_based_with};
 use crate::grid::{GRID_W, Loc, Region, adjacent_mask, bit, nearby_mask};
 use crate::stackvec::StackVec;
 use crate::state::{GameState, Phase, PlayerId, Unit};
+use offers::{Offer, Offers};
 
 fn mock_court_cost(state: &GameState, card: CardId) -> u8 {
     state.sites.iter().flatten().filter_map(|site| {
@@ -72,6 +75,9 @@ pub(crate) struct EffectEntry {
     pub(crate) controller: PlayerId,
     pub(crate) dest: Loc,
     pub(crate) blocked: bool,
+    /// It can enter, and its controller has paid what it costs extra.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
+    paid: bool,
     origin: Origin,
     pub(crate) artifact: Option<u16>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
@@ -221,6 +227,9 @@ impl EffectEntries {
             }
             self.next += 1;
         }
+        if self.choose_entrants(state) {
+            return;
+        }
 
         let mut ids = StackVec::<u16, GRID_W>::new();
         let mut transformed = None;
@@ -259,11 +268,7 @@ impl EffectEntries {
                 }
                 continue;
             }
-            let (form, original) = match entry.copy {
-                Some(EffectCopy::Minion(card)) => (Some(card), None),
-                Some(EffectCopy::Enemy { card, original }) => (Some(card), Some(original)),
-                _ => (None, None),
-            };
+            let form = entry.form();
             if form.is_some_and(|card| card.def().card_type == CardType::Magic) {
                 if entry.detached() {
                     state.put_in_cemetery(entry.owner, entry.card);
@@ -282,14 +287,14 @@ impl EffectEntries {
                 }
                 continue;
             }
-            let Ok(plan) = MinionEntry::prepare_copy(state, entry.card, entry.owner, entry.controller, entry.dest, form, original) else {
+            let Ok(plan) = entry.prepare(state) else {
                 if entry.detached() {
                     state.players[usize::from(entry.owner)].banished.push(entry.card);
                 }
                 continue;
             };
             entry.remove_from_cemetery(state);
-            if let Some(id) = plan.enter_in_batch(state, entry.blocked) {
+            if let Some(id) = plan.enter_with_marks(state, entry.paid.then_some(0), false, false, false) {
                 match self.placement {
                     Some(Placement::Tapped) => {
                         if let Some(index) = state.unit_index(id) {
@@ -356,6 +361,49 @@ impl EffectEntries {
         }
     }
 
+    /// Pays for the minions before any of them enters. Returns whether a player has to choose
+    /// first which of theirs to pay for.
+    fn choose_entrants(&mut self, state: &mut GameState) -> bool {
+        for player in [state.active_player, 1 - state.active_player] {
+            let mine = || self.entries.iter().flatten().filter(|entry| entry.controller == player);
+            let offers = Offers::new(state, player, self.paid(), mine().filter_map(|entry| entry.offer(state)));
+            if offers.is_choice() {
+                let source = match self.source {
+                    EntrySource::Effect(ctx) => Some(ctx.source_card),
+                    EntrySource::RowDeal { spell, .. } => Some(spell.card()),
+                    EntrySource::AuraExpiry(_) => None,
+                };
+                SummonSitesChoice::open(state, player, source, offers, Summons::Cards(*self));
+                return true;
+            }
+            self.pay(state, player, |_| true);
+        }
+        false
+    }
+
+    fn paid(&self) -> usize {
+        self.entries.iter().flatten().filter(|entry| entry.paid).count()
+    }
+
+    fn pay(&mut self, state: &mut GameState, player: PlayerId, mut chosen: impl FnMut(Offer) -> bool) {
+        for slot in 0..self.entries.len() {
+            if let Some(entry) = self.entries[slot]
+                && entry.controller == player
+                && self.paid() < state.remaining_unit_slots()
+                && let Some(offer) = entry.offer(state)
+                && chosen(offer)
+                && state.pay_mana(player, offer.cost)
+            {
+                self.entries[slot].as_mut().expect("offered minion").paid = true;
+            }
+        }
+    }
+
+    /// Cards turned up for the realm that haven't entered it yet.
+    fn waiting_cards(&self) -> impl Iterator<Item = CardId> {
+        self.entries.iter().flatten().filter(|entry| entry.detached()).map(|entry| entry.card)
+    }
+
     pub(crate) fn cancel(self, state: &mut GameState) {
         for entry in self.entries.into_iter().flatten().filter(EffectEntry::detached) {
             state.players[usize::from(entry.owner)].banished.push(entry.card);
@@ -407,12 +455,41 @@ impl EffectEntry {
     ) -> Self {
         Self {
             card, owner, controller, dest, origin,
-            blocked: order_banishes(state, card, controller, dest), artifact: None, copy: None,
+            blocked: order_banishes(state, card, controller, dest), paid: false, artifact: None, copy: None,
         }
     }
 
     fn detached(&self) -> bool {
         !matches!(self.origin, Origin::Cemetery(_))
+    }
+
+    fn form(&self) -> Option<CardId> {
+        match self.copy {
+            Some(EffectCopy::Minion(card) | EffectCopy::Enemy { card, .. }) => Some(card),
+            _ => None,
+        }
+    }
+
+    fn prepare(&self, state: &GameState) -> Result<MinionEntry, SpawnFault> {
+        let original = match self.copy {
+            Some(EffectCopy::Enemy { original, .. }) => Some(original),
+            _ => None,
+        };
+        MinionEntry::prepare_copy(state, self.card, self.owner, self.controller, self.dest, self.form(), original)
+    }
+
+    /// What is left to pay before this card enters as a minion, if it can.
+    fn offer(&self, state: &GameState) -> Option<Offer> {
+        let other = self.artifact.is_some()
+            || matches!(self.copy, Some(EffectCopy::Aura { .. }))
+            || self.form().is_some_and(|form| {
+                form.def().card_type == CardType::Magic || crate::casting::artifact::copied_as_artifact(form)
+            });
+        if other || self.paid {
+            return None;
+        }
+        let cost = self.prepare(state).ok()?.cost(state, self.blocked)?;
+        Some(Offer { card: self.card, dest: self.dest, cost })
     }
 
     fn trace_placement<const TRACE: bool>(self, source: EntrySource, trace: &mut Vec<TraceHit>) {
@@ -651,7 +728,22 @@ impl MinionEntry {
 
     #[cfg_attr(debug_assertions, track_caller)]
     pub(crate) fn enter_in_batch(self, state: &mut GameState, blocked: bool) -> Option<u16> {
-        self.enter_with_marks(state, blocked, false, false, false)
+        self.enter_with_marks(state, self.cost(state, blocked), false, false, false)
+    }
+
+    /// What this minion costs extra to enter, or `None` if it can't.
+    fn cost(self, state: &GameState, blocked: bool) -> Option<u8> {
+        let NewEntity::Unit(unit) = self.0.entry() else { unreachable!("prepared minion entry") };
+        let dest = Loc { sq: unit.sq, region: unit.region };
+        let card = unit.physical_card();
+        let terrain = state.terrain_masks();
+        let prohibited = if let Some(power) = unit.animist_spirit_power {
+            !crate::catalog::animist::entry_allowed(state, unit.controller, &terrain, dest, power)
+        } else {
+            !crate::casting::minion::summon_allowed(state, unit.controller, card, dest, &terrain)
+                || (unit.card != card && !crate::casting::minion::summon_allowed(state, unit.controller, unit.card, dest, &terrain))
+        };
+        (!blocked && !prohibited).then(|| mock_court_cost(state, card))
     }
 
     #[cfg_attr(debug_assertions, track_caller)]
@@ -662,26 +754,20 @@ impl MinionEntry {
             .filter_map(|sq| state.sites[usize::from(sq)].as_ref())
             .any(|site| crate::catalog::site_modifiers::grants_stealthed_cast(state, site, unit.controller))
             && !state.unit_ignores_site_abilities(&unit);
-        self.enter_with_marks(state, blocked, copy, replace_avatar, stealth)
+        self.enter_with_marks(state, self.cost(state, blocked), copy, replace_avatar, stealth)
     }
 
+    /// Pays `cost` and enters, or is banished.
     #[cfg_attr(debug_assertions, track_caller)]
     fn enter_with_marks(
-        self, state: &mut GameState, blocked: bool, copy: bool, replace_avatar: bool, stealth: bool,
+        self, state: &mut GameState, cost: Option<u8>, copy: bool, replace_avatar: bool, stealth: bool,
     ) -> Option<u16> {
         let NewEntity::Unit(unit) = self.0.entry() else {
             unreachable!("prepared minion entry")
         };
         let dest = Loc { sq: unit.sq, region: unit.region };
         let card = unit.physical_card();
-        let terrain = state.terrain_masks();
-        let prohibited = if let Some(power) = unit.animist_spirit_power {
-            !crate::catalog::animist::entry_allowed(state, unit.controller, &terrain, dest, power)
-        } else {
-            !crate::casting::minion::summon_allowed(state, unit.controller, card, dest, &terrain)
-                || (unit.card != card && !crate::casting::minion::summon_allowed(state, unit.controller, unit.card, dest, &terrain))
-        };
-        if blocked || prohibited || !state.pay_mana(unit.controller, mock_court_cost(state, card)) {
+        if !cost.is_some_and(|mana| state.pay_mana(unit.controller, mana)) {
             if !copy && !self.is_copied_token() && !card.def().is_token {
                 state.players[usize::from(unit.owner)].banished.push(card);
             }
@@ -840,6 +926,18 @@ impl Arrival {
     }
 }
 
+/// "All enter the realm tapped" covers the Saint of Redemption (FAQ), and so the minions that enter with them.
+pub(crate) fn tap_entrants_with_saint(state: &mut GameState, entrants: &[u16]) {
+    if entrants.len() > 1
+        && entrants.iter().any(|&id| state.unit_index(id).is_some_and(|slot| state.units[slot].card.removes_evil()))
+        && state.saint_redeems_minions()
+    {
+        for slot in entrants.iter().filter_map(|&id| state.unit_index(id)).collect::<smallvec::SmallVec<[usize; 8]>>() {
+            state.units[slot].tapped = true;
+        }
+    }
+}
+
 impl EntryBatch {
     /// The card whose Bureau of Occult Control payment this window is asking `player` for.
     pub(crate) fn paying_for(&self, state: &GameState, player: PlayerId) -> Option<CardId> {
@@ -981,7 +1079,7 @@ impl EntryBatch {
             crate::catalog::minion_triggers::defer_entry(state, self, arrival);
             return None;
         }
-        if state.minion_drags.prompt.is_some() {
+        if state.minion_drags.prompt.is_some() || state.summon_sites.is_some() {
             crate::catalog::minion_drags::defer_entry(state, self, arrival);
             return None;
         }
@@ -1071,6 +1169,7 @@ impl EntryBatch {
     ) {
         if !self.sites_captured {
             self.sites_captured = true;
+            tap_entrants_with_saint(state, &self.pending);
             #[cfg(debug_assertions)]
             crate::catalog::forced_travel::note_entered(state, &self.pending);
             let entrants: smallvec::SmallVec<[(u16, u32); 8]> = self.pending.iter()
@@ -1231,40 +1330,63 @@ struct SummonSitesFrame {
     decision: DecisionId,
 }
 
-/// A mask and a cardinality describe the entire frozen site-choice domain.
+/// What enters once the player has chosen. All of it enters together.
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
-pub(crate) struct SummonSitesChoice {
-    pub(crate) player: PlayerId,
-    source: CardId,
-    destinations: u32,
-    count: u32,
+enum Summons {
+    Cards(EffectEntries),
+    Tokens(Tokens),
+}
+
+/// A token for each of several sites.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+struct Tokens {
     token: CardId,
-    spell: crate::unit_magic::FinalZone,
+    region: Region,
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    spell: Option<crate::unit_magic::FinalZone>,
+    /// What their entry triggers follows once the effect settles.
+    queued: bool,
+}
+
+/// An effect summons several minions, and the player can't pay for all of them.
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub(crate) struct SummonSitesChoice {
+    player: PlayerId,
+    source: Option<CardId>,
+    offers: Offers,
+    summons: Summons,
     frame: SummonSitesFrame,
 }
 
 impl SummonSitesChoice {
-    fn selected(self, player: PlayerId, action: Action) -> Option<u32> {
-        let Action::ChooseSites { sites: SiteSelection::Subset(sites) } = action else { return None };
-        (player == self.player && sites & !self.destinations == 0 && sites.count_ones() == self.count)
-            .then_some(sites)
+    fn open(state: &mut GameState, player: PlayerId, source: Option<CardId>, offers: Offers, summons: Summons) {
+        let ids = &mut state.frame_ids;
+        let frame = SummonSitesFrame {
+            id: ids.allocate_frame().expect("available summon site frame ID"),
+            decision: ids.allocate_decision().expect("available summon site decision ID"),
+        };
+        let waiting = state.summon_sites.replace(Box::new(Self { player, source, offers, summons, frame }));
+        assert!(waiting.is_none(), "one summon choice at a time");
     }
 
-    pub(crate) fn source_for(self, player: PlayerId, action: Action) -> Option<CardId> {
-        self.selected(player, action).map(|_| self.source)
+    pub(crate) fn player(&self) -> PlayerId {
+        self.player
     }
 
-    pub(crate) fn actions(self, player: PlayerId, out: &mut Vec<Action>) {
-        if player != self.player {
-            return;
-        }
-        let mut subset = self.destinations;
-        while subset != 0 {
-            if subset.count_ones() == self.count {
-                out.push(Action::ChooseSites { sites: SiteSelection::Subset(subset) });
-            }
-            subset = (subset - 1) & self.destinations;
+    fn accepts(&self, player: PlayerId, action: Action) -> bool {
+        player == self.player && self.offers.accepts(action)
+    }
+
+    pub(crate) fn source_for(&self, player: PlayerId, action: Action) -> Option<CardId> {
+        self.source.filter(|_| self.accepts(player, action))
+    }
+
+    pub(crate) fn actions(&self, player: PlayerId, out: &mut Vec<Action>) {
+        if player == self.player {
+            self.offers.actions(out);
         }
     }
 
@@ -1272,20 +1394,45 @@ impl SummonSitesChoice {
         state: &mut GameState,
         PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
     ) -> Result<(), &'static str> {
-        let choice = state.summon_sites.as_ref().expect("summon site choice pending");
-        let sites = choice.selected(player, action).ok_or("illegal summon site choice")?;
+        if !state.summon_sites.as_ref().expect("summon site choice pending").accepts(player, action) {
+            return Err("illegal summon site choice");
+        }
         let choice = state.summon_sites.take().expect("accepted summon site choice");
-        let token = choice.token;
-        place_tokens::<TRACE, R>(state, player, sites, token, choice.into_batch(), registry, trace);
+        let sites = match action {
+            Action::ChooseSites { sites: SiteSelection::Subset(sites) } => sites,
+            _ => 0,
+        };
+        match choice.summons {
+            Summons::Cards(mut entries) => {
+                let mut picked = false;
+                entries.pay(state, player, |offer| {
+                    sites & bit(offer.dest.sq) != 0
+                        || offer.action() == action && !std::mem::replace(&mut picked, true)
+                });
+                entries.resume::<TRACE, R>(state, registry, trace);
+            }
+            Summons::Tokens(tokens) => {
+                let SummonSitesFrame { id, decision: _accepted } = choice.frame;
+                tokens.enter::<TRACE, R>(state, player, sites, Some(id), registry, trace);
+            }
+        }
         Ok(())
     }
 
-    fn into_batch(self) -> EntryBatch {
-        let SummonSitesFrame { id, decision: _accepted } = self.frame;
-        EntryBatch {
-            spell: Some(self.spell),
-            frame: Some(id),
-            ..EntryBatch::default()
+    /// The cards that are waiting lie face up.
+    pub(crate) fn waiting_cards(&self) -> impl Iterator<Item = CardId> {
+        let entries = match &self.summons {
+            Summons::Cards(entries) => Some(entries),
+            Summons::Tokens(_) => None,
+        };
+        entries.into_iter().flat_map(EffectEntries::waiting_cards)
+    }
+
+    pub(crate) fn cancel(self, state: &mut GameState) {
+        match self.summons {
+            Summons::Cards(entries) => entries.cancel(state),
+            Summons::Tokens(Tokens { spell: Some(spell), .. }) => spell.transfer(state),
+            Summons::Tokens(_) => {}
         }
     }
 }
@@ -1303,93 +1450,87 @@ pub(crate) fn sites_bordering_enemy(state: &GameState, player: PlayerId, diagona
     borders & own
 }
 
+/// Summon a token to each of these sites.
 pub(crate) fn summon_tokens_at_sites<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
-    mut borders: u32,
+    sites: u32,
     token: CardId,
-    spell: crate::unit_magic::FinalZone,
+    spell: Option<crate::unit_magic::FinalZone>,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    let player = ctx.controller;
-    let legal = crate::casting::minion::effect_locations(state, player, token, &state.terrain_masks());
-    let mut destinations = borders & legal[Region::Surface as usize];
-    while borders != 0 {
-        let sq = borders.trailing_zeros() as u8;
-        borders &= borders - 1;
-        if order_banishes(
-            state,
-            token,
-            player,
-            Loc {
-                sq,
-                region: Region::Surface,
-            },
-        ) {
-            destinations &= !bit(sq);
-        }
-    }
-    let tax = u16::from(mock_court_cost(state, token));
-    let total = destinations.count_ones();
-    let capacity = state.remaining_unit_slots() as u32;
-    let affordable = u32::from(
-        state
-            .available_mana(player)
-            .checked_div(tax)
-            .unwrap_or(u16::MAX),
-    );
-    let count = total.min(affordable).min(capacity);
-    if count != 0 && count < total {
-        let ids = &mut state.frame_ids;
-        let frame = SummonSitesFrame {
-            id: ids.allocate_frame().expect("available summon site frame ID"),
-            decision: ids.allocate_decision().expect("available summon site decision ID"),
-        };
-        state.summon_sites = Some(SummonSitesChoice {
-            player,
-            source: ctx.source_card,
-            destinations,
-            count,
-            token,
-            spell,
-            frame,
-        });
-    } else {
-        let batch = EntryBatch::default().finishing(Some(spell));
-        let sites = if count == total { destinations } else { 0 };
-        place_tokens::<TRACE, R>(state, player, sites, token, batch, registry, trace);
+    let tokens = Tokens { token, region: Region::Surface, spell, queued: false };
+    if let Some(sites) = tokens.choose_sites(state, &ctx, sites) {
+        tokens.enter::<TRACE, R>(state, ctx.controller, sites, None, registry, trace);
     }
 }
 
-fn place_tokens<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState,
-    player: PlayerId,
-    mut sites: u32,
-    token: CardId,
-    mut entered: EntryBatch,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
-) {
-    while sites != 0 {
-        let sq = sites.trailing_zeros() as u8;
-        sites &= sites - 1;
-        let dest = Loc {
-            sq,
-            region: Region::Surface,
-        };
-        if let Some(id) = enter_in_batch(state, token, player, dest, false) {
-            entered.push(id);
-            if TRACE {
-                trace.push(TraceHit {
-                    card: token,
-                    controller: player,
-                    hook_kind: HookKind::TokenPlacement { dest },
-                });
-            }
+/// Summon a token to each of these squares during an ability. What their entry triggers follows once
+/// the ability settles.
+pub(crate) fn queue_tokens_at_sites(state: &mut GameState, ctx: &EffectCtx, sites: u32, region: Region, token: CardId) {
+    let tokens = Tokens { token, region, spell: None, queued: true };
+    if let Some(sites) = tokens.choose_sites(state, ctx, sites) {
+        tokens.queue(state, ctx.controller, sites);
+    }
+}
+
+impl Tokens {
+    /// The sites where a token enters, or `None` if the player has to choose them first.
+    fn choose_sites(self, state: &mut GameState, ctx: &EffectCtx, sites: u32) -> Option<u32> {
+        let player = ctx.controller;
+        let sites = sites & state.terrain_masks().locations(self.region);
+        let offers = Offers::new(state, player, 0, squares(sites).filter_map(|sq| {
+            let (card, dest) = (self.token, Loc { sq, region: self.region });
+            let entry = MinionEntry::prepare(state, card, player, player, dest).ok()?;
+            Some(Offer { card, dest, cost: entry.cost(state, entry.blocked(state))? })
+        }));
+        if offers.is_choice() {
+            SummonSitesChoice::open(state, player, Some(ctx.source_card), offers, Summons::Tokens(self));
+            return None;
+        }
+        Some(offers.sites())
+    }
+
+    /// Pay for all of them before any enters.
+    fn place(self, state: &mut GameState, player: PlayerId, sites: u32) -> smallvec::SmallVec<[u16; 4]> {
+        let cost = u16::from(mock_court_cost(state, self.token));
+        state.record_mana_spent(player, cost * sites.count_ones() as u16);
+        squares(sites).filter_map(|sq| {
+            let dest = Loc { sq, region: self.region };
+            MinionEntry::prepare(state, self.token, player, player, dest).ok()?
+                .enter_with_marks(state, Some(0), false, false, false)
+        }).collect()
+    }
+
+    fn queue(self, state: &mut GameState, player: PlayerId, sites: u32) {
+        for id in self.place(state, player, sites) {
+            crate::catalog::forced_travel::queue_entry(state, id);
         }
     }
-    entered.settle::<TRACE, R>(state, registry, trace);
+
+    fn enter<const TRACE: bool, R: ScriptRegistry>(
+        self,
+        state: &mut GameState,
+        player: PlayerId,
+        sites: u32,
+        frame: Option<FrameId>,
+        registry: &R,
+        trace: &mut Vec<TraceHit>,
+    ) {
+        if self.queued {
+            return self.queue(state, player, sites);
+        }
+        let mut batch = EntryBatch { spell: self.spell, frame, ..EntryBatch::default() };
+        for id in self.place(state, player, sites) {
+            batch.push(id);
+            if TRACE && let Some(unit) = state.live_unit(id) {
+                let dest = Loc { sq: unit.sq, region: unit.region };
+                trace.push(TraceHit { card: self.token, controller: player, hook_kind: HookKind::TokenPlacement { dest } });
+            }
+        }
+        batch.settle::<TRACE, R>(state, registry, trace);
+    }
 }
 
 #[test]

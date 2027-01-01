@@ -153,14 +153,8 @@ fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
             );
         }
         UnitGenesis::SummonTokenEachAdjacentSite { token: card } => {
-            let mut adj = adjacent_mask(ctx.sq, state.edges_connected());
-            while adj != 0 {
-                let sq = adj.trailing_zeros() as u8;
-                adj &= adj - 1;
-                if state.sites[usize::from(sq)].is_some() {
-                    summon_token(state, card, ctx.controller, sq, Region::Surface);
-                }
-            }
+            let sites = adjacent_mask(ctx.sq, state.edges_connected());
+            super::queue_tokens_at_sites(state, ctx, sites, Region::Surface, card);
         }
         UnitGenesis::SummonTokenHere { token: card, count } => {
             for _ in 0..count {
