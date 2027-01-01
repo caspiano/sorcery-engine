@@ -456,10 +456,11 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                 && let Some(caster_id) = ctx.source_unit
                 && let Some(caster_idx) = state.unit_index(caster_id)
             {
-                let caster_loc = (state.units[caster_idx].sq, state.units[caster_idx].region);
+                let at = Loc { sq: state.artifacts[art_idx].sq, region: state.artifacts[art_idx].region };
+                let part = geometry::nearest_part(state, &state.units[caster_idx], at);
                 state.artifacts[art_idx].carried_by = Some(caster_id);
-                state.artifacts[art_idx].sq = caster_loc.0;
-                state.artifacts[art_idx].region = caster_loc.1;
+                state.artifacts[art_idx].sq = part.sq;
+                state.artifacts[art_idx].region = part.region;
                 state.refresh_ongoing_effects();
                 super::equipment_rules::on_picked_up(state, ctx.controller, &[art_id]);
             }

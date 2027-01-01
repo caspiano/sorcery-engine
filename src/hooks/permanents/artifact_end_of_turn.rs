@@ -28,10 +28,13 @@ pub(crate) fn attachment_choices(state: &GameState, artifact_id: u16)
 
 pub(crate) fn attach(state: &mut GameState, artifact_id: u16, unit_id: u16) {
     let unit = state.units[state.unit_index(unit_id).expect("validated bearer")];
-    let artifact = state.artifacts.iter_mut().find(|a| a.id == artifact_id).expect("validated artifact");
+    let slot = state.artifacts.iter().position(|a| a.id == artifact_id).expect("validated artifact");
+    let at = Loc { sq: state.artifacts[slot].sq, region: state.artifacts[slot].region };
+    let part = geometry::nearest_part(state, &unit, at);
+    let artifact = &mut state.artifacts[slot];
     artifact.carried_by = Some(unit_id);
-    artifact.sq = unit.sq;
-    artifact.region = unit.region;
+    artifact.sq = part.sq;
+    artifact.region = part.region;
 }
 
 /// The squares 1 step closer to the Rock from `at`. All are equally near it.

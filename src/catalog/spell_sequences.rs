@@ -253,7 +253,7 @@ fn minion_target(state: &GameState, caster: &Unit, unit: &Unit) -> bool {
 fn ally_target(state: &GameState, ally: &Unit, unit: &Unit) -> bool {
     unit.is_alive()
         && unit.id != ally.id
-        && geometry::shares_region(state, at(ally), unit)
+        && geometry::locations(state, ally).any(|from| geometry::shares_region(state, from, unit))
         && state.can_see_unit(ally, unit)
 }
 

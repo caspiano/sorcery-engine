@@ -591,6 +591,13 @@ pub(crate) fn pulled_onto(state: &GameState, unit: &Unit, goal: Loc) -> Option<L
     Some(same_level(&Unit { region: goal.region, ..*unit }, sq, state.terrain_masks()))
 }
 
+/// The part of `unit` closest to `at`, which can be where a card meets it.
+pub(crate) fn nearest_part(state: &GameState, unit: &Unit, at: Loc) -> Loc {
+    let wrap = state.edges_connected();
+    locations(state, unit).min_by_key(|part| (crate::grid::steps_between(part.sq, at.sq, wrap), part.region != at.region))
+        .unwrap_or(Loc { sq: unit.sq, region: unit.region })
+}
+
 /// Where the whole of `unit` goes when an effect puts it at `dest`: no further than it must, and without turning.
 pub(crate) fn landing(state: &GameState, unit: &Unit, dest: Loc) -> Loc {
     if unit.footprint.is_none() || expands(unit) {

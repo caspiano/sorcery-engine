@@ -543,7 +543,7 @@ fn ward_options(
     let taking = from.is_none();
     for unit in &state.units {
         if unit.is_alive() && (if taking { unit.ward } else { !unit.is_avatar && state.can_gain_ward(unit) })
-            && unit.region == actor.region && geometry::occupied_squares(unit) & near != 0
+            && geometry::in_proximity(state, &actor, unit, reach == Reach::Nearby)
             && from != Some(WardAt::Unit(unit.id))
         {
             out.push(WardAt::Unit(unit.id));
@@ -636,16 +636,13 @@ pub(crate) fn power_bonus(state: &GameState, unit: &Unit) -> i16 {
     if state.minion_drags.companions.is_empty() {
         return 0;
     }
-    let wrap = state.terrain_masks().wrap;
     for &(yvain, beast) in &state.minion_drags.companions {
         if unit.id != yvain && unit.id != beast {
             continue;
         }
         let (Some(knight), Some(companion)) = (state.live_unit(yvain), state.live_unit(beast)) else { continue };
         let Some(Rule::BeastCompanion{adjacent_power})=active(&knight) else {continue};
-        if geometry::occupied_squares(&companion) & adjacent_area(knight.sq, wrap) != 0
-            && knight.region == companion.region
-        {
+        if geometry::in_proximity(state, &knight, &companion, false) {
             return adjacent_power;
         }
     }

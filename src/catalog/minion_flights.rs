@@ -183,10 +183,6 @@ fn here(unit: &Unit) -> Loc {
     Loc { sq: unit.sq, region: unit.region }
 }
 
-fn unit_at(state: &GameState, id: u16) -> Option<Loc> {
-    state.live_unit(id).map(|unit| here(&unit))
-}
-
 fn open(state: &mut GameState, prompt: Prompt) {
     state.minion_flights.prompt = Some(AccessPrompt::new(state, prompt));
 }
@@ -939,13 +935,7 @@ fn break_everything_here<const TRACE: bool>(state: &mut GameState, player: Playe
     let loose: SmallVec<[u16; 8]> = state
         .artifacts
         .iter()
-        .filter(|artifact| {
-            let place = artifact
-                .carried_by
-                .and_then(|id| unit_at(state, id))
-                .unwrap_or(Loc { sq: artifact.sq, region: artifact.region });
-            artifacts && place == at
-        })
+        .filter(|artifact| artifacts && Loc { sq: artifact.sq, region: artifact.region } == at)
         .map(|artifact| artifact.id)
         .collect();
     for id in loose {

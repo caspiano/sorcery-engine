@@ -78,6 +78,19 @@ fn temple_of_moloch_takes_a_giant_partly_over_a_void() {
     }
 }
 
+#[test]
+fn a_false_idol_beside_any_corner_sees_a_giant_tap() {
+    for (hole, mut s, giant) in straddling(0) {
+        artifact(&mut s, "False Idol", 0, surface(18), None);
+        // The Idol compares a minion with how it was after the last action, so take one first.
+        let avatar = s.players[0].avatar_unit_id;
+        act(&mut s, 0, Action::MoveUnit { unit_id: avatar, dest: surface(3) });
+        act(&mut s, 0, Action::MoveUnit { unit_id: giant, dest: surface(5) });
+        // Only the corner at 12 is near the Idol, and a void isn't on its level.
+        assert_eq!(s.players[1].hand.len(), usize::from(hole != 12), "{hole}");
+    }
+}
+
 /// Dodge Roll: "An attacked ally may move to another adjacent location to evade the attack."
 #[test]
 fn dodge_roll_moves_a_giant_while_each_part_stays_in_its_region() {
@@ -103,6 +116,20 @@ fn dodge_roll_moves_a_giant_while_each_part_stays_in_its_region() {
     }
 }
 
+/// Magnetic Muzzle: "that player attaches it to a nearby minion".
+#[test]
+fn a_magnetic_muzzle_attaches_to_the_part_that_is_nearby() {
+    for (hole, mut s, giant) in straddling(1) {
+        let muzzle = artifact(&mut s, "Magnetic Muzzle", 0, surface(18), None);
+        settle(&mut s);
+        act(&mut s, 0, Action::EndTurn);
+        let muzzle = s.artifacts.iter().find(|item| item.id == muzzle).unwrap();
+        // Only the corner at 12 is near it, and a void isn't on its level.
+        let held = (hole != 12).then_some((Some(giant), 12)).unwrap_or((None, 18));
+        assert_eq!((muzzle.carried_by, muzzle.sq), held, "{hole}");
+    }
+}
+
 /// Codex: for a pull, "choose a single location the oversized unit occupies". The rest of it comes along.
 #[test]
 fn gloam_toads_drag_in_the_nearest_part_of_a_giant_whose_other_corner_is_over_a_void() {
@@ -120,6 +147,23 @@ fn gloam_toads_drag_in_the_nearest_part_of_a_giant_whose_other_corner_is_over_a_
     act(&mut s, 0, drag);
     let expected = giant_at(7).map(|sq| (sq, if sq < 9 { Void } else { Surface }));
     assert_eq!(parts(&s, giant), body(expected));
+}
+
+/// Aria Wraith destroys "all artifacts and disabled minions nearby", and a Giant can carry an artifact at any corner.
+#[test]
+fn aria_wraith_destroys_a_carried_artifact_by_where_it_is_held() {
+    for (hole, board, giant) in straddling(1) {
+        for sq in giant_at(6).into_iter().filter(|&sq| sq != hole) {
+            let mut s = board.clone();
+            artifact(&mut s, "Ruby Core", 1, surface(sq), Some(giant));
+            let wraith = put(&mut s, "Aria Wraith", 0, surface(13));
+            unit_mut(&mut s, wraith).stealth = true;
+            settle(&mut s);
+            let ability = Activation::Printed { slot: 0, target_sq: None, target_unit: None };
+            act(&mut s, 0, Action::ActivateAbility { source_id: wraith, ability });
+            assert_eq!(s.artifacts.is_empty(), [7, 12].contains(&sq), "held at {sq}, {hole}");
+        }
+    }
 }
 
 /// Swap: a large unit that is below stays below, whichever square takes its stored corner.

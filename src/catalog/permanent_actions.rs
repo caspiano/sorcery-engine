@@ -10,7 +10,7 @@ use crate::generated_rule_permissions::PermanentRule as Rule;
 use crate::grid::{Loc, Region, adjacent_mask, bit, nearby_mask};
 use crate::movement::MovePath;
 use crate::movement::forced::{ForcedMovement, Leg, Tail};
-use crate::state::{GameState, PlayerId, Unit};
+use crate::state::{Artifact, GameState, PlayerId, Unit};
 use smallvec::SmallVec;
 
 
@@ -537,15 +537,17 @@ pub(crate) fn note_untap(state: &mut GameState, index: usize) {
     }
 }
 
+fn near_idol(state: &GameState, unit: &Unit, idol: &Artifact) -> bool {
+    let area = nearby_mask(idol.sq, state.edges_connected());
+    geometry::overlaps_area(state, unit, Loc { sq: idol.sq, region: idol.region }, area)
+}
+
 fn idols_near(state: &GameState, unit: &Unit) -> SmallVec<[u16; 2]> {
-    let near = geometry::occupied_squares(unit);
-    let wrap = state.edges_connected();
     state.artifact_sources()
         .filter(|idol| {
             is_false_idol(idol.card)
                 && !state.artifact_silenced_by_acid_rain(idol)
-                && idol.region == unit.region
-                && nearby_mask(idol.sq, wrap) & near != 0
+                && near_idol(state, unit, idol)
         })
         .map(|idol| idol.id)
         .collect()
@@ -557,10 +559,8 @@ pub(crate) fn note_arrival_tapped(state: &mut GameState, index: usize) {
     if state.permanent_actions.tapped.iter().any(|(id, ..)| *id == unit.id) {
         return;
     }
-    let wrap = state.edges_connected();
     let draws: SmallVec<[usize; 2]> = state.artifact_sources()
-        .filter(|idol| !state.artifact_silenced_by_acid_rain(idol) && idol.region == unit.region
-            && nearby_mask(idol.sq, wrap) & geometry::occupied_squares(&unit) != 0)
+        .filter(|idol| !state.artifact_silenced_by_acid_rain(idol) && near_idol(state, &unit, idol))
         .filter_map(|idol| match idol.card.permanent_rule() {
             Some(Rule::OpponentDrawsOnNearbyTap { spells }) => Some(spells),
             _ => None,

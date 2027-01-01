@@ -271,16 +271,6 @@ pub fn break_stealth_choices(
     }
 }
 
-fn artifact_location(state: &GameState, artifact: &crate::state::Artifact) -> Loc {
-    artifact
-        .carried_by
-        .and_then(|id| state.unit_index(id))
-        .map_or(Loc { sq: artifact.sq, region: artifact.region }, |index| Loc {
-            sq: state.units[index].sq,
-            region: state.units[index].region,
-        })
-}
-
 /// Aria Wraith: destroy all nearby artifacts and nearby disabled minions.
 pub fn destroy_nearby(state: &mut GameState, ctx: &EffectCtx, destroys_artifacts: bool, disabled_minions: bool) {
     let Some(source) = ability_ctx_source(state, ctx) else {
@@ -289,7 +279,7 @@ pub fn destroy_nearby(state: &mut GameState, ctx: &EffectCtx, destroys_artifacts
     let artifacts: SmallVec<[u16; 8]> = state
         .artifacts
         .iter()
-        .filter(|artifact| destroys_artifacts && geometry::is_nearby(state, &source, artifact_location(state, artifact)))
+        .filter(|artifact| destroys_artifacts && geometry::is_nearby(state, &source, Loc { sq: artifact.sq, region: artifact.region }))
         .map(|artifact| artifact.id)
         .collect();
     let minions: SmallVec<[u16; 8]> = state

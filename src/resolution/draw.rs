@@ -428,8 +428,8 @@ fn add_triggers(state: &GameState, flow: &mut DrawFlow, drawer: PlayerId) {
         let triggered = match effect {
             DrawEffect::TapStrongest {..} => true,
             DrawEffect::NearbyLifeLoss {..} => avatar.is_some_and(|u| {
-                u.region == artifact.region && crate::grid::nearby_mask(artifact.sq, state.edges_connected())
-                    & crate::ecs::geometry::occupied_squares(u) != 0
+                let near = crate::grid::nearby_mask(artifact.sq, state.edges_connected());
+                crate::ecs::geometry::overlaps_area(state, u, Loc { sq: artifact.sq, region: artifact.region }, near)
             }),
         };
         if triggered && !state.artifact_silenced_by_acid_rain(artifact) {
