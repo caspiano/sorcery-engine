@@ -2596,5 +2596,77 @@
         "catalog_minion_conditions::army_of_the_dead_orders_its_skeleton_with_its_own_players_site"
       ]
     ]
+  },
+  "separate_simultaneous_damage": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Flagellant FAQ ea3c82f1-fd6f-47f6-be2b-b4a12dc2c6f5 on Abyssal Assault, and the Askelon Phoenix FAQ on several defenders.",
+    "reviewed": "2027-01-01",
+    "decision": "Damage from separate sources, or dealt one point at a time, is separate even when it lands at the same moment. Each time triggers what happens when the unit takes damage. Prevention and lethal damage still look at the total.",
+    "examples": [
+      [
+        "Flagellant",
+        "Trigger",
+        0,
+        "card_faqs::flagellant::each_point_of_abyssal_assault_heals_1"
+      ],
+      [
+        "Flagellant",
+        "Trigger",
+        0,
+        "card_faqs::flagellant::two_defenders_that_strike_it_at_once_heal_2"
+      ],
+      [
+        "Army of the Dead",
+        "Trigger",
+        0,
+        "catalog_minion_conditions::army_of_the_dead_leaves_a_skeleton_for_each_separate_damage"
+      ]
+    ]
+  },
+  "avatar_over_a_void": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Cloud City and The Rack FAQ faac484f-03ca-4873-a17e-e0e9efacda69 and the Kairos the Archivist FAQ on an Avatar in the void. Read with Codex, Mandatory Actions and Void.",
+    "reviewed": "2027-01-01",
+    "decision": "An Avatar cannot enter the void, but the site below it can leave. It is then in the void region, and so is the part of an oversized Avatar above such a square. Its player must play a site there if they can.",
+    "examples": [
+      [
+        "Cloud City",
+        "Activation",
+        0,
+        "card_faqs::cloud_city::a_stretched_avatar_must_play_a_site_in_the_void_it_occupies"
+      ],
+      [
+        "Kairos the Archivist",
+        "Deathrite",
+        0,
+        "card_faqs::kairos_the_archivist::an_avatar_left_in_the_void_is_in_the_void_region"
+      ]
+    ]
+  },
+  "grids_across_connected_edges": {
+    "source": "https://sorcerytcg.com/faqs",
+    "section": "Magellan Globe FAQ on damage grids.",
+    "reviewed": "2027-01-01",
+    "decision": "A grid spans connected edges. One that is taller or wider than the realm then meets itself. Each square is still affected only once. The FAQ does not say this, so it follows Doomsday Device.",
+    "examples": [
+      [
+        "Magellan Globe",
+        "Static",
+        0,
+        "card_faqs::magellan_globe::a_damage_grid_spans_the_edges"
+      ],
+      [
+        "Magellan Globe",
+        "Static",
+        0,
+        "card_faqs::magellan_globe::a_damage_grid_has_the_same_shape_everywhere"
+      ],
+      [
+        "Day of Judgment",
+        "Cast",
+        0,
+        "card_faqs::magellan_globe::a_day_of_judgment_can_be_placed_across_the_edges"
+      ]
+    ]
   }
 }
