@@ -1,15 +1,17 @@
-import { cardsById } from "./cards";
+import type { Card, RandomSelection } from "../../bindings/wasm/pkg/sorcery_engine_wasm.js";
+import { cardId, cardsById } from "./cards";
 
-function card(id: number) {
+function card(ref: Card) {
+  const id = cardId(ref);
   return cardsById().get(id)?.name ?? "Card #" + id;
 }
 
-type Piece = { id: number; card: number };
+type Piece = { id: number; card: Card };
 export type DecisionView = {
   units: Piece[];
   artifacts: Piece[];
   damage_redirect?: { amount: number; recipient: number };
-  random?: { source: number; options: { selection: Record<string, any> }[] };
+  random?: { source: Card; options: { selection: RandomSelection }[] };
 };
 
 // Look up the meaning of the offered index before submitting it. A hit may
@@ -53,7 +55,7 @@ export function decisionDetail(view: DecisionView, index: number, variant: strin
       // The engine projects these in visible choice order. Never consult
       // either player's hand to identify a blind selection.
       const random = view.random;
-      const s = random?.options[index]?.selection;
+      const s: Record<string, any> | undefined = random?.options[index]?.selection;
       if (!random || !s) return;
       const prefix = card(random.source) + " · ";
       if (s.DieFace) return prefix + s.DieFace.face + " on d" + s.DieFace.sides;

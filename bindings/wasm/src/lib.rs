@@ -1,144 +1,285 @@
-//! WebAssembly bindings for `sorcery-engine` with compile-time TypeScript types.
+//! WebAssembly bindings for `sorcery-engine`.
 //!
-//! `tsify` generates `.d.ts` definitions directly from these Rust structs so
-//! TypeScript callers get compile-time safety with no hand-maintained schemas.
+//! Values cross as plain objects in the engine's serialized form, and
+//! `types.d.ts` is generated from the same Rust types. Every refusal is an
+//! `Error` with a stable `code`.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tsify_next::Tsify;
 use wasm_bindgen::prelude::*;
 
-#[cfg(feature = "deck")]
 use sorcery_engine::session::{
     CardId, DeckEntry, DeckSpec, DeckZone, GameFormat, card_by_name, validate_entries,
 };
 #[cfg(feature = "session")]
-use sorcery_engine::session::{
-    Choice, ChoiceSource, Decision, DeckChoice, EntityRef, GameConfig, MovePath, OutOfBounds, Player,
-    Replay, ReplayError, Session, Viewer,
+use sorcery_engine::{
+    session::{
+        Choice, ChoiceSource, Decision, Event, GameConfig, MovePath, Observation, Player, Receipt,
+        Replay, ReplayError, Session, SetupError, SubmitError, Viewer,
+    },
+    state::TournamentRules,
 };
 
-#[cfg(feature = "deck")]
+#[cfg(feature = "session")]
+#[wasm_bindgen(typescript_custom_section)]
+const TYPES: &str = include_str!("../types.d.ts");
+
+#[cfg(feature = "session")]
+#[wasm_bindgen(typescript_custom_section)]
+const SESSION_TYPES: &str = r#"
+/** One seat's view, or only what both players can see. */
+export type Viewer = Player | "spectator";
+
+/** One more legal step of a route. Pass `path` back to extend or choose it. */
+export type RouteExtension = { path: MovePath; destination: Loc };
+
+/** A choice and the revision of the decision that offered it. */
+export type Reply = { revision: number; choice: Choice };
+"#;
+
+#[cfg(not(feature = "session"))]
+#[wasm_bindgen(typescript_custom_section)]
+const CARD_TYPE: &str = r#"
+/** A catalogue ID. A copy with a game serial or a pre-game mark is `[id, serial, mark]`. */
+export type Card = number | [id: number, serial: number, mark: number];
+"#;
+
+#[wasm_bindgen(typescript_custom_section)]
+const ERROR_TYPES: &str = r#"
+export type ErrorCode =
+  /** An argument has the wrong shape. */
+  | "invalid_input"
+  /** A deck breaks its format's rules. `seat` and `violations` say how. */
+  | "illegal_deck"
+  /** A deck or its public reference is malformed. `seat` says whose. */
+  | "invalid_deck"
+  /** This seat has nothing to decide now. */
+  | "no_decision"
+  /** The reply answers an earlier revision. Ask for the decision again. */
+  | "stale"
+  /** The decision does not offer this choice. */
+  | "invalid_choice"
+  /** The engine refused the choice. Keep the message on the host. */
+  | "rejected"
+  /** The recovery log is damaged or belongs to another build. */
+  | "invalid_replay";
+
+/** What every function in this package throws. */
+export interface EngineError extends Error {
+  name: "EngineError";
+  code: ErrorCode;
+  seat?: 0 | 1;
+  violations?: string[];
+}
+"#;
+
+/// A refusal that JavaScript can branch on. See `EngineError` in TypeScript.
+#[derive(Debug, Default)]
+pub struct EngineError {
+    code: &'static str,
+    message: String,
+    seat: Option<u8>,
+    violations: Vec<String>,
+}
+
+impl EngineError {
+    fn new(code: &'static str, message: impl ToString) -> Self {
+        Self { code, message: message.to_string(), ..Self::default() }
+    }
+
+    fn input(message: impl ToString) -> Self {
+        Self::new("invalid_input", message)
+    }
+}
+
+impl From<EngineError> for JsValue {
+    fn from(error: EngineError) -> Self {
+        let value = js_sys::Error::new(&error.message);
+        value.set_name("EngineError");
+        let set = |key: &str, field: JsValue| {
+            js_sys::Reflect::set(&value, &key.into(), &field).expect("a new Error accepts properties");
+        };
+        set("code", error.code.into());
+        if let Some(seat) = error.seat {
+            set("seat", seat.into());
+        }
+        if !error.violations.is_empty() {
+            set("violations", error.violations.into());
+        }
+        value.into()
+    }
+}
+
+#[cfg(feature = "session")]
+impl From<SetupError> for EngineError {
+    fn from(error: SetupError) -> Self {
+        let message = error.to_string();
+        match error {
+            SetupError::IllegalDeck { seat, violations } => Self {
+                seat: Some(seat.into()),
+                violations: violations.iter().map(ToString::to_string).collect(),
+                ..Self::new("illegal_deck", message)
+            },
+            SetupError::InvalidDeck { seat, .. } => {
+                Self { seat: Some(seat.into()), ..Self::new("invalid_deck", message) }
+            }
+            _ => Self::new("invalid_deck", message),
+        }
+    }
+}
+
+#[cfg(feature = "session")]
+impl From<SubmitError> for EngineError {
+    fn from(error: SubmitError) -> Self {
+        let code = match error {
+            SubmitError::Stale => "stale",
+            SubmitError::InvalidChoice => "invalid_choice",
+            _ => "rejected",
+        };
+        Self::new(code, error)
+    }
+}
+
+#[cfg(feature = "session")]
+impl From<ReplayError> for EngineError {
+    fn from(error: ReplayError) -> Self {
+        match error {
+            ReplayError::Setup(setup) => setup.into(),
+            other => Self::new("invalid_replay", other),
+        }
+    }
+}
+
+/// Reads a plain JavaScript value the way the engine reads its own JSON.
+fn read<T: DeserializeOwned>(what: &str, value: &JsValue) -> Result<T, EngineError> {
+    let invalid = |why: String| EngineError::input(format!("invalid {what}: {why}"));
+    let text = js_sys::JSON::stringify(value).map_err(|_| invalid("not plain data".into()))?;
+    let text = text.as_string().ok_or_else(|| invalid("missing".into()))?;
+    serde_json::from_str(&text).map_err(|error| invalid(error.to_string()))
+}
+
+fn write(value: &impl Serialize) -> JsValue {
+    let text = serde_json::to_string(value).expect("engine values serialize");
+    js_sys::JSON::parse(&text).expect("serde_json writes valid JSON")
+}
+
+fn write_some(value: Option<&impl Serialize>) -> JsValue {
+    value.map_or(JsValue::UNDEFINED, write)
+}
+
 #[derive(Tsify, Serialize, Deserialize)]
-#[tsify(into_wasm_abi, from_wasm_abi)]
-pub enum JsGameFormat {
+pub enum Format {
     Constructed,
     Casual,
     Limited,
 }
 
-#[cfg(feature = "deck")]
-impl From<JsGameFormat> for GameFormat {
-    fn from(f: JsGameFormat) -> Self {
-        match f {
-            JsGameFormat::Constructed => GameFormat::Constructed,
-            JsGameFormat::Casual => GameFormat::Casual,
-            JsGameFormat::Limited => GameFormat::Limited,
+impl From<Format> for GameFormat {
+    fn from(format: Format) -> Self {
+        match format {
+            Format::Constructed => GameFormat::Constructed,
+            Format::Casual => GameFormat::Casual,
+            Format::Limited => GameFormat::Limited,
         }
     }
 }
 
-#[cfg(feature = "deck")]
-#[derive(Tsify, Serialize, Deserialize)]
-#[tsify(into_wasm_abi, from_wasm_abi)]
-pub enum JsDeckZone {
+#[derive(Serialize, Deserialize)]
+pub enum Zone {
     Avatar,
     Spellbook,
     Atlas,
     Collection,
 }
 
-#[cfg(feature = "deck")]
-impl From<JsDeckZone> for DeckZone {
-    fn from(z: JsDeckZone) -> Self {
-        match z {
-            JsDeckZone::Avatar => DeckZone::Avatar,
-            JsDeckZone::Spellbook => DeckZone::Spellbook,
-            JsDeckZone::Atlas => DeckZone::Atlas,
-            JsDeckZone::Collection => DeckZone::Collection,
+impl From<Zone> for DeckZone {
+    fn from(zone: Zone) -> Self {
+        match zone {
+            Zone::Avatar => DeckZone::Avatar,
+            Zone::Spellbook => DeckZone::Spellbook,
+            Zone::Atlas => DeckZone::Atlas,
+            Zone::Collection => DeckZone::Collection,
         }
     }
 }
 
-#[cfg(feature = "deck")]
 #[derive(Tsify, Serialize, Deserialize)]
-#[tsify(into_wasm_abi, from_wasm_abi)]
-pub struct JsDeckRow {
-    pub zone: JsDeckZone,
+#[serde(deny_unknown_fields)]
+pub struct DeckRow {
+    #[tsify(type = "\"Avatar\" | \"Spellbook\" | \"Atlas\" | \"Collection\"")]
+    pub zone: Zone,
     pub name: String,
     pub quantity: usize,
 }
 
-/// A catalogue ID, or `[id, serial, mark]` for a card with a pre-game mark.
-/// `resolveCard` returns this form. The session constructor refuses a mark the
-/// card does not take, and any serial: only a running game assigns those.
-#[cfg(feature = "deck")]
-#[derive(Clone, Copy, Tsify, Serialize, Deserialize)]
-#[tsify(into_wasm_abi, from_wasm_abi)]
-#[serde(transparent)]
-pub struct JsCard(
-    #[tsify(type = "number | [id: number, serial: number, mark: number]")] CardId,
-);
-
-#[cfg(feature = "deck")]
+/// A deck as card IDs. Get each one from `resolveCard`. The engine shuffles
+/// the piles. It refuses a mark the card does not take, and any serial.
 #[derive(Tsify, Serialize, Deserialize)]
-#[tsify(into_wasm_abi, from_wasm_abi)]
-pub struct JsDeckSpec {
-    pub avatar: JsCard,
-    pub spellbook: Vec<JsCard>,
-    pub atlas: Vec<JsCard>,
-    pub collection: Vec<JsCard>,
+#[serde(deny_unknown_fields)]
+pub struct Deck {
+    #[tsify(type = "Card")]
+    pub avatar: CardId,
+    #[tsify(type = "Card[]")]
+    pub spellbook: Vec<CardId>,
+    #[tsify(type = "Card[]")]
+    pub atlas: Vec<CardId>,
+    #[tsify(type = "Card[]")]
+    pub collection: Vec<CardId>,
 }
 
-#[cfg(feature = "deck")]
-impl From<JsDeckSpec> for DeckSpec {
-    fn from(d: JsDeckSpec) -> Self {
+impl From<Deck> for DeckSpec {
+    fn from(deck: Deck) -> Self {
         DeckSpec {
-            avatar: d.avatar.0,
-            spellbook: d.spellbook.into_iter().map(|card| card.0).collect(),
-            atlas: d.atlas.into_iter().map(|card| card.0).collect(),
-            collection: d.collection.into_iter().map(|card| card.0).collect(),
+            avatar: deck.avatar,
+            spellbook: deck.spellbook,
+            atlas: deck.atlas,
+            collection: deck.collection,
+        }
+    }
+}
+
+/// Everything that fixes a deal. Keep it on the host.
+#[cfg(feature = "session")]
+#[derive(Tsify, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MatchConfig {
+    pub decks: [Deck; 2],
+    /// Public cards beside the decks. Dragonlord needs its Dragon here.
+    #[serde(default)]
+    #[tsify(optional, type = "[Card | null, Card | null]")]
+    pub references: [Option<CardId>; 2],
+    pub seed: u32,
+    #[tsify(type = "Player")]
+    pub first_player: Player,
+    pub format: Format,
+    /// Optional event rules. Leave them out for the standard rules.
+    #[serde(default)]
+    #[tsify(optional, type = "{ second_player_look?: boolean; ignore_simultaneous_death_blows?: boolean }")]
+    pub tournament: TournamentRules,
+}
+
+#[cfg(feature = "session")]
+impl From<MatchConfig> for GameConfig {
+    fn from(config: MatchConfig) -> Self {
+        GameConfig {
+            decks: config.decks.map(Into::into),
+            references: config.references,
+            seed: config.seed,
+            first_player: config.first_player,
+            format: config.format.into(),
+            tournament: config.tournament,
         }
     }
 }
 
 #[cfg(feature = "session")]
-#[derive(Tsify, Serialize, Deserialize)]
-#[tsify(into_wasm_abi, from_wasm_abi)]
-pub struct JsGameConfig {
-    pub decks: [JsDeckSpec; 2],
-    #[serde(default)]
-    pub references: [Option<JsCard>; 2],
-    pub seed: u32,
-    pub first_player: u8,
-    pub format: JsGameFormat,
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Reply {
+    revision: u64,
+    choice: Choice,
 }
 
-#[cfg(feature = "session")]
-impl TryFrom<JsGameConfig> for GameConfig {
-    type Error = OutOfBounds;
-
-    fn try_from(config: JsGameConfig) -> Result<Self, OutOfBounds> {
-        Ok(GameConfig {
-            decks: config.decks.map(Into::into),
-            references: config.references.map(|card| card.map(|card| card.0)),
-            seed: config.seed,
-            first_player: config.first_player.try_into()?,
-            format: config.format.into(),
-            tournament: Default::default(),
-        })
-    }
-}
-
-/// A pile as decisions serialize it, or its bare name.
-#[cfg(feature = "session")]
-#[derive(Tsify, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum JsDeckChoice {
-    Choice(#[tsify(type = "{ variant: \"Spellbook\" } | { variant: \"Atlas\" }")] DeckChoice),
-    Name(String),
-}
-
-/// One more step of a voluntary route. `path` is opaque to JavaScript.
 #[cfg(feature = "session")]
 #[derive(Serialize)]
 struct RouteExtension {
@@ -146,29 +287,8 @@ struct RouteExtension {
     destination: Option<sorcery_engine::grid::Loc>,
 }
 
-#[cfg(feature = "session")]
-#[derive(Tsify, Serialize, Deserialize)]
-#[tsify(into_wasm_abi, from_wasm_abi)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum JsChoiceSource {
-    Realm {
-        #[tsify(type = "{ unit: number } | { artifact: number } | { aura: number } | { site: number }")]
-        entity: EntityRef,
-    },
-    Hand { index: usize },
-    Cemetery { owner: u8, index: usize },
-    Collection {
-        #[tsify(type = "number | [number, number, number]")]
-        card: CardId,
-    },
-    Deck { deck: JsDeckChoice },
-    Stolen { index: usize },
-    Prompt,
-}
-
 /// Resolve a card name and return its build-local ID, or `undefined`.
 /// The ID drops a pre-game mark. Build decks with `resolveCard`.
-#[cfg(feature = "deck")]
 #[wasm_bindgen(js_name = cardByName)]
 pub fn card_by_name_js(name: &str) -> Option<u16> {
     card_by_name(name).map(|id| id.0)
@@ -176,26 +296,27 @@ pub fn card_by_name_js(name: &str) -> Option<u16> {
 
 /// Resolve a card name for a deck pile, or return `undefined`. Keeps a pre-game
 /// mark such as `Treasure Map [X=B2]`.
-#[cfg(feature = "deck")]
-#[wasm_bindgen(js_name = resolveCard)]
-pub fn resolve_card(name: &str) -> Option<JsCard> {
-    card_by_name(name).map(JsCard)
+#[wasm_bindgen(js_name = resolveCard, unchecked_return_type = "Card | undefined")]
+pub fn resolve_card(name: &str) -> JsValue {
+    write_some(card_by_name(name).as_ref())
 }
 
-/// Validate typed `{ zone, name, quantity }` deck rows against `format`.
-/// Returns an array of violation strings (empty when legal).
-#[cfg(feature = "deck")]
+/// Check a deck list against `format`. Returns what is wrong with it, so an
+/// empty array means that the deck is legal.
 #[wasm_bindgen(js_name = validateDeck)]
-pub fn validate_deck(format: JsGameFormat, rows: Vec<JsDeckRow>) -> Vec<String> {
+pub fn validate_deck(
+    #[wasm_bindgen(unchecked_param_type = "Format")] format: &JsValue,
+    #[wasm_bindgen(unchecked_param_type = "DeckRow[]")] rows: &JsValue,
+) -> Result<Vec<String>, EngineError> {
+    Ok(violations(read("format", format)?, read("deck", rows)?))
+}
+
+fn violations(format: Format, rows: Vec<DeckRow>) -> Vec<String> {
     let mut entries = Vec::with_capacity(rows.len());
     let mut unknown = Vec::new();
     for row in rows {
         match card_by_name(&row.name) {
-            Some(card) => entries.push(DeckEntry {
-                zone: row.zone.into(),
-                card,
-                quantity: row.quantity,
-            }),
+            Some(card) => entries.push(DeckEntry { zone: row.zone.into(), card, quantity: row.quantity }),
             None => unknown.push(format!("unknown card: {}", row.name)),
         }
     }
@@ -209,239 +330,253 @@ pub fn validate_deck(format: JsGameFormat, rows: Vec<JsDeckRow>) -> Vec<String> 
 }
 
 #[cfg(feature = "session")]
-fn js_error(error: impl std::fmt::Display) -> JsValue {
-    JsValue::from_str(&error.to_string())
+fn read_viewer(value: &JsValue) -> Result<Viewer, EngineError> {
+    if value.as_string().as_deref() == Some("spectator") {
+        return Ok(Viewer::spectator());
+    }
+    read::<Player>("viewer", value).map(Viewer::Seat)
 }
 
 #[cfg(feature = "session")]
-fn parse_path(path: Option<String>) -> Result<MovePath, JsValue> {
+fn read_path(path: Option<String>) -> Result<MovePath, EngineError> {
     path.map_or(Ok(MovePath::default()), |text| {
-        serde_json::from_value(text.into())
-            .map_err(|e| JsValue::from_str(&format!("invalid path: {e}")))
+        serde_json::from_value(text.into()).map_err(|e| EngineError::input(format!("invalid path: {e}")))
     })
 }
 
-#[cfg(feature = "session")]
-fn choice_json(choice: Option<Choice>) -> Result<Option<String>, JsValue> {
-    choice.as_ref().map(serde_json::to_string).transpose().map_err(js_error)
-}
-
-/// Hosted match session exposed to JavaScript/TypeScript with typed inputs.
+/// One hosted match. Keep it on the trusted host, and send each player only
+/// their own observations, decisions and events.
 #[cfg(feature = "session")]
 #[wasm_bindgen]
-pub struct WasmSession {
-    inner: Session,
-    decisions: [Option<Decision>; 2],
+pub struct Match {
+    session: Session,
+    /// The current decision for each seat, built on first use.
+    issued: [Option<Decision>; 2],
 }
 
 #[cfg(feature = "session")]
-#[wasm_bindgen]
-impl WasmSession {
-    /// Create a validated match session from a typed `JsGameConfig`.
-    #[wasm_bindgen(constructor)]
-    pub fn new(config: JsGameConfig) -> Result<WasmSession, JsValue> {
-        let inner = Session::new(config.try_into().map_err(js_error)?).map_err(js_error)?;
-        Ok(Self::from_session(inner))
+impl Match {
+    fn host(session: Session) -> Self {
+        Self { session, issued: [None, None] }
     }
 
-    fn from_session(inner: Session) -> Self {
-        Self { inner, decisions: [None, None] }
+    fn issue(&mut self, seat: Player) -> Option<&Decision> {
+        let slot = &mut self.issued[usize::from(seat)];
+        if slot.is_none() {
+            *slot = self.session.decision(seat);
+        }
+        slot.as_ref()
+    }
+
+    fn require(&mut self, seat: Player) -> Result<&Decision, EngineError> {
+        self.issue(seat)
+            .ok_or_else(|| EngineError::new("no_decision", format!("player {seat} has no decision to make")))
+    }
+
+    fn accept(&mut self, seat: Player, reply: Reply) -> Result<Receipt, EngineError> {
+        if reply.revision != self.session.revision() {
+            return Err(SubmitError::Stale.into());
+        }
+        self.require(seat)?;
+        let decision = self.issued[usize::from(seat)].as_ref().expect("issued above");
+        let receipt = self.session.submit_with_receipt(seat, decision, reply.choice)?;
+        self.issued = [None, None];
+        Ok(receipt)
+    }
+
+    fn resign(&mut self, seat: Player) -> Result<(), EngineError> {
+        self.session.concede(seat)?;
+        self.issued = [None, None];
+        Ok(())
+    }
+
+    fn steps(&mut self, seat: Player, unit: u16, path: MovePath) -> Result<Vec<RouteExtension>, EngineError> {
+        self.require(seat)?;
+        let decision = self.issued[usize::from(seat)].as_ref().expect("issued above");
+        let paths = self.session.route_extensions(seat, decision, unit, path)?;
+        Ok(paths.into_iter().map(|path| RouteExtension { path, destination: path.destination() }).collect())
+    }
+
+    fn view(&self, viewer: Viewer) -> Observation {
+        match viewer {
+            Viewer::Seat(seat) => self.session.observe(seat),
+            Viewer::Spectator { .. } => self.session.observe_spectator(),
+        }
+    }
+
+    fn history(&self, viewer: Viewer, revision: u64) -> Vec<Event> {
+        self.session.events_since(viewer, revision)
+    }
+
+    fn log(&self) -> Option<String> {
+        self.session.replay().map(|log| serde_json::to_string(log).expect("a recovery log serializes"))
+    }
+
+    fn recover(log: &str, build: &str) -> Result<Self, EngineError> {
+        let replay: Replay = serde_json::from_str(log).map_err(|e| EngineError::new("invalid_replay", e))?;
+        Ok(Self::host(replay.restore(build)?))
+    }
+}
+
+#[cfg(feature = "session")]
+#[wasm_bindgen]
+impl Match {
+    /// Check both decks and deal. Throws `illegal_deck` with every violation.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        #[wasm_bindgen(unchecked_param_type = "MatchConfig")] config: &JsValue,
+    ) -> Result<Match, EngineError> {
+        let config: MatchConfig = read("config", config)?;
+        Ok(Self::host(Session::new(config.into())?))
     }
 
     /// Like the constructor, but keep a recovery log for `replayJson`.
     /// `build` names the engine revision that `restoreJson` must match.
-    pub fn recording(config: JsGameConfig, build: &str) -> Result<WasmSession, JsValue> {
-        let config = config.try_into().map_err(js_error)?;
-        let inner = Session::recording(config, build).map_err(|e| match e {
-            ReplayError::Setup(deal) => js_error(deal),
-            other => js_error(other),
-        })?;
-        Ok(Self::from_session(inner))
+    pub fn recording(
+        #[wasm_bindgen(unchecked_param_type = "MatchConfig")] config: &JsValue,
+        build: &str,
+    ) -> Result<Match, EngineError> {
+        let config: MatchConfig = read("config", config)?;
+        Ok(Self::host(Session::recording(config.into(), build)?))
     }
 
-    /// Trusted host only. The recovery log as JSON, or `undefined` when the session is not recording.
+    /// The recovery log, or `undefined` when the match is not recording.
+    /// It holds both decks and the seed, so never send it to a player.
     #[wasm_bindgen(js_name = replayJson)]
-    pub fn replay_json(&self) -> Result<Option<String>, JsValue> {
-        self.inner.replay().map(serde_json::to_string).transpose().map_err(js_error)
+    pub fn replay_json(&self) -> Option<String> {
+        self.log()
     }
 
-    /// Rebuild a session from `replayJson` output and continue recording.
+    /// Rebuild a match from `replayJson` output and continue recording.
     #[wasm_bindgen(js_name = restoreJson)]
-    pub fn restore_json(replay_json: &str, build: &str) -> Result<WasmSession, JsValue> {
-        let replay: Replay = serde_json::from_str(replay_json)
-            .map_err(|e| JsValue::from_str(&format!("invalid Replay JSON: {e}")))?;
-        Ok(Self::from_session(replay.restore(build).map_err(js_error)?))
+    pub fn restore_json(log: &str, build: &str) -> Result<Match, EngineError> {
+        Self::recover(log, build)
     }
 
-    /// Current accepted revision count.
-    pub fn revision(&self) -> u64 {
-        self.inner.revision()
+    /// How many replies the match has accepted.
+    #[wasm_bindgen(getter)]
+    pub fn revision(&self) -> f64 {
+        self.session.revision() as f64
     }
 
-    /// Seat indices (`0` or `1`) that can currently act.
-    #[wasm_bindgen(js_name = pendingPlayers)]
-    pub fn pending_players(&self) -> Vec<u8> {
-        self.inner.pending_players().map(u8::from).collect()
+    /// The seats that have a decision to make. Empty when the match is over.
+    #[wasm_bindgen(js_name = pendingPlayers, unchecked_return_type = "Player[]")]
+    pub fn pending_players(&self) -> JsValue {
+        write(&self.session.pending_players().collect::<Vec<_>>())
     }
 
-    /// Return a full renderable `Observation` as JSON for `seat` (`0 | 1`),
-    /// or a public-only spectator observation when `seat = 255`.
-    #[wasm_bindgen(js_name = observeJson)]
-    pub fn observe_json(&self, seat: u8) -> Result<String, JsValue> {
-        let obs = match seat {
-            0 | 1 => self.inner.observe(Player::try_from(seat).unwrap()),
-            _ => self.inner.observe_spectator(),
-        };
-        serde_json::to_string(&obs).map_err(js_error)
+    /// What `viewer` can see now.
+    #[wasm_bindgen(unchecked_return_type = "Observation")]
+    pub fn observe(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "Viewer")] viewer: &JsValue,
+    ) -> Result<JsValue, EngineError> {
+        Ok(write(&self.view(read_viewer(viewer)?)))
     }
 
-    /// Issue and cache the current decision for `seat` (`0` or `1`), returning JSON or `undefined`.
-    #[wasm_bindgen(js_name = decisionJson)]
-    pub fn decision_json(&mut self, seat: u8) -> Result<Option<String>, JsValue> {
-        let player = Player::try_from(seat).map_err(js_error)?;
-        let decision = self.inner.decision(player);
-        let json = decision
-            .as_ref()
-            .map(serde_json::to_string)
-            .transpose()
-            .map_err(js_error)?;
-        self.decisions[usize::from(seat)] = decision;
-        Ok(json)
+    /// What `seat` must decide now, or `undefined`. Asking again is safe.
+    #[wasm_bindgen(unchecked_return_type = "Decision | undefined")]
+    pub fn decision(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Player")] seat: &JsValue,
+    ) -> Result<JsValue, EngineError> {
+        Ok(write_some(self.issue(read("seat", seat)?)))
     }
 
-    /// Return JSON array of legal `Choice`s from a typed `JsChoiceSource`.
-    #[wasm_bindgen(js_name = choicesFrom)]
-    pub fn choices_from(&self, seat: u8, source: JsChoiceSource) -> Result<String, JsValue> {
-        let decision = self.cached(seat)?;
-        let src = match source {
-            JsChoiceSource::Realm { entity } => ChoiceSource::Realm { entity },
-            JsChoiceSource::Hand { index } => ChoiceSource::Hand { index },
-            JsChoiceSource::Cemetery { owner, index } => ChoiceSource::Cemetery {
-                owner: Player::try_from(owner).map_err(js_error)?,
-                index,
-            },
-            JsChoiceSource::Collection { card } => ChoiceSource::Collection { card },
-            JsChoiceSource::Deck { deck } => ChoiceSource::Deck {
-                deck: match deck {
-                    JsDeckChoice::Choice(deck) => deck,
-                    JsDeckChoice::Name(name) => match name.as_str() {
-                        "Spellbook" | "spellbook" => DeckChoice::Spellbook,
-                        "Atlas" | "atlas" => DeckChoice::Atlas,
-                        other => return Err(JsValue::from_str(&format!("unknown deck: {other}"))),
-                    },
-                },
-            },
-            JsChoiceSource::Stolen { index } => ChoiceSource::Stolen { index },
-            JsChoiceSource::Prompt => ChoiceSource::Prompt,
-        };
-        let choices = decision.choices_from(src);
-        serde_json::to_string(&choices).map_err(js_error)
+    /// The choices that start from one card, entity, pile or prompt.
+    #[wasm_bindgen(js_name = choicesFrom, unchecked_return_type = "Choice[]")]
+    pub fn choices_from(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Player")] seat: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "ChoiceSource")] source: &JsValue,
+    ) -> Result<JsValue, EngineError> {
+        let source: ChoiceSource = read("source", source)?;
+        Ok(write(&self.require(read("seat", seat)?)?.choices_from(source)))
     }
 
-    /// JSON array of `{ path, destination }`, one per legal next step after `path`.
-    /// Leave `path` out to start a route for `unit_id`.
-    #[wasm_bindgen(js_name = routeExtensionsJson)]
-    pub fn route_extensions_json(
-        &self, seat: u8, unit_id: u16, path: Option<String>,
-    ) -> Result<String, JsValue> {
-        let decision = self.cached(seat)?;
-        let player = Player::try_from(seat).map_err(js_error)?;
-        let routes: Vec<_> = self.inner
-            .route_extensions(player, decision, unit_id, parse_path(path)?)
-            .map_err(js_error)?
-            .into_iter()
-            .map(|path| RouteExtension { path, destination: path.destination() })
-            .collect();
-        serde_json::to_string(&routes).map_err(js_error)
+    /// Every legal next step after `path`. Leave `path` out to start a route.
+    #[wasm_bindgen(js_name = routeExtensions, unchecked_return_type = "RouteExtension[]")]
+    pub fn route_extensions(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Player")] seat: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "number")] unit: &JsValue,
+        path: Option<String>,
+    ) -> Result<JsValue, EngineError> {
+        Ok(write(&self.steps(read("seat", seat)?, read("unit", unit)?, read_path(path)?)?))
     }
 
-    /// The JSON `Choice` that moves `unit_id` along `path`, or `undefined` when it is not offered.
-    #[wasm_bindgen(js_name = routeChoiceJson)]
-    pub fn route_choice_json(
-        &self, seat: u8, unit_id: u16, path: Option<String>,
-    ) -> Result<Option<String>, JsValue> {
-        choice_json(self.cached(seat)?.route_choice(unit_id, parse_path(path)?))
+    /// The choice that moves `unit` along `path`, or `undefined` when it is not offered.
+    #[wasm_bindgen(js_name = routeChoice, unchecked_return_type = "Choice | undefined")]
+    pub fn route_choice(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Player")] seat: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "number")] unit: &JsValue,
+        path: Option<String>,
+    ) -> Result<JsValue, EngineError> {
+        let (unit, path) = (read("unit", unit)?, read_path(path)?);
+        Ok(write_some(self.require(read("seat", seat)?)?.route_choice(unit, path).as_ref()))
     }
 
-    /// The JSON `Choice` for live IDs from one entry of the decision's `cargo` array,
-    /// or `undefined` when that load is not offered. One choice names up to 16 cards.
-    /// If it names 16, the next decision offers the cargo that still fits.
-    #[wasm_bindgen(js_name = cargoChoiceJson)]
-    pub fn cargo_choice_json(
-        &self, seat: u8, group: usize, artifacts: Vec<u16>, passengers: Vec<u16>,
-    ) -> Result<Option<String>, JsValue> {
-        choice_json(self.cached(seat)?.cargo_choice(group, &artifacts, &passengers))
+    /// The choice that loads or unloads these live IDs from the entry at `group`
+    /// of the decision's `cargo`, or `undefined` when it is not offered.
+    #[wasm_bindgen(js_name = cargoChoice, unchecked_return_type = "Choice | undefined")]
+    pub fn cargo_choice(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Player")] seat: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "number")] group: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "number[]")] artifacts: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "number[]")] passengers: &JsValue,
+    ) -> Result<JsValue, EngineError> {
+        let group = read("group", group)?;
+        let artifacts: Vec<u16> = read("artifacts", artifacts)?;
+        let passengers: Vec<u16> = read("passengers", passengers)?;
+        let choice = self.require(read("seat", seat)?)?.cargo_choice(group, &artifacts, &passengers);
+        Ok(write_some(choice.as_ref()))
     }
 
-    fn cached(&self, seat: u8) -> Result<&Decision, JsValue> {
-        self.decisions
-            .get(usize::from(seat))
-            .and_then(|d| d.as_ref())
-            .ok_or_else(|| JsValue::from_str("no cached decision for seat; call decisionJson first"))
+    /// Commit one reply. Throws `stale` unless it answers the current revision.
+    /// The receipt is for the host: its choice and action can reveal a hand.
+    #[wasm_bindgen(unchecked_return_type = "Receipt")]
+    pub fn submit(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Player")] seat: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "Reply")] reply: &JsValue,
+    ) -> Result<JsValue, EngineError> {
+        Ok(write(&self.accept(read("seat", seat)?, read("reply", reply)?)?))
     }
 
-    /// Concede for `seat`. The opponent wins and every cached decision expires.
-    pub fn concede(&mut self, seat: u8) -> Result<(), JsValue> {
-        let player = Player::try_from(seat).map_err(js_error)?;
-        self.inner.concede(player).map_err(js_error)?;
-        self.decisions = [None, None];
-        Ok(())
+    /// Concede for `seat`. The opponent wins.
+    pub fn concede(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Player")] seat: &JsValue,
+    ) -> Result<(), EngineError> {
+        self.resign(read("seat", seat)?)
     }
 
-    /// Independent position for analysis. Issue fresh decisions on this session.
+    /// What `viewer` saw happen after `revision`. Pass 0 for the whole match.
+    #[wasm_bindgen(js_name = eventsSince, unchecked_return_type = "Event[]")]
+    pub fn events_since(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "Viewer")] viewer: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "number")] revision: &JsValue,
+    ) -> Result<JsValue, EngineError> {
+        Ok(write(&self.history(read_viewer(viewer)?, read("revision", revision)?)))
+    }
+
+    /// An independent copy at this revision, for previews. Its event history
+    /// starts empty. Call `free` when you are done with it.
     #[wasm_bindgen(js_name = forkForStudy)]
-    pub fn fork_for_study(&self) -> WasmSession {
-        Self::from_session(self.inner.fork_for_study())
-    }
-
-    /// Trusted host only. Returns the accepted action and public effects as JSON.
-    #[wasm_bindgen(js_name = submitWithReceiptJson)]
-    pub fn submit_with_receipt_json(&mut self, seat: u8, choice_json: &str) -> Result<String, JsValue> {
-        let (player, choice) = self.parse_choice(seat, choice_json)?;
-        let receipt = self.inner
-            .submit_with_receipt(player, self.decisions[usize::from(seat)].as_ref().unwrap(), choice)
-            .map_err(js_error)?;
-        self.decisions = [None, None];
-        serde_json::to_string(&receipt).map_err(js_error)
-    }
-
-    /// Submit a JSON `Choice` against the cached decision for `seat`.
-    #[wasm_bindgen(js_name = submitJson)]
-    pub fn submit_json(&mut self, seat: u8, choice_json: &str) -> Result<(), JsValue> {
-        let (player, choice) = self.parse_choice(seat, choice_json)?;
-        let decision = self.decisions[usize::from(seat)].as_ref().unwrap();
-        self.inner
-            .submit(player, decision, choice)
-            .map_err(js_error)?;
-        self.decisions = [None, None];
-        Ok(())
-    }
-
-    fn parse_choice(&self, seat: u8, choice_json: &str) -> Result<(Player, Choice), JsValue> {
-        let player = Player::try_from(seat).map_err(js_error)?;
-        let choice: Choice = serde_json::from_str(choice_json)
-            .map_err(|e| JsValue::from_str(&format!("invalid Choice JSON: {e}")))?;
-        self.cached(seat)?;
-        Ok((player, choice))
-    }
-
-    /// Return viewer-redacted events after `since_revision` as JSON.
-    #[wasm_bindgen(js_name = eventsSinceJson)]
-    pub fn events_since_json(&self, seat: u8, since_revision: u64) -> Result<String, JsValue> {
-        let viewer = match seat {
-            0 | 1 => Viewer::Seat(Player::try_from(seat).unwrap()),
-            _ => Viewer::spectator(),
-        };
-        let events = self.inner.events_since(viewer, since_revision);
-        serde_json::to_string(&events).map_err(js_error)
+    pub fn fork_for_study(&self) -> Match {
+        Self::host(self.session.fork_for_study())
     }
 }
 
-// Error paths build a `JsValue`, which only exists on wasm32. These cover the rest.
+// `JsValue` only exists on wasm32. These cover what the methods do before and
+// after they convert. The examples' tests cover the JavaScript side.
 #[cfg(all(test, feature = "session"))]
 mod tests {
     use super::*;
-    use serde_json::{Value, from_str, json};
+    use serde_json::{from_value, json};
     use sorcery_engine::{
         effects::summon_token_at,
         engine::create_game_in_format,
@@ -449,20 +584,21 @@ mod tests {
         state::{Artifact, GameState, Phase, Site},
     };
 
-    fn config() -> JsGameConfig {
-        let id = |name| resolve_card(name).unwrap();
-        let deck = || JsDeckSpec {
+    fn config() -> MatchConfig {
+        let id = |name| card_by_name(name).unwrap();
+        let deck = || Deck {
             avatar: id("Magician"),
             spellbook: vec![id("Grey Wolves"); 60],
             atlas: vec![],
             collection: vec![],
         };
-        JsGameConfig {
+        MatchConfig {
             decks: [deck(), deck()],
             references: [None; 2],
             seed: 17,
-            first_player: 0,
-            format: JsGameFormat::Constructed,
+            first_player: Player::P0,
+            format: Format::Constructed,
+            tournament: TournamentRules::default(),
         }
     }
 
@@ -484,50 +620,79 @@ mod tests {
         (state, id)
     }
 
-    fn parse(json: Option<String>) -> Value {
-        from_str(&json.unwrap()).unwrap()
+    fn start(config: MatchConfig) -> Match {
+        Match::host(Session::new(config.into()).unwrap())
+    }
+
+    fn visible(revision: u64, index: usize) -> Reply {
+        from_value(json!({ "revision": revision, "choice": { "Visible": index } })).unwrap()
     }
 
     #[test]
     fn a_conceded_recording_restores_to_the_same_result() {
-        let plain = WasmSession::new(config()).unwrap();
-        assert_eq!(plain.replay_json().unwrap(), None);
+        assert_eq!(start(config()).log(), None);
 
-        let mut live = WasmSession::recording(config(), "fixture").unwrap();
-        live.decision_json(0).unwrap().unwrap();
-        live.submit_json(0, r#"{"Visible":0}"#).unwrap();
-        live.decision_json(1).unwrap().unwrap();
-        live.concede(1).unwrap();
-        assert!(live.decisions.iter().all(Option::is_none));
+        let mut live = Match::host(Session::recording(config().into(), "fixture").unwrap());
+        live.accept(Player::P0, visible(0, 0)).unwrap();
+        live.require(Player::P1).unwrap();
+        live.resign(Player::P1).unwrap();
+        assert!(live.issued.iter().all(Option::is_none));
 
-        let log = live.replay_json().unwrap().unwrap();
-        let restored = WasmSession::restore_json(&log, "fixture").unwrap();
-        assert_eq!(restored.revision(), 2);
-        assert!(restored.pending_players().is_empty());
-        for seat in [0, 1, 255] {
-            assert_eq!(restored.observe_json(seat).unwrap(), live.observe_json(seat).unwrap());
-            assert_eq!(
-                restored.events_since_json(seat, 0).unwrap(),
-                live.events_since_json(seat, 0).unwrap()
-            );
+        let log = live.log().unwrap();
+        let restored = Match::recover(&log, "fixture").unwrap();
+        assert_eq!(restored.session.revision(), 2);
+        assert_eq!(restored.session.pending_players().count(), 0);
+        for viewer in [Player::P0.into(), Player::P1.into(), Viewer::spectator()] {
+            assert_eq!(restored.view(viewer), live.view(viewer));
+            assert_eq!(restored.history(viewer, 0), live.history(viewer, 0));
         }
-        assert_eq!(restored.replay_json().unwrap().unwrap(), log);
+        assert_eq!(restored.log().unwrap(), log);
+        assert_eq!(Match::recover(&log, "other").err().unwrap().code, "invalid_replay");
+        assert_eq!(Match::recover("{", "fixture").err().unwrap().code, "invalid_replay");
+    }
+
+    #[test]
+    fn a_reply_counts_only_at_the_revision_it_answers() {
+        let mut game = start(config());
+        let refused = |game: &mut Match, seat, reply| game.accept(seat, reply).unwrap_err().code;
+        assert_eq!(refused(&mut game, Player::P0, visible(1, 0)), "stale");
+        assert_eq!(refused(&mut game, Player::P0, visible(0, 65_535)), "invalid_choice");
+        assert_eq!(game.accept(Player::P0, visible(0, 0)).unwrap().revision, 1);
+        // The same reply arrives twice, and then the seat answers with nothing to decide.
+        assert_eq!(refused(&mut game, Player::P0, visible(0, 0)), "stale");
+        assert_eq!(refused(&mut game, Player::P0, visible(1, 0)), "no_decision");
+        assert_eq!(game.session.revision(), 1);
+    }
+
+    #[test]
+    fn an_illegal_deck_says_whose_it_is_and_why() {
+        let mut short = config();
+        short.decks[1].spellbook.truncate(10);
+        let error = EngineError::from(Session::new(short.into()).err().unwrap());
+        assert_eq!((error.code, error.seat), ("illegal_deck", Some(1)));
+        assert_eq!(error.violations, ["Spellbook needs 50 more cards."]);
+    }
+
+    #[test]
+    fn a_config_refuses_unknown_fields_and_takes_event_rules() {
+        let mut wire = serde_json::to_value(config()).unwrap();
+        wire["tournament"] = json!({ "second_player_look": true });
+        let parsed: MatchConfig = from_value(wire.clone()).unwrap();
+        assert!(GameConfig::from(parsed).tournament.second_player_look);
+        wire["firstPlayer"] = json!(1);
+        assert!(from_value::<MatchConfig>(wire).is_err());
     }
 
     #[test]
     fn a_route_is_built_one_destination_at_a_time() {
         let (state, unit) = board("Cloud Spirit");
-        let mut game = WasmSession::from_session(Session::from_study_state(state));
-        game.decision_json(0).unwrap().unwrap();
-        let first = from_str::<Value>(&game.route_extensions_json(0, unit, None).unwrap()).unwrap();
-        let step = first.as_array().unwrap().iter()
-            .find(|step| step["destination"] == json!({ "sq": 7, "region": { "variant": "Surface" } }))
-            .unwrap();
-        let path = step["path"].as_str().unwrap().to_owned();
-        let choice = parse(game.route_choice_json(0, unit, Some(path.clone())).unwrap());
-        assert_eq!(choice["Route"]["path"], path);
-        game.submit_json(0, &choice.to_string()).unwrap();
-        assert_eq!(game.inner.state().units.iter().find(|u| u.id == unit).unwrap().sq, 7);
+        let mut game = Match::host(Session::from_study_state(state));
+        let first = game.steps(Player::P0, unit, MovePath::default()).unwrap();
+        let step = first.iter().find(|step| step.destination.is_some_and(|at| at.sq == 7)).unwrap();
+        let choice = game.require(Player::P0).unwrap().route_choice(unit, step.path).unwrap();
+        let revision = game.session.revision();
+        game.accept(Player::P0, Reply { revision, choice }).unwrap();
+        assert_eq!(game.session.state().units.iter().find(|u| u.id == unit).unwrap().sq, 7);
     }
 
     #[test]
@@ -548,35 +713,36 @@ mod tests {
             carried_by: None,
             tapped: false,
         });
-        let mut game = WasmSession::from_session(Session::from_study_state(state));
-        let decision = parse(game.decision_json(0).unwrap());
-        let group = decision["cargo"].as_array().unwrap().iter()
-            .position(|menu| menu["carrier"] == carrier && menu["pickup"] == true)
+        let mut game = Match::host(Session::from_study_state(state));
+        let decision = game.require(Player::P0).unwrap();
+        let group = decision.cargo_groups().iter()
+            .position(|menu| menu.carrier == carrier && menu.pickup)
             .unwrap();
-        assert_eq!(game.cargo_choice_json(0, group, vec![], vec![]).unwrap(), None);
-        let choice = game.cargo_choice_json(0, group, vec![id], riders[..2].to_vec()).unwrap();
-        game.submit_json(0, &choice.unwrap()).unwrap();
+        assert_eq!(decision.cargo_choice(group, &[], &[]), None);
+        let choice = decision.cargo_choice(group, &[id], &riders[..2]).unwrap();
+        let revision = game.session.revision();
+        game.accept(Player::P0, Reply { revision, choice }).unwrap();
         let held = |unit: &u16| {
-            game.inner.state().units.iter().find(|u| u.id == *unit).unwrap().carried_by == Some(carrier)
+            game.session.state().units.iter().find(|u| u.id == *unit).unwrap().carried_by == Some(carrier)
         };
         assert!(riders[..2].iter().all(held));
         assert!(!riders[2..].iter().any(held));
     }
 
-    fn deal(config: &JsGameConfig) -> Result<GameConfig, String> {
+    fn deal(config: &MatchConfig) -> Result<GameConfig, String> {
         let wire = serde_json::to_value(config).unwrap();
-        let config = serde_json::from_value::<JsGameConfig>(wire).map_err(|e| e.to_string())?;
-        let config = GameConfig::try_from(config).map_err(|e| e.to_string())?;
+        let config = serde_json::from_value::<MatchConfig>(wire).map_err(|e| e.to_string())?;
+        let config = GameConfig::from(config);
         Session::new(config.clone()).map(|_| config).map_err(|e| e.to_string())
     }
 
     #[test]
     fn a_marked_card_keeps_its_mark_in_every_deck_field() {
-        let map = resolve_card("Treasure Map [X=B2]").unwrap();
+        let map = card_by_name("Treasure Map [X=B2]").unwrap();
         let id = card_by_name_js("Treasure Map [X=B2]").unwrap();
         let wire = serde_json::to_value(map).unwrap();
         assert_eq!((&wire[0], &wire[1]), (&json!(id), &json!(0)));
-        assert_eq!(serde_json::to_value(resolve_card("Grey Wolves")).unwrap(), json!(card_by_name_js("Grey Wolves")));
+        assert_eq!(serde_json::to_value(card_by_name("Grey Wolves")).unwrap(), json!(card_by_name_js("Grey Wolves")));
 
         let mut marked = config();
         marked.decks[0].spellbook[59] = map;
@@ -588,12 +754,12 @@ mod tests {
     fn a_card_state_that_rust_refuses_is_refused_from_javascript() {
         let dragonlord = || {
             let mut config = config();
-            config.decks[0].avatar = resolve_card("Dragonlord").unwrap();
+            config.decks[0].avatar = card_by_name("Dragonlord").unwrap();
             config.decks[0].atlas = [
                 "Autumn Bloom", "Blessed Village", "Common Village", "Hillside Chapel",
                 "Humble Village", "Hunter's Lodge", "Valley", "Simple Village",
-            ].iter().cycle().take(30).map(|name| resolve_card(name).unwrap()).collect();
-            config.references[0] = resolve_card("Ignis Rex");
+            ].iter().cycle().take(30).map(|name| card_by_name(name).unwrap()).collect();
+            config.references[0] = card_by_name("Ignis Rex");
             config
         };
         deal(&dragonlord()).unwrap();
@@ -605,9 +771,9 @@ mod tests {
         }
         let map = card_by_name_js("Treasure Map").unwrap();
         let wolves = card_by_name_js("Grey Wolves").unwrap();
-        let mark = serde_json::to_value(resolve_card("Treasure Map [X=B2]")).unwrap()[2].clone();
+        let mark = serde_json::to_value(card_by_name("Treasure Map [X=B2]")).unwrap()[2].clone();
         for card in [json!(map), json!([map, 1, mark]), json!([wolves, 0, mark]), json!([wolves, 1, 0]), json!(u16::MAX)] {
-            let card = serde_json::from_value::<JsCard>(card).unwrap();
+            let card = serde_json::from_value::<CardId>(card).unwrap();
             let mut in_pile = config();
             in_pile.decks[0].spellbook[59] = card;
             assert!(deal(&in_pile).is_err());
@@ -619,27 +785,7 @@ mod tests {
             assert!(deal(&as_reference).is_err());
         }
         for malformed in [json!([map, 0, 21]), json!([map, 0]), json!([map, 0, 1, 1]), json!(-1), json!("Treasure Map")] {
-            assert!(serde_json::from_value::<JsCard>(malformed).is_err());
-        }
-    }
-
-    #[test]
-    fn directions_are_written_as_types_d_ts_says() {
-        use sorcery_engine::session::CardinalDirection;
-        for (direction, name) in CardinalDirection::ALL.into_iter().zip(["East", "West", "North", "South"]) {
-            assert_eq!(serde_json::to_value(direction).unwrap(), json!({ "variant": name }));
-        }
-    }
-
-    #[test]
-    fn choice_sources_accept_every_documented_form() {
-        for deck in [json!({ "variant": "Atlas" }), json!("Atlas"), json!("atlas")] {
-            let source = json!({ "type": "deck", "deck": deck });
-            assert!(serde_json::from_value::<JsChoiceSource>(source).is_ok());
-        }
-        for card in [json!(3), json!([3, 1, 0])] {
-            let source = json!({ "type": "collection", "card": card });
-            assert!(serde_json::from_value::<JsChoiceSource>(source).is_ok());
+            assert!(serde_json::from_value::<CardId>(malformed).is_err());
         }
     }
 }

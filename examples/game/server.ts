@@ -8,12 +8,12 @@ import { Playback } from "./playback";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import init, {
-  WasmSession,
+  Match,
   cardByName,
   resolveCard,
   validateDeck,
-  type JsDeckSpec,
-  type JsGameConfig,
+  type Deck as DeckIds,
+  type MatchConfig,
 } from "../../bindings/wasm/pkg/sorcery_engine_wasm.js";
 
 const wasmBytes = readFileSync(
@@ -59,7 +59,7 @@ function violationsFor({ avatar, spellbook, atlas, collection = [] }: Deck) {
     ...collection.map((name) => ({ zone: "Collection" as const, name, quantity: 1 })),
   ]);
 }
-function resolveDeck(deck: Deck): JsDeckSpec {
+function resolveDeck(deck: Deck): DeckIds {
   const { avatar, spellbook, atlas, collection = [] } = deck;
   const violations = violationsFor(deck);
   if (violations.length) throw Error(violations.join(", "));
@@ -79,25 +79,25 @@ function resolveDeck(deck: Deck): JsDeckSpec {
 const history = new History(directory);
 let game = history.latest();
 let past: ReturnType<typeof rebuild> | undefined;
-let registeredDecks: [JsDeckSpec | null, JsDeckSpec | null] = [null, null];
+let registeredDecks: [DeckIds | null, DeckIds | null] = [null, null];
 let playback = new Playback();
 let playerNames: string[] = game?.players.slice() ?? ["Scripted", "Scripted"];
 let agents: Agent[] = [];
 let lastSeen = [0, 0];
 let memory: unknown[][] = [[], []];
-let session: WasmSession | null = null;
+let session: Match | null = null;
 const mcpLog: Array<{ ts: string; seat: number; tool: string; summary: string }> = [];
 
 function startIfReady() {
   if (registeredDecks[0] && registeredDecks[1]) {
-    const config: JsGameConfig = {
+    const config: MatchConfig = {
       decks: [registeredDecks[0], registeredDecks[1]],
 
       seed: Math.floor(Math.random() * 10000),
       first_player: 0,
       format: "Constructed" as const,
     };
-    const next = new WasmSession(config);
+    const next = new Match(config);
     playback.dispose();
     session?.free();
     playback = new Playback();
@@ -205,15 +205,14 @@ async function handleMcp(req: Request, url: URL): Promise<Response> {
         return text({
           seat,
           match: playback.id,
-          revision: Number(session.revision()),
-          pending: Array.from(session.pendingPlayers()),
-          view: JSON.parse(session.observeJson(seat)),
+          revision: session.revision,
+          pending: session.pendingPlayers(),
+          view: session.observe(seat),
         });
       }
       if (name === "list_choices") {
-        const raw = session.decisionJson(seat);
-        if (!raw) return text({ pending: false, visible_choices: [] });
-        const dec = JSON.parse(raw);
+        const dec = session.decision(seat);
+        if (!dec) return text({ pending: false, visible_choices: [] });
         return text({
           pending: true,
           match: playback.id,
@@ -223,20 +222,20 @@ async function handleMcp(req: Request, url: URL): Promise<Response> {
       }
       if (name === "submit_choice") {
         if (args.match !== playback.id) return err(-32000, "Match changed");
-        if (args.revision !== Number(session.revision())) return err(-32000, "Stale revision");
+        if (args.revision !== session.revision) return err(-32000, "Stale revision");
         if (!Number.isSafeInteger(args.choice?.Visible) || args.choice.Visible < 0)
           throw Error("Expected a zero-based Visible index");
         playback.submit(session, seat, args.choice);
         game.steps.push({ viewer: seat, choice: args.choice });
         history.save(game, session);
         logMcp(seat, "submit_choice", String(args.label ?? JSON.stringify(args.choice)));
-        return text({ ok: true, revision: Number(session.revision()) });
+        return text({ ok: true, revision: session.revision });
       }
       if (name === "recent_events") {
-        const since = BigInt(Number(args.since_revision ?? 0));
+        const since = Number(args.since_revision ?? 0);
         return text({
-          revision: Number(session.revision()),
-          events: JSON.parse(session.eventsSinceJson(seat, since)),
+          revision: session.revision,
+          events: session.eventsSince(seat, since),
         });
       }
       return err(-32601, `Unknown tool: ${name}`);
@@ -328,7 +327,7 @@ async function battle(signal: AbortSignal) {
   }
 }
 
-async function newMatch(kinds: string[], tested?: [JsDeckSpec, JsDeckSpec]) {
+async function newMatch(kinds: string[], tested?: [DeckIds, DeckIds]) {
   run.abort();
   run = new AbortController();
   const { signal } = run;
@@ -502,10 +501,10 @@ const server = Bun.serve({
         return Response.json({ revision: 0, pending: [], view: null, events: [], mcpLog, cardCatalog });
       }
       return Response.json({
-        revision: Number(session.revision()),
-        pending: Array.from(session.pendingPlayers()),
-        view: JSON.parse(session.observeJson(255)),
-        events: JSON.parse(session.eventsSinceJson(255, 0n)).slice(-40).reverse(),
+        revision: session.revision,
+        pending: session.pendingPlayers(),
+        view: session.observe("spectator"),
+        events: session.eventsSince("spectator", 0).slice(-40).reverse(),
         mcpLog,
         playerNames,
         cardCatalog,

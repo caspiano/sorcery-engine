@@ -6,7 +6,7 @@ Cloudflare Durable Object with WebSocket Hibernation.
 ## Features
 
 - **Single authoritative writer per match:** One `MatchRoom` Durable Object
-  owns one `WasmSession`.
+  owns one `Match`.
 - **Zero idle compute cost:** Uses the WebSocket Hibernation API
   (`ctx.acceptWebSocket`), so idle connections accrue 0 GB-s.
 - **Per-seat authentication:** `POST /matches` returns two seat tokens.

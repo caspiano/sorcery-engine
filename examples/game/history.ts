@@ -1,14 +1,14 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { WasmSession, type JsGameConfig } from "../../bindings/wasm/pkg/sorcery_engine_wasm.js";
+import { Match, type Choice, type MatchConfig, type Player } from "../../bindings/wasm/pkg/sorcery_engine_wasm.js";
 import { cardId } from "./cards";
 import { Playback } from "./playback";
 
-type Move = { viewer: number; choice: { Visible?: number } };
+type Move = { viewer: Player; choice: Choice };
 export type RecordGame = {
   benchmark?: string;
   id: string;
-  config: JsGameConfig;
+  config: MatchConfig;
   players: string[];
   started: number;
   steps: Move[];
@@ -19,7 +19,7 @@ export type RecordGame = {
 };
 
 export function rebuild(game: RecordGame) {
-  const session = new WasmSession(game.config);
+  const session = new Match(game.config);
   const playback = new Playback(game.id);
   try {
     for (const { viewer, choice } of game.steps) playback.submit(session, viewer, choice);
@@ -49,14 +49,12 @@ export class History {
   all() {
     return [...this.games.values()].filter((g) => !g.benchmark).sort((a, b) => b.started - a.started);
   }
-  save(game: RecordGame, session: WasmSession) {
-    const view = JSON.parse(session.observeJson(255));
+  save(game: RecordGame, session: Match) {
+    const view = session.observe("spectator");
     game.over = view.phase.variant === "Over";
     game.winner = view.winner;
     game.turn = view.turn;
-    game.life = view.players.map(
-      (p: { avatar_id: number }) => view.units.find((u: { id: number }) => u.id === p.avatar_id)?.life ?? 0,
-    );
+    game.life = view.players.map((p) => view.units.find((u) => u.id === p.avatar_id)?.life ?? 0);
     this.persist(game);
   }
   persist(game: RecordGame) {

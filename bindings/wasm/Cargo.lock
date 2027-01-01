@@ -116,17 +116,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "serde-wasm-bindgen"
-version = "0.6.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8302e169f0eddcc139c70f139d19d6467353af16f9fce27e8c30158036a1e16b"
-dependencies = [
- "js-sys",
- "serde",
- "wasm-bindgen",
-]
-
-[[package]]
 name = "serde_core"
 version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -198,8 +187,8 @@ dependencies = [
 name = "sorcery-engine-wasm"
 version = "0.1.0"
 dependencies = [
+ "js-sys",
  "serde",
- "serde-wasm-bindgen",
  "serde_json",
  "sorcery-engine",
  "tsify-next",
@@ -245,7 +234,6 @@ checksum = "7d0f2208feeb5f7a6edb15a2389c14cd42480ef6417318316bb866da5806a61d"
 dependencies = [
  "gloo-utils",
  "serde",
- "serde-wasm-bindgen",
  "serde_json",
  "tsify-next-macros",
  "wasm-bindgen",

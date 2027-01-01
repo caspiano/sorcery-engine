@@ -26,7 +26,7 @@ sorcery-engine = { git = "https://github.com/caspiano/sorcery-engine.git", featu
   - `play(player, action)` -> local games, tests and bots only. It returns that player's events but cannot detect stale replies.
   - `events_since(viewer, since_revision)` / `last_events(viewer)` -> viewer-redacted `Vec<Event>` (`Viewer::Seat(Player)` or `Viewer::spectator()`).
 - **Policy simulation:** `sorcery_engine::simulation::Simulation`.
-- **WebAssembly / TypeScript:** `bindings/wasm/` (`resolveCard`, `validateDeck`, `WasmSession`, `types.d.ts`).
+- **WebAssembly / TypeScript:** `bindings/wasm/` (`resolveCard`, `validateDeck`, `Match`, generated `types.d.ts`).
 
 ## Critical invariants for integrators
 

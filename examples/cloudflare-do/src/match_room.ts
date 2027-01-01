@@ -1,16 +1,22 @@
 import { DurableObject } from "cloudflare:workers";
-import { initSync, WasmSession, type JsChoiceSource, type JsGameConfig } from "sorcery-engine-wasm";
+import {
+  initSync,
+  Match,
+  type ChoiceSource,
+  type EngineError,
+  type MatchConfig,
+  type Player,
+  type Reply,
+} from "sorcery-engine-wasm";
 import wasm from "sorcery-engine-wasm/sorcery_engine_wasm_bg.wasm";
 
 initSync({ module: wasm });
 
-const SPECTATOR_SEAT = 255;
-
-type SeatRole = 0 | 1 | typeof SPECTATOR_SEAT;
+type SeatRole = Player | "spectator";
 
 type ClientMessage =
-  | { type: "submit"; revision: number; choice: unknown }
-  | { type: "choices_from"; source: JsChoiceSource }
+  | ({ type: "submit" } & Reply)
+  | { type: "choices_from"; source: ChoiceSource }
   | { type: "ping" };
 
 /**
@@ -20,7 +26,7 @@ type ClientMessage =
  * compute duration while keeping player and spectator connections open.
  */
 export class MatchRoom extends DurableObject {
-  private session: WasmSession | null = null;
+  private session: Match | null = null;
   private seatTokens: [string, string] | null = null;
 
   async fetch(request: Request): Promise<Response> {
@@ -36,8 +42,8 @@ export class MatchRoom extends DurableObject {
         return Response.json({ error: "match_not_started" }, { status: 404 });
       }
       return Response.json({
-        revision: Number(this.session.revision()),
-        pending: Array.from(this.session.pendingPlayers()),
+        revision: this.session.revision,
+        pending: this.session.pendingPlayers(),
       });
     }
 
@@ -59,9 +65,9 @@ export class MatchRoom extends DurableObject {
     }
 
     const configJson = await request.text();
-    let session: WasmSession;
+    let session: Match;
     try {
-      session = new WasmSession(JSON.parse(configJson) as JsGameConfig);
+      session = new Match(JSON.parse(configJson) as MatchConfig);
     } catch (err) {
       return Response.json(
         { error: "invalid_config", message: String(err) },
@@ -80,8 +86,8 @@ export class MatchRoom extends DurableObject {
     this.ensureSchema();
 
     return Response.json({
-      revision: Number(session.revision()),
-      pending: Array.from(session.pendingPlayers()),
+      revision: session.revision,
+      pending: session.pendingPlayers(),
       seatTokens: tokens,
     });
   }
@@ -98,7 +104,7 @@ export class MatchRoom extends DurableObject {
         ? 0
         : token === this.seatTokens[1]
           ? 1
-          : SPECTATOR_SEAT;
+          : "spectator";
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
@@ -140,18 +146,10 @@ export class MatchRoom extends DurableObject {
         return;
       }
       try {
-        // Ensure a cached decision exists for this seat before querying choices.
-        this.session.decisionJson(role);
-        const choicesJson = this.session.choicesFrom(role, msg.source);
-        ws.send(
-          JSON.stringify({
-            type: "choices",
-            source: msg.source,
-            choices: JSON.parse(choicesJson),
-          })
-        );
+        const choices = this.session.choicesFrom(role, msg.source);
+        ws.send(JSON.stringify({ type: "choices", source: msg.source, choices }));
       } catch (err) {
-        this.sendError(ws, "invalid_source", String(err));
+        this.sendError(ws, (err as EngineError).code);
       }
       return;
     }
@@ -161,33 +159,27 @@ export class MatchRoom extends DurableObject {
         this.sendError(ws, "forbidden", "Spectators cannot submit replies");
         return;
       }
-      const currentRev = Number(this.session.revision());
-      if (msg.revision !== currentRev) {
-        this.sendError(ws, "stale_revision", `Expected revision ${currentRev}`);
-        this.sendSync(ws, role, currentRev);
-        return;
-      }
-
-      const choiceJson = JSON.stringify(msg.choice);
       try {
-        // Ensure the cached decision is current for this seat before submitting.
-        this.session.decisionJson(role);
-        this.session.submitJson(role, choiceJson);
+        this.submit(this.session, role, { revision: msg.revision, choice: msg.choice });
       } catch (err) {
-        this.sendError(ws, "rejected", String(err));
-        return;
+        const { code } = err as EngineError;
+        this.sendError(ws, code);
+        if (code === "stale") this.sendSync(ws, role, this.session.revision);
       }
-
-      this.ensureSchema();
-      this.ctx.storage.sql.exec(
-        "INSERT INTO steps (rev, seat, choice_json) VALUES (?, ?, ?)",
-        Number(this.session.revision()),
-        role,
-        choiceJson
-      );
-
-      this.broadcastSync(currentRev);
     }
+  }
+
+  /** Apply one reply, store it for recovery and tell everyone. Throws `EngineError`. */
+  private submit(session: Match, seat: Player, reply: Reply): void {
+    const { revision, choice } = session.submit(seat, reply);
+    this.ensureSchema();
+    this.ctx.storage.sql.exec(
+      "INSERT INTO steps (rev, seat, choice_json) VALUES (?, ?, ?)",
+      revision,
+      seat,
+      JSON.stringify(choice)
+    );
+    this.broadcastSync(reply.revision);
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {
@@ -195,9 +187,9 @@ export class MatchRoom extends DurableObject {
   }
 
   private socketRole(ws: WebSocket): SeatRole {
-    const tag = this.ctx.getTags(ws)[0] ?? `seat:${SPECTATOR_SEAT}`;
+    const tag = this.ctx.getTags(ws)[0] ?? "seat:spectator";
     const parsed = Number(tag.split(":")[1]);
-    return parsed === 0 || parsed === 1 ? parsed : SPECTATOR_SEAT;
+    return parsed === 0 || parsed === 1 ? parsed : "spectator";
   }
 
   private ensureSchema(): void {
@@ -210,8 +202,8 @@ export class MatchRoom extends DurableObject {
     let cachedSpectatorPayload: string | null = null;
     for (const ws of this.ctx.getWebSockets()) {
       const role = this.socketRole(ws);
-      if (role === SPECTATOR_SEAT) {
-        cachedSpectatorPayload ??= this.buildSyncPayload(SPECTATOR_SEAT, sinceRev);
+      if (role === "spectator") {
+        cachedSpectatorPayload ??= this.buildSyncPayload("spectator", sinceRev);
         if (cachedSpectatorPayload) ws.send(cachedSpectatorPayload);
       } else {
         this.sendSync(ws, role, sinceRev);
@@ -221,20 +213,20 @@ export class MatchRoom extends DurableObject {
 
   private buildSyncPayload(role: SeatRole, sinceRev: number): string | null {
     if (!this.session) return null;
-    const revision = Number(this.session.revision());
-    const pending: number[] = Array.from(this.session.pendingPlayers());
-    const view = JSON.parse(this.session.observeJson(role));
-    const events = JSON.parse(this.session.eventsSinceJson(role, BigInt(sinceRev)));
-    const decisionRaw =
-      role === 0 || role === 1 ? this.session.decisionJson(role) : null;
+    const revision = this.session.revision;
+    const pending: number[] = this.session.pendingPlayers();
+    const view = this.session.observe(role);
+    const events = this.session.eventsSince(role, sinceRev);
+    const decision =
+      role === "spectator" ? undefined : this.session.decision(role);
 
     return JSON.stringify({
       type: "sync",
       revision,
-      role: role === SPECTATOR_SEAT ? "spectator" : role,
+      role,
       pending,
       view,
-      decision: decisionRaw ? JSON.parse(decisionRaw) : null,
+      decision: decision ?? null,
       events,
     });
   }
@@ -244,7 +236,7 @@ export class MatchRoom extends DurableObject {
     if (payload) ws.send(payload);
   }
 
-  private sendError(ws: WebSocket, code: string, message: string): void {
+  private sendError(ws: WebSocket, code: string, message?: string): void {
     ws.send(JSON.stringify({ type: "error", code, message }));
   }
 
@@ -296,11 +288,11 @@ export class MatchRoom extends DurableObject {
           },
           {
             name: "submit_choice",
-            description: "Submit a legal Choice for your seat and broadcast the update.",
+            description: "Submit a legal Choice from list_choices, with the revision it came with.",
             inputSchema: {
               type: "object",
-              properties: { choice: { type: "object" } },
-              required: ["choice"],
+              properties: { revision: { type: "number" }, choice: { type: "object" } },
+              required: ["revision", "choice"],
             },
           },
           {
@@ -325,21 +317,18 @@ export class MatchRoom extends DurableObject {
         if (name === "observe_match") {
           return text({
             seat,
-            revision: Number(this.session.revision()),
-            pending: Array.from(this.session.pendingPlayers()),
-            view: JSON.parse(this.session.observeJson(seat)),
+            revision: this.session.revision,
+            pending: this.session.pendingPlayers(),
+            view: this.session.observe(seat),
           });
         }
         if (name === "list_choices") {
-          const decRaw = this.session.decisionJson(seat);
-          if (!decRaw) return text({ pending: false, choices: [] });
+          const dec = this.session.decision(seat);
+          if (!dec) return text({ pending: false, choices: [] });
           if (args.source) {
-            const choices = JSON.parse(
-              this.session.choicesFrom(seat, args.source as JsChoiceSource)
-            );
-            return text({ pending: true, choices });
+            const choices = this.session.choicesFrom(seat, args.source as ChoiceSource);
+            return text({ pending: true, revision: dec.revision, choices });
           }
-          const dec = JSON.parse(decRaw);
           return text({
             pending: true,
             revision: dec.revision,
@@ -348,24 +337,13 @@ export class MatchRoom extends DurableObject {
           });
         }
         if (name === "submit_choice") {
-          const prevRev = Number(this.session.revision());
-          const choiceJson = JSON.stringify(args.choice);
-          this.session.decisionJson(seat);
-          this.session.submitJson(seat, choiceJson);
-          this.ensureSchema();
-          this.ctx.storage.sql.exec(
-            "INSERT INTO steps (rev, seat, choice_json) VALUES (?, ?, ?)",
-            Number(this.session.revision()),
-            seat,
-            choiceJson
-          );
-          this.broadcastSync(prevRev);
-          return text({ ok: true, revision: Number(this.session.revision()) });
+          this.submit(this.session, seat, args as Reply);
+          return text({ ok: true, revision: this.session.revision });
         }
         if (name === "recent_events") {
           const since = Number(args.since_revision ?? 0);
-          const events = JSON.parse(this.session.eventsSinceJson(seat, BigInt(since)));
-          return text({ revision: Number(this.session.revision()), events });
+          const events = this.session.eventsSince(seat, since);
+          return text({ revision: this.session.revision, events });
         }
         return err(-32601, `Unknown tool: ${name}`);
       } catch (e) {
@@ -386,15 +364,14 @@ export class MatchRoom extends DurableObject {
 
     this.ensureSchema();
     const rows = this.ctx.storage.sql
-      .exec<{ seat: number; choice_json: string }>(
-        "SELECT seat, choice_json FROM steps ORDER BY rev ASC"
+      .exec<{ rev: number; seat: Player; choice_json: string }>(
+        "SELECT rev, seat, choice_json FROM steps ORDER BY rev ASC"
       )
       .toArray();
 
-    const restored = new WasmSession(JSON.parse(config) as JsGameConfig);
+    const restored = new Match(JSON.parse(config) as MatchConfig);
     for (const row of rows) {
-      restored.decisionJson(row.seat);
-      restored.submitJson(row.seat, row.choice_json);
+      restored.submit(row.seat, { revision: row.rev - 1, choice: JSON.parse(row.choice_json) });
     }
     this.session = restored;
     this.seatTokens = tokens;

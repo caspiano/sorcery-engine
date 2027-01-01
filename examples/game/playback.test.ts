@@ -1,6 +1,6 @@
 import { decisionDetail } from "./decisions";
 import { expect, test } from "bun:test";
-import init, { cardByName, WasmSession } from "../../bindings/wasm/pkg/sorcery_engine_wasm.js";
+import init, { cardByName, Match } from "../../bindings/wasm/pkg/sorcery_engine_wasm.js";
 import { Playback } from "./playback";
 
 const wasm = Bun.file(new URL("../../bindings/wasm/pkg/sorcery_engine_wasm_bg.wasm", import.meta.url));
@@ -24,9 +24,8 @@ test("past choices and preview effects agree across checkpoints without changing
       .slice(0, 30),
     collection: [],
   };
-  const session = new WasmSession({
+  const session = new Match({
     decks: [deck, deck],
-    references: [undefined, undefined],
     seed: 17,
     first_player: 0,
     format: "Constructed",
@@ -98,7 +97,7 @@ test("restart restores distinct match positions and excludes private cards from 
     expect(reopened.latest().id).toBe("game-4");
     const previous = rebuild(reopened.get("game-3")!);
     try {
-      expect(previous.session.revision()).toBe(1n);
+      expect(previous.session.revision).toBe(1);
       expect(previous.playback.id).toBe("game-3");
       expect(reopened.latest().id).toBe("game-4");
       const summaries = reopened.summaries({});
@@ -118,7 +117,7 @@ test("damage options and timeline describe the same hit even after the target le
   const view = {
     turn: 3,
     units: [{ id: 4, card: cardByName("Sorcerer") }, { id: 7, card: cardByName("Sir Gawain") }],
-    artifacts: [], auras: [], sites: [], players: [], collection: [], stolen_spells: [], hand: [],
+    artifacts: [], auras: [], sites: [], players: [{ cemetery: [] }, { cemetery: [] }], collection: [], stolen_spells: [], hand: [],
     damage_redirect: { recipient: 4, amount: 3 },
     visible_choices: [
       { variant: "ChooseDamageRedirect", fields: { from: 4, choice: { Printed: { unit_id: 7 } } } },
@@ -127,18 +126,18 @@ test("damage options and timeline describe the same hit even after the target le
   };
   let revision = 0;
   const session = {
-    revision: () => revision,
+    get revision() { return revision; },
     forkForStudy: () => session,
     free() {},
     pendingPlayers: () => revision ? [] : [1],
-    observeJson: () => "{}",
-    decisionJson: () => JSON.stringify({ view }),
-    choicesFrom: () => "[]",
-    submitWithReceiptJson() {
+    observe: () => ({}),
+    decision: () => ({ revision, view: structuredClone(view) }),
+    choicesFrom: () => [],
+    submit() {
       view.units.pop();
-      return JSON.stringify({ revision: ++revision, events: [] });
+      return { revision: ++revision, events: [] };
     },
-  } as unknown as WasmSession;
+  } as unknown as Match;
   const playback = new Playback();
   const read = () => playback.read(session, new URLSearchParams()).json();
   const [redirect, keep] = (await read()).legalOptions[0].choices;

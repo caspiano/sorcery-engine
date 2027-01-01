@@ -92,7 +92,7 @@ try {
   seat0.send({ type: "choices_from", source: { type: "prompt" } });
   assert((await seat0.next("choices")).choices.length);
   seat0.send({ type: "submit", revision: 9, choice: { Visible: 0 } });
-  assert.equal((await seat0.next("error")).code, "stale_revision");
+  assert.equal((await seat0.next("error")).code, "stale");
   await seat0.next("sync");
   seat0.send({ type: "submit", revision: 0, choice: { Visible: 0 } });
   assert.equal((await seat0.next("sync")).revision, 1);
@@ -104,7 +104,7 @@ try {
     return JSON.parse(body.result.content[0].text);
   };
   assert((await tool("list_choices", { source: { type: "prompt" } })).choices.length);
-  assert.equal((await tool("submit_choice", { choice: { Visible: 0 } })).revision, 2);
+  assert.equal((await tool("submit_choice", { revision: 1, choice: { Visible: 0 } })).revision, 2);
   seat0.close();
 
   const before = (await tool("observe_match", {})).view;

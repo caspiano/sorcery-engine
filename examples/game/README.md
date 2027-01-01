@@ -62,11 +62,11 @@ The host stores completed generations in `.history/evolution/series.json` and th
 
 | Interaction | Engine API |
 | --- | --- |
-| Build and validate decks | `resolveCard`, `validateDeck`, `new WasmSession` |
-| Select the next player | `revision`, `pendingPlayers`, `observeJson`, `decisionJson` |
+| Build and validate decks | `resolveCard`, `validateDeck`, `new Match` |
+| Select the next player | `revision`, `pendingPlayers`, `observe`, `decision` |
 | Filter options by hand slot, entity, deck or prompt | `choicesFrom` |
-| Preview one move on a copy | `forkForStudy`, `submitWithReceiptJson`, `free` |
-| Inspect a selected move | Public effects in **Engine data**, seat observations through `eventsSinceJson` |
-| Scrub saved games | `submitJson` from an independent checkpoint |
+| Preview one move on a copy | `forkForStudy`, `submit`, `free` |
+| Inspect a selected move | Public effects in **Engine data**, seat observations through `eventsSince` |
+| Scrub saved games | `submit` from an independent checkpoint |
 
 The interactive players choose indexed visible actions. Special, stolen and cargo menus are not playable through this sample. Use the Rust API for the full decision surface.

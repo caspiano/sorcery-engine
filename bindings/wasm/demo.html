@@ -299,7 +299,7 @@
     // Local builds overwrite both files. Fetch the glue and binary together
     // so a previous string-based constructor cannot call the typed ABI.
     const build = Date.now();
-    const { default: init, WasmSession, cardByName } =
+    const { default: init, Match, cardByName } =
       await import(`./pkg/sorcery_engine_wasm.js?build=${build}`);
 
     const CARD_ART = {
@@ -347,7 +347,7 @@
           ...Array(36).fill(wolves),
         ];
         const deck = { avatar: magician, spellbook, atlas: [], collection: [] };
-        const next = new WasmSession({
+        const next = new Match({
           decks: [deck, deck],
           seed: Math.floor(Math.random() * 10000),
           first_player: 0,
@@ -366,13 +366,13 @@
 
     function stepOnce() {
       if (!session) return stopAuto();
-      const pending = Array.from(session.pendingPlayers());
+      const pending = session.pendingPlayers();
       if (!pending.length) {
         stopAuto();
         return;
       }
       const seat = pending[0];
-      const decision = JSON.parse(session.decisionJson(seat));
+      const decision = session.decision(seat);
       const vis = decision.view.visible_choices || [];
       if (!vis.length) {
         stopAuto();
@@ -394,9 +394,9 @@
         const idx = vis.findIndex((a) => a.variant === wanted);
         if (idx !== -1) { chosen = idx; break; }
       }
-      session.submitJson(seat, JSON.stringify({ Visible: chosen }));
-      const newEvents = JSON.parse(session.eventsSinceJson(255, BigInt(lastRev)));
-      lastRev = Number(session.revision());
+      session.submit(seat, { revision: decision.revision, choice: { Visible: chosen } });
+      const newEvents = session.eventsSince("spectator", lastRev);
+      lastRev = session.revision;
       eventLog.unshift(...newEvents.reverse());
       if (eventLog.length > 80) eventLog.length = 80;
       render();
@@ -441,10 +441,10 @@
     }
 
     function render() {
-      const view = JSON.parse(session.observeJson(255)); // Pure Spectator Observation!
-      const pending = Array.from(session.pendingPlayers());
+      const view = session.observe("spectator"); // Pure Spectator Observation!
+      const pending = session.pendingPlayers();
       document.getElementById("status").textContent =
-        `Spectator View · Rev ${session.revision()} · Pending: [${pending.join(", ")}]`;
+        `Spectator View · Rev ${session.revision} · Pending: [${pending.join(", ")}]`;
 
       document.getElementById("turnBox").innerHTML =
         `<div class="big">Turn ${view.turn}</div><div>${view.phase.variant ?? view.phase}</div>`;

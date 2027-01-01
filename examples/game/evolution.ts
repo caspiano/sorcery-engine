@@ -2,9 +2,9 @@ import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync } from "
 import { join } from "node:path";
 import {
   validateDeck,
-  type JsCard,
-  type JsDeckSpec,
-  type JsGameConfig,
+  type Card as CardRef,
+  type Deck,
+  type MatchConfig,
 } from "../../bindings/wasm/pkg/sorcery_engine_wasm.js";
 import { cardId } from "./cards";
 import { ask, modelPlayer, usage, type Usage } from "./agents";
@@ -37,7 +37,7 @@ type Fixture = {
 };
 type Generation = { number: number; seats: Revision[]; games: Fixture[]; usage: Usage };
 type Series = { source: string; mode: Mode; rounds: Generation[] };
-type Pair = [JsDeckSpec, JsDeckSpec];
+type Pair = [Deck, Deck];
 const seats = [0, 1] as const;
 export function score(games: Fixture[], seat: number, variant: number): Result {
   const r = { wins: 0, draws: 0, losses: 0, incomplete: 0, points: 0 };
@@ -57,7 +57,7 @@ export function promote(control: Result, candidate: Result, duel: Result) {
   return direct >= 0 && difference >= 0 && (direct > 0 || difference > 0);
 }
 
-export function replace(deck: JsDeckSpec, swap: Swap): JsDeckSpec {
+export function replace(deck: Deck, swap: Swap): Deck {
   let remaining = swap.copies;
   const spellbook = deck.spellbook.map((card) => {
     if (cardId(card) === swap.out && remaining > 0) {
@@ -84,13 +84,13 @@ function lineage(source: RecordGame, series: Series) {
   return { decks, versions };
 }
 
-function checkDeck(deck: JsDeckSpec, cards: Cards) {
-  const name = (card: JsCard) => {
+function checkDeck(deck: Deck, cards: Cards) {
+  const name = (card: CardRef) => {
     const mark = typeof card === "number" ? 0 : card[2];
     const square = "ABCDE"[(mark - 1) % 5] + Math.ceil(mark / 5);
     return cards.get(cardId(card))!.name + (mark ? ` [X=${square}]` : "");
   };
-  const names = (pile: JsCard[], zone: "Avatar" | "Spellbook" | "Atlas" | "Collection") =>
+  const names = (pile: CardRef[], zone: "Avatar" | "Spellbook" | "Atlas" | "Collection") =>
     pile.map((card) => ({ zone, name: name(card), quantity: 1 }));
   const errors = validateDeck("Constructed", [
     ...names([deck.avatar], "Avatar"),
@@ -103,7 +103,7 @@ function checkDeck(deck: JsDeckSpec, cards: Cards) {
 
 // Compare only one changed spell at a time. The opponent and seat stay fixed.
 async function propose(
-  deck: JsDeckSpec,
+  deck: Deck,
   stats: Metrics,
   previous: Revision[],
   cards: Cards,
@@ -308,7 +308,7 @@ export class Evolution {
             for (const first of seats) {
               signal.throwIfAborted();
               p.message = `Generation ${number} · ${["Original decks", "P0 revision", "P1 revision", "P0 head-to-head", "P0 head-to-head", "P1 head-to-head", "P1 head-to-head"][variant]} · P${first} starts`;
-              const config: JsGameConfig = {
+              const config: MatchConfig = {
                 ...source.config,
                 decks: variants[variant],
                 seed,

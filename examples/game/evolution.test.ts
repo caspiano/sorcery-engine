@@ -71,7 +71,7 @@ test("paired trials persist lineage, support replays and leave competitive histo
     const archived = reopened.get(round.games[4].id)!;
     const restored = rebuild(archived);
     try {
-      expect(Number(restored.session.revision())).toBe(archived.steps.length);
+      expect(restored.session.revision).toBe(archived.steps.length);
     } finally {
       restored.session.free();
       restored.playback.dispose();
