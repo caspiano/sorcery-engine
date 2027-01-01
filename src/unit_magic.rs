@@ -5,6 +5,7 @@ use crate::catalog::book_of_blessings::Deferred;
 use crate::cards::{CardId, CardType};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::lifecycle::DispelPlan;
+use crate::ecs::site_genesis::Occurrence;
 use crate::effects::{
     EffectCtx, EffectOp, HookKind, ScriptRegistry, TargetSpec, TraceHit,
 };
@@ -64,10 +65,18 @@ impl MagicRequest {
     }
 }
 
+fn target_site(state: &GameState, ctx: EffectCtx) -> Option<Occurrence> {
+    let sq = ctx.target_sq.filter(|_| crate::catalog::magic::targets_site(ctx.source_card))?;
+    state.sites[usize::from(sq)].map(Occurrence::from)
+}
+
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct PreparedMagic {
     ctx: EffectCtx,
+    /// The site at `ctx.target_sq`, if that is the target. Rubble or another site there is not.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    site: Option<Occurrence>,
     /// Preserve the actual payment if the hand card supplies a different spell.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     original: Option<CardId>,
@@ -443,10 +452,10 @@ impl PreparedMagic {
     }
 
     pub(crate) fn from_site(
-        ctx: EffectCtx, caster: crate::casting::site_spellcaster::SiteCaster, cost: u16, access: u16,
+        state: &GameState, ctx: EffectCtx, caster: crate::casting::site_spellcaster::SiteCaster, cost: u16, access: u16,
     ) -> Self {
         Self {
-            ctx, original: None, cost, access, from_cemetery: false, caster: None, artifact_caster: None,
+            ctx, site: target_site(state, ctx), original: None, cost, access, from_cemetery: false, caster: None, artifact_caster: None,
             site_caster: Some(caster),
             resolution: if crate::catalog::magic::target_spec(ctx.source_card).chooses_recipient(ctx.source_card) {
                 Resolution::Recipient
@@ -502,6 +511,7 @@ impl PreparedMagic {
     pub(crate) fn copy_from_orb(
         mut self, state: &GameState, orb: &Artifact, target: Option<CastTarget>,
     ) -> Option<Self> {
+        let new_target = target.is_some();
         let target = target.or_else(|| self.orb_choice());
         if let Some(declared) = target {
             let mut valid = false;
@@ -522,6 +532,9 @@ impl PreparedMagic {
             Some(CastTarget::Magic { target_sq, target_unit }) => {
                 self.ctx.target_sq = target_sq;
                 self.ctx.target_unit = target_unit;
+                if new_target {
+                    self.site = target_site(state, self.ctx);
+                }
             }
             Some(CastTarget::Displace(target)) => {
                 self.resolution = Resolution::Displace { caster_id: orb.id, target };
@@ -804,16 +817,18 @@ impl PreparedMagic {
         } else {
             declared
         };
+        let ctx = EffectCtx {
+            source_card: card,
+            source_unit: index.map(|_| caster_id),
+            controller: player,
+            sq: location.sq,
+            region: location.region,
+            target_unit,
+            target_sq,
+        };
         Ok(Self {
-            ctx: EffectCtx {
-                source_card: card,
-                source_unit: index.map(|_| caster_id),
-                controller: player,
-                sq: location.sq,
-                region: location.region,
-                target_unit,
-                target_sq,
-            },
+            ctx,
+            site: target_site(state, ctx),
             cost,
             access,
             original: None,
@@ -1033,6 +1048,17 @@ impl PreparedMagic {
             }
             Resolution::Spell { x } => {
                 use crate::generated_effects::{CastRule, cast_rule};
+                // Codex, Target. The target is checked again as the spell starts to resolve. Without it the whole
+                // spell fails (Orb of Ba'al Berith FAQ), while a Ward takes away only the target.
+                if self.site.is_some_and(|site| {
+                    site.find(state).is_none_or(|now| Some(now.sq) != self.ctx.target_sq)
+                }) {
+                    if TRACE {
+                        trace.push(TraceHit { card, controller: player, hook_kind: HookKind::Cast });
+                    }
+                    self.final_zone(owner).after_deaths(state);
+                    return;
+                }
                 // Codex, Ward. Remove only the protected target after cast
                 // reactions. The spell still resolves its independent effects.
                 if let Some(sq) = self.ctx.target_sq

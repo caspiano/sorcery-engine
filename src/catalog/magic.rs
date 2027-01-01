@@ -50,6 +50,20 @@ pub(crate) fn targets_ground(card: CardId) -> bool {
     )
 }
 
+/// A printed "target site". A location stays the same location when its site changes.
+pub(crate) fn targets_site(card: CardId) -> bool {
+    targets_ground(card)
+        && !matches!(
+            target_spec(card),
+            TargetSpec::Square
+                | TargetSpec::LocationWithinTwoSteps
+                | TargetSpec::Incinerate
+                | TargetSpec::RandomUnitAtLocation
+                | TargetSpec::PushLocation(_)
+                | TargetSpec::GroupLocation(_)
+        )
+}
+
 /// Printed unit targets require both visibility to the caster and permission
 /// to be targeted by the spell itself. The caster's rarity is irrelevant.
 pub(crate) fn can_target_unit(state: &GameState, caster: &Unit, spell: CardId, unit: &Unit) -> bool {

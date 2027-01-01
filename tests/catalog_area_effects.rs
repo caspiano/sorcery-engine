@@ -373,6 +373,33 @@ fn craterize_discards_a_site_destroys_the_target_and_damages_above_and_below() {
     assert_eq!(dealt(&state, edge), 4, "two squares east of the centre");
 }
 
+// Orb of Ba'al Berith FAQ bf741c7b-2fc9-4d6a-8419-69e2c7aa8c19: the site a Craterize destroys is no longer there
+// for the next one, which fails and deals no damage. Roots of Yggdrasil FAQ FWsVZ4rxgHCtjTP73mVFhY: Rubble
+// that is destroyed doesn't change.
+#[test]
+fn the_rubble_of_a_targeted_site_is_not_the_target_of_the_next_craterize() {
+    for (orbs, rubble, blasts) in [(0, false, 1), (1, false, 1), (2, false, 1), (1, true, 2)] {
+        let mut state = realm();
+        if rubble {
+            state.sites[12] = Some(Site { is_rubble: true, ..Site::played(card("Rubble"), 0, 12) });
+        }
+        for sq in 0..orbs {
+            sorcery_engine::effects::conjure_artifact_for(&mut state, "Orb of Ba'al Berith", 0, sq, Region::Surface, None);
+        }
+        let edge = slug(&mut state, 1, 14);
+        state.players[0].hand = vec![card("Craterize"), card("Valley")];
+        let caster_id = state.players[0].avatar_unit_id;
+        act(&mut state, 0, Action::CastMagic { hand_idx: 0, caster_id, target_sq: Some(12), target_unit: None });
+        while state.has_pending_response() {
+            let keep = Action::ChooseCast { declaration: CastDeclaration::KeepTargets };
+            let actions = expand_actions_with(&state, 0, &registry());
+            act(&mut state, 0, if actions.contains(&keep) { keep } else { actions[0] });
+        }
+        assert!(state.sites[12].unwrap().is_rubble);
+        assert_eq!(dealt(&state, edge), 4 * blasts, "{orbs} copies, Rubble first: {rubble}");
+    }
+}
+
 #[test]
 fn craterize_prints_a_five_by_five_grid_that_falls_off_from_ten_at_the_centre() {
     let mut state = realm();

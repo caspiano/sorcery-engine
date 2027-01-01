@@ -383,7 +383,7 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
         target_unit: None,
         target_sq,
     };
-    let prepared = crate::unit_magic::PreparedMagic::from_site(ctx, caster, cost, access).paid_with(physical);
+    let prepared = crate::unit_magic::PreparedMagic::from_site(state, ctx, caster, cost, access).paid_with(physical);
     if let CastSource::Plundered(index) = source {
         let owner = 1 - player;
         prepared.reserve_cemetery(state, owner, registry)?;
