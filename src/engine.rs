@@ -329,6 +329,24 @@ pub(crate) fn resolve_action<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), crate::game::ActionError> {
+    #[cfg(debug_assertions)]
+    let began = crate::catalog::forced_travel::start(state);
+    resolve_reply::<TRACE, R>(state, player, action, registry, trace)?;
+    #[cfg(debug_assertions)]
+    {
+        crate::catalog::forced_travel::assert_all_entered(state);
+        crate::catalog::forced_travel::assert_all_arrived(state, began, action);
+    }
+    Ok(())
+}
+
+fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    player: PlayerId,
+    action: Action,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) -> Result<(), crate::game::ActionError> {
 
     state.validate_chooser(player)?;
     if state.phase == Phase::Main && !state.has_pending_response()
@@ -368,8 +386,6 @@ pub(crate) fn resolve_action<const TRACE: bool, R: ScriptRegistry>(
     }
     crate::combat::close_missing_mover(state);
     finish_action::<TRACE, R>(state, registry, trace);
-    #[cfg(debug_assertions)]
-    crate::catalog::forced_travel::assert_all_entered(state);
     Ok(())
 }
 
@@ -2375,7 +2391,7 @@ pub(crate) fn fire_deathrite<const TRACE: bool, R: ScriptRegistry>(
         if TRACE {
             trace.push(TraceHit { card: u.card, controller: u.controller, hook_kind: HookKind::Deathrite });
         }
-        crate::archive::restore(state, u.id,banish_source);
+        crate::catalog::forced_travel::without_moving(state, |state| crate::archive::restore(state, u.id, banish_source));
         return true;
     }
     if let Some(rule) = registry.native_deathrite(u.card) {

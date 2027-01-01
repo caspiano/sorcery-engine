@@ -730,7 +730,10 @@ pub(crate) fn offer_mirror_plays(
             });
         }
     };
-    let mut blank = ordinary;
+    // With nothing to copy it is still a site, and no site may go where the rules forbid one.
+    let mut blank = hand_idx.map_or(ordinary, |slot| {
+        playable_squares(state, state.players[usize::from(player)].hand[slot], ordinary)
+    });
     let mut sources_by_square = [0; crate::grid::NUM_SQUARES];
     for &source in state.sites.iter().flatten() {
         let mut destinations =

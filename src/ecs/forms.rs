@@ -3,6 +3,7 @@ use super::access::{AccessPayload, AccessPrompt};
 use super::geometry::{self, Footprint, squares};
 use super::lifecycle::{NewEntity, SpawnPlan};
 use crate::cards::CardId;
+use crate::catalog::forced_travel::without_moving;
 use crate::effects::{ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply};
 use crate::grid::{
@@ -614,7 +615,7 @@ pub(crate) fn settle_edges(state: &mut GameState) -> bool {
                 return true;
             }
             0 => state.units[i].request_destruction(),
-            1 => state.relocate_unit(i, anchors.trailing_zeros() as u8, region, false),
+            1 => lay_again(state, i, anchors.trailing_zeros() as u8, region),
             _ => {
                 state.form_choice = Some(AccessPrompt::new(
                     state,
@@ -629,6 +630,11 @@ pub(crate) fn settle_edges(state: &mut GameState) -> bool {
         }
     }
     false
+}
+
+/// A unit that no longer fits across the edges is laid down where it does. It doesn't move there.
+fn lay_again(state: &mut GameState, index: usize, sq: u8, region: Region) {
+    without_moving(state, |state| state.relocate_unit(index, sq, region, false));
 }
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
@@ -656,7 +662,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             let i = state.unit_index(id).unwrap();
             let unit = state.units[i];
             let region = if unit.is_avatar { Region::Surface } else { unit.region };
-            state.relocate_unit(i, anchor_sq, region, false);
+            lay_again(state, i, anchor_sq, region);
             settle_edges(state);
         }
         (Choice::WaterStep { id, plan, .. }, Action::ChooseStepOrigin { from, .. }) => {
@@ -677,7 +683,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 .into_iter()
                 .find(|plan| (plan.keep, plan.dest) == (keep, dest))
                 .expect("accepted Avatar shrink");
-            super::relocate::shrink_avatar(state, index, plan);
+            without_moving(state, |state| super::relocate::shrink_avatar(state, index, plan));
             crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);
         }
         _ => unreachable!(),

@@ -1685,6 +1685,8 @@ impl RelocationHooks {
         if at(&entrant) != to {
             return hooks;
         }
+        #[cfg(debug_assertions)]
+        crate::catalog::forced_travel::note_arrived(state, entrant.id, to);
         crate::catalog::site_modifiers::note_first_entrants(state, [(entrant.id, entered)]);
         if crate::catalog::site_modifiers::gate_voidwalk_at(state, &before, to, false) {
             crate::catalog::special_actions::grant_voidwalk_until_exit(state, before.id);
@@ -1853,6 +1855,7 @@ fn surface_ambush<const TRACE: bool, R: ScriptRegistry>(
                 hook_kind: HookKind::Ambush,
             });
         }
+        crate::catalog::forced_travel::queue_arrivals(state, smallvec::smallvec![(unit, to)]);
         crate::combat::fight_moved_unit::<TRACE, R>(state, unit, id, to, registry, trace);
     }
 }

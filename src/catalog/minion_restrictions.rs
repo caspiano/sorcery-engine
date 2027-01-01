@@ -247,9 +247,6 @@ pub(crate) fn on_unit_moved_to(state: &mut GameState, unit_id: u16, from: Loc, t
         return;
     }
     match unit.card.minion_passive() {
-        Some(crate::sites::rules::MinionPassive::LoseStealthOnMove) => {
-            state.units[idx].stealth = false;
-        }
         Some(
             crate::sites::rules::MinionPassive::GainStealthOnVoidEntry
             | crate::sites::rules::MinionPassive::KillEnemiesOnVoidEntry,

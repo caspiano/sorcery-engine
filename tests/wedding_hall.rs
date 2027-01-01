@@ -2,7 +2,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, Thresholds, card_by_name};
 use sorcery_engine::ecs::{observation::observe_for_policy};
 use sorcery_engine::effects::{
-    EffectCtx, HookFn, HookKind, NoopRegistry, ScriptRegistry, TraceHit, summon_token_at,
+    EffectCtx, HookFn, HookKind, NoopRegistry, ScriptRegistry, TraceHit, move_unit_during_effect, summon_token_at,
 };
 use sorcery_engine::engine::{
     Action, DeckSpec, apply_action_with, create_game_in_format,
@@ -172,12 +172,13 @@ impl ScriptRegistry for ChangeRealm {
 }
 
 fn move_queen(state: &mut GameState, _: &EffectCtx) {
-    let queen = state
+    let queen = *state
         .units
-        .iter_mut()
+        .iter()
         .find(|unit| unit.card == card("Queen Guinevere"))
         .unwrap();
-    queen.sq = if queen.sq == HALL { NEARBY } else { HALL };
+    let sq = if queen.sq == HALL { NEARBY } else { HALL };
+    move_unit_during_effect(state, queen.id, sq, queen.region);
 }
 
 fn replace_hall(state: &mut GameState, _: &EffectCtx) {

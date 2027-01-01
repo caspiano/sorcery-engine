@@ -116,6 +116,9 @@ impl Allocation {
         registry: &R,
         trace: &mut Vec<TraceHit>,
     ) {
+        // A minion can die while another choice is open.
+        self.remaining.retain(|id| state.unit_index(*id).is_some());
+        self.choosing_for = self.choosing_for.filter(|id| self.remaining.contains(id));
         while let Some(id) = self
             .choosing_for
             .or_else(|| self.remaining.first().copied())

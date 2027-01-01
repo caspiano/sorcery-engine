@@ -38,9 +38,41 @@ pub(crate) struct Effects {
     #[cfg(debug_assertions)]
     #[cfg_attr(feature = "serde", serde(skip))]
     unentered: Vec<(u16, CardId, &'static std::panic::Location<'static>)>,
+    #[cfg(debug_assertions)]
+    #[cfg_attr(feature = "serde", serde(skip))]
+    travels: Travels,
     /// Units Blaze was cast on, with the turn it lasts for.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     blazing: Vec<Blaze>,
+}
+
+/// What [assert_all_arrived] compares. It isn't part of the game, so it prints nothing.
+#[cfg(debug_assertions)]
+#[derive(Clone, Default)]
+struct Travels {
+    /// Set while an action waits for a reply.
+    began: Option<Start>,
+    /// Where each unit last arrived.
+    arrived: Vec<(u16, Loc)>,
+}
+
+#[cfg(debug_assertions)]
+impl std::fmt::Debug for Travels {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Travels")
+    }
+}
+
+/// Where the units were when an action began, and the ground under them.
+#[cfg(debug_assertions)]
+#[derive(Clone)]
+pub(crate) struct Start {
+    units: Vec<(u16, CardId, Loc)>,
+    /// The same when the action last stopped for a reply.
+    paused: Vec<(u16, CardId, Loc)>,
+    /// Arrivals before this action, which may be part of another.
+    earlier: Vec<(u16, Loc)>,
+    terrain: crate::grid::TerrainMasks,
 }
 
 impl Effects {
@@ -53,6 +85,8 @@ impl Effects {
         conjured: smallvec::SmallVec::new_const(),
         #[cfg(debug_assertions)]
         unentered: Vec::new(),
+        #[cfg(debug_assertions)]
+        travels: Travels { began: None, arrived: Vec::new() },
         blazing: Vec::new(),
     };
 }
@@ -175,6 +209,92 @@ pub(crate) fn assert_all_entered(state: &mut GameState) {
     }
     for (id, card, at) in std::mem::take(&mut state.forced_travel.unentered) {
         assert!(state.unit_index(id).is_none(), "{} was summoned at {at} but never entered", card.def().name);
+    }
+}
+
+#[cfg(debug_assertions)]
+pub(crate) fn note_arrived(state: &mut GameState, id: u16, at: Loc) {
+    let arrived = &mut state.forced_travel.travels.arrived;
+    arrived.retain(|(unit, _)| *unit != id);
+    arrived.push((id, at));
+}
+
+#[cfg(debug_assertions)]
+fn places(state: &GameState) -> Vec<(u16, CardId, Loc)> {
+    state.units.iter().map(|unit| (unit.id, unit.card, Loc { sq: unit.sq, region: unit.region })).collect()
+}
+
+/// Where the units were before this action, or before the one it continues.
+#[cfg(debug_assertions)]
+pub(crate) fn start(state: &mut GameState) -> Start {
+    let units = places(state);
+    let Some(began) = state.forced_travel.travels.began.clone() else {
+        let earlier = std::mem::take(&mut state.forced_travel.travels.arrived);
+        return Start { units, paused: Vec::new(), earlier, terrain: state.terrain_masks() };
+    };
+    // Only a test sets up the realm again between replies.
+    for (id, card, at) in units {
+        if !began.paused.contains(&(id, card, at)) {
+            note_arrived(state, id, at);
+        }
+    }
+    began
+}
+
+/// Run a change that puts units elsewhere although they do not move: their site does, or the
+/// realm returns to how it was.
+pub(crate) fn without_moving<T>(state: &mut GameState, change: impl FnOnce(&mut GameState) -> T) -> T {
+    #[cfg(debug_assertions)]
+    let before = places(state);
+    let result = change(state);
+    #[cfg(debug_assertions)]
+    for (id, card, at) in places(state) {
+        if !before.contains(&(id, card, at)) {
+            note_arrived(state, id, at);
+        }
+    }
+    result
+}
+
+/// The square's site appeared, left, flooded or dried, so its occupants are in another region.
+#[cfg(debug_assertions)]
+fn ground_changed(from: Loc, to: Loc, was: crate::grid::TerrainMasks, now: crate::grid::TerrainMasks) -> bool {
+    use crate::grid::Region::{Surface, Underground, Underwater, Void};
+    let bit = crate::grid::bit(from.sq);
+    from.sq == to.sq && match (from.region, to.region) {
+        (Underground, Underwater) | (Underwater, Underground) => (was.water ^ now.water) & bit != 0,
+        (Void, Surface) | (Surface | Underground | Underwater, Void) => ((was.land | was.water) ^ (now.land | now.water)) & bit != 0,
+        _ => false,
+    }
+}
+
+/// A unit is somewhere else only because it arrived there, or because the ground did the moving.
+/// Otherwise the cards that wait for units to move never saw this one.
+#[cfg(debug_assertions)]
+pub(crate) fn assert_all_arrived(state: &mut GameState, began: Start, action: Action) {
+    if state.phase != Phase::Over && state.has_pending_response() {
+        state.forced_travel.travels.began = Some(Start { paused: places(state), ..began });
+        return;
+    }
+    let arrived = std::mem::replace(&mut state.forced_travel.travels, Travels { began: None, arrived: began.earlier }).arrived;
+    for &(id, at) in &arrived {
+        note_arrived(state, id, at);
+    }
+    if state.phase == Phase::Over {
+        return;
+    }
+    let terrain = state.terrain_masks();
+    for &(id, card, from) in &began.units {
+        // A unit that became another card may have another shape, which is stored elsewhere.
+        let Some(unit) = state.unit_index(id).map(|slot| &state.units[slot]).filter(|unit| unit.card == card) else { continue };
+        let at = Loc { sq: unit.sq, region: unit.region };
+        let last = arrived.iter().find(|(unit, _)| *unit == id).map_or(from, |&(_, at)| at);
+        // Nothing waits for a unit that goes below where it already stood.
+        let sank = at.sq == last.sq && matches!(at.region, crate::grid::Region::Underground | crate::grid::Region::Underwater);
+        assert!(
+            at == last || sank || ground_changed(last, at, began.terrain, terrain),
+            "{} is at {at:?} after {action:?}, but last arrived at {last:?}", card.def().name,
+        );
     }
 }
 

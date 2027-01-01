@@ -906,11 +906,20 @@ pub fn try_move_unit_to(
 
 /// Move a previously selected unit within a valid world. Missing units and out-of-board
 /// destinations are ignored. Use [try_move_unit_to] for checked placement and diagnostics.
+/// Nothing reacts to the move. An effect uses [move_unit_during_effect].
 pub fn move_unit_to(state: &mut GameState, unit_id: u16, sq: u8, region: Region) {
     let Ok(to) = crate::ecs::world::Location::try_from(Loc { sq, region }) else { return };
     if let Some(index) = state.unit_index(unit_id) {
         state.relocate_unit_at(index, to, false);
     }
+}
+
+/// Move a unit as part of an effect. What its arrival triggers follows once the effect settles.
+pub fn move_unit_during_effect(state: &mut GameState, unit_id: u16, sq: u8, region: Region) {
+    let Some(index) = state.unit_index(unit_id) else { return };
+    let unit = state.units[index];
+    move_unit_to(state, unit_id, sq, region);
+    crate::catalog::forced_travel::queue_arrivals(state, smallvec::smallvec![(unit, Loc { sq, region })]);
 }
 
 pub fn unit_is_alive(state: &GameState, unit_id: u16) -> bool {

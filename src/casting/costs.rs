@@ -568,7 +568,7 @@ fn life_payable(state: &GameState, player: PlayerId, amount: u16) -> bool {
 }
 
 impl CastSource {
-    fn hand_slot(self) -> Option<usize> {
+    pub(crate) fn hand_slot(self) -> Option<usize> {
         match self {
             Self::Hand(index) => Some(index),
             _ => None,

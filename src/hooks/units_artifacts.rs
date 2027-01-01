@@ -4,7 +4,7 @@ use crate::cards::Rarity;
 use crate::damage::scripted::{self, Return};
 use crate::ecs::geometry;
 use crate::effects::{
-    EffectCtx, ScriptRegistry, TraceHit, banish_minion, grant_ward, move_unit_to, summon_token,
+    EffectCtx, ScriptRegistry, TraceHit, banish_minion, grant_ward, move_unit_during_effect, summon_token,
     unit_ward_blocks,
 };
 use crate::grid::{Loc, Region, adjacent_area, adjacent_mask, bit, nearby_mask};
@@ -248,7 +248,7 @@ pub(crate) fn run_resolve<const TRACE: bool, R: ScriptRegistry>(
             if !tap_source(state, ctx) {
                 return;
             }
-            move_unit_to(state, uid, ctx.sq, Region::Surface);
+            move_unit_during_effect(state, uid, ctx.sq, Region::Surface);
             let mask = nearby_mask(ctx.sq, state.edges_connected());
             let origin = Loc {
                 sq: ctx.sq,

@@ -461,7 +461,9 @@ impl AfterFire {
                 continue;
             }
             if matches!(self.tail, Some(AfterFireTail::Depth { .. } | AfterFireTail::Raise { .. })) {
-                // Depth changes enter a location within the same site.
+                // The unit enters another location of the same site. Whoever awaits that reacts
+                // once the questions below are answered.
+                self.relocation = RelocationHooks::for_relocation(state, unit, to, true, self.grouped);
                 if let Some(choice) = crate::movement::subsurface::eel_drag(state, unit, to)
                     .or_else(|| super::subsurface::unburrow_desert(state, unit.id, super::at(&unit), to))
                 {

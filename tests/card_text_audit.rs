@@ -2005,3 +2005,23 @@ fn a_shrine_on_gnome_hollows_teleports_no_strong_dragon() {
     act(&mut state, Action::CastArtifact { hand_idx: 0, sq: 1, region: SURFACE });
     assert_eq!(unit(&state, dragon).sq, 8);
 }
+
+// City of Souls lets its enemies redirect the damage, here to a minion that has an artifact to choose.
+#[test]
+fn a_minion_that_dies_during_blasphemy_chooses_no_artifact() {
+    let mut state = realm();
+    state.sites[7] = Some(Site::played(card("City of Souls"), 1, 7));
+    put(&mut state, "Cave Trolls", 0, 7, SURFACE);
+    let chooser = put(&mut state, "Cave Trolls", 0, 1, SURFACE);
+    let victim = put(&mut state, "Foot Soldier", 0, 2, SURFACE);
+    let pairs = [1, 1, 2, 2].map(|sq| artifact(&mut state, "Toolbox", sq, SURFACE, None));
+    cast(&mut state, "Blasphemy", None, None);
+    while state.has_pending_response() {
+        let offered = actions(&state);
+        let redirect = offered.iter().copied().find(|action| *action == Action::ChooseEntity { entity_id: Some(victim) });
+        act(&mut state, redirect.unwrap_or(offered[0]));
+    }
+    assert!(alive(&state, chooser) && !alive(&state, victim));
+    let left = pairs.map(|id| state.artifacts.iter().any(|artifact| artifact.id == id));
+    assert_eq!(left.iter().filter(|left| **left).count(), 3, "only the living minion destroyed one: {left:?}");
+}

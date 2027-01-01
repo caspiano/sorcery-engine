@@ -922,3 +922,29 @@ fn deathspeaker_cannot_banish_from_a_protected_cemetery() {
     s.apply(Player::P0, cast).unwrap();
     assert_eq!(s.players[1].banished, [wizard]);
 }
+
+// Craterize discards a site as an additional cost, whoever casts it.
+#[test]
+fn a_private_craterize_needs_a_site_to_discard() {
+    for site in [false, true] {
+        let mut state = realm("Avatar of Earth");
+        for sq in 8..16 {
+            state.sites[sq] = Some(Site::played(card("Valley"), 0, sq as u8));
+        }
+        state.players[0].spellbook.extend([card("Craterize"); 3]);
+        state.players[0].hand.push(card("Morgana le Fay"));
+        let cast = Action::CastMinion { hand_idx: 0, sq: 3, region: Region::Surface };
+        apply(&mut state, 0, cast).unwrap();
+        state.gain_mana(0, 20);
+        if site {
+            state.players[0].hand.push(card("Pond"));
+        }
+        let casts = expand_actions_with(&state, 0, &StaticScriptRegistry::build()).into_iter()
+            .filter(|action| matches!(action, Action::CastSpell { source: CastSource::Private(_), .. }))
+            .collect::<Vec<_>>();
+        assert_eq!(!casts.is_empty(), site);
+        for cast in casts {
+            apply(&mut state.clone(), 0, cast).unwrap();
+        }
+    }
+}

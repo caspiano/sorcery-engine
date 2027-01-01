@@ -5827,6 +5827,23 @@ fn edge_of_the_world_protects_its_last_void_from_hand_and_atlas_plays() {
     assert_eq!(state.sites[8].unwrap().card, edge);
 }
 
+// Every copy would take the void, so none is offered, and neither is the plain site.
+#[test]
+fn a_mirror_realm_leaves_edge_of_the_world_its_last_void() {
+    let mut state = realm("Mirror Realm");
+    let edge = card_by_name("Edge of the World").unwrap();
+    state.sites[9] = Some(Site::played(edge, 1, 9));
+    (state.sites[14], state.sites[1]) = (None, None);
+    let plays: Vec<_> = expand_actions_without_hooks(&state, 0).into_iter().filter(|action| {
+        matches!(action, Action::AvatarPlaySite { .. } | Action::PlaySiteCopy { .. })
+    }).collect();
+    assert!(!plays.is_empty());
+    for play in plays {
+        apply(&mut state.clone(), play).unwrap_or_else(|error| panic!("{play:?}: {error}"));
+    }
+    assert!(apply(&mut state, Action::AvatarPlaySite { hand_idx: 0, sq: 14 }).is_err());
+}
+
 #[test]
 fn edge_of_the_world_can_be_surrounded_while_silenced_and_then_destroys_itself() {
     let mut state = wind_realm("Acid Rain");

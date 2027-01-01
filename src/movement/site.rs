@@ -209,6 +209,15 @@ pub(crate) fn shift_occupants(
     filled: Option<u8>,
     vacated: Option<u8>,
 ) {
+    crate::catalog::forced_travel::without_moving(state, |state| carry_occupants(state, destinations, filled, vacated));
+}
+
+fn carry_occupants(
+    state: &mut GameState,
+    destinations: &[Option<u8>; NUM_SQUARES],
+    filled: Option<u8>,
+    vacated: Option<u8>,
+) {
     let shifted = |mask| crate::ecs::geometry::squares(mask).fold(0, |out, sq| {
         out | bit(destinations[usize::from(sq)].unwrap_or(sq))
     });

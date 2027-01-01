@@ -1,7 +1,7 @@
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::ecs::observation::observe_for_policy;
-use sorcery_engine::effects::{EffectCtx, HookFn, NoopRegistry, ScriptRegistry, summon_token_at};
+use sorcery_engine::effects::{EffectCtx, HookFn, NoopRegistry, ScriptRegistry, move_unit_during_effect, summon_token_at};
 use sorcery_engine::engine::{
     Action, DeckChoice, DeckSpec, apply_action_with, create_game_in_format,
 };
@@ -106,12 +106,12 @@ fn tooth_faeries_bind_before_other_start_triggers_and_never_retarget() {
     impl ScriptRegistry for Registry {
         fn start_of_turn(&self, card: CardId) -> Option<HookFn> {
             fn move_wizard(state: &mut GameState, _: &EffectCtx) {
-                let wizard = state
+                let wizard = *state
                     .units
-                    .iter_mut()
+                    .iter()
                     .find(|unit| unit.card.def().name == "Apprentice Wizard")
                     .unwrap();
-                wizard.sq = 17;
+                move_unit_during_effect(state, wizard.id, 17, wizard.region);
             }
             (card.def().name == "Bosk Troll").then_some(move_wizard)
         }

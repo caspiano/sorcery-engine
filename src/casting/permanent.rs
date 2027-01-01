@@ -957,7 +957,12 @@ pub(crate) fn offer_magic<R: ScriptRegistry>(
     out: &mut Vec<Action>,
 ) {
     let payment = magic_payment(source);
+    // A Spirit has no text, so it asks for nothing more.
+    let declarable = crate::casting::costs::declarable(state, player, spell.card, source.hand_slot(), Some(spell.caster));
     magic_declarations(state, player, spell, payment, registry, |origin, target| {
+        if !declarable && !matches!(target, CastTarget::Spirit { .. }) {
+            return;
+        }
         out.push(Declaration {
             source,
             caster_id: spell.caster,

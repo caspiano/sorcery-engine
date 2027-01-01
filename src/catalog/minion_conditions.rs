@@ -359,6 +359,11 @@ pub(crate) fn on_unit_moved(state: &mut GameState, unit_id: u16, from: Loc) {
     };
     crate::catalog::minion_drags::on_unit_moved(state, unit_id, from);
     let unit = state.units[ui];
+    if unit.card.minion_passive() == Some(crate::sites::rules::MinionPassive::LoseStealthOnMove)
+        && !unit.silenced && !unit.is_disabled()
+    {
+        state.units[ui].stealth = false;
+    }
     if let Some(MinionRule::LeaveToken { token, on_move: true, .. }) = unit.active_minion_rule() && (unit.sq != from.sq || unit.region != from.region)
     {
         crate::effects::summon_token(state, token, unit.controller, from.sq, from.region);
