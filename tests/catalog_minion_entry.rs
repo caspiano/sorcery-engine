@@ -6,7 +6,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::effects::{deal_damage_to_unit_id, kill_unit_id, summon_token_at};
 use sorcery_engine::engine::{
-    Action, AttackTarget, CardinalDirection, DeckSpec, apply_action_with, check_state_based_with,
+    Action, AttackTarget, CardinalDirection, DeckSpec, Picks, apply_action_with, check_state_based_with,
     create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region, bit};
@@ -126,10 +126,9 @@ fn reach(state: &GameState, id: u16, steps: u8) -> [u32; 4] {
 }
 
 fn defend_offered(state: &GameState, defender: u16) -> bool {
-    let slot = state.unit_index(defender).unwrap();
     actions(state, unit(state, defender).controller)
         .iter()
-        .any(|a| matches!(a, Action::Defend { units } if units & (1 << slot) != 0))
+        .any(|a| matches!(a, Action::Defend { units } if units.contains(&defender)))
 }
 
 // --- Deck cards ---
@@ -545,13 +544,13 @@ fn zephyranne_airship_moves_three_steps() {
 fn thieving_magpie_picks_up_a_cheap_carried_artifact() {
     let mut state = realm();
     let knight = put(&mut state, "Sir Lancelot", 1, 6, Region::Surface);
-    let lance = state.artifacts.iter().position(|a| a.carried_by == Some(knight)).unwrap();
+    let lance = state.artifacts.iter().find(|a| a.carried_by == Some(knight)).unwrap().id;
     let magpie = put(&mut state, "Thieving Magpie", 0, 6, Region::Surface);
     let soldier = put(&mut state, "Foot Soldier", 0, 6, Region::Surface);
     let offers = actions(&state, 0);
     let takes = |who: u16| offers.iter().any(|a| match a {
-        Action::PickUp { unit_id, .. } | Action::PickUpArtifacts { unit_id, .. } => *unit_id == who,
-        Action::PickUpCargo { unit_id, artifacts, .. } => *unit_id == who && artifacts & (1 << lance) != 0,
+        Action::PickUp { unit_id, artifact_id } => (*unit_id, *artifact_id) == (who, lance),
+        Action::PickUpCargo { unit_id, cargo } => *unit_id == who && cargo.contains(&lance),
         _ => false,
     });
     assert!(takes(magpie));
@@ -787,7 +786,7 @@ fn tvinnax_berserker_untaps_after_attacking_and_killing_an_enemy_minion() {
     });
     for _ in 0..4 {
         let pending = actions(&state, 1);
-        if let Some(a) = pending.into_iter().find(|a| matches!(a, Action::Defend { units: 0 } | Action::PassDefenseResponses)) {
+        if let Some(a) = pending.into_iter().find(|a| matches!(a, Action::Defend { units: Picks::NONE } | Action::PassDefenseResponses)) {
             act(&mut state, 1, a);
         } else {
             break;

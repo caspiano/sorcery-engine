@@ -2,7 +2,7 @@ use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::cards::Keywords;
 use sorcery_engine::effects::deal_damage_to_unit_id;
-use sorcery_engine::engine::{check_state_based, strike_unit};
+use sorcery_engine::engine::{Picks, check_state_based, strike_unit};
 
 // Codex, Split Power. Distinguish the three reads of the same unit with
 // unequal stats. In particular, 3/2 strikes for 3 but enters Gnome Hollows.
@@ -182,7 +182,7 @@ fn two_defenders(state: &mut GameState, attacker_id: u16, target_id: u16, guard:
             target_id,
         },
     );
-    let units = 1 << state.unit_index(guard).unwrap();
+    let units = Picks::from([guard]);
     play(state, Action::Defend { units });
     play(state, Action::StayInFight { stay: true });
     assert_eq!(state.action_player(), 0);
@@ -256,8 +256,7 @@ fn only_strictly_weaker_allies_can_be_carried_using_average_split_power() {
         unit_mut(&mut state, knight).power_mod = delta;
         let action = Action::PickUpCargo {
             unit_id,
-            units: 1 << state.unit_index(knight).unwrap(),
-            artifacts: 0,
+            cargo: Picks::from([knight]),
         };
         let weaker = (3 + 2) / 2 + delta < 3;
         assert_eq!(state.actions(Player::P0).contains(&action), weaker);
@@ -475,7 +474,7 @@ fn sir_kays_granted_trigger_compares_both_units_by_their_rounded_average() {
                         target_id,
                     },
                 );
-                assert!(branch.actions(Player::P1).contains(&Action::Defend { units: 0 }));
+                assert!(branch.actions(Player::P1).contains(&Action::Defend { units: Picks::NONE }));
                 let should_untap = weaker && (!silenced || attacker != "Sir Kay");
                 assert_eq!(
                     !unit(&branch, attacker_id).tapped,
@@ -509,8 +508,8 @@ fn pellinore_cannot_assume_the_victim_was_the_strongest_when_tied() {
                 target_id,
             },
         );
-        if state.actions(Player::P1).contains(&Action::Defend { units: 0 }) {
-            play(&mut state, Action::Defend { units: 0 });
+        if state.actions(Player::P1).contains(&Action::Defend { units: Picks::NONE }) {
+            play(&mut state, Action::Defend { units: Picks::NONE });
         }
         assert!(state.unit_index(victim).is_none());
         let draw = Action::ChooseDeck {
@@ -557,7 +556,7 @@ fn a_granted_attack_trigger_does_not_replace_the_original_one() {
         );
         assert!(!unit(&state, attacker_id).tapped, "{bearer}");
         assert_eq!(state.players[1].cemetery.len(), 3, "{bearer}");
-        assert!(state.actions(Player::P1).contains(&Action::Defend { units: 0 }));
+        assert!(state.actions(Player::P1).contains(&Action::Defend { units: Picks::NONE }));
     }
 }
 
@@ -584,7 +583,7 @@ fn a_shared_kill_uses_one_ranking_for_both_strongest_triggers() {
                 target_id: first,
             },
         );
-        let units = 1 << state.unit_index(second).unwrap();
+        let units = Picks::from([second]);
         play(&mut state, Action::Defend { units });
         play(&mut state, Action::StayInFight { stay: true });
         assert!(state.unit_index(attacker_id).is_none());

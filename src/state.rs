@@ -1489,6 +1489,8 @@ pub struct GameState {
     pub(crate) path_shot: Option<Box<crate::movement::shot::Shot>>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) route_declaration: Option<Box<crate::movement::route::Declaration>>,
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub(crate) loading: Option<Box<crate::loading::Loading>>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(crate) revelations: Vec<crate::revelation::Prompt>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
@@ -1698,6 +1700,7 @@ impl Clone for GameState {
             pursuit: self.pursuit.clone(),
             path_shot: self.path_shot.clone(),
             route_declaration: self.route_declaration.clone(),
+            loading: self.loading.clone(),
             revelations: self.revelations.clone(),
             archive: self.archive.clone(),
             stitching: self.stitching.clone(),
@@ -1831,6 +1834,7 @@ impl Clone for GameState {
         self.pursuit.clone_from(&source.pursuit);
         self.path_shot.clone_from(&source.path_shot);
         self.route_declaration.clone_from(&source.route_declaration);
+        self.loading.clone_from(&source.loading);
         self.revelations.clone_from(&source.revelations);
         self.archive.clone_from(&source.archive);
         self.stitching.clone_from(&source.stitching);

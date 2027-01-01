@@ -5,7 +5,7 @@ use super::*;
 use sorcery_engine::abilities_layer::{GrantDuration, grant_abilities, remove_mask};
 use sorcery_engine::cards::Keywords;
 use sorcery_engine::effects::{EffectCtx, deal_damage_from_effect};
-use sorcery_engine::engine::CardinalDirection;
+use sorcery_engine::engine::{CardinalDirection, Picks};
 use sorcery_engine::grid::Region::Underground;
 
 fn source(state: &mut GameState, name: &str, seat: u8, sq: u8, borrowed: bool) -> u16 {
@@ -373,14 +373,13 @@ fn a_banished_carrier_leaves_an_immune_passenger_behind() {
         let mut s = realm();
         let carrier = put(&mut s, "War Horse", 0, surface(7));
         let passenger = put(&mut s, name, 0, surface(7));
-        let units = 1 << s.unit_index(passenger).unwrap();
+        let units = Picks::from([passenger]);
         act(
             &mut s,
             0,
             Action::PickUpCargo {
                 unit_id: carrier,
-                units,
-                artifacts: 0,
+                cargo: units,
             },
         );
         assert_eq!(unit(&s, passenger).carried_by, Some(carrier));
@@ -823,7 +822,7 @@ fn a_borrowed_defense_restriction_negates_one_guard_only_after_arrival() {
         let avatar = s.players[1].avatar_unit_id;
         let before = unit(&s, avatar).life;
         act(&mut s, 0, Action::AttackSite { attacker_id, sq: 7 });
-        let units = 1 << s.unit_index(guard).unwrap();
+        let units = Picks::from([guard]);
         act(&mut s, 1, Action::Defend { units });
         assert!(unit(&s, guard).tapped);
         assert_eq!(unit(&s, guard).sq, 7);

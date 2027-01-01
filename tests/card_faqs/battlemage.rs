@@ -12,7 +12,7 @@ fn attack_on_two(attacker: &str) -> (GameState, u16, [u16; 2]) {
 }
 
 fn defend(state: &mut GameState, defender: u16) {
-    let units = 1 << state.unit_index(defender).unwrap();
+    let units = Picks::from([defender]);
     act(state, 1, Action::Defend { units });
 }
 
@@ -61,7 +61,7 @@ fn killing_an_interceptor_draws_nothing() {
         act(&mut state, 0, Action::MoveUnit { unit_id: mage, dest: at(7, Surface) });
         act(&mut state, 0, Action::ChooseMoveAttack { attacker_id: mage, target: attack.then_some(AttackTarget::Unit(foe)) });
         if attack {
-            act(&mut state, 1, Action::Defend { units: 0 });
+            act(&mut state, 1, Action::Defend { units: Picks::NONE });
         } else {
             for unit_id in [Some(foe), None] { act(&mut state, 1, Action::Intercept { unit_id }); }
         }

@@ -8,7 +8,7 @@ use sorcery_engine::ecs::{
 use sorcery_engine::effects::{HookKind, TraceHit, summon_token_at};
 use sorcery_engine::engine::{
     Action, CastSource, CastTarget, DeckChoice, DeckSpec, DisplaceTarget, FootprintRotation,
-    SwapTarget, apply_action_with, create_game_in_format,
+    Picks, SwapTarget, apply_action_with, create_game_in_format,
 };
 use sorcery_engine::grid::{Border, CardinalDirection, Loc, Region, bit};
 use sorcery_engine::state::{Artifact, Aura, GameFormat, GameState, Phase, Site, Unit};
@@ -89,13 +89,12 @@ fn realm_with_carrier(
 }
 
 fn pick_up(state: &mut GameState, carrier: u16, rider: u16) {
-    let units = 1 << state.unit_index(rider).unwrap();
+    let units = Picks::from([rider]);
     act(
         state,
         Action::PickUpCargo {
             unit_id: carrier,
-            artifacts: 0,
-            units,
+            cargo: units,
         },
     );
     assert_eq!(unit(state, rider).carried_by, Some(carrier));

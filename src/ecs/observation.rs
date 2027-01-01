@@ -703,9 +703,8 @@ fn policy_for_seat(
             }
             Action::MoveByPath { attack: None, .. } => main || matches!(window,
                 Some(Window::Combat | Window::Catalog(CatalogRoute::MinionFlights | CatalogRoute::BorrowedAbilities | CatalogRoute::IdentityControl | CatalogRoute::SiteTrigger))),
-            // Grouped cargo needs the host to map storage masks to public IDs.
-            Action::PickUpArtifacts { .. } | Action::DropArtifacts { .. }
-            | Action::PickUpCargo { .. } | Action::DropCargo { .. }
+            // The session lists grouped cargo as special choices.
+            Action::PickUpCargo { .. } | Action::DropCargo { .. }
             | Action::MoveByPath { .. } | Action::CastResponse { .. } => false,
             Action::KeepHand
             | Action::Mulligan { .. }

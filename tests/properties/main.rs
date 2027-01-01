@@ -12,6 +12,7 @@ mod rules;
 mod table;
 
 use sorcery_engine::cards::card_by_name;
+use sorcery_engine::engine::Picks;
 use table::{Piece, Property, Scenario, Verdict, piece};
 
 /// Run each rule on the full catalogue and on every regression board below.
@@ -215,7 +216,7 @@ fn attack_the_slug(case: &Scenario, retaliate: bool) -> (sorcery_engine::state::
     s.units[slot].ward = true;
     table::settle(&mut s);
     table::act(&mut s, Action::AttackUnit { attacker_id: attacker, target_id: target }).unwrap();
-    let pass = Action::Defend { units: 0 };
+    let pass = Action::Defend { units: Picks::NONE };
     if table::offers(&s, s.action_player()).contains(&pass) {
         table::act(&mut s, pass).unwrap();
     }
@@ -288,7 +289,7 @@ fn false_idol_answers_the_tap_of_an_attack_and_not_a_strike() {
         assert_eq!(drawn(&s), [0, 0]);
         if attacks {
             table::act(&mut s, Action::AttackUnit { attacker_id: troll, target_id: target }).unwrap();
-            let pass = Action::Defend { units: 0 };
+            let pass = Action::Defend { units: Picks::NONE };
             if table::offers(&s, s.action_player()).contains(&pass) { table::act(&mut s, pass).unwrap(); }
         } else {
             strike_unit(&mut s, troll, target);
@@ -332,7 +333,7 @@ fn a_chimera_can_decline_other_targets_and_deliver_a_single_strike() {
     ]);
     let (mut s, attacker_id, target) = attack_the_slug(&case, false);
     table::act(&mut s, Action::ChooseMoveAttack { attacker_id, target: None }).unwrap();
-    let pass = Action::Defend { units: 0 };
+    let pass = Action::Defend { units: Picks::NONE };
     if table::offers(&s, 1).contains(&pass) {
         table::act(&mut s, pass).unwrap();
     }

@@ -7,7 +7,7 @@ use sorcery_engine::ecs::{
 };
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
-    Action, CastSource, CastTarget, DeckChoice, DeckSpec, SwapTarget, apply_action_with,
+    Action, CastSource, CastTarget, DeckChoice, DeckSpec, Picks, SwapTarget, apply_action_with,
     create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region};
@@ -72,16 +72,8 @@ fn realm_with_mount(mount: &str) -> (GameState, u16, u16) {
     (state, horse, avatar)
 }
 
-fn selection(state: &GameState, unit_id: u16) -> u64 {
-    1 << state.unit_index(unit_id).unwrap()
-}
-
-fn pickup(unit_id: u16, units: u64, artifacts: u16) -> Action {
-    Action::PickUpCargo {
-        unit_id,
-        artifacts,
-        units,
-    }
+fn pickup(unit_id: u16, cargo: &[u16]) -> Action {
+    Action::PickUpCargo { unit_id, cargo: Picks::new(cargo).unwrap() }
 }
 
 #[test]
@@ -102,15 +94,13 @@ fn war_horse_picks_up_either_friendly_unit_including_the_avatar_with_capacity_on
         tapped: false,
         facing: 0,
     });
-    let ride = selection(&state, avatar);
-    let friendly = selection(&state, friend);
     let choices = expand_actions_with(&state, 0, &registry);
-    assert!(choices.contains(&pickup(horse, ride, 1)));
-    assert!(choices.contains(&pickup(horse, friendly, 0)));
+    assert!(choices.contains(&pickup(horse, &[relic, avatar])));
+    assert!(choices.contains(&pickup(horse, &[friend])));
     let before = format!("{state:?}");
     for forbidden in [
-        pickup(horse, ride | friendly, 0),
-        pickup(horse, selection(&state, enemy), 0),
+        pickup(horse, &[avatar, friend]),
+        pickup(horse, &[enemy]),
     ] {
         assert!(!choices.contains(&forbidden));
         assert!(
@@ -120,7 +110,7 @@ fn war_horse_picks_up_either_friendly_unit_including_the_avatar_with_capacity_on
         assert_eq!(format!("{state:?}"), before);
     }
 
-    act(&mut state, pickup(horse, ride, 1));
+    act(&mut state, pickup(horse, &[relic, avatar]));
     assert_eq!(unit(&state, avatar).carried_by, Some(horse));
     assert_eq!(state.artifacts[0].carried_by, Some(horse));
     // A later turn permits another Pick Up, but the passenger slot is occupied.
@@ -134,7 +124,7 @@ fn war_horse_picks_up_either_friendly_unit_including_the_avatar_with_capacity_on
     act_as(&mut state, 1, draw);
     act_as(&mut state, 1, Action::EndTurn);
     act(&mut state, draw);
-    let replacement = pickup(horse, friendly, 0);
+    let replacement = pickup(horse, &[friend]);
     assert!(!expand_actions_with(&state, 0, &registry).contains(&replacement));
     let before = format!("{state:?}");
     assert!(
@@ -147,8 +137,7 @@ fn war_horse_picks_up_either_friendly_unit_including_the_avatar_with_capacity_on
         &mut released,
         Action::DropCargo {
             unit_id: horse,
-            artifacts: 1,
-            units: ride,
+            cargo: [relic, avatar].into(),
         },
     );
     assert_eq!(unit(&released, avatar).carried_by, None);
@@ -166,12 +155,10 @@ fn fine_courser_uses_the_same_printed_single_ally_rule() {
     let registry = StaticScriptRegistry::build();
     let (mut state, horse, avatar) = realm_with_mount("Fine Courser");
     let friend = summon_token_at(&mut state, "Foot Soldier", 0, 6, Region::Surface).unwrap();
-    let ride = selection(&state, avatar);
-    let friendly = selection(&state, friend);
     let choices = expand_actions_with(&state, 0, &registry);
-    assert!(choices.contains(&pickup(horse, friendly, 0)));
-    assert!(!choices.contains(&pickup(horse, ride | friendly, 0)));
-    act(&mut state, pickup(horse, ride, 0));
+    assert!(choices.contains(&pickup(horse, &[friend])));
+    assert!(!choices.contains(&pickup(horse, &[avatar, friend])));
+    act(&mut state, pickup(horse, &[avatar]));
     assert_eq!(unit(&state, avatar).carried_by, Some(horse));
 }
 
@@ -179,8 +166,7 @@ fn fine_courser_uses_the_same_printed_single_ally_rule() {
 fn troll_bridge_ignores_a_mounted_pair_then_strikes_a_lone_entrant() {
     let (mut state, horse, avatar) = realm();
     state.sites[7] = Some(Site::played(card("Troll Bridge"), 1, 7));
-    let ride = selection(&state, avatar);
-    act(&mut state, pickup(horse, ride, 0));
+    act(&mut state, pickup(horse, &[avatar]));
     act(&mut state, Action::MoveUnit { unit_id: horse, dest: surface(7) });
     assert_eq!(unit(&state, avatar).sq, 7);
     act(&mut state, Action::ChooseMoveAttack { attacker_id: horse, target: None });
@@ -202,8 +188,7 @@ fn troll_bridge_counts_a_blinking_mount_and_rider_together() {
     state.gain_mana(0, 2);
     state.players[0].hand.push(card("Blink"));
     state.players[0].spellbook.push(card("Bone Spear"));
-    let ride = selection(&state, avatar);
-    act(&mut state, pickup(horse, ride, 0));
+    act(&mut state, pickup(horse, &[avatar]));
     act(&mut state, Action::CastMagic {
         hand_idx: 0, caster_id: avatar, target_sq: None, target_unit: None,
     });
@@ -228,8 +213,7 @@ fn charged_war_horse_delivers_its_avatar_to_a_vault_stop() {
     let (mut state, horse, avatar) = realm();
     state.sites[7] = Some(Site::played(card("Vaults of Zul"), 0, 7));
     state.players[0].spellbook.extend([card("Bone Spear"); 4]);
-    let ride = selection(&state, avatar);
-    act(&mut state, pickup(horse, ride, 0));
+    act(&mut state, pickup(horse, &[avatar]));
     act(
         &mut state,
         Action::MoveUnit {
@@ -265,8 +249,7 @@ fn blink_waits_for_the_carried_avatars_vault_stop_before_its_own_draw() {
     state.gain_mana(0, 2);
     state.players[0].hand.push(card("Blink"));
     state.players[0].spellbook.extend([card("Bone Spear"); 4]);
-    let rider = selection(&state, avatar);
-    act(&mut state, pickup(horse, rider, 0));
+    act(&mut state, pickup(horse, &[avatar]));
     act(
         &mut state,
         Action::CastMagic {
@@ -317,8 +300,7 @@ fn war_horse_cannot_carry_an_avatar_off_the_surface() {
     state.sites[7] = None;
     let minion = summon_token_at(&mut state, "Foot Soldier", 0, 6, Region::Surface).unwrap();
     let mut ordinary_rider = state.clone();
-    let cargo = selection(&ordinary_rider, minion);
-    act(&mut ordinary_rider, pickup(horse, cargo, 0));
+    act(&mut ordinary_rider, pickup(horse, &[minion]));
     let void = Loc {
         sq: 7,
         region: Region::Void,
@@ -337,8 +319,7 @@ fn war_horse_cannot_carry_an_avatar_off_the_surface() {
     );
     assert!(ordinary_rider.unit_keywords(rider).has(Keywords::VOIDWALK));
 
-    let ride = selection(&state, avatar);
-    act(&mut state, pickup(horse, ride, 0));
+    act(&mut state, pickup(horse, &[avatar]));
     for dest in [
         Loc {
             sq: 6,
@@ -382,8 +363,7 @@ fn swap_transfers_the_war_horses_single_cargo_slot_atomically() {
     let incoming =
         summon_token_at(&mut state, "Field Laborers", 0, 8, Region::Surface).unwrap();
     let outgoing = summon_token_at(&mut state, "Foot Soldier", 0, 6, Region::Surface).unwrap();
-    let passenger = selection(&state, outgoing);
-    act(&mut state, pickup(horse, passenger, 0));
+    act(&mut state, pickup(horse, &[outgoing]));
     state.players[0].hand.push(card("Swap"));
     let caster_id = state.players[0].avatar_unit_id;
     let target = |unit_id, sq| SwapTarget::Minion {
@@ -420,10 +400,9 @@ fn displace_waits_for_a_carried_avatars_vault_draw_and_transfers_once() {
         s.sites[sq] = Some(Site::played(card("Spire"), 0, sq as u8));
     }
     s.sites[12] = Some(Site::played(card("Vaults of Zul"), 0, 12));
-    let rider = selection(&s, avatar);
     s.players[0].hand.push(card("Displace"));
     s.players[0].spellbook.extend([card("Bone Spear"); 3]);
-    act(&mut s, pickup(horse, rider, 0));
+    act(&mut s, pickup(horse, &[avatar]));
     act(&mut s, Action::CastSpell {
         source: CastSource::Hand(0),
         caster_id: avatar,
@@ -485,8 +464,7 @@ fn a_shark_fights_both_the_mount_and_its_passenger_on_entry() {
     }
     let soldier = summon_token_at(&mut state, "Foot Soldier", 0, 6, Region::Surface).unwrap();
     let shark = summon_token_at(&mut state, "Giant Shark", 1, 8, Region::Surface).unwrap();
-    let riders = selection(&state, soldier);
-    act(&mut state, pickup(horse, riders, 0));
+    act(&mut state, pickup(horse, &[soldier]));
     act(&mut state, Action::MoveUnit { unit_id: horse, dest: surface(7) });
     // Both entered together. The Shark's controller orders the fights
     // before the Shark moves, even if killing the mount drops the rider.

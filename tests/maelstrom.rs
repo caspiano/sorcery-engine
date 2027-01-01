@@ -124,8 +124,7 @@ fn maelstrom_declares_each_giants_portion_then_commits_the_entire_cohort() {
         0,
         Action::PickUpCargo {
             unit_id: horse,
-            artifacts: 1,
-            units: 1 << avatar_slot,
+            cargo: [whip, avatar].into(),
         },
     );
 

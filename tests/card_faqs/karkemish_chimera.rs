@@ -15,8 +15,8 @@ fn attacked(count: usize) -> (GameState, [u16; 3], u16) {
     (state, soldiers, troll)
 }
 
-fn defended_by(state: &GameState, id: u16) -> Action {
-    Action::Defend { units: 1 << state.unit_index(id).unwrap() }
+fn defended_by(id: u16) -> Action {
+    Action::Defend { units: Picks::from([id]) }
 }
 
 /// FAQ, Karkemish Chimera: "Units A, B, and C are being attacked; can unit D defend the attack and protect A, B, and C, or
@@ -25,8 +25,8 @@ fn defended_by(state: &GameState, id: u16) -> Action {
 fn a_defender_protects_only_one_of_the_attacked_units() {
     for protected in 0..3 {
         let (mut state, soldiers, troll) = attacked(3);
-        for _ in 0..protected { act(&mut state, 1, Action::Defend { units: 0 }); }
-        let defend = defended_by(&state, troll);
+        for _ in 0..protected { act(&mut state, 1, Action::Defend { units: Picks::NONE }); }
+        let defend = defended_by(troll);
         act(&mut state, 1, defend);
         act(&mut state, 1, Action::StayInFight { stay: false });
         assert!(offers(&state, 1).is_empty(), "the Troll can't defend another one");
@@ -45,9 +45,9 @@ fn a_defender_protects_only_one_of_the_attacked_units() {
 fn an_attacked_unit_cannot_defend_another() {
     let (mut state, _, troll) = attacked(3);
     for _ in 0..3 {
-        assert_eq!(offers(&state, 1), [Action::Defend { units: 0 }, defended_by(&state, troll)], "only the Troll can");
-        act(&mut state, 1, Action::Defend { units: 0 });
+        assert_eq!(offers(&state, 1), [Action::Defend { units: Picks::NONE }, defended_by(troll)], "only the Troll can");
+        act(&mut state, 1, Action::Defend { units: Picks::NONE });
     }
     let (state, [_, b, c], _) = attacked(1);
-    for id in [b, c] { assert!(offers(&state, 1).contains(&defended_by(&state, id)), "they can when only A is attacked"); }
+    for id in [b, c] { assert!(offers(&state, 1).contains(&defended_by(id)), "they can when only A is attacked"); }
 }

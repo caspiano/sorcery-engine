@@ -480,8 +480,8 @@ fn strike_then_roll<const TRACE: bool, R: ScriptRegistry>(
 // --- Brobdingnag Bullfrog and Hyperparasite ---
 
 fn swallow(state: &mut GameState, source: u16, target: u16) {
-    let (Some(frog), Some(rider)) = (state.unit_index(source), state.unit_index(target)) else { return };
-    if let Ok(plan) = crate::ecs::attachment::plan_cargo(state, frog, 0, 1 << rider, true) {
+    let Some(frog) = state.unit_index(source) else { return };
+    if let Ok(plan) = crate::ecs::attachment::plan_cargo(state, frog, &[target], true) {
         plan.commit();
     }
 }

@@ -2,7 +2,7 @@
 use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::effects::conjure_artifact_for;
-use sorcery_engine::engine::{Activation, CardinalDirection, DamageOrigin};
+use sorcery_engine::engine::{Activation, CardinalDirection, DamageOrigin, Picks};
 
 #[test]
 fn striking_a_site_cannot_consume_lance_or_trigger_unit_damage_bonuses_and_healing() {
@@ -47,16 +47,9 @@ fn seirawan_hydra_heals_a_single_trolls_strike_but_dies_to_simultaneous_strikes(
         let mut state = realm();
         site(&mut state, "Valley", 1, 7);
         let attacker_id = veteran(&mut state, "Seirawan Hydra", 0, 7);
-        let mut units = 0;
-        let guards: Vec<_> = (0..count)
-            .map(|_| {
-                let id = veteran(&mut state, "Bosk Troll", 1, 7);
-                units |= 1 << state.unit_index(id).unwrap();
-                id
-            })
-            .collect();
+        let guards: Vec<_> = (0..count).map(|_| veteran(&mut state, "Bosk Troll", 1, 7)).collect();
         play(&mut state, Action::AttackSite { attacker_id, sq: 7 });
-        play(&mut state, Action::Defend { units });
+        play(&mut state, Action::Defend { units: Picks::new(&guards).unwrap() });
         if count == 2 {
             play(
                 &mut state,

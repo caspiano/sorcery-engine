@@ -6,7 +6,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::ecs::geometry::locations;
 use sorcery_engine::effects::summon_token_at;
-use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_in_format};
+use sorcery_engine::engine::{Action, DeckSpec, Picks, apply_action_with, create_game_in_format};
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site};
 use std::collections::{BTreeMap, BTreeSet};
@@ -74,7 +74,7 @@ fn stretch(registry: &StaticScriptRegistry, seat: u8, arms: &[(i32, i32)]) -> Ga
         state.units[slot].tapped = false;
         state.units[slot].damage = 0;
         act(&mut state, registry, enemy, Action::AttackUnit { attacker_id, target_id: victim });
-        let decline = Action::Defend { units: 0 };
+        let decline = Action::Defend { units: Picks::NONE };
         if expand_actions_with(&state, seat, registry).contains(&decline) {
             act(&mut state, registry, seat, decline);
         }

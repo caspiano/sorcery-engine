@@ -58,7 +58,7 @@ fn two_defenders_that_strike_it_at_once_heal_2() {
     let guard = put(&mut state, "Foot Soldier", 0, at(7, Surface));
     pass_turn(&mut state);
     act(&mut state, 1, Action::AttackUnit { attacker_id, target_id });
-    let units = 1 << state.unit_index(guard).unwrap();
+    let units = Picks::from([guard]);
     act(&mut state, 0, Action::Defend { units });
     act(&mut state, 0, Action::StayInFight { stay: true });
     while state.has_pending_response() {

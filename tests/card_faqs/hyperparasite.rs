@@ -8,8 +8,8 @@ fn carrying(player: u8) -> (GameState, u16, u16) {
     let parasite = put(&mut state, "Hyperparasite", player, at(6, Surface));
     let troll = put(&mut state, "Bosk Troll", 0, at(6, Surface));
     state.active_player = player;
-    let units = 1 << state.unit_index(troll).unwrap();
-    act(&mut state, player, Action::PickUpCargo { unit_id: parasite, artifacts: 0, units });
+    let units = Picks::from([troll]);
+    act(&mut state, player, Action::PickUpCargo { unit_id: parasite, cargo: units });
     state.active_player = 0;
     assert_eq!((unit(&state, troll).carried_by, unit(&state, troll).is_disabled()), (Some(parasite), true));
     (state, parasite, troll)

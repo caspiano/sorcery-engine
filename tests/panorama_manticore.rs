@@ -3,7 +3,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::{HookKind, TraceHit, summon_token_at};
 use sorcery_engine::engine::{
-    Action, CastSource, DeckChoice, DeckSpec, apply_action_with,
+    Action, CastSource, DeckChoice, DeckSpec, Picks, apply_action_with,
     create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region};
@@ -236,7 +236,7 @@ fn the_opponents_non_fire_combat_cast_does_not_untap_your_manticore() {
         &registry,
     );
     let defense = Action::Defend {
-        units: 1 << state.unit_index(defender).unwrap(),
+        units: Picks::from([defender]),
     };
     play(&mut state, 1, defense, &registry);
     play(

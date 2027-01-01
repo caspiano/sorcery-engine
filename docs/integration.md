@@ -171,7 +171,7 @@ owns the game, current revision and any outstanding Atlas commitment.
    to that viewer with a request ID bound to match, viewer and revision.
    `Decision::seat()` can differ from the viewer.
 3. Resolve the request ID to the original decision. Submit a listed reply,
-   a selected route or a subset from an offered cargo group. Refresh all requests after success,
+   a selected route or a load from an offered cargo group. Refresh all requests after success,
    including the other seat's opening request. A refusal preserves the revision.
 
 | Reply | List on the decision | Meaning |
@@ -179,7 +179,7 @@ owns the game, current revision and any outstanding Atlas commitment.
 | `Choice::Visible(i)` | `observation().visible_choices` | Seat-visible action, including activated abilities |
 | `Choice::Stolen(i)` | `observation().stolen_choices` | Spell held by a Pith Imp, identified without hidden slots |
 | `Choice::Special(i)` | `special_choices()` | Cargo IDs or an atlas commitment |
-| `Choice::Cargo { .. }` | `cargo_groups()` | One simultaneous subset selected with `cargo_choice` |
+| `Choice::Cargo { .. }` | `cargo_groups()` | Up to 16 cards selected with `cargo_choice` |
 | `Choice::Route { .. }` | `observation().visible_choices` | A voluntary route built with `route_extensions` and matched by `route_choice` |
 
 For example, this helper finds the index of a keep in the current request.
@@ -242,7 +242,12 @@ When more than 65,535 cargo combinations are available, use
 `decision.cargo_groups()`. Each menu lists a carrier, direction, sorted IDs
 and passenger limit. Send the selected IDs to the host, which calls
 `decision.cargo_choice(group, &artifacts, &passengers)` and submits the
-result against that decision. Never convert board slots into client IDs.
+result against that decision.
+
+One reply names up to 16 cards. If a reply names 16 and other cargo still fits,
+the load stays open and nothing moves yet. The next observation then has
+`ChoicePurpose::ContinueLoad { unit_id }` and offers the rest of the cargo. A
+smaller reply or `FinishSelection` ends the load, and all of it moves together.
 
 The serialized decision contains `revision`, `seat`, `view`, `special` and
 an optional `cargo` array. Only the host retains the reply mapping. Never send the game,
@@ -286,9 +291,11 @@ and wake choices.
 
 Show `pending_casts` to both seats while a paid spell waits for cast
 triggers (each pair gives controller and declared spell, outer before nested).
-During defense, submit each `ChooseDefender` and refresh before reusing any
-`Defend` bitmask. See the [action reference](actions.md#declaring-a-spell)
-for resolution-time choices.
+During defense, `Defend { units }` adds the named units to those who already
+defend and ends the choice, so an empty list means that nobody else joins. Use
+`ChooseDefender` to add units one at a time. Only that reply can build a group
+of more than 16. See the [action reference](actions.md#declaring-a-spell) for
+resolution-time choices.
 
 ### Board orientation
 
@@ -464,7 +471,8 @@ For trusted play, `grouped_actions(player)` returns ordinary actions in
 engine order and a separate list of cargo groups. Each group describes one
 carrier and direction. Use `artifacts()` and `passengers()` to list eligible
 IDs and `passenger_limit()` to bound the selection. This avoids building
-every subset when a player already knows which items to move.
+every subset when a player already knows which items to move. `apply_cargo`
+takes a load of any size, in one call.
 
 ```rust
 use sorcery_engine::prelude::*;
@@ -478,9 +486,9 @@ fn pickup(game: &mut GameState, player: Player, carrier: u16,
 Use `false` to drop. Empty, duplicate, ineligible or oversized selections
 return `ActionError::InvalidChoice`. The IDs are resolved against the current
 position immediately before execution. With custom hooks, pair
-`grouped_actions_with` with `apply_cargo_with`. A raw action obtained from
-`CargoGroup::select` contains position-specific masks. Discard it after
-any mutation, including a reorder of the same units.
+`grouped_actions_with` with `apply_cargo_with`. `CargoGroup::select` builds one
+action, so it refuses more than 16 cards. Actions name cards by live ID, which
+the game never uses again.
 
 ### Standalone damage and strikes
 
@@ -500,7 +508,7 @@ For checked study-state edits, use `effects::try_move_unit_to`,
 
 `policy_actions_with` and `policy_actions_into_with` preserve exhaustive order
 up to 65,535 cargo combinations. Above that limit, policy candidates include
-individual items and full loads. Simulations use this same policy subset.
+individual items and the largest load that one action can name. Simulations use this same policy subset.
 Use grouped actions to consider arbitrary loads on crowded boards.
 The exhaustive `actions` family can require exponential memory.
 

@@ -546,44 +546,10 @@ pub fn first_difference<'a>(expected: &'a Value, actual: &'a Value) -> Option<Di
 }
 
 pub(crate) mod decimal_u64 {
-    use serde::{Deserialize, Deserializer, Serializer};
+    use serde::Serializer;
 
     pub fn serialize<S: Serializer>(value: &u64, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.collect_str(value)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
-        let text = String::deserialize(deserializer)?;
-        let value: u64 = text.parse().map_err(serde::de::Error::custom)?;
-        if value.to_string() != text {
-            return Err(serde::de::Error::custom("expected a canonical decimal u64"));
-        }
-        Ok(value)
-    }
-}
-
-/// A number while JavaScript holds it exactly, then the same decimal string.
-/// Reads both forms at any size.
-pub(crate) mod json_u64 {
-    use serde::{Deserialize, Deserializer, Serializer};
-
-    const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
-
-    pub fn serialize<S: Serializer>(value: &u64, serializer: S) -> Result<S::Ok, S::Error> {
-        if *value > MAX_SAFE_INTEGER {
-            return super::decimal_u64::serialize(value, serializer);
-        }
-        serializer.serialize_u64(*value)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
-        #[derive(Deserialize)]
-        #[serde(untagged)]
-        enum Wire {
-            Number(u64),
-            Decimal(#[serde(with = "super::decimal_u64")] u64),
-        }
-        Wire::deserialize(deserializer).map(|(Wire::Number(value) | Wire::Decimal(value))| value)
     }
 }
 
@@ -624,11 +590,16 @@ mod tests {
     }
 
     #[test]
-    fn bitsets_round_trip_above_javascript_integer_precision() {
-        let action = Action::Defend { units: u64::MAX };
+    fn selections_travel_as_lists_of_live_ids() {
+        let action = Action::Defend { units: [12, 4].into() };
         let value = serde_json::to_value(action).unwrap();
-        assert_eq!(value["fields"]["units"], "18446744073709551615");
-        assert_eq!(serde_json::from_value::<Action>(value).unwrap(), action);
+        assert_eq!(value["fields"]["units"], json!([4, 12]));
+        assert_eq!(serde_json::from_value::<Action>(value.clone()).unwrap(), action);
+        for malformed in [json!([4, 4]), json!([0]), json!((1..=17).collect::<Vec<u16>>())] {
+            let mut value = value.clone();
+            value["fields"]["units"] = malformed;
+            assert!(serde_json::from_value::<Action>(value).is_err());
+        }
     }
 
     #[test]

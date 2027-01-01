@@ -7,7 +7,7 @@ use sorcery_engine::effects::{
     HookFn, ScriptRegistry, SiteMovementHook, deal_damage_to_unit_id, summon_token_at,
 };
 use sorcery_engine::engine::{
-    Action, AttackTarget, DeckChoice, DeckSpec, apply_action_with,
+    Action, AttackTarget, DeckChoice, DeckSpec, Picks, apply_action_with,
     create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region};
@@ -124,7 +124,7 @@ fn dodge_roll_moves_an_immobile_ally() {
     act(&mut state, 0, attack, &registry);
     let choices = expand_actions_with(&state, 1, &registry);
     assert!(choices.contains(&cast));
-    assert!(!choices.contains(&Action::Defend { units: 0 }));
+    assert!(!choices.contains(&Action::Defend { units: Picks::NONE }));
     let mut pass = state.clone();
     act(&mut pass, 1, Action::PassAttackResponses, &registry);
     assert_eq!(pass.players[1].hand.as_slice(), &[roll]);
@@ -256,7 +256,7 @@ fn wisp_evades_before_defense_and_captain_baldassare_still_discards() {
     act(&mut state, 1, evade, &registry);
     assert_eq!(state.players[1].spellbook.as_slice(), &spells[..1]);
     assert_eq!(state.players[1].cemetery.as_slice(), &[spells[3], spells[2], spells[1]]);
-    assert!(expand_actions_with(&state, 1, &registry).contains(&Action::Defend { units: 0 }));
+    assert!(expand_actions_with(&state, 1, &registry).contains(&Action::Defend { units: Picks::NONE }));
     defend(&mut state, &[defender], &registry);
     let wisp = state.units[state.unit_index(wisp).unwrap()];
     assert_eq!((wisp.sq, wisp.region, wisp.damage), (8, Region::Void, 0));
@@ -303,7 +303,7 @@ fn sir_kay_untaps_before_the_defend_window_for_a_weaker_target() {
 
     act(&mut state, 0, action, &registry);
     assert!(!state.units[state.unit_index(kay).unwrap()].tapped);
-    assert!(expand_actions_with(&state, 1, &registry).contains(&Action::Defend { units: 0 }));
+    assert!(expand_actions_with(&state, 1, &registry).contains(&Action::Defend { units: Picks::NONE }));
 }
 
 #[test]
@@ -388,14 +388,11 @@ fn defending_unburrow_resolves_desert_before_allocating_damage() {
     let mummy = summon_token_at(&mut state, "Khamaseen Mummy", 1, 2, Region::Underground).unwrap();
     let slot = state.unit_index(mummy).unwrap();
     state.units[slot].entered_turn = 1;
-    let units = [first, second, mummy].into_iter().fold(0, |bits, id| {
-        bits | (1 << state.unit_index(id).unwrap())
-    });
     act(&mut state, 0, Action::AttackSite { attacker_id: attacker, sq: 2 }, &registry);
     for action in [
         Action::ChooseDefender { unit_id: first },
         Action::ChooseDefender { unit_id: second },
-        Action::Defend { units },
+        Action::Defend { units: [mummy].into() },
         Action::ChooseGenesisTarget { id: None, at: Some(Loc { sq: 8, region: Region::Surface }) },
         Action::ChooseSiteGenesisTarget { source_sq: 8, target_sq: 2 },
     ] {
@@ -416,7 +413,6 @@ fn framed_combat_keeps_legal_defense_groups_and_republishes_damage_choices() {
         let mut state = realm_with_driver();
         let attacker = minion(&mut state, "Greater Blood Demon", 0, 2);
         let defenders: [_; 4] = std::array::from_fn(|_| minion(&mut state, "Field Laborers", 1, 2));
-        let group = defenders[..3].iter().fold(0, |bits, &id| bits | (1 << state.unit_index(id).unwrap()));
         let mut history = Vec::new();
         movement_attempt(
             &mut state, 0, Action::AttackSite { attacker_id: attacker, sq: 2 },
@@ -431,7 +427,7 @@ fn framed_combat_keeps_legal_defense_groups_and_republishes_damage_choices() {
         assert!(apply_action_with::<true, _>(&mut state, 1, select, &NoopRegistry, &mut Vec::new()).is_err());
         assert_eq!(format!("{state:?}"), waiting);
 
-        let defend = Action::Defend { units: group };
+        let defend = Action::Defend { units: [defenders[1], defenders[2]].into() };
         assert!(!expand_actions_with(&state, 1, &NoopRegistry).contains(&defend));
         movement_attempt(&mut state, 1, defend, &NoopRegistry, &mut history);
         #[cfg(feature = "serde")]
@@ -502,9 +498,7 @@ fn move_and_attack_offers_a_target_created_by_the_arrival_trigger() {
 }
 
 fn defend<R: ScriptRegistry>(state: &mut GameState, ids: &[u16], registry: &R) {
-    let units = ids
-        .iter()
-        .fold(0, |mask, &id| mask | (1 << state.unit_index(id).unwrap()));
+    let units = Picks::new(ids).unwrap();
     act(state, 1, Action::Defend { units }, registry);
 }
 
@@ -538,7 +532,7 @@ fn defending_avatar_vaults() -> Vec<String> {
     #[cfg(feature = "serde")]
     let before = sorcery_engine::ecs::snapshot::capture(&state);
     let life = state.avatar_of(1).unwrap().life;
-    let units = 1 << state.unit_index(defender).unwrap();
+    let units = Picks::from([defender]);
     movement_attempt(&mut state, 1, Action::Defend { units }, &registry, &mut history);
     assert_eq!(state.avatar_of(1).unwrap().sq, 3);
     assert_eq!(state.avatar_of(1).unwrap().life, life);
@@ -939,7 +933,7 @@ fn cemetery_push_resolves_before_defender_damage_allocation() {
     let second = minion(&mut state, "Bone Rabble", 1, 8);
     attack(&mut state, attacker, &registry);
     act(&mut state, 1, Action::ChooseDefender { unit_id: first }, &registry);
-    defend(&mut state, &[first, second], &registry);
+    defend(&mut state, &[second], &registry);
 
     // The arriving defender pushes the first defender away. Only one fighter
     // remains, so damage must resolve without asking for an allocation.

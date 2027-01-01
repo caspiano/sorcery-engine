@@ -2,7 +2,7 @@ use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::cards::Keywords;
 use sorcery_engine::ecs::geometry::{locations, occupied_squares, overlaps_area};
-use sorcery_engine::engine::{CardinalDirection, FootprintRotation, SiteTarget};
+use sorcery_engine::engine::{CardinalDirection, FootprintRotation, Picks, SiteTarget};
 use sorcery_engine::grid::{
     Region::{Underground, Underwater, Void},
     adjacent_area, nearby_mask,
@@ -341,7 +341,7 @@ fn stretched_avatar(anchor: u8, arms: [u8; 2]) -> (GameState, u16) {
                 target_id: victim,
             },
         );
-        let decline = Action::Defend { units: 0 };
+        let decline = Action::Defend { units: Picks::NONE };
         if s.actions(Player::P0).contains(&decline) {
             act(&mut s, 0, decline);
         }
@@ -489,7 +489,7 @@ fn defenders_must_reach_the_attacked_portion_of_a_giant() {
         act(&mut s, 0, attack(attacked));
         let options = s.actions(Player::P1);
         for (id, reachable) in [(at_left, 6), (at_right, 12)] {
-            let units = 1 << s.unit_index(id).unwrap();
+            let units = Picks::from([id]);
             assert_eq!(
                 options.contains(&Action::Defend { units }),
                 attacked == reachable,
@@ -617,14 +617,13 @@ fn the_pallid_bust_can_grant_a_giant_war_horses_pickup_ability() {
         s.unit_keywords(unit(&s, giant))
             .has(Keywords::CARRIES_ONE_ALLY)
     );
-    let units = 1 << s.unit_index(passenger).unwrap();
+    let units = Picks::from([passenger]);
     act(
         &mut s,
         0,
         Action::PickUpCargo {
             unit_id: giant,
-            artifacts: 0,
-            units,
+            cargo: units,
         },
     );
     act(
@@ -668,16 +667,9 @@ fn a_giant_can_pick_up_any_nonempty_subset_from_all_four_locations() {
                 Action::PickUp {
                     unit_id,
                     artifact_id,
-                } if unit_id == giant => Some((
-                    1u16 << s
-                        .artifacts
-                        .iter()
-                        .position(|a| a.id == artifact_id)
-                        .unwrap(),
-                    action,
-                )),
-                Action::PickUpArtifacts { unit_id, slots } if unit_id == giant => {
-                    Some((slots, action))
+                } if unit_id == giant => Some((vec![artifact_id], action)),
+                Action::PickUpCargo { unit_id, cargo } if unit_id == giant => {
+                    Some((cargo.to_vec(), action))
                 }
                 _ => None,
             })
@@ -685,14 +677,15 @@ fn a_giant_can_pick_up_any_nonempty_subset_from_all_four_locations() {
     };
     let offers = pickup(&s);
     assert_eq!(
-        offers.iter().map(|p| p.0).collect::<BTreeSet<_>>(),
-        (1..16).collect()
+        offers.iter().map(|p| &p.0).collect::<BTreeSet<_>>().len(),
+        15,
+        "every group of the four"
     );
     for (selection, action) in offers {
         let mut after = s.clone();
         after.apply(Player::P0, action).unwrap();
         for (slot, item) in after.artifacts.iter().enumerate() {
-            assert_eq!(item.carried_by == Some(giant), selection & (1 << slot) != 0);
+            assert_eq!(item.carried_by == Some(giant), selection.contains(&item.id));
             assert_eq!(item.sq, s.artifacts[slot].sq);
         }
         assert!(pickup(&after).is_empty());

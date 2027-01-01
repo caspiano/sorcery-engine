@@ -1,8 +1,10 @@
 //! Fast, zero-string-lookup legal action enumeration for sorcery-engine.
 
 mod cargo;
+pub(crate) use cargo::Cargo;
 pub use cargo::{CargoGroup, GroupedActions};
 mod order;
+mod picks;
 pub(crate) mod registered;
 pub(crate) mod types;
 pub use types::*;
@@ -232,9 +234,11 @@ pub(crate) fn persecutor_choices(state: &GameState, source: &Unit, mut add: impl
     }
 }
 
-pub(crate) fn artifact_choices(state: &GameState, unit: &Unit) -> (u16, u16) {
-    if unit.is_disabled() || state.artifacts.is_empty() {
-        return (0, 0);
+/// The artifacts that this unit can pick up, then those it can drop.
+pub(crate) fn artifact_choices(state: &GameState, unit: &Unit) -> (Cargo, Cargo) {
+    let (mut pickup, mut drop) = (Cargo::new(), Cargo::new());
+    if unit.is_disabled() {
+        return (pickup, drop);
     }
     let can_pick_up = unit.turn_actions & Unit::PICKED_UP == 0;
     let banned = state.artifact_carrying_bans();
@@ -243,19 +247,18 @@ pub(crate) fn artifact_choices(state: &GameState, unit: &Unit) -> (u16, u16) {
         Some(crate::generated_rule_permissions::EquipmentPermission::PickUpCarried { maximum_cost }) => Some(maximum_cost),
         _ => None,
     });
-    let (mut pickup, mut drop) = (0, 0);
-    for (slot, artifact) in state.artifacts.iter().enumerate() {
+    for artifact in &state.artifacts {
         let card = artifact.card.def();
         if artifact.carried_by == Some(unit.id) {
             if can_drop && crate::catalog::equipment_rules::can_drop_artifact(state, unit, artifact) {
-                drop |= 1 << slot;
+                drop.push(artifact.id);
             }
         } else if can_pick_up && banned[artifact.region as usize] & bit(artifact.sq) == 0
             && crate::ecs::geometry::occupies(state, unit, crate::grid::Loc { sq: artifact.sq, region: artifact.region })
             && !card.is_monument && !card.keywords.has(Keywords::AUTOMATON)
             && (artifact.carried_by.is_none() || steal_limit.is_some_and(|max|card.cost.unwrap_or(0) <= max))
         {
-            pickup |= 1 << slot;
+            pickup.push(artifact.id);
         }
     }
     (pickup, drop)
@@ -266,36 +269,35 @@ pub(crate) fn can_pick_up(state: &GameState, unit: &Unit) -> bool {
         && state.artifact_carrying_bans()[unit.region as usize] & bit(unit.sq) == 0
 }
 
-pub(crate) fn unit_cargo_choices(state: &GameState, carrier: &Unit) -> (u64, u64) {
+/// The units that this carrier can pick up, then those it can drop.
+pub(crate) fn unit_cargo_choices(state: &GameState, carrier: &Unit) -> (Cargo, Cargo) {
+    let (mut pickup, mut drop) = (Cargo::new(), Cargo::new());
     let Some(permission) = crate::ecs::attachment::UnitTransport::of(state, carrier) else {
-        return (0, 0);
+        return (pickup, drop);
     };
     if matches!(permission, crate::ecs::attachment::UnitTransport::Belly | crate::ecs::attachment::UnitTransport::Constricted) {
-        return (0, 0);
+        return (pickup, drop);
     }
     let can_take = permission.has_room(state, carrier, 1) && carrier.turn_actions & Unit::PICKED_UP == 0;
     let can_drop = carrier.turn_actions & (Unit::DROPPED | Unit::INTERACTED) == 0;
-    let mut ancestors = 0u64;
+    let mut ancestors = Cargo::new();
     let mut parent = carrier.carried_by;
-    while let Some(slot) = parent.and_then(|id| state.unit_index(id)) {
-        let bit = 1 << slot;
-        if ancestors & bit != 0 {
-            return (0, 0);
+    while let Some(ancestor) = parent.and_then(|id| state.live_unit(id)) {
+        if ancestors.contains(&ancestor.id) {
+            return (pickup, drop);
         }
-        ancestors |= bit;
-        parent = state.units[slot].carried_by;
+        ancestors.push(ancestor.id);
+        parent = ancestor.carried_by;
     }
-    let (mut pickup, mut drop) = (0, 0);
-    for (slot, unit) in state.units.iter().enumerate() {
-        let bit = 1u64 << slot;
+    for unit in &state.units {
         if can_drop && unit.carried_by == Some(carrier.id) {
-            drop |= bit;
+            drop.push(unit.id);
         } else if can_take && permission.allows_in_state(state, carrier, unit)
             && unit.carried_by.is_none() && unit.cage().is_none()
-            && crate::catalog::special_actions::within_pickup_reach(state, permission, carrier, unit) && ancestors & bit == 0
+            && crate::catalog::special_actions::within_pickup_reach(state, permission, carrier, unit) && !ancestors.contains(&unit.id)
             && !crate::movement::protected_from_forced_move(state, carrier.controller, unit)
         {
-            pickup |= bit;
+            pickup.push(unit.id);
         }
     }
     (pickup, drop)
@@ -573,6 +575,23 @@ pub(crate) fn offer_unit<R: ScriptRegistry>(state: &GameState, unit: &Unit, regi
     crate::catalog::minion_conditions::skeleton_sacrifice_choices(state, unit, out);
 }
 
+/// List every load that takes a passenger, unless the scope keeps the groups compact.
+/// Loads of artifacts alone come later in the action order.
+fn offer_cargo<'a>(cargo: Vec<CargoGroup<'a>>, scope: &mut Scope<'a, '_>, out: &mut Vec<Action>) {
+    if matches!(scope, Scope::Adaptive(_)) {
+        let loads = cargo.iter().map(CargoGroup::combination_count).fold(0, u64::saturating_add);
+        *scope = match std::mem::replace(scope, Scope::All) {
+            Scope::Adaptive(groups) if loads > MAX_FLAT_CARGO => Scope::Grouped(groups),
+            _ => Scope::All,
+        };
+    }
+    if let Scope::Grouped(groups) = scope {
+        groups.extend(cargo);
+    } else {
+        cargo.iter().for_each(|group| group.expand_passengers(out));
+    }
+}
+
 fn expand_without_priority<'a, R: ScriptRegistry>(
     state: &'a GameState, player: PlayerId, registry: &R, out: &mut Vec<Action>, mut scope: Scope<'a, '_>,
 ) {
@@ -589,6 +608,11 @@ fn expand_without_priority<'a, R: ScriptRegistry>(
                 Pursuit => crate::movement::pursuit::offer(state, out),
                 Shot => crate::movement::shot::offer(out),
                 RouteDeclaration => state.route_declaration.as_ref().expect("pending route").offer(state, out),
+                Loading => {
+                    out.push(Action::FinishSelection);
+                    let rest = state.loading.as_ref().expect("pending load").rest(state);
+                    offer_cargo(rest.into_iter().collect(), &mut scope, out);
+                }
                 CastDeclaration => crate::casting::costs::offer(state, player, out),
             }
         }
@@ -870,26 +894,10 @@ fn expand_without_priority<'a, R: ScriptRegistry>(
     // 3. Move and Attack is one action. It may omit either movement or combat.
     offer_movement(state, player, registry, terrain, false, out);
 
-    for unit in state.units.iter().filter(|unit| unit.controller == player) {
-        if let Scope::Grouped(groups) | Scope::Adaptive(groups) = &mut scope {
-            groups.extend(cargo::groups(state, unit, true));
-        } else {
-            for group in cargo::groups(state, unit, false) {
-                group.expand_passengers(out);
-            }
-        }
-    }
-
-    if let Scope::Adaptive(groups) = scope {
-        if groups.iter().map(CargoGroup::combination_count).sum::<u64>() <= MAX_FLAT_CARGO {
-            for group in groups.drain(..) {
-                group.expand_passengers(out);
-            }
-            scope = Scope::All;
-        } else {
-            scope = Scope::Grouped(groups);
-        }
-    }
+    let compact = matches!(scope, Scope::Grouped(_) | Scope::Adaptive(_));
+    let cargo = state.units.iter().filter(|unit| unit.controller == player)
+        .flat_map(|unit| cargo::groups(state, unit, compact)).collect();
+    offer_cargo(cargo, &mut scope, out);
 
     for unit in state.units.iter().filter(|unit| unit.controller == player) {
         offer_unit(state, unit, registry, out);
@@ -941,13 +949,8 @@ fn expand_without_priority<'a, R: ScriptRegistry>(
         }
         if !matches!(scope, Scope::Grouped(_)) {
             for unit in state.units.iter().filter(|unit| unit.controller == player) {
-                let (pickup, drop) = artifact_choices(state, unit);
-                for (choices, picking_up) in [(pickup, true), (drop, false)] {
-                    let mut slots = choices;
-                    while slots != 0 {
-                        out.push(cargo::artifact_action(state, unit.id, slots, picking_up));
-                        slots = (slots - 1) & choices;
-                    }
+                for group in cargo::artifact_groups(state, unit) {
+                    group.expand_artifacts(out);
                 }
             }
         }

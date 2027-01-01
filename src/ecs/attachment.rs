@@ -88,7 +88,7 @@ impl UnitTransport {
                 || state.unit_power(rider) < state.unit_power(carrier))
     }
 
-    pub(crate) fn has_room(self, state: &GameState, carrier: &Unit, incoming: u32) -> bool {
+    pub(crate) fn has_room(self, state: &GameState, carrier: &Unit, incoming: usize) -> bool {
         matches!(self, Self::AlliedMinions | Self::AnyMinions | Self::AdjacentEnemies{..})
             || (incoming == 1 && state.realm.riders_of(carrier.id).next().is_none())
     }
@@ -256,55 +256,49 @@ fn validate_link(
 }
 
 /// The rule validates the choice before planning. Keep the world borrowed
-/// through commit so the selection cannot be reused after row compaction.
+/// through commit so that no card can leave the realm in between.
 pub(crate) struct CargoPlan<'a> {
     world: &'a mut GameState,
     carrier: usize,
-    artifacts: u16,
-    units: u64,
+    cargo: &'a [u16],
     picking_up: bool,
 }
 
 impl CargoPlan<'_> {
+    /// Publish a checked cargo choice. The caller settles location effects
+    /// and Deathrites after the edges, control and action flags are all visible.
     pub(crate) fn commit(self) {
-        apply_cargo(
-            self.world,
-            self.carrier,
-            self.artifacts,
-            self.units,
-            self.picking_up,
-        );
-        self.world.refresh_ongoing_effects();
-        debug_assert_eq!(validate_world(View::new(self.world)), Ok(()));
+        let Self { world, carrier, cargo, picking_up } = self;
+        let parent = picking_up.then_some(world.units[carrier].id);
+        for rider in world.units.iter_mut().filter(|rider| cargo.contains(&rider.id)) {
+            rider.carried_by = parent;
+        }
+        for artifact in world.artifacts.iter_mut().filter(|artifact| cargo.contains(&artifact.id)) {
+            artifact.carried_by = parent;
+        }
+        world.units[carrier].turn_actions |= if picking_up { Unit::PICKED_UP } else { Unit::DROPPED };
+        world.refresh_ongoing_effects();
+        debug_assert_eq!(validate_world(View::new(world)), Ok(()));
     }
 }
 
-pub(crate) fn plan_cargo(
-    world: &mut GameState,
+/// Check the edges between a carrier and distinct artifacts and passengers.
+pub(crate) fn plan_cargo<'a>(
+    world: &'a mut GameState,
     carrier_index: usize,
-    artifacts: u16,
-    units: u64,
+    cargo: &'a [u16],
     picking_up: bool,
-) -> Result<CargoPlan<'_>, AttachmentFault> {
+) -> Result<CargoPlan<'a>, AttachmentFault> {
     let view = View::new(world);
     validate_world(view).map_err(AttachmentFault::InvalidWorld)?;
-    let id = world
-        .units
-        .get(carrier_index)
-        .ok_or(AttachmentFault::InvalidSelection)?
-        .id;
-    let carrier = UnitId::try_from(id).expect("validated carrier ID");
-    if u32::from(artifacts) >> world.artifacts.len() != 0 || units >> world.units.len() != 0 {
-        return Err(AttachmentFault::InvalidSelection);
-    }
+    let row = world.units.get(carrier_index).ok_or(AttachmentFault::InvalidSelection)?;
+    let carrier = UnitId::try_from(row.id).expect("validated carrier ID");
     let parent = picking_up.then_some(carrier);
-    if picking_up && units != 0 {
-        let row = &world.units[carrier_index];
+    let riders = || cargo.iter().filter_map(|&id| world.unit_index(id)).map(|index| &world.units[index]);
+    if picking_up && riders().next().is_some() {
         let permission = UnitTransport::of(world, row).ok_or(AttachmentFault::InvalidSelection)?;
-        if !permission.has_room(world, row, units.count_ones())
-            || world.units.iter().enumerate().any(|(index, rider)| {
-                units & (1 << index) != 0 && !permission.allows_in_state(world, row, rider)
-            })
+        if !permission.has_room(world, row, riders().count())
+            || riders().any(|rider| !permission.allows_in_state(world, row, rider))
         {
             return Err(AttachmentFault::InvalidSelection);
         }
@@ -312,61 +306,20 @@ pub(crate) fn plan_cargo(
     // On pickup all assignments use the same parent and that parent's own
     // edge is never changed. Each ancestry check therefore stays valid for
     // the entire batch. Drop only removes edges.
-    for (index, row) in world.units.iter().enumerate() {
-        if units & (1 << index) != 0 {
-            let cargo = Cargo::Unit(row.id.try_into().expect("validated unit ID"));
-            validate_link(view, cargo, parent)?;
-            if !picking_up && row.carried_by != Some(id) {
-                return Err(AttachmentFault::NotCarriedBy(cargo, carrier));
-            }
+    for &id in cargo {
+        let (cargo, bearer) = if let Some(index) = world.unit_index(id) {
+            (Cargo::Unit(id.try_into().expect("validated unit ID")), world.units[index].carried_by)
+        } else {
+            let artifact = world.artifacts.iter().find(|artifact| artifact.id == id)
+                .ok_or(AttachmentFault::InvalidSelection)?;
+            (Cargo::Artifact(id.try_into().expect("validated artifact ID")), artifact.carried_by)
+        };
+        validate_link(view, cargo, parent)?;
+        if !picking_up && bearer != Some(row.id) {
+            return Err(AttachmentFault::NotCarriedBy(cargo, carrier));
         }
     }
-    for (index, row) in world.artifacts.iter().enumerate() {
-        if artifacts & (1 << index) != 0 {
-            let cargo = Cargo::Artifact(row.id.try_into().expect("validated artifact ID"));
-            validate_link(view, cargo, parent)?;
-            if !picking_up && row.carried_by != Some(id) {
-                return Err(AttachmentFault::NotCarriedBy(cargo, carrier));
-            }
-        }
-    }
-    Ok(CargoPlan {
-        world,
-        carrier: carrier_index,
-        artifacts,
-        units,
-        picking_up,
-    })
-}
-
-/// Publish a checked cargo choice. The caller settles location effects
-/// and Deathrites after the edges, control and action flags are all visible.
-fn apply_cargo(
-    state: &mut GameState,
-    carrier: usize,
-    artifacts: u16,
-    units: u64,
-    picking_up: bool,
-) {
-    let unit = state.units[carrier];
-    let parent = picking_up.then_some(unit.id);
-    if units != 0 {
-        for (slot, rider) in state.units.iter_mut().enumerate() {
-            if units & (1 << slot) != 0 {
-                rider.carried_by = parent;
-            }
-        }
-    }
-    for (slot, artifact) in state.artifacts.iter_mut().enumerate() {
-        if artifacts & (1 << slot) != 0 {
-            artifact.carried_by = parent;
-        }
-    }
-    state.units[carrier].turn_actions |= if picking_up {
-        Unit::PICKED_UP
-    } else {
-        Unit::DROPPED
-    };
+    Ok(CargoPlan { world, carrier: carrier_index, cargo, picking_up })
 }
 
 #[cfg(test)]
@@ -439,11 +392,10 @@ mod tests {
         });
         let parent_slot = world.unit_index(parent).unwrap();
         let parent = UnitId::try_from(parent).unwrap();
-        let rider_slot = world.unit_index(rider).unwrap();
         let expected = Cargo::Artifact(ArtifactId::try_from(artifact).unwrap());
         let before = format!("{world:?}");
         assert!(matches!(
-            plan_cargo(&mut world, parent_slot, 1, 1 << rider_slot, true),
+            plan_cargo(&mut world, parent_slot, &[artifact, rider], true),
             Err(AttachmentFault::DifferentLocation(cargo, carrier))
                 if cargo == expected && carrier == parent
         ));

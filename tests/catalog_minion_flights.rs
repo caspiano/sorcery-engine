@@ -3,7 +3,7 @@ use sorcery_engine::engine::Restraint;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::effects::summon_token_at;
-use sorcery_engine::engine::{Action, DeckChoice, DeckSpec, apply_action_with, create_game_in_format, SearchPick, CemeteryCard, Activation};
+use sorcery_engine::engine::{Action, DeckChoice, DeckSpec, apply_action_with, create_game_in_format, Picks, SearchPick, CemeteryCard, Activation};
 use sorcery_engine::grid::{Loc, Region, bit};
 use sorcery_engine::state::{Artifact, Aura, GameFormat, GameState, Phase, Site, Unit};
 use sorcery_engine::StaticScriptRegistry;
@@ -762,12 +762,12 @@ fn bullfrog_belly_moves_with_the_frog_and_leaving_the_realm_frees_the_rider() {
 
 // --- Hyperparasite ---
 
-fn pick_up_unit(state: &GameState, carrier: u16, rider: u16) -> Action {
-    Action::PickUpCargo { unit_id: carrier, artifacts: 0, units: 1 << state.unit_index(rider).unwrap() }
+fn pick_up_unit(carrier: u16, rider: u16) -> Action {
+    Action::PickUpCargo { unit_id: carrier, cargo: Picks::from([rider]) }
 }
 
-fn drop_unit(state: &GameState, carrier: u16, rider: u16) -> Action {
-    Action::DropCargo { unit_id: carrier, artifacts: 0, units: 1 << state.unit_index(rider).unwrap() }
+fn drop_unit(carrier: u16, rider: u16) -> Action {
+    Action::DropCargo { unit_id: carrier, cargo: Picks::from([rider]) }
 }
 
 #[test]
@@ -778,13 +778,13 @@ fn hyperparasite_picks_up_one_minion_of_either_side_and_disables_it() {
     let ally = put(&mut state, "Foot Soldier", 0, 6, Region::Surface);
     let far = put(&mut state, "Foot Soldier", 1, 7, Region::Surface);
     let offers = actions(&state, 0);
-    assert!(offers.contains(&pick_up_unit(&state, para, enemy)), "{offers:?}");
-    assert!(offers.contains(&pick_up_unit(&state, para, ally)));
-    assert!(!offers.contains(&pick_up_unit(&state, para, far)), "other location");
-    assert!(!offers.contains(&pick_up_unit(&state, para, avatar(&state, 0))), "not an Avatar");
-    let both = Action::PickUpCargo { unit_id: para, artifacts: 0, units: (1 << state.unit_index(enemy).unwrap()) | (1 << state.unit_index(ally).unwrap()) };
+    assert!(offers.contains(&pick_up_unit(para, enemy)), "{offers:?}");
+    assert!(offers.contains(&pick_up_unit(para, ally)));
+    assert!(!offers.contains(&pick_up_unit(para, far)), "other location");
+    assert!(!offers.contains(&pick_up_unit(para, avatar(&state, 0))), "not an Avatar");
+    let both = Action::PickUpCargo { unit_id: para, cargo: Picks::from([enemy, ally]) };
     assert!(!offers.contains(&both), "a single minion only");
-    let take = pick_up_unit(&state, para, enemy);
+    let take = pick_up_unit(para, enemy);
     act(&mut state, 0, take);
     assert_eq!(carried_by(&state, enemy), Some(para));
     assert!(unit(&state, enemy).is_disabled());
@@ -804,22 +804,22 @@ fn hyperparasite_cannot_take_its_own_steps_while_carrying_but_can_drop_and_pick_
         })
     };
     assert!(can_step(&state), "free to move before carrying");
-    let take = pick_up_unit(&state, para, enemy);
+    let take = pick_up_unit(para, enemy);
     act(&mut state, 0, take);
     assert!(!can_step(&state), "cannot move while carrying");
     assert!(actions(&state, 0).contains(&Action::MoveByPath {
         unit_id: para, path: Default::default(), attack: None,
     }), "can activate Move and Attack without taking any steps");
     assert!(state.unit_keywords(&unit(&state, para)).has(Keywords::IMMOBILE));
-    assert!(actions(&state, 0).contains(&drop_unit(&state, para, enemy)), "may drop it");
-    let release = drop_unit(&state, para, enemy);
+    assert!(actions(&state, 0).contains(&drop_unit(para, enemy)), "may drop it");
+    let release = drop_unit(para, enemy);
     act(&mut state, 0, release);
     assert_eq!(carried_by(&state, enemy), None);
     assert!(!unit(&state, enemy).is_disabled(), "disabled only while carried");
-    assert!(!actions(&state, 0).contains(&pick_up_unit(&state, para, enemy)), "one pick up per turn");
+    assert!(!actions(&state, 0).contains(&pick_up_unit(para, enemy)), "one pick up per turn");
     pass_turn(&mut state);
     pass_turn(&mut state);
-    assert!(actions(&state, 0).contains(&pick_up_unit(&state, para, enemy)), "the same minion again");
+    assert!(actions(&state, 0).contains(&pick_up_unit(para, enemy)), "the same minion again");
     assert!(can_step(&state));
 }
 
@@ -828,7 +828,7 @@ fn hyperparasite_silenced_releases_its_minion() {
     let mut state = realm();
     let para = put(&mut state, "Hyperparasite", 0, 6, Region::Surface);
     let enemy = put(&mut state, "Foot Soldier", 1, 6, Region::Surface);
-    let take = pick_up_unit(&state, para, enemy);
+    let take = pick_up_unit(para, enemy);
     act(&mut state, 0, take);
     assert!(unit(&state, enemy).is_disabled());
     unit_mut(&mut state, para).silenced = true;
@@ -874,7 +874,7 @@ fn greed_must_snatch_but_does_nothing_with_only_its_own_artifacts_and_cannot_dro
     let greed = put(&mut state, "Lord of Greed", 0, 6, Region::Surface);
     let mine = put_artifact(&mut state, "Aquamarine Core", 0, 6, Some(greed));
     assert!(
-        !actions(&state, 0).iter().any(|a| matches!(a, Action::Drop { unit_id, .. } | Action::DropArtifacts { unit_id, .. } | Action::DropCargo { unit_id, .. } if *unit_id == greed)),
+        !actions(&state, 0).iter().any(|a| matches!(a, Action::Drop { unit_id, .. } | Action::DropCargo { unit_id, .. } if *unit_id == greed)),
         "can't drop artifacts"
     );
     pass_turn_end_only(&mut state);
@@ -1151,7 +1151,7 @@ fn assassin_may_pick_up_the_thrown_artifact_again_where_it_landed() {
     act(&mut state, 0, throw(assassin, artifact, target));
     assert_eq!(unit(&state, target).damage, 1);
     assert_eq!(artifact_row(&state, artifact).carried_by, None, "uncontrolled in the target's location");
-    let pickups = actions(&state, 0).into_iter().filter(|a| matches!(a, Action::PickUp { unit_id, artifact_id } if *unit_id == assassin && *artifact_id == artifact) || matches!(a, Action::PickUpCargo { unit_id, .. } | Action::PickUpArtifacts { unit_id, .. } if *unit_id == assassin)).count();
+    let pickups = actions(&state, 0).into_iter().filter(|a| matches!(a, Action::PickUp { unit_id, artifact_id } if *unit_id == assassin && *artifact_id == artifact) || matches!(a, Action::PickUpCargo { unit_id, .. } if *unit_id == assassin)).count();
     assert!(pickups > 0, "the Assassin shares the location, so it may pick the artifact up");
 }
 
@@ -1236,7 +1236,7 @@ fn destruction_destroys_the_site_it_strikes_and_every_other_minion_there() {
     unit_mut(&mut state, tapped).tapped = true;
     let bystander = put(&mut state, "Apprentice Wizard", 1, 8, Region::Surface);
     act(&mut state, 0, Action::AttackSite { attacker_id: lord, sq: 7 });
-    act(&mut state, 1, Action::Defend { units: 0 });
+    act(&mut state, 1, Action::Defend { units: Picks::NONE });
     assert!(!state.has_pending_response());
     assert!(alive(&state, lord), "not itself");
     assert!(!alive(&state, ally) && !alive(&state, tapped), "other minions there, either side");

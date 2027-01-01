@@ -48,8 +48,6 @@ fn cargo(action: &Action) -> bool {
         action,
         Action::PickUp { .. }
             | Action::Drop { .. }
-            | Action::PickUpArtifacts { .. }
-            | Action::DropArtifacts { .. }
             | Action::PickUpCargo { .. }
             | Action::DropCargo { .. }
     )
@@ -150,15 +148,10 @@ fn single_passenger_and_phase_restrictions_are_preserved() {
 fn large_pickups_do_not_require_a_subset_list() {
     let (s, carrier, riders, artifacts) = board("Beast of Burden", 28);
     let offers = s.grouped_actions(Player::P0);
-    let group = offers
-        .cargo
-        .iter()
-        .find(|g| g.carrier() == carrier && g.is_pickup())
-        .unwrap();
+    let group = offers.cargo.iter().find(|g| g.carrier() == carrier && g.is_pickup()).unwrap();
     assert_eq!(group.passenger_limit(), 28);
-    assert!(
-        matches!(group.select(&artifacts,&riders),Some(Action::PickUpCargo {units,..}) if units.count_ones()==28)
-    );
+    assert!(matches!(group.select(&artifacts, &riders[..14]), Some(Action::PickUpCargo { cargo, .. }) if cargo.is_full()));
+    assert!(group.select(&artifacts, &riders[..15]).is_none(), "one action names up to 16 cards");
 }
 
 #[test]
@@ -181,59 +174,6 @@ fn apply_by_id_follows_reordered_passengers() {
 }
 
 #[test]
-fn hosted_large_cargo_remains_selectable_and_validated() {
-    use sorcery_engine::session::{Choice, Session, SubmitError};
-    let (s, carrier, riders, artifacts) = board("Beast of Burden", 28);
-    let candidates = s.policy_actions_with(Player::P0, &StaticScriptRegistry::build());
-    assert!(candidates.len() < 1000);
-    assert!(candidates.iter().any(|a| matches!(a, Action::PickUpCargo {units,artifacts,..} if units.count_ones()==28 && artifacts.count_ones()==2)));
-    let mut game = Session::from_study_state(s);
-    let p = 0.try_into().unwrap();
-    let d = game.decision(p).unwrap();
-    game.check_projection(&d).unwrap();
-    let i = d
-        .cargo_groups()
-        .iter()
-        .position(|g| g.carrier == carrier && g.pickup)
-        .unwrap();
-    assert_eq!(d.cargo_groups()[i].passengers, riders);
-    assert!(d.cargo_choice(i, &[], &[]).is_none());
-    assert!(d.cargo_choice(i, &[], &[riders[1], riders[1]]).is_none());
-    assert!(d.cargo_choice(i, &[riders[0]], &[]).is_none());
-    for selected in [0, 1 << 30, u64::MAX] {
-        assert_eq!(
-            game.submit(p, &d, Choice::Cargo { group: i, selected }),
-            Err(SubmitError::InvalidChoice)
-        );
-    }
-    let choice = d.cargo_choice(i, &artifacts[1..], &riders[3..23]).unwrap();
-    #[cfg(feature = "serde")]
-    let choice = serde_json::from_str(&serde_json::to_string(&choice).unwrap()).unwrap();
-    game.submit(p, &d, choice).unwrap();
-    assert_eq!(game.submit(p, &d, choice), Err(SubmitError::Stale));
-    for u in &game.state().units {
-        assert_eq!(u.carried_by == Some(carrier), riders[3..23].contains(&u.id));
-    }
-    assert_eq!(game.state().artifacts[1].carried_by, Some(carrier));
-    assert_eq!(game.state().artifacts[0].carried_by, None);
-    let drop = game.decision(p).unwrap();
-    game.check_projection(&drop).unwrap();
-    let j = drop
-        .cargo_groups()
-        .iter()
-        .position(|g| g.carrier == carrier && !g.pickup)
-        .unwrap();
-    game.submit(
-        p,
-        &drop,
-        drop.cargo_choice(j, &artifacts[1..], &riders[3..23])
-            .unwrap(),
-    )
-    .unwrap();
-    assert!(game.state().units.iter().all(|u| u.carried_by.is_none()));
-}
-
-#[test]
 fn policy_keeps_full_order_through_the_flat_cargo_limit() {
     let (mut s, carrier, _, _) = board("Beast of Burden", 16);
     s.artifacts.clear();
@@ -250,51 +190,4 @@ fn policy_keeps_full_order_through_the_flat_cargo_limit() {
         s.actions(Player::P0),
         s.policy_actions_with(Player::P0, &StaticScriptRegistry::build())
     );
-}
-
-// JavaScript rounds integers above 2^53 - 1. One ally on a full board can sit past that bit.
-#[cfg(feature = "serde")]
-#[test]
-fn a_full_board_selection_survives_javascript_numbers() {
-    use sorcery_engine::session::{Choice, Session};
-    let (mut s, carrier, _, _) = board("War Horse", 37);
-    let avatar = s.units.iter_mut().find(|u| u.is_avatar && u.controller == 0).unwrap();
-    (avatar.sq, avatar.region) = (6, Region::Surface);
-    while s.artifacts.len() < 16 {
-        let mut artifact = s.artifacts[0];
-        artifact.id = s.alloc_id();
-        s.artifacts.push(artifact);
-    }
-    assert_eq!(s.units.len(), 40);
-    let game = Session::from_study_state(s);
-    let decision = game.decision(0.try_into().unwrap()).unwrap();
-    let group = decision
-        .cargo_groups()
-        .iter()
-        .position(|g| g.carrier == carrier && g.pickup)
-        .unwrap();
-    let menu = &decision.cargo_groups()[group];
-    assert_eq!((menu.artifacts.len(), menu.passengers.len()), (16, 38));
-
-    let last = &menu.passengers[37..];
-    let wide = decision.cargo_choice(group, &menu.artifacts[..1], last).unwrap();
-    let selected = (1u64 << 53) + 1;
-    assert_eq!(wide, Choice::Cargo { group, selected });
-    let json = serde_json::json!({ "Cargo": { "group": group, "selected": selected.to_string() } });
-    assert_eq!(serde_json::to_value(wide).unwrap(), json);
-    assert_eq!(serde_json::from_value::<Choice>(json).unwrap(), wide);
-
-    // Every selection a JavaScript number can hold keeps its original form.
-    let narrow = Choice::Cargo { group, selected: (1 << 53) - 1 };
-    let json = serde_json::json!({ "Cargo": { "group": group, "selected": (1u64 << 53) - 1 } });
-    assert_eq!(serde_json::to_value(narrow).unwrap(), json);
-    assert_eq!(serde_json::from_value::<Choice>(json).unwrap(), narrow);
-
-    // Logs written before the decimal form hold wide selections as numbers.
-    let old = format!(r#"{{"Cargo":{{"group":{group},"selected":{selected}}}}}"#);
-    assert_eq!(serde_json::from_str::<Choice>(&old).unwrap(), wide);
-    for bad in ["", "01", "-1", "18446744073709551616"] {
-        let json = serde_json::json!({ "Cargo": { "group": group, "selected": bad } });
-        assert!(serde_json::from_value::<Choice>(json).is_err());
-    }
 }

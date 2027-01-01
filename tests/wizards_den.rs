@@ -3,7 +3,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::ecs::observation::observe_for_policy;
 use sorcery_engine::effects::{HookKind, TraceHit, summon_token_at};
-use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_in_format};
+use sorcery_engine::engine::{Action, DeckSpec, Picks, apply_action_with, create_game_in_format};
 use sorcery_engine::grid::Region;
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site};
 use sorcery_engine::StaticScriptRegistry;
@@ -79,7 +79,7 @@ fn attack(state: &mut GameState, registry: &StaticScriptRegistry) -> Vec<TraceHi
         },
         registry,
     );
-    let pass = Action::Defend { units: 0 };
+    let pass = Action::Defend { units: Picks::NONE };
     if expand_actions_with(state, 0, registry).contains(&pass) {
         trace.extend(commit(state, 0, pass, registry));
     }
@@ -273,7 +273,7 @@ fn successful_defense_preserves_the_first_attack_and_an_empty_spell_hand_reveals
         &mut state,
         0,
         Action::Defend {
-            units: 1 << defender_slot,
+            units: [defender].into(),
         },
         &registry,
     );

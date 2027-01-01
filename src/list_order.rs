@@ -39,23 +39,8 @@ fn shuffled(game: &GameState, dice: &mut Dice) -> GameState {
     game
 }
 
-/// An action without the places of cards in a list, which it gives as a number or a mask.
+/// An action without the places of cards in a list.
 fn words(game: &GameState, player: Player, action: Action) -> String {
-    fn picked<T>(list: &[T], mask: u64, id: fn(&T) -> u16) -> Vec<u16> {
-        let mut ids: Vec<_> = list.iter().enumerate().filter(|(slot, _)| mask >> slot & 1 == 1).map(|(_, card)| id(card)).collect();
-        ids.sort_unstable();
-        ids
-    }
-    let units = |mask| picked(&game.units, mask, |unit| unit.id);
-    let artifacts = |mask: u16| picked(&game.artifacts, mask.into(), |artifact| artifact.id);
-    match action {
-        Action::Defend { units: mask } => return format!("Defend {:?}", units(mask)),
-        Action::PickUpArtifacts { unit_id, slots } => return format!("PickUpArtifacts {unit_id} {:?}", artifacts(slots)),
-        Action::DropArtifacts { unit_id, slots } => return format!("DropArtifacts {unit_id} {:?}", artifacts(slots)),
-        Action::PickUpCargo { unit_id, artifacts: items, units: mask } => return format!("PickUpCargo {unit_id} {:?} {:?}", artifacts(items), units(mask)),
-        Action::DropCargo { unit_id, artifacts: items, units: mask } => return format!("DropCargo {unit_id} {:?} {:?}", artifacts(items), units(mask)),
-        _ => {}
-    }
     let mut value = serde_json::to_value(action).unwrap();
     // The two parts of a swap come in either order.
     for swap in ["/fields/ability/SwapSites", "/fields/target/Swap", "/fields/declaration/New/target/Swap"] {

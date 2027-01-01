@@ -7,7 +7,7 @@ use sorcery_engine::ecs::geometry::occupied_squares;
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
     Action, Activation, AttackTarget, CastSource, CastTarget, CostChoice, DeckChoice, DeckSpec, DisplaceTarget, MovementTarget,
-    Placement, SiteTarget, SwapTarget, WardBearer, apply_action_with, create_game_in_format,
+    Picks, Placement, SiteTarget, SwapTarget, WardBearer, apply_action_with, create_game_in_format,
 };
 use sorcery_engine::grid::{CardinalDirection, Loc, Region};
 use sorcery_engine::session::Player;
@@ -745,7 +745,7 @@ fn lord_of_destruction_reaches_below_the_site() {
     let wight = put(&mut state, "Barrow Wight", 0, 8, BELOW);
     act(&mut state, Action::AttackSite { attacker_id: lord, sq: 8 });
     if state.action_player() == 1 {
-        choose(&mut state, |a| *a == Action::Defend { units: 0 });
+        choose(&mut state, |a| *a == Action::Defend { units: Picks::NONE });
     }
     assert!(state.sites[8].unwrap().is_rubble && !alive(&state, wight));
 }
@@ -2411,7 +2411,7 @@ fn lord_of_destruction_destroys_a_site_that_defends_itself() {
     let lord = put(&mut state, "Lord of Destruction", 0, 6, SURFACE);
     act(&mut state, Action::AttackSite { attacker_id: lord, sq: 6 });
     choose(&mut state, |a| matches!(a, Action::DefendWithSite));
-    while state.action_player() == 1 { choose(&mut state, |a| matches!(a, Action::Defend { units: 0 })); }
+    while state.action_player() == 1 { choose(&mut state, |a| matches!(a, Action::Defend { units: Picks::NONE })); }
     assert!(state.sites[6].is_none_or(|site| site.is_rubble));
 }
 
@@ -3200,14 +3200,14 @@ fn stampede(site_controller: u8, second: &str) -> Vec<(i16, i16)> {
     let life = |state: &GameState| state.avatar_of(site_controller).unwrap().life;
     let before = life(&state);
     act(&mut state, Action::AttackUnit { attacker_id: mammoth, target_id: small });
-    let units = 1 << state.unit_index(other).unwrap();
+    let units = Picks::from([other]);
     act(&mut state, Action::Defend { units });
     let shares = |state: &GameState| -> Vec<Action> {
         actions(state).into_iter().filter(|action| matches!(action, Action::AllocateDamage { .. })).collect()
     };
     while shares(&state).is_empty() {
         choose(&mut state, |action| matches!(action,
-            Action::Defend { units: 0 } | Action::PassDefenseResponses | Action::StayInFight { stay: true }));
+            Action::Defend { units: Picks::NONE } | Action::PassDefenseResponses | Action::StayInFight { stay: true }));
     }
     shares(&state).into_iter().map(|share| {
         let Action::AllocateDamage { amount, .. } = share else { unreachable!() };
@@ -3242,7 +3242,7 @@ fn a_lethal_mammoth_needs_one_damage_for_a_minion_and_its_site_takes_the_rest() 
         let target_id = put(&mut state, "Ghoul", 1, 7, SURFACE);
         let before = state.avatar_of(1).unwrap().life;
         act(&mut state, Action::AttackUnit { attacker_id: mammoth, target_id });
-        while state.has_pending_response() { choose(&mut state, |action| matches!(action, Action::Defend { units: 0 })); }
+        while state.has_pending_response() { choose(&mut state, |action| matches!(action, Action::Defend { units: Picks::NONE })); }
         before - state.avatar_of(1).unwrap().life
     };
     assert_eq!([false, true].map(lost), [1, 3]);
@@ -3331,7 +3331,7 @@ fn evades_a_giant(name: &str, hand: &[&str], to: u8) -> bool {
     while !actions(&state).contains(&evade) { choose(&mut state, |action| matches!(action, Action::CastResponse { .. })); }
     act(&mut state, evade);
     while state.has_pending_response() {
-        choose(&mut state, |action| matches!(action, Action::Defend { units: 0 } | Action::PassDefenseResponses));
+        choose(&mut state, |action| matches!(action, Action::Defend { units: Picks::NONE } | Action::PassDefenseResponses));
     }
     alive(&state, target)
 }

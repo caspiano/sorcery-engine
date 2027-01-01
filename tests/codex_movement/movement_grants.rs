@@ -3,7 +3,7 @@
 use sorcery_engine::session::Player;
 use super::passives::{bust, reaches};
 use super::*;
-use sorcery_engine::engine::{CardinalDirection, DamageOrigin, SiteTarget};
+use sorcery_engine::engine::{CardinalDirection, DamageOrigin, Picks, SiteTarget};
 use sorcery_engine::grid::Region::{Underground, Underwater};
 
 fn bearer(s: &mut GameState, name: &str, sq: u8, granted: bool) -> u16 {
@@ -328,7 +328,7 @@ fn the_bust_can_forbid_defending_or_only_moving_to_defend() {
             let target_id = put(&mut s, "Foot Soldier", 0, surface(7));
             s.active_player = 1;
             settle(&mut s);
-            let units = 1 << s.unit_index(id).unwrap();
+            let units = Picks::from([id]);
             act(
                 &mut s,
                 1,

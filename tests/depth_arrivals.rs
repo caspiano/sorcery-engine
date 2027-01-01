@@ -179,7 +179,6 @@ fn an_eel_submerged_with_its_carrier_can_drag_from_the_old_location() {
     let frog = minion(&mut state, "Frog", 1, 6);
     let frog_slot = state.unit_index(frog).unwrap();
     state.units[frog_slot].ward = true;
-    let slot = state.unit_index(eel).unwrap();
     state.players[0].hand.push(card("All-terrain Vestments"));
     act(
         &mut state,
@@ -194,8 +193,7 @@ fn an_eel_submerged_with_its_carrier_can_drag_from_the_old_location() {
         0,
         Action::PickUpCargo {
             unit_id: carrier,
-            artifacts: 0,
-            units: 1 << slot,
+            cargo: [eel].into(),
         },
     );
     cast(&mut state, "Drown", carrier);

@@ -5,7 +5,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
-    Action, AttackTarget, DeckSpec, apply_action_with, check_state_based, create_game_in_format,
+    Action, AttackTarget, DeckSpec, Picks, apply_action_with, check_state_based, create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site, Unit};
@@ -77,7 +77,7 @@ fn shared_kill(attacker: &str, defender: &str, also: Option<&str>) -> (GameState
     let attacker_id = put(&mut state, attacker, 0, 7, Region::Surface);
     act(&mut state, 0, Action::MoveUnit { unit_id: attacker_id, dest: surface(12) });
     act(&mut state, 0, Action::ChooseMoveAttack { attacker_id, target: Some(AttackTarget::Unit(pair[0])) });
-    let units = 1 << state.unit_index(pair[1]).unwrap();
+    let units = Picks::from([pair[1]]);
     act(&mut state, 1, Action::Defend { units });
     for _ in 0..8 {
         if state.unit_index(attacker_id).is_none() || !state.has_pending_response() {

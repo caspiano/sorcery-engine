@@ -1,6 +1,6 @@
 //! Official FAQs for Brobdingnag Bullfrog.
 use crate::support::*;
-use sorcery_engine::engine::{CastTarget, SiteTarget, SwapTarget};
+use sorcery_engine::engine::{CastTarget, Picks, SiteTarget, SwapTarget};
 
 /// Player 0 casts a Bullfrog on 6, and it swallows a tapped Ghoul of `player`. Another Ghoul of player 1 is there too.
 fn swallowed(player: u8) -> (GameState, [u16; 3]) {
@@ -98,7 +98,7 @@ fn the_swallowed_minion_untaps_and_can_be_attacked_in_the_realm() {
     pass_turn(&mut state);
     let troll = put(&mut state, "Bosk Troll", 0, at(6, Surface));
     act(&mut state, 0, Action::AttackUnit { attacker_id: troll, target_id: ghoul });
-    act(&mut state, 1, Action::Defend { units: 0 });
+    act(&mut state, 1, Action::Defend { units: Picks::NONE });
     assert!(!alive(&state, ghoul));
     assert_eq!(state.players[1].cemetery.as_slice(), [card("Ghoul")]);
     assert_eq!(unit(&state, troll).damage, 0, "a disabled minion doesn't strike back");

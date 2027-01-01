@@ -4,7 +4,7 @@ use super::passives::bust;
 use super::*;
 use sorcery_engine::cards::Keywords;
 use sorcery_engine::ecs::{geometry::locations, query::BoardEvaluation};
-use sorcery_engine::engine::{CemeteryCard, DeckChoice, FootprintRotation};
+use sorcery_engine::engine::{CemeteryCard, DeckChoice, FootprintRotation, Picks};
 use sorcery_engine::grid::Region::{Underground, Underwater, Void};
 
 // §§47.2–3 and 173.3. Harbinger can use a marked square in any corner
@@ -622,14 +622,13 @@ fn each_passenger_checks_its_own_entry_bans_on_a_step_or_teleport() {
             let mut s = realm();
             let unit_id = put(&mut s, "War Horse", 0, surface(6));
             let rider = put(&mut s, name, 0, surface(6));
-            let units = 1 << s.unit_index(rider).unwrap();
+            let units = Picks::from([rider]);
             act(
                 &mut s,
                 0,
                 Action::PickUpCargo {
                     unit_id,
-                    units,
-                    artifacts: 0,
+                    cargo: units,
                 },
             );
             artifact(&mut s, obstacle, 1, surface(7), None);

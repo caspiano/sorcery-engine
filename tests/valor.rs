@@ -4,7 +4,7 @@ use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::ecs::{observation::observe_for_policy};
 use sorcery_engine::effects::{NoopRegistry, summon_token_at};
 use sorcery_engine::engine::{
-    Action, CastSource, DeckChoice, DeckSpec, apply_action_without_hooks, create_game_in_format,
+    Action, CastSource, DeckChoice, DeckSpec, Picks, apply_action_without_hooks, create_game_in_format,
 };
 use sorcery_engine::grid::Region;
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site};
@@ -66,7 +66,7 @@ fn attack_site(state: &mut GameState) -> u16 {
 }
 
 fn defend(state: &mut GameState, id: u16) {
-    let units = 1 << state.unit_index(id).unwrap();
+    let units = Picks::from([id]);
     play(state, 1, Action::Defend { units });
 }
 

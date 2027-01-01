@@ -2,7 +2,7 @@ use sorcery_engine::session::Player;
 use super::*;
 use proptest::prelude::*;
 use sorcery_engine::cards::Keywords;
-use sorcery_engine::engine::DeckChoice;
+use sorcery_engine::engine::{DeckChoice, Picks};
 use sorcery_engine::grid::Region::Underwater;
 use sorcery_engine::movement::MovePath;
 use std::collections::{HashSet, VecDeque};
@@ -27,7 +27,7 @@ fn moves(state: &GameState, mover: u16) -> HashSet<Loc> {
 }
 
 fn can_defend(state: &GameState, defender: u16) -> bool {
-    let bit = 1 << state.unit_index(defender).unwrap();
+    let bit = Picks::from([defender]);
     state.actions(Player::P1).contains(&Action::Defend { units: bit })
 }
 
@@ -426,7 +426,7 @@ fn defenders_see_an_entry_ban_but_ignore_an_arrival_trigger() {
         );
         assert_eq!(can_defend(&state, troll), allowed, "{name}");
         if allowed {
-            let units = 1 << state.unit_index(troll).unwrap();
+            let units = Picks::from([troll]);
             act(&mut state, 1, Action::Defend { units });
             assert!(state.unit_index(troll).is_none());
         }
@@ -466,7 +466,7 @@ fn a_bog_on_the_only_route_blocks_defense_but_a_giant_shark_does_not() {
         );
         assert_eq!(can_defend(&state, defender), !bog, "Bog active = {bog}");
         if !bog {
-            let units = 1 << state.unit_index(defender).unwrap();
+            let units = Picks::from([defender]);
             act(&mut state, 1, Action::Defend { units });
             assert!(state.unit_index(defender).is_none());
         }
@@ -855,7 +855,7 @@ fn a_hosted_defender_must_extend_a_long_prefix_to_the_actual_attack() {
             target_id,
         },
     );
-    let units = 1 << s.unit_index(id).unwrap();
+    let units = Picks::from([id]);
     act(&mut s, 1, Action::Defend { units });
     let steps = pond_detour();
     let path = MovePath::from_steps(&steps[..MovePath::CAPACITY]).unwrap();
@@ -1077,25 +1077,23 @@ fn a_shark_can_fight_the_steed_or_its_passenger_first_after_defense_is_declared(
     let attacker_id = put(&mut s, "Foot Soldier", 0, surface(5));
     let steed = put(&mut s, "Phantom Steed", 1, surface(7));
     let warriors = put(&mut s, "Amazon Warriors", 1, surface(7));
-    artifact(&mut s, "Poisonous Dagger", 1, surface(7), None);
+    let dagger = artifact(&mut s, "Poisonous Dagger", 1, surface(7), None);
     s.active_player = 1;
-    let units = 1 << s.unit_index(warriors).unwrap();
     act(
         &mut s,
         1,
         Action::PickUpCargo {
             unit_id: steed,
-            units,
-            artifacts: 1,
+            cargo: [warriors, dagger].into(),
         },
     );
     s.active_player = 0;
     act(&mut s, 0, Action::AttackSite { attacker_id, sq: 5 });
     assert!(can_defend(&s, steed));
-    let units = 1 << s.unit_index(steed).unwrap();
+    let units = Picks::from([steed]);
 
     let mut declined = s.clone();
-    act(&mut declined, 1, Action::Defend { units: 0 });
+    act(&mut declined, 1, Action::Defend { units: Picks::NONE });
     assert_eq!(unit(&declined, steed).sq, 7);
     assert_eq!(unit(&declined, shark).damage, 0);
     let mut disabled = s.clone();
@@ -1163,14 +1161,13 @@ fn a_shark_orders_all_simultaneous_riders_before_the_first_fight() {
     let mount = put(&mut s, "Beast of Burden", 0, surface(7));
     let weak = put(&mut s, "Foot Soldier", 0, surface(7));
     let strong = put(&mut s, "Amazon Warriors", 0, surface(7));
-    let units = (1 << s.unit_index(weak).unwrap()) | (1 << s.unit_index(strong).unwrap());
+    let units = Picks::from([weak, strong]);
     act(
         &mut s,
         0,
         Action::PickUpCargo {
             unit_id: mount,
-            units,
-            artifacts: 0,
+            cargo: units,
         },
     );
     act(

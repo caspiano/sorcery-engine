@@ -5,7 +5,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::ecs::observation::observe_for_policy;
 use sorcery_engine::effects::{NoopRegistry, TraceHit};
-use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_in_format};
+use sorcery_engine::engine::{Action, DeckSpec, Picks, apply_action_with, create_game_in_format};
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site};
 
 /// Golden Dawn: deal each card to the first site offered.
@@ -403,7 +403,7 @@ fn arbalest_bonus_on_a_zero_share_is_applied_before_takes_less_damage() {
     arbalest(&mut state, Some(ironclad), 2);
     state.turn += 1;
     act(&mut state, 0, Action::AttackUnit { attacker_id: attacker, target_id: original });
-    let mask = 1u64 << state.unit_index(ironclad).unwrap();
+    let mask = Picks::from([ironclad]);
     act(&mut state, 1, Action::Defend { units: mask });
     act(&mut state, 1, Action::StayInFight { stay: true });
     act(&mut state, 0, Action::AllocateDamage { target_id: original, amount: 6 });

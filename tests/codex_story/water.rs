@@ -2,7 +2,7 @@
 use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::effects::conjure_artifact_for;
-use sorcery_engine::engine::DamageOrigin;
+use sorcery_engine::engine::{DamageOrigin, Picks};
 
 fn basin(protected: bool) -> GameState {
     let mut state = realm();
@@ -43,13 +43,12 @@ fn call(state: &mut GameState, player: u8) {
 fn mounted(state: &mut GameState) -> (u16, u16) {
     let mount = veteran(state, "War Horse", 0, 5);
     let rider = veteran(state, "Bosk Troll", 0, 5);
-    let units = 1u64 << state.unit_index(rider).unwrap();
+    let units = Picks::from([rider]);
     play(
         state,
         Action::PickUpCargo {
             unit_id: mount,
-            units,
-            artifacts: 0,
+            cargo: units,
         },
     );
     (mount, rider)
@@ -136,13 +135,12 @@ fn a_captive_leaves_an_unprotected_carrier_when_call_cannot_move_it() {
             Region::Surface,
             Some(carrier),
         );
-        let units = 1u64 << state.unit_index(captive).unwrap();
+        let units = Picks::from([captive]);
         play(
             &mut state,
             Action::PickUpCargo {
                 unit_id: carrier,
-                units,
-                artifacts: 0,
+                cargo: units,
             },
         );
         assert_eq!(unit(&state, captive).carried_by, Some(carrier));

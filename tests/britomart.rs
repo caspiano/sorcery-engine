@@ -5,7 +5,7 @@ use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::ecs::observation::observe_for_policy;
 use sorcery_engine::effects::{HookKind, TraceHit, summon_token_at};
 use sorcery_engine::engine::{
-    Action, AttackTarget, DeckSpec, apply_action_with, create_game_in_format,
+    Action, AttackTarget, DeckSpec, Picks, apply_action_with, create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site};
@@ -211,7 +211,6 @@ fn defense_prevents_the_replacement_and_the_undefended_branch_can_decline_it() {
     let registry = StaticScriptRegistry::build();
     let (mut state, attacker) = realm(7);
     let defender = unit(&mut state, "Bosk Troll", 1, 7);
-    let defend_slot = state.unit_index(defender).unwrap();
     state.players[0].cemetery.push(card("Apprentice Wizard"));
     state.players[1].hand.push(card("Lash"));
     act(
@@ -229,7 +228,7 @@ fn defense_prevents_the_replacement_and_the_undefended_branch_can_decline_it() {
         &mut state,
         1,
         Action::Defend {
-            units: 1 << defend_slot,
+            units: [defender].into(),
         },
         &registry,
     );
@@ -242,7 +241,7 @@ fn defense_prevents_the_replacement_and_the_undefended_branch_can_decline_it() {
     assert_eq!(state.avatar_of(1).unwrap().life, 20);
     assert!(!state.has_pending_response());
 
-    act(&mut undefended, 1, Action::Defend { units: 0 }, &registry);
+    act(&mut undefended, 1, Action::Defend { units: Picks::NONE }, &registry);
     assert_eq!(
         expand_actions_with(&undefended, 0, &registry),
         [rescue(Some(0)), rescue(None)]

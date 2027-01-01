@@ -13,7 +13,7 @@ use sorcery_engine::ecs::{
 };
 use sorcery_engine::effects::{EffectCtx, HookKind, TraceHit, summon_token_at};
 use sorcery_engine::engine::{
-    Action, CastSource, CastTarget, DeckSpec, apply_action_with,
+    Action, CastSource, CastTarget, DeckSpec, Picks, apply_action_with,
     create_game_in_format,
 };
 use sorcery_engine::grid::{CardinalDirection, Loc, Region};
@@ -319,7 +319,7 @@ fn oversized_attack_declares_one_shared_location() {
     );
     assert!(
         expand_actions_with(&state, 1, &registry).contains(&Action::Defend {
-            units: 1 << state.unit_index(defender).unwrap()
+            units: Picks::from([defender])
         })
     );
 }
@@ -565,8 +565,7 @@ fn rift_valley_leaves_oversized_occupants_and_their_cargo_in_place() {
         &registry,
         Action::PickUpCargo {
             unit_id: carrier,
-            artifacts: 0,
-            units: 1 << giant_slot,
+            cargo: [giant].into(),
         },
     );
     assert_eq!(unit(&state, giant).carried_by, Some(carrier));
@@ -1514,7 +1513,7 @@ fn smoldering_hollow_raises_free_citys_strike_once() {
     let hand_idx=state.players[0].hand.len()-1;
     act(&mut state,&registry,Action::AvatarPlaySite{hand_idx,sq:7});
     act(&mut state,&registry,Action::AttackSite{attacker_id,sq:6});
-    for a in [Action::DefendWithSite,Action::Defend{units:0}] {
+    for a in [Action::DefendWithSite,Action::Defend{units:Picks::NONE}] {
         apply_action_with::<false,_>(&mut state,1,a,&registry,&mut vec![]).unwrap();
     }
     assert_eq!((unit(&state,attacker_id).damage,unit(&state,friend).damage),(4,0));
@@ -1540,7 +1539,7 @@ fn free_city_strikes_and_is_struck_with_items_nearby() {
         }
         let life=state.avatar_of(1).unwrap().life;
         act(&mut state,&registry,Action::AttackSite{attacker_id,sq:6});
-        for a in [Action::DefendWithSite,Action::Defend{units:0}] {
+        for a in [Action::DefendWithSite,Action::Defend{units:Picks::NONE}] {
             apply_action_with::<false,_>(&mut state,1,a,&registry,&mut vec![]).unwrap();
         }
         assert_eq!(unit(&state,attacker_id).damage+10,taken,"{item:?}");
@@ -1556,7 +1555,7 @@ fn site_defends_itself_and_only_once() {
     let life=state.avatar_of(1).unwrap().life;
     let attacker_id=minion(&mut state,"Foot Soldier",0,surface(6));
     act(&mut state,&registry,Action::AttackSite{attacker_id,sq:6});
-    for a in [Action::DefendWithSite,Action::Defend{units:0}] {
+    for a in [Action::DefendWithSite,Action::Defend{units:Picks::NONE}] {
         assert!(expand_actions_with(&state,1,&registry).contains(&a));
         apply_action_with::<false,_>(&mut state,1,a,&registry,&mut vec![]).unwrap();
     }

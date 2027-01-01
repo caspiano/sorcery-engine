@@ -143,10 +143,8 @@ ChooseCaster	casting	{ caster: Spellcaster }
 ChooseCast	casting	{ declaration: CastDeclaration }
 PickUp	attachment	{ unit_id: u16, artifact_id: u16 }
 Drop	attachment	{ unit_id: u16, artifact_id: u16 }
-PickUpArtifacts	attachment	{ unit_id: u16, slots: u16 }
-DropArtifacts	attachment	{ unit_id: u16, slots: u16 }
-PickUpCargo	attachment	{ unit_id: u16, artifacts: u16, units: u64 }
-DropCargo	attachment	{ unit_id: u16, artifacts: u16, units: u64 }
+PickUpCargo	attachment	{ unit_id: u16, cargo: Picks }
+DropCargo	attachment	{ unit_id: u16, cargo: Picks }
 MoveUnit	movement	{ unit_id: u16, dest: Loc }
 MoveByPath	movement	{ unit_id: u16, path: MovePath, attack: Option<AttackTarget> }
 AttackUnit	combat	{ attacker_id: u16, target_id: u16 }
@@ -159,7 +157,7 @@ CastResponse	combat	{ source: CastSource, caster_id: u16, target: ResponseTarget
 PassDefenseResponses	combat	-
 PassAttackResponses	combat	-
 ChooseDefender	combat	{ unit_id: u16 }
-Defend	combat	{ units: u64 }
+Defend	combat	{ units: Picks }
 StayInFight	combat	{ stay: bool }
 AllocateDamage	combat	{ target_id: u16, amount: i16 }
 Intercept	combat	{ unit_id: Option<u16> }

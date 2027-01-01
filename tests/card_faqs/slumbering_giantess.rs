@@ -19,7 +19,7 @@ fn she_strikes_back_at_a_minion_that_struck_first() {
         unit_mut(&mut state, attacker_id).power_mod = extra;
         pass_turn(&mut state);
         act(&mut state, 1, Action::AttackUnit { attacker_id, target_id: giant });
-        if state.has_pending_response() { act(&mut state, 0, Action::Defend { units: 0 }); }
+        if state.has_pending_response() { act(&mut state, 0, Action::Defend { units: Picks::NONE }); }
         assert!(!state.has_pending_response());
         assert_eq!(alive(&state, giant).then(|| unit(&state, giant).damage), giantess, "{attacker} +{extra}");
         assert_eq!(alive(&state, attacker_id), lives, "{attacker} +{extra}");

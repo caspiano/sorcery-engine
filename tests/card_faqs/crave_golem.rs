@@ -29,12 +29,12 @@ fn its_attack_can_be_defended() {
     let guard = put(&mut state, "Ten-tonne Slug", 1, at(8, Surface));
     act(&mut state, 0, Action::EndTurn);
     let mut undefended = state.clone();
-    act(&mut undefended, 1, Action::Defend { units: 0 });
+    act(&mut undefended, 1, Action::Defend { units: Picks::NONE });
     assert!(!alive(&undefended, prey));
     assert_eq!((unit(&undefended, golem).damage, unit(&undefended, guard).sq), (1, 8));
 
     // The defender taps, moves in and takes the place of the minion that was attacked.
-    let units = 1 << state.unit_index(guard).unwrap();
+    let units = Picks::from([guard]);
     act(&mut state, 1, Action::Defend { units });
     act(&mut state, 1, Action::StayInFight { stay: false });
     assert!(!alive(&state, golem), "the Slug strikes back for 7");

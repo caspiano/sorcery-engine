@@ -702,55 +702,30 @@ pub(crate) fn carried_enemy_disabled(state: &GameState, unit: &Unit) -> bool {
         })
 }
 
-/// Pick up from every adjacent location at once, forcing each pickup to the Bogeyman's location.
-/// Returns false when the carrier is not a Bogeyman and the ordinary pickup applies.
-pub(crate) fn pick_up_enemies<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState,
-    player: PlayerId,
-    unit_id: u16,
-    artifacts: u16,
-    units: u64,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
-) -> Result<bool, &'static str> {
-    let index = state.unit_index(unit_id).ok_or("no unit")?;
+/// A Bogeyman picks up minions from every adjacent location at once, forcing each to his location.
+/// Returns those moves, or none if the ordinary pickup applies.
+pub(crate) fn pull_cargo(
+    state: &mut GameState, index: usize, cargo: &[u16],
+) -> Option<crate::movement::ForcedMoves> {
     let carrier = state.units[index];
-    if carrier.controller != player {
-        return Err("unit not controlled by this player");
-    }
-    if !matches!(UnitTransport::of(state, &carrier),Some(UnitTransport::AdjacentEnemies{..})) {
-        return Ok(false);
-    }
-    let (reachable, _) = crate::actions::unit_cargo_choices(state, &carrier);
-    if units & !reachable != 0 {
-        return Err("cannot move the selected passengers");
-    }
-    if artifacts != 0 && artifacts & !crate::actions::artifact_choices(state, &carrier).0 != 0 {
-        return Err("cannot move the selected artifacts");
+    if !matches!(UnitTransport::of(state, &carrier), Some(UnitTransport::AdjacentEnemies { .. }))
+        || !cargo.iter().any(|&id| state.unit_index(id).is_some())
+    {
+        return None;
     }
     let here = Loc { sq: carrier.sq, region: carrier.region };
     // The Bogeyman is not at rest until everything is picked up. A Hillock
     // Basilisk arrives disabled, before it could disable him.
-    crate::resting::mark(state, unit_id);
+    crate::resting::mark(state, carrier.id);
     let moves = crate::catalog::site_triggers::leave_together(state, |state| {
         let mut moves = crate::movement::ForcedMoves::new();
-        for slot in (0..state.units.len()).filter(|slot| units & (1 << slot) != 0) {
-            if !geometry::units_share_location(state, &state.units[slot], &carrier) {
+        for slot in 0..state.units.len() {
+            let unit = &state.units[slot];
+            if cargo.contains(&unit.id) && !geometry::units_share_location(state, unit, &carrier) {
                 moves.extend_from_slice(&crate::catalog::cage::teleport_unit_with_moves(state, slot, here));
             }
         }
         moves
     });
-    crate::ecs::attachment::plan_cargo(state, index, artifacts, units, true)
-        .map_err(|_| "invalid cargo attachment")?
-        .commit();
-    if artifacts != 0 {
-        crate::catalog::equipment_rules::on_artifacts_picked_up(state, player, artifacts);
-    }
-    if moves.is_empty() {
-        crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);
-    } else {
-        crate::catalog::cage::Arrivals::new(moves).resume::<TRACE, R>(state, registry, trace);
-    }
-    Ok(true)
+    (!moves.is_empty()).then_some(moves)
 }

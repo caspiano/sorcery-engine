@@ -66,12 +66,9 @@ pub(crate) fn attack<const TRACE: bool, R: ScriptRegistry>(
     let mut battle =
         Battle::with_source(s, None, p, at, Some(AttackTarget::Unit(id)), Response::Stay);
     battle.combat_site = Some(site.entered_at);
-    let options = defender_mask(s, None, &battle);
-    if options != 0 {
-        battle.response = Response::Defend {
-            options,
-            selected: 0,
-        };
+    let options = more_defenders(s, None, &battle);
+    if !options.is_empty() {
+        battle.response = Response::Defend { options };
         publish(s, battle);
     } else {
         start_fight::<TRACE, R>(s, battle, r, tr)

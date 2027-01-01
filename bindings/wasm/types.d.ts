@@ -85,8 +85,8 @@ export type Choice =
   | { Stolen: number }
   | { Special: number }
   | { Route: { visible: number; path: MovePath } }
-  /** `selected` is a decimal string above `Number.MAX_SAFE_INTEGER`. */
-  | { Cargo: { group: number; selected: number | string } };
+  /** `cargo` holds up to 16 live IDs from the entry at `group`. */
+  | { Cargo: { group: number; cargo: number[] } };
 
 export type EntityChange =
   | { type: "moved"; from: Placement; to: Placement }

@@ -1,9 +1,9 @@
 use super::*;
-use sorcery_engine::engine::check_state_based;
+use sorcery_engine::engine::{Picks, check_state_based};
 
-fn defend(state: &GameState, id: u16) -> Action {
+fn defend(id: u16) -> Action {
     Action::Defend {
-        units: 1 << state.unit_index(id).unwrap(),
+        units: Picks::from([id]),
     }
 }
 
@@ -65,7 +65,7 @@ fn grounded_defenders_can_join_airborne_attacks_on_a_unit_or_site() {
                     target_id,
                 }
             };
-            let join = defend(&state, guard);
+            let join = defend(guard);
             play(&mut state, target);
             play(&mut state, join);
             if !site {
@@ -112,7 +112,7 @@ fn an_arriving_defender_strikes_before_the_basilisk_disables_it_at_rest() {
         check_state_based(&mut state);
         assert!(unit(&state, here).is_disabled());
         assert!(!unit(&state, side).is_disabled());
-        let (stationary, arriving) = (defend(&state, here), defend(&state, side));
+        let (stationary, arriving) = (defend(here), defend(side));
         play(&mut state, Action::AttackSite { attacker_id, sq: 7 });
         refused(&state, 1 - active, stationary);
         play(&mut state, arriving);

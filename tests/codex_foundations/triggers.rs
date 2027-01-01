@@ -3,7 +3,7 @@
 use sorcery_engine::session::Player;
 use super::borrowed::bearer;
 use super::*;
-use sorcery_engine::engine::{DeckChoice, check_state_based};
+use sorcery_engine::engine::{DeckChoice, Picks, check_state_based};
 
 #[test]
 fn winter_nymph_taps_nearby_entries_from_the_bearers_position() {
@@ -135,7 +135,7 @@ fn an_arriving_basilisk_disables_stationary_but_not_entering_defenders() {
             )
             .unwrap();
         let defend = |id| Action::Defend {
-            units: 1 << state.unit_index(id).unwrap(),
+            units: Picks::from([id]),
         };
         assert!(unit(&state, stationary).is_disabled());
         refused(&state, 1 - seat, defend(stationary));
@@ -173,7 +173,7 @@ fn defending_with_a_wisp_does_not_open_a_second_attack_reaction() {
     assert!(offers(&state, 1).contains(&roll));
     play(&mut state, Action::PassAttackResponses);
     let defend = Action::Defend {
-        units: 1 << state.unit_index(guard).unwrap(),
+        units: Picks::from([guard]),
     };
     play(&mut state, defend);
     refused(&state, 1, roll);

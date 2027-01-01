@@ -4,7 +4,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::effects::{banish_minion, kill_unit_id, summon_token_at};
 use sorcery_engine::engine::{
-    Action, AttackTarget, CardinalDirection, DeckSpec, apply_action_with, check_state_based_with,
+    Action, AttackTarget, CardinalDirection, DeckSpec, Picks, apply_action_with, check_state_based_with,
     create_game_in_format, strike_unit,
 };
 use sorcery_engine::grid::{Loc, Region, bit};
@@ -95,7 +95,7 @@ fn finish_combat(state: &mut GameState, defender: u8) {
         let acts = expand_actions_with(state, defender, &StaticScriptRegistry::build());
         if let Some(a) = acts
             .into_iter()
-            .find(|a| matches!(a, Action::Defend { units: 0 } | Action::PassDefenseResponses))
+            .find(|a| matches!(a, Action::Defend { units: Picks::NONE } | Action::PassDefenseResponses))
         {
             apply(state, defender, a).unwrap();
         } else {
@@ -312,22 +312,17 @@ fn phantom_steed_stagecoach_and_zephyranne_airship_carrying() {
     let enemy = summon_token_at(&mut state, "Foot Soldier", 1, 6, Region::Surface).unwrap();
     unit_mut(&mut state, steed).entered_turn = 1;
 
-    let fs1_bit = 1u64 << state.unit_index(fs1).unwrap();
-    let fs2_bit = 1u64 << state.unit_index(fs2).unwrap();
-    let enemy_bit = 1u64 << state.unit_index(enemy).unwrap();
-
-    apply(&mut state, 0, Action::PickUpCargo { unit_id: steed, artifacts: 0, units: fs1_bit }).unwrap();
+    apply(&mut state, 0, Action::PickUpCargo { unit_id: steed, cargo: [fs1].into() }).unwrap();
     assert_eq!(state.units[state.unit_index(fs1).unwrap()].carried_by, Some(steed));
-    assert!(apply(&mut state, 0, Action::PickUpCargo { unit_id: steed, artifacts: 0, units: fs2_bit }).is_err());
+    assert!(apply(&mut state, 0, Action::PickUpCargo { unit_id: steed, cargo: [fs2].into() }).is_err());
 
     let coach = summon_token_at(&mut state, "Stagecoach", 0, 6, Region::Surface).unwrap();
-    apply(&mut state, 0, Action::PickUpCargo { unit_id: coach, artifacts: 0, units: fs2_bit | enemy_bit }).unwrap();
+    apply(&mut state, 0, Action::PickUpCargo { unit_id: coach, cargo: [fs2, enemy].into() }).unwrap();
     assert_eq!(state.units[state.unit_index(enemy).unwrap()].carried_by, Some(coach));
 
     let ship = summon_token_at(&mut state, "Zephyranne Airship", 0, 6, Region::Surface).unwrap();
     let fs3 = summon_token_at(&mut state, "Foot Soldier", 0, 6, Region::Surface).unwrap();
-    let fs3_bit = 1u64 << state.unit_index(fs3).unwrap();
-    apply(&mut state, 0, Action::PickUpCargo { unit_id: ship, artifacts: 0, units: fs3_bit }).unwrap();
+    apply(&mut state, 0, Action::PickUpCargo { unit_id: ship, cargo: [fs3].into() }).unwrap();
     assert_eq!(state.units[state.unit_index(fs3).unwrap()].carried_by, Some(ship));
 }
 
@@ -905,15 +900,13 @@ fn cargo_offers_match_capacity_when_several_passengers_are_eligible() {
             state.active_player = seat;
             let carrier = summon_token_at(&mut state, name, seat, 6, Region::Surface).unwrap();
             let [first, second] = ["Foot Soldier", "Field Laborers"].map(|passenger| {
-                let id = summon_token_at(&mut state, passenger, seat, 6, Region::Surface).unwrap();
-                1u64 << state.unit_index(id).unwrap()
+                summon_token_at(&mut state, passenger, seat, 6, Region::Surface).unwrap()
             });
             let offers = state.actions(Player::try_from(seat).unwrap());
-            for (units, allowed) in [(first, true), (second, true), (first | second, multiple)] {
+            for (cargo, allowed) in [([first].into(), true), ([second].into(), true), (Picks::from([first, second]), multiple)] {
                 let pickup = Action::PickUpCargo {
                     unit_id: carrier,
-                    artifacts: 0,
-                    units,
+                    cargo,
                 };
                 assert_eq!(apply(&mut state.clone(), seat, pickup).is_ok(), allowed, "{name}");
                 assert_eq!(offers.contains(&pickup), allowed, "{name} offered {pickup:?}");

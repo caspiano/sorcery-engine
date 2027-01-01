@@ -3,7 +3,7 @@
 use sorcery_engine::session::Player;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::summon_token_at;
-use sorcery_engine::engine::{Action, DeckSpec, create_game_with_first};
+use sorcery_engine::engine::{Action, DeckSpec, Picks, create_game_with_first};
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{GameState, Phase, Site, Unit};
 

@@ -3,7 +3,7 @@ use crate::table::{Scenario, Verdict, act, names_a_slot, offers, reordered, same
 use sorcery_engine::cards::{CardType, Keywords, card_by_name};
 use sorcery_engine::ecs::geometry::{locations, occupies};
 use sorcery_engine::effects::summon_token_at;
-use sorcery_engine::engine::{Action, strike_unit};
+use sorcery_engine::engine::{Action, Picks, strike_unit};
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{GameState, Phase};
 use std::collections::HashSet;
@@ -156,8 +156,7 @@ pub fn basic_actions_respect_control_disability_and_tap_costs(game: &Scenario) -
                 Action::AttackSite { attacker_id, .. } | Action::MoveAndAttack { attacker_id, .. }
                 | Action::AttackUnit { attacker_id, .. } | Action::AttackUnitAt { attacker_id, .. } => (attacker_id, true),
                 Action::PickUp { unit_id, .. } | Action::PickUpCargo { unit_id, .. }
-                | Action::PickUpArtifacts { unit_id, .. } | Action::Drop { unit_id, .. }
-                | Action::DropCargo { unit_id, .. } | Action::DropArtifacts { unit_id, .. } => (unit_id, false),
+                | Action::Drop { unit_id, .. } | Action::DropCargo { unit_id, .. } => (unit_id, false),
                 _ => continue,
             };
             let slot = state.unit_index(id).ok_or_else(|| format!("missing actor for {action:?}"))?;
@@ -317,7 +316,7 @@ pub fn every_way_of_striking_does_the_same(game: &Scenario) -> Verdict {
     act(&mut state, attack)?;
     while state.has_pending_response() {
         let stand = [
-            Action::Defend { units: 0 }, Action::StayInFight { stay: true },
+            Action::Defend { units: Picks::NONE }, Action::StayInFight { stay: true },
             Action::PassDefenseResponses, Action::PassAttackResponses,
             Action::ChooseMoveAttack { attacker_id: striker.id, target: None },
         ];

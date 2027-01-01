@@ -407,13 +407,12 @@ fn a_passengers_flame_stops_once_at_the_end_of_the_carriers_route() {
             Region::Surface,
             Some(horse),
         );
-        let units = 1 << state.unit_index(passenger).unwrap();
+        let units = Picks::from([passenger]);
         play(
             &mut state,
             Action::PickUpCargo {
                 unit_id: horse,
-                units,
-                artifacts: 0,
+                cargo: units,
             },
         );
         play(&mut state, step(horse, 7));
@@ -800,7 +799,7 @@ fn moves_freely_lets_the_dragon_defend_across_its_row() {
         );
         let defend = Action::ChooseDefender { unit_id };
         let join = Action::Defend {
-            units: 1 << state.unit_index(unit_id).unwrap(),
+            units: Picks::from([unit_id]),
         };
         let offers = state.actions(Player::P1);
         assert_eq!(

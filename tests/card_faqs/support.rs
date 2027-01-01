@@ -3,7 +3,7 @@ pub use sorcery_engine::StaticScriptRegistry;
 pub use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 pub use sorcery_engine::effects::summon_token_at;
 pub use sorcery_engine::engine::{
-    Action, Activation, AttackTarget, CastSource, CemeteryCard, DeckChoice, DeckSpec, apply_action_with, create_game_in_format,
+    Action, Activation, AttackTarget, CastSource, CemeteryCard, DeckChoice, DeckSpec, Picks, apply_action_with, create_game_in_format,
 };
 pub use sorcery_engine::grid::{Loc, Region, Region::{Surface, Underground, Underwater, Void}};
 pub use sorcery_engine::state::{Artifact, Aura, GameFormat, GameState, Phase, Site, Unit};

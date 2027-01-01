@@ -1,5 +1,5 @@
 use sorcery_engine::engine::PreventionKind;
-use sorcery_engine::engine::{CastSource, CastTarget, MovementTarget};
+use sorcery_engine::engine::{CastSource, CastTarget, MovementTarget, Picks};
 use sorcery_engine::engine::ResponseTarget;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
@@ -181,15 +181,14 @@ fn fire_wall_settles_both_carried_deathrites_before_arrival_once() {
         let mover_slot = state.unit_index(mover).unwrap();
         state.units[mover_slot].power_mod = 4;
         let units =
-            (1 << state.unit_index(rider).unwrap()) | (1 << state.unit_index(other_rider).unwrap());
+            Picks::from([rider, other_rider]);
         commit(&mut state, 0, wall(), &Interrupts);
         commit(
             &mut state,
             0,
             Action::PickUpCargo {
                 unit_id: mover,
-                artifacts: 0,
-                units,
+                cargo: units,
             },
             &Interrupts,
         );

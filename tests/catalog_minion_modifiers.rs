@@ -4,7 +4,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
-    Action, CardinalDirection, DeckChoice, DeckSpec, apply_action_with, check_state_based_with,
+    Action, CardinalDirection, DeckChoice, DeckSpec, Picks, apply_action_with, check_state_based_with,
     create_game_in_format, strike_unit,
 };
 use sorcery_engine::grid::{Region, bit};
@@ -577,13 +577,13 @@ fn redcap_powries_dies_at_end_of_turn_unless_it_attacked() {
     apply(&mut state, 0, Action::AttackSite { attacker_id: rp2, sq: 19 }).unwrap();
     if state.is_combat_pending() {
         let acts = expand_actions_with(&state, 1, &StaticScriptRegistry::build());
-        if let Some(a) = acts.into_iter().find(|a| matches!(a, Action::Defend { units: 0 } | Action::PassDefenseResponses)) {
+        if let Some(a) = acts.into_iter().find(|a| matches!(a, Action::Defend { units: Picks::NONE } | Action::PassDefenseResponses)) {
             apply(&mut state, 1, a).unwrap();
         }
     }
     if state.is_combat_pending() {
         let acts = expand_actions_with(&state, 1, &StaticScriptRegistry::build());
-        if let Some(a) = acts.into_iter().find(|a| matches!(a, Action::Defend { units: 0 } | Action::PassDefenseResponses)) {
+        if let Some(a) = acts.into_iter().find(|a| matches!(a, Action::Defend { units: Picks::NONE } | Action::PassDefenseResponses)) {
             apply(&mut state, 1, a).unwrap();
         }
     }

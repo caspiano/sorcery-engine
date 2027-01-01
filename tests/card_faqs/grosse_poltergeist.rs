@@ -22,8 +22,8 @@ fn a_carrier_of_minions_does_not_take_control_of_the_artifact() {
     let (mut state, possess, coach, sword) = haunting(1, false);
     act(&mut state, 0, possess);
     pass_turn(&mut state);
-    let units = 1 << state.unit_index(sword).unwrap();
-    act(&mut state, 1, Action::PickUpCargo { unit_id: coach, artifacts: 0, units });
+    let units = Picks::from([sword]);
+    act(&mut state, 1, Action::PickUpCargo { unit_id: coach, cargo: units });
     assert_eq!((unit(&state, sword).carried_by, controller(&state, sword)), (Some(coach), Some(0)));
 
     // Without the Poltergeist's ability, the carrier's player controls even an artifact that player 0 conjured.

@@ -3,7 +3,7 @@ use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::{Keywords, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
-    Action, Activation, CardinalDirection, DeckChoice, DeckSpec, apply_action_with, create_game_in_format,
+    Action, Activation, CardinalDirection, DeckChoice, DeckSpec, Picks, apply_action_with, create_game_in_format,
 };
 use sorcery_engine::grid::Region;
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site};
@@ -305,7 +305,7 @@ fn gift_of_the_raven_heals_from_the_next_strike_in_a_fight() {
         }
         apply(&mut state, 0, Action::AttackUnit { attacker_id: ally, target_id: enemies[0] }).unwrap();
         if state.has_pending_response() {
-            apply(&mut state, 1, Action::Defend { units: 0 }).unwrap();
+            apply(&mut state, 1, Action::Defend { units: Picks::NONE }).unwrap();
         }
         assert!(!state.has_pending_response());
         assert_eq!(state.avatar_of(0).unwrap().life, life, "{gifts} gifts, ward {warded}");
@@ -329,7 +329,7 @@ fn gift_of_the_raven_heals_when_the_minion_strikes_back() {
     state.active_player = 1;
     apply(&mut state, 1, Action::AttackUnit { attacker_id: enemy, target_id: ally }).unwrap();
     if state.has_pending_response() {
-        apply(&mut state, 0, Action::Defend { units: 0 }).unwrap();
+        apply(&mut state, 0, Action::Defend { units: Picks::NONE }).unwrap();
     }
     assert_eq!(state.avatar_of(0).unwrap().life, 8);
     assert_eq!(state.avatar_of(1).unwrap().life, 20);

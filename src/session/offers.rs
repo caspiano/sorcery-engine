@@ -1,6 +1,6 @@
 //! Adapt engine-only positions to detached choices. Only the host retains replies.
 use crate::engine::Activation;
-use crate::engine::PullApartSource;
+use crate::engine::{Picks, PullApartSource};
 use super::*;
 use crate::ecs::observation::policy_from_offers;
 
@@ -53,20 +53,12 @@ impl CargoMenu {
             passenger_limit: group.passenger_limit() }
     }
 
-    fn valid(&self, selected: u64) -> bool {
-        let riders = selected >> self.artifacts.len();
-        selected != 0 && riders >> self.passengers.len() == 0
-            && riders.count_ones() as usize <= self.passenger_limit
-    }
-
-    pub(super) fn resolve(&self, state: &GameState, viewer: Player, selected: u64) -> Option<Action> {
-        if !self.valid(selected) { return None; }
-        let pick = |ids: &[u16], bits: u64| ids.iter().enumerate()
-            .filter_map(|(i, &id)| (bits & (1 << i) != 0).then_some(id)).collect::<Vec<_>>();
+    pub(super) fn resolve(&self, state: &GameState, viewer: Player, cargo: Picks) -> Option<Action> {
+        let (artifacts, passengers): (Vec<u16>, Vec<u16>) =
+            cargo.iter().partition(|id| self.artifacts.binary_search(id).is_ok());
         state.grouped_actions(viewer).cargo.iter()
             .find(|g| g.carrier() == self.carrier && g.is_pickup() == self.pickup)?
-            .select(&pick(&self.artifacts, selected),
-                    &pick(&self.passengers, selected >> self.artifacts.len()))
+            .select(&artifacts, &passengers)
     }
 }
 
@@ -111,16 +103,15 @@ impl Decision {
             .then_some(Action::MoveByPath { unit_id, path, attack: None })
     }
 
-    /// Encode a nonempty selection of live IDs from one compact cargo menu.
+    /// Select up to [Picks::CAPACITY] cards from one compact cargo menu, by live ID. A full
+    /// selection leaves the load open if other cargo still fits. The next decision then lists it.
     pub fn cargo_choice(&self, group: usize, artifacts: &[u16], passengers: &[u16]) -> Option<Choice> {
         let menu = self.cargo.get(group)?;
-        let mask = |ids: &[u16], picks: &[u16]| picks.iter().try_fold(0u64, |bits, id| {
-            let bit = 1 << ids.binary_search(id).ok()?;
-            (bits & bit == 0).then_some(bits | bit)
-        });
-        let selected = mask(&menu.artifacts, artifacts)?
-            | (mask(&menu.passengers, passengers)? << menu.artifacts.len());
-        menu.valid(selected).then_some(Choice::Cargo { group, selected })
+        let listed = artifacts.iter().all(|id| menu.artifacts.binary_search(id).is_ok())
+            && passengers.iter().all(|id| menu.passengers.binary_search(id).is_ok())
+            && passengers.len() <= menu.passenger_limit;
+        let cargo = Picks::new(&[artifacts, passengers].concat()).filter(|cargo| listed && !cargo.is_empty())?;
+        Some(Choice::Cargo { group, cargo })
     }
 }
 
@@ -128,30 +119,6 @@ impl Decision {
 pub(super) enum Reply {
     Apply(Action),
     Commit(u16),
-}
-
-fn cargo(
-    state: &GameState,
-    carrier: u16,
-    pickup: bool,
-    artifacts: u16,
-    units: u64,
-) -> SpecialChoice {
-    fn ids(mut bits: u64, id: impl Fn(usize) -> u16) -> Vec<u16> {
-        let mut result = Vec::with_capacity(bits.count_ones() as usize);
-        while bits != 0 {
-            result.push(id(bits.trailing_zeros() as usize));
-            bits &= bits - 1;
-        }
-        result.sort_unstable();
-        result
-    }
-    SpecialChoice::Cargo {
-        carrier,
-        pickup,
-        artifacts: ids(artifacts.into(), |i| state.artifacts[i].id),
-        units: ids(units, |i| state.units[i].id),
-    }
 }
 
 pub(super) fn commit_reveals_atlas(state: &GameState, source: u16) -> bool {
@@ -206,30 +173,15 @@ impl Session {
                 continue;
             }
             let option = match action {
-                Action::PickUpArtifacts { unit_id, slots }
-                | Action::DropArtifacts { unit_id, slots } => cargo(
-                    state,
-                    unit_id,
-                    matches!(action, Action::PickUpArtifacts { .. }),
-                    slots,
-                    0,
-                ),
-                Action::PickUpCargo {
-                    unit_id,
-                    artifacts,
-                    units,
+                Action::PickUpCargo { unit_id, cargo } | Action::DropCargo { unit_id, cargo } => {
+                    let (units, artifacts) = cargo.iter().partition(|&&id| state.unit_index(id).is_some());
+                    SpecialChoice::Cargo {
+                        carrier: unit_id,
+                        pickup: matches!(action, Action::PickUpCargo { .. }),
+                        artifacts,
+                        units,
+                    }
                 }
-                | Action::DropCargo {
-                    unit_id,
-                    artifacts,
-                    units,
-                } => cargo(
-                    state,
-                    unit_id,
-                    matches!(action, Action::PickUpCargo { .. }),
-                    artifacts,
-                    units,
-                ),
                 // Main and opening site plays already went through the policy
                 // validator. A suspended genesis prompt has its own legal list.
                 Action::AvatarDrawSite
@@ -557,8 +509,6 @@ fn action_source(action: Action, seat: Player) -> ChoiceSource {
         | Action::ChooseWake { unit_id, .. }
         | Action::PickUp { unit_id, .. }
         | Action::Drop { unit_id, .. }
-        | Action::PickUpArtifacts { unit_id, .. }
-        | Action::DropArtifacts { unit_id, .. }
         | Action::PickUpCargo { unit_id, .. }
         | Action::DropCargo { unit_id, .. }
         | Action::Intercept { unit_id: Some(unit_id) } => unit(unit_id),

@@ -302,13 +302,12 @@ fn two_hunters_can_interleave_their_pursuits_of_a_mount_and_rider() {
     let (mut state, [a, b]) = pond(0, [1, 1]);
     let mount = veteran(&mut state, "Phantom Steed", 0, 1);
     let rider = veteran(&mut state, "Amazon Warriors", 0, 1);
-    let units = 1 << state.unit_index(rider).unwrap();
+    let units = Picks::from([rider]);
     play(
         &mut state,
         Action::PickUpCargo {
             unit_id: mount,
-            units,
-            artifacts: 0,
+            cargo: units,
         },
     );
     walk(&mut state, mount, 6);

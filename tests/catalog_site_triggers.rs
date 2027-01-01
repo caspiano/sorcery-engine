@@ -204,8 +204,7 @@ fn remaining_text_clauses_ferrymans_coin_city_of_souls_orpheus_ignis_mortuary_to
         1,
         Action::PickUpCargo {
             unit_id: beast,
-            artifacts: 0,
-            units: 1 << ti,
+            cargo: [tom].into(),
         },
     );
     assert_eq!(state.units[ti].carried_by, Some(beast));

@@ -2,7 +2,7 @@
 use sorcery_engine::session::Player;
 use super::passives::{bust, reaches};
 use super::*;
-use sorcery_engine::engine::{CardinalDirection, SiteTarget};
+use sorcery_engine::engine::{CardinalDirection, Picks, SiteTarget};
 use sorcery_engine::grid::Region::{Underground, Underwater, Void};
 use sorcery_engine::movement::MovePath;
 
@@ -98,7 +98,7 @@ fn the_apprentice_wizard_can_defend_across_a_waypoint_portal() {
                     target_id,
                 },
             );
-            let units = 1 << s.unit_index(wizard).unwrap();
+            let units = Picks::from([wizard]);
             let defend = Action::Defend { units };
             assert_eq!(s.actions(Player::P1).contains(&defend), portal);
             assert_eq!(s.apply(Player::P1, defend).is_ok(), portal);

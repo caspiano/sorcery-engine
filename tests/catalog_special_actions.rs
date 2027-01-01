@@ -2,7 +2,7 @@ use sorcery_engine::engine::HandChoice;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::summon_token_at;
-use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_in_format, Activation};
+use sorcery_engine::engine::{Action, DeckSpec, Picks, apply_action_with, create_game_in_format, Activation};
 use sorcery_engine::grid::Region;
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site, Unit};
 use sorcery_engine::StaticScriptRegistry;
@@ -667,12 +667,8 @@ fn pass_plug_serpent_trigger_pauses_a_longer_walk_and_it_resumes_afterwards() {
 
 // --- Bodach Bogeyman ---
 
-fn slot(state: &GameState, id: u16) -> u64 {
-    1 << state.unit_index(id).unwrap()
-}
-
-fn pick_up(state: &GameState, bodach: u16, ids: &[u16]) -> Action {
-    Action::PickUpCargo { unit_id: bodach, artifacts: 0, units: ids.iter().fold(0, |m, &id| m | slot(state, id)) }
+fn pick_up(bodach: u16, ids: &[u16]) -> Action {
+    Action::PickUpCargo { unit_id: bodach, cargo: Picks::new(ids).unwrap() }
 }
 
 fn pickups(state: &GameState, bodach: u16) -> Vec<Action> {
@@ -688,14 +684,14 @@ fn bodach_bogeyman_picks_up_only_adjacent_weaker_enemy_minions() {
     let equal = put(&mut state, "Pass-plug Serpent", 1, 17, Region::Surface);
     let ally = put(&mut state, "Foot Soldier", 0, 11, Region::Surface);
     let offered = pickups(&state, bodach);
-    assert!(offered.contains(&pick_up(&state, bodach, &[weak_near])), "{offered:?}");
+    assert!(offered.contains(&pick_up(bodach, &[weak_near])), "{offered:?}");
     for bad in [weak_far, equal, ally, avatar(&state, 1)] {
         assert!(
-            !offered.iter().any(|a| matches!(a, Action::PickUpCargo { units, .. } if units & slot(&state, bad) != 0)),
+            !offered.iter().any(|a| matches!(a, Action::PickUpCargo { cargo, .. } if cargo.contains(&bad))),
             "{bad} must not be offered"
         );
     }
-    let (far_pick, equal_pick) = (pick_up(&state, bodach, &[weak_far]), pick_up(&state, bodach, &[equal]));
+    let (far_pick, equal_pick) = (pick_up(bodach, &[weak_far]), pick_up(bodach, &[equal]));
     assert!(apply(&mut state, 0, far_pick).is_err());
     assert!(apply(&mut state, 0, equal_pick).is_err());
 }
@@ -707,7 +703,7 @@ fn bodach_bogeyman_pulls_every_adjacent_pickup_to_its_location_disabled_and_once
     let a = put(&mut state, "Foot Soldier", 1, 13, Region::Surface);
     let b = put(&mut state, "Foot Soldier", 1, 17, Region::Surface);
     let here = put(&mut state, "Foot Soldier", 1, 12, Region::Surface);
-    let both = pick_up(&state, bodach, &[a, b, here]);
+    let both = pick_up(bodach, &[a, b, here]);
     assert!(pickups(&state, bodach).contains(&both), "any subset, including all at once");
     act(&mut state, 0, both);
     for id in [a, b, here] {
@@ -727,7 +723,7 @@ fn troll_bridge_counts_only_enemy_passengers_of_a_friendly_carrier() {
         let carrier = put(&mut state, "Bodach Bogeyman", 0, 12, Region::Surface);
         let a = put(&mut state, "Foot Soldier", 1, 13, Region::Surface);
         let b = put(&mut state, "Foot Soldier", 1, 17, Region::Surface);
-        let take = pick_up(&state, carrier, &[a, b][..count]);
+        let take = pick_up(carrier, &[a, b][..count]);
         act(&mut state, 0, take);
         act(&mut state, 0, Action::MoveUnit { unit_id: carrier, dest: Loc { sq: 11, region: Region::Surface } });
         assert_eq!(unit(&state, a).sq, 11);
@@ -747,13 +743,13 @@ fn bodach_bogeyman_carries_its_captives_when_it_moves() {
     let mut state = realm();
     let bodach = put(&mut state, "Bodach Bogeyman", 0, 12, Region::Surface);
     let a = put(&mut state, "Foot Soldier", 1, 13, Region::Surface);
-    let take = pick_up(&state, bodach, &[a]);
+    let take = pick_up(bodach, &[a]);
     act(&mut state, 0, take);
     act(&mut state, 0, Action::MoveUnit { unit_id: bodach, dest: Loc { sq: 11, region: Region::Surface } });
     assert_eq!(unit(&state, a).sq, 11);
     assert_eq!(unit(&state, a).carried_by, Some(bodach));
     assert!(unit(&state, a).is_disabled());
-    let drop = Action::DropCargo { unit_id: bodach, artifacts: 0, units: slot(&state, a) };
+    let drop = Action::DropCargo { unit_id: bodach, cargo: [a].into() };
     assert!(!actions(&state, 0).contains(&drop), "moving is interacting, so no drop this turn");
 }
 
@@ -762,9 +758,9 @@ fn bodach_bogeyman_may_drop_its_captives_which_then_act_again() {
     let mut state = realm();
     let bodach = put(&mut state, "Bodach Bogeyman", 0, 12, Region::Surface);
     let a = put(&mut state, "Foot Soldier", 1, 13, Region::Surface);
-    let take = pick_up(&state, bodach, &[a]);
+    let take = pick_up(bodach, &[a]);
     act(&mut state, 0, take);
-    let drop = Action::DropCargo { unit_id: bodach, artifacts: 0, units: slot(&state, a) };
+    let drop = Action::DropCargo { unit_id: bodach, cargo: [a].into() };
     assert!(actions(&state, 0).contains(&drop));
     act(&mut state, 0, drop);
     assert_eq!(unit(&state, a).carried_by, None);
@@ -777,7 +773,7 @@ fn bodach_bogeyman_losing_the_ability_drops_the_captives_and_a_stronger_captive_
     let mut state = realm();
     let bodach = put(&mut state, "Bodach Bogeyman", 0, 12, Region::Surface);
     let a = put(&mut state, "Foot Soldier", 1, 13, Region::Surface);
-    let take = pick_up(&state, bodach, &[a]);
+    let take = pick_up(bodach, &[a]);
     act(&mut state, 0, take);
     // The weaker check is only at pick up time: a later power gain keeps the captive.
     unit_mut(&mut state, a).power_mod = 5;

@@ -6,7 +6,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::{deal_damage_to_unit_id, summon_token_at};
 use sorcery_engine::engine::{
-    Action, DamageModifier, DamageRedirect, DeckSpec, apply_action_with, create_game_in_format,
+    Action, DamageModifier, DamageRedirect, DeckSpec, Picks, apply_action_with, create_game_in_format,
 };
 use sorcery_engine::grid::{CardinalDirection, Region};
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site};
@@ -226,8 +226,8 @@ fn fight(harp: u8, mask: u8) -> (GameState, u16, [u16; 2]) {
     let harp = artifact(&mut state, "Golden Harp", harp, TARGET, None);
     let mask = artifact(&mut state, "Mask of Mayhem", mask, TARGET, None);
     act(&mut state, 0, Action::AttackUnit { attacker_id: attacker, target_id: defender });
-    if offers(&state, 1).contains(&Action::Defend { units: 0 }) {
-        act(&mut state, 1, Action::Defend { units: 0 });
+    if offers(&state, 1).contains(&Action::Defend { units: Picks::NONE }) {
+        act(&mut state, 1, Action::Defend { units: Picks::NONE });
     }
     (state, defender, [harp, mask])
 }
@@ -351,9 +351,9 @@ fn critical_strike_waits_for_an_allied_strike() {
     let warmup = soldier(&mut plain, 1, 100);
     let ally = soldier(&mut plain, 0, 1);
     act(&mut plain, 0, Action::AttackUnit { attacker_id: ally, target_id: warmup });
-    act(&mut plain, 1, Action::Defend { units: 0 });
+    act(&mut plain, 1, Action::Defend { units: Picks::NONE });
     act(&mut plain, 0, Action::AttackUnit { attacker_id: attacker, target_id: defender });
-    act(&mut plain, 1, Action::Defend { units: 0 });
+    act(&mut plain, 1, Action::Defend { units: Picks::NONE });
     assert_eq!(damage(&plain, defender), 44);
 }
 
@@ -366,7 +366,7 @@ fn critical_strike_doubles_each_share_of_a_split_strike() {
     act(&mut state, 0, Action::AttackUnit { attacker_id: attacker, target_id: target });
     let defend = offers(&state, 1)
         .into_iter()
-        .find(|action| matches!(action, Action::Defend { units } if *units != 0))
+        .find(|action| matches!(action, Action::Defend { units } if !units.is_empty()))
         .unwrap();
     act(&mut state, 1, defend);
     if offers(&state, 1).contains(&Action::StayInFight { stay: true }) {
@@ -392,8 +392,8 @@ fn an_undefended_site_strike_does_not_spend_critical_strike() {
     let [first, second] = [0, 1].map(|_| soldier(&mut state, 0, 6));
     critical(&mut state);
     act(&mut state, 0, Action::AttackSite { attacker_id: first, sq: TARGET });
-    if offers(&state, 1).contains(&Action::Defend { units: 0 }) {
-        act(&mut state, 1, Action::Defend { units: 0 });
+    if offers(&state, 1).contains(&Action::Defend { units: Picks::NONE }) {
+        act(&mut state, 1, Action::Defend { units: Picks::NONE });
     }
     assert_eq!(state.avatar_of(1).unwrap().life, 14);
     let defender = soldier(&mut state, 1, 100);
@@ -415,7 +415,7 @@ fn critical_strike_applies_when_the_attacked_site_joins_the_fight() {
         act(&mut state, 1, Action::DefendWithSite);
         let defend = offers(&state, 1)
             .into_iter()
-            .find(|action| matches!(action, Action::Defend { units } if *units != 0))
+            .find(|action| matches!(action, Action::Defend { units } if !units.is_empty()))
             .unwrap();
         act(&mut state, 1, defend);
         act(&mut state, 0, Action::AllocateDamage { target_id: guard, amount: 4 });

@@ -486,14 +486,12 @@ fn haast_eagle_carries_only_weaker_allied_minion() {
     let strong = summon_token_at(&mut state, "Croll Morlocks", 0, 5, Region::Surface).unwrap();
 
     let acts = actions_for(&state, 0);
-    let weak_slot = state.unit_index(weak).unwrap();
-    let strong_slot = state.unit_index(strong).unwrap();
-    assert!(acts.iter().any(|a| matches!(a, Action::PickUpCargo { unit_id, units, .. } if *unit_id == eagle && (*units & (1 << weak_slot)) != 0)));
-    assert!(!acts.iter().any(|a| matches!(a, Action::PickUpCargo { unit_id, units, .. } if *unit_id == eagle && (*units & (1 << strong_slot)) != 0)));
+    assert!(acts.iter().any(|a| matches!(a, Action::PickUpCargo { unit_id, cargo } if *unit_id == eagle && cargo.contains(&weak))));
+    assert!(!acts.iter().any(|a| matches!(a, Action::PickUpCargo { unit_id, cargo } if *unit_id == eagle && cargo.contains(&strong))));
 
     // "Only check that the enemy is weaker at the time" of the pickup. The Codex
     // says that every effect that carries units works the same way.
-    apply(&mut state, 0, Action::PickUpCargo { unit_id: eagle, artifacts: 0, units: 1 << weak_slot }).unwrap();
+    apply(&mut state, 0, Action::PickUpCargo { unit_id: eagle, cargo: [weak].into() }).unwrap();
     unit_mut(&mut state, weak).power_mod = 9;
     check_state_based_with::<false, _>(&mut state, &sorcery_engine::StaticScriptRegistry::build(), &mut vec![]);
     assert_eq!(unit(&state, weak).carried_by, Some(eagle));

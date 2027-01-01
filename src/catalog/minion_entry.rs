@@ -530,24 +530,16 @@ pub(crate) fn finish_d6<const TRACE: bool, R: ScriptRegistry>(
 
 fn drop_everything(state: &mut GameState, carrier: u16) {
     let Some(index) = state.unit_index(carrier) else { return };
-    let mut artifacts = 0u16;
-    for (slot, artifact) in state.artifacts.iter().enumerate() {
-        if artifact.carried_by == Some(carrier)
+    let artifacts = state.artifacts.iter().filter(|artifact| {
+        artifact.carried_by == Some(carrier)
             && crate::catalog::equipment_rules::can_drop_artifact(state, &state.units[index], artifact)
-        {
-            artifacts |= 1 << slot;
-        }
-    }
-    let mut units = 0u64;
-    for (slot, rider) in state.units.iter().enumerate() {
-        if rider.carried_by == Some(carrier) && slot < 64 {
-            units |= 1 << slot;
-        }
-    }
-    if artifacts == 0 && units == 0 {
+    }).map(|artifact| artifact.id);
+    let riders = state.units.iter().filter(|rider| rider.carried_by == Some(carrier)).map(|rider| rider.id);
+    let cargo: smallvec::SmallVec<[u16; 8]> = artifacts.chain(riders).collect();
+    if cargo.is_empty() {
         return;
     }
-    if let Ok(plan) = crate::ecs::attachment::plan_cargo(state, index, artifacts, units, false) {
+    if let Ok(plan) = crate::ecs::attachment::plan_cargo(state, index, &cargo, false) {
         plan.commit();
     }
 }

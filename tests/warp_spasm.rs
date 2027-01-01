@@ -2,7 +2,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::{HookKind, NoopRegistry, summon_token_at};
 use sorcery_engine::engine::{
-    Action, DeckSpec, apply_action_without_hooks, apply_action_with, create_game_in_format,
+    Action, DeckSpec, Picks, apply_action_without_hooks, apply_action_with, create_game_in_format,
 };
 use sorcery_engine::grid::Region;
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site, Unit};
@@ -305,7 +305,7 @@ fn end_trigger_waits_for_defense_then_kill_order_before_delayed_deaths() {
     act(&mut s, 0, Action::OrderEndTrigger { source_id: troll }).unwrap();
     let second = expand_actions_with(&s, 0, &EndAttack)[0];
     act(&mut s, 0, second).unwrap();
-    let decline = Action::Defend { units: 0 };
+    let decline = Action::Defend { units: Picks::NONE };
     let choices = expand_actions_with(&s, 1, &EndAttack);
     assert!(choices.contains(&decline), "{choices:?}");
     let before = format!("{s:?}");

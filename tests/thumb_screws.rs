@@ -4,7 +4,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::{HookKind, TraceHit, summon_token_at};
 use sorcery_engine::engine::{
-    Action, CastSource, CastTarget, Spellcaster, DeckChoice, DeckSpec, apply_action_with,
+    Action, CastSource, CastTarget, Picks, Spellcaster, DeckChoice, DeckSpec, apply_action_with,
     create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region};
@@ -412,7 +412,7 @@ fn thumb_screws_checks_every_oversized_avatar_portion_regardless_of_cast_origin(
         },
         &registry,
     );
-    let pass = Action::Defend { units: 0 };
+    let pass = Action::Defend { units: Picks::NONE };
     if expand_actions_with(&state, 0, &registry).contains(&pass) {
         act(&mut state, 0, pass, &registry);
     }

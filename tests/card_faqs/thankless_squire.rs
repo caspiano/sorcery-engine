@@ -19,8 +19,10 @@ fn he_is_still_immobile_after_he_delivers_his_lances() {
     let knight = put(&mut state, "Ogre Goons", 0, at(7, Surface));
     let carried = |state: &GameState, id| state.artifacts.iter().filter(|a| a.carried_by == Some(id)).count();
     assert_eq!(carried(&state, squire), 3);
-    act(&mut state, 0, Action::DropArtifacts { unit_id: squire, slots: 0b111 });
-    act(&mut state, 0, Action::PickUpArtifacts { unit_id: knight, slots: 0b111 });
+    let lances: Vec<_> = state.artifacts.iter().map(|lance| lance.id).collect();
+    let cargo = Picks::new(&lances).unwrap();
+    act(&mut state, 0, Action::DropCargo { unit_id: squire, cargo });
+    act(&mut state, 0, Action::PickUpCargo { unit_id: knight, cargo });
     assert_eq!([squire, knight].map(|id| carried(&state, id)), [0, 3]);
     assert_eq!([squire, knight].map(|id| can_move(&state, id)), [false, true]);
 }

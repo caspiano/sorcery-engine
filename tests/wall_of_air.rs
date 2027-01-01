@@ -215,8 +215,7 @@ fn wall_of_air_leaves_a_barred_rider_behind_its_carrier() {
         &mut state,
         Action::PickUpCargo {
             unit_id: carrier,
-            artifacts: 0,
-            units: 1 << rider_slot,
+            cargo: [rider].into(),
         },
         &registry,
     );

@@ -315,15 +315,12 @@ pub enum Choice {
         /// Complete route, a prefix of [MovePath::CAPACITY] steps, or additional steps.
         path: MovePath,
     },
-    /// Subset of a compact cargo menu. Prefer [Decision::cargo_choice].
-    /// Bits index public artifact IDs followed by public passenger IDs.
+    /// Cargo from a compact menu. Prefer [Decision::cargo_choice].
     Cargo {
         /// Index into [Decision::cargo_groups].
         group: usize,
-        /// Bitset over the concatenated public lists. Serialized as a decimal
-        /// string above 2^53 - 1, where JavaScript numbers lose precision.
-        #[cfg_attr(feature = "serde", serde(with = "crate::ecs::snapshot::json_u64"))]
-        selected: u64,
+        /// Live IDs of listed artifacts and passengers.
+        cargo: crate::engine::Picks,
     },
 }
 
@@ -593,8 +590,8 @@ impl Session {
                 }
                 decision.route_action(visible, path).map(Reply::Apply)
             }
-            Choice::Cargo { group, selected } => decision.cargo.get(group)
-                .and_then(|menu| menu.resolve(&self.state, viewer, selected))
+            Choice::Cargo { group, cargo } => decision.cargo.get(group)
+                .and_then(|menu| menu.resolve(&self.state, viewer, cargo))
                 .map(Reply::Apply),
         }
         .ok_or(SubmitError::InvalidChoice)?;

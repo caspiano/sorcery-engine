@@ -196,8 +196,8 @@ impl View<'_> {
         format!("{} with {cargo:?}", words.join(", "))
     }
 
-    fn cards(self, mask: u64, ids: impl Iterator<Item = u16>) -> Vec<String> {
-        let mut cards: Vec<_> = ids.enumerate().filter(|(slot, _)| mask >> slot & 1 == 1).map(|(_, id)| self.card(id.into())).collect();
+    fn cards(self, picks: &[u16]) -> Vec<String> {
+        let mut cards: Vec<_> = picks.iter().map(|&id| self.card(id.into())).collect();
         cards.sort();
         cards
     }
@@ -232,21 +232,15 @@ impl View<'_> {
         }
     }
 
-    /// An action in words. A set of cards is given by their places in a list, which depend on when
-    /// they arrived, and the two parts of a swap come in either order.
+    /// An action in words. A set of cards comes in the order of their IDs, which depends on when they
+    /// arrived, and the two parts of a swap come in either order.
     fn action(self, player: Player, action: &Action) -> String {
         let game = self.game;
-        let units = || game.units.iter().map(|unit| unit.id);
-        let artifacts = || game.artifacts.iter().map(|artifact| artifact.id);
         match *action {
-            Action::Defend { units: mask } => return format!("defend with {:?}", self.cards(mask, units())),
-            Action::PickUpArtifacts { unit_id, slots } | Action::DropArtifacts { unit_id, slots } => {
-                let verb = if matches!(action, Action::DropArtifacts { .. }) { "drop" } else { "pick up" };
-                return format!("{} {verb} {:?}", self.card(unit_id.into()), self.cards(slots.into(), artifacts()));
-            }
-            Action::PickUpCargo { unit_id, artifacts: items, units: mask } | Action::DropCargo { unit_id, artifacts: items, units: mask } => {
+            Action::Defend { units } => return format!("defend with {:?}", self.cards(&units)),
+            Action::PickUpCargo { unit_id, cargo } | Action::DropCargo { unit_id, cargo } => {
                 let verb = if matches!(action, Action::DropCargo { .. }) { "drop" } else { "pick up" };
-                return format!("{} {verb} {:?} {:?}", self.card(unit_id.into()), self.cards(items.into(), artifacts()), self.cards(mask, units()));
+                return format!("{} {verb} {:?}", self.card(unit_id.into()), self.cards(&cargo));
             }
             // The engine lists a limited number of detours, and accepts the others as well.
             Action::MoveByPath { unit_id, path, attack } => {

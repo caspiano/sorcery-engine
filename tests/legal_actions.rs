@@ -2,7 +2,7 @@ use sorcery_engine::session::Player;
 use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::summon_token_at;
-use sorcery_engine::engine::{Action, AttackTarget, DeckChoice, DeckSpec, apply_action_without_hooks, create_game_in_format, create_game_with_first, SiteTarget};
+use sorcery_engine::engine::{Action, AttackTarget, DeckChoice, DeckSpec, Picks, apply_action_without_hooks, create_game_in_format, create_game_with_first, SiteTarget};
 use sorcery_engine::grid::Region;
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site};
 
@@ -332,25 +332,19 @@ fn beast_of_burden_can_pick_up_two_allied_minions_and_an_artifact_in_one_action(
     assert!(!state.units[state.unit_index(first).unwrap()].tapped);
 }
 
-fn cargo_slots(state: &GameState, units: &[u16]) -> u64 {
-    units
-        .iter()
-        .fold(0, |mask, &id| mask | (1 << state.unit_index(id).unwrap()))
-}
-
 #[test]
 fn mixed_cargo_commits_pickup_and_drop_and_refuses_invalid_subsets_atomically() {
     let (mut state, carrier, first, second, enemy) = mounted_realm();
-    ground_artifact(&mut state, "Bull Whip");
+    let whip = ground_artifact(&mut state, "Bull Whip");
     let still_carried = ground_artifact(&mut state, "Flaming Sword");
     let still_loose = ground_artifact(&mut state, "Treasure");
-    let units = cargo_slots(&state, &[first, second]);
-    let wrong = units | cargo_slots(&state, &[enemy]);
+    let units = [first, second];
+    let wrong = [first, enemy];
     for picking_up in [true, false] {
-        let select = |units| if picking_up {
-            Action::PickUpCargo { unit_id: carrier, artifacts: 3, units }
+        let select = |[a, b]: [u16; 2]| if picking_up {
+            Action::PickUpCargo { unit_id: carrier, cargo: [whip, still_carried, a, b].into() }
         } else {
-            Action::DropCargo { unit_id: carrier, artifacts: 1, units }
+            Action::DropCargo { unit_id: carrier, cargo: [whip, a, b].into() }
         };
         let before = format!("{state:?}");
         assert!(!expand_actions_without_hooks(&state, 0).contains(&select(wrong)));
@@ -378,7 +372,7 @@ fn mixed_cargo_commits_pickup_and_drop_and_refuses_invalid_subsets_atomically() 
         assert_eq!(state.artifacts[2].carried_by, None);
         assert!(!expand_actions_without_hooks(&state, 0).contains(&repeat));
         let committed = format!("{state:?}");
-        assert_eq!(apply_action_without_hooks(&mut state, 0, repeat), Err("cannot move the selected artifacts"));
+        assert_eq!(apply_action_without_hooks(&mut state, 0, repeat), Err("no cargo to move"), "once each turn");
         assert_eq!(format!("{state:?}"), committed);
     }
 }
@@ -407,8 +401,7 @@ fn beast_leaves_passengers_that_cannot_enter_gnome_hollows_behind() {
     state.turn += 1;
     let pickup = Action::PickUpCargo {
         unit_id: carrier,
-        artifacts: 0,
-        units: cargo_slots(&state, &[small_rider, large_rider]),
+        cargo: [small_rider, large_rider].into(),
     };
     apply_action_without_hooks(&mut state, 0, pickup).unwrap();
     apply_action_without_hooks(&mut state, 0, move_to(carrier, 3)).unwrap();
@@ -426,8 +419,7 @@ fn disabling_a_carrier_releases_its_passengers() {
     let (mut state, carrier, rider, _, _) = mounted_realm();
     let pickup = Action::PickUpCargo {
         unit_id: carrier,
-        artifacts: 0,
-        units: cargo_slots(&state, &[rider]),
+        cargo: [rider].into(),
     };
     apply_action_without_hooks(&mut state, 0, pickup).unwrap();
     let ci = state.unit_index(carrier).unwrap();
@@ -445,13 +437,11 @@ fn nested_cargo_moves_together_and_carrying_loops_are_illegal() {
     state.turn += 1;
     let takes_rider = Action::PickUpCargo {
         unit_id: inner,
-        artifacts: 0,
-        units: cargo_slots(&state, &[rider]),
+        cargo: [rider].into(),
     };
     let takes_inner = Action::PickUpCargo {
         unit_id: outer,
-        artifacts: 0,
-        units: cargo_slots(&state, &[inner]),
+        cargo: [inner].into(),
     };
     apply_action_without_hooks(&mut state, 0, takes_rider).unwrap();
     apply_action_without_hooks(&mut state, 0, takes_inner).unwrap();
@@ -466,8 +456,7 @@ fn nested_cargo_moves_together_and_carrying_loops_are_illegal() {
     state.phase = Phase::Main;
     let loop_action = Action::PickUpCargo {
         unit_id: inner,
-        artifacts: 0,
-        units: cargo_slots(&state, &[outer]),
+        cargo: [outer].into(),
     };
     assert!(!expand_actions_without_hooks(&state, 0).contains(&loop_action));
     assert!(apply_action_without_hooks(&mut state, 0, loop_action).is_err());
@@ -479,8 +468,7 @@ fn nested_cargo_moves_together_and_carrying_loops_are_illegal() {
     assert_eq!(location(&state, inner), Some(3));
     let drop = Action::DropCargo {
         unit_id: outer,
-        artifacts: 0,
-        units: cargo_slots(&state, &[inner]),
+        cargo: [inner].into(),
     };
     apply_action_without_hooks(&mut state, 0, drop).unwrap();
     assert_eq!(
@@ -494,8 +482,7 @@ fn carrier_removal_releases_its_passengers_unless_the_effect_banishes_cargo() {
     let (mut state, carrier, rider, _, _) = mounted_realm();
     let pickup = Action::PickUpCargo {
         unit_id: carrier,
-        artifacts: 0,
-        units: cargo_slots(&state, &[rider]),
+        cargo: [rider].into(),
     };
     apply_action_without_hooks(&mut state, 0, pickup).unwrap();
     let mut disintegrated = state.clone();
@@ -765,7 +752,7 @@ fn an_attacked_unit_can_withdraw_when_an_ally_defends() {
     )
     .unwrap();
     assert!(apply_action_without_hooks(&mut state, 0, Action::EndTurn).is_err());
-    let units = cargo_slots(&state, &[defender]);
+    let units = Picks::from([defender]);
     apply_action_without_hooks(&mut state, 1, Action::Defend { units }).unwrap();
     assert_eq!(state.action_player(), 1);
     assert!(expand_actions_without_hooks(&state, 1).contains(&Action::StayInFight { stay: false }));
@@ -1005,7 +992,7 @@ fn mass_defense_preserves_allocations_when_search_restores_a_branch() {
     let mut scratch = state.clone();
     apply_action_without_hooks(&mut state, 0, Action::AttackSite { attacker_id, sq: 2 }).unwrap();
     let all = expand_actions_without_hooks(&state, 1).into_iter().find(|a| {
-        matches!(a, Action::Defend { units } if units.count_ones() == 13)
+        matches!(a, Action::Defend { units } if units.len() == 13)
     }).expect("all defenders can join");
     apply_action_without_hooks(&mut state, 1, all).unwrap();
     let assign = |target_id| Action::AllocateDamage { target_id, amount: 1 };

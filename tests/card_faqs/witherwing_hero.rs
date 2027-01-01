@@ -18,7 +18,7 @@ fn the_attack_trigger_still_happens_but_the_attacker_does_not_strike() {
         let mut lost = state.players[1].cemetery.to_vec();
         lost.sort_unstable_by_key(|card| card.def().name);
         assert_eq!((lost, state.players[1].spellbook.len()), (["Browse", "Shrink", "Zap!"].map(card).to_vec(), 1));
-        act(&mut state, 1, Action::Defend { units: 0 });
+        act(&mut state, 1, Action::Defend { units: Picks::NONE });
         assert!(!state.has_pending_response());
 
         assert_eq!(state.players[1].hand.contains(&card("Ogre Goons")), saved);

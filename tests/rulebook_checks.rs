@@ -5,7 +5,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::effects::{conjure_artifact_for, summon_token_at};
 use sorcery_engine::engine::{
-    Action, Activation, AttackTarget, CardinalDirection, DeckChoice, DeckSpec, HandChoice, apply_action_with,
+    Action, Activation, AttackTarget, CardinalDirection, DeckChoice, DeckSpec, HandChoice, Picks, apply_action_with,
     check_state_based, create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region};
@@ -180,7 +180,7 @@ fn each_of_two_stygian_archers_raises_a_skeleton_from_a_shared_kill() {
     let second = put(&mut state, "Stygian Archers", 1, 12, Region::Surface);
     let attacker = put(&mut state, "Foot Soldier", 0, 7, Region::Surface);
     move_and_attack(&mut state, attacker, 12, first);
-    let defender = 1 << state.unit_index(second).unwrap();
+    let defender = Picks::from([second]);
     act(&mut state, 1, Action::Defend { units: defender });
     for _ in 0..8 {
         if !state.has_pending_response() {
@@ -340,8 +340,8 @@ fn redcap_powries_that_moved_and_then_attacked_live() {
     let powries = put(&mut state, "Redcap Powries", 0, 7, Region::Surface);
     act(&mut state, 0, Action::MoveUnit { unit_id: powries, dest: surface(8) });
     act(&mut state, 0, Action::ChooseMoveAttack { attacker_id: powries, target: Some(AttackTarget::Site) });
-    if actions(&state, 1).contains(&Action::Defend { units: 0 }) {
-        act(&mut state, 1, Action::Defend { units: 0 });
+    if actions(&state, 1).contains(&Action::Defend { units: Picks::NONE }) {
+        act(&mut state, 1, Action::Defend { units: Picks::NONE });
     }
     act(&mut state, 0, Action::EndTurn);
     assert!(state.unit_index(powries).is_some());
@@ -357,8 +357,8 @@ fn bladedancer_that_moved_and_then_attacked_steps_afterwards() {
     let first = put(&mut state, "Foot Soldier", 1, 7, Region::Surface);
     put(&mut state, "Foot Soldier", 1, 8, Region::Surface);
     move_and_attack(&mut state, avatar, 7, first);
-    if actions(&state, 1).contains(&Action::Defend { units: 0 }) {
-        act(&mut state, 1, Action::Defend { units: 0 });
+    if actions(&state, 1).contains(&Action::Defend { units: Picks::NONE }) {
+        act(&mut state, 1, Action::Defend { units: Picks::NONE });
     }
     assert!(state.unit_index(first).is_none());
     let steps = actions(&state, 0);
@@ -1339,8 +1339,8 @@ fn rubble_that_a_player_controls_plays_as_that_players_site() {
         let attack = Action::ChooseMoveAttack { attacker_id: raider, target: Some(AttackTarget::Site) };
         actions(&state, 0).contains(&attack).then(|| {
             act(&mut state, 0, attack);
-            if actions(&state, 1).contains(&Action::Defend { units: 0 }) {
-                act(&mut state, 1, Action::Defend { units: 0 });
+            if actions(&state, 1).contains(&Action::Defend { units: Picks::NONE }) {
+                act(&mut state, 1, Action::Defend { units: Picks::NONE });
             }
             state.avatar_of(1).unwrap().life
         })
@@ -1384,8 +1384,8 @@ fn rubble_that_a_player_controls_plays_as_that_players_site() {
     let life = state.avatar_of(1).unwrap().life;
     act(&mut state, 0, Action::MoveUnit { unit_id: raider, dest: surface(12) });
     act(&mut state, 0, Action::ChooseMoveAttack { attacker_id: raider, target: Some(AttackTarget::Site) });
-    if actions(&state, 1).contains(&Action::Defend { units: 0 }) {
-        act(&mut state, 1, Action::Defend { units: 0 });
+    if actions(&state, 1).contains(&Action::Defend { units: Picks::NONE }) {
+        act(&mut state, 1, Action::Defend { units: Picks::NONE });
     }
     assert_eq!(state.avatar_of(1).unwrap().life, life - 2);
 }

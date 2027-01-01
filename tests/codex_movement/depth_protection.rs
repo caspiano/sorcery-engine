@@ -2,7 +2,7 @@
 //! Altering the terrain and directly moving a unit are separate instructions.
 use sorcery_engine::session::Player;
 use super::*;
-use sorcery_engine::engine::{SiteSelection, SlotOrder};
+use sorcery_engine::engine::{Picks, SiteSelection, SlotOrder};
 use sorcery_engine::grid::Region::{Underground, Underwater};
 
 fn hummocks() -> GameState {
@@ -158,14 +158,13 @@ fn thin_ice_counts_the_protected_passenger_but_cannot_submerge_it_with_its_mount
     let mount = put(&mut s, "War Horse", 0, surface(6));
     let rider = put(&mut s, "Coral-Reef Kelpie", 0, surface(6));
     artifact(&mut s, "Key to the City", 0, surface(6), Some(rider));
-    let units = 1 << s.unit_index(rider).unwrap();
+    let units = Picks::from([rider]);
     act(
         &mut s,
         0,
         Action::PickUpCargo {
             unit_id: mount,
-            units,
-            artifacts: 0,
+            cargo: units,
         },
     );
     act(&mut s, 0, Action::EndTurn);

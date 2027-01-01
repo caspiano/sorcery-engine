@@ -2,7 +2,7 @@
 //! that still apply to players, spellbooks, other cards and the game itself.
 use sorcery_engine::session::Player;
 use super::*;
-use sorcery_engine::engine::{Activation, CardinalDirection};
+use sorcery_engine::engine::{Activation, CardinalDirection, Picks};
 
 fn key(s: &mut GameState, id: u16) {
     let holder = unit(s, id);
@@ -411,14 +411,13 @@ fn mudslide_checks_each_member_of_a_mounted_pair_for_site_protection() {
         let mut s = realm();
         let horse = put(&mut s, "War Horse", 0, surface(8));
         let rider = put(&mut s, "Bosk Troll", 0, surface(8));
-        let units = 1 << s.unit_index(rider).unwrap();
+        let units = Picks::from([rider]);
         act(
             &mut s,
             0,
             Action::PickUpCargo {
                 unit_id: horse,
-                units,
-                artifacts: 0,
+                cargo: units,
             },
         );
         if protected & 1 != 0 {

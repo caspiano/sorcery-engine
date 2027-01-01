@@ -5,7 +5,7 @@ use sorcery_engine::StaticScriptRegistry;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::summon_token_at;
-use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_in_format};
+use sorcery_engine::engine::{Action, DeckSpec, Picks, apply_action_with, create_game_in_format};
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Mutation, Phase, Site};
 
@@ -64,7 +64,7 @@ fn act(state: &mut GameState, action: Action) {
 fn attack(state: &mut GameState, attacker_id: u16, guard: Option<u16>, to_guard: i16) {
     act(state, Action::AttackSite { attacker_id, sq: HERE });
     act(state, Action::DefendWithSite);
-    let units = guard.map_or(0, |id| 1 << state.unit_index(id).unwrap());
+    let units = guard.map_or(Picks::NONE, |id| [id].into());
     act(state, Action::Defend { units });
     if let Some(target_id) = guard {
         // The attacker may die before it can split its strike. With a Lance

@@ -513,13 +513,12 @@ fn the_curse_controller_can_choose_the_moving_mount_or_its_rider() {
     let aura_id = state.auras[0].id;
     let mount = veteran(&mut state, "War Horse", 0, 5);
     let rider = veteran(&mut state, "Bosk Troll", 0, 5);
-    let units = 1u64 << state.unit_index(rider).unwrap();
+    let units = Picks::from([rider]);
     play(
         &mut state,
         Action::PickUpCargo {
             unit_id: mount,
-            units,
-            artifacts: 0,
+            cargo: units,
         },
     );
     play(&mut state, step(mount, 6));

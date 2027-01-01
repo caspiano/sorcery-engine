@@ -78,28 +78,18 @@ fn realm(start: &str, player: u8) -> (GameState, Vec<u16>) {
 }
 
 /// The carrier, whether it picks up, and the chosen things, for any cargo action.
-fn cargo(state: &GameState, ids: &[u16], action: Action) -> Option<(usize, bool, Vec<usize>)> {
+fn cargo(ids: &[u16], action: Action) -> Option<(usize, bool, Vec<usize>)> {
     let index = |id: u16| ids.iter().position(|&known| known == id);
-    let (unit, picks, artifacts, units) = match action {
+    let (unit, picks, cargo) = match action {
         Action::PickUp { unit_id, artifact_id } | Action::Drop { unit_id, artifact_id } => {
             let picks = matches!(action, Action::PickUp { .. });
             return Some((index(unit_id)?, picks, vec![index(artifact_id)?]));
         }
-        Action::PickUpArtifacts { unit_id, slots } => (unit_id, true, slots, 0),
-        Action::DropArtifacts { unit_id, slots } => (unit_id, false, slots, 0),
-        Action::PickUpCargo { unit_id, artifacts, units } => (unit_id, true, artifacts, units),
-        Action::DropCargo { unit_id, artifacts, units } => (unit_id, false, artifacts, units),
+        Action::PickUpCargo { unit_id, cargo } => (unit_id, true, cargo),
+        Action::DropCargo { unit_id, cargo } => (unit_id, false, cargo),
         _ => return None,
     };
-    let mut chosen: Vec<_> = (state.units.iter().enumerate())
-        .filter(|(slot, _)| units >> slot & 1 != 0)
-        .map(|(_, unit)| index(unit.id).expect("an avatar was offered as cargo"))
-        .collect();
-    chosen.extend(
-        (state.artifacts.iter().enumerate())
-            .filter(|(slot, _)| artifacts >> slot & 1 != 0)
-            .map(|(_, artifact)| index(artifact.id).unwrap()),
-    );
+    let mut chosen: Vec<_> = cargo.iter().map(|&id| index(id).expect("an avatar was offered as cargo")).collect();
     chosen.sort_unstable();
     Some((index(unit)?, picks, chosen))
 }
@@ -126,7 +116,7 @@ fn show(state: &GameState, registry: &StaticScriptRegistry, player: u8, ids: &[u
         .collect();
     let offers: Vec<_> = expand_actions_with(state, player, registry)
         .into_iter()
-        .filter_map(|action| cargo(state, ids, action))
+        .filter_map(|action| cargo(ids, action))
         .collect();
     let pickups: Vec<_> = (0..3)
         .filter(|&unit| state.unit_index(ids[unit]).is_some())
@@ -164,7 +154,7 @@ fn replay(registry: &StaticScriptRegistry, start: &str, ops: &str, player: u8) -
                 let wanted = (unit, verb == b'p', digits[1..].to_vec());
                 let action = expand_actions_with(&state, player, registry)
                     .into_iter()
-                    .find(|&action| cargo(&state, &ids, action).as_ref() == Some(&wanted));
+                    .find(|&action| cargo(&ids, action).as_ref() == Some(&wanted));
                 act(&mut state, registry, player, action.ok_or(format!("{op} was not offered"))?);
             }
         }

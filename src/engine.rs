@@ -100,6 +100,7 @@ pub fn create_game_in_format(
         pursuit: None,
         path_shot: None,
         route_declaration: None,
+        loading: None,
         revelations: vec![],
         archive: None,
         stitching: Default::default(),
@@ -376,9 +377,9 @@ fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
     }
     let flames = crate::catalog::collection_access::flame_squares(state);
     dispatch_reply::<TRACE, R>(state, player, action, registry, trace)?;
-    // A route under construction is still only a declaration. Nothing
+    // A route or load under construction is still only a declaration. Nothing
     // has moved or tapped, so there are no arrival or stop effects yet.
-    if state.route_declaration.is_some() { return Ok(()); }
+    if state.route_declaration.is_some() || state.loading.is_some() { return Ok(()); }
     resume_effects::<TRACE, R>(state, action, registry, trace, &flames);
     // A token summoned while a movement was still open enters once that movement is done.
     crate::catalog::forced_travel::enter_queued::<TRACE, R>(state, registry, trace);
@@ -565,6 +566,7 @@ fn finish_terminal<const TRACE: bool, R: ScriptRegistry>(
     crate::aura_expiry::cancel(state);
     crate::combat::cancel(state);
     state.route_declaration = None;
+    state.loading = None;
     crate::catalog::displace::cancel(state);
     state.cage_genesis = None;
     crate::movement::subsurface::cancel(state);
@@ -684,6 +686,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             CastDeclaration => return crate::casting::costs::respond(state, reply),
             Shot => crate::movement::shot::respond(state, reply),
             RouteDeclaration => crate::movement::route::respond(state, reply),
+            Loading => crate::loading::respond(state, reply),
         }.map_err(ActionError::InvalidChoice);
     }
     if let Some(declared) = crate::casting::costs::begin::<TRACE, R>(state, player, action, registry, trace) {
@@ -1443,31 +1446,8 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                 return Err(ActionError::RuleViolation("unknown source"));
             }
         }
-        Action::PickUp { unit_id, artifact_id } | Action::Drop { unit_id, artifact_id } => {
-            let slot = state.artifacts.iter().position(|artifact| artifact.id == artifact_id)
-                .ok_or("no artifact")?;
-            change_cargo(state, player, unit_id, 1 << slot, 0, matches!(action, Action::PickUp { .. }))?;
-            check_state_based_with::<TRACE, R>(state, registry, trace);
-        }
-        Action::PickUpArtifacts { unit_id, slots } | Action::DropArtifacts { unit_id, slots } => {
-            if slots.count_ones() < 2 {
-                return Err(ActionError::RuleViolation("choose at least two artifacts"));
-            }
-            change_cargo(state, player, unit_id, slots, 0, matches!(action, Action::PickUpArtifacts { .. }))?;
-            check_state_based_with::<TRACE, R>(state, registry, trace);
-        }
-        Action::PickUpCargo { unit_id, artifacts, units } | Action::DropCargo { unit_id, artifacts, units } => {
-            if units == 0 {
-                return Err(ActionError::RuleViolation("choose at least one passenger"));
-            }
-            let pulled = matches!(action, Action::PickUpCargo { .. })
-                && crate::catalog::special_actions::pick_up_enemies::<TRACE, R>(
-                    state, player, unit_id, artifacts, units, registry, trace,
-                )?;
-            if !pulled {
-                change_cargo(state, player, unit_id, artifacts, units, matches!(action, Action::PickUpCargo { .. }))?;
-                check_state_based_with::<TRACE, R>(state, registry, trace);
-            }
+        Action::PickUp { .. } | Action::Drop { .. } | Action::PickUpCargo { .. } | Action::DropCargo { .. } => {
+            crate::loading::begin::<TRACE, R>(state, player, action, registry, trace)?;
         }
         Action::MoveUnit { unit_id, dest } | Action::MoveAndAttack { attacker_id: unit_id, dest, .. } => {
             let mover = state.units[state.unit_index(unit_id).ok_or("no unit")?];
@@ -1942,42 +1922,6 @@ fn animated_activation(state: &GameState, id: u16) -> bool {
     crate::ecs::animation::form(state, id).is_some_and(|form| {
         form.artifact.card.artifact_activation().is_some() || form.artifact.card.collection_access().is_some()
     })
-}
-
-fn change_cargo(
-    state: &mut GameState,
-    player: PlayerId,
-    unit_id: u16,
-    artifacts: u16,
-    units: u64,
-    picking_up: bool,
-) -> Result<(), &'static str> {
-    let index = state.unit_index(unit_id).ok_or("no unit")?;
-    let unit = state.units[index];
-    if unit.controller != player {
-        return Err("unit not controlled by this player");
-    }
-    if artifacts != 0 {
-        let (pickup, drop) = crate::actions::artifact_choices(state, &unit);
-        let legal = if picking_up { pickup } else { drop };
-        if artifacts & !legal != 0 {
-            return Err("cannot move the selected artifacts");
-        }
-    }
-    if units != 0 {
-        let (pickup, drop) = crate::actions::unit_cargo_choices(state, &unit);
-        let legal = if picking_up { pickup } else { drop };
-        if units & !legal != 0 {
-            return Err("cannot move the selected passengers");
-        }
-    }
-    crate::ecs::attachment::plan_cargo(state, index, artifacts, units, picking_up)
-        .map_err(|_| "invalid cargo attachment")?
-        .commit();
-    if picking_up && artifacts != 0 {
-        crate::catalog::equipment_rules::on_artifacts_picked_up(state, player, artifacts);
-    }
-    Ok(())
 }
 
 pub(crate) fn begin_first_turn<const TRACE: bool, R: ScriptRegistry>(

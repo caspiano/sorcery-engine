@@ -164,8 +164,8 @@ impl GameState {
         actions::grouped(self, player.into(), registry)
     }
 
-    /// Select by live ID and apply under the same borrow. No stored slot mask
-    /// crosses a mutation. The current position determines eligibility.
+    /// Select by live ID and apply under the same borrow. The current position
+    /// determines eligibility. The load can be larger than one action can name.
     pub fn apply_cargo(&mut self, player: Player, carrier: u16, pickup: bool,
         artifacts: &[u16], passengers: &[u16]) -> Result<(), ActionError> {
         self.apply_cargo_with(player, carrier, pickup, artifacts, passengers, &*RULES)
@@ -175,11 +175,25 @@ impl GameState {
     pub fn apply_cargo_with(&mut self, player: Player, carrier: u16, pickup: bool,
         artifacts: &[u16], passengers: &[u16], registry: &impl ScriptRegistry) -> Result<(), ActionError> {
         self.validate_chooser(player.into())?;
-        let action = self.grouped_actions_with(player, registry).cargo.iter()
-            .find(|g| g.carrier() == carrier && g.is_pickup() == pickup)
-            .and_then(|g| g.select(artifacts, passengers))
-            .ok_or(ActionError::InvalidChoice("invalid cargo selection"))?;
-        self.apply_with(player, action, registry)
+        let invalid = ActionError::InvalidChoice("invalid cargo selection");
+        let mut cargo = [artifacts, passengers].concat();
+        cargo.sort_unstable();
+        if cargo.is_empty() || cargo.windows(2).any(|pair| pair[0] == pair[1]) {
+            return Err(invalid);
+        }
+        // Choose each part from the same position. The whole load moves with the last one.
+        let offers = self.grouped_actions_with(player, registry);
+        let group = offers.cargo.iter()
+            .find(|g| g.carrier() == carrier && g.is_pickup() == pickup && g.accepts(artifacts, passengers))
+            .ok_or(invalid)?;
+        let parts: Vec<_> = cargo.chunks(crate::engine::Picks::CAPACITY).map(|part| group.action(part)).collect();
+        for part in parts {
+            self.apply_with(player, part, registry)?;
+        }
+        if self.loading.is_some() {
+            self.apply_with(player, Action::FinishSelection, registry)?;
+        }
+        Ok(())
     }
 
     /// Policy candidates in normal action order through 65,535 cargo choices.

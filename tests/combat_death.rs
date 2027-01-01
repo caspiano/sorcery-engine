@@ -5,7 +5,7 @@ use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::effects::{
     EffectCtx, HookFn, ScriptRegistry, deal_damage_to_unit_id, summon_token_at,
 };
-use sorcery_engine::engine::{Action, DeckChoice, DeckSpec, Penalty, apply_action_with, create_game_in_format};
+use sorcery_engine::engine::{Action, DeckChoice, DeckSpec, Penalty, Picks, apply_action_with, create_game_in_format};
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site};
 
@@ -129,7 +129,7 @@ fn arbalest_modifies_each_recipient_after_the_strike_is_split() {
     });
     state.turn += 1;
     act(&mut state, 0, Action::AttackUnit { attacker_id: attacker, target_id: original }, &Deathrites);
-    let mask = 1u64 << state.unit_index(defender).unwrap();
+    let mask = Picks::from([defender]);
     act(&mut state, 1, Action::Defend { units: mask }, &Deathrites);
     act(&mut state, 1, Action::StayInFight { stay: true }, &Deathrites);
     let assign = Action::AllocateDamage { target_id: original, amount: 6 };
@@ -171,7 +171,7 @@ fn three_foot_soldiers_are_prevented_by_maidens_and_by_turtles() {
         let defenders = [0; 3].map(|_| summon_token_at(&mut state, "Foot Soldier", 1, 2, Region::Surface).unwrap());
         state.turn += 1;
         act(&mut state, 0, Action::AttackUnit { attacker_id: attacker, target_id: defenders[0] }, &Deathrites);
-        let mask = defenders[1..].iter().fold(0, |mask, id| mask | (1 << state.unit_index(*id).unwrap()));
+        let mask = Picks::new(&defenders[1..]).unwrap();
         act(&mut state, 1, Action::Defend { units: mask }, &Deathrites);
         act(&mut state, 1, Action::StayInFight { stay: true }, &Deathrites);
         act(&mut state, 0, Action::AllocateDamage { target_id: defenders[0], amount: 2 }, &Deathrites);
@@ -220,7 +220,7 @@ fn ironclad_reduces_each_simultaneous_foot_soldier_strike() {
     let defenders = [0; 3].map(|_| summon_token_at(&mut state, "Foot Soldier", 1, 2, Region::Surface).unwrap());
     state.turn += 1;
     act(&mut state, 0, Action::AttackUnit { attacker_id: attacker, target_id: defenders[0] }, &Deathrites);
-    let mask = defenders[1..].iter().fold(0, |mask, id| mask | (1 << state.unit_index(*id).unwrap()));
+    let mask = Picks::new(&defenders[1..]).unwrap();
     act(&mut state, 1, Action::Defend { units: mask }, &Deathrites);
     act(&mut state, 1, Action::StayInFight { stay: true }, &Deathrites);
     act(&mut state, 0, Action::AllocateDamage { target_id: defenders[0], amount: 1 }, &Deathrites);
@@ -599,8 +599,7 @@ fn phoenix_replaces_each_fire_defenders_strike_and_takes_other_damage() {
     let third = summon_token_at(&mut state, "Gyre Hippogriffs", 1, 2, Region::Surface).unwrap();
     state.turn += 1;
     act(&mut state, 0, Action::AttackUnit { attacker_id: attacker, target_id: first }, &Deathrites);
-    let defenders = [second, third].into_iter().fold(0, |mask, id| mask | (1 << state.unit_index(id).unwrap()));
-    act(&mut state, 1, Action::Defend { units: defenders }, &Deathrites);
+    act(&mut state, 1, Action::Defend { units: [second, third].into() }, &Deathrites);
     act(&mut state, 1, Action::StayInFight { stay: true }, &Deathrites);
     act(&mut state, 0, Action::AllocateDamage { target_id: first, amount: 4 }, &Deathrites);
     let attacker = &state.units[state.unit_index(attacker).expect("Phoenix survives the two Fire strikes")];
@@ -686,7 +685,7 @@ fn first_strike() -> Vec<String> {
     );
     #[cfg(feature = "serde")]
     let before = sorcery_engine::ecs::snapshot::capture(&state);
-    let mask = (1u64 << state.unit_index(defender).unwrap()) | (1u64 << state.unit_index(survivor).unwrap());
+    let mask = Picks::from([defender, survivor]);
     attempt(&mut state, 1, Action::Defend { units: mask });
     attempt(
         &mut state,

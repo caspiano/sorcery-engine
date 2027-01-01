@@ -1,6 +1,6 @@
 use super::*;
 use sorcery_engine::effects::{deal_damage_simultaneously, deal_damage_to_unit_id};
-use sorcery_engine::engine::strike_unit;
+use sorcery_engine::engine::{Picks, strike_unit};
 
 // Codex, Damage, Die and End Phase. Ward prevents the first positive hit.
 // A survived hit carries over to the next one only within the same turn.
@@ -754,7 +754,7 @@ fn a_site_splits_its_strike_without_spending_the_next_allys_doubling() {
             target_id,
         },
     );
-    let units = 1 << state.unit_index(guard).unwrap();
+    let units = Picks::from([guard]);
     act(&mut state, 1, Action::Defend { units });
     act(&mut state, 1, Action::StayInFight { stay: true });
     act(
@@ -800,7 +800,7 @@ fn a_guard_assigned_zero_by_a_site_still_gets_the_hollows_increase() {
                 target_id,
             },
         );
-        let units = 1 << state.unit_index(guard).unwrap();
+        let units = Picks::from([guard]);
         act(&mut state, 1, Action::Defend { units });
         act(&mut state, 1, Action::StayInFight { stay: true });
         let (full, zero) = if original {
@@ -1162,7 +1162,7 @@ fn split_strikes_keep_each_lance_orderable_once_across_all_recipients() {
                     target_id,
                 },
             );
-            let units = 1 << start.unit_index(guard).unwrap();
+            let units = Picks::from([guard]);
             act(&mut start, 1, Action::Defend { units });
             act(&mut start, 1, Action::StayInFight { stay: true });
             let outcomes = split_outcomes(start, target_id, Some(guard));
@@ -1206,7 +1206,7 @@ fn split_strikes_cannot_assign_a_lance_to_a_defending_site() {
         }
         act(&mut start, 0, Action::AttackSite { attacker_id, sq: 7 });
         act(&mut start, 1, Action::DefendWithSite);
-        let units = 1 << start.unit_index(guard).unwrap();
+        let units = Picks::from([guard]);
         act(&mut start, 1, Action::Defend { units });
         // Check submitted actions too. Neither assigning the entire pool
         // nor leaving the excess as a remainder may waste a Lance.
@@ -1267,7 +1267,7 @@ fn a_saturated_split_pool_still_reserves_each_lance_for_a_unit() {
     }
     act(&mut state, 0, Action::AttackSite { attacker_id, sq: 7 });
     act(&mut state, 1, Action::DefendWithSite);
-    let units = 1 << state.unit_index(guard).unwrap();
+    let units = Picks::from([guard]);
     act(&mut state, 1, Action::Defend { units });
     let give = |amount| Action::AllocateDamage {
         target_id: guard,
@@ -1397,7 +1397,7 @@ fn a_protected_defender_ignores_both_free_city_and_the_hollow() {
                     target_id,
                 },
             );
-            let units = 1 << state.unit_index(guard).unwrap();
+            let units = Picks::from([guard]);
             act(&mut state, 1, Action::Defend { units });
             act(&mut state, 1, Action::StayInFight { stay: true });
             let (id, amount) = if share == 0 {

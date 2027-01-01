@@ -1,6 +1,6 @@
 use super::*;
 use sorcery_engine::effects::move_unit_to;
-use sorcery_engine::engine::check_state_based;
+use sorcery_engine::engine::{Picks, check_state_based};
 use sorcery_engine::grid::CardinalDirection;
 
 // While a response is outstanding, bring the same passive into range of the
@@ -116,13 +116,12 @@ fn a_moving_mount_and_rider_become_inactive_together() {
     let mount = put(&mut state, "War Horse", 0, 12);
     let rider = put(&mut state, "Foot Soldier", 0, 12);
     put(&mut state, "Stone-gaze Gorgons", 1, 6);
-    let units = 1 << state.unit_index(rider).unwrap();
+    let units = Picks::from([rider]);
     play(
         &mut state,
         Action::PickUpCargo {
             unit_id: mount,
-            units,
-            artifacts: 0,
+            cargo: units,
         },
     );
     state.sites[11] = Some(Site::played(card("Valley"), 1, 11));

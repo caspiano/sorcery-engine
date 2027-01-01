@@ -364,7 +364,8 @@ impl WasmSession {
     }
 
     /// The JSON `Choice` for live IDs from one entry of the decision's `cargo` array,
-    /// or `undefined` when that load is not offered.
+    /// or `undefined` when that load is not offered. One choice names up to 16 cards.
+    /// If it names 16, the next decision offers the cargo that still fits.
     #[wasm_bindgen(js_name = cargoChoiceJson)]
     pub fn cargo_choice_json(
         &self, seat: u8, group: usize, artifacts: Vec<u16>, passengers: Vec<u16>,

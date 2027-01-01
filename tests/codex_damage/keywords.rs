@@ -1,7 +1,7 @@
 use super::*;
 use sorcery_engine::cards::{CardType, Keywords, Rarity};
 use sorcery_engine::effects::conjure_artifact_for;
-use sorcery_engine::engine::DeckChoice;
+use sorcery_engine::engine::{DeckChoice, Picks};
 
 #[test]
 fn printed_airborne_survives_the_expiry_of_power_of_flight() {
@@ -113,17 +113,17 @@ fn lances_can_be_transferred_and_leave_every_zone_on_the_next_strike() {
             act(
                 &mut state,
                 0,
-                Action::DropArtifacts {
+                Action::DropCargo {
                     unit_id: knight,
-                    slots: 0b111,
+                    cargo: Picks::new(&lances).unwrap(),
                 },
             );
             act(
                 &mut state,
                 0,
-                Action::PickUpArtifacts {
+                Action::PickUpCargo {
                     unit_id: ally,
-                    slots: 0b111,
+                    cargo: Picks::new(&lances).unwrap(),
                 },
             );
         }
@@ -238,7 +238,7 @@ fn lance_bonuses_are_shared_across_the_single_split_strike() {
                 },
             );
             let join = Action::Defend {
-                units: 1 << state.unit_index(guard).unwrap(),
+                units: Picks::from([guard]),
             };
             act(&mut state, 1, join);
             act(&mut state, 1, Action::StayInFight { stay: true });

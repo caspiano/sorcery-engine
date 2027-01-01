@@ -79,13 +79,11 @@ fn a_carried_avatar_stays_behind_at_every_non_surface_destination() {
             let avatar = state.players[usize::from(seat)].avatar_unit_id;
             let sq = unit(&state, avatar).sq;
             let horse = put(&mut state, "War Horse", seat, sq);
-            let slot = state.unit_index(avatar).unwrap();
             play(
                 &mut state,
                 Action::PickUpCargo {
                     unit_id: horse,
-                    artifacts: 0,
-                    units: 1 << slot,
+                    cargo: [avatar].into(),
                 },
             );
             let dest = if region == Region::Underwater { 7 } else { 6 };

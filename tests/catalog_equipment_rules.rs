@@ -1,5 +1,5 @@
 use sorcery_engine::session::Player;
-use sorcery_engine::engine::{LaunchCost, PowerGain};
+use sorcery_engine::engine::{LaunchCost, Picks, PowerGain};
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::effects::summon_token_at;
@@ -972,8 +972,7 @@ fn red_rock_pulls_an_automaton_off_its_mount() {
     put_artifact(&mut state, "Red Rock of Ravannis", 0, 7, None);
     let horse = put(&mut state, "War Horse", 0, 9, Region::Surface);
     let golem = put(&mut state, "Clay Golem", 0, 9, Region::Surface);
-    let slot = state.unit_index(golem).unwrap();
-    act(&mut state, 0, Action::PickUpCargo { unit_id: horse, artifacts: 0, units: 1 << slot });
+    act(&mut state, 0, Action::PickUpCargo { unit_id: horse, cargo: [golem].into() });
     act(&mut state, 0, Action::EndTurn);
     assert_eq!((unit(&state, horse).sq, unit(&state, golem).sq, unit(&state, golem).carried_by), (9, 8, None));
 }
@@ -1082,8 +1081,8 @@ fn red_rock_allows_carrying_minions_at_its_location() {
     put_artifact(&mut state, "Red Rock of Ravannis", 0, 7, None);
     let carrier = put(&mut state, "Bodach Bogeyman", 0, 7, Region::Surface);
     let victim = put(&mut state, "Foot Soldier", 1, 8, Region::Surface);
-    let units = 1 << state.unit_index(victim).unwrap();
-    act(&mut state, 0, Action::PickUpCargo { unit_id: carrier, artifacts: 0, units });
+    let units = Picks::from([victim]);
+    act(&mut state, 0, Action::PickUpCargo { unit_id: carrier, cargo: units });
     assert_eq!(unit(&state, victim).carried_by, Some(carrier));
 }
 
@@ -1197,12 +1196,11 @@ fn the_immortal_throne_levels_up_on_matching_cost_and_wins_at_eight() {
             sq: 2,
         },
     );
-    let def_idx = state.unit_index(defender).unwrap();
     act(
         &mut state,
         1,
         Action::Defend {
-            units: 1 << def_idx,
+            units: [defender].into(),
         },
     );
     act(
@@ -1884,8 +1882,8 @@ fn strikes_on_sites_limit_life_loss_from_nearby_attackers() {
         put_artifact(&mut s, "Golden Harp", 1, if near { 6 } else { 9 }, None);
         let before = s.avatar_of(1).unwrap().life;
         s.apply(Player::P0, Action::AttackSite { attacker_id: id, sq: 7 }).unwrap();
-        if s.actions(Player::P1).contains(&Action::Defend { units: 0 }) {
-            s.apply(Player::P1, Action::Defend { units: 0 }).unwrap();
+        if s.actions(Player::P1).contains(&Action::Defend { units: Picks::NONE }) {
+            s.apply(Player::P1, Action::Defend { units: Picks::NONE }).unwrap();
         }
         assert_eq!(s.avatar_of(1).unwrap().life, before - if near { 2 } else { 5 });
     }

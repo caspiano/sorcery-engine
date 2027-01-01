@@ -1,7 +1,7 @@
 use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::abilities_layer::{GrantDuration, grant_abilities};
-use sorcery_engine::engine::{CemeteryCard, SearchPick};
+use sorcery_engine::engine::{CemeteryCard, Picks, SearchPick};
 
 fn printed(id: u16) -> Action {
     Action::activate(
@@ -546,13 +546,12 @@ fn movement_granted_to_a_mount_reaches_each_passenger_while_attached() {
                 } else {
                     put(&mut state, "War Horse", 0, 6)
                 };
-                let units = 1 << state.unit_index(passenger).unwrap();
+                let units = Picks::from([passenger]);
                 play(
                     &mut state,
                     Action::PickUpCargo {
                         unit_id: carrier,
-                        units,
-                        artifacts: 0,
+                        cargo: units,
                     },
                 );
                 passenger = carrier;
@@ -577,13 +576,12 @@ fn a_silenced_bearer_keeps_the_mount_ability_and_only_the_granted_deathrite() {
         equip_bust(&mut state, 0, bearer, donor);
         let rider = put(&mut state, "Foot Soldier", 0, 6);
         if donor == "War Horse" {
-            let units = 1 << state.unit_index(rider).unwrap();
+            let units = Picks::from([rider]);
             play(
                 &mut state,
                 Action::PickUpCargo {
                     unit_id: bearer,
-                    units,
-                    artifacts: 0,
+                    cargo: units,
                 },
             );
         }

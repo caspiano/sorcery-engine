@@ -73,6 +73,7 @@ mod lifetimes;
 mod random_games;
 #[cfg(all(test, feature = "serde"))]
 mod list_order;
+mod loading;
 mod replication;
 mod resolution;
 mod resting;
@@ -129,6 +130,7 @@ pub mod replay {
 pub mod prelude {
     pub use crate::cards::{CardId, CardMark, UnknownCardName, card_by_name};
     pub use crate::ecs::world::Player;
+    pub use crate::engine::Picks;
     pub use crate::simulation::{GameLimits, Simulation};
     pub use crate::game::{
         Action, ActionError, DeckChoice, DeckSpec, GameConfig, GameFormat, GameState,

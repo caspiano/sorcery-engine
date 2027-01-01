@@ -1,4 +1,4 @@
-use sorcery_engine::engine::{CastSource, CastTarget, MovementTarget};
+use sorcery_engine::engine::{CastSource, CastTarget, MovementTarget, Picks};
 use sorcery_engine::engine::ResponseTarget;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
@@ -156,7 +156,7 @@ fn bridge_blocks_intermediate_path_steps_and_defender_arrivals() {
     commit(&mut combat, 0, attack, &registry);
     assert!(!combat.has_pending_response());
     commit(&mut silenced, 0, attack, &registry);
-    let units = 1 << silenced.unit_index(defender).unwrap();
+    let units = Picks::from([defender]);
     commit(&mut silenced, 1, Action::Defend { units }, &registry);
     assert!(silenced.unit_index(defender).is_none());
 }

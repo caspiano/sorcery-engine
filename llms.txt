@@ -33,7 +33,7 @@ sorcery-engine = { git = "https://github.com/caspiano/sorcery-engine.git", featu
 1. **Never send `GameState`, `Replay` or host `Decision` mappings to a client.** Send only the viewer's projected `Decision` fields and `events_since(viewer, rev)`.
 2. **Never alternate turns blindly.** Always query `session.pending_players()` after every accepted reply; interruptions and opening Mulligans change who acts next.
 3. **`CardId` is build-local.** Persist external card names (or `card.registered()`) in user decks and resolve with `card_by_name` on load.
-4. **Compact cargo menus:** When `decision.cargo_groups()` is non-empty (> 65,535 combinations), construct `Choice::Cargo` with `decision.cargo_choice(group, &artifacts, &passengers)`.
+4. **Compact cargo menus:** When `decision.cargo_groups()` is non-empty (> 65,535 combinations), construct `Choice::Cargo` with `decision.cargo_choice(group, &artifacts, &passengers)`. One reply names up to 16 cards; after a full one, the next decision offers the rest of the load.
 5. **Do not auto-pass on empty choices.** If `decision.has_choices()` is false for a pending seat, pause for trusted review.
 
 ## Documentation

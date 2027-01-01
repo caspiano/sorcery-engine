@@ -479,7 +479,7 @@ fn cursed_iron_blocks_dropping_and_damages_bearers_at_turn_end() {
     place_aura(&mut state, &registry, "Cursed Iron", 1, 6);
 
     let offers = expand_actions_with(&state, 0, &registry);
-    assert!(!offers.iter().any(|a| matches!(a, Action::Drop { .. } | Action::DropArtifacts { .. })));
+    assert!(!offers.iter().any(|a| matches!(a, Action::Drop { .. } | Action::DropCargo { .. })));
 
     act(&mut state, &registry, 0, Action::EndTurn);
     // Foot Soldier (1 defence) dies from 1 damage dealt by Cursed Iron at end of turn.

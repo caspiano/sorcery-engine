@@ -1,7 +1,7 @@
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::summon_token_at;
-use sorcery_engine::engine::{Action, DeckChoice, DeckSpec, apply_action_with, create_game_in_format, Activation};
+use sorcery_engine::engine::{Action, DeckChoice, DeckSpec, Picks, apply_action_with, create_game_in_format, Activation};
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site, Unit};
 use sorcery_engine::StaticScriptRegistry;
@@ -233,7 +233,7 @@ fn darkest_dungeon_ignores_minion_victims_and_enemy_strikes_and_lapses_at_end_of
     let victim = put(&mut state, "Foot Soldier", 1, 7, Region::Surface);
     unit_mut(&mut state, enemy).sq = 12;
     attack(&mut state, ally, victim);
-    act(&mut state, 1, Action::Defend { units: 0 });
+    act(&mut state, 1, Action::Defend { units: Picks::NONE });
     assert!(!alive(&state, victim));
     assert_eq!(square(&state, ally), 7, "a minion is not an Avatar");
     pass_turn(&mut state);

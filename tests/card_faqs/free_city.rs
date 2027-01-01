@@ -62,7 +62,7 @@ fn it_defends_only_against_an_attack_on_its_own_square() {
         assert_eq!(offers(&state, 1).contains(&Action::DefendWithSite), defends, "attack on {sq}");
         if defends {
             act(&mut state, 1, Action::DefendWithSite);
-            act(&mut state, 1, Action::Defend { units: 0 });
+            act(&mut state, 1, Action::Defend { units: Picks::NONE });
         }
         assert_eq!(unit(&state, giant).damage, if defends { 3 } else { 0 });
         assert_eq!(unit(&state, avatar(&state, 1)).life, life - 8);

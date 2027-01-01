@@ -7,6 +7,7 @@ use crate::movement::MovePath;
 use crate::state::PlayerId;
 
 pub use super::order::SlotOrder;
+pub use super::picks::Picks;
 pub use crate::catalog::rift::RiftDirection;
 pub use crate::combat::AttackTarget;
 pub use crate::damage::prevention::{DamagePrevention, PreventionKind};
@@ -471,6 +472,8 @@ pub enum ChoicePurpose {
     ResolveSpell,
     /// Continue the voluntary movement declaration of this unit.
     ContinueRoute { unit_id: u16 },
+    /// Add cargo to a load too large for one action, or finish it.
+    ContinueLoad { unit_id: u16 },
     /// Pick the player who resolves a simultaneous draw first.
     FirstDraw,
     /// Leave one of the remaining units on the surface.
@@ -686,21 +689,11 @@ pub enum Action {
     ChooseCast { declaration: CastDeclaration },
     PickUp { unit_id: u16, artifact_id: u16 },
     Drop { unit_id: u16, artifact_id: u16 },
-    /// Select two or more artifacts by their current slots in the realm.
-    PickUpArtifacts { unit_id: u16, slots: u16 },
-    DropArtifacts { unit_id: u16, slots: u16 },
-    PickUpCargo {
-        unit_id: u16,
-        artifacts: u16,
-        #[cfg_attr(feature = "serde", serde(with = "crate::ecs::snapshot::decimal_u64"))]
-        units: u64,
-    },
-    DropCargo {
-        unit_id: u16,
-        artifacts: u16,
-        #[cfg_attr(feature = "serde", serde(with = "crate::ecs::snapshot::decimal_u64"))]
-        units: u64,
-    },
+    /// Pick up artifacts and passengers together. If the action is full and other cargo still
+    /// fits, the load stays open for another `PickUpCargo`, until `FinishSelection`.
+    PickUpCargo { unit_id: u16, cargo: Picks },
+    /// Drop artifacts and passengers together. A full action stays open as in `PickUpCargo`.
+    DropCargo { unit_id: u16, cargo: Picks },
     MoveUnit { unit_id: u16, dest: Loc },
     MoveByPath { unit_id: u16, path: MovePath, attack: Option<AttackTarget> },
     AttackUnit { attacker_id: u16, target_id: u16 },
@@ -714,10 +707,8 @@ pub enum Action {
     PassDefenseResponses,
     PassAttackResponses,
     ChooseDefender { unit_id: u16 },
-    Defend {
-        #[cfg_attr(feature = "serde", serde(with = "crate::ecs::snapshot::decimal_u64"))]
-        units: u64,
-    },
+    /// These units join the defenders who have already arrived. None of them ends the defense.
+    Defend { units: Picks },
     StayInFight { stay: bool },
     AllocateDamage { target_id: u16, amount: i16 },
     Intercept { unit_id: Option<u16> },

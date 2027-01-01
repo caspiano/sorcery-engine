@@ -2,16 +2,15 @@ use super::*;
 use sorcery_engine::effects::{
     banish_minion, bounce_minion, conjure_artifact_for, kill_minion, sacrifice_minion,
 };
-use sorcery_engine::engine::{DeckChoice, check_state_based};
+use sorcery_engine::engine::{DeckChoice, Picks, check_state_based};
 
 fn pickup(state: &mut GameState, carrier: u16, rider: u16) {
-    let units = 1 << state.unit_index(rider).unwrap();
+    let units = Picks::from([rider]);
     play(
         state,
         Action::PickUpCargo {
             unit_id: carrier,
-            units,
-            artifacts: 0,
+            cargo: units,
         },
     );
 }

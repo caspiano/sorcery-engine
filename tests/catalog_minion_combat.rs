@@ -4,7 +4,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Elements, Keywords, Thresholds, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
-    Action, DeckSpec, apply_action_with, check_state_based, create_game_in_format,
+    Action, DeckSpec, Picks, apply_action_with, check_state_based, create_game_in_format,
 };
 use sorcery_engine::grid::Region;
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site, Unit};
@@ -710,9 +710,8 @@ fn harassing_ruffians_lumbering_giant_and_lord_of_fear_defend_rules() {
     act(&mut state, 0, Action::AttackUnit { attacker_id: attacker, target_id: other_target });
     let reg = StaticScriptRegistry::build();
     let defend_actions = expand_actions_with(&state, 1, &reg);
-    let giant_slot = state.unit_index(giant).unwrap();
-    assert!(!defend_actions.iter().any(|a| matches!(a, Action::Defend { units } if units & (1 << giant_slot) != 0)));
-    act(&mut state, 1, Action::Defend { units: 0 });
+    assert!(!defend_actions.iter().any(|a| matches!(a, Action::Defend { units } if units.contains(&giant))));
+    act(&mut state, 1, Action::Defend { units: Picks::NONE });
 
     // Lord of Fear's FAQ permits one guard to defend with the attacked unit.
     let _lof = put(&mut state, "Lord of Fear", 0, 1, Region::Surface);
@@ -722,9 +721,9 @@ fn harassing_ruffians_lumbering_giant_and_lord_of_fear_defend_rules() {
     let d2 = put(&mut state, "Foot Soldier", 1, 13, Region::Surface);
     act(&mut state, 0, Action::AttackUnit { attacker_id: atk2, target_id: tgt2 });
     let offers = expand_actions_with(&state, 1, &reg);
-    let solo = Action::Defend { units: 1 << state.unit_index(d1).unwrap() };
+    let solo = Action::Defend { units: Picks::from([d1]) };
     assert!(offers.contains(&solo));
-    let mask2 = (1 << state.unit_index(d1).unwrap()) | (1 << state.unit_index(d2).unwrap());
+    let mask2 = Picks::from([d1, d2]);
     assert!(offers.contains(&Action::Defend { units: mask2 }));
     act(&mut state, 1, solo);
     act(&mut state, 1, Action::StayInFight { stay: false });

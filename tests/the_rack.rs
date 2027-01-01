@@ -11,7 +11,7 @@ use sorcery_engine::effects::{
     HookKind, ScriptRegistry, SiteMovementHook, TraceHit, summon_token_at,
 };
 use sorcery_engine::engine::{
-    Action, DamageRedirect, DeckSpec, apply_action_with, create_game_in_format,
+    Action, DamageRedirect, DeckSpec, Picks, apply_action_with, create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region, bit};
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site};
@@ -85,7 +85,7 @@ fn attack(state: &mut GameState, attacker_id: u16, victim: u16) {
             target_id: victim,
         },
     );
-    let decline = Action::Defend { units: 0 };
+    let decline = Action::Defend { units: Picks::NONE };
     if expand_actions_with(state, 1, &StaticScriptRegistry::build()).contains(&decline) {
         act(state, 1, decline);
     }

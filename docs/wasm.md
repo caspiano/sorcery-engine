@@ -165,16 +165,18 @@ When a carrier has too many possible loads to list, the decision has a `cargo`
 array instead. Pick live IDs from one entry:
 
 ```ts
-function pickUpEverything(session: WasmSession, seat: number) {
+function pickUpMost(session: WasmSession, seat: number) {
   const cargo: CargoMenu[] = JSON.parse(session.decisionJson(seat) ?? "{}").cargo ?? [];
   const group = cargo.findIndex((menu) => menu.pickup);
   if (group < 0) return;
   const { artifacts, passengers, passenger_limit } = cargo[group];
-  const choice = session.cargoChoiceJson(seat, group, artifacts, passengers.slice(0, passenger_limit));
+  // One reply names up to 16 cards. After 16, the next decision offers the rest.
+  const items = artifacts.slice(0, 16);
+  const riders = passengers.slice(0, Math.min(passenger_limit, 16 - items.length));
+  const choice = session.cargoChoiceJson(seat, group, items, riders);
   if (choice) session.submitJson(seat, choice);
 }
 ```
 
 Both helpers return the JSON `Choice` to submit, or `undefined` if the current
-decision does not offer it. Pass that string on unchanged. A `Cargo` selection
-above `Number.MAX_SAFE_INTEGER` is written as a decimal string.
+decision does not offer it. Pass that string on unchanged.

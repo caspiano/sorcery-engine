@@ -1,3 +1,4 @@
+use sorcery_engine::engine::Picks;
 use sorcery_engine::session::Player;
 use super::*;
 
@@ -217,8 +218,8 @@ fn crave_golem_skips_stealth_and_airborne_and_the_victim_strikes_back() {
         // The ineligible minion cannot volunteer to defend the attack.
         unit_mut(&mut s, hidden).tapped = true;
         act(&mut s, 0, Action::EndTurn);
-        if s.actions(Player::P1).contains(&Action::Defend { units: 0 }) {
-            act(&mut s, 1, Action::Defend { units: 0 });
+        if s.actions(Player::P1).contains(&Action::Defend { units: Picks::NONE }) {
+            act(&mut s, 1, Action::Defend { units: Picks::NONE });
         }
         assert_eq!(unit(&s, golem).sq, 7, "ineligible {ignored}");
         assert!(s.unit_index(prey).is_none());

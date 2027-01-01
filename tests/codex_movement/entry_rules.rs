@@ -4,7 +4,7 @@ use super::passives::{bust, reaches};
 use super::*;
 use sorcery_engine::abilities_layer::{GrantDuration, grant_abilities};
 use sorcery_engine::cards::Keywords;
-use sorcery_engine::engine::{CardinalDirection, DamageOrigin};
+use sorcery_engine::engine::{CardinalDirection, DamageOrigin, Picks};
 use sorcery_engine::grid::Region::{Underground, Underwater, Void};
 
 // §§173.9 and 159. A Giant on 5,6,10,11 needs both 7 and 12 to step east.
@@ -223,7 +223,7 @@ fn outerbound_prevents_defending_beyond_the_square_that_disables_the_mover() {
         settle(&mut s);
         assert!(!unit(&s, id).is_disabled());
         assert_eq!(s.movement_range(unit(&s, id)), 2);
-        let units = 1 << s.unit_index(id).unwrap();
+        let units = Picks::from([id]);
         act(
             &mut s,
             0,
@@ -309,7 +309,7 @@ fn an_eel_submerging_to_defend_can_also_drag() {
     let target_id = put(&mut s, "Frog", 1, paths::submerged(6));
     let eel = put(&mut s, "Unland Eel", 1, surface(6));
     let victim = put(&mut s, "Frog", 0, surface(6));
-    let units = 1 << s.unit_index(eel).unwrap();
+    let units = Picks::from([eel]);
     act(
         &mut s,
         0,
@@ -340,7 +340,7 @@ fn adtonitum_stopping_to_defend_may_deal_damage() {
     let id = put(&mut s, "Adtonitum", 1, surface(5));
     let attacker_id = put(&mut s, "Foot Soldier", 0, surface(7));
     let target_id = put(&mut s, "Foot Soldier", 1, surface(7));
-    let units = 1 << s.unit_index(id).unwrap();
+    let units = Picks::from([id]);
     act(
         &mut s,
         0,

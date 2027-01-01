@@ -5,7 +5,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::{HookKind, TraceHit, summon_token_at};
 use sorcery_engine::engine::{
-    Action, CastSource, CastTarget, DeckSpec, DisplaceTarget, apply_action_with,
+    Action, CastSource, CastTarget, DeckSpec, DisplaceTarget, Picks, apply_action_with,
     create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region};
@@ -244,7 +244,7 @@ fn book_of_blessings_wards_the_chosen_valor_defender_on_the_other_players_turn()
         &registry,
     );
     let defense = Action::Defend {
-        units: 1 << state.unit_index(defender).unwrap(),
+        units: Picks::from([defender]),
     };
     play(&mut state, 1, defense, &registry);
     let trace = play(

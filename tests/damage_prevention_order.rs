@@ -4,7 +4,7 @@ use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::ecs::observation::observe_for_policy;
 use sorcery_engine::effects::{NoopRegistry, summon_token_at};
 use sorcery_engine::engine::{
-    Action, CardinalDirection, CastSource, CastTarget, DamagePrevention, DeckSpec, apply_action_without_hooks,
+    Action, CardinalDirection, CastSource, CastTarget, DamagePrevention, DeckSpec, Picks, apply_action_without_hooks,
     create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region};
@@ -330,7 +330,7 @@ fn join_fight(state: &mut GameState, attacker: u16, target: u16, defender: u16) 
         },
     )
     .unwrap();
-    let units = 1 << state.unit_index(defender).unwrap();
+    let units = Picks::from([defender]);
     apply_action_without_hooks(state, 1, Action::Defend { units }).unwrap();
     apply_action_without_hooks(state, 1, Action::StayInFight { stay: true }).unwrap();
 }

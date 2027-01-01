@@ -448,12 +448,9 @@ pub(crate) fn on_equipped_unit_departure(state: &mut GameState, unit_id: u16) {
     grants.retain(|&(controlled, bearer, ..)| controlled != unit_id && bearer != unit_id);
 }
 
-pub(crate) fn on_artifacts_picked_up(state: &mut GameState, player: PlayerId, picked_mask: u16) {
-    let mut m = picked_mask;
-    while m != 0 {
-        let slot = m.trailing_zeros() as usize;
-        m &= m - 1;
-        if let Some(a) = state.artifacts.get(slot)
+pub(crate) fn on_picked_up(state: &mut GameState, player: PlayerId, cargo: &[u16]) {
+    for id in cargo {
+        if let Some(a) = state.artifacts.iter().find(|artifact| artifact.id == *id)
             && a.card.artifact_ability()
                 == Some(crate::sites::rules::ArtifactAbility::PickupDrawAndTeleport)
             && !state.artifact_silenced_by_acid_rain(a)

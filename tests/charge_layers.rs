@@ -5,7 +5,7 @@ use sorcery_engine::ecs::{
 };
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
-    Action, AttackTarget, DeckSpec, apply_action_with, create_game_in_format,
+    Action, AttackTarget, DeckSpec, Picks, apply_action_with, create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site, Unit};
@@ -141,7 +141,7 @@ fn horn_of_caerleon_gets_a_new_minion_moving_and_it_finishes_its_attack_out_of_r
         },
         &registry,
     );
-    let pass_defense = Action::Defend { units: 0 };
+    let pass_defense = Action::Defend { units: Picks::NONE };
     if expand_actions_with(&state, 1, &registry).contains(&pass_defense) {
         act(&mut state, 1, pass_defense, &registry);
     }

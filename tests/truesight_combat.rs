@@ -2,7 +2,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::card_by_name;
 use sorcery_engine::effects::{NoopRegistry, summon_token_at};
 use sorcery_engine::engine::{
-    Action, DeckSpec, apply_action_with, create_game_in_format,
+    Action, DeckSpec, Picks, apply_action_with, create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region, bit};
 use sorcery_engine::state::{Artifact, Aura, GameFormat, GameState, Phase, Site};
@@ -111,7 +111,7 @@ fn crossbow_bearer_alone_can_defend_a_stealth_attack() {
         target_id: target,
     };
     let defense = |unit| Action::Defend {
-        units: 1 << original.unit_index(unit).unwrap(),
+        units: Picks::from([unit]),
     };
 
     for (crossbow, acid) in [(false, false), (true, true), (true, false)] {

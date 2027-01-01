@@ -3,7 +3,7 @@ use sorcery_engine::StaticScriptRegistry;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::summon_token_at;
-use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_in_format};
+use sorcery_engine::engine::{Action, DeckSpec, Picks, apply_action_with, create_game_in_format};
 use sorcery_engine::grid::Region;
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Mutation, Phase, Site};
 use std::collections::BTreeSet;
@@ -113,7 +113,7 @@ fn explore(
     state: GameState,
     active: u8,
     ids: &[u16],
-    joining: u64,
+    joining: Picks,
     results: &mut BTreeSet<String>,
 ) -> usize {
     if !state.has_pending_response() {
@@ -174,9 +174,7 @@ fn check(registry: &StaticScriptRegistry, line: &str, active: u8) -> (usize, Opt
         .map(|(i, spec)| fighter(&mut state, registry, spec, if i == 0 { active } else { 1 - active }))
         .collect();
     let site = target == "site";
-    let joining = ids[if site { 1 } else { 2 }..]
-        .iter()
-        .fold(0, |mask, &id| mask | 1 << state.unit_index(id).unwrap());
+    let joining = Picks::new(&ids[if site { 1 } else { 2 }..]).unwrap();
     let attack = if site {
         Action::AttackSite { attacker_id: ids[0], sq: HERE }
     } else {

@@ -1,6 +1,6 @@
 use sorcery_engine::session::Player;
 use super::*;
-use sorcery_engine::engine::AttackTarget;
+use sorcery_engine::engine::{AttackTarget, Picks};
 
 fn move_to(id: u16, sq: u8) -> Action {
     Action::MoveUnit {
@@ -20,9 +20,9 @@ fn intercept(id: u16) -> Action {
     Action::Intercept { unit_id: Some(id) }
 }
 
-fn defend(state: &GameState, id: u16) -> Action {
+fn defend(id: u16) -> Action {
     Action::Defend {
-        units: 1 << state.unit_index(id).unwrap(),
+        units: Picks::from([id]),
     }
 }
 
@@ -52,7 +52,7 @@ fn defense_range_matches_each_movement_mode_from_every_square() {
                     let guard = minion(&mut state, name, other, sq);
                     get_mut(&mut state, guard).tapped = tapped;
                     state.sites[7] = Some(Site::played(card("Valley"), other, 7));
-                    let action = defend(&state, guard);
+                    let action = defend(guard);
                     act(
                         &mut state,
                         player,
@@ -104,7 +104,7 @@ fn a_stealthed_defender_becomes_a_legal_target_and_chooses_whether_the_ally_stay
                 target_id,
             },
         );
-        let join = defend(&state, guard);
+        let join = defend(guard);
         act(&mut state, other, join);
         for stay in [false, true] {
             let mut branch = state.clone();
@@ -194,7 +194,7 @@ fn warrens_block_attacks_on_beasts_but_only_stealth_prevents_a_combat_response()
             for target in [None, Some(AttackTarget::Site)] {
                 let mut branch = s.clone();
                 let reply = if target.is_some() {
-                    defend(&branch, guard)
+                    defend(guard)
                 } else {
                     intercept(guard)
                 };
@@ -227,7 +227,7 @@ fn moving_past_or_away_from_a_troll_allows_defense_but_no_intercept() {
         act(&mut decline, 0, finish_move(mover, None));
         assert!(!decline.has_pending_response());
         assert!(!get(&decline, troll).tapped);
-        let join = defend(&state, troll);
+        let join = defend(troll);
         act(&mut state, 0, finish_move(mover, Some(AttackTarget::Site)));
         act(&mut state, 1, join);
         assert_eq!(get(&state, troll).sq, A);
@@ -250,7 +250,7 @@ fn the_troll_can_stop_the_wizard_after_a_move_but_not_a_blink() {
         let mut branch = step.clone();
         act(&mut branch, 0, finish_move(wizard, attack));
         let reply = if attack.is_some() {
-            defend(&branch, troll)
+            defend(troll)
         } else {
             intercept(troll)
         };
@@ -360,7 +360,7 @@ fn a_defender_can_declare_either_route_when_only_one_crosses_a_pit() {
         let attacker_id = minion(&mut state, "Foot Soldier", 0, 7);
         let guard = minion(&mut state, name, 1, start);
         act(&mut state, 0, Action::AttackSite { attacker_id, sq: 7 });
-        let join = defend(&state, guard);
+        let join = defend(guard);
         act(&mut state, 1, join);
         for steps in paths {
             let route = choices(&state, 1)
@@ -395,7 +395,7 @@ fn a_defense_route_is_a_checked_hosted_choice() {
     let attacker_id = minion(&mut state, "Foot Soldier", 0, 7);
     let guard = minion(&mut state, "Rimland Nomads", 1, 11);
     act(&mut state, 0, Action::AttackSite { attacker_id, sq: 7 });
-    let join = defend(&state, guard);
+    let join = defend(guard);
     act(&mut state, 1, join);
 
     let mut host = Session::from_study_state(state);
@@ -457,8 +457,7 @@ fn entering_attack_range_while_carried_immediately_binds_the_passenger() {
             .id;
         let pickup = Action::PickUpCargo {
             unit_id: horse,
-            units: 1 << state.unit_index(troll).unwrap(),
-            artifacts: 0,
+            cargo: Picks::from([troll]),
         };
         act(&mut state, player, pickup);
         act(&mut state, player, move_to(horse, middle));
@@ -499,7 +498,7 @@ fn killing_a_defender_triggers_the_kill_without_a_successful_site_attack() {
                 sq: 12,
             },
         );
-        let join = defend(&s, guard);
+        let join = defend(guard);
         act(&mut s, 1, join);
         assert!(s.players[1].cemetery.contains(&card("Field Laborers")));
         assert!(
@@ -534,7 +533,7 @@ fn a_guard_can_unburrow_surface_or_voidwalk_to_defend_in_one_step() {
             let guard = summon_token_at(&mut state, name, 1, start, region).unwrap();
             get_mut(&mut state, guard).entered_turn = 1;
             get_mut(&mut state, guard).tapped = !ready;
-            let join = defend(&state, guard);
+            let join = defend(guard);
             act(&mut state, 0, Action::AttackSite { attacker_id, sq: 7 });
             assert_eq!(choices(&state, 1).contains(&join), ready, "{name}");
             if ready {
@@ -566,7 +565,7 @@ fn the_defending_player_orders_individual_arrivals_before_choosing_the_next_guar
         }
         act(&mut state, 0, Action::AttackSite { attacker_id, sq: 7 });
         let both = Action::Defend {
-            units: (1 << state.unit_index(a).unwrap()) | (1 << state.unit_index(b).unwrap()),
+            units: Picks::from([a, b]),
         };
         for (first, second, start) in [(a, b, 8), (b, a, 6)] {
             let mut branch = state.clone();
@@ -580,13 +579,12 @@ fn the_defending_player_orders_individual_arrivals_before_choosing_the_next_guar
             assert!(get(&branch, first).tapped && get(&branch, first).stealth);
             assert!(!get(&branch, second).tapped);
             assert_eq!(get(&branch, second).sq, start);
-            let stop = defend(&branch, first);
             let mut single = branch.clone();
-            act(&mut single, 1, stop);
+            act(&mut single, 1, Action::Defend { units: Picks::NONE });
             assert_eq!(get(&single, second).sq, start);
             assert_eq!(get(&single, first).damage, 1);
-            let missing_first = defend(&branch, second);
-            for invalid in [pick, missing_first] {
+            // The first guard has arrived, so a reply names only those who follow.
+            for invalid in [pick, defend(first), both] {
                 let before = format!("{branch:?}");
                 assert!(
                     apply_action_with::<false, _>(&mut branch, 1, invalid, &*CARDS, &mut vec![])
@@ -594,7 +592,7 @@ fn the_defending_player_orders_individual_arrivals_before_choosing_the_next_guar
                 );
                 assert_eq!(format!("{branch:?}"), before);
             }
-            act(&mut branch, 1, both);
+            act(&mut branch, 1, defend(second));
             assert!(get(&branch, second).tapped && !get(&branch, second).stealth);
             assert_eq!(get(&branch, second).sq, 7);
             act(
@@ -632,7 +630,7 @@ fn defending_alone_is_checked_after_arrival_and_after_the_target_can_withdraw() 
             None => Action::AttackSite { attacker_id, sq: 7 },
         };
         act(&mut state, 0, attack);
-        let join = defend(&state, guard);
+        let join = defend(guard);
         act(&mut state, 1, join);
         assert!(get(&state, guard).tapped);
         assert_eq!(get(&state, guard).sq, 7);
@@ -680,8 +678,7 @@ fn the_original_target_can_withdraw_before_a_second_guard_is_chosen() {
         act(&mut state, 1, Action::ChooseDefender { unit_id: first });
         assert_eq!(get(&state, first).sq, 7);
         act(&mut state, 1, Action::StayInFight { stay });
-        let stop = defend(&state, first);
-        act(&mut state, 1, stop);
+        act(&mut state, 1, Action::Defend { units: Picks::NONE });
         if stay {
             act(
                 &mut state,
@@ -709,8 +706,7 @@ fn an_interrupted_second_defender_does_not_satisfy_lord_of_fear() {
     state.sites[7] = Some(Site::played(card("Bottomless Pit"), 1, 7));
     act(&mut state, 0, Action::AttackSite { attacker_id, sq: 7 });
     act(&mut state, 1, Action::ChooseDefender { unit_id: first });
-    let units = (1 << state.unit_index(first).unwrap()) | (1 << state.unit_index(other).unwrap());
-    act(&mut state, 1, Action::Defend { units });
+    act(&mut state, 1, defend(other));
     assert!(state.unit_index(other).is_none());
     assert!(get(&state, first).tapped);
     assert_eq!(get(&state, first).damage, 0);
@@ -1013,7 +1009,7 @@ fn only_the_defending_unit_bypasses_the_final_attack_target_check() {
             }
         };
         act(&mut state, 0, attack);
-        let response = defend(&state, guard);
+        let response = defend(guard);
         apply_action_with::<false, _>(&mut state, 1, response, &Entry, &mut vec![]).unwrap();
         assert!(get(&state, target_id).stealth);
         let stay = Action::StayInFight { stay: true };
@@ -1095,7 +1091,7 @@ fn a_defender_disabled_on_arrival_still_joins_the_fight() {
             settle(&mut state);
             assert!(!get(&state, guard).is_disabled());
             act(&mut state, active, Action::AttackSite { attacker_id, sq });
-            let join = defend(&state, guard);
+            let join = defend(guard);
             act(&mut state, enemy, join);
             assert!(!state.has_pending_response());
             assert_eq!(get(&state, guard).sq, sq);

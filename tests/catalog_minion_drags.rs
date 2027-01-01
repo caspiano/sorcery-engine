@@ -6,7 +6,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::effects::{HookKind, summon_token_at};
 use sorcery_engine::engine::{
-    Action, CardinalDirection, DeckChoice, DeckSpec, apply_action_with, create_game_in_format,
+    Action, CardinalDirection, DeckChoice, DeckSpec, Picks, apply_action_with, create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site, Unit};
@@ -313,10 +313,9 @@ fn one_shot_wizard_genesis_can_gain_spellcaster_for_the_turn_only() {
 // --- Recurring Specter ---
 
 fn defend_offered(state: &GameState, defender: u16) -> bool {
-    let slot = state.unit_index(defender).unwrap();
     actions(state, unit(state, defender).controller)
         .iter()
-        .any(|a| matches!(a, Action::Defend { units } if units & (1 << slot) != 0))
+        .any(|a| matches!(a, Action::Defend { units } if units.contains(&defender)))
 }
 
 #[test]
@@ -1413,7 +1412,7 @@ fn mordric_druids_reflect_the_life_lost_to_an_undefended_attack_nearby() {
     let (mine, theirs) = (state.avatar_of(0).unwrap().life, state.avatar_of(1).unwrap().life);
     let power = state.unit_attack(&unit(&state, attacker));
     act(&mut state, 1, Action::AttackSite { attacker_id: attacker, sq: 5 });
-    act(&mut state, 0, Action::Defend { units: 0 });
+    act(&mut state, 0, Action::Defend { units: Picks::NONE });
     while state.has_pending_response() {
         let who = state.action_player();
         let a = actions(&state, who).into_iter().next().expect("a response");
@@ -1425,7 +1424,7 @@ fn mordric_druids_reflect_the_life_lost_to_an_undefended_attack_nearby() {
 
 fn undefended_site_attack(state: &mut GameState, attacker: u16) {
     act(state, 1, Action::AttackSite { attacker_id: attacker, sq: 5 });
-    act(state, 0, Action::Defend { units: 0 });
+    act(state, 0, Action::Defend { units: Picks::NONE });
     while state.has_pending_response() {
         let who = state.action_player();
         let a = actions(state, who).into_iter().next().expect("a response");
@@ -1503,15 +1502,11 @@ fn nosferatu_enters_fresh_and_triggers_nearby_summon_rules() {
     let old = put(&mut state, "Nosferatu", 0, 8, Region::Surface);
     unit_mut(&mut state, old).temp_power = 3;
     unit_mut(&mut state, old).skip_untap = true;
-    while !state.units.is_full() {
-        put(&mut state, "Foot Soldier", 1, 9, Region::Surface);
-    }
     kill(&mut state, old);
     let new = state.units.iter().find(|u| u.card == card("Nosferatu")).unwrap();
     assert_ne!(new.id, old);
     assert!(state.unit_index(old).is_none());
     assert!(alive(&state, nymph));
-    assert!(state.units.is_full(), "the previous occurrence made room for the return");
     assert!(new.tapped, "a nearby Winter Nymph saw the summon");
     assert_eq!(new.temp_power, 0);
     assert!(!new.skip_untap);
@@ -1688,7 +1683,7 @@ fn witherwing_hero_returns_a_weaker_attacked_ally_to_hand_and_the_attack_ends_wi
     assert!(!alive(&state, ally), "left play");
     assert_eq!(state.players[0].hand, vec![card("Beast of Burden")], "back in its owner's hand");
     // Other units here may still defend; with nobody defending the attacker has nothing to strike.
-    choose(&mut state, Action::Defend { units: 0 });
+    choose(&mut state, Action::Defend { units: Picks::NONE });
     assert!(!state.has_pending_response());
     assert_eq!(unit(&state, attacker).damage, before, "the attacker does not strike");
     assert!(alive(&state, hero));
@@ -2003,8 +1998,8 @@ fn ultimate_horror_is_airborne_and_voidwalk() {
 fn fight_out(state: &mut GameState, defender: u8) {
     while state.has_pending_response() {
         let who = state.action_player();
-        let a = if who == defender && actions(state, who).contains(&Action::Defend { units: 0 }) {
-            Action::Defend { units: 0 }
+        let a = if who == defender && actions(state, who).contains(&Action::Defend { units: Picks::NONE }) {
+            Action::Defend { units: Picks::NONE }
         } else {
             actions(state, who).into_iter().next().expect("a response")
         };
@@ -2233,8 +2228,7 @@ fn siege_giant_throws_its_avatar_but_not_enemies_or_while_disabled() {
 // --- Monastery Gargoyle ---
 
 fn can_be_carried(state: &GameState, airship: u16, rider: u16) -> bool {
-    let slot = state.unit_index(rider).unwrap();
-    actions(state, 0).iter().any(|a| matches!(a, Action::PickUpCargo { unit_id, units, .. } if *unit_id == airship && units & (1 << slot) != 0))
+    actions(state, 0).iter().any(|a| matches!(a, Action::PickUpCargo { unit_id, cargo } if *unit_id == airship && cargo.contains(&rider)))
 }
 
 #[test]

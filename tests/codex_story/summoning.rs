@@ -1,7 +1,7 @@
 use sorcery_engine::session::Player;
 use super::*;
 use sorcery_engine::effects::conjure_artifact_for;
-use sorcery_engine::engine::{Activation, DeckChoice};
+use sorcery_engine::engine::{Activation, DeckChoice, Picks};
 
 // Codex, Summon. A direct summon has no ordinary mana, affinity or
 // ownership requirement. An explicitly forbidden entry is banished.
@@ -193,7 +193,7 @@ fn both_cast_and_direct_summons_enter_untapped_and_can_defend_on_the_next_turn()
                 target_id,
             },
         );
-        let units = 1 << state.unit_index(id).unwrap();
+        let units = Picks::from([id]);
         play(&mut state, Action::Defend { units });
         assert!(unit(&state, id).tapped);
         assert_eq!(unit(&state, id).sq, 7);

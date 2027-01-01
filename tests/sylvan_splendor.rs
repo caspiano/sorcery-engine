@@ -2,7 +2,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::{HookKind, TraceHit, summon_token_at};
 use sorcery_engine::engine::{
-    Action, DeckSpec, apply_action_with, create_game_in_format,
+    Action, DeckSpec, Picks, apply_action_with, create_game_in_format,
 };
 use sorcery_engine::grid::Region;
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site};
@@ -228,7 +228,7 @@ fn an_undefended_site_is_successfully_attacked_even_when_the_strike_deals_nothin
         sq: 7,
     };
     let mut trace = act(&mut state, 1, attack, &registry);
-    let pass = Action::Defend { units: 0 };
+    let pass = Action::Defend { units: Picks::NONE };
     if expand_actions_with(&state, 0, &registry).contains(&pass) {
         trace.extend(act(&mut state, 0, pass, &registry));
     }
@@ -275,7 +275,7 @@ fn a_successful_defense_of_the_site_leaves_sylvan_splendor_in_the_realm() {
         &mut state,
         0,
         Action::Defend {
-            units: 1 << defend_slot,
+            units: [defender].into(),
         },
         &registry,
     );

@@ -25,7 +25,7 @@ fn a_minion_here_cannot_be_attacked_but_can_defend_the_avatar() {
     assert!(attacks(&open).contains(&Action::AttackUnit { attacker_id, target_id: guard }), "only the Dome protects it");
 
     act(&mut state, 0, Action::AttackUnit { attacker_id, target_id: enemy });
-    let units = 1 << state.unit_index(guard).unwrap();
+    let units = Picks::from([guard]);
     act(&mut state, 1, Action::Defend { units });
     act(&mut state, 1, Action::StayInFight { stay: false });
     assert!(!alive(&state, attacker_id), "the Slug strikes back for 7");

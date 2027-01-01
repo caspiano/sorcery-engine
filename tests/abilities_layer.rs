@@ -3,7 +3,7 @@ use sorcery_engine::abilities_layer::{GrantDuration, cards, grant_abilities, has
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::summon_token_at;
-use sorcery_engine::engine::{Action, DeckChoice, DeckSpec, apply_action_with, create_game_in_format, CemeteryCard, Activation};
+use sorcery_engine::engine::{Action, DeckChoice, DeckSpec, Picks, apply_action_with, create_game_in_format, CemeteryCard, Activation};
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site, Unit};
 use sorcery_engine::StaticScriptRegistry;
@@ -673,8 +673,8 @@ fn blade_realm() -> (GameState, u16, u16, u16) {
 
 fn strike(state: &mut GameState, attacker: u16, target: u16) {
     act(state, 0, Action::AttackUnit { attacker_id: attacker, target_id: target });
-    if actions(state, 1).contains(&Action::Defend { units: 0 }) {
-        act(state, 1, Action::Defend { units: 0 });
+    if actions(state, 1).contains(&Action::Defend { units: Picks::NONE }) {
+        act(state, 1, Action::Defend { units: Picks::NONE });
     }
 }
 

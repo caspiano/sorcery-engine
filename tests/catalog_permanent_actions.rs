@@ -2,7 +2,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::ecs::geometry::occupies;
 use sorcery_engine::effects::{EffectCtx, conjure_artifact_for, deal_damage_from_effect, summon_token_at};
-use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, check_state_based_with, create_game_in_format, CemeteryCard, SiteTarget};
+use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, check_state_based_with, create_game_in_format, CemeteryCard, Picks, SiteTarget};
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site, Unit};
 use sorcery_engine::StaticScriptRegistry;
@@ -937,7 +937,7 @@ fn false_idol_sees_the_tap_of_a_minion_that_dies_attacking() {
         let mut extra = 0;
         while state.has_pending_response() {
             let options = actions(&state, 1);
-            let defend = options.iter().copied().filter(|a| matches!(a, Action::Defend { units } if (*units != 0) == defended)).next();
+            let defend = options.iter().copied().filter(|a| matches!(a, Action::Defend { units } if units.is_empty() != defended)).next();
             act(&mut state, 1, defend.expect("only the defence is left to choose"));
             extra += u8::from(defended);
         }
@@ -971,7 +971,7 @@ fn false_idol_sees_each_tap_of_a_minion_that_untaps_at_once() {
             act(&mut state, 0, Action::AttackUnit { attacker_id: berserker, target_id: victim });
         }
         while state.has_pending_response() {
-            act(&mut state, 1, Action::Defend { units: 0 });
+            act(&mut state, 1, Action::Defend { units: Picks::NONE });
         }
         assert!(state.unit_index(victim).is_none());
         assert!(!unit(&state, berserker).tapped);

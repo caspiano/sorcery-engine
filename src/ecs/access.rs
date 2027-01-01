@@ -162,6 +162,11 @@ impl GameState {
                 if Window::pending(self) == Some(Window::RouteDeclaration) => {
                 ContinueRoute { unit_id: self.route_declaration.as_ref()?.explicit_unit()? }
             }
+            Action::FinishSelection | Action::PickUp { .. } | Action::Drop { .. }
+            | Action::PickUpCargo { .. } | Action::DropCargo { .. }
+                if Window::pending(self) == Some(Window::Loading) => {
+                ContinueLoad { unit_id: self.loading.as_ref()?.carrier }
+            }
             Action::ChooseEntity { .. }
                 if Window::pending(self) == Some(Window::Catalog(CatalogRoute::ZoneChoices)) => {
                 self.zone_choices.prompt.as_ref()?.payload().entity_purpose()?
