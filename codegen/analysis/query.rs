@@ -273,6 +273,7 @@ impl Report {
             "route": occurrence.route,
             "consumer": plan.consumer,
             "coverage": a.coverage,
+            "does": occurrence.does,
             "effects": occurrence.effects,
             "terms": a.terms,
         })

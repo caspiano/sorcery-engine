@@ -549,8 +549,10 @@ future draws, so use seat projections when measuring player-visible play.
 
 Enable the `analysis` feature to query compiler-generated dependency reports
 (`Analysis::from_slice`) generated with
-`cargo run --locked --example codegen -- --analysis`. See
-[codegen/analysis.md](../codegen/analysis.md) for the CLI and report schema.
+`cargo run --locked --example codegen -- --analysis`. `Ability::does` lists the
+effects of an ability, such as `Banish` from a `Cemetery`, with whom each one
+affects and how much. See [codegen/analysis.md](../codegen/analysis.md) for the
+CLI and report schema.
 
 ## Recovery and diagnostics
 

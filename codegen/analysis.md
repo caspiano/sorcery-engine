@@ -22,13 +22,30 @@ cargo run --locked --example codegen -- --analysis-diff /tmp/effects-before.json
 Use the printed name or its Rust symbol for `--explain` and `--impact`. Append `#Hook/ordinal` to select one occurrence. An unknown key lists the valid choices.
 
 - `--explain` gives the checked text, the source file, symbol, local tags, shared owner, keywords and properties. Look at `declaration.text_derived_keys` for rules inferred by the text grammar. For example, Duplicator's site action comes from its printed line.
-- Each instruction gives the checkpoint, binding, consumer, family, operand, projector, regression references, possible effects and ordered terms. For supported continuations `plan.flow` distinguishes a target from a later choice. Read `paths` for cancellation, continuation and completion conditions. These describe current engine paths. They do not settle a disputed ruling.
+- Each instruction gives the checkpoint, binding, consumer, family, operand, projector, regression references, possible effects, what it `does` and ordered terms. For supported continuations `plan.flow` distinguishes a target from a later choice. Read `paths` for cancellation, continuation and completion conditions. These describe current engine paths. They do not settle a disputed ruling.
 - `executions` groups known shared dispatches. Its absence does not imply an inert ability. A scoped explanation keeps the whole relevant group. Both of Apprentice Wizard's Genesis keys lead to the same draw. Blaze's key list records evidence order. In play the trail is recorded before the fire resolves.
 - `--inventory` returns a JSON object keyed by printing. `declarations` describes the registrations and their types. `instructions` describes occurrences. A declaration may cover several occurrences. A vanilla printing has no instructions. Its characteristic record remains available to `--impact`.
 - `--audit-bindings` gives the projector, route, clause count and number of distinct consumers for each binding group as TSV.
 - `--audit-custom` checks ownership, reasons, consumers, coverage and scenarios for explicit custom handlers (currently four guarded permissions and Druid's companion rules).
 
 The version 1 `--analysis` report uses stable identifiers in `occurrences[id].paths`. The review view in `--explain` uses the corresponding [labels](paths.rs). The [Rust reader](../src/analysis.rs) accepts older reports without paths or read timing. Missing fields make no claim about branching or timing. Use `--analysis-diff` to review changes to either field. See [review snapshots](../spec/audit/explanations.json) for Bedrock, Dream-Quest and Riptide.
+
+### What an ability does
+
+`does` lists the effects of an occurrence in the order of their steps. Use it to find cards by effect. For example, this prints every ability that banishes a card from a cemetery:
+
+```sh
+cargo run --locked --example codegen -- --analysis | jq -r '.occurrences | to_entries[]
+  | select(any(.value.does[]?; .verb == "Banish" and .resource == "Cemetery")) | .key'
+```
+
+- `verb` names the effect, such as `Damage`, `Banish` or `Raise`. `resource` is what the verb changes or the pile the card comes from, so a draw from the Atlas is `Draw` with `Atlas`. [Verbs and acts](acts.rs) are listed in one place.
+- `role` says whom it affects, seen from the controller of the ability. `Each` is everyone affected. `Any` is one card or player, whoever that is. `Ally` and `Enemy` cover one side only.
+- `targeted` is present when the card prints "target" there.
+- `quantity` is never negative. Losing 2 life is `Lower`, `Life` and 2.
+- `step` is the index of the matching step in `terms`. Look there for the scope, duration, branch and conditions. Effects that differ there are listed one by one, so Algae Bloom has an act for each of the three elements it provides.
+
+Checks, triggers and the mana or tapping paid to use an ability are left out. So is anything that only follows from another effect, such as the deaths caused by damage. Other costs stay, because a sacrifice paid as a cost is still a sacrifice. In Rust, call `Ability::does()`. It reads the steps, so it also works on reports written before this field was added.
 
 A key identifies one occurrence by printing, hook and ordinal. An occurrence describes a clause. Several clauses may share one execution. Never use the number of occurrences to infer how many times an effect executes.
 

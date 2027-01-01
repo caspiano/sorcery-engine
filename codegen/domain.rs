@@ -512,6 +512,10 @@ impl Ability {
     }
 }
 
+#[path = "acts.rs"]
+mod acts;
+pub use acts::*;
+
 /// Conservative dependencies for a single occurrence, derived from its ordered terms.
 /// Check Ability::coverage before interpreting absent effects.
 #[derive(Default, Serialize, Deserialize, Debug, PartialEq, Eq)]

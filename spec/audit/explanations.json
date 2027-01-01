@@ -27,6 +27,38 @@
         "checkpoint": "Continuous",
         "consumer": "src/sites/rules.rs#immutable_site",
         "coverage": "Conservative",
+        "does": [
+          {
+            "resource": "Movement",
+            "role": "Source",
+            "step": 0,
+            "verb": "Stop"
+          },
+          {
+            "resource": "Existence",
+            "role": "Source",
+            "step": 1,
+            "verb": "Stop"
+          },
+          {
+            "resource": "Site",
+            "role": "Source",
+            "step": 2,
+            "verb": "Stop"
+          },
+          {
+            "resource": "Abilities",
+            "role": "Source",
+            "step": 3,
+            "verb": "Stop"
+          },
+          {
+            "resource": "Water",
+            "role": "Source",
+            "step": 4,
+            "verb": "Stop"
+          }
+        ],
         "effects": {
           "choice": false,
           "copied_magic": false,
@@ -136,6 +168,14 @@
         "checkpoint": "AfterInstruction",
         "consumer": "src/catalog/zone_choices.rs#fn put_to_sleep",
         "coverage": "Conservative",
+        "does": [
+          {
+            "role": "Ally",
+            "step": 8,
+            "targeted": true,
+            "verb": "Disable"
+          }
+        ],
         "effects": {
           "choice": true,
           "copied_magic": false,
@@ -196,6 +236,29 @@
         "checkpoint": "BeforePhaseDraw",
         "consumer": "src/catalog/zone_choices.rs#Step::MayWake",
         "coverage": "Conservative",
+        "does": [
+          {
+            "resource": "Disabled",
+            "role": "Ally",
+            "step": 3,
+            "verb": "Take"
+          },
+          {
+            "role": "Controller",
+            "step": 4,
+            "verb": "Search"
+          },
+          {
+            "quantity": {
+              "max": 1,
+              "min": 1
+            },
+            "resource": "Spellbook",
+            "role": "Controller",
+            "step": 7,
+            "verb": "Return"
+          }
+        ],
         "effects": {
           "choice": true,
           "copied_magic": false,
@@ -262,6 +325,14 @@
         "checkpoint": "AfterInstruction",
         "consumer": "src/catalog/zone_choices.rs#Step::SearchSpellbook",
         "coverage": "Conservative",
+        "does": [
+          {
+            "resource": "DeckOrder",
+            "role": "Controller",
+            "step": 1,
+            "verb": "Change"
+          }
+        ],
         "effects": {
           "choice": false,
           "copied_magic": false,
@@ -364,6 +435,13 @@
         "checkpoint": "AfterInstruction",
         "consumer": "src/catalog/zone_choices.rs#fn pullable",
         "coverage": "Conservative",
+        "does": [
+          {
+            "role": "Selected",
+            "step": 10,
+            "verb": "Move"
+          }
+        ],
         "effects": {
           "choice": true,
           "copied_magic": false,
@@ -431,6 +509,28 @@
         "checkpoint": "AfterInstruction",
         "consumer": "src/catalog/zone_choices.rs#Step::ChooseDraw",
         "coverage": "Conservative",
+        "does": [
+          {
+            "quantity": {
+              "max": 1,
+              "min": 1
+            },
+            "resource": "Spellbook",
+            "role": "Controller",
+            "step": 5,
+            "verb": "Draw"
+          },
+          {
+            "quantity": {
+              "max": 1,
+              "min": 1
+            },
+            "resource": "Atlas",
+            "role": "Controller",
+            "step": 6,
+            "verb": "Draw"
+          }
+        ],
         "effects": {
           "choice": true,
           "copied_magic": false,

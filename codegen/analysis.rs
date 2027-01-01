@@ -65,6 +65,8 @@ fn summarize(a: &Ability, route: Route) -> Effects {
 #[derive(Serialize, Deserialize)]
 struct Occurrence {
     route: Route,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    does: Vec<Act>,
     effects: Effects,
     ability: Ability,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -227,6 +229,7 @@ impl Report {
                     key.clone(),
                     Occurrence {
                         route,
+                        does: ability.does(),
                         effects,
                         paths,
                         ability
@@ -603,6 +606,8 @@ mod tests {
             for (id, row) in api.occurrences() {
                 assert_eq!(serde_json::to_value(&row.paths).unwrap(),
                     serde_json::to_value(&report.occurrences[id].paths).unwrap(), "{id}");
+                assert_eq!(serde_json::to_value(row.ability.does()).unwrap(),
+                    serde_json::to_value(&report.occurrences[id].does).unwrap(), "{id}");
             }
             assert!(api.occurrences().values().any(|row| !row.paths.is_empty()));
             assert_eq!(
@@ -785,5 +790,7 @@ mod tests {
     }
 }
 
+#[cfg(test)]
+mod acts;
 #[cfg(test)]
 mod interactions;
