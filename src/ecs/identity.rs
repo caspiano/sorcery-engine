@@ -2,7 +2,7 @@
 
 use crate::cards::{CardId, CardType, Keywords, Thresholds};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
-use crate::ecs::geometry::{self, Footprint, fits, holds_artifact, locations, occupied_squares, portion_location, regions_at, square_mask};
+use crate::ecs::geometry::{self, Footprint, fits, holds_artifact, locations, occupied_squares, portion_location, regions_at, square_mask, squares};
 use crate::ecs::lifecycle::{ArtifactTransform, NewEntity, SpawnPlan};
 use crate::effects::{ScriptRegistry, TraceHit};
 use crate::engine::{Action, check_state_based_with};
@@ -227,8 +227,9 @@ pub(crate) struct EntryCopy {
     pub(super) banish_after_entry: bool,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     effect: Option<EffectEntries>,
+    /// What it copies, while the player chooses where a larger copy goes.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    aura_source: Option<u16>,
+    placing: Option<u16>,
 }
 
 impl AccessPayload for EntryCopy {
@@ -240,9 +241,16 @@ impl AccessPayload for EntryCopy {
         if player != self.player {
             return;
         }
-        if let Some(source) = self.aura_source {
-            for anchor_sq in crate::ecs::geometry::squares(crate::ecs::forms::copy_anchors(state, source, self.dest)) {
-                offer(Action::PlaceAuraCopy { anchor_sq });
+        if let Some(source) = self.placing {
+            let Some(form) = state.unit_index(source).map(|index| state.units[index].card) else { return };
+            if form.def().card_type == CardType::Aura {
+                for anchor_sq in squares(crate::ecs::forms::copy_anchors(state, source, self.dest)) {
+                    offer(Action::PlaceAuraCopy { anchor_sq });
+                }
+            } else {
+                for anchor_sq in squares(self.anchors(state, form)) {
+                    offer(Action::PlaceOversized { anchor_sq });
+                }
             }
         } else if self.card.entry_copy_rule() == Some(CopySource::CarriableArtifact) {
             offer(Action::ChooseArtifact { artifact_id: None });
@@ -275,6 +283,15 @@ impl EntryCopy {
         }
     }
 
+    /// Where the corner of a copy of `form` can go. A larger copy covers the place where the card was summoned.
+    fn anchors(self, state: &GameState, form: CardId) -> u32 {
+        let shape = Footprint::for_entry(form);
+        squares(crate::grid::ALL_SQUARES_MASK)
+            .filter(|&sq| square_mask(shape, sq) & bit(self.dest.sq) != 0
+                && crate::casting::minion::can_summon_at(state, self.player, form, Loc { sq, ..self.dest }))
+            .fold(0, |mask, sq| mask | bit(sq))
+    }
+
     fn sources(self, state: &GameState) -> impl Iterator<Item = u16> + '_ {
         let nearby = nearby_mask(self.dest.sq, state.edges_connected());
         let regions = regions_at(state, self.dest);
@@ -285,7 +302,7 @@ impl EntryCopy {
                     || crate::ecs::forms::can_copy(state,unit.id,self.dest))
                 && (!crate::casting::artifact::copied_as_artifact(unit.card)
                     || state.next_id != 0)
-                && crate::casting::minion::can_summon_at(state, self.player, unit.card, self.dest)
+                && (unit.card.def().card_type == CardType::Aura || self.anchors(state, unit.card) != 0)
                 && if self.card.copies_enemy_on_entry() {
                     unit.controller != self.player
                 } else {
@@ -332,7 +349,7 @@ pub(crate) fn offer_effect_copy(state: &mut GameState, entry: EffectEntry, effec
         copied_token: false,
         banish_after_entry: false,
         effect: Some(effect),
-        aura_source: None,
+        placing: None,
     };
     copy.offer(state)
 }
@@ -356,7 +373,7 @@ pub(crate) fn offer_entry_copy(
         copied_token: copied_token || banish_after_entry,
         banish_after_entry,
         effect: None,
-        aura_source: None,
+        placing: None,
     };
     copy.offer(state)
 }
@@ -397,7 +414,7 @@ fn enter_copy<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
-    let copy = state
+    let mut copy = state
         .entry_copy
         .as_ref()
         .ok_or("no copy choice pending")?
@@ -408,13 +425,14 @@ fn enter_copy<const TRACE: bool, R: ScriptRegistry>(
         return Ok(());
     }
     if let (Some(effect), Some(source), Action::PlaceAuraCopy { anchor_sq }) =
-        (copy.effect, copy.aura_source, action)
+        (copy.effect, copy.placing, action)
     {
         AccessPrompt::complete(&mut state.entry_copy, player, action, "invalid aura copy placement")?;
         effect.choose::<TRACE, R>(None, Some(EffectCopy::Aura { source, anchor_sq }), state, registry, trace);
         return Ok(());
     }
     let source = match (copy.card.entry_copy_rule(), action) {
+        (_, Action::PlaceOversized { .. }) => copy.placing,
         (Some(CopySource::EnemyMinion), Action::ChooseEntity { entity_id: Some(id) }) => Some(id),
         (Some(CopySource::NearbyMinion), Action::ChooseEntity { entity_id: source }) => source,
         (Some(CopySource::CarriableArtifact), Action::ChooseArtifact { artifact_id: None }) => None,
@@ -444,12 +462,26 @@ fn enter_copy<const TRACE: bool, R: ScriptRegistry>(
                 .ok_or("invalid minion to copy")
         })
         .transpose()?;
-    if let Some(effect) = copy.effect {
+    let minion = form.filter(|form| form.def().card_type == CardType::Minion);
+    if let (Some(source), Some(form)) = (source, minion) {
+        let anchors = copy.anchors(state, form);
+        if let Action::PlaceOversized { anchor_sq } = action {
+            if anchors & bit(anchor_sq) == 0 { return Err("invalid copy placement") }
+            copy.dest.sq = anchor_sq;
+        } else if anchors.count_ones() > 1 {
+            AccessPrompt::complete(&mut state.entry_copy, player, action, "invalid copy choice")?;
+            state.entry_copy = Some(AccessPrompt::new(state, EntryCopy { placing: Some(source), ..copy }));
+            return Ok(());
+        } else {
+            copy.dest.sq = anchors.trailing_zeros() as u8;
+        }
+    }
+    if let Some(effect) = copy.effect.map(|effect| effect.placed(copy.dest)) {
         AccessPrompt::complete(&mut state.entry_copy, player, action, "invalid copy choice")?;
         if let Some(source) = source && form.is_some_and(|card| card.def().card_type == CardType::Aura) {
             let anchors = crate::ecs::forms::copy_anchors(state, source, copy.dest);
             if anchors.count_ones() > 1 {
-                state.entry_copy = Some(AccessPrompt::new(state, EntryCopy { aura_source: Some(source), ..copy }));
+                state.entry_copy = Some(AccessPrompt::new(state, EntryCopy { placing: Some(source), ..copy }));
             } else {
                 let anchor_sq = anchors.trailing_zeros() as u8;
                 effect.choose::<TRACE, R>(None, Some(EffectCopy::Aura { source, anchor_sq }), state, registry, trace);

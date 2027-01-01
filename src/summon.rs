@@ -195,6 +195,14 @@ impl EffectEntries {
             .any(|entry| entry.artifact == Some(id))
     }
 
+    /// The entry that waits for its form goes to `dest`.
+    pub(crate) fn placed(mut self, dest: Loc) -> Self {
+        if let Some(entry) = self.entries[self.next].as_mut() {
+            entry.dest = dest;
+        }
+        self
+    }
+
     pub(crate) fn choose<const TRACE: bool, R: ScriptRegistry>(
         mut self,
         artifact: Option<u16>,

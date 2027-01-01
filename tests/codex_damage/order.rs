@@ -287,6 +287,7 @@ fn copying_a_giant_extends_the_area_checked_for_replacement() {
                 entity_id: Some(giant),
             },
         );
+        act(&mut s, 0, Action::PlaceOversized { anchor_sq: 6 });
         assert_eq!(
             s.units
                 .iter()

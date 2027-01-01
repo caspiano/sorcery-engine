@@ -6,6 +6,7 @@
 use super::oversized::{below_ground, body, giant_at, parts};
 use super::*;
 use sorcery_engine::cards::Keywords;
+use sorcery_engine::ecs::geometry::occupied_squares;
 use sorcery_engine::engine::{Activation, CastSource, CastTarget, MovementTarget, ResponseTarget, SiteTarget};
 use sorcery_engine::grid::Region::{Underground, Void};
 
@@ -113,6 +114,28 @@ fn dodge_roll_moves_a_giant_while_each_part_stays_in_its_region() {
             let voids = |s: &GameState, unit: &Unit| sorcery_engine::ecs::geometry::locations(s, unit).filter(|at| at.region == Void).count();
             assert_eq!(voids(&next, &next.units[slot]), 1, "{hole}: {dest:?}");
         }
+    }
+}
+
+/// FAQ, Selfsame Simulacrum: a larger copy "expands to its proper size" and "must continue to occupy the location that
+/// was specified during casting".
+#[test]
+fn a_simulacrum_of_a_giant_expands_over_the_square_where_it_was_summoned() {
+    let mut s = realm();
+    let giant = put(&mut s, "Mountain Giant", 1, surface(6));
+    s.players[0].hand = vec![card("Selfsame Simulacrum")];
+    act(&mut s, 0, Action::CastMinion { hand_idx: 0, sq: 8, region: Surface });
+    act(&mut s, 0, Action::ChooseEntity { entity_id: Some(giant) });
+    let anchors: Vec<u8> = s.actions(Player::P0).into_iter().filter_map(|action| match action {
+        Action::PlaceOversized { anchor_sq } => Some(anchor_sq),
+        _ => None,
+    }).collect();
+    assert_eq!(anchors, [2, 3, 7, 8]);
+    for anchor_sq in anchors {
+        let mut s = s.clone();
+        act(&mut s, 0, Action::PlaceOversized { anchor_sq });
+        let copy = s.units.iter().find(|unit| unit.card == card("Mountain Giant") && unit.controller == 0).unwrap();
+        assert_ne!(occupied_squares(copy) & 1 << 8, 0);
     }
 }
 
