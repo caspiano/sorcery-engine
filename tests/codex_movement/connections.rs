@@ -645,3 +645,26 @@ fn the_caster_selects_the_portion_before_call_of_the_sea_moves_the_group() {
         }
     }
 }
+
+/// Square 17 is on the north row and square 2 on the south row. Codex, As If Connected: such a move "does cross borders
+/// normally".
+#[test]
+fn a_perilous_bridge_at_the_realms_edge_stops_steps_between_the_top_and_bottom_rows() {
+    // The top border is the north one for player 0, and the south one for player 1.
+    for (bridge, owner) in [(None, 0), (Some(17), 0), (Some(2), 1), (Some(17), 1), (Some(2), 0)] {
+        let outer = matches!((bridge, owner), (Some(17), 0) | (Some(2), 1));
+        for (name, flies) in [("Bosk Troll", false), ("Cloud Spirit", true)] {
+            for (from, to) in [(17, 2), (2, 17)] {
+                let mut s = realm();
+                put(&mut s, "Ruler of Thul", 0, surface(8));
+                if let Some(sq) = bridge { site(&mut s, sq, owner, "Perilous Bridge"); }
+                let mover = put(&mut s, name, 0, surface(from));
+                let across = Action::MoveUnit { unit_id: mover, dest: surface(to) };
+                assert_eq!(
+                    s.actions(Player::P0).contains(&across), flies || !outer,
+                    "{name} from {from} to {to}, player {owner}'s Bridge on {bridge:?}"
+                );
+            }
+        }
+    }
+}

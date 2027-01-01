@@ -2198,7 +2198,7 @@ impl GameState {
                     && !self.acid_rain_at(s.sq)
                 {
                     let border = crate::sites::rules::top_border(s);
-                    ground_borders.block(s.sq, if top { border } else { if s.controller == 0 { crate::grid::CardinalDirection::South } else { crate::grid::CardinalDirection::North } }, wrap);
+                    ground_borders.block(s.sq, if top { border } else { if s.controller == 0 { crate::grid::CardinalDirection::South } else { crate::grid::CardinalDirection::North } });
                 }
                 // Terrain depends on current water affinity, including conditional
                 // income, rather than a separate reading of the printed frame.
@@ -2220,7 +2220,7 @@ impl GameState {
                     Some(WallRule::BlockAir) => &mut air_borders,
                     _ => continue,
                 };
-                barriers.block(border.square, border.direction, wrap);
+                barriers.block(border.square, border.direction);
             }
         }
         let sited = land | water;

@@ -1108,8 +1108,8 @@ pub(crate) fn footprint_reachability(
                 placed = at_anchor(&placed, from);
                 let mut anchor_terrain = terrain;
                 let occupied = occupied_squares(&placed);
-                anchor_terrain.ground_borders.exclude_internal(occupied, wrap);
-                anchor_terrain.air_borders.exclude_internal(occupied, wrap);
+                anchor_terrain.ground_borders.exclude_internal(occupied);
+                anchor_terrain.air_borders.exclude_internal(occupied);
                 let passable = anchor_terrain.passable(wrap, power_restricted.then_some(occupied));
                 let start_part = portion_location(sq, from, terrain);
                 let anchor_choices = reachable_masks_with_rules(
@@ -1333,7 +1333,7 @@ pub(crate) fn may_fly_to(state: &GameState, unit: &Unit, to: Loc, terrain: Terra
         && (unit.is_avatar
             || translated_parts(unit, to, terrain)
                 .all(|(from, to)| occupied_squares(unit) & bit(to.sq) != 0
-                    || terrain.air_borders.blocked_from(from.sq, terrain.wrap) & bit(to.sq) == 0))
+                    || terrain.air_borders.blocked_from(from.sq) & bit(to.sq) == 0))
 }
 
 #[cfg(test)]

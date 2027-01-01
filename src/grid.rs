@@ -256,11 +256,17 @@ impl Border {
     }
 }
 
-/// Undirected borders, stored at the south or west end of each edge.
+/// Undirected borders, stored at the south or west end of each edge. They include the realm's
+/// outer borders, which matter to whoever can cross from one edge to the opposite one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BorderMask {
     north: u32,
     east: u32,
+}
+
+/// The square on the other side of a border, as if the realm's edges were connected.
+fn across(square: u8, direction: CardinalDirection) -> u8 {
+    direction.adjacent(square, true).expect("connected edges leave no outer border")
 }
 
 impl BorderMask {
@@ -275,11 +281,9 @@ impl BorderMask {
         }
     }
 
-    pub(crate) fn block(&mut self, square: u8, direction: CardinalDirection, wrap: bool) {
+    pub(crate) fn block(&mut self, square: u8, direction: CardinalDirection) {
         use CardinalDirection::{East, North, South, West};
-        let Some(neighbor) = direction.adjacent(square, wrap) else {
-            return;
-        };
+        let neighbor = across(square, direction);
         match direction {
             North => self.north |= bit(square),
             South => self.north |= bit(neighbor),
@@ -290,32 +294,29 @@ impl BorderMask {
 
     /// An oversized mover already straddles a border when both of its
     /// ends are occupied before the step. Only newly crossed edges matter.
-    pub(crate) fn exclude_internal(&mut self, occupied: u32, wrap: bool) {
+    pub(crate) fn exclude_internal(&mut self, occupied: u32) {
         use CardinalDirection::{East, North};
         for (edges, direction) in [(&mut self.north, North), (&mut self.east, East)] {
             let mut candidates = *edges & occupied;
             while candidates != 0 {
                 let start = candidates.trailing_zeros() as u8;
                 candidates &= candidates - 1;
-                if direction.adjacent(start, wrap).is_some_and(|sq| occupied & bit(sq) != 0) {
+                if occupied & bit(across(start, direction)) != 0 {
                     *edges &= !bit(start);
                 }
             }
         }
     }
 
-    pub(crate) fn blocked_from(self, square: u8, wrap: bool) -> u32 {
+    /// Squares that `square` is cut off from, whether or not a step could reach them.
+    pub(crate) fn blocked_from(self, square: u8) -> u32 {
         use CardinalDirection::{East, North, South, West};
         let blocked_axis = |edges, forward: CardinalDirection, back: CardinalDirection| {
             if edges == 0 {
                 return 0;
             }
-            let forward = if edges & bit(square) != 0 {
-                forward.adjacent(square, wrap).map_or(0, bit)
-            } else {
-                0
-            };
-            forward | (back.adjacent(square, wrap).map_or(0, bit) & edges)
+            let forward = if edges & bit(square) != 0 { bit(across(square, forward)) } else { 0 };
+            forward | (bit(across(square, back)) & edges)
         };
         blocked_axis(self.north, North, South) | blocked_axis(self.east, East, West)
     }
@@ -458,14 +459,14 @@ pub(crate) fn reachable_masks_with_rules(
             let b = 1u32 << sq;
             let adj = adjacent(sq, airborne);
             let blocked = if check_surface_borders {
-                surface_borders.blocked_from(sq as u8, terrain.wrap)
+                surface_borders.blocked_from(sq as u8)
             } else {
                 0
             };
             next[Region::Surface as usize] |= adj & sited & !blocked;
             if voidwalk {
                 let blocked = if check_air_borders {
-                    air_borders.blocked_from(sq as u8, terrain.wrap)
+                    air_borders.blocked_from(sq as u8)
                 } else {
                     0
                 };
@@ -534,7 +535,7 @@ pub(crate) fn reachable_masks_with_rules(
             let adj = adjacent(sq, false);
             if voidwalk {
                 let above_ground = if check_air_borders {
-                    adj & !air_borders.blocked_from(sq as u8, terrain.wrap)
+                    adj & !air_borders.blocked_from(sq as u8)
                 } else {
                     adj
                 };
@@ -542,7 +543,7 @@ pub(crate) fn reachable_masks_with_rules(
                 let surface_blocked = if check_surface_borders && (frontier[Region::Surface as usize] & (1 << sq) != 0)
                     && ((frontier[1] | frontier[2] | frontier[3]) & (1 << sq) == 0)
                 {
-                    surface_borders.blocked_from(sq as u8, terrain.wrap)
+                    surface_borders.blocked_from(sq as u8)
                 } else {
                     0
                 };
@@ -597,19 +598,14 @@ mod tests {
     }
 
     #[test]
-    fn ground_borders_are_undirected_in_bounded_and_connected_realms() {
-        for wrap in [false, true] {
-            for square in 0..NUM_SQUARES as u8 {
-                for direction in CardinalDirection::ALL {
-                    let mut borders = BorderMask::default();
-                    borders.block(square, direction, wrap);
-                    if let Some(neighbor) = direction.adjacent(square, wrap) {
-                        assert_eq!(borders.blocked_from(square, wrap), bit(neighbor));
-                        assert_eq!(borders.blocked_from(neighbor, wrap), bit(square));
-                    } else {
-                        assert!(borders.is_empty());
-                    }
-                }
+    fn borders_are_undirected_and_include_the_realms_edges() {
+        for square in 0..NUM_SQUARES as u8 {
+            for direction in CardinalDirection::ALL {
+                let mut borders = BorderMask::default();
+                borders.block(square, direction);
+                let neighbor = direction.adjacent(square, true).unwrap();
+                assert_eq!(borders.blocked_from(square), bit(neighbor));
+                assert_eq!(borders.blocked_from(neighbor), bit(square));
             }
         }
     }

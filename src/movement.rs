@@ -1540,7 +1540,7 @@ pub(crate) fn blocked_border_moves(
     } else {
         air
     };
-    borders.blocked_from(unit.sq, terrain.wrap)
+    borders.blocked_from(unit.sq)
 }
 
 /// A carrier can traverse a border that an individual rider cannot cross.
