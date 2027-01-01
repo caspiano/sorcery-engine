@@ -6,7 +6,6 @@ use crate::engine::{Action, PromptReply, Activation, PullApartSource, check_stat
 use crate::grid::{
     ALL_SQUARES_MASK, GRID_H, GRID_W, Loc, Region, adjacent_area, adjacent_mask, bit, nearby_mask, sq_of,
 };
-use crate::movement::{MovePath, walk};
 use crate::catalog::rift::{RiftDirection, RiftShift, legal_shifts};
 use crate::state::{CardBack, GameState, Phase, PlayerId, PlayerState, Site, Unit};
 
@@ -1479,15 +1478,8 @@ pub(crate) fn finish_site_play<const TRACE: bool, R: ScriptRegistry>(
     }
     match state.site_follow_up.take() {
         Some(SiteFollowUp::Pathfinder { avatar, sq }) => {
-            if state
-                .unit_index(avatar)
-                .is_some_and(|index| state.units[index].sq != sq)
-                && let Some(path) = MovePath::from_steps(&[Loc {
-                    sq,
-                    region: Region::Surface,
-                }])
-            {
-                walk::<TRACE, R>(state, avatar, path, registry, trace);
+            if let Some(&Unit { controller, card, .. }) = state.unit_index(avatar).map(|index| &state.units[index]) {
+                crate::catalog::site_triggers::walk_to_site::<TRACE, R>(state, controller, card, sq, registry, trace);
             }
         }
         Some(SiteFollowUp::Geomancer { avatar, sq, earth }) => {

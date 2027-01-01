@@ -15,6 +15,7 @@ use crate::generated_cards::{BEAST_MINION_TYPE, FAERIE_MINION_TYPE, UNDEAD_MINIO
 use crate::grid::{
     Loc, NUM_SQUARES, Region, adjacent_mask, bit, nearby_mask, xy_of,
 };
+use crate::movement::forced::{ForcedMovement, Leg, Tail};
 use crate::state::{GameState, PlayerId, Site, Unit};
 
 mod cemetery;
@@ -138,6 +139,8 @@ pub(crate) enum SitePrompt {
     },
     /// The controller chooses among equally short routes to the Sanctuary.
     Flee { player: PlayerId, source_card: CardId, dest: Loc },
+    /// Pathfinder's controller chooses among equally short routes to the site he played.
+    WalkToSite { player: PlayerId, source_card: CardId, dest: Loc },
     /// Troll Bridge: opponent chooses to discard a card or be struck by the originating site.
     TrollBridge {
         chooser: PlayerId,
@@ -202,6 +205,7 @@ impl AccessPayload for SitePrompt {
             | Self::BanishDeadMinion { source_card, .. }
             | Self::MortalSoilAccess { source_card, .. }
             | Self::Flee { source_card, .. }
+            | Self::WalkToSite { source_card, .. }
             | Self::TrollBridge { source_card, .. }
             | Self::OrderBottom { source_card, .. }
             | Self::ForgottenTomb { source_card, .. } => Some(source_card),
@@ -220,6 +224,7 @@ impl AccessPayload for SitePrompt {
             | Self::Cemetery { player, .. }
             | Self::BonfireDestroy { player, .. }
             | Self::Flee { player, .. }
+            | Self::WalkToSite { player, .. }
             | Self::ForgottenTomb { player, .. }
             | Self::OrderBottom { player, .. }
             | Self::TapWardNearbyAlly { player, .. }
@@ -384,7 +389,7 @@ impl AccessPayload for SitePrompt {
                     offer(Action::ChooseUnitStep { unit_id: unit, dest });
                 }
             }
-            Self::Flee { dest, .. } => {
+            Self::Flee { dest, .. } | Self::WalkToSite { dest, .. } => {
                 let unit_id = state.players[usize::from(player)].avatar_unit_id;
                 for path in crate::movement::forced::own_shortest_routes(state, unit_id, dest, |_| true) {
                     offer(Action::MoveByPath { unit_id, path, attack: None });
@@ -1095,6 +1100,9 @@ pub(crate) fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
     match (payload, action) {
         (SitePrompt::Flee { player, dest, .. }, Action::MoveByPath { path, .. }) => {
             flee::<TRACE, R>(state, player, dest, path, registry, trace);
+        }
+        (SitePrompt::WalkToSite { player, dest, .. }, Action::MoveByPath { path, .. }) => {
+            walk_avatar::<TRACE, R>(state, player, dest, path, Tail::None, registry, trace);
         }
         (SitePrompt::BanishDeadMinion { owner, .. }, Action::ChooseCemeteryCard { card: Some(payment) }) => {
             crate::catalog::minion_conditions::banish_cemetery_card(state, owner, payment.index, Fee::PAID);
@@ -1863,10 +1871,33 @@ fn flee<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState, player: PlayerId, dest: Loc, path: crate::movement::MovePath,
     registry: &R, trace: &mut Vec<TraceHit>,
 ) {
-    use crate::movement::forced::{ForcedMovement, Leg, Tail};
+    let id = state.players[usize::from(player)].avatar_unit_id;
+    walk_avatar::<TRACE, R>(state, player, dest, path, Tail::WardOnArrival { id }, registry, trace);
+}
+
+fn walk_avatar<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, player: PlayerId, dest: Loc, path: crate::movement::MovePath, tail: Tail,
+    registry: &R, trace: &mut Vec<TraceHit>,
+) {
     let id = state.players[usize::from(player)].avatar_unit_id;
     let leg = Leg { id, dest, path: Some(path), own_step: true };
-    ForcedMovement::new(player, [leg], Tail::WardOnArrival { id }).run::<TRACE, R>(state, registry, trace);
+    ForcedMovement::new(player, [leg], tail).run::<TRACE, R>(state, registry, trace);
+}
+
+/// Pathfinder FAQ and Codex, Moving to a Specific Location. The Avatar walks a shortest route to the site that it
+/// played, or stays where it is when there is none.
+pub(crate) fn walk_to_site<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, player: PlayerId, source_card: CardId, sq: u8, registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    let dest = Loc { sq, region: Region::Surface };
+    let avatar = state.players[usize::from(player)].avatar_unit_id;
+    let routes = crate::movement::forced::own_shortest_routes(state, avatar, dest, |_| true);
+    match routes.as_slice() {
+        [] => {}
+        &[path] if path.is_empty() => {}
+        &[path] => walk_avatar::<TRACE, R>(state, player, dest, path, Tail::None, registry, trace),
+        _ => open_prompt(state, SitePrompt::WalkToSite { player, source_card, dest }),
+    }
 }
 
 /// The source itself is a legal nearby site even if all other squares are void.

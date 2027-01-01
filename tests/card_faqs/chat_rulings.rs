@@ -7,6 +7,66 @@ fn life(state: &GameState, player: u8) -> i16 {
     unit(state, avatar(state, player)).life
 }
 
+/// Codex, Moving to a Specific Location Via a Special Ability or Magic: "the controller of the effect must specify a path that is
+/// the fewest possible steps to the destination." FAQ, Pathfinder: he can play the site "even if you know you cannot move to it".
+#[test]
+fn pathfinder_walks_around_a_perilous_bridge_to_the_site_he_played() {
+    for (under_him, sides, ends) in [("Valley", &[1, 6][..], 7), ("Perilous Bridge", &[1, 6], 7), ("Perilous Bridge", &[], 2)] {
+        let mut state = realm_for("Pathfinder", "Sorcerer");
+        void(&mut state, &[1, 3, 6, 7, 8]);
+        site(&mut state, 2, 0, under_him);
+        for &sq in sides { site(&mut state, sq, 0, "Valley"); }
+        state.players[0].atlas.push(card("Valley"));
+        act(&mut state, 0, Action::AvatarPlayAtlasSite { sq: 7 });
+        assert!(state.sites[7].is_some());
+        assert_eq!(unit(&state, avatar(&state, 0)).sq, ends, "from a {under_him} with sites on {sides:?}");
+    }
+}
+
+/// The same Codex entry: "If there are multiple equally short paths, the controller chooses."
+#[test]
+fn pathfinder_chooses_between_equally_short_routes() {
+    use sorcery_engine::movement::MovePath;
+    let mut state = realm_for("Pathfinder", "Sorcerer");
+    void(&mut state, &[7]);
+    site(&mut state, 2, 0, "Perilous Bridge");
+    state.players[0].atlas.push(card("Valley"));
+    act(&mut state, 0, Action::AvatarPlayAtlasSite { sq: 7 });
+    let me = avatar(&state, 0);
+    let routes = [[1, 6, 7], [3, 8, 7]].map(|squares| {
+        let path = MovePath::from_steps(&squares.map(|sq| at(sq, Surface))).unwrap();
+        Action::MoveByPath { unit_id: me, path, attack: None }
+    });
+    let offered = offers(&state, 0);
+    assert!(offers(&state, 1).is_empty());
+    assert_eq!((offered.len(), routes.iter().all(|route| offered.contains(route))), (2, true), "{offered:?}");
+    for route in routes {
+        let mut state = state.clone();
+        act(&mut state, 0, route);
+        assert_eq!(unit(&state, me).sq, 7);
+        assert!(!state.has_pending_response());
+    }
+}
+
+/// The same rule, after the new site's own Genesis moved Pathfinder one step further away.
+#[test]
+fn pathfinder_walks_from_where_undertow_left_him() {
+    let mut state = realm_for("Pathfinder", "Sorcerer");
+    for sq in [6, 7] { site(&mut state, sq, 0, "Pond"); }
+    void(&mut state, &[8]);
+    let me = avatar(&state, 0);
+    unit_mut(&mut state, me).sq = 7;
+    state.players[0].atlas.push(card("Undertow"));
+    act(&mut state, 0, Action::AvatarPlayAtlasSite { sq: 8 });
+    act(&mut state, 0, Action::ChooseEntity { entity_id: Some(me) });
+    act(&mut state, 0, Action::ChooseSquare { sq: Some(6) });
+    while state.has_pending_response() {
+        let route = offers(&state, 0)[0];
+        act(&mut state, 0, route);
+    }
+    assert_eq!(unit(&state, me).sq, 8);
+}
+
 /// Codex, When Exactly is After: "Stealth will be lost before Deathrites resolve." FAQ, Infiltrate: "Once the infiltrated minion no
 /// longer has stealth, you lose control of it."
 #[test]
