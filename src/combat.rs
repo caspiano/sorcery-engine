@@ -12,7 +12,8 @@ use crate::ecs::geometry;
 use crate::generated_rule_permissions::BattleRule;
 use crate::grid::{Loc, Region, NUM_SQUARES, adjacent_mask, bit, nearby_mask};
 use crate::combat::magic::{self as combat_magic, PaidResponse};
-use crate::state::{GameState, PlayerId, Unit};
+use crate::slots::Slots;
+use crate::state::{GameState, PerUnit, PlayerId, Unit};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -643,10 +644,13 @@ impl Battle {
             .then_some(index)
     }
 
+    fn arrived(&self, state: &GameState) -> Slots {
+        self.defenders.iter().filter_map(|&id| self.defender(state, id)).collect()
+    }
+
     /// Slots can change when the preceding guard crosses a lethal site.
     fn arrived_mask(&self, state: &GameState) -> u64 {
-        self.defenders.iter().filter_map(|&id| self.defender(state, id))
-            .fold(0, |mask, index| mask | (1 << index))
+        mask(&self.arrived(state))
     }
 
     fn fighters(&self, state: &GameState) -> StackVec<u16, 40> {
@@ -846,6 +850,10 @@ fn defense_routes(state: &GameState, unit: &Unit, at: Loc) -> (SmallVec<[MovePat
     (routes, complete)
 }
 
+fn mask(slots: &Slots) -> u64 {
+    slots.iter().fold(0, |mask, slot| mask | (1 << slot))
+}
+
 fn defender_mask(state: &GameState, source: Option<&Unit>, battle: &Battle) -> u64 {
     if let Some(attacker) = source
         && battle.target_unit().is_some()
@@ -867,8 +875,8 @@ fn defender_mask(state: &GameState, source: Option<&Unit>, battle: &Battle) -> u
     let player = 1 - battle.attacker_player;
     let terrain = state.terrain_masks();
     // A passenger can still join a carrier that has already arrived.
-    let mut ready = battle.arrived_mask(state);
-    let mut riders = 0u64;
+    let mut ready = battle.arrived(state);
+    let mut riders = Slots::default();
     for (slot, unit) in state.units.iter().enumerate() {
         if Some(unit.id) == battle.target_unit()
             || battle.defenders.contains(&unit.id)
@@ -883,16 +891,16 @@ fn defender_mask(state: &GameState, source: Option<&Unit>, battle: &Battle) -> u
             continue;
         }
         if unit.carried_by.is_some() {
-            riders |= 1 << slot;
+            riders.insert(slot);
         } else if geometry::occupies(state, unit, battle.at)
             || (!keywords.has(Keywords::CANNOT_MOVE_TO_DEFEND)
                 && defense_destinations(state, unit, battle.at, terrain).next().is_some())
         {
-            ready |= 1 << slot;
+            ready.insert(slot);
         }
     }
     // A passenger can defend only when its carrier can join it.
-    state.realm.with_riders(ready, ready | riders)
+    mask(&state.realm.with_riders(&ready, |slot| riders.contains(slot)))
 }
 
 fn all_carriers_chosen(state: &GameState, units: u64) -> bool {
@@ -2281,9 +2289,9 @@ struct StrikePass {
     /// Damage struck to a site that is taking part in the fight.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     site_damage: Vec<(crate::effects::EffectCtx, i16)>,
-    hits: StackVec<Option<Impact>, { crate::state::UNIT_CAPACITY }>,
-    outcomes: StackVec<StrikeOutcome, { 2 * crate::state::UNIT_CAPACITY }>,
-    spent_lances: StackVec<u16, { crate::state::UNIT_CAPACITY }>,
+    hits: PerUnit<Option<Impact>>,
+    outcomes: PerUnit<StrikeOutcome>,
+    spent_lances: PerUnit<u16>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
     stealthed_strikers: smallvec::SmallVec<[u16; 2]>,
     rack_triggers: Vec<crate::catalog::rack::Stretch>,
@@ -2303,9 +2311,9 @@ impl StrikePass {
         Self {
             first_strike,
             site_damage: Vec::new(),
-            hits: StackVec::new(),
-            outcomes: StackVec::new(),
-            spent_lances: StackVec::new(),
+            hits: PerUnit::new(),
+            outcomes: PerUnit::new(),
+            spent_lances: PerUnit::new(),
             stealthed_strikers: smallvec::SmallVec::new(),
             rack_triggers: Vec::new(),
             healing: smallvec::SmallVec::new(),
@@ -2338,7 +2346,7 @@ struct StrikeHealing {
     amount: i16,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 struct IncomingStrike {
     recipient: u16,
@@ -2346,6 +2354,9 @@ struct IncomingStrike {
     source_id: Option<u16>,
     source_card: CardId,
     modifiers: crate::damage::modify::Strike,
+    /// The Lances assigned to this share of a split strike. Any other strike uses them all.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    lances: Option<SmallVec<[u16; 2]>>,
     amount: i16,
     lethal: bool,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
@@ -2354,19 +2365,26 @@ struct IncomingStrike {
     next_strike_healing: [u8; 2],
 }
 
+impl IncomingStrike {
+    fn origin(&self) -> crate::damage::modify::Origin<'_> {
+        crate::damage::modify::Origin {
+            unit: self.source_id, strike: Some(self.modifiers), lances: self.lances.as_deref(),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct PendingDamage {
     battle: Battle,
     pass: StrikePass,
-    strikes: StackVec<IncomingStrike, { 2 * crate::state::UNIT_CAPACITY }>,
+    strikes: PerUnit<IncomingStrike>,
     retaliation_count: usize,
 }
 
 impl PendingDamage {
-    pub(crate) fn origin(&self, strike: usize) -> crate::damage::modify::Origin {
-        let strike = &self.strikes[strike];
-        crate::damage::modify::Origin { unit: strike.source_id, strike: Some(strike.modifiers) }
+    pub(crate) fn origin(&self, strike: usize) -> crate::damage::modify::Origin<'_> {
+        self.strikes[strike].origin()
     }
 
     pub(crate) fn after_redirect<const TRACE: bool, R: ScriptRegistry>(
@@ -2380,8 +2398,9 @@ impl PendingDamage {
         mut self, state: &mut GameState, redirected: Option<&[crate::damage::redirect::Hit]>,
         registry: &R, trace: &mut Vec<TraceHit>,
     ) {
-        let mut totals = [crate::damage::prevention::DamageAmount::default(); crate::state::UNIT_CAPACITY];
-        let mut recipients = StackVec::<usize, { 2 * crate::state::UNIT_CAPACITY }>::new();
+        let mut totals: PerUnit<crate::damage::prevention::DamageAmount> =
+            smallvec::smallvec![Default::default(); state.units.len()];
+        let mut recipients = PerUnit::<usize>::new();
         let mut group = crate::damage::prevention::DamageGroup::default();
         let mut retaliations = self.retaliation_count;
         for (index, strike) in self.strikes.iter_mut().enumerate() {
@@ -2389,7 +2408,7 @@ impl PendingDamage {
                 || crate::damage::redirect::Hit::direct(strike.recipient, strike.amount),
                 |hits| hits[index],
             );
-            hit.settle(state, crate::damage::modify::Origin { unit: strike.source_id, strike: Some(strike.modifiers) });
+            hit.settle(state, strike.origin());
             // Splash repeats the full damage of the modified strike.
             strike.amount = hit.amount;
             // It can leave the realm while a player answers a redirect.
@@ -2490,7 +2509,7 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
         publish(state, battle);
         return;
     }
-    let mut strikes = StackVec::new();
+    let mut strikes = PerUnit::new();
     let mut pass = StrikePass::new(first_strike);
     let site_share = std::mem::take(&mut battle.site_share);
     // A doubling applies to every allied strike in this pass, then it is spent.
@@ -2520,6 +2539,7 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
                     source_id: Some(unit.id),
                     source_card: unit.card,
                     modifiers: crate::damage::modify::Strike::unit(state, unit.controller, lance_bonus > 0),
+                    lances: None,
                     amount: power,
                     lethal: keywords.has(Keywords::LETHAL)
                         || crate::catalog::minion_combat::is_lethal_against(state, &unit, &attacker),
@@ -2575,15 +2595,14 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
             } else {
                 raw_damage
             };
+            let share = split.then(|| battle.lances_assigned(state, attacker.id, id));
+            let any_lance = share.as_ref().map_or(attacker_lances > 0, |lances| !lances.is_empty());
             strikes.push(IncomingStrike {
                 recipient: id,
                 source_id: Some(attacker.id),
                 source_card: attacker.card,
-                modifiers: if split {
-                    crate::damage::modify::Strike::split(state, attacker.controller, &battle.lance_targets, id)
-                } else {
-                    crate::damage::modify::Strike::unit(state, attacker.controller, attacker_lances > 0)
-                },
+                modifiers: crate::damage::modify::Strike::unit(state, attacker.controller, any_lance),
+                lances: share,
                 amount: damage,
                 lethal,
                 healing_player,

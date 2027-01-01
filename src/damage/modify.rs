@@ -60,8 +60,8 @@ pub(crate) type Modifiers = smallvec::SmallVec<[Modifier; 4]>;
 pub(crate) struct Strike {
     pub(crate) player: PlayerId,
     doublings: u8,
-    /// Each bit selects one of the bearer's active Lances for this share.
-    lances: u16,
+    /// Whether any of the bearer's active Lances add to it.
+    lances: bool,
 }
 
 impl Strike {
@@ -69,36 +69,39 @@ impl Strike {
         Self {
             player,
             doublings: state.immediate_magic.strike_doublings[usize::from(player)],
-            lances: if lances { u16::MAX } else { 0 },
+            lances,
         }
-    }
-
-    pub(crate) fn split(state: &GameState, player: PlayerId, targets: &[u16], recipient: u16) -> Self {
-        const { assert!(crate::state::ARTIFACT_CAPACITY <= u16::BITS as usize); }
-        let mut strike = Self::unit(state, player, false);
-        for (index, &id) in targets.iter().enumerate() {
-            if id == recipient {
-                strike.lances |= 1 << index;
-            }
-        }
-        strike
     }
 
     /// A site can strike, but it isn't an ally (§8) and has no equipment.
     pub(crate) fn site(site: &Site) -> Self {
-        Self { player: site.controller, doublings: 0, lances: 0 }
+        Self { player: site.controller, doublings: 0, lances: false }
     }
 
     pub(crate) fn has_modifiers(self) -> bool {
-        self.doublings > 0 || self.lances != 0
+        self.doublings > 0 || self.lances
     }
 }
 
 /// The unit dealing a hit, if any, and any strike-specific replacement effects.
 #[derive(Clone, Copy)]
-pub(crate) struct Origin {
+pub(crate) struct Origin<'a> {
     pub(crate) unit: Option<u16>,
     pub(crate) strike: Option<Strike>,
+    /// The Lances assigned to one share of a split strike. Without this, all of them apply.
+    pub(crate) lances: Option<&'a [u16]>,
+}
+
+impl Origin<'_> {
+    /// Damage that isn't a strike.
+    pub(crate) fn effect(unit: Option<u16>) -> Self {
+        Self { unit, strike: None, lances: None }
+    }
+
+    /// A strike that uses every active Lance.
+    pub(crate) fn strike(unit: u16, strike: Strike) -> Self {
+        Self { unit: Some(unit), strike: Some(strike), lances: None }
+    }
 }
 
 /// An artifact that nobody controls applies for its owner.
@@ -107,7 +110,7 @@ fn artifact_player(state: &GameState, artifact: &Artifact) -> PlayerId {
 }
 
 /// The modifiers `player` applies to this hit at its current recipient.
-pub(crate) fn collect(state: &GameState, hit: &Hit, origin: Origin, player: PlayerId) -> Modifiers {
+pub(crate) fn collect(state: &GameState, hit: &Hit, origin: Origin<'_>, player: PlayerId) -> Modifiers {
     let mut found = Modifiers::new();
     // A strike for zero is still a strike (Smoldering Hollow and Panpipes FAQs).
     if hit.amount < 0 || (hit.amount == 0 && origin.strike.is_none()) {
@@ -141,9 +144,9 @@ pub(crate) fn collect(state: &GameState, hit: &Hit, origin: Origin, player: Play
         }
     }
     if let Some(strike) = origin.strike {
-        if strike.lances != 0 && let Some(dealer) = dealer {
-            for (index, (lance, amount)) in crate::catalog::lance::bonuses(state, dealer.id).enumerate() {
-                if strike.lances & (1 << index) != 0 {
+        if strike.lances && let Some(dealer) = dealer {
+            for (lance, amount) in crate::catalog::lance::bonuses(state, dealer.id) {
+                if origin.lances.is_none_or(|share| share.contains(&lance.id)) {
                     add(strike.player, artifact(lance), Op::Increase(amount));
                 }
             }
@@ -175,10 +178,7 @@ pub(crate) fn collect(state: &GameState, hit: &Hit, origin: Origin, player: Play
 /// earlier or concurrent replacement can change its value. Later modifiers
 /// see the same sum either way.
 pub(crate) fn lance_order_matters(state: &GameState, attacker: &crate::state::Unit, recipient: u16) -> bool {
-    let origin = Origin {
-        unit: Some(attacker.id),
-        strike: Some(Strike::unit(state, attacker.controller, false)),
-    };
+    let origin = Origin::strike(attacker.id, Strike::unit(state, attacker.controller, false));
     let hit = Hit::direct(recipient, 1);
     [state.active_player, 1 - state.active_player].into_iter()
         .filter(|&player| player == state.active_player || player == attacker.controller)
@@ -233,7 +233,7 @@ impl Hit {
     /// Apply every modifier without asking. Callers that cannot wait for a
     /// choice use the order that suits the player applying the modifiers:
     /// the most damage to an enemy, the least to an ally.
-    pub(crate) fn settle(&mut self, state: &GameState, origin: Origin) {
+    pub(crate) fn settle(&mut self, state: &GameState, origin: Origin<'_>) {
         if self.settled {
             return;
         }

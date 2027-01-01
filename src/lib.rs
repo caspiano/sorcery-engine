@@ -81,6 +81,7 @@ mod search;
 pub mod session;
 pub mod simulation;
 mod sites;
+mod slots;
 #[doc(hidden)]
 pub mod stackvec;
 #[doc(hidden)]

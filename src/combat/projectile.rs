@@ -7,8 +7,7 @@ use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, CardinalDirection, check_state_based_with, DamageOrigin};
 use crate::grid::{GRID_H, GRID_W, Loc, Region, bit};
 use crate::movement::{MovePath, steps_from, walk};
-use crate::stackvec::StackVec;
-use crate::state::{GameState, Mutation, Phase, PlayerId, Unit};
+use crate::state::{GameState, Mutation, PerUnit, Phase, PlayerId, Unit};
 use crate::unit_magic::FinalZone;
 use smallvec::SmallVec;
 
@@ -439,7 +438,7 @@ impl Projectile {
         state: &GameState,
         direction: CardinalDirection,
         region: Option<Region>,
-    ) -> StackVec<u16, 40> {
+    ) -> PerUnit<u16> {
         let mut flow = self.payload();
         flow.direction = Some(direction);
         if let Some(region) = region {
@@ -670,8 +669,8 @@ impl ProjectileFlow {
         at: u8,
         regions: u8,
         truesight: bool,
-    ) -> StackVec<u16, 40> {
-        let mut hits = StackVec::new();
+    ) -> PerUnit<u16> {
+        let mut hits = PerUnit::new();
         for unit in &state.units {
             if crate::ecs::geometry::locations(state, unit).any(|location| {
                 location.sq == at
@@ -715,7 +714,7 @@ impl ProjectileFlow {
             .map_or(self.origin, |(sq, _)| Loc { sq, ..self.origin })
     }
 
-    fn impact(self, state: &GameState) -> Option<(u8, u8, StackVec<u16, 40>)> {
+    fn impact(self, state: &GameState) -> Option<(u8, u8, PerUnit<u16>)> {
         let direction = self.direction?;
         let truesight = self.has_truesight(state);
         let locations = flight_locations(state, self.origin, direction, self.wraps_vertical(state));
@@ -747,7 +746,7 @@ impl ProjectileFlow {
         None
     }
 
-    fn candidates(self, state: &GameState) -> StackVec<u16, 40> {
+    fn candidates(self, state: &GameState) -> PerUnit<u16> {
         self.impact(state).map(|(_, _, hits)| hits).unwrap_or_default()
     }
 

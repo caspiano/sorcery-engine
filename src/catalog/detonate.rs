@@ -9,7 +9,7 @@ use crate::grid::{Loc, bit};
 use crate::state::{Artifact, GameState, Phase, PlayerId, Unit};
 use crate::unit_magic::FinalZone;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Detonate {
     ctx: EffectCtx,
@@ -19,13 +19,13 @@ pub(crate) struct Detonate {
 }
 
 impl Detonate {
-    fn can_destroy_unit(self, unit: &Unit) -> bool {
+    fn can_destroy_unit(&self, unit: &Unit) -> bool {
         !unit.is_avatar
             && !unit.marked_for_death
             && (unit.owner == self.ctx.controller || unit.controller == self.ctx.controller)
     }
 
-    fn can_destroy_artifact(self, state: &GameState, artifact: &Artifact) -> bool {
+    fn can_destroy_artifact(&self, state: &GameState, artifact: &Artifact) -> bool {
         artifact.owner == self.ctx.controller
             || state.artifact_controller(artifact) == Some(self.ctx.controller)
     }

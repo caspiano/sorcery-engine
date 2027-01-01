@@ -152,10 +152,10 @@ pub(crate) enum After {
 }
 
 impl After {
-    fn origin(&self, state: &GameState, hit: usize) -> Origin {
+    fn origin(&self, state: &GameState, hit: usize) -> Origin<'_> {
         use crate::damage::prevention::UnitSource;
 
-        let effect = |source: Option<UnitSource>| Origin { unit: source.map(UnitSource::id), strike: None };
+        let effect = |source: Option<UnitSource>| Origin::effect(source.map(UnitSource::id));
         match self {
             Self::Program(frame) => effect(frame.damage_unit_source(state)),
             Self::Projectile { strike: Some(prepared), .. } => prepared.origin(),

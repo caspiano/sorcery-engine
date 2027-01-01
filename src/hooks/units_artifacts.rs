@@ -9,8 +9,7 @@ use crate::effects::{
 };
 use crate::grid::{Loc, Region, adjacent_area, adjacent_mask, bit, nearby_mask};
 use crate::movement::forced::{ForcedMovement, Leg, Tail};
-use crate::stackvec::StackVec;
-use crate::state::{GameState, Unit};
+use crate::state::{GameState, PerUnit, Unit};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TargetRange {
@@ -86,8 +85,8 @@ fn range_mask(state: &GameState, unit: &Unit, range: TargetRange) -> u32 {
 pub(crate) fn matching_units(
     state: &GameState,
     accept: impl Fn(&Unit) -> bool,
-) -> StackVec<u16, { crate::state::UNIT_CAPACITY }> {
-    let mut targets = StackVec::new();
+) -> PerUnit<u16> {
+    let mut targets = PerUnit::new();
     for unit in &state.units {
         if accept(unit) {
             targets.push(unit.id);
@@ -100,7 +99,7 @@ pub(crate) fn matching_units(
 // payment. Its occupants are affected even if they cannot be targeted.
 pub(crate) fn location_victims(
     state: &mut GameState, ctx: &EffectCtx, exclude_self: bool,
-) -> Option<(Loc, StackVec<u16, { crate::state::UNIT_CAPACITY }>)> {
+) -> Option<(Loc, PerUnit<u16>)> {
     let sq = ctx.target_sq?;
     if crate::catalog::targeted_magic::site_ward_blocks(state, ctx.controller, sq) {
         return None;

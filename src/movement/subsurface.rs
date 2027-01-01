@@ -10,7 +10,8 @@ use crate::movement::{
     CrossingWalls, Displacement, ForcedMoves, MovementRule, nearby_protection, protected_from_forced_move,
 };
 use crate::movement::spell::{AfterFire, AfterFireTail};
-use crate::state::{GameState, Phase, PlayerId, Unit};
+use crate::slots::Slots;
+use crate::state::{GameState, PerUnit, Phase, PlayerId, Unit};
 use crate::unit_magic::FinalZone;
 
 pub(crate) fn can_move_below(state: &GameState, actor: PlayerId, unit: &Unit, region: Region) -> bool {
@@ -561,21 +562,21 @@ pub(crate) fn drag_below<const TRACE: bool, R: ScriptRegistry>(
 ) {
     if targets.is_empty() { return; }
     let region = Region::Underground;
-    let mut selected = 0u64;
+    let mut selected = Slots::default();
     for &id in targets {
         if let Some(index) = state.unit_index(id) {
             let unit = &mut state.units[index];
             if !check_ward || unit.controller == actor || !crate::effects::consume_ward(unit) {
-                selected |= 1 << index;
+                selected.insert(index);
             }
         } else if let Some(index) = state.artifacts.iter().find(|a| a.id == id)
             .and_then(|a| a.carried_by).and_then(|bearer| state.unit_index(bearer))
         {
-            selected |= 1 << index;
+            selected.insert(index);
         }
     }
-    let mut moves = change_depth(state, region, 0, |s, index, unit| {
-        selected & (1 << index) != 0 && can_move_below(s, actor, unit, region)
+    let mut moves = change_depth(state, region, &Slots::default(), |s, index, unit| {
+        selected.contains(index) && can_move_below(s, actor, unit, region)
     });
     for index in 0..state.artifacts.len() {
         let item = state.artifacts[index];
@@ -606,7 +607,7 @@ fn move_site(state: &mut GameState, ctx: &EffectCtx, region: Region, moves: &mut
     } else {
         terrain.land
     };
-    move_occupants(state, ctx.controller, sites & bit(sq), region, protected_units(state), moves);
+    move_occupants(state, ctx.controller, sites & bit(sq), region, &protected_units(state), moves);
 }
 
 /// Area magic and auras act on the minions and artifacts separately.
@@ -616,12 +617,12 @@ pub(crate) fn occupants<const TRACE: bool>(
     actor: PlayerId,
     sites: u32,
     region: Region,
-    spared: u64,
+    mut spared: Slots,
     trace: &mut Vec<TraceHit>,
 ) {
     let mut moves = ForcedMoves::new();
-    let spared = spared | protected_units(state);
-    move_occupants(state, actor, sites, region, spared, &mut moves);
+    spared.extend(protected_units(state).iter());
+    move_occupants(state, actor, sites, region, &spared, &mut moves);
     gone_below::<TRACE>(state, moves, trace);
 }
 
@@ -633,7 +634,7 @@ pub(crate) fn submerge_from_unit<const TRACE: bool>(
     trace: &mut Vec<TraceHit>,
 ) {
     let mut moves = ForcedMoves::new();
-    move_occupants(state, actor, sites, Region::Underwater, 0, &mut moves);
+    move_occupants(state, actor, sites, Region::Underwater, &Slots::default(), &mut moves);
     gone_below::<TRACE>(state, moves, trace);
 }
 
@@ -642,10 +643,11 @@ pub(crate) fn submerge_from_unit<const TRACE: bool>(
 pub(crate) fn submerge_selected<const TRACE: bool>(
     state: &mut GameState,
     actor: PlayerId,
-    affected: u64,
+    affected: &Slots,
     trace: &mut Vec<TraceHit>,
 ) {
-    let moves = change_depth(state, Region::Underwater, !affected, |s, _, unit| {
+    let spared = Slots::of(&state.units, |_| true).iter().filter(|&slot| !affected.contains(slot)).collect();
+    let moves = change_depth(state, Region::Underwater, &spared, |s, _, unit| {
         can_move_below(s, actor, unit, Region::Underwater)
     });
     gone_below::<TRACE>(state, moves, trace);
@@ -664,7 +666,7 @@ fn move_occupants(
     actor: PlayerId,
     sites: u32,
     region: Region,
-    spared: u64,
+    spared: &Slots,
     moves: &mut ForcedMoves,
 ) {
     units_below(state, actor, sites, region, spared, moves);
@@ -681,7 +683,7 @@ fn units_below(
     actor: PlayerId,
     sites: u32,
     region: Region,
-    spared: u64,
+    spared: &Slots,
     moves: &mut ForcedMoves,
 ) {
     moves.extend(change_depth(state, region, spared, |state, _, unit| {
@@ -695,18 +697,20 @@ fn units_below(
 fn change_depth(
     state: &mut GameState,
     region: Region,
-    spared: u64,
+    spared: &Slots,
     selected: impl Fn(&GameState, usize, &Unit) -> bool,
 ) -> ForcedMoves {
-    let mut destinations = [None; crate::state::UNIT_CAPACITY];
-    for (index, unit) in state.units.iter().enumerate() {
-        if spared & (1 << index) == 0 && selected(state, index, unit) {
-            destinations[index] = Some(Loc { sq: unit.sq, region });
-        }
-    }
-    let everyone = (1u64 << state.units.len()) - 1;
-    crate::ecs::relocate::plan_unit_displacements(state, &destinations, everyone & !spared)
-        .expect("validated depth relocation").commit()
+    let destinations = state.units.iter().enumerate().map(|(index, unit)| {
+        (!spared.contains(index) && selected(state, index, unit)).then_some(Loc { sq: unit.sq, region })
+    }).collect::<PerUnit<_>>();
+    plan_all_but(state, &destinations, spared).expect("validated depth relocation").commit()
+}
+
+fn plan_all_but<'a>(
+    state: &'a mut GameState, destinations: &[Option<Loc>], spared: &Slots,
+) -> Result<crate::ecs::relocate::DisplacementPlan<'a>, crate::ecs::relocate::MoveFault> {
+    let eligible = (0..state.units.len()).filter(|&slot| !spared.contains(slot)).collect();
+    crate::ecs::relocate::plan_unit_displacements(state, destinations, &eligible)
 }
 
 /// Who rises from below, and what to resume after unburrow triggers.
@@ -726,7 +730,7 @@ impl Raise {
     pub(crate) fn at<const TRACE: bool, R: ScriptRegistry>(
         self, state: &mut GameState, actor: PlayerId, from: Loc, registry: &R, trace: &mut Vec<TraceHit>,
     ) {
-        let mut moves = change_depth(state, Region::Surface, 0, |state, _, unit| {
+        let mut moves = change_depth(state, Region::Surface, &Slots::default(), |state, _, unit| {
             geometry::occupies(state, unit, from)
                 && can_move_up(state, actor, unit)
                 && match self {
@@ -790,14 +794,14 @@ fn call_of_the_sea<const TRACE: bool, R: ScriptRegistry>(
         zone,
         target: Loc { sq, region: Region::Surface },
         adjacent,
-        origins: [None; crate::state::UNIT_CAPACITY],
+        origins: smallvec::SmallVec::new(),
     }.advance::<TRACE, R>(state, registry, trace);
 }
 
 /// The spell controller chooses between equally short steps before any
 /// unit moves. A chosen square identifies the moving portion, even for
 /// an irregular body whose anchor remains outside the destination site.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct WaterSteps {
     pub player: PlayerId,
@@ -805,38 +809,32 @@ pub(crate) struct WaterSteps {
     pub zone: FinalZone,
     pub target: Loc,
     adjacent: u32,
-    #[cfg_attr(feature = "serde", serde(serialize_with = "serialize_origins"))]
-    origins: [Option<u8>; crate::state::UNIT_CAPACITY],
-}
-
-#[cfg(feature = "serde")]
-fn serialize_origins<S: serde::Serializer>(origins: &[Option<u8>], serializer: S) -> Result<S::Ok, S::Error> {
-    serde::Serialize::serialize(origins, serializer)
+    /// Each unit whose starting portion was chosen, with the square of that portion.
+    origins: smallvec::SmallVec<[(u16, u8); 2]>,
 }
 
 impl WaterSteps {
     pub(crate) fn choose<const TRACE: bool, R: ScriptRegistry>(
         mut self, state: &mut GameState, id: u16, from: Loc, registry: &R, trace: &mut Vec<TraceHit>,
     ) {
-        let slot = state.unit_index(id).expect("selected mover");
-        self.origins[slot] = Some(from.sq);
+        self.origins.push((id, from.sq));
         self.advance::<TRACE, R>(state, registry, trace);
     }
 
     fn advance<const TRACE: bool, R: ScriptRegistry>(
-        mut self, state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
+        self, state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
     ) {
         let terrain = state.terrain_masks();
         let spared = protected_units(state);
-        let mut destinations = [None; crate::state::UNIT_CAPACITY];
+        let mut steps_taken: PerUnit<Option<(u8, Loc)>> = smallvec::smallvec![None; state.units.len()];
         for (index, unit) in state.units.iter().enumerate() {
             // A body already at the destination cannot step closer.
-            if spared & (1 << index) != 0 || geometry::occupies(state, unit, self.target) { continue; }
+            if spared.contains(index) || geometry::occupies(state, unit, self.target) { continue; }
             let steps = super::site_displacement::steps_to_site(
                 state, unit, terrain, self.target.sq, self.adjacent, Some(self.target.region),
             );
             let mut options = steps.iter().filter(|(from, _)| {
-                self.origins[index].is_none_or(|sq| sq == from.sq)
+                self.origins.iter().all(|&(id, sq)| id != unit.id || sq == from.sq)
             });
             let Some(&(from, dest)) = options.next() else { continue };
             if options.next().is_some() {
@@ -845,19 +843,18 @@ impl WaterSteps {
                 state.form_choice = Some(AccessPrompt::new(state, choice));
                 return;
             }
-            self.origins[index] = Some(from.sq);
-            destinations[index] = Some(dest);
+            steps_taken[index] = Some((from.sq, dest));
         }
         // Both the physical portion and the destination are now fixed for
         // every unit. Preserve the starting portion for cargo and crossings.
-        for (unit, origin) in state.units.iter_mut().zip(self.origins) {
-            if let Some(sq) = origin && geometry::expands(unit) {
+        for (unit, step) in state.units.iter_mut().zip(&steps_taken) {
+            if let &Some((sq, _)) = step && geometry::expands(unit) {
                 geometry::anchor_on(unit, Loc { sq, region: self.target.region });
             }
         }
         let walls = CrossingWalls::capture(state, terrain.wrap);
-        let everyone = (1u64 << state.units.len()) - 1;
-        let moves = crate::ecs::relocate::plan_unit_displacements(state, &destinations, everyone & !spared)
+        let destinations = steps_taken.iter().map(|step| step.map(|(_, dest)| dest)).collect::<PerUnit<_>>();
+        let moves = plan_all_but(state, &destinations, &spared)
             .expect("validated steps toward water").commit();
         let tail = Some(AfterFireTail::CallOfTheSea {
             actor: self.player, square: self.target.sq, zone: self.zone,
@@ -873,10 +870,8 @@ impl WaterSteps {
 
 // Each instruction checks protection afresh. A minion can gain protection
 // by taking the first step or by surviving a site arrival trigger.
-fn protected_units(state: &GameState) -> u64 {
-    state.units.iter().enumerate().fold(0, |mask, (index, unit)| {
-        mask | (u64::from(state.unit_protected_from_non_unit(unit)) << index)
-    })
+fn protected_units(state: &GameState) -> Slots {
+    Slots::of(&state.units, |unit| state.unit_protected_from_non_unit(unit))
 }
 
 pub(crate) fn submerge_after_call<const TRACE: bool>(
@@ -889,7 +884,7 @@ pub(crate) fn submerge_after_call<const TRACE: bool>(
     let target = bit(square);
     if state.phase != Phase::Over && state.terrain_masks().water & target != 0 {
         let spared = protected_units(state);
-        units_below(state, actor, target, Region::Underwater, spared, &mut moves);
+        units_below(state, actor, target, Region::Underwater, &spared, &mut moves);
         trace_depth::<TRACE>(&moves, trace);
     }
     moves

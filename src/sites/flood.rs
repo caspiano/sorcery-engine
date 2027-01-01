@@ -2,28 +2,28 @@ use crate::effects::{HookKind, TraceHit};
 use crate::engine::Action;
 use crate::grid::{ALL_SQUARES_MASK, Region};
 use crate::sites::rules::{WaterAuraRule, resolve_vindictive, vindictive_reactions, water_aura_sites_for_rule};
+use crate::slots::Slots;
 use crate::state::{GameState, PlayerId, Unit};
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct FloodChoice {
     pub controller: PlayerId,
-    #[cfg_attr(feature = "serde", serde(with = "crate::ecs::snapshot::decimal_u64"))]
-    spared: u64,
+    /// The IDs of the chosen minions.
+    spared: smallvec::SmallVec<[u16; 4]>,
     used_types: u32,
 }
 
-fn candidates(state: &GameState, used_types: u32) -> impl Iterator<Item = (usize, &Unit, u32)> {
+fn candidates(state: &GameState, used_types: u32) -> impl Iterator<Item = (&Unit, u32)> {
     state
         .units
         .iter()
-        .enumerate()
-        .filter_map(move |(index, unit)| {
+        .filter_map(move |unit| {
             if unit.is_avatar || unit.region != Region::Surface {
                 return None;
             }
             let types = state.effective_minion_types(unit);
-            (types != 0 && types & used_types == 0).then_some((index, unit, types))
+            (types != 0 && types & used_types == 0).then_some((unit, types))
         })
 }
 
@@ -58,7 +58,7 @@ pub(crate) fn begin<const TRACE: bool>(
         state,
         FloodChoice {
             controller,
-            spared: 0,
+            spared: smallvec::SmallVec::new(),
             used_types: if spare_one_per_type {0} else {u32::MAX},
         },
         trace,
@@ -75,23 +75,24 @@ fn advance<const TRACE: bool>(
     } else {
         state.flood_choice = None;
         let water = state.terrain_masks().water;
+        let spared = Slots::of(&state.units, |unit| choice.spared.contains(&unit.id));
         crate::movement::subsurface::occupants::<TRACE>(
             state,
             choice.controller,
             water,
             Region::Underwater,
-            choice.spared,
+            spared,
             trace,
         );
     }
 }
 
 impl FloodChoice {
-    pub(crate) fn actions(self, state: &GameState, player: PlayerId, out: &mut Vec<Action>) {
+    pub(crate) fn actions(&self, state: &GameState, player: PlayerId, out: &mut Vec<Action>) {
         if player == self.controller {
             out.extend(
                 candidates(state, self.used_types)
-                    .map(|(_, unit, _)| Action::ChooseUnit { unit_id: unit.id }),
+                    .map(|(unit, _)| Action::ChooseUnit { unit_id: unit.id }),
             );
         }
     }
@@ -109,10 +110,10 @@ impl FloodChoice {
         let Action::ChooseUnit { unit_id } = action else {
             return Err("choose a minion to spare from The Flood");
         };
-        let (index, _, types) = candidates(state, self.used_types)
-            .find(|(_, unit, _)| unit.id == unit_id)
+        let (_, types) = candidates(state, self.used_types)
+            .find(|(unit, _)| unit.id == unit_id)
             .ok_or("minion cannot be spared from The Flood")?;
-        self.spared |= 1u64 << index;
+        self.spared.push(unit_id);
         self.used_types |= types;
         advance::<TRACE>(state, self, trace);
         Ok(())

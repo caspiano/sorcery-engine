@@ -481,7 +481,6 @@ mod tests {
     #[test]
     fn arrival_batches_match_lean_for_both_site_controllers() {
         use crate::grid::Loc;
-        use crate::state::UNIT_CAPACITY;
 
         let card = |name| card_by_name(name).unwrap();
         let deck = || DeckSpec {
@@ -505,8 +504,8 @@ mod tests {
                 state.sites[sq] = Some(Site::played(card("Troll Bridge"), owner, sq as u8));
             }
             let mut batch = EntryBatch::default();
-            let mut destinations = [None; UNIT_CAPACITY];
-            let mut selected = 0u64;
+            let mut destinations = [None; 8];
+            let mut selected = crate::slots::Slots::default();
             let ids = [x, y, z].map(|code| {
                 let sq = if code < 4 { 2 } else { 3 };
                 let from = if code < 2 { sq } else { sq + 5 };
@@ -514,12 +513,13 @@ mod tests {
                 if code >= 2 {
                     let slot = state.unit_index(id).unwrap();
                     destinations[slot] = Some(Loc { sq, region: Region::Surface });
-                    selected |= 1 << slot;
+                    selected.insert(slot);
                     batch.push(id);
                 }
                 id
             });
-            let moves = crate::ecs::relocate::plan_unit_displacements(&mut state, &destinations, selected)
+            let rows = state.units.len();
+            let moves = crate::ecs::relocate::plan_unit_displacements(&mut state, &destinations[..rows], &selected)
                 .unwrap().commit();
             let entrants: Vec<_> = moves.iter().map(|(before, _)| before.id).collect();
             let expected_ids: Vec<_> = ids.into_iter().zip([x, y, z])
@@ -584,7 +584,6 @@ mod tests {
         use crate::ecs::geometry::Footprint;
         use crate::grid::Loc;
         use crate::movement::RelocationHooks;
-        use crate::state::UNIT_CAPACITY;
         let card = |name| card_by_name(name).unwrap();
         let deck = || DeckSpec {
             avatar: card("Sorcerer"), spellbook: vec![], atlas: vec![], collection: vec![],
@@ -602,11 +601,11 @@ mod tests {
         state.units[slot].footprint = Some(Footprint::Horizontal);
         let mut pair = state.clone();
         let other = summon_token_at(&mut pair, "Foot Soldier", 0, 8, Region::Surface).unwrap();
-        let mut dest = [None; UNIT_CAPACITY];
+        let mut dest = [None; 8];
         dest[slot] = Some(at(2));
         let other_slot = pair.unit_index(other).unwrap();
         dest[other_slot] = Some(at(3));
-        let moves = crate::ecs::relocate::plan_unit_displacements(&mut pair, &dest, (1 << slot) | (1 << other_slot)).unwrap().commit();
+        let moves = crate::ecs::relocate::plan_unit_displacements(&mut pair, &dest, &[slot, other_slot].into_iter().collect()).unwrap().commit();
         crate::catalog::cage::Arrivals::new(moves).resume::<false, _>(&mut pair, &NoopRegistry, &mut Vec::new());
         // Collect all entering portions before resolving the step's triggers.
         crate::movement::pursuit::resume::<false, _>(&mut pair, &NoopRegistry, &mut Vec::new());

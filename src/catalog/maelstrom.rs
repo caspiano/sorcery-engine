@@ -9,7 +9,8 @@ use crate::engine::{Action, PromptReply, OptionalEffect, Placement, UnitPlacemen
 use crate::grid::{Loc, Region, TerrainMasks, adjacent_mask, bit};
 use crate::movement::{CrossingWalls, protected_from_forced_move};
 use crate::movement::spell::{AfterFire, AfterFireTail};
-use crate::state::{GameState, PlayerId, Site, UNIT_CAPACITY, Unit};
+use crate::slots::Slots;
+use crate::state::{GameState, PerUnit, PlayerId, Site, Unit};
 
 /// The connected water sites around a Maelström.
 struct WaterBody {
@@ -210,7 +211,7 @@ impl Maelstrom {
                 self.moves.push((id, pull.from, pull.anchor));
             }
         }
-        let mut destinations = [None; UNIT_CAPACITY];
+        let mut destinations: PerUnit<Option<Loc>> = smallvec::smallvec![None; state.units.len()];
         for (id, from, to) in self.moves {
             if let Some(index) = state.unit_index(id) {
                 if geometry::expands(&state.units[index]) {
@@ -219,15 +220,9 @@ impl Maelstrom {
                 destinations[index] = Some(to);
             }
         }
-        let eligible = state
-            .units
-            .iter()
-            .enumerate()
-            .fold(0u64, |mask, (index, unit)| {
-                mask | (u64::from(may_be_moved(state, self.player, unit)) << index)
-            });
+        let eligible = Slots::of(&state.units, |unit| may_be_moved(state, self.player, unit));
         let walls = CrossingWalls::capture(state, body.terrain.wrap);
-        let moves = plan_unit_displacements(state, &destinations, eligible)
+        let moves = plan_unit_displacements(state, &destinations, &eligible)
             .expect("offered Maelström displacement")
             .commit();
         let crossings = walls.batch(&moves);

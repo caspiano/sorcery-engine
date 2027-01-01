@@ -88,14 +88,14 @@ pub(super) struct Blaze {
 }
 
 /// A decision held by a movement card.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Prompt {
     ctx: EffectCtx,
     step: Step,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 enum Step {
@@ -135,7 +135,7 @@ impl AccessPayload for Prompt {
 }
 
 impl Prompt {
-    fn zone(self) -> Option<FinalZone> {
+    fn zone(&self) -> Option<FinalZone> {
         match self.step {
             Step::Shooter { zone, .. } => Some(zone),
             Step::Strike { zone } => zone,
@@ -307,6 +307,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
     let prompt = state.forced_travel.prompt.as_ref().ok_or("no effect choice pending")?.payload();
+    let zone = prompt.zone();
     let Prompt { ctx, step } = prompt;
     AccessPrompt::complete(&mut state.forced_travel.prompt, player, action, "illegal effect choice")?;
     if let Step::Shooter { drag, zone, blessings } = step {
@@ -327,7 +328,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     let Some((shooter, victim)) = pair.filter(|(a, b)| {
         matches!(action, Action::ChooseTarget { target_id: Some(_) }) && geometry::units_share_location(state, a, b)
     }) else {
-        if let Some(zone) = prompt.zone() { zone.transfer(state); }
+        if let Some(zone) = zone { zone.transfer(state); }
         return Ok(());
     };
     match step {

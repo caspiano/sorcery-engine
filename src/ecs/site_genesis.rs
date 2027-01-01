@@ -10,8 +10,7 @@ use crate::generated_cards::{
 };
 use crate::grid::{Loc, Region, bit, nearby_mask};
 use crate::damage::scripted as scripted_damage;
-use crate::stackvec::StackVec;
-use crate::state::{Artifact, GameState, Phase, PlayerId, Site, UNIT_CAPACITY};
+use crate::state::{Artifact, GameState, PerUnit, Phase, PlayerId, Site};
 use crate::summon::{Arrival, EntryBatch, MinionEntry};
 
 fn site_genesis(card: CardId) -> Option<Rule> {
@@ -157,7 +156,7 @@ struct Declared {
 enum Resolution {
     Skipped,
     Applied,
-    Damage(EffectCtx, StackVec<(u16, i16), UNIT_CAPACITY>),
+    Damage(EffectCtx, PerUnit<(u16, i16)>),
     OfferToken(TokenChoice),
 }
 
@@ -616,7 +615,7 @@ fn resolve<const TRACE: bool>(
                 sq: target.sq,
                 region: Region::Surface,
             };
-            let mut hits = StackVec::<(u16, i16), UNIT_CAPACITY>::new();
+            let mut hits = PerUnit::<(u16, i16)>::new();
             for unit in &state.units {
                 if !unit.is_avatar && crate::ecs::geometry::occupies(state, unit, at) {
                     hits.push((unit.id, 1));

@@ -4,6 +4,7 @@ use crate::cards::CardId;
 use crate::damage::prevention::PreventionKind;
 use crate::generated_cards::CARDS;
 use crate::grid::{ALL_SQUARES_MASK, NUM_SQUARES, Region};
+use crate::slots::Slots;
 use crate::stackvec::StackVec;
 use smallvec::SmallVec;
 use crate::state::{
@@ -177,7 +178,7 @@ impl From<Location> for crate::grid::Loc {
     }
 }
 
-/// Ordered, bounded component pools for one branch. Slots are valid only
+/// Ordered component pools for one branch, of any length. Slots are valid only
 /// until structural mutation. Identity survives compaction and changes of form.
 /// Sites use the grid and their entry stamp instead of the mobile ID allocator.
 #[derive(Debug)]
@@ -616,26 +617,21 @@ impl Realm {
         }
     }
 
-    /// Include eligible passengers transitively. Both masks use current unit slots.
-    pub(crate) fn with_riders(&self, selected: u64, eligible: u64) -> u64 {
-        let mut moving = selected & eligible;
-        if moving == 0 {
-            return 0;
-        }
+    /// Add the passengers of these units that `may_ride` accepts, then their passengers.
+    pub(crate) fn with_riders(&self, carriers: &Slots, may_ride: impl Fn(usize) -> bool) -> Slots {
+        let mut moving = carriers.clone();
         loop {
-            let mut carried = 0;
-            for (index, unit) in self.units.iter().enumerate() {
-                if let Some(carrier) = unit.bearer().and_then(|id| self.unit_index(id))
-                    && moving & (1u64 << carrier) != 0
+            let before = moving.len();
+            for (slot, unit) in self.units.iter().enumerate() {
+                if unit.bearer().and_then(|id| self.unit_index(id)).is_some_and(|carrier| moving.contains(carrier))
+                    && may_ride(slot)
                 {
-                    carried |= 1u64 << index;
+                    moving.insert(slot);
                 }
             }
-            let next = moving | (carried & eligible);
-            if next == moving {
+            if moving.len() == before {
                 return moving;
             }
-            moving = next;
         }
     }
 

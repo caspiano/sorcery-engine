@@ -3,7 +3,7 @@ use crate::ecs::geometry;
 use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_at};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::grid::{GRID_H, GRID_W, xy_of};
-use crate::state::{Artifact, GameState, PlayerId, UNIT_CAPACITY};
+use crate::state::{Artifact, GameState, PlayerId};
 
 pub(crate) fn is_device(card: CardId) -> bool {
     matches!(card.relic_event(),Some(crate::generated_rule_permissions::RelicEvent::EndTurnCountdown{..}))
@@ -55,7 +55,7 @@ fn detonate<const TRACE: bool, R: ScriptRegistry>(
 ) {
     let Some(crate::generated_rule_permissions::RelicEvent::EndTurnCountdown{quadrant,..})=device.card.relic_event() else {return};
     let wrap = state.edges_connected();
-    let mut hits = Vec::with_capacity(UNIT_CAPACITY);
+    let mut hits = Vec::with_capacity(state.units.len());
     for unit in &state.units {
         for at in geometry::locations(state, unit).filter(|at| at.region == device.region) {
             let amount = grid_damage(device.sq, at.sq, wrap,&quadrant);

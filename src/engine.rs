@@ -112,7 +112,7 @@ pub fn create_game_in_format(
         pith_spells: Vec::new(),
         end_triggers: None,
         start_triggers: None,
-        court_disables: StackVec::new(),
+        court_disables: smallvec::SmallVec::new(),
         cemetery_prompt: None,
         collection_prompt: None,
         site_follow_up: None,
@@ -715,7 +715,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         let summons = matches!(choice, SummonSites(_));
         match choice {
             Flood(choice) => {
-                choice.respond::<TRACE>(state, player, action, trace)?;
+                choice.clone().respond::<TRACE>(state, player, action, trace)?;
                 if state.flood_choice.is_none() {
                     check_state_based_with::<TRACE, R>(state, registry, trace);
                 }
@@ -1780,8 +1780,8 @@ impl PreparedStrike {
         Self::prepare_for(state, source_id, target_id, None)
     }
 
-    pub(crate) fn origin(&self) -> crate::damage::modify::Origin {
-        crate::damage::modify::Origin { unit: Some(self.source_id), strike: Some(self.modifiers) }
+    pub(crate) fn origin(&self) -> crate::damage::modify::Origin<'_> {
+        crate::damage::modify::Origin::strike(self.source_id, self.modifiers)
     }
 
     pub(crate) fn has_modifiers(&self) -> bool {

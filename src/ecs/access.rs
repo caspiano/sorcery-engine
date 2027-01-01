@@ -8,7 +8,7 @@ use crate::ecs::world::Player;
 use crate::state::{GameState, PlayerId};
 use smallvec::SmallVec;
 
-pub(crate) trait AccessPayload: Copy {
+pub(crate) trait AccessPayload: Clone {
     fn source(self, _state: &GameState) -> Option<CardId> {
         None
     }
@@ -27,9 +27,9 @@ impl<P: AccessPayload> AccessPrompt<P> {
 
     /// Filter the complete domain before allocating a frame or consuming its ID.
     pub fn new_if(state: &mut GameState, payload: P, needed: impl FnOnce(&[Action]) -> bool) -> Option<Self> {
-        let player = payload.player();
+        let player = payload.clone().player();
         let mut choices = SmallVec::<[Action; 4]>::new();
-        payload.actions(state, player, |action| choices.push(action));
+        payload.clone().actions(state, player, |action| choices.push(action));
         needed(&choices).then(|| Self(Box::new(PromptFrame::open(state, player, payload, choices))))
     }
 

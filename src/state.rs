@@ -7,7 +7,6 @@ use crate::combat::Battle;
 use crate::engine::DeckChoice;
 use crate::generated_effects::{CARD_IR, affinity_bonus};
 use crate::grid::{ALL_SQUARES_MASK, BorderMask, Loc, Region, TerrainMasks, bit, reachable_masks_with_rules, sq_of};
-use crate::stackvec::StackVec;
 use crate::ecs::world::Realm;
 use smallvec::SmallVec;
 
@@ -37,6 +36,9 @@ pub(crate) const UNIT_CAPACITY: usize = 40;
 /// Auras stored in place. The realm holds any number, and more than this use the heap.
 pub(crate) const INLINE_AURAS: usize = 8;
 pub(crate) const ARTIFACT_CAPACITY: usize = 16;
+/// A list with about one entry for each unit or artifact in the realm.
+pub(crate) type PerUnit<T> = smallvec::SmallVec<[T; UNIT_CAPACITY]>;
+pub(crate) type PerArtifact<T> = smallvec::SmallVec<[T; ARTIFACT_CAPACITY]>;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -1504,7 +1506,7 @@ pub struct GameState {
     pub(crate) pith_spells: Vec<crate::catalog::pith_imp::StolenSpell>,
     pub(crate) end_triggers: Option<Box<crate::turn::end::EndTriggers>>,
     pub(crate) start_triggers: Option<Box<crate::turn::start::StartTriggers>>,
-    pub(crate) court_disables: StackVec<crate::courts::CourtDisable, 4>,
+    pub(crate) court_disables: SmallVec<[crate::courts::CourtDisable; 1]>,
     pub(crate) cemetery_prompt: Option<crate::ecs::access::AccessPrompt<crate::cemetery::CemeteryPrompt>>,
     pub(crate) summon_sites: Option<Box<crate::summon::SummonSitesChoice>>,
     pub(crate) collection_prompt: Option<crate::ecs::access::AccessPrompt<CollectionPrompt>>,
@@ -1727,7 +1729,7 @@ impl Clone for GameState {
             overflow_choice: self.overflow_choice.clone(),
             next_effect_timestamp: self.next_effect_timestamp,
             realm_flooded_at: self.realm_flooded_at,
-            flood_choice: self.flood_choice,
+            flood_choice: self.flood_choice.clone(),
             magellan_wrap: self.magellan_wrap,
             persecutor_used: self.persecutor_used,
             witch_curses: self.witch_curses.clone(),
@@ -1862,7 +1864,7 @@ impl Clone for GameState {
         self.overflow_choice.clone_from(&source.overflow_choice);
         self.next_effect_timestamp = source.next_effect_timestamp;
         self.realm_flooded_at = source.realm_flooded_at;
-        self.flood_choice = source.flood_choice;
+        self.flood_choice.clone_from(&source.flood_choice);
         self.magellan_wrap = source.magellan_wrap;
         self.persecutor_used = source.persecutor_used;
         #[cfg(feature = "copy-profile")]

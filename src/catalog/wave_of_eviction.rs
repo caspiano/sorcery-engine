@@ -6,6 +6,7 @@ use crate::grid::{CardinalDirection, NUM_SQUARES, bit};
 use crate::movement::{CrossingWalls, ForcedMoves, PushSource, push_units};
 use crate::movement::spell::{AfterFire, AfterFireTail};
 use crate::sites::rules::resolve_vindictive;
+use crate::slots::Slots;
 use crate::state::{GameState, Phase, PlayerId};
 use crate::unit_magic::FinalZone;
 
@@ -131,11 +132,11 @@ impl Wave {
             self.flooded |= wet;
             let walls = CrossingWalls::capture(state, state.edges_connected());
             let moved = if let Some(to) = destination {
-                let mut enemies = 0;
+                let mut enemies = Slots::default();
                 let mut destinations = [None; NUM_SQUARES];
                 for (index, unit) in state.units.iter().enumerate() {
                     if geometry::occupied_squares(unit) & bit(sq) != 0 && (!self.enemies_only || unit.controller != player) {
-                        enemies |= 1u64 << index;
+                        enemies.insert(index);
                         destinations[usize::from(unit.sq)] = Some(geometry::translated_square(sq, to, unit.sq));
                     }
                 }

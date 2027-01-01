@@ -5,6 +5,7 @@ use crate::cards::{CardId, Elements, Keywords, Rarity, Thresholds};
 use crate::ecs::geometry;
 use crate::grid::{GRID_H, GRID_W, Loc, Region, TerrainMasks, adjacent_mask, bit, nearby_mask};
 use crate::sites::rules::WaterAuras;
+use crate::slots::Slots;
 use crate::state::{Artifact, Aura, GameState, Mutation, PlayerId, Site, Unit};
 use smallvec::SmallVec;
 
@@ -678,12 +679,11 @@ impl GameState {
         if silencer.suppress_disables {
             return false;
         }
-        let outside = self.units.iter().enumerate().fold(0u64, |mask, (slot, unit)| {
-            let stopped = self.disabled_from_outside(unit) || self.root_spider_disables(unit, None);
-            mask | u64::from(stopped) << slot
+        let outside = Slots::of(&self.units, |unit| {
+            self.disabled_from_outside(unit) || self.root_spider_disables(unit, None)
         });
-        let disabled = outside | crate::resting::disabled_slots(self, outside, Some(silencer.passive_order()));
-        self.unit_index(silencer.id).is_some_and(|slot| disabled & (1 << slot) != 0)
+        let resting = crate::resting::disabled_slots(self, &outside, Some(silencer.passive_order()));
+        self.unit_index(silencer.id).is_some_and(|slot| outside.contains(slot) || resting.contains(slot))
     }
 
     /// Disables that don't come from a rest watcher, a Root Spider or the
@@ -806,11 +806,9 @@ impl GameState {
     /// `after_power` repeats the pass once Pied Piper has acted. It leaves the
     /// units he took alone, and power keeps the controllers it already used.
     fn refresh_control(&mut self, sources: &[(usize, Selector)], after_power: bool) {
-        let held = self.units.iter().enumerate().fold(0u64, |held, (slot, unit)| {
-            held | u64::from(after_power && unit.conditionally_controlled()) << slot
-        });
+        let held = Slots::of(&self.units, |unit| after_power && unit.conditionally_controlled());
         let give = |state: &mut Self, slot: usize, controller| {
-            if held & (1 << slot) != 0 || state.units[slot].controller == controller {
+            if held.contains(slot) || state.units[slot].controller == controller {
                 return;
             }
             if !after_power {
@@ -862,7 +860,7 @@ impl GameState {
                 // The same ability makes the artifact a minion, so it takes even one that
                 // then bears itself and "can't be modified", such as Tabula Rasa.
                 Effect::Possession(controller) => {
-                    if held & (1 << index) == 0 && self.units[index].controller != controller {
+                    if !held.contains(index) && self.units[index].controller != controller {
                         self.units[index].apply_control(controller);
                     }
                 }
@@ -1277,24 +1275,17 @@ impl GameState {
             .flat_map(|spider| geometry::locations(self, spider))
             .filter(|at| at.region == Region::Underground)
             .fold(0, |squares, at| squares | bit(at.sq));
-        let mut disabled = self
-            .units
-            .iter()
-            .enumerate()
-            .fold(0u64, |mask, (index, unit)| {
-                let in_disabled_location = !unit.is_avatar
-                    && (terrain.is_some_and(|terrain| bound_disabled(self, unit, terrain))
-                        || (unit.region == Region::Surface
-                            && spider_squares & geometry::occupied_squares(unit) != 0))
-                    && !self.unit_cannot_be_modified(unit)
-                    && !crate::catalog::artifacts_avatars::cannot_be_disabled(unit);
-                if in_disabled_location || self.disabled_from_outside(unit) {
-                    mask | (1 << index)
-                } else {
-                    mask
-                }
-            });
-        disabled |= crate::resting::disabled_slots(self, disabled, None);
+        let mut disabled = Slots::of(&self.units, |unit| {
+            let in_disabled_location = !unit.is_avatar
+                && (terrain.is_some_and(|terrain| bound_disabled(self, unit, terrain))
+                    || (unit.region == Region::Surface
+                        && spider_squares & geometry::occupied_squares(unit) != 0))
+                && !self.unit_cannot_be_modified(unit)
+                && !crate::catalog::artifacts_avatars::cannot_be_disabled(unit);
+            in_disabled_location || self.disabled_from_outside(unit)
+        });
+        let resting = crate::resting::disabled_slots(self, &disabled, None);
+        disabled.extend(resting.iter());
         // Ignore the previous derived flag, but respect independent disables.
         for &index in bound {
             let spirit = &self.units[index];
@@ -1304,7 +1295,7 @@ impl GameState {
             if !self.units.iter().enumerate().any(|(slot, ally)| {
                 ally.controller == spirit.controller
                     && geometry::in_proximity(self, spirit, ally, false)
-                    && disabled & (1 << slot) == 0
+                    && !disabled.contains(slot)
                     && !ally.independently_disabled()
                     && ((!ally.silenced && ally.is_avatar)
                         || self.granted_keywords(ally).has(Keywords::SPELLCASTER))
@@ -1314,11 +1305,11 @@ impl GameState {
                         && caster.shares_region(self, at, from)
                 })
             }) {
-                disabled |= 1 << index;
+                disabled.insert(index);
             }
         }
         for (index, unit) in self.units.iter_mut().enumerate() {
-            unit.location_disabled = disabled & (1 << index) != 0;
+            unit.location_disabled = disabled.contains(index);
         }
     }
 

@@ -4,7 +4,7 @@ use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PullApartSource};
 use crate::grid::{ALL_SQUARES_MASK, NUM_SQUARES, Loc, Region, adjacent_area, bit, nearby_mask};
 use crate::stackvec::StackVec;
-use crate::state::{GameState, Phase, PlayerId, Site, Unit};
+use crate::state::{GameState, PerUnit, Phase, PlayerId, Site, Unit};
 
 pub use crate::grid::CardinalDirection as RiftDirection;
 
@@ -163,7 +163,7 @@ fn activate<const TRACE: bool, R: ScriptRegistry>(
 
     let origin = Loc { sq, region: Region::Surface };
     let area = nearby_mask(sq, state.edges_connected());
-    let mut hits: StackVec<(u16, i16), { crate::state::UNIT_CAPACITY }> = StackVec::new();
+    let mut hits: PerUnit<(u16, i16)> = PerUnit::new();
     for unit in &state.units {
         if !unit.is_avatar && geometry::overlaps_area(state, unit, origin, area) {
             hits.push((unit.id, damage));

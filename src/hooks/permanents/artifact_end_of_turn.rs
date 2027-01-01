@@ -4,7 +4,8 @@ use crate::effects::{HookKind, ScriptRegistry, TraceHit};
 use crate::generated_rule_permissions::ArtifactPull;
 use crate::grid::{GRID_H, GRID_W, Loc, adjacent_area, adjacent_mask, nearby_mask, xy_of};
 use crate::movement::{CrossingWalls, forced, protected_from_forced_move, spell::AfterFire};
-use crate::state::{Artifact, GameState, PlayerId, UNIT_CAPACITY, Unit};
+use crate::slots::Slots;
+use crate::state::{Artifact, GameState, PerUnit, PlayerId, Unit};
 
 pub(crate) fn attachment_choices(state: &GameState, artifact_id: u16)
     -> smallvec::SmallVec<[crate::ecs::turn::Choice; 4]>
@@ -137,7 +138,7 @@ pub(crate) fn pull_artifacts<const TRACE: bool, R: ScriptRegistry>(
     // Plan from the original locations. Several carried items pull their bearer
     // together, and a blocked bearer cannot prevent the artifacts from moving.
     let mut items = Vec::new();
-    let mut destinations = [None; UNIT_CAPACITY];
+    let mut destinations: PerUnit<Option<Loc>> = smallvec::smallvec![None; state.units.len()];
     for item in pulled(state, &rock, rule, controller) {
         let picked = chosen.iter().find(|&&(id, sq)| id == item.leader && item.steps.contains(&sq)).map(|&(_, sq)| sq);
         let sq = picked.unwrap_or(item.steps[0]);
@@ -153,12 +154,9 @@ pub(crate) fn pull_artifacts<const TRACE: bool, R: ScriptRegistry>(
         }
         items.push((item, sq));
     }
-    let mut eligible = 0;
-    for (index, unit) in state.units.iter().enumerate() {
-        eligible |= u64::from(can_be_pulled(state, controller, unit)) << index;
-    }
+    let eligible = Slots::of(&state.units, |unit| can_be_pulled(state, controller, unit));
     let walls = CrossingWalls::capture(state, terrain.wrap);
-    let mut moves = relocate::plan_unit_displacements(state, &destinations, eligible)
+    let mut moves = relocate::plan_unit_displacements(state, &destinations, &eligible)
         .expect("checked artifact pulls")
         .commit();
     for (Pulled { id, slot, at, .. }, sq) in items {

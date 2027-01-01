@@ -109,6 +109,15 @@ impl Battle {
         self.lance_targets.push(unit_id);
     }
 
+    /// The Lances whose bonus goes to this recipient.
+    pub(super) fn lances_assigned(&self, state: &GameState, attacker: u16, recipient: u16) -> smallvec::SmallVec<[u16; 2]> {
+        crate::catalog::lance::bonuses(state, attacker)
+            .zip(&self.lance_targets)
+            .filter(|(_, target)| **target == recipient)
+            .map(|((lance, _), _)| lance.id)
+            .collect()
+    }
+
     /// Remove each +1 from the declared shares. The ordinary damage pipeline
     /// will apply it, once, in the chosen order relative to other effects.
     pub(super) fn choose_lance_share(

@@ -17,8 +17,8 @@ use crate::ecs::relocate::plan_displacement;
 use crate::engine::{Action, check_state_based_with};
 use crate::grid::{Loc, NUM_SQUARES, Region, TerrainMasks, bit};
 use crate::resolution::arrival_order::Together;
-use crate::stackvec::StackVec;
-use crate::state::{Aura, GameState, Phase, PlayerId, Unit};
+use crate::slots::Slots;
+use crate::state::{Aura, GameState, PerUnit, Phase, PlayerId, Unit};
 
 const REGIONS: [Region; 4] = [
     Region::Surface,
@@ -1195,7 +1195,7 @@ struct CrossingHit {
     declared: bool,
     wall: Aura,
     kind: WallDamage,
-    hits: StackVec<(u16, i16), 40>,
+    hits: PerUnit<(u16, i16)>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1375,8 +1375,8 @@ impl CrossingDamage {
 
 pub(crate) struct CrossingWalls {
     walls: smallvec::SmallVec<[(Aura, WallDamage); crate::state::INLINE_AURAS]>,
-    airborne: StackVec<u16, 40>,
-    origins: StackVec<(u16, Loc), 40>,
+    airborne: PerUnit<u16>,
+    origins: PerUnit<(u16, Loc)>,
 }
 
 impl CrossingWalls {
@@ -1404,7 +1404,7 @@ impl CrossingWalls {
         if walls.len() > 1 {
             walls.sort_by_key(|(wall, _)| wall.controller == state.active_player);
         }
-        let mut airborne = StackVec::new();
+        let mut airborne = PerUnit::new();
         if has_brambles {
             for unit in &state.units {
                 if state.unit_keywords(unit).has(Keywords::AIRBORNE) {
@@ -1412,7 +1412,7 @@ impl CrossingWalls {
                 }
             }
         }
-        let mut origins = StackVec::new();
+        let mut origins = PerUnit::new();
         if !walls.is_empty() {
             for unit in &state.units {
                 origins.push((unit.id, at(unit)));
@@ -1440,15 +1440,13 @@ impl CrossingWalls {
         if self.walls.is_empty() {
             return CrossingDamage::default();
         }
-        let mut movers = state.realm.with_riders(1 << mover, (1 << state.units.len()) - 1);
-        for slot in crate::catalog::cage::prisoners_of_minion(state, state.units[mover].id) {
-            movers |= 1 << slot;
-        }
+        let mut movers = state.realm.with_riders(&Slots::from_iter([mover]), |_| true);
+        movers.extend(crate::catalog::cage::prisoners_of_minion(state, state.units[mover].id));
         let mut crossings = CrossingDamage::default();
         for &(wall, damage) in &self.walls {
-            let mut hits = StackVec::<(u16, i16), 40>::new();
+            let mut hits = PerUnit::<(u16, i16)>::new();
             for (index, unit) in state.units.iter().enumerate() {
-                if movers & (1 << index) != 0
+                if movers.contains(index)
                     && let Some((_, from)) = self.origins.iter().find(|(id, _)| *id == unit.id)
                     && let Some(hit) = self.hit(wall, damage, unit, *from, at(unit))
                 {
@@ -1465,7 +1463,7 @@ impl CrossingWalls {
     pub(crate) fn batch(&self, moved: &ForcedMoves) -> CrossingDamage {
         let mut crossings = CrossingDamage::default();
         for &(wall, damage) in &self.walls {
-            let mut hits = StackVec::<(u16, i16), 40>::new();
+            let mut hits = PerUnit::<(u16, i16)>::new();
             for &(unit, to) in moved {
                 if let Some(hit) = self.hit(wall, damage, &unit, at(&unit), to) {
                     hits.push(hit);
@@ -1548,7 +1546,7 @@ pub(crate) fn detach_riders_at_border(state: &mut GameState, mover: &Unit, to: L
     if terrain.ground_borders.is_empty() && terrain.air_borders.is_empty() {
         return;
     }
-    let mut moving = StackVec::<(Unit, Loc), 40>::new();
+    let mut moving = PerUnit::<(Unit, Loc)>::new();
     moving.push((*mover, to));
     while let Some((carrier, destination)) = moving.pop() {
         for index in 0..state.units.len() {
@@ -1600,13 +1598,13 @@ impl PushSource {
 
 pub(crate) fn push_units(
     state: &mut GameState, source: PushSource, destinations: &PushDestinations,
-    mut selected: u64,
+    mut selected: Slots,
 ) -> ForcedMoves {
-    if selected == 0 {
+    if selected.is_empty() {
         return ForcedMoves::new();
     }
     let terrain = state.terrain_masks();
-    let mut eligible = 0u64;
+    let mut eligible = Slots::default();
     for (index, unit) in state.units.iter().enumerate() {
         let Some(to) = destinations[unit.sq as usize] else { continue };
         if !forced::step_from_anchor(state, unit, Loc { sq: to, region: unit.region }, terrain)
@@ -1614,17 +1612,17 @@ pub(crate) fn push_units(
         {
             continue;
         }
-        eligible |= 1u64 << index;
+        eligible.insert(index);
         if !source.can_move(state, unit) {
-            selected &= !(1u64 << index);
+            selected.remove(index);
         }
     }
 
-    relocate_together(state, destinations, selected, eligible)
+    relocate_together(state, destinations, &selected, &eligible)
 }
 
 pub(crate) fn relocate_together(
-    state: &mut GameState, destinations: &PushDestinations, selected: u64, eligible: u64,
+    state: &mut GameState, destinations: &PushDestinations, selected: &Slots, eligible: &Slots,
 ) -> ForcedMoves {
     plan_displacement(state, destinations, selected, eligible)
         .expect("displacement must preserve world invariants")

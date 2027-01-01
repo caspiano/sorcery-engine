@@ -12,7 +12,7 @@ use crate::grid::{
 use crate::casting::permanent::Paid;
 use crate::state::{Aura, GameState, PlayerId};
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Spell {
     Permanent(Paid),
@@ -27,7 +27,7 @@ pub(crate) enum Spell {
 }
 
 impl Spell {
-    pub(crate) fn collection_sylvan_sites(self) -> u32 {
+    pub(crate) fn collection_sylvan_sites(&self) -> u32 {
         let Self::Collection { entry, .. } = self else { unreachable!("collection spell payment") };
         entry.sylvan_sites()
     }
@@ -81,7 +81,7 @@ impl Spell {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Choice {
     Animation {
@@ -127,7 +127,7 @@ fn shape(mask: u32) -> Option<(Option<Footprint>, u8)> {
     None
 }
 
-fn eligible(state: &GameState, player: PlayerId, spell: Spell) -> impl Iterator<Item = u16> + '_ {
+fn eligible<'a>(state: &'a GameState, player: PlayerId, spell: &Spell) -> impl Iterator<Item = u16> + use<'a> {
     let reserve = usize::from(match spell {
         Spell::Collection { .. } => true,
         Spell::Permanent(p) => p.reserves_unit(),
@@ -250,7 +250,7 @@ impl AccessPayload for Choice {
         match self {
             Self::Animation { spell, .. } => {
                 offer(Action::AnimateAura { aura_id: None });
-                for id in eligible(state, player, spell) {
+                for id in eligible(state, player, &spell) {
                     offer(Action::AnimateAura { aura_id: Some(id) })
                 }
             }
@@ -302,8 +302,8 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
     if state.phase == crate::state::Phase::Over {
         return;
     }
-    if let Spell::Magic(magic, owner) = spell
-        && crate::casting::reactions::start::<TRACE, R>(state, magic, owner, registry, trace)
+    if let Spell::Magic(magic, owner) = &spell
+        && crate::casting::reactions::start::<TRACE, R>(state, magic, *owner, registry, trace)
     {
         return;
     }
@@ -317,7 +317,7 @@ pub(crate) fn after_cast_reactions<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    if !state.auras.is_empty() && eligible(state, player, spell).next().is_some() {
+    if !state.auras.is_empty() && eligible(state, player, &spell).next().is_some() {
         state.form_choice = Some(AccessPrompt::new(
             state,
             Choice::Animation { player, spell },
@@ -651,7 +651,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             }
             spell.resolve::<TRACE, R>(state, player, registry, trace);
         }
-        (Choice::Copy { .. }, Action::PlaceAuraCopy { anchor_sq }) => {
+        (choice @ Choice::Copy { .. }, Action::PlaceAuraCopy { anchor_sq }) => {
             place_copy::<TRACE, R>(state, choice, anchor_sq, registry, trace)
         }
         (Choice::Placement { id, .. }, Action::PlaceOversized { anchor_sq }) => {

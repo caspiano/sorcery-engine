@@ -131,7 +131,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             pending.player,
             land & squares,
             Region::Underground,
-            0,
+            Default::default(),
             trace,
         );}
         check_state_based_with::<TRACE, R>(state, registry, trace);

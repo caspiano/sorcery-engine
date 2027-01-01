@@ -1,6 +1,6 @@
 //! Sites strike without ever acquiring a unit row or a unit ID.
 use super::*;
-use crate::state::Site;
+use crate::state::{PerUnit, Site};
 
 fn available(s: &GameState, p: PlayerId, sq: u8, defending: bool) -> Option<Site> {
     let site = (*s.sites.get(sq as usize)?)?;
@@ -119,6 +119,7 @@ pub(super) fn blow(s: &GameState, site: &Site, target: &Unit, amount: i16) -> In
         source_id: None,
         source_card: site.card,
         modifiers: crate::damage::modify::Strike::site(site),
+        lances: None,
         amount: if protected(s, site, target) { 0 } else { amount },
         lethal: false,
         healing_player: None,
@@ -172,7 +173,7 @@ pub(super) fn strike<const TRACE: bool, R: ScriptRegistry>(
         return;
     };
     let mut pass = StrikePass::new(false);
-    let mut strikes = StackVec::new();
+    let mut strikes = PerUnit::new();
     for &id in &b.fighters(s) {
         crate::catalog::minion_restrictions::on_fight(s, id);
         let i = s.unit_index(id).expect("fighter in the realm");

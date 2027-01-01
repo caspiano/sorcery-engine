@@ -1733,7 +1733,7 @@ pub(crate) fn finish_aura<const TRACE: bool, R: ScriptRegistry>(
     }
     if card.water_aura_rule() == Some(crate::sites::rules::WaterAuraRule::AtlanteanFate) {
         let water = state.terrain_masks().water & mask;
-        crate::movement::subsurface::occupants::<TRACE>(state, player, water, Region::Underwater, 0, trace);
+        crate::movement::subsurface::occupants::<TRACE>(state, player, water, Region::Underwater, Default::default(), trace);
         if TRACE {
             trace.push(TraceHit { card, controller: player, hook_kind: HookKind::Genesis });
         }

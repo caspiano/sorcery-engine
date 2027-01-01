@@ -6,7 +6,7 @@ use crate::effects::{consume_ward, replace_fire_damage};
 use crate::generated_cards::{DEMON_MINION_TYPE, FAERIE_MINION_TYPE, MINION_TYPES, SPIRIT_MINION_TYPE, UNDEAD_MINION_TYPE};
 use crate::engine::PreparedStrike;
 use crate::grid::{Loc, nearby_mask};
-use crate::state::{GameState, PlayerId, Unit};
+use crate::state::{GameState, PerArtifact, PerUnit, PlayerId, Unit};
 use smallvec::SmallVec;
 
 #[path = "../generated/damage_prevention.rs"]
@@ -163,7 +163,7 @@ impl DamageAmount {
 /// Only barriers that have absorbed damage take a row, even for multi-hit attacks.
 #[derive(Default)]
 pub(crate) struct DamageGroup {
-    barriers: crate::stackvec::StackVec<(u16, i16), { crate::state::ARTIFACT_CAPACITY }>,
+    barriers: PerArtifact<(u16, i16)>,
 }
 
 impl DamageGroup {
@@ -193,7 +193,7 @@ pub(crate) fn prepare_effect_contribution(
 ) -> DamageAmount {
     let mut group = DamageGroup::default();
     let mut hit = Hit::direct(state.units[index].id, amount);
-    hit.settle(state, Origin { unit: unit_source.map(UnitSource::id), strike: None });
+    hit.settle(state, Origin::effect(unit_source.map(UnitSource::id)));
     let packet = prepare_effect_in_group(state, index, source, hit.amount, unit_source, &mut group);
     group.finish(state);
     packet
@@ -703,29 +703,50 @@ pub(crate) fn advance_prevention(
     None
 }
 
+/// Storage for the impacts of one batch of damage.
+pub(crate) trait Impacts: AsRef<[Option<Impact>]> + AsMut<[Option<Impact>]> + IntoIterator<Item = Option<Impact>> {
+    fn collect(impacts: impl Iterator<Item = Option<Impact>>) -> Self;
+}
+
+/// The impacts of one straight flight, which stays in place while its projectile waits for a choice.
+type FlightImpacts = [Option<Impact>; MAX_RECIPIENTS];
+
+impl Impacts for FlightImpacts {
+    fn collect(impacts: impl Iterator<Item = Option<Impact>>) -> Self {
+        let mut flight = [None; MAX_RECIPIENTS];
+        for (index, impact) in impacts.enumerate() {
+            flight[index] = impact;
+        }
+        flight
+    }
+}
+
+impl Impacts for PerUnit<Option<Impact>> {
+    fn collect(impacts: impl Iterator<Item = Option<Impact>>) -> Self {
+        impacts.collect()
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize))]
-pub(crate) struct DamageBatch<const N: usize = MAX_RECIPIENTS> {
+#[cfg_attr(feature = "serde", derive(serde::Serialize), serde(bound = "H: Impacts"))]
+pub(crate) struct DamageBatch<H = FlightImpacts> {
     chooser: Option<PlayerId>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     ability_source: Option<UnitSource>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     strike: Option<PreparedStrike>,
     #[cfg_attr(feature = "serde", serde(serialize_with = "serialize_impacts"))]
-    hits: [Option<Impact>; N],
+    hits: H,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(crate) lethal_effect: bool,
 }
 
 #[cfg(feature = "serde")]
-fn serialize_impacts<const N: usize, S: serde::Serializer>(
-    hits: &[Option<Impact>; N],
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    serde::Serialize::serialize(hits.as_slice(), serializer)
+fn serialize_impacts<H: Impacts, S: serde::Serializer>(hits: &H, serializer: S) -> Result<S::Ok, S::Error> {
+    serde::Serialize::serialize(hits.as_ref(), serializer)
 }
 
-impl<const N: usize> DamageBatch<N> {
+impl<H: Impacts> DamageBatch<H> {
     pub(crate) fn build(
         state: &mut GameState,
         source: CardId,
@@ -765,17 +786,10 @@ impl<const N: usize> DamageBatch<N> {
         strike_damage: bool,
     ) -> Self {
         let unit_source = strike.map(PreparedStrike::unit_source).or(unit_source);
-        let mut batch = Self {
-            chooser: None,
-            ability_source: None,
-            strike,
-            hits: [None; N],
-            lethal_effect: false,
-        };
-        let mut totals = crate::stackvec::StackVec::<(u16, DamageAmount), N>::new();
+        let mut totals = smallvec::SmallVec::<[(u16, DamageAmount); MAX_RECIPIENTS]>::new();
         let mut group = DamageGroup::default();
         let origin = strike.as_ref().map_or(
-            Origin { unit: unit_source.map(UnitSource::id), strike: None },
+            Origin::effect(unit_source.map(UnitSource::id)),
             PreparedStrike::origin,
         );
         for mut hit in hits {
@@ -807,13 +821,11 @@ impl<const N: usize> DamageBatch<N> {
         group.finish(state);
         // Count a hit before prevention, including a fully prevented hit.
         // Strikes have their own timing and can interact even at zero power.
-        if !strike_damage && !totals.is_empty() {
-            batch.ability_source = unit_source;
-        }
-        for (slot, (id, amount)) in batch.hits.iter_mut().zip(totals.iter().copied()) {
-            *slot = Impact::prepare(state, id, amount, strike_damage);
-        }
-        batch
+        let ability_source = unit_source.filter(|_| !strike_damage && !totals.is_empty());
+        let hits = H::collect(
+            totals.into_iter().map(|(id, amount)| Impact::prepare(state, id, amount, strike_damage)),
+        );
+        Self { chooser: None, ability_source, strike, hits, lethal_effect: false }
     }
 
     pub(crate) fn for_strike(state: &mut GameState, strike: PreparedStrike) -> Self {
@@ -830,11 +842,11 @@ impl<const N: usize> DamageBatch<N> {
     }
 
     pub(crate) fn choices(&self) -> impl Iterator<Item = PreventionChoice> + '_ {
-        prevention_choices(&self.hits, self.chooser())
+        prevention_choices(self.hits.as_ref(), self.chooser())
     }
 
     pub(crate) fn prevent(&mut self, state: &mut GameState, id: u16, effect: DamagePrevention) {
-        choose_prevention(state, &mut self.hits, id, effect);
+        choose_prevention(state, self.hits.as_mut(), id, effect);
     }
 
     pub(crate) fn advance(
@@ -855,7 +867,7 @@ impl<const N: usize> DamageBatch<N> {
         group: &[PreparedStrike],
         mut on_damage: impl FnMut(&mut GameState, u16, i16),
     ) -> Option<Self> {
-        self.chooser = advance_prevention(state, &mut self.hits);
+        self.chooser = advance_prevention(state, self.hits.as_mut());
         if self.chooser.is_some() {
             return Some(self);
         }

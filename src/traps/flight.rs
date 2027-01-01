@@ -7,8 +7,9 @@ use crate::engine::Action;
 use crate::grid::{Loc, NUM_SQUARES, Region, TerrainMasks, bit, nearby_mask};
 use crate::movement::{CrossingWalls, ForcedMoves, protected_from_forced_move};
 use crate::movement::spell::{AfterFire, AfterFireTail};
+use crate::slots::Slots;
 use crate::stackvec::StackVec;
-use crate::state::{GameState, Phase, PlayerId, Site, UNIT_CAPACITY, Unit};
+use crate::state::{GameState, PerUnit, Phase, PlayerId, Site, Unit};
 
 const MAX_STEPS: usize = NUM_SQUARES - 1;
 
@@ -304,11 +305,10 @@ impl Flight {
         let mover = state.units[slot];
         let terrain = state.terrain_masks();
         detach_riders(state, mover, to, terrain);
-        let live = (1u64 << state.units.len()) - 1;
-        let carrying = state.realm.with_riders(1 << slot, live);
-        let mut before = StackVec::<Unit, UNIT_CAPACITY>::new();
+        let carrying = state.realm.with_riders(&Slots::from_iter([slot]), |_| true);
+        let mut before = PerUnit::<Unit>::new();
         for (index, &unit) in state.units.iter().enumerate() {
-            if carrying & (1 << index) != 0 {
+            if carrying.contains(index) {
                 before.push(unit);
             }
         }
@@ -341,7 +341,7 @@ impl Flight {
 }
 
 fn detach_riders(state: &mut GameState, mover: Unit, to: Loc, terrain: TerrainMasks) {
-    let mut carriers = StackVec::<(Unit, u8), UNIT_CAPACITY>::new();
+    let mut carriers = PerUnit::<(Unit, u8)>::new();
     carriers.push((mover, to.sq));
     while let Some((carrier, sq)) = carriers.pop() {
         for slot in 0..state.units.len() {

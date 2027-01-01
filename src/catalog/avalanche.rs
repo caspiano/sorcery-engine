@@ -5,6 +5,7 @@ use crate::effects::{EffectCtx, ScriptRegistry, TraceHit};
 use crate::grid::{CardinalDirection, Loc, NUM_SQUARES, Region, bit};
 use crate::movement::{CrossingWalls, ForcedMoves, PushSource, push_units};
 use crate::movement::spell::{AfterFire, AfterFireTail};
+use crate::slots::Slots;
 use crate::state::{GameState, Phase, PlayerId};
 
 #[derive(Clone, Copy, Debug)]
@@ -49,28 +50,23 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
 
 fn disable_surface(state: &mut GameState, controller: PlayerId, area: u32) {
     let expiry = 1 << controller;
-    let mut eligible = 0u64;
-    for (index, unit) in state.units.iter().enumerate() {
-        if !unit.is_avatar
+    let eligible = Slots::of(&state.units, |unit| {
+        !unit.is_avatar
             && !unit.marked_for_death
             && unit.disable_until_start_mask() & expiry == 0
             && geometry::locations(state, unit)
                 .any(|at| at.region == Region::Surface && area & bit(at.sq) != 0)
             && !state.unit_cannot_be_modified(unit)
             && !state.unit_ignores_site_abilities(unit)
-        {
-            eligible |= 1 << index;
-        }
-    }
-    if eligible == 0 {
+    });
+    if eligible.is_empty() {
         return;
     }
-    for (index, unit) in state.units.iter_mut().enumerate() {
-        if eligible & (1 << index) != 0 {
-            unit.add_disable_until_start(expiry);
-            unit.ward = false;
-            unit.stealth = false;
-        }
+    for index in eligible.iter() {
+        let unit = &mut state.units[index];
+        unit.add_disable_until_start(expiry);
+        unit.ward = false;
+        unit.stealth = false;
     }
     state.refresh_ongoing_effects();
 }
@@ -103,16 +99,9 @@ impl Sweep {
             sq: from,
             region: Region::Surface,
         };
-        let selected = state
-            .units
-            .iter()
-            .enumerate()
-            .fold(0, |mask, (index, unit)| {
-                mask | (u64::from(
-                    !unit.marked_for_death
-                        && geometry::occupies(state, unit, source),
-                ) << index)
-            });
+        let selected = Slots::of(&state.units, |unit| {
+            !unit.marked_for_death && geometry::occupies(state, unit, source)
+        });
         let destinations =
             std::array::from_fn::<_, NUM_SQUARES, _>(|sq| self.direction.step(sq as u8, 1));
         let walls = CrossingWalls::capture(state, state.edges_connected());

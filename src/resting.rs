@@ -2,6 +2,7 @@
 use crate::{
     ecs::geometry,
     grid::{CardinalDirection, Loc, adjacent_area},
+    slots::Slots,
     state::{GameState, Unit},
 };
 use smallvec::SmallVec;
@@ -75,7 +76,7 @@ fn watchers(s: &GameState) -> SmallVec<[Watcher; 4]> {
 /// that is not at rest wins, and keeps winning for as long as the other is at rest. If both are at
 /// rest, the older one wins. The loser's ability never applies.
 /// `before` leaves out the abilities of minions with that timestamp or a later one.
-pub(crate) fn disabled_slots(s: &GameState, already: u64, before: Option<u16>) -> u64 {
+pub(crate) fn disabled_slots(s: &GameState, already: &Slots, before: Option<u16>) -> Slots {
     let mut all = watchers(s);
     all.retain(|w| before.is_none_or(|order| s.units[w.slot].passive_order() < order));
     let hits = |w: &Watcher, slot: usize| {
@@ -90,7 +91,7 @@ pub(crate) fn disabled_slots(s: &GameState, already: u64, before: Option<u16>) -
     let stops = |w: &Watcher, other: &Watcher| hits(w, other.slot) && !s.units[other.slot].suppress_disables;
     let mut waiting: SmallVec<[&Watcher; 4]> = all
         .iter()
-        .filter(|w| already & (1 << w.slot) == 0 || s.units[w.slot].suppress_disables)
+        .filter(|w| !already.contains(w.slot) || s.units[w.slot].suppress_disables)
         .collect();
     waiting.sort_by_key(|w| {
         let u = &s.units[w.slot];
@@ -98,7 +99,7 @@ pub(crate) fn disabled_slots(s: &GameState, already: u64, before: Option<u16>) -
         // One that is still disabled lost earlier and has been at rest since.
         (resting, resting && u.location_disabled, u.passive_order())
     });
-    let mut disabled = 0;
+    let mut disabled = Slots::default();
     while !waiting.is_empty() {
         // An ability that another would remove without an answer waits for that other one.
         let next = waiting
@@ -106,7 +107,7 @@ pub(crate) fn disabled_slots(s: &GameState, already: u64, before: Option<u16>) -
             .position(|w| !waiting.iter().any(|other| stops(other, w) && !stops(w, other)))
             .unwrap_or(0);
         let winner = waiting.remove(next);
-        disabled |= (0..s.units.len()).filter(|&slot| hits(winner, slot)).fold(0, |mask, slot| mask | 1 << slot);
+        disabled.extend((0..s.units.len()).filter(|&slot| hits(winner, slot)));
         waiting.retain(|w| !stops(winner, w));
     }
     disabled

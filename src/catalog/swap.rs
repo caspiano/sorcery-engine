@@ -9,7 +9,7 @@ use crate::effects::{HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, CastTarget, FootprintRotation, SwapTarget, check_state_based_with};
 use crate::grid::{CardinalDirection, Loc, NUM_SQUARES, Region, TerrainMasks, bit};
 use crate::stackvec::StackVec;
-use crate::state::{GameState, PlayerId, UNIT_CAPACITY};
+use crate::state::{GameState, PerUnit, PlayerId};
 use crate::unit_magic::FinalZone;
 
 #[derive(Clone, Copy)]
@@ -204,7 +204,7 @@ pub(crate) fn offer(
     origin: Loc,
     mut push: impl FnMut(CastTarget),
 ) {
-    let mut choices = StackVec::<Selection, { UNIT_CAPACITY * 4 + 16 }>::new();
+    let mut choices = PerUnit::<Selection>::new();
     let mut accept = |target| {
         if let Some(selection) = locate(card,state, caster, player, target)
             && in_region(state, origin, selection)

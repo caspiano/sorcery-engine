@@ -15,7 +15,7 @@ pub(crate) enum Interrupt {
 // Borrow the active prompt once per query. Suspended frames stay in their
 // owning modules and never need to be cloned to route a response.
 pub(crate) enum RealmChoice<'a> {
-    Flood(crate::sites::flood::FloodChoice),
+    Flood(&'a crate::sites::flood::FloodChoice),
     Affinity(crate::sites::play::AffinityChoice),
     River(&'a crate::sites::river_genesis::Look),
     Trap(&'a crate::traps::reactivation::Reactivation),
@@ -33,7 +33,7 @@ impl GameState {
     // Suspended site effects without a chooser must not block the active child.
     pub(crate) fn realm_choice(&self) -> Option<(RealmChoice<'_>, PlayerId)> {
         use RealmChoice::*;
-        if let Some(choice) = self.flood_choice {
+        if let Some(choice) = &self.flood_choice {
             return Some((Flood(choice), choice.controller));
         }
         if let Some(choice) = self.site_affinity_choice {

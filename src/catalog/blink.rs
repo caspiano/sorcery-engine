@@ -24,7 +24,7 @@ enum Stage {
     Draw,
     Finished,
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct BlinkState {
     player: PlayerId,
@@ -107,11 +107,12 @@ fn ask(state: &mut GameState, mut blink: BlinkState) {
         blink.offer(state, blink.player, |action| choices.push(action));
     }
     let mut driver = Driver::from_ids(state.frame_ids);
+    let player = blink.player;
     let root = driver.push(None, blink).expect("available Blink frame ID");
     driver
         .ask_choices(
             root,
-            blink.player.try_into().expect("valid Blink owner"),
+            player.try_into().expect("valid Blink owner"),
             choices,
         )
         .expect("available Blink decision");
@@ -130,7 +131,7 @@ impl Blink {
     }
 
     fn payload(&self) -> BlinkState {
-        *self.driver.root_payload().expect("Blink frame")
+        self.driver.root_payload().expect("Blink frame").clone()
     }
 
     pub(crate) fn decision(&self) -> Option<&crate::ecs::driver::Decision<Action>> {
@@ -165,14 +166,14 @@ impl Blink {
 }
 
 impl BlinkState {
-    fn next_stage(self) -> Stage {
+    fn next_stage(&self) -> Stage {
         match self.source.relocation() {
             Some(RelocationSpell::TeleportAllyThenDraw { .. }) => Stage::Draw,
             _ => Stage::Finished,
         }
     }
 
-    fn offer(self, state: &GameState, player: PlayerId, mut add: impl FnMut(Action)) {
+    fn offer(&self, state: &GameState, player: PlayerId, mut add: impl FnMut(Action)) {
         if player != self.player {
             return;
         }

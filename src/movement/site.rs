@@ -3,6 +3,7 @@
 use crate::effects::{HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, check_state_based_with, SiteTarget};
 use crate::grid::{NUM_SQUARES, Region, TerrainMasks, adjacent_mask, bit, nearby_mask};
+use crate::slots::Slots;
 use crate::state::{GameState, PlayerId, Site};
 
 pub(crate) fn site_can_move(state: &GameState, site: &Site) -> bool {
@@ -227,17 +228,10 @@ fn carry_occupants(
     for home in &mut state.minion_conditions.castle_haunt_sites {
         home.sq = destinations[usize::from(home.sq)].unwrap_or(home.sq);
     }
-    let oversized = state
-        .units
-        .iter()
-        .enumerate()
-        .fold(0, |mask, (index, unit)| {
-            mask | (u64::from(!crate::ecs::geometry::rides_site(unit)) << index)
-        });
+    let oversized = Slots::of(&state.units, |unit| !crate::ecs::geometry::rides_site(unit));
     // Oversized units keep their footprint, including anything they carry.
     let sites = crate::ecs::geometry::site_squares(state);
-    let live = (1u64 << state.units.len()) - 1;
-    let anchored = state.realm.with_riders(oversized, live);
+    let anchored = state.realm.with_riders(&oversized, |_| true);
     for (index, unit) in state.units.iter_mut().enumerate() {
         if crate::ecs::geometry::rides_site(unit)
             && let Some(crate::ecs::geometry::Footprint::Expanding { above, below }) = &mut unit.footprint
@@ -247,7 +241,7 @@ fn carry_occupants(
         }
         if Some(unit.sq) == filled && unit.region == Region::Void {
             unit.region = Region::Surface;
-        } else if anchored & (1 << index) == 0
+        } else if !anchored.contains(index)
             && unit.region != Region::Void
             && let Some(to) = destinations[usize::from(unit.sq)]
         {
@@ -256,7 +250,7 @@ fn carry_occupants(
             crate::ecs::geometry::settle_over_void(unit, sites);
         }
     }
-    if oversized != 0 {
+    if !oversized.is_empty() {
         for index in 0..state.units.len() {
             let unit = state.units[index];
             if let Some(parent) = unit.carried_by.and_then(|id| state.unit_index(id)) {
@@ -302,7 +296,7 @@ fn carry_occupants(
         }
     }
     crate::catalog::collection_access::on_sites_moved(state, destinations);
-    if oversized != 0 {
+    if !oversized.is_empty() {
         crate::catalog::cage::release_separated(state, None);
     }
 }

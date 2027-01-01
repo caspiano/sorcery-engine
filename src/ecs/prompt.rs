@@ -103,8 +103,8 @@ impl<P, A: PartialEq> PromptFrame<P, A> {
         &self.continuation
     }
 
-    pub fn continuation(&self) -> P where P: Copy {
-        self.continuation
+    pub fn continuation(&self) -> P where P: Clone {
+        self.continuation.clone()
     }
 
     pub fn accept(&mut self, player: PlayerId, choice: &A) -> Result<(), DriverError> {

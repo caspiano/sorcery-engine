@@ -5,8 +5,7 @@ use crate::ecs::lifecycle::{UnitDestination, extract_units_together, settle_mark
 use crate::engine::{Action, PromptReply, fire_deathrite};
 use crate::generated_effects::CARD_IR;
 use crate::grid::{Loc, Region, TerrainMasks, bit, nearby_mask};
-use crate::stackvec::StackVec;
-use crate::state::{GameState, Phase, PlayerId, Unit};
+use crate::state::{GameState, PerUnit, Phase, PlayerId, Unit};
 use crate::turn::order::TriggerOrder;
 use crate::ecs::interrupt::Window;
 use smallvec::SmallVec;
@@ -313,7 +312,7 @@ struct LocalCaller {
     #[cfg_attr(feature = "serde", serde(skip))]
     owner: Option<crate::ecs::frame::FrameId>,
     wave: crate::ecs::frame::FrameId,
-    retained_deaths: StackVec<u16, 40>,
+    retained_deaths: PerUnit<u16>,
     crossing_declaration: bool,
     continuation: Continuation,
 }
@@ -585,7 +584,7 @@ pub(crate) fn attach_caller(
     if state.death_flow.is_none()
         && let Some(active) = state.executing_death_wave.as_mut()
     {
-        let mut retained_deaths = StackVec::new();
+        let mut retained_deaths = PerUnit::new();
         for unit in state.realm.units.iter().filter(|unit| unit.marked_for_death || unit.defer_death_retry) {
             retained_deaths.push(unit.id);
         }
@@ -1228,7 +1227,7 @@ fn mark_wave<const TRACE: bool, R: ScriptRegistry>(
     let fates: SmallVec<[Fate; 8]> = order.into_iter().filter_map(|index| judge(state, index, terrain)).collect();
     let last_rites = std::mem::take(&mut state.last_rites);
 
-    let mut newly_marked = StackVec::<Unit, 40>::new();
+    let mut newly_marked = PerUnit::<Unit>::new();
     let mut lost = SmallVec::<[u16; 4]>::new();
     let mut rescued = SmallVec::<[u16; 4]>::new();
     for fate in &fates {

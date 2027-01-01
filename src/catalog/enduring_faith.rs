@@ -7,7 +7,7 @@ use crate::engine::Action;
 use crate::state::{GameState, PlayerId, Unit};
 use crate::unit_magic::FinalZone;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct EnduringFaith {
     player: PlayerId,

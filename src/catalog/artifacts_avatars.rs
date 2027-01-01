@@ -386,7 +386,7 @@ fn helper_choices(
         }
         return;
     };
-    let ids: smallvec::SmallVec<[u16; crate::state::UNIT_CAPACITY]> = targets.collect();
+    let ids: crate::state::PerUnit<u16> = targets.collect();
     for helper in [first, second].into_iter().chain(helpers) {
         for &target in &ids {
             offer(helper, target);

@@ -11,7 +11,7 @@ use crate::engine::Activation;
 use crate::grid::{GRID_H, GRID_W, Loc, Region, adjacent_area, bit, nearby_mask, sq_of, xy_of};
 use crate::random::EffectOutcome;
 use crate::stackvec::StackVec;
-use crate::state::{Artifact, GameState, Phase, PlayerId, Site, Unit};
+use crate::state::{Artifact, GameState, PerUnit, Phase, PlayerId, Site, Unit};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -1107,7 +1107,7 @@ pub fn deal_damage_from_effect(
 }
 
 // A 3x3 damage grid can contribute up to nine hits to each unit.
-pub(crate) type AreaHits = StackVec<(u16, i16), { 9 * crate::state::UNIT_CAPACITY }>;
+pub(crate) type AreaHits = PerUnit<(u16, i16)>;
 
 /// Apply the shared damage pattern through the synchronous callback interface.
 pub fn native_damage_cast(state: &mut GameState, ctx: &EffectCtx, kind: NativeCast) {
@@ -1158,13 +1158,11 @@ pub(crate) fn prepare_damage_totals(
     source: Option<CardId>,
     unit_source: Option<crate::damage::prevention::UnitSource>,
     hits: impl IntoIterator<Item = crate::damage::redirect::Hit>,
-) -> [crate::damage::prevention::DamageAmount; crate::state::UNIT_CAPACITY] {
-    let mut totals = [crate::damage::prevention::DamageAmount::default(); crate::state::UNIT_CAPACITY];
+) -> PerUnit<crate::damage::prevention::DamageAmount> {
+    let mut totals: PerUnit<crate::damage::prevention::DamageAmount> =
+        smallvec::smallvec![Default::default(); state.units.len()];
     let mut group = crate::damage::prevention::DamageGroup::default();
-    let origin = crate::damage::modify::Origin {
-        unit: unit_source.map(crate::damage::prevention::UnitSource::id),
-        strike: None,
-    };
+    let origin = crate::damage::modify::Origin::effect(unit_source.map(crate::damage::prevention::UnitSource::id));
     for mut hit in hits {
         if let Some(index) = state.unit_index(hit.recipient) {
             hit.settle(state, origin);
@@ -1203,7 +1201,7 @@ fn deal_damage_batch(
     let lethal = source.is_some_and(|card| {
         card.def().card_type == CardType::Magic && card.def().keywords.has(Keywords::LETHAL)
     }) || unit_source.is_some_and(|unit| unit.is_lethal(state));
-    for (index, &damage) in totals[..state.units.len()].iter().enumerate() {
+    for (index, &damage) in totals.iter().enumerate() {
         if damage.reduced <= 0 || state.phase == Phase::Over
             || crate::damage::prevention::prevents_batch(state, index)
         {
@@ -1840,7 +1838,7 @@ pub(crate) fn apply_hook_instruction<const TRACE: bool>(
             }
             flood_sites::<TRACE>(state, neighbors & terrain.land, ctx.controller, Duration::EndOfTurn, trace);
             let water = state.terrain_masks().water;
-            crate::movement::subsurface::occupants::<TRACE>(state, ctx.controller, water, Region::Underwater, 0, trace);
+            crate::movement::subsurface::occupants::<TRACE>(state, ctx.controller, water, Region::Underwater, Default::default(), trace);
         }
         EffectOp::FloodSite { at } => {
             let sq = resolve_loc(state, ctx, at, selected);

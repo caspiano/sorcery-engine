@@ -12,6 +12,7 @@ use crate::generated_cards::{
     ANGEL_MINION_TYPE, FAERIE_MINION_TYPE, MORTAL_MINION_TYPE,
 };
 use crate::grid::{GRID_H, GRID_W, Region, adjacent_mask, bit, nearby_mask};
+use crate::slots::Slots;
 use crate::state::{Artifact, Aura, GameState, PlayerId, Site, Unit};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -325,7 +326,7 @@ pub(crate) fn resolve_ablaze_or_drowning<const TRACE: bool, R: ScriptRegistry>(
                 controller,
                 flooded,
                 Region::Underwater,
-                0,
+                Default::default(),
                 trace,
             );
             crate::turn::aura::remove(state, aura_id);
@@ -672,7 +673,7 @@ pub(crate) fn thin_ice_end_of_turn<const TRACE: bool>(
     // Count everyone before moving anyone. Protection only excludes a minion
     // from the submerge effect, even when that minion breaks the ice.
     let mut total_power = 0i32;
-    let mut affected = 0u64;
+    let mut affected = Slots::default();
     for (index, unit) in state.units.iter().enumerate() {
         if !unit.is_avatar
             && unit.region == Region::Surface
@@ -680,7 +681,7 @@ pub(crate) fn thin_ice_end_of_turn<const TRACE: bool>(
         {
             total_power += i32::from(state.unit_power(unit));
             if !state.unit_ignores_site_abilities(unit) {
-                affected |= 1u64 << index;
+                affected.insert(index);
             }
         }
     }
@@ -692,7 +693,7 @@ pub(crate) fn thin_ice_end_of_turn<const TRACE: bool>(
                 hook_kind: HookKind::EndOfTurn,
             });
         }
-        crate::movement::subsurface::submerge_selected::<TRACE>(state, site.controller, affected, trace);
+        crate::movement::subsurface::submerge_selected::<TRACE>(state, site.controller, &affected, trace);
     }
 }
 

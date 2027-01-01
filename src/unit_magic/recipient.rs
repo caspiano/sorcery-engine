@@ -1,7 +1,7 @@
 //! Codex, Casting Magics. Non-targeted choices are made when the spell resolves.
 //! A quiet cast may combine payment and the choice in one action.
 
-use super::{PreparedMagic, Resolution};
+use super::{EffectCtx, PreparedMagic, Resolution};
 use crate::cards::{CardId, CardType};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
@@ -289,7 +289,7 @@ fn binding(action: Action) -> (Option<u8>, Option<u16>) {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Recipient {
     magic: PreparedMagic,
@@ -329,12 +329,13 @@ impl Recipient {
         registry: &R,
         trace: &mut Vec<TraceHit>,
     ) {
+        let EffectCtx { source_card, controller, .. } = magic.ctx;
         let recipient = Self { magic, owner };
-        if draws_first(magic.ctx.source_card) {
+        if draws_first(source_card) {
             declared_draw::start(
                 state,
-                recipient.player(),
-                magic.ctx.source_card,
+                controller,
+                source_card,
                 1,
                 Completion::ChooseRecipient(Box::new(recipient)),
             );
@@ -350,7 +351,7 @@ impl Recipient {
         registry: &R,
         trace: &mut Vec<TraceHit>,
     ) {
-        if let Some(prompt) = AccessPrompt::new_if(state, self, |choices| !choices.is_empty()) {
+        if let Some(prompt) = AccessPrompt::new_if(state, self.clone(), |choices| !choices.is_empty()) {
             state.spell_prompts.recipient = Some(prompt);
         } else {
             // Carry out independent instructions, e.g. "Draw a spell".
@@ -358,7 +359,7 @@ impl Recipient {
         }
     }
 
-    pub(crate) fn cancel(self, state: &mut GameState) {
+    pub(crate) fn cancel(&self, state: &mut GameState) {
         self.magic.cancel(state, self.owner);
     }
 
@@ -393,9 +394,7 @@ impl Recipient {
                     entity_id: unit_id, ..
                 } = action
                 {
-                    choice
-                        .magic
-                        .blessings
+                    std::mem::take(&mut choice.magic.blessings)
                         .ward_chosen::<TRACE>(state, player, unit_id, trace);
                 }
             }

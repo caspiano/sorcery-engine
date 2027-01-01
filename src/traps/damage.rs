@@ -5,8 +5,7 @@ use crate::effects::{EffectCtx, ScriptRegistry, TraceHit, TrapDamage};
 use crate::engine::Action;
 use crate::grid::{CardinalDirection, Loc, NUM_SQUARES, Region, adjacent_area, bit};
 use crate::damage::scripted as scripted_damage;
-use crate::stackvec::StackVec;
-use crate::state::{Artifact, GameState, PlayerId, Site, UNIT_CAPACITY};
+use crate::state::{Artifact, GameState, PerUnit, PlayerId, Site};
 
 fn subsurface(state: &GameState, sq: u8) -> Region {
     if state.terrain_masks().water & bit(sq) != 0 {
@@ -34,7 +33,7 @@ pub(crate) fn sentinel<const TRACE: bool, R: ScriptRegistry>(
         CardinalDirection::West,
     ];
     let direction = directions[usize::from(artifact.facing % 4)];
-    let mut hits = StackVec::<(u16, i16), UNIT_CAPACITY>::new();
+    let mut hits = PerUnit::<(u16, i16)>::new();
     if let Some(sq) = direction.adjacent(artifact.sq, state.edges_connected()) {
         let at = Loc {
             sq,
@@ -133,7 +132,7 @@ impl TrapDamage {
         registry: &R,
         trace: &mut Vec<TraceHit>,
     ) {
-        let mut hits = StackVec::<(u16, i16), UNIT_CAPACITY>::new();
+        let mut hits = PerUnit::<(u16, i16)>::new();
         match (self, action) {
             (Self::UnitHere(amount), Action::SpringTrap { target_unit, .. }) => {
                 if let Some(id) = target_unit {

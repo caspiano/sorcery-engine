@@ -7,9 +7,11 @@ use crate::effects::{HookKind, TraceHit};
 use crate::grid::{Border, CardinalDirection, Loc, Region, TerrainMasks, bit};
 use crate::movement::{ForcedMoves, PushDestinations};
 use crate::resolution::death::subsurface_for_terrain;
+use crate::slots::Slots;
 use crate::stackvec::StackVec;
-use crate::state::{ARTIFACT_CAPACITY, Artifact, Aura, GameState, INLINE_AURAS, UNIT_CAPACITY, Unit};
+use crate::state::{ARTIFACT_CAPACITY, Artifact, Aura, GameState, INLINE_AURAS, PerArtifact, PerUnit, UNIT_CAPACITY, Unit};
 use super::attachment::SwapCarrier;
+use smallvec::{SmallVec, smallvec};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Relocation {
@@ -21,7 +23,8 @@ pub enum Relocation {
 pub enum MoveFault {
     MissingUnit(UnitId),
     InvalidWorld(InvariantError),
-    InvalidSelection(u64),
+    /// The first selected slot without a unit.
+    InvalidSelection(usize),
     MissingDestination(UnitId),
     InvalidDestination(OutOfBounds),
     IllegalFootprint(UnitId),
@@ -81,7 +84,7 @@ impl AuraShift {
 struct Rows {
     units: StackVec<Unit, UNIT_CAPACITY>,
     artifacts: StackVec<Artifact, ARTIFACT_CAPACITY>,
-    auras: smallvec::SmallVec<[Aura; INLINE_AURAS]>,
+    auras: SmallVec<[Aura; INLINE_AURAS]>,
 }
 
 impl Rows {
@@ -194,9 +197,9 @@ enum Change {
     },
     Attached {
         destination: Location,
-        moving: u64,
-        detached: u64,
-        artifacts: u16,
+        /// Slot of the mover, which leaves its own carrier.
+        index: usize,
+        artifacts: Slots,
     },
     Overlay(Box<Rows>),
 }
@@ -207,7 +210,7 @@ fn departure_mask(unit: &Unit) -> u32 {
 
 /// Tell each unit's own rules that it has moved, in a fixed order.
 fn units_moved(state: &mut GameState, moved: &ForcedMoves) {
-    let mut origins: smallvec::SmallVec<[_; 4]> = moved.iter()
+    let mut origins: SmallVec<[_; 4]> = moved.iter()
         .map(|(unit, _)| (unit.id, Loc { sq: unit.sq, region: unit.region }))
         .collect();
     origins.sort_unstable_by_key(|&(id, _)| id);
@@ -218,7 +221,7 @@ fn units_moved(state: &mut GameState, moved: &ForcedMoves) {
 
 fn settle_departures(state: &mut GameState, moved: &ForcedMoves) {
     // Minions that leave together leave in a fixed order, whatever their storage.
-    let mut departures: smallvec::SmallVec<[_; 4]> = moved.iter().map(|(unit, _)| (unit.id, departure_mask(unit))).collect();
+    let mut departures: SmallVec<[_; 4]> = moved.iter().map(|(unit, _)| (unit.id, departure_mask(unit))).collect();
     departures.sort_unstable();
     crate::catalog::site_triggers::settle_departures(state, &departures);
 }
@@ -239,7 +242,7 @@ impl MovePlan<'_> {
     // arrival hooks retain full snapshots beyond this commit. Returns the
     // prisoners that a moving Cage minion took along.
     fn commit_recording(self, mut record: impl FnMut(&Unit, Loc)) -> ForcedMoves {
-        let mut departures = smallvec::SmallVec::<[(u16, Loc, u32); 3]>::new();
+        let mut departures = SmallVec::<[(u16, Loc, u32); 3]>::new();
         let mut visit = |index: usize, to: Loc| {
             let before = &self.world.units[index];
             let from = Loc { sq: before.sq, region: before.region };
@@ -253,13 +256,8 @@ impl MovePlan<'_> {
             Change::Unladen { index, row } => {
                 visit(*index, Loc { sq: row.sq, region: row.region });
             }
-            Change::Attached { moving, destination, .. } => {
-                let to = Loc { sq: destination.square.into(), region: destination.region };
-                let mut slots = *moving;
-                while slots != 0 {
-                    visit(slots.trailing_zeros() as usize, to);
-                    slots &= slots - 1;
-                }
+            Change::Attached { index, destination, .. } => {
+                visit(*index, Loc { sq: destination.square.into(), region: destination.region });
             }
             Change::Overlay(rows) => {
                 for (index, after) in rows.units.iter().take(self.world.units.len()).enumerate() {
@@ -276,39 +274,17 @@ impl MovePlan<'_> {
             Change::Unladen { index, row } => {
                 world.units[index] = row;
             }
-            Change::Attached {
-                destination,
-                moving,
-                detached,
-                artifacts,
-            } => {
+            Change::Attached { destination, index, artifacts } => {
                 let to = Loc { sq: destination.square.into(), region: destination.region };
-                let bearer = |world: &GameState, slot: usize| {
-                    let id = world.artifacts[slot].carried_by.expect("moving artifact has a carrier");
-                    world.unit_index(id).expect("validated carrier")
-                };
-                let starts: smallvec::SmallVec<[(usize, Loc); 4]> = (0..world.artifacts.len())
-                    .filter(|slot| artifacts & (1 << slot) != 0)
-                    .map(|slot| (slot, super::geometry::pseudopod_start(world, &world.units[bearer(world, slot)], to)))
-                    .collect();
-                let mut changed = moving | detached;
-                while changed != 0 {
-                    let index = changed.trailing_zeros() as usize;
-                    let bit = 1 << index;
-                    changed &= !bit;
-                    let row = &mut world.units[index];
-                    if detached & bit != 0 {
-                        row.put_down();
-                    }
-                    if moving & bit != 0 {
-                        super::geometry::retain_location(row, Loc { sq: destination.square.into(), region: destination.region });
-                        row.sq = destination.square.into();
-                        row.region = destination.region;
-                        row.burrowed_safely = false;
-                    }
-                }
-                for (slot, start) in starts {
-                    let carrier = world.units[bearer(world, slot)];
+                let start = super::geometry::pseudopod_start(world, &world.units[index], to);
+                let row = &mut world.units[index];
+                row.put_down();
+                super::geometry::retain_location(row, to);
+                row.sq = to.sq;
+                row.region = to.region;
+                row.burrowed_safely = false;
+                let carrier = *row;
+                for slot in artifacts.iter() {
                     relocate_artifact(world, slot, start, &carrier);
                 }
                 settle_cargo(world);
@@ -330,7 +306,7 @@ impl MovePlan<'_> {
             departures.push((unit.id, Loc { sq: unit.sq, region: unit.region }, departure_mask(&unit)));
         }
         departures.sort_by_key(|&(id, ..)| id);
-        let left: smallvec::SmallVec<[(u16, u32); 3]> = departures.iter().map(|&(id, _, old)| (id, old)).collect();
+        let left: SmallVec<[(u16, u32); 3]> = departures.iter().map(|&(id, _, old)| (id, old)).collect();
         crate::catalog::site_triggers::settle_departures(world, &left);
         if changed {
             world.refresh_ongoing_effects();
@@ -352,19 +328,17 @@ fn carry_prisoners(world: &mut GameState, moved: impl IntoIterator<Item = (u16, 
         return carried;
     }
     for (cage, from) in moved {
-        let slots: smallvec::SmallVec<[usize; 4]> = crate::catalog::cage::prisoners_of_minion(world, cage).collect();
+        let slots: SmallVec<[usize; 4]> = crate::catalog::cage::prisoners_of_minion(world, cage).collect();
         let Some(at) = world.unit_index(cage).map(|slot| &world.units[slot]).filter(|_| !slots.is_empty()) else { continue };
         let to = Loc { sq: at.sq, region: at.region };
         let terrain = world.terrain_masks();
-        let mut unit_dests = [None; UNIT_CAPACITY];
-        let mut unit_rotations = [None; UNIT_CAPACITY];
+        let mut teleport = Teleport::new(world);
         for slot in slots {
-            unit_dests[slot] = prisoner_destination(world, &world.units[slot], from, to, terrain);
+            teleport.units[slot] = prisoner_destination(world, &world.units[slot], from, to, terrain);
         }
-        let artifact_dests = [None; 16];
-        follow_teleports(world, &mut unit_dests, &mut unit_rotations, &artifact_dests, terrain, None);
+        follow_teleports(world, &mut teleport, terrain, None);
         let before = world.units.clone();
-        carried.extend_from_slice(&apply_teleport_rows(world, &before, &unit_dests, &unit_rotations, &artifact_dests));
+        carried.extend_from_slice(&apply_teleport_rows(world, &before, &teleport));
         detach_separated_units(world);
         crate::catalog::cage::release_separated(world, Some(cage));
     }
@@ -436,16 +410,12 @@ pub fn plan_move(
 
 /// Being carried is forced movement for the rider, even when the carrier
 /// chose its own step. Check protection before changing anyone's location.
-fn protected_riders(world: &GameState) -> u64 {
-    let mut protected = 0;
-    for (slot, rider) in world.units.iter().enumerate() {
-        if let Some(parent) = rider.bearer().and_then(|id| world.unit_index(id))
-            && crate::movement::protected_from_forced_move(world, world.units[parent].controller, rider)
-        {
-            protected |= 1 << slot;
-        }
-    }
-    protected
+fn protected_riders(world: &GameState) -> Slots {
+    Slots::of(&world.units, |rider| {
+        rider.bearer().and_then(|id| world.unit_index(id)).is_some_and(|parent| {
+            crate::movement::protected_from_forced_move(world, world.units[parent].controller, rider)
+        })
+    })
 }
 
 fn plan_validated_move(
@@ -468,32 +438,16 @@ fn plan_validated_move(
     // or artifact that permits its carrier. Only equipment can follow
     // unconditionally.
     if world.riders_of(mover.id).next().is_none() {
-        let moving = 1 << index;
-        let artifacts = world
-            .artifacts
-            .iter()
-            .enumerate()
-            .fold(0, |slots, (slot, item)| {
-                let moves = item
-                    .carried_by
-                    .and_then(|carrier| world.unit_index(carrier))
-                    .is_some_and(|carrier| moving & (1 << carrier) != 0);
-                slots | (u16::from(moves) << slot)
-            });
+        let artifacts = world.equipment_slots(mover.id).map(|(slot, _)| slot).collect();
         return Ok(MovePlan {
             world,
-            change: Change::Attached {
-                destination,
-                moving,
-                detached: moving,
-                artifacts,
-            },
+            change: Change::Attached { destination, index, artifacts },
         });
     }
 
     let protected = protected_riders(world);
     let overlay = Overlay::new(world);
-    relocate_with_entry_checks(overlay.world, index, destination, kind, protected);
+    relocate_with_entry_checks(overlay.world, index, destination, kind, &protected);
     validate_world(View::new(overlay.world)).map_err(MoveFault::InvalidWorld)?;
     let rows = overlay.staged();
     Ok(MovePlan {
@@ -508,7 +462,7 @@ fn relocate_with_entry_checks(
     index: usize,
     destination: Location,
     kind: Relocation,
-    protected: u64,
+    protected: &Slots,
 ) {
     use super::geometry;
     let target = Loc { sq: destination.square.into(), region: destination.region };
@@ -519,9 +473,9 @@ fn relocate_with_entry_checks(
     }
     world.units[index].carried_by = None;
     let terrain = world.terrain_masks();
-    let mut movers = StackVec::<(usize, Loc), UNIT_CAPACITY>::new();
+    let mut movers = PerUnit::<(usize, Loc)>::new();
     movers.push((index, target));
-    let mut left = smallvec::SmallVec::<[(u16, Loc); 4]>::new();
+    let mut left = SmallVec::<[(u16, Loc); 4]>::new();
     while let Some((index, to)) = movers.pop() {
         let original = world.units[index];
         left.push((original.id, Loc { sq: original.sq, region: original.region }));
@@ -533,22 +487,16 @@ fn relocate_with_entry_checks(
         let carrier = world.units[index];
         // Collect direct slots before mutating each table. Only positions and
         // links change during this pass, so increasing slot order is stable.
-        let mut equipment = world.equipment_slots(carrier.id)
-            .fold(0u16, |mask, (slot, _)| mask | (1 << slot));
-        while equipment != 0 {
-            let slot = equipment.trailing_zeros() as usize;
-            equipment &= equipment - 1;
+        let equipment: Slots = world.equipment_slots(carrier.id).map(|(slot, _)| slot).collect();
+        for slot in equipment.iter() {
             relocate_artifact(world, slot, start, &carrier);
         }
-        let mut riders = world.rider_slots(carrier.id)
-            .fold(0u64, |mask, (slot, _)| mask | (1 << slot));
-        while riders != 0 {
-            let rider_index = riders.trailing_zeros() as usize;
-            riders &= riders - 1;
+        let riders: Slots = world.rider_slots(carrier.id).map(|(slot, _)| slot).collect();
+        for rider_index in riders.iter() {
             let rider = world.units[rider_index];
             let dest = geometry::rider_destination(&rider, &original, to, terrain);
             let wide = rider.footprint.is_some() || carrier.footprint.is_some();
-            let may_enter = if protected & (1 << rider_index) != 0 || !rider.allows_region(dest.region) {
+            let may_enter = if protected.contains(rider_index) || !rider.allows_region(dest.region) {
                 false
             } else if !own_step && original.region != to.region {
                 dest.region == to.region
@@ -577,25 +525,20 @@ fn relocate_with_entry_checks(
 
 pub(crate) struct DisplacementPlan<'a> {
     world: &'a mut GameState,
-    moving: u64,
-    detached: u64,
+    /// The slot of each row in `moved`, in the same order.
+    moving: Slots,
+    detached: Slots,
     moved: ForcedMoves,
 }
 
 impl DisplacementPlan<'_> {
     pub(crate) fn commit(mut self) -> ForcedMoves {
-        if self.moving != 0 {
-            let mut detached = self.detached;
-            while detached != 0 {
-                let index = detached.trailing_zeros() as usize;
-                detached &= detached - 1;
+        if !self.moving.is_empty() {
+            for index in self.detached.iter() {
                 self.world.units[index].put_down();
             }
 
-            let mut moving = self.moving;
-            for (_, to) in &self.moved {
-                let index = moving.trailing_zeros() as usize;
-                moving &= moving - 1;
+            for (index, (_, to)) in self.moving.iter().zip(&self.moved) {
                 let row = &mut self.world.units[index];
                 super::geometry::retain_location(row, *to);
                 row.sq = to.sq;
@@ -642,22 +585,21 @@ fn settle_cargo(world: &mut GameState) {
         return;
     }
     let terrain = world.terrain_masks();
-    let mut linked = 0u64;
+    let mut linked = Slots::default();
     for (index, unit) in world.units.iter().enumerate() {
         if let Some(carrier) = unit.carried_by.and_then(|id| world.unit_index(id)) {
-            linked |= 1 << index | 1 << carrier;
+            linked.extend([index, carrier]);
         }
     }
     for index in 0..world.artifacts.len() {
         let Some(carrier) = world.artifacts[index].carried_by.and_then(|id| world.unit_index(id)) else { continue };
-        linked |= 1 << carrier;
+        linked.insert(carrier);
         let artifact = &mut world.artifacts[index];
         artifact.region = subsurface_for_terrain(artifact.region, artifact.sq, terrain);
     }
-    for (index, unit) in world.units.iter_mut().enumerate() {
-        if linked & (1 << index) != 0 {
-            unit.region = subsurface_for_terrain(unit.region, unit.sq, terrain);
-        }
+    for index in linked.iter() {
+        let unit = &mut world.units[index];
+        unit.region = subsurface_for_terrain(unit.region, unit.sq, terrain);
     }
 }
 
@@ -695,36 +637,49 @@ pub(crate) struct SwapEnd {
     pub rotation: Option<FootprintRotation>,
 }
 
+/// Where each row goes when several teleport at once, by its slot.
+struct Teleport {
+    units: PerUnit<Option<Loc>>,
+    rotations: PerUnit<Option<FootprintRotation>>,
+    artifacts: PerArtifact<Option<Loc>>,
+}
+
+impl Teleport {
+    fn new(world: &GameState) -> Self {
+        Self {
+            units: smallvec![None; world.units.len()],
+            rotations: smallvec![None; world.units.len()],
+            artifacts: smallvec![None; world.artifacts.len()],
+        }
+    }
+}
+
 /// Freeze both target locations and carrier slots before moving any rows.
 pub(crate) fn swap_members(world: &mut GameState, ends: [SwapEnd; 2], facings: [Option<u8>; 2]) -> Option<ForcedMoves> {
     let terrain = world.terrain_masks();
-    let mut unit_dests = [None; UNIT_CAPACITY];
-    let mut unit_rotations = [None; UNIT_CAPACITY];
-    let mut artifact_dests = [None; 16];
+    let mut teleport = Teleport::new(world);
     let mut carriers = [SwapCarrier::None; 2];
     for (index, end) in ends.into_iter().enumerate() {
         match end.member {
             SwapMember::Unit(slot) => {
-                unit_dests[slot] = Some(end.to);
-                unit_rotations[slot] = end.rotation;
+                teleport.units[slot] = Some(end.to);
+                teleport.rotations[slot] = end.rotation;
                 carriers[1 - index] = SwapCarrier::for_unit(&world.units[slot]);
             }
             SwapMember::Artifact(slot) => {
-                artifact_dests[slot] = Some(end.to);
+                teleport.artifacts[slot] = Some(end.to);
                 carriers[1 - index] = SwapCarrier::for_bearer(world.artifacts[slot].carried_by);
             }
         }
     }
-    follow_teleports(world, &mut unit_dests, &mut unit_rotations, &artifact_dests, terrain, None);
+    follow_teleports(world, &mut teleport, terrain, None);
 
     let overlay = Overlay::new(world);
     let state = &mut *overlay.world;
     let mut moved = apply_teleport_rows(
         state,
         &overlay.original.as_ref().expect("original swap rows").units,
-        &unit_dests,
-        &unit_rotations,
-        &artifact_dests,
+        &teleport,
     );
     // Release the original slots together before installing either incoming
     // member so single-passenger carriers can transfer their slot atomically.
@@ -756,9 +711,7 @@ pub(crate) fn swap_members(world: &mut GameState, ends: [SwapEnd; 2], facings: [
 
 fn follow_teleports(
     world: &GameState,
-    unit_dests: &mut [Option<Loc>; UNIT_CAPACITY],
-    unit_rotations: &mut [Option<FootprintRotation>; UNIT_CAPACITY],
-    artifact_dests: &[Option<Loc>; 16],
+    teleport: &mut Teleport,
     terrain: crate::grid::TerrainMasks,
     previous_cage: Option<Artifact>,
 ) {
@@ -766,7 +719,7 @@ fn follow_teleports(
     for _ in 0..world.units.len() {
         let mut changed = false;
         for (slot, unit) in world.units.iter().enumerate() {
-            if unit_dests[slot].is_some() {
+            if teleport.units[slot].is_some() {
                 continue;
             }
             let placement = if let Some(cage) = unit.cage().filter(|&id| world.unit_index(id).is_none()) {
@@ -776,7 +729,7 @@ fn follow_teleports(
                     .enumerate()
                     .find(|(_, artifact)| artifact.id == cage)
                     .and_then(|(carrier, artifact)| {
-                        let to = artifact_dests[carrier]?;
+                        let to = teleport.artifacts[carrier]?;
                         let origin = previous_cage.as_ref().filter(|before| before.id == cage)
                             .unwrap_or(artifact);
                         prisoner_destination(world, unit, Loc { sq: origin.sq, region: origin.region }, to, terrain)
@@ -787,8 +740,8 @@ fn follow_teleports(
                     .and_then(|id| world.unit_index(id))
                     .and_then(|carrier| {
                         let original = &world.units[carrier];
-                        let destination = unit_dests[carrier]?;
-                        let rotation = unit_rotations[carrier];
+                        let destination = teleport.units[carrier]?;
+                        let rotation = teleport.rotations[carrier];
                         let to = if let Some(turn) = rotation {
                             let to = geometry::rotated_rider_destination(
                                 unit, original, destination, turn, terrain,
@@ -805,8 +758,8 @@ fn follow_teleports(
                     })
             };
             if let Some((to, rotation)) = placement {
-                unit_dests[slot] = Some(to);
-                unit_rotations[slot] = rotation;
+                teleport.units[slot] = Some(to);
+                teleport.rotations[slot] = rotation;
                 changed = true;
             }
         }
@@ -835,30 +788,24 @@ pub(crate) fn teleport_captives(
     if placements.is_empty() {
         return Some(ForcedMoves::new());
     }
-    let mut unit_dests = [None; UNIT_CAPACITY];
-    let mut unit_rotations = [None; UNIT_CAPACITY];
-    let mut captives = 0u64;
+    let mut teleport = Teleport::new(world);
+    let mut captives = Slots::default();
     for placement in placements {
         let slot = world.unit_index(placement.unit_id)?;
-        unit_dests[slot] = Some(placement.to);
-        unit_rotations[slot] = placement.rotation;
-        captives |= 1 << slot;
+        teleport.units[slot] = Some(placement.to);
+        teleport.rotations[slot] = placement.rotation;
+        captives.insert(slot);
     }
-    let artifact_dests = [None; 16];
     let terrain = world.terrain_masks();
-    follow_teleports(world, &mut unit_dests, &mut unit_rotations, &artifact_dests, terrain, None);
+    follow_teleports(world, &mut teleport, terrain, None);
     let overlay = Overlay::new(world);
     let state = &mut *overlay.world;
     let moved = apply_teleport_rows(
         state,
         &overlay.original.as_ref().expect("original capture rows").units,
-        &unit_dests,
-        &unit_rotations,
-        &artifact_dests,
+        &teleport,
     );
-    while captives != 0 {
-        let slot = captives.trailing_zeros() as usize;
-        captives &= captives - 1;
+    for slot in captives.iter() {
         SwapCarrier::Cage(cage).attach_unit(state, slot);
     }
     detach_separated_units(state);
@@ -874,21 +821,17 @@ pub(crate) fn teleport_rotated_unit(
     dest: Loc,
     rotation: FootprintRotation,
 ) -> Option<ForcedMoves> {
-    let mut unit_dests = [None; UNIT_CAPACITY];
-    let mut unit_rotations = [None; UNIT_CAPACITY];
-    unit_dests[index] = Some(dest);
-    unit_rotations[index] = Some(rotation);
-    let artifact_dests = [None; 16];
-    follow_teleports(world, &mut unit_dests, &mut unit_rotations, &artifact_dests, world.terrain_masks(), None);
+    let mut teleport = Teleport::new(world);
+    teleport.units[index] = Some(dest);
+    teleport.rotations[index] = Some(rotation);
+    follow_teleports(world, &mut teleport, world.terrain_masks(), None);
 
     let overlay = Overlay::new(world);
     let state = &mut *overlay.world;
     let mut moved = apply_teleport_rows(
         state,
         &overlay.original.as_ref().expect("original teleport rows").units,
-        &unit_dests,
-        &unit_rotations,
-        &artifact_dests,
+        &teleport,
     );
     SwapCarrier::None.attach_unit(state, index);
     let prisoners = carry_prisoners(state, moved.iter()
@@ -903,14 +846,12 @@ pub(crate) fn teleport_rotated_unit(
 fn apply_teleport_rows(
     state: &mut GameState,
     before: &[Unit],
-    unit_dests: &[Option<Loc>; UNIT_CAPACITY],
-    unit_rotations: &[Option<FootprintRotation>; UNIT_CAPACITY],
-    artifact_dests: &[Option<Loc>; 16],
+    teleport: &Teleport,
 ) -> ForcedMoves {
     let mut moved = ForcedMoves::new();
     for (index, row) in state.units.iter_mut().enumerate() {
-        let rotation = unit_rotations[index];
-        if let Some(to) = unit_dests[index]
+        let rotation = teleport.rotations[index];
+        if let Some(to) = teleport.units[index]
             && ((row.sq, row.region) != (to.sq, to.region)
                 || (rotation.is_some() && row.footprint.is_some()))
         {
@@ -924,18 +865,18 @@ fn apply_teleport_rows(
             }
         }
     }
-    for (index, destination) in artifact_dests[..state.artifacts.len()].iter().enumerate() {
+    for (index, destination) in teleport.artifacts.iter().enumerate() {
         if let Some(to) = destination {
             state.artifacts[index].sq = to.sq;
             state.artifacts[index].region = to.region;
         } else if let Some(carrier) = state.artifacts[index]
             .carried_by
             .and_then(|id| state.unit_index(id))
-            && unit_dests[carrier].is_some()
+            && teleport.units[carrier].is_some()
         {
             let before = before[carrier];
             let after = state.units[carrier];
-            if let Some(rotation) = unit_rotations[carrier] {
+            if let Some(rotation) = teleport.rotations[carrier] {
                 let square = super::geometry::rotated_part(&before, after.sq, state.artifacts[index].sq, rotation);
                 let region = if matches!(after.footprint, Some(super::geometry::Footprint::Expanding { .. })) && square != after.sq {
                     super::geometry::part_region(state, state.artifacts[index].region, square)
@@ -953,7 +894,7 @@ fn apply_teleport_rows(
         if aura.animation.is_some()
             && let Some(border) = &mut aura.border
             && let Some(slot) = state.realm.units.iter().position(|unit| unit.id == aura.id)
-            && let Some(rotation) = unit_rotations[slot]
+            && let Some(rotation) = teleport.rotations[slot]
         {
             border.direction = rotation.direction(border.direction);
         }
@@ -1012,14 +953,12 @@ pub(crate) fn relocate_cage_prisoners(
     let Some(slot) = world.artifacts.iter().position(|artifact| artifact.id == cage.id) else {
         return;
     };
-    let mut artifact_dests = [None; 16];
-    artifact_dests[slot] = Some(to);
-    let mut unit_dests = [None; UNIT_CAPACITY];
-    let mut unit_rotations = [None; UNIT_CAPACITY];
-    follow_teleports(world, &mut unit_dests, &mut unit_rotations, &artifact_dests, world.terrain_masks(), Some(*cage));
-    if unit_dests.iter().any(Option::is_some) {
+    let mut teleport = Teleport::new(world);
+    teleport.artifacts[slot] = Some(to);
+    follow_teleports(world, &mut teleport, world.terrain_masks(), Some(*cage));
+    if teleport.units.iter().any(Option::is_some) {
         let before = world.units.clone();
-        let moved_units = apply_teleport_rows(world, &before, &unit_dests, &unit_rotations, &artifact_dests);
+        let moved_units = apply_teleport_rows(world, &before, &teleport);
         detach_separated_units(world);
         settle_departures(world, &moved_units);
         for &shift in &moved_units {
@@ -1034,8 +973,8 @@ pub(crate) fn relocate_cage_prisoners(
 pub(crate) fn plan_displacement<'a>(
     world: &'a mut GameState,
     destinations: &PushDestinations,
-    selected: u64,
-    eligible: u64,
+    selected: &Slots,
+    eligible: &Slots,
 ) -> Result<DisplacementPlan<'a>, MoveFault> {
     plan_displacement_with(world, selected, eligible, |_, unit| {
         let id = UnitId::try_from(unit.id).expect("validated unit ID");
@@ -1051,13 +990,11 @@ pub(crate) fn plan_displacement<'a>(
 /// have different destinations and unselected riders follow their own bearer.
 pub(crate) fn plan_unit_displacements<'a>(
     world: &'a mut GameState,
-    destinations: &[Option<Loc>; UNIT_CAPACITY],
-    eligible: u64,
+    destinations: &[Option<Loc>],
+    eligible: &Slots,
 ) -> Result<DisplacementPlan<'a>, MoveFault> {
-    let selected = destinations.iter().enumerate().fold(0, |mask, (index, dest)| {
-        mask | (u64::from(dest.is_some()) << index)
-    });
-    plan_displacement_with(world, selected, eligible, |index, unit| {
+    let selected = Slots::of(destinations, Option::is_some);
+    plan_displacement_with(world, &selected, eligible, |index, unit| {
         let to = destinations[index].ok_or_else(|| {
             MoveFault::MissingDestination(UnitId::try_from(unit.id).expect("validated unit ID"))
         })?;
@@ -1066,27 +1003,25 @@ pub(crate) fn plan_unit_displacements<'a>(
     })
 }
 
-fn plan_displacement_with(
-    world: &mut GameState,
-    selected: u64,
-    eligible: u64,
+fn plan_displacement_with<'a>(
+    world: &'a mut GameState,
+    selected: &Slots,
+    eligible: &Slots,
     destination: impl Fn(usize, &Unit) -> Result<Loc, MoveFault>,
-) -> Result<DisplacementPlan<'_>, MoveFault> {
-    let live = (1u64 << world.units.len()) - 1;
-    let unknown = (selected | eligible) & !live;
-    if unknown != 0 {
+) -> Result<DisplacementPlan<'a>, MoveFault> {
+    if let Some(unknown) = selected.iter().chain(eligible.iter()).find(|&slot| slot >= world.units.len()) {
         return Err(MoveFault::InvalidSelection(unknown));
     }
     // Prisoners leave with their Cage, never on their own.
-    let selected = world.units.iter().enumerate().fold(selected & eligible, |mask, (index, unit)| {
-        if unit.cage_prison.is_some() { mask & !(1 << index) } else { mask }
-    });
+    let selected: Slots = selected.iter()
+        .filter(|&slot| eligible.contains(slot) && world.units[slot].cage_prison.is_none())
+        .collect();
     let mut moved = ForcedMoves::new();
-    if selected == 0 {
+    if selected.is_empty() {
         return Ok(DisplacementPlan {
             world,
-            moving: 0,
-            detached: 0,
+            moving: selected,
+            detached: Slots::default(),
             moved,
         });
     }
@@ -1094,44 +1029,44 @@ fn plan_displacement_with(
     validate_world(View::new(world)).map_err(MoveFault::InvalidWorld)?;
     // Selected units move under the original effect's own permissions.
     // Only unselected riders follow as a consequence of being carried.
-    let followers = eligible & !protected_riders(world);
-    let mut moving = world.realm.with_riders(selected, selected | followers);
+    let protected = protected_riders(world);
+    let mut moving = world.realm.with_riders(&selected, |slot| eligible.contains(slot) && !protected.contains(slot));
     let terrain = world.terrain_masks();
-    let mut actual = [None; UNIT_CAPACITY];
-    for (index, unit) in world.units.iter().enumerate() {
-        if selected & (1 << index) != 0 {
-            let to = destination(index, unit)?;
-            if !unit.allows_region(to.region) {
-                return Err(MoveFault::IllegalFootprint(UnitId::try_from(unit.id).expect("validated unit ID")));
-            }
-            actual[index] = Some(to);
+    let mut actual: PerUnit<Option<Loc>> = smallvec![None; world.units.len()];
+    for index in selected.iter() {
+        let unit = &world.units[index];
+        let to = destination(index, unit)?;
+        if !unit.allows_region(to.region) {
+            return Err(MoveFault::IllegalFootprint(UnitId::try_from(unit.id).expect("validated unit ID")));
         }
+        actual[index] = Some(to);
     }
     if moving != selected {
         let mut transported = selected;
         loop {
-            let before = transported;
-            for (index, unit) in world.units.iter().enumerate() {
-                if moving & !transported & (1 << index) == 0 {
+            let before = transported.len();
+            for index in moving.iter() {
+                if transported.contains(index) {
                     continue;
                 }
+                let unit = &world.units[index];
                 if let Some(parent) = unit.bearer().and_then(|id| world.unit_index(id))
                     && let Some(to) = actual[parent]
                 {
                     let dest = super::geometry::rider_destination(unit, &world.units[parent], to, terrain);
                     if super::geometry::may_force_to(world, unit, dest, terrain) {
                         actual[index] = Some(dest);
-                        transported |= 1 << index;
+                        transported.insert(index);
                     }
                 }
             }
-            if before == transported {
+            if before == transported.len() {
                 break;
             }
         }
         moving = transported;
     }
-    let mut detached = 0;
+    let mut detached = Slots::default();
     for (index, &original) in world.units.iter().enumerate() {
         let parent = original.bearer().and_then(|id| world.unit_index(id));
         if let Some(parent) = parent {
@@ -1139,7 +1074,7 @@ fn plan_displacement_with(
                 super::geometry::at_anchor(&world.units[slot], to)
             });
             if !super::geometry::units_share_location(world, &place(index), &place(parent)) {
-                detached |= 1 << index;
+                detached.insert(index);
             }
         }
         if let Some(to) = actual[index] {
@@ -1258,7 +1193,7 @@ mod tests {
             let mut legacy = state.clone();
             let index = legacy.unit_index(carrier.into()).unwrap();
             let protected = protected_riders(&legacy);
-            relocate_with_entry_checks(&mut legacy, index, destination, kind, protected);
+            relocate_with_entry_checks(&mut legacy, index, destination, kind, &protected);
             let mut ecs = state.clone();
             plan_move(&mut ecs, carrier, destination, kind)
                 .unwrap()
@@ -1346,15 +1281,15 @@ mod tests {
                 1 => {
                     let mut destinations = PushDestinations::default();
                     destinations[3] = Some(4);
-                    let eligible = movers.into_iter().fold(0u64, |mask, slot| mask | (1 << slot));
-                    plan_displacement(&mut state, &destinations, 1 << movers[0], eligible).unwrap().commit();
+                    let eligible = movers.into_iter().collect();
+                    plan_displacement(&mut state, &destinations, &Slots::from_iter([movers[0]]), &eligible).unwrap().commit();
                 }
                 _ => {
-                    let mut dests = [None; UNIT_CAPACITY];
-                    for i in movers { dests[i] = Some(Loc { sq: 4, region: Region::Surface }); }
+                    let mut teleport = Teleport::new(&state);
+                    for i in movers { teleport.units[i] = Some(Loc { sq: 4, region: Region::Surface }); }
                     let before = state.units.clone();
                     let overlay = Overlay::new(&mut state);
-                    let moved = apply_teleport_rows(overlay.world, &before, &dests, &[None; UNIT_CAPACITY], &[None; 16]);
+                    let moved = apply_teleport_rows(overlay.world, &before, &teleport);
                     assert!(overlay.world.units[movers[0]].is_asleep());
                     overlay.commit_moves(&moved);
                 }
@@ -1380,7 +1315,7 @@ mod tests {
 
         let mut legacy = state.clone();
         let protected = protected_riders(&legacy);
-        relocate_with_entry_checks(&mut legacy, movers[0], destination, Relocation::OwnStep, protected);
+        relocate_with_entry_checks(&mut legacy, movers[0], destination, Relocation::OwnStep, &protected);
         plan_move(&mut state, carrier, destination, Relocation::OwnStep)
             .unwrap()
             .commit();
@@ -1395,11 +1330,8 @@ mod tests {
     fn displacement_preserves_ordered_moves_and_attachment_edges_for_every_cargo_selection() {
         let (state, carrier, child, grandchild) = fixture();
         let slots = [carrier, child, grandchild].map(|id| state.unit_index(id.into()).unwrap());
-        let masks = slots.map(|slot| 1 << slot);
-        let map_selection = |selection: u64| {
-            masks.iter().enumerate().fold(0, |bits, (index, &mask)| {
-                bits | (mask * ((selection >> index) & 1))
-            })
+        let map_selection = |selection: u8| -> Slots {
+            slots.into_iter().enumerate().filter(|(index, _)| selection >> index & 1 != 0).map(|(_, slot)| slot).collect()
         };
         let mut destinations = PushDestinations::default();
         destinations[3] = Some(4);
@@ -1409,8 +1341,7 @@ mod tests {
                 let mut entries = ForcedMoves::new();
                 let mut parent_moved = false;
                 for (depth, slot) in slots.into_iter().enumerate() {
-                    let mask = masks[depth];
-                    let moves = eligible & mask != 0 && (selected & mask != 0 || parent_moved);
+                    let moves = eligible.contains(slot) && (selected.contains(slot) || parent_moved);
                     if moves {
                         let original = expected.units[slot];
                         entries.push((
@@ -1432,7 +1363,7 @@ mod tests {
                 }
 
                 let mut checked = state.clone();
-                let actual = plan_displacement(&mut checked, &destinations, selected, eligible)
+                let actual = plan_displacement(&mut checked, &destinations, &selected, &eligible)
                     .unwrap()
                     .commit();
                 assert_eq!(format!("{actual:?}"), format!("{entries:?}"));
@@ -1447,13 +1378,13 @@ mod tests {
         let other = summon_token_at(&mut state, "Field Laborers", 0, 4, Region::Surface).unwrap();
         let [root, child, nested, other] = [carrier.into(), rider.into(), grandchild.into(), other]
             .map(|id| state.unit_index(id).unwrap());
-        let selected = (1 << root) | (1 << other);
-        let eligible = selected | (1 << child);
+        let selected = [root, other].into_iter().collect();
+        let eligible = [root, other, child].into_iter().collect();
         let mut destinations = PushDestinations::default();
         destinations[3] = Some(4);
         destinations[4] = Some(3);
 
-        let moved = plan_displacement(&mut state, &destinations, selected, eligible)
+        let moved = plan_displacement(&mut state, &destinations, &selected, &eligible)
             .unwrap()
             .commit();
 
@@ -1482,19 +1413,18 @@ mod tests {
         let (mut state, carrier, _, _) = fixture();
         let second = summon_token_at(&mut state, "Field Laborers", 0, 4, Region::Surface).unwrap();
         let id = UnitId::try_from(second).unwrap();
-        let selected = (1 << state.unit_index(carrier.into()).unwrap())
-            | (1 << state.unit_index(second).unwrap());
+        let selected = [carrier.into(), second].map(|id| state.unit_index(id).unwrap()).into_iter().collect();
         let before = format!("{state:?}");
         let mut destinations = PushDestinations::default();
         destinations[3] = Some(4);
         assert!(matches!(
-            plan_displacement(&mut state, &destinations, selected, selected),
+            plan_displacement(&mut state, &destinations, &selected, &selected),
             Err(MoveFault::MissingDestination(unit)) if unit == id
         ));
         assert_eq!(format!("{state:?}"), before);
         destinations[4] = Some(u8::MAX);
         assert!(matches!(
-            plan_displacement(&mut state, &destinations, selected, selected),
+            plan_displacement(&mut state, &destinations, &selected, &selected),
             Err(MoveFault::InvalidDestination(_))
         ));
         assert_eq!(format!("{state:?}"), before);

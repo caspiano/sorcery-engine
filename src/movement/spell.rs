@@ -5,6 +5,7 @@ use crate::movement::{
     CrossingDamage, CrossingWalls, ForcedMoves, PushSource, RelocationHooks, push_units, trace_step,
 };
 use super::subsurface::Raise;
+use crate::slots::Slots;
 use crate::state::{GameState, Phase, PlayerId};
 use crate::unit_magic::FinalZone;
 
@@ -166,12 +167,7 @@ impl MovementTarget {
         if (Push::Spell { card, target: self, zone }).declare(state, player, &destinations, after) {
             return;
         }
-        let selected = state
-            .units
-            .iter()
-            .enumerate()
-            .filter(|(_, unit)| unit.region == Region::Surface)
-            .fold(0, |mask, (index, _)| mask | (1u64 << index));
+        let selected = Slots::of(&state.units, |unit| unit.region == Region::Surface);
         let walls = CrossingWalls::capture(state, terrain.wrap);
         let mut moves = push_units(state, PushSource::Magic(player), &destinations, selected);
 

@@ -22,7 +22,7 @@ pub(crate) struct Effect {
     pub card: CardId,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Choice {
     controller: PlayerId,

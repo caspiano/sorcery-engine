@@ -5,6 +5,7 @@ use crate::effects::{ScriptRegistry, TraceHit};
 use crate::grid::{CardinalDirection, Loc, NUM_SQUARES, Region, TerrainMasks, adjacent_mask, bit};
 use crate::movement::{CrossingWalls, PushSource, push_units};
 use crate::movement::spell::AfterFire;
+use crate::slots::Slots;
 use crate::state::{GameState, PlayerId, Unit};
 
 /// A lure uses the unit's own step. Any adjacent portion can take it,
@@ -79,7 +80,7 @@ pub(crate) fn push_together<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     actor: PlayerId,
     destinations: &[Option<u8>; NUM_SQUARES],
-    selected: u64,
+    selected: Slots,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
@@ -107,7 +108,7 @@ pub(crate) fn push_unit<const TRACE: bool, R: ScriptRegistry>(
     }
     let mut destinations = [None; NUM_SQUARES];
     destinations[usize::from(state.units[index].sq)] = Some(to);
-    push_together::<TRACE, R>(state, actor, &destinations, 1u64 << index, registry, trace);
+    push_together::<TRACE, R>(state, actor, &destinations, Slots::from_iter([index]), registry, trace);
 }
 
 /// Mudslide: every unit at a land site in column `col` slides one step west or east.
@@ -135,13 +136,10 @@ pub(super) fn slide_after<const TRACE: bool, R: ScriptRegistry>(
     if (super::spell::Push::Column { col, east }).declare(state, actor, &destinations, after) {
         return;
     }
-    let mut selected = 0u64;
-    for (index, unit) in state.units.iter().enumerate() {
+    let selected = Slots::of(&state.units, |unit| {
         let footprint = if geometry::expands(unit) { bit(unit.sq) } else { geometry::occupied_squares(unit) };
-        if footprint & affected != 0 {
-            selected |= 1u64 << index;
-        }
-    }
+        footprint & affected != 0
+    });
     push_together::<TRACE, R>(state, actor, &destinations, selected, registry, trace);
 }
 

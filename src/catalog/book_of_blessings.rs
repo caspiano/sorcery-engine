@@ -1,5 +1,5 @@
 use crate::effects::{HookKind, TraceHit};
-use crate::state::{ARTIFACT_CAPACITY, GameState, PlayerId};
+use crate::state::{GameState, PlayerId};
 use smallvec::SmallVec;
 
 use crate::generated_rule_permissions::CastResponse;
@@ -12,21 +12,17 @@ pub(crate) struct Blessing {
 }
 
 /// Books eligible at cast time for Magic that chooses one unit on resolution.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
-pub(crate) struct Deferred([u16; ARTIFACT_CAPACITY]);
+pub(crate) struct Deferred(SmallVec<[u16; 4]>);
 
 impl Deferred {
     pub(crate) fn capture(state: &GameState, caster: Option<u16>) -> Self {
-        let mut books = Self::default();
-        for (slot, id) in books.0.iter_mut().zip(borne_books(state, caster)) {
-            *slot = id;
-        }
-        books
+        Self(borne_books(state, caster).collect())
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.0[0] == 0
+        self.0.is_empty()
     }
 
     pub(crate) fn ward_chosen<const TRACE: bool>(
@@ -39,7 +35,7 @@ impl Deferred {
         if self.is_empty() || !allied_minion(state, minion, player) {
             return;
         }
-        for book in self.0.into_iter().take_while(|&id| id != 0) {
+        for book in self.0 {
             Blessing { book, minion }.resolve::<TRACE>(state, player, trace);
         }
     }

@@ -300,7 +300,7 @@ impl CastReactions {
 /// If there are no reactions, preserve the ordinary cast path and its frame layout.
 pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    magic: PreparedMagic,
+    magic: &PreparedMagic,
     owner: PlayerId,
     registry: &R,
     trace: &mut Vec<TraceHit>,
@@ -311,7 +311,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
         crate::casting::costs::assigned_actor(state, ctx.controller, ctx.source_card, 0).map(|_| *id)
     });
     let Some(sources) = magic_sources(state, ctx, chosen) else { return false };
-    sources.start::<TRACE, R>(state, ctx.controller, Payment::Magic(magic, owner), registry, trace);
+    sources.start::<TRACE, R>(state, ctx.controller, Payment::Magic(magic.clone(), owner), registry, trace);
     true
 }
 
@@ -651,9 +651,9 @@ impl Cast {
         usize::from(self.payment.as_ref().is_some_and(Payment::reserves_unit))
     }
 
-    fn magic(&self) -> Option<(PreparedMagic, PlayerId)> {
+    fn magic(&self) -> Option<(&PreparedMagic, PlayerId)> {
         match self.payment.as_ref()? {
-            Payment::Magic(spell, owner) => Some((*spell, *owner)),
+            Payment::Magic(spell, owner) => Some((spell, *owner)),
             _ => None,
         }
     }
@@ -1120,6 +1120,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (Stage::Orb(id), Action::ChooseCast { declaration }) => {
             let (magic, owner) = payload.magic().expect("Orb copies Magic");
+            let magic = magic.clone();
             let mut target = match declaration {
                 CastDeclaration::KeepTargets => None,
                 CastDeclaration::New { origin: None, target } => Some(target),
@@ -1253,7 +1254,8 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
                         0 => cast.stage = Stage::Next,
                         1 => {
                             cast.stage = Stage::ReturnFromCopy;
-                            let spell = cast.magic().expect("Orb copies Magic");
+                            let (magic, owner) = cast.magic().expect("Orb copies Magic");
+                            let spell = (magic.clone(), owner);
                             during_effect(state, pending, |state| {
                                 crate::catalog::orb::resolve::<TRACE, R>(
                                     state,

@@ -14,8 +14,7 @@ use crate::engine::{Action, PromptReply, check_state_based_with};
 use crate::generated_effects::cast_program;
 use crate::grid::Loc;
 use crate::search::{self, Selection};
-use crate::stackvec::StackVec;
-use crate::state::{GameState, Phase, PlayerId, UNIT_CAPACITY};
+use crate::state::{GameState, PerUnit, Phase, PlayerId};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Operation {
@@ -440,7 +439,8 @@ impl ProgramFrame {
         self, state: &mut GameState, incoming: &[crate::damage::redirect::Hit],
         registry: &R, trace: &mut Vec<TraceHit>,
     ) {
-        let mut totals = [crate::damage::prevention::DamageAmount::default(); UNIT_CAPACITY];
+        let mut totals: PerUnit<crate::damage::prevention::DamageAmount> =
+            smallvec::smallvec![Default::default(); state.units.len()];
         let unit_source = self.source.damage_unit_source(state);
         let mut group = crate::damage::prevention::DamageGroup::default();
         for hit in incoming {
@@ -484,7 +484,7 @@ impl ProgramFrame {
     }
 }
 
-type DamageHits = StackVec<Option<Impact>, UNIT_CAPACITY>;
+type DamageHits = PerUnit<Option<Impact>>;
 
 fn prepare_spell_hit(
     state: &mut GameState,

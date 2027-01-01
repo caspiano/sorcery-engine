@@ -6,7 +6,7 @@ use crate::grid::{
     CardinalDirection, GRID_H, GRID_W, Loc, NUM_SQUARES, Region, TerrainMasks, adjacent_area, adjacent_mask, bit, nearby_mask,
     reachable_masks_with_rules, sq_of, xy_of,
 };
-use crate::state::{GameState, Unit};
+use crate::state::{GameState, PerUnit, Unit};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -1070,7 +1070,7 @@ pub(crate) fn settle_levels(state: &mut GameState) {
 
 pub(crate) fn settle_void_occupants(state: &mut GameState) {
     crate::catalog::permanent_actions::banish_yog_without_voids(state);
-    let mut candidates = crate::stackvec::StackVec::<u16, { crate::state::UNIT_CAPACITY }>::new();
+    let mut candidates = PerUnit::<u16>::new();
     for unit in &state.units {
         if !unit.is_avatar
             && !(unit.death_request.is_some() && !fits(unit.sq, unit.footprint, state.edges_connected()))

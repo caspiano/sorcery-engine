@@ -7,7 +7,7 @@ use crate::ecs::credit::Cause;
 use crate::effects::{EffectCtx, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, PreparedStrike};
 use crate::catalog::rack::AfterStrike;
-use crate::state::{GameState, PlayerId, UNIT_CAPACITY};
+use crate::state::{GameState, PlayerId};
 use crate::unit_magic::FinalZone;
 
 #[derive(Clone, Debug)]
@@ -254,7 +254,7 @@ impl Source {
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct ScriptedDamage {
-    damage: DamageBatch<UNIT_CAPACITY>,
+    damage: DamageBatch<crate::state::PerUnit<Option<crate::damage::prevention::Impact>>>,
     card: CardId,
     credit: Option<(Cause, u16)>,
     after: Return,

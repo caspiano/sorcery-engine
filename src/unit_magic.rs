@@ -14,8 +14,7 @@ use crate::generated_effects::{CARD_IR, casts_from_cemetery, declares_x};
 use crate::grid::{Loc, Region};
 use crate::movement::{MovePath, Walk, steps_from};
 use crate::engine::MovementTarget;
-use crate::stackvec::StackVec;
-use crate::state::{Artifact, GameState, Phase, PlayerId, Unit};
+use crate::state::{Artifact, GameState, PerUnit, Phase, PlayerId, Unit};
 
 mod recipient;
 pub(crate) use recipient::Recipient;
@@ -70,7 +69,7 @@ fn target_site(state: &GameState, ctx: EffectCtx) -> Option<Occurrence> {
     state.sites[usize::from(sq)].map(Occurrence::from)
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct PreparedMagic {
     ctx: EffectCtx,
@@ -465,7 +464,7 @@ impl MagicPayment {
 
 impl PreparedMagic {
     /// A single minion selected as part of the declaration, before any effect resolves.
-    pub(crate) fn single_declared_minion(self) -> Option<u16> {
+    pub(crate) fn single_declared_minion(&self) -> Option<u16> {
         match self.resolution {
             Resolution::Displace { target: DisplaceTarget::Minion { unit_id, .. }, .. } => Some(unit_id),
             Resolution::Displace { .. } | Resolution::Swap { .. } => None,
@@ -484,15 +483,15 @@ impl PreparedMagic {
         }
     }
 
-    pub(crate) fn context(self) -> EffectCtx {
+    pub(crate) fn context(&self) -> EffectCtx {
         self.ctx
     }
 
-    pub(crate) fn artifact_caster(self) -> Option<u16> {
+    pub(crate) fn artifact_caster(&self) -> Option<u16> {
         self.artifact_caster
     }
 
-    pub(crate) fn site_caster(self) -> Option<crate::casting::site_spellcaster::SiteCaster> {
+    pub(crate) fn site_caster(&self) -> Option<crate::casting::site_spellcaster::SiteCaster> {
         self.site_caster
     }
 
@@ -511,7 +510,7 @@ impl PreparedMagic {
         }
     }
 
-    fn orb_choice(self) -> Option<CastTarget> {
+    fn orb_choice(&self) -> Option<CastTarget> {
         match self.resolution {
             Resolution::Displace { target, .. } => Some(CastTarget::Displace(target)),
             Resolution::Swap { first, second, .. } => Some(CastTarget::Swap { first, second }),
@@ -523,7 +522,7 @@ impl PreparedMagic {
     }
 
     pub(crate) fn orb_targets(
-        self, state: &GameState, orb: &Artifact, mut offer: impl FnMut(CastTarget),
+        &self, state: &GameState, orb: &Artifact, mut offer: impl FnMut(CastTarget),
     ) {
         let Some(original) = self.orb_choice() else { return };
         self.orb_legal_targets(state, orb, |target| {
@@ -534,7 +533,7 @@ impl PreparedMagic {
     }
 
     fn orb_legal_targets(
-        self, state: &GameState, orb: &Artifact, mut offer: impl FnMut(CastTarget),
+        &self, state: &GameState, orb: &Artifact, mut offer: impl FnMut(CastTarget),
     ) {
         let player = self.ctx.controller;
         let at = Loc { sq: orb.sq, region: orb.region };
@@ -592,7 +591,7 @@ impl PreparedMagic {
         Some(self)
     }
 
-    pub(crate) fn cancel(self, state: &mut GameState, owner: PlayerId) {
+    pub(crate) fn cancel(&self, state: &mut GameState, owner: PlayerId) {
         if crate::casting::costs::extra(self.ctx.source_card).is_some() {
             crate::casting::costs::take_targets(state, self.ctx.controller, self.ctx.source_card);
         }
@@ -601,7 +600,7 @@ impl PreparedMagic {
 
     /// The printed cost of the card this cast plays. X is the actual cost while the spell is on the
     /// storyline (Codex, Cost), so ask before the cast resolves.
-    pub(crate) fn cost_as_played(self) -> u16 {
+    pub(crate) fn cost_as_played(&self) -> u16 {
         let card = self.original.unwrap_or(self.ctx.source_card);
         crate::catalog::equipment_rules::printed_cost(card).unwrap_or(match self.resolution {
             Resolution::Spell { x } => x,
@@ -614,7 +613,7 @@ impl PreparedMagic {
         self
     }
 
-    pub(crate) fn final_zone(self, owner: PlayerId) -> FinalZone {
+    pub(crate) fn final_zone(&self, owner: PlayerId) -> FinalZone {
         FinalZone {
             card: self.original.unwrap_or(self.ctx.source_card),
             owner,
@@ -1036,7 +1035,7 @@ impl PreparedMagic {
                         hook_kind: HookKind::Cast,
                     });
                 }
-                let mut hits = StackVec::<(u16, i16), { crate::state::UNIT_CAPACITY }>::new();
+                let mut hits = PerUnit::<(u16, i16)>::new();
                 for unit in &state.units {
                     if unit.controller != player
                         && !unit.is_avatar

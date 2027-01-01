@@ -63,7 +63,7 @@ impl Binding {
 
 fn actions(state: &GameState, prompt: impl AccessPayload) -> Offers {
     let mut out = Offers::new();
-    prompt.actions(state, prompt.player(), |action| out.push(action));
+    prompt.clone().actions(state, prompt.player(), |action| out.push(action));
     out
 }
 
