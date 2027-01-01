@@ -26,9 +26,9 @@ pub(crate) fn capture(state: &GameState, ctx: EffectCtx) -> SmallVec<[(u16, Play
         .map(|index| &state.units[index])
         .filter(|unit| unit.footprint.is_some());
     let wrap = state.edges_connected();
-    for artifact in &state.artifacts {
+    for artifact in state.artifact_sources() {
         let Some(CastResponse::CopyNearbyMagic{once_per_turn,diagonal})=artifact.card.cast_response() else{continue};
-        if state.artifact_silenced_by_acid_rain(artifact)
+        if state.artifact_silenced_by_acid_rain(&artifact)
             || (once_per_turn && state.orbs_copied.contains(&(artifact.id, state.turn)))
         {
             continue;
@@ -50,7 +50,7 @@ pub(crate) fn capture(state: &GameState, ctx: EffectCtx) -> SmallVec<[(u16, Play
         ) {
             continue;
         }
-        if let Some(controller) = state.artifact_controller(artifact) {
+        if let Some(controller) = state.artifact_controller(&artifact) {
             sources.push((artifact.id, controller));
         }
     }
@@ -66,11 +66,10 @@ pub(crate) fn commit(state: &mut GameState, sources: &[(u16, PlayerId)]) {
     }
 }
 
-pub(crate) fn live_source(state: &GameState, id: u16) -> Option<&Artifact> {
+pub(crate) fn live_source(state: &GameState, id: u16) -> Option<Artifact> {
     state
-        .artifacts
-        .iter()
-        .find(|artifact| artifact.id == id && matches!(artifact.card.cast_response(),Some(CastResponse::CopyNearbyMagic{..})))
+        .artifact_source(id)
+        .filter(|artifact| matches!(artifact.card.cast_response(),Some(CastResponse::CopyNearbyMagic{..})))
 }
 
 pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
@@ -85,7 +84,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
     let Some(orb) = live_source(state, id) else {
         return;
     };
-    let Some(copy) = magic.copy_from_orb(state, orb, target) else {
+    let Some(copy) = magic.copy_from_orb(state, &orb, target) else {
         return;
     };
     let ctx = copy.context();
@@ -95,7 +94,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         if targets.len() != locked.len() || targets.len() < usize::from(rule.min) {
             return;
         }
-        let caster = crate::casting::permanent::caster_at_artifact(state, ctx.controller, orb);
+        let caster = crate::casting::permanent::caster_at_artifact(state, ctx.controller, &orb);
         for (index, id) in targets.iter().enumerate() {
             let first = crate::casting::costs::assigned_actor(state, ctx.controller, ctx.source_card, index).or(ctx.target_unit);
             if !rule.choices(state, &caster, ctx.source_card, first, &targets[..index]).contains(id) {

@@ -208,7 +208,7 @@ impl CastReactions {
         match cast.stage {
             Stage::Fenvale => Some(cast.sources.caster_card),
             Stage::Bind(Reaction::Ring(id)) | Stage::Orb(id) =>
-                state.artifacts.iter().find(|a| a.id == id).map(|a| a.card),
+                state.artifact_source(id).map(|a| a.card),
             Stage::Step(id) => Some(state.units[state.unit_index(id)?].card),
             _ => None,
         }
@@ -663,7 +663,7 @@ impl Cast {
             }
             let card = magic.context().source_card;
             if let Some(extra) = crate::casting::costs::extra(card) {
-                let caster = crate::casting::permanent::caster_at_artifact(state, self.player, orb);
+                let caster = crate::casting::permanent::caster_at_artifact(state, self.player, &orb);
                 let sites = extra.domain == crate::casting::costs::ExtraDomain::OrderedSites;
                 let assigned = extra.domain == crate::casting::costs::ExtraDomain::AboveBurrowed;
                 if sites || assigned || !self.copy_targets.is_empty() {
@@ -700,7 +700,7 @@ impl Cast {
                     return choices;
                 }
             }
-            magic.orb_targets(state, orb, |target| {
+            magic.orb_targets(state, &orb, |target| {
                 choices.push(Action::ChooseCast { declaration: CastDeclaration::New { origin: None, target } });
             });
         }
@@ -774,11 +774,10 @@ fn capture_thumb_screws(state: &GameState, avatar: &Unit) -> SmallVec<[(u16, Pla
     }
     let wrap = state.edges_connected();
     state
-        .artifacts
-        .iter()
+        .artifact_sources()
         .filter_map(|screws| {
             if !matches!(screws.card.cast_reaction(),Some(NearbyAvatarLoss {..}))
-                || state.artifact_silenced_by_acid_rain(screws)
+                || state.artifact_silenced_by_acid_rain(&screws)
             {
                 return None;
             }
@@ -793,7 +792,7 @@ fn capture_thumb_screws(state: &GameState, avatar: &Unit) -> SmallVec<[(u16, Pla
                 .then(|| {
                     (
                         screws.id,
-                        state.artifact_controller(screws).unwrap_or(screws.owner),
+                        state.artifact_controller(&screws).unwrap_or(screws.owner),
                     )
                 })
         })
@@ -808,9 +807,8 @@ fn resolve_thumb_screws<const TRACE: bool>(
     trace: &mut Vec<TraceHit>,
 ) {
     let Some(card) = state
-        .artifacts
-        .iter()
-        .find(|artifact| artifact.id == source && matches!(artifact.card.cast_reaction(),Some(NearbyAvatarLoss {..})))
+        .artifact_source(source)
+        .filter(|artifact| matches!(artifact.card.cast_reaction(),Some(NearbyAvatarLoss {..})))
         .map(|artifact| artifact.card)
     else {
         return;

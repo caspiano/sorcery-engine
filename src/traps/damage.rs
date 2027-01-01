@@ -66,11 +66,9 @@ pub(crate) fn sentinel<const TRACE: bool, R: ScriptRegistry>(
 }
 
 pub(crate) fn rotate_sentinel(state: &mut GameState, id: u16) {
-    if let Some(artifact) = state
-        .artifacts
-        .iter_mut()
-        .find(|artifact| artifact.id == id)
-    {
+    let realm = &mut state.realm;
+    let forms = realm.animated_artifacts.iter_mut().map(|form| &mut form.artifact);
+    if let Some(artifact) = realm.artifacts.iter_mut().chain(forms).find(|artifact| artifact.id == id) {
         artifact.facing = (artifact.facing + 1) % 4;
     }
 }

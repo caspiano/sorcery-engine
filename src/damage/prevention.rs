@@ -101,9 +101,9 @@ pub(crate) fn is_lethal(state: &GameState, target: &Unit, inherent: bool) -> boo
         return false;
     }
     let lethal = inherent
-        || state.artifacts.iter().any(|artifact| {
+        || state.artifact_sources().any(|artifact| {
             printed::grants_lethal_nearby(artifact.card)
-                && !state.artifact_silenced_by_acid_rain(artifact)
+                && !state.artifact_silenced_by_acid_rain(&artifact)
                 && geometry::overlaps_area(
                     state,
                     target,

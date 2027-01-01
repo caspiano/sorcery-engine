@@ -137,7 +137,7 @@ pub(crate) fn collect(state: &GameState, hit: &Hit, origin: Origin, player: Play
     let dealer = origin.unit.and_then(unit);
     if let Some(dealer) = dealer {
         for (pipes, minimum) in artifacts_avatars::damage_minimums(state, dealer) {
-            add(artifact_player(state, pipes), artifact(pipes), Op::AtLeast(minimum));
+            add(artifact_player(state, &pipes), artifact(&pipes), Op::AtLeast(minimum));
         }
     }
     if let Some(strike) = origin.strike {
@@ -160,11 +160,11 @@ pub(crate) fn collect(state: &GameState, hit: &Hit, origin: Origin, player: Play
         }
         // The strike happens where the struck unit is, even if another unit takes the damage.
         for (mask, factor) in equipment_rules::strike_factors(state, struck) {
-            add(artifact_player(state, mask), artifact(mask), Op::Multiply(factor));
+            add(artifact_player(state, &mask), artifact(&mask), Op::Multiply(factor));
         }
         if let Some(dealer) = dealer {
             for (harp, cap) in equipment_rules::strike_caps(state, dealer) {
-                add(artifact_player(state, harp), artifact(harp), Op::AtMost(cap));
+                add(artifact_player(state, &harp), artifact(&harp), Op::AtMost(cap));
             }
         }
     }
@@ -220,13 +220,11 @@ pub(crate) fn bounds(amount: i16, modifiers: &[Modifier]) -> (i16, i16) {
 
 /// Whether the realm holds enough modifiers for their order to matter.
 pub(crate) fn may_need_order(state: &GameState) -> bool {
-    let artifacts = state.artifacts.iter().filter(|artifact| {
+    let artifacts = state.artifact_sources().filter(|artifact| {
         artifacts_avatars::modifies_damage(artifact.card) || equipment_rules::modifies_strikes(artifact.card)
     });
     let units = state.units.iter().filter(|unit| {
         minion_conditions::nonstrike_factor(state, unit).is_some()
-            || crate::ecs::animation::form(state, unit.id)
-                .is_some_and(|form| artifacts_avatars::modifies_damage(form.artifact.card))
     });
     site_modifiers::damage_increase_count(state) + artifacts.count() + units.count() >= 2
 }

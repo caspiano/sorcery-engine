@@ -149,7 +149,9 @@ impl CardId {
     }
 
     pub(crate) fn permits_spell(self, spell: CardId) -> bool {
-        printed_casting::allows_spell(self, spell.def())
+        let elements = self.omphalos_elements();
+        (elements == 0 || elements & spell.def().elements.0 != 0)
+            && printed_casting::allows_spell(self, spell.def())
             && crate::catalog::artifacts_avatars::permits_spell(self, spell.def())
     }
 

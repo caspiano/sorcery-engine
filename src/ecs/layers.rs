@@ -399,9 +399,9 @@ impl GameState {
 
     pub(crate) fn artifact_carrying_bans(&self) -> [u32; 4] {
         let mut banned = [0; 4];
-        for source in &self.artifacts {
+        for source in self.artifact_sources() {
             if source.card.def().keywords.has(Keywords::BLOCKS_CARRYING_HERE)
-                && !self.artifact_silenced_by_acid_rain(source)
+                && !self.artifact_silenced_by_acid_rain(&source)
             {
                 banned[source.region as usize] |= bit(source.sq);
             }
@@ -968,9 +968,9 @@ impl GameState {
                 && !source.silenced
                 && !source.is_disabled()
                 && geometry::in_proximity(self, source, recipient, true)
-        }) || self.artifacts.iter().any(|source| {
+        }) || self.artifact_sources().any(|source| {
             matches!(charge_rule(source.card), Some(ChargeRule::NearbyMinions))
-                && !self.artifact_silenced_by_acid_rain(source)
+                && !self.artifact_silenced_by_acid_rain(&source)
                 && geometry::overlaps_area(
                     self,
                     recipient,
@@ -1520,7 +1520,7 @@ impl GameState {
         use crate::generated_cards::static_power_rule;
 
         let controller = unit.before_conditional_control();
-        let artifact_grants = self.artifacts.iter().filter(|artifact| {
+        let artifact_grants = self.artifact_sources().filter(|artifact| {
             let Some(rule) = static_power_rule(artifact.card) else {
                 return false;
             };

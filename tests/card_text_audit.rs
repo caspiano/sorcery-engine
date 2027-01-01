@@ -300,6 +300,234 @@ fn a_disabled_automaton_is_still_an_artifact() {
     }
 }
 
+/// Codex, Animate: an animated card is a minion "in addition to its other types", so it keeps what its
+/// card does. Each case reports something that the artifact on square 6 changes.
+#[test]
+fn an_animated_artifact_keeps_its_own_abilities() {
+    type Case = (&'static str, fn(&mut GameState, u16) -> i32);
+    fn life(state: &GameState, player: u8) -> i32 {
+        unit(state, avatar(state, player)).life.into()
+    }
+    fn hurt_goons(state: &mut GameState, sq: u8) -> i32 {
+        let goons = put(state, "Ogre Goons", 1, sq, SURFACE);
+        act(state, Action::EndTurn);
+        alive(state, goons).into()
+    }
+    let cases: [Case; 18] = [
+        ("Sentinel Trap", |state, _| hurt_goons(state, 11)),
+        ("Pendulum of Peril", |state, _| {
+            let goons = put(state, "Ogre Goons", 1, 11, SURFACE);
+            act(state, Action::EndTurn);
+            if let Some(&action) = actions(state).iter().find(|a| format!("{a:?}").contains("11")) { act(state, action); }
+            alive(state, goons).into()
+        }),
+        ("Belfry", |state, _| {
+            let ally = put(state, "Foot Soldier", 0, 11, SURFACE);
+            unit_mut(state, ally).tapped = true;
+            act(state, Action::EndTurn);
+            unit(state, ally).tapped.into()
+        }),
+        ("Red Rock of Ravannis", |state, _| {
+            let sword = artifact(state, "Sword and Shield", 16, SURFACE, None);
+            act(state, Action::EndTurn);
+            state.artifacts.iter().find(|a| a.id == sword).unwrap().sq.into()
+        }),
+        ("Algor Omphalos", |state, id| {
+            act(state, Action::EndTurn);
+            state.private_spell_at(id, 0, 0).is_some().into()
+        }),
+        ("Horn of Caerleon", |state, _| {
+            let ally = put(state, "Foot Soldier", 0, 11, SURFACE);
+            state.unit_keywords(&unit(state, ally)).has(Keywords::CHARGE).into()
+        }),
+        ("Cold Iron Rod", |state, _| {
+            let faerie = put(state, "Shellycoat", 0, 6, SURFACE);
+            sorcery_engine::engine::check_state_based(state);
+            unit(state, faerie).is_disabled().into()
+        }),
+        ("Blightstone", |state, _| {
+            site(state, 6, "Spire");
+            state.thresholds_of(0).air.into()
+        }),
+        ("Shrine of the Dragonlord", |state, _| state.thresholds_of(0).air.into()),
+        ("Scarecrow", |state, _| summon_squares(state, "Sling Pixies").contains(&6).into()),
+        ("Bailey", |state, _| {
+            let enemy = put(state, "Foot Soldier", 1, 11, SURFACE);
+            act(state, Action::EndTurn);
+            choose(state, |a| matches!(a, Action::DrawChoice { .. }));
+            actions(state).iter().filter(|a| format!("{a:?}").contains(&format!("unit_id: {enemy}"))).count() as i32
+        }),
+        ("Thumb Screws", |state, _| {
+            unit_mut(state, avatar(state, 0)).sq = 11;
+            cast(state, "Blaze", None, None);
+            life(state, 0)
+        }),
+        ("Iron Maiden", |state, _| {
+            unit_mut(state, avatar(state, 1)).sq = 11;
+            act(state, Action::EndTurn);
+            choose(state, |a| matches!(a, Action::DrawChoice { .. }));
+            life(state, 1)
+        }),
+        ("Chains of Prometheus", |state, _| {
+            let strongest = put(state, "Ogre Goons", 1, 18, SURFACE);
+            act(state, Action::EndTurn);
+            choose(state, |a| matches!(a, Action::DrawChoice { .. }));
+            unit(state, strongest).tapped.into()
+        }),
+        ("Maddening Bells", |state, _| {
+            unit_mut(state, avatar(state, 0)).sq = 11;
+            let before = state.available_mana(0);
+            cast(state, "Blaze", None, None);
+            i32::from(before - state.available_mana(0))
+        }),
+        ("Black Obelisk", |state, _| {
+            act(state, Action::EndTurn);
+            choose(state, |a| matches!(a, Action::DrawChoice { .. }));
+            act(state, Action::EndTurn);
+            life(state, 0)
+        }),
+        ("Pile of Skulls", |state, id| {
+            state.players[0].cemetery.push(card("Foot Soldier"));
+            let offered = abilities(state, id);
+            if let Some(&ability) = offered.first() {
+                act(state, Action::ActivateAbility { source_id: id, ability });
+                assert!(state.units.iter().any(|unit| unit.card == card("Skeleton") && unit.sq == 6));
+            }
+            offered.len() as i32
+        }),
+        ("Battering Ram", |state, id| {
+            put(state, "Foot Soldier", 0, 6, SURFACE);
+            artifact(state, "Belfry", 11, SURFACE, None);
+            abilities(state, id).iter().filter(|a| matches!(a, Activation::WithUnit { .. })).count().min(1) as i32
+        }),
+    ];
+    for (name, outcome) in cases {
+        let [without, loose, animate, silenced] = [None, Some("Valley"), Some("Infusion Factory"), Some("silenced")].map(|form| {
+            let mut state = realm();
+            let beside = form.filter(|&form| form != "silenced").unwrap_or("Infusion Factory");
+            site(&mut state, 7, if form.is_none() { "Valley" } else { beside });
+            let id = form.map_or(0, |_| artifact(&mut state, name, 6, SURFACE, None));
+            sorcery_engine::engine::check_state_based(&mut state);
+            assert_eq!(state.unit_index(id).is_some(), form.is_some() && beside != "Valley", "{name}");
+            if form == Some("silenced") { unit_mut(&mut state, id).silenced = true; }
+            outcome(&mut state, id)
+        });
+        assert_eq!(animate, loose, "{name}");
+        assert_eq!(silenced, without, "{name} is silenced");
+        assert_ne!(loose, without, "{name} does nothing here");
+    }
+}
+
+/// Sentinel Trap (fe620f97-8df1-4484-9eb0-d5d009777175): "The direction it is facing is tracked normally, and is
+/// not affected by the Trap's movement or actions."
+#[test]
+fn an_animated_sentinel_trap_keeps_turning() {
+    let mut state = realm();
+    let trap = animated(&mut state, "Sentinel Trap", 6, 7);
+    let [north, east] = [(11, "Ogre Goons"), (7, "Ogre Goons")].map(|(sq, name)| put(&mut state, name, 1, sq, SURFACE));
+    act(&mut state, Action::EndTurn);
+    assert_eq!([north, east].map(|id| alive(&state, id)), [false, true]);
+    choose(&mut state, |a| matches!(a, Action::DrawChoice { .. }));
+    act(&mut state, Action::EndTurn);
+    assert!(!alive(&state, east), "it turned clockwise");
+    site(&mut state, 7, "Valley");
+    sorcery_engine::engine::check_state_based(&mut state);
+    assert_eq!(state.artifacts.iter().find(|a| a.id == trap).unwrap().facing, 2);
+}
+
+/// A relic that nobody carries has no controller, but the Automaton it becomes has one.
+#[test]
+fn an_animated_relic_works_for_its_controller() {
+    let mut state = realm();
+    animated(&mut state, "Pendragon Banner", 6, 7);
+    let ally = put(&mut state, "Foot Soldier", 0, 11, SURFACE);
+    let printed = i16::from(card("Foot Soldier").def().attack.unwrap());
+    assert_eq!(state.unit_power(&unit(&state, ally)), printed + 1);
+
+    let mut state = realm();
+    let cradle = animated(&mut state, "Cradle of Etherrum", 6, 7);
+    state.players[0].spellbook.push(card("Colicky Dragonettes"));
+    choose(&mut state, |a| matches!(a, Action::CastSpell { source: CastSource::SpellbookTop(_), target: CastTarget::Minion { dest, .. }, .. } if dest.sq == 6));
+    assert!(alive(&state, cradle) && state.units.iter().any(|unit| unit.card == card("Colicky Dragonettes") && unit.sq == 6));
+
+    for name in ["Kythera Mechanism", "Lucky Charm"] {
+        let mut state = realm();
+        animated(&mut state, name, 6, 7);
+        for _ in 0..8 { put(&mut state, "Ogre Goons", 1, 13, SURFACE); }
+        cast(&mut state, "Lightning Bolt", Some(13), None);
+        assert!(actions(&state).iter().any(|a| matches!(a, Action::ChooseRandomOutcome { .. })), "{name}");
+    }
+
+    for (name, banished) in [("Ferryman's Coin", true), ("Erik's Curiosa", true), ("Hemogoblet", false)] {
+        let mut state = realm();
+        state.players[0].collection.push(card("Foot Soldier"));
+        let relic = animated(&mut state, name, 6, 7);
+        let mana = state.available_mana(0);
+        let ability = abilities(&state, relic)[0];
+        act(&mut state, Action::ActivateAbility { source_id: relic, ability });
+        match name {
+            "Ferryman's Coin" => assert_eq!(state.available_mana(0), mana + 1),
+            "Erik's Curiosa" => {
+                choose(&mut state, |a| matches!(a, Action::DrawFromCollection { .. }));
+                assert_eq!(state.players[0].hand.len(), 1);
+            }
+            _ => assert_eq!(ability, Activation::StorePower { unit_id: relic }, "it is a minion here"),
+        }
+        assert!(!alive(&state, relic), "{name}");
+        assert_eq!(state.players[0].banished.contains(&card(name)), banished, "{name}");
+    }
+}
+
+/// "Earth and Water Spellcaster ... Minions it casts must be summoned here."
+#[test]
+fn an_animated_omphalos_casts_by_its_own_rules() {
+    let mut state = realm();
+    let omphalos = animated(&mut state, "Algor Omphalos", 6, 7);
+    state.players[0].spellbook.push(card("Kettletop Leprechaun"));
+    act(&mut state, Action::EndTurn);
+    for player in [1, 0] {
+        assert_eq!(state.active_player, player);
+        choose(&mut state, |a| matches!(a, Action::DrawChoice { .. }));
+        if player == 1 { act(&mut state, Action::EndTurn); }
+    }
+    state.players[0].hand = ["Kettletop Leprechaun", "Redcap Powries"].map(card).to_vec();
+    let places: Vec<u8> = actions(&state).into_iter().filter_map(|action| match action {
+        Action::CastMinionWithCaster { hand_idx, caster_id, sq, .. } if caster_id == omphalos => {
+            assert_eq!(hand_idx, 0, "a Fire minion");
+            Some(sq)
+        }
+        Action::CastSpell { source: CastSource::Private(_), caster_id, target: CastTarget::Minion { dest, .. } } => {
+            assert_eq!(caster_id, omphalos);
+            Some(dest.sq)
+        }
+        _ => None,
+    }).collect();
+    assert!(places.len() >= 2 && places.iter().all(|&sq| sq == 6), "{places:?}");
+    choose(&mut state, |a| matches!(a, Action::CastSpell { source: CastSource::Private(_), .. }));
+    assert!(state.units.iter().any(|unit| unit.card == card("Kettletop Leprechaun") && unit.sq == 6));
+}
+
+/// "When the last is removed, it detonates!"
+#[test]
+fn an_animated_doomsday_device_counts_down_and_detonates() {
+    for silenced in [false, true] {
+        let mut state = realm();
+        state.players[0].hand = vec![card("Doomsday Device")];
+        choose(&mut state, |a| format!("{a:?}").contains("Artifact(Loc { sq: 6,") || matches!(a, Action::CastArtifact { sq: 6, .. }));
+        let device = state.artifacts.iter().find(|a| a.card == card("Doomsday Device")).unwrap().id;
+        site(&mut state, 7, "Infusion Factory");
+        sorcery_engine::engine::check_state_based(&mut state);
+        unit_mut(&mut state, device).silenced = silenced;
+        for turn in 0..6 {
+            assert!(alive(&state, device), "turn {turn}");
+            act(&mut state, Action::EndTurn);
+            choose(&mut state, |a| matches!(a, Action::DrawChoice { .. }));
+        }
+        assert_eq!(alive(&state, device), silenced);
+        assert_eq!(unit(&state, avatar(&state, 0)).life < 20, !silenced);
+    }
+}
+
 /// Acid Rain: "Silence affected sites and artifacts there."
 #[test]
 fn acid_rain_silences_automatons() {

@@ -339,10 +339,10 @@ pub(crate) fn awaits_strike_discard(state: &GameState) -> bool {
 }
 
 fn controller_override(state: &GameState, natural: PlayerId) -> Option<PlayerId> {
-    let machines = state.artifacts.iter().filter_map(|artifact| {
-        if artifact.card.controls_all_random() && !state.artifact_silenced_by_acid_rain(artifact) {
+    let machines = state.artifact_sources().filter_map(|artifact| {
+        if artifact.card.controls_all_random() && !state.artifact_silenced_by_acid_rain(&artifact) {
             state
-                .artifact_controller(artifact)
+                .artifact_controller(&artifact)
                 .map(|controller| (artifact.id, controller))
         } else {
             None
@@ -367,11 +367,10 @@ fn controller_override(state: &GameState, natural: PlayerId) -> Option<PlayerId>
 
 fn extra_rolls(state: &GameState, player: PlayerId) -> usize {
     state
-        .artifacts
-        .iter()
+        .artifact_sources()
         .filter_map(|artifact| {
             let RandomEvent::BearerExtraRolls{extra}=artifact.card.random_event()? else{return None};
-            (!state.artifact_silenced_by_acid_rain(artifact) && state.artifact_controller(artifact)==Some(player)).then_some(usize::from(extra))
+            (!state.artifact_silenced_by_acid_rain(&artifact) && state.artifact_controller(&artifact)==Some(player)).then_some(usize::from(extra))
         })
         .sum()
 }

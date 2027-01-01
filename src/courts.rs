@@ -14,7 +14,7 @@ use crate::generated_rule_permissions::CourtRule::*;
 
 // Compute once for a board scan. Only live surface artifacts affect their square.
 fn blighted_squares(state: &GameState) -> u32 {
-    state.artifacts.iter()
+    state.artifact_sources()
         .filter(|a| matches!(a.card.court_rule(),Some(DisableHostSite {surface_only}) if !surface_only || a.region==Region::Surface)
             && !state.artifact_silenced_by_acid_rain(a))
         .fold(0, |mask, a| mask | bit(a.sq))
@@ -223,10 +223,10 @@ pub(crate) fn site_cast_cost(state: &GameState, player: PlayerId, card: &crate::
 
 fn bells_surcharge(state: &GameState, sq: u8, regions: &[Region]) -> u16 {
     let mut nearby = None;
-    let bells = state.artifacts.iter().filter_map(|artifact| {
+    let bells = state.artifact_sources().filter_map(|artifact| {
         let CasterSurcharge {nearby:amount}=artifact.card.court_rule()? else {return None};
         (regions.contains(&artifact.region)
-            && !state.artifact_silenced_by_acid_rain(artifact)
+            && !state.artifact_silenced_by_acid_rain(&artifact)
             && *nearby.get_or_insert_with(|| nearby_mask(sq, state.edges_connected())) & bit(artifact.sq) != 0).then_some(amount)
     });
     bells.sum()

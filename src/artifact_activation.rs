@@ -44,9 +44,9 @@ pub(crate) struct WeaponDamage {
 
 /// Sacrifice removes the item immediately. The physical card stays out of
 /// both piles until its effects finish, even through a cast from a collection.
-pub(crate) fn sacrifice(state: &mut GameState, slot: usize) -> Result<(), &'static str> {
+pub(crate) fn sacrifice(state: &mut GameState, artifact: Artifact) -> Result<(), &'static str> {
     use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_at};
-    let artifact = state.artifacts[slot];
+    let slot = state.artifacts.iter().position(|row| row.id == artifact.id).ok_or("missing artifact")?;
     let paid = (!state.artifact_is_token(&artifact))
         .then(|| (artifact.owner, state.artifact_physical_card(&artifact)));
     remove_artifact_at(state, slot, ArtifactDestination::Gone, ArtifactOrder::KeepOrder)
@@ -128,17 +128,16 @@ impl Ability {
         self,
         state: &mut GameState,
         player: PlayerId,
-        slot: usize,
+        artifact: Artifact,
         action: Action,
         registry: &R,
         trace: &mut Vec<TraceHit>,
     ) -> Result<(), &'static str> {
-        let artifact = &state.artifacts[slot];
         let Action::ActivateAbility { ability, .. } = action else {
             return Err("illegal artifact ability choice");
         };
         let mut legal = false;
-        self.visit(state, player, artifact, Some(ability), |candidate| {
+        self.visit(state, player, &artifact, Some(ability), |candidate| {
             legal |= candidate == action
         });
         if !legal {
@@ -153,21 +152,21 @@ impl Ability {
         }
         let damage = match self {
             Self::Relic(rule) => {
-                relics::activate_artifact_ability::<TRACE>(state, player, slot, rule, action, trace)?
+                relics::activate_artifact_ability::<TRACE>(state, player, artifact, rule, action, trace)?
             }
             Self::Equipment(rule) => {
-                let damage = equipment::activate_artifact_ability(state, player, slot, rule, action)?;
+                let damage = equipment::activate_artifact_ability(state, player, artifact, rule, action)?;
                 if state.projectile.is_some() {
                     crate::combat::projectile::resume::<TRACE, R>(state, registry, trace);
                 }
                 damage
             }
             Self::Collection { exceptional } => {
-                collection::activate_artifact_ability(state, player, slot, exceptional)?;
+                collection::activate_artifact_ability(state, player, artifact, exceptional)?;
                 None
             }
             Self::DragShot => {
-                travel::activate_artifact::<TRACE, R>(state, player, slot, registry, trace)?;
+                travel::activate_artifact::<TRACE, R>(state, player, artifact, registry, trace)?;
                 None
             }
         };

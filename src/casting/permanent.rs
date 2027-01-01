@@ -320,8 +320,8 @@ fn can_copy_cemetery_minion(state: &GameState, player: PlayerId) -> bool {
         })
 }
 
-fn top_cast_artifacts(state: &GameState, player: PlayerId) -> impl Iterator<Item = &Artifact> {
-    state.artifacts.iter().filter(move |artifact| {
+fn top_cast_artifacts(state: &GameState, player: PlayerId) -> impl Iterator<Item = Artifact> + '_ {
+    state.artifact_sources().filter(move |artifact| {
         state.active_player == player
             && matches!(state.phase, crate::state::Phase::Start | crate::state::Phase::Main)
             && artifact.card.casts_top_dragon_discount()
@@ -448,7 +448,6 @@ pub(crate) fn offer_alternatives<R: ScriptRegistry>(
                         let order = PermanentOrder {
                             caster_id: u.id,
                             origin,
-                            unit_caster: true,
                             target,
                             from_hand: true,
                             temporary_copy: false,
@@ -663,7 +662,6 @@ fn offer_alternate_from(
             PermanentCaster {
                 id: caster_id,
                 origin,
-                is_unit: true,
             },
             true,
             Some(price),
@@ -710,7 +708,7 @@ fn offer_permanent_from(
     if state.next_id == 0 || (!threshold_met && !minion_cast::can_waive_threshold(state, player, card)) {
         return;
     }
-    let Some((caster, cost)) = caster_cost(state, player, card, caster_id, origin, Some(source)) else {
+    let Some((_, cost)) = caster_cost(state, player, card, caster_id, origin, Some(source)) else {
         return;
     };
     let Some(mana) = crate::casting::costs::budget_after_access(state, player, terms.access) else {
@@ -744,7 +742,6 @@ fn offer_permanent_from(
         PermanentCaster {
             id: caster_id,
             origin,
-            is_unit: caster.is_some(),
         },
         false,
         Some(price),
@@ -790,7 +787,7 @@ pub(crate) fn offer_permanent_copy(
     let origins = unit.is_none().then_some(None).into_iter()
         .chain(unit.into_iter().flat_map(|unit| cast_origins(state, unit, card)));
     for origin in origins {
-        if let Some((caster, _)) = caster_cost(state, player, card, caster_id, origin, None) {
+        if caster_cost(state, player, card, caster_id, origin, None).is_some() {
             offer_permanent_targets(
                 state,
                 player,
@@ -798,7 +795,6 @@ pub(crate) fn offer_permanent_copy(
                 PermanentCaster {
                     id: caster_id,
                     origin,
-                    is_unit: caster.is_some(),
                 },
                 false,
                 None,
@@ -819,7 +815,6 @@ fn aura_origin(state: &GameState, caster_id: u16, origin: Option<Loc>) -> Option
 struct PermanentCaster {
     id: u16,
     origin: Option<Loc>,
-    is_unit: bool,
 }
 
 fn offer_permanent_targets(
@@ -829,7 +824,6 @@ fn offer_permanent_targets(
     PermanentCaster {
         id: caster_id,
         origin,
-        is_unit: unit_caster,
     }: PermanentCaster,
     alternate: bool,
     price: Option<CastPrice>,
@@ -840,9 +834,10 @@ fn offer_permanent_targets(
         CardType::Minion if state.remaining_unit_slots() != 0 => {
             let terrain = state.terrain_masks();
             let own_sites = state.site_owner_mask(player);
+            let place = summoning_place(state, caster_id);
             let mut offer = |areas, use_mark| {
                 minion_cast::for_each_location(areas, |dest| {
-                    if (unit_caster || summoned_at_artifact(state, caster_id, card, dest))
+                    if place.is_none_or(|at| summoned_at(at, card, dest))
                         && price.is_none_or(|price| price.for_minion(state, player, card, dest, &terrain, use_mark).is_ok())
                     {
                         push(CastTarget::Minion { dest, cost: MinionCost { alternate, use_mark } });
@@ -931,17 +926,27 @@ fn caster_cost(
     Some((None, cost))
 }
 
+/// The only place where this caster may summon. An Omphalos has one, animated or not.
+pub(crate) fn summoning_place(state: &GameState, caster: u16) -> Option<Loc> {
+    match state.unit_index(caster).map(|index| &state.units[index]) {
+        Some(unit) => (omphalos_elements(unit.card) != 0).then_some(Loc { sq: unit.sq, region: unit.region }),
+        None => artifact_location(state, caster),
+    }
+}
+
 /// Whether a minion summoned to `dest` is at the artifact with any of its squares.
 fn summoned_at_artifact(state: &GameState, id: u16, card: CardId, dest: Loc) -> bool {
-    artifact_location(state, id).is_some_and(|at| at.region == dest.region
-        && crate::ecs::geometry::square_mask(crate::ecs::geometry::Footprint::for_entry(card), dest.sq) & bit(at.sq) != 0)
+    artifact_location(state, id).is_some_and(|at| summoned_at(at, card, dest))
+}
+
+pub(crate) fn summoned_at(at: Loc, card: CardId, dest: Loc) -> bool {
+    at.region == dest.region
+        && crate::ecs::geometry::square_mask(crate::ecs::geometry::Footprint::for_entry(card), dest.sq) & bit(at.sq) != 0
 }
 
 fn artifact_location(state: &GameState, id: u16) -> Option<Loc> {
     state
-        .artifacts
-        .iter()
-        .find(|artifact| artifact.id == id)
+        .artifact_source(id)
         .map(|artifact| Loc {
             sq: artifact.sq,
             region: artifact.region,
@@ -1161,15 +1166,13 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
         _ => None,
     };
     crate::casting::costs::validate(state, player, card, declaration.caster_id, placed, None)?;
-    let (caster, cost) = if cost_choice.alternate {
-        let (caster, cost) = alternate_minion_cost(state, player, declaration.caster_id, card, declaration.origin, declaration.source)
-            .ok_or("alternate minion cost unavailable")?;
-        (Some(caster), cost)
+    let (_, cost) = if cost_choice.alternate {
+        alternate_minion_cost(state, player, declaration.caster_id, card, declaration.origin, declaration.source)
+            .map(|(caster, cost)| (Some(caster), cost))
+            .ok_or("alternate minion cost unavailable")?
     } else {
         let error = if def.cast_type() == CardType::Minion { "illegal minion caster" } else { "illegal spellcaster" };
-        let (caster, cost) =
-            caster_cost(state, player, card, declaration.caster_id, declaration.origin, Some(declaration.source)).ok_or(error)?;
-        (caster, cost)
+        caster_cost(state, player, card, declaration.caster_id, declaration.origin, Some(declaration.source)).ok_or(error)?
     };
     let access = terms.access.max(crate::casting::costs::declared_access(state, card));
     let price = CastPrice {
@@ -1183,7 +1186,6 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
     let order = PermanentOrder {
         caster_id: declaration.caster_id,
         origin: declaration.origin,
-        unit_caster: caster.is_some(),
         target: declaration.target,
         from_hand: matches!(declaration.source, CastSource::Hand(_)),
         temporary_copy: matches!(declaration.source, CastSource::BanishForCopy { .. }),
@@ -1277,12 +1279,11 @@ fn prepare_unpaid_permanent(
     target: CastTarget,
     from_hand: bool,
 ) -> Result<PreparedPermanentCopy, &'static str> {
-    let (caster, _) = caster_cost(state, player, card, caster_id, origin, None)
+    caster_cost(state, player, card, caster_id, origin, None)
         .ok_or("illegal copied permanent caster")?;
     let order = PermanentOrder {
         caster_id,
         origin,
-        unit_caster: caster.is_some(),
         target,
         from_hand,
         temporary_copy: false,
@@ -1316,7 +1317,6 @@ fn commit_permanent<const TRACE: bool, R: ScriptRegistry>(
 struct PermanentOrder {
     caster_id: u16,
     origin: Option<Loc>,
-    unit_caster: bool,
     target: CastTarget,
     from_hand: bool,
     temporary_copy: bool,
@@ -1390,7 +1390,7 @@ fn quote_permanent(
                 Some(ambush_effect(state,card,u).ok_or("invalid Mortal")?)
             } else { None };
             if (victim.is_none() && locations[dest.region as usize] & bit(dest.sq) == 0)
-                || (!order.unit_caster && !summoned_at_artifact(state, order.caster_id, card, dest))
+                || !summoning_place(state, order.caster_id).is_none_or(|at| summoned_at(at, card, dest))
             {
                 return Err("illegal summoning location");
             }

@@ -66,8 +66,7 @@ pub(crate) fn permits_spell(caster: CardId, spell: &CardDef) -> bool {
 
 pub(crate) fn has_cold_iron_rod(state: &GameState) -> bool {
     state
-        .artifacts
-        .iter()
+        .artifact_sources()
         .any(|artifact| artifact.card.permanent_static_rule() == Some(PermanentStaticRule::DisableFaeriesHere))
 }
 
@@ -76,9 +75,9 @@ pub(crate) fn artifact_disables_unit(state: &GameState, unit: &Unit) -> bool {
         return false;
     }
     if state.belongs_to(unit, crate::generated_cards::FAERIE_MINION_TYPE) {
-        let has_rod = state.artifacts.iter().any(|rod| {
+        let has_rod = state.artifact_sources().any(|rod| {
             rod.card.permanent_static_rule() == Some(PermanentStaticRule::DisableFaeriesHere)
-                && !state.artifact_silenced_by_acid_rain(rod)
+                && !state.artifact_silenced_by_acid_rain(&rod)
                 && geometry::locations(state, unit)
                     .any(|at| at.sq == rod.sq && at.region == rod.region)
         });
@@ -105,8 +104,8 @@ fn entry_blockers(
     state: &GameState,
     airborne: bool,
     evil: impl Fn() -> bool,
-) -> impl Iterator<Item = &Artifact> {
-    state.artifacts.iter().filter(move |artifact| {
+) -> impl Iterator<Item = Artifact> {
+    state.artifact_sources().filter(move |artifact| {
         match artifact.card.permanent_static_rule() {
             Some(PermanentStaticRule::BlockEntry { filter: EntryBlockFilter::Airborne }) => {
                 airborne && !state.artifact_silenced_by_acid_rain(artifact)
@@ -131,18 +130,18 @@ pub(crate) fn artifact_summon_bans(state: &GameState, summoner: PlayerId, card: 
 pub(crate) fn movement_bans(state: &GameState, unit: &Unit, keywords: Keywords) -> ([u32; 4], u32) {
     let mut locations = [0; 4];
     let mut ground = 0;
-    if state.artifacts.is_empty() { return (locations, ground); }
+    if state.artifact_sources().next().is_none() { return (locations, ground); }
     // This limits a move made now, so it uses the player who controls the unit now.
     let controller = unit.controller;
 
     // Bailey: Enemies can't move to here on the ground.
     if !keywords.has(Keywords::AIRBORNE) {
-        for bailey in state.artifacts.iter().filter(|a| {
+        for bailey in state.artifact_sources().filter(|a| {
             a.card.permanent_static_rule() == Some(PermanentStaticRule::BlockEnemyGroundMovement)
                 && !state.artifact_silenced_by_acid_rain(a)
         }) {
             if bailey.region == Region::Surface
-                && state.artifact_controller(bailey) != Some(controller)
+                && state.artifact_controller(&bailey) != Some(controller)
             {
                 ground |= bit(bailey.sq);
             }
@@ -160,9 +159,9 @@ pub(crate) fn movement_bans(state: &GameState, unit: &Unit, keywords: Keywords) 
 }
 
 pub(crate) fn undead_in_arcade_row(state: &GameState, unit: &Unit) -> bool {
-    state.artifacts.iter().any(|arcade| {
+    state.artifact_sources().any(|arcade| {
         arcade.card.permanent_static_rule() == Some(PermanentStaticRule::UndeadRowPrivileges)
-            && !state.artifact_silenced_by_acid_rain(arcade)
+            && !state.artifact_silenced_by_acid_rain(&arcade)
             && {
                 let row = arcade.sq / GRID_W as u8;
                 geometry::locations(state, unit).any(|at| at.sq / GRID_W as u8 == row)
@@ -172,9 +171,9 @@ pub(crate) fn undead_in_arcade_row(state: &GameState, unit: &Unit) -> bool {
 
 /// Whether some step of this unit could be free.
 pub(crate) fn may_step_freely(state: &GameState, unit: &Unit) -> bool {
-    crate::catalog::minion_restrictions::has_free_steps(state, unit) || state.artifacts.iter().any(|a| {
+    crate::catalog::minion_restrictions::has_free_steps(state, unit) || state.artifact_sources().any(|a| {
         a.card.permanent_static_rule() == Some(PermanentStaticRule::UndeadRowPrivileges)
-            && !state.artifact_silenced_by_acid_rain(a)
+            && !state.artifact_silenced_by_acid_rain(&a)
     }) && state.belongs_to(unit, UNDEAD_MINION_TYPE)
 }
 
@@ -186,9 +185,9 @@ pub(crate) fn step_is_free(state: &GameState, unit: &Unit, from: Loc, to: Loc) -
     }
     let row = from.sq / GRID_W as u8;
     row == to.sq / GRID_W as u8
-        && state.artifacts.iter().any(|a| {
+        && state.artifact_sources().any(|a| {
             a.card.permanent_static_rule() == Some(PermanentStaticRule::UndeadRowPrivileges)
-                && !state.artifact_silenced_by_acid_rain(a)
+                && !state.artifact_silenced_by_acid_rain(&a)
                 && a.sq / GRID_W as u8 == row
         })
         && state.belongs_to(unit, UNDEAD_MINION_TYPE)
@@ -214,14 +213,14 @@ pub(crate) fn templar_discount(state: &GameState, player: PlayerId, card: &CardD
 }
 
 /// Panpipes near the unit that causes the damage, strikes included.
-pub(crate) fn damage_minimums<'a>(state: &'a GameState, dealer: &'a Unit) -> impl Iterator<Item = (&'a Artifact, i16)> {
+pub(crate) fn damage_minimums<'a>(state: &'a GameState, dealer: &'a Unit) -> impl Iterator<Item = (Artifact, i16)> + 'a {
     let wrap = state.edges_connected();
-    state.artifacts.iter().filter_map(move |pipes| {
+    state.artifact_sources().filter_map(move |pipes| {
         let Some(PermanentStaticRule::RaiseNearbyDamageTo { minimum }) = pipes.card.permanent_static_rule() else {
             return None;
         };
         let at = Loc { sq: pipes.sq, region: pipes.region };
-        (!state.artifact_silenced_by_acid_rain(pipes)
+        (!state.artifact_silenced_by_acid_rain(&pipes)
             && geometry::overlaps_area(state, dealer, at, nearby_mask(pipes.sq, wrap)))
         .then_some((pipes, minimum))
     })
@@ -501,25 +500,18 @@ pub(crate) fn offer_artifact_abilities(
 pub(crate) fn activate_artifact_ability<const TRACE: bool>(
     state: &mut GameState,
     player: PlayerId,
-    slot: usize,
+    artifact: Artifact,
     rule: Relic,
     action: Action,
     trace: &mut Vec<TraceHit>,
 ) -> Result<Option<WeaponDamage>, &'static str> {
     let Action::ActivateAbility { ability, .. } = action else { return Err("missing activation") };
-    let artifact = state.artifacts[slot];
     match rule {
         Relic::ManaOrBanish => {
+            crate::catalog::minion_conditions::banish_artifact_id(state, artifact.id);
             if matches!(ability, Activation::Printed { slot: 1, .. }) {
-                crate::catalog::site_triggers::start_ferryman_banish(state, player, slot)?;
+                crate::catalog::site_triggers::start_ferryman_banish(state, player, artifact.card);
             } else {
-                remove_artifact_at(
-                    state,
-                    slot,
-                    ArtifactDestination::Banished,
-                    ArtifactOrder::KeepOrder,
-                )
-                .map_err(|_| "failed to banish Ferryman's Coin")?;
                 state.gain_mana(player, 1);
             }
         }
@@ -586,7 +578,7 @@ pub(crate) fn activate_artifact_ability<const TRACE: bool>(
         }
         Relic::Discount { .. } | Relic::GrantSpellcaster => {
             let bearer_id = artifact.carried_by.ok_or("missing bearer")?;
-            crate::artifact_activation::sacrifice(state, slot)?;
+            crate::artifact_activation::sacrifice(state, artifact)?;
             let buff = match rule {
                 Relic::Discount { elements, amount } => MixBuff {
                     unit_id: bearer_id,

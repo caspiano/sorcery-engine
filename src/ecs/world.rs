@@ -523,6 +523,30 @@ impl Realm {
             .min(usize::from(u16::MAX - self.next_id) + 1)
     }
 
+    /// Every artifact whose own abilities can act, as an artifact row. An artifact that an effect animates keeps its
+    /// types (Codex, Animate) and so its abilities, unless it's disabled or silenced as a minion. It has no bearer.
+    /// Use `artifacts` alone for what only a carried or carriable artifact does. An aura can still silence what this
+    /// returns, as with any row.
+    pub(crate) fn artifact_sources(&self) -> impl Iterator<Item = Artifact> + '_ {
+        let animated = self.animated_artifacts.iter().filter_map(|form| {
+            let unit = &self.units[self.unit_index(form.artifact.id)?];
+            (!unit.silenced && !unit.is_disabled()).then_some(Artifact {
+                sq: unit.sq, region: unit.region, tapped: unit.tapped, controller: unit.controller, carried_by: None,
+                ..form.artifact
+            })
+        });
+        self.artifacts.iter().copied().chain(animated)
+    }
+
+    pub(crate) fn artifact_source(&self, id: u16) -> Option<Artifact> {
+        self.artifact_sources().find(|artifact| artifact.id == id)
+    }
+
+    fn animated_unit(&self, id: u16) -> Option<&Unit> {
+        self.animated_artifacts.iter().find(|form| form.artifact.id == id)?;
+        self.unit_index(id).map(|index| &self.units[index])
+    }
+
     pub(crate) fn artifact_controller(&self, artifact: &Artifact) -> Option<PlayerId> {
         self.artifact_controller_with(artifact, |unit| unit.controller)
     }
@@ -534,8 +558,11 @@ impl Realm {
     ) -> Option<PlayerId> {
         let controller = match artifact.carried_by {
             Some(bearer) => bearer_controller(&self.units[self.unit_index(bearer)?]),
-            None if artifact.card.def().is_monument => artifact.controller,
-            None => return None,
+            None => match self.animated_unit(artifact.id) {
+                Some(unit) => bearer_controller(unit),
+                None if artifact.card.def().is_monument => artifact.controller,
+                None => return None,
+            },
         };
         Some(if self.owner_control { artifact.owner } else { controller })
     }

@@ -575,6 +575,7 @@ impl<'a> HandCasts<'a> {
         let discount = marked_cast_discount(state, player);
         let base_threshold_met = thresholds.meets(card.def().thresholds);
         for caster in &self.casters {
+            let place = crate::casting::permanent::summoning_place(state, caster.id);
             let threshold_met = base_threshold_met
                 || crate::catalog::artifacts_avatars::mix_ignores_threshold(
                     state,
@@ -586,6 +587,7 @@ impl<'a> HandCasts<'a> {
                 let Some(cost) = quote_cast(state, player, card, caster, origin, card.def().cost.unwrap_or(0), Some(source)) else { continue };
                 let mut offer = |areas, choice: MinionCost| {
                     for_each_location(areas, |dest| {
+                        if !place.is_none_or(|at| crate::casting::permanent::summoned_at(at, card, dest)) { return }
                         let Some(price) = location_cost(state, player, card, dest, terrain, cost, threshold_met) else { return };
                         let price = if choice.use_mark { price.saturating_sub(discount) } else { price };
                         if mana < price.saturating_sub(crate::casting::costs::max_reduction(state, player, card, caster.id, source, Some(dest))) {

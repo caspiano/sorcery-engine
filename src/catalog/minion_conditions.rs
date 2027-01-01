@@ -606,5 +606,10 @@ pub fn banish_artifact_id(state: &mut GameState, artifact_id: u16) -> bool {
         );
         return true;
     }
-    false
+    // An animated artifact is a unit now.
+    let animated = crate::ecs::animation::form(state, artifact_id).is_some();
+    if animated {
+        crate::effects::banish_minion(state, artifact_id, false);
+    }
+    animated
 }

@@ -221,7 +221,9 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
     };
     let active = state.active_player;
     for unit in &state.units {
-        for card in crate::abilities_layer::active_cards(state, unit) {
+        // An animated artifact's own triggers are captured below with the other artifacts'.
+        let own = crate::ecs::animation::form(state, unit.id).map(|form| form.artifact.card);
+        for card in crate::abilities_layer::active_cards(state, unit).into_iter().filter(|&card| Some(card) != own) {
         let triggers_at_end = match card.end_turn_policy() {
             _ if matches!(card.random_event(),Some(crate::generated_rule_permissions::RandomEvent::EndDiscardNearbyAvatars{..})) => true,
             _ if matches!(card.turn_event(),Some(crate::generated_rule_permissions::TurnEvent::EndDieUnlessAttacked{..})) => true,
@@ -253,7 +255,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
         }
         }
     }
-    for artifact in &state.artifacts {
+    for artifact in &state.artifact_sources().collect::<smallvec::SmallVec<[_; 8]>>() {
         let omphalos = crate::casting::permanent::omphalos_elements(artifact.card) != 0;
         let private_draw = omphalos && state.artifact_controller(artifact) == Some(active);
         let untap = artifact_untap(artifact.card).is_some()
@@ -285,7 +287,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
             });
         }
     }
-    // A soul's turns pass while its Egg is a minion too, whoever controls that minion.
+    // A soul's turns pass while its Egg is a minion that has no abilities too.
     for (source_id, card) in crate::catalog::permanent_actions::animated_eggs(state, active) {
         triggers.orders[active as usize].push(Trigger { source_id, card, artifact: true, delayed_death: None, extra: None, paid: None });
     }
@@ -714,7 +716,7 @@ impl EndTriggers {
 
 /// Red Rock of Ravannis, while its ability works.
 fn pulling_rock(state: &GameState, id: u16) -> Option<(crate::state::Artifact, crate::generated_rule_permissions::ArtifactPull)> {
-    let rock = state.artifacts.iter().find(|a| a.id == id).copied()?;
+    let rock = state.artifact_source(id)?;
     (!state.artifact_silenced_by_acid_rain(&rock)).then_some(())?;
     Some((rock, rock.card.artifact_pull()?))
 }
@@ -787,14 +789,14 @@ fn resolve<const TRACE: bool, R: ScriptRegistry>(
     }
     if artifact {
         if let Some(liability) = Liability::of(card) {
-            if let Some(artifact) = state.artifacts.iter().find(|artifact| artifact.id == source_id).copied() {
+            if let Some(artifact) = state.artifact_source(source_id) {
                 record::<TRACE>(trace, card, controller);
                 liability.resolve(state, artifact, controller);
             }
             return;
         }
         if let Some(ops) = artifact_untap(card) {
-            if let Some(source) = state.artifacts.iter().find(|source| source.id == source_id) {
+            if let Some(source) = state.artifact_source(source_id) {
                 let ctx = EffectCtx {
                     source_card: card,
                     source_unit: None,
@@ -809,7 +811,7 @@ fn resolve<const TRACE: bool, R: ScriptRegistry>(
             return;
         }
         if let Some(egg) = Egg::of(card) {
-            if let Some(artifact) = state.artifacts.iter().find(|artifact| artifact.id == source_id).copied() {
+            if let Some(artifact) = state.artifact_source(source_id) {
                 record::<TRACE>(trace, card, controller);
                 egg.resolve(state, artifact);
             }
@@ -820,9 +822,9 @@ fn resolve<const TRACE: bool, R: ScriptRegistry>(
             return;
         }
         if crate::casting::permanent::omphalos_elements(card) != 0 {
-            if state.artifacts.iter().any(|artifact| artifact.id == source_id
-                && state.artifact_controller(artifact) == Some(controller)
-                && !state.artifact_silenced_by_acid_rain(artifact))
+            if state.artifact_source(source_id).is_some_and(|artifact| {
+                state.artifact_controller(&artifact) == Some(controller) && !state.artifact_silenced_by_acid_rain(&artifact)
+            })
             {
                 record::<TRACE>(trace, card, controller);
                 crate::resolution::draw::private::<TRACE>(state, controller, source_id, 1, trace);
@@ -834,13 +836,13 @@ fn resolve<const TRACE: bool, R: ScriptRegistry>(
         }
         if card.artifact_pull().is_some() && pulling_rock(state, source_id).is_some() {
             finish_pull::<TRACE, R>(state, source_id, card, controller, &[], registry, trace);
-        } else if state.artifacts.iter().any(|a| a.id == source_id)
+        } else if state.artifact_source(source_id).is_some()
             && let Some(hook) = registry.artifact_end_of_every_turn(card)
         {
             record::<TRACE>(trace, card, controller);
             hook(state, source_id);
         } else if let Some(amount) = card.sentinel_trap_damage()
-            && let Some(artifact) = state.artifacts.iter().find(|a| a.id == source_id).copied()
+            && let Some(artifact) = state.artifact_source(source_id)
         {
             record::<TRACE>(trace, card, controller);
             crate::traps::damage::sentinel::<TRACE, R>(state, artifact, controller, amount, registry, trace);

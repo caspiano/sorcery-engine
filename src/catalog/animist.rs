@@ -70,7 +70,7 @@ impl Caster {
             }
             let at = crate::casting::permanent::cast_location(state, unit, origin)?;
             return Some(Self {
-                fixed_dest: None,
+                fixed_dest: crate::casting::permanent::summoning_place(state, id),
                 price: crate::courts::cast_price(state, player, card.def(), at, Some(unit)),
             });
         }

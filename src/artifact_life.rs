@@ -105,13 +105,13 @@ pub(crate) struct DeathLifeRule {
 
 impl ArtifactDeath {
     pub(crate) fn capture(state: &GameState, victim: Unit) -> impl Iterator<Item = Self> + '_ {
-        state.artifacts.iter().filter_map(move |artifact| {
+        state.artifact_sources().filter_map(move |artifact| {
             if artifact.card.death_life_rule().is_none()
-                || state.artifact_silenced_by_acid_rain(artifact)
+                || state.artifact_silenced_by_acid_rain(&artifact)
             {
                 return None;
             }
-            let controller = state.artifact_controller(artifact)?;
+            let controller = state.artifact_controller(&artifact)?;
             let at = Loc {
                 sq: artifact.sq,
                 region: artifact.region,
@@ -132,7 +132,7 @@ impl ArtifactDeath {
         state: &mut GameState,
         trace: &mut Vec<TraceHit>,
     ) {
-        if !self.last_rite && !state.artifacts.iter().any(|artifact| artifact.id == self.artifact_id) {
+        if !self.last_rite && state.artifact_source(self.artifact_id).is_none() {
             return;
         }
         let Some(rule) = self.card.death_life_rule() else {

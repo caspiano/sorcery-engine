@@ -1218,10 +1218,10 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             source_id, ability: Activation::Aim(_) | Activation::BanishFromCemetery { .. }
                 | Activation::UnitAt { .. } | Activation::WithUnit { .. }
                 | Activation::LaunchAt { .. } | Activation::StorePower { .. } | Activation::SpendPower(_),
-        } if state.unit_index(source_id).is_none() => {
-            let slot = state.artifacts.iter().position(|a| a.id == source_id).ok_or("missing source")?;
-            let ability = state.artifacts[slot].card.artifact_activation().ok_or("no artifact ability")?;
-            ability.activate::<TRACE, R>(state, player, slot, action, registry, trace)?;
+        } if state.unit_index(source_id).is_none() || animated_activation(state, source_id) => {
+            let artifact = state.artifact_source(source_id).ok_or("missing source")?;
+            let ability = artifact.card.artifact_activation().ok_or("no artifact ability")?;
+            ability.activate::<TRACE, R>(state, player, artifact, action, registry, trace)?;
         }
         Action::ActivateAbility { ability: Activation::UnitAt { .. } | Activation::WithUnit { .. } | Activation::LaunchAt { .. }
             | Activation::StorePower { .. } | Activation::SpendPower(_), .. } => {
@@ -1323,7 +1323,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                 crate::ecs::animation::activate(state, player, action)?;
                 if TRACE { trace.push(TraceHit { card, controller: player, hook_kind: HookKind::Activate }); }
                 check_state_based_with::<TRACE, R>(state, registry, trace);
-            } else if let Some(ui) = state.unit_index(source_id) {
+            } else if let Some(ui) = state.unit_index(source_id).filter(|_| !animated_activation(state, source_id)) {
                 let u = state.units[ui];
                 if u.controller != player || u.is_disabled() || u.silenced {
                     return Err(ActionError::RuleViolation("unit cannot activate"));
@@ -1385,18 +1385,17 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                 if crate::resolution::draw::pending(state).is_none() {
                     check_state_based_with::<TRACE, R>(state, registry, trace);
                 }
-            } else if let Some(ai) = state.artifacts.iter().position(|a| a.id == source_id) {
-                let a = state.artifacts[ai];
+            } else if let Some(a) = state.artifact_source(source_id) {
                 if matches!(a.card.collection_access(),Some(crate::generated_rule_permissions::CollectionAccessRule::RipToDraw {..})) {
                     if ability_idx != 0 || target_sq.is_some() || target_unit.is_some() {
                         return Err(ActionError::RuleViolation("illegal artifact ability choice"));
                     }
-                    crate::collection::activate_rip::<TRACE>(state, player, ai, trace)?;
+                    crate::collection::activate_rip::<TRACE>(state, player, a, trace)?;
                     check_state_based_with::<TRACE, R>(state, registry, trace);
                     return Ok(());
                 }
                 if let Some(ability) = a.card.artifact_activation() {
-                    ability.activate::<TRACE, R>(state, player, ai, action, registry, trace)?;
+                    ability.activate::<TRACE, R>(state, player, a, action, registry, trace)?;
                     return Ok(());
                 }
                 if state.artifact_controller(&a) != Some(player) {
@@ -1939,6 +1938,13 @@ pub(crate) fn strike_units_together(state: &mut GameState, source_id: u16, targe
         strike.spends_lance = false;
     }
     strikes
+}
+
+/// Whether this is an animated artifact whose card has an activated ability of its own.
+fn animated_activation(state: &GameState, id: u16) -> bool {
+    crate::ecs::animation::form(state, id).is_some_and(|form| {
+        form.artifact.card.artifact_activation().is_some() || form.artifact.card.collection_access().is_some()
+    })
 }
 
 fn change_cargo(

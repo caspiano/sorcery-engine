@@ -68,11 +68,10 @@ fn binding(mut action: Action) -> Option<(Action, Option<u8>, Option<u16>)> {
 }
 
 fn sources(s: &GameState) -> impl Iterator<Item = (u16,u8,[u8;3])> + '_ {
-    s.artifacts
-        .iter()
+    s.artifact_sources()
         .filter_map(|a|{
             let crate::generated_rule_permissions::Interaction::TargetPriority{source,site,occupant}=a.card.interaction()? else{return None};
-            (!s.artifact_silenced_by_acid_rain(a)).then_some((a.id,a.sq,[source,site,occupant]))
+            (!s.artifact_silenced_by_acid_rain(&a)).then_some((a.id,a.sq,[source,site,occupant]))
         })
 }
 pub(crate) fn applies(s: &GameState, a: Action) -> bool {

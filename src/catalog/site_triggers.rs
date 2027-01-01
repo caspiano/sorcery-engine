@@ -7,7 +7,6 @@ use crate::catalog::sites_auras::site_active;
 use crate::catalog::zone_choices::every_artifact;
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
-use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_at};
 use crate::effects::{
     EffectCtx, HookKind, ScriptRegistry, TraceHit, summon_token,
 };
@@ -977,17 +976,8 @@ pub(crate) fn activate_site<const TRACE: bool, R: ScriptRegistry>(
     Ok(true)
 }
 
-pub(crate) fn start_ferryman_banish(state: &mut GameState, player: PlayerId, slot: usize) -> Result<(), &'static str> {
-    let source_card = state.artifacts[slot].card;
-    remove_artifact_at(
-        state,
-        slot,
-        ArtifactDestination::Banished,
-        ArtifactOrder::KeepOrder,
-    )
-    .map_err(|_| "failed to banish Ferryman's Coin")?;
+pub(crate) fn start_ferryman_banish(state: &mut GameState, player: PlayerId, source_card: CardId) {
     Selection::Banish { piles: Piles::Any, remaining: 3 }.begin(state, source_card, player);
-    Ok(())
 }
 
 // ---------------------------------------------------------------------------

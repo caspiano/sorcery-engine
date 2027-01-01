@@ -305,7 +305,7 @@ pub(crate) fn has_end_trigger(card: CardId) -> bool {
 
 /// Adjacent locations in the Pendulum's region, other than its own.
 fn pendulum_choices(state: &GameState, id: u16) -> u32 {
-    let Some(artifact) = state.artifacts.iter().find(|artifact| artifact.id == id) else {
+    let Some(artifact) = state.artifact_source(id) else {
         return 0;
     };
     let terrain = state.terrain_masks();
@@ -316,7 +316,7 @@ fn pendulum_choices(state: &GameState, id: u16) -> u32 {
 
 /// Kill every minion at the Pendulum's location and, when given, at the chosen adjacent one.
 fn pendulum_kill(state: &mut GameState, artifact: u16, chosen: Option<u8>) {
-    let Some(artifact) = state.artifacts.iter().find(|a| a.id == artifact).copied() else {
+    let Some(artifact) = state.artifact_source(artifact) else {
         return;
     };
     let here = Loc {
@@ -358,11 +358,7 @@ pub(crate) fn end_of_turn<const TRACE: bool>(
         egg_turn_ends::<TRACE>(state, artifact_id, card, turns, trace);
         return true;
     }
-    if !state
-        .artifacts
-        .iter()
-        .any(|artifact| artifact.id == artifact_id)
-    {
+    if state.artifact_source(artifact_id).is_none() {
         return true;
     }
     TraceHit::record::<TRACE>(trace, card, controller, HookKind::EndOfTurn);
@@ -517,7 +513,7 @@ pub(crate) fn note_tap_before_leaving(state: &mut GameState, index: usize) {
     };
     *was_tapped = true;
     let idols = std::mem::take(idols);
-    let rules: SmallVec<[_; 2]> = state.artifacts.iter()
+    let rules: SmallVec<[_; 2]> = state.artifact_sources()
         .filter(|artifact| idols.contains(&artifact.id))
         .filter_map(|idol| idol.card.permanent_rule())
         .collect();
@@ -535,7 +531,7 @@ pub(crate) fn note_arrival_tapped(state: &mut GameState, index: usize) {
         return;
     }
     let wrap = state.edges_connected();
-    let draws: SmallVec<[usize; 2]> = state.artifacts.iter()
+    let draws: SmallVec<[usize; 2]> = state.artifact_sources()
         .filter(|idol| !state.artifact_silenced_by_acid_rain(idol) && idol.region == unit.region
             && nearby_mask(idol.sq, wrap) & geometry::occupied_squares(&unit) != 0)
         .filter_map(|idol| match idol.card.permanent_rule() {
@@ -564,10 +560,7 @@ pub(crate) fn after_action<const TRACE: bool>(state: &mut GameState, trace: &mut
         surfaced_treasures::<TRACE>(state, trace);
     }
     if state.permanent_actions.owed.is_empty()
-        && !state
-            .artifacts
-            .iter()
-            .any(|artifact| is_false_idol(artifact.card))
+        && !state.artifact_sources().any(|artifact| is_false_idol(artifact.card))
     {
         state.permanent_actions.tapped.clear();
         return;
@@ -606,8 +599,7 @@ fn idol_draws<const TRACE: bool>(
         .map(|unit| {
             let squares = geometry::occupied_squares(unit);
             let idols = state
-                .artifacts
-                .iter()
+                .artifact_sources()
                 .filter(|idol| {
                     is_false_idol(idol.card)
                         && !state.artifact_silenced_by_acid_rain(idol)
@@ -629,7 +621,7 @@ fn idol_draws<const TRACE: bool>(
         let Some(unit) = state.unit_index(*id).map(|slot| state.units[slot]) else {
             continue;
         };
-        for idol in state.artifacts.iter().filter(|artifact| idols.contains(&artifact.id)) {
+        for idol in state.artifact_sources().filter(|artifact| idols.contains(&artifact.id)) {
             TraceHit::record::<TRACE>(trace, idol.card, idol.controller, HookKind::Activate);
             if let Some(Rule::OpponentDrawsOnNearbyTap { spells }) = idol.card.permanent_rule() {
                 draws.push((1 - unit.controller, spells));
@@ -669,10 +661,10 @@ fn egg_genesis<const TRACE: bool>(
     state.permanent_actions.souls.push(soul);
 }
 
-/// Eggs that are minions now and hide this player's soul.
+/// Eggs that hide this player's soul and are minions whose abilities don't work now.
 pub(crate) fn animated_eggs(state: &GameState, player: PlayerId) -> impl Iterator<Item = (u16, CardId)> + '_ {
     state.permanent_actions.souls.iter()
-        .filter(move |soul| soul.player == player)
+        .filter(move |soul| soul.player == player && state.artifact_source(soul.artifact).is_none())
         .filter_map(|soul| state.live_unit(soul.artifact).map(|egg| (egg.id, egg.card)))
 }
 

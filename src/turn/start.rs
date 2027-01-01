@@ -463,7 +463,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
             triggers.order.push(StartTrigger::WinAtSite(site.into()));
         }
     }
-    for &artifact in &state.artifacts {
+    for artifact in state.artifact_sources() {
         if matches!(artifact.card.start_turn_policy(), Some(StartTurnPolicy::MaySacrificeSelfAndOtherArtifactDraw { .. }))
             && let Some(bearer) = artifact.carried_by
             && state.artifact_controller(&artifact) == Some(state.active_player)

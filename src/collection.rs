@@ -2,9 +2,7 @@ use crate::generated_rule_permissions::CollectionAccessRule::*;
 use crate::access_fee::Fee;
 use crate::game::ActionError;
 use crate::ecs::access::{AccessPayload, AccessPrompt};
-use crate::ecs::lifecycle::{
-    ArtifactDestination, ArtifactOrder, UnitDestination, extract_unit_at, remove_artifact_at,
-};
+use crate::ecs::lifecycle::{UnitDestination, extract_unit_at};
 use crate::cards::{CardId, Keywords};
 use crate::effects::{
     EffectCtx, HookKind, ScriptRegistry, TraceHit,
@@ -187,15 +185,14 @@ pub(crate) fn rip_available(state: &GameState, player: PlayerId, artifact: &Arti
 pub(crate) fn activate_rip<const TRACE: bool>(
     state: &mut GameState,
     player: PlayerId,
-    slot: usize,
+    artifact: Artifact,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
-    let artifact = state.artifacts[slot];
     if !rip_available(state, player, &artifact) {
         return Err("artifact ability unavailable");
     }
     if artifact.owner == player {
-        prepare_rip::<TRACE>(state, player, slot, trace);
+        prepare_rip::<TRACE>(state, player, artifact, trace);
     } else {
         open(state, CollectionPrompt::AllowRip {
             owner: artifact.owner,
@@ -215,7 +212,7 @@ pub(crate) fn access_cost(state: &GameState) -> u8 {
 fn prepare_rip<const TRACE: bool>(
     state: &mut GameState,
     player: PlayerId,
-    slot: usize,
+    artifact: Artifact,
     trace: &mut Vec<TraceHit>,
 ) {
     let cost = access_cost(state);
@@ -224,24 +221,23 @@ fn prepare_rip<const TRACE: bool>(
         open(state, CollectionPrompt::Access {
             player,
             effect: AccessEffect::Rip {
-                artifact: state.artifacts[slot].id,
+                artifact: artifact.id,
             },
             cost,
         });
     } else {
-        rip::<TRACE>(state, player, slot, can_draw && cost == 0, trace);
+        rip::<TRACE>(state, player, artifact, can_draw && cost == 0, trace);
     }
 }
 
 fn rip<const TRACE: bool>(
     state: &mut GameState,
     player: PlayerId,
-    slot: usize,
+    artifact: Artifact,
     draw: bool,
     trace: &mut Vec<TraceHit>,
 ) {
-    let artifact = remove_artifact_at(state, slot, ArtifactDestination::Banished, ArtifactOrder::Swap)
-        .expect("ripped artifact must fit in its owner's banished pile");
+    crate::catalog::minion_conditions::banish_artifact_id(state, artifact.id);
     if TRACE {
         trace.push(TraceHit {
             card: artifact.card,
@@ -320,25 +316,21 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 state.phase = Phase::Over;
                 state.winner = Some(1 - player);
             } else {
-                let slot = state
-                    .artifacts
-                    .iter()
-                    .position(|a| a.id == artifact)
+                let artifact = state
+                    .artifact_source(artifact)
                     .ok_or(ActionError::InvalidChoice("missing artifact"))?;
                 AccessPrompt::complete(&mut state.collection_prompt, player, action, "resolve the collection ability first")?;
-                prepare_rip::<TRACE>(state, state.active_player, slot, trace);
+                prepare_rip::<TRACE>(state, state.active_player, artifact, trace);
             }
         }
         (CollectionPrompt::Access { effect, cost, .. }, Action::ChoosePayment { pay }) => {
             match effect {
                 AccessEffect::Rip { artifact } => {
-                    let slot = state
-                        .artifacts
-                        .iter()
-                        .position(|a| a.id == artifact)
+                    let artifact = state
+                        .artifact_source(artifact)
                         .ok_or(ActionError::InvalidChoice("missing artifact"))?;
                     pay_access(state, player, action, cost, pay)?;
-                    rip::<TRACE>(state, player, slot, pay, trace);
+                    rip::<TRACE>(state, player, artifact, pay, trace);
                 }
                 AccessEffect::ReleaseHounds { spell, owner, copied } => {
                     pay_access(state, player, action, cost, pay)?;

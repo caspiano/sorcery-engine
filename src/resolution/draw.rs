@@ -240,9 +240,9 @@ pub(crate) fn cards<const TRACE: bool>(
         });
         return;
     }
-    if !state.artifacts.iter().any(|artifact| {
+    if !state.artifact_sources().any(|artifact| {
         artifact.card.draw_effect().is_some()
-            && !state.artifact_silenced_by_acid_rain(artifact)
+            && !state.artifact_silenced_by_acid_rain(&artifact)
     }) {
         for i in 0..count {
             if i > 0 && deck == DeckChoice::Spellbook
@@ -421,7 +421,7 @@ pub(crate) fn defer(state: &mut GameState, followup: FollowUp) {
 fn add_triggers(state: &GameState, flow: &mut DrawFlow, drawer: PlayerId) {
     let avatar = state.avatar_of(drawer);
     // order_triggers stably groups controllers after all drawers contribute.
-    for artifact in &state.artifacts {
+    for artifact in &state.artifact_sources().collect::<SmallVec<[_; 8]>>() {
         let Some(effect) = artifact.card.draw_effect() else { continue };
         let triggered = match effect {
             DrawEffect::TapStrongest {..} => true,
@@ -484,11 +484,8 @@ fn advance<const TRACE: bool>(
         if !flow.triggers.is_empty() {
             let trigger = flow.triggers.remove(0);
             // A declared effect is skipped if its source left the realm before resolution.
-            if !state
-                .artifacts
-                .iter()
-                .any(|artifact| artifact.id == trigger.artifact_id)
-            {
+            let source = trigger.artifact_id;
+            if state.unit_index(source).is_none() && !state.artifacts.iter().any(|artifact| artifact.id == source) {
                 continue;
             }
             if TRACE {

@@ -2375,7 +2375,7 @@ impl GameState {
     }
 
     pub fn edges_connected(&self) -> bool {
-        let connected = self.magellan_wrap || self.artifacts.iter().any(|artifact| self.connects_edges(artifact));
+        let connected = self.magellan_wrap || self.artifact_sources().any(|artifact| self.connects_edges(&artifact));
         connected && !self.edge_crossings_forbidden()
     }
 

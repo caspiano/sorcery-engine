@@ -430,8 +430,8 @@ fn necessary_globe(world: &GameState, removes: impl Fn(&Artifact) -> bool) -> Op
         return None;
     }
     let mut last = None;
-    for artifact in world.artifacts.iter().filter(|a| world.connects_edges(a)) {
-        if !removes(artifact) {
+    for artifact in world.artifact_sources().filter(|a| world.connects_edges(a)) {
+        if !removes(&artifact) {
             return None;
         }
         last = Some(artifact.id);

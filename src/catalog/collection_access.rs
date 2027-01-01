@@ -128,8 +128,8 @@ pub(crate) fn resolve_interrogation<const TRACE: bool>(
 fn drains_on_arrival(artifact:&Artifact)->bool {
     matches!(artifact.card.collection_access(),Some(crate::generated_rule_permissions::CollectionAccessRule::NewSiteDrain {..}))
 }
-fn active_drains(state:&GameState)->impl Iterator<Item=&Artifact>{
-    state.artifacts.iter().filter(|artifact|drains_on_arrival(artifact) && !state.artifact_silenced_by_acid_rain(artifact))
+fn active_drains(state:&GameState)->impl Iterator<Item=Artifact>{
+    state.artifact_sources().filter(|artifact|drains_on_arrival(artifact) && !state.artifact_silenced_by_acid_rain(artifact))
 }
 
 pub(crate) fn on_units_stopped<const TRACE: bool>(
@@ -157,9 +157,8 @@ pub(crate) type FlameSquares = smallvec::SmallVec<[(u16, Loc, Option<u16>); 2]>;
 
 pub(crate) fn flame_squares(state: &GameState) -> FlameSquares {
     state
-        .artifacts
-        .iter()
-        .filter(|artifact| drains_on_arrival(artifact))
+        .artifact_sources()
+        .filter(drains_on_arrival)
         .map(|artifact| (artifact.id, Loc { sq: artifact.sq, region: artifact.region }, artifact.carried_by))
         .collect()
 }
@@ -217,14 +216,14 @@ fn flames_stopped<const TRACE: bool>(state: &mut GameState, flames: &[u16], trac
         {
             continue;
         }
-        let controller = state.artifact_controller(flame).unwrap_or(flame.controller);
+        let controller = state.artifact_controller(&flame).unwrap_or(flame.controller);
         triggered.push((flame.id, controller, flame.card));
     }
     // The non-active player's triggers resolve first.
     let active = state.active_player;
     triggered.sort_unstable_by_key(|&(id, controller, _)| (controller == active, id));
     for (flame_id, controller, card) in triggered {
-        let Some(flame) = state.artifacts.iter().find(|a| a.id == flame_id).copied() else { continue };
+        let Some(flame) = state.artifact_source(flame_id) else { continue };
         let Some(site) = state.sites[usize::from(flame.sq)] else { continue };
         state.collection_access.flame_stops.push((flame_id, site.sq, site.entered_at));
         if TRACE {
@@ -442,17 +441,17 @@ pub(crate) fn offer_artifact_abilities(
 pub(crate) fn activate_artifact_ability(
     state: &mut GameState,
     player: PlayerId,
-    slot: usize,
+    artifact: Artifact,
     exceptional: bool,
 ) -> Result<(), &'static str> {
-    let bearer = collection_bearer(state, player, &state.artifacts[slot]).ok_or("missing bearer")?;
+    let bearer = collection_bearer(state, player, &artifact).ok_or("missing bearer")?;
     let cast = can_cast(player, &bearer);
     // Bureau of Occult Control: access is paid for in advance, apart from the spell's own cost.
     let access = if cast { u16::from(crate::collection::access_cost(state)) } else { 0 };
     if state.available_mana(player) < access {
         return Err("not enough mana to access collection");
     }
-    crate::artifact_activation::sacrifice(state, slot)?;
+    crate::artifact_activation::sacrifice(state, artifact)?;
     if exceptional {
         let index = state.unit_index(bearer.id).expect("validated bearer");
         state.units[index].tapped = true;

@@ -99,10 +99,10 @@ pub(crate) fn in_back_row(sq: u8, player: PlayerId) -> bool {
 fn contributions<T>(
     state: &GameState,
     select: impl Fn(Rule) -> Option<T>,
-) -> impl Iterator<Item = (&Artifact, T)> {
-    state.artifacts.iter().filter_map(move |a| {
+) -> impl Iterator<Item = (Artifact, T)> {
+    state.artifact_sources().filter_map(move |a| {
         let value = select(a.card.equipment_rule()?)?;
-        (!state.artifact_silenced_by_acid_rain(a)).then_some((a, value))
+        (!state.artifact_silenced_by_acid_rain(&a)).then_some((a, value))
     })
 }
 fn disables(card: CardId) -> bool {
@@ -216,7 +216,7 @@ pub(crate) fn record_bearer_magic_cast(state: &mut GameState, caster_id: u16) {
 pub(crate) fn strike_factors<'a>(
     state: &'a GameState,
     target: &'a Unit,
-) -> impl Iterator<Item = (&'a Artifact, i16)> {
+) -> impl Iterator<Item = (Artifact, i16)> + 'a {
     let wrap = state.edges_connected();
     contributions(state, |rule| match rule {
         Rule::NearbyStrikes { factor, .. } => Some(factor),
@@ -228,7 +228,7 @@ pub(crate) fn strike_factors<'a>(
     })
 }
 
-pub(crate) fn strike_caps<'a>(state: &'a GameState, source: &'a Unit) -> impl Iterator<Item = (&'a Artifact, i16)> {
+pub(crate) fn strike_caps<'a>(state: &'a GameState, source: &'a Unit) -> impl Iterator<Item = (Artifact, i16)> + 'a {
     let wrap = state.edges_connected();
     contributions(state, |rule| match rule {
         Rule::CapNearbyStrikes { amount, .. } => Some(amount),
@@ -313,7 +313,7 @@ pub(crate) fn allied_damage_barrier(state: &GameState, target: &Unit) -> Option<
         _ => None,
     }).filter_map(|(artifact, threshold)| {
         let loc = Loc { sq: artifact.sq, region: artifact.region };
-        (state.artifact_controller(artifact) == Some(target.controller)
+        (state.artifact_controller(&artifact) == Some(target.controller)
             && geometry::occupies(state, target, loc)).then_some((artifact.id, threshold))
     // Of several, the oldest prevents it, whatever their storage.
     }).min()
@@ -327,6 +327,8 @@ pub(crate) fn break_damage_barrier(state: &mut GameState, artifact_id: u16) {
             ArtifactDestination::Cemetery,
             ArtifactOrder::KeepOrder,
         );
+    } else if let Some(slot) = state.unit_index(artifact_id) {
+        state.units[slot].request_destruction();
     }
 }
 
@@ -359,10 +361,12 @@ pub(crate) fn on_unit_summoned(state: &mut GameState, unit_id: u16) {
     if !unit.card.court_guest() {
         return;
     }
-    for index in 0..state.artifacts.len() {
-        let table = &state.artifacts[index];
-        let Some(Rule::BackRowCourt { draw }) = table.card.equipment_rule() else { continue };
-        if state.artifact_controller(table) == Some(unit.controller)
+    let tables: smallvec::SmallVec<[(Artifact, _); 2]> = contributions(state, |rule| match rule {
+        Rule::BackRowCourt { draw } => Some(draw),
+        _ => None,
+    }).collect();
+    for (table, draw) in tables {
+        if state.artifact_controller(&table) == Some(unit.controller)
             && geometry::occupies(
                 state,
                 &unit,
@@ -371,7 +375,6 @@ pub(crate) fn on_unit_summoned(state: &mut GameState, unit_id: u16) {
                     region: table.region,
                 },
             )
-            && !state.artifact_silenced_by_acid_rain(table)
         {
             declared_draw::start(state, unit.controller, table.card, draw, Completion::Resume);
         }
@@ -387,10 +390,12 @@ pub(crate) fn level_artifacts_matching_cost(state: &mut GameState, player: Playe
             None => return,
         },
     };
-    for index in 0..state.artifacts.len() {
-        let item = &state.artifacts[index];
-        let Some(Rule::LevelOnMatchingCost { draw, .. }) = item.card.equipment_rule() else { continue };
-        if artifact_level(state, item.id) == u16::from(cost) && !state.artifact_silenced_by_acid_rain(item) {
+    let thrones: smallvec::SmallVec<[(Artifact, _); 2]> = contributions(state, |rule| match rule {
+        Rule::LevelOnMatchingCost { draw, .. } => Some(draw),
+        _ => None,
+    }).collect();
+    for (item, draw) in thrones {
+        if artifact_level(state, item.id) == u16::from(cost) {
             declared_draw::start(state, player, item.card, draw,
                 Completion::AddArtifactLevel { id: item.id });
         }
@@ -404,7 +409,7 @@ fn artifact_level(state: &GameState, source: u16) -> u16 {
 }
 
 pub(crate) fn add_artifact_level(state: &mut GameState, source: u16) {
-    if !state.artifacts.iter().any(|a| a.id == source) { return; }
+    if state.artifact_source(source).is_none() { return; }
     let levels = &mut state.equipment_rules.artifact_levels;
     if let Some((_, level)) = levels.iter_mut().find(|(id, _)| *id == source) {
         *level = level.saturating_add(1);
@@ -808,14 +813,13 @@ pub(crate) fn offer_artifact_abilities(
 pub(crate) fn activate_artifact_ability(
     state: &mut GameState,
     player: PlayerId,
-    slot: usize,
+    artifact: Artifact,
     rule: Equipment,
     action: Action,
 ) -> Result<Option<WeaponDamage>, &'static str> {
     let Action::ActivateAbility { ability, .. } = action else {
         unreachable!("validated artifact activation")
     };
-    let artifact = state.artifacts[slot];
     match (rule, ability) {
         (Equipment::BanishToSummon(token), Activation::BanishFromCemetery { owner, index }) => {
             let fee = state.pay_access(player).ok_or("not enough mana for cemetery access")?;
@@ -854,7 +858,7 @@ pub(crate) fn activate_artifact_ability(
             state.units[bi].tapped = true;
             state.units[bi].begin_interaction();
             let bearer = state.units[bi];
-            crate::artifact_activation::sacrifice(state, slot)?;
+            crate::artifact_activation::sacrifice(state, artifact)?;
             crate::combat::projectile::queue_purifying_shot(state, player, &bearer, artifact.card, dir);
         }
         (Equipment::PiercingThrow { damage, .. }, Activation::Aim(dir)) => {
@@ -886,7 +890,7 @@ pub(crate) fn activate_artifact_ability(
         }
         (Equipment::ControlHere, Activation::Printed { target_unit: Some(target_id), .. }) => {
             let bearer_id = artifact.carried_by.ok_or("missing bearer")?;
-            crate::artifact_activation::sacrifice(state, slot)?;
+            crate::artifact_activation::sacrifice(state, artifact)?;
             if let Some(ti) = state.unit_index(target_id) {
                 if crate::effects::unit_ward_blocks(&mut state.units[ti], player) {
                     return Ok(None);

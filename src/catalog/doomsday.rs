@@ -41,23 +41,18 @@ pub(crate) fn tick<const TRACE: bool, R: ScriptRegistry>(
     }
     *counters -= 1;
     if *counters == 0 {
-        let index = state
-            .artifacts
-            .iter()
-            .position(|artifact| artifact.id == id)
-            .expect("live Doomsday Device counter");
-        detonate::<TRACE, R>(state, index, controller, registry, trace);
+        let device = state.artifact_source(id).expect("live Doomsday Device counter");
+        detonate::<TRACE, R>(state, device, controller, registry, trace);
     }
 }
 
 fn detonate<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    index: usize,
+    device: Artifact,
     controller: PlayerId,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    let device = state.artifacts[index];
     let Some(crate::generated_rule_permissions::RelicEvent::EndTurnCountdown{quadrant,..})=device.card.relic_event() else {return};
     let wrap = state.edges_connected();
     let mut hits = Vec::with_capacity(UNIT_CAPACITY);
@@ -70,13 +65,14 @@ fn detonate<const TRACE: bool, R: ScriptRegistry>(
         }
     }
 
-    remove_artifact_at(
-        state,
-        index,
-        ArtifactDestination::Cemetery,
-        ArtifactOrder::KeepOrder,
-    )
-    .expect("detonating Doomsday Device preserves artifact custody");
+    if let Some(index) = state.artifacts.iter().position(|artifact| artifact.id == device.id) {
+        remove_artifact_at(state, index, ArtifactDestination::Cemetery, ArtifactOrder::KeepOrder)
+            .expect("detonating Doomsday Device preserves artifact custody");
+    } else {
+        // An animated one is destroyed with whatever it kills.
+        hits.retain(|&(id, _)| id != device.id);
+        crate::effects::kill_unit_id(state, device.id);
+    }
     let ctx = EffectCtx {
         source_card: device.card,
         source_unit: None,

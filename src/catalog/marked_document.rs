@@ -125,18 +125,15 @@ fn ready(s: &GameState, p: PlayerId, a: &Artifact) -> bool {
 }
 pub(crate) fn offer(s: &GameState, p: PlayerId, out: &mut Vec<Action>) {
     out.extend(
-        s.artifacts
-            .iter()
+        s.artifact_sources()
             .filter(|a| ready(s, p, a))
             .map(|a| Action::ClaimTreasure { artifact_id: a.id }),
     );
 }
 pub(crate) fn claim(s: &mut GameState, p: PlayerId, id: u16) -> Result<(), &'static str> {
     let a = s
-        .artifacts
-        .iter()
-        .find(|a| a.id == id && ready(s, p, a))
-        .copied()
+        .artifact_source(id)
+        .filter(|a| ready(s, p, a))
         .ok_or("no usable map at X")?;
     let BanishAtMarkForTreasure {count,..}=a.card.marked_reward().ok_or("missing reward")?;
     if !crate::catalog::minion_conditions::banish_artifact_id(s, id) {

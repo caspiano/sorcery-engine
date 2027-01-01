@@ -566,11 +566,10 @@ pub(crate) fn offer_artifact(state: &GameState, player: PlayerId, artifact: &Art
 pub(crate) fn activate_artifact<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     player: PlayerId,
-    slot: usize,
+    artifact: Artifact,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> Result<(), &'static str> {
-    let artifact = state.artifacts[slot];
     let Some(Travel::TapBearerToFire {move_shooter,arrival})=artifact.card.travel() else {return Err("no drag shot")};
     let bearer = bearer_of(state, player, &artifact).ok_or("no bearer")?;
     let index = state.unit_index(bearer.id).ok_or("no bearer")?;

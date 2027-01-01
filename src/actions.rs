@@ -926,8 +926,8 @@ fn expand_without_priority<'a, R: ScriptRegistry>(
     crate::catalog::minion_flights::offer_abilities(state, player, out);
 
     // 4. Pick up or drop any nonempty subset allowed by the basic action.
-    if !state.artifacts.is_empty() {
-        for artifact in &state.artifacts {
+    if !state.artifacts.is_empty() || !state.animated_artifacts.is_empty() {
+        for artifact in &state.artifact_sources().collect::<SmallVec<[_; 8]>>() {
             if crate::collection::rip_available(state, player, artifact) {
                 out.push(Action::ActivateAbility {
                     source_id: artifact.id,
