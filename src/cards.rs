@@ -13,6 +13,7 @@ mod printed_casting;
 /// Catalog equality remains independent of physical state. Only archive
 /// recovery and deck construction inspect the corresponding copy metadata.
 #[derive(Clone, Copy)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(rename = "Card", type = "number | [id: number, serial: number, mark: number]"))]
 pub struct CardRef(pub u16, pub(crate) u16, pub(crate) u8);
 pub type CardId = CardRef;
 
@@ -192,6 +193,7 @@ impl Elements {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum Element {
     Air,
     Earth,

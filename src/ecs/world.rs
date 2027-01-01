@@ -60,6 +60,17 @@ macro_rules! checked {
 
 checked!(Player, u8, |value| value < 2);
 
+#[cfg(feature = "typescript")]
+impl ts_rs::TS for Player {
+    type WithoutGenerics = Self;
+    type OptionInnerType = Self;
+    fn name(_: &ts_rs::Config) -> String { "Player".into() }
+    fn inline(_: &ts_rs::Config) -> String { "0 | 1".into() }
+    fn decl(cfg: &ts_rs::Config) -> String { format!("type Player = {};", Self::inline(cfg)) }
+    fn decl_concrete(cfg: &ts_rs::Config) -> String { Self::decl(cfg) }
+    fn output_path() -> Option<std::path::PathBuf> { Some("Player.ts".into()) }
+}
+
 #[cfg(feature = "serde")]
 impl<'de> serde::Deserialize<'de> for Player {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {

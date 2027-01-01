@@ -384,6 +384,7 @@ pub(crate) fn prevents_batch(state: &mut GameState, index: usize) -> bool {
 /// remains effective through equipment transfers and form changes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum PreventionKind {
     /// Supplied by an ability of the unit.
     Printed,
@@ -394,6 +395,7 @@ pub enum PreventionKind {
 /// Outcomes available when ordering a recipient's damage prevention.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum DamagePrevention {
     Spend(PreventionKind),
     Ward,

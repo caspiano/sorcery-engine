@@ -43,6 +43,7 @@ pub(crate) type PerArtifact<T> = smallvec::SmallVec<[T; INLINE_ARTIFACTS]>;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum GameFormat {
     #[default]
     Constructed,
@@ -72,6 +73,7 @@ impl TournamentRules {
 #[repr(u8)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum Phase {
     Mulligan = 0,
     Start = 1,
@@ -262,6 +264,7 @@ impl Site {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum Mutation {
     Airborne,
     Ranged,
@@ -866,6 +869,7 @@ pub(crate) struct PublicReveals {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct KnownDeckEnds {
     pub top: Option<CardId>,
     pub bottom: Option<CardId>,
@@ -891,6 +895,7 @@ impl CardBack {
 /// Counts by printed back, without revealing positions or faces.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct HandBacks {
     pub avatar: usize,
     pub site: usize,

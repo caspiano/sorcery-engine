@@ -8,6 +8,7 @@ use crate::ecs::observation::policy_from_offers;
 /// are private. The server retains the matching action for each choice.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum SpecialChoice {
     /// Pick up or drop this group together. Both lists contain live IDs.
     Cargo {
@@ -30,6 +31,7 @@ pub enum SpecialChoice {
 /// A simultaneous load. IDs in each list are sorted and contain no board slots.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct CargoMenu {
     /// Live carrier ID.
     pub carrier: u16,
@@ -350,9 +352,10 @@ use crate::engine::DeckChoice;
 
 /// Where a legal [Choice] originates, in Sorcery: Contested Realm terms.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "type", rename_all = "snake_case"))]
 #[non_exhaustive]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum ChoiceSource {
     /// A Unit, Artifact, Aura or Site in the Realm (including the Void).
     Realm {

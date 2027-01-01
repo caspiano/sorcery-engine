@@ -19,6 +19,7 @@ pub use crate::traps::flight::FlightPath;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum DeckChoice {
     Spellbook,
     Atlas,
@@ -26,6 +27,7 @@ pub enum DeckChoice {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum OptionalEffect {
     /// Move the eligible group toward a site, then choose individual paths as needed.
     PullTowardSite { sq: u8 },
@@ -39,6 +41,7 @@ pub enum OptionalEffect {
 /// an impact in flight. A unit ability identifies the unit that triggered it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum DamageOrigin {
     Projectile,
     Unit(u16),
@@ -48,6 +51,7 @@ pub enum DamageOrigin {
 /// eligible unit, artifact and cemetery selections through their shared actions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum CostChoice {
     /// Pay the stated life cost instead of choosing another required offering.
     PayLife { amount: u16 },
@@ -62,6 +66,7 @@ pub enum CostChoice {
 /// A choice over the public realm. Masks identify board squares, never storage slots.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum SiteSelection {
     /// Select exactly the set of squares whose bits are set.
     Subset(u32),
@@ -74,6 +79,7 @@ pub enum SiteSelection {
 /// to the acting seat's cards and distinguish equal copies in the same pile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(rename = "OfferedPlacement"))]
 pub enum Placement {
     /// The rule determines the region. The player chooses the anchor square.
     Hand { hand_idx: usize, sq: u8 },
@@ -91,6 +97,7 @@ pub enum Placement {
 /// site. Each case retains the identity of the effect's anchor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum UnitPlacementTarget {
     Carrier { artifact_id: u16, rotation: Option<FootprintRotation> },
     TowardSite { sq: u8, dest: Loc },
@@ -100,6 +107,7 @@ pub enum UnitPlacementTarget {
 /// owner's pile in the decision's current revision, including duplicate cards.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct CemeteryCard {
     pub owner: PlayerId,
     pub index: usize,
@@ -108,6 +116,7 @@ pub struct CemeteryCard {
 /// An eligible search result. A spellbook pick never contains a deck position.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum SearchPick {
     Hand(usize),
     Cemetery(CemeteryCard),
@@ -124,6 +133,7 @@ pub enum SearchPick {
 /// and a private look, so that route needs no card identity in the input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum TopCast {
     Card(CardId),
     AtArtifact { artifact_id: u16 },
@@ -132,6 +142,7 @@ pub enum TopCast {
 /// Zone supplying the physical card for an explicit cast.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum CastSource {
     Document { artifact_id: u16, owner: PlayerId, index: usize },
     Hand(usize),
@@ -150,6 +161,7 @@ pub enum CastSource {
 /// previous declaration is distinct from making a new, untargeted cast.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum CastDeclaration {
     KeepTargets,
     New { origin: Option<Loc>, target: CastTarget },
@@ -159,6 +171,7 @@ pub enum CastDeclaration {
 /// their realm entity ID. A site caster uses its square.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum Spellcaster {
     Entity(u16),
     #[cfg_attr(feature = "serde", serde(alias = "River"))]
@@ -170,6 +183,7 @@ pub enum Spellcaster {
 /// Both choices may be used together. Neither alters the physical source.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct MinionCost {
     /// Apply the caster's alternate base cost and threshold permission.
     pub alternate: bool,
@@ -185,6 +199,7 @@ impl MinionCost {
 /// The placement or Magic choices declared when casting a spell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum CastTarget {
     AtMortal { victim: u16, at: Loc },
     Minion { dest: Loc, cost: MinionCost },
@@ -240,6 +255,7 @@ impl Action {
 /// The card's relocation rule supplies the affected objects and movement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum MovementTarget {
     Direction(CardinalDirection),
     Rotation { anchor: u8, clockwise: bool },
@@ -250,6 +266,7 @@ pub enum MovementTarget {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum SwapTarget {
     Minion { unit_id: u16, at: Loc, placement: Option<Loc> },
     RotatedMinion { unit_id: u16, at: Loc, placement: Loc, rotation: FootprintRotation },
@@ -259,6 +276,7 @@ pub enum SwapTarget {
 /// A turn of an oversized unit's footprint relative to its current orientation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum FootprintRotation {
     Clockwise,
     HalfTurn,
@@ -273,6 +291,7 @@ impl FootprintRotation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum DisplaceTarget {
     Minion { unit_id: u16, at: Loc },
     Artifact(u16),
@@ -283,6 +302,7 @@ pub enum DisplaceTarget {
 /// another player's hand, which that effect has revealed to the chooser.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum HandChoice {
     Discard { hand_idx: usize },
     DeclineDiscard,
@@ -293,6 +313,7 @@ pub enum HandChoice {
 /// Type requested for one sacrifice. A multi-type card can be matched as either type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum SacrificeKind {
     Minion,
     Artifact,
@@ -302,6 +323,7 @@ pub enum SacrificeKind {
 /// A unit and a mode are selected together by the active effect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum UnitEffect {
     Strike,
     GrantWard,
@@ -311,6 +333,7 @@ pub enum UnitEffect {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum WardBearer {
     Unit(u16),
     Site(u8),
@@ -321,6 +344,7 @@ pub enum WardBearer {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum ResponseTarget {
     AttackedAlly,
     Defender(u16),
@@ -331,6 +355,7 @@ pub enum ResponseTarget {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum SiteTarget {
     None,
     Element(Element),
@@ -352,6 +377,7 @@ pub enum SiteTarget {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum PullApartSource {
     Avatar,
     Site { hand_idx: Option<usize>, copy_from: Option<u8> },
@@ -360,6 +386,7 @@ pub enum PullApartSource {
 /// A single release clears only the selected restraint.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum Restraint {
     /// An adjacent spellcaster can tap to lift the binding.
     Binding,
@@ -370,6 +397,7 @@ pub enum Restraint {
 /// The acting seat's pile supplying a summoned card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum SummonSource {
     Hand,
     Cemetery,
@@ -378,6 +406,7 @@ pub enum SummonSource {
 /// The resource received when spending stored power.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum PowerGain {
     Mana,
     Life,
@@ -386,6 +415,7 @@ pub enum PowerGain {
 /// A launch spends one occurrence in this pile and taps the chosen helper.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum LaunchCost {
     Discard,
     Banish { owner: PlayerId },
@@ -395,6 +425,7 @@ pub enum LaunchCost {
 /// current offer. The source supplies the costs, limits and effects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum Activation {
     /// Replace this ally with the indicated form, paying its printed activation cost.
     TransformFromHand { hand_idx: usize },
@@ -467,6 +498,7 @@ pub enum Activation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[non_exhaustive]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum ChoicePurpose {
     /// Choose the recipient or movement of a spell already resolving.
     ResolveSpell,
@@ -519,6 +551,7 @@ pub enum ChoicePurpose {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
 #[non_exhaustive]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum Action {
     KeepHand,
     /// Return up to 3 hand indices to bottom of their respective decks and redraw.
@@ -721,6 +754,7 @@ pub enum Action {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum Penalty {
     SpellCost,
     LifeLoss,

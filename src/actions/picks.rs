@@ -3,6 +3,7 @@ use std::ops::Deref;
 /// Up to [Self::CAPACITY] cards in the realm, chosen together by live ID. Equal selections compare
 /// equal, whatever the order they were named in.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(type = "number[]"))]
 pub struct Picks([u16; Picks::CAPACITY]);
 
 impl Picks {

@@ -3,6 +3,7 @@
 /// Zero-based permutation of two to four slots. Each reply must also match
 /// the length of the active offer. The wire representation is the exact list.
 #[derive(Clone, Copy, Eq, PartialEq)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(type = "number[]"))]
 pub struct SlotOrder {
     slots: [u8; 4],
     len: u8,

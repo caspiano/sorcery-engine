@@ -208,6 +208,7 @@ pub struct Session {
 /// private information. Only the events are projected for public spectators.
 #[derive(Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Receipt {
     /// Revision after applying the reply.
     pub revision: u64,
@@ -226,6 +227,7 @@ pub struct Receipt {
 /// Retain on the server. Send the projected fields only to the authenticated viewer.
 /// Bind the client's response to this exact decision, even across reconnects.
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Decision {
     #[cfg_attr(feature = "serde", serde(skip))]
     identity: Arc<()>,
@@ -233,6 +235,7 @@ pub struct Decision {
     view: Observation,
     special: Vec<SpecialChoice>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<_>"))]
     cargo: Vec<CargoMenu>,
     #[cfg_attr(feature = "serde", serde(skip))]
     replies: Vec<Reply>,
@@ -300,6 +303,7 @@ impl Decision {
 /// Index into the corresponding list in the issued observation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum Choice {
     /// Index into [Observation::visible_choices].
     Visible(usize),

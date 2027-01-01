@@ -12,6 +12,7 @@ use crate::state::{Artifact, GameState, PlayerId, Site};
 /// The source of one amount modifier. Each source applies once per hit.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum DamageModifier {
     Unit { unit_id: u16 },
     Artifact { artifact_id: u16 },

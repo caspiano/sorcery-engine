@@ -16,6 +16,7 @@ const MAX_STEPS: usize = NUM_SQUARES - 1;
 /// Squares in order, excluding the origin. Zero terminates the one-based encoding.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct FlightPath([u8; MAX_STEPS]);
 
 impl FlightPath {

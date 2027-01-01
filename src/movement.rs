@@ -30,6 +30,7 @@ const REGIONS: [Region; 4] = [
 /// Ordered locations packed nine to a word. Keeping this inline makes
 /// movement actions copyable without allocating a path per offer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(type = "string"))]
 pub struct MovePath([u64; 3]);
 
 // Preserve the original decimal string for all paths that fit in a word.

@@ -12,16 +12,20 @@ use crate::unit_magic::{MagicRequest, PreparedMagic};
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 /// Detached facts for one viewer. For a host request also read [crate::session::Decision::special_choices].
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Observation {
     /// Authenticated recipient of this projection.
     pub viewer: Player,
     /// Only the controller may see the other seat's otherwise private projection.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     pub controlled: Option<Box<Observation>>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     /// Resource owner while control is transferred. Opening decisions use the decision seat.
     pub acting_seat: Option<Player>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "is_zero"))]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<_>"))]
     /// Bit mask of seats whose next turn is controlled by their opponent.
     pub pending_control: u8,
     /// Rules format selected at setup.
@@ -33,6 +37,7 @@ pub struct Observation {
     /// Owner of the current turn. Query the session for eligible viewers.
     pub active_player: Player,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<_>"))]
     /// Public casting restrictions paired with affected seats.
     pub prohibited_spells: Vec<(Player, CardId)>,
     /// Winning seat when declared. Check the phase to distinguish a draw from ongoing play.
@@ -49,6 +54,7 @@ pub struct Observation {
     pub auras: Vec<Aura>,
     /// Face-down cards with no back. They only take up space.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<_>"))]
     pub flipped_cards: Vec<FlippedCard>,
     /// The viewer's hand in action-index order.
     pub hand: Vec<CardId>,
@@ -57,58 +63,74 @@ pub struct Observation {
     /// Spell identities known through controlled Imps.
     pub stolen_spells: Vec<StolenSpells>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<_>"))]
     /// Private spell sources accessible to the viewer.
     pub private_spells: Vec<PrivateSpells>,
     /// Direct replies. Preserve list order for [crate::session::Choice::Visible].
     pub visible_choices: Vec<Action>,
     /// Meaning of a shared choice when its rule supplies one. Only visible to the chooser.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     pub choice_purpose: Option<ChoicePurpose>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     /// Available copy candidates during an Archimago decision.
     pub magic_copies: Option<[CardId; crate::generated_rule_permissions::COPY_OFFERINGS]>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     /// The pending random spell once its identity has been revealed.
     pub pending_random_spell: Option<CardId>,
     #[cfg_attr(feature="serde",serde(skip_serializing_if="Vec::is_empty"))]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<_>"))]
     /// Spells currently revealed to both seats.
     pub revealed_spells: Vec<CardId>,
     /// Declared spells awaiting cast reactions on the shared Storyline.
     /// Pairs are (controller, spell), ordered from outermost to innermost.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<_>"))]
     pub pending_casts: Vec<(Player, CardId)>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<_>"))]
     /// Projected Pith casts. Preserve order for [crate::session::Choice::Stolen].
     pub stolen_choices: Vec<StolenCastChoice>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     /// Visible impacts and targets for a pending projectile.
     pub projectile: Option<ProjectileChoice>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     /// Current damage redirection prompt and incoming amount.
     pub damage_redirect: Option<DamageRedirectChoice>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     /// Random alternatives the viewer is permitted to resolve.
     pub random: Option<RandomDecision>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     /// Remembered information about the ends of the viewer's atlas.
     pub known_atlas: Option<KnownDeckEnds>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     /// Remembered information about the ends of the viewer's spellbook.
     pub known_spellbook: Option<KnownDeckEnds>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     /// Cards made available by a current look effect.
     pub looked_deck: Option<LookedDeck>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     /// The collection that a current effect lets the viewer look at without taking from it.
     pub looked_collection: Option<LookedCollection>,
     /// The offered unit targets select an allied Spellcaster to put to sleep.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<_>"))]
     pub choosing_sleeper: bool,
 }
 
 /// A card in the realm that lies face down with nothing on its back. Nothing but its place matters.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct FlippedCard {
     pub card: crate::cards::CardId,
     pub owner: crate::state::PlayerId,
@@ -117,6 +139,7 @@ pub struct FlippedCard {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct LookedDeck {
     pub source: CardId,
     pub deck: DeckChoice,
@@ -126,6 +149,7 @@ pub struct LookedDeck {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct LookedCollection {
     pub source: CardId,
     pub owner: Player,
@@ -134,6 +158,7 @@ pub struct LookedCollection {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct RandomDecision {
     pub source: CardId,
     pub controller: Player,
@@ -142,6 +167,7 @@ pub struct RandomDecision {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct RandomOption {
     pub action: Action,
     pub selection: RandomSelection,
@@ -149,6 +175,7 @@ pub struct RandomOption {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum RandomSelection {
     /// The public face on a die. Lucky rolls may offer a subset of its faces.
     DieFace { face: u8, sides: u8 },
@@ -189,6 +216,7 @@ pub enum RandomSelection {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct StolenCastChoice {
     pub imp: u16,
     /// Position among copies of this card held by this Imp.
@@ -199,6 +227,7 @@ pub struct StolenCastChoice {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum StolenCast {
     Response(ResponseTarget),
     Declared(CastTarget),
@@ -207,16 +236,19 @@ pub enum StolenCast {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct ProjectileChoice {
     /// First impact options in `CardinalDirection::ALL` order.
     pub first_impacts: Option<[Vec<u16>; 4]>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<_>"))]
     pub trap_impacts: Vec<(Action, Vec<u16>)>,
     pub damage_target: Option<u16>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct DamageRedirectChoice {
     pub chooser: Player,
     pub recipient: u16,
@@ -225,13 +257,16 @@ pub struct DamageRedirectChoice {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Seat {
     pub avatar_id: u16,
     /// Public setup marks for discounted minion casts, one bit per realm square.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "no_squares"))]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<_>"))]
     pub marked_cast_squares: u32,
     /// This seat's public, set-aside rules reference, visible to both players.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     pub reference: Option<CardId>,
     pub kept_hand: bool,
     pub mana: u16,
@@ -243,10 +278,12 @@ pub struct Seat {
     pub collection_count: usize,
     pub cemetery: Vec<CardId>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<_>"))]
     pub plundered_cemetery: Vec<usize>,
     pub banished_count: usize,
     /// The banished zone remains public after the event that moved a card there.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<_>"))]
     pub banished: Vec<CardId>,
     /// Faces this viewer knows, including private looks at an opponent's hand.
     /// Use `public_hands` when the audience includes both seats.
@@ -255,16 +292,20 @@ pub struct Seat {
     pub revealed_hand_backs: HandBacks,
     pub revealed_atlas_top: Option<CardId>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     pub revealed_spellbook_top: Option<CardId>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Site {
     pub card: CardId,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<_>"))]
     pub face_down: bool,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     pub known_trap: Option<CardId>,
     pub owner: Player,
     pub controller: Player,
@@ -274,13 +315,16 @@ pub struct Site {
     pub ward: bool,
     pub vault_claimed: bool,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<_>"))]
     pub successfully_attacked: bool,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     pub chosen_affinity: Option<Element>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Unit {
     pub id: u16,
     pub card: CardId,
@@ -289,22 +333,29 @@ pub struct Unit {
     pub location: Loc,
     /// The footprint of a unit whose actions use an anchor.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     pub occupied: Option<Vec<Loc>>,
     pub life: Option<i16>,
     pub damage: i16,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<_>"))]
     pub copied_token: bool,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     pub twin_of: Option<u16>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     pub inherited: Option<(u16, CardId)>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<_>"))]
     pub flipped: bool,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     pub faith_grants: Option<[u16; 2]>,
     pub deaths_door: bool,
     /// Arrival turn while at Death's Door. A death blow needs a later turn.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     pub deaths_door_since: Option<u16>,
     pub tapped: bool,
     pub ward: bool,
@@ -313,13 +364,16 @@ pub struct Unit {
     pub disabled: bool,
     pub carried_by: Option<u16>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     pub cage: Option<u16>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     pub mutation: Option<Mutation>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Artifact {
     pub id: u16,
     pub card: CardId,
@@ -330,36 +384,47 @@ pub struct Artifact {
     pub tapped: bool,
     pub facing: u8,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<_>"))]
     pub copied_token: bool,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     pub counters: Option<u8>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Aura {
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<_>"))]
     pub tapped: bool,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     pub animation: Option<u8>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     pub copied_from: Option<CardId>,
     pub id: u16,
     pub card: CardId,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<_>"))]
     pub copied_token: bool,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     pub owner: Option<Player>,
     pub controller: Player,
     pub squares: u32,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     pub turn_counters: Option<u8>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(feature = "typescript", ts(optional))]
     pub border: Option<Border>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct StolenSpells {
     pub imp: u16,
     pub cards: Vec<CardId>,
@@ -367,6 +432,7 @@ pub struct StolenSpells {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct PrivateSpells {
     pub caster: u16,
     pub cards: Vec<CardId>,

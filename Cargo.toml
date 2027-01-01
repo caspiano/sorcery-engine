@@ -21,10 +21,13 @@ copy-profile = []
 catalogue = ["dep:serde", "dep:serde_json"]
 analysis = ["dep:serde", "dep:serde_json"]
 serde = ["dep:serde", "dep:serde_json", "smallvec/serde"]
+# Derives the TypeScript declarations that bindings/wasm ships.
+typescript = ["serde", "dep:ts-rs"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
+ts-rs = { version = "12", features = ["no-serde-warnings"], optional = true }
 smallvec = { version = "1.16", features = ["const_generics", "const_new"] }
 
 [dev-dependencies]
@@ -47,6 +50,10 @@ required-features = ["serde"]
 [[example]]
 name = "catalogue"
 required-features = ["catalogue"]
+
+[[example]]
+name = "typescript"
+required-features = ["typescript"]
 
 [[example]]
 name = "codegen"

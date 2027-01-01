@@ -18,6 +18,7 @@ use crate::state::{GameState, PerUnit, PlayerId, Unit};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "variant", content = "fields"))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum AttackTarget {
     Unit(u16),
     UnitAt { unit_id: u16, at: Loc },

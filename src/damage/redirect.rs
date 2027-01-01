@@ -11,6 +11,7 @@ use crate::state::{GameState, PlayerId, Unit};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum DamageRedirect {
     Printed { unit_id: u16 },
     /// One use of a redirect granted by this caster. Each caster's
