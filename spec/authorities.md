@@ -262,12 +262,14 @@ When a captive becomes an ally, Bodach Bogeyman drops it immediately
 and his disabling effect ends. The [control regression](../tests/layer_pairs.rs)
 checks King of the Realm, Pied Piper, Mesmerism and Betrayal.
 
-## Carrying Jormungand
+## Casting and carrying Jormungand
 
-*Jormungand* "occupies all outer locations", so he can't be moved and no unit
-can carry him. "Can't be modified" doesn't prevent carrying: *Monks of
-Kobalsa* can be carried. The Codex entry Carrying Units doesn't cover this,
-so it is our reading.
+*Jormungand* is cast to an outer site that the player controls or may cast
+him to. He stays at that site and occupies all outer locations from there.
+
+He can't be moved, so no unit can carry him. "Can't be modified" doesn't
+prevent carrying: *Monks of Kobalsa* can be carried. The Codex entry
+Carrying Units doesn't cover this, so it is our reading.
 
 ## Entry interrupts a summoning ability
 

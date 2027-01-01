@@ -124,12 +124,12 @@ pub(crate) fn can_summon_at(state: &GameState, player: PlayerId, card: CardId, d
     summon_allowed(state, player, card, dest, &state.terrain_masks())
 }
 
-/// Keep the legal anchors whose area contains at least one permitted square.
+/// Keep the legal anchors whose area contains at least one permitted square. Jormungand is cast to that square itself.
 fn covering(card: CardId, anchors: u32, permitted: u32) -> u32 {
     let shape = geometry::Footprint::for_entry(card);
     if shape.is_none() { return anchors & permitted; }
     geometry::squares(anchors)
-        .filter(|&sq| geometry::square_mask(shape, sq) & permitted != 0)
+        .filter(|&sq| geometry::squares(permitted).any(|site| geometry::covers_from(shape, sq, site)))
         .fold(0, |mask, sq| mask | bit(sq))
 }
 

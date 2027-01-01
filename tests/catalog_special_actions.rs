@@ -814,8 +814,8 @@ fn jormungand_is_cast_onto_every_outer_location_and_stays_put() {
     assert!(offered.contains(&cast), "{offered:?}");
     assert_eq!(
         offered.iter().filter(|a| matches!(a, Action::CastMinion { .. })).count(),
-        1,
-        "one footprint, one anchor"
+        13,
+        "one for each outer site that player 0 controls"
     );
     act(&mut state, 0, cast);
     let id = jormungand_id(&state).expect("on the realm");
@@ -834,12 +834,46 @@ fn jormungand_can_be_cast_when_the_corner_or_other_outer_squares_are_void() {
         for &sq in voids {
             state.sites[sq] = None;
         }
-        assert!(actions(&state, 0).contains(&cast), "{voids:?}");
-        act(&mut state, 0, cast);
+        assert!(!actions(&state, 0).contains(&cast), "square 0 is a void: {voids:?}");
+        act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 4, region: Region::Surface });
         let id = jormungand_id(&state).expect("safe over a void");
         assert_eq!(occupied_squares(&unit(&state, id)), ring());
-        assert_eq!(unit(&state, id).region, Region::Void, "the corner has no surface");
+        assert_eq!(unit(&state, id).sq, 4);
     }
+}
+
+#[test]
+fn jormungand_is_cast_to_an_outer_site_that_the_player_controls() {
+    let casts = |state: &GameState| -> Vec<u8> {
+        actions(state, 0).iter().filter_map(|action| match *action {
+            Action::CastMinion { sq, region: Region::Surface, .. } => Some(sq),
+            _ => None,
+        }).collect()
+    };
+    let (mut state, _) = jormungand_realm();
+    for site in state.sites.iter_mut().flatten() {
+        *site = Site::played(card("Stream"), u8::from(![7, 8, 12].contains(&site.sq)), site.sq);
+    }
+    assert!(state.thresholds_of(0).water >= 3);
+    set_mana(&mut state, 0, 20);
+    assert!(casts(&state).is_empty(), "only sites inside the realm");
+    for sq in [9, 17] { state.sites[sq].as_mut().unwrap().controller = 0; }
+    assert_eq!(casts(&state), [9, 17]);
+    for sq in [9, 17] {
+        let mut state = state.clone();
+        act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq, region: Region::Surface });
+        let worm = unit(&state, jormungand_id(&state).unwrap());
+        assert_eq!((worm.sq, occupied_squares(&worm)), (sq, ring()));
+    }
+}
+
+#[test]
+fn jormungand_summoned_to_an_outer_void_is_in_the_void_there() {
+    let mut state = realm();
+    state.sites[3] = None;
+    let id = put(&mut state, "Jormungand", 0, 3, Region::Surface);
+    assert_eq!((unit(&state, id).sq, unit(&state, id).region), (3, Region::Void));
+    assert_eq!(occupied_squares(&unit(&state, id)), ring());
 }
 
 #[test]

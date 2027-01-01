@@ -1064,7 +1064,7 @@ fn sinister_pond_transforms_a_mortal_into_an_evil_minion_from_hand_for_the_cost_
 // Codex, Carrying Artifacts: "If they ever share no locations, the carried artifact is automatically dropped."
 #[test]
 fn a_minion_that_becomes_jormungand_drops_what_is_not_on_an_outer_square() {
-    for (sq, kept) in [(12u8, false), (10, true)] {
+    for (sq, lies, kept) in [(12u8, 17, false), (10, 10, true)] {
         let mut state = realm("Jormungand");
         state.gain_mana(0, 10);
         state.sites[usize::from(sq)] = Some(Site::played(card("Sinister Pond"), 1, sq));
@@ -1074,7 +1074,7 @@ fn a_minion_that_becomes_jormungand_drops_what_is_not_on_an_outer_square() {
         state.units[avatar].sq = sq;
         choose(&mut state, 0, ability(sq, Some(0), mortal));
         let unit = &state.units[state.unit_index(mortal).unwrap()];
-        assert_eq!((unit.card, unit.sq), (card("Jormungand"), 0));
+        assert_eq!((unit.card, unit.sq), (card("Jormungand"), lies));
         let whip = &state.artifacts[0];
         assert_eq!((whip.sq, whip.carried_by), (sq, kept.then_some(mortal)));
     }

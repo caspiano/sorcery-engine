@@ -60,7 +60,15 @@ fn transform_anchors(state: &GameState, old: &crate::state::Unit, form: CardId) 
     let anchor = |sq| portion_location(sq, at, state.terrain_masks());
     match shape {
         None => locations(state, old).collect(),
-        Some(Footprint::OuterRing | Footprint::EveryLocation) => vec![anchor(0)],
+        Some(Footprint::EveryLocation) => vec![anchor(0)],
+        Some(Footprint::OuterRing) => {
+            let (ring, held) = (geometry::outer_ring_mask(), occupied_squares(old));
+            // From inside the realm, it's the outer square that is one step up or down.
+            let squares = if held & ring != 0 { held & ring } else {
+                geometry::squares(held).fold(0, |mask, sq| mask | bit(if sq < 10 { sq - 5 } else { sq + 5 }))
+            };
+            geometry::squares(squares).map(anchor).collect()
+        }
         Some(Footprint::TwoByTwo) if old.footprint != shape => {
             let wrap = state.edges_connected();
             let held = occupied_squares(old);
@@ -287,7 +295,7 @@ impl EntryCopy {
     fn anchors(self, state: &GameState, form: CardId) -> u32 {
         let shape = Footprint::for_entry(form);
         squares(crate::grid::ALL_SQUARES_MASK)
-            .filter(|&sq| square_mask(shape, sq) & bit(self.dest.sq) != 0
+            .filter(|&sq| geometry::covers_from(shape, sq, self.dest.sq)
                 && crate::casting::minion::can_summon_at(state, self.player, form, Loc { sq, ..self.dest }))
             .fold(0, |mask, sq| mask | bit(sq))
     }

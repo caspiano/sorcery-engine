@@ -83,7 +83,7 @@ fn append(world: &mut GameState, entry: NewEntity, id: u16) -> Spawned {
     match entry {
         NewEntity::Unit(mut row) => {
             row.id = id;
-            // Jormungand may lie with his corner over a void, which has no surface.
+            // Jormungand can also be summoned to an outer square that is a void, which has no surface.
             if row.footprint.is_some() && row.region == Region::Surface && world.sites[usize::from(row.sq)].is_none() {
                 row.region = Region::Void;
             }

@@ -433,7 +433,7 @@ pub(crate) fn copy_anchors(state: &GameState, id: u16, dest: Loc) -> u32 {
     squares(ALL_SQUARES_MASK)
         .filter(|&s| {
             geometry::fits(s, f, state.edges_connected())
-                && geometry::square_mask(f, s) & bit(dest.sq) != 0
+                && geometry::covers_from(f, s, dest.sq)
         })
         .fold(0, |m, s| m | bit(s))
 }

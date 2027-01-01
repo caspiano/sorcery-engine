@@ -182,7 +182,13 @@ impl Scenario {
                     let carrier = bearer.filter(|_| piece.carried).and_then(|id| state.unit_index(id)).map(|slot| state.units[slot]);
                     let sq = carrier.map_or(sq, attachment);
                     let sq = match Footprint::for_entry(piece.card) {
-                        Some(Footprint::OuterRing | Footprint::EveryLocation) => 0,
+                        Some(Footprint::EveryLocation) => 0,
+                        // Inside the realm, take the outer square that is one step up or down.
+                        Some(Footprint::OuterRing) => match sq {
+                            6..=8 => sq - 5,
+                            11..=13 => sq + 5,
+                            _ => sq,
+                        },
                         _ if rotate => 19 - far_corner(piece.card, 19 - sq),
                         _ => sq,
                     };
@@ -213,7 +219,7 @@ impl Scenario {
                         owner: piece.owner,
                         controller: bearer.map_or(piece.owner, |unit| unit.controller),
                         sq: bearer.map_or(sq, attachment),
-                        region: Region::Surface,
+                        region: bearer.map_or(Region::Surface, |unit| unit.region),
                         carried_by: bearer.map(|unit| unit.id),
                         tapped: false,
                         facing: 0,
@@ -239,7 +245,7 @@ fn far_corner(card: CardId, sq: u8) -> u8 {
         Some(Footprint::TwoByTwo) => (1, 1),
         Some(Footprint::Horizontal) => (1, 0),
         Some(Footprint::Vertical) => (0, 1),
-        Some(Footprint::OuterRing | Footprint::EveryLocation) => return 19,
+        Some(Footprint::EveryLocation) => return 19,
         _ => return sq,
     };
     sq_of((x + dx) % GRID_W, (y + dy) % GRID_H)

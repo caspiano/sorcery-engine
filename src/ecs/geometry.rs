@@ -169,6 +169,12 @@ fn part_squares(anchor: u8, footprint: Option<Footprint>) -> impl Iterator<Item 
     })
 }
 
+/// Whether a unit of this shape that is put on `dest` can be stored at `anchor`. Jormungand lies around the realm from
+/// wherever he is put, so he is stored right there.
+pub(crate) fn covers_from(footprint: Option<Footprint>, anchor: u8, dest: u8) -> bool {
+    square_mask(footprint, anchor) & bit(dest) != 0 && (footprint != Some(Footprint::OuterRing) || anchor == dest)
+}
+
 pub(crate) fn outer_ring_mask() -> u32 {
     (0..NUM_SQUARES as u8)
         .filter(|&sq| {
@@ -182,7 +188,10 @@ pub(crate) fn fits(anchor: u8, footprint: Option<Footprint>, wrap: bool) -> bool
     if matches!(footprint, Some(Footprint::Expanding { .. })) {
         return usize::from(anchor) < NUM_SQUARES;
     }
-    if matches!(footprint, Some(Footprint::OuterRing | Footprint::EveryLocation)) {
+    if footprint == Some(Footprint::OuterRing) {
+        return usize::from(anchor) < NUM_SQUARES && outer_ring_mask() & bit(anchor) != 0;
+    }
+    if footprint == Some(Footprint::EveryLocation) {
         return anchor == 0;
     }
     if usize::from(anchor) >= NUM_SQUARES {
@@ -523,6 +532,10 @@ pub(crate) fn translated_parts(unit: &Unit, to: Loc, terrain: TerrainMasks) -> i
 }
 
 fn translation_fits(unit: &Unit, to: Loc, wrap: bool) -> bool {
+    // Jormungand can't be moved. He stays at the site he was cast to.
+    if unit.footprint == Some(Footprint::OuterRing) {
+        return to.sq == unit.sq || !fits(unit.sq, unit.footprint, wrap);
+    }
     if wrap || expands(unit) || !matches!(unit.footprint, Some(Footprint::Expanding { .. })) {
         return true;
     }
@@ -575,6 +588,7 @@ pub(crate) fn step_onto(state: &GameState, unit: &Unit, goal: Loc) -> Option<Loc
     if unit.footprint.is_none() || expands(unit) {
         return Some(goal);
     }
+    if unit.footprint == Some(Footprint::OuterRing) { return None; }
     let wrap = state.edges_connected();
     squares(crate::grid::adjacent_mask(unit.sq, wrap))
         .find(|&sq| fits(sq, unit.footprint, wrap) && square_mask(unit.footprint, sq) & bit(goal.sq) != 0)
@@ -637,6 +651,7 @@ pub(crate) fn pulled_into_void(state: &GameState, unit: &Unit, void: u8) -> Opti
         .filter(|&part| part != void)
         .map(|part| translated_square(part, void, unit.sq))
         .find(|&sq| sq != unit.sq
+            && unit.footprint != Some(Footprint::OuterRing)
             && fits(sq, unit.footprint, terrain.wrap)
             && square_mask(unit.footprint, sq).count_ones() == occupied.count_ones()
             && can_go(sq))
@@ -1154,7 +1169,7 @@ fn fits_during_step(unit: &Unit, to: Loc, wrap: bool, vertical: bool) -> bool {
                 (start..start + GRID_W).contains(&(xy_of(sq).0 + x))
             })
         }
-        Some(Footprint::OuterRing | Footprint::EveryLocation) => to.sq == 0,
+        Some(Footprint::OuterRing | Footprint::EveryLocation) => to.sq == unit.sq,
         shape => x + dimensions(shape).0 <= GRID_W,
     }
 }
@@ -1447,16 +1462,16 @@ mod tests {
         world
     }
 
-    /// Jormungand has no width or height, and only one legal anchor. A random game once put it on another square.
+    /// Jormungand lies on the outer squares and Yog-Sothoth on all of them. A random game once put them elsewhere.
     #[test]
-    fn a_unit_around_the_realm_is_laid_on_its_only_anchor() {
-        for name in ["Jormungand", "Yog-Sothoth"] {
+    fn a_unit_around_the_realm_is_laid_on_a_legal_anchor() {
+        for (name, nearest) in [("Jormungand", 2), ("Yog-Sothoth", 0)] {
             let mut world = realm();
             let id = crate::effects::summon_token_at(&mut world, name, 0, 0, Region::Surface).unwrap();
             let slot = world.unit_index(id).unwrap();
             world.units[slot].sq = 7;
             assert!(!crate::ecs::forms::settle_edges(&mut world), "{name}");
-            assert_eq!(world.units[world.unit_index(id).unwrap()].sq, 0, "{name}");
+            assert_eq!(world.units[world.unit_index(id).unwrap()].sq, nearest, "{name}");
         }
     }
 
