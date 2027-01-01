@@ -493,7 +493,7 @@ fn offer_movement<R: ScriptRegistry>(
         }
         let range = state.movement_range(unit);
         let masks = crate::movement::destinations(state, unit, terrain);
-        let free_steps = range > 0 && crate::catalog::minion_restrictions::has_free_steps(state, unit);
+        let free_steps = range > 0 && crate::catalog::artifacts_avatars::may_step_freely(state, unit);
         let may_trigger_submerge = crate::movement::has_movement_rule(
             state, unit, crate::movement::MovementRule::DragOnSubmerge,
         )
@@ -501,6 +501,7 @@ fn offer_movement<R: ScriptRegistry>(
             && (start.region == Region::Surface || masks[Region::Surface as usize] != 0);
         let burning = range > 1 && crate::catalog::forced_travel::burning(state, unit.id);
         let path_matters = burning || (range > 1 && crate::ecs::geometry::expands(unit))
+            || ((range > 1 || free_steps) && crate::movement::reacts_on_the_way(state, unit, &masks, registry))
             || ((range > 1 || free_steps)
             && (may_trigger_submerge
                 || (movement_hooks | crate::catalog::druid::damaging_sites(state, unit)) & masks.iter().fold(bit(start.sq), |all, squares| all | squares) != 0))

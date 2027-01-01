@@ -329,7 +329,7 @@ fn a_spirit_ignores_sites_but_needs_aura_protection_to_escape_rest_in_peace() {
         );
         let id = veteran(&mut state, "Cloud Spirit", 0, 5);
         protect(&mut state, id, protection);
-        play(&mut state, step(id, 6));
+        walk(&mut state, id, 6);
         assert_eq!(
             state.unit_index(id).is_some(),
             protection == "Humming Hummocks",

@@ -177,6 +177,11 @@ pub(crate) fn gate_voidwalk_at(
             && unit_on_active_site(state, before, TerrainRule::GrantVoidTraversal)))
 }
 
+/// Whether some Planar Gate lets minions into the void.
+pub(crate) fn void_gate(state: &GameState) -> bool {
+    active_site_in_realm(state, TerrainRule::GrantVoidTraversal)
+}
+
 fn active_site_in_realm(state: &GameState, source: TerrainRule) -> bool {
     state
         .sites
@@ -832,6 +837,20 @@ pub(crate) fn on_minion_entered_site(
     changed
 }
 
+fn rests_in_peace(state: &GameState, aura: &Aura, unit: &Unit, atop: u32) -> bool {
+    aura.card.terrain_rule() == Some(TerrainRule::BurrowSpiritOrUndeadOnLand)
+        && atop & aura.sq_mask & state.terrain_masks().land != 0
+        && state.belongs_to(unit, SPIRIT_MINION_TYPE | UNDEAD_MINION_TYPE)
+        && aura_affects(state, unit, aura.card)
+}
+
+/// Whether Rest in Peace would bury this unit atop one of these squares.
+pub(crate) fn buries(state: &GameState, unit: &Unit, atop: u32) -> bool {
+    state.auras.iter().any(|aura| {
+        rests_in_peace(state, aura, unit, atop) && !crate::ecs::forms::aura_abilities_suppressed(state, aura)
+    })
+}
+
 /// Whether it burrowed anything.
 pub(crate) fn rest_in_peace_burrow(state: &mut GameState) -> bool {
     let mut burrowed = false;
@@ -842,15 +861,10 @@ pub(crate) fn rest_in_peace_burrow(state: &mut GameState) -> bool {
         {
             continue;
         }
-        let affected_land = aura.sq_mask & state.terrain_masks().land;
         let actor = crate::ecs::forms::aura_controller(state, &aura);
         for index in 0..state.units.len() {
             let unit = &state.units[index];
-            if unit.region == Region::Surface
-                && geometry::occupied_squares(unit) & affected_land != 0
-                && state.belongs_to(unit, SPIRIT_MINION_TYPE | UNDEAD_MINION_TYPE)
-                && aura_affects(state, unit, aura.card)
-            {
+            if unit.region == Region::Surface && rests_in_peace(state, &aura, unit, geometry::occupied_squares(unit)) {
                 crate::movement::subsurface::burrow_unit(state, actor, index);
                 burrowed |= state.units[index].region == Region::Underground;
             }

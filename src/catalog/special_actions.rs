@@ -569,6 +569,13 @@ fn serpent_can_unburrow(state: &GameState, serpent: &Unit, to: Loc) -> bool {
         && nearby_mask(serpent.sq, state.edges_connected()) & bit(to.sq) != 0
 }
 
+/// The Serpents that may unburrow where this unit arrives.
+pub(crate) fn serpents<'a>(state: &'a GameState, entrant: &'a Unit, to: Loc) -> impl Iterator<Item = &'a Unit> {
+    state.units.iter().filter(move |serpent| {
+        serpent.controller != entrant.controller && serpent_can_unburrow(state, serpent, to)
+    })
+}
+
 /// An enemy arrives at a surface location. Each underground Pass-plug Serpent nearby may unburrow there.
 /// Returns true when a prompt was opened and the arriving movement must wait for it.
 pub(crate) fn on_arrival(state: &mut GameState, id: u16, from: Loc, to: Loc) -> bool {
@@ -576,12 +583,7 @@ pub(crate) fn on_arrival(state: &mut GameState, id: u16, from: Loc, to: Loc) -> 
         return false;
     }
     let Some(entrant) = live(state, id) else { return false };
-    let mut serpents: Vec<(u16, Loc)> = state
-        .units
-        .iter()
-        .filter(|serpent| serpent.controller != entrant.controller && serpent_can_unburrow(state, serpent, to))
-        .map(|serpent| (serpent.id, to))
-        .collect();
+    let mut serpents: Vec<(u16, Loc)> = serpents(state, &entrant, to).map(|serpent| (serpent.id, to)).collect();
     if serpents.is_empty() {
         return false;
     }

@@ -1050,14 +1050,13 @@ fn mandatory_attacks_ignore_a_shark_or_curse_on_the_only_route_but_respect_bog()
             assert_eq!(s.actions(Player::P0).contains(&Action::EndTurn), !forced);
             assert_eq!(s.clone().apply(Player::P0, Action::EndTurn).is_err(), forced);
             if forced {
-                act(
-                    &mut s,
-                    0,
-                    Action::MoveUnit {
-                        unit_id: id,
-                        dest: surface(5),
-                    },
-                );
+                // The only route passes the hazard, so the move may name it.
+                let offered = s.actions(Player::P0).into_iter().find(|action| match *action {
+                    Action::MoveUnit { unit_id, dest } => (unit_id, dest) == (id, surface(5)),
+                    Action::MoveByPath { unit_id, path, .. } => unit_id == id && path.steps().last() == Some(surface(5)),
+                    _ => false,
+                });
+                act(&mut s, 0, offered.expect("a way to 5"));
                 assert!(s.unit_index(id).is_none(), "{hazard}, mask {mask}");
                 assert_eq!(unit(&s, victim).damage, 0);
                 assert!(s.actions(Player::P0).contains(&Action::EndTurn));

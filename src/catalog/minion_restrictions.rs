@@ -164,6 +164,17 @@ pub(crate) fn subsurface_site_attackable(state: &GameState, sq: u8) -> bool {
     })
 }
 
+fn departure_damage(state: &GameState, unit: &Unit) -> Option<(crate::cards::CardId, i16)> {
+    crate::abilities_layer::active_rule(state, unit, |card| match card.minion_rule() {
+        Some(MinionRule::DamageOnDeparture { amount }) => Some((card, amount)),
+        _ => None,
+    })
+}
+
+pub(crate) fn damages_on_departure(state: &GameState, unit: &Unit) -> bool {
+    departure_damage(state, unit).is_some()
+}
+
 pub(crate) fn on_unit_departed_site<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState, unit_id: u16, departed_sq: u8, registry: &R, trace: &mut Vec<TraceHit>,
 ) {
@@ -171,12 +182,7 @@ pub(crate) fn on_unit_departed_site<const TRACE: bool, R: ScriptRegistry>(
         return;
     };
     let unit = state.units[idx];
-    let Some((card, amount)) = crate::abilities_layer::active_rule(state, &unit, |card| {
-        match card.minion_rule() {
-            Some(MinionRule::DamageOnDeparture { amount }) => Some((card, amount)),
-            _ => None,
-        }
-    }) else { return };
+    let Some((card, amount)) = departure_damage(state, &unit) else { return };
     let targets: Vec<u16> = state
         .units
         .iter()

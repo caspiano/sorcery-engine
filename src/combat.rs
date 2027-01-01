@@ -832,17 +832,18 @@ fn defense_route_reaches(state: &GameState, unit: &Unit, path: MovePath, at: Loc
     }
 }
 
-fn defense_routes(state: &GameState, unit: &Unit, at: Loc) -> SmallVec<[MovePath; 2]> {
+/// The listed routes, and whether there are no others.
+fn defense_routes(state: &GameState, unit: &Unit, at: Loc) -> (SmallVec<[MovePath; 2]>, bool) {
     let mut routes = SmallVec::new();
     if geometry::occupies(state, unit, at) {
         routes.push(MovePath::default());
     }
-    crate::movement::offer_paths(state, unit, state.terrain_masks(), state.movement_range(unit), |path| {
+    let complete = crate::movement::offer_paths(state, unit, state.terrain_masks(), state.movement_range(unit), |path| {
         if defense_route_reaches(state, unit, path, at) && crate::movement::reachable_path(state, unit, path) {
             routes.push(path);
         }
     });
-    routes
+    (routes, complete)
 }
 
 fn defender_mask(state: &GameState, source: Option<&Unit>, battle: &Battle) -> u64 {
@@ -1320,7 +1321,7 @@ pub(crate) fn response_actions(state: &GameState, player: PlayerId, out: &mut Ve
         }
         Response::DefendRoute { unit_id } => {
             if let Some(index) = state.unit_index(unit_id) {
-                out.extend(defense_routes(state, &state.units[index], battle.at)
+                out.extend(defense_routes(state, &state.units[index], battle.at).0
                     .into_iter().map(|path| Action::MoveByPath { unit_id, path, attack: None }));
             }
         }
@@ -1878,9 +1879,10 @@ impl Defense {
                 add_arrived_defender(state, &mut self.battle, id);
                 continue;
             }
-            match defense_routes(state, &unit, self.battle.at).as_slice() {
+            let (routes, complete) = defense_routes(state, &unit, self.battle.at);
+            match routes.as_slice() {
                 [] => continue,
-                [path] => self.start_route(state, index, *path, &[]),
+                [path] if complete => self.start_route(state, index, *path, &[]),
                 _ => {
                     self.battle.defense_queue = Some(Box::new(self.queue));
                     self.battle.response = Response::DefendRoute { unit_id: id };

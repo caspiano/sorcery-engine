@@ -376,6 +376,11 @@ pub(crate) fn on_avatar_life_lost(state: &mut GameState, player: PlayerId) {
     state.minion_conditions.life_lost_this_turn[usize::from(player)] = true;
 }
 
+/// Whether the unit leaves something at each place it moves from.
+pub(crate) fn leaves_trail(unit: &Unit) -> bool {
+    matches!(unit.active_minion_rule(), Some(MinionRule::LeaveToken { on_move: true, .. }))
+}
+
 pub(crate) fn on_unit_moved(state: &mut GameState, unit_id: u16, from: Loc) {
     let Some(ui) = state.unit_index(unit_id) else {
         return;

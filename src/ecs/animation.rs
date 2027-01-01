@@ -71,6 +71,13 @@ impl Reach {
     }
 }
 
+/// Whether an Infusion Factory would turn artifacts into minions somewhere in `squares` (by region).
+pub(crate) fn factory_within(state: &GameState, squares: &[u32; 4]) -> bool {
+    let (area, _) = factory_area(state);
+    [(Region::Surface, area.surface), (Region::Underground, area.underground), (Region::Underwater, area.underwater)]
+        .into_iter().any(|(region, beside)| squares[region as usize] & beside != 0)
+}
+
 pub(crate) fn form(state: &GameState, id: u16) -> Option<&Form> {
     state
         .animated_artifacts

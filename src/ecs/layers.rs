@@ -1172,7 +1172,7 @@ pub(crate) enum MovementProjection {
 }
 
 impl GameState {
-    fn unit_affects_terrain(&self, unit: &Unit) -> bool {
+    pub(crate) fn unit_affects_terrain(&self, unit: &Unit) -> bool {
         unit.granted_flood
             || unit.granted_suppresses_affinity
             || unit.granted_angel

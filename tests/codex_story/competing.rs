@@ -311,7 +311,7 @@ fn two_hunters_can_interleave_their_pursuits_of_a_mount_and_rider() {
             artifacts: 0,
         },
     );
-    play(&mut state, step(mount, 6));
+    walk(&mut state, mount, 6);
     let choose = |source_id, target_id| Action::OrderPursuit {
         source_id,
         target_id,

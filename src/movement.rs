@@ -485,13 +485,14 @@ fn explore(state: &GameState, unit: &Unit, terrain: TerrainMasks, mut visit: imp
 /// List short alternatives, while reserving room for every reachable destination.
 /// A location reached with less spent movement can unlock further destinations.
 /// Longer detours remain selectable through `GameState::route_extensions`.
+/// Returns whether these are all the routes.
 pub(crate) fn offer_paths(
     state: &GameState,
     unit: &Unit,
     terrain: TerrainMasks,
     range: u8,
     mut offer: impl FnMut(MovePath),
-) {
+) -> bool {
     use crate::ecs::layers::MovementProjection;
     const ALTERNATIVES: usize = 200;
     let start = at(unit);
@@ -503,6 +504,7 @@ pub(crate) fn offer_paths(
     let mut best = [u8::MAX; NUM_SQUARES * 4];
     let mut queue = std::collections::VecDeque::from([(start, MovePath::default(), 0u8)]);
     let mut spare = ALTERNATIVES;
+    let mut complete = true;
     while let Some((from, path, spent)) = queue.pop_front() {
         if path.len() == MovePath::CAPACITY { continue; }
         // A return to the starting square can differ from starting mounted.
@@ -533,6 +535,7 @@ pub(crate) fn offer_paths(
             } else if spare > 0 {
                 spare -= 1;
             } else {
+                complete = false;
                 continue;
             }
             let next = path.append(step).expect("checked route length");
@@ -540,6 +543,7 @@ pub(crate) fn offer_paths(
             queue.push_back((step, next, spent));
         }
     }
+    complete
 }
 
 /// A declaration may depend on a future trigger, such as Mariner’s Curse
@@ -1840,6 +1844,103 @@ impl RelocationHooks {
     }
 }
 
+/// Whether anything would react to this unit, or to what it carries, on the way through `reach`
+/// (squares by region). Then the route matters, and the player has to choose it. This asks what
+/// [`RelocationHooks`] asks when the unit gets there.
+pub(crate) fn reacts_on_the_way<R: ScriptRegistry>(
+    state: &GameState, mover: &Unit, reach: &[u32; 4], registry: &R,
+) -> bool {
+    use crate::sites::rules::{MinionPassive, SiteTrigger};
+    let squares = reach.iter().fold(0, |all, squares| all | squares);
+    let passed = squares | geometry::occupied_squares(mover);
+    let locations = || REGIONS.into_iter().flat_map(|region| {
+        geometry::squares(reach[region as usize]).map(move |sq| Loc { sq, region })
+    });
+    let voids = reach[Region::Void as usize]
+        | geometry::squares(squares).filter(|&sq| geometry::is_void_site(state, sq)).fold(0, |mask, sq| mask | bit(sq));
+    let mut from_here = *reach;
+    from_here[mover.region as usize] |= geometry::occupied_squares(mover);
+    let travels = |id: u16| id == mover.id
+        || state.unit_index(id).is_some_and(|slot| state.units[slot].carried_by == Some(mover.id));
+    let brings_artifact = state.animated_artifacts.iter().any(|form| travels(form.artifact.id))
+        || state.artifacts.iter().any(|artifact| artifact.carried_by.is_some_and(travels));
+    if brings_artifact && crate::ecs::animation::factory_within(state, &from_here) {
+        return true;
+    }
+    let below = reach[Region::Underground as usize] | reach[Region::Underwater as usize];
+    if crate::catalog::sites_auras::kills_below(state, below) {
+        return true;
+    }
+    if crate::catalog::site_triggers::thickets(state) & passed != 0 {
+        return true;
+    }
+    // A site that turns to land or water for a moment is fatal to some of the minions below it.
+    let inhabited = state.units.iter().any(|unit| {
+        matches!(unit.region, Region::Underground | Region::Underwater) && geometry::occupied_squares(unit) & squares != 0
+    });
+    state.units.iter().filter(|unit| unit.id == mover.id || unit.carried_by == Some(mover.id)).any(|unit| {
+        let visited = state.sites.iter().flatten().filter(|site| passed & bit(site.sq) != 0).any(|site| {
+            let to = Loc { sq: site.sq, region: Region::Surface };
+            let visit = SiteVisit { lone: Some(unit.id), from: Some(Loc { sq: u8::MAX, ..to }), ..SiteVisit::entry(unit.id, to, true) };
+            visit.reaction(state, *site, unit, registry) == PrintedSiteMovement::Immediate
+                || crate::catalog::identity_control::may_be_given(unit, *site)
+                || (site.ward && !unit.is_avatar && matches!(site.card.site_trigger(), Some(SiteTrigger::Departure(_))))
+        });
+        visited
+            || crate::catalog::site_modifiers::entry_auras(state, unit, squares, false).next().is_some()
+            || crate::catalog::site_modifiers::buries(state, unit, reach[Region::Surface as usize])
+            || (voids != 0 && !unit.is_avatar && (crate::catalog::site_modifiers::void_gate(state)
+                || !state.unit_keywords(unit).has(Keywords::VOIDWALK)))
+            // An Avatar that is carried stays behind where its carrier goes below or into the void.
+            || (unit.is_avatar && unit.id != mover.id && below | voids != 0)
+            // A borrowed ability may not last the whole way, and its loss is fatal below.
+            || (!unit.is_avatar && [(Region::Underground, Keywords::BURROWING), (Region::Underwater, Keywords::SUBMERGE)]
+                .into_iter().any(|(region, needed)| geometry::squares(reach[region as usize])
+                    .any(|sq| !state.unit_keywords(&geometry::at_anchor(unit, Loc { sq, region })).has(needed))))
+            || (crate::catalog::minion_flights::haunts(unit) && (voids != 0 || mover.region == Region::Void))
+            || crate::catalog::minion_restrictions::damages_on_departure(state, unit)
+            || crate::catalog::minion_conditions::leaves_trail(unit)
+            || (inhabited && state.unit_affects_terrain(unit))
+            || state.loses_mark_at(unit, locations())
+            || changes_at(state, unit, locations())
+            || match unit.card.minion_passive() {
+                Some(MinionPassive::GainStealthOnVoidEntry | MinionPassive::KillEnemiesOnVoidEntry) => voids != 0,
+                Some(MinionPassive::DrawOnFirstCornerEntry) => true,
+                _ => false,
+            }
+            || locations().any(|to| {
+                pursuit::triggers(state, unit.id, to).next().is_some()
+                    || crate::catalog::special_actions::serpents(state, unit, to).next().is_some()
+                    || ambushers(state, unit.controller, to).next().is_some()
+            })
+    })
+}
+
+/// Whether any of these places disables the unit or silences an artifact it carries. Either can end its move there.
+fn changes_at(state: &GameState, unit: &Unit, mut places: impl Iterator<Item = Loc>) -> bool {
+    let equipment: smallvec::SmallVec<[_; 4]> = state.artifacts.iter()
+        .filter(|artifact| artifact.carried_by == Some(unit.id) && !state.artifact_silenced_by_acid_rain(artifact)).collect();
+    places.any(|at| {
+        let there = geometry::at_anchor(unit, at);
+        (!unit.is_disabled() && (crate::catalog::sites_auras::aura_disables_unit(state, &there)
+            || crate::catalog::site_modifiers::unit_disabled_by_site(state, &there)))
+            || equipment.iter().any(|artifact| {
+                state.artifact_silenced_by_acid_rain(&crate::state::Artifact { sq: at.sq, region: at.region, ..**artifact })
+            })
+    })
+}
+
+/// Awakened Mummies below that fight a unit arriving at `to`.
+fn ambushers(state: &GameState, controller: crate::state::PlayerId, to: Loc) -> impl Iterator<Item = &Unit> {
+    use crate::generated_rule_permissions::SummonModifier::UndergroundAmbush;
+    state.units.iter().filter(move |mummy| {
+        to.region == Region::Surface && mummy.burrowed_safely && mummy.sq == to.sq && mummy.region == Region::Underground
+            && matches!(mummy.card.summon_modifier(), Some(UndergroundAmbush { enemy_only, .. })
+                if !enemy_only || mummy.controller != controller)
+            && !mummy.is_disabled() && !mummy.silenced
+    })
+}
+
 fn surface_ambush<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState, id: u16, controller: crate::state::PlayerId, from: Loc, to: Loc,
     registry: &R, trace: &mut Vec<TraceHit>,
@@ -1847,15 +1948,8 @@ fn surface_ambush<const TRACE: bool, R: ScriptRegistry>(
     if from == to || to.region != Region::Surface {
         return;
     }
-    let mut ambushers = StackVec::<u16, 40>::new();
-    for mummy in &state.units {
-        if mummy.burrowed_safely && mummy.sq == to.sq && mummy.region == Region::Underground
-            && matches!(mummy.card.summon_modifier(),Some(crate::generated_rule_permissions::SummonModifier::UndergroundAmbush {enemy_only,..}) if !enemy_only || mummy.controller!=controller) && !mummy.is_disabled() && !mummy.silenced
-        {
-            ambushers.push(mummy.id);
-        }
-    }
-    for &mummy in &ambushers {
+    let waiting: smallvec::SmallVec<[u16; 4]> = ambushers(state, controller, to).map(|mummy| mummy.id).collect();
+    for mummy in waiting {
         if state.phase == Phase::Over || state.unit_index(id).is_none() {
             break;
         }
@@ -1879,5 +1973,77 @@ fn surface_ambush<const TRACE: bool, R: ScriptRegistry>(
         }
         crate::catalog::forced_travel::queue_arrivals(state, smallvec::smallvec![(unit, to)]);
         crate::combat::fight_moved_unit::<TRACE, R>(state, unit, id, to, registry, trace);
+    }
+}
+
+#[cfg(all(test, feature = "serde"))]
+mod route_choice {
+    use super::*;
+    use crate::engine::Action;
+
+    /// The state after a move. Where the last step came from counts only if it was a Dread Thicket. Also whether the unit got there,
+    /// or may still: a place can change as it is entered, and end the move. The player can also get that by going there.
+    fn after(game: &GameState, action: Action, unit_id: u16, dest: Loc) -> Result<(serde_json::Value, bool), String> {
+        let mut state = GameState::clone(game);
+        let player = state.pending_decisions().next().unwrap().player();
+        state.apply(player, action).map_err(|error| error.to_string())?;
+        let thickets = crate::catalog::site_triggers::thickets(&state);
+        state.site_triggers.stepped_out_of = state.site_triggers.stepped_out_of
+            .map(|(id, left)| (id, left & thickets)).filter(|&(_, left)| left != 0);
+        let arrives = state.has_pending_response() || state.unit_index(unit_id).is_some_and(|slot| {
+            (state.units[slot].sq, state.units[slot].region) == (dest.sq, dest.region)
+        });
+        let mut state = serde_json::to_value(&state).unwrap();
+        forget_walked(&mut state);
+        Ok((state, arrives))
+    }
+
+    /// Nothing reads how far a walk has come once it has ended.
+    fn forget_walked(value: &mut serde_json::Value) {
+        match value {
+            serde_json::Value::Object(fields) => {
+                let over = serde_json::to_value(MovePath::default()).unwrap();
+                if let Some(walk) = fields.get_mut("walk").filter(|walk| walk.get("remaining") == Some(&over) && walk.get("continuation").is_none()) {
+                    walk["spent"].take();
+                }
+                fields.values_mut().for_each(forget_walked);
+            }
+            serde_json::Value::Array(items) => items.iter_mut().for_each(forget_walked),
+            _ => {}
+        }
+    }
+
+    /// A route that leads somewhere else than `MoveUnit` does.
+    fn another(game: &GameState, unit_id: u16, dest: Loc) -> Option<MovePath> {
+        let mover = game.units[game.unit_index(unit_id)?];
+        let plain = after(game, Action::MoveUnit { unit_id, dest }, unit_id, dest);
+        let mut routes = Vec::new();
+        offer_paths(game, &mover, game.terrain_masks(), game.movement_range(&mover), |path| {
+            if path.steps().last() == Some(dest) { routes.push(path); }
+        });
+        routes.into_iter().find(|&path| {
+            let other = after(game, Action::MoveByPath { unit_id, path, attack: None }, unit_id, dest);
+            let stops_short = matches!((&plain, &other), (Ok((_, true)), Ok((_, false))));
+            other != plain && !stops_short
+        })
+    }
+
+    /// `MoveUnit` names no route, so every route to that place must lead to the same state.
+    /// Otherwise the player has to be offered the routes.
+    #[test]
+    fn a_move_offered_without_routes_ends_the_same_by_any_route() {
+        crate::random_games::play(30, |seed, game, offered, dice| {
+            let moves: Vec<_> = offered.iter().filter_map(|action| match *action {
+                Action::MoveUnit { unit_id, dest } => Some((unit_id, dest)),
+                _ => None,
+            }).collect();
+            if moves.is_empty() { return; }
+            let (unit_id, dest) = moves[dice.roll(moves.len())];
+            if let Some(path) = another(game, unit_id, dest) {
+                let name = game.units[game.unit_index(unit_id).unwrap()].card.def().name;
+                let steps: Vec<_> = path.steps().map(|at| (at.sq, at.region, game.sites[usize::from(at.sq)].map(|site| site.card.def().name))).collect();
+                panic!("game {seed}, turn {}: {name} gets to {dest:?} another way by {steps:?}", game.turn);
+            }
+        });
     }
 }

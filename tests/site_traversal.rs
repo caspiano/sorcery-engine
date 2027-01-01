@@ -284,7 +284,10 @@ fn dread_thicket_only_covers_attacks_made_after_exactly_one_step_away() {
     let runner = summon_token_at(&mut state, "Snallygaster", 0, 2, Region::Surface).unwrap();
     state.turn = 6;
     // Two steps out of the Thicket: the attack that follows can be defended.
-    act(&mut state, &registry, 0, mv(runner, 4));
+    let way = expand_actions_with(&state, 0, &registry).into_iter().find(|action| {
+        matches!(action, Action::MoveByPath { unit_id, path, .. } if *unit_id == runner && path.steps().eq([surface(3), surface(4)]))
+    });
+    act(&mut state, &registry, 0, way.expect("the Thicket makes the route a choice"));
     act(
         &mut state,
         &registry,

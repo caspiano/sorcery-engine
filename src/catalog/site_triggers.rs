@@ -538,21 +538,24 @@ pub(crate) fn permafrost_mask(state: &GameState) -> u32 {
     mask
 }
 
+/// The Dread Thickets that no attack has come out of this turn.
+pub(crate) fn thickets(state: &GameState) -> u32 {
+    state.sites.iter().flatten().filter(|site| {
+        site.card.site_trigger() == Some(crate::sites::rules::SiteTrigger::FirstAttackUndefendable)
+            && !site.triggered_this_turn
+            && site_active(state, site)
+    }).fold(0, |mask, site| mask | bit(site.sq))
+}
+
 pub(crate) fn first_attack_blocks_defense(state: &mut GameState, attacker: &Unit) -> bool {
     let Some((_, left)) = state.site_triggers.stepped_out_of.take().filter(|&(mover, _)| mover == attacker.id) else {
         return false;
     };
-    let mut blocks = false;
-    for sq in geometry::squares(left).map(usize::from) {
-        if state.sites[sq].is_some_and(|site| {
-            site.card.site_trigger() == Some(crate::sites::rules::SiteTrigger::FirstAttackUndefendable)
-                && site_active(state, &site)
-        }) {
-            let site = state.sites[sq].as_mut().unwrap();
-            blocks |= !std::mem::replace(&mut site.triggered_this_turn, true);
-        }
+    let left = left & thickets(state);
+    for sq in geometry::squares(left) {
+        state.sites[usize::from(sq)].as_mut().unwrap().triggered_this_turn = true;
     }
-    blocks
+    left != 0
 }
 
 fn occupied_entry_blocked(state: &GameState, unit: &Unit, to_sq: u8) -> bool {

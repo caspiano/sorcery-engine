@@ -542,6 +542,13 @@ pub(crate) fn puppet_control(state: &GameState) -> impl Iterator<Item = (u16, Pl
 
 // --- Peace Offering ---
 
+/// Whether entering this site lets the unit's player give it away.
+pub(crate) fn may_be_given(unit: &Unit, site: crate::state::Site) -> bool {
+    matches!(unit.card.change_control(), Some(MayGiveToHostForNextTurnTruce { other_controller })
+        if !other_controller || unit.controller != site.controller)
+        && !unit.silenced && !unit.is_disabled()
+}
+
 /// A minion entered a site. A Peace Offering entering another player's site may be given to them.
 /// Returns true when a choice is now pending.
 pub(crate) fn on_minion_entered_site(state: &mut GameState, id: u16, site: crate::state::Site, from: Option<Loc>) -> bool {
@@ -549,8 +556,7 @@ pub(crate) fn on_minion_entered_site(state: &mut GameState, id: u16, site: crate
         return false;
     }
     let Some(unit) = state.unit_index(id).map(|index| state.units[index]) else { return false };
-    let Some(MayGiveToHostForNextTurnTruce {other_controller})=unit.card.change_control() else {return false};
-    if unit.silenced || unit.is_disabled() || (other_controller && unit.controller == site.controller) {
+    if !may_be_given(&unit, site) {
         return false;
     }
     let prompt = Prompt::Offering { player: unit.controller, unit: id, to: site.controller };

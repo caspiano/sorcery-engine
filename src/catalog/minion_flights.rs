@@ -739,18 +739,19 @@ fn haunt_cards(
     out
 }
 
+/// Whether the unit may summon a Spirit when it comes out of the void.
+pub(crate) fn haunts(unit: &Unit) -> bool {
+    matches!(unit.card.unit_response(), Some(FromVoidMaySummonSpirit { .. })) && !unit.silenced && !unit.is_disabled()
+}
+
 /// A Ghost Ship entering a site from the void may summon a Spirit from any cemetery there.
 /// Returns true when a choice is now pending.
 pub(crate) fn on_minion_entered_site(state: &mut GameState, id: u16, from: Option<Loc>, to: Loc) -> bool {
     let Some(unit) = state.live_unit(id) else { return false };
-    let Some(FromVoidMaySummonSpirit {either_cemetery})=unit.card.unit_response() else {return false};
-    if unit.silenced
-        || unit.is_disabled()
-        || from.is_none_or(|from| from.region != Region::Void)
-        || to.region == Region::Void
-    {
+    if !haunts(&unit) || from.is_none_or(|from| from.region != Region::Void) || to.region == Region::Void {
         return false;
     }
+    let Some(FromVoidMaySummonSpirit {either_cemetery})=unit.card.unit_response() else {return false};
     if haunt_cards(state, unit.controller, to,either_cemetery).is_empty() {
         return false;
     }

@@ -94,6 +94,18 @@ fn step(unit_id: u16, sq: u8) -> Action {
     }
 }
 
+/// Straight to the next square, even if something there makes the route a choice.
+#[track_caller]
+fn walk(state: &mut GameState, unit_id: u16, sq: u8) {
+    let straight = |action: &Action| match *action {
+        Action::MoveByPath { unit_id: id, path, attack: None } => id == unit_id && path.steps().eq([surface(sq)]),
+        _ => *action == step(unit_id, sq),
+    };
+    let seat = Player::try_from(unit(state, unit_id).controller).unwrap();
+    let action = state.actions(seat).into_iter().find(straight).expect("a way to the next square");
+    play(state, action);
+}
+
 #[track_caller]
 fn play(state: &mut GameState, action: Action) {
     let player = state.action_player();
