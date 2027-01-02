@@ -3,7 +3,7 @@
 use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::{Keywords, card_by_name};
 use sorcery_engine::effects::summon_token_at;
-use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_with_first};
+use sorcery_engine::engine::{Action, CastTarget, DeckSpec, apply_action_with, create_game_with_first};
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{GameState, Phase, Site};
 use sorcery_engine::StaticScriptRegistry;
@@ -101,5 +101,24 @@ fn a_rule_about_places_applies_at_every_level_the_minion_can_be() {
             count[at.region as usize] += u8::from(expected);
         }
         assert!(count.iter().any(|&places| places > 0), "{card} can be cast somewhere");
+    }
+}
+
+/// Harbinger's mark adds a place like any other rule that says "may". It doesn't make the site there allied, and the
+/// minion still has to follow its own restrictions.
+#[test]
+fn a_harbinger_mark_adds_a_place_without_lifting_a_restriction() {
+    for marked in [4, 6, 12, 15, 18, 19] {
+        for Rule { card, must, .. } in RULES {
+            let mut state = realm("Harbinger", card);
+            state.harbinger_squares[0] = 1 << marked;
+            let offers = expand_actions_without_hooks(&state, 0);
+            for at in everywhere() {
+                let expected = at.sq == marked && can_be_at(card, at) && must(&state, at);
+                let offered = offers.iter().any(|action| matches!(action,
+                    Action::CastSpell { target: CastTarget::Minion { dest, cost }, .. } if *dest == at && cost.use_mark));
+                assert_eq!(offered, expected, "{card} {at:?} with {marked} marked");
+            }
+        }
     }
 }

@@ -233,6 +233,18 @@ pub(crate) fn locations(
     own_sites: u32,
     terrain: &TerrainMasks,
 ) -> [u32; 4] {
+    locations_with(state, player, card, own_sites, 0, terrain)
+}
+
+/// The same with more squares that an effect lets the player cast this minion to.
+fn locations_with(
+    state: &GameState,
+    player: PlayerId,
+    card: CardId,
+    own_sites: u32,
+    granted: u32,
+    terrain: &TerrainMasks,
+) -> [u32; 4] {
     if card.def().is_token {
         return [0; 4];
     }
@@ -257,7 +269,7 @@ pub(crate) fn locations(
     if !keywords.has(Keywords::VOIDWALK) {
         legal[Region::Void as usize] &= crate::catalog::special_actions::dreamer_voids(state, player);
     }
-    let usual = own_sites
+    let usual = own_sites | granted
         | crate::catalog::sites_auras::aura_summon_sites(state, player, card)
         | crate::catalog::sites_auras::site_cast_locations(state, card)
         | crate::catalog::site_modifiers::site_cast_locations(state, player, card)
@@ -482,7 +494,7 @@ pub(crate) fn marked_locations(
     if marked == 0 || !mark_available(state, player, marked.trailing_zeros() as u8) {
         return [0; 4];
     }
-    locations(state, player, card, own_sites | marked, terrain)
+    locations_with(state, player, card, own_sites, marked, terrain)
         .map(|area| covering(card, area, marked))
 }
 
