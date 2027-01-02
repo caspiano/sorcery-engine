@@ -196,7 +196,6 @@ aside {
   }
   /* The search is not for the deck, which needs the height. */
   main #deck,
-  main #deck:not(:has(#deckBody[hidden])),
   body:not(.building) #deck {
     position: static;
     display: flex;

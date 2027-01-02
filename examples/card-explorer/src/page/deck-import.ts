@@ -48,6 +48,8 @@ export function showImport(show: boolean, { focus = true, text = "" } = {}) {
   const hasCards = state.picks.size + state.collection.size > 0;
   replace.textContent = hasCards ? "Replace deck" : "Import";
   add.hidden = !hasCards;
+  // An empty deck always shows the box, and needs no button for it.
+  byId("deckImport").hidden = !hasCards;
   if (text) box.value = text;
   if (show && focus) box.focus();
   if (text) box.select();

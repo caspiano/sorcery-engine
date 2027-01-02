@@ -47,8 +47,11 @@
   border-left: 1px solid var(--line);
 }
 /* Fills the height, so the buttons at the bottom stay in one place. */
-#deck:not(:has(#deckBody[hidden])) {
+#deck {
   height: calc(100vh - 28px);
+}
+#deck > .line {
+  min-height: 28px;
 }
 #deckBody {
   flex: 1;
