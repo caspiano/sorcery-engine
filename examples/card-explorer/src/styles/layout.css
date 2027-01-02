@@ -1,7 +1,7 @@
 body {
   max-width: 1800px;
   margin: auto;
-  padding: 6px 24px 40px;
+  padding: 6px 24px 14px;
 }
 .line,
 .actions {
@@ -40,15 +40,20 @@ body:not(.building) main .fit {
 #middle {
   min-width: 0;
 }
+/* Space after the last result. Under the whole page it would make a short list scroll. */
+#list {
+  padding-bottom: 26px;
+}
 #results {
   min-width: 0;
   container: results / inline-size;
 }
+/* The columns beside the results end where the window does, so they never make the page scroll. */
 aside {
   position: sticky;
-  top: 8px;
+  top: 14px;
   align-self: start;
-  max-height: calc(100vh - 16px);
+  max-height: calc(100vh - 28px);
   margin-top: 8px;
 }
 
