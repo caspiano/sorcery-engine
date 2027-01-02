@@ -17,7 +17,8 @@ import { button, byId, create, createFold, plural, setPressed } from "./dom";
 import { setUpImport, showImport } from "./deck-import";
 import { renderStrip } from "./deck-strip";
 import { valueName } from "./field-names";
-import { clearPacked, createPackLine, packedCopies, readPacked, type ToPack } from "./packing";
+import { setPreview, setUpPreview } from "./card-preview";
+import { clearPacked, createTick, packedCopies, readPacked, toPack } from "./packing";
 import {
   cardsIn,
   copiesMissing,
@@ -40,7 +41,7 @@ const view = byId("deckView");
 const note = byId("deckNote");
 const tabs = [...byId("deckTabs").children] as HTMLButtonElement[];
 let tab: Tab = "cards";
-/** While packing, the panel is only a list to tick off. */
+/** While packing, the list has ticks where it otherwise has − and +. */
 let packing = false;
 /** What Undo goes back to, after the deck was cleared or another one imported. */
 let previous: DeckCards | null = null;
@@ -64,10 +65,12 @@ export function setUpDeck() {
   }
   byId("deckPack").onclick = () => {
     packing = !packing;
+    if (packing) tab = "cards";
     renderDeck("");
   };
   setUpImport(replaceDeck);
   readPacked();
+  setUpPreview();
   onPicksChange(renderDeck);
   setUpPicks();
   setUpToggle();
@@ -119,10 +122,7 @@ function renderDeck(text: string) {
   const cards = zonesInDeck().flatMap(cardsIn);
   const total = countCopies(cards);
   packing &&= total > 0;
-  byId("deckPack").textContent = packing ? "Done" : "Pack";
-  byId("deck").classList.toggle("packing", packing);
-
-  byId("deckCount").textContent = total ? plural(total, "card") : "Deck";
+  setPressed(byId("deckPack"), packing);
   for (const button of document.querySelectorAll("#deckToggle, #panels [data-panel=deck]")) {
     button.textContent = total ? `Deck ${total}` : "Deck";
     button.classList.toggle("filled", total > 0);
@@ -131,10 +131,7 @@ function renderDeck(text: string) {
   const hint = total ? "" : "Add cards with +, or import a deck.";
   note.textContent = [text, missing && `${missing} not owned`, hint].filter(Boolean).join(" · ");
 
-  for (const strip of document.querySelectorAll<HTMLElement>(".deck-strip")) {
-    strip.hidden = !total;
-    renderStrip(strip);
-  }
+  renderProgress();
   byId("deckBody").hidden = !total;
   byId("deckUndo").hidden = true;
   for (const id of ["deckPack", "deckCopy", "deckClear"]) byId(id).hidden = !total;
@@ -197,12 +194,21 @@ function renderElements(picks: PickedCard[]) {
   byId("deckElements").replaceChildren(...lines);
 }
 
-function renderTab() {
-  if (packing) {
-    renderCards();
-    renderPacked();
-    return;
+/** How far the deck is, or how much of it is packed. */
+function renderProgress() {
+  const items = zonesInDeck().flatMap((zone) =>
+    cardsIn(zone).map((pick) => toPack(pick, zone.pile)),
+  );
+  const total = items.reduce((sum, { count }) => sum + count, 0);
+  const size = total ? plural(total, "card") : "Deck";
+  byId("deckCount").textContent = packing ? `Packed ${packedCopies(items)} of ${total}` : size;
+  for (const strip of document.querySelectorAll<HTMLElement>(".deck-strip")) {
+    strip.hidden = !total;
+    renderStrip(strip, { packing });
   }
+}
+
+function renderTab() {
   for (const button of tabs) setPressed(button, button.dataset.tab === tab);
   if (tab === "cards") {
     renderCards();
@@ -221,7 +227,9 @@ function renderCards() {
     .filter(({ cards }) => cards.length);
   const extras = extrasFor(new Map([...state.collection, ...state.picks]));
   const names = zones.map(({ zone, cards }) => [zone.title, ...cards.map(({ card }) => card.name)]);
-  const key = JSON.stringify([packing, names, extras]);
+  // A tick stands for a number of copies.
+  const ticks = packing && zones.map(({ cards }) => cards.map(({ count }) => count));
+  const key = JSON.stringify([ticks, names, extras]);
   if (view.dataset.key !== key) {
     view.dataset.key = key;
     counts.clear();
@@ -261,16 +269,10 @@ function createExtras(extras: Extra[]) {
 function createExtraLine({ name, count, neededBy }: Extra) {
   const why = create("small", `for ${listNames(neededBy)}`);
   why.title = neededBy.join(", ");
-  if (packing) {
-    const line = createPackLine({ name, count: count ?? 0, pile: "extras" }, renderPacked);
-    line.append(why);
-    return line;
-  }
-  const open = button(name, () => openCard(rowOf(name)));
-  open.className = "open";
-  const line = create("div", null, "pick");
-  line.append(createThumbnail(rowOf(name)), open, why, create("b", count));
-  return line;
+  const copies = packing
+    ? createTick({ name, count: count ?? 0, pile: "extras" }, renderProgress)
+    : create("b", count);
+  return createRow(cardOf(name), count, [why, copies]);
 }
 
 const listNames = ([first, ...others]: string[]) =>
@@ -287,28 +289,25 @@ function createLines(zone: Zone, cards: PickedCard[]): HTMLElement[] {
   ]);
 }
 
-const toPack = ({ card, count }: PickedCard, pile: Pile): ToPack => ({
-  name: card.name,
-  count,
-  pile,
-});
-
-const renderPacked = () => {
-  const items = zonesInDeck().flatMap((zone) =>
-    cardsIn(zone).map((pick) => toPack(pick, zone.pile)),
-  );
-  const copies = items.reduce((total, { count }) => total + count, 0);
-  byId("deckCount").textContent = `Packed ${packedCopies(items)} of ${copies}`;
-};
-
 function createLine(pick: PickedCard, pile: Pile) {
-  if (packing) return createPackLine(toPack(pick, pile), renderPacked);
-  const { row, card } = pick;
-  const name = button(card.name, () => openCard(row));
-  name.className = "open";
-  const line = create("div", null, "pick");
+  const { card, count } = pick;
   const cost = card.cost == null ? create("span") : createMana(String(card.cost));
-  line.append(createThumbnail(row), name, cost, createStepper(card, pile));
+  if (packing)
+    return createRow(card, count, [cost, createTick(toPack(pick, pile), renderProgress)]);
+  return createRow(card, null, [cost, createStepper(card, pile)]);
+}
+
+/** The art and name of a card, and what belongs to it. While packing, the name ticks it off too. */
+function createRow(card: Card, copies: number | null, content: HTMLElement[]) {
+  const row = rowOf(card.name);
+  const thumbnail = createThumbnail(row);
+  const name = packing ? create("span", card.name) : button(card.name, () => openCard(row));
+  name.classList.add("open");
+  for (const element of [thumbnail, name]) setPreview(element, card, copies);
+  const line = create(packing ? "label" : "div", null, "pick");
+  line.append(thumbnail, name, ...content);
+  // By itself a label belongs to its first control, which is the art.
+  if (line instanceof HTMLLabelElement) line.htmlFor = line.querySelector("input")!.id;
   return line;
 }
 

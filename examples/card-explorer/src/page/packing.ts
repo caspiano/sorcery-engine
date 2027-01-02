@@ -1,5 +1,6 @@
 import type { Pile } from "../deck/zones";
 import { create } from "./dom";
+import type { PickedCard } from "./picks";
 
 /* Ticks for the cards that are already packed. Kept in this browser, like the deck. */
 
@@ -35,25 +36,33 @@ export interface ToPack {
   pile: Pile | "extras";
 }
 
+export const toPack = ({ card, count }: PickedCard, pile: Pile): ToPack => ({
+  name: card.name,
+  count,
+  pile,
+});
+
 /** The deck itself goes by plain names, as it did before there were other piles. */
 const keyOf = ({ name, pile }: ToPack) => (pile === "picks" ? name : `${pile}: ${name}`);
-const isPacked = (item: ToPack) => packed.get(keyOf(item)) === item.count;
+export const isPacked = (item: ToPack) => packed.get(keyOf(item)) === item.count;
 
 export const packedCopies = (items: ToPack[]) =>
   items.reduce((total, item) => total + (isPacked(item) ? item.count : 0), 0);
 
-/** One card to tick off, with all its copies. */
-export function createPackLine(item: ToPack, onChange: () => void) {
+/** Ticks off a card with all its copies. */
+export function createTick(item: ToPack, onChange: () => void) {
   const check = create("input");
   check.type = "checkbox";
+  check.id = `packed-${keyOf(item)}`;
   check.checked = isPacked(item);
+  check.setAttribute("aria-label", `${item.name} is packed`);
   check.onchange = () => {
     if (check.checked) packed.set(keyOf(item), item.count);
     else packed.delete(keyOf(item));
     savePacked();
     onChange();
   };
-  const line = create("label", null, "pack");
-  line.append(check, create("b", item.count || null), create("span", item.name));
-  return line;
+  const tick = create("span", null, "tick");
+  tick.append(create("output", item.count || null), check);
+  return tick;
 }

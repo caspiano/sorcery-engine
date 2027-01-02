@@ -42,7 +42,7 @@ Searches can use the deck too: `in:deck`, `!in:deck`, `with:deck` and `counters:
 
 Under the cards, **Also bring** lists what the deck needs on the table: the basic site that hides each trap, and the tokens its cards make. The engine names both, and `src/deck/extras.ts` collects them. Tokens have no number, because that depends on the game.
 
-**Pack** turns the panel into a list to tick off while you take the cards out of their boxes.
+**Pack** puts a tick beside each card, to use while you take the cards out of their boxes. The strip at the top fills in as you go.
 
 The deck and the ticks stay in the browser.
 
