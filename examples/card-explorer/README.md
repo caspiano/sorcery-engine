@@ -28,7 +28,7 @@ The chart above the filters shows the shape of the results. Choose a field for x
 - CSV with a name and a quantity column
 - JSON with a card list or a map from name to copies for each zone
 
-A maybe list is left out. Cards for the Collection can also be added from the card window.
+A maybe list is left out. **Add** beside the Collection makes **+** in the results put cards there. **+** stops at the limits of a Constructed deck: `src/deck/rules.ts` follows `DeckRules` in the engine, which also names the cards that change them.
 
 A strip has one mark for each of the 101 cards: Avatar, Atlas, Spellbook and Collection, in the colours of their elements. Empty marks are cards still to choose. The panel also shows:
 

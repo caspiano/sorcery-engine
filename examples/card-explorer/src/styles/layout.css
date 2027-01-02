@@ -84,7 +84,8 @@ aside {
   scroll-margin: 170px 0 20px;
 }
 
-#panels {
+#panels,
+#top .brand {
   display: none;
 }
 
@@ -105,38 +106,132 @@ aside {
   }
 }
 
-/* On a phone everything is in one column: the chart, then the filters if they are open, then the results. */
+/*
+ * A phone has a fixed frame: the name, the search and a line of controls above, the tabs below. Only
+ * what is between them scrolls, each tab by itself.
+ */
 @media (max-width: 760px) {
+  html,
   body {
-    padding: 4px 12px calc(89px + env(safe-area-inset-bottom));
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  body {
+    padding: 0;
   }
   main,
   .building main {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+    position: relative;
+    display: grid;
+    grid-template: auto auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
+    gap: 0;
+    height: 100dvh;
   }
   #middle,
-  #filters,
-  .building #filters,
-  #filters .stack {
+  main #top,
+  #results {
     display: contents;
   }
-  /* In reach of a thumb, also far down the results */
+  /* The tabs share one place. */
+  :is(#top .brand, .searchbox, #controls, #list, #filters, #deck, #panels) {
+    grid-column: 1;
+  }
+  button,
+  label {
+    touch-action: manipulation;
+  }
+  /* A phone zooms in on a box with smaller text. */
+  input:not([type="checkbox"]),
+  textarea {
+    font-size: 16px !important;
+  }
+
+  #top .brand {
+    display: block;
+    grid-row: 1;
+    height: 30px;
+    /* Beside it are the buttons for the view. */
+    margin: 9px 190px 3px 12px;
+    mask-position: left;
+  }
+  #filters .brand,
+  #deckToggle {
+    display: none;
+  }
+  .searchbox {
+    z-index: 5;
+    grid-row: 2;
+    margin: 4px 12px;
+  }
+  #list,
+  #filters,
+  .building #filters,
+  main #deck,
+  body:not(.building) #deck {
+    z-index: 0;
+    grid-row: 4;
+    align-self: stretch;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    padding: 0 12px;
+    background: var(--paper);
+    border: 0;
+  }
+  #list,
+  #filters,
+  .building #filters {
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  #list {
+    container: results / inline-size;
+  }
+  /* The search is not for the deck, which needs the height. */
+  main #deck,
+  main #deck:not(:has(#deckBody[hidden])),
+  body:not(.building) #deck {
+    position: static;
+    display: flex;
+    grid-row: 2 / 5;
+    height: auto;
+    padding-block: 6px 8px;
+  }
+  /* A hidden tab keeps its place in the list, which it would lose without a box. */
+  main:not([data-panel="results"]) :is(#list, #mode),
+  main:not([data-panel="filters"]) #filters,
+  main:not([data-panel="deck"]) #deck,
+  main[data-panel="deck"] :is(.searchbox, #controls) {
+    visibility: hidden;
+  }
+  body:not(.building) main .fit:not([hidden]) {
+    display: -webkit-box;
+  }
+
   #panels {
-    position: fixed;
-    inset: auto 0 0;
     z-index: 6;
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    grid-row: 5;
+    gap: 0;
+    padding: 8px 12px env(safe-area-inset-bottom);
     background: var(--paper);
     border-top: 1px solid var(--line);
   }
   #panels button {
     flex: 1;
-    min-height: 42px;
+    min-height: 46px;
+    background: none;
+    border: 0;
+    border-top: 2px solid transparent;
+    border-radius: 0;
+    color: var(--muted);
+  }
+  #panels button[aria-pressed="true"] {
+    border-color: var(--accent);
+    color: var(--ink);
   }
   /* The bar has the whole width, but no room for a second line. */
   #panels .deck-strip {
@@ -144,7 +239,7 @@ aside {
     flex-basis: 100%;
     /* Room for a finger, without a thicker strip */
     padding-block: 15px;
-    margin-block: -8px -11px;
+    margin-block: -8px -9px;
   }
   #panels .deck-strip span {
     flex: var(--cards) 0 0;
@@ -154,50 +249,20 @@ aside {
   #panels .deck-strip [data-zone] {
     order: 0;
   }
-  /* A touch leaves the button hovered, which would look like it is still on. */
-  #panels button[aria-pressed="false"] {
-    background: var(--surface);
-    border-color: var(--edge);
+
+  #filters .stack {
+    padding-block: 8px 20px;
   }
-  #filters .brand {
-    order: -4;
-    height: 34px;
-    margin-top: 6px;
-    mask-position: left;
-  }
-  #top {
-    order: -3;
-    padding: 4px 0;
-  }
-  #survey {
-    order: -2;
-  }
-  #filters .stack > :not(#survey, .brand) {
-    order: -1;
-  }
-  main:not([data-panel="filters"]) .stack > :not(#survey, .brand),
-  main[data-panel="deck"] :is(#survey, #results),
-  main:not([data-panel="deck"]) #deck,
-  #deckToggle {
-    display: none;
-  }
-  #values {
-    max-height: 42vh;
-    border-bottom: 1px solid var(--line);
-  }
-  body:not(.building) main[data-panel="deck"] #deck {
-    display: flex;
-  }
-  body:not(.building) main .fit:not([hidden]) {
-    display: -webkit-box;
-  }
-  #deck {
-    position: static;
-    align-self: stretch;
+  #filters #values {
     max-height: none;
-    margin-top: 0;
+    overflow: visible;
   }
-  #results {
-    scroll-margin-top: 54px;
+  /* What the values below belong to */
+  #filters .by {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin: 0;
+    background: var(--paper);
   }
 }

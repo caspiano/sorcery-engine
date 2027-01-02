@@ -144,7 +144,7 @@ function createWayButtons(
     const isOn = fold(label) === way;
     const element = countButton(label, count, () => {
       replaceTerm(ranking, ranking.field, isOn ? name : questionFor(label));
-      panel.querySelector<HTMLElement>(".ways [aria-pressed=true]")?.focus();
+      panel.querySelector<HTMLElement>(".ways [aria-pressed=true]")?.focus({ preventScroll: true });
     });
     setPressed(element, isOn);
     buttons.append(element);

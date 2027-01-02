@@ -211,7 +211,8 @@ function renderProgress() {
   const size = total ? plural(total, "card") : "Deck";
   byId("deckCount").textContent = packing ? `Packed ${packedCopies(items)} of ${total}` : size;
   for (const strip of document.querySelectorAll<HTMLElement>(".deck-strip")) {
-    strip.hidden = !total;
+    // On a phone its place is always there, so the first card does not move the page.
+    strip.hidden = !total && !!strip.closest("#deck");
     renderStrip(strip, { packing });
   }
 }

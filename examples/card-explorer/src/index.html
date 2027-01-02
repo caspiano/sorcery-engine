@@ -57,13 +57,15 @@
       </aside>
 
       <div id="middle">
-        <!-- The bar at the bottom of a phone -->
+        <!-- The tabs at the bottom of a phone -->
         <nav id="panels">
           <div class="deck-strip" role="img" hidden></div>
+          <button data-panel="results">Cards</button>
           <button data-panel="filters">Filters</button>
           <button data-panel="deck">Deck</button>
         </nav>
         <header id="top">
+          <div class="brand" role="img" aria-label="OverRealmed"></div>
           <div class="searchbox">
             <input
               type="search"
@@ -132,17 +134,19 @@
             <div class="actions" id="activeFilters"></div>
             <nav class="actions" id="quick" aria-label="Quick filters"></nav>
           </div>
-          <div id="ranking" hidden></div>
-          <div class="actions" id="manaNote" hidden>
-            <small>
-              The “All reads” filter includes casting costs. Other reads can include activation
-              costs and surcharges.
-            </small>
-            <button id="payOnly">Before payment</button>
-            <button id="otherOnly">Other mana reads</button>
+          <div id="list">
+            <div id="ranking" hidden></div>
+            <div class="actions" id="manaNote" hidden>
+              <small>
+                The “All reads” filter includes casting costs. Other reads can include activation
+                costs and surcharges.
+              </small>
+              <button id="payOnly">Before payment</button>
+              <button id="otherOnly">Other mana reads</button>
+            </div>
+            <small id="groupNote"></small>
+            <div id="rows"></div>
           </div>
-          <small id="groupNote"></small>
-          <div id="rows"></div>
         </section>
       </div>
 

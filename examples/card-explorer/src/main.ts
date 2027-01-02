@@ -29,8 +29,9 @@ import {
   type View,
 } from "./page/state";
 
-/** The query of the last render, to tell a new search from a new view of the same one. */
-let renderedQuery: string | undefined;
+/** What the last render showed, to tell other results from the same ones. */
+let lastShown: string | undefined;
+const groupMenu = byId<HTMLSelectElement>("group");
 
 /** Searches, and shows everything that depends on the query. */
 function render() {
@@ -61,10 +62,20 @@ function render() {
   } else state.ranking = null;
   renderRanking();
 
-  // New results start at the top, also for a reader who was further down the old ones.
-  const results = document.querySelector("section")!;
-  if (query !== renderedQuery && results.getBoundingClientRect().top < 0) results.scrollIntoView();
-  renderedQuery = query;
+  // Other results start at the top. The same ones, after a change to the deck, stay where they are.
+  const shown = [query, state.view, byId<HTMLSelectElement>("sort").value, groupMenu.value].join(
+    "\n",
+  );
+  if (shown !== lastShown) scrollToResults();
+  lastShown = shown;
+}
+
+function scrollToResults() {
+  const results = byId("results");
+  if (results.getBoundingClientRect().top < 0) results.scrollIntoView();
+  // On a phone the list and the line of controls scroll by themselves.
+  byId("list").scrollTop = 0;
+  byId("controls").scrollLeft = 0;
 }
 
 const viewButtons = [...byId("mode").children] as HTMLButtonElement[];
@@ -124,12 +135,15 @@ function setUpSearch() {
   });
 }
 
-/** On a phone the filters and the deck open and close. A wider page has columns for them. */
+/** A phone shows one of these at a time, and each stays where somebody left it. */
 function setUpPanels() {
   const main = document.querySelector("main")!;
   const buttons = [...byId("panels").querySelectorAll("button")];
-  /** How far down the results were when something else opened. */
-  let leftAt = 0;
+  const scrollers: Record<string, string> = {
+    results: "list",
+    filters: "filters",
+    deck: "deckView",
+  };
   const show = (panel: string) => {
     main.dataset.panel = panel;
     for (const button of buttons) setPressed(button, button.dataset.panel === panel);
@@ -137,11 +151,9 @@ function setUpPanels() {
   for (const button of buttons) {
     const panel = button.dataset.panel!;
     button.onclick = () => {
-      const closes = main.dataset.panel === panel;
-      if (main.dataset.panel === "results") leftAt = scrollY;
-      show(closes ? "results" : panel);
-      // Closing goes back to the card somebody was at.
-      scrollTo(0, closes ? leftAt : 0);
+      if (main.dataset.panel === panel)
+        byId(scrollers[panel]).scrollTo({ top: 0, behavior: "smooth" });
+      else show(panel);
     };
   }
   // A search asked for from the deck brings its results into view.

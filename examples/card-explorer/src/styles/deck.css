@@ -225,7 +225,7 @@
   margin: 0 auto 0 10px;
   color: var(--link);
 }
-#addsTo {
+#controls > #addsTo {
   margin-top: 8px;
   padding: 2px 8px;
   background: var(--hover);
@@ -322,12 +322,11 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 1;
   }
-  #deck {
-    padding-left: 0;
-    border: 0;
+  #deck .actions button {
+    min-height: 36px;
   }
-  #deck:not(:has(#deckBody[hidden])) {
-    height: calc(100dvh - 207px);
+  #deckNote {
+    min-height: 18px;
   }
 }
 
@@ -380,9 +379,7 @@ label.pick .open {
 #preview {
   position: fixed;
   z-index: 20;
-  padding: 6px;
-  background: var(--surface);
-  border: 1px solid var(--edge);
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 8px 20px #000);
 }
 /* A mouse moves through it, and a finger taps it to open the card. */
 @media (hover: hover) {
@@ -391,19 +388,22 @@ label.pick .open {
   }
 }
 #preview .face {
-  display: grid;
-  aspect-ratio: 5 / 7;
-  place-items: center;
-}
-#preview.site .face {
-  aspect-ratio: 7 / 5;
+  display: block;
 }
 #preview img {
-  width: 100%;
-}
-#preview small {
   display: block;
-  margin-top: 4px;
+  width: 100%;
+  height: auto;
+}
+#preview b {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  padding: 2px 7px;
+  background: var(--accent);
+  border-radius: 10px;
+  color: var(--paper);
+  font-size: 13px;
 }
 #deck #deckPack[aria-pressed="true"] {
   color: var(--accent);

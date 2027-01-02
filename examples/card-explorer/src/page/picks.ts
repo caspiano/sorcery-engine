@@ -4,7 +4,7 @@ import { whyNotAdd } from "../deck/rules";
 import { type Copies, type DeckCards, type Pile, type Zone, zonesOf } from "../deck/zones";
 import { abilityRows, cardOf, cardRows, hasCard, relatedCards, rowOf } from "./catalogue";
 import { button, create } from "./dom";
-import { state } from "./state";
+import { showsAbilities, state } from "./state";
 
 /* The cards of the deck, and what the results show about them. Kept in this browser only. */
 
@@ -110,7 +110,9 @@ export function createStepper(card: Card, pile?: Pile) {
     if (replaced) cards.delete(replaced);
     if (total > 0) cards.set(card.name, total);
     else cards.delete(card.name);
-    setPicks({ [pileNow()]: cards }, replaced && `${card.name} replaces ${replaced}`);
+    holdStill(stepper, () =>
+      setPicks({ [pileNow()]: cards }, replaced && `${card.name} replaces ${replaced}`),
+    );
   };
   const stepper = create("span", null, "step");
   // A token is never in a deck.
@@ -120,6 +122,29 @@ export function createStepper(card: Card, pile?: Pile) {
   stepper.append(button("−", change(-1)), create("output"), button("+", change(1)));
   updateStepper(stepper);
   return stepper;
+}
+
+/** Changes the deck without moving the card in the results from under the pointer. */
+function holdStill(stepper: HTMLElement, change: () => void) {
+  const list = stepper.closest<HTMLElement>("#list");
+  if (!list) return change();
+  const name = stepper.dataset.pick!;
+  const top = stepper.getBoundingClientRect().top;
+  const pressed = [...stepper.children].indexOf(document.activeElement!);
+  const index = state.matches.findIndex(({ card }) => card.name === name);
+  // An effect has a place of its own, whichever cards have it.
+  if (index >= 0 && !showsAbilities()) state.pinned = { row: state.matches[index], index };
+  change();
+  state.pinned = null;
+
+  const now = stepper.isConnected
+    ? stepper
+    : list.querySelector<HTMLElement>(`[data-pick="${CSS.escape(name)}"]`);
+  if (!now) return;
+  // On a phone the list scrolls, and else the page does.
+  const scroller = getComputedStyle(list).overflowY === "auto" ? list : document.scrollingElement!;
+  scroller.scrollTop += now.getBoundingClientRect().top - top;
+  if (now !== stepper) (now.children[pressed] as HTMLElement)?.focus({ preventScroll: true });
 }
 
 /** A deck has one Avatar, so adding another takes the place of the first. */

@@ -227,6 +227,9 @@ export function renderChips() {
     chips.push(chip(label, "included", remove));
   }
   byId("activeFilters").replaceChildren(...chips);
+  document.querySelector("#panels [data-panel=filters]")!.textContent = chips.length
+    ? `Filters ${chips.length}`
+    : "Filters";
 }
 
 /** The cells of the chart that this part stands for, if that is what it is. */
@@ -279,7 +282,7 @@ function chip(label: string, current: FilterState, remove: () => void) {
   const element = button(`${label} ×`, () => {
     remove();
     applyFilters();
-    (byId("activeFilters").firstChild as HTMLElement | null)?.focus();
+    (byId("activeFilters").firstChild as HTMLElement | null)?.focus({ preventScroll: true });
   });
   element.dataset.state = current;
   element.setAttribute("aria-label", `Remove ${label}`);
@@ -308,7 +311,7 @@ function renderHelp(field: string) {
     const isOn = hasPart(searchBox.value, term);
     const element = button(term, () => {
       setQuery(togglePart(searchBox.value, term));
-      byId("fieldHelp").querySelectorAll("button")[index]?.focus();
+      byId("fieldHelp").querySelectorAll("button")[index]?.focus({ preventScroll: true });
     });
     element.className = "query-term";
     element.title = isOn ? "Remove from the search" : "Add to the search";
@@ -380,7 +383,7 @@ export function renderQuickFilters() {
     if (!count || (count === found && !isSwap)) continue;
     const element = countButton(label, count, () => {
       setQuery(next);
-      (byId("activeFilters").lastChild as HTMLElement | null)?.focus();
+      (byId("activeFilters").lastChild as HTMLElement | null)?.focus({ preventScroll: true });
     });
     element.title = title;
     buttons.push(element);

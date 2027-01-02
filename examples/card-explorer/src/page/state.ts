@@ -33,6 +33,8 @@ export const state = {
   collection: new Map() as Copies,
   /** Where + puts a card in the results. */
   addsTo: "picks" as Pile,
+  /** The card somebody is adding. It keeps its place, also if the order or the results change. */
+  pinned: null as { row: Row; index: number } | null,
 };
 
 export const searchBox = byId<HTMLInputElement>("q");

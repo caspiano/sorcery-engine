@@ -285,22 +285,75 @@ article:hover {
 }
 
 @media (max-width: 760px) {
-  /* Two rows of controls would leave little room for the results. */
+  /* One line that scrolls sideways: what is on, the order, and ways to narrow the results. */
   #controls {
     position: static;
+    display: flex;
+    grid-row: 3;
+    gap: 6px;
+    align-items: center;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding: 4px 12px 8px;
+    scrollbar-width: none;
+    white-space: nowrap;
   }
+  #controls > .line,
   .bar {
     display: contents;
   }
-  #mode ~ label {
-    flex: 1 1 40%;
+  #controls > *,
+  #controls .line > *,
+  .bar > * {
+    flex: none;
+  }
+  #err {
+    order: -4;
+  }
+  #results #controls > #addsTo {
+    order: -3;
+    min-height: 34px;
+    margin: 0;
+  }
+  #activeFilters,
+  #activeFilters:not(:empty) {
     flex-wrap: nowrap;
-    min-width: 0;
+    order: -2;
+    margin: 0;
+  }
+  #activeFilters:empty {
+    display: none;
+  }
+  .bar label {
+    flex-wrap: nowrap;
+    order: -1;
     font-size: 12px;
   }
-  #mode ~ label .select {
-    flex: 1;
-    min-width: 0;
+  #quick {
+    overflow: visible;
+    margin: 0;
+    mask-image: none;
+  }
+  /* The chips come into view sooner without it. */
+  #quick > small {
+    display: none;
+  }
+  .bar label:has(#group) {
+    order: 1;
+  }
+  /* The tab says it, and a screen reader hears it from here. */
+  #count {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  #mode {
+    position: absolute;
+    top: 7px;
+    right: 12px;
+    font-size: 12px;
   }
   #export {
     display: none;

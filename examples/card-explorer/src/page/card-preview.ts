@@ -109,8 +109,8 @@ function show(element: HTMLElement) {
     box.hidden = true;
     return;
   }
-  const caption = create("small", copies ? `${preview} · ${copies}` : preview);
-  box.replaceChildren(createFace(card), caption);
+  box.replaceChildren(createFace(card));
+  if (Number(copies) > 1) box.append(create("b", `×${copies}`));
   box.classList.toggle("site", card.type === "Site");
   box.style.width = `${width}px`;
   box.dataset.card = preview;

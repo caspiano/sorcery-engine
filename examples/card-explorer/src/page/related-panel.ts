@@ -35,7 +35,7 @@ export function createRelatedPanel(card: Card, openRelated: (name: string) => vo
   panel.id = "related";
   const repaint: Repaint = (focus) => {
     panel.replaceChildren(...createContent(card, repaint, openRelated));
-    if (focus) panel.querySelector<HTMLElement>(focus)!.focus();
+    if (focus) panel.querySelector<HTMLElement>(focus)!.focus({ preventScroll: true });
   };
   repaint("");
   return panel;

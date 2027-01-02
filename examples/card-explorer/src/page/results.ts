@@ -29,6 +29,15 @@ export function setUpResults() {
 
 /** Sorts the rows in place by the chosen order. Rows without a value go last. */
 export function sortRows(rows: Row[]) {
+  sortByMenu(rows);
+  const { pinned } = state;
+  if (!pinned) return;
+  const now = rows.indexOf(pinned.row);
+  if (now >= 0) rows.splice(now, 1);
+  rows.splice(pinned.index, 0, pinned.row);
+}
+
+function sortByMenu(rows: Row[]) {
   const sort = sortMenu.value;
   const related = (row: Row) => state.ranking?.cards.get(row.card.name);
   const highestFirst = (value: (row: Row) => number | null) => (a: Row, b: Row) =>
@@ -56,9 +65,9 @@ export function sortRows(rows: Row[]) {
 export function renderResults(hasError: boolean) {
   const { matches } = state;
   const grouped = groupMenu.value;
-  byId("count").textContent = showsAbilities()
-    ? countEffects(matches)
-    : plural(matches.length, "card");
+  const count = showsAbilities() ? countEffects(matches) : plural(matches.length, "card");
+  byId("count").textContent = count;
+  document.querySelector("#panels [data-panel=results]")!.textContent = count;
   byId("groupNote").textContent = "";
   list.className = state.view === "images" && !grouped ? "gallery" : "";
   list.replaceChildren();
@@ -69,7 +78,7 @@ export function renderResults(hasError: boolean) {
 
 function showRows(target: HTMLElement, rows: Row[]) {
   if (showsAbilities()) fill(target, groupByEffect(rows), createEffect, 8);
-  else fill(target, rows, createResult);
+  else fill(target, rows, createResult, Math.max(30, (state.pinned?.index ?? 0) + 20));
 }
 
 // Groups
