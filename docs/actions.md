@@ -74,6 +74,11 @@ trigger multiple abilities reuse `OrderSummonSite` and `OrderSummonAura`
 Multi-step route declarations (such as Loot Goblin's Genesis) use
 `ChooseSquare` (surface) or `ChooseStep` (other regions) before movement begins.
 
+Among these triggers, `OrderPassiveEntry` stands for the Stealth, Ward or Lance
+that the minion gains from its own keywords. It is offered only if another
+trigger of the same player could meet the mark, such as the step of *Archangel
+Michael*. Otherwise the mark comes first and nobody is asked.
+
 The anchor of an oversized unit can be over a void while its other parts are at
 sites. Its step then ends in `Void` if those parts are on the surface, and in
 `Underground` if they are below it, even below water. `Unit::region` says the

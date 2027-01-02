@@ -673,6 +673,7 @@ pub enum Action {
     /// Select a realm entity for an effect. None declines or ends selection if offered.
     ChooseEntity { entity_id: Option<u16> },
     ChooseArtifact { artifact_id: Option<u16> },
+    /// Order continuous effects, or put a minion's own Stealth, Ward or Lance among its entry triggers.
     OrderPassiveEntry { unit_id: u16 },
     OrderGenesis { unit_id: u16 },
     /// A borrowed Genesis or a Deathrite that is also a Genesis on this entry.

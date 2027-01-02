@@ -1162,10 +1162,10 @@ fn mariners_curse_controller_picks_which_entrant_it_submerges() {
 }
 
 // "Stealth, Ward, and Lance are changed to be triggered abilities when entering the realm, in the same timing
-// window as Genesis abilities." So the opponent's triggers come first, and the active player's own come later.
+// window as Genesis abilities." So the opponent's triggers come first, and the active player orders their own.
 #[test]
 fn a_ward_or_lance_arrives_after_an_opponents_trigger() {
-    let cast = |name: &str, shark_owner: u8| {
+    let cast = |name: &str, shark_owner: u8, mark_first: bool| {
         let mut state = realm();
         all_elements(&mut state);
         for sq in [1, 2] {
@@ -1175,16 +1175,25 @@ fn a_ward_or_lance_arrives_after_an_opponents_trigger() {
         state.gain_mana(0, 20);
         state.players[0].hand = vec![card(name)];
         act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
+        let offers = actions(&state, 0);
+        let mark = offers.iter().position(|a| matches!(a, Action::OrderPassiveEntry { .. }));
+        assert_eq!(mark.is_some(), shark_owner == 0, "{offers:?}");
+        if let Some(mark) = mark {
+            assert_eq!(offers.len(), 2);
+            act(&mut state, 0, offers[if mark_first { mark } else { 1 - mark }]);
+        }
         settle_entry(&mut state);
         let minion = state.units.iter().find(|u| u.card == card(name)).copied();
         (unit(&state, shark).damage, minion.map(|u| u.damage))
     };
     // The opponent's Shark fights a Knight that has no Lance yet, and a Stag that has no Ward yet.
-    assert_eq!(cast("Blue Knight", 1), (3, None));
-    assert_eq!(cast("Sacred Stag", 1), (4, Some(5)), "its Deathrite waits for an answer");
-    // Against the player's own Shark, their marks come first.
-    assert_eq!(cast("Blue Knight", 0).0, 4);
-    assert_eq!(cast("Sacred Stag", 0), (4, Some(0)));
+    assert_eq!(cast("Blue Knight", 1, true), (3, None));
+    assert_eq!(cast("Sacred Stag", 1, true), (4, Some(5)), "its Deathrite waits for an answer");
+    // The player's own Shark can come before or after the mark.
+    assert_eq!(cast("Blue Knight", 0, true).0, 4);
+    assert_eq!(cast("Sacred Stag", 0, true), (4, Some(0)));
+    assert_eq!(cast("Blue Knight", 0, false), (3, None));
+    assert_eq!(cast("Sacred Stag", 0, false), (4, Some(5)));
 }
 
 // City of Traitors: "your opponent can cast minions to this site Stealthed." The thief's own Stealth is a trigger.

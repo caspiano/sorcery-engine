@@ -352,6 +352,33 @@ fn a_site_played_by_a_genesis_can_summon_a_minion_that_plays_another_site() {
     assert_eq!(state.players[0].cemetery.as_slice(), [card("Raise Dead")]);
 }
 
+// Codex changelog, 12 October: Stealth has "the same timing window as Genesis abilities". The opponent's triggers come
+// first, so their Squire can target Morgana before she gains hers. On the Squire's own turn her Stealth comes first.
+#[test]
+fn a_squire_can_target_morgana_only_if_its_genesis_comes_before_her_stealth() {
+    for squire in [0, 1] {
+        let mut state = realm();
+        void(&mut state, 7);
+        state.players[0].hand = vec![card("Boneyard")];
+        for player in 0..2 {
+            let name = if player == squire { "Shameless Squire" } else { "Morgana le Fay" };
+            state.players[player].cemetery.push(card(name));
+            state.players[player].spellbook = vec![card("Wild Boars"); 5].into();
+        }
+        act(&mut state, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 7 });
+        while !actions(&state, state.action_player()).contains(&Action::EndTurn) {
+            let player = state.action_player();
+            let offered = actions(&state, player);
+            let morgana = on_board(&state, "Morgana le Fay").first().map(|unit| unit.id);
+            let target = Action::ChooseTarget { target_id: morgana };
+            act(&mut state, player, if morgana.is_some() && offered.contains(&target) { target } else { offered[0] });
+        }
+        let morgana = on_board(&state, "Morgana le Fay")[0];
+        assert!(morgana.stealth);
+        assert_eq!(morgana.tapped, squire == 1, "the Squire belongs to player {squire}");
+    }
+}
+
 // Both players summon a Measurer at once. The Genesis of the first leads to another Boneyard, with another Measurer that plays
 // a site too. The other player's Measurer is still waiting, and then draws its site.
 #[test]

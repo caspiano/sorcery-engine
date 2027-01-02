@@ -69,6 +69,12 @@ impl<T: Copy, const INLINE: usize> TriggerOrder<T, INLINE> {
         self.declared.extend(self.remaining.drain(..));
     }
 
+    /// Declare these first, without a choice.
+    pub(crate) fn declare_matching(&mut self, mut matches: impl FnMut(&T) -> bool) {
+        self.declared.extend(self.remaining.iter().copied().filter(|trigger| matches(trigger)));
+        self.remaining.retain(|trigger| !matches(trigger));
+    }
+
     pub(crate) fn choose(&mut self, mut matches: impl FnMut(&T) -> bool) -> Result<(), &'static str> {
         self.choose_bound(|trigger| matches(trigger).then_some(*trigger))
     }

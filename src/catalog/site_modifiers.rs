@@ -767,6 +767,11 @@ impl EntryAura {
         Action::OrderSummonAura { unit_id: self.unit_id, aura_id: self.aura_id }
     }
 
+    /// Whether the aura gives the entrant Charge and does nothing else.
+    pub(crate) fn only_charges(self) -> bool {
+        matches!(self.effect, EntryEffect::Charge)
+    }
+
     pub(crate) fn resolve(self, state: &mut GameState) {
         let Some(slot) = state.auras.iter().position(|aura| aura.id == self.aura_id) else { return };
         let affected = state.live_unit(self.unit_id)

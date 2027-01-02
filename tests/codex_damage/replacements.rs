@@ -64,6 +64,7 @@ fn a_bodyguard_may_accept_or_decline_damage_from_each_kind_of_genesis() {
                     2
                 }
                 "Archangel Michael" => {
+                    act(&mut state, seat, Action::OrderPassiveEntry { unit_id: source });
                     act(
                         &mut state,
                         seat,

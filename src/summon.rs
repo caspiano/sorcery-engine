@@ -852,9 +852,6 @@ pub(crate) struct EntryBatch {
     site_order: Option<Box<crate::resolution::arrival_order::Orders>>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     sites_captured: bool,
-    /// The entrants' own Stealth, Ward and Lance, while the other player's triggers resolve.
-    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
-    held_marks: smallvec::SmallVec<[entry_marks::HeldMarks; 1]>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     grouped: Option<std::num::NonZeroU32>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
@@ -886,7 +883,7 @@ pub(crate) struct Arrival {
     pub(crate) loc: Loc,
 }
 
-pub(crate) use entry_marks::{has as gained_marks, settle as settle_marks};
+pub(crate) use entry_marks::{Marks, settle as settle_marks};
 
 impl Arrival {
     fn finish<const TRACE: bool, R: ScriptRegistry>(
@@ -1209,8 +1206,8 @@ impl EntryBatch {
             let (orders, grouped) = crate::resolution::arrival_order::capture(state, &self.pending, registry);
             self.grouped = std::num::NonZeroU32::new(grouped);
             if let Some(orders) = orders {
-                if !orders[usize::from(1 - state.active_player)].remaining().is_empty() {
-                    self.held_marks = self.pending.iter().filter_map(|&id| entry_marks::hold(state, id)).collect();
+                for marks in crate::resolution::arrival_order::marks(&orders) {
+                    marks.hold(state);
                 }
                 self.site_order = Some(Box::new(orders));
                 let entrants = std::mem::take(&mut self.pending);
@@ -1270,14 +1267,8 @@ impl EntryBatch {
                     )));
                     return None;
                 }
-                let mut trigger = orders[usize::from(1 - active)].next_declared();
-                if trigger.is_none() {
-                    // Of their own triggers, a player gives the marks first.
-                    for held in std::mem::take(&mut self.held_marks) {
-                        held.grant(state);
-                    }
-                    trigger = orders[usize::from(active)].next_declared();
-                }
+                let trigger = crate::turn::order::storyline_order(active).into_iter()
+                    .find_map(|player| orders[usize::from(player)].next_declared());
                 if let Some(trigger) = trigger {
                     if trigger.run::<TRACE, R>(state, registry, trace)
                         && self.wait_for_site_damage(state)

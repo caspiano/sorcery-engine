@@ -9,7 +9,9 @@ use crate::movement::{Acting, PrintedSiteMovement, pursuit};
 use crate::state::{GameState, PlayerId, Unit};
 use crate::turn::order::TriggerOrder;
 
+mod marks;
 mod target;
+pub(crate) use marks::all as marks;
 pub(crate) use target::{bind, next_targets};
 use target::Binding;
 
@@ -17,6 +19,8 @@ use target::Binding;
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Trigger {
     Hunt(pursuit::Trigger),
+    /// The Stealth, Ward or Lance that a minion gains from its own keywords.
+    Marks(crate::summon::Marks),
     Genesis {
         unit_id: u16, card: CardId,
         #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
@@ -51,6 +55,7 @@ impl Trigger {
     pub(crate) fn action(self, purpose: Option<ChoicePurpose>) -> Action {
         match self {
             Self::Hunt(event) => event.action(purpose),
+            Self::Marks(marks) => Action::OrderPassiveEntry { unit_id: marks.unit },
             Self::Genesis { unit_id, .. } => Action::OrderGenesis { unit_id },
             Self::GrantedGenesis { unit_id, card, deathrite, .. } =>
                 Action::OrderGrantedGenesis { unit_id, card, deathrite },
@@ -71,6 +76,10 @@ impl Trigger {
         match self {
             Self::Hunt(event) => {
                 event.resolve(state);
+                false
+            }
+            Self::Marks(marks) => {
+                marks.grant(state);
                 false
             }
             Self::Genesis { unit_id, card, binding } => {
@@ -279,6 +288,9 @@ pub(crate) fn capture<R: ScriptRegistry>(
     for &unit_id in units {
         let Some(index) = state.unit_index(unit_id) else { continue };
         let unit = &state.units[index];
+        if let Some(marks) = crate::summon::Marks::gained(state, unit_id) {
+            orders[usize::from(unit.controller)].push(Trigger::Marks(marks));
+        }
         if has_genesis(unit, registry) {
             orders[usize::from(unit.controller)].push(Trigger::Genesis { unit_id, card: unit.card, binding: None });
             genesis_count += 1;
@@ -363,12 +375,9 @@ pub(crate) fn capture<R: ScriptRegistry>(
             }
         }
     }
-    // The other player's triggers come before the marks that the entrants gain.
-    let before_marks = !orders[usize::from(1 - state.active_player)].remaining().is_empty()
-        && units.iter().any(|&id| crate::summon::gained_marks(state, id));
     // Simultaneous Genesis abilities use the same declaration window even
     // when no site reacts. The first can change the second's legal choices.
-    let ordered = granted_genesis || genesis_count > 1 || watched || before_marks
+    let ordered = granted_genesis || genesis_count > 1 || watched || marks::wait(&orders, state)
         || (site_trigger && (count > 1 || needs_site_settlement));
     (ordered.then_some(orders), grouped)
 }
@@ -416,7 +425,16 @@ pub(crate) fn order_choices(
         // A nested hunt can kill a hunter. A displaced animated artifact
         // can stop being a unit before its rider's arrival is ordered.
         // Neither can fight, even though both triggered on entry.
-        order.retain_pending(|event| !matches!(event, Trigger::Hunt(hunt) if !hunt.can_meet(state)));
+        // A minion that has died gains no mark.
+        order.retain_pending(|event| match event {
+            Trigger::Hunt(hunt) => hunt.can_meet(state),
+            Trigger::Marks(marks) => state.live_unit(marks.unit).is_some(),
+            _ => true,
+        });
+        // If no trigger that is left could meet a mark, the marks come first without a choice.
+        if !order.remaining().iter().any(|trigger| trigger.meets_marks(state)) {
+            order.declare_matching(Trigger::is_marks);
+        }
         if order.complete_if_forced() { continue; }
         let mut offers = smallvec::SmallVec::new();
         let purpose = pursuit_purpose(order);

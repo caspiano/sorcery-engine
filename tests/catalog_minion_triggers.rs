@@ -242,12 +242,109 @@ fn archangel_michael_finishes_genesis_after_a_bridge_choice() {
     state.sites[7] = Some(Site::played(card("Troll Bridge"), 1, 7));
     state.players[0].hand = vec![card("Wild Boars")];
     let michael = cast_minion(&mut state, 0, "Archangel Michael", 6);
+    act(&mut state, 0, Action::OrderPassiveEntry { unit_id: michael });
     act(&mut state, 0, Action::ChooseUnitStep { unit_id: michael, dest: surface(7) });
     act(&mut state, 0, Action::ChooseHandCard { choice: HandChoice::DeclineDiscard });
     assert_eq!(unit(&state, michael).sq, 7);
     assert!(!unit(&state, michael).ward, "the bridge consumed Michael's Ward");
     assert_eq!(unit(&state, michael).damage, 0);
     assert!(actions(&state, 0).contains(&Action::EndTurn));
+}
+
+// Codex changelog, 12 October: "Stealth, Ward, and Lance are changed to be triggered abilities when
+// entering the realm, in the same timing window as Genesis abilities." His controller orders them.
+#[test]
+fn archangel_michael_may_take_his_step_before_he_gains_his_ward() {
+    let mut state = realm();
+    state.sites[7] = Some(Site::played(card("Troll Bridge"), 1, 7));
+    state.players[0].hand = vec![card("Wild Boars")];
+    let michael = cast_minion(&mut state, 0, "Archangel Michael", 6);
+    assert!(!unit(&state, michael).ward, "nothing has resolved yet");
+    let order = [Action::OrderPassiveEntry { unit_id: michael }, Action::OrderGenesis { unit_id: michael }];
+    assert_eq!(actions(&state, 0), order);
+    act(&mut state, 0, order[1]);
+    assert!(!unit(&state, michael).ward);
+    act(&mut state, 0, Action::ChooseUnitStep { unit_id: michael, dest: surface(7) });
+    act(&mut state, 0, Action::ChooseHandCard { choice: HandChoice::DeclineDiscard });
+    assert_eq!(unit(&state, michael).damage, 3, "the bridge struck him without a Ward");
+    assert!(unit(&state, michael).ward, "he gains it after the whole Genesis");
+    assert!(actions(&state, 0).contains(&Action::EndTurn));
+}
+
+/// The minions that gain a mark from their own keywords, and whether they also have a Genesis.
+fn marked_minions() -> Vec<(&'static str, bool)> {
+    use sorcery_engine::cards::CardType;
+    let faces: Vec<serde_json::Value> = serde_json::from_str(include_str!("../cards/catalogue.json")).unwrap();
+    sorcery_engine::generated_cards::CARDS.iter().zip(faces)
+        .filter(|(def, _)| def.card_type == CardType::Minion && !def.is_token
+            && [Keywords::WARD, Keywords::STEALTH, Keywords::LANCE].iter().any(|&mark| def.keywords.has(mark)))
+        .map(|(def, face)| (def.name, face["text"].as_str().unwrap().contains("Genesis")))
+        .collect()
+}
+
+fn has_mark(state: &GameState, id: u16) -> bool {
+    let unit = unit(state, id);
+    unit.ward || unit.stealth || state.artifacts.iter().any(|a| a.carried_by == Some(id) && a.card == card("Lance"))
+}
+
+// Only Michael can run into something during his Genesis that his mark would change. For the others
+// both orders end the same, so nobody has to choose and the mark comes first.
+#[test]
+fn only_a_genesis_that_can_meet_the_mark_has_to_be_ordered_with_it() {
+    let mut both = Vec::new();
+    for (name, genesis) in marked_minions() {
+        let mut state = realm();
+        put(&mut state, "Foot Soldier", 1, 2, Region::Surface);
+        put(&mut state, "Wild Boars", 0, 6, Region::Surface);
+        state.players[0].spellbook = vec![card("Wild Boars"); 5].into();
+        state.players[0].hand = vec![card(name)];
+        // A corner or an edge. A Yeti So Shy is disabled further in.
+        let cast = actions(&state, 0).into_iter()
+            .filter(|action| matches!(action, Action::CastMinion { .. }))
+            .max_by_key(|action| matches!(action, Action::CastMinion { sq: 1, region: Region::Surface, .. }))
+            .unwrap_or_else(|| panic!("{name} can't be cast"));
+        act(&mut state, 0, cast);
+        let id = state.units.iter().find(|unit| unit.card == card(name)).unwrap().id;
+        let asked = actions(&state, 0).contains(&Action::OrderPassiveEntry { unit_id: id });
+        assert_eq!(asked, name == "Archangel Michael", "{name}");
+        assert_eq!(has_mark(&state, id), !asked, "{name} gains its mark first");
+        assert!(genesis || !state.has_pending_response(), "{name} has nothing to order");
+        if genesis {
+            both.push(name);
+        }
+    }
+    both.sort_unstable();
+    assert_eq!(both, [
+        "Archangel Gabriel", "Archangel Michael", "Archangel Raphael", "Archangel Samael",
+        "Kingswood Poachers", "Morgana le Fay", "Shameless Squire", "Sir Yvain",
+    ]);
+}
+
+// Codex, Simultaneous Triggers. A player orders their site's trigger with the mark as well.
+#[test]
+fn a_ward_can_come_before_or_after_the_trigger_of_an_allied_site() {
+    for ward_first in [true, false] {
+        let mut state = realm();
+        state.sites[6] = Some(Site::played(card("Bottomless Pit"), 0, 6));
+        let id = cast_minion(&mut state, 0, "Holy Warrior", 6);
+        let pit = Action::OrderSummonSite { unit_id: id, sq: 6, granted: false };
+        let ward = Action::OrderPassiveEntry { unit_id: id };
+        assert_eq!(actions(&state, 0), [ward, pit]);
+        act(&mut state, 0, if ward_first { ward } else { pit });
+        assert!(!state.has_pending_response());
+        assert_eq!(alive(&state, id), ward_first, "the Ward can break instead");
+        assert!(!ward_first || !unit(&state, id).ward);
+    }
+}
+
+// Dark Alley gives Stealth, which no mark changes.
+#[test]
+fn a_site_that_leaves_no_choice_of_order_asks_for_none() {
+    let mut state = realm();
+    state.sites[6] = Some(Site::played(card("Dark Alley"), 0, 6));
+    let id = cast_minion(&mut state, 0, "Holy Warrior", 6);
+    assert!(!state.has_pending_response());
+    assert!(unit(&state, id).ward && unit(&state, id).stealth);
 }
 
 #[test]
@@ -259,6 +356,7 @@ fn archangel_michael_steps_then_strikes_every_enemy_at_his_new_location() {
     let left_behind = put(&mut state, "Foot Soldier", 1, 6, Region::Surface);
     let elsewhere = put(&mut state, "Foot Soldier", 1, 11, Region::Surface);
     let michael = cast_minion(&mut state, 0, "Archangel Michael", 6);
+    act(&mut state, 0, Action::OrderPassiveEntry { unit_id: michael });
     let steps: Vec<u8> = actions(&state, 0)
         .into_iter()
         .filter_map(|a| match a {
@@ -285,6 +383,7 @@ fn archangel_michael_with_no_legal_step_still_strikes_where_he_stands() {
     }
     let enemy = put(&mut state, "Gloam Toads", 1, 2, Region::Surface);
     let michael = cast_minion(&mut state, 0, "Archangel Michael", 2);
+    act(&mut state, 0, Action::OrderPassiveEntry { unit_id: michael });
     assert!(!state.has_pending_response(), "no step to declare");
     assert_eq!(unit(&state, michael).sq, 2);
     assert_eq!(unit(&state, enemy).damage, 4);
