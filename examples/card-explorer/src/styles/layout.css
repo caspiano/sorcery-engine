@@ -256,6 +256,7 @@ aside {
   }
 
   #filters .stack {
+    height: auto;
     padding-block: 8px 20px;
   }
   #filters #values {

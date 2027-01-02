@@ -175,6 +175,7 @@
 }
 #ownedOpen {
   min-height: 30px;
+  margin-top: auto;
   background: none;
   border-color: var(--line);
   color: var(--muted);
