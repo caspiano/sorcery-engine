@@ -1,10 +1,11 @@
-//! "Whenever you cast a spell": every unit with the ability has its own trigger, whatever the spell is.
+//! "Whenever you cast a spell": every unit with the ability has its own trigger, whatever the spell is, and the board
+//! settles after each trigger.
 
 use sorcery_engine::StaticScriptRegistry;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::{aura_mask_2x2, summon_token_at};
-use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_in_format};
+use sorcery_engine::engine::{Action, DeckSpec, Placement, apply_action_with, create_game_in_format};
 use sorcery_engine::grid::{Region, bit};
 use sorcery_engine::state::{Aura, GameFormat, GameState, Phase, Site};
 
@@ -106,6 +107,25 @@ fn whoever_has_the_ability_animates_an_aura_for_every_kind_of_spell() {
             assert_eq!(seen, triggers, "{case}");
             assert_eq!(state.unit_index(id).is_some(), triggers > 0, "{case}");
         }
+    }
+}
+
+#[test]
+fn an_aura_that_dies_as_it_comes_to_life_is_gone_before_the_spell_resolves() {
+    for plays in [true, false] {
+        let mut state = realm(["Enchantress", "Sorcerer"]);
+        state.sites[7] = None;
+        // Without Voidwalk, a minion that is partly in the void is banished.
+        let silence = aura(&mut state, "Silence", aura_mask_2x2(6, false));
+        let caster_id = state.players[0].avatar_unit_id;
+        state.players[0].hand = vec![card("Landmass"), card("Valley")];
+        act(&mut state, Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None });
+        act(&mut state, Action::AnimateAura { aura_id: Some(silence) });
+        assert!(state.unit_index(silence).is_none() && state.auras.is_empty(), "it dies before Landmass fills the void");
+        let hand_idx = state.players[0].hand.iter().position(|&held| held == card("Valley")).unwrap();
+        let placement = plays.then_some(Placement::Hand { hand_idx, sq: 7 });
+        act(&mut state, Action::ChoosePlacement { placement });
+        assert_eq!(state.sites[7].is_some(), plays);
     }
 }
 

@@ -87,6 +87,8 @@ enum Stage {
     Fenvale,
     Orb(u16),
     ReturnFromCopy,
+    /// A trigger resolved. Anything that can't survive dies before the next one.
+    Settle,
     Next,
     Step(u16),
     Strike(u16),
@@ -264,7 +266,7 @@ impl CastReactions {
                     .map(|dest| Action::ChooseStep { dest: Some(dest) })
                     .collect()
             }
-            Stage::Next | Stage::ReturnFromCopy | Stage::Strike(_) => SmallVec::new(),
+            Stage::Settle | Stage::Next | Stage::ReturnFromCopy | Stage::Strike(_) => SmallVec::new(),
         }
     }
 
@@ -1291,6 +1293,13 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
                     }
                     cast.stage = Stage::Next;
                 }
+                Stage::Settle => {
+                    cast.stage = Stage::Next;
+                    during_effect(state, pending, |state| {
+                        crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);
+                    });
+                    continue 'resume;
+                }
                 Stage::Next => {
                     if (cast.animation_first || cast.sources.order.declared_empty())
                         && let Some((reaction, target)) = cast.own_declared.pop_front()
@@ -1298,6 +1307,7 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
                         match (reaction, target) {
                             (Reaction::Animation(animator), Some(target)) => {
                                 animator.animate::<TRACE>(state, cast.player, target, trace);
+                                cast.stage = Stage::Settle;
                             }
                             (Reaction::Ring(id), Some(target)) => {
                                 let Some(&(_,source_card))=cast.sources.rings.iter().find(|(source,_)|*source==id) else {continue};
@@ -1325,9 +1335,11 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
                             (Reaction::Orb(id), _) => cast.stage = Stage::Orb(id),
                             (Reaction::MobbedCourt(court), _) => {
                                 court.resolve::<TRACE>(state, cast.player, trace);
+                                cast.stage = Stage::Settle;
                             }
                             (Reaction::Blessing(blessing), _) => {
                                 blessing.resolve::<TRACE>(state, cast.player, trace);
+                                cast.stage = Stage::Settle;
                             }
                             (Reaction::Sylvan(id), _) => {
                                 let player = cast.player;
@@ -1338,6 +1350,7 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
                             }
                             (Reaction::ThumbScrews(id), _) => {
                                 resolve_thumb_screws::<TRACE>(state, id, cast.player, &cast.sources, trace);
+                                cast.stage = Stage::Settle;
                             }
                             (_, None) => (),
                         }
@@ -1361,6 +1374,7 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
                         OpposingReaction::Entity(id) => id,
                         OpposingReaction::MobbedCourt(court) => {
                             court.resolve::<TRACE>(state, cast.player, trace);
+                            cast.stage = Stage::Settle;
                             continue;
                         }
                     };
@@ -1368,6 +1382,7 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
                         cast.stage = Stage::Orb(source_id);
                     } else if cast.sources.thumb_screws.iter().any(|&(id, _)| id == source_id) {
                         resolve_thumb_screws::<TRACE>(state, source_id, cast.sources.reactor, &cast.sources, trace);
+                        cast.stage = Stage::Settle;
                     } else if let Some((source, _)) = units(state, source_id, &cast.sources)
                         && crate::abilities_layer::rule(state, source, |card| card.cast_reaction().and_then(approach_strike)).is_some()
                     {
