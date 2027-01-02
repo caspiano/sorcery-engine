@@ -1060,23 +1060,39 @@ fn sinister_pond_transforms_a_mortal_into_an_evil_minion_from_hand_for_the_cost_
     assert!(state.players[0].hand.is_empty());
 }
 
-// Jormungand "Occupies all outer locations safely". Codex, Transform: the new form "will be carrying that artifact".
-// Codex, Carrying Artifacts: "If they ever share no locations, the carried artifact is automatically dropped."
+// Jormungand "Occupies all outer locations safely". Codex, Transform: he is "the same game object", so he doesn't move,
+// and "will be carrying that artifact". He is on his own squares as well, which aren't safe.
 #[test]
-fn a_minion_that_becomes_jormungand_drops_what_is_not_on_an_outer_square() {
-    for (sq, lies, kept) in [(12u8, 17, false), (10, 10, true)] {
-        let mut state = realm("Jormungand");
-        state.gain_mana(0, 10);
-        state.sites[usize::from(sq)] = Some(Site::played(card("Sinister Pond"), 1, sq));
-        let mortal = spawn(&mut state, "Sawbones", 1, sq);
-        sorcery_engine::effects::conjure_artifact_for(&mut state, "Bull Whip", 1, sq, Region::Surface, Some(mortal));
-        let avatar = state.unit_index(state.players[0].avatar_unit_id).unwrap();
-        state.units[avatar].sq = sq;
-        choose(&mut state, 0, ability(sq, Some(0), mortal));
-        let unit = &state.units[state.unit_index(mortal).unwrap()];
-        assert_eq!((unit.card, unit.sq), (card("Jormungand"), lies));
-        let whip = &state.artifacts[0];
-        assert_eq!((whip.sq, whip.carried_by), (sq, kept.then_some(mortal)));
+fn a_minion_that_becomes_jormungand_also_stays_where_it_is() {
+    for (name_before, sq, inner) in [("Sawbones", 12, vec![12u8]), ("Sawbones", 6, vec![6]), ("Sawbones", 10, vec![]), ("Mountain Giant", 6, vec![6, 7, 11, 12])] {
+        let mut state = realm("Shapeshift");
+        for site in state.sites.iter_mut() { if site.is_none() { *site = Some(Site::played(card("Valley"), 0, 0)); } }
+        for at in 0..20u8 { state.sites[usize::from(at)].as_mut().unwrap().sq = at; }
+        let minion = spawn(&mut state, name_before, 0, sq);
+        sorcery_engine::effects::conjure_artifact_for(&mut state, "Bull Whip", 0, sq, Region::Surface, Some(minion));
+        set_spellbook(&mut state, 0, &["Mesmer Demon", "Jormungand", "Browse", "Zap!", "Blink", "Zap!"]);
+        cast(&mut state);
+        choose(&mut state, 0, pull(minion));
+        choose(&mut state, 0, name("Jormungand"));
+        let squares = |state: &GameState| -> Vec<u8> {
+            let unit = &state.units[state.unit_index(minion).unwrap()];
+            let mut squares: Vec<u8> = sorcery_engine::ecs::geometry::locations(state, unit).map(|at| at.sq).collect();
+            squares.sort_unstable();
+            squares
+        };
+        let wanted: Vec<u8> = (0..20).filter(|at| ![6, 7, 8, 11, 12, 13].contains(at) || inner.contains(at)).collect();
+        assert_eq!(squares(&state), wanted, "{name_before} on {sq}");
+        assert_eq!(state.units[state.unit_index(minion).unwrap()].sq, sq);
+        let whip = state.artifacts.iter().find(|item| item.card == card("Bull Whip")).unwrap();
+        assert_eq!((whip.sq, whip.carried_by), (sq, Some(minion)));
+        assert!(!offered(&state, 0).iter().any(|a| matches!(a, Action::MoveUnit { unit_id, .. } if *unit_id == minion)));
+        // Only the outer squares are safe without a site.
+        for at in [0, 8, sq] {
+            let mut state = state.clone();
+            state.sites[usize::from(at)] = None;
+            sorcery_engine::engine::check_state_based(&mut state);
+            assert_eq!(state.unit_index(minion).is_none(), inner.contains(&at), "{name_before} on {sq}, no site on {at}");
+        }
     }
 }
 

@@ -32,7 +32,7 @@ pub(crate) fn effect_locations(
         let Some(footprint) = shape else { return available };
         let mut anchors = available;
         if region == Region::Surface {
-            let safe = matches!(footprint, geometry::Footprint::OuterRing | geometry::Footprint::EveryLocation);
+            let safe = matches!(footprint, geometry::Footprint::OuterRing { .. } | geometry::Footprint::EveryLocation);
             let voids = terrain.void & allowed[Region::Void as usize];
             if safe || keywords.has(Keywords::VOIDWALK) {
                 available |= voids;

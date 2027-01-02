@@ -61,14 +61,6 @@ fn transform_anchors(state: &GameState, old: &crate::state::Unit, form: CardId) 
     match shape {
         None => locations(state, old).collect(),
         Some(Footprint::EveryLocation) => vec![anchor(0)],
-        Some(Footprint::OuterRing) => {
-            let (ring, held) = (geometry::outer_ring_mask(), occupied_squares(old));
-            // From inside the realm, it's the outer square that is one step up or down.
-            let squares = if held & ring != 0 { held & ring } else {
-                geometry::squares(held).fold(0, |mask, sq| mask | bit(if sq < 10 { sq - 5 } else { sq + 5 }))
-            };
-            geometry::squares(squares).map(anchor).collect()
-        }
         Some(Footprint::TwoByTwo) if old.footprint != shape => {
             let wrap = state.edges_connected();
             let held = occupied_squares(old);
@@ -90,6 +82,8 @@ fn commit_transform(state: &mut GameState, index: usize, transform: TransformLoc
     for at in geometry::locations(state, &old).filter(|&at| at != dest) {
         occupied[usize::from(!matches!(at.region, Region::Surface | Region::Void))] |= bit(at.sq);
     }
+    // A minion that becomes Jormungand doesn't move. It still occupies its own squares as well as the outer ones.
+    let inner = occupied_squares(&old) & !geometry::outer_ring_mask();
     let old_is_token = state.unit_is_token(&old);
     crate::ecs::forms::remove_aura_form(state, old.id);
     state.forget_copied_token(old.id);
@@ -107,7 +101,10 @@ fn commit_transform(state: &mut GameState, index: usize, transform: TransformLoc
     unit.twin_of = None;
     unit.inherited = None;
     unit.cast_effect = None;
-    unit.footprint = Footprint::for_entry(form);
+    unit.footprint = match Footprint::for_entry(form) {
+        Some(Footprint::OuterRing { .. }) => Some(Footprint::OuterRing { inner }),
+        shape => shape,
+    };
     if let Some(Footprint::Expanding { .. }) = unit.footprint
         && geometry::expands(unit)
     {

@@ -57,7 +57,7 @@ impl UnitTransport {
 
     pub(crate) fn allows(self, state: &GameState, carrier: &Unit, rider: &Unit) -> bool {
         // Jormungand always occupies the whole outer realm. He can't be moved, so nothing can carry him.
-        if carrier.id == rider.id || rider.footprint == Some(super::geometry::Footprint::OuterRing) {
+        if carrier.id == rider.id || matches!(rider.footprint, Some(super::geometry::Footprint::OuterRing { .. })) {
             return false;
         }
         if self == Self::Constricted {

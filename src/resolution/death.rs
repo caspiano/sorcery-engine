@@ -1443,7 +1443,7 @@ pub(crate) fn has_deathrite<R: ScriptRegistry>(state: &GameState, unit: Unit, re
 }
 
 /// Whether any part of a unit is where it can't live (FAQ ygoDG8fb7HS97qCW69tRTS, Megamoeba). A growing unit can have
-/// parts at different depths. Jormungand and Yog-Sothoth occupy their other locations safely.
+/// parts at different depths. Yog-Sothoth occupies its other locations safely, and Jormungand the outer ones.
 pub(crate) fn cannot_survive(state: &GameState, unit: &Unit, terrain: TerrainMasks) -> bool {
     use crate::ecs::geometry::Footprint;
     let fails = |at: Loc| {
@@ -1457,7 +1457,8 @@ pub(crate) fn cannot_survive(state: &GameState, unit: &Unit, terrain: TerrainMas
         }
     };
     match unit.footprint {
-        Some(Footprint::OuterRing | Footprint::EveryLocation) => fails(Loc { sq: unit.sq, region: unit.region }),
+        Some(Footprint::OuterRing { inner }) if inner & terrain.void != 0 => true,
+        Some(Footprint::OuterRing { .. } | Footprint::EveryLocation) => fails(Loc { sq: unit.sq, region: unit.region }),
         _ => crate::ecs::geometry::locations(state, unit).any(fails),
     }
 }

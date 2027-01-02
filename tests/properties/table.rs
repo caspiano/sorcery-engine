@@ -184,7 +184,7 @@ impl Scenario {
                     let sq = match Footprint::for_entry(piece.card) {
                         Some(Footprint::EveryLocation) => 0,
                         // Inside the realm, take the outer square that is one step up or down.
-                        Some(Footprint::OuterRing) => match sq {
+                        Some(Footprint::OuterRing { .. }) => match sq {
                             6..=8 => sq - 5,
                             11..=13 => sq + 5,
                             _ => sq,

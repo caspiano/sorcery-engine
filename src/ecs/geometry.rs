@@ -17,8 +17,8 @@ pub enum Footprint {
     Dynamic(FootprintOffsets),
     /// Previously occupied squares by depth. The current location is implicit.
     Expanding { above: u32, below: u32 },
-    /// Every outer square of the realm; its anchor is always square 0.
-    OuterRing,
+    /// Every outer square of the realm, and the `inner` ones that the unit was on when it took this shape.
+    OuterRing { inner: u32 },
     /// Every location in every region of every square; its anchor is always square 0.
     EveryLocation,
 }
@@ -70,7 +70,7 @@ impl Footprint {
         match card.body_shape()? {
             BodyShape::Expand { .. } => Some(Self::Expanding { above: 0, below: 0 }),
             BodyShape::SquareTwoByTwo => Some(Self::TwoByTwo),
-            BodyShape::OuterRing => Some(Self::OuterRing),
+            BodyShape::OuterRing => Some(Self::OuterRing { inner: 0 }),
         }
     }
 
@@ -134,7 +134,7 @@ fn dimensions(footprint: Option<Footprint>) -> (usize, usize) {
         Some(Footprint::Horizontal) => (2, 1),
         Some(Footprint::Vertical) => (1, 2),
         Some(Footprint::Expanding { .. }) => (1, 1),
-        Some(Footprint::Dynamic(_) | Footprint::OuterRing | Footprint::EveryLocation) => {
+        Some(Footprint::Dynamic(_) | Footprint::OuterRing { .. } | Footprint::EveryLocation) => {
             unreachable!("rectangular footprint")
         }
     }
@@ -143,14 +143,14 @@ fn dimensions(footprint: Option<Footprint>) -> (usize, usize) {
 fn part_squares(anchor: u8, footprint: Option<Footprint>) -> impl Iterator<Item = u8> {
     let (rectangle, offsets) = match footprint {
         Some(Footprint::Dynamic(offsets)) => ((0, 0), offsets),
-        Some(Footprint::Expanding { .. } | Footprint::OuterRing | Footprint::EveryLocation) => ((0, 0), FootprintOffsets::empty()),
+        Some(Footprint::Expanding { .. } | Footprint::OuterRing { .. } | Footprint::EveryLocation) => ((0, 0), FootprintOffsets::empty()),
         footprint => (dimensions(footprint), FootprintOffsets::empty()),
     };
     let (width, height) = rectangle;
     let (x, y) = xy_of(anchor);
     let mut ring = match footprint {
         Some(Footprint::Expanding { above, below }) => above | below | bit(anchor),
-        Some(Footprint::OuterRing) => outer_ring_mask(),
+        Some(Footprint::OuterRing { inner }) => outer_ring_mask() | inner,
         Some(Footprint::EveryLocation) => crate::grid::ALL_SQUARES_MASK,
         _ => 0,
     };
@@ -172,7 +172,7 @@ fn part_squares(anchor: u8, footprint: Option<Footprint>) -> impl Iterator<Item 
 /// Whether a unit of this shape that is put on `dest` can be stored at `anchor`. Jormungand lies around the realm from
 /// wherever he is put, so he is stored right there.
 pub(crate) fn covers_from(footprint: Option<Footprint>, anchor: u8, dest: u8) -> bool {
-    square_mask(footprint, anchor) & bit(dest) != 0 && (footprint != Some(Footprint::OuterRing) || anchor == dest)
+    square_mask(footprint, anchor) & bit(dest) != 0 && (!matches!(footprint, Some(Footprint::OuterRing { .. })) || anchor == dest)
 }
 
 pub(crate) fn outer_ring_mask() -> u32 {
@@ -188,8 +188,8 @@ pub(crate) fn fits(anchor: u8, footprint: Option<Footprint>, wrap: bool) -> bool
     if matches!(footprint, Some(Footprint::Expanding { .. })) {
         return usize::from(anchor) < NUM_SQUARES;
     }
-    if footprint == Some(Footprint::OuterRing) {
-        return usize::from(anchor) < NUM_SQUARES && outer_ring_mask() & bit(anchor) != 0;
+    if matches!(footprint, Some(Footprint::OuterRing { .. })) {
+        return usize::from(anchor) < NUM_SQUARES && square_mask(footprint, anchor) & bit(anchor) != 0;
     }
     if footprint == Some(Footprint::EveryLocation) {
         return anchor == 0;
@@ -213,7 +213,7 @@ pub(crate) fn edges_crossed(anchor: u8, footprint: Option<Footprint>) -> [bool; 
             offsets.iter().any(|(_, dy)| !(0..GRID_H as isize).contains(&(y as isize + dy))),
         ],
         // These keep to squares of the realm, wherever the edges lead.
-        Some(Footprint::Expanding { .. } | Footprint::OuterRing | Footprint::EveryLocation) => [false; 2],
+        Some(Footprint::Expanding { .. } | Footprint::OuterRing { .. } | Footprint::EveryLocation) => [false; 2],
         _ => {
             let (width, height) = dimensions(footprint);
             [x + width > GRID_W, y + height > GRID_H]
@@ -242,7 +242,7 @@ fn rotate_about_anchor(x: isize, y: isize, rotation: FootprintRotation) -> (isiz
 pub(crate) fn stretched(unit: &Unit, square: u8, wrap: bool) -> Option<Footprint> {
     if usize::from(square) >= NUM_SQUARES
         || occupied_squares(unit) & bit(square) != 0
-        || unit.footprint == Some(Footprint::OuterRing)
+        || matches!(unit.footprint, Some(Footprint::OuterRing { .. }))
     {
         return None;
     }
@@ -533,7 +533,7 @@ pub(crate) fn translated_parts(unit: &Unit, to: Loc, terrain: TerrainMasks) -> i
 
 fn translation_fits(unit: &Unit, to: Loc, wrap: bool) -> bool {
     // Jormungand can't be moved. He stays at the site he was cast to.
-    if unit.footprint == Some(Footprint::OuterRing) {
+    if matches!(unit.footprint, Some(Footprint::OuterRing { .. })) {
         return to.sq == unit.sq || !fits(unit.sq, unit.footprint, wrap);
     }
     if wrap || expands(unit) || !matches!(unit.footprint, Some(Footprint::Expanding { .. })) {
@@ -561,7 +561,7 @@ pub(crate) fn rotated_teleport_anchor(
     terrain: TerrainMasks,
 ) -> Option<Loc> {
     let shape = unit.footprint?.rotated(rotation);
-    if matches!(shape, Footprint::Expanding { .. } | Footprint::OuterRing | Footprint::EveryLocation) { return None; }
+    if matches!(shape, Footprint::Expanding { .. } | Footprint::OuterRing { .. } | Footprint::EveryLocation) { return None; }
     let sq = rotated_anchor(unit, from.sq, dest.sq, rotation);
     let anchor = same_level(unit, sq, terrain);
     (from.region == dest.region
@@ -575,7 +575,7 @@ pub(crate) fn teleport_anchor(state: &GameState, unit: &Unit, from: Loc, dest: L
     let Some(shape) = unit.footprint else {
         return legal_placement(state, unit, dest, terrain).then_some(dest);
     };
-    if matches!(shape, Footprint::Expanding { .. } | Footprint::OuterRing | Footprint::EveryLocation) || from.region != dest.region {
+    if matches!(shape, Footprint::Expanding { .. } | Footprint::OuterRing { .. } | Footprint::EveryLocation) || from.region != dest.region {
         return None;
     }
     let sq = translated_square(from.sq, dest.sq, unit.sq);
@@ -588,7 +588,7 @@ pub(crate) fn step_onto(state: &GameState, unit: &Unit, goal: Loc) -> Option<Loc
     if unit.footprint.is_none() || expands(unit) {
         return Some(goal);
     }
-    if unit.footprint == Some(Footprint::OuterRing) { return None; }
+    if matches!(unit.footprint, Some(Footprint::OuterRing { .. })) { return None; }
     let wrap = state.edges_connected();
     squares(crate::grid::adjacent_mask(unit.sq, wrap))
         .find(|&sq| fits(sq, unit.footprint, wrap) && square_mask(unit.footprint, sq) & bit(goal.sq) != 0)
@@ -651,7 +651,7 @@ pub(crate) fn pulled_into_void(state: &GameState, unit: &Unit, void: u8) -> Opti
         .filter(|&part| part != void)
         .map(|part| translated_square(part, void, unit.sq))
         .find(|&sq| sq != unit.sq
-            && unit.footprint != Some(Footprint::OuterRing)
+            && !matches!(unit.footprint, Some(Footprint::OuterRing { .. }))
             && fits(sq, unit.footprint, terrain.wrap)
             && square_mask(unit.footprint, sq).count_ones() == occupied.count_ones()
             && can_go(sq))
@@ -674,7 +674,7 @@ pub(crate) fn teleport_footprint_to(
             && legal_placement(state, unit, dest, terrain)).then_some(dest);
     }
     // These cover the same squares whichever way they turn.
-    if rotation.is_some() && matches!(shape, Footprint::OuterRing | Footprint::EveryLocation) {
+    if rotation.is_some() && matches!(shape, Footprint::OuterRing { .. } | Footprint::EveryLocation) {
         return None;
     }
     let origin = Loc { sq: unit.sq, region: unit.region };
@@ -728,7 +728,7 @@ pub(crate) fn teleport_positions(state: &GameState, unit: &Unit, dest: Loc) -> V
     let mut seen = Vec::new();
     for rotation in std::iter::once(None).chain(FootprintRotation::ALL.map(Some)) {
         if rotation.is_some() && matches!(shape, Footprint::Expanding { .. }
-            | Footprint::OuterRing | Footprint::EveryLocation)
+            | Footprint::OuterRing { .. } | Footprint::EveryLocation)
         {
             continue;
         }
@@ -1169,7 +1169,7 @@ fn fits_during_step(unit: &Unit, to: Loc, wrap: bool, vertical: bool) -> bool {
                 (start..start + GRID_W).contains(&(xy_of(sq).0 + x))
             })
         }
-        Some(Footprint::OuterRing | Footprint::EveryLocation) => to.sq == unit.sq,
+        Some(Footprint::OuterRing { .. } | Footprint::EveryLocation) => to.sq == unit.sq,
         shape => x + dimensions(shape).0 <= GRID_W,
     }
 }
