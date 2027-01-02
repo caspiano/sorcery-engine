@@ -136,7 +136,7 @@ pub(crate) enum SitePrompt {
         water_mask: u32,
         chosen_unit: Option<u16>,
     },
-    /// The controller chooses among equally short routes to the Sanctuary.
+    /// The controller chooses among equally short routes to each of their Sanctuaries.
     Flee { player: PlayerId, source_card: CardId, dest: Loc },
     /// Pathfinder's controller chooses among equally short routes to the site he played.
     WalkToSite { player: PlayerId, source_card: CardId, dest: Loc },
@@ -388,7 +388,13 @@ impl AccessPayload for SitePrompt {
                     offer(Action::ChooseUnitStep { unit_id: unit, dest });
                 }
             }
-            Self::Flee { dest, .. } | Self::WalkToSite { dest, .. } => {
+            Self::Flee { dest, .. } => {
+                let unit_id = state.players[usize::from(player)].avatar_unit_id;
+                for (_, path) in flights(state, player, dest) {
+                    offer(Action::MoveByPath { unit_id, path, attack: None });
+                }
+            }
+            Self::WalkToSite { dest, .. } => {
                 let unit_id = state.players[usize::from(player)].avatar_unit_id;
                 for path in crate::movement::forced::own_shortest_routes(state, unit_id, dest, |_| true) {
                     offer(Action::MoveByPath { unit_id, path, attack: None });
@@ -1815,7 +1821,7 @@ pub(crate) fn on_minion_drowned(state: &mut GameState, drowned_controller: Playe
 }
 
 pub(crate) fn on_avatar_deaths_door(state: &mut GameState, player: PlayerId) {
-    let sanctuary = state.sites.iter().flatten().find(|s| {
+    let sanctuaries: Vec<_> = state.sites.iter().flatten().filter(|s| {
         matches!(
             s.card.site_trigger(),
             Some(crate::sites::rules::SiteTrigger::DeathsDoorFleeHereWithWard { earth_threshold })
@@ -1823,10 +1829,22 @@ pub(crate) fn on_avatar_deaths_door(state: &mut GameState, player: PlayerId) {
         )
             && s.controller == player
             && site_active(state, s)
-    }).map(|s| (s.card, s.sq));
-    if let Some((card, sq)) = sanctuary {
-        state.site_triggers.fleeing.push((player, card, Loc { sq, region: Region::Surface }));
+    }).map(|s| (player, s.card, Loc { sq: s.sq, region: Region::Surface })).collect();
+    state.site_triggers.fleeing.extend(sanctuaries);
+}
+
+/// The shortest routes to `dest`, and to the player's other Sanctuaries that still wait. The player orders their own
+/// simultaneous triggers, so the route that they choose also says which Sanctuary comes first.
+fn flights(state: &GameState, player: PlayerId, dest: Loc) -> Vec<(Loc, crate::movement::MovePath)> {
+    let avatar = state.players[usize::from(player)].avatar_unit_id;
+    let waiting = state.site_triggers.fleeing.iter().filter(|(owner, ..)| *owner == player).map(|&(.., dest)| dest);
+    let mut flights = Vec::new();
+    for dest in std::iter::once(dest).chain(waiting) {
+        for path in crate::movement::forced::own_shortest_routes(state, avatar, dest, |_| true) {
+            if flights.iter().all(|&(_, known)| known != path) { flights.push((dest, path)); }
+        }
     }
+    flights
 }
 
 /// Mount Ussar Sanctuary FAQ and Codex, Moving to a Specific Location.
@@ -1838,20 +1856,25 @@ pub(crate) fn resume_fleeing<const TRACE: bool, R: ScriptRegistry>(
         && state.death_flow.is_none() && !state.has_pending_response()
     {
         let (player, source_card, dest) = state.site_triggers.fleeing.remove(0);
-        let avatar = state.players[usize::from(player)].avatar_unit_id;
-        let routes = crate::movement::forced::own_shortest_routes(state, avatar, dest, |_| true);
-        match routes.as_slice() {
+        match flights(state, player, dest).as_slice() {
             [] => {}
-            &[path] => flee::<TRACE, R>(state, player, dest, path, registry, trace),
+            &[(_, path)] => flee::<TRACE, R>(state, player, dest, path, registry, trace),
             _ => open_prompt(state, SitePrompt::Flee { player, source_card, dest }),
         }
     }
 }
 
 fn flee<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState, player: PlayerId, dest: Loc, path: crate::movement::MovePath,
+    state: &mut GameState, player: PlayerId, mut dest: Loc, path: crate::movement::MovePath,
     registry: &R, trace: &mut Vec<TraceHit>,
 ) {
+    if let Some(&(first, _)) = flights(state, player, dest).iter().find(|(_, known)| *known == path)
+        && first != dest
+        && let Some(waiting) = state.site_triggers.fleeing.iter_mut().find(|(owner, _, at)| *owner == player && *at == first)
+    {
+        // The other Sanctuary waits instead.
+        std::mem::swap(&mut dest, &mut waiting.2);
+    }
     let id = state.players[usize::from(player)].avatar_unit_id;
     walk_avatar::<TRACE, R>(state, player, dest, path, Tail::WardOnArrival { id }, registry, trace);
 }

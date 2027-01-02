@@ -1320,6 +1320,32 @@ fn sanctuary_flight_chooses_a_shortest_path_and_stops_for_troll_bridge() {
     assert!(!state.has_pending_response());
 }
 
+// Codex, Simultaneous Triggers: a player adds their events "in the order of their choice".
+#[test]
+fn the_player_chooses_which_of_two_sanctuaries_the_avatar_flees_to_first() {
+    use sorcery_engine::movement::MovePath;
+    for (first, last) in [(1, 5), (5, 1)] {
+        let mut state = realm();
+        for sq in [1, 5] { state.sites[sq] = Some(Site::played(card("Mount Ussar Sanctuary"), 0, sq as u8)); }
+        let registry = StaticScriptRegistry::build();
+        let unit_id = state.players[0].avatar_unit_id;
+        assert_eq!(state.avatar_of(0).unwrap().sq, 0);
+        deal_damage_to_unit_id(&mut state, unit_id, 20);
+        let route = |steps: &[u8]| Action::MoveByPath {
+            unit_id, attack: None,
+            path: MovePath::from_steps(&steps.iter().map(|&sq| Loc { sq, region: Region::Surface }).collect::<Vec<_>>()).unwrap(),
+        };
+        let offers = expand_actions_with(&state, 0, &registry);
+        assert!(offers.len() == 2 && offers.contains(&route(&[1])) && offers.contains(&route(&[5])), "{offers:?}");
+        act(&mut state, &registry, 0, route(&[first]));
+        assert!(state.avatar_of(0).unwrap().ward);
+        assert_eq!(state.avatar_of(0).unwrap().sq, first);
+        act(&mut state, &registry, 0, route(&[0, last]));
+        assert_eq!(state.avatar_of(0).unwrap().sq, last);
+        assert!(!state.has_pending_response());
+    }
+}
+
 #[test]
 fn sanctuary_grants_no_ward_when_the_avatar_has_no_route() {
     let mut state = realm();

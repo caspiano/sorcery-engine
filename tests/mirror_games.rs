@@ -58,11 +58,10 @@ const LEFT_OUT: &[&str] = &[
     "I Am Colossus!", "Gnarled Wendigo", "Rat King", "Red Rock of Ravannis", "Maelström", "Sindbad", "Treasure Map",
     // They name a card in a hand or cemetery in the field that elsewhere names a card in the realm.
     "Imperial Road", "Rescue",
+    // It trades the cemeteries, so an index names a card in the other player's.
+    "Mismanaged Mortuary",
     // A copy, or the one that was chosen, looks the same as another card here.
     "Locusts of Illyria", "Sir Yvain",
-    // A known gap. If it enters together with a minion that silences it, whether it is disabled
-    // depends on which of the two stands on the lower square.
-    "Shackled Demon",
 ];
 
 fn deck(dice: &mut Dice, flip: Flip) -> DeckSpec {
@@ -173,6 +172,8 @@ impl View<'_> {
                     };
                     words.push(format!("been to corners {corners}"));
                 }
+                // Equal artifacts that came on different turns only differ here once they are minions.
+                "entered_turn" => if *value == Value::from(game.turn) { words.push("new".into()) },
                 "sq" => words.push(format!("at {}", self.square(value.as_u64().unwrap()))),
                 "owner" | "controller" | "pre_king" | "pre_piper" => words.push(format!("{field} {}", self.flip.player(value.as_u64().unwrap()))),
                 // A player, and when the effect began.
