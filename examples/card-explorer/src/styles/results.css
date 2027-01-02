@@ -22,6 +22,15 @@
 #quick > * {
   flex: none;
 }
+#quick > small {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  align-self: stretch;
+  align-content: center;
+  padding-right: 6px;
+  background: var(--paper);
+}
 #count {
   margin: 0;
   font-size: 19px;
@@ -183,28 +192,37 @@ article:hover {
 
 /* Images */
 .face {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   aspect-ratio: 380 / 531;
+  overflow: hidden;
   background: var(--well);
+  border-radius: 8px;
   font-size: 12px;
   text-align: center;
 }
 .face img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  object-position: left;
+  object-fit: cover;
+  object-position: bottom;
 }
-/* Sites lie on their side. Across two columns they are about as tall as the other cards. */
+/*
+ * Sites lie on their side. They fill two columns and are exactly as tall as the cards beside them,
+ * which hides a little of the sky: the text is at the bottom.
+ */
 .site {
   grid-column: span 2;
 }
 .site > .face,
 .site > .open > .face {
-  aspect-ratio: 348 / 235;
-  background: none;
+  height: 0;
+  aspect-ratio: auto;
+  padding-bottom: calc((100% - 12px) / 2 * 531 / 380);
 }
 #rows.gallery {
   display: grid;

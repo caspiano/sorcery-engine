@@ -47,7 +47,8 @@ export function openCard(row: Row, from: Row[] = []) {
   if (trail.length) back.textContent = `← ${trail.at(-1)!.card.name}`;
   const position = state.matches.indexOf(row);
   const last = state.matches.length - 1;
-  byId("zoomAt").textContent = position < 0 ? "" : `${position + 1} of ${last + 1}`;
+  byId("zoomAt").textContent =
+    position < 0 ? "" : `${(position + 1).toLocaleString()} of ${(last + 1).toLocaleString()}`;
   byId<HTMLButtonElement>("zoomPrev").disabled = position < 1;
   byId<HTMLButtonElement>("zoomNext").disabled = position < 0 || position >= last;
   if (!dialog.open) dialog.showModal();

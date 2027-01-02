@@ -41,6 +41,7 @@ export function setUpProfile() {
   } catch {
     // Nothing was saved yet.
   }
+  new ResizeObserver(fitLabels).observe(byId("profile"));
   setSelect("profileX", fields.includes(x) ? x : "cost");
   setSelect("profileY", fields.includes(y) ? y : "");
   xMenu.onchange = yMenu.onchange = () => {
@@ -61,8 +62,8 @@ export function renderProfile() {
   const placed = rows.filter((row) => valuesOf(row, x).length && (!y || valuesOf(row, y).length));
   const chart = byId("profile");
   chart.className = y ? "grid" : "curve";
-  chart.classList.toggle("names", !numericFields.has(x));
   chart.replaceChildren(...(y ? createGrid(placed, x, y) : createBars(placed, x)));
+  fitLabels();
 
   const left = rows.length - placed.length;
   const names = [x, y].filter(Boolean).map((field) => fieldName(field).toLowerCase());
@@ -105,15 +106,12 @@ function createBars(rows: Row[], x: string): HTMLElement[] {
     const bar = create("i");
     bar.style.setProperty("--h", `${count ? Math.max(2, (tallest * count) / most) : 0}px`);
     const column = createPart([[x, value]], count);
-    column.append(create("span", count || ""), bar, create("span", valueName(x, value)));
+    column.append(create("span", count || ""), bar, create("span", valueName(x, value), "label"));
     return column;
   });
 }
 
 // Grid
-
-/** How many letters fit beside each other, with the gaps between the names. */
-const lettersAcross = 34;
 
 function createGrid(rows: Row[], x: string, y: string): HTMLElement[] {
   if (!rows.length) return [];
@@ -133,12 +131,7 @@ function createGrid(rows: Row[], x: string, y: string): HTMLElement[] {
     }
   }
   const most = Math.max(...counts.values());
-  const chart = byId("profile");
-  chart.style.setProperty("--columns", String(columns.length));
-  // Names across that need more room than there is are turned upright.
-  const longest = Math.max(...lines.map((value) => valueName(y, value).length));
-  const letters = columns.reduce((sum, value) => sum + valueName(x, value).length, longest);
-  chart.classList.toggle("upright", !numericFields.has(x) && letters > lettersAcross);
+  byId("profile").style.setProperty("--columns", String(columns.length));
   return [
     ...lines.flatMap((yValue) => [
       create("span", valueName(y, yValue), "side"),
@@ -155,11 +148,22 @@ function createGrid(rows: Row[], x: string, y: string): HTMLElement[] {
       }),
     ]),
     create("span"),
-    ...columns.map((value) => create("span", valueName(x, value))),
+    ...columns.map((value) => create("span", valueName(x, value), "label")),
   ];
 }
 
 // Both
+
+/** All columns are as wide as each other. If one label is too long for that, all are turned upright. */
+function fitLabels() {
+  const chart = byId("profile");
+  chart.classList.remove("upright");
+  const labels = [...chart.querySelectorAll<HTMLElement>(".label")];
+  if (!labels.some((label) => label.scrollWidth > label.clientWidth)) return;
+  const longest = Math.max(...labels.map((label) => label.scrollWidth));
+  chart.style.setProperty("--label", `${longest}px`);
+  chart.classList.add("upright");
+}
 
 /** A bar or a cell. Choosing it filters on its values, and choosing it again takes that back. */
 function createPart(values: [field: string, value: string][], count: number) {

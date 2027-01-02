@@ -208,13 +208,12 @@ function createStrip(found: Found[], openRelated: (name: string) => void) {
   const strip = create("div", null, "strip");
   for (const [name, { rate, usual, reason }] of found) {
     const card = cardOf(name);
-    const owned = card.owned == null ? "" : ` · ${card.owned} owned`;
-    const text =
-      chosen.relation === "with" ? `${rate}% of lists, ${usual}% without${owned}` : reason;
+    const text = chosen.relation === "with" ? `${rate}% of lists, ${usual}% without` : reason;
     const open = button("", () => openRelated(name));
     open.className = "open";
     if (card.type === "Site") open.classList.add("site");
     open.append(createFace(card), create("span", name), create("small", text));
+    if (card.owned != null) open.append(create("small", `${card.owned} owned`));
     strip.append(open);
   }
   return strip;

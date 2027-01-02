@@ -3,13 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Card explorer · Sorcery</title>
+    <title>OverRealmed · Sorcery card explorer</title>
     <link rel="stylesheet" href="styles/index.css" />
   </head>
   <body>
     <main data-panel="results">
       <aside id="filters" aria-label="Filters">
         <div class="stack">
+          <div id="brand">OverRealmed</div>
           <div id="survey">
             <div id="profile" role="group" aria-label="The results by these fields"></div>
             <small id="profileNote"></small>
@@ -34,7 +35,15 @@
           <label id="alternatives" hidden>
             <input id="broaden" type="checkbox" />Show alternatives
           </label>
-          <div id="facets"></div>
+          <div id="values">
+            <div id="facets"></div>
+            <footer>
+              <p id="total"></p>
+              Unofficial fan project, not affiliated with or endorsed by Erik’s Curiosa Limited.
+              Sorcery: Contested Realm, its card text and its card images belong to Erik’s Curiosa
+              Limited and its artists.
+            </footer>
+          </div>
         </div>
       </aside>
 
@@ -181,21 +190,16 @@
         <div id="zoomTitle"></div>
         <nav class="actions">
           <button id="zoomBack" hidden></button>
+          <button id="zoomPrev" aria-label="Previous card" title="Previous card">
+            <kbd>←</kbd>
+          </button>
           <small id="zoomAt"></small>
-          <button id="zoomPrev" aria-label="Previous card"><kbd>←</kbd> Previous</button>
-          <button id="zoomNext" aria-label="Next card">Next <kbd>→</kbd></button>
+          <button id="zoomNext" aria-label="Next card" title="Next card"><kbd>→</kbd></button>
           <button id="zoomClose">Close <kbd>Esc</kbd></button>
         </nav>
       </header>
       <div id="zoomBody"></div>
     </dialog>
-
-    <footer>
-      <p id="total"></p>
-      Unofficial fan project, not affiliated with or endorsed by Erik’s Curiosa Limited. Sorcery:
-      Contested Realm, its card text and its card images belong to Erik’s Curiosa Limited and its
-      artists.
-    </footer>
 
     <script id="data" type="application/json"></script>
     <script type="module" src="main.ts"></script>

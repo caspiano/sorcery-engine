@@ -28,8 +28,31 @@
   flex: none;
   align-self: start;
 }
+/* The keycaps look like buttons already, so the buttons around them have no box of their own. */
 #zoom > header nav button {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
   min-height: 30px;
+  padding: 0 4px;
+  background: none;
+  border-color: transparent;
+}
+#zoom > header nav [hidden] {
+  display: none;
+}
+#zoom > header nav kbd {
+  display: inline-grid;
+}
+#zoom > header nav button:hover:not(:disabled) kbd {
+  border-color: var(--accent);
+}
+#zoomAt {
+  text-align: center;
+  white-space: nowrap;
+}
+#zoomClose {
+  margin-left: 16px;
 }
 #zoomTitle {
   display: flex;
@@ -109,16 +132,19 @@
   grid-auto-flow: dense;
   grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
   align-items: start;
-  gap: 12px;
+  gap: 20px 12px;
   margin-top: 10px;
 }
 #related .strip .open {
   display: block;
   width: 100%;
 }
+#related .strip .face {
+  margin-bottom: 6px;
+}
 #related .strip small {
   display: block;
-  margin-top: 3px;
+  margin-top: 2px;
   font-size: 11px;
   line-height: 1.4;
 }
@@ -138,6 +164,9 @@
   }
   #zoomClose {
     margin-left: auto;
+  }
+  #zoom > header nav #zoomClose kbd {
+    display: none;
   }
   #zoomBody,
   #zoomBody.site {

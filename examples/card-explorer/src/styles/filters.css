@@ -1,3 +1,7 @@
+#brand {
+  color: var(--accent);
+  font: 500 17px/1 var(--title);
+}
 .stack {
   display: flex;
   flex-direction: column;
@@ -7,7 +11,7 @@
 .stack > * {
   flex: none;
 }
-.stack > #facets {
+.stack > #values {
   flex: 0 1 auto;
   min-height: 116px;
   overflow: auto;
@@ -94,19 +98,18 @@
   white-space: nowrap;
 }
 /* Columns are as wide as their names, where they have names. */
-.curve.names button {
-  flex: 1 1 auto;
-  max-width: none;
+#profile .label {
+  display: block;
+  font-family: var(--body);
+  white-space: nowrap;
 }
-.grid.names {
-  grid-template-columns: max-content repeat(var(--columns), auto);
-}
-.grid.upright {
-  grid-template-columns: max-content repeat(var(--columns), minmax(0, 1fr));
-}
-.grid.upright > span:not(.side) {
-  justify-self: center;
+#profile.upright .label {
+  height: var(--label);
+  margin: 2px auto 0;
   writing-mode: vertical-rl;
+}
+#profile.curve button {
+  max-width: none;
 }
 .grid {
   display: grid;
